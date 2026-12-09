@@ -1,6 +1,9 @@
-import type { ResolvedBrowserCommandTarget } from './agent-browser-bridge-types'
+import type {
+  BrowserMouseModifier,
+  ResolvedBrowserCommandTarget
+} from './agent-browser-bridge-types'
 import { BrowserError } from './cdp-bridge'
-import { normalizeCdpPointerButton } from './agent-browser-bridge-mouse'
+import { cdpMouseModifierMask, normalizeCdpPointerButton } from './agent-browser-bridge-mouse'
 import {
   assertFinitePointerValues,
   cdpPointerStateFor,
@@ -26,6 +29,7 @@ type CdpPointerEventParams = {
   button?: string
   buttons?: number
   clickCount?: number
+  modifiers?: number
   deltaX?: number
   deltaY?: number
 }
@@ -146,7 +150,12 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     )
   }
 
-  async mouseDown(button?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
+  async mouseDown(
+    button?: string,
+    worktreeId?: string,
+    browserPageId?: string,
+    modifiers?: BrowserMouseModifier[]
+  ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
@@ -162,6 +171,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               y: state.y,
               button: cdpButton,
               buttons: state.buttons,
+              ...(modifiers ? { modifiers: cdpMouseModifierMask(modifiers) } : {}),
               clickCount: state.clickCount
             },
             result: { pressed: true }
@@ -171,7 +181,12 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     )
   }
 
-  async mouseUp(button?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
+  async mouseUp(
+    button?: string,
+    worktreeId?: string,
+    browserPageId?: string,
+    modifiers?: BrowserMouseModifier[]
+  ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
@@ -188,6 +203,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               y: state.y,
               button: cdpButton,
               buttons: state.buttons,
+              ...(modifiers ? { modifiers: cdpMouseModifierMask(modifiers) } : {}),
               clickCount: state.clickCount
             },
             result: { released: true }

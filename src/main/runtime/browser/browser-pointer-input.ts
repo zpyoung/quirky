@@ -2,6 +2,12 @@ import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import { clampOptionalNumber } from './browser-screencast-budget'
 import { BrowserError } from '../../browser/browser-error'
+import type { BrowserMouseModifier } from '../../../shared/rpc-contract/browser-params'
+
+type BrowserPointerButtonParams = BrowserCommandTargetParams & {
+  button?: string
+  modifiers?: BrowserMouseModifier[]
+}
 
 export class RuntimeBrowserPointerInput {
   constructor(
@@ -29,13 +35,12 @@ export class RuntimeBrowserPointerInput {
       .mouseMove(params.x, params.y, target.worktreeId, target.browserPageId)
   }
 
-  async browserMouseDown(
-    params: { button?: string } & BrowserCommandTargetParams
-  ): Promise<unknown> {
+  async browserMouseDown(params: BrowserPointerButtonParams): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
-    return this.targets
-      .requireAgentBrowserBridge()
-      .mouseDown(params.button, target.worktreeId, target.browserPageId)
+    const bridge = this.targets.requireAgentBrowserBridge()
+    return params.modifiers
+      ? bridge.mouseDown(params.button, target.worktreeId, target.browserPageId, params.modifiers)
+      : bridge.mouseDown(params.button, target.worktreeId, target.browserPageId)
   }
 
   async browserMouseClick(
@@ -44,7 +49,7 @@ export class RuntimeBrowserPointerInput {
       y: number
       button?: string
       radius?: number
-      modifiers?: ('cmd' | 'ctrl' | 'alt' | 'shift')[]
+      modifiers?: BrowserMouseModifier[]
       fileChooserRefusal?: 1
     } & BrowserCommandTargetParams
   ): Promise<unknown> {
@@ -77,11 +82,12 @@ export class RuntimeBrowserPointerInput {
     }
   }
 
-  async browserMouseUp(params: { button?: string } & BrowserCommandTargetParams): Promise<unknown> {
+  async browserMouseUp(params: BrowserPointerButtonParams): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
-    return this.targets
-      .requireAgentBrowserBridge()
-      .mouseUp(params.button, target.worktreeId, target.browserPageId)
+    const bridge = this.targets.requireAgentBrowserBridge()
+    return params.modifiers
+      ? bridge.mouseUp(params.button, target.worktreeId, target.browserPageId, params.modifiers)
+      : bridge.mouseUp(params.button, target.worktreeId, target.browserPageId)
   }
 
   async browserMouseWheel(

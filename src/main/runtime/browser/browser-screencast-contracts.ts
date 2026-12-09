@@ -21,6 +21,7 @@ export type BrowserScreencastParams = {
   minFrameIntervalMs?: number
   downloads?: 1
   driverEvents?: 1
+  pointerEvents?: 1
 } & BrowserCommandTargetParams
 
 export type BrowserScreencastStartResult = {
@@ -47,6 +48,7 @@ export type ActiveBrowserScreencastSubscriber = {
   pairedDeviceId?: string
   delivery: ScreencastSubscriberDeliveryState
   stopObservingDownloads?: () => void
+  stopWatchingPointer?: () => void
 }
 
 export type ActiveBrowserScreencastPage = {

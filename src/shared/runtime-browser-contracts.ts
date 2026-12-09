@@ -102,6 +102,8 @@ export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
 export type BrowserScreencastDownloadResult =
   | { type: 'downloadRequested'; download: BrowserDownloadRequestedEvent }
   | { type: 'downloadFinished'; download: BrowserDownloadFinishedEvent }
+export type BrowserScreencastPointer = { cursor: string; targetUrl: string }
+
 export type BrowserScreencastDriverResult = {
   type: 'driver'
   subscriptionId: string
@@ -116,6 +118,7 @@ export type BrowserScreencastResult =
   | BrowserScreencastDialogClosedResult
   | BrowserScreencastDownloadResult
   | BrowserScreencastDriverResult
+  | { type: 'pointer'; pointer: BrowserScreencastPointer }
   | BrowserScreencastErrorResult
 
 export type BrowserEvalResult = { result: string; origin: string }

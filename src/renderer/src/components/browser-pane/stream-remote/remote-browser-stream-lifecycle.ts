@@ -289,6 +289,7 @@ export class RemoteBrowserStreamLifecycle {
             void deps.syncViewport(event.browserPageId).catch(() => {})
           },
           onDriver: deps.setPageDriver,
+          onPointer: deps.setPagePointer,
           onEnded: () => this.handleStreamClosed(token, true),
           // Why onFailed announces a stop: the runtime reported the stream itself failed, and the
           // close below is deliberately non-restarting, so nothing else would hand the user a way

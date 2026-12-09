@@ -11,7 +11,9 @@ import type {
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser'
 import { resolveRemoteFailureExternalUrl } from '../../../../../shared/browser-url'
 import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser-screencast-protocol'
-import { getRemoteBrowserFrameStyle } from './remote-browser-frame-style'
+import { getRemoteBrowserCursor, getRemoteBrowserFrameStyle } from './remote-browser-frame-style'
+import type { BrowserScreencastPointer } from '../../../../../shared/runtime-browser-contracts'
+import { toDisplayUrl } from '../describe-page/browser-page-url-display'
 import { MarkupOverlay } from '../annotate/MarkupOverlay'
 import type { MarkupModeController } from '../annotate/useMarkupMode'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
@@ -40,6 +42,7 @@ export function RemoteBrowserPageViewport({
   feedbackBadgeRef,
   findOverlay,
   inputBlocked,
+  pagePointer,
   driverOverlay,
   frameUrl,
   frameMetadata,
@@ -74,6 +77,7 @@ export function RemoteBrowserPageViewport({
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   findOverlay?: React.ReactNode
   inputBlocked?: boolean
+  pagePointer?: BrowserScreencastPointer | null
   driverOverlay?: React.ReactNode
   frameUrl: string | null
   frameMetadata: BrowserScreencastFrameMetadata | null
@@ -104,9 +108,14 @@ export function RemoteBrowserPageViewport({
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const hasViewportPreset = Boolean(browserTab.viewportPresetId)
+  const [pointerOnFrame, setPointerOnFrame] = useState(false)
+  const cursor = pagePointer?.cursor
   const remoteFrameStyle = useMemo(
-    () => getRemoteBrowserFrameStyle(frameMetadata, hasViewportPreset),
-    [frameMetadata, hasViewportPreset]
+    () => ({
+      ...getRemoteBrowserFrameStyle(frameMetadata, hasViewportPreset),
+      cursor: getRemoteBrowserCursor(cursor)
+    }),
+    [frameMetadata, hasViewportPreset, cursor]
   )
   // Why: hosts clear the error when a re-attempt starts; hold it until this pane's command settles.
   const [standingFailure, setStandingFailure] = useState(browserTab.loadError)
@@ -152,6 +161,9 @@ export function RemoteBrowserPageViewport({
           style={remoteFrameStyle}
           className="absolute top-0 left-0 max-w-none cursor-default bg-white outline-none"
           onPointerDown={handleRemotePointerDown}
+          onPointerEnter={() => setPointerOnFrame(true)}
+          onPointerLeave={() => setPointerOnFrame(false)}
+          onPointerCancel={handleRemotePointerUp}
           onPointerMove={handleRemotePointerMove}
           onPointerUp={handleRemotePointerUp}
           onContextMenu={handleRemoteContextMenu}
@@ -201,6 +213,14 @@ export function RemoteBrowserPageViewport({
       {annotateOverlays}
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
       {findOverlay}
+      {frameUrl && pointerOnFrame && !inputBlocked && pagePointer?.targetUrl ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute bottom-1 left-1 z-30 max-w-[calc(100%-0.5rem)] truncate rounded-md border border-border bg-popover px-2 py-0.5 text-xs text-popover-foreground shadow-xs"
+        >
+          {toDisplayUrl(pagePointer.targetUrl)}
+        </div>
+      ) : null}
       {showRemoteFailureOverlay && loadError ? (
         <BrowserLoadFailureOverlay
           loadError={loadError}

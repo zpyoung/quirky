@@ -155,6 +155,7 @@ export function RemoteBrowserPagePane({
     lifecycle,
     streamStatus,
     pageDriver,
+    pagePointer,
     frameUrl,
     frameMetadata,
     runtimeWorktree,
@@ -509,6 +510,7 @@ export function RemoteBrowserPagePane({
         keyboardProxyRef={keyboardProxyRef}
         feedbackBadgeRef={siteDisplay.feedbackBadgeRef}
         inputBlocked={inputBlocked}
+        pagePointer={pagePointer}
         driverOverlay={
           mobileDriver ? (
             <BrowserMobileDriverOverlay

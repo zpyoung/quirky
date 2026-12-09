@@ -2,6 +2,7 @@ import type { BrowserScreencastResult } from '../../../shared/runtime-types'
 import { BrowserError } from '../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { startBrowserScreencast } from '../../browser/browser-screencast-stream'
+import { watchGuestPointer } from '../../browser/browser-guest-pointer-watch'
 import { browserManager } from '../../browser/browser-manager'
 import { rendererPublicationThrottle } from '../../window/renderer-publication-throttle'
 import { mintBrowserScreencastSubscriptionId } from '../browser-screencast-subscription-id'
@@ -177,6 +178,7 @@ export class RuntimeBrowserScreencasts {
           for (const subscriber of pendingRecord.subscribers.values()) {
             cancelScreencastSubscriberFrameRetry(subscriber)
             subscriber.stopObservingDownloads?.()
+            subscriber.stopWatchingPointer?.()
             subscriber.resolveDone()
           }
           pendingRecord.subscribers.clear()
@@ -197,6 +199,10 @@ export class RuntimeBrowserScreencasts {
         params.downloads === 1 && stream.emit
           ? browserManager.watchDownloads(browserPageId, stream.emit)
           : undefined,
+      stopWatchingPointer:
+        params.pointerEvents === 1 && stream.emit
+          ? watchGuestPointer(guest, (pointer) => stream.emit?.({ type: 'pointer', pointer }))
+          : undefined,
       delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY
     })
     // Why: normalizeScreencastViewport keeps undefined dimensions, so a sizeless
@@ -209,6 +215,7 @@ export class RuntimeBrowserScreencasts {
       session = await active.started
     } catch (error) {
       active.subscribers.get(subscriptionId)?.stopObservingDownloads?.()
+      active.subscribers.get(subscriptionId)?.stopWatchingPointer?.()
       active.subscribers.delete(subscriptionId)
       resolveSubscriberDone()
       throw error
@@ -281,6 +288,7 @@ export class RuntimeBrowserScreencasts {
     active.subscribers.delete(subscriptionId)
     cancelScreencastSubscriberFrameRetry(subscriber)
     subscriber.stopObservingDownloads?.()
+    subscriber.stopWatchingPointer?.()
     subscriber.resolveDone()
     if (active.viewportOwnerSubscriptionId === subscriptionId) {
       const fallback = Array.from(active.subscribers.entries()).findLast(([, candidate]) =>

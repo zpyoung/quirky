@@ -61,7 +61,8 @@ export const Screencast = BrowserTarget.extend({
   everyNthFrame: OptionalFiniteNumber,
   minFrameIntervalMs: OptionalFiniteNumber,
   downloads: z.literal(1).optional(),
-  driverEvents: z.literal(1).optional()
+  driverEvents: z.literal(1).optional(),
+  pointerEvents: z.literal(1).optional()
 })
 
 export const FullScreenshot = BrowserTarget.extend({
@@ -290,8 +291,16 @@ export const MouseXY = ExpectUrlBrowserTarget.extend({
   })
 })
 
+const MouseModifier = z.enum(['cmd', 'ctrl', 'alt', 'shift'])
+export type BrowserMouseModifier = z.infer<typeof MouseModifier>
+
 export const MouseButton = ExpectUrlBrowserTarget.extend({
-  button: OptionalPlainString
+  button: OptionalPlainString,
+  modifiers: z
+    .unknown()
+    .transform((value) => (Array.isArray(value) ? value : undefined))
+    .pipe(z.array(MouseModifier).optional())
+    .optional()
 })
 
 export const MouseWheel = ExpectUrlBrowserTarget.extend({

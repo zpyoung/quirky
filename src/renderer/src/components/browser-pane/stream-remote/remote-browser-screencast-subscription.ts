@@ -12,7 +12,10 @@ import type {
 } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
 import { showRemoteBrowserDownloadNotice } from './remote-browser-download-notice'
-import type { BrowserScreencastDriverResult } from '../../../../../shared/runtime-browser-contracts'
+import type {
+  BrowserScreencastDriverResult,
+  BrowserScreencastPointer
+} from '../../../../../shared/runtime-browser-contracts'
 
 export type RemoteBrowserScreencastSubscribe = (
   args: { selector: string; method: string; params?: unknown; timeoutMs?: number },
@@ -55,6 +58,7 @@ export type RemoteBrowserScreencastEvents = {
   isCurrent: () => boolean
   onReady: (event: BrowserScreencastReadyResult) => void
   onDriver?: (event: BrowserScreencastDriverResult) => void
+  onPointer?: (pointer: BrowserScreencastPointer) => void
   onEnded: () => void
   onFailed: (message: string) => void
   // Why: a transport-level error reports without closing the stream, which the runtime still owns.
@@ -98,6 +102,7 @@ export async function openRemoteBrowserScreencastStream(
         mobile: request.viewportSize?.device?.mobile === true,
         downloads: 1,
         driverEvents: 1,
+        pointerEvents: 1,
         // Pace by time, not by skipping frames: a skipped frame on a static page (one hover repaint) never arrives, while the host holds the newest paced frame.
         everyNthFrame: 1,
         minFrameIntervalMs: 33
@@ -168,6 +173,8 @@ function dispatchScreencastResponse(
     events.javaScriptDialog.close()
   } else if (event.type === 'driver') {
     events.onDriver?.(event)
+  } else if (event.type === 'pointer') {
+    events.onPointer?.(event.pointer)
   } else if (event.type === 'downloadRequested' || event.type === 'downloadFinished') {
     showRemoteBrowserDownloadNotice(
       event,

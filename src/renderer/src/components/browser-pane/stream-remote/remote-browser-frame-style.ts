@@ -26,3 +26,45 @@ export function getRemoteBrowserFrameStyle(
     objectFit: 'fill'
   }
 }
+
+const REMOTE_CURSORS: Readonly<Record<string, string>> = {
+  hand: 'pointer',
+  text: 'text',
+  crosshair: 'crosshair',
+  'vertical-text': 'vertical-text',
+  move: 'move',
+  grab: 'grab',
+  grabbing: 'grabbing',
+  wait: 'wait',
+  progress: 'progress',
+  help: 'help',
+  copy: 'copy',
+  alias: 'alias',
+  'context-menu': 'context-menu',
+  cell: 'cell',
+  'not-allowed': 'not-allowed',
+  nodrop: 'no-drop',
+  'e-resize': 'e-resize',
+  'w-resize': 'w-resize',
+  'n-resize': 'n-resize',
+  's-resize': 's-resize',
+  'ne-resize': 'ne-resize',
+  'nw-resize': 'nw-resize',
+  'se-resize': 'se-resize',
+  'sw-resize': 'sw-resize',
+  'ew-resize': 'ew-resize',
+  'ns-resize': 'ns-resize',
+  'nesw-resize': 'nesw-resize',
+  'nwse-resize': 'nwse-resize',
+  'col-resize': 'col-resize',
+  'row-resize': 'row-resize',
+  'zoom-in': 'zoom-in',
+  'zoom-out': 'zoom-out',
+  none: 'none'
+}
+
+export function getRemoteBrowserCursor(cursor: string | undefined): string {
+  return cursor && Object.hasOwn(REMOTE_CURSORS, cursor)
+    ? (REMOTE_CURSORS[cursor] ?? 'default')
+    : 'default'
+}

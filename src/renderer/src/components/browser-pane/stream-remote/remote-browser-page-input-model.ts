@@ -77,7 +77,9 @@ export const NO_REMOTE_BROWSER_STREAM_BRIDGE: RemoteBrowserStreamBridge = {
   syncViewport: async () => {}
 }
 
-export function getRemoteBrowserMouseButton(button: number): 'left' | 'middle' | 'right' | null {
+export type RemoteBrowserMouseButton = 'left' | 'middle' | 'right'
+
+export function getRemoteBrowserMouseButton(button: number): RemoteBrowserMouseButton | null {
   if (button === 0) {
     return 'left'
   }
