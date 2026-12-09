@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import React from 'react'
 import {
   CircleDot,
@@ -71,7 +72,8 @@ export type RepoHeaderProjectActions = {
   onCreateForRepo: (projectId: string) => void
 }
 
-export function RepoHeaderProjectActionsMenu({
+// Memoized: the sidebar re-renders every header row when the active workspace changes.
+export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjectActionsMenu({
   repo,
   label,
   projectGroups: allProjectGroups,
@@ -82,6 +84,8 @@ export function RepoHeaderProjectActionsMenu({
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
+  // Memoized: subscribe so a language change still repaints its labels.
+  useTranslation()
   const projectGroups = useSelectableProjectGroups(allProjectGroups)
   return (
     <DropdownMenu modal={false}>
@@ -181,9 +185,9 @@ export function RepoHeaderProjectActionsMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
+})
 
-export function RepoHeaderCreateWorkspaceButton({
+export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCreateWorkspaceButton({
   repo,
   label,
   createState,
@@ -194,6 +198,8 @@ export function RepoHeaderCreateWorkspaceButton({
   createState: ReturnType<typeof getRepoHeaderCreateState> | null
   onCreateForRepo: (projectId: string) => void
 }): React.JSX.Element {
+  // Memoized: subscribe so a language change still repaints its labels.
+  useTranslation()
   const fallbackLabel = translate(
     'auto.components.sidebar.WorktreeList.bb85cd86ba',
     'Create workspace for {{value0}}',
@@ -251,4 +257,4 @@ export function RepoHeaderCreateWorkspaceButton({
       </TooltipContent>
     </Tooltip>
   )
-}
+})

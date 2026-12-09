@@ -1,6 +1,7 @@
 import { NotificationCardStack } from '../components/NotificationCardStack'
 import { GlobalAskPrompt } from '../components/fork-ask-question-tool/GlobalAskPrompt'
-import { Suspense } from 'react'
+import { useTranslation } from 'react-i18next'
+import { memo, Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -130,11 +131,13 @@ function shouldMountUpdateCardForStatus(status: UpdateStatus): boolean {
  * Every overlay and modal hosted at the App root, in a fixed sibling order so stacking stays
  * stable. Each is gated so its chunk is only fetched once the surface can actually appear.
  */
-export function AppRootSurfaces(props: {
+export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   floatingWorkspace: FloatingWorkspacePanelState
   onboardingGate: OnboardingGate
 }): React.JSX.Element {
   const { floatingWorkspace, onboardingGate } = props
+  // Memoized: subscribe so a language change still repaints its labels.
+  useTranslation()
   const importOfferStatus = useImportOfferStatus()
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
   usePreloadWorktreeJumpPalette()
@@ -408,4 +411,4 @@ export function AppRootSurfaces(props: {
       </Suspense>
     </>
   )
-}
+})
