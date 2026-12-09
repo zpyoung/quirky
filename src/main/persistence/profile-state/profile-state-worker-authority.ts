@@ -94,16 +94,16 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     return this.backups.drain()
   }
 
-  close(): Promise<void> {
+  close(refreshLegacyDocuments = true): Promise<void> {
     this.writer.stopAdmission()
-    this.closing ??= this.finishClose()
+    this.closing ??= this.finishClose(refreshLegacyDocuments)
     return this.closing
   }
 
   async pauseForMaintenance(): Promise<ProfileStateMaintenance> {
     this.assertWritable()
     const writer = this.writer
-    await this.close()
+    await this.close(false)
     const revision = writer.acknowledgedRevision
     let consumed = false
     return {
@@ -122,7 +122,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
           await this.writer.ready
           this.assertWritable()
         } catch (error) {
-          await this.close()
+          await this.close(false)
           throw error
         }
       }
@@ -130,7 +130,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   async quarantineDatabase(quarantineRoot?: string, reason?: string) {
-    await this.close()
+    await this.close(false)
     return quarantineProfileStateDatabase(
       this.initialization.databasePath,
       this.initialization.profileId,
@@ -139,9 +139,12 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     )
   }
 
-  private async finishClose(): Promise<void> {
+  private async finishClose(refreshLegacyDocuments: boolean): Promise<void> {
     this.backups.stop()
-    const settled = await Promise.allSettled([this.backups.drain(), this.writer.close()])
+    const settled = await Promise.allSettled([
+      this.backups.drain(),
+      this.writer.close(refreshLegacyDocuments)
+    ])
     for (const result of settled) {
       if (result.status === 'rejected') {
         throw result.reason
