@@ -65,7 +65,7 @@ export function EmulatorPaneToolbar({
         onValueChange={onSelectDevice}
         disabled={loading || devices.length === 0}
       >
-        <SelectTrigger density="compact" className="h-7 w-[220px]">
+        <SelectTrigger className="h-7 w-[220px]">
           <SelectValue
             placeholder={translate(
               'auto.components.emulator.pane.emulator.pane.toolbar.3d836b879c',
