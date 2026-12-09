@@ -9,7 +9,7 @@ import {
 import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
 import { AVATAR_BOT_VERBS } from '../../shared/avatar/avatar-bot-verbs'
-import { findBotVerb, isBotInHostVerb } from '../../shared/bots/bot-verbs'
+import { findBotVerb } from '../../shared/bots/bot-verbs'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
 import { runAsBotSession, type GateBotPort } from './avatar-gate-bots'
 import {
@@ -29,6 +29,7 @@ import {
   runAgentMessage,
   runQuestionAnswer
 } from './avatar-gate-agent-verbs'
+import { assertBotStillAuthorized, invokeBotInHost } from './avatar-gate-bot-verbs'
 import { checkCall } from './avatar-gate-check'
 import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
@@ -156,38 +157,7 @@ export class AvatarGate implements AvatarGateServices {
     if (verb.binding === 'rpc') {
       return this.invokeRpc(frame, verb, call.args)
     }
-    return this.invokeBotInHost(frame, role, call.args)
-  }
-
-  private async invokeBotInHost(
-    frame: CallFrame,
-    role: BotSessionRole,
-    rawArgs: unknown
-  ): Promise<AvatarGateResult> {
-    const bots = this.deps.bots
-    if (bots === undefined || !isBotInHostVerb(frame.verb.name)) {
-      throw this.refuse(frame, 'avatar_verb_refused', `${frame.verb.name} is not a bot verb.`)
-    }
-    const args = parseLocalInHostArgs(this, frame, rawArgs)
-    if (frame.verb.effect === 'mutate') {
-      this.applyActionRules(frame, { ...NO_RULE_CONTEXT, botId: role.botId })
-      if (role.origin === 'outsider') {
-        await this.floor(frame, ['unsolicited'], {
-          summary: this.summarize(frame),
-          commands: [],
-          worktreeId: null
-        })
-      }
-    }
-    const result = await bots.run(frame.verb.name, args, { ...role, sessionId: frame.sessionId })
-    if (frame.verb.effect === 'mutate') {
-      this.deps.stores.log.append({
-        kind: 'action',
-        target: null,
-        body: { verb: frame.verb.name, method: null, host: frame.hostId, bot: role.botId }
-      })
-    }
-    return { result }
+    return invokeBotInHost(this, bots, frame, role, call.args)
   }
 
   /** Drops the cached scope of a finished turn. */
@@ -221,6 +191,7 @@ export class AvatarGate implements AvatarGateServices {
       await this.floor(frame, planned.reasons, planned.card)
       plan = await recheckAfterApproval(this, frame, verb, rawArgs, planned)
     }
+    assertBotStillAuthorized(this, frame)
     const result = await dispatchPlan(this, frame, plan)
     this.recordMutation(frame, verb, plan, result)
     if (plan.releaseItem !== null) {
@@ -401,7 +372,10 @@ export class AvatarGate implements AvatarGateServices {
       summary: card.summary,
       commands: card.commands,
       prompts: card.prompts ?? [],
-      originalText: this.originalTextFor(frame),
+      originalText:
+        frame.bot?.origin === 'outsider' ? frame.bot.outsider.text : this.originalTextFor(frame),
+      ...(frame.bot?.origin === 'outsider' ? { outsiderSender: frame.bot.outsider.sender } : {}),
+      ...(card.actionDetails === undefined ? {} : { actionDetails: card.actionDetails }),
       worktreeId: card.worktreeId,
       ...(card.verified === undefined ? {} : { verified: card.verified }),
       ...(frame.bot === undefined

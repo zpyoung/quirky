@@ -31,6 +31,20 @@ export const HostedReviewMerge = HostedReviewVerbTarget.extend({
   confirm: z.boolean().optional()
 })
 
+export const HostedReviewMergeExpectation = z.object({
+  url: z.string().min(1),
+  headSha: z.string().min(1),
+  action: z.enum(['merge', 'enqueue']),
+  mergeMethod: z.enum(['merge', 'squash', 'rebase']).nullable()
+})
+
+export const HostedReviewMergePinned = HostedReviewVerbTarget.extend({
+  method: z.enum(['merge', 'squash', 'rebase']).optional(),
+  expected: HostedReviewMergeExpectation
+}).strict()
+
+export type HostedReviewMergePin = z.infer<typeof HostedReviewMergeExpectation>
+
 /** Why a worktree has no review to read: a folder workspace, a detached HEAD, or no open PR/MR. */
 export type HostedReviewAbsentReason = 'folder' | 'no-branch' | 'no-review'
 
