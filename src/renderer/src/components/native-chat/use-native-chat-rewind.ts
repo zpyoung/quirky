@@ -3,7 +3,11 @@ import { toast } from 'sonner'
 import type { ConfirmationDialogContextValue } from '@/components/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import {
+  agentSessionRewindFields,
   isAgentSessionRewindTarget,
+  type AgentSessionRewindCheckpointAvailability,
+  type AgentSessionRewindFilesOutcome,
+  type AgentSessionRewindParams,
   type AgentSessionRewindReason,
   type AgentSessionRewindResult,
   type AgentSessionRewindSupport
@@ -12,6 +16,11 @@ import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-reco
 import type { AgentSessionWriteFailure } from '../../../../shared/agent-session-write-failure'
 import type { StructuredAgentSessionState } from '../../../../shared/structured-agent-session-reducer'
 import {
+  nativeChatRewindFilesOutcomeCopy,
+  nativeChatRewindFilesRestoredCopy,
+  nativeChatRewindFilesUnavailableCopy,
+  nativeChatRewindFilesUndoneCopy,
+  nativeChatRewindUndoFilesLabel,
   nativeChatRewindPendingCopy,
   nativeChatRewindReasonCopy,
   nativeChatRewindReturnedUnknownCopy,
@@ -67,10 +76,64 @@ export type RewindInput = {
   /** The host's in-doubt latch: disables the action, never sending. */
   hostBlockedReason?: AgentSessionRewindReason
   blocked: boolean
-  send: (fields: {
-    itemId: string
-    expectedEpoch: string
-  }) => Promise<StructuredAgentSessionWriteOutcome<AgentSessionRewindResult>>
+  send: (
+    fields: Omit<AgentSessionRewindParams, 'envelope'>
+  ) => Promise<StructuredAgentSessionWriteOutcome<AgentSessionRewindResult>>
+  /** Whether the workspace files can go back with the message; null when the host can't say. */
+  checkFiles?: (
+    itemId: string,
+    signal: AbortSignal
+  ) => Promise<AgentSessionRewindCheckpointAvailability | null>
+  /** Puts back the files the chat's latest file rewind replaced. */
+  undoFiles?: () => Promise<AgentSessionRewindFilesOutcome>
+}
+
+/** How long the confirmation waits to learn whether files can go back too before it opens without. */
+const REWIND_FILES_CHECK_TIMEOUT_MS = 5_000
+
+/** The "Also rewind workspace files" option, or null when the host can't restore files. */
+async function rewindFilesOption(
+  input: RewindInput,
+  itemId: string
+): Promise<{ available: boolean; note: string } | null> {
+  const availability = await input
+    .checkFiles?.(itemId, AbortSignal.timeout(REWIND_FILES_CHECK_TIMEOUT_MS))
+    .catch(() => ({ canRestoreFiles: false, reason: 'checkpoint-unavailable' }) as const)
+  if (!availability) {
+    return null
+  }
+  return availability.canRestoreFiles
+    ? {
+        available: true,
+        note: translate(
+          'components.native-chat.rewind.restoreFilesDescription',
+          "Undoes every file change in this workspace since this turn: the agent's, yours, other chats', and untracked files. You can undo the rewind afterwards."
+        )
+      }
+    : { available: false, note: nativeChatRewindFilesUnavailableCopy(availability.reason) }
+}
+
+/** The toast after a rewind that restored files, with the way back to the files it replaced. */
+function offerFilesUndo(undoFiles: RewindInput['undoFiles']): void {
+  toast.success(nativeChatRewindFilesRestoredCopy(), {
+    duration: 15_000,
+    ...(undoFiles
+      ? {
+          action: {
+            label: nativeChatRewindUndoFilesLabel(),
+            onClick: () => {
+              void undoFiles()
+                .catch(() => ({ ok: false, reason: 'file-restore-failed' }) as const)
+                .then((undone) =>
+                  undone.ok
+                    ? toast.success(nativeChatRewindFilesUndoneCopy())
+                    : toast.error(nativeChatRewindReasonCopy(undone.reason))
+                )
+            }
+          }
+        }
+      : {})
+  })
 }
 
 function laterTurnsWords(count: number): string {
@@ -89,7 +152,10 @@ function laterTurnsWords(count: number): string {
 
 /** The confirmation for a rewind: the plain one, or, with `scope`, one that names the harness and
  *  the turns it removes and says when the engine starts fresh instead of rewinding natively. */
-function rewindConfirmCopy(scope: NativeChatRewindScope | undefined): {
+function rewindConfirmCopy(
+  scope: NativeChatRewindScope | undefined,
+  offersFiles: boolean
+): {
   title: string
   description: string
   confirmLabel: string
@@ -97,10 +163,15 @@ function rewindConfirmCopy(scope: NativeChatRewindScope | undefined): {
   if (!scope) {
     return {
       title: translate('components.native-chat.rewind.title', 'Rewind to here?'),
-      description: translate(
-        'components.native-chat.rewind.confirmation',
-        'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
-      ),
+      description: offersFiles
+        ? translate(
+            'components.native-chat.rewind.confirmationBase',
+            'Discard this message and everything after it? The message returns to the composer so you can edit and resend it.'
+          )
+        : translate(
+            'components.native-chat.rewind.confirmation',
+            'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
+          ),
       confirmLabel: translate('components.native-chat.rewind.confirm', 'Rewind')
     }
   }
@@ -117,10 +188,15 @@ function rewindConfirmCopy(scope: NativeChatRewindScope | undefined): {
           'Discard this message and everything after it?'
         ),
     ...(scope.laterTurns > 0 ? [laterTurnsWords(scope.laterTurns)] : []),
-    translate(
-      'components.native-chat.rewind.messageReturns',
-      'The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
-    ),
+    offersFiles
+      ? translate(
+          'components.native-chat.rewind.messageReturnsBase',
+          'The message returns to the composer so you can edit and resend it.'
+        )
+      : translate(
+          'components.native-chat.rewind.messageReturns',
+          'The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
+        ),
     ...(scope.startsFresh
       ? [
           translate(
@@ -288,14 +364,35 @@ export function useNativeChatRewind(input: RewindInput) {
       inFlight.current = true
       let keepBlocked = false
       try {
-        const copy = rewindConfirmCopy(scope)
+        const files = await rewindFilesOption(captured, itemId)
+        if (!active.current) {
+          return
+        }
+        let restoreFiles = false
+        const copy = rewindConfirmCopy(scope, files?.available === true)
         const confirmed = await confirm({
           title: copy.title,
           description: copy.description,
           confirmLabel: copy.confirmLabel,
           cancelLabel: translate('components.native-chat.rewind.cancel', 'Cancel'),
           confirmVariant: 'destructive',
-          cancelVariant: 'ghost'
+          cancelVariant: 'ghost',
+          ...(files
+            ? {
+                option: {
+                  label: translate(
+                    'components.native-chat.rewind.restoreFilesLabel',
+                    'Also rewind workspace files'
+                  ),
+                  note: files.note,
+                  checked: files.available,
+                  disabled: !files.available,
+                  onConfirmed: (checked: boolean) => {
+                    restoreFiles = checked
+                  }
+                }
+              }
+            : {})
         })
         const current = latest.current
         if (!confirmed || !active.current || current.sessionId !== captured.sessionId) {
@@ -315,7 +412,13 @@ export function useNativeChatRewind(input: RewindInput) {
         }
         blockedRef.current = true
         setSending(true)
-        const outcome = await current.send({ itemId, expectedEpoch })
+        const outcome = await current.send(
+          agentSessionRewindFields({
+            itemId,
+            expectedEpoch,
+            ...(restoreFiles ? { restoreFiles: true } : {})
+          })
+        )
         if (!active.current || latest.current.sessionId !== captured.sessionId) {
           return
         }
@@ -327,6 +430,12 @@ export function useNativeChatRewind(input: RewindInput) {
         }
         if (outcome.kind === 'done') {
           giveBack()
+          const filesNote = restoreFiles ? nativeChatRewindFilesOutcomeCopy(outcome.value) : null
+          if (filesNote) {
+            toast.error(filesNote)
+          } else if (outcome.value.filesRestored === true) {
+            offerFilesUndo(current.undoFiles)
+          }
           const caughtUp =
             reset ||
             (outcome.value.sequence !== undefined &&

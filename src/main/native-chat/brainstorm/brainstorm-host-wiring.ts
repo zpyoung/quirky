@@ -8,6 +8,7 @@ import { resolveAgentSessionLaunchDirectory } from '../../runtime/agent-session-
 import type { StructuredAgentTurnHost } from '../../runtime/orchestration/send-agent-turn'
 import { structuredAgentSessionConversationFence } from '../agent-session-wire/structured-agent-session-provider-child'
 import type { StructuredAgentSessionHostDeps } from '../agent-session-wire/structured-agent-session-host-types'
+import type { StructuredAgentSessionTurnCompletionSubscriber } from '../agent-session-wire/structured-agent-session-turn-completion-feed'
 import { detectQuirkSkills } from './brainstorm-hand-off'
 import type { BrainstormAgentLaunch, BrainstormJournal } from './brainstorm-host-types'
 import { StructuredAgentSessionBrainstorms } from './brainstorm-host-model'
@@ -57,6 +58,33 @@ export function createHostBrainstorms(
     restartAgent: host.restartAgent,
     get logger() {
       return host.deps().logger
+    }
+  })
+}
+
+/** Tells the chat's brainstorm each turn that settles, so its stage advances on the agent's reply. */
+export function subscribeBrainstormTurnSettlements(
+  feed: {
+    subscribeTurnCompletions: (
+      subscriber: StructuredAgentSessionTurnCompletionSubscriber
+    ) => () => void
+  },
+  brainstorms: Pick<StructuredAgentSessionBrainstorms, 'onTurnSettled'>,
+  logger: Pick<StructuredAgentSessionHostDeps['logger'], 'warn'>
+): void {
+  feed.subscribeTurnCompletions({
+    id: BRAINSTORM_CALLER_KEY,
+    emit: (event) => {
+      if (event.type === 'completion') {
+        const { sessionId, turnId, outcome } = event.completion
+        brainstorms.onTurnSettled(sessionId, turnId, outcome).catch((error: unknown) =>
+          logger.warn('a brainstorm could not read a settled turn', {
+            scope: 'brainstorm',
+            sessionId,
+            error
+          })
+        )
+      }
     }
   })
 }

@@ -186,6 +186,21 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
     }
   }
 
+  /** Whether a terminal agent pane in the workspace is mid-turn, so a chat's file rewind waits. */
+  protected async hasWorkingTerminalAgent(workspaceId: string): Promise<boolean> {
+    const { terminals } = await this.listTerminals(`id:${workspaceId}`)
+    const statuses = await Promise.all(
+      terminals
+        .filter((terminal) => terminal.connected && terminal.ptyId)
+        .map((terminal) => this.getTerminalAgentStatus(terminal.handle).catch(() => null))
+    )
+    return statuses.some(
+      (status) =>
+        status?.isRunningAgent === true &&
+        (status.status === 'working' || status.status === 'permission')
+    )
+  }
+
   listRepos(): Repo[] {
     return this.store?.getRepos() ?? []
   }
@@ -266,6 +281,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       // in a plain folder lands in the folder rather than failing to resolve.
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
+      hasWorkingTerminalAgent: (workspaceId) => this.hasWorkingTerminalAgent(workspaceId),
       resolveWorkspacePortBlock: (workspaceId) =>
         ensurePortBlockForWorkspaceId(this.requireStore(), workspaceId, (change) =>
           this.notifyWorkspacePortBlockMirrored(change)

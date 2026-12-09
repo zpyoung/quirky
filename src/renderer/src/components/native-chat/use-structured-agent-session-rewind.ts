@@ -2,6 +2,10 @@ import { useMemo } from 'react'
 import type { AgentSessionRewindResult } from '../../../../shared/agent-session-rewind'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { useStructuredAgentSessionHostRecoversRewindOnSend } from '@/runtime/structured-agent-session-host-capability'
+import {
+  readStructuredAgentSessionRewindCheckpoint,
+  undoStructuredAgentSessionRewindFiles
+} from '@/runtime/structured-agent-session-client'
 import type { StructuredAgentSessionWrite } from './use-structured-agent-session-mutate'
 import {
   useNativeChatRewind,
@@ -43,7 +47,10 @@ export function useStructuredAgentSessionRewind(
       support,
       blocked,
       send: (fields) =>
-        write<AgentSessionRewindResult>('agentSession.rewind', 'agentSession.rewind', fields)
+        write<AgentSessionRewindResult>('agentSession.rewind', 'agentSession.rewind', fields),
+      checkFiles: (itemId, signal) =>
+        readStructuredAgentSessionRewindCheckpoint(target, sessionId, itemId, signal),
+      undoFiles: () => undoStructuredAgentSessionRewindFiles(target, sessionId)
     }),
     [
       blocked,
@@ -55,6 +62,7 @@ export function useStructuredAgentSessionRewind(
       sessionId,
       state,
       support,
+      target,
       write
     ]
   )
