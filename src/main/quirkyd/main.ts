@@ -30,6 +30,9 @@ import { parseArgs } from './quirkyd-command-arguments'
 import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import { preflightQuirkydPtyRuntime } from './quirkyd-runtime-native-preflight'
 import { checkNodePtyPrecondition } from './node-pty-precondition'
+import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+
+installFatalSignalListenerGuard()
 
 // Why exit before the preflight: reaching this line means the whole module graph resolved
 // under plain Node, which is all the build guard needs to prove. Probing natives or
