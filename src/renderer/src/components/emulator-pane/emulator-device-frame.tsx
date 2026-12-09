@@ -34,6 +34,7 @@ import { useEmulatorScreenKeyboard } from './use-emulator-screen-keyboard'
 import { useEmulatorStreamWindowVisible } from './use-emulator-stream-window-visibility'
 
 type EmulatorDeviceFrameProps = {
+  worktreeId: string
   previewUrl?: string
   wsUrl?: string
   streamKey?: string
@@ -62,6 +63,7 @@ type ScreenCoordinateEvent = Pick<
 >
 
 export function EmulatorDeviceFrame({
+  worktreeId,
   previewUrl,
   wsUrl,
   streamKey,
@@ -95,7 +97,8 @@ export function EmulatorDeviceFrame({
     useEmulatorScreenKeyboard({
       cancelKeyboardFrames,
       canInteract,
-      sendKeyboardFrames
+      sendKeyboardFrames,
+      worktreeId
     })
 
   useEffect(() => {

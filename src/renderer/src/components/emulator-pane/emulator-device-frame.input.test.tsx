@@ -20,6 +20,9 @@ type PointerInit = {
   pointerId?: number
 }
 
+const callRuntimeRpc = vi.hoisted(() => vi.fn())
+vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc }))
+
 class FakeWebSocket {
   static CONNECTING = 0
   static OPEN = 1
@@ -73,6 +76,8 @@ beforeEach(() => {
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true
   vi.stubGlobal('WebSocket', FakeWebSocket as unknown as typeof WebSocket)
+  vi.stubGlobal('api', { app: { onKeyboardLayoutChanged: () => () => undefined } })
+  callRuntimeRpc.mockReset().mockResolvedValue({ physicalKeys: false })
   FakeWebSocket.instances = []
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -95,6 +100,7 @@ function renderFrame(props?: {
   act(() => {
     root.render(
       <EmulatorDeviceFrame
+        worktreeId="wt-1"
         previewUrl="http://127.0.0.1:3100/stream.mjpeg"
         wsUrl="ws://127.0.0.1:3100/ws"
         loading={false}
@@ -159,11 +165,21 @@ function wheelEvent(init: {
 
 function keyEvent(
   type: string,
-  init: { altKey?: boolean; ctrlKey?: boolean; key: string; metaKey?: boolean; shiftKey?: boolean }
+  init: {
+    altKey?: boolean
+    capsLock?: boolean
+    code?: string
+    ctrlKey?: boolean
+    key: string
+    metaKey?: boolean
+    shiftKey?: boolean
+  }
 ): Event {
   const event = new Event(type, { bubbles: true, cancelable: true })
   Object.defineProperties(event, {
     altKey: { value: init.altKey ?? false },
+    code: { value: init.code ?? '' },
+    getModifierState: { value: (key: string) => key === 'CapsLock' && init.capsLock === true },
     ctrlKey: { value: init.ctrlKey ?? false },
     isComposing: { value: false },
     key: { value: init.key },
@@ -181,6 +197,12 @@ function pasteEvent(text: string): Event {
     }
   })
   return event
+}
+
+async function enableCapture(screen: HTMLElement): Promise<void> {
+  await act(async () => {
+    screen.dispatchEvent(keyEvent('keydown', { key: 'Enter' }))
+  })
 }
 
 function decodedSentMessages(tag: number): unknown[] {
@@ -244,7 +266,7 @@ describe('EmulatorDeviceFrame input', () => {
     ])
   })
 
-  it('forwards focused keyboard text as serve-sim HID frames', () => {
+  it('forwards focused keyboard text as serve-sim HID frames', async () => {
     vi.useFakeTimers()
     renderFrame()
     act(() => {
@@ -252,8 +274,8 @@ describe('EmulatorDeviceFrame input', () => {
     })
     const screen = getScreen()
 
+    await enableCapture(screen)
     act(() => {
-      screen.dispatchEvent(keyEvent('keydown', { key: 'Enter' }))
       screen.dispatchEvent(keyEvent('keydown', { key: 'A' }))
     })
 
@@ -271,33 +293,27 @@ describe('EmulatorDeviceFrame input', () => {
     ])
   })
 
-  it('forwards focused paste text as bounded serve-sim HID frames', () => {
-    vi.useFakeTimers()
+  it('pastes focused paste text through the simulator pasteboard in one call', async () => {
     renderFrame()
     act(() => {
       FakeWebSocket.instances[0]?.open()
     })
     const screen = getScreen()
-    const paste = pasteEvent('ab')
+    const paste = pasteEvent('Merhaba şğü')
 
-    act(() => {
-      screen.dispatchEvent(keyEvent('keydown', { key: 'Enter' }))
+    await enableCapture(screen)
+    await act(async () => {
       screen.dispatchEvent(paste)
+      await Promise.resolve()
     })
 
     expect(paste.defaultPrevented).toBe(true)
-    expect(decodedSentKeyboardFrames()).toEqual([{ type: 'down', usage: 4 }])
-
-    act(() => {
-      vi.advanceTimersByTime(12)
+    expect(callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'emulator.type', {
+      paste: true,
+      text: 'Merhaba şğü',
+      worktree: 'wt-1'
     })
-
-    expect(decodedSentKeyboardFrames()).toEqual([
-      { type: 'down', usage: 4 },
-      { type: 'up', usage: 4 },
-      { type: 'down', usage: 5 },
-      { type: 'up', usage: 5 }
-    ])
+    expect(decodedSentKeyboardFrames()).toEqual([])
   })
 
   it('rejects oversized screen paste without scheduling keyboard frames', async () => {
@@ -308,18 +324,22 @@ describe('EmulatorDeviceFrame input', () => {
     const screen = getScreen()
     const paste = pasteEvent('a'.repeat(EMULATOR_KEYBOARD_PASTE_MAX_BYTES + 1))
 
+    await enableCapture(screen)
     await act(async () => {
-      screen.dispatchEvent(keyEvent('keydown', { key: 'Enter' }))
       screen.dispatchEvent(paste)
       await Promise.resolve()
     })
 
     expect(paste.defaultPrevented).toBe(true)
-    expect(decodedSentKeyboardFrames()).toEqual([])
+    expect(callRuntimeRpc).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'emulator.type',
+      expect.anything()
+    )
     expect(toast.error).toHaveBeenCalledWith('Paste is too large for emulator keyboard input.')
   })
 
-  it('releases pressed keyboard usages when delayed frames are canceled by cleanup', () => {
+  it('releases pressed keyboard usages when delayed frames are canceled by cleanup', async () => {
     vi.useFakeTimers()
     renderFrame()
     act(() => {
@@ -327,8 +347,8 @@ describe('EmulatorDeviceFrame input', () => {
     })
     const screen = getScreen()
 
+    await enableCapture(screen)
     act(() => {
-      screen.dispatchEvent(keyEvent('keydown', { key: 'Enter' }))
       screen.dispatchEvent(keyEvent('keydown', { key: 'A' }))
     })
 
@@ -344,7 +364,7 @@ describe('EmulatorDeviceFrame input', () => {
     ])
   })
 
-  it('does not trap Tab focus until keyboard capture is explicitly active', () => {
+  it('does not trap Tab focus until keyboard capture is explicitly active', async () => {
     vi.useFakeTimers()
     renderFrame()
     act(() => {
@@ -363,8 +383,10 @@ describe('EmulatorDeviceFrame input', () => {
 
     const enterCapture = keyEvent('keydown', { key: 'Enter' })
     const tabDuringCapture = keyEvent('keydown', { key: 'Tab', shiftKey: true })
-    act(() => {
+    await act(async () => {
       screen.dispatchEvent(enterCapture)
+    })
+    act(() => {
       screen.dispatchEvent(tabDuringCapture)
     })
 
@@ -391,6 +413,50 @@ describe('EmulatorDeviceFrame input', () => {
 
     expect(escapeCapture.defaultPrevented).toBe(true)
     expect(tabAfterEscape.defaultPrevented).toBe(false)
+  })
+
+  it('sends the physical key once the simulator follows the Mac keyboard layout', async () => {
+    vi.useFakeTimers()
+    let finishSync: (result: { physicalKeys: boolean }) => void = () => {}
+    callRuntimeRpc.mockReturnValue(new Promise((resolve) => (finishSync = resolve)))
+    renderFrame()
+    act(() => {
+      FakeWebSocket.instances[0]?.open()
+    })
+    const screen = getScreen()
+
+    // Turkish Q: the key right of L types "ş" ("Ş" with Caps Lock), Option+Q types "@".
+    act(() => {
+      screen.dispatchEvent(keyEvent('keydown', { key: 'Enter' }))
+      screen.dispatchEvent(keyEvent('keydown', { code: 'Semicolon', key: 'ş' }))
+    })
+    expect(decodedSentKeyboardFrames()).toEqual([])
+    await act(async () => {
+      finishSync({ physicalKeys: true })
+    })
+    act(() => {
+      vi.runAllTimers()
+      screen.dispatchEvent(keyEvent('keydown', { altKey: true, code: 'KeyQ', key: '@' }))
+      vi.runAllTimers()
+      screen.dispatchEvent(keyEvent('keydown', { capsLock: true, code: 'Semicolon', key: 'Ş' }))
+      vi.runAllTimers()
+    })
+
+    expect(callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'emulator.syncKeyboardLayout', {
+      worktree: 'wt-1'
+    })
+    expect(decodedSentKeyboardFrames()).toEqual([
+      { type: 'down', usage: 0x33 },
+      { type: 'up', usage: 0x33 },
+      { type: 'down', usage: 0xe2 },
+      { type: 'down', usage: 0x14 },
+      { type: 'up', usage: 0x14 },
+      { type: 'up', usage: 0xe2 },
+      { type: 'down', usage: 0xe1 },
+      { type: 'down', usage: 0x33 },
+      { type: 'up', usage: 0x33 },
+      { type: 'up', usage: 0xe1 }
+    ])
   })
 
   it('leaves host modifier shortcuts alone while focused', () => {
