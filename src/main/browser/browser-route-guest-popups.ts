@@ -1,10 +1,16 @@
 import type { Session, WebContents } from 'electron'
 import { QUIRKY_BROWSER_BLANK_URL } from '../../shared/constants'
-import { isBlankBrowserPopupUrl, normalizeBrowserPopupUrl } from './browser-popup-new-tab-intent'
+import {
+  isBlankBrowserPopupUrl,
+  normalizeBrowserPopupUrl,
+  waitsForPopupOpener,
+  type NewBrowserTabPopupRequest
+} from './browser-popup-new-tab-intent'
 import { enforceBrowserRouteWebRtcPolicy } from './browser-route-webrtc-policy'
 import {
   trackBrowserGuestInputGesture,
-  type BrowserGuestInputGesture
+  type BrowserGuestInputGesture,
+  type ObservedBrowserGuestGesture
 } from './browser-guest-input-gesture'
 import {
   registerBrowserRouteGuestPopup,
@@ -15,8 +21,10 @@ import {
   type BrowserRouteGuestPopupWindow
 } from './browser-route-guest-popup-window-options'
 import { openPopupWithOriginBar, type PopupChildWindowOptions } from './popup-origin-bar-window'
+import { discardPopupChildWindow, popupChildOpener } from './browser-popup-child-replacement'
 import { allowNativeBrowserPopup, isNativeBrowserPopupRequest } from './browser-popup-native-window'
 import { allowPageUnload } from './browser-guest-unload-policy'
+import { trackBrowserPopupUserAgentDemand } from './browser-guest-frame-user-agent-demand'
 
 /** Bounded so a page holding a real gesture stream cannot paper the desktop in windows. */
 export const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
@@ -25,6 +33,14 @@ export type BrowserRouteGuestPopupDependencies = {
   getPartitionForSession: (session: Session) => string | null
   /** Route guests replace the manager's popup handler, so a denial is otherwise entirely silent. */
   reportBlockedPopup?: (input: { openerWebContentsId: number; url: string }) => void
+  openNewTabPopup?: (
+    source: WebContents,
+    request: NewBrowserTabPopupRequest,
+    observed: ObservedBrowserGuestGesture | null,
+    childOpener?: Electron.WebFrameMain | null
+  ) => boolean
+  releaseAgentLead?: (guestId: number) => void
+  isAgentCommandShownHere?: (guestId: number) => boolean
   /** Seam for tests; production always opens the shared origin-bar window. */
   openPopupWindow?: (
     options: PopupChildWindowOptions,
@@ -60,7 +76,16 @@ export function createBrowserRouteGuestPopupController(input: {
   const popups = new Set<BrowserRouteGuestPopupWindow>()
   const gestures = new Set<BrowserGuestInputGesture>()
   const popupWebContentsIds = new Set<number>()
-  const openerGesture = trackBrowserGuestInputGesture(input.opener)
+  const { isAgentCommandShownHere, releaseAgentLead, openNewTabPopup } = input.dependencies
+  const gestureOptions = {
+    isAgentCommandShownHere,
+    onActivatingInput: (byAgent: boolean) => {
+      if (!byAgent && !input.opener.isDestroyed()) {
+        releaseAgentLead?.(input.opener.id)
+      }
+    }
+  }
+  const openerGesture = trackBrowserGuestInputGesture(input.opener, undefined, gestureOptions)
   gestures.add(openerGesture)
   // Why only dispose latches: fencing must be reversible, because a reconnected page regains
   // navigation authority and its OAuth popups have to work again. `isNavigationAllowed` is what
@@ -97,7 +122,7 @@ export function createBrowserRouteGuestPopupController(input: {
     if (!enforceBrowserRouteWebRtcPolicy(contents, () => {})) {
       return false
     }
-    const gesture = trackBrowserGuestInputGesture(contents)
+    const gesture = trackBrowserGuestInputGesture(contents, undefined, gestureOptions)
     gestures.add(gesture)
     try {
       // Descendants inherit the same envelope; nothing about being a popup relaxes it.
@@ -106,6 +131,7 @@ export function createBrowserRouteGuestPopupController(input: {
       contents.on('will-redirect', onPopupNavigate)
       // Why here: route popups skip attachGuestPolicies, so the browsing guests' unload rule never reaches them.
       contents.on('will-prevent-unload', allowPageUnload)
+      trackBrowserPopupUserAgentDemand(contents)
       // Ownership before first load: a download can start on the popup's very first navigation, and
       // an unowned route popup fails closed instead of routing to the opener's remote workspace.
       // Descendants register against the root opener, so a chain never needs walking.
@@ -175,14 +201,23 @@ export function createBrowserRouteGuestPopupController(input: {
     gesture: BrowserGuestInputGesture
   ): (details?: PopupRequest) => Electron.WindowOpenHandlerResponse {
     return (details) => {
-      const clicked = gesture.consume()
+      const observed = gesture.consume()
       const normalized = normalizeBrowserPopupUrl(details?.url)
+      const request = {
+        url: details?.url ?? '',
+        frameName: details?.frameName ?? '',
+        disposition: details?.disposition ?? '',
+        postBody: details?.postBody
+      }
+      const permitted = !disposed && normalized !== null && navigationAllowed(normalized)
+      if (permitted && openNewTabPopup?.(source, request, observed)) {
+        return { action: 'deny' }
+      }
+      const capped = popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS
       if (
-        disposed ||
-        !normalized ||
-        popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS ||
-        !navigationAllowed(normalized) ||
-        !clicked
+        !permitted ||
+        !observed ||
+        (capped && !(openNewTabPopup && waitsForPopupOpener(request, observed)))
       ) {
         // Not when disposed: the opener is gone, so there is no pane left to tell.
         if (!disposed) {
@@ -192,6 +227,7 @@ export function createBrowserRouteGuestPopupController(input: {
       }
       const options = {
         ...ROUTE_POPUP_WINDOW_OPTIONS,
+        ...(observed.byAgent ? { show: false } : {}),
         webPreferences: {
           ...ROUTE_POPUP_WINDOW_OPTIONS.webPreferences,
           // Why: the opener's cookie jar AND its fixed SOCKS proxy — egress stays remote even
@@ -212,16 +248,29 @@ export function createBrowserRouteGuestPopupController(input: {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: options,
-        createWindow: (options: PopupChildWindowOptions) =>
-          openPopup(
+        createWindow: (options: PopupChildWindowOptions) => {
+          if (
+            !disposed &&
+            navigationAllowed(normalized) &&
+            openNewTabPopup?.(source, request, observed, popupChildOpener(options))
+          ) {
+            return discardPopupChildWindow(options, request.url)
+          }
+          if (popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS) {
+            reportBlockedPopup(request.url)
+            return discardPopupChildWindow(options, request.url)
+          }
+          return openPopup(
             {
               ...options,
+              ...(observed.byAgent ? { show: false } : {}),
               // Why: a Cmd/Ctrl+Shift-click arrives without a page; reopening a POST would drop its body.
               loadInitialUrl:
                 !options.webContents && !details?.postBody && !isBlankBrowserPopupUrl(normalized)
             },
             details?.url ?? normalized
           )
+        }
       }
     }
   }

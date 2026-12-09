@@ -92,7 +92,11 @@ export const browserRouteWebContentsRegistry = new BrowserRouteWebContentsRegist
   retirePreparedPage: (page) => browserRouteSessionRegistry.retirePreparedPage(page),
   retirePreparedPagesOwnedByRenderer: (rendererWebContentsId) =>
     browserRouteSessionRegistry.retirePreparedPagesOwnedByRenderer(rendererWebContentsId),
-  reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked)
+  reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked),
+  openNewTabPopup: (source, request, observed, childOpener) =>
+    browserManager.openNewTabPopup(source, request, observed, childOpener),
+  releaseAgentLead: (guestId) => browserManager.releaseAgentLead(guestId),
+  isAgentCommandShownHere: (guestId) => browserManager.isAgentCommandShownHere(guestId)
 })
 routeWebContentsRegistryRef.current = browserRouteWebContentsRegistry
 

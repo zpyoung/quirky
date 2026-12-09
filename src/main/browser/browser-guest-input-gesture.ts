@@ -48,9 +48,17 @@ export function isSystemBrowserLinkChord(payload: unknown): boolean {
   return Boolean(parsed && parsed.shiftKey && !parsed.altKey && parsed.metaKey && !parsed.ctrlKey)
 }
 
+export type ObservedBrowserGuestGesture = { byAgent: boolean; fromThisDesktop: boolean }
+
+const gestureEpochByGuest = new WeakMap<WebContents, number>()
+
+export function forgetBrowserGuestInputGestures(guest: WebContents): void {
+  gestureEpochByGuest.set(guest, (gestureEpochByGuest.get(guest) ?? 0) + 1)
+}
+
 export type BrowserGuestInputGesture = {
   /** Single-use: one observed click cannot be replayed into a second window or tab. */
-  consume: () => boolean
+  consume: () => ObservedBrowserGuestGesture | null
   /** Single-use: whether the click that funds this open was a Shift+Cmd click the page reported. */
   takeSystemBrowserChord: () => boolean
   dispose: () => void
@@ -58,15 +66,28 @@ export type BrowserGuestInputGesture = {
 
 export function trackBrowserGuestInputGesture(
   guest: WebContents,
-  now: () => number = () => Date.now()
+  now: () => number = Date.now,
+  {
+    onActivatingInput,
+    isAgentCommandShownHere
+  }: {
+    onActivatingInput?: (byAgent: boolean) => void
+    isAgentCommandShownHere?: (guestId: number) => boolean
+  } = {}
 ): BrowserGuestInputGesture {
   let lastGestureAt: number | null = null
   let lastGestureIsMouse = false
   let lastGestureByAgent = false
+  let fromThisDesktop = false
+  let gestureEpoch = 0
   let systemBrowserChord = false
   const isFresh = (): boolean => {
     const elapsed = lastGestureAt === null ? -1 : now() - lastGestureAt
-    return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+    return (
+      elapsed >= 0 &&
+      elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS &&
+      gestureEpoch === (gestureEpochByGuest.get(guest) ?? 0)
+    )
   }
   const onInputEvent = (_event: Electron.Event, input: Electron.InputEvent): void => {
     if (isActivatingBrowserGuestInput(input)) {
@@ -74,6 +95,9 @@ export function trackBrowserGuestInputGesture(
       lastGestureIsMouse = ACTIVATING_MOUSE_TYPES.has(input.type)
       lastGestureByAgent = isAgentInjectingInput(guest)
       systemBrowserChord = false
+      gestureEpoch = gestureEpochByGuest.get(guest) ?? 0
+      fromThisDesktop = !lastGestureByAgent || isAgentCommandShownHere?.(guest.id) === true
+      onActivatingInput?.(lastGestureByAgent)
     }
   }
   // Why: Electron omits modifiers on guest mouse events, so the preload reports the chord; it only
@@ -104,16 +128,11 @@ export function trackBrowserGuestInputGesture(
       return chord
     },
     consume: () => {
-      const observedAt = lastGestureAt
+      const observed =
+        attached && isFresh() ? { byAgent: lastGestureByAgent, fromThisDesktop } : null
       lastGestureAt = null
       systemBrowserChord = false
-      const elapsed = observedAt === null ? -1 : now() - observedAt
-      return (
-        attached &&
-        observedAt !== null &&
-        elapsed >= 0 &&
-        elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
-      )
+      return observed
     },
     dispose: () => {
       lastGestureAt = null

@@ -141,6 +141,10 @@ export class BrowserAgentActivity {
     return this.pages.has(browserPageId)
   }
 
+  isExecuting(browserPageId: string): boolean {
+    return this.pages.get(browserPageId)?.executing === true
+  }
+
   end(browserPageId: string): void {
     const page = this.pages.get(browserPageId)
     if (!page) {
@@ -166,7 +170,7 @@ export class BrowserAgentActivity {
       return
     }
     const browserPageId = this.deps.pageIdForGuest(guest.id)
-    if (!browserPageId || !this.pages.get(browserPageId)?.executing) {
+    if (!browserPageId || !this.isExecuting(browserPageId)) {
       return
     }
     const renderer = this.deps.rendererForPage(browserPageId)

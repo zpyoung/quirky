@@ -1,38 +1,49 @@
 import { normalizeExternalBrowserUrl } from '../../shared/browser-url'
-import { trackBrowserGuestInputGesture } from './browser-guest-input-gesture'
+import {
+  trackBrowserGuestInputGesture,
+  type ObservedBrowserGuestGesture
+} from './browser-guest-input-gesture'
 import {
   isNewBrowserTabPopupIntent,
   isBrowserTabPopupRequest,
   isSystemBrowserChordPopupRequest,
-  normalizeBrowserPopupUrl
+  normalizeBrowserPopupUrl,
+  waitsForPopupOpener,
+  type NewBrowserTabPopupRequest
 } from './browser-popup-new-tab-intent'
 import { openPopupInSystemBrowser } from './browser-popup-system-browser'
 import { SAFE_POPUP_WINDOW_OPTIONS, safeOrigin } from './browser-manager-types'
-import { openPopupWithOriginBar, type PopupChildWindowOptions } from './popup-origin-bar-window'
+import type { PopupChildWindowOptions } from './popup-origin-bar-window'
+import { discardPopupChildWindow, popupChildOpener } from './browser-popup-child-replacement'
 import { BrowserManagerNavigation } from './browser-manager-navigation'
-import {
-  allowNativeBrowserPopup,
-  discardBrowserPopupContents,
-  isNativeBrowserPopupRequest
-} from './browser-popup-native-window'
+import { allowNativeBrowserPopup, isNativeBrowserPopupRequest } from './browser-popup-native-window'
 import { isBrowserRouteGuestPopup } from './browser-route-guest-popup-ownership'
 import { requestBrowserExternalAppLaunch } from './browser-external-app-launch'
 
 export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavigation {
   protected installGuestPopupPolicy(guest: Electron.WebContents): () => void {
     // Why: a fresh input marks a click, which bypasses the page-initiated tab budget.
-    const gesture = trackBrowserGuestInputGesture(guest)
+    const gesture = trackBrowserGuestInputGesture(guest, undefined, {
+      onActivatingInput: (byAgent) => {
+        if (!byAgent) {
+          this.releaseAgentLead(guest.id)
+        }
+      },
+      isAgentCommandShownHere: (id) => this.isAgentCommandShownHere(id)
+    })
     const handleDidCreateWindow = (window: Electron.BrowserWindow): void => {
       // Why: popup descendants inherit the opener's owner context but must not replace its primary registration.
       if (!isBrowserRouteGuestPopup(window.webContents.id)) {
-        this.attachGuestPolicies(window.webContents, this.resolvePopupOwnerContext(guest.id))
+        this.attachPopupGuestPolicies(guest, window.webContents)
       }
     }
     guest.on('did-create-window', handleDidCreateWindow)
     guest.setWindowOpenHandler(({ url, frameName, disposition, postBody, features, referrer }) => {
       // Why: as in Chrome, every open spends the click, so a popup's click cannot fund a later tab.
       const systemBrowserChord = gesture.takeSystemBrowserChord()
-      const clicked = gesture.consume()
+      const observed = gesture.consume()
+      const initiatedByDesktopUser = observed?.byAgent === false
+      const request = { url, frameName, disposition, postBody }
       const ownerContext = this.resolvePopupOwnerContext(guest.id)
       const browserTabId = ownerContext?.browserTabId ?? null
       const externalUrl = normalizeExternalBrowserUrl(url)
@@ -48,66 +59,26 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         openExternal(externalUrl)
         return { action: 'deny' }
       }
-      const newTabUrl = externalUrl ?? (isLocalFileLinkFromLocalPage(guest, url) ? url : null)
-      // Why: one rule for every link and window.open; opener-dependent shapes are excluded by
-      // isNewBrowserTabPopupIntent and still get a real child window below.
-      if (
-        ownerContext &&
-        newTabUrl &&
-        isNewBrowserTabPopupIntent({ url, frameName, disposition, postBody })
-      ) {
-        // Why: one activation lets a page loop window.open, and each routed tab persists into
-        // workspace session state, so only opens beyond the observed clicks draw on the budget.
-        if (!clicked && !this.tryConsumePageInitiatedTab(ownerContext.rootGuestWebContentsId)) {
-          this.forwardOrQueuePopupEvent(guest.id, {
-            origin: safeOrigin(newTabUrl),
-            action: 'blocked'
-          })
-          return { action: 'deny' }
-        }
-        // A new tab's download would miss the agent's `download` claim, so save the link here.
-        if (this.isAwaitingDownloadFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
-          guest.downloadURL(newTabUrl)
-          return { action: 'deny' }
-        }
-        if (
-          this.openLinkInQuirkyTab(
-            ownerContext.browserTabId,
-            newTabUrl,
-            disposition !== 'background-tab'
-          )
-        ) {
-          this.forwardOrQueuePopupEvent(guest.id, {
-            origin: safeOrigin(newTabUrl),
-            action: 'opened-in-quirky'
-          })
-        }
-        // Why: a recognized new-tab intent must never fall through to a native popup if its renderer vanished mid-open.
+      if (this.openNewTabPopup(guest, request, observed)) {
         return { action: 'deny' }
       }
 
       // Why: file URLs are fine for in-pane previews, but must not spawn native child windows targeting local paths.
       const canOpenAsChild = normalizeBrowserPopupUrl(url) !== null
       if (browserTabId && canOpenAsChild) {
-        // Why: the OAuth rule keeps a tab-shaped GET out of tabs only to save its opener. A plain link
-        // has none and a Cmd/Ctrl+Shift-click hands over no page at all, so both are ordinary tabs.
-        const tabUrl =
-          externalUrl && isBrowserTabPopupRequest({ frameName, disposition, postBody })
-            ? externalUrl
-            : null
+        const popupOptions = initiatedByDesktopUser
+          ? SAFE_POPUP_WINDOW_OPTIONS
+          : { ...SAFE_POPUP_WINDOW_OPTIONS, show: false }
         const openAsTabWithoutOpener = (
           options: PopupChildWindowOptions
         ): Electron.WebContents | null =>
-          tabUrl && !(options.nativeWindow?.webContents ?? options.webContents)?.opener
-            ? this.openPopupAsBrowserTab(guest, tabUrl, options, {
-                clicked,
-                activate: disposition !== 'background-tab'
-              })
+          this.openNewTabPopup(guest, request, observed, popupChildOpener(options))
+            ? discardPopupChildWindow(options, url)
             : null
         if (isNativeBrowserPopupRequest({ disposition, features, frameName })) {
           return allowNativeBrowserPopup({
             opener: guest,
-            options: SAFE_POPUP_WINDOW_OPTIONS,
+            options: popupOptions,
             background: disposition === 'background-tab',
             canPresent: () => Boolean(this.resolvePopupOwnerContext(guest.id)),
             onCreated: (options) =>
@@ -118,19 +89,23 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         // Why: OAuth may request size/position, but content must not create deceptive or inescapable native chrome.
         return {
           action: 'allow',
-          overrideBrowserWindowOptions: SAFE_POPUP_WINDOW_OPTIONS,
+          overrideBrowserWindowOptions: popupOptions,
           // Why: default child windows lack an address bar; host in an Quirky origin-bar window so the destination is verifiable.
           createWindow: (options: PopupChildWindowOptions) =>
             openAsTabWithoutOpener(options) ??
             this.createPopupChildWindowWithOriginBar(guest, url, {
               ...options,
+              show: popupOptions.show,
               // Link-created contents have no inherited session until we bind the opener's jar.
               webPreferences: { ...options.webPreferences, session: guest.session }
             })
         }
-      } else if (externalUrl && !postBody) {
+      } else if (externalUrl && !postBody && initiatedByDesktopUser) {
         openExternal(externalUrl)
-      } else if (!this.requestExternalAppLaunch(guest, url, () => referrer.url || null)) {
+      } else if (
+        externalUrl ||
+        !this.requestExternalAppLaunch(guest, url, () => referrer.url || null)
+      ) {
         // Why: popup URLs can carry auth redirects/one-time tokens; surface only sanitized origin metadata.
         this.forwardOrQueuePopupEvent(guest.id, {
           origin: safeOrigin(url),
@@ -165,29 +140,46 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     })
   }
 
-  /** The tab loads the URL itself, so Chromium's page ends before its first request. */
-  private openPopupAsBrowserTab(
-    opener: Electron.WebContents,
-    url: string,
-    options: PopupChildWindowOptions,
-    tab: { clicked: boolean; activate: boolean }
-  ): Electron.WebContents {
-    const owner = this.resolvePopupOwnerContext(opener.id)
-    // Same budget as any routed tab: opens beyond the observed clicks draw on it.
-    const opened =
-      owner !== null &&
-      (tab.clicked || this.tryConsumePageInitiatedTab(owner.rootGuestWebContentsId)) &&
-      this.openLinkInQuirkyTab(owner.browserTabId, url, tab.activate)
-    this.forwardOrQueuePopupEvent(opener.id, {
+  openNewTabPopup(
+    guest: Electron.WebContents,
+    request: NewBrowserTabPopupRequest,
+    observed: ObservedBrowserGuestGesture | null,
+    childOpener?: Electron.WebFrameMain | null
+  ): boolean {
+    const owner = this.resolvePopupOwnerContext(guest.id)
+    const url =
+      normalizeExternalBrowserUrl(request.url) ??
+      (isLocalFileLinkFromLocalPage(guest, request.url) ? request.url : null)
+    const tabRequest =
+      childOpener === undefined
+        ? isNewBrowserTabPopupIntent(request)
+        : childOpener === null && isBrowserTabPopupRequest(request)
+    if (!owner || !url || !tabRequest) {
+      return false
+    }
+    const downloading = this.isAwaitingDownloadFrom(guest.id, owner.rootGuestWebContentsId)
+    if (childOpener === undefined && !downloading && waitsForPopupOpener(request, observed)) {
+      return false
+    }
+    if (!observed && !this.tryConsumePageInitiatedTab(owner.rootGuestWebContentsId)) {
+      this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(url), action: 'blocked' })
+      return true
+    }
+    if (downloading) {
+      guest.downloadURL(url)
+      return true
+    }
+    const agentOpened = observed?.byAgent === true || (!observed && this.isAgentLedGuest(guest.id))
+    const opened = this.openLinkInQuirkyTab(
+      owner.browserTabId,
+      url,
+      request.disposition !== 'background-tab' && !agentOpened
+    )
+    this.forwardOrQueuePopupEvent(guest.id, {
       origin: safeOrigin(url),
       action: opened ? 'opened-in-quirky' : 'blocked'
     })
-    if (options.webContents && !options.nativeWindow) {
-      // Why: discarding directly avoids flashing an origin-bar window that would close at once.
-      discardBrowserPopupContents(options.webContents)
-      return options.webContents
-    }
-    return openPopupWithOriginBar(options, url, () => false).contentWebContents
+    return true
   }
 }
 

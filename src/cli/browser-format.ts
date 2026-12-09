@@ -195,6 +195,11 @@ export function formatBrowserActionEffects(result: unknown): string {
   if (effects.passkeyRequest) {
     lines.push(formatPasskeyRequest(effects.passkeyRequest))
   }
+  if (effects.blockedPrint) {
+    lines.push(
+      `${effects.blockedPrint.origin} tried to open the system print dialog. Quirky blocked it; run \`pdf\` to save the page instead.`
+    )
+  }
   if (effects.loading) {
     lines.push('Still loading; run `wait --load load`, then `snapshot`.')
   } else if (effects.page === undefined) {

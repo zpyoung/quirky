@@ -7,6 +7,7 @@ import {
 } from './browser-process-user-agent'
 import type { BrowserSessionRequestUserAgentResolver } from './browser-session-ua'
 import { setBrowserGuestUserAgentDemand } from './browser-session-ua-demand'
+import { watchBrowserPopupSiteFrameRemoval } from './browser-guest-frame-user-agent-demand'
 import { teamsRequestUserAgent } from './browser-site-user-agent'
 import {
   distinctSiteTabIdentities,
@@ -351,6 +352,24 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     })
   }
 
+  protected attachPopupGuestPolicies(
+    opener: Electron.WebContents,
+    child: Electron.WebContents,
+    requireOwner = false
+  ): boolean {
+    const owner = this.resolvePopupOwnerContext(opener.id)
+    if (requireOwner && !owner) {
+      return false
+    }
+    const fresh = !this.policyAttachedGuestIds.has(child.id)
+    this.attachGuestPolicies(child, owner)
+    this.inheritAgentLead(opener.id, child.id)
+    if (fresh) {
+      watchBrowserPopupSiteFrameRemoval(child)
+    }
+    return owner !== null
+  }
+
   protected createPopupChildWindowWithOriginBar(
     openerGuest: Electron.WebContents,
     targetUrl: string,
@@ -360,12 +379,7 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
       if (openerGuest.isDestroyed() || contents.session !== openerGuest.session) {
         return false
       }
-      const owner = this.resolvePopupOwnerContext(openerGuest.id)
-      if (!owner) {
-        return false
-      }
-      this.attachGuestPolicies(contents, owner)
-      return true
+      return this.attachPopupGuestPolicies(openerGuest, contents, true)
     })
     const opened = Boolean(options.webContents || options.nativeWindow)
     this.forwardOrQueuePopupEvent(openerGuest.id, {

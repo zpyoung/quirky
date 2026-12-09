@@ -18,3 +18,17 @@ if (!process.isMainFrame) {
     window.addEventListener('pagehide', () => ipcRenderer.send(channel))
   }
 }
+
+let reportedVisibility: DocumentVisibilityState | undefined
+function reportVisibility(force: boolean): void {
+  // Electron overrides visibilityState but leaves Chromium's prefixed property intact.
+  const state = 'webkitVisibilityState' in document ? document.webkitVisibilityState : null
+  if ((state === 'visible' || state === 'hidden') && (force || state !== reportedVisibility)) {
+    reportedVisibility = state
+    ipcRenderer.send('browser:guestPageVisibility', state)
+  }
+}
+
+document.addEventListener('visibilitychange', () => reportVisibility(false))
+document.addEventListener('DOMContentLoaded', () => reportVisibility(true), { once: true })
+reportVisibility(false)

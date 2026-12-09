@@ -93,6 +93,8 @@ describe('browserManager', () => {
     const handler: (details: { url: string; postBody?: Electron.PostBody }) => { action: 'deny' } =
       guestSetWindowOpenHandlerMock.mock.calls[0][0]
 
+    const input = guestOnMock.mock.calls.find(([event]) => event === 'input-event')?.[1]
+    input?.({}, { type: 'mouseDown' })
     expect(handler({ url: 'localhost:3000' })).toEqual({ action: 'deny' })
     expect(handler({ url: 'file:///etc/passwd' })).toEqual({ action: 'deny' })
     expect(
@@ -163,7 +165,7 @@ describe('browserManager', () => {
       modal: false,
       movable: true,
       opacity: 1,
-      show: true,
+      show: false,
       simpleFullscreen: false,
       skipTaskbar: false,
       titleBarStyle: 'default',
@@ -745,7 +747,7 @@ describe('browserManager', () => {
     })
   })
 
-  it('falls back to opening popup URLs externally before a guest is registered', () => {
+  it('requires a desktop click before using the system browser for an unregistered guest', () => {
     const guest = {
       id: 105,
       isDestroyed: vi.fn(() => false),
@@ -765,6 +767,10 @@ describe('browserManager', () => {
     const handler = guestSetWindowOpenHandlerMock.mock.calls[0][0] as (details: {
       url: string
     }) => { action: 'deny' }
+    expect(handler({ url: 'https://example.com/login' })).toEqual({ action: 'deny' })
+    expect(shellOpenExternalMock).not.toHaveBeenCalled()
+    const input = guestOnMock.mock.calls.find(([event]) => event === 'input-event')?.[1]
+    input?.({}, { type: 'mouseDown' })
     expect(handler({ url: 'https://example.com/login' })).toEqual({ action: 'deny' })
 
     expect(shellOpenExternalMock).toHaveBeenCalledWith('https://example.com/login')

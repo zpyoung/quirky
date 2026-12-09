@@ -8,9 +8,13 @@ import {
   type AgentPointerInput
 } from './browser-agent-activity'
 import { BrowserPageEvents, type BrowserPageEvent } from './browser-page-events'
+import { browserPopupPageId, browserPopupPageWebContentsId } from './browser-popup-page-id'
+import { resolveBrowserRouteGuestPopupOpener } from './browser-route-guest-popup-ownership'
 
 export abstract class BrowserManagerVisibility extends BrowserManagerState {
   private readonly capturePaintHolds = new Map<Electron.WebContents, Map<string, number>>()
+  private readonly agentLedGuestIds = new Set<number>()
+  private agentLeadListener: ((guestId: number, led: boolean) => void) | null = null
 
   // Why: non-capture commands only need the guest itself unthrottled; host paint stays parked.
   holdGuestActive(guestWebContentsId: number): () => void {
@@ -37,7 +41,65 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
 
   /** Holds the page's agent marking for one queued command, from queueing until it settles. */
   beginAgentCommand(browserPageId: string): AgentCommandLease {
-    return this.agentActivity.beginCommand(browserPageId)
+    const lease = this.agentActivity.beginCommand(browserPageId)
+    const guestId =
+      this.webContentsIdByTabId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
+    if (lease.agent && guestId !== null) {
+      this.leadAgent(resolveBrowserRouteGuestPopupOpener(guestId) ?? guestId)
+    }
+    return lease
+  }
+
+  private leadAgent(guestId: number): void {
+    if (this.policyAttachedGuestIds.has(guestId) && !this.agentLedGuestIds.has(guestId)) {
+      this.agentLedGuestIds.add(guestId)
+      this.agentLeadListener?.(guestId, true)
+    }
+  }
+
+  setAgentLeadListener(listener: (guestId: number, led: boolean) => void): void {
+    this.agentLeadListener = listener
+  }
+
+  releaseAgentLead(guestId: number): void {
+    if (this.agentLedGuestIds.delete(guestId)) {
+      this.agentLeadListener?.(guestId, false)
+    }
+  }
+
+  protected inheritAgentLead(openerId: number, popupId: number): void {
+    if (this.isAgentLedGuest(openerId)) {
+      this.leadAgent(popupId)
+    }
+  }
+
+  isAgentLedGuest(guestId: number): boolean {
+    return this.agentLedGuestIds.has(resolveBrowserRouteGuestPopupOpener(guestId) ?? guestId)
+  }
+
+  isAgentCommandShownHere(guestId: number): boolean {
+    const tabId = this.resolveBrowserTabIdForGuestWebContentsId(guestId)
+    const routeGuestId = resolveBrowserRouteGuestPopupOpener(guestId) ?? guestId
+    return Boolean(
+      tabId &&
+      !this.offscreenGuestIds.has(routeGuestId) &&
+      this.resolveRendererForBrowserTab(tabId) &&
+      this.agentActivity.isExecuting(
+        this.tabIdByWebContentsId.get(guestId) ?? browserPopupPageId(guestId)
+      )
+    )
+  }
+
+  reportRefusedPrint(guestId: number, origin: string): void {
+    if (!this.isAgentLedGuest(guestId)) {
+      return
+    }
+    const tabId = this.resolveBrowserTabIdForGuestWebContentsId(guestId)
+    const pageId = this.tabIdByWebContentsId.get(guestId) ?? browserPopupPageId(guestId)
+    this.pageEvents.emit(pageId, { kind: 'print', origin })
+    if (tabId && tabId !== pageId) {
+      this.pageEvents.emit(tabId, { kind: 'print', origin })
+    }
   }
 
   handOverAgentActivity(fromPageId: string, toPageId: string): void {

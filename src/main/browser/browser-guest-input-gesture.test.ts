@@ -5,6 +5,7 @@ import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../../shared/browser-gue
 import { withAgentInputInjection } from './agent-input-injection'
 import {
   BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS,
+  forgetBrowserGuestInputGestures,
   isSystemBrowserLinkChord,
   trackBrowserGuestInputGesture
 } from './browser-guest-input-gesture'
@@ -41,6 +42,24 @@ describe('system-browser link chord', () => {
     expect(isSystemBrowserChordPopupRequest({ disposition: 'background-tab' }, true)).toBe(false)
     expect(isSystemBrowserChordPopupRequest({ disposition: 'foreground-tab' }, false)).toBe(false)
   })
+})
+
+it('attributes injected input without reusing a previous desktop click for a DOM tap', async () => {
+  const { guest, emitter } = createFakeGuest()
+  const tracked = trackBrowserGuestInputGesture(guest, () => 0, {
+    isAgentCommandShownHere: () => true
+  })
+  const click = (): void => {
+    emitter.emit('input-event', {}, { type: 'mouseUp' })
+  }
+  click()
+  expect(tracked.consume()).toEqual({ byAgent: false, fromThisDesktop: true })
+  click()
+  forgetBrowserGuestInputGestures(guest)
+  expect(tracked.consume()).toBeNull()
+  await withAgentInputInjection(guest, async () => click())
+  expect(tracked.consume()).toEqual({ byAgent: true, fromThisDesktop: true })
+  tracked.dispose()
 })
 
 describe('trackBrowserGuestInputGesture chord reports', () => {

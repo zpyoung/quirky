@@ -256,7 +256,7 @@ describe('browserManager popup child policies', () => {
     expect(childWindowOpenHandler({ url: 'https://identity.example.com/next' })).toEqual({
       action: 'deny'
     })
-    expect(shellOpenExternalMock).toHaveBeenCalledWith('https://identity.example.com/next')
+    expect(shellOpenExternalMock).not.toHaveBeenCalled()
     expect(managerState.popupOwnerContextByGuestId.has(childGuest.id)).toBe(false)
 
     const childDestroyedHandler = childOnMock.mock.calls.find(

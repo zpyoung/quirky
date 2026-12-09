@@ -8,6 +8,8 @@ import { configurePairedRuntimeBrowserClientHostsForQuirkyProfile } from './pair
 import { configureBrowserSessionCookieSnapshots } from './browser-session-cookie-snapshot-file'
 import { restoreBrowserSessionCookies } from './browser-session-cookie-persistence'
 import { listenForBrowserPasskeyRequests } from './browser-passkey-requests'
+import { listenForBrowserPrintDialogs } from './browser-print-dialog'
+import { listenForBrowserGuestPageVisibility } from './browser-guest-page-visibility'
 
 let initialized = false
 
@@ -20,6 +22,8 @@ export function initializeBrowserSessionsForApp(
     return
   }
   listenForBrowserPasskeyRequests()
+  listenForBrowserPrintDialogs()
+  listenForBrowserGuestPageVisibility()
 
   if (activeProfile) {
     browserSessionRegistry.configureForQuirkyProfile(activeProfile)
