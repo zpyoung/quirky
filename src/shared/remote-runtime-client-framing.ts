@@ -1,5 +1,6 @@
 import {
   createPairedE2EEClientHandshake,
+  type PairedE2EEAuthReply,
   type PairedE2EEClientHandshake
 } from './paired-e2ee-client-handshake'
 import {
@@ -98,6 +99,10 @@ export function createRemoteRuntimeClientHandshake(
         // Why here: only an authenticated reply proves the pinned host speaks v2.
         policy.noteV2Authenticated()
       }
+      if (handshake.framing === 'legacy' && isV2RequiredRefusal(reply)) {
+        // Sealed to the pinned key: the host itself says this device already spoke v2 with it.
+        store.latch(hostPublicKeyB64)
+      }
       // Hosts that predate capabilities on v2 token auth answer bad_auth.
       v2AuthRefused ||= reply.kind === 'rejected' && reply.errorCode === 'bad_auth'
       return reply
@@ -150,7 +155,44 @@ export async function withRemoteRuntimeFramingFallback<TResult>(
       throw latchedHostRefusalError(error)
     }
   }
-  return await dial.attempt(createRemoteRuntimeClientHandshake(hostPublicKeyB64, { probeV2: true }))
+  const legacy = createRemoteRuntimeClientHandshake(hostPublicKeyB64, { probeV2: true })
+  try {
+    return await dial.attempt(legacy)
+  } catch (error) {
+    // The host refused this device over legacy because it spoke v2 before: the v2 refusal was faked.
+    if (
+      legacy.framing === 'legacy' &&
+      remoteRuntimeE2EEV2HostLatchStore().isLatched(hostPublicKeyB64)
+    ) {
+      throw latchedHostRefusalError(error)
+    }
+    throw error
+  }
+}
+
+/**
+ * A host whose own status (sealed to its pinned key) lists v2 token auth has advertised v2: latch
+ * it, so a refused v2 hello later is never answered with a legacy redial.
+ */
+export function noteRemoteRuntimeHostStatus(
+  hostPublicKeyB64: string,
+  status: RuntimeRpcResponse<unknown>
+): void {
+  const result: unknown = status.ok ? status.result : null
+  const capabilities =
+    typeof result === 'object' && result !== null && 'capabilities' in result
+      ? result.capabilities
+      : null
+  if (
+    Array.isArray(capabilities) &&
+    capabilities.includes(E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY)
+  ) {
+    remoteRuntimeE2EEV2HostLatchStore().latch(hostPublicKeyB64)
+  }
+}
+
+function isV2RequiredRefusal(reply: PairedE2EEAuthReply): boolean {
+  return reply.kind === 'rejected' && reply.errorCode === 'e2ee_v2_required'
 }
 
 async function latchedHostPredatesV2Token(

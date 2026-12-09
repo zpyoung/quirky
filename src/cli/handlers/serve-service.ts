@@ -67,6 +67,7 @@ function serviceSpec(
     pairingAddress?: string | null
     allowPublic?: boolean
     refusePublic?: boolean
+    requireE2EEV2?: boolean
   }
 ): ServeServiceSpec {
   return renderServeService({
@@ -80,7 +81,8 @@ function serviceSpec(
     bind: options.bind ? resolveServeBindValue(options.bind) : null,
     pairingAddress: options.pairingAddress,
     allowPublic: options.allowPublic,
-    refusePublic: options.refusePublic
+    refusePublic: options.refusePublic,
+    requireE2EEV2: options.requireE2EEV2
   })
 }
 
@@ -113,6 +115,7 @@ export async function installServeService(
     pairingAddress?: string | null
     allowPublic?: boolean
     refusePublic?: boolean
+    requireE2EEV2?: boolean
     dryRun: boolean
   },
   deps: ServeServiceDeps = defaultDeps()
@@ -267,6 +270,7 @@ export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
       pairingAddress: optionalString(flags.get('pairing-address')),
       allowPublic: flags.get('allow-public') === true,
       refusePublic: flags.get('refuse-public') === true,
+      requireE2EEV2: flags.get('require-e2ee-v2') === true,
       dryRun: flags.get('dry-run') === true
     })
     emit(result, json, formatServeServiceInstall)

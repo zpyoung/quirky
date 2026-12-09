@@ -92,7 +92,8 @@ function installRuntimeRpc(
             allowPublic: serveOptions.allowPublic,
             refusePublic: serveOptions.refusePublic,
             pairingAddress: serveOptions.pairingAddress
-          }
+          },
+          requireE2EEV2: serveOptions.requireE2EEV2
         }
       : {}),
     ...(isE2E ? { wsPort: e2eWsPort } : {}),

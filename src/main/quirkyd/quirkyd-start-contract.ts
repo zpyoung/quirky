@@ -14,6 +14,8 @@ export type QuirkydOptions = {
   allowPublic?: boolean
   /** Refuse public addresses even when grandfathered or otherwise accepted. */
   refusePublic?: boolean
+  /** Refuse clients that do not open with E2EE v2 (legacy framing has no replay protection). */
+  requireE2EEV2?: boolean
   /** Desktop `quirky serve` parity: print only the ephemeral-VM recipe line. */
   recipeJson?: boolean
   projectRoot?: string

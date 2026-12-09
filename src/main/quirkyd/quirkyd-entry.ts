@@ -373,6 +373,7 @@ async function startQuirkydRuntime(
       refusePublic: options.refusePublic === true,
       pairingAddress: options.pairingAddress ?? null
     },
+    requireE2EEV2: options.requireE2EEV2 === true,
     webClientRoot: resolveQuirkydWebClientRoot(options.webClientRoot),
     ...quirkydWsPortOptions(options.port)
   })

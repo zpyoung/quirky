@@ -52,6 +52,8 @@ export type DeviceEntry = {
   servesSessionBrowsers?: true
   // Last sign-in used the older E2EE framing (set then; a v2 sign-in clears it). Local-only notice data.
   legacyE2EEAuthAt?: number
+  // Its own client signed in with E2EE v2, so legacy sign-ins (forced downgrades, replays) are refused.
+  requiresE2EEV2?: true
 }
 
 /** A row that authenticates by bearer token: every pairing offer and delegated child. */

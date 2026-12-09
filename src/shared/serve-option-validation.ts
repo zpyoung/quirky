@@ -54,7 +54,9 @@ const SERVE_SECURITY_FLAG_NAMES = [
   '--allow-public',
   '--serve-allow-public',
   '--refuse-public',
-  '--serve-refuse-public'
+  '--serve-refuse-public',
+  '--require-e2ee-v2',
+  '--serve-require-e2ee-v2'
 ] as const
 
 const SERVE_VALUE_FLAG_NAMES = new Set([

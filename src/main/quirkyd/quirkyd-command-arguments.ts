@@ -23,6 +23,8 @@ Options:
   --refuse-public          Refuse public addresses even when older pairings, a
                            remembered public connection or --pairing-address
                            would accept them.
+  --require-e2ee-v2        Refuse clients that do not open with E2EE v2 (older
+                           clients and apps that only speak the legacy framing).
   --json                   Print the one-line server readiness JSON to stdout.
   --no-pairing             Do not create a client pairing offer at startup.
   --mobile-pairing         Create a mobile-scoped pairing offer with a QR code.
@@ -68,6 +70,8 @@ export function parseArgs(argv: string[]): QuirkydCommandArguments {
       options.allowPublic = true
     } else if (arg === '--refuse-public') {
       options.refusePublic = true
+    } else if (arg === '--require-e2ee-v2') {
+      options.requireE2EEV2 = true
     } else if (arg === '--no-pairing') {
       options.noPairing = true
     } else if (arg === '--mobile-pairing') {

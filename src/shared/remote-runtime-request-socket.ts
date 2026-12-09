@@ -9,6 +9,7 @@ import {
   ignoreSettledRemoteRuntimeSocketError
 } from './remote-runtime-client-handshake'
 import {
+  noteRemoteRuntimeHostStatus,
   withRemoteRuntimeFramingFallback,
   type RemoteRuntimeClientHandshake
 } from './remote-runtime-client-framing'
@@ -172,7 +173,12 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
         serializedStatusRequest,
         requestId,
         statusRequestId,
-        validateStatus,
+        validateStatus: validateStatus
+          ? (status) => {
+              noteRemoteRuntimeHostStatus(connection.hostPublicKeyB64, status)
+              validateStatus(status)
+            }
+          : undefined,
         send: (frame) => ws?.send(frame),
         sendRequestedRpc,
         refreshTimeout,
@@ -255,5 +261,9 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
             handshake
           )
       })
-  return await dialed.finally(() => releaseRemoteRuntimePreparedRequest(pendingRequest))
+  const response = await dialed.finally(() => releaseRemoteRuntimePreparedRequest(pendingRequest))
+  if (method === 'status.get') {
+    noteRemoteRuntimeHostStatus(connection.hostPublicKeyB64, response)
+  }
+  return response
 }

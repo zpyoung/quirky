@@ -85,6 +85,8 @@ export type MobileE2EEAuthFailureCode =
   | 'device_revoked'
   | 'registry_unavailable'
   | 'bad_proof'
+  // The device's own client spoke v2 before, so a legacy sign-in with its token is a downgrade or replay.
+  | 'e2ee_v2_required'
 
 export type DeviceKeyResolution<TDevice> =
   | { kind: 'found'; device: TDevice; devicePublicKeyB64: string }
@@ -150,7 +152,9 @@ export function describeMobileE2EEAuthFailure(failure: {
       ? 'Unauthorized'
       : failure.code === 'registry_unavailable'
         ? 'Device registry unavailable'
-        : 'Invalid e2ee_auth'
+        : failure.code === 'e2ee_v2_required'
+          ? 'E2EE v2 required'
+          : 'Invalid e2ee_auth'
   return {
     sealedError: {
       type: 'e2ee_error',

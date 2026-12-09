@@ -40,7 +40,13 @@ vi.mock('./rpc/mobile-e2ee-auth-validation', async (importOriginal) => {
 const TERMINAL_OUTPUT = Buffer.from('\x1b[32m$ pnpm test\x1b[0m ok\r\n'.repeat(400))
 
 // current-behind-v2-blocker: a current host behind something on the path that refuses v2 hellos.
-type HostKind = 'current' | 'current-behind-v2-blocker' | 'v2-without-token-capabilities' | 'pre-v2'
+// current-v2-device: a current host whose row for this device already signed in with v2.
+type HostKind =
+  | 'current'
+  | 'current-behind-v2-blocker'
+  | 'current-v2-device'
+  | 'v2-without-token-capabilities'
+  | 'pre-v2'
 type TestHost = {
   connection: PairedRuntimeConnection
   authFramings: ('legacy' | 'v2')[]
@@ -77,7 +83,8 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
               clientId: candidate,
               callerFingerprint: 'fingerprint',
               credentialRevision: 0,
-              deviceToken: candidate
+              deviceToken: candidate,
+              ...(kind === 'current-v2-device' ? { requiresE2EEV2: true as const } : {})
             }
           : null,
       onReady: (ready) => {
@@ -234,6 +241,42 @@ describe('remote runtime client E2EE framing', () => {
     // Only the read-only status check reached the host over legacy; it proved the host is current.
     expect(blocked.requests).toEqual(['status.get over legacy'])
     expect(latchedHosts()).toEqual([current.connection.hostPublicKeyB64])
+  })
+
+  it('latches a host whose status over the legacy redial advertises v2, so a later refusal is not redialed', async () => {
+    const host = await startHost('current-behind-v2-blocker')
+
+    const status = await sendRemoteRuntimeRequest(host.connection, 'status.get', undefined, 5_000)
+    expect(status.ok).toBe(true)
+    expect(latchedHosts()).toEqual([host.connection.hostPublicKeyB64])
+
+    await expect(ping(host)).rejects.toMatchObject({
+      message: expect.stringContaining('Update Quirky on that host')
+    })
+    expect(host.requests).toEqual(['status.get over legacy', 'status.get over legacy'])
+  })
+
+  it('refuses a v2 device over legacy with a sealed verdict that latches the host for later sockets', async () => {
+    const host = await startHost('current-v2-device')
+    const errors: unknown[] = []
+
+    const subscription = await subscribeRemoteRuntimeRequest(
+      host.connection,
+      'test.output',
+      {},
+      5_000,
+      { onResponse: () => {}, onError: (error) => errors.push(error) }
+    ).catch((error: unknown) => {
+      errors.push(error)
+      return null
+    })
+    await vi.waitFor(() => expect(errors).toHaveLength(1))
+    subscription?.close()
+
+    expect(host.authFramings).toEqual([])
+    expect(latchedHosts()).toEqual([host.connection.hostPublicKeyB64])
+    await expect(ping(host)).resolves.toBe('pong')
+    expect(host.authFramings).toEqual(['v2'])
   })
 
   it('reads compressed text and terminal frames from a v2 host on one-shot and stream sockets', async () => {

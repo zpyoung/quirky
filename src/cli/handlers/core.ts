@@ -116,6 +116,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const grantDesktopControl = flags.get('grant-desktop-control') === true
     const allowPublic = flags.get('allow-public') === true
     const refusePublic = flags.get('refuse-public') === true
+    const requireE2EEV2 = flags.get('require-e2ee-v2') === true
     const recipeJson = flags.get('recipe-json') === true
     const force = flags.get('force') === true
     const supervise = flags.get('supervise') === true
@@ -151,6 +152,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       projectRoot,
       ...(allowPublic ? { allowPublic: true } : {}),
       ...(refusePublic ? { refusePublic: true } : {}),
+      ...(requireE2EEV2 ? { requireE2EEV2: true } : {}),
       ...(force ? { force: true } : {}),
       ...(supervise ? { supervise: true } : {})
     })

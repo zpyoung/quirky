@@ -6,7 +6,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve'],
     summary: 'Start an Quirky runtime server without opening a desktop window',
     usage:
-      'quirky serve [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--reclaim-stale-lock [--data-root <dir>] [--yes]] [--json]',
+      'quirky serve [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--require-e2ee-v2] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--reclaim-stale-lock [--data-root <dir>] [--yes]] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'port',
@@ -14,6 +14,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'pairing-address',
       'allow-public',
       'refuse-public',
+      'require-e2ee-v2',
       'mobile-pairing',
       'no-pairing',
       'grant-desktop-control',
@@ -31,6 +32,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       '--bind controls the interface the runtime listens on; it accepts a literal IP such as 127.0.0.1, a Tailscale address, or 0.0.0.0. --mobile-pairing needs no --bind or --bind 0.0.0.0.',
       '--pairing-address changes only the client-advertised address; use a reachable LAN, Tailscale, SSH-forward, or reverse-proxy endpoint.',
       'Serve accepts clients from localhost, LAN (10/8, 172.16/12, 192.168/16, link-local, fc00::/7) and Tailscale (100.64/10, fd7a:115c:a1e0::/48) addresses. Public addresses are also accepted with --allow-public, when --pairing-address is a hostname or public IP, once a paired device has connected from one, or while devices paired before this check existed remain paired. Addresses inside a network prefix of one of this host interfaces (for example same-network global IPv6) count as LAN. --refuse-public refuses public addresses in every case and cannot be combined with --allow-public. The startup log states which applies.',
+      'Clients sign in over E2EE v2 when both sides support it. Once a client has signed in with v2 using its own credential, this host refuses that device over the older framing, which has no replay protection. --require-e2ee-v2 refuses the older framing for every client, which cuts off clients and apps released before E2EE v2.',
       'Use --recipe-json with --project-root from VM recipes to print the recipe result JSON and leave the server running.',
       'Use --mobile-pairing to print a mobile-scoped pairing QR/link instead of the default runtime-environment pairing link. To pair later without restarting, run `quirky pair`.',
       "A paired client cannot drive this machine's desktop (quirky computer) unless the offer was created with --grant-desktop-control.",
@@ -80,7 +82,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve', 'service', 'install'],
     summary: 'Run quirky serve as a per-user background service that restarts itself',
     usage:
-      'quirky serve service install [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--command <path>] [--dry-run] [--json]',
+      'quirky serve service install [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--require-e2ee-v2] [--command <path>] [--dry-run] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'port',
@@ -88,6 +90,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'pairing-address',
       'allow-public',
       'refuse-public',
+      'require-e2ee-v2',
       'command',
       'dry-run'
     ],

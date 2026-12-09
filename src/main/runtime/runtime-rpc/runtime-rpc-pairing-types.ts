@@ -43,6 +43,8 @@ export type QuirkyRuntimeRpcServerOptions = {
   pinnedBindHost?: string
   // Why: `quirky serve` only; refuse public source addresses unless allowed (desktop listeners never filter).
   serveNetworkSources?: ServeNetworkSourceOptions
+  // `quirky serve --require-e2ee-v2`: refuse every client that does not open with E2EE v2.
+  requireE2EEV2?: boolean
   webClientRoot?: string
   // Why: test-only overrides for the two constants below; production must not pass these (defaults set by §3.1).
   keepaliveIntervalMs?: number

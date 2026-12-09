@@ -20,6 +20,7 @@ import type { RuntimeClient, RuntimeRpcSuccess } from '../runtime-client'
 import { rejectRemoteSelectionFlags } from '../remote-selection-flag-rejection'
 import { redactRuntimeEnvironment } from '../../shared/runtime-environments'
 import { exchangeCliPairingCode } from '../runtime/environment-pairing-exchange'
+import { configureRemoteRuntimeE2EEV2HostLatch } from '../../shared/remote-runtime-e2ee-v2-host-latch'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import {
   addEnvironmentFromPairingCode,
@@ -55,9 +56,12 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   },
   'environment add': async ({ flags, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
+    const userDataPath = getDefaultUserDataPath()
+    // Why: the pairing probe opens with v2; a host that takes it stays on v2 for this profile.
+    configureRemoteRuntimeE2EEV2HostLatch(userDataPath)
     const pairingCode = await exchangeCliPairingCode(getRequiredStringFlag(flags, 'pairing-code'))
     const environment = redactRuntimeEnvironment(
-      addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
+      addEnvironmentFromPairingCode(userDataPath, {
         name,
         pairingCode
       })

@@ -14,6 +14,7 @@ export type ServeOptions = {
   grantDesktopControl: boolean
   allowPublic: boolean
   refusePublic: boolean
+  requireE2EEV2: boolean
   recipeJson: boolean
   projectRoot: string | null
 }
@@ -134,6 +135,7 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
     ]),
     allowPublic: lastBooleanValue(optionsArgv, ['--serve-allow-public', '--allow-public']),
     refusePublic: lastBooleanValue(optionsArgv, ['--serve-refuse-public', '--refuse-public']),
+    requireE2EEV2: lastBooleanValue(optionsArgv, ['--serve-require-e2ee-v2', '--require-e2ee-v2']),
     recipeJson: lastBooleanValue(optionsArgv, ['--serve-recipe-json', '--recipe-json']),
     projectRoot: valueAfter(
       optionsArgv,

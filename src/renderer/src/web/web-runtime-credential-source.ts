@@ -155,6 +155,8 @@ export function createWebRuntimeCredentialSource(args: {
   }
 
   return {
+    // Why: until a key is active the token is used, and it should travel over v2 too.
+    tryV2Token: true,
     nextPlan: (allowMigration) =>
       support === 'persistent' ? persistentPlan(allowMigration) : sessionPlan(allowMigration),
     migrated: async (plan, deviceId) => {

@@ -13,9 +13,20 @@ describe('getServeOptions', () => {
       noPairing: true,
       mobilePairing: false,
       grantDesktopControl: false,
+      allowPublic: false,
+      refusePublic: false,
+      requireE2EEV2: false,
       recipeJson: false,
       projectRoot: null
     })
+  })
+
+  it('requires E2EE v2 only when asked, from either argv form', () => {
+    expect(getServeOptions(['/AppRun', '--serve']).requireE2EEV2).toBe(false)
+    expect(getServeOptions(['/AppRun', '--serve', '--serve-require-e2ee-v2']).requireE2EEV2).toBe(
+      true
+    )
+    expect(getServeOptions(['/AppRun', '--serve', '--require-e2ee-v2']).requireE2EEV2).toBe(true)
   })
 
   it('pins the listener only when --bind is given, from either argv form', () => {
@@ -155,6 +166,9 @@ describe('getServeOptions', () => {
       noPairing: false,
       mobilePairing: false,
       grantDesktopControl: false,
+      allowPublic: false,
+      refusePublic: false,
+      requireE2EEV2: false,
       recipeJson: false,
       projectRoot: null
     })

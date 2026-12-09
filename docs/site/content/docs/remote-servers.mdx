@@ -167,6 +167,8 @@ Paste the printed pairing URL into **Settings → Remote Quirky Servers → Add 
 
 The startup log says which rule applies, and the first refused public address each hour is logged. Pass `--refuse-public` to refuse public addresses in every case, for example on a server whose older pairings would otherwise keep them accepted.
 
+Clients and the server encrypt with E2EE v2 when both support it. Once a client has signed in over v2 with its own credential, the server refuses that client over the older framing, which has no replay protection. Pass `--require-e2ee-v2` to refuse the older framing for every client; clients and apps released before E2EE v2 can then no longer connect.
+
 Add `--port 6768` when a firewall, tunnel, or service definition requires a fixed port:
 
 ```bash

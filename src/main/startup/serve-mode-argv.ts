@@ -15,6 +15,7 @@ const CLI_TO_SERVE_FLAG = new Map([
   ['--grant-desktop-control', '--serve-grant-desktop-control'],
   ['--allow-public', '--serve-allow-public'],
   ['--refuse-public', '--serve-refuse-public'],
+  ['--require-e2ee-v2', '--serve-require-e2ee-v2'],
   ['--recipe-json', '--serve-recipe-json']
 ])
 

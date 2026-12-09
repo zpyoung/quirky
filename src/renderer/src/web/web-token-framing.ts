@@ -1,5 +1,6 @@
 import {
   createPairedE2EEClientHandshake,
+  type PairedE2EEAuthReply,
   type PairedE2EEClientHandshake
 } from '../../../shared/paired-e2ee-client-handshake'
 import type { PairedE2EEFramingPolicy } from '../../../shared/paired-e2ee-framing-policy'
@@ -8,6 +9,7 @@ import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
 import { WEB_PAIRED_E2EE_PRIMITIVES } from './web-paired-e2ee-primitives'
 import {
   isWebHostLatchedToE2EEV2,
+  latchWebHostToE2EEV2,
   unlatchWebHostFromE2EEV2,
   webE2EEFramingPolicy
 } from './web-e2ee-v2-host-latch'
@@ -69,6 +71,20 @@ export class WebTokenFraming {
 
   get sentTokenOverV2(): boolean {
     return this.tokenOverV2
+  }
+
+  /** True when a legacy token auth was refused for v2 (sealed to the pinned key); later sockets use v2. */
+  noteV2Required(reply: Extract<PairedE2EEAuthReply, { kind: 'rejected' }>): boolean {
+    // Already latched: v2 was refused on the path, so retrying would only loop.
+    if (
+      reply.errorCode !== 'e2ee_v2_required' ||
+      this.tokenOverV2 ||
+      isWebHostLatchedToE2EEV2(this.hostPublicKeyB64)
+    ) {
+      return false
+    }
+    latchWebHostToE2EEV2(this.hostPublicKeyB64)
+    return true
   }
 
   /** A v2 hello or v2 token auth was refused; true when reconnecting is the right response. */

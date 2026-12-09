@@ -224,6 +224,7 @@ describe('desktop startup activation', () => {
       grantDesktopControl: false,
       allowPublic: false,
       refusePublic: false,
+      requireE2EEV2: false,
       recipeJson: false,
       projectRoot: null
     })
@@ -261,6 +262,7 @@ describe('desktop startup activation', () => {
       grantDesktopControl: false,
       allowPublic: false,
       refusePublic: false,
+      requireE2EEV2: false,
       recipeJson: false,
       projectRoot: null
     })

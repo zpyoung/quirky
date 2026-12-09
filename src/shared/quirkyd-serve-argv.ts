@@ -16,6 +16,7 @@ export type ServeQuirkyAppArgs = {
   grantDesktopControl?: boolean
   allowPublic?: boolean
   refusePublic?: boolean
+  requireE2EEV2?: boolean
   recipeJson?: boolean
   projectRoot?: string | null
   /** Starts Electron serve despite a remembered macOS startup abort in this environment. */
@@ -36,6 +37,7 @@ export function serveOptionArgs(args: ServeQuirkyAppArgs, prefix: '--' | '--serv
     ...(args.grantDesktopControl ? [`${prefix}grant-desktop-control`] : []),
     ...(args.allowPublic ? [`${prefix}allow-public`] : []),
     ...(args.refusePublic ? [`${prefix}refuse-public`] : []),
+    ...(args.requireE2EEV2 ? [`${prefix}require-e2ee-v2`] : []),
     ...(args.recipeJson && args.projectRoot
       ? [`${prefix}recipe-json`, `${prefix}project-root`, args.projectRoot]
       : [])

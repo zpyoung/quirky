@@ -143,6 +143,10 @@ export class WebRuntimeConnectionAuth {
   async rejected(
     reply: Extract<PairedE2EEAuthReply, { kind: 'rejected' }>
   ): Promise<{ kind: 'retry' } | { kind: 'failed'; error: WebRuntimeClientError }> {
+    // The host refused this device over legacy because it spoke v2 before: reconnect with v2.
+    if (this.tokenFraming.noteV2Required(reply)) {
+      return { kind: 'retry' }
+    }
     // Hosts that predate capabilities on v2 token auth answer bad_auth; reconnect with legacy.
     if (
       reply.errorCode === 'bad_auth' &&

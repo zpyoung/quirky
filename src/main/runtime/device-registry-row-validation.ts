@@ -65,6 +65,7 @@ export function normalizeLoadedDeviceRow(device: DeviceEntry): DeviceEntry {
     retireUnexchangedTicket: device.retireUnexchangedTicket === true ? true : undefined,
     servesSessionBrowsers: device.servesSessionBrowsers === true ? true : undefined,
     legacyE2EEAuthAt: isTimestamp(device.legacyE2EEAuthAt) ? device.legacyE2EEAuthAt : undefined,
+    requiresE2EEV2: device.requiresE2EEV2 === true ? true : undefined,
     ...validDeviceKeyFields(device)
   }
 }
