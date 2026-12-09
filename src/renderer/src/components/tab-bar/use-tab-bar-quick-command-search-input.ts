@@ -1,4 +1,5 @@
 import { useCallback, type KeyboardEvent, type RefObject } from 'react'
+import { isCommandInputCaretKey } from '@/lib/command-input-caret-keys'
 
 import { isSelectAllShortcut } from '@/lib/editable-target'
 
@@ -27,6 +28,9 @@ export function useTabBarQuickCommandSearchInput<TCommand>({
     (event: KeyboardEvent<HTMLInputElement>) => {
       if (isSelectAllShortcut(event)) {
         event.stopPropagation()
+        return
+      }
+      if (isCommandInputCaretKey(event)) {
         return
       }
       if (event.key === 'Enter' && selectedCommand) {
