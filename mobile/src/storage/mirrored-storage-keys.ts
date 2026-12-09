@@ -62,9 +62,27 @@ export async function readMirroredKeyOrStore(key: string): Promise<string | null
   return held === undefined ? AsyncStorage.getItem(key) : held
 }
 
+type MirroredKeyListener = (value: string | null) => void
+const keyListeners = new Map<string, Set<MirroredKeyListener>>()
+
+export function subscribeMirroredKey(key: string, listener: MirroredKeyListener): () => void {
+  const forKey = keyListeners.get(key) ?? new Set<MirroredKeyListener>()
+  keyListeners.set(key, forKey)
+  forKey.add(listener)
+  return () => {
+    forKey.delete(listener)
+    if (forKey.size === 0) {
+      keyListeners.delete(key)
+    }
+  }
+}
+
 function note(key: string, value: string | null): void {
   writeCount += 1
   mirror.set(key, value)
+  for (const listener of keyListeners.get(key) ?? []) {
+    listener(value)
+  }
 }
 
 /**
