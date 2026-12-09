@@ -123,9 +123,7 @@ describe('browser tab creation placement', () => {
 
   it('opens Group New Browser Tab in a new split beside the invoking group', async () => {
     seedSplit(store)
-    await drawFromMain()
     await store.getState().openNewBrowserTabInActiveWorkspace(G1, 'right')
-    await settled()
     const n = store
       .getState()
       .unifiedTabsByWorktree[WT]!.find((tab) => !['A', 'B', 'C', 'X'].includes(tab.id))!

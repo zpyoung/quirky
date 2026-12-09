@@ -26,7 +26,7 @@ describe('expectsBrowserClientHosting', () => {
       expectsBrowserClientHosting({
         ...ELIGIBLE,
         enabled: false,
-        capabilities: CLIENT_HOST_CAPABILITIES
+        capabilities: [...BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES]
       })
     ).toBe(true)
   })
