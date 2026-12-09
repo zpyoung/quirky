@@ -2,9 +2,15 @@ import { createHash, generateKeyPairSync } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { app, BrowserWindow, protocol, session } from 'electron'
+import { app, BrowserWindow, protocol, session, type WebContents } from 'electron'
+import { BROWSER_EXTENSION_ACTION_CAPABILITY } from '../../../../shared/browser-extension-surfaces'
 import { applyBackgroundActivationPolicy } from '../../../window/foreground-activation-policy'
 import { BrowserExtensionProfile } from '../browser-extension-profile'
+import {
+  attachBrowserExtensionSurface,
+  claimBrowserExtensionSurface,
+  grantBrowserExtensionSurface
+} from '../browser-extension-surface-admission'
 import {
   EXTENSION_WORKER_CALL,
   EXTENSION_WORKER_CUSTOM_SCHEME,
@@ -14,11 +20,84 @@ import {
 const root = __dirname
 const output = join(root, 'result.json')
 const reportPrefix = 'QUIRKY_WORKER_RESULT '
+const actionPreload = join(root, 'action-preload.cjs')
+const capabilityType = `typeof globalThis[${JSON.stringify(BROWSER_EXTENSION_ACTION_CAPABILITY)}]`
 
 protocol.registerSchemesAsPrivileged([EXTENSION_WORKER_CUSTOM_SCHEME])
 applyBackgroundActivationPolicy()
 // The fixture opens and destroys two independent hidden windows in sequence.
 app.on('window-all-closed', () => {})
+
+async function exerciseActionSurface(
+  page: WebContents,
+  extension: Electron.Extension,
+  partition: string
+) {
+  const host = new BrowserWindow({ show: false, webPreferences: { webviewTag: true } })
+  try {
+    const attached = Promise.withResolvers<WebContents>()
+    host.webContents.on('will-attach-webview', (event, prefs, params) => {
+      if (
+        !claimBrowserExtensionSurface({
+          host: host.webContents,
+          partition: prefs.partition ?? '',
+          url: params.src
+        })
+      ) {
+        event.preventDefault()
+        return
+      }
+      delete params.src
+      prefs.preload = actionPreload
+      prefs.sandbox = true
+      prefs.contextIsolation = true
+    })
+    host.webContents.on('did-attach-webview', (_event, guest) => {
+      if (attachBrowserExtensionSurface(guest, () => ({ currentWindowId: null, tabs: [] }))) {
+        attached.resolve(guest)
+      }
+    })
+    await host.loadURL('data:text/html,<!doctype html><body></body>')
+    const ready = Promise.withResolvers<boolean>()
+    const surface = grantBrowserExtensionSurface({
+      host: host.webContents,
+      page,
+      extension,
+      partition,
+      url: `chrome-extension://${extension.id}/regular.html`,
+      onResult: ready.resolve
+    })
+    const wrongHost = claimBrowserExtensionSurface({ ...surface, host: page })
+    const wrongPartition = claimBrowserExtensionSurface({
+      ...surface,
+      host: host.webContents,
+      partition: 'persist:other-profile'
+    })
+    await host.webContents.executeJavaScript(`(() => {
+      const guest = document.createElement('webview');
+      guest.setAttribute('partition', ${JSON.stringify(surface.partition)});
+      guest.setAttribute('src', ${JSON.stringify(surface.url)});
+      document.body.appendChild(guest);
+    })()`)
+    if (!(await ready.promise)) {
+      throw new Error('The extension action grant did not load')
+    }
+    const guest = await attached.promise
+    const action: unknown = await guest.executeJavaScript(`(async () => {
+      const title = await chrome.action.getTitle();
+      const result = Promise.withResolvers();
+      chrome.action.getPopup(result.resolve);
+      const popup = await result.promise;
+      await chrome.action.setTitle({ title: 'Document title' });
+      return {title, popup, updated: await chrome.action.getTitle(),
+        shell: typeof window.api, node: typeof window.require};
+    })()`)
+    const reuse = claimBrowserExtensionSurface({ ...surface, host: host.webContents })
+    return { wrongHost, wrongPartition, reuse, action, sameSession: guest.session === page.session }
+  } finally {
+    host.destroy()
+  }
+}
 
 async function exercise(
   type: 'classic' | 'module',
@@ -28,7 +107,8 @@ async function exercise(
   webOrigin: string
 ) {
   const origin = `chrome-extension://${id}`
-  const ses = session.fromPartition(`persist:worker-probe-${type}`)
+  const partition = `persist:worker-probe-${type}`
+  const ses = session.fromPartition(partition)
   const directory = join(root, type)
   await mkdir(join(directory, 'scripts'), { recursive: true, mode: 0o700 })
   const report = Promise.withResolvers<unknown>()
@@ -53,6 +133,7 @@ async function exercise(
       key: key.toString('base64'),
       permissions: metadata.permissions,
       host_permissions: metadata.hostPermissions,
+      action: { default_title: 'Manifest title', default_popup: '/regular.html' },
       background: {
         service_worker: 'scripts/background.js',
         ...(type === 'module' ? { type } : {})
@@ -85,6 +166,8 @@ async function exercise(
     const tabs = await chrome.tabs.query({active: true, currentWindow: true});
     const invalid = Promise.withResolvers();
     chrome.tabs.get(999, () => invalid.resolve(chrome.runtime.lastError?.message));
+    const actionTitle = await chrome.action.getTitle();
+    await chrome.action.setTitle({title: 'Worker title', tabId: null});
     console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({
       workerUrl: location.href,
       workerManifestPath: manifest.background.service_worker,
@@ -95,6 +178,7 @@ async function exercise(
       current: (await chrome.tabs.getCurrent()) ?? null,
       invalid: await invalid.promise,
       lastErrorCleared: chrome.runtime.lastError === undefined,
+      actionTitle,
       shellPreload: typeof globalThis.api,
       node: typeof globalThis.require
     }));
@@ -128,7 +212,10 @@ async function exercise(
     )
   }
   const result = await report.promise
-  const window = new BrowserWindow({ show: false, webPreferences: { session: ses, sandbox: true } })
+  const window = new BrowserWindow({
+    show: false,
+    webPreferences: { session: ses, sandbox: true, preload: actionPreload }
+  })
   try {
     const rewritten = await readFile(join(extension.path, 'scripts', 'background.js'), 'utf8')
     const shim = /\/(quirky-extension-[\da-f-]+)\/api\.js/.exec(rewritten)?.[0]
@@ -152,9 +239,14 @@ async function exercise(
       `fetch(${path}).then(r => r.ok, () => false)`
     )
     const allowed: unknown = await window.webContents.executeJavaScript(fetchApi)
+    const ungranted: unknown = await window.webContents.executeJavaScript(
+      `chrome.action.getTitle().then(() => false, () => true)`
+    )
+    const actionSurface = await exerciseActionSurface(window.webContents, extension, partition)
     await window.loadURL(`${origin}/sandbox.html`)
     const opaque: unknown = await window.webContents.executeJavaScript(`(async () => ({
       origin: self.origin,
+      capability: ${capabilityType},
       result: await ${fetchApi}
     }))()`)
     await window.loadURL(webOrigin)
@@ -165,6 +257,7 @@ async function exercise(
       `fetch(${path}).then(r => r.ok, () => false)`
     )
     const externalApi: unknown = await window.webContents.executeJavaScript(fetchApi)
+    const externalCapability: unknown = await window.webContents.executeJavaScript(capabilityType)
     return {
       result,
       extensionCanReadShim,
@@ -172,6 +265,9 @@ async function exercise(
       externalCanReadPublic,
       externalCanReadShim,
       externalApi,
+      externalCapability,
+      actionSurface,
+      ungranted,
       opaque,
       hidden: !window.isVisible()
     }

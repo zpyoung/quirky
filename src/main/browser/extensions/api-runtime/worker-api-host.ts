@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
+import { dispatchExtensionAction, forgetExtensionAction } from './action-api'
 import { dispatchCookieCall } from './cookies-api'
 import type { WorkerCookieStore } from './worker-cookie-store'
 import {
@@ -135,6 +136,7 @@ export class ExtensionWorkerApiHost {
 
   revoke(extensionId: string): void {
     this.grants.delete(extensionId)
+    forgetExtensionAction(this.session, extensionId)
   }
 
   close(): void {
@@ -167,28 +169,27 @@ export class ExtensionWorkerApiHost {
       return new Response(null, { status: 400 })
     }
     const { token, method, args } = parsed.data
-    const current = () =>
-      this.grants.get(id) === grant &&
-      this.admitted() &&
-      this.session.extensions.getExtension(id)?.path === grant.path
-    if (token !== grant.token || !current()) {
+    const current = () => {
+      const extension = this.session.extensions.getExtension(id)
+      return this.grants.get(id) === grant && this.admitted() && extension?.path === grant.path
+        ? extension
+        : null
+    }
+    const extension = current()
+    if (token !== grant.token || !extension) {
       return new Response(null, { status: 403 })
     }
     const headers = { 'access-control-allow-origin': origin, 'cache-control': 'no-store' }
     try {
-      if (method.startsWith('cookies.')) {
-        const reply = await dispatchCookieCall(
-          grant,
-          { method, args },
-          this.tabs,
-          this.cookies,
-          current
-        )
-        return current() ? Response.json(reply, { headers }) : new Response(null, { status: 403 })
-      }
-      return Response.json(dispatch(id, grant, { method, args }, this.tabs), { headers })
+      const call = { method, args }
+      const reply = method.startsWith('cookies.')
+        ? await dispatchCookieCall(grant, call, this.tabs, this.cookies, () => current() !== null)
+        : method.startsWith('action.')
+          ? await dispatchExtensionAction(this.session, extension, call, this.tabs)
+          : dispatch(id, grant, call, this.tabs)
+      return current() ? Response.json(reply, { headers }) : new Response(null, { status: 403 })
     } catch {
-      if (method.startsWith('cookies.') && !current()) {
+      if (!current()) {
         return new Response(null, { status: 403 })
       }
       // Never pass a Node/Electron error (which can contain filesystem paths) to the extension.

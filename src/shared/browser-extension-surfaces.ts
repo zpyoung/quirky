@@ -5,6 +5,7 @@ export type BrowserExtensionSurfaceKind = 'popup' | 'sidePanel'
 export type BrowserExtensionActionItem = {
   id: string
   name: string
+  title: string
   surfaces: BrowserExtensionSurfaceKind[]
 }
 
@@ -12,6 +13,12 @@ export type BrowserExtensionSurface = {
   url: string
   partition: string
   token: string
+}
+
+export type BrowserExtensionPopupRequest = {
+  browserPageId: string
+  name: string
+  surface: BrowserExtensionSurface
 }
 
 export type BrowserExtensionSurfaceRequest =
@@ -31,6 +38,10 @@ export type BrowserExtensionSurfaceReply =
 
 export const BROWSER_EXTENSION_SURFACE_CHANNEL = 'browser:extensions:surface'
 export const BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL = 'browser:extensions:surfaceClosed'
+export const BROWSER_EXTENSION_POPUP_CHANNEL = 'browser:extensions:popup'
+export const BROWSER_EXTENSION_ACTIONS_CHANGED_CHANNEL = 'browser:extensions:actionsChanged'
+export const BROWSER_EXTENSION_ACTION_CHANNEL = 'browser:extension-action'
+export const BROWSER_EXTENSION_ACTION_CAPABILITY = '__quirkyExtensionAction'
 
 export function extensionDocumentOrigin(url: string): string | null {
   try {
