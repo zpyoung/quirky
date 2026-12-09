@@ -32,6 +32,7 @@ import { ConfirmModal } from '../components/ConfirmModal'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { startRuntimeCapabilityProbe } from '../transport/runtime-capability-probe'
 import { MobileProviderAccountSection } from './MobileProviderAccountSection'
+import { AccountEmail } from './AccountEmail'
 import {
   type AntigravityAccountState,
   listAntigravityAccounts,
@@ -364,9 +365,7 @@ export function MobileAccountsScreen() {
                   }
                 >
                   <View style={styles.rowMain}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>
-                      {account.email}
-                    </Text>
+                    <AccountEmail text={account.email} style={styles.rowTitle} />
                     <View style={styles.usageRow}>
                       <UsageBar
                         label="5h"

@@ -3,6 +3,7 @@ import { Check } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-accounts-screen-styles'
+import { AccountEmail } from './AccountEmail'
 
 type AccountRow = { id: string | null; label: string }
 
@@ -46,9 +47,7 @@ export function MobileProviderAccountSection({
                 style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               >
                 <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle} numberOfLines={1} ellipsizeMode="middle">
-                    {label}
-                  </Text>
+                  <AccountEmail text={label} style={styles.rowTitle} />
                 </View>
                 <View style={styles.rowTrailing}>
                   {active ? (
