@@ -13,6 +13,8 @@ import {
   type CdpUserAgentOverrideState
 } from './browser-manager-types'
 import { BrowserManagerVisibility } from './browser-manager-visibility'
+import { isBlankBrowserPopupUrl } from './browser-popup-new-tab-intent'
+import { urlWithoutHash } from '../../shared/browser-url-hash'
 
 export abstract class BrowserManagerNavigation extends BrowserManagerVisibility {
   resolveBrowserGuestRequestUserAgent(
@@ -206,24 +208,45 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     return succeeded
   }
 
-  protected startPendingNavigation(guestId: number, url: string): void {
+  protected startPendingNavigation(guestId: number, url: string, startedByOwnPage: boolean): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     this.pendingNavigationByGuestId.set(guestId, {
       currentUrl: url,
-      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : []
+      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : [],
+      startedByOwnPage
     })
   }
 
-  protected updatePendingNavigationForRedirect(guestId: number, url: string): void {
+  protected updatePendingNavigationForRedirect(
+    guestId: number,
+    url: string,
+    startedByOwnPage: boolean
+  ): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     if (!pending) {
       this.pendingNavigationByGuestId.set(guestId, {
         currentUrl: url,
-        supersededUrls: []
+        supersededUrls: [],
+        startedByOwnPage
       })
       return
     }
     pending.currentUrl = url
+  }
+
+  /** Whether a popup that has only held blank pages has a pending, not self-started load of url. */
+  isPopupInitialNavigationTo(guest: Electron.WebContents, url: string): boolean {
+    const pending = this.pendingNavigationByGuestId.get(guest.id)
+    return Boolean(
+      pending &&
+      !pending.startedByOwnPage &&
+      pending.supersededUrls.every(isBlankBrowserPopupUrl) &&
+      // A tab is its own owner root; an unowned guest is no popup.
+      (this.resolvePopupOwnerContext(guest.id)?.rootGuestWebContentsId ?? guest.id) !== guest.id &&
+      // A View link's #toolbar=0 may not survive into the download's URL chain.
+      urlWithoutHash(pending.currentUrl) === urlWithoutHash(url) &&
+      guest.navigationHistory.getAllEntries().every((entry) => isBlankBrowserPopupUrl(entry.url))
+    )
   }
 
   protected failPendingNavigation(guestId: number, failedUrl: string): boolean {
@@ -274,9 +297,10 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
       this.attachGuestPolicies(contents, owner)
       return true
     })
+    const opened = Boolean(options.webContents || options.nativeWindow || options.loadInitialUrl)
     this.forwardOrQueuePopupEvent(openerGuest.id, {
       origin: safeOrigin(targetUrl),
-      action: options.webContents || options.nativeWindow ? 'opened-in-quirky' : 'blocked'
+      action: opened ? 'opened-in-quirky' : 'blocked'
     })
     // Why: match Electron's child-window lifecycle so closing the owning tab doesn't orphan session-bearing popups.
     const closePopupWithOpener = (): void => popup.close()

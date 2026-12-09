@@ -19,6 +19,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     // A web client never hosts pages, so it has no lease to publish over.
     publishClientPageMetadata: () => Promise.resolve({ status: 'refused' as const }),
     onGuestLoadFailed: () => noopUnsubscribe,
+    onLoadStall: () => noopUnsubscribe,
     onCertificateFailureChanged: () => noopUnsubscribe,
     proceedCertificate: () => Promise.resolve({ ok: false, reason: 'missing' }),
     onPermissionDenied: () => noopUnsubscribe,
@@ -69,6 +70,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
       }),
     onGrabModeToggle: () => noopUnsubscribe,
     onGrabActionShortcut: () => noopUnsubscribe,
+    onGuestEscape: () => noopUnsubscribe,
     sessionListProfiles: () => Promise.resolve([]),
     onSessionProfilesChanged: () => noopUnsubscribe,
     // Web clients render remote workspaces through the server; no local SSH routing exists.

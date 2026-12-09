@@ -97,7 +97,7 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
           browserPageId: page.browserPageId,
           error
         })
-        releaseUnhostablePage(page, options)
+        // The logical saved row remains host-absent so a later authenticated attach can still recover it.
       }
     },
     options.signal
@@ -170,17 +170,6 @@ async function resolveRecoveryExecutionHostKey(
     options.releaseUnrecoverablePage?.(page)
   }
   return null
-}
-
-/** Retires a page left with no placement at all; anything still placed can retry on a later attach. */
-function releaseUnhostablePage(
-  page: RuntimeBrowserClientPage,
-  options: Parameters<typeof recoverUnavailableRuntimeBrowserClientPages>[0]
-): void {
-  if (options.authority.getPlacement(page.browserPageId)) {
-    return
-  }
-  options.releaseUnrecoverablePage?.(page)
 }
 
 async function recoverPage(

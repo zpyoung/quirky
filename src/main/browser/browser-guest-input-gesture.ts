@@ -1,6 +1,11 @@
 import type { WebContents } from 'electron'
 import { isAgentInjectingInput } from './agent-input-injection'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../../shared/browser-guest-link-chord-click'
+import {
+  BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL,
+  createNoOpenerNavigationTracker,
+  type NoOpenerNavigationTracker
+} from '../../shared/browser-guest-noopener-navigation'
 
 // Why: Electron's window-open details carry no user-activation flag, so main keeps its own
 // browser-process input timeline instead of trusting anything the page can synthesize.
@@ -53,7 +58,15 @@ export type BrowserGuestInputGesture = {
   consume: () => boolean
   /** Single-use: whether the click that funds this open was a Shift+Cmd click the page reported. */
   takeSystemBrowserChord: () => boolean
+  /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
+  consumeNoOpenerNavigation: NoOpenerNavigationTracker['consume']
+  hasRestrictedSandbox: NoOpenerNavigationTracker['hasRestrictedSandbox']
   dispose: () => void
+}
+
+function isRecentBrowserGuestInput(observedAt: number, currentTime: number): boolean {
+  const elapsed = currentTime - observedAt
+  return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
 }
 
 export function trackBrowserGuestInputGesture(
@@ -64,9 +77,9 @@ export function trackBrowserGuestInputGesture(
   let lastGestureIsMouse = false
   let lastGestureByAgent = false
   let systemBrowserChord = false
+  const noOpener = createNoOpenerNavigationTracker(now, isRecentBrowserGuestInput)
   const isFresh = (): boolean => {
-    const elapsed = lastGestureAt === null ? -1 : now() - lastGestureAt
-    return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+    return lastGestureAt !== null && isRecentBrowserGuestInput(lastGestureAt, now())
   }
   const onInputEvent = (_event: Electron.Event, input: Electron.InputEvent): void => {
     if (isActivatingBrowserGuestInput(input)) {
@@ -74,11 +87,16 @@ export function trackBrowserGuestInputGesture(
       lastGestureIsMouse = ACTIVATING_MOUSE_TYPES.has(input.type)
       lastGestureByAgent = isAgentInjectingInput(guest)
       systemBrowserChord = false
+      noOpener.record(null)
     }
   }
   // Why: Electron omits modifiers on guest mouse events, so the preload reports the chord; it only
   // qualifies a fresh desktop mouse click that main itself observed.
-  const onIpcMessage = (_event: Electron.Event, channel: string, payload: unknown): void => {
+  const onIpcMessage = (event: Electron.IpcMainEvent, channel: string, payload: unknown): void => {
+    if (channel === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
+      noOpener.record(payload, event)
+      return
+    }
     if (
       channel === BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL &&
       lastGestureIsMouse &&
@@ -88,10 +106,12 @@ export function trackBrowserGuestInputGesture(
       systemBrowserChord = isSystemBrowserLinkChord(payload)
     }
   }
+  const onDidNavigate = (): void => noOpener.reset()
   let attached = false
   try {
     guest.on('input-event', onInputEvent)
     guest.on('ipc-message', onIpcMessage)
+    guest.on('did-navigate', onDidNavigate)
     attached = true
   } catch {
     // Fail closed: an unobservable input stream never counts as a gesture.
@@ -107,17 +127,14 @@ export function trackBrowserGuestInputGesture(
       const observedAt = lastGestureAt
       lastGestureAt = null
       systemBrowserChord = false
-      const elapsed = observedAt === null ? -1 : now() - observedAt
-      return (
-        attached &&
-        observedAt !== null &&
-        elapsed >= 0 &&
-        elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
-      )
+      return attached && observedAt !== null && isRecentBrowserGuestInput(observedAt, now())
     },
+    consumeNoOpenerNavigation: (request) => (attached ? noOpener.consume(request) : null),
+    hasRestrictedSandbox: noOpener.hasRestrictedSandbox,
     dispose: () => {
       lastGestureAt = null
       systemBrowserChord = false
+      noOpener.reset()
       if (!attached) {
         return
       }
@@ -125,6 +142,7 @@ export function trackBrowserGuestInputGesture(
       try {
         guest.off('input-event', onInputEvent)
         guest.off('ipc-message', onIpcMessage)
+        guest.off('did-navigate', onDidNavigate)
       } catch {}
     }
   }

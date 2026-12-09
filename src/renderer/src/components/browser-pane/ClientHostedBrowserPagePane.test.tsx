@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   attach: vi.fn(),
   publishMetadata: vi.fn(),
   createBrowserTab: vi.fn(async () => true),
+  restoredPageUnrecovered: false,
   addressBar: {
     current: null as {
       value: string
@@ -36,6 +37,10 @@ vi.mock('./browser-client-page-renderer-installation', () => ({
   attachBrowserClientPageToViewport: mocks.attach
 }))
 
+vi.mock('./restored-client-hosted-recovery-window', () => ({
+  useRestoredClientHostedRecoveryWindow: () => mocks.restoredPageUnrecovered
+}))
+
 vi.mock('./assemble-chrome/BrowserAddressBar', () => ({
   // Suggestions and select-on-focus are the shared bar's own suites; what matters here is that
   // the pane hands it the ref the chrome focus rules aim at.
@@ -62,6 +67,7 @@ function render(ui: React.ReactElement) {
 describe('ClientHostedBrowserPagePane', () => {
   beforeEach(() => {
     mocks.attach.mockReset()
+    mocks.restoredPageUnrecovered = false
     mocks.publishMetadata.mockReset().mockResolvedValue({ status: 'published', accepted: true })
     // Download, popup and permission notices subscribe on mount; each has its own suite.
     installClientHostedPaneApi({ browser: { publishClientPageMetadata: mocks.publishMetadata } })
@@ -261,6 +267,47 @@ describe('ClientHostedBrowserPagePane', () => {
     expect(webview.src).toBe(normalizeBrowserNavigationUrl(loadError.validatedUrl))
   })
 
+  it('offers Open on server without a stale load-failure surface until the restored page attaches', () => {
+    mocks.restoredPageUnrecovered = true
+    const browserTab = {
+      ...page(),
+      url: 'https://remote.internal/failed',
+      loadError: {
+        code: -120,
+        description: 'ERR_SOCKS_CONNECTION_FAILED',
+        validatedUrl: 'https://remote.internal/failed'
+      }
+    }
+    const pane = (placement: typeof PLACEMENT | null) => (
+      <ClientHostedBrowserPagePane
+        browserTab={browserTab}
+        workspaceId="workspace-a"
+        chromeShortcutScope="focused"
+        runtimeEnvironmentId="environment-a"
+        worktreeId="worktree-a"
+        placement={placement}
+        isActive
+        onUpdatePageState={vi.fn()}
+        onSetUrl={vi.fn()}
+      />
+    )
+    const view = render(pane(null))
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Open on server' }).disabled).toBe(
+      false
+    )
+    expect(screen.queryByText('Retry', { selector: 'button' })).toBeNull()
+
+    const { webview, setUrl } = createWebview()
+    setUrl(browserTab.url)
+    mocks.attach.mockReturnValue(retainedAttachment(webview))
+    mocks.restoredPageUnrecovered = false
+    view.rerender(pane(PLACEMENT))
+
+    expect(screen.queryByRole('button', { name: 'Open on server' })).toBeNull()
+    expect(screen.getByText('Retry', { selector: 'button' })).toBeTruthy()
+  })
+
   it('shows exact-generation unavailability without creating a fallback guest', () => {
     mocks.attach.mockReturnValue(null)
 
@@ -279,7 +326,7 @@ describe('ClientHostedBrowserPagePane', () => {
     )
 
     expect(mocks.attach).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('Client-hosted browser unavailable')).not.toBeNull()
+    expect(screen.getByText('This tab runs on your server')).not.toBeNull()
     expect(document.querySelector('webview')).toBeNull()
   })
 
@@ -301,9 +348,9 @@ describe('ClientHostedBrowserPagePane', () => {
       />
     )
 
-    expect(screen.getByText(/Signed-in and other transient page state may differ/)).not.toBeNull()
+    expect(screen.getByText(/Sign-in state may differ/)).not.toBeNull()
     await act(async () => {
-      screen.getByRole('button', { name: 'Reopen on server' }).click()
+      screen.getByRole('button', { name: 'Open on server' }).click()
     })
 
     expect(mocks.createBrowserTab).toHaveBeenCalledWith({
@@ -438,6 +485,85 @@ describe('ClientHostedBrowserPagePane', () => {
         canGoForward: false
       }
     })
+  })
+
+  it('keeps a restored destination intact while a freshly mounted guest is still at about:blank', async () => {
+    const { webview, setUrl, setTitle } = createWebview()
+    mocks.attach.mockReturnValue(retainedAttachment(webview))
+    const onUpdatePageState = vi.fn()
+    const onSetUrl = vi.fn()
+    const restoredTab = {
+      ...page(),
+      url: 'https://restored.internal/dashboard',
+      title: 'Dashboard',
+      loading: true
+    }
+
+    render(
+      <ClientHostedBrowserPagePane
+        browserTab={restoredTab}
+        workspaceId="workspace-a"
+        chromeShortcutScope="focused"
+        runtimeEnvironmentId="environment-a"
+        worktreeId="worktree-a"
+        placement={PLACEMENT}
+        isActive
+        onUpdatePageState={onUpdatePageState}
+        onSetUrl={onSetUrl}
+      />
+    )
+
+    expect(onSetUrl).not.toHaveBeenCalled()
+    expect(mocks.publishMetadata).not.toHaveBeenCalled()
+    expect(screen.getByLabelText<HTMLInputElement>('Address').value).toBe(
+      'https://restored.internal/dashboard'
+    )
+
+    act(() =>
+      webview.dispatchEvent(
+        Object.assign(new Event('did-start-navigation'), {
+          isMainFrame: true,
+          isInPlace: false,
+          url: 'https://restored.internal/dashboard'
+        })
+      )
+    )
+    expect(mocks.publishMetadata).not.toHaveBeenCalled()
+
+    act(() =>
+      webview.dispatchEvent(
+        Object.assign(new Event('did-fail-load'), {
+          errorCode: -106,
+          errorDescription: 'ERR_INTERNET_DISCONNECTED',
+          validatedURL: 'https://restored.internal/dashboard',
+          isMainFrame: true
+        })
+      )
+    )
+    act(() => webview.dispatchEvent(new Event('did-stop-loading')))
+
+    expect(onSetUrl).not.toHaveBeenCalled()
+    expect(mocks.publishMetadata).not.toHaveBeenCalled()
+    expect(screen.getByLabelText<HTMLInputElement>('Address').value).toBe(
+      'https://restored.internal/dashboard'
+    )
+
+    setUrl('https://restored.internal/dashboard')
+    setTitle('Dashboard')
+    act(() => webview.dispatchEvent(new Event('did-navigate')))
+
+    expect(onSetUrl).toHaveBeenCalledWith('page-a', 'https://restored.internal/dashboard', {
+      preserveLoadError: true
+    })
+    await vi.waitFor(() => expect(mocks.publishMetadata).toHaveBeenCalledTimes(1))
+    expect(mocks.publishMetadata).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          url: 'https://restored.internal/dashboard',
+          title: 'Dashboard'
+        })
+      })
+    )
   })
 })
 

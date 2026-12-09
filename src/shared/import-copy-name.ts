@@ -1,3 +1,16 @@
+import { insertBoundedFilenameSuffix } from './bounded-filename-suffix'
+
+/** The nth copy's name: name copy.ext, then name copy 2.ext. Dotfiles retain their whole stem. */
+export function copyNameCandidate(originalName: string, copy: number): string {
+  const dotIndex = originalName.lastIndexOf('.')
+  const suffix = copy <= 1 ? ' copy' : ` copy ${copy}`
+  return insertBoundedFilenameSuffix(
+    originalName,
+    dotIndex > 0 ? dotIndex : originalName.length,
+    suffix
+  )
+}
+
 /**
  * First free sibling name for an import: "name.ext", "name copy.ext", "name copy 2.ext", ...
  * A dotfile keeps its whole name as the stem.
@@ -9,16 +22,13 @@ export async function deconflictCopyName(
   if (!(await isTaken(originalName))) {
     return originalName
   }
-  const dotIndex = originalName.lastIndexOf('.')
-  const stem = dotIndex > 0 ? originalName.slice(0, dotIndex) : originalName
-  const ext = dotIndex > 0 ? originalName.slice(dotIndex) : ''
-  const firstCopy = `${stem} copy${ext}`
+  const firstCopy = copyNameCandidate(originalName, 1)
   if (!(await isTaken(firstCopy))) {
     return firstCopy
   }
   let counter = 2
   while (counter < 10000) {
-    const candidate = `${stem} copy ${counter}${ext}`
+    const candidate = copyNameCandidate(originalName, counter)
     if (!(await isTaken(candidate))) {
       return candidate
     }

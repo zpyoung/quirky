@@ -17,7 +17,7 @@ const browserMocks = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: {
-    prependOnceListener: vi.fn(),
+    prependListener: vi.fn(),
     off: vi.fn(),
     getPath: browserMocks.appGetPathMock
   },
@@ -243,16 +243,23 @@ describe('browserManager', () => {
       }
     }
     // Chromium reports size/position features as a popup, with or without an opener.
-    for (const features of ['width=500,height=600', 'noopener,width=500,height=600']) {
-      expect(
-        handler({
-          url: 'https://sso.example.com/auth',
-          frameName: '',
-          features,
-          disposition: 'new-window'
-        })
-      ).toMatchObject({ action: 'allow' })
-    }
+    expect(
+      handler({
+        url: 'https://sso.example.com/auth',
+        frameName: '',
+        features: 'width=500,height=600',
+        disposition: 'new-window'
+      })
+    ).toMatchObject({ action: 'allow' })
+    // Webview noopener popups bypass Chromium CreateNewWindow and open directly in Quirky.
+    expect(
+      handler({
+        url: 'https://sso.example.com/auth',
+        frameName: '',
+        features: 'noopener,width=500,height=600',
+        disposition: 'new-window'
+      })
+    ).toEqual({ action: 'deny' })
     expect(shellOpenExternalMock).not.toHaveBeenCalled()
   })
 

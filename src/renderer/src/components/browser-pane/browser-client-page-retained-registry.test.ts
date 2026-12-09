@@ -49,6 +49,8 @@ function createRig(
 function attach(webview: Electron.WebviewTag): void {
   webview.dataset.attached = 'true'
   webview.dispatchEvent(new Event('did-attach'))
+  webview.dispatchEvent(new Event('did-finish-load'))
+  webview.dispatchEvent(new Event('did-stop-loading'))
 }
 
 afterEach(() => {
@@ -248,7 +250,7 @@ describe('browser client page retained registry', () => {
     expect(registry.getMemoryProfile().retainedPageCount).toBe(0)
   })
 
-  it('waits for dom-ready when the guest id is unavailable at did-attach', async () => {
+  it('waits for bootstrap completion when the guest id is unavailable at did-attach', async () => {
     const { registry, webviews } = createRig()
     const mounting = registry.mountPage(PAGE)
     const webview = webviews[0]!
@@ -256,9 +258,32 @@ describe('browser client page retained registry', () => {
     webview.dispatchEvent(new Event('did-attach'))
     expect(registry.getMemoryProfile().attachingPageCount).toBe(1)
     webview.dataset.attached = 'true'
-    webview.dispatchEvent(new Event('dom-ready'))
+    webview.dispatchEvent(new Event('did-finish-load'))
+    webview.dispatchEvent(new Event('did-stop-loading'))
 
     await expect(mounting).resolves.toEqual({ webContentsId: 41 })
+  })
+
+  it('waits for the bootstrap finish and subsequent stop before granting creation readiness', async () => {
+    const { registry, webviews } = createRig()
+    const mounting = registry.mountPage(PAGE)
+    const webview = webviews[0]!
+    webview.dataset.attached = 'true'
+    webview.dispatchEvent(new Event('did-attach'))
+    webview.dispatchEvent(new Event('dom-ready'))
+    webview.dispatchEvent(new Event('did-stop-loading'))
+    let available = false
+    void mounting.then(() => {
+      available = true
+    })
+    await Promise.resolve()
+    expect(available).toBe(false)
+    webview.dispatchEvent(new Event('did-finish-load'))
+    await Promise.resolve()
+    expect(available).toBe(false)
+    webview.dispatchEvent(new Event('did-stop-loading'))
+    await expect(mounting).resolves.toEqual({ webContentsId: 41 })
+    registry.dispose()
   })
 
   it('times out after did-attach when the guest id never becomes readable', async () => {

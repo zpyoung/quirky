@@ -44,7 +44,11 @@ import { useBrowserPageReloadActions } from './navigate/use-browser-page-reload-
 import { resolveActiveBrowserLoadFailure } from './navigate/browser-load-failure-for-url'
 import { createGuestHistoryVisitCounter } from './client-hosted-guest-history'
 import { consumeBrowserPageDeferredNavigation } from './navigate/browser-page-deferred-navigation'
-import { getBrowserDisplayTitle, toDisplayUrl } from './describe-page/browser-page-url-display'
+import {
+  getBrowserDisplayTitle,
+  isChromiumErrorPage,
+  toDisplayUrl
+} from './describe-page/browser-page-url-display'
 import type {
   BrowserChromeShortcutScope,
   BrowserPageUrlSetter,
@@ -84,6 +88,7 @@ export function ClientHostedBrowserPagePane({
   // be seeded from the stored page — a fresh null here reads as "no failure" and the next sync
   // writes that back, which also deletes the page's certificate record.
   const activeLoadFailureRef = useRef<BrowserLoadError | null>(browserTab.loadError ?? null)
+  const browserTabUrlRef = useRef(browserTab.url)
   const onUpdatePageStateRef = useRef(onUpdatePageState)
   const isActiveRef = useRef(isActive)
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
@@ -104,13 +109,14 @@ export function ClientHostedBrowserPagePane({
   // recreate — a lost one is page unavailability, whose panel offers the reopen-on-server escape.
   const retryGuestRecoveryRef = useRef<() => void>(() => {})
   useLayoutEffect(() => {
+    browserTabUrlRef.current = browserTab.url
     onUpdatePageStateRef.current = onUpdatePageState
     isActiveRef.current = isActive
     retryGuestRecoveryRef.current = () => {
       onUpdatePageState(browserTab.id, { loading: false })
       setAttachmentError('browser_client_page_guest_unavailable')
     }
-  }, [browserTab.id, isActive, onUpdatePageState])
+  }, [browserTab.id, browserTab.url, isActive, onUpdatePageState])
 
   const guestFocus = useWebviewGuestFocus(webviewRef)
   const shortcutOwner = { browserTabId: browserTab.id, workspaceId, isActive, chromeShortcutScope }
@@ -219,12 +225,19 @@ export function ClientHostedBrowserPagePane({
       },
       nextRevision: attachment.nextMetadataRevision
     })
+    const savedDestinationUrl = !isBlankBrowserUrl(browserTabUrlRef.current)
+      ? browserTabUrlRef.current
+      : null
+    let hasCommittedNavigation =
+      !isBlankBrowserUrl(attachedMetadata.url) && !isChromiumErrorPage(attachedMetadata.url)
     webviewRef.current = webview
     setAttachmentError(null)
     // Reconcile restored failures once; failed navigations this session may never commit a URL.
+    const effectiveAttachedUrl =
+      !hasCommittedNavigation && savedDestinationUrl ? savedDestinationUrl : attachedMetadata.url
     activeLoadFailureRef.current = resolveActiveBrowserLoadFailure(
       activeLoadFailureRef.current,
-      attachedMetadata.url
+      effectiveAttachedUrl
     )
     const countsHistoryVisit = createGuestHistoryVisitCounter()
     const syncNavigation = (event?: Event): void => {
@@ -234,11 +247,34 @@ export function ClientHostedBrowserPagePane({
         guestLoss.lose('unreadable')
         return
       }
+      const guestIsErrorPage = isChromiumErrorPage(metadata.url)
+      const guestIsBlank = isBlankBrowserUrl(metadata.url)
+      const awaitingRestoredCommit =
+        savedDestinationUrl !== null && !hasCommittedNavigation && guestIsBlank
       // A commit is a successful load; did-stop-loading must preserve the preceding did-fail-load overlay.
-      if (event?.type === 'did-navigate') {
+      if (event?.type === 'did-navigate' && !guestIsErrorPage && !awaitingRestoredCommit) {
+        if (!guestIsBlank) {
+          hasCommittedNavigation = true
+        }
         activeLoadFailureRef.current = null
+        setFindOpen(false)
       }
       const activeLoadFailure = activeLoadFailureRef.current
+      // Why: keep a restored or saved non-blank destination intact until a real navigation commits,
+      // and never overwrite it with bootstrap about:blank or chrome-error:// after a failed load.
+      if (
+        awaitingRestoredCommit ||
+        guestIsErrorPage ||
+        (activeLoadFailure !== null && guestIsBlank)
+      ) {
+        updatePageStateFromGuest(browserTab.id, {
+          loading: activeLoadFailure ? false : metadata.loading,
+          canGoBack: metadata.canGoBack,
+          canGoForward: metadata.canGoForward,
+          loadError: activeLoadFailure
+        })
+        return
+      }
       // URL writes clear certificate challenges, so preserve them while a failure stands.
       if (!activeLoadFailure) {
         setUrlFromGuest(browserTab.id, metadata.url, {
@@ -271,6 +307,13 @@ export function ClientHostedBrowserPagePane({
       const startMetadata = readBrowserClientPageGuestMetadataIfLive(webview, undefined, true)
       if (!startMetadata) {
         guestLoss.lose('unreadable')
+        return
+      }
+      if (
+        savedDestinationUrl !== null &&
+        !hasCommittedNavigation &&
+        isBlankBrowserUrl(startMetadata.url)
+      ) {
         return
       }
       publisher.publish(startMetadata)
@@ -318,7 +361,8 @@ export function ClientHostedBrowserPagePane({
     setAddressBarValueFromPage
   ])
 
-  const showFailureOverlay = !attachmentError && Boolean(browserTab.loadError)
+  const unavailable = Boolean(attachmentError) || restoredPageUnrecovered
+  const showFailureOverlay = !unavailable && Boolean(browserTab.loadError)
 
   const markup = useClientHostedBrowserMarkup({
     webviewRef,
@@ -326,7 +370,7 @@ export function ClientHostedBrowserPagePane({
     runtimeEnvironmentId,
     placement,
     isActive,
-    unavailable: Boolean(attachmentError) || restoredPageUnrecovered,
+    unavailable,
     showFailureOverlay
   })
 
@@ -395,6 +439,7 @@ export function ClientHostedBrowserPagePane({
           {markup.overlay}
           <BrowserPageFeedbackBadge ref={zoom.feedbackBadgeRef} />
           <BrowserFind
+            browserPageId={browserTab.id}
             isOpen={findOpen}
             onClose={() => setFindOpen(false)}
             webviewRef={webviewRef}
@@ -408,7 +453,7 @@ export function ClientHostedBrowserPagePane({
               onRetry={() => reload.runReloadTrigger('reload')}
             />
           ) : null}
-          {attachmentError || restoredPageUnrecovered ? (
+          {unavailable ? (
             <ClientHostedBrowserUnavailableNotice
               runtimeEnvironmentId={runtimeEnvironmentId}
               worktreeId={worktreeId}
