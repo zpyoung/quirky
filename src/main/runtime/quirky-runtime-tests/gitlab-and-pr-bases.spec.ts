@@ -127,7 +127,9 @@ describe('QuirkyRuntimeService', () => {
       25,
       'origin',
       'ambiguous selector',
-      'ssh-1'
+      'ssh-1',
+      {},
+      { involvement: undefined }
     )
     expect(listGitLabWorkItemsMock).toHaveBeenCalledWith(
       '/remote/repo',
@@ -329,7 +331,8 @@ describe('QuirkyRuntimeService', () => {
       undefined,
       undefined,
       null,
-      localGitOptions
+      localGitOptions,
+      { involvement: undefined }
     )
     expect(listGitLabWorkItemsMock).toHaveBeenCalledWith(
       TEST_REPO_PATH,

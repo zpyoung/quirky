@@ -22,7 +22,7 @@ Handle rejected Web Store tab creation before completing the tour.
 
     expect(markup.match(/<svg /g)).toHaveLength(2)
     expect(markup).toContain('size-4')
-    expect(markup).toContain('text-status-warning-text')
+    expect(markup).toContain('text-status-warning')
     expect(markup).toContain('aria-hidden="true"')
     expect(markup).toContain('<details><summary>')
     expect(markup).toContain('Supported by static analysis</summary>')
@@ -31,10 +31,10 @@ Handle rejected Web Store tab creation before completing the tour.
   })
 
   it.each([
-    ['major-16', 'text-status-warning-text'],
+    ['major-16', 'text-status-warning'],
     ['critical-20-dark', 'text-destructive'],
     ['informational-16', 'text-muted-foreground'],
-    ['risk-high-16', 'text-status-warning-text'],
+    ['risk-high-16', 'text-status-warning'],
     ['priority-urgent-16', 'text-destructive'],
     ['review-details-dark', 'text-muted-foreground'],
     ['bot', 'text-muted-foreground']
