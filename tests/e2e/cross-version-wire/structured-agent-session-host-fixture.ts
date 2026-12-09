@@ -77,6 +77,11 @@ export function structuredHostStub(
       replayed: false,
       value: { itemId: 'item-1', epoch: 'rewound-epoch' }
     })),
+    // a host member, reassembled by `installableHost` like the restart-resume spies above
+    checkRewindCheckpoint: vi.fn(async () => ({
+      canRestoreFiles: false,
+      reason: 'no-checkpoint'
+    })),
     close: vi.fn(async () => undefined),
     sleepWorkspace: vi.fn(async () => ({ stoppedSessionIds: [] })),
     revealSession: vi.fn(async () => ({
@@ -147,6 +152,7 @@ export function installableHost(
       readSpec: hostCalls.brainstormReadSpec,
       readDraft: hostCalls.brainstormReadDraft
     },
+    rewindCheckpoints: { checkRewindCheckpoint: hostCalls.checkRewindCheckpoint },
     restartResume: {
       list: hostCalls.restartResumableList,
       listFailures: hostCalls.restartResumableFailures,

@@ -5,7 +5,7 @@ import type { ClaudeSession } from './claude-structured-session-state'
 
 /** The approval mode this child's first init reported; anything else asks for each edit. */
 export function claudePlanApprovalMode(init: Record<string, unknown> | undefined): PermissionMode {
-  const mode = init ? readClaudeFrameString(init, 'permissionMode') : null
+  const mode = (init ? readClaudeFrameString(init, 'permissionMode') : null) ?? 'default'
   switch (mode) {
     case 'default':
     case 'acceptEdits':
