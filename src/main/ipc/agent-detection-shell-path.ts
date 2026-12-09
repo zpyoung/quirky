@@ -7,7 +7,7 @@ export async function hydrateShellPathForAgentDetection(
 ): Promise<void> {
   // Why: remote runtime servers may inherit a sparse daemon/SSH PATH even
   // though the user's shell can run the agents.
-  const hydration = await hydrateShellPath(force ? { force } : undefined)
+  const hydration = await (force ? hydrateShellPath({ force }) : hydrateShellPath())
   if (hydration.ok) {
     mergePathSegments(hydration.segments)
   }
