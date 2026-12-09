@@ -31,7 +31,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     pasteNeedsTypedRequest: true,
     // Why: `claude --prefill <text>` seeds the input without submitting, avoiding the paste-after-ready race (PR https://github.com/stablyai/orca/pull/926).
     draftPromptFlag: '--prefill',
-    preflightTrust: 'claude'
+    preflightTrust: 'claude',
+    // Why: CLAUDE_CODE_DISABLE_TERMINAL_TITLE drops the title tui-idle waits on, so the composer is the ready signal.
+    draftPasteReadySignal: 'claude-composer-prompt',
+    workerStartReadsComposerMarker: true
   },
   'claude-agent-teams': {
     // Why: an Quirky-provided launch mode, not a separate binary; detection follows the Quirky CLI.
@@ -49,7 +52,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     expectedProcess: 'claude',
     promptInjectionMode: 'stdin-after-start',
     pasteNeedsTypedRequest: true,
-    preflightTrust: 'claude'
+    preflightTrust: 'claude',
+    draftPasteReadySignal: 'claude-composer-prompt',
+    workerStartReadsComposerMarker: true
   },
   codebuddy: {
     detectCmd: 'codebuddy',
