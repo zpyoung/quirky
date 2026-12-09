@@ -154,16 +154,16 @@ export function updatePointerFromPassthroughExec(
         if (Number.isFinite(x) && Number.isFinite(y)) {
           Object.assign(pointer, { x, y })
         }
-        return
+        break
       }
       case 'down':
         pressCdpPointerButton(pointer, normalizeCdpPointerButton(tokens[2]))
-        return
+        break
       case 'up':
         releaseCdpPointerButton(pointer, normalizeCdpPointerButton(tokens[2]))
-        return
+        break
       default:
-        return
+        break
     }
   }
   if (command[0] === 'mouse') {

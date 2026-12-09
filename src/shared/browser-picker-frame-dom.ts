@@ -246,8 +246,9 @@ function createBrowserPickerFrameDom(root: Document) {
       target: Element,
       clip: 'visible' | 'edge' = 'visible',
       cache?: FrameBoundsCache,
-      frames: readonly Element[] | null = this.framesFor(target)
+      knownFrames?: readonly Element[] | null
     ): ViewportRect | null {
+      const frames = knownFrames === undefined ? this.framesFor(target) : knownFrames
       if (!frames) {
         return null
       }
