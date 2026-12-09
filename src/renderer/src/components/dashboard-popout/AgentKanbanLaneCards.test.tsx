@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest'
-import { useRef } from 'react'
+import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DashboardCard } from '../../../../shared/dashboard-snapshot'
@@ -29,13 +29,13 @@ const cards: DashboardCard[] = Array.from({ length: 40 }, (_, index) => ({
 }))
 
 function Lane({ rows = cards }: { rows?: DashboardCard[] }) {
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   return (
     <TooltipProvider>
-      <div ref={scrollRef} data-testid="scroller">
+      <div ref={setScrollElement} data-testid="scroller">
         <AgentKanbanLaneCards
           cards={rows}
-          scrollRef={scrollRef}
+          scrollElement={scrollElement}
           repoIcons={undefined}
           now={0}
           dialogPaneKey={undefined}

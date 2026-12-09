@@ -89,7 +89,7 @@ function KanbanColumn({
   dialogPaneKey: string | undefined
 }): React.JSX.Element {
   const label = bucketLabel(bucket)
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
 
   return (
     // Why: attention no longer tints the whole column — the cards inside carry
@@ -107,7 +107,7 @@ function KanbanColumn({
         </span>
       </header>
       <div
-        ref={scrollRef}
+        ref={setScrollElement}
         className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2"
       >
         {cards.length === 0 ? (
@@ -117,7 +117,7 @@ function KanbanColumn({
         ) : (
           <AgentKanbanLaneCards
             cards={cards}
-            scrollRef={scrollRef}
+            scrollElement={scrollElement}
             repoIcons={repoIconsByRepoId}
             now={now}
             dialogPaneKey={dialogPaneKey}

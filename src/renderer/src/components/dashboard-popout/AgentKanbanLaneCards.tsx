@@ -12,14 +12,14 @@ type TabBridge = { paneKey: string; backwards: boolean; origin: EventTarget }
 
 export const AgentKanbanLaneCards = memo(function AgentKanbanLaneCards({
   cards,
-  scrollRef,
+  scrollElement,
   repoIcons,
   now,
   dialogPaneKey,
   onOpenTerminal
 }: {
   cards: DashboardCard[]
-  scrollRef: React.RefObject<HTMLDivElement | null>
+  scrollElement: HTMLDivElement | null
   repoIcons: Record<string, RepoIcon | null> | undefined
   now: number
   dialogPaneKey: string | undefined
@@ -60,7 +60,7 @@ export const AgentKanbanLaneCards = memo(function AgentKanbanLaneCards({
   const virtualizer = useVirtualizer({
     enabled: windowed,
     count: cards.length,
-    getScrollElement: () => scrollRef.current,
+    getScrollElement: () => scrollElement,
     estimateSize: (index) => {
       const card = cards[index]
       return (
