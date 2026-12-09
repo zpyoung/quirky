@@ -104,7 +104,7 @@ describe('Linear issue queries', () => {
 
   it('lists issues with one raw GraphQL request and maps row fields', async () => {
     rawRequest.mockResolvedValueOnce({
-      data: { issues: { nodes: [rawIssue('LIN-1')] } }
+      data: { issues: { nodes: [rawIssue('LIN-1')], pageInfo: { hasNextPage: false } } }
     })
     const { listIssues } = await import('./linear-issue-listing')
 
@@ -131,7 +131,12 @@ describe('Linear issue queries', () => {
 
   it('maps Linear branch names from raw issue reads', async () => {
     rawRequest.mockResolvedValueOnce({
-      data: { issues: { nodes: [rawIssue('LIN-1', undefined, 'team/lin-1-fix')] } }
+      data: {
+        issues: {
+          nodes: [rawIssue('LIN-1', undefined, 'team/lin-1-fix')],
+          pageInfo: { hasNextPage: false }
+        }
+      }
     })
     const { listIssues } = await import('./linear-issue-listing')
 
@@ -301,7 +306,8 @@ describe('Linear issue queries', () => {
               labelIds: ['label-1', 'label-2'],
               labels: { nodes: [{ id: 'label-1', name: 'Bug' }] }
             }
-          ]
+          ],
+          pageInfo: { hasNextPage: false }
         }
       }
     })
