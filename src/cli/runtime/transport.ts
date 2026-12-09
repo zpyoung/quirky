@@ -10,6 +10,7 @@ import type { CallerHint } from '../../shared/public-rpc/caller-hint'
 import { RuntimeClientError, type RuntimeRpcResponse } from './types'
 import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../shared/timer-delay'
 import { runtimeAccessDeniedError } from './runtime-access-denied'
+import { isConnectFailureCode } from './runtime-restart-wait'
 
 /** Request-frame fields only the public CLI sends; legacy callers omit them, so their frames are unchanged. */
 export type PublicRequestFields = {
@@ -91,7 +92,10 @@ export async function sendRequest<TResult>(
           runtimeAccessDeniedError(error, metadata.pid) ??
           new RuntimeClientError(
             'runtime_unavailable',
-            'Could not connect to the running Quirky app. Restart Quirky and try again.'
+            'Could not connect to the running Quirky app. Restart Quirky and try again.',
+            isConnectFailureCode(Reflect.get(error, 'code'))
+              ? { requestSent: false, connectFailure: true }
+              : undefined
           )
       })
     })
