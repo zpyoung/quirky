@@ -102,6 +102,8 @@ export function structuredHostStub(
     modelCatalog: vi.fn(() => ({ origin: 'unknown' as const })),
     readCommands: vi.fn(() => ({ commands: [{ name: 'clear', kind: 'command' as const }] })),
     history: vi.fn(() => ({ ok: true, page: { items: [] } })),
+    getRecord: vi.fn(() => null),
+    isWorking: vi.fn(async () => false),
     readCurrentRequests: vi.fn(() => ({ json: '[]', nextCursor: null })),
     sessionAgent: vi.fn(() => null),
     switchHarness: vi.fn(async () => ({ ok: false, refusal: { code: 'agent_session_conflict' } })),
@@ -144,7 +146,7 @@ export function installableHost(
     // The catalog read checks the session's record for a floating chat's own folder; none here.
     deps: {
       modelCatalog: { read: hostCalls.modelCatalog },
-      store: { getRecord: () => null, getOperationRow: () => null }
+      store: { getRecord: hostCalls.getRecord, getOperationRow: () => null }
     },
     brainstorms: {
       start: hostCalls.brainstormStart,
