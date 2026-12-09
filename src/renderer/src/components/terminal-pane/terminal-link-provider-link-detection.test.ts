@@ -112,7 +112,7 @@ describe('createFilePathLinkProvider range bounds', () => {
     await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1))
   })
 
-  it('does not show an unknown trailing-slash directory link', async () => {
+  it('shows a trailing-slash directory link once the folder exists', async () => {
     setPlatform('Macintosh')
     const { provider } = createProviderSetup(
       [makeBufferLine('/repo/unknown-dir/')],
@@ -123,8 +123,7 @@ describe('createFilePathLinkProvider range bounds', () => {
       provider.provideLinks(1, (provided) => resolve(provided ?? []))
     })
 
-    expect(links).toEqual([])
-    expect(window.api.shell.pathExists).not.toHaveBeenCalled()
+    expect(links.map((link) => link.text)).toEqual(['/repo/unknown-dir/'])
   })
 
   it('shows the Quirky hint for SSH file link hover', async () => {
