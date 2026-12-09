@@ -20358,6 +20358,8 @@
         "queueQueued": "Queued",
         "queueClearAll": "Clear all",
         "queueResume": "Resume",
+        "queueSendAll": "Send all",
+        "queueSendAllUpdate": "Update the host to use Send all.",
         "queuedMessages": "Queued messages",
         "queueReorderLabel": "Reorder queued message (drag, or Up and Down arrows)",
         "queueDragToReorder": "Drag to reorder",

@@ -356,20 +356,18 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           onError
         })
       }
-      const steer = avatar === undefined && options?.intent === 'steer'
+      const steer = avatar === undefined && working && options?.intent === 'steer'
       const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
       const prefix = avatar?.takeMessagePrefix() ?? null
       const outgoing = prefix === null ? text : `${prefix}\n${text}`
-      return sendThroughLaunch(outgoing, attachments.length > 0, () => {
-        const sent =
-          skills.length > 0
-            ? controller.send(outgoing, attachments, { skills })
-            : controller.send(outgoing, attachments)
-        if (steer && sent === 'queued') {
-          controller.queuedMessages.steerNewest()
-        }
-        return sent
-      })
+      return sendThroughLaunch(outgoing, attachments.length > 0, () =>
+        steer || skills.length > 0
+          ? controller.send(outgoing, attachments, {
+              ...(steer ? { steer: true } : {}),
+              ...(skills.length ? { skills } : {})
+            })
+          : controller.send(outgoing, attachments)
+      )
     }
     const onSubmit: ComposerSubmit = (text, attachments, options) => {
       if (noEngine) {

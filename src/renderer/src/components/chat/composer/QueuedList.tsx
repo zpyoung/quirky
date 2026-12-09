@@ -81,6 +81,28 @@ export function QueuedList({
             : translate('components.chat.composer.queueQueued', 'Queued')}{' '}
           <span aria-hidden>·</span> {cards.length}
         </p>
+        {cards.length > 1 && queue.sendAll ? (
+          <>
+            {queue.sendAll.needsHostUpdate ? (
+              <span>
+                {translate(
+                  'components.chat.composer.queueSendAllUpdate',
+                  'Update the host to use Send all.'
+                )}
+              </span>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={!queue.sendAll.enabled || working || steerHeld}
+              onClick={() => void queue.sendAll?.run()}
+            >
+              <Send />
+              {translate('components.chat.composer.queueSendAll', 'Send all')}
+            </Button>
+          </>
+        ) : null}
         {pause ? (
           <>
             <Button

@@ -1,12 +1,5 @@
-// Host-owned draft rows for messages queued while the main agent is working.
-//
-// A queued message is NOT a journal row: it becomes one — an ordinary
-// submission — only when consume converts it, in the same transaction as the
-// submission's append. Until then it lives here, `session_id`-keyed so it
-// survives epoch rollover and replacement (`journal-row-table.ts` deletes only
-// `journal_rows`). After a refusal its text survives as a `returned` row a
-// rewind cannot delete — a command refused in its own turn is spent instead, its
-// turn's row saying why; after a withdrawal it waits again.
+// Host-owned drafts. Their journal rows survive provider epoch replacement and each conversion
+// to an ordinary submission is atomic with marking the draft dispatched.
 
 import type Database from '../../sqlite/sync-database'
 import type { UnreadAgentSessionFailureFact } from '../../../shared/agent-session-failure'
@@ -18,6 +11,15 @@ import type { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-se
 import { rejectedDraftSettlement } from './journal-dispatch-settlement'
 import { readStoredQueuedMessageRow } from './queued-message-stored-row'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session-execution-options'
+import {
+  fenceJournalQueueEpoch,
+  insertJournalQueueRow,
+  queueColumn,
+  QUEUE_ROWS_FOR_SESSION,
+  selectQueueRows,
+  updateQueueFields
+} from './journal-queue-storage'
+import { readJournalSessionEpoch } from './journal-row-table'
 
 export type QueuedMessageState = 'waiting' | 'dispatched' | 'returned' | 'withdrawn'
 
@@ -66,8 +68,11 @@ export type QueuedMessageRow = {
   options?: AgentSessionExecutionOptions
 }
 
-const COLUMNS =
-  'session_id, message_id, position, body_json, fingerprint, created_at, host_instance, state, hold_reason, returned_reason, returned_rejection, settled_at, settled_by_op, consumed_as, carried_from, queued_epoch, queued_sequence, options_json'
+const SELECT_QUEUE = `${selectQueueRows()} WHERE ${QUEUE_ROWS_FOR_SESSION}`
+const MESSAGE_ID = queueColumn('message_id')
+const STATE = queueColumn('state')
+const POSITION = queueColumn('position')
+const CURRENT_HANDOFF = `${STATE} = 'dispatched' AND ${queueColumn('consumed_as')} = ?`
 
 export function insertQueuedMessage(
   db: Database.Database,
@@ -85,28 +90,43 @@ export function insertQueuedMessage(
     options?: AgentSessionExecutionOptions
   }
 ): QueuedMessageRow {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly one aliased numeric column; better-sqlite3 types rows as unknown.
   const highest = db
-    .prepare('SELECT COALESCE(MAX(position), 0) AS p FROM queued_messages WHERE session_id = ?')
-    .get(input.sessionId) as { p?: number } | undefined
+    .prepare(
+      `SELECT MAX(seq) AS s, MAX(${POSITION}) AS p FROM journal_rows WHERE ${QUEUE_ROWS_FOR_SESSION}`
+    )
+    .get(input.sessionId)
+  const sequence = Number(highest?.s ?? 0) + 1
   const position = input.position ?? Number(highest?.p ?? 0) + 1
-  db.prepare(
-    `INSERT INTO queued_messages (${COLUMNS})
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?, NULL, NULL, NULL, NULL, NULL, ?, ?, ?, ?)`
-  ).run(
-    input.sessionId,
-    input.messageId,
-    position,
-    JSON.stringify(input.body),
-    input.fingerprint,
-    input.now,
-    input.hostInstance,
-    input.holdReason ?? null,
-    null,
-    input.queuedAt.epoch,
-    input.queuedAt.sequence,
-    input.options ? JSON.stringify(input.options) : null
-  )
+  insertJournalQueueRow(db, {
+    sessionId: input.sessionId,
+    sequence,
+    timestamp: input.now,
+    card: {
+      message_id: input.messageId,
+      position,
+      body_json: JSON.stringify(input.body),
+      fingerprint: input.fingerprint,
+      created_at: input.now,
+      host_instance: input.hostInstance,
+      state: 'waiting',
+      hold_reason: input.holdReason ?? null,
+      returned_reason: null,
+      returned_rejection: null,
+      settled_at: null,
+      settled_by_op: null,
+      consumed_as: null,
+      carried_from: null,
+      queued_epoch: input.queuedAt.epoch,
+      queued_sequence: input.queuedAt.sequence,
+      options_json: input.options ? JSON.stringify(input.options) : null
+    }
+  })
+  if (sequence === 1) {
+    const epoch = readJournalSessionEpoch(db, input.sessionId)
+    if (epoch) {
+      fenceJournalQueueEpoch(db, input.sessionId, epoch)
+    }
+  }
   return {
     sessionId: input.sessionId,
     messageId: input.messageId,
@@ -130,7 +150,7 @@ export function insertQueuedMessage(
 
 export function listQueuedMessages(db: Database.Database, sessionId: string): QueuedMessageRow[] {
   return db
-    .prepare(`SELECT ${COLUMNS} FROM queued_messages WHERE session_id = ? ORDER BY position ASC`)
+    .prepare(`${SELECT_QUEUE} ORDER BY ${POSITION}, seq`)
     .all(sessionId)
     .flatMap((row) => readStoredQueuedMessageRow(row) ?? [])
 }
@@ -140,9 +160,7 @@ export function getQueuedMessage(
   sessionId: string,
   messageId: string
 ): QueuedMessageRow | null {
-  const row = db
-    .prepare(`SELECT ${COLUMNS} FROM queued_messages WHERE session_id = ? AND message_id = ?`)
-    .get(sessionId, messageId)
+  const row = db.prepare(`${SELECT_QUEUE} AND ${MESSAGE_ID} = ?`).get(sessionId, messageId)
   return row === undefined ? null : readStoredQueuedMessageRow(row)
 }
 
@@ -174,18 +192,33 @@ export function consumeQueuedMessageInTransaction(
   if (input.consumedAs === input.messageId) {
     return false
   }
+  const fields = [
+    'state',
+    'hold_reason',
+    'returned_reason',
+    'returned_rejection',
+    'settled_at',
+    'settled_by_op',
+    'consumed_as'
+  ] as const
+  const assignment =
+    input.hostInstance === undefined
+      ? updateQueueFields(fields)
+      : updateQueueFields([...fields, 'host_instance'])
   const changed = db
     .prepare(
-      `UPDATE queued_messages
-       SET state = 'dispatched', hold_reason = NULL, returned_reason = NULL, returned_rejection = NULL,
-           settled_at = ?, settled_by_op = ?, consumed_as = ?, host_instance = COALESCE(?, host_instance)
-       WHERE session_id = ? AND message_id = ? AND state = ? AND fingerprint = ?`
+      `${assignment} WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${MESSAGE_ID} = ?
+       AND ${STATE} = ? AND ${queueColumn('fingerprint')} = ?`
     )
     .run(
+      'dispatched',
+      null,
+      null,
+      null,
       input.now,
       input.settledByOp,
       input.consumedAs,
-      input.hostInstance ?? null,
+      ...(input.hostInstance === undefined ? [] : [input.hostInstance]),
       input.sessionId,
       input.messageId,
       input.expect,
@@ -215,10 +248,9 @@ export function withdrawQueuedMessages(
       continue
     }
     db.prepare(
-      `UPDATE queued_messages
-       SET state = 'withdrawn', hold_reason = NULL, settled_at = ?, settled_by_op = ?
-       WHERE session_id = ? AND message_id = ? AND state IN ('waiting', 'returned')`
-    ).run(input.now, input.settledByOp, input.sessionId, messageId)
+      `${updateQueueFields(['state', 'hold_reason', 'settled_at', 'settled_by_op'])}
+       WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${MESSAGE_ID} = ? AND ${STATE} IN ('waiting', 'returned')`
+    ).run('withdrawn', null, input.now, input.settledByOp, input.sessionId, messageId)
     withdrawn.push({
       ...row,
       state: 'withdrawn',
@@ -260,19 +292,17 @@ export function settleRejectedQueuedMessage(
     settlement.state === 'waiting'
       ? db
           .prepare(
-            `UPDATE queued_messages
-             SET state = 'waiting', hold_reason = NULL, consumed_as = NULL,
-                 returned_reason = NULL, returned_rejection = NULL, settled_at = NULL, settled_by_op = NULL
-             WHERE session_id = ? AND state = 'dispatched' AND consumed_as = ?`
+            `${updateQueueFields(['state', 'hold_reason', 'consumed_as', 'returned_reason', 'returned_rejection', 'settled_at', 'settled_by_op'])}
+             WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${CURRENT_HANDOFF}`
           )
-          .run(input.sessionId, input.consumedRef)
+          .run('waiting', null, null, null, null, null, null, input.sessionId, input.consumedRef)
       : db
           .prepare(
-            `UPDATE queued_messages
-             SET state = 'returned', returned_reason = ?, returned_rejection = ?, settled_at = ?
-             WHERE session_id = ? AND state = 'dispatched' AND consumed_as = ?`
+            `${updateQueueFields(['state', 'returned_reason', 'returned_rejection', 'settled_at'])}
+             WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${CURRENT_HANDOFF}`
           )
           .run(
+            'returned',
             input.reason,
             input.rejection ? JSON.stringify(input.rejection) : null,
             input.now,
@@ -294,11 +324,11 @@ function spendRefusedCommandCard(
 ): boolean {
   const spent = db
     .prepare(
-      `UPDATE queued_messages SET state = 'withdrawn', settled_at = ?
-       WHERE session_id = ? AND state = 'dispatched' AND consumed_as = ?
-         AND json_extract(body_json, '$.command') IS NOT NULL`
+      `${updateQueueFields(['state', 'settled_at'])}
+       WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${CURRENT_HANDOFF}
+         AND json_extract(${queueColumn('body_json')}, '$.command') IS NOT NULL`
     )
-    .run(input.now, input.sessionId, input.consumedRef)
+    .run('withdrawn', input.now, input.sessionId, input.consumedRef)
   return Number(spent.changes ?? 0) > 0
 }
 
@@ -309,10 +339,7 @@ export function queuedMessagesSettledByOp(
   settledByOp: string
 ): QueuedMessageRow[] {
   return db
-    .prepare(
-      `SELECT ${COLUMNS} FROM queued_messages
-       WHERE session_id = ? AND settled_by_op = ? ORDER BY position ASC`
-    )
+    .prepare(`${SELECT_QUEUE} AND ${queueColumn('settled_by_op')} = ? ORDER BY ${POSITION}, seq`)
     .all(sessionId, settledByOp)
     .flatMap((row) => readStoredQueuedMessageRow(row) ?? [])
 }

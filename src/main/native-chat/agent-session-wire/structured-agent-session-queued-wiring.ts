@@ -16,6 +16,7 @@ import {
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
 import { moveQueuedStructuredAgentMessage } from './structured-agent-session-queued-move'
+import { sendAllQueuedStructuredAgentMessages } from './structured-agent-session-queue-batch'
 import { deferredStructuredAgentSessionLogger } from './structured-agent-session-logger'
 import {
   holdQueuedStructuredAgentMessageEdit,
@@ -124,6 +125,10 @@ export function wireStructuredAgentSessionQueuedMessages(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof sendQueuedStructuredAgentMessage>[2]
     ) => sendQueuedStructuredAgentMessage(context(), caller, params),
+    queuedMessagesSendAll: (
+      caller: StructuredAgentSessionCaller,
+      params: Parameters<typeof sendAllQueuedStructuredAgentMessages>[2]
+    ) => sendAllQueuedStructuredAgentMessages(context(), caller, params),
     queuedMessageDelete: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof deleteQueuedStructuredAgentMessage>[2]

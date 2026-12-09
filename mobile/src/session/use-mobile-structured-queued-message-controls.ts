@@ -13,6 +13,10 @@ import type {
 } from '../../../src/shared/agent-session-journal-types'
 import { agentSessionVisibleFailureFacts } from '../../../src/shared/agent-session-visible-failures'
 import { mapSettledWithConcurrency } from '../../../src/shared/map-with-concurrency'
+import {
+  queueBatchSelection,
+  type AgentSessionQueueBatchResult
+} from '../../../src/shared/agent-session-queue-batch'
 import type {
   AgentSessionQueuedMessageDeleteResult,
   AgentSessionQueuedMessagesResumeResult,
@@ -44,6 +48,8 @@ export type MobileStructuredQueuedMessageControls = {
   cards: MobileQueuedMessageCard[]
   /** Send-now: dispatch this draft into or ahead of the running turn. */
   send: (messageId: string) => Promise<boolean>
+  sendAll?: (() => Promise<boolean>) | undefined
+  sendAllSupported?: boolean | undefined
   /** Discard the draft. */
   delete: (messageId: string) => Promise<boolean>
   clear: (messageIds: string[]) => Promise<boolean>
@@ -65,6 +71,8 @@ export function useMobileStructuredQueuedMessageControls(args: {
   chatActive: boolean
   enabled: boolean
   editCapable: boolean | null
+  sendAllSupported?: boolean
+  canSendAll?: boolean
   agentName?: string
   journalItems?: readonly AgentJournalRenderItem[]
   queuedMessages: MobileQueuedMessageFeed
@@ -243,9 +251,30 @@ export function useMobileStructuredQueuedMessageControls(args: {
   )
   // The header shows only while Resume would send something, as on desktop.
   const pause = mobileQueueHasResumableCard(cards) ? queuePause : null
+  const { sessionId, sendAllSupported } = args
+  const entries = useMemo(
+    () => (sessionId && sendAllSupported ? queueBatchSelection(sessionId, queuedMessages) : null),
+    [sessionId, queuedMessages, sendAllSupported]
+  )
+  const sendAll = useCallback(async () => {
+    if (!entries || !args.canSendAll || !args.enabled || editor) {
+      return false
+    }
+    return resolved(
+      (
+        await mutate<AgentSessionQueueBatchResult>(
+          'agentSession.queuedMessagesSendAll',
+          'agentSession.queuedMessagesSendAll',
+          { entries }
+        )
+      ).status === 'accepted'
+    )
+  }, [args.canSendAll, args.enabled, editor, entries, mutate, resolved])
   return {
     cards,
     send,
+    sendAllSupported,
+    sendAll: entries && args.canSendAll && args.enabled && !editor ? sendAll : undefined,
     delete: deleteDraft,
     clear,
     edit: args.editCapable === null ? undefined : edit,

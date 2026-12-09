@@ -14,6 +14,7 @@ import { journalDatabasePath } from './journal-host-database'
 import {
   createTrackedJournalOpener,
   liveTestJournalRows,
+  patchTestQueueCard,
   updateTestJournalRowJson
 } from './journal-host-database-test-support'
 import { QueuedMessageNotConsumableError } from './queued-message-consume-error'
@@ -631,10 +632,7 @@ export function registerQueuedMessagePauseTests(): void {
         ['was-kept', 'kept'],
         ['was-stopped', 'stopped']
       ]) {
-        db.prepare('UPDATE queued_messages SET hold_reason = ? WHERE message_id = ?').run(
-          stored,
-          id
-        )
+        patchTestQueueCard(db, IDENTITY.sessionId, id, { hold_reason: stored })
       }
       db.close()
       journal = await reopen(journal)

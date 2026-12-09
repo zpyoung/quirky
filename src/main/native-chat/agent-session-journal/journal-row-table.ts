@@ -7,6 +7,7 @@
 import type Database from '../../sqlite/sync-database'
 import { parseJournalRow, serializeJournalRow, type JournalRow } from './journal-row-schema'
 import { AgentSessionJournalError } from './journal-write-guards'
+import { fenceJournalQueueEpoch } from './journal-queue-storage'
 
 export type JournalStoredRow = { epoch: string; seq: number; ts: number; rowJson: string }
 
@@ -34,6 +35,7 @@ export function publishJournalSessionEpoch(
   epoch: string
 ): void {
   db.prepare(PUBLISH_SESSION_EPOCH).run(identity.sessionId, identity.workspaceId, epoch)
+  fenceJournalQueueEpoch(db, identity.sessionId, epoch)
 }
 
 export function insertJournalRow(

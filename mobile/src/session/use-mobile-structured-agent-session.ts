@@ -289,6 +289,8 @@ export function useMobileStructuredAgentSession(
     client,
     sessionId,
     editCapable: hostSupport ? hostSupport.queuedMessageEdit === true : null,
+    ...(hostSupport ? { sendAllSupported: hostSupport.queueSendAll === true } : {}),
+    canSendAll: approvalPrompt === null && questionPrompt === null && !isWorking,
     chatActive: enabled,
     enabled: enabled && connected,
     mutate,

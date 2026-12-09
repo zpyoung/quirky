@@ -348,6 +348,9 @@ export class AgentSessionJournal {
     return this.submissionWriter.append(input, consume, receipt)
   }
 
+  appendQueueBatch: JournalSubmissionWriter['appendBatch'] = (...args) =>
+    this.submissionWriter.appendBatch(...args)
+
   /** A dispatch transition (`JournalSubmissionWriter.resolveDispatch`). */
   resolveDispatch(
     input: ResolveDispatchInput,

@@ -7,6 +7,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session-journal-types'
 import { mapSettledWithConcurrency } from '../../../../shared/map-with-concurrency'
+import {
+  queueBatchSelection,
+  type AgentSessionQueueBatchResult
+} from '../../../../shared/agent-session-queue-batch'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuedMessageDeleteResult,
@@ -21,7 +25,7 @@ import {
 } from './use-structured-agent-session-queued-edit'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import {
-  newestSteerableQueuedMessageCard,
+  firstSteerableQueuedMessageCard,
   projectQueuedMessageCards,
   pendingQueueSendsOnTheirWay,
   queuedMessagesQueuePause,
@@ -45,6 +49,7 @@ export type StructuredAgentSessionQueuedMessagesController = {
   resume: () => Promise<boolean>
   /** Delete every card shown; false when one could not be (already a toast). */
   clear: () => Promise<boolean>
+  sendAll?: { enabled: boolean; needsHostUpdate: boolean; run: () => Promise<boolean> }
   /** Resume or Clear all on its way: both header actions grey, and the pressed one spins. */
   queuePending: QueuedMessagesPendingAction | null
   /** The card's own action, or the Clear deleting it, in flight: the card greys, and the
@@ -59,12 +64,12 @@ export type StructuredAgentSessionQueuedMessagesController = {
   editor: QueuedMessageInlineEditor | undefined
   /** Opens the card's inline editor. */
   edit: (messageId: string) => Promise<void>
-  /** Cmd/Ctrl+Enter: Send-now the newest card. False when there is none to steer. */
-  steerNewest: () => boolean
+  /** Cmd/Ctrl+Enter with an empty composer: send the first card. */
+  steerFirst: () => boolean
 }
 
 /** Which control is on its way, so the button that was pressed is the one that spins. */
-export type QueuedMessagesPendingAction = 'send' | 'delete' | 'resume' | 'clear'
+export type QueuedMessagesPendingAction = 'send' | 'delete' | 'resume' | 'clear' | 'send-all'
 
 const NO_SENDS: readonly StructuredAgentSessionPendingSend[] = []
 const CLEAR_DELETE_CONCURRENCY = 8
@@ -80,6 +85,7 @@ function alreadySentNotice(): void {
 export function useStructuredAgentSessionQueuedMessages(args: {
   /** Host advertises `agent-session.queued-messages.v1` and the transport has a fence. */
   enabled: boolean
+  sendAllCapability?: 'supported' | 'unsupported' | 'unknown'
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   queuePause: AgentSessionQueuePause | null
   submissions: readonly AgentJournalSubmission[]
@@ -185,16 +191,16 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     promptOpen: hasPendingPrompt
   })
 
-  const steerNewest = useCallback((): boolean => {
+  const steerFirst = useCallback((): boolean => {
     if (!enabled) {
       return false
     }
-    const newest = newestSteerableQueuedMessageCard(cardsRef.current)
+    const first = firstSteerableQueuedMessageCard(cardsRef.current)
     // A card already on its way leaves the chord to the composer, as with no card.
-    if (!newest || inFlightRef.current.has(newest.messageId)) {
+    if (!first || inFlightRef.current.has(first.messageId)) {
       return false
     }
-    void steer(newest.messageId)
+    void steer(first.messageId)
     return true
   }, [enabled, steer])
 
@@ -215,6 +221,34 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   const clearCapable = !cards.some(
     (card) => card.hold === 'sending' || inFlight.has(card.messageId)
   )
+  const sendAllCapability = args.sendAllCapability
+  const sessionId = args.editTransport.sessionId
+  const entries = useMemo(
+    () =>
+      sendAllCapability === 'supported' ? queueBatchSelection(sessionId, queuedMessages) : null,
+    [sendAllCapability, queuedMessages, sessionId]
+  )
+  const canSendAll =
+    entries !== null &&
+    clearCapable &&
+    cards.length === entries.length &&
+    !hasPendingPrompt &&
+    !isWorking &&
+    editing.editor === undefined &&
+    inFlight.size === 0
+  const sendAll = useCallback((): Promise<boolean> => {
+    if (!canSendAll || !entries) {
+      return Promise.resolve(false)
+    }
+    return run([QUEUE_KEY, ...entries.map(({ messageId }) => messageId)], 'send-all', async () => {
+      const result = await mutate<AgentSessionQueueBatchResult>(
+        'agentSession.queuedMessagesSendAll',
+        'agentSession.queuedMessagesSendAll',
+        { entries }
+      )
+      return result !== null
+    })
+  }, [canSendAll, entries, mutate, run])
   const clear = useCallback(async (): Promise<boolean> => {
     const messageIds = cardsRef.current
       .filter((card) => card.hold !== 'sending')
@@ -264,6 +298,15 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     pause,
     resume,
     clear,
+    ...(sendAllCapability === 'supported' || sendAllCapability === 'unsupported'
+      ? {
+          sendAll: {
+            enabled: canSendAll,
+            needsHostUpdate: sendAllCapability === 'unsupported',
+            run: sendAll
+          }
+        }
+      : {}),
     queuePending: inFlight.get(QUEUE_KEY) ?? null,
     pending: (messageId) => inFlight.get(messageId) ?? null,
     steer,
@@ -271,6 +314,6 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     edit: editing.begin,
     editCapable: editing.capable,
     editor: editing.editor,
-    steerNewest
+    steerFirst
   }
 }
