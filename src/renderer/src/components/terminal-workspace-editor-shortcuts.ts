@@ -5,7 +5,6 @@ import {
   type EditorRequestCmdSaveDetail
 } from './editor/editor-autosave'
 import { getEditorCmdSaveFileId } from './editor/editor-cmd-save-target'
-import { isEventTargetInsideFloatingWorkspacePanel } from '@/lib/floating-workspace-terminal-actions'
 
 type EditorShortcutContext = {
   event: KeyboardEvent
@@ -30,9 +29,7 @@ export function handleTerminalWorkspaceEditorShortcut({
       target?.closest('textarea:not(.xterm-helper-textarea), input') !== null
     if (!inEditor) {
       const state = useAppStore.getState()
-      const floatingPanelOwnsEvent =
-        isEventTargetInsideFloatingWorkspacePanel(event.target) || floatingWorkspaceFocused
-      const requestedFileId = getEditorCmdSaveFileId(state, floatingPanelOwnsEvent)
+      const requestedFileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
       if (requestedFileId) {
         event.preventDefault()
         notifyTerminalCapture('editor.save')
