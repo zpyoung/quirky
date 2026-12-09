@@ -9,6 +9,22 @@ export const keepFocusPressProps = {
   onMouseDown: (event: MouseEvent) => event.preventDefault()
 }
 
+const PANE_SURFACE_SELECTOR =
+  '[data-terminal-workbench-container], [data-floating-terminal-panel], [data-activity-terminal-slot-id]'
+
+/**
+ * For sidebar and titlebar chrome: a press keeps focus only while it is in a pane (terminal, editor,
+ * chat), which the press can't unmount.
+ */
+export const keepPaneFocusPressProps = {
+  [KEEPS_FOCUS_ATTRIBUTE]: '',
+  onMouseDown: (event: MouseEvent) => {
+    if (document.activeElement?.closest(PANE_SURFACE_SELECTOR)) {
+      event.preventDefault()
+    }
+  }
+}
+
 export function isFocusKeepingPress(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null
 }

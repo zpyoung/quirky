@@ -1,4 +1,26 @@
 {
+  "agentCliUpdate": {
+    "title": "智能体 CLI 更新",
+    "updating": "正在更新智能体 CLI",
+    "updatingAgent": "正在更新 {{agent}}…",
+    "thisComputer": "此电脑",
+    "offline": "离线",
+    "none": "没有可用的智能体 CLI 更新。",
+    "update": "更新",
+    "running": "正在更新…",
+    "retry": "重试",
+    "instructions": "查看说明",
+    "copy": "复制",
+    "copyFailed": "无法复制更新命令。",
+    "timedOut": "更新未在规定时间内完成。",
+    "unverified": "无法验证更新后安装的版本。",
+    "busy": "此主机正在更新另一个 CLI。",
+    "unavailable": "此处已无法更新此 CLI。请检查安装。",
+    "failed": "未能完成 CLI 更新。",
+    "updated": "{{host}} 上的 {{agent}} 已是最新版本",
+    "updatedVersion": "{{host}} 上的 {{agent}} 已更新",
+    "failedOnHost": "未能在 {{host}} 上完成 {{agent}} 更新"
+  },
   "scmBranch": {
     "changing": "正在切换分支…",
     "create": "创建分支 {{branch}}",
@@ -7806,23 +7828,23 @@
           "d3756cf5bc": "已禁用"
         },
         "OpenAiTranscriptionKeyDialog": {
-          "fa83512e48": "保存密钥",
-          "07b26f2742": "清除键",
           "d246b2bdb3": "本地运行时密钥使用 Electron 加密存储（如果可用）存储在 ~/.quirky 中。",
           "c3380e4ca5": "sk-...",
           "2f797018f0": "API 密钥已配置",
-          "16015322f9": "API密钥",
           "07ed3e512e": "仅当选择 OpenAI 语音模型时，音频才会发送到 OpenAI。",
-          "439e91879e": "OpenAI 转录"
+          "bce1b6d18a": "保存密钥",
+          "be6c3f2eba": "清除键",
+          "bf1ff9c891": "OpenAI 转录",
+          "c3dfb3840e": "API密钥"
         },
         "OpenAiTranscriptionSettingsRow": {
           "85c589cd61": "添加API密钥",
           "ae2df8f511": "断开 OpenAI API 密钥",
           "a622bc3b37": "更换密钥",
           "3b0ab3fc0b": "已连接",
-          "27e0cb656d": "OpenAI 转录",
           "893790e13b": "在选择云语音转文本模型之前添加 OpenAI API 密钥。",
-          "b59b9b2b51": "为云语音转文本模型配置的 API 密钥。"
+          "b59b9b2b51": "为云语音转文本模型配置的 API 密钥。",
+          "ff28e99b54": "OpenAI 转录"
         },
         "OpenInMenuSetting": {
           "03b00b1f64": "定制应用程序",
@@ -8988,33 +9010,25 @@
         },
         "VoicePane": {
           "68de13f72c": "删除模型失败。",
-          "1ba81c0ff0": "受到推崇的",
           "cfde55c7b0": "下载模型失败。",
-          "43fd4f454b": "语音模型",
           "ba4a900d1d": "听写模式",
-          "0121960365": "启用语音听写",
           "62d2a84d31": "无法清除 OpenAI API 密钥",
           "37aba8bb63": "OpenAI API 密钥已清除",
           "8572bbb537": "无法保存 OpenAI API 密钥",
           "506df81ba6": "OpenAI API 密钥已保存",
           "91980ce124": "{{value0}} MB",
           "61a16c8141": "正在提取...",
-          "b6536a1d12": "提取",
-          "8f4d2a51d7": "离线",
-          "d504ab05f0": "流媒体",
-          "fbe5990716": "选择型号",
-          "e24f7d43d2": "选择语音模型，本地模型离线运行；云模型需要 API 密钥。",
           "174da92062": "按住",
           "118b3c2dee": "切换",
-          "901985625d": "切换",
           "ad5d036ecc": "无法请求麦克风权限。未启用语音听写。",
           "f9a9cf6928": "启用语音听写之前需要麦克风许可。",
           "1eac933202": "打开 macOS 隐私和安全。授予访问权限后再次启用听写。",
           "cd9fe37556": "已授予麦克风权限",
           "6fa734ed95": "删除 {{value0}}",
           "openAiKeyName": "您的 OpenAI 转录密钥",
-          "dictationShortcutDescription": "按 {{shortcut}} 可将文本听写到当前聚焦的任意窗格中。",
-          "dictationModesDescription": "切换：按一次 {{shortcut}} 开始，再按一次停止。按住：按住 {{shortcut}} 期间进行听写。"
+          "c5ea32143e": "语音模型",
+          "dictationModeAuto": "自动",
+          "speechGpuLabel": "使用 GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "删除 {{value0}}",
@@ -10838,26 +10852,49 @@
               "080202facb": "模型",
               "7640ed9848": "语音",
               "56defcd6c3": "选择用于听写的本地或云语音转文本模型。",
-              "7e62cd7c41": "语音模型",
               "931b1a9e53": "即按即说",
               "064a9bd94a": "抓住",
               "6fa48bcd41": "切换",
               "d86f5600da": "模式",
               "089d31a45b": "听写",
               "748b33e531": "切换或按住说话听写行为。",
-              "6a3abb4338": "听写模式",
               "e360027a65": "麦克风",
               "698376a38d": "语音听写功能的主开关。",
-              "20574cbc72": "启用语音听写",
               "322d457a0d": "转录",
               "dcc7846641": "配置用于云语音转文本模型的 OpenAI API 密钥。",
-              "ebfd0b32e5": "OpenAI 转录",
               "microphoneTitle": "麦克风",
               "microphoneDescription": "选择语音听写使用的输入设备。",
               "micInput": "输入",
               "micDevice": "设备",
               "micAirpods": "耳机",
-              "micDefault": "系统默认"
+              "micDefault": "系统默认",
+              "7f5a2416a6": "语音模型",
+              "9d83747eae": "听写语言",
+              "c7a7eaa0da": "移除语气词",
+              "cleanupDescription": "在文本插入前，用你的智能体修正标点、数字和口头更正",
+              "cleanupKeyword": "纠正词",
+              "cleanupScratchKeyword": "撤回刚才的话",
+              "d0c230c061": "听写模式",
+              "dictationLanguageDescription": "告诉语音模型你说的是哪种语言",
+              "dictationLanguageKeyword": "语言",
+              "dictationTitle": "听写",
+              "ffaa3efe7c": "OpenAI 转录",
+              "fillerWordsDescription": "从听写文本中去掉“嗯”“呃”之类的语气词",
+              "fillerWordsKeyword": "语气词",
+              "gpuKeyword": "显卡",
+              "keepLoadedTitle": "保持模型加载",
+              "modelMemoryKeyword": "内存",
+              "modelUnloadDescription": "选择何时从内存中卸载本地语音模型",
+              "modelUnloadKeyword": "卸载",
+              "shortcutDescription": "开始听写的按键",
+              "shortcutKeyword": "键盘",
+              "shortcutTitle": "快捷键",
+              "silenceStopDescription": "选择你停止说话后听写还会继续听多久",
+              "silenceStopKeyword": "静音",
+              "silenceStopTitle": "静音后停止",
+              "vocabularyDescription": "听写按你的写法拼写的名称和代码术语，可用于个人或某个仓库",
+              "vocabularyKeyword": "词典",
+              "vocabularyTitle": "词汇"
             }
           }
         },
@@ -11885,7 +11922,6 @@
           "systemDefault": "系统默认",
           "unavailable": "不可用",
           "label": "麦克风",
-          "description": "用于语音听写的输入设备，系统默认会跟随操作系统的麦克风设置。",
           "accessHint": "允许麦克风访问以列出输入设备。",
           "allowAccess": "允许访问",
           "noMicrophoneFound": "没有找到麦克风。连接一个，然后重试。",
@@ -12485,6 +12521,10 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "局域网 · {{address}}",
           "loopback": "此电脑 · {{address}}"
+        },
+        "SettingsSearchableSelect": {
+          "noMatches": "没有匹配项",
+          "searchLanguages": "搜索语言…"
         }
       },
       "right": {
@@ -15921,21 +15961,41 @@
       "dictation": {
         "DictationController": {
           "de136f1199": "语音错误：{{value0}}",
-          "7afff43472": "听写完成，但没有聚焦文本字段。",
           "55127a3706": "听写失败：{{value0}}",
           "bb7f599ee7": "打开设置",
           "2d5b9fabf9": "麦克风访问被拒绝。在系统设置中授予访问权限，然后重新启动 Quirky。",
           "5d2c3e7ae3": "未检测到语音。",
           "micFallback": "所选麦克风不可用。使用系统默认值。",
-          "micDisconnected": "麦克风已断开。听写停止了。"
+          "micDisconnected": "麦克风已断开。听写停止了。",
+          "cloudLimitReached": "已达 10 分钟云端上限。听写已停止",
+          "disabled": "语音听写已禁用，请前往“设置 > 语音”启用",
+          "modelNeedsUpdate": "你的语音模型需要更新才能继续使用。请在“设置 > 语音”中更新到更快的版本",
+          "noModel": "尚未选择语音模型，请前往“设置 > 语音”下载模型",
+          "notReady": "语音模型尚未就绪，请前往“设置 > 语音”下载模型",
+          "retryUnmatched": "重试时无法判断哪些字词已输入，因此已全部插入",
+          "unknownModel": "所选模型已不可用，请前往“设置 > 语音”选择其他模型"
         },
         "DictationIndicator": {
-          "335e1bc6cb": "停止听写",
-          "7f3660a7ba": "正在启动麦克风…",
-          "f082d0cb9d": "正在处理…",
-          "3de5a129e7": "正在聆听",
           "4977162383": "音量过大",
-          "25f2b7a6a5": "正在说话"
+          "cancel": "取消",
+          "entersWhenLanded": "文字送达后自动按 Enter",
+          "finish": "完成",
+          "finishing": "正在完成…",
+          "listening": "正在聆听…",
+          "oneMinuteLeft": "还剩 1 分钟",
+          "sendsWhenLanded": "文字送达后自动发送"
+        },
+        "DictationPillFailure": {
+          "discard": "舍弃录音",
+          "modelFailed": "无法加载语音模型",
+          "openSettings": "打开设置",
+          "retry": "重试",
+          "transcribeFailed": "无法转录。已保留录音"
+        },
+        "dictation-transcript-delivery": {
+          "copiedAfterFailedInsert": "无法插入听写内容，已复制到剪贴板",
+          "copiedWithoutTarget": "没有聚焦的文本框，已将听写内容复制到剪贴板",
+          "lost": "无法插入或复制听写内容"
         }
       },
       "dashboard": {
@@ -19226,6 +19286,211 @@
         "navTitle": "对等方",
         "navDescription": "聊天可用于咨询或辩论的已命名模型。",
         "namePlaceholder": "审阅者"
+      },
+      "notifications": {
+        "server": {
+          "fallbackHost": "此服务器"
+        }
+      },
+      "voice": {
+        "advanced": {
+          "title": "高级"
+        },
+        "cleanup": {
+          "agent": "智能体和模型",
+          "agentDescription": "在这台计算机上运行，选用小而快的模型可缩短等待时间",
+          "anAgent": "AI 智能体",
+          "consent": {
+            "cancel": "取消",
+            "confirm": "开启",
+            "description": "每次听写后，Quirky 会先把文本发送给 {{agent}} 整理，然后再插入",
+            "goesToAgent": "取决于这台计算机上的 {{agent}} 将提示词发往何处",
+            "goesToKnown": "{{company}}，经由这台计算机上的 {{agent}}，计入你的 {{plan}} 套餐用量",
+            "goesToLabel": "发送至",
+            "history": "智能体可能会在自己的历史记录中保留转录文本。",
+            "notSent": "音频、文件或屏幕上的内容",
+            "notSentLabel": "不会发送",
+            "sent": "听写文本、你的词汇和你的指令",
+            "sentLabel": "会发送",
+            "title": "开启 AI 整理？",
+            "wait": "文本会延迟几秒插入",
+            "waitLabel": "等待"
+          },
+          "correctionWord": "更正词",
+          "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
+          "correctionWordOff": "无",
+          "description": "在文本插入前修正标点和数字，并处理口头更正，仅将文本发送给 {{agent}}，从不发送音频",
+          "instructions": {
+            "builtIn": "内置：修正标点和数字，处理口头更正，保留我的措辞",
+            "cancel": "取消",
+            "custom": "你的自定义指令",
+            "edit": "编辑",
+            "emptyHint": "留空则使用内置指令",
+            "label": "指令",
+            "reset": "重置",
+            "save": "保存"
+          },
+          "label": "AI 整理",
+          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
+          "saveFailed": "无法保存 AI 整理设置",
+          "title": "整理",
+          "recipeDescription": "整理听写文本中的标点、数字和口头更正。"
+        },
+        "dictation": {
+          "downloading": "{{model}} 下载完成后即可使用",
+          "label": "听写",
+          "needsUpdate": "在下方更新 {{model}} 以继续听写",
+          "noModel": "在下方下载一个语音模型即可开始，模型在这台电脑上运行，音频不会离开这里",
+          "off": "开启后，可在任意面板中按 {{shortcut}} 听写",
+          "ready": "在任意面板中按 {{shortcut}}"
+        },
+        "dictationLanguage": {
+          "alwaysUses": "你说的语言，{{model}} 始终使用{{language}}",
+          "auto": "自动检测",
+          "detectsItself": "你说的语言，{{model}} 会自动识别",
+          "rated": "你说的语言，质量按此语言评分",
+          "unsupported": "{{model}} 不支持{{language}}，因此会自动检测语言"
+        },
+        "fillerWords": {
+          "0134406785": "移除语气词",
+          "short": "去掉“嗯”和“呃”"
+        },
+        "gpu": {
+          "description": "如果听写导致电脑卡死，请关闭"
+        },
+        "input": {
+          "changeShortcut": "更改",
+          "description": "除非你另选，否则跟随系统设置",
+          "missing": "{{microphone}} 未连接，在它重新连接前使用系统默认设备",
+          "shortcut": "快捷键",
+          "title": "输入"
+        },
+        "keepLoaded": {
+          "always": "始终",
+          "description": "模型加载期间，听写会立即开始",
+          "label": "保持模型加载",
+          "never": "从不"
+        },
+        "language": {
+          "title": "语言"
+        },
+        "localOnlyNotice": "在任意面板中用说话代替打字。这些设置仅对此电脑生效，{{host}} 会保留自己的设置",
+        "micTest": {
+          "afterCleanup": "整理后 · {{agent}}，{{model}} · {{seconds}} 秒",
+          "cleaningUp": "正在整理…",
+          "cleanupFailed": "整理失败：{{reason}}",
+          "cleanupOff": "AI 整理已关闭",
+          "cleanupTimedOut": "整理超时",
+          "heardFailed": "{{model}} 无法转写这段录音",
+          "heardLabel": "{{model}} 听到的内容",
+          "heardNothing": "没有听到任何词，请大声一点",
+          "hint": "像平时听写那样说一句话",
+          "levelGood": "音量正常",
+          "levelQuiet": "声音很小，请检查麦克风或靠近一些",
+          "listening": "{{model}} 也在听…",
+          "playAgain": "再听一遍",
+          "playing": "正在回放 {{elapsed}}",
+          "recording": "正在录音 {{elapsed}} / {{limit}}",
+          "skip": "跳过",
+          "stop": "停止",
+          "test": "测试",
+          "testAgain": "重新测试",
+          "tryCleanup": "试用整理"
+        },
+        "mode": {
+          "auto": "轻按 {{shortcut}} 开始和停止，或说话时按住",
+          "hold": "按住 {{shortcut}} 时说话",
+          "label": "模式",
+          "toggle": "按 {{shortcut}} 开始，再按一次停止"
+        },
+        "modelUnload": {
+          "cloud": "云端模型在服务商的服务器上运行，因此这里不会加载任何内容"
+        },
+        "models": {
+          "about": {
+            "nemotron": "{{languages}} 种语言，包括阿拉伯语、印地语和日语",
+            "parakeetUnifiedEn": "仅限英语，说话时即时显示文字",
+            "parakeetV2": "速度快，仅支持英语，英语识别最准确",
+            "parakeetV3": "速度快，支持 {{languages}} 种欧洲语言",
+            "senseVoice": "速度快，适用于中文、日语和韩语",
+            "whisperTiny": "下载最小，适合试用听写",
+            "whisperTurbo": "语言最多（约 100 种），没有 GPU 时较慢"
+          },
+          "cloud": "云端",
+          "columnModel": "模型",
+          "columnQuality": "质量",
+          "columnSize": "大小",
+          "delete": "删除",
+          "download": "下载",
+          "downloadingProgress": "正在下载，{{done}} / {{total}} MB（{{percent}}%）",
+          "inUse": "使用中",
+          "local": "这台电脑",
+          "needsUpdate": "需要为更快的引擎下载一次",
+          "recommended": "推荐",
+          "retired": "已不再提供，删除即可释放空间",
+          "sendsToCompatible": "会把你的音频发送到你设置的服务",
+          "sendsToOpenAi": "会把你的音频发送给 OpenAI",
+          "setUpCloud": "设置",
+          "use": "使用",
+          "where": "模型运行位置"
+        },
+        "openAiCompatible": {
+          "apiKey": "API 密钥",
+          "baseUrl": "基础 URL",
+          "baseUrlPlaceholder": "https://api.groq.com/openai/v1",
+          "description": "仅在选中兼容 OpenAI 的模型时，音频才会发送到此服务，适用于 Groq、Mistral、OpenAI 和本地服务器",
+          "edit": "编辑",
+          "keyOptional": "本地服务器可不填",
+          "keySaved": "保留已保存的密钥",
+          "model": "模型",
+          "modelPlaceholder": "whisper-large-v3-turbo",
+          "removeLabel": "移除兼容 OpenAI 的服务商",
+          "rowConfigured": "已为兼容 OpenAI 的模型保存基础 URL 和模型",
+          "rowMissing": "选择兼容 OpenAI 的模型前，请先添加基础 URL 和模型",
+          "save": "保存",
+          "setUp": "设置",
+          "title": "兼容 OpenAI 的服务商",
+          "updateFailed": "无法更新服务商"
+        },
+        "pageDescription": "在任意面板中用说话代替打字",
+        "quality": {
+          "excellent": "优秀",
+          "fair": "一般",
+          "good": "良好",
+          "poor": "差",
+          "unmeasured": "未测量",
+          "unsupported": "不支持你的语言",
+          "veryGood": "很好"
+        },
+        "setup": {
+          "savedMicrophone": "你的麦克风"
+        },
+        "silenceStop": {
+          "label": "静音后停止",
+          "off": "关闭",
+          "short": "你停止说话时结束听写"
+        },
+        "vocabulary": {
+          "add": "添加",
+          "description": "按你的写法拼写的名称和代码术语，如果模型总是听错，可以加上它听成的说法",
+          "heardAs": "听成（可选）",
+          "heardAsChip": "← {{heardAs}}",
+          "heardAsLabel": "听成",
+          "personal": "个人 · {{total}}",
+          "personalScope": "在所有仓库中使用",
+          "remove": "移除 {{term}}",
+          "repo": "{{repo}} · {{total}}",
+          "repoNameHint": "将仓库名用作提示",
+          "repoNameHintDescription": "帮助识别仓库名称",
+          "repoSaveFailed": "无法保存仓库的术语，运行此仓库的主机可能需要更新 Quirky",
+          "repoScope": "仅在 {{repo}} 中听写时使用",
+          "scope": "术语范围",
+          "term": "词语或短语",
+          "title": "词汇"
+        },
+        "words": {
+          "title": "词语"
+        }
       }
     },
     "agentChildRow": {
@@ -19447,6 +19712,18 @@
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",
         "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方"
       }
+    },
+    "dictation": {
+      "DictationIndicator": {
+        "cleaningUp": "正在整理…",
+        "skipCleanup": "跳过润色"
+      },
+      "cleanupNotice": {
+        "dismiss": "关闭",
+        "failed": "整理失败，已按原文插入",
+        "timedOut": "整理超时，已按原文插入"
+      },
+      "stoppedAfterSilenceSeconds": "静音 {{seconds}} 秒后已停止"
     }
   },
   "dashboardPopout": {
@@ -19769,16 +20046,17 @@
       "enableError": "无法启用聊天模式。"
     },
     "voice": {
-      "demoPrompt": "查看此差异以了解边缘情况，并为您发现的任何内容添加测试。",
-      "startDictation": "开始听写",
-      "agentPromptTitle": "智能体提示",
-      "listening": "听...",
       "focusPaneInstruction": "聚焦终端、编辑器或智能体提示符，然后按",
       "startInstruction": "开始语音听写。按",
       "stopInstruction": "再次停止。",
       "unassignedInstruction": "在焦点窗格中开始语音听写之前指定听写快捷方式。",
       "settingsInstruction": "随时更改模型、听写模式或快捷方式",
-      "settingsLink": "设置 → 语音"
+      "settingsLink": "设置 → 语音",
+      "demoFirstPhrase": "在小屏幕上，结账按钮会盖住页脚",
+      "demoReply": "已在结账页脚加上支付徽标",
+      "demoSecondPhrase": "能加个测试吗？",
+      "demoTabTitle": "结账页脚",
+      "demoUserPrompt": "加上支付徽标"
     },
     "sessionSearch": {
       "ageHours": "2小时",
@@ -20576,5 +20854,25 @@
   },
   "chatProvider": {
     "tabTitle": "聊天"
+  },
+  "speechModelUpdate": {
+    "cancel": "取消",
+    "pill": {
+      "cancelDownload": "取消下载",
+      "deleteFailed": "无法删除 {{model}}",
+      "deleteOld": "删除旧模型",
+      "dismiss": "关闭",
+      "downloading": "正在设置语音输入",
+      "downloadingTooltip": "{{done}} / {{size}} MB",
+      "failed": "下载已中断。请检查网络连接",
+      "install": "安装",
+      "installTooltip": "一次性下载 · {{size}} MB",
+      "ready": "语音输入已就绪。按 <kbd></kbd>",
+      "readyNoShortcut": "语音输入已就绪",
+      "retiredNotice": "语音输入已改用更快的语音模型",
+      "tryAgain": "重试",
+      "updateNotice": "更快的语音输入已可安装"
+    },
+    "update": "更新"
   }
 }

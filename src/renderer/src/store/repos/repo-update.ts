@@ -143,10 +143,13 @@ export function createRepoUpdateActions(
                     { timeoutMs: 15_000 }
                   )
                 ).repo
-          // older hosts strip unknown updates; do not pretend a visibility change was saved.
+          // Older hosts strip unknown fields; require the persisted row to echo these updates.
           if (
-            sanitizedUpdates.hiddenAt !== undefined &&
-            (!updatedRepo || (updatedRepo.hiddenAt ?? null) !== sanitizedUpdates.hiddenAt)
+            (sanitizedUpdates.hiddenAt !== undefined &&
+              (!updatedRepo || (updatedRepo.hiddenAt ?? null) !== sanitizedUpdates.hiddenAt)) ||
+            (sanitizedUpdates.dictationTerms !== undefined &&
+              JSON.stringify(updatedRepo?.dictationTerms ?? []) !==
+                JSON.stringify(sanitizedUpdates.dictationTerms))
           ) {
             return false
           }

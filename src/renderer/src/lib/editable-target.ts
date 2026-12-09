@@ -1,5 +1,8 @@
 import { getShortcutPlatform } from './shortcut-platform'
 
+// Hidden textareas that stand for streamed-page focus, not a text field the user edits.
+export const BROWSER_KEYBOARD_PROXY_SELECTOR = '[data-browser-keyboard-proxy]'
+
 // Why: shared across global keyboard listeners (App-level shortcuts and the
 // onboarding flow) so an in-progress text edit never gets hijacked by a
 // capture-phase keydown handler.

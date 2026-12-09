@@ -167,6 +167,7 @@ export async function maybeQueueStructuredAgentSessionSend(
     userSend?: true
     /** A person's message the host sends for them. */
     personsMessage?: true
+    beforeRun?: () => void
   }
 ): Promise<
   | { ok: true; value: AgentSessionSendResult }
@@ -212,6 +213,7 @@ export async function maybeQueueStructuredAgentSessionSend(
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }
   }
+  params.beforeRun?.()
   // The insert notifies through the journal's commit listener: publication and
   // the drain re-derive with no call here to forget.
   let row: QueuedMessageRow

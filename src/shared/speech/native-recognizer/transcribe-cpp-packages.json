@@ -1,0 +1,4 @@
+{
+  "darwin-arm64": "@transcribe-cpp/darwin-arm64-metal",
+  "darwin-x64": "@transcribe-cpp/darwin-x64-cpu"
+}

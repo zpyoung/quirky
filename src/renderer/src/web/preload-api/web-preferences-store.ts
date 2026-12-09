@@ -26,6 +26,7 @@ import {
   runtimeChatPermissionSetting
 } from './web-preference-normalization'
 import { callRuntimeResult } from './web-runtime-calls'
+import { followHostVoiceSettings } from './web-speech-api'
 import { requireActiveEnvironmentOrNull, webRuntimeState } from './web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from './web-storage'
@@ -123,7 +124,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       undefined,
       15_000
     )
-    const runtimeSettings: Partial<GlobalSettings> = {}
+    const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
     if (currentEnvironment?.id === requestedEnvironment.id) {
       const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
@@ -249,6 +250,8 @@ export async function syncRuntimeBackedSettings(
       webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = updatedVisibilityDefaults
     }
     delete runtimeSettings.worktreeVisibilityDefaults
+    // Host voice is read only through followHostVoiceSettings, which also checks this page can capture.
+    delete runtimeSettings.voice
     const next = mergeSettings(localNext, runtimeSettings)
     writeStoredSettings(next)
     return next

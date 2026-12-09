@@ -4,6 +4,8 @@ use std::io::{self, Write};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 
+const WATCHER_PROTOCOL_VERSION: u32 = 1;
+const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 const MAX_PENDING_EVENT_BATCHES: usize = 32;
 const MAX_PENDING_CONTROL_LINES: usize = 4096;
 
@@ -61,6 +63,19 @@ pub enum HostToWatcherMessage {
     CancelSubscribe {
         id: u64,
     },
+    Ping {
+        #[serde(deserialize_with = "deserialize_ping_id")]
+        id: u64,
+    },
+}
+
+fn deserialize_ping_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+    let id = u64::deserialize(deserializer)?;
+    if (1..=MAX_SAFE_INTEGER).contains(&id) {
+        Ok(id)
+    } else {
+        Err(serde::de::Error::custom("ping id must be a positive safe integer"))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -76,6 +91,8 @@ pub struct WatcherEvent {
 #[derive(Debug, Serialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum WatcherToHostMessage {
+    Hello { version: u32 },
+    Pong { id: u64 },
     SubscribeStarted { id: u64 },
     Subscribed { id: u64 },
     SubscribeFailed { id: u64, message: String },
@@ -130,6 +147,7 @@ struct ControlLine {
 }
 
 struct OutboundQueues {
+    hello: Option<String>,
     control: VecDeque<ControlLine>,
     events: VecDeque<(u64, u64, String)>,
     pending_overflows: VecDeque<u64>,
@@ -146,6 +164,7 @@ struct OutboundQueues {
 impl OutboundQueues {
     fn new() -> Self {
         Self {
+            hello: None,
             control: VecDeque::new(),
             events: VecDeque::new(),
             pending_overflows: VecDeque::new(),
@@ -221,7 +240,8 @@ impl OutboundQueues {
     }
 
     fn is_empty(&self) -> bool {
-        self.pending_health.is_none()
+        self.hello.is_none()
+            && self.pending_health.is_none()
             && self.control.is_empty()
             && self.pending_overflows.is_empty()
             && self.events.is_empty()
@@ -397,6 +417,10 @@ impl OutboundQueues {
     }
 
     fn pop_next(&mut self) -> Option<String> {
+        // The startup frame must precede even a pending delivery-health update.
+        if let Some(hello) = self.hello.take() {
+            return Some(hello);
+        }
         if let Some(health) = self.pending_health.take() {
             if let Ok(line) = serialize_ndjson_line(&WatcherToHostMessage::DeliveryHealth {
                 state: health.as_str(),
@@ -436,7 +460,13 @@ pub struct NdjsonEmitter {
 
 impl NdjsonEmitter {
     pub fn new() -> io::Result<Self> {
-        let inner = Arc::new((Mutex::new(OutboundQueues::new()), Condvar::new()));
+        let queues = OutboundQueues {
+            hello: Some(serialize_ndjson_line(&WatcherToHostMessage::Hello {
+                version: WATCHER_PROTOCOL_VERSION,
+            })?),
+            ..OutboundQueues::new()
+        };
+        let inner = Arc::new((Mutex::new(queues), Condvar::new()));
         let writer_inner = inner.clone();
         let handle = thread::Builder::new()
             .name("quirky-stdout".into())
@@ -676,6 +706,21 @@ mod tests {
             id: overflow_id,
             events: vec![],
         });
+    }
+
+    #[test]
+    fn pong_survives_subscription_generation_changes_and_precedes_events() {
+        let mut queues = OutboundQueues::new();
+        queues.begin_generation(1);
+        queues.enqueue(&WatcherToHostMessage::Events {
+            id: 2,
+            events: vec![],
+        });
+        queues.enqueue(&WatcherToHostMessage::Pong { id: 1 });
+        queues.begin_generation(1);
+        queues.clear_generation(1);
+
+        assert_eq!(drain_frame_labels(&mut queues), vec!["pong", "events"]);
     }
 
     #[test]
