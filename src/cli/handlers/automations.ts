@@ -53,6 +53,7 @@ import {
   getReuseSessionFlag,
   getScheduleFlag,
   getSourceContextFlag,
+  getTimezoneFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
@@ -217,7 +218,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       workspaceMode,
       baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
-      timezone: getOptionalStringFlag(flags, 'timezone'),
+      timezone: getTimezoneFlag(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
@@ -253,7 +254,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       workspaceMode: getWorkspaceModeFlag(flags),
       baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
-      timezone: getOptionalStringFlag(flags, 'timezone'),
+      timezone: getTimezoneFlag(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule

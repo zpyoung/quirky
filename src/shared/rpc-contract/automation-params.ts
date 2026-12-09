@@ -9,7 +9,8 @@ import {
   requiredString
 } from './rpc-param-primitives'
 import { normalizeExecutionHostId } from '../execution-host'
-import { isValidAutomationSchedule } from '../automation-schedule-parsing'
+import { isKnownTimeZone, unknownTimeZoneMessage } from '../automation-timezone'
+import { getAutomationScheduleInputError } from '../automation-schedule-parsing'
 import {
   MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS,
   normalizeAutomationPrecheckTimeoutSeconds
@@ -32,12 +33,19 @@ export const ExecutionHostId = requiredString('Missing host id').transform((valu
   return hostId
 })
 
-export const AutomationSchedule = requiredString('Missing trigger').refine(
-  isValidAutomationSchedule,
-  {
-    message: 'Invalid automation trigger'
+// Why: new input only; older clients send their own resolved zone, which Intl always knows.
+const AutomationTimeZone = OptionalString.superRefine((value, ctx) => {
+  if (value !== undefined && !isKnownTimeZone(value)) {
+    ctx.addIssue({ code: 'custom', message: unknownTimeZoneMessage(value) })
   }
-)
+})
+
+export const AutomationSchedule = requiredString('Missing trigger').superRefine((value, ctx) => {
+  const message = getAutomationScheduleInputError(value)
+  if (message) {
+    ctx.addIssue({ code: 'custom', message })
+  }
+})
 
 export const AutomationPrecheck = z
   .object({
@@ -220,7 +228,7 @@ export const AutomationCreate = z.object({
   baseBranch: OptionalPlainString,
   setupDecision: SetupDecision,
   reuseSession: OptionalBoolean,
-  timezone: OptionalString,
+  timezone: AutomationTimeZone,
   rrule: AutomationSchedule,
   dtstart: requiredNumber('Missing trigger start time'),
   enabled: OptionalBoolean,
@@ -244,7 +252,7 @@ export const AutomationUpdateFields = z.object({
   baseBranch: OptionalNullablePlainString,
   setupDecision: SetupDecision,
   reuseSession: OptionalBoolean,
-  timezone: OptionalString,
+  timezone: AutomationTimeZone,
   rrule: AutomationSchedule.optional(),
   dtstart: requiredNumber('Missing trigger start time').optional(),
   enabled: OptionalBoolean,

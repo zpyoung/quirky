@@ -5,7 +5,8 @@ import {
 } from '../../shared/task-source-context'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { buildAutomationRrule } from '../../shared/automation-schedule-occurrences'
-import { isValidAutomationSchedule } from '../../shared/automation-schedule-parsing'
+import { isKnownTimeZone, unknownTimeZoneMessage } from '../../shared/automation-timezone'
+import { getAutomationScheduleInputError } from '../../shared/automation-schedule-parsing'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import {
   getOptionalStringFlag,
@@ -171,8 +172,9 @@ export function getScheduleFlag(
         dayOfWeek
       })
     : raw
-  if (!isValidAutomationSchedule(rrule)) {
-    throw new RuntimeClientError('invalid_argument', `Invalid automation trigger: ${raw}`)
+  const scheduleError = getAutomationScheduleInputError(rrule, `Invalid automation trigger: ${raw}`)
+  if (scheduleError) {
+    throw new RuntimeClientError('invalid_argument', scheduleError)
   }
   return { rrule, dtstart: Date.now() }
 }
@@ -291,4 +293,12 @@ export function getWorkspaceModeFlag(
     'invalid_argument',
     '--workspace-mode must be existing or new-per-run'
   )
+}
+
+export function getTimezoneFlag(flags: Map<string, string | boolean>): string | undefined {
+  const timezone = getOptionalStringFlag(flags, 'timezone')
+  if (timezone !== undefined && !isKnownTimeZone(timezone)) {
+    throw new RuntimeClientError('invalid_argument', unknownTimeZoneMessage(timezone))
+  }
+  return timezone
 }

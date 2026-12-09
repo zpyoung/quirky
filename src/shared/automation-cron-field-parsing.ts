@@ -142,6 +142,6 @@ export function parseCronField(args: {
 // literal-`*` test, but vixie's own entry.c sets DOM_STAR/DOW_STAR off the field's leading
 // character, so `*/2` is a star there too; we follow the implementations over the prose,
 // because reading `*/2` as restricted flips its day rule to OR and fires it ~8x more.
-export function isCronDayFieldRestricted(field: string): boolean {
+export function isCronFieldRestricted(field: string): boolean {
   return !field.split(',').some((term) => term.split('/')[0].trim() === '*')
 }
