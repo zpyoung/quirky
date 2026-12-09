@@ -6,23 +6,24 @@ import { Button } from '@/components/ui/button'
 import type { PortForwardEntry } from '../../../../shared/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { SshForwardedPortRow } from './ssh-forwarded-port-row'
-import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
+import type { PortForwardDialogState } from './ssh-port-forward-dialog'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-port-urls'
 
 const NO_FORWARDS: readonly PortForwardEntry[] = []
 
 /** This client's forwards through an SSH host whose ports another endpoint scans. */
 export function SshForwardedPortsSection({
-  connectionId
+  connectionId,
+  onOpenDialog
 }: {
   connectionId: string
+  onOpenDialog: (state: PortForwardDialogState) => void
 }): React.JSX.Element {
   const forwards = useAppStore((s) => s.portForwardsByConnection[connectionId] ?? NO_FORWARDS)
   const connected = useAppStore(
     (s) => s.sshConnectionStates.get(connectionId)?.status === 'connected'
   )
   const [collapsed, setCollapsed] = useState(false)
-  const [dialogState, setDialogState] = useState<PortForwardDialogState>({ mode: 'closed' })
 
   return (
     <div className="px-3 pt-2" data-ssh-forwarded-ports="">
@@ -49,7 +50,7 @@ export function SshForwardedPortsSection({
           variant="ghost"
           size="xs"
           disabled={!connected}
-          onClick={() => setDialogState({ mode: 'add', defaults: { targetId: connectionId } })}
+          onClick={() => onOpenDialog({ mode: 'add', defaults: { targetId: connectionId } })}
         >
           <Plus />
           {translate('auto.components.right.sidebar.PortsPanel.a103dae837', 'Add')}
@@ -61,7 +62,7 @@ export function SshForwardedPortsSection({
             <SshForwardedPortRow
               key={entry.id}
               entry={entry}
-              onEdit={() => setDialogState({ mode: 'edit', entry })}
+              onEdit={() => onOpenDialog({ mode: 'edit', entry })}
               // Why the system browser: the forward listens on this machine, while the workspace's
               // Quirky browser may be the server's or routed through the SSH host.
               onOpenInBrowser={() =>
@@ -77,11 +78,6 @@ export function SshForwardedPortsSection({
             )}
           </p>
         ))}
-      <SshPortForwardDialog
-        state={dialogState}
-        activeConnectionId={connectionId}
-        onClose={() => setDialogState({ mode: 'closed' })}
-      />
     </div>
   )
 }
