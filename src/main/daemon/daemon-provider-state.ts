@@ -5,6 +5,7 @@ import { getDaemonRuntimeDir as getRuntimeDir } from './daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from './daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from './daemon-pid-file-parse'
 import {
+  getAllDaemonAdapters,
   getCurrentDaemonAdapter,
   getLegacyDaemonAdapters,
   listEveryDaemonGeneration,
@@ -18,6 +19,7 @@ import {
 } from './daemon-tcc-attribution'
 import { PROTOCOL_VERSION, type DaemonSessionInfo, type SessionInfo } from './types'
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
+import { countLiveDaemonSessionsAcrossAdapters } from './daemon-router-retirement'
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
@@ -142,6 +144,11 @@ export async function listLiveDaemonSessions(): Promise<SessionInfo[] | null> {
   return sessions?.map(({ protocolVersion: _protocolVersion, ...session }) => session) ?? null
 }
 
+/** Returns null unless every daemon generation supplied an authoritative work count. */
+export async function countLiveDaemonSessionsAndRelays(): Promise<number | null> {
+  return adapter ? countLiveDaemonSessionsAcrossAdapters(getAllDaemonAdapters(adapter)) : null
+}
+
 /** Like listLiveDaemonSessions, with the protocol of the daemon generation owning each session. */
 export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
   return adapter
@@ -161,7 +168,7 @@ export async function countInProcessFallbackTerminals(): Promise<number> {
     : 0
 }
 
-/** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */
+/** Fence fresh terminals and ask each known generation to retire only if it is idle. */
 export async function requestIdleDaemonRetirement(): Promise<DaemonIdleRetirementResult> {
   if (!adapter) {
     return { state: 'unverifiable' }
