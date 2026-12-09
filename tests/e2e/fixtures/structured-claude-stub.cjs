@@ -62,27 +62,8 @@ let turnTimer = null
 let questionRequestId = null
 
 function finishTurn(reply) {
-  write({
-    type: 'assistant',
-    uuid: randomUUID(),
-    session_id: sessionId,
-    parent_tool_use_id: null,
-    message: {
-      id: randomUUID(),
-      role: 'assistant',
-      model: 'claude-fake',
-      content: [{ type: 'text', text: reply }]
-    }
-  })
-  write({
-    type: 'result',
-    subtype: 'success',
-    uuid: randomUUID(),
-    session_id: sessionId,
-    is_error: false,
-    terminal_reason: 'completed',
-    result: reply
-  })
+  writeAssistant(reply)
+  writeResult(reply)
 }
 
 function writeAssistant(text, recordedEvent) {
@@ -135,8 +116,15 @@ function startTurn(frame) {
   recordPausedEvent('turn-start')
   // The CLI's --replay-user-messages echo, which opens the turn.
   write({ ...frame, isReplay: true })
+  if (pausedTurnDir) {
+    const reply = 'Claude wrote this while Quirky was closed.'
+    waitForGate('continue', () => {
+      writeAssistant(reply, 'offline-output')
+      waitForGate('finish', () => writeResult(reply, 'result'))
+    })
+    return
+  }
   const prompt = JSON.stringify(frame.message ?? '')
-  const slow = prompt.includes('slow')
   turnTimer = setTimeout(
     () => {
       turnTimer = null
