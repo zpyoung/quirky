@@ -16583,7 +16583,8 @@
           "51a470b966": "ssh",
           "b09b2384fd": "Paused",
           "eaa02014f8": "Enabled",
-          "29baf8f4c2": "Source"
+          "29baf8f4c2": "Source",
+          "lastRunFailed": "Last run failed."
         },
         "AutomationEditorDialog": {
           "fb1896a5e7": "Cancel",
@@ -16772,7 +16773,10 @@
           "tableLastRun": "Last run",
           "noListMatches": "No automations match.",
           "destinationProjectUnavailable": "Choose a project owned by the selected automation destination.",
-          "ownerChanged": "This automation changed hosts. Refresh and try again."
+          "ownerChanged": "This automation changed hosts. Refresh and try again.",
+          "runError": "Error:",
+          "fullOutputUnavailable": "Couldn't load the full output.",
+          "retryFullOutput": "Retry"
         },
         "AutomationsPageSkeleton": {
           "55527b7bcf": "Loading automations"
@@ -17052,6 +17056,12 @@
           "useFreshSessions": "Use fresh sessions",
           "helper": "Added to this host's default arguments for each fresh session.",
           "detailLabel": "Extra arguments"
+        },
+        "runIdentity": {
+          "olderRun": "Older run",
+          "newerRun": "Newer run",
+          "scheduledAt": "Scheduled {{time}}",
+          "startedAt": "Started {{time}}"
         }
       },
       "agent": {

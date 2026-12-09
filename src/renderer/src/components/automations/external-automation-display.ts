@@ -1,7 +1,11 @@
 import type { ExternalAutomationManager } from '../../../../shared/automations-types'
 import { formatAutomationDateTimeWithRelative } from './automation-page-parts'
 
-export function formatExternalDate(value: string | null, now: number): string {
+export function formatExternalDate(
+  value: string | null,
+  now: number,
+  format = formatAutomationDateTimeWithRelative
+): string {
   if (!value) {
     return 'Never'
   }
@@ -9,7 +13,7 @@ export function formatExternalDate(value: string | null, now: number): string {
   if (!Number.isFinite(parsed)) {
     return value
   }
-  return formatAutomationDateTimeWithRelative(parsed, now)
+  return format(parsed, now)
 }
 
 export function getExternalProviderLabel(_manager: ExternalAutomationManager): string {
