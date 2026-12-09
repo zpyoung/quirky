@@ -244,6 +244,7 @@ export type ActionRuleSpec = {
   effect: ActionRuleEffect
   pattern?: ActionRulePattern
   condition?: AvatarRuleCondition
+  recipient?: string
 }
 
 export type AvatarRule = {

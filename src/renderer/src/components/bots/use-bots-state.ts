@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { z } from 'zod'
 import { BOTS_CAPABILITY } from '../../../../shared/bots/bot-capability'
+import type { BotGmailBindingInput } from '../../../../shared/bots/bot-gmail-config'
 import type { BotSlackBindingInput } from '../../../../shared/bots/bot-slack-config'
 import type {
   BotsCreateParams,
@@ -203,6 +204,30 @@ export function configureBotSlack(
 
 export function disconnectBotSlack(workspaceId: string): Promise<unknown> {
   return mutate('bots.slackDisconnect', { workspaceId })
+}
+
+export function connectBotGmail(): Promise<unknown> {
+  return mutate('bots.gmailConnect', {})
+}
+
+export function configureBotGmail(
+  botId: string,
+  expectedBindingId: string | null,
+  binding: BotGmailBindingInput | null
+): Promise<unknown> {
+  return mutate('bots.gmailConfigure', { botId, expectedBindingId, binding })
+}
+
+export function disconnectBotGmail(accountEmail: string): Promise<unknown> {
+  return mutate('bots.gmailDisconnect', { accountEmail })
+}
+
+export function grantBotGmailRecipient(botId: string, recipient: string): Promise<unknown> {
+  return mutate('bots.gmailGrant', { botId, recipient })
+}
+
+export function revokeBotGmailRecipient(ruleId: string): Promise<unknown> {
+  return mutate('avatar.ruleRemove', { ruleId })
 }
 
 export function tidyBotNow(botId: string): Promise<{ ok: boolean; result?: string }> {

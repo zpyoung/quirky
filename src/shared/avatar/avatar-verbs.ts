@@ -431,6 +431,9 @@ const IN_HOST_VERBS = [
           message: 'An action rule must name a catalog verb; bot-only verbs need bot scope'
         }
       )
+      .refine(({ action }) => action?.verb !== 'bot_gmail_send' || action.effect !== 'allow', {
+        message: 'Create Gmail sending permissions in Bot settings to confirm the exact recipient'
+      })
       .refine((rule) => rule.action?.verb !== 'settings.set', {
         message: 'settings.set always holds for the user; no rule can cover it'
       })
