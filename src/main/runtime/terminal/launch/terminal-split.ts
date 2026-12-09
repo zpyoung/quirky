@@ -96,7 +96,8 @@ export abstract class QuirkyRuntimeWithSplitTerminal extends QuirkyRuntimeWithSt
       command: opts.command,
       worktreeId: leaf.worktreeId,
       sourceLeafId: leaf.leafId,
-      newLeafId
+      newLeafId,
+      ...(opts.activate === false ? { activate: false } : {})
     })
     return await this.awaitRendererSplit(split, newLeafId)
   }
