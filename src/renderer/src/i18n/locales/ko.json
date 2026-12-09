@@ -15228,7 +15228,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "다이어그램 오류:",
-          "expand": "다이어그램 확대"
+          "expand": "다이어그램 확대",
+          "invalidSyntax": "유효하지 않은 Mermaid 구문"
         },
         "MonacoEditor": {
           "68cb83f4a7": "선택한 텍스트에 메모 추가",

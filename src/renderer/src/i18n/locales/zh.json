@@ -15228,7 +15228,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "图表错误：",
-          "expand": "展开图表"
+          "expand": "展开图表",
+          "invalidSyntax": "Mermaid 语法无效"
         },
         "MonacoEditor": {
           "68cb83f4a7": "在选定的文本上添加注释",

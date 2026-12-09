@@ -15228,7 +15228,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "図のエラー:",
-          "expand": "図を拡大"
+          "expand": "図を拡大",
+          "invalidSyntax": "無効な Mermaid 構文"
         },
         "MonacoEditor": {
           "68cb83f4a7": "選択したテキストにメモを追加する",

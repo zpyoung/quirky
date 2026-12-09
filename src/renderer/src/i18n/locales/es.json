@@ -15223,7 +15223,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "Error de diagrama:",
-          "expand": "Ampliar diagrama"
+          "expand": "Ampliar diagrama",
+          "invalidSyntax": "Sintaxis de Mermaid no válida"
         },
         "MonacoEditor": {
           "68cb83f4a7": "Agregar nota sobre el texto seleccionado",
