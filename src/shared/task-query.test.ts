@@ -139,6 +139,15 @@ describe('stripRepoQualifiers', () => {
     expect(stripRepoQualifiers('is:open repo:foo/bar assignee:@me')).toBe('is:open assignee:@me')
   })
 
+  it('keeps quoted phrases literal', () => {
+    expect(stripRepoQualifiers('"is:closed" "repo:a/b" repo:c/d')).toBe('"is:closed" "repo:a/b"')
+    expect(stripRepoQualifiers(`'a" is:closed "b'`)).toBe(`'a" is:closed "b'`)
+  })
+
+  it('treats an apostrophe inside a word as text', () => {
+    expect(parseTaskQuery("label:won't-fix is:closed").state).toBe('closed')
+  })
+
   it('is case-insensitive on the repo: key', () => {
     expect(stripRepoQualifiers('REPO:Foo/Bar is:open')).toBe('is:open')
   })
