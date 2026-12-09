@@ -66,7 +66,7 @@ it('shows loading for page documents only, not iframe or in-page navigations', (
     onLoadFailed: vi.fn(),
     onNavigated: vi.fn(),
     onTitleUpdated: vi.fn(),
-    onViewportMessage: vi.fn()
+    onGuestDocumentEvent: vi.fn()
   })
   const startNavigation = (isMainFrame: boolean, isInPlace: boolean): void => {
     webview.dispatchEvent(
