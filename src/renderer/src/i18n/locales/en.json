@@ -64,6 +64,9 @@
     }
   },
   "browser": {
+    "toolbar": {
+      "profile": "Profile"
+    },
     "googleCookieClear": {
       "heading": "Google Cookies",
       "signInKeyword": "sign-in",
