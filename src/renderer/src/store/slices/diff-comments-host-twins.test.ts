@@ -262,7 +262,10 @@ describe('diff comments on twin worktrees', () => {
 
   it('keeps saves in order when a listing stamps the row mid-burst', async () => {
     const store = createTwinStore(null)
-    store.setState({ worktreesByRepo: { [REPO]: [worktree(undefined)] } })
+    store.setState({
+      repos: [{ ...repoBase, executionHostId: 'local' }],
+      worktreesByRepo: { [REPO]: [worktree(undefined)] }
+    })
     const started = Promise.withResolvers<void>()
     const held = Promise.withResolvers<object>()
     updateMeta.mockImplementationOnce(() => {
