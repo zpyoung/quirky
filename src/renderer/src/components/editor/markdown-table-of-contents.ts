@@ -120,11 +120,11 @@ type MarkdownAstNode = {
 }
 
 // Scoped local fork of mdast-util-to-string@4.0.0 for heading nodes.
-// Why: TOC generation only needs text/alt/child concatenation from parsed
-// Markdown headings, so a local walker keeps the dependency boundary smaller.
+// Why: mirror the heading text rehype-slug sees, except inline-code line breaks become spaces as
+// mdast-util-to-hast renders them. Kept local to avoid the dependency.
 function markdownAstNodeToText(node: MarkdownAstNode): string {
   if (typeof node.value === 'string') {
-    return node.value
+    return node.type === 'inlineCode' ? node.value.replace(/\r?\n|\r/g, ' ') : node.value
   }
   if (typeof node.alt === 'string') {
     return node.alt
@@ -147,19 +147,13 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
     .parse(markdown)
 
   function visit(node: MarkdownAstNode): void {
-    if (
-      node.type === 'heading' &&
-      typeof node.depth === 'number' &&
-      isMarkdownTocLevel(node.depth)
-    ) {
-      const title = normalizeMarkdownTocTitle(markdownAstNodeToText(node))
-      if (title) {
-        appendTocItem(stack, {
-          children: [],
-          id: slugger.slug(title),
-          level: node.depth,
-          title
-        })
+    if (node.type === 'heading' && typeof node.depth === 'number') {
+      // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
+      const text = markdownAstNodeToText(node)
+      const id = slugger.slug(text)
+      const title = normalizeMarkdownTocTitle(text)
+      if (title && isMarkdownTocLevel(node.depth)) {
+        appendTocItem(stack, { children: [], id, level: node.depth, title })
       }
     }
     for (const child of node.children ?? []) {
