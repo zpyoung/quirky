@@ -19,7 +19,8 @@ function digest(bytes: Uint8Array): string {
 
 function createLiveFrameRoute(
   format: BrowserScreencastFormat,
-  onFrame: BrowserScreencastOptions['onFrame']
+  onFrame: BrowserScreencastOptions['onFrame'],
+  minFrameIntervalMs = 0
 ) {
   const acknowledgements: number[] = []
   const dbg: Debugger = Object.assign(createMockScreencastWebContents().debugger, {
@@ -39,18 +40,26 @@ function createLiveFrameRoute(
     maxWidth: 1440,
     maxHeight: 1200,
     everyNthFrame: 2,
-    minFrameIntervalMs: 0,
+    minFrameIntervalMs,
     onFrame
   }
   const isClosed = () => false
   const isStopping = () => false
-  const pacer = createBrowserScreencastFramePacer({ dbg, options, isClosed, isStopping })
+  const pacer = createBrowserScreencastFramePacer({
+    dbg,
+    options,
+    isClosed,
+    isStopping,
+    readZoomFactor: () => 1
+  })
   const handler = createBrowserScreencastMessageHandler({
     dbg,
     options,
     isClosed,
     isStopping,
     queueFrame: pacer.queueFrame,
+    isDuplicateRawLiveFrame: pacer.isDuplicateRawLiveFrame,
+    paceDuplicateAck: pacer.paceDuplicateAck,
     ackScreencastFrame: pacer.ackFrame,
     scheduleNavigationFrameCapture: () => {},
     clearNavigationCaptureTimer: () => {},
@@ -61,8 +70,12 @@ function createLiveFrameRoute(
   return {
     pacer,
     acknowledgements,
-    emit: (data: string, sessionId: number) =>
-      handler({}, 'Page.screencastFrame', { data, sessionId, metadata: { timestamp: 123.5 } })
+    emit: (data: string, sessionId: number, scrollOffsetY?: number) =>
+      handler({}, 'Page.screencastFrame', {
+        data,
+        sessionId,
+        metadata: { timestamp: sessionId, scrollOffsetY }
+      })
   }
 }
 
@@ -127,13 +140,61 @@ describe('live screencast image allocation', () => {
           route.emit(fixture.data, sessionId)
         }
         await settleAcknowledgements()
-        expect(seen).toEqual(Array.from({ length: 12 }, (_, index) => index))
+        expect(seen).toEqual([0])
         expect(route.acknowledgements).toEqual(Array.from({ length: 12 }, (_, index) => index + 1))
         route.pacer.clearPending(true)
       }
       expect(imageCopyBytes).toBe(0)
     } finally {
       globalThis.Uint8Array = nativeUint8Array
+    }
+  })
+
+  it('paces unchanged live frames, including repeated CDP credits, without delaying a change', async () => {
+    vi.useFakeTimers()
+    const frames: number[] = []
+    const route = createLiveFrameRoute(
+      'jpeg',
+      (wire) => {
+        frames.push(decodeBrowserScreencastFrame(wire)?.metadata.scrollOffsetY ?? 0)
+        return true
+      },
+      100
+    )
+    const image = Buffer.from([1, 2, 3])
+    const data = image.toString('base64')
+    try {
+      route.pacer.queueFrame({ metadata: {}, image })
+      vi.advanceTimersByTime(10)
+      // The first live repeat has to match the decoded snapshot before the raw cache is warm.
+      route.emit(data, 42)
+      vi.advanceTimersByTime(10)
+      route.emit(data, 42)
+      await settleAcknowledgements()
+      expect(frames).toEqual([0])
+      expect(route.acknowledgements).toEqual([])
+
+      await vi.advanceTimersByTimeAsync(79)
+      expect(route.acknowledgements).toEqual([])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(route.acknowledgements).toEqual([42, 42])
+
+      // Identical pixels with changed coordinates still have to reach the viewer.
+      vi.advanceTimersByTime(5)
+      route.emit(data, 43, 5)
+      await settleAcknowledgements()
+      expect(frames).toEqual([0, 5])
+      expect(route.acknowledgements).toEqual([42, 42, 43])
+
+      route.emit(data, 43, 5)
+      await settleAcknowledgements()
+      expect(route.acknowledgements).toEqual([42, 42, 43])
+      route.pacer.clearPending(true)
+      await settleAcknowledgements()
+      expect(route.acknowledgements).toEqual([42, 42, 43, 43])
+    } finally {
+      route.pacer.clearPending()
+      vi.useRealTimers()
     }
   })
 

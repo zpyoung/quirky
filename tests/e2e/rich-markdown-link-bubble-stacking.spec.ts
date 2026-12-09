@@ -121,7 +121,7 @@ test.describe('Rich markdown link bubble stacking', () => {
       await quirkyPage.keyboard.press('Escape')
       await expect(bubble.locator('.rich-markdown-link-url')).toBeVisible()
 
-      await explorer.getByPlaceholder('Find files').click()
+      await explorer.getByRole('button', { name: 'Search files', exact: true }).click()
       await expect(bubble).toHaveCount(0)
 
       await quirkyPage.getByRole('heading', { name: 'Rich markdown link overlay repro' }).click()

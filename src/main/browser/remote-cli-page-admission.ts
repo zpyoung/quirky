@@ -15,7 +15,11 @@ import {
 } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 
 /** The CDP input event that lets go of something a command pressed. */
-export type HeldInputRelease = { method: string; params: Record<string, unknown> }
+export type HeldInputRelease = {
+  method: string
+  params: Record<string, unknown>
+  releaseButton?: string
+}
 
 export type PageHoldHooks = {
   /** Fires when the host is revoked; `retire` then runs at once, while the page is still held. */
@@ -147,6 +151,13 @@ export function trackRemoteCliInput<T>(
   })
 }
 
+export function forgetRemoteCliHeldMousePress(webContentsId: number, button: string): void {
+  const id = `mouse:${button}`
+  const admission = messageAdmission.getStore() ?? admissions.get(webContentsId)
+  admission?.held.delete(id)
+  forgetHostPress(webContentsId, id)
+}
+
 function notePress(
   webContentsId: number,
   id: string,
@@ -234,21 +245,19 @@ function heldInput(
     method === 'Input.dispatchMouseEvent' &&
     (type === 'mousePressed' || type === 'mouseReleased')
   ) {
-    const id = `mouse:${String(params.button ?? 'left')}`
-    // Why off the page: letting go there completes no click or drop the host had started.
+    const button = String(params.button ?? 'left')
+    if (button === 'none') {
+      return undefined
+    }
+    const id = `mouse:${button}`
     return type === 'mouseReleased'
       ? { id }
       : {
           id,
           release: {
             method,
-            params: {
-              type: 'mouseReleased',
-              x: -1,
-              y: -1,
-              button: params.button ?? 'left',
-              buttons: 0
-            }
+            releaseButton: button,
+            params: { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 }
           }
         }
   }

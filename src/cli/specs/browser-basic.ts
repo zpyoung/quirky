@@ -63,15 +63,16 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
   {
     path: ['click'],
     summary: 'Click a browser element by ref',
-    usage: 'quirky click --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky click (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['fill'],
     summary: 'Clear and fill a browser input by ref',
     usage:
-      'quirky fill --element <ref> (--value <text> | --value-stdin) [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'value', 'value-stdin', 'worktree'],
+      'quirky fill (--element <ref> | --selector <css|xpath>) (--value <text> | --value-stdin) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'value', 'value-stdin', 'worktree'],
     notes: ['--value-stdin drops one trailing newline and rejects empty input.']
   },
   {
@@ -83,8 +84,9 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
   {
     path: ['select'],
     summary: 'Select a dropdown option by ref',
-    usage: 'quirky select --element <ref> --value <value> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'value', 'worktree']
+    usage:
+      'quirky select (--element <ref> | --selector <css|xpath>) --value <value> [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'value', 'worktree']
   },
   {
     path: ['scroll'],
@@ -140,32 +142,37 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
   {
     path: ['check'],
     summary: 'Check a checkbox/radio by ref',
-    usage: 'quirky check --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky check (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['uncheck'],
     summary: 'Uncheck a checkbox/radio by ref',
-    usage: 'quirky uncheck --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky uncheck (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['focus'],
     summary: 'Focus a browser element by ref',
-    usage: 'quirky focus --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky focus (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['clear'],
     summary: 'Clear an input element by ref',
-    usage: 'quirky clear --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky clear (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['select-all'],
     summary: 'Select all text in an input by ref',
-    usage: 'quirky select-all --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky select-all (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['keypress'],
@@ -188,8 +195,9 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
   {
     path: ['hover'],
     summary: 'Hover over a browser element by ref',
-    usage: 'quirky hover --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky hover (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['drag'],
@@ -200,8 +208,9 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
   {
     path: ['upload'],
     summary: 'Upload files to a file input, or to the one a picker button opens',
-    usage: 'quirky upload --element <ref> --files <path,...> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'files', 'worktree']
+    usage:
+      'quirky upload (--element <ref> | --selector <css|xpath>) --files <path,...> [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'files', 'worktree']
   },
   {
     path: ['tab', 'list'],

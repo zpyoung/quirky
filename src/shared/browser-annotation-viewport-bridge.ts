@@ -1,5 +1,5 @@
 import type { BrowserGrabRect } from './browser-grab-types'
-import { COMPOSED_TREE_SCRIPT } from './browser-composed-tree-script'
+import { BROWSER_PICKER_FRAME_DOM_SCRIPT } from './browser-picker-frame-dom'
 import { isValidBrowserGrabRect } from './browser-annotation-viewport-report'
 
 export type BrowserAnnotationViewportBridgeMarker = {
@@ -31,6 +31,7 @@ export const BROWSER_ANNOTATION_VIEWPORT_BRIDGE_WORLD_ID = 1207
 export const BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX = '__quirky_annotation_viewport__:'
 // Set by the grab overlay on the element it froze on, so the isolated bridge can measure it.
 export const BROWSER_GRAB_SELECTED_ATTRIBUTE = 'data-quirky-grab-selected'
+export const BROWSER_ANNOTATION_MARKER_LIMIT = 50
 
 export function isValidBrowserAnnotationViewportBridgeToken(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value)
@@ -41,7 +42,7 @@ export function isValidBrowserAnnotationViewportBridgeMarkers(
 ): value is BrowserAnnotationViewportBridgeMarker[] {
   return (
     Array.isArray(value) &&
-    value.length <= 50 &&
+    value.length <= BROWSER_ANNOTATION_MARKER_LIMIT &&
     value.every((marker) => {
       if (!marker || typeof marker !== 'object') {
         return false
@@ -84,7 +85,7 @@ export function buildBrowserAnnotationViewportBridgeScript({
   const hostAttribute = 'data-quirky-browser-annotation-overlay';
   const selectedAttribute = ${JSON.stringify(BROWSER_GRAB_SELECTED_ATTRIBUTE)};
   const markerSize = 24;
-${COMPOSED_TREE_SCRIPT}
+${BROWSER_PICKER_FRAME_DOM_SCRIPT}
 
   const removeOverlay = (state) => {
     if (state && state.host && state.host.parentNode) {
@@ -105,10 +106,7 @@ ${COMPOSED_TREE_SCRIPT}
     if (state.onBeforeUnload) {
       window.removeEventListener('beforeunload', state.onBeforeUnload);
     }
-    if (state.targetObserver) {
-      state.targetObserver.disconnect();
-    }
-    state.targetShadowRoots.forEach((root) => root.removeEventListener('scroll', state.requestUpdate, true));
+    state.stopWatchingTarget?.();
     removeOverlay(state);
   };
 
@@ -129,16 +127,62 @@ ${COMPOSED_TREE_SCRIPT}
     scrollY: toNumber(window.scrollY, toNumber(window.pageYOffset, 0))
   });
 
-  const findMarked = (root) =>
-    Array.from(root.querySelectorAll('[' + selectedAttribute + ']')).filter(
-      (candidate) => candidate.getAttribute(selectedAttribute) === selectionId
-    );
+  const findMarkedTarget = () => {
+    let found = null;
+    const scan = (scope) => {
+      for (const candidate of scope.querySelectorAll('[' + selectedAttribute + ']')) {
+        if (candidate.getAttribute(selectedAttribute) !== selectionId) {
+          continue;
+        }
+        if (found) {
+          return false;
+        }
+        found = candidate;
+      }
+      return true;
+    };
 
-  // Document queries stop at shadow roots, so open ones are walked when the light DOM has no match.
-  const findMarkedInShadowRoots = (root) =>
-    Array.from(root.querySelectorAll('*')).flatMap((element) =>
-      element.shadowRoot ? findMarked(element.shadowRoot).concat(findMarkedInShadowRoots(element.shadowRoot)) : []
-    );
+    // Look through light-DOM frame documents before paying for a shadow-root walk.
+    const scopes = [document];
+    for (const doc of scopes) {
+      if (!scan(doc)) {
+        return null;
+      }
+      for (const frame of doc.querySelectorAll('iframe, frame')) {
+        const child = pickerFrameDom.childDocument(frame);
+        if (child) {
+          scopes.push(child);
+        }
+      }
+    }
+    if (found) {
+      return found;
+    }
+
+    const scannedDocs = scopes.length;
+    for (let index = 0; index < scopes.length; index++) {
+      const scope = scopes[index];
+      const newScope = index >= scannedDocs;
+      if (newScope && !scan(scope)) {
+        return null;
+      }
+      const doc = scope.nodeType === 9 ? scope : pickerFrameDom.ownerDocument(scope);
+      const walker = doc.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
+      for (let element = walker.nextNode(); element; element = walker.nextNode()) {
+        const shadow = pickerFrameDom.shadowRoot(element);
+        if (shadow) {
+          scopes.push(shadow);
+        }
+        if (newScope) {
+          const child = pickerFrameDom.childDocument(element);
+          if (child) {
+            scopes.push(child);
+          }
+        }
+      }
+    }
+    return found;
+  };
 
   // Why: the card must follow the element itself, not a click-time copy; the grab overlay
   // marks it in the shared DOM because this world cannot see the page's objects.
@@ -146,49 +190,43 @@ ${COMPOSED_TREE_SCRIPT}
     const current = state.target;
     let next = null;
     if (emitViewportMessages && selectionId) {
-      let found = findMarked(document);
-      if (found.length === 0) {
-        // The marker is set before the selection reaches this bridge, so one shadow walk per selection suffices.
-        const keep = current && current.isConnected && current.getAttribute(selectedAttribute) === selectionId;
-        if (keep) found = [current];
-        else if (state.searchedSelectionId !== selectionId) {
-          state.searchedSelectionId = selectionId;
-          found = findMarkedInShadowRoots(document);
-        }
+      if (state.searchedSelectionId !== selectionId) {
+        // The overlay sets the marker before the selection reaches this bridge.
+        state.searchedSelectionId = selectionId;
+        next = findMarkedTarget();
+      } else if (
+        current &&
+        pickerFrameDom.ownerDocument(current) === state.targetDocument &&
+        current.getAttribute(selectedAttribute) === selectionId
+      ) {
+        next = current;
       }
-      next = found.length === 1 ? found[0] : null;
+    } else {
+      state.searchedSelectionId = null;
+    }
+    const frames = next && pickerFrameDom.framesFor(next);
+    if (!frames) {
+      next = null;
     }
     if (next !== current) {
+      state.stopWatchingTarget?.();
       state.target = next;
-      state.targetShadowRoots.forEach((root) => root.removeEventListener('scroll', state.requestUpdate, true));
-      state.targetShadowRoots = next ? shadowRootsAbove(next) : [];
-      state.targetShadowRoots.forEach((root) => root.addEventListener('scroll', state.requestUpdate, true));
-      if (state.targetObserver) {
-        state.targetObserver.disconnect();
-        if (next) {
-          state.targetObserver.observe(next, { box: 'border-box' });
-          if (next !== document.documentElement) {
-            state.targetObserver.observe(document.documentElement);
-          }
-        }
-      }
+      state.targetDocument = next && pickerFrameDom.ownerDocument(next);
+      state.stopWatchingTarget = next ? pickerFrameDom.observe(next, () => state.requestUpdate()) : null;
     }
-    return next;
-  };
-
-  const readTarget = (target) => {
-    if (!target) return null;
-    const rect = target.getBoundingClientRect();
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    const rect = next && pickerFrameDom.rect(next, 'edge', undefined, frames);
+    return rect && { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   };
 
   const emitViewport = (state) => {
-    const target = trackTarget(state);
-    if (!emitViewportMessages) return;
+    const targetRect = trackTarget(state);
+    if (!emitViewportMessages) {
+      return;
+    }
     try {
       const report = readViewport();
       report.viewportWidth = toNumber(window.innerWidth, 0);
-      report.target = readTarget(target);
+      report.target = targetRect;
       console.debug(prefix + token + ':' + JSON.stringify(report));
     } catch (e) {}
   };
@@ -296,8 +334,8 @@ ${COMPOSED_TREE_SCRIPT}
     requestUpdate: null,
     onBeforeUnload: null,
     target: null,
-    targetObserver: null,
-    targetShadowRoots: [],
+    targetDocument: null,
+    stopWatchingTarget: null,
     searchedSelectionId: null
   };
 
@@ -309,9 +347,6 @@ ${COMPOSED_TREE_SCRIPT}
       state.emitViewport(state);
     });
   };
-  if (typeof ResizeObserver === 'function') {
-    state.targetObserver = new ResizeObserver(state.requestUpdate);
-  }
 
   // Navigation can hold IPC cleanup until the next document finishes loading.
   state.onBeforeUnload = () => {

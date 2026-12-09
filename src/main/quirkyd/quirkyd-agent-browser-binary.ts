@@ -2,6 +2,8 @@ import { accessSync, constants, existsSync } from 'node:fs'
 import { arch, platform } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ensureDependencyBinaryExecutable } from '../browser/agent-browser-dependency-binary'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
+import { resolveQuirkydInstallRoot } from './quirkyd-app-paths'
 
 export function quirkydAgentBrowserNativeName(
   platformName: NodeJS.Platform,
@@ -13,10 +15,15 @@ export function quirkydAgentBrowserNativeName(
 
 export function resolveQuirkydAgentBrowserBinary(): string | null {
   const name = quirkydAgentBrowserNativeName(platform(), arch())
-  const candidates = [
-    { path: join(dirname(process.argv[1] ?? __filename), name), dependency: false },
-    { path: join(process.cwd(), 'node_modules', 'agent-browser', 'bin', name), dependency: true }
-  ]
+  const candidates = isBunCompiledExecutable()
+    ? [{ path: join(resolveQuirkydInstallRoot(), name), dependency: false }]
+    : [
+        { path: join(dirname(process.argv[1] ?? __filename), name), dependency: false },
+        {
+          path: join(process.cwd(), 'node_modules', 'agent-browser', 'bin', name),
+          dependency: true
+        }
+      ]
   for (const { path: candidate, dependency } of candidates) {
     if (!existsSync(candidate)) {
       continue

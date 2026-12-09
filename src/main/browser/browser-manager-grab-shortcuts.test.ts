@@ -37,29 +37,33 @@ describe('browserManager grab operations', () => {
     process.platform === 'darwin' ? { meta: true, control: false } : { meta: false, control: true }
   let guest: Electron.WebContents
 
+  function pressKey(input: Pick<Electron.Input, 'key' | 'code'> & Partial<Electron.Input>) {
+    const preventDefault = vi.fn()
+    const event = { preventDefault }
+    const keyDown = {
+      type: 'keyDown',
+      meta: false,
+      control: false,
+      shift: false,
+      alt: false,
+      ...input
+    }
+    for (const [eventName, handler] of guestOnMock.mock.calls) {
+      if (eventName === 'before-input-event') {
+        handler(event, keyDown)
+      }
+    }
+    return preventDefault
+  }
+
   beforeEach(() => {
     guest = resetGrabTestEnvironment(grabMocks)
   })
 
   describe('grab shortcut forwarding', () => {
     it('forwards cmd/ctrl+c from the guest when the page is not using copy', async () => {
-      const handler = guestOnMock.mock.calls.find(
-        ([eventName]) => eventName === 'before-input-event'
-      )?.[1]
-      expect(handler).toBeTypeOf('function')
-
       guestExecuteJavaScriptMock.mockResolvedValueOnce(true)
-      const preventDefault = vi.fn()
-      handler?.(
-        { preventDefault } as never,
-        {
-          type: 'keyDown',
-          ...primaryModifier,
-          shift: false,
-          alt: false,
-          key: 'c'
-        } as never
-      )
+      const preventDefault = pressKey({ ...primaryModifier, key: 'c', code: 'KeyC' })
 
       await Promise.resolve()
       await Promise.resolve()
@@ -69,21 +73,7 @@ describe('browserManager grab operations', () => {
     })
 
     it('ignores a held cmd/ctrl+c so the picker is toggled once', async () => {
-      const handler = guestOnMock.mock.calls.find(
-        ([eventName]) => eventName === 'before-input-event'
-      )?.[1]
-
-      handler?.(
-        { preventDefault: vi.fn() },
-        {
-          type: 'keyDown',
-          ...primaryModifier,
-          shift: false,
-          alt: false,
-          key: 'c',
-          isAutoRepeat: true
-        }
-      )
+      pressKey({ ...primaryModifier, key: 'c', code: 'KeyC', isAutoRepeat: true })
       await Promise.resolve()
       await Promise.resolve()
 
@@ -92,26 +82,12 @@ describe('browserManager grab operations', () => {
     })
 
     it('does not forward cmd/ctrl+c when the guest reports native copy should win', async () => {
-      const handler = guestOnMock.mock.calls.find(
-        ([eventName]) => eventName === 'before-input-event'
-      )?.[1]
-      expect(handler).toBeTypeOf('function')
-
       guestExecuteJavaScriptMock.mockResolvedValueOnce(false)
-      const preventDefault = vi.fn()
-      handler?.(
-        { preventDefault } as never,
-        {
-          type: 'keyDown',
-          ...primaryModifier,
-          shift: false,
-          alt: false,
-          key: 'c'
-        } as never
-      )
+      const preventDefault = pressKey({ ...primaryModifier, key: 'c', code: 'KeyC' })
 
       await Promise.resolve()
       await Promise.resolve()
+      expect(guestExecuteJavaScriptMock).toHaveBeenCalledOnce()
 
       expect(preventDefault).not.toHaveBeenCalled()
       expect(rendererSendMock).not.toHaveBeenCalled()
@@ -121,23 +97,7 @@ describe('browserManager grab operations', () => {
       guestExecuteJavaScriptMock.mockImplementation(() => new Promise(() => {}))
       void browserManager.awaitGrabSelection('tab-1', 'op-1', guest)
 
-      const handler = guestOnMock.mock.calls.find(
-        ([eventName]) => eventName === 'before-input-event'
-      )?.[1]
-      expect(handler).toBeTypeOf('function')
-
-      const preventDefault = vi.fn()
-      handler?.(
-        { preventDefault } as never,
-        {
-          type: 'keyDown',
-          meta: false,
-          control: false,
-          shift: false,
-          alt: false,
-          key: 's'
-        } as never
-      )
+      const preventDefault = pressKey({ key: 's', code: 'KeyS' })
 
       expect(preventDefault).toHaveBeenCalledTimes(1)
       expect(rendererSendMock).toHaveBeenCalledWith('browser:grabActionShortcut', {
@@ -145,29 +105,48 @@ describe('browserManager grab operations', () => {
         key: 's'
       })
     })
+
+    it('routes clipboard copy to a held palette pick instead of toggling the picker', async () => {
+      await browserManager.setGrabMode('tab-1', true, guest, {
+        scoped: true,
+        paletteKeys: true,
+        onShortcut: (key) =>
+          rendererSendMock('browser:grabActionShortcut', { browserPageId: 'tab-1', key })
+      })
+      guestExecuteJavaScriptMock.mockResolvedValueOnce({
+        page: { sanitizedUrl: 'https://example.com/' },
+        target: { tagName: 'button' }
+      })
+      await expect(
+        browserManager.awaitGrabSelection('tab-1', 'op-1', guest)
+      ).resolves.toMatchObject({ kind: 'selected' })
+      const pressCopy = (): void => {
+        for (const [eventName, handler] of guestOnMock.mock.calls) {
+          if (eventName === 'before-input-event') {
+            handler(
+              { preventDefault: vi.fn() },
+              { type: 'keyDown', meta: true, key: 'c', code: 'KeyC' }
+            )
+          }
+        }
+      }
+
+      guestExecuteJavaScriptMock.mockResolvedValueOnce(false)
+      pressCopy()
+      await Promise.resolve()
+      expect(rendererSendMock).not.toHaveBeenCalled()
+
+      pressCopy()
+      await Promise.resolve()
+      expect(rendererSendMock.mock.calls).toEqual([
+        ['browser:grabActionShortcut', { browserPageId: 'tab-1', key: 'c' }]
+      ])
+    })
   })
 
   describe('guest app shortcut forwarding', () => {
     it('forwards Cmd/Ctrl+Shift+B to the renderer and prevents the guest default', () => {
-      const handlers = guestOnMock.mock.calls
-        .filter(([eventName]) => eventName === 'before-input-event')
-        .map(([, handler]) => handler)
-      const forwardingHandler = handlers[1]
-      expect(forwardingHandler).toBeTypeOf('function')
-
-      const preventDefault = vi.fn()
-      forwardingHandler?.(
-        { preventDefault } as never,
-        {
-          type: 'keyDown',
-          meta: process.platform === 'darwin',
-          control: process.platform !== 'darwin',
-          shift: true,
-          alt: false,
-          code: 'KeyB',
-          key: 'B'
-        } as never
-      )
+      const preventDefault = pressKey({ ...primaryModifier, shift: true, code: 'KeyB', key: 'B' })
 
       expect(preventDefault).toHaveBeenCalledTimes(1)
       expect(rendererSendMock).toHaveBeenCalledWith(
@@ -182,16 +161,6 @@ describe('browserManager grab operations', () => {
         ? { meta: true, control: false, alt: false, shift: true, code: 'KeyC', key: 'C' }
         : { meta: false, control: false, alt: true, shift: true, code: 'KeyN', key: 'N' }
 
-    function pressAnnotateChord(): ReturnType<typeof vi.fn> {
-      const preventDefault = vi.fn()
-      for (const [eventName, handler] of guestOnMock.mock.calls) {
-        if (eventName === 'before-input-event') {
-          handler({ preventDefault }, { type: 'keyDown', ...annotateChord })
-        }
-      }
-      return preventDefault
-    }
-
     it('forwards the annotate chord once, skipping the copy-only page probe', () => {
       guestOnMock.mockClear()
       browserManager.registerGuest({
@@ -203,7 +172,7 @@ describe('browserManager grab operations', () => {
       // Registration also reports audio state; this test is about the chord.
       rendererSendMock.mockClear()
 
-      const preventDefault = pressAnnotateChord()
+      const preventDefault = pressKey(annotateChord)
 
       expect(guestExecuteJavaScriptMock).not.toHaveBeenCalled()
       expect(preventDefault).toHaveBeenCalledTimes(1)
@@ -212,7 +181,7 @@ describe('browserManager grab operations', () => {
 
     // A client-hosted guest registers no workspace, and its pane has no annotate to arm.
     it('leaves the annotate chord to a page with no local workspace', () => {
-      const preventDefault = pressAnnotateChord()
+      const preventDefault = pressKey(annotateChord)
 
       expect(preventDefault).not.toHaveBeenCalled()
       expect(rendererSendMock).not.toHaveBeenCalled()

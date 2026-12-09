@@ -2,6 +2,11 @@ import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/hooks/useShortcutLabel'
 import { useAppStore } from '@/store'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings'
+import {
+  browserGuestToolKeyFromEvent,
+  type BrowserGrabActionShortcutArgs
+} from '../../../../../shared/browser-grab-types'
+import type { BrowserAnnotatePaletteController } from './use-browser-annotate-palette'
 import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope, GrabIntent } from '../describe-page/browser-page-types'
 import { isEditableKeyboardTarget } from '../host-guest/browser-keyboard'
@@ -19,7 +24,9 @@ export function useBrowserGrabShortcuts({
   toolsDisabled = false,
   startGrabIntent,
   handleGrabActionShortcut,
-  grabIsInteractive
+  grabIsInteractive,
+  palette,
+  handleSelectionKey
 }: {
   enabled?: boolean
   transport: Pick<BrowserGuestToolsTransport, 'onGrabModeToggle' | 'onGrabActionShortcut'>
@@ -31,6 +38,8 @@ export function useBrowserGrabShortcuts({
   startGrabIntent: (intent: GrabIntent) => void
   handleGrabActionShortcut: (key: 'c' | 's') => void
   grabIsInteractive: boolean
+  palette?: BrowserAnnotatePaletteController
+  handleSelectionKey?: (key: BrowserGrabActionShortcutArgs['key'] | 'copy') => boolean
 }): void {
   const keybindings = useAppStore((state) => state.keybindings)
 
@@ -108,43 +117,133 @@ export function useBrowserGrabShortcuts({
   ])
 
   useEffect(() => {
-    if (!enabled || !grabIsInteractive) {
+    if (!enabled || (!grabIsInteractive && !palette?.activeTool)) {
       return
     }
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (event.key === 'Alt') {
+        palette?.setSeeThrough(false)
+      }
+    }
+    const resetAlt = () => palette?.setSeeThrough(false)
     const handleKeyDown = (e: KeyboardEvent): void => {
       if (
         e.defaultPrevented ||
-        e.repeat ||
+        e.isComposing ||
         isEditableKeyboardTarget(e.target) ||
         !browserChromeShortcutOwnsEvent(chromeShortcutScope, e, workspaceId)
       ) {
         return
       }
-      // Ignore if modifier keys are held — user may be doing Cmd+C etc.
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) {
+      if (e.key === 'Alt' && palette?.activeTool && palette.activeTool !== 'draw') {
+        palette.setSeeThrough(true)
         return
       }
-      const key = e.key.toLowerCase()
-      if (key !== 'c' && key !== 's') {
+      const key = browserGuestToolKeyFromEvent(e)
+      const inControl =
+        e.target instanceof Element &&
+        e.target.closest(
+          '[data-browser-palette-grip], [role="menu"], [role="dialog"], [role="listbox"], [data-slot="annotation-edit"]'
+        )
+      if (e.repeat) {
+        if (
+          grabIsInteractive &&
+          handleSelectionKey &&
+          !inControl &&
+          e.key.startsWith('Arrow') &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !e.shiftKey
+        ) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
         return
       }
-      e.preventDefault()
-      e.stopPropagation()
-      handleGrabActionShortcut(key)
+      let handled = false
+      if (
+        grabIsInteractive &&
+        e.metaKey &&
+        !e.ctrlKey &&
+        !e.shiftKey &&
+        !e.altKey &&
+        window.getSelection()?.isCollapsed !== false &&
+        (key === 'c' || key === 'x')
+      ) {
+        handled = handleSelectionKey?.(key === 'c' ? 'copy' : 'cut') ?? false
+      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        if (e.key === 'Escape' && palette?.activeTool && !inControl) {
+          palette.close()
+          handled = true
+        } else if (palette?.activeTool && (key === 'a' || key === 'g' || key === 'd')) {
+          palette.select(key === 'a' ? 'annotate' : key === 'g' ? 'copy' : 'draw')
+          handled = true
+        } else if (grabIsInteractive && !inControl && e.key.startsWith('Arrow')) {
+          const direction = e.key.slice(5).toLowerCase()
+          if (
+            direction === 'up' ||
+            direction === 'down' ||
+            direction === 'left' ||
+            direction === 'right'
+          ) {
+            handled = handleSelectionKey?.(direction) ?? false
+          }
+        } else if (grabIsInteractive && (key === 'c' || key === 's')) {
+          handleGrabActionShortcut(key)
+          handled = true
+        }
+      }
+      if (handled) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
     }
     addAppKeyListener('keydown', handleKeyDown)
-    return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [chromeShortcutScope, enabled, grabIsInteractive, handleGrabActionShortcut, workspaceId])
+    addAppKeyListener('keyup', onKeyUp)
+    window.addEventListener('blur', resetAlt)
+    return () => {
+      removeAppKeyListener('keydown', handleKeyDown)
+      removeAppKeyListener('keyup', onKeyUp)
+      window.removeEventListener('blur', resetAlt)
+    }
+  }, [
+    chromeShortcutScope,
+    enabled,
+    grabIsInteractive,
+    handleGrabActionShortcut,
+    handleSelectionKey,
+    palette,
+    workspaceId
+  ])
 
   useEffect(() => {
-    if (!enabled || !grabIsInteractive) {
+    if (!enabled || (!grabIsInteractive && !palette?.activeTool)) {
       return
     }
     return transport.onGrabActionShortcut(({ browserPageId, key }) => {
       if (browserPageId !== browserTabId) {
         return
       }
-      handleGrabActionShortcut(key)
+      if (key === 'alt-down' || key === 'alt-up') {
+        palette?.setSeeThrough(key === 'alt-down')
+      } else if (key === 'a' || key === 'g' || key === 'd') {
+        if (palette?.activeTool) {
+          palette.select(key === 'a' ? 'annotate' : key === 'g' ? 'copy' : 'draw')
+        }
+      } else if (key === 'c' || key === 's') {
+        handleGrabActionShortcut(key)
+      } else {
+        handleSelectionKey?.(key)
+      }
     })
-  }, [browserTabId, enabled, grabIsInteractive, handleGrabActionShortcut, transport])
+  }, [
+    browserTabId,
+    enabled,
+    grabIsInteractive,
+    handleGrabActionShortcut,
+    handleSelectionKey,
+    palette,
+    transport
+  ])
 }

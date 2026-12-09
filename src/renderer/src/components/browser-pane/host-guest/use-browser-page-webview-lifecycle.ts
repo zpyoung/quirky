@@ -16,7 +16,7 @@ import type {
   BrowserViewportPresetId
 } from '../../../../../shared/browser-workspace-types'
 import { getBrowserDisplayTitle } from '../describe-page/browser-page-url-display'
-import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotate-tools'
+import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotation-viewport'
 import { attachBrowserPageWebview } from './attach-browser-page-webview'
 import { setBrowserPageWebviewInputLock } from './browser-page-webview'
 import { setBrowserGuestVisible } from './browser-guest-activity'

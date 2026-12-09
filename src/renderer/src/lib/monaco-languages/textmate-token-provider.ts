@@ -1,7 +1,9 @@
 import type * as Monaco from 'monaco-editor'
 import type { Grammar, LanguageRegistration } from 'shiki/core'
-import type { StateStack } from 'shiki/textmate'
+import type { IToken, StateStack } from 'shiki/textmate'
 import {
+  COLD_GRAMMAR_LINE_ATTEMPTS,
+  MAX_TOKENIZED_LINE_LENGTH,
   createTextMateCore,
   tokenizeLineWithinLimits,
   type TextMateCore
@@ -14,12 +16,13 @@ export type TextMateGrammarLoader = () => Promise<LanguageRegistration>
 
 export type TextMateTokensProviderOptions = {
   loadGrammar: TextMateGrammarLoader
+  mapTokenScopes?: (scopes: readonly string[]) => string
 }
 
 let editorCorePromise: Promise<TextMateCore> | undefined
 
 // Why: chat's registry holds the catalogue's Nim and Typst under the same scope names as these vendored grammars.
-function loadEditorCore(): Promise<TextMateCore> {
+export function loadEditorCore(): Promise<TextMateCore> {
   editorCorePromise ??= createTextMateCore([]).catch((error: unknown) => {
     editorCorePromise = undefined
     throw error
@@ -28,7 +31,7 @@ function loadEditorCore(): Promise<TextMateCore> {
 }
 
 class TextMateTokenizerState implements Monaco.languages.IState {
-  /** `ruleStack` is null once a line was skipped; the lines after it stay plain. */
+  /** `ruleStack` is null once a line kept running out of time; the lines after it stay plain. */
   constructor(readonly ruleStack: StateStack | null) {}
 
   clone(): TextMateTokenizerState {
@@ -46,16 +49,20 @@ class TextMateTokenizerState implements Monaco.languages.IState {
   }
 }
 
-function createTokensProvider(
+export function createTokensProvider(
   { textmate }: TextMateCore,
   grammar: Grammar,
-  fallbackScopeName: string
+  fallbackScopeName: string,
+  mapTokenScopes?: (scopes: readonly string[]) => string,
+  onLineTokens?: (line: string, tokens: readonly IToken[]) => void,
+  lineAttempts?: number
 ): TextMateTokensProvider {
   const plain = (state: TextMateTokenizerState): Monaco.languages.ILineTokens => ({
     endState: state,
     tokens: [{ startIndex: 0, scopes: fallbackScopeName }]
   })
-  const skipped = new TextMateTokenizerState(null)
+  const timedOut = new TextMateTokenizerState(null)
+  let warm = false
   return {
     getInitialState() {
       return new TextMateTokenizerState(textmate.INITIAL)
@@ -63,22 +70,30 @@ function createTokensProvider(
     tokenize(line, state) {
       const ruleStack = state instanceof TextMateTokenizerState ? state.ruleStack : textmate.INITIAL
       if (!ruleStack) {
-        return plain(skipped)
+        return plain(timedOut)
       }
-      const result = tokenizeLineWithinLimits(line, (text, timeLimitMs) =>
-        grammar.tokenizeLine(text, ruleStack, timeLimitMs)
+      if (line.length > MAX_TOKENIZED_LINE_LENGTH) {
+        // Why: like VS Code, an unscanned long line keeps the state before it, so later lines stay highlighted.
+        return plain(new TextMateTokenizerState(ruleStack))
+      }
+      const result = tokenizeLineWithinLimits(
+        line,
+        (text, timeLimitMs) => grammar.tokenizeLine(text, ruleStack, timeLimitMs),
+        lineAttempts ?? (warm ? undefined : COLD_GRAMMAR_LINE_ATTEMPTS)
       )
       if (!result) {
-        // Why: the line's end state is unknown, so continuing would color later lines from a guess.
-        return plain(skipped)
+        // Why: stopping here bounds a run of slow lines to one stall instead of one per line.
+        return plain(timedOut)
       }
+      warm = true
+      onLineTokens?.(line, result.tokens)
       return {
         endState: new TextMateTokenizerState(result.ruleStack),
         tokens: result.tokens.map((token) => ({
           startIndex: token.startIndex,
           // Why: Monaco themes match a single token scope; TextMate returns a
           // scope stack, and the final entry is the most specific reusable one.
-          scopes: token.scopes.at(-1) ?? fallbackScopeName
+          scopes: mapTokenScopes?.(token.scopes) ?? token.scopes.at(-1) ?? fallbackScopeName
         }))
       }
     }
@@ -93,6 +108,7 @@ export async function createTextMateTokensProvider(
   return createTokensProvider(
     editorCore,
     editorCore.core.getLanguage(registration.name),
-    registration.scopeName
+    registration.scopeName,
+    options.mapTokenScopes
   )
 }

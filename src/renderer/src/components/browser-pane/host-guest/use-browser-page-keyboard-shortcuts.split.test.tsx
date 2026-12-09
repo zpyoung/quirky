@@ -263,7 +263,7 @@ describe('browser keyboard shortcuts in a split of two active panes', () => {
     expect(a.startGrabIntent).not.toHaveBeenCalled()
   })
 
-  it('routes C and S only to the interactive picker that owns the key target', () => {
+  it('routes physical C and S on non-Latin layouts only to the owning picker', () => {
     const first = createSpies()
     const second = createSpies()
     render(
@@ -273,8 +273,8 @@ describe('browser keyboard shortcuts in a split of two active panes', () => {
       </>
     )
 
-    press(byTestId('toolbar-b'), { key: 'c', metaKey: false })
-    press(byTestId('toolbar-a'), { key: 's', metaKey: false })
+    press(byTestId('toolbar-b'), { key: 'с', code: 'KeyC', metaKey: false })
+    press(byTestId('toolbar-a'), { key: 'ы', code: 'KeyS', metaKey: false })
 
     expect(first.grabAction.mock.calls).toEqual([['s']])
     expect(second.grabAction.mock.calls).toEqual([['c']])

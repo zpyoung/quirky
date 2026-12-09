@@ -85,7 +85,7 @@ describe('BrowserSessionRegistry retired identity data', () => {
     await vi.waitFor(() =>
       expect(JSON.parse(fsState.files.get(IDENTITY_RECORD_PATH) ?? '{}')).toEqual({
         version: 1,
-        mode: 'clean',
+        mode: 'native',
         explicitSelection: false,
         migrationNoticePending: true
       })

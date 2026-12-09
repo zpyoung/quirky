@@ -8,6 +8,12 @@ import {
 } from './agent-browser-bridge-mouse'
 import { acquireElectronDebugger } from './electron-debugger-lease'
 import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
+import {
+  assertFinitePointerValues,
+  cancelCdpPointerPress,
+  cdpPointerStateFor
+} from './cdp-pointer-input'
+import { forgetRemoteCliHeldMousePress } from './remote-cli-page-admission'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { touchEmulationParams } from './guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
@@ -15,6 +21,8 @@ import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointe
 import { agentBrowserSetMediaArguments } from './agent-browser-set-media-arguments'
 import { forgetBrowserGuestInputGestures } from './browser-guest-input-gesture'
 import { creditBrowserViewerInput } from './browser-page-input-credit'
+import { getActiveRpcCaller } from '../runtime/rpc/rpc-active-caller'
+import { isAgentRpcCaller } from '../runtime/rpc/rpc-caller-identity'
 import {
   forgetGuestContextMenus,
   noteInjectedRightPress
@@ -43,8 +51,21 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             `Browser page ${target.browserPageId} is no longer available`
           )
         }
+        assertFinitePointerValues({ x, y })
+        const caller = getActiveRpcCaller()
+        const state = cdpPointerStateFor(
+          wc,
+          !caller || isAgentRpcCaller(caller) ? 'agent' : 'viewer'
+        )
         const cdpButton = normalizeCdpMouseButton(button)
         const buttons = cdpPointerButtonMask(cdpButton)
+        const heldButtons = state.buttons
+        if ((heldButtons & buttons) !== 0) {
+          throw new BrowserError(
+            'invalid_argument',
+            `Mouse button ${cdpButton} is already pressed; release it before clicking.`
+          )
+        }
         const cdpModifiers = cdpMouseModifierMask(modifiers)
         const lease = acquireElectronDebugger(wc)
         let releaseFocusGuard = (): void => {}
@@ -63,7 +84,13 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           const point =
             cdpButton === 'left'
               ? // Why: DOM activation can't carry Cmd/Ctrl/Alt/Shift, so modifier clicks use the adjusted point and let CDP dispatch the event.
-                await resolveMobileTouchClickPoint(wc.debugger, x, y, radius, cdpModifiers === 0)
+                await resolveMobileTouchClickPoint(
+                  wc.debugger,
+                  x,
+                  y,
+                  radius,
+                  cdpModifiers === 0 && heldButtons === 0
+                )
               : { x, y, adjusted: false, handled: false }
           // Why: land the tap as one atomic op — separate move/down/up CLI calls visibly hover and can miss small controls.
           // Why: mobile-emulated BrowserViews can ignore CDP mouse clicks, so the runtime may already have activated DOM controls.
@@ -73,6 +100,18 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             y: point.y
           })
           if (!point.handled) {
+            assertExpectedPageUrlForStep()
+            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+              type: 'mouseMoved',
+              x: point.x,
+              y: point.y,
+              button: state.button,
+              buttons: heldButtons,
+              modifiers: cdpModifiers
+            })
+            assertExpectedPageUrlForStep()
+            state.x = point.x
+            state.y = point.y
             const cancelMenuPress = cdpButton === 'right' ? noteInjectedRightPress(wc) : undefined
             try {
               await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
@@ -80,7 +119,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
                 x: point.x,
                 y: point.y,
                 button: cdpButton,
-                buttons,
+                buttons: heldButtons | buttons,
                 modifiers: cdpModifiers,
                 clickCount: 1
               })
@@ -88,16 +127,30 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               cancelMenuPress?.()
               throw error
             }
-            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
-              type: 'mouseReleased',
-              x: point.x,
-              y: point.y,
-              button: cdpButton,
-              buttons: 0,
-              modifiers: cdpModifiers,
-              clickCount: 1
-            })
+            try {
+              assertExpectedPageUrlForStep()
+              await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                type: 'mouseReleased',
+                x: point.x,
+                y: point.y,
+                button: cdpButton,
+                buttons: heldButtons,
+                modifiers: cdpModifiers,
+                clickCount: 1
+              })
+            } catch (error) {
+              cancelMenuPress?.()
+              await cancelCdpPointerPress(
+                (method, params) => sendGuestCdpCommand(wc, method, params),
+                heldButtons
+              )
+                .then(() => forgetRemoteCliHeldMousePress(wc.id, cdpButton))
+                .catch(() => {})
+              throw error
+            }
           }
+          state.x = point.x
+          state.y = point.y
           return {
             clicked: {
               x: point.x,

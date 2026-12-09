@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 import {
   clearCopiedResourceMarker,
   markCopiedResource,
@@ -66,12 +67,12 @@ export function getQuirkyUserDataPath(): string {
   // Why: CLI hook commands import this module outside Electron. Mirror the CLI
   // runtime metadata path so offline hook status/on/off uses the same userData.
   if (process.platform === 'darwin') {
-    return join(homedir(), 'Library', 'Application Support', 'quirky')
+    return join(resolveRuntimeHome(), 'Library', 'Application Support', 'quirky')
   }
   if (process.platform === 'win32') {
-    return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'quirky')
+    return join(process.env.APPDATA ?? join(resolveRuntimeHome(), 'AppData', 'Roaming'), 'quirky')
   }
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'quirky')
+  return join(process.env.XDG_CONFIG_HOME || join(resolveRuntimeHome(), '.config'), 'quirky')
 }
 
 // Why: each managed home (the shared runtime mirror, or a per-account

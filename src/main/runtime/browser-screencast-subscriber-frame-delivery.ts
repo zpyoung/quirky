@@ -22,6 +22,9 @@ export function deliverScreencastSubscriberFrame(
   }
   if (outcome !== 'handled') {
     schedulePendingFrameRetry(subscriber)
+  } else if (subscriber.pendingFrameRetry) {
+    clearTimeout(subscriber.pendingFrameRetry)
+    subscriber.pendingFrameRetry = null
   }
 }
 

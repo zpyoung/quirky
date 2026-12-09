@@ -12,9 +12,14 @@ import { planCdpKeyEvent, planInsertText, type GuestEditCommand } from './guest-
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { acquireElectronDebugger } from './electron-debugger-lease'
 import { normalizeCdpPointerButton } from './agent-browser-bridge-mouse'
-import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
+import {
+  cancelCdpPointerPress,
+  cdpPointerStateFor,
+  releaseCdpPointerButton
+} from './cdp-pointer-input'
 import {
   assertRemoteCliPageAccess,
+  forgetRemoteCliHeldMousePress,
   trackRemoteCliInput,
   type HeldInputRelease
 } from './remote-cli-page-admission'
@@ -82,7 +87,7 @@ async function focusGuestForCdpInput(
   send: GuestCdpSender,
   guardFocus: AgentInputFocusGuard
 ): Promise<() => void> {
-  await enablePageFocusEmulation(send)
+  await enablePageFocusEmulation(send, webContents)
   const release = await guardFocus()
   webContents.focus()
   return release
@@ -231,12 +236,13 @@ export async function releaseHeldPageInput(
     if (release.method !== 'Input.dispatchMouseEvent') {
       return await send(release.method, release.params)
     }
-    const button = normalizeCdpPointerButton(String(release.params.button))
+    const button = normalizeCdpPointerButton(release.releaseButton ?? String(release.params.button))
     const state = cdpPointerStateFor(webContents, 'agent')
     const remaining = { ...state }
     releaseCdpPointerButton(remaining, button)
     // Why the live mask: another caller's button may still be down; reporting none would drop it.
-    const result = await send(release.method, { ...release.params, buttons: remaining.buttons })
+    const result = await cancelCdpPointerPress(send, remaining.buttons)
+    forgetRemoteCliHeldMousePress(webContents.id, button)
     releaseCdpPointerButton(state, button)
     return result
   } finally {
@@ -264,7 +270,7 @@ export async function routePageTextInsertion(
   const sendText = (insertParams: Record<string, unknown>): Promise<unknown> =>
     send('Input.insertText', insertParams)
   if (!isEmbeddedGuest(webContents)) {
-    await enablePageFocusEmulation(send)
+    await enablePageFocusEmulation(send, webContents)
     return { deliver: sendText, release: () => {} }
   }
   const route = await resolveFocusedFrameRoute(webContents, send)

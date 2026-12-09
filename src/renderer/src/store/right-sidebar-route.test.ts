@@ -3,21 +3,21 @@ import { normalizeRightSidebarRoute } from './right-sidebar-route'
 
 describe('normalizeRightSidebarRoute', () => {
   it('preserves the Issues route and resets its Explorer subview', () => {
-    expect(normalizeRightSidebarRoute('issues', 'search')).toEqual({
+    expect(normalizeRightSidebarRoute('issues')).toEqual({
       rightSidebarTab: 'issues',
       rightSidebarExplorerView: 'files'
     })
   })
 
   it('moves a persisted Ledger route to Issues', () => {
-    expect(normalizeRightSidebarRoute('ledger', 'search')).toEqual({
+    expect(normalizeRightSidebarRoute('ledger')).toEqual({
       rightSidebarTab: 'issues',
       rightSidebarExplorerView: 'files'
     })
   })
 
   it('preserves the Needs you route', () => {
-    expect(normalizeRightSidebarRoute('needs-you', 'search')).toEqual({
+    expect(normalizeRightSidebarRoute('needs-you')).toEqual({
       rightSidebarTab: 'needs-you',
       rightSidebarExplorerView: 'files'
     })
@@ -36,11 +36,9 @@ describe('normalizeRightSidebarRoute', () => {
     )
 
     expect(
-      normalizeRightSidebarRoute(
-        persistedRoute.rightSidebarTab,
-        persistedRoute.rightSidebarExplorerView,
-        { installedPluginTabKeys: new Set() }
-      )
+      normalizeRightSidebarRoute(persistedRoute.rightSidebarTab, {
+        installedPluginTabKeys: new Set()
+      })
     ).toEqual({ rightSidebarTab: 'issues', rightSidebarExplorerView: 'files' })
   })
 
@@ -67,7 +65,7 @@ describe('normalizeRightSidebarRoute', () => {
 
   it('drops a well-formed tab once the installed plugin list proves it is stale', () => {
     expect(
-      normalizeRightSidebarRoute('plugin:quirky-samples.removed/dashboard', undefined, {
+      normalizeRightSidebarRoute('plugin:quirky-samples.removed/dashboard', {
         installedPluginTabKeys: new Set(['plugin:quirky-samples.present/dashboard'])
       })
     ).toEqual({

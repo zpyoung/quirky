@@ -22,12 +22,16 @@ import { BrowserAnnotationImageStrip } from './browser-annotation-image-strip'
 export function PendingBrowserAnnotationCard({
   payload,
   worktreeId,
+  draftComment,
+  onCommentChange,
   resolveAnchor,
   portalContainer,
   onAdd,
   onCancel
 }: {
   payload: BrowserGrabPayload
+  draftComment?: string
+  onCommentChange?: (comment: string) => void
   worktreeId: string
   /** Anchor for a card of the given measured height; null until the card has rendered once. */
   resolveAnchor: (cardHeight: number | null) => BrowserOverlayAnchor
@@ -47,7 +51,7 @@ export function PendingBrowserAnnotationCard({
     return () => observer.disconnect()
   }, [card])
   const anchor = resolveAnchor(cardHeight)
-  const [comment, setComment] = useState('')
+  const [comment, setComment] = useState(draftComment ?? '')
   const [intent, setIntent] = useState<BrowserAnnotationIntent>('change')
   const { images, imagePaths, saving, handlePaste, removeImage } =
     useBrowserAnnotationImages(worktreeId)
@@ -78,7 +82,15 @@ export function PendingBrowserAnnotationCard({
         collisionBoundary={portalContainer ?? undefined}
         collisionPadding={12}
         portalContainer={portalContainer}
-        className="z-40 w-[22rem] max-w-[calc(var(--radix-popover-content-available-width)-1rem)] p-3 shadow-[0_10px_24px_rgba(0,0,0,0.18)]"
+        className="z-40 w-[22rem] max-w-[calc(var(--radix-popover-content-available-width)-1rem)] p-3 shadow-floating"
+        onInteractOutside={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[data-browser-annotate-palette]')
+          ) {
+            event.preventDefault()
+          }
+        }}
         aria-label={translate(
           'auto.components.browser.pane.BrowserPane.b472c5fe03',
           'Add browser annotation'
@@ -105,7 +117,10 @@ export function PendingBrowserAnnotationCard({
         <ImeTextarea
           id="browser-annotation-comment"
           value={comment}
-          onChange={(event) => setComment(event.target.value)}
+          onChange={(event) => {
+            setComment(event.target.value)
+            onCommentChange?.(event.target.value)
+          }}
           onPaste={handlePaste}
           placeholder={translate(
             'auto.components.browser.pane.BrowserPane.532bac48c5',

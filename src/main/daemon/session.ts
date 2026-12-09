@@ -350,7 +350,7 @@ export class Session {
   }
 
   private handleSubprocessExit(code: number, cause?: TerminalExitCause): void {
-    this.termination.markPhysicalExit()
+    this.termination.recordExitNotice(code)
     if (this._disposed) {
       return
     }
@@ -367,7 +367,7 @@ export class Session {
     this._exitCode = code
     this._state = 'exited'
     this.termination.clearTerminating()
-    // Why resume:false — the child is reaped (nothing to unblock); only the failsafe timer must not outlive the session.
+    // The PTY no longer accepts commands even if the child exit was unverified.
     this.producerPause.release({ resume: false })
 
     this.termination.cancelForceKillFallback()

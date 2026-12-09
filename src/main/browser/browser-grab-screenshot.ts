@@ -1,114 +1,181 @@
+import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
+import { isValidBrowserGrabRect } from '../../shared/browser-annotation-viewport-report'
+import type { BrowserCleanPageCapture } from '../../shared/browser-grab-clean-capture'
 import type { BrowserGrabRect, BrowserGrabScreenshot } from '../../shared/browser-grab-types'
 import { GRAB_BUDGET } from '../../shared/browser-grab-types'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
+import { subscribeToGrabDocumentEnd } from './browser-grab-session-controller'
+import { buildGuestOverlayScript } from './grab-guest-script'
 
-// A hidden host window can stop compositing and leave capturePage pending forever.
 const CAPTURE_TIMEOUT_MS = 10_000
+const CAPTURE_WORLD_ID = 1208
+const OVERLAY_SELECTOR = '#__quirky-grab-host, [data-quirky-browser-annotation-overlay]'
 
-const HIDE_BROWSER_GRAB_OVERLAY_SCRIPT = `(function(){
-  var g = window.__quirkyGrab;
-  if (g && g.host) g.host.style.display = 'none';
-  document.querySelectorAll('[data-quirky-browser-annotation-overlay]').forEach(function(el) {
-    el.setAttribute('data-quirky-previous-display', el.style.display || '');
-    el.style.display = 'none';
-  });
-})()`
+type SelectionCapture = { pickerId: string; selectionId: string }
+type GrabSnapshot = BrowserGrabRect & { viewportWidth: number }
 
-const RESTORE_BROWSER_GRAB_OVERLAY_SCRIPT = `(function(){
-  var g = window.__quirkyGrab;
-  if (g && g.host) g.host.style.display = '';
-  document.querySelectorAll('[data-quirky-browser-annotation-overlay]').forEach(function(el) {
-    el.style.display = el.getAttribute('data-quirky-previous-display') || '';
-    el.removeAttribute('data-quirky-previous-display');
-  });
-})()`
+async function captureGrabImage(
+  guest: Electron.WebContents,
+  clean: boolean,
+  isCurrent: () => boolean,
+  signal?: AbortSignal
+): Promise<Electron.NativeImage | null> {
+  if (guest.isDestroyed() || !isCurrent()) {
+    return null
+  }
+  const hideOverlays = `(async () => {
+    if (${clean} && document.getElementById('__quirky-grab-host')) return false;
+    window.__quirkyHiddenGrabOverlays = Array.from(document.querySelectorAll(${JSON.stringify(OVERLAY_SELECTOR)}),
+      node => [node, node.style.getPropertyValue('display'), node.style.getPropertyPriority('display')]);
+    for (const [node] of window.__quirkyHiddenGrabOverlays) node.style.setProperty('display', 'none', 'important');
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return true;
+  })()`
+  const restoreOverlays = `(() => {
+    for (const [node, value, priority] of window.__quirkyHiddenGrabOverlays ?? []) {
+      if (node.style.display === 'none') node.style.setProperty('display', value, priority);
+    }
+    delete window.__quirkyHiddenGrabOverlays;
+  })()`
+  try {
+    const deadline = signal ? 0 : Date.now() + CAPTURE_TIMEOUT_MS
+    const wait = <T>(operation: Promise<T>, fallback: T): Promise<T> =>
+      signal
+        ? waitForPromiseWithSignal(operation, signal)
+        : withTimeout(operation, Math.max(1, deadline - Date.now()), fallback)
+    const hidden = await wait(
+      guest.executeJavaScriptInIsolatedWorld(CAPTURE_WORLD_ID, [{ code: hideOverlays }]),
+      false
+    )
+    if (hidden !== true || !isCurrent() || guest.isDestroyed()) {
+      return null
+    }
+    const image = await wait<Electron.NativeImage | null>(
+      guest.capturePage(undefined, { stayHidden: true }),
+      null
+    )
+    return isCurrent() && image && !image.isEmpty() ? image : null
+  } finally {
+    if (!guest.isDestroyed()) {
+      await withTimeout(
+        guest.executeJavaScriptInIsolatedWorld(CAPTURE_WORLD_ID, [{ code: restoreOverlays }]),
+        500,
+        undefined
+      )
+    }
+  }
+}
 
-/**
- * Capture a screenshot of the guest surface and optionally crop it to
- * the given CSS-pixel rect.
- */
+export async function captureCleanDocumentPage(
+  guest: Electron.WebContents,
+  isCurrent: () => boolean,
+  signal: AbortSignal,
+  maxDataUrlLength?: number
+): Promise<BrowserCleanPageCapture | null> {
+  try {
+    const image = await captureGrabImage(guest, true, isCurrent, signal)
+    if (!image || !isCurrent()) {
+      return null
+    }
+    const size = image.getSize()
+    if (maxDataUrlLength === undefined) {
+      return { dataUrl: image.toDataURL(), ...size }
+    }
+    const jpegPrefix = 'data:image/jpeg;base64,'
+    const jpeg = image.toJPEG(85)
+    if (Math.ceil(jpeg.byteLength / 3) * 4 + jpegPrefix.length > maxDataUrlLength) {
+      return null
+    }
+    return { dataUrl: jpegPrefix + jpeg.toString('base64'), ...size }
+  } catch {
+    return null
+  }
+}
+
+async function readGrabSnapshot(
+  guest: Electron.WebContents,
+  selection: SelectionCapture
+): Promise<GrabSnapshot | null> {
+  const raw: unknown = await guest.executeJavaScript(buildGuestOverlayScript('snapshot', selection))
+  if (!isValidBrowserGrabRect(raw) || !('viewportWidth' in raw)) {
+    return null
+  }
+  const { x, y, width, height, viewportWidth } = raw
+  return typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0
+    ? { x, y, width, height, viewportWidth }
+    : null
+}
+
 export async function captureSelectionScreenshot(
   rect: BrowserGrabRect,
-  guest: Electron.WebContents
+  guest: Electron.WebContents,
+  selection?: SelectionCapture,
+  isCurrent: () => boolean = () => true
 ): Promise<BrowserGrabScreenshot | null> {
+  let sameDocument = true
+  const unsubscribe = subscribeToGrabDocumentEnd(guest, () => {
+    sameDocument = false
+  })
+  const canCapture = (): boolean => sameDocument && isCurrent()
   try {
-    // Why: the rect comes from the renderer via IPC. Validate that all fields
-    // are finite numbers before using them in arithmetic, so NaN cannot reach
-    // Electron's image.crop() and cause undefined behavior.
-    const safeN = (n: unknown, fallback = 0): number =>
-      typeof n === 'number' && Number.isFinite(n) ? n : fallback
-    const safeRect = {
-      x: safeN(rect.x),
-      y: safeN(rect.y),
-      width: safeN(rect.width),
-      height: safeN(rect.height)
+    let snapshot: GrabSnapshot | null
+    if (selection) {
+      snapshot = await readGrabSnapshot(guest, selection)
+    } else {
+      if (!isValidBrowserGrabRect(rect)) {
+        return null
+      }
+      const viewportWidth: unknown = await guest.executeJavaScript('window.innerWidth')
+      snapshot =
+        typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0
+          ? { ...rect, viewportWidth }
+          : null
     }
-
-    // Why: hide the grab overlay before capturing so the highlight box and
-    // label don't appear in the screenshot. The overlay is restored after.
-    // Wrapped in try/finally so the overlay is always restored even if
-    // capturePage() throws (e.g., guest destroyed mid-capture).
-    await guest.executeJavaScript(HIDE_BROWSER_GRAB_OVERLAY_SCRIPT).catch(() => {})
-    let image: Electron.NativeImage | null
-    try {
-      image = await withTimeout(
-        guest.capturePage(undefined, { stayHidden: true }),
-        CAPTURE_TIMEOUT_MS,
-        null
-      )
-    } finally {
-      await guest.executeJavaScript(RESTORE_BROWSER_GRAB_OVERLAY_SCRIPT).catch(() => {})
-    }
-    if (!image || image.isEmpty()) {
+    if (!snapshot || !canCapture()) {
       return null
     }
 
-    const bitmapSize = image.getSize()
-    // Why: capturePage returns a bitmap in physical pixels. The grab rect is
-    // in CSS pixels. To map between them we need the combined scale factor
-    // (zoomFactor * deviceScaleFactor). Rather than using the primary display
-    // (which is wrong on multi-monitor setups with mixed DPI), we derive the
-    // scale factor empirically: ask the guest for its CSS viewport width, then
-    // compute scaleFactor = bitmapWidth / viewportCSSWidth. This is correct
-    // regardless of which display the window is on.
-    const viewportCSSWidth: number = await guest.executeJavaScript('window.innerWidth')
-    if (!viewportCSSWidth || viewportCSSWidth <= 0) {
+    const image = await captureGrabImage(guest, false, canCapture)
+    if (!image || !canCapture()) {
       return null
     }
-    const scaleFactor = bitmapSize.width / viewportCSSWidth
-
-    // Map CSS-pixel rect to bitmap coordinates
-    const cropX = Math.max(0, Math.round(safeRect.x * scaleFactor))
-    const cropY = Math.max(0, Math.round(safeRect.y * scaleFactor))
-    const cropW = Math.min(bitmapSize.width - cropX, Math.round(safeRect.width * scaleFactor))
-    const cropH = Math.min(bitmapSize.height - cropY, Math.round(safeRect.height * scaleFactor))
-
-    if (cropW <= 0 || cropH <= 0) {
-      return null
+    if (selection) {
+      const current = await readGrabSnapshot(guest, selection)
+      if (
+        !canCapture() ||
+        !current ||
+        current.x !== snapshot.x ||
+        current.y !== snapshot.y ||
+        current.width !== snapshot.width ||
+        current.height !== snapshot.height ||
+        current.viewportWidth !== snapshot.viewportWidth
+      ) {
+        return null
+      }
     }
 
-    const cropped = image.crop({ x: cropX, y: cropY, width: cropW, height: cropH })
-    const pngBuffer = cropped.toPNG()
-
-    // Why: downscaling would add complexity for v1. Fail closed to
-    // "no screenshot" rather than send an oversized payload.
-    if (pngBuffer.byteLength > GRAB_BUDGET.screenshotMaxBytes) {
+    const bitmap = image.getSize()
+    const scale = bitmap.width / snapshot.viewportWidth
+    const x = Math.max(0, Math.round(snapshot.x * scale))
+    const y = Math.max(0, Math.round(snapshot.y * scale))
+    const width = Math.min(bitmap.width, Math.round((snapshot.x + snapshot.width) * scale)) - x
+    const height = Math.min(bitmap.height, Math.round((snapshot.y + snapshot.height) * scale)) - y
+    if (width <= 0 || height <= 0) {
       return null
     }
 
-    const dataUrl = `data:image/png;base64,${pngBuffer.toString('base64')}`
-    // Why: cropW/cropH are in physical pixels (bitmap coordinates) but the
-    // rest of the grab payload uses CSS pixels. Divide by scaleFactor so the
-    // screenshot dimensions are consistent with rectViewport/rectPage.
-    return {
-      mimeType: 'image/png',
-      dataUrl,
-      width: Math.round(cropW / scaleFactor),
-      height: Math.round(cropH / scaleFactor)
-    }
+    const png = image.crop({ x, y, width, height }).toPNG()
+    return png.byteLength > GRAB_BUDGET.screenshotMaxBytes
+      ? null
+      : {
+          mimeType: 'image/png',
+          dataUrl: `data:image/png;base64,${png.toString('base64')}`,
+          width: Math.round(width / scale),
+          height: Math.round(height / scale)
+        }
   } catch {
-    // Why: screenshot capture can fail if the guest is being torn down
-    // or the compositor surface is not available. Fail closed.
     return null
+  } finally {
+    unsubscribe()
   }
 }

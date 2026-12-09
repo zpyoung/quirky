@@ -197,7 +197,9 @@ export function formatBrowserAnnotationsAsMarkdown(
       const { payload } = annotation
       const { target } = payload
 
-      lines.push(`### ${index + 1}. ${annotationElementLabel(payload)}`)
+      lines.push(
+        `### ${index + 1}. ${annotation.additionalPayloads?.length ? `${annotation.additionalPayloads.length + 1} elements` : annotationElementLabel(payload)}`
+      )
       if (mixedPages && includeDiagnostics) {
         lines.push(`**Browser tab id:** ${inlineCode(inlineText(annotation.browserPageId))}`)
         lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
@@ -214,6 +216,16 @@ export function formatBrowserAnnotationsAsMarkdown(
       }
       if (includeDiagnostics) {
         lines.push(...formatDiagnostics(payload))
+      }
+      for (const peer of annotation.additionalPayloads ?? []) {
+        lines.push(`**Also selected:** ${annotationElementLabel(peer)}`)
+        lines.push(`**Selector:** ${inlineCode(peer.target.selector)}`)
+        if (peer.target.sourceFile) {
+          lines.push(`**Source:** ${inlineText(peer.target.sourceFile)}`)
+        }
+        if (includeDiagnostics) {
+          lines.push(...formatDiagnostics(peer))
+        }
       }
       lines.push(`**Feedback:** ${inlineText(annotation.comment)}`)
       if (annotation.imagePaths?.length) {

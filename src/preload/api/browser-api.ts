@@ -26,7 +26,7 @@ import type {
   BrowserWebAuthnAccountResponse
 } from '../../shared/browser-webauthn-account'
 import type {
-  BrowserPagePromptRequest,
+  BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
@@ -43,10 +43,19 @@ import type {
   BrowserCancelGrabArgs,
   BrowserCaptureSelectionScreenshotArgs,
   BrowserCaptureSelectionScreenshotResult,
+  BrowserGrabActionShortcutArgs,
+  BrowserGrabPickedElementPresentArgs,
+  BrowserNavigateGrabArgs,
+  BrowserNavigateGrabResult,
+  BrowserSetGrabLabelAvoidAreaArgs,
   BrowserExtractHoverArgs,
   BrowserExtractHoverResult,
   GrabIntent
 } from '../../shared/browser-grab-types'
+import type {
+  BrowserCaptureCleanPageArgs,
+  BrowserCleanPageCapture
+} from '../../shared/browser-grab-clean-capture'
 import type {
   BrowserContextMenuDismissedEvent,
   BrowserContextMenuRequestedEvent,
@@ -109,7 +118,7 @@ export type BrowserApi = {
   ) => () => void
   onWebAuthnAccountRequestClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondWebAuthnAccount: (response: BrowserWebAuthnAccountResponse) => Promise<boolean>
-  onPagePromptRequest: (callback: (request: BrowserPagePromptRequest) => void) => () => void
+  onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void) => () => void
   onPagePromptClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondPagePrompt: (response: BrowserPagePromptResponse) => Promise<BrowserPagePromptResult>
   /** Opens a streamed server page's link in an app on this computer; false when none opened it. */
@@ -212,10 +221,12 @@ export type BrowserApi = {
     args: BrowserCaptureSelectionScreenshotArgs
   ) => Promise<BrowserCaptureSelectionScreenshotResult>
   extractHoverPayload: (args: BrowserExtractHoverArgs) => Promise<BrowserExtractHoverResult>
+  captureCleanPage?: (args: BrowserCaptureCleanPageArgs) => Promise<BrowserCleanPageCapture | null>
+  navigateGrabSelection?: (args: BrowserNavigateGrabArgs) => Promise<BrowserNavigateGrabResult>
+  setGrabLabelAvoidArea?: (args: BrowserSetGrabLabelAvoidAreaArgs) => Promise<boolean>
+  grabPickedElementPresent?: (args: BrowserGrabPickedElementPresentArgs) => Promise<boolean | null>
   onGrabModeToggle: (callback: (browserPageId: string, intent: GrabIntent) => void) => () => void
-  onGrabActionShortcut: (
-    callback: (args: { browserPageId: string; key: 'c' | 's' }) => void
-  ) => () => void
+  onGrabActionShortcut: (callback: (args: BrowserGrabActionShortcutArgs) => void) => () => void
   /** Escape pressed in a focused page. */
   onGuestEscape: (callback: (args: { browserPageId: string }) => void) => () => void
   sessionListProfiles: () => Promise<BrowserSessionProfile[]>

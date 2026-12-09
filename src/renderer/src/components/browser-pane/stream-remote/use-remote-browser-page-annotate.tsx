@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { isBlankBrowserUrl } from '@/lib/browser-palette-search'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import { useMarkupMode, type MarkupCaptureContext } from '../annotate/useMarkupMode'
@@ -33,6 +33,7 @@ export function useRemoteBrowserPageAnnotate({
   frameUrl,
   stagedPage,
   grabSupported,
+  grabV2,
   imageRef,
   remoteViewportRef,
   runtimeEnvironmentId,
@@ -49,6 +50,7 @@ export function useRemoteBrowserPageAnnotate({
   frameUrl: string | null
   stagedPage: boolean
   grabSupported: boolean
+  grabV2: boolean
   imageRef: React.RefObject<HTMLImageElement | null>
   remoteViewportRef: React.MutableRefObject<HTMLDivElement | null>
   runtimeEnvironmentId: string
@@ -56,6 +58,7 @@ export function useRemoteBrowserPageAnnotate({
   runtimeWorktree: string
   inputQueue: RemoteBrowserInputQueue
 }) {
+  const [drawControls, setDrawControls] = useState<HTMLDivElement | null>(null)
   const markup = useMarkupMode({
     getCaptureContext: useCallback((): MarkupCaptureContext | null => {
       const element = imageRef.current
@@ -78,27 +81,27 @@ export function useRemoteBrowserPageAnnotate({
 
   // Hosts without the picker, and pages the host has not created yet, have nothing to pick on.
   const toolsAvailable = grabSupported && !stagedPage && remotePageId !== null
+  const toolsDisabled =
+    busy || frameUrl === null || browserTab.loadError !== null || isBlankBrowserUrl(browserTab.url)
   const transport = useMemo(
     () =>
       createRemoteBrowserGuestToolsTransport({
         target: { kind: 'environment', environmentId: runtimeEnvironmentId },
         worktree: runtimeWorktree,
         remotePage: remotePageId,
+        scopedRequests: grabV2,
         inputQueue
       }),
-    [inputQueue, remotePageId, runtimeEnvironmentId, runtimeWorktree]
+    [grabV2, inputQueue, remotePageId, runtimeEnvironmentId, runtimeWorktree]
   )
   const annotate = useBrowserGuestAnnotateTools({
     browserPageId: browserTab.id,
     toolTargetId: toolsAvailable ? remotePageId : '',
     worktreeId,
     isActive,
-    toolsDisabled:
-      busy ||
-      frameUrl === null ||
-      browserTab.loadError !== null ||
-      isBlankBrowserUrl(browserTab.url),
+    toolsDisabled,
     markupIsActive: markup.isActive,
+    markup,
     containerRef: remoteViewportRef,
     guestSurfaceRef: imageRef,
     currentDocumentUrl: browserTab.url,
@@ -117,8 +120,15 @@ export function useRemoteBrowserPageAnnotate({
     tools: annotate.elementTools,
     markup: {
       active: markup.isActive,
-      disabled: !frameUrl || (!markup.isActive && annotate.grab.state !== 'idle'),
-      onToggle: () => (markup.isActive ? markup.cancel() : void markup.start()),
+      disabled: annotate.palette
+        ? !isActive || toolsDisabled
+        : !frameUrl || (!markup.isActive && annotate.grab.state !== 'idle'),
+      onToggle: () =>
+        annotate.palette
+          ? annotate.palette.select('draw', true)
+          : markup.isActive
+            ? markup.cancel()
+            : void markup.start(),
       canShowDiscoveryHint: isActive
     },
     notes: annotate.notes
@@ -126,11 +136,19 @@ export function useRemoteBrowserPageAnnotate({
 
   return {
     markup,
+    palette: annotate.palette,
+    drawControls,
     pickerAvailable: toolsAvailable,
     annotateTools,
-    annotateBanner: <BrowserGuestGrabBanner tools={annotate} worktreeId={worktreeId} />,
+    annotateBanner: annotate.palette ? null : (
+      <BrowserGuestGrabBanner tools={annotate} worktreeId={worktreeId} />
+    ),
     annotateOverlays: (
       <BrowserGuestAnnotateOverlays
+        markup={markup}
+        onDrawControls={setDrawControls}
+        palette={annotate.palette}
+        toolTargetId={remotePageId ?? undefined}
         grab={annotate.grab}
         annotationSend={annotate.annotationSend}
         grabAnnotations={annotate.grabAnnotations}

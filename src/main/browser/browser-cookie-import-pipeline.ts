@@ -100,9 +100,7 @@ export async function importValidatedCookies(
         'This Quirky client cannot report cookies skipped for an unreadable site partition. Update Quirky on this device and try again.'
     }
   }
-  // Why: a family-suppressed sibling is a partition skip too, so partitionSkippedCookies is a
-  // BREAKDOWN of skippedCookies and is added into it exactly once — never a separate addend, or
-  // totalCookies === importedCookies + skippedCookies silently stops holding.
+  // Partition skips are a breakdown of skippedCookies, not an additional count.
   const partitionSkipped = plan.skips.length
   let skipped = totalInput - importableCookies.length + partitionSkipped
   let phase: ImportWritePhase = emptyImportWritePhase()

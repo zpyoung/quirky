@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import { BrowserError } from './cdp-bridge'
+import { BrowserError } from './browser-error'
 import {
   type CdpPointerButton,
   cdpPointerButtonMask,
@@ -29,6 +29,10 @@ export type CdpPointerState = {
 const agentPointerStates = new WeakMap<WebContents, CdpPointerState>()
 const viewerPointerStates = new WeakMap<WebContents, CdpPointerState>()
 
+export function createCdpPointerState(): CdpPointerState {
+  return { x: 0, y: 0, button: 'none', buttons: 0, clickCount: 1, lastClick: null }
+}
+
 export function cdpPointerStateFor(
   webContents: WebContents,
   owner: 'agent' | 'viewer'
@@ -36,14 +40,7 @@ export function cdpPointerStateFor(
   const pointerStates = owner === 'agent' ? agentPointerStates : viewerPointerStates
   let state = pointerStates.get(webContents)
   if (!state) {
-    state = {
-      x: 0,
-      y: 0,
-      button: 'none',
-      buttons: 0,
-      clickCount: 1,
-      lastClick: null
-    }
+    state = createCdpPointerState()
     pointerStates.set(webContents, state)
   }
   return state
@@ -92,4 +89,18 @@ export function releaseCdpPointerButton(state: CdpPointerState, button: CdpPoint
 // Why: the helper always released left, so a right-button press stayed stuck forever.
 export function resolveCdpPointerReleaseButton(state: CdpPointerState): string | undefined {
   return state.button === 'none' ? undefined : state.button
+}
+
+export function cancelCdpPointerPress(
+  send: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+  remainingButtons: number
+): Promise<unknown> {
+  // Chromium reconciles buttons on mouse move without dispatching a capture-targeted click.
+  return send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: -1,
+    y: -1,
+    button: cdpPointerButtonFromMask(remainingButtons),
+    buttons: remainingButtons
+  })
 }

@@ -19,6 +19,7 @@ export const BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY = 'browser.certificate
 export const BROWSER_GRAB_RUNTIME_CAPABILITY = 'browser.grab.v1' as const
 export const BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY = 'browser.viewer-files.v1'
 export const BROWSER_VIEWER_FILES_CLIENT_CAPABILITY = 'browser.viewer-files-client.v1'
+export const BROWSER_GRAB_V2_RUNTIME_CAPABILITY = 'browser.grab.v2' as const
 // Why: older hosts discard browser.tabCreate's page field, so clients may only
 // treat a preallocated page ID as canonical when this is advertised.
 export const BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY =
@@ -42,10 +43,32 @@ export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY =
   'network.browserTunnel.window.v2' as const
 // Older hosts drop expectUrl and would act unguarded, so the CLI refuses the flag without this.
 export const BROWSER_EXPECT_URL_RUNTIME_CAPABILITY = 'browser.expect-url.v1' as const
+export const BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY = 'browser.atomic-pointer.v1' as const
+
+export function requiresAtomicBrowserPointer(
+  method: string,
+  params: Record<string, unknown>
+): boolean {
+  switch (method) {
+    case 'browser.mouseClick':
+    case 'browserMouseClick':
+      return params.atomic === true || params.expectUrl !== undefined
+    case 'browser.mouseDown':
+    case 'browser.mouseUp':
+    case 'browser.mouseWheel':
+    case 'browserMouseDown':
+    case 'browserMouseUp':
+    case 'browserMouseWheel':
+      return params.x !== undefined || params.y !== undefined
+    default:
+      return false
+  }
+}
 
 // Capabilities that depend on this host's browser backend are added by getStatus.
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+  BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,

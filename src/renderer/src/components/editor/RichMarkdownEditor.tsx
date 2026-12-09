@@ -9,15 +9,15 @@ import { useRichMarkdownSearch } from './useRichMarkdownSearch'
 import type { LinkBubbleState } from './RichMarkdownLinkBubble'
 import { useLinkBubble } from './useLinkBubble'
 import { useEditorScrollRestore } from './useEditorScrollRestore'
+import { useRichMarkdownViewport } from './useRichMarkdownViewport'
 import { useModifierHeldClass } from './useModifierHeldClass'
-import { registerPendingEditorFlush } from './editor-pending-flush'
 import { useRichMarkdownTableOfContents } from './use-rich-markdown-table-of-contents'
 import { RichMarkdownEditorSurface } from './RichMarkdownEditorSurface'
 import { useRichMarkdownEditorInstance } from './useRichMarkdownEditorInstance'
 import { useRichMarkdownMenuController } from './useRichMarkdownMenuController'
 import { useRichMarkdownProgrammaticSync } from './useRichMarkdownProgrammaticSync'
 import { useRichMarkdownReconcileRoundTrip } from './useRichMarkdownReconcileRoundTrip'
-import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
+import { useRichMarkdownPendingSerialization } from './useRichMarkdownPendingSerialization'
 import { useRichMarkdownReviewController } from './useRichMarkdownReviewController'
 import { useRichMarkdownReviewEditorEffects } from './useRichMarkdownReviewEditorEffects'
 import {
@@ -28,6 +28,7 @@ import {
 import { useRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import { useRichMarkdownPendingFocus } from './useRichMarkdownPendingFocus'
 import { useRichMarkdownSuperscriptLinkSetup } from './useRichMarkdownSuperscriptLinkSetup'
+import { useRichMarkdownPendingAnchor } from './useRichMarkdownPendingAnchor'
 import {
   formatSelectedHtmlSuperscriptLinkStatus,
   getSelectedHtmlSuperscriptLinkStatus
@@ -54,7 +55,9 @@ export default function RichMarkdownEditor({
   markdownAnnotationFilePath,
   markdownSourceLineOffset = 0,
   markdownReviewContent = content,
-  headerSlot
+  headerSlot,
+  pendingAnchor = null,
+  onPendingAnchorSettled
 }: RichMarkdownEditorProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const richMarkdownSpellcheckEnabled = useAppStore(
@@ -95,7 +98,6 @@ export default function RichMarkdownEditor({
   // stuck at the first-render null value unless we read the live instance here.
   const editorRef = useRef<Editor | null>(null)
   const cancelAutoFocusRef = useRef<(() => void) | null>(null)
-  const serializeTimerRef = useRef<number | null>(null)
   // Why: empty-list repair dispatches a ProseMirror transaction inside onCreate
   // which triggers onUpdate. Without this guard the editor immediately marks the
   // file dirty before the user has typed anything.
@@ -148,49 +150,16 @@ export default function RichMarkdownEditor({
     worktreeRoot
   })
 
-  const flushPendingSerialization = useCallback(() => {
-    if (serializeTimerRef.current === null) {
-      return
-    }
-    window.clearTimeout(serializeTimerRef.current)
-    serializeTimerRef.current = null
-    try {
-      const { markdown, didSerialize } = commitRichMarkdownSerialization(
-        editorRef.current,
-        { originalSourceRef, baseCanonicalRef, lastCommittedMarkdownRef },
-        reconcileRoundTripRef.current
-      )
-      if (didSerialize) {
-        onContentChangeRef.current(markdown)
-      }
-    } catch (error) {
-      // Why: teardown and reconcile failures are handled above; other failures must stay observable.
-      console.error('[editor] rich markdown serialize (flush) failed', error)
-    }
-  }, [reconcileRoundTripRef])
-
-  useEffect(() => {
-    // Why: autosave/restart paths live outside the editor component tree, so a
-    // mounted rich editor must expose a synchronous "flush now" hook to avoid
-    // a dirty-without-draft window during the debounce period.
-    return registerPendingEditorFlush(fileId, flushPendingSerialization)
-  }, [fileId, flushPendingSerialization])
-
-  const { clearTransientReviewState } = review
-  const setRootElement = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (node === null) {
-        // Why: these transient editor resources are owned by this root; clearing
-        // them at detach keeps unmount cleanup out of passive Effects.
-        clearTransientReviewState()
-        cancelAutoFocusRef.current?.()
-        cancelAutoFocusRef.current = null
-        window.api.ui.setMarkdownEditorFocused(false)
-      }
-      rootRef.current = node
-    },
-    [clearTransientReviewState]
-  )
+  const { serializeTimerRef, pendingEditEpochRef, flushPendingSerialization, flushOnFocusLeave } =
+    useRichMarkdownPendingSerialization({
+      fileId,
+      editorRef,
+      lastCommittedMarkdownRef,
+      originalSourceRef,
+      baseCanonicalRef,
+      onContentChangeRef,
+      reconcileRoundTripRef
+    })
 
   const editor = useRichMarkdownEditorInstance({
     codec,
@@ -226,7 +195,9 @@ export default function RichMarkdownEditor({
     handleEmojiPickRef: menu.handleEmojiPickRef,
     typedEmptyOrderedListMarkerRef,
     cancelAutoFocusRef,
+    fileId,
     serializeTimerRef,
+    pendingEditEpochRef,
     isInitializingRef,
     isApplyingProgrammaticUpdateRef,
     markdownCommentsRef: review.markdownCommentsRef,
@@ -245,11 +216,39 @@ export default function RichMarkdownEditor({
     setDocLinkMenu: menu.setDocLinkMenu
   })
 
+  const { bindRoot, bindContainer } = useRichMarkdownViewport(
+    editor,
+    scrollCacheKey,
+    rootRef,
+    scrollContainerRef
+  )
+  const { clearTransientReviewState } = review
+  const setRootElement = useCallback(
+    (node: HTMLDivElement | null) => {
+      bindRoot(node)
+      if (node === null) {
+        // Release root-owned transient resources on detach instead of waiting for passive cleanup.
+        clearTransientReviewState()
+        cancelAutoFocusRef.current?.()
+        cancelAutoFocusRef.current = null
+        window.api.ui.setMarkdownEditorFocused(false)
+      }
+    },
+    [clearTransientReviewState, bindRoot]
+  )
+
   useRichMarkdownPendingFocus({
     editor,
     fileId,
     viewStateId,
     worktreeId,
+    rootRef,
+    cancelAutoFocusRef
+  })
+  useRichMarkdownPendingAnchor({
+    editor,
+    pendingAnchor,
+    onPendingAnchorSettled,
     rootRef,
     cancelAutoFocusRef
   })
@@ -262,14 +261,6 @@ export default function RichMarkdownEditor({
       getSelectedHtmlSuperscriptLinkStatus(snapshot.editor, htmlSuperscriptLinkContext)
   })
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
-
-  // Why: use useLayoutEffect (synchronous cleanup) so the pending serialization
-  // flush runs before useEditor's cleanup destroys the editor instance on tab
-  // switch or mode change. React runs layout-effect cleanups before effect
-  // cleanups, guaranteeing the editor is still alive when we serialize.
-  React.useLayoutEffect(() => {
-    return flushPendingSerialization
-  }, [flushPendingSerialization])
 
   useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
 
@@ -295,11 +286,14 @@ export default function RichMarkdownEditor({
     externalSshTargetId,
     isApplyingProgrammaticUpdateRef,
     lastCommittedMarkdownRef,
+    onContentChangeRef,
     originalSourceRef,
     baseCanonicalRef,
     markdownDocuments,
     rootRef,
     runtimeTarget,
+    serializeTimerRef,
+    pendingEditEpochRef,
     slashMenuSetter: menu.setSlashMenu,
     worktreeId,
     worktreeRoot
@@ -312,16 +306,12 @@ export default function RichMarkdownEditor({
     handleLinkSave,
     handleLinkRemove,
     handleLinkEditCancel,
-    handleLinkOpen,
     handleLinkCopy,
-    toggleLinkFromToolbar
-  } = useLinkBubble(editor, rootRef, linkBubble, setLinkBubble, setIsEditingLink, {
-    sourceFilePath: filePath,
-    worktreeId,
-    worktreeRoot,
-    runtimeEnvironmentId,
-    htmlSuperscriptLinkContext
-  })
+    toggleLinkFromToolbar,
+    cancelHoverBubble,
+    onBubblePointerEnter,
+    onBubblePointerLeave
+  } = useLinkBubble(editor, rootRef, linkBubble, isEditingLink, setLinkBubble, setIsEditingLink)
 
   useEffect(() => {
     return window.api.ui.onRichMarkdownContextCommand((payload) => {
@@ -356,7 +346,9 @@ export default function RichMarkdownEditor({
       editorFontZoomLevel={editorFontZoomLevel}
       rootElement={rootRef.current}
       rootRef={setRootElement}
+      onFocusLeave={flushOnFocusLeave}
       scrollContainerRef={scrollContainerRef}
+      scrollContainerCallbackRef={bindContainer}
       headerSlot={headerSlot}
       reviewRailExpanded={review.reviewRailExpanded}
       reviewRailVisible={review.reviewRailVisible}
@@ -396,14 +388,16 @@ export default function RichMarkdownEditor({
       linkBubbleOwnerId={codec.transport.key}
       linkBubbleActions={{
         dismissLinkBubble: () => {
+          cancelHoverBubble()
           setLinkBubble(null)
           setIsEditingLink(false)
         },
         handleLinkSave,
         handleLinkRemove,
         handleLinkEditCancel,
-        handleLinkOpen,
         handleLinkCopy,
+        onBubblePointerEnter,
+        onBubblePointerLeave,
         setIsEditingLink
       }}
       onToggleLink={toggleLinkFromToolbar}

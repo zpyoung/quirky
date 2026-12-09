@@ -29,6 +29,7 @@ export type SessionState = {
   activeProcess: ChildProcess | null
   // agent-browser keeps the `snapshot --delta` baseline in this session's daemon.
   hasDeltaBaseline?: boolean
+  clearChildFrameNavListener?: () => void
 }
 
 export type QueuedCommand = {
@@ -71,6 +72,7 @@ export type EnqueueTargetedCommandOptions = {
   requireScopedTarget?: boolean
   // Element arguments that may be snapshot refs.
   elements?: readonly (string | undefined)[]
+  rawPassthrough?: boolean
 }
 
 export type AgentBrowserBridgeOptions = {

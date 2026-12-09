@@ -1,7 +1,7 @@
 import { access, mkdir, open, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
-import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 import {
   setRuntimeBrowserUnavailableCause,
   type RuntimeBrowserCommandsFactory,
@@ -126,7 +126,11 @@ async function isScriptShim(path: string): Promise<boolean> {
 
 /** Only paths with stable installer ownership qualify; never guess arbitrary AppImage locations. */
 export async function resolveInstalledElectronExecutable(
-  candidates: string[] = installedElectronCandidates(process.platform, homedir(), process.env)
+  candidates: string[] = installedElectronCandidates(
+    process.platform,
+    resolveRuntimeHome(),
+    process.env
+  )
 ): Promise<string | null> {
   for (const candidate of candidates) {
     if ((await executableExists(candidate)) && !(await isScriptShim(candidate))) {

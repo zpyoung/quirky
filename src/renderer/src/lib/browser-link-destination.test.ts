@@ -100,7 +100,7 @@ describe('browser destination scope', () => {
     }
   )
 
-  it('places hostless sources beside their group and reuses hostless browser wrappers', () => {
+  it('uses the group of a hostless browser wrapper without reusing its website page', () => {
     const existing = store.getState().createBrowserTab(WORKSPACE, URL_TO_OPEN, {
       targetGroupId: 'b',
       executionHostId: 'local',
@@ -122,7 +122,7 @@ describe('browser destination scope', () => {
     expect(selectBrowserLinkDestination(state, destination, intent)).toMatchObject({
       status: 'ready',
       groupId: 'b',
-      match: { browserWorkspaceId: existing.id, browserPageId: existing.activePageId }
+      match: null
     })
     expect(
       browserOpenResultForPage(state, destination, existing.id, existing.activePageId!)

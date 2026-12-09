@@ -1,4 +1,8 @@
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
+import {
+  BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
+  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+  requiresAtomicBrowserPointer
+} from '../../shared/browser-runtime-capabilities'
 import {
   BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
   BrowserExpectedUrlMismatch
@@ -225,6 +229,15 @@ export class ElectronServeBrowserProcess {
       throw new BrowserError(
         BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
         'The installed Quirky app that runs this server’s browser cannot check --expect-url. Update it or drop the flag.'
+      )
+    }
+    if (
+      requiresAtomicBrowserPointer(method, original) &&
+      !this.sidecarCapabilities.includes(BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY)
+    ) {
+      throw new BrowserError(
+        'browser_command_unavailable',
+        'The installed Quirky app that runs this server’s browser does not support atomic or positioned mouse commands. Update it.'
       )
     }
     const worktreeId =

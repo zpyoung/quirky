@@ -13,6 +13,7 @@ import {
   type FileExplorerDeletionEditor
 } from './file-explorer-deletion-editors'
 import {
+  confirmRemoteDelete,
   getFileDeleteErrorMessage,
   isLocalDeleteNode,
   needsRemoteDeleteConfirmation
@@ -27,7 +28,8 @@ import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
 } from '../../../../shared/file-write-disk-precondition'
-import { readRuntimeFileContent } from '@/runtime/runtime-file-read-client'
+import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
+import { readDeleteUndoSnapshot } from './file-explorer-delete-undo-snapshot'
 import { translate } from '@/i18n/i18n'
 
 type UseFileDeletionParams = {
@@ -81,27 +83,7 @@ export function useFileDeletion({
         // directories or unreadable files. Batch deletes confirm once up
         // front instead, so they skip the per-node prompt.
         if (isRemote && !options?.skipConfirmation) {
-          const confirmed = await confirm({
-            title: translate(
-              'auto.components.right.sidebar.useFileDeletion.d979a4fbb5',
-              "Permanently delete '{{value0}}'?",
-              { value0: node.name }
-            ),
-            description: node.isDirectory
-              ? translate(
-                  'auto.components.right.sidebar.useFileDeletion.7fb9435c86',
-                  'This permanently deletes the directory and its contents on the remote host. This cannot be undone.'
-                )
-              : translate(
-                  'auto.components.right.sidebar.useFileDeletion.23e98f192f',
-                  'This permanently deletes the file on the remote host. This cannot be undone.'
-                ),
-            confirmLabel: translate(
-              'auto.components.right.sidebar.useFileDeletion.92276aceb7',
-              'Delete'
-            ),
-            confirmVariant: 'destructive'
-          })
+          const confirmed = await confirmRemoteDelete(confirm, node)
           if (!confirmed) {
             return false
           }
@@ -144,29 +126,27 @@ export function useFileDeletion({
         // Why: read file content before deleting so undo can restore it.
         // We capture content first but only commit the undo entry after the
         // delete succeeds — otherwise a failed delete would poison the stack.
-        let undoContent: string | undefined
-        if (!node.isDirectory) {
-          try {
-            const rf = await readRuntimeFileContent({
-              target: fileContext.target,
-              filePath: node.path,
-              relativePath: node.relativePath,
-              worktreeId: activeWorktreeId ?? undefined,
-              connectionId: operationRoute.connectionId
-            })
-            if (!rf.isBinary) {
-              undoContent = rf.content
-            }
-          } catch {
-            // If we cannot read the file (race, permission), skip undo recording
-            // so a failed undo cannot restore stale content.
-          }
-        }
+        // A link's read returns its target's text; writing that back would replace the link with a copy.
+        const undoSnapshot =
+          node.isDirectory || node.isSymlink
+            ? null
+            : await readDeleteUndoSnapshot(fileContext, node)
 
         operationGuard.assertCurrent()
-        await deleteRuntimePath(fileContext, node.path, node.isDirectory)
+        const deletion = await deleteWithPermanentFallback({
+          name: node.name,
+          isRemote,
+          confirm,
+          deletePath: (deleteOptions) =>
+            deleteRuntimePath(fileContext, node.path, node.isDirectory, deleteOptions),
+          beforePermanentDelete: () => operationGuard.assertCurrent()
+        })
+        if (!deletion) {
+          return false
+        }
+        const { permanent } = deletion
 
-        if (undoContent !== undefined) {
+        if (undoSnapshot) {
           commitFileExplorerOp({
             undo: async () => {
               const currentRoute = operationGuard.assertCurrent()
@@ -179,9 +159,9 @@ export function useFileDeletion({
                     connectionId: currentRoute.connectionId
                   },
                   node.path,
-                  undoContent,
+                  undoSnapshot.content,
                   undefined,
-                  missingOrIdenticalPrecondition(undoContent)
+                  missingOrIdenticalPrecondition(undoSnapshot.content, undoSnapshot.mode)
                 )
               )
               await refreshDir(parentDir)
@@ -195,7 +175,8 @@ export function useFileDeletion({
                   connectionId: currentRoute.connectionId
                 },
                 node.path,
-                node.isDirectory
+                node.isDirectory,
+                { permanent }
               )
               await refreshDir(parentDir)
             }

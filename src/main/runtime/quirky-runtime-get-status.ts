@@ -1,5 +1,6 @@
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_GRAB_V2_RUNTIME_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
 } from '../../shared/browser-runtime-capabilities'
 import { QuirkyRuntimeWithGetRuntimeId } from './workspaces/session-hosts/get-runtime-id'
@@ -72,6 +73,7 @@ import { isDesktopBrowserBridgeHostEnabled } from './desktop-browser-bridge/desk
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../shared/desktop-browser-bridge-protocol'
 import { darkSwitchRuntimeCapabilities } from './dark-switch-runtime-capabilities'
 import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
+import { botsCapabilities } from '../bots/bot-capability'
 
 type RuntimeStatusHost = {
   getAvailableAuthoritativeWindow(): unknown
@@ -168,7 +170,8 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
       capabilities.push(
         BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
         BROWSER_GRAB_RUNTIME_CAPABILITY,
-        BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY
+        BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY,
+        BROWSER_GRAB_V2_RUNTIME_CAPABILITY
       )
     }
     if (getManagedServerActions()) {
@@ -180,6 +183,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     capabilities.push(...darkSwitchRuntimeCapabilities())
     // Why not static: only a desktop host runs the avatar; `quirky serve` and paired hosts never do.
     capabilities.push(...avatarRuntimeCapabilities())
+    capabilities.push(...botsCapabilities())
     // Why not a static capability: dev trees and `quirky serve` installs may carry no
     // out/mobile-web, and advertising a bundle this install cannot produce would promise a
     // download that only ever answers mobile_web_bundle_unavailable.

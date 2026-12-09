@@ -3,6 +3,8 @@ import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../shared/filesystem-entry-types'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
 import MermaidBlock from './MermaidBlock'
+import { useMermaidDiagramExpand } from './use-mermaid-diagram-expand'
+import { cn } from '@/lib/utils'
 import {
   getMarkdownDocLinkAnchor,
   parseMarkdownDocLinkHref,
@@ -13,7 +15,12 @@ import {
   getMarkdownPreviewBlockRange,
   hasMarkdownPreviewNestedBlock
 } from './markdown-preview-block-model'
-import { handleMarkdownPreviewLinkClick } from './markdown-preview-link-actions'
+import { preventMiddleButtonDefault } from '@/components/tab-bar/middle-button-default-guard'
+import {
+  handleMarkdownPreviewLinkAuxClick,
+  handleMarkdownPreviewLinkClick,
+  isMarkdownPreviewExternalHttpHref
+} from './markdown-preview-link-actions'
 import { isMarkdownPreviewOpenModifier } from './markdown-preview-links'
 import type { MarkdownPreviewPositionNode } from './markdown-preview-types'
 import type { MarkdownPreviewAnnotationRenderers } from './use-markdown-preview-annotation-renderers'
@@ -54,7 +61,6 @@ export function useMarkdownPreviewComponents({
   const {
     markdownDocumentIndex,
     activateMarkdownLink,
-    isDark,
     isMac,
     imageRuntimeContext,
     sourceRoutingWorktreeId,
@@ -65,13 +71,13 @@ export function useMarkdownPreviewComponents({
     sourceWorktree,
     openFile,
     openMarkdownPreview,
-    setMarkdownViewMode,
-    pendingEditorRevealFrameIdsRef,
-    setPendingEditorReveal
+    setMarkdownViewMode
   } = foundation
   const { scrollToAnchor } = viewport
   const { getMarkdownCommentsForRange, handleAnnotatedMarkdownBlockClick } = reviewActions
-  const { renderAnnotationControls, wrapAnnotatedBlock } = annotationRenderers
+  const { activeAnnotationBlockKey, renderAnnotationControls, wrapAnnotatedBlock } =
+    annotationRenderers
+  const expandMermaidDiagram = useMermaidDiagramExpand()
 
   return useMemo(() => {
     // Why: preview images come from document text, so main limits them to the document's roots.
@@ -88,8 +94,6 @@ export function useMarkdownPreviewComponents({
       openFile,
       openMarkdownPreview,
       setMarkdownViewMode,
-      pendingEditorRevealFrameIdsRef,
-      setPendingEditorReveal,
       scrollToAnchor
     }
 
@@ -126,11 +130,26 @@ export function useMarkdownPreviewComponents({
           )
         }
 
+        const isMiddleClickable = isMarkdownPreviewExternalHttpHref(href, filePath)
+
         return (
           <a
             {...props}
             href={href}
             className={className}
+            onMouseDown={isMiddleClickable ? preventMiddleButtonDefault : undefined}
+            onMouseUp={isMiddleClickable ? preventMiddleButtonDefault : undefined}
+            onAuxClick={
+              isMiddleClickable
+                ? (event) =>
+                    handleMarkdownPreviewLinkAuxClick({
+                      event,
+                      href,
+                      filePath,
+                      context: linkContext
+                    })
+                : undefined
+            }
             onClick={(event) =>
               void handleMarkdownPreviewLinkClick({ event, href, filePath, context: linkContext })
             }
@@ -188,11 +207,7 @@ export function useMarkdownPreviewComponents({
                 }
               }}
             >
-              <MermaidBlock
-                content={String(children).trimEnd()}
-                isDark={isDark}
-                htmlLabels={false}
-              />
+              <MermaidBlock content={String(children).trimEnd()} onExpand={expandMermaidDiagram} />
             </div>
           )
         }
@@ -242,7 +257,6 @@ export function useMarkdownPreviewComponents({
           return <li {...props}>{children}</li>
         }
         const blockKey = `li:${range.startLine}-${range.endLine}`
-        const hasReviewNotes = getMarkdownCommentsForRange(range).length > 0
         const controls = renderAnnotationControls(
           range,
           blockKey,
@@ -251,9 +265,11 @@ export function useMarkdownPreviewComponents({
         return (
           <li {...props}>
             <div
-              className={`markdown-annotation-list-block ${
-                hasReviewNotes ? 'has-review-notes' : ''
-              }`.trim()}
+              className={cn(
+                'markdown-annotation-list-block',
+                getMarkdownCommentsForRange(range).length > 0 && 'has-review-notes',
+                activeAnnotationBlockKey === blockKey && 'is-adding-note'
+              )}
               data-source-line={range.startLine}
               data-source-end-line={range.endLine}
               data-annotation-block-key={controls ? blockKey : undefined}
@@ -318,7 +334,8 @@ export function useMarkdownPreviewComponents({
   }, [
     filePath,
     activateMarkdownLink,
-    isDark,
+    activeAnnotationBlockKey,
+    expandMermaidDiagram,
     isMac,
     imageRuntimeContext,
     getMarkdownCommentsForRange,
@@ -330,7 +347,6 @@ export function useMarkdownPreviewComponents({
     renderAnnotationControls,
     scrollToAnchor,
     setMarkdownViewMode,
-    setPendingEditorReveal,
     sourceOwner,
     sourceWorktree,
     resolvedSourceRuntimeEnvironmentId,

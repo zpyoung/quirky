@@ -6,6 +6,7 @@ import { BrowserError } from '../browser/browser-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
+  agentBrowserBatchStepsInput,
   isAgentBrowserStaleRefError,
   parseAgentBrowserJsonOutput
 } from '../browser/agent-browser-batch-command'
@@ -40,6 +41,28 @@ const AgentBrowserEnvelope = z.object({
   data: z.unknown().optional(),
   error: z.string().nullable().optional()
 })
+
+const AgentBrowserSteps = z.array(
+  z.object({
+    success: z.boolean(),
+    result: z.unknown().optional(),
+    error: z.string().nullable().optional()
+  })
+)
+export type AgentBrowserStep = z.infer<typeof AgentBrowserSteps>[number]
+
+export function agentBrowserError(error: string | null | undefined): BrowserError {
+  const message = error || 'Unknown browser error.'
+  return new BrowserError(classifyAgentBrowserError(message), message)
+}
+
+export function parseAgentBrowserTabs(raw: unknown): AgentBrowserTab[] {
+  return AgentBrowserTabsResult.parse(raw).tabs ?? []
+}
+
+export function agentBrowserEvalCommand(script: string): string[] {
+  return ['eval', '-b', Buffer.from(script).toString('base64')]
+}
 
 export type AgentBrowserTab = z.infer<typeof AgentBrowserTab>
 
@@ -147,12 +170,16 @@ export class ExternalChromiumBrowserSession {
     }
   }
 
-  async selectPage(agentPageId: string): Promise<void> {
+  async selectPage(agentPageId: string): Promise<boolean> {
+    if ((await this.readTabs()).some((tab) => tab.tabId === agentPageId && tab.active)) {
+      return false
+    }
     await this.run(['tab', agentPageId])
+    return true
   }
 
   async readTabs(signal?: AbortSignal): Promise<AgentBrowserTab[]> {
-    return AgentBrowserTabsResult.parse(await this.run(['tab'], { signal })).tabs ?? []
+    return parseAgentBrowserTabs(await this.run(['tab'], { signal }))
   }
 
   async screenshot(params: Record<string, unknown>, full: boolean): Promise<unknown> {
@@ -183,13 +210,37 @@ export class ExternalChromiumBrowserSession {
       cliArgv?: boolean
     } = {}
   ): Promise<unknown> {
+    return this.runCommand(
+      options.cliArgv ? [...command, '--json'] : AGENT_BROWSER_BATCH_ARGS,
+      options.cliArgv ? undefined : agentBrowserBatchInput(command),
+      options
+    )
+  }
+
+  async runSteps(
+    commands: readonly (readonly string[])[],
+    { bail = false, timeoutMs }: { bail?: boolean; timeoutMs?: number } = {}
+  ): Promise<AgentBrowserStep[]> {
+    const result = await this.runCommand(
+      bail ? [...AGENT_BROWSER_BATCH_ARGS, '--bail'] : AGENT_BROWSER_BATCH_ARGS,
+      agentBrowserBatchStepsInput(commands),
+      { cliArgv: true, timeoutMs }
+    )
+    return AgentBrowserSteps.parse(result)
+  }
+
+  private async runCommand(
+    commandArgs: readonly string[],
+    input: string | undefined,
+    options: { timeoutMs?: number; signal?: AbortSignal; cliArgv?: boolean }
+  ): Promise<unknown> {
     const { timeoutMs = COMMAND_TIMEOUT_MS, signal } = options
     signal?.throwIfAborted()
     const args = ['--session', this.sessionName, '--profile', this.profilePath]
     if (this.launch.browserArgs?.length) {
       args.push('--args', this.launch.browserArgs.join('\n'))
     }
-    args.push(...(options.cliArgv ? [...command, '--json'] : AGENT_BROWSER_BATCH_ARGS))
+    args.push(...commandArgs)
     const env = externalChromiumAgentBrowserEnvironment({
       inheritedEnv: process.env,
       executablePath: this.launch.executablePath,
@@ -200,7 +251,7 @@ export class ExternalChromiumBrowserSession {
     const result = await runProcess({
       program: this.agentBrowserPath,
       args,
-      input: options.cliArgv ? undefined : agentBrowserBatchInput(command),
+      input,
       env,
       timeoutMs,
       signal,
@@ -218,8 +269,7 @@ export class ExternalChromiumBrowserSession {
       throw new BrowserError('browser_error', `Browser command failed: ${detail.slice(0, 1000)}`)
     }
     if (!envelope.success) {
-      const message = envelope.error ?? (result.stderr.trim() || 'Unknown browser error.')
-      throw new BrowserError(classifyAgentBrowserError(message), message)
+      throw agentBrowserError(envelope.error ?? result.stderr.trim())
     }
     return envelope.data
   }

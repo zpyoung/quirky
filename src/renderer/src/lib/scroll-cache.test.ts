@@ -19,14 +19,14 @@ describe('setWithLRU', () => {
 
   it('evicts the oldest entry when exceeding the default limit', () => {
     const map = new Map<string, number>()
-    for (let i = 0; i <= 20; i++) {
+    for (let i = 0; i <= 64; i++) {
       setWithLRU(map, `key-${i}`, i)
     }
-    // 21 inserts with default limit of 20 → oldest (key-0) evicted
-    expect(map.size).toBe(20)
+    // 65 inserts with default limit of 64 → oldest (key-0) evicted
+    expect(map.size).toBe(64)
     expect(map.has('key-0')).toBe(false)
     expect(map.has('key-1')).toBe(true)
-    expect(map.has('key-20')).toBe(true)
+    expect(map.has('key-64')).toBe(true)
   })
 
   it('evicts the oldest entry when exceeding a custom limit', () => {

@@ -219,6 +219,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     }
 
     this.sessions.delete(sessionName)
+    session.clearChildFrameNavListener?.()
     this.pendingSessionCreation.delete(sessionName)
     // Why: a retired session's page stays open, so the fresh one must keep its interception.
     if (options.keepQueuedCommands && session.activeInterceptPatterns.length > 0) {

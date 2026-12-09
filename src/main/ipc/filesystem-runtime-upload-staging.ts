@@ -4,9 +4,10 @@ import {
   REMOTE_IMPORT_MAX_TOTAL_BYTES
 } from './runtime-import-limits'
 import { constants } from 'node:fs'
-import { lstat, open, readdir, realpath, type FileHandle } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { classifyImportSource } from './filesystem-import-source-stat'
+import { lstat, open, readdirWithFileTypes, realpath } from '../asar-transparent-fs'
 import { detectImageFileSignature, IMAGE_SIGNATURE_BYTES } from '../image-file-signature'
 import type {
   StagedExternalImportEntry,
@@ -108,7 +109,7 @@ async function stageDirectoryEntries(
       dirPath,
       normalizeRelativeUploadPath(relative(rootPath, dirPath))
     )
-    const dirEntries = await readdir(dirPath, { withFileTypes: true })
+    const dirEntries = await readdirWithFileTypes(dirPath)
     for (const entry of dirEntries) {
       const childPath = join(dirPath, entry.name)
       const childRelativePath = normalizeRelativeUploadPath(relative(rootPath, childPath))

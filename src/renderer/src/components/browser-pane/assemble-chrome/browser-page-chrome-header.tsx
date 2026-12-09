@@ -1,6 +1,5 @@
 import type { MutableRefObject, RefObject } from 'react'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
-import type { GrabModeHook } from '../annotate/useGrabMode'
 import { BrowserPageToolbar } from './browser-page-toolbar'
 import { BrowserPageDownloadList } from '../navigate/browser-page-download-list'
 import { BrowserPageChromeBanners } from './browser-page-chrome-banners'
@@ -8,8 +7,6 @@ import { RemoteHostBrowserControlBanner } from './remote-host-browser-control-ba
 import type { useBrowserPageReloadActions } from '../navigate/use-browser-page-reload-actions'
 import type { BrowserResourceNotice } from '../navigate/use-browser-page-resource-notices'
 import type { useBrowserPageNavigationDownloads } from '../navigate/use-browser-page-navigation-downloads'
-import type { BrowserPageGrabAnnotations } from '../annotate/use-browser-page-grab-annotations'
-import type { BrowserPageAnnotationSend } from '../annotate/use-browser-page-annotation-send'
 import type {
   BrowserChromeElementTools,
   BrowserChromeMarkupTool,
@@ -28,9 +25,6 @@ export function BrowserPageChromeHeader({
   dismissAddressBarSuggestionsRef,
   reload,
   nav,
-  grab,
-  grabAnnotations,
-  annotationSend,
   elementTools,
   notes,
   onOpenFind,
@@ -52,9 +46,6 @@ export function BrowserPageChromeHeader({
   dismissAddressBarSuggestionsRef: MutableRefObject<(() => void) | null>
   reload: ReturnType<typeof useBrowserPageReloadActions>
   nav: ReturnType<typeof useBrowserPageNavigationDownloads>
-  grab: GrabModeHook
-  grabAnnotations: BrowserPageGrabAnnotations
-  annotationSend: BrowserPageAnnotationSend
   elementTools: BrowserChromeElementTools
   notes: BrowserChromeNoteActions
   onOpenFind: () => void
@@ -113,8 +104,6 @@ export function BrowserPageChromeHeader({
         resourceNotice={resourceNotice}
         setResourceNotice={setResourceNotice}
         onReloadPage={() => reload.reloadWebviewOrRecoverGuest(false)}
-        tools={{ grab, grabAnnotations, annotationSend }}
-        worktreeId={worktreeId}
       />
     </div>
   )

@@ -1,8 +1,6 @@
 import { CircleCheck, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { BrowserGuestGrabBanner } from '../annotate/browser-guest-grab-banner'
-import type { BrowserGuestAnnotateTools } from '../annotate/use-browser-guest-annotate-tools'
 import type { BrowserResourceNotice } from '../navigate/use-browser-page-resource-notices'
 
 export function CookiesImportedBanner({
@@ -56,15 +54,11 @@ export function CookiesImportedBanner({
 export function BrowserPageChromeBanners({
   resourceNotice,
   setResourceNotice,
-  onReloadPage,
-  tools,
-  worktreeId
+  onReloadPage
 }: {
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | null) => void
   onReloadPage: () => void
-  tools: Pick<BrowserGuestAnnotateTools, 'grab' | 'grabAnnotations' | 'annotationSend'>
-  worktreeId: string
 }): React.JSX.Element {
   return (
     <>
@@ -87,7 +81,6 @@ export function BrowserPageChromeBanners({
           </button>
         </div>
       ) : null}
-      <BrowserGuestGrabBanner tools={tools} worktreeId={worktreeId} />
     </>
   )
 }

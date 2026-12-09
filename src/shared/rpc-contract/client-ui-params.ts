@@ -57,7 +57,8 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'workstream',
   'issues',
   'avatar',
-  'needs-you'
+  'needs-you',
+  'bots'
 ] as const
 
 const NEEDS_YOU_TAB: StaticRightSidebarTab = 'needs-you'

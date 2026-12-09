@@ -41,6 +41,8 @@ vi.mock('electron', () => ({
     fromWebContents: browserWindowFromWebContentsMock
   },
   ipcMain: {
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
     removeHandler: removeHandlerMock,
     handle: handleMock
   },
@@ -62,6 +64,7 @@ vi.mock('../browser/browser-manager', () => ({
     getWorktreeIdForTab: getWorktreeIdForTabMock,
     getAuthorizedGuest: getAuthorizedGuestMock,
     setGrabMode: setGrabModeMock,
+    cancelGrabOp: vi.fn(),
     openDevTools: openDevToolsMock,
     setAnnotationViewportBridge: setAnnotationViewportBridgeMock,
     cancelDownload: cancelDownloadMock
@@ -432,7 +435,12 @@ describe('registerBrowserHandlers', () => {
   })
 
   it('waits for authorized registration even when an old guest is still live', async () => {
-    const guest = { id: 123 } as Electron.WebContents
+    const guest = {
+      id: 123,
+      isDestroyed: () => false,
+      on: vi.fn(),
+      off: vi.fn()
+    } as unknown as Electron.WebContents
     getGuestWebContentsIdMock.mockReturnValue(122)
     getAuthorizedGuestMock.mockReturnValueOnce(null).mockReturnValue(guest)
     registerBrowserHandlers()
@@ -477,7 +485,7 @@ describe('registerBrowserHandlers', () => {
     ).toBe(true)
 
     await expect(pendingResult).resolves.toEqual({ ok: true })
-    expect(setGrabModeMock).toHaveBeenCalledWith('page-1', true, guest)
+    expect(setGrabModeMock.mock.calls[0]?.slice(0, 3)).toEqual(['page-1', true, guest])
   })
 
   it('returns not-ready when grab registration does not arrive', async () => {

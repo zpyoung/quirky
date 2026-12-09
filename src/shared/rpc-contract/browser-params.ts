@@ -301,6 +301,8 @@ export type BrowserMouseModifier = z.infer<typeof MouseModifier>
 
 export const MouseButton = ExpectUrlBrowserTarget.extend({
   button: OptionalPlainString,
+  x: z.number().optional(),
+  y: z.number().optional(),
   modifiers: z
     .unknown()
     .transform((value) => (Array.isArray(value) ? value : undefined))
@@ -316,7 +318,9 @@ export const MouseWheel = ExpectUrlBrowserTarget.extend({
   dy: z.custom<number>((v) => typeof v === 'number', {
     message: 'Missing required --dy'
   }),
-  dx: OptionalFiniteNumber
+  dx: OptionalFiniteNumber,
+  x: z.number().optional(),
+  y: z.number().optional()
 })
 
 export const SetDevice = BrowserTarget.extend({

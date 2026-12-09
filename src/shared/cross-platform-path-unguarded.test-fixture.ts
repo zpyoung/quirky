@@ -131,12 +131,14 @@ export function resolveRuntimePath(basePath: string, targetPath: string): string
   )
 }
 
+// a POSIX absolute path keeps backslashes as part of its names
 export function getRuntimePathBasename(value: string): string {
-  const trimmed = value.replace(/[\\/]+$/g, '')
+  const posix = value.startsWith('/') && !value.startsWith('//')
+  const trimmed = value.replace(posix ? /\/+$/g : /[\\/]+$/g, '')
   if (!trimmed) {
     return ''
   }
-  return trimmed.split(/[\\/]/).findLast(Boolean) ?? ''
+  return trimmed.split(posix ? '/' : /[\\/]/).findLast(Boolean) ?? ''
 }
 
 export function createNormalizedPathInsideOrEqualMatcher(

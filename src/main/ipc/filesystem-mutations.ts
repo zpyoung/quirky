@@ -1,6 +1,7 @@
 import { app, ipcMain } from 'electron'
 import { constants } from 'node:fs'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { copyFile } from '../asar-transparent-fs'
 import { basename, dirname } from 'node:path'
 import type { Store } from '../persistence'
 import {
@@ -14,7 +15,7 @@ import { resolveLocalDroppedPathsForAgent } from './dropped-path-resolution'
 import type { SshMutationExpectation } from '../../shared/ssh-types'
 import { assertSshMutationExpectation } from '../ssh/connection/ssh-connection-generation'
 import { renameLocalPathSerializedByDestination } from '../destination-serialized-local-rename'
-import { assertNotExists, rethrowWithUserMessage } from './filesystem-create-path-guards'
+import { assertNotExists, createLocalFile } from './filesystem-create-path'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult,
@@ -54,13 +55,7 @@ export function registerFilesystemMutationHandlers(store: Store): void {
         throw new SshHostNotServedError(args.connectionId)
       }
       const filePath = await resolveDesktopAuthorizedPath(args.filePath, store)
-      await mkdir(dirname(filePath), { recursive: true })
-      try {
-        // Use the 'wx' flag for atomic create-if-not-exists, avoiding TOCTOU races
-        await writeFile(filePath, '', { encoding: 'utf-8', flag: 'wx' })
-      } catch (error) {
-        rethrowWithUserMessage(error, filePath)
-      }
+      await createLocalFile(filePath)
     }
   )
 

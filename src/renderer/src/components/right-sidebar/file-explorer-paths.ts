@@ -5,6 +5,7 @@ import {
   relativePathInsideRoot
 } from '../../../../shared/cross-platform-path'
 import { splitPathSegments } from './path-tree'
+import { shouldIncludeFileExplorerEntry } from './file-explorer-entries'
 
 export function normalizeAbsolutePathForComparison(path: string): string {
   return normalizeRuntimePathForComparison(path)
@@ -14,20 +15,25 @@ export function isPathEqualOrDescendant(candidatePath: string, targetPath: strin
   return isPathInsideOrEqual(targetPath, candidatePath)
 }
 
-export function getRevealAncestorDirs(worktreePath: string, filePath: string): string[] | null {
-  const relativePath = relativePathInsideRoot(worktreePath, filePath)
+/**
+ * Paths are re-spelled on the root's separators so they match rows. The explorer never lists
+ * node_modules or .git, so a reveal below one stops at the folder holding it.
+ */
+export function getRevealTarget(
+  rootPath: string,
+  filePath: string
+): { targetPath: string; ancestorDirs: string[] } | null {
+  const relativePath = relativePathInsideRoot(rootPath, filePath)
   if (relativePath === null) {
     return null
   }
-
-  const segments = splitPathSegments(relativePath, worktreePath)
   const ancestorDirs: string[] = []
-  let currentPath = worktreePath
-
-  for (const segment of segments.slice(0, -1)) {
-    currentPath = joinPath(currentPath, segment)
-    ancestorDirs.push(currentPath)
+  for (const name of splitPathSegments(relativePath, rootPath).slice(0, -1)) {
+    if (!shouldIncludeFileExplorerEntry({ name, isDirectory: true, isSymlink: false })) {
+      const holderPath = ancestorDirs.pop()
+      return holderPath === undefined ? null : { targetPath: holderPath, ancestorDirs }
+    }
+    ancestorDirs.push(joinPath(ancestorDirs.at(-1) ?? rootPath, name))
   }
-
-  return ancestorDirs
+  return { targetPath: joinPath(rootPath, relativePath), ancestorDirs }
 }

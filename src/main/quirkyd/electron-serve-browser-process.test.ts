@@ -707,11 +707,9 @@ it.each([false, true])(
         })
       ).toMatchObject({ ok: true, executorRuntimeId: 'S2' })
       const clearParams = { profileId: 'default', executorRuntimeId: 'S1' }
-      if (googleFirst) {
-        await commands.browserProfileClearGoogleCookies(clearParams)
-      } else {
-        await commands.browserProfileClearCookies(clearParams)
-      }
+      await (googleFirst
+        ? commands.browserProfileClearGoogleCookies(clearParams)
+        : commands.browserProfileClearCookies(clearParams))
       expect((await browserRequests()).at(-1)).toMatchObject({
         method: googleFirst ? 'browser.profileClearGoogleCookies' : 'browser.profileClearCookies',
         params: clearParams

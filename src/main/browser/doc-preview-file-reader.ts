@@ -2,27 +2,29 @@ import { extname } from 'node:path'
 import type { RuntimeFilePreviewResult } from '../../shared/runtime-file-contracts'
 import type { DocPreviewFileFailureReason } from '../../shared/doc-preview-scheme'
 import { FONT_FILE_MIME_TYPES } from '../../shared/font-file-extensions'
-import { isBinaryBuffer } from '../../shared/binary-buffer'
-import {
-  DOC_PREVIEW_FILE_CHANGED_MESSAGE,
-  type DocPreviewFileChunk
-} from '../../shared/doc-preview-file-access'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
-import { getCanonicalUserDataPath } from '../persistence'
 import { SSH_HOST_NOT_SERVED_MESSAGE } from '../providers/ssh-host-not-served-error'
 import {
-  getDocPreviewGrant,
   resolveDocPreviewAuthorityPaths,
   resolveDocPreviewCandidatePath,
   resolveDocPreviewTargetPath,
   toRuntimeWorktreeRelativeDirectoryPath,
   toRuntimeWorktreeRelativePath,
+  getDocPreviewGrant,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
+import { isBinaryBuffer } from '../../shared/binary-buffer'
+import {
+  DOC_PREVIEW_FILE_CHANGED_MESSAGE,
+  type DocPreviewFileChunk
+} from '../../shared/doc-preview-file-access'
+import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/runtime-environment-registry-root'
+import { readDocPreviewTerminalFile } from './doc-preview-terminal-file-reader'
 
-const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
 // Why: under files.readDocPreviewChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
 const DOC_PREVIEW_CHUNK_BYTES = 384 * 1024
+
+const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
 
 /** Older hosts may refuse a binary format, so report the file type they cannot send. */
 const UNSERVABLE_ASSET_PREVIEW_MESSAGE = 'This workspace cannot send this file type to a preview.'
@@ -37,6 +39,20 @@ const RUNTIME_TOO_LARGE_ERROR = 'file_too_large'
 /** Previews fail closed on a host without scoped reads. */
 const RUNTIME_DOC_PREVIEW_UPDATE_REQUIRED_MESSAGE =
   'Secure document previews require a newer Quirky on the paired machine. Update it and try again.'
+
+const TOO_LARGE_OUTCOME: DocPreviewReadOutcome = {
+  ok: false,
+  status: 413,
+  reason: 'too-large',
+  message: TRUNCATED_PREVIEW_MESSAGE
+}
+
+const UNSUPPORTED_ASSET_OUTCOME: DocPreviewReadOutcome = {
+  ok: false,
+  status: 415,
+  reason: 'unsupported-asset',
+  message: UNSERVABLE_ASSET_PREVIEW_MESSAGE
+}
 
 function isTooLargeReadError(error: unknown): boolean {
   return error instanceof Error && error.message === RUNTIME_TOO_LARGE_ERROR
@@ -82,20 +98,6 @@ type PreviewFileBytes = {
   mimeType?: string
 }
 
-const TOO_LARGE_OUTCOME: DocPreviewReadOutcome = {
-  ok: false,
-  status: 413,
-  reason: 'too-large',
-  message: TRUNCATED_PREVIEW_MESSAGE
-}
-
-const UNSUPPORTED_ASSET_OUTCOME: DocPreviewReadOutcome = {
-  ok: false,
-  status: 415,
-  reason: 'unsupported-asset',
-  message: UNSERVABLE_ASSET_PREVIEW_MESSAGE
-}
-
 function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewReadOutcome {
   if (source.truncated) {
     return TOO_LARGE_OUTCOME
@@ -114,7 +116,7 @@ function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewRea
     : UNSUPPORTED_ASSET_OUTCOME
 }
 
-type RuntimeDocPreviewReadParams = {
+export type RuntimeDocPreviewReadParams = {
   worktree: string
   relativePath: string
   entryRelativePath: string
@@ -126,8 +128,9 @@ async function readRuntimeDocPreviewFile(
   environmentId: string,
   params: RuntimeDocPreviewReadParams
 ): Promise<PreviewFileBytes> {
+  const userDataPath = getRuntimeEnvironmentRegistryRoot()
   const response = await callRuntimeEnvironment(
-    getCanonicalUserDataPath(),
+    userDataPath,
     environmentId,
     'files.readDocPreview',
     params,
@@ -148,6 +151,10 @@ async function readRuntimeDocPreviewFile(
     isBinary: preview.isBinary,
     ...(preview.mimeType ? { mimeType: preview.mimeType } : {})
   }
+}
+
+function notFoundOutcome(message = 'Not found'): DocPreviewReadOutcome {
+  return { ok: false, status: 404, reason: 'unreadable', message }
 }
 
 function isDocPreviewFileChunk(value: unknown): value is DocPreviewFileChunk {
@@ -179,7 +186,7 @@ async function readRuntimeDocPreviewFileInChunks(
       throw new Error('Not found')
     }
     const response = await callRuntimeEnvironment(
-      getCanonicalUserDataPath(),
+      getRuntimeEnvironmentRegistryRoot(),
       environmentId,
       'files.readDocPreviewChunk',
       { ...params, offset, length: DOC_PREVIEW_CHUNK_BYTES },
@@ -215,8 +222,33 @@ async function readRuntimeDocPreviewFileInChunks(
   return { bytes: Buffer.concat(chunks), mimeType: first.mimeType }
 }
 
-function notFoundOutcome(message = 'Not found'): DocPreviewReadOutcome {
-  return { ok: false, status: 404, reason: 'unreadable', message }
+function runtimeWorkspaceReadParams(
+  grant: DocPreviewGrant,
+  absolutePath: string
+): RuntimeDocPreviewReadParams | null {
+  if (grant.owner.kind !== 'runtime') {
+    return null
+  }
+  const { worktreeRoot, worktreeSelector } = grant.owner
+  const worktreeRelativePath = toRuntimeWorktreeRelativePath(worktreeRoot, absolutePath)
+  const authority = resolveDocPreviewAuthorityPaths(grant)
+  const entryRelativePath = authority.entryPath
+    ? toRuntimeWorktreeRelativePath(worktreeRoot, authority.entryPath)
+    : null
+  if (!worktreeRelativePath || !entryRelativePath) {
+    return null
+  }
+  return {
+    worktree: worktreeSelector,
+    relativePath: worktreeRelativePath,
+    entryRelativePath,
+    implicitRootRelativePath: authority.implicitRootPath
+      ? toRuntimeWorktreeRelativeDirectoryPath(worktreeRoot, authority.implicitRootPath)
+      : null,
+    authorizedRootRelativePaths: authority.authorizedRootPaths
+      .map((root) => toRuntimeWorktreeRelativeDirectoryPath(worktreeRoot, root))
+      .filter((root): root is string => root !== null)
+  }
 }
 
 /** Reads one in-grant path over the same channel the editor uses for that owner. */
@@ -243,33 +275,17 @@ export async function readDocPreviewFile(
       return notFoundOutcome(SSH_HOST_NOT_SERVED_MESSAGE)
     }
     const runtimeOwner = grant.owner
-    const worktreeRelativePath = toRuntimeWorktreeRelativePath(
-      runtimeOwner.worktreeRoot,
-      absolutePath
-    )
-    const authority = resolveDocPreviewAuthorityPaths(grant)
-    const entryRelativePath = authority.entryPath
-      ? toRuntimeWorktreeRelativePath(runtimeOwner.worktreeRoot, authority.entryPath)
-      : null
-    const implicitRootRelativePath = authority.implicitRootPath
-      ? toRuntimeWorktreeRelativeDirectoryPath(
-          runtimeOwner.worktreeRoot,
-          authority.implicitRootPath
-        )
-      : null
-    const authorizedRootRelativePaths = authority.authorizedRootPaths
-      .map((root) => toRuntimeWorktreeRelativeDirectoryPath(runtimeOwner.worktreeRoot, root))
-      .filter((root): root is string => root !== null)
-    if (!worktreeRelativePath || !entryRelativePath) {
+    const terminalRead =
+      runtimeOwner.fileAccess === 'terminal-artifact'
+        ? await readDocPreviewTerminalFile(grant, absolutePath)
+        : null
+    if (terminalRead && 'preview' in terminalRead) {
+      return toOutcome(terminalRead.preview, contentType)
+    }
+    const params = terminalRead?.workspaceParams ?? runtimeWorkspaceReadParams(grant, absolutePath)
+    if (!params) {
       // Why: files.read is worktree-scoped, so a doc outside the worktree has no client-side channel.
       return notFoundOutcome()
-    }
-    const params: RuntimeDocPreviewReadParams = {
-      worktree: runtimeOwner.worktreeSelector,
-      relativePath: worktreeRelativePath,
-      entryRelativePath,
-      implicitRootRelativePath,
-      authorizedRootRelativePaths
     }
     try {
       return toOutcome(

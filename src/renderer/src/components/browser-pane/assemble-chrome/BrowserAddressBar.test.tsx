@@ -67,8 +67,8 @@ vi.mock('@/store', () => ({
 
 vi.mock('@/components/ui/popover', () => ({
   Popover: ({ children }: { children: ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  PopoverTrigger: ({ children }: { children: ReactNode }) => <>{children}</>
+  PopoverAnchor: ({ children }: { children: ReactNode }) => <>{children}</>,
+  PopoverContent: ({ children }: { children: ReactNode }) => <div>{children}</div>
 }))
 
 vi.mock('@/components/ui/command', () => ({
@@ -581,7 +581,7 @@ describe('BrowserAddressBar autocomplete preview', () => {
   })
 
   it('lets the second press of a double-click select a word instead of the whole URL', async () => {
-    const url = 'https://github.com/stablyai/orca/pull/27021'
+    const url = 'https://github.com/zpyoung/quirky/pull/831'
     await act(async () => {
       root.render(<AddressBarHarness initialValue={url} onNavigate={vi.fn()} onSubmit={vi.fn()} />)
     })
@@ -604,7 +604,7 @@ describe('BrowserAddressBar autocomplete preview', () => {
   })
 
   it('clears a selection kept from before blur when a press refocuses the bar', async () => {
-    const url = 'https://github.com/stablyai/orca/pull/27021'
+    const url = 'https://github.com/zpyoung/quirky/pull/831'
     await act(async () => {
       root.render(<AddressBarHarness initialValue={url} onNavigate={vi.fn()} onSubmit={vi.fn()} />)
     })

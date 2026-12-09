@@ -29,6 +29,7 @@ export type BrowserChromeElementTools = {
   /** The intent the picker is armed for right now, or null when it is idle. */
   activeIntent: GrabIntent | null
   onStartIntent: (intent: GrabIntent) => void
+  defaultIntent?: GrabIntent
   disabled: boolean
   grabShortcutLabel: string
   /** Omitted where the annotate chord isn't wired (the workspace doc preview). */
@@ -115,7 +116,7 @@ export function BrowserAnnotateSplitButton({
 
   const mode = markup.active
     ? { icon: PenTool, label: translate('browser.toolbar.draw', 'Draw') }
-    : tools.activeIntent === 'copy'
+    : (tools.activeIntent ?? tools.defaultIntent) === 'copy'
       ? { icon: Crosshair, label: translate('browser.toolbar.grab', 'Grab') }
       : { icon: MessageSquarePlus, label: translate('browser.toolbar.annotate', 'Annotate') }
   const active = markup.active || tools.activeIntent !== null
@@ -128,7 +129,7 @@ export function BrowserAnnotateSplitButton({
     } else if (tools.activeIntent) {
       tools.onStartIntent(tools.activeIntent)
     } else {
-      tools.onStartIntent('annotate')
+      tools.onStartIntent(tools.defaultIntent ?? 'annotate')
     }
   }
   const startDraw = (): void => {
@@ -139,13 +140,15 @@ export function BrowserAnnotateSplitButton({
   const menuHasActions = !tools.disabled || !markup.disabled || hasNotes
   const primaryTooltip = active
     ? mode.label
-    : tools.annotateShortcutLabel
-      ? translate(
-          'auto.components.browser.pane.BrowserPane.cc4a071d3a',
-          'Annotate page element ({{value0}})',
-          { value0: tools.annotateShortcutLabel }
-        )
-      : annotateLabel
+    : tools.defaultIntent === 'copy'
+      ? grabLabel
+      : tools.annotateShortcutLabel
+        ? translate(
+            'auto.components.browser.pane.BrowserPane.cc4a071d3a',
+            'Annotate page element ({{value0}})',
+            { value0: tools.annotateShortcutLabel }
+          )
+        : annotateLabel
 
   return (
     <MarkupDrawHintPopover open={showHint} onDismiss={dismissHint} onStart={startDraw}>
@@ -166,7 +169,11 @@ export function BrowserAnnotateSplitButton({
                 size="sm"
                 onClick={onPrimary}
                 disabled={!active && tools.disabled}
-                aria-label={annotateLabel}
+                aria-label={
+                  tools.defaultIntent === 'copy'
+                    ? translate('browser.annotatePalette.toggle', 'Toggle annotation tools')
+                    : annotateLabel
+                }
                 aria-pressed={active}
               >
                 <ModeIcon />
@@ -202,20 +209,20 @@ export function BrowserAnnotateSplitButton({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
               <MenuToolRow
-                icon={MessageSquarePlus}
-                label={annotateLabel}
-                shortcut={tools.annotateShortcutLabel}
-                checked={tools.activeIntent === 'annotate'}
-                disabled={tools.disabled}
-                onSelect={() => tools.onStartIntent('annotate')}
-              />
-              <MenuToolRow
                 icon={Crosshair}
                 label={grabLabel}
                 shortcut={tools.grabShortcutLabel}
                 checked={tools.activeIntent === 'copy'}
                 disabled={tools.disabled}
                 onSelect={() => tools.onStartIntent('copy')}
+              />
+              <MenuToolRow
+                icon={MessageSquarePlus}
+                label={annotateLabel}
+                shortcut={tools.annotateShortcutLabel}
+                checked={tools.activeIntent === 'annotate'}
+                disabled={tools.disabled}
+                onSelect={() => tools.onStartIntent('annotate')}
               />
               <MenuToolRow
                 icon={PenTool}

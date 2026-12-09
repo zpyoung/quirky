@@ -111,6 +111,10 @@ export class RuntimeBrowserCommands {
   readonly browserGrabCancel: RuntimeBrowserGrab['browserGrabCancel']
   readonly browserGrabCaptureSelection: RuntimeBrowserGrab['browserGrabCaptureSelection']
   readonly browserGrabExtractHover: RuntimeBrowserGrab['browserGrabExtractHover']
+  readonly browserGrabNavigate: RuntimeBrowserGrab['browserGrabNavigate']
+  readonly browserGrabPickedPresent: RuntimeBrowserGrab['browserGrabPickedPresent']
+  readonly browserGrabCaptureClean: RuntimeBrowserGrab['browserGrabCaptureClean']
+  readonly browserGrabLabelAvoidArea: RuntimeBrowserGrab['browserGrabLabelAvoidArea']
   readonly browserGrabViewportBridge: RuntimeBrowserGrab['browserGrabViewportBridge']
   readonly browserGrabWatch: RuntimeBrowserGrab['browserGrabWatch']
 
@@ -238,6 +242,10 @@ export class RuntimeBrowserCommands {
     this.browserGrabCancel = grab.browserGrabCancel.bind(grab)
     this.browserGrabCaptureSelection = grab.browserGrabCaptureSelection.bind(grab)
     this.browserGrabExtractHover = grab.browserGrabExtractHover.bind(grab)
+    this.browserGrabNavigate = grab.browserGrabNavigate.bind(grab)
+    this.browserGrabPickedPresent = grab.browserGrabPickedPresent.bind(grab)
+    this.browserGrabCaptureClean = grab.browserGrabCaptureClean.bind(grab)
+    this.browserGrabLabelAvoidArea = grab.browserGrabLabelAvoidArea.bind(grab)
     this.browserGrabViewportBridge = grab.browserGrabViewportBridge.bind(grab)
     this.browserGrabWatch = grab.browserGrabWatch.bind(grab)
   }

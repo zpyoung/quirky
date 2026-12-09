@@ -38,6 +38,7 @@ export const QUIRKY_BROWSER_CLI_COMMAND_KEYS = {
     'is',
     'inserttext',
     'mouse move',
+    'mouse click',
     'mouse down',
     'mouse up',
     'mouse wheel',

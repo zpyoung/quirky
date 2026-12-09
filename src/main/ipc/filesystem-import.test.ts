@@ -28,6 +28,8 @@ const {
   unlinkMock: vi.fn()
 }))
 
+// the copy-into-self guard stats parent folders this fake filesystem doesn't model
+vi.mock('../copy-into-self-guard', () => ({ assertNotCopyIntoSelf: vi.fn(async () => {}) }))
 vi.mock('electron', () => ({
   app: { getPath: () => '/quirky-test-user-data' },
   ipcMain: { handle: handleMock }

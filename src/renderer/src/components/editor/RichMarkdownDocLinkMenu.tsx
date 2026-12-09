@@ -50,7 +50,8 @@ export function RichMarkdownDocLinkMenu({
               // blur the editor before click fires, losing the selection we need
               // to run the commit transaction against.
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => editor && commitRow(editor, menu, row)}
+              // A click while an IME composes would insert the link and then the IME's own commit.
+              onClick={() => editor && !editor.view.composing && commitRow(editor, menu, row)}
             >
               {row.kind === 'document' ? (
                 <span className="flex min-w-0 flex-1 flex-col items-start">
@@ -77,7 +78,7 @@ export function RichMarkdownDocLinkMenu({
       <div className="rich-markdown-doc-link-hint">
         {translate(
           'auto.components.editor.RichMarkdownDocLinkMenu.e17b987473',
-          '↑↓ navigate&nbsp;&nbsp;↵ select&nbsp;&nbsp;esc dismiss'
+          '↑↓ navigate\u00a0\u00a0↵ select\u00a0\u00a0esc dismiss'
         )}
       </div>
     </div>

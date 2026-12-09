@@ -1,5 +1,9 @@
 import type { LinearClient } from '@linear/sdk'
 import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
+import { QUIRKYD_LINEAR_SDK_ENTRY } from '../../shared/quirkyd-artifacts'
+import { resolveQuirkydInstallRoot } from '../quirkyd/quirkyd-app-paths'
 
 // The subset of @linear/sdk that client.ts constructs / type-checks. Declared
 // structurally (not `typeof import('@linear/sdk')`) so this loader never forces
@@ -27,6 +31,11 @@ const requireFromMain = createRequire(__filename)
 let cached: LinearSdkModule | null = null
 
 export function loadLinearSdk(): LinearSdkModule {
-  cached ??= requireFromMain('@linear/sdk') as LinearSdkModule
+  if (!cached) {
+    const sdk: LinearSdkModule = isBunCompiledExecutable()
+      ? requireFromMain(join(resolveQuirkydInstallRoot(), QUIRKYD_LINEAR_SDK_ENTRY))
+      : requireFromMain('@linear/sdk')
+    cached = sdk
+  }
   return cached
 }

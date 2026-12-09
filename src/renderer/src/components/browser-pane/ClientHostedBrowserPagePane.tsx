@@ -185,7 +185,6 @@ export function ClientHostedBrowserPagePane({
   const showNewTab = isBlankBrowserUrl(browserTab.url)
   const {
     bindGuest: bindAnnotationGuest,
-    banner,
     tools,
     overlays
   } = useClientHostedBrowserAnnotate({
@@ -200,6 +199,7 @@ export function ClientHostedBrowserPagePane({
     viewportRef,
     unavailable,
     showFailureOverlay,
+    findOpen,
     showNewTab
   })
 
@@ -595,7 +595,6 @@ export function ClientHostedBrowserPagePane({
         />
       </div>
       {isActive ? <RemoteHostBrowserControlBanner browserPageId={browserTab.id} /> : null}
-      {banner}
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background"

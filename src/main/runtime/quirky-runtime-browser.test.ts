@@ -10,6 +10,7 @@ const {
   webContentsFromIdMock,
   startBrowserScreencastMock,
   waitForTabRegistrationMock,
+  waitForTabFirstLoadMock,
   waitForWorktreeTabRegistrationMock,
   whenBrowserMainWindowReadyMock,
   browserSessionRegistryMock
@@ -19,6 +20,7 @@ const {
   webContentsFromIdMock: vi.fn(),
   startBrowserScreencastMock: vi.fn(),
   waitForTabRegistrationMock: vi.fn(),
+  waitForTabFirstLoadMock: vi.fn(async () => {}),
   waitForWorktreeTabRegistrationMock: vi.fn(),
   whenBrowserMainWindowReadyMock: vi.fn(),
   browserSessionRegistryMock: {
@@ -62,6 +64,7 @@ vi.mock('../browser/browser-screencast-stream', () => ({
 
 vi.mock('../ipc/browser-tab-registration-wait', () => ({
   waitForTabRegistration: waitForTabRegistrationMock,
+  waitForTabFirstLoad: waitForTabFirstLoadMock,
   waitForWorktreeTabRegistration: waitForWorktreeTabRegistrationMock
 }))
 
@@ -356,9 +359,8 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     )
   })
 
-  it('returns the renderer page identity before navigation settles', async () => {
+  it('returns a registered page without resending its pending first navigation', async () => {
     const { RuntimeBrowserCommands } = await import('./browser/browser-commands')
-    const navigation = deferred<{ title: string; url: string }>()
     const webContents = { send: vi.fn() }
     webContents.send = vi.fn((_channel: string, data: { requestId: string }) => {
       const handler = ipcMainOnMock.mock.calls.find(
@@ -373,7 +375,7 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     })
     const bridge = {
       getRegisteredTabs: vi.fn(() => new Map([['page-slow-navigation', 101]])),
-      goto: vi.fn(() => navigation.promise),
+      goto: vi.fn(),
       setActiveTab: vi.fn()
     } as unknown as AgentBrowserBridge
     const commands = new RuntimeBrowserCommands(
@@ -384,26 +386,15 @@ describe('RuntimeBrowserCommands browser screencast', () => {
       })
     )
 
-    let created: { browserPageId: string } | null = null
-    const creation = commands
-      .browserTabCreate({
+    await expect(
+      commands.browserTabCreate({
         worktree: 'id:wt-1',
         url: 'https://example.com/slow',
         waitForRegistration: true
       })
-      .then((result) => {
-        created = result
-        return result
-      })
-    await vi.waitFor(() => expect(bridge.goto).toHaveBeenCalledOnce())
-    await new Promise<void>((resolve) => setImmediate(resolve))
-
-    try {
-      expect(created).toEqual({ browserPageId: 'page-slow-navigation' })
-    } finally {
-      navigation.resolve({ title: 'Slow page', url: 'https://example.com/slow' })
-      await creation
-    }
+    ).resolves.toEqual({ browserPageId: 'page-slow-navigation' })
+    expect(waitForTabFirstLoadMock).not.toHaveBeenCalled()
+    expect(bridge.goto).not.toHaveBeenCalled()
   })
 
   it('rejects unknown explicit profile ids before requesting a renderer tab', async () => {

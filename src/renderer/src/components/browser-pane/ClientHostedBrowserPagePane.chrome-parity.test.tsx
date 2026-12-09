@@ -273,16 +273,14 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
 
   it('zooms its own page and shows the level main settled on', async () => {
     renderPane()
-    // The HUD is aria-hidden until a zoom lands, so it has to be queried past that gate.
-    const indicator = screen.getByRole('status', { hidden: true })
-    expect(indicator.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.queryByText('125%')).toBeNull()
 
     act(() => zoomRequests.emit({ browserPageId: 'page-b', direction: 'in' }))
     act(() => zoomRequests.emit({ browserPageId: 'page-a', direction: 'in' }))
 
     expect(zoomPage.mock.calls).toEqual([[{ browserPageId: 'page-a', direction: 'in' }]])
-    await waitFor(() => expect(indicator.getAttribute('aria-hidden')).toBe('false'))
-    expect(indicator.textContent).toBe('125%')
+    const indicator = await screen.findByText('125%')
+    expect(screen.getAllByRole('status')).toContain(indicator)
   })
 
   it('offers Proceed Anyway on a certificate failure and sends it to the local session', () => {
@@ -433,8 +431,55 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     expect(toastMocks.message).not.toHaveBeenCalled()
   })
 
-  it('clears a matching guest draft on a same-URL document navigation', async () => {
+  it('copies a multi-pick and clears it only after a successful cut', async () => {
+    const first = makeAnnotation('page-a').payload
+    const second = { ...first, target: { ...first.target, selector: '#second' } }
+    const write = vi.fn(async (_text: string) => {})
+    const awaitGrabSelection = vi
+      .fn<BrowserApi['awaitGrabSelection']>()
+      .mockImplementationOnce(async ({ opId }) => ({
+        opId,
+        kind: 'selected',
+        payload: first,
+        additive: true
+      }))
+      .mockImplementationOnce(async ({ opId }) => ({
+        opId,
+        kind: 'selected',
+        payload: second,
+        additive: true
+      }))
+      .mockImplementation(() => Promise.withResolvers<never>().promise)
+    Object.assign(window.api.browser, {
+      setGrabMode: async () => ({ ok: true }),
+      cancelGrab: async () => true,
+      awaitGrabSelection
+    })
+    Object.assign(window.api.ui, { writeClipboardText: write })
+    renderPane()
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle annotation tools' }))
+    const secondSelection = await screen.findByRole('button', { name: 'Remove element 2' })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy selected elements' }))
+    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining('#second')))
+    expect(secondSelection.isConnected).toBe(true)
+
+    fireEvent.keyDown(screen.getByRole('toolbar', { name: 'Browser annotation tools' }), {
+      key: 'ч',
+      code: 'KeyX',
+      metaKey: true
+    })
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Selected elements' })).toBeNull()
+    )
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(
+      screen.getByRole('button', { name: 'Toggle annotation tools' }).getAttribute('aria-pressed')
+    ).toBe('true')
+  })
+
+  it('keeps a draft mounted across keyboard retargets and clears it on a document navigation', async () => {
     const setGrabMode = vi.fn<BrowserApi['setGrabMode']>().mockResolvedValue({ ok: true })
+    const cancelGrab = vi.fn<BrowserApi['cancelGrab']>().mockResolvedValue(true)
     const awaitGrabSelection = vi.fn<BrowserApi['awaitGrabSelection']>(async ({ opId }) => ({
       opId,
       kind: 'selected',
@@ -443,17 +488,38 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     const setAnnotationViewportBridge = vi
       .fn<BrowserApi['setAnnotationViewportBridge']>()
       .mockResolvedValue(true)
+    const oldPayload = makeAnnotation('page-a').payload
+    const target = {
+      ...oldPayload.target,
+      accessibility: { ...oldPayload.target.accessibility, accessibleName: 'Retargeted element' }
+    }
     Object.assign(window.api.browser, {
       setGrabMode,
+      cancelGrab,
       awaitGrabSelection,
       setAnnotationViewportBridge,
+      navigateGrabSelection: async () => ({ ok: true, payload: { ...oldPayload, target } }),
       captureSelectionScreenshot: async () => ({ ok: false, reason: 'fixture' })
     })
     const { webview } = renderPane()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Annotate page element' }))
-    await screen.findByRole('textbox', { name: 'Annotation comment' })
-    expect(setGrabMode).toHaveBeenCalledWith({ browserPageId: 'page-a', enabled: true })
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More annotate tools' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Annotate page element' }))
+    const comment = await screen.findByRole('textbox', { name: 'Annotation comment' })
+    fireEvent.change(comment, { target: { value: 'Keep this note' } })
+    fireEvent.keyDown(screen.getByRole('toolbar', { name: 'Browser annotation tools' }), {
+      key: 'ArrowUp'
+    })
+    await screen.findByText('Retargeted element')
+    expect(screen.getByRole('textbox', { name: 'Annotation comment' })).toBe(comment)
+    expect(comment).toHaveProperty('value', 'Keep this note')
+    const [armed] = setGrabMode.mock.calls[0]
+    expect(armed).toMatchObject({
+      browserPageId: 'page-a',
+      enabled: true,
+      paletteKeys: true,
+      requestId: expect.any(String)
+    })
     expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
       expect.objectContaining({ browserPageId: 'page-a', emitViewport: true })
     )
@@ -468,7 +534,7 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     )
 
     expect(screen.queryByRole('textbox', { name: 'Annotation comment' })).toBeNull()
-    expect(setGrabMode).toHaveBeenLastCalledWith({ browserPageId: 'page-a', enabled: false })
+    expect(cancelGrab).toHaveBeenCalledWith({ browserPageId: 'page-a', requestId: armed.requestId })
     expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
       expect.objectContaining({ browserPageId: 'page-a', enabled: false })
     )

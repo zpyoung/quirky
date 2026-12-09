@@ -19,9 +19,10 @@ type BrowserCliTarget = {
 export async function getBrowserCommandTarget(
   flags: Map<string, string | boolean>,
   cwd: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  requiredCapability?: string
 ): Promise<BrowserCliTarget> {
-  const expectUrl = await getEnforceableExpectUrl(flags, client)
+  const expectUrl = await getEnforceableExpectUrl(flags, client, requiredCapability)
   const target = await getBrowserPageTarget(flags, cwd, client)
   return expectUrl === undefined ? target : { ...target, expectUrl }
 }
@@ -29,15 +30,25 @@ export async function getBrowserCommandTarget(
 // Older runtimes drop unknown params and would act unguarded, so refuse before sending.
 async function getEnforceableExpectUrl(
   flags: Map<string, string | boolean>,
-  client: RuntimeClient
+  client: RuntimeClient,
+  requiredCapability?: string
 ): Promise<string | undefined> {
   // An empty value, like an unset shell variable, must fail rather than run unguarded.
   const expectUrl = getPresentStringFlag(flags, 'expect-url')
-  if (expectUrl === undefined) {
+  if (expectUrl === undefined && requiredCapability === undefined) {
     return undefined
   }
   const status = await client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(BROWSER_EXPECT_URL_RUNTIME_CAPABILITY)) {
+  if (requiredCapability && !status.result.capabilities?.includes(requiredCapability)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Quirky runtime does not support atomic or positioned mouse commands. Update Quirky on it.'
+    )
+  }
+  if (
+    expectUrl !== undefined &&
+    !status.result.capabilities?.includes(BROWSER_EXPECT_URL_RUNTIME_CAPABILITY)
+  ) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Quirky runtime cannot check --expect-url yet. Update Quirky on it or drop the flag.'

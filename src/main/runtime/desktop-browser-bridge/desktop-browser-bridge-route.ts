@@ -15,6 +15,10 @@ import {
   isDesktopBrowserBridgeMethod
 } from '../../../shared/desktop-browser-bridge-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser-expected-url'
+import {
+  BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
+  requiresAtomicBrowserPointer
+} from '../../../shared/browser-runtime-capabilities'
 import { browserWaitRequestTimeoutMs } from '../../../shared/browser-wait-timeout'
 import { BROWSER_CLIENT_FILE_CHANNEL_MAX_FILES_PER_COMMAND } from '../../../shared/browser-client-file-channel-protocol'
 import type { RpcCallerIdentity } from '../rpc/rpc-caller-identity'
@@ -95,6 +99,15 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
       'The Quirky desktop sharing its browser cannot check --expect-url. Update Quirky on that desktop or drop the flag.'
+    )
+  }
+  if (
+    requiresAtomicBrowserPointer(forwardedMethod, params) &&
+    !options.registry.newestAttachmentDeclares(BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Quirky desktop sharing its browser does not support atomic or positioned mouse commands. Update that desktop.'
     )
   }
   const required =

@@ -15,6 +15,7 @@ import {
   isDesktopBrowserBridgeMethod,
   isHostReachableDocument
 } from '../../shared/desktop-browser-bridge-protocol'
+import { BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
 import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from '../../shared/desktop-browser-bridge-file-transfer-protocol'
 import { DesktopBrowserBridgeHostFiles } from '../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../shared/electron-remote-runtime-client-capabilities'
@@ -148,6 +149,7 @@ export function installDesktopBrowserBridge(options: {
             DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
+            BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY

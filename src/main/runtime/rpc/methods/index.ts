@@ -79,6 +79,7 @@ import { PIPELINE_METHODS } from './fork-workstreams/pipelines'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
+import { BOT_METHODS } from './bots'
 import { NEEDS_YOU_METHODS } from './needs-you'
 import { PUBLIC_EVENT_METHODS } from './public-events'
 import { UI_ACTION_METHODS } from './ui-actions'
@@ -109,6 +110,7 @@ export const ALL_RPC_METHODS = [
   ...AVATAR_METHODS,
   ...AVATAR_INBOX_METHODS,
   ...AVATAR_AGENT_METHODS,
+  ...BOT_METHODS,
   ...NEEDS_YOU_METHODS,
   ...AUTOMATION_METHODS,
   ...REPO_METHODS,

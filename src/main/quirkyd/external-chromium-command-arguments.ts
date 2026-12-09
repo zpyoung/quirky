@@ -106,22 +106,6 @@ export function externalChromiumCommandArguments(
       return ['is', text('what'), text('selector')]
     case 'browserKeyboardInsertText':
       return ['keyboard', 'inserttext', text('text')]
-    case 'browserMouseMove':
-      return ['mouse', 'move', text('x'), text('y')]
-    case 'browserMouseDown':
-      return ['mouse', 'down', ...optional('button')]
-    case 'browserMouseClick':
-      if (
-        params.radius != null ||
-        (Array.isArray(params.modifiers) && params.modifiers.length > 0)
-      ) {
-        return null
-      }
-      return ['mouse', 'click', text('x'), text('y'), ...optional('button')]
-    case 'browserMouseUp':
-      return ['mouse', 'up', ...optional('button')]
-    case 'browserMouseWheel':
-      return ['mouse', 'wheel', text('dy'), ...optional('dx')]
     case 'browserFind':
       return ['find', text('locator'), text('value'), text('action'), ...optional('text')]
     case 'browserSetDevice':

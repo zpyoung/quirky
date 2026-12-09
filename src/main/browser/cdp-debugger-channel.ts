@@ -5,6 +5,13 @@ import type { CdpClientResponseWriter } from './cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { isQuirkyFrameSessionTraffic } from './guest-focused-frame-route'
+import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from './password-ax-mask'
+import {
+  cancelOwnerDescribeProbeWaiters,
+  runBoundedNativeDescribeNode,
+  syncDescribeProbeBudgetAfterLeaseRelease
+} from './cdp-describe-probe-budget'
+import { assertRemoteCliPageAccess } from './remote-cli-page-admission'
 
 /**
  * The IO boundary with webContents.debugger: lease-based attach, event fan-out to
@@ -16,6 +23,7 @@ export class CdpDebuggerChannel {
   private debuggerDetachHandler: ((...args: unknown[]) => void) | null = null
   private debuggerLease: ElectronDebuggerLease | null = null
   private attached = false
+  private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
 
   constructor(
     private readonly webContents: WebContents,
@@ -92,6 +100,7 @@ export class CdpDebuggerChannel {
     this.debuggerDetachHandler = null
     this.debuggerLease = null
     this.attached = false
+    this.cancelPendingDescribeProbes()
     try {
       if (messageHandler) {
         dbg?.removeListener('message', messageHandler)
@@ -101,6 +110,7 @@ export class CdpDebuggerChannel {
       }
     } finally {
       lease?.release()
+      syncDescribeProbeBudgetAfterLeaseRelease(this.webContents)
     }
   }
 
@@ -112,6 +122,10 @@ export class CdpDebuggerChannel {
     return sessionId
       ? sendGuestCdpCommand(this.webContents, method, params, sessionId)
       : sendGuestCdpCommand(this.webContents, method, params)
+  }
+
+  cancelPendingDescribeProbes(): void {
+    cancelOwnerDescribeProbeWaiters(this.webContents, this.describeProbeOwner)
   }
 
   forwardCommand(
@@ -127,13 +141,47 @@ export class CdpDebuggerChannel {
     }
     const sessionId = this.sessions.resolveDebuggerSessionId(msgSessionId)
     try {
-      this.sendDebuggerCommand(method, params, sessionId)
-        .then((result) => {
-          this.responder.sendResult(clientId, result, client)
-        })
-        .catch((err: Error) => {
-          this.responder.sendError(clientId, err.message, client)
-        })
+      const reply = this.sendDebuggerCommand(method, params, sessionId)
+      const isActive = (): boolean => this.attached && this.responder.isActiveClient(client)
+      const result = isAccessibilityTreeMethod(method)
+        ? reply
+            .then((value) =>
+              maskPasswordAxTreeResult(
+                value,
+                (backendNodeId) =>
+                  runBoundedNativeDescribeNode({
+                    webContents: this.webContents,
+                    owner: this.describeProbeOwner,
+                    isActive,
+                    sendDescribe: () =>
+                      this.sendDebuggerCommand('DOM.describeNode', { backendNodeId }, sessionId)
+                  }),
+                { isCancelled: () => !isActive() }
+              )
+            )
+            .then((value) => {
+              if (isActive()) {
+                assertRemoteCliPageAccess(this.webContents.id)
+              }
+              return value
+            })
+        : reply
+      void result.then(
+        (value) => {
+          if (isActive()) {
+            this.responder.sendResult(clientId, value, client)
+          }
+        },
+        (error: unknown) => {
+          if (isActive()) {
+            this.responder.sendError(
+              clientId,
+              error instanceof Error ? error.message : String(error),
+              client
+            )
+          }
+        }
+      )
     } catch (err) {
       this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client)
     }

@@ -1,4 +1,9 @@
 const WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//
+
+/** A `%` not followed by two hex digits is a literal `%`. */
+export function escapeLiteralPercent(text: string): string {
+  return text.replace(/%(?![0-9A-Fa-f]{2})/g, '%25')
+}
 const UNC_PATH_PREFIX = /^(?:\\\\|\/\/)([^\\/]+)[\\/]+([^\\/]+)(?:[\\/](.*))?$/
 
 function encodePathSegments(path: string): string {
@@ -59,7 +64,8 @@ export function fileUriToFilesystemPath(url: URL): string | null {
 
   let decodedPath: string
   try {
-    decodedPath = decodeURIComponent(url.pathname)
+    // URL keeps a bare % from hrefs like 100%.md, so read it as itself instead of failing the path.
+    decodedPath = decodeURIComponent(escapeLiteralPercent(url.pathname))
   } catch {
     return null
   }

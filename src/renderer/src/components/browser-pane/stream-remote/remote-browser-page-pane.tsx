@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/protocol-version'
 import {
   BROWSER_GRAB_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_V2_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY
 } from '../../../../../shared/browser-runtime-capabilities'
@@ -186,30 +187,38 @@ export function RemoteBrowserPagePane({
     resetRemoteInputQueue
   })
   const canProbeGrab = isActive && !stagedPage && streamStatus.kind === 'live'
-  const [grabCapabilityEnvironmentId, setGrabCapabilityEnvironmentId] = useState<string | null>(
-    null
-  )
+  const [grabCapabilities, setGrabCapabilities] = useState<{
+    environmentId: string
+    v1: boolean
+    v2: boolean
+  } | null>(null)
   useEffect(() => {
     if (!canProbeGrab) {
       return
     }
     let cancelled = false
-    void runtimeEnvironmentSupportsCapability(runtimeEnvironmentId, BROWSER_GRAB_RUNTIME_CAPABILITY)
-      .then((supported) => {
+    void Promise.all([
+      runtimeEnvironmentSupportsCapability(runtimeEnvironmentId, BROWSER_GRAB_RUNTIME_CAPABILITY),
+      runtimeEnvironmentSupportsCapability(runtimeEnvironmentId, BROWSER_GRAB_V2_RUNTIME_CAPABILITY)
+    ])
+      .then(([v1, v2]) => {
         if (!cancelled) {
-          setGrabCapabilityEnvironmentId(supported ? runtimeEnvironmentId : null)
+          setGrabCapabilities({ environmentId: runtimeEnvironmentId, v1, v2 })
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setGrabCapabilityEnvironmentId(null)
+          setGrabCapabilities(null)
         }
       })
     return () => {
       cancelled = true
     }
   }, [canProbeGrab, runtimeEnvironmentId])
-  const grabSupported = grabCapabilityEnvironmentId === runtimeEnvironmentId
+  const grabV2 = grabCapabilities?.environmentId === runtimeEnvironmentId && grabCapabilities.v2
+  const grabSupported =
+    grabCapabilities?.environmentId === runtimeEnvironmentId &&
+    (grabCapabilities.v1 || grabCapabilities.v2)
 
   // Derived, never stored. The stream's own notice wins over an incidental one: while the stream is
   // down every input RPC fails as a matter of course, and those failures must not overwrite the
@@ -348,6 +357,8 @@ export function RemoteBrowserPagePane({
 
   const {
     markup,
+    palette,
+    drawControls,
     pickerAvailable,
     annotateTools,
     annotateBanner,
@@ -363,6 +374,7 @@ export function RemoteBrowserPagePane({
     frameUrl,
     stagedPage,
     grabSupported,
+    grabV2,
     imageRef,
     remoteViewportRef,
     runtimeEnvironmentId,
@@ -389,6 +401,7 @@ export function RemoteBrowserPagePane({
     busy: busy || inputBlocked || !isActive,
     pickerAvailable,
     pagePointerOwned,
+    multiPickAvailable: grabV2,
     inputQueue,
     imageRef,
     keyboardProxyRef,
@@ -610,6 +623,8 @@ export function RemoteBrowserPagePane({
         handleRemoteTextInput={handleRemoteTextInput}
         handleRemotePointerMove={handleRemotePointerMove}
         annotateOverlays={annotateOverlays}
+        palette={palette}
+        drawControls={drawControls}
       />
     </div>
   )

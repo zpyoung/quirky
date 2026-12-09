@@ -18,7 +18,10 @@ vi.mock('../runtime-client', async () => {
   })
 })
 
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
+import {
+  BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
+  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY
+} from '../../shared/browser-runtime-capabilities'
 import { RPC_PARAMS_BY_METHOD } from '../../shared/rpc-contract/rpc-params-catalog.generated'
 import { main } from '../index'
 import { BROWSER_ADVANCED_COMMAND_SPECS } from '../specs/browser-advanced'
@@ -53,6 +56,7 @@ const GUARDED_COMMANDS: Record<
   hover: { args: ['--element', '@e1'], method: 'browser.hover' },
   inserttext: { args: ['--text', 'x'], method: 'browser.keyboardInsertText' },
   keypress: { args: ['--key', 'Enter'], method: 'browser.keypress' },
+  'mouse click': { args: ['--x', '1', '--y', '2'], method: 'browser.mouseClick' },
   'mouse down': { args: [], method: 'browser.mouseDown' },
   'mouse move': { args: ['--x', '1', '--y', '2'], method: 'browser.mouseMove' },
   'mouse up': { args: [], method: 'browser.mouseUp' },
@@ -108,7 +112,10 @@ describe('--expect-url', () => {
   it.each(Object.entries(GUARDED_COMMANDS))(
     '%s sends the URL on an RPC whose schema keeps it',
     async (path, { args, method }) => {
-      answerRuntime([BROWSER_EXPECT_URL_RUNTIME_CAPABILITY])
+      answerRuntime([
+        BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+        BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY
+      ])
 
       await main(
         [...path.split(' '), ...args, '--page', 'page-1', '--expect-url', EXPECT_URL, '--json'],
@@ -134,6 +141,31 @@ describe('--expect-url', () => {
     expect(callMock.mock.calls.map(([method]) => method)).toEqual(['status.get'])
     expect(process.exitCode).toBe(1)
   })
+
+  it('does not split a positioned press into two RPCs against an older runtime', async () => {
+    answerRuntime([BROWSER_EXPECT_URL_RUNTIME_CAPABILITY])
+    await main(['mouse', 'down', '--page', 'page-1', '--x', '1', '--y', '2'], '/tmp')
+
+    expect(callMock.mock.calls.map(([method]) => method)).toEqual(['status.get'])
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('routes a CSS selector as the element without asking for any new capability', async () => {
+    answerRuntime([])
+    await main(['click', '--page', 'page-1', '--selector', '#menu > a'], '/tmp')
+    expect(callMock.mock.calls).toEqual([
+      ['browser.click', { element: '#menu > a', page: 'page-1' }]
+    ])
+  })
+
+  it.each([['--element', '@e1', '--selector', '#menu'], ['--selector=--session']])(
+    'refuses ambiguous or flag-like selector arguments (%s)',
+    async (...args) => {
+      await main(['click', '--page', 'page-1', ...args], '/tmp')
+      expect(callMock).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(1)
+    }
+  )
 
   it.each([[''], [undefined]])(
     'refuses an empty value (%s) rather than run unguarded',

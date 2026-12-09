@@ -48,6 +48,7 @@ describe('quirky cli browser page targeting', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    process.exitCode = undefined
   })
 
   it('passes explicit page ids to snapshot without resolving the current worktree', async () => {
@@ -347,6 +348,21 @@ describe('quirky cli browser page targeting', () => {
         worktree: 'id:repo::/tmp/repo/feature'
       },
       { timeoutMs: 60_000 }
+    )
+  })
+
+  it('prints a terminal-safe URL if Quirky cannot open the browser', async () => {
+    queueFixtures(
+      callMock,
+      worktreeListFixture([buildWorktree('/tmp/repo/feature', 'feature/foo')])
+    )
+    callMock.mockRejectedValueOnce(new RuntimeClientError('browser_error', 'No browser host'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await main(['open-url', '--url', 'https://example.com/\x1b[0m\nlogin'], '/tmp/repo/feature')
+
+    expect(error).toHaveBeenCalledWith(
+      'No browser host\nOpen it in a browser yourself: https://example.com/\\x1b[0m\\x0alogin'
     )
   })
 

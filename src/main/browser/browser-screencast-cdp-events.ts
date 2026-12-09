@@ -17,6 +17,8 @@ type BrowserScreencastMessageHandlerDeps = {
   isClosed: () => boolean
   isStopping: () => boolean
   queueFrame: (frame: PendingScreencastFrame) => void
+  isDuplicateRawLiveFrame: (data: string, metadata: BrowserScreencastFrameMetadata) => boolean
+  paceDuplicateAck: (sessionId: number) => void
   ackScreencastFrame: (sessionId: number | undefined) => void
   scheduleNavigationFrameCapture: () => void
   clearNavigationCaptureTimer: () => void
@@ -31,6 +33,7 @@ export function createBrowserScreencastMessageHandler(
   deps: BrowserScreencastMessageHandlerDeps
 ): (event: unknown, method: string, params: unknown) => void {
   const { dbg, options, isClosed, isStopping, queueFrame, ackScreencastFrame } = deps
+  const { isDuplicateRawLiveFrame, paceDuplicateAck } = deps
   const { scheduleNavigationFrameCapture, clearNavigationCaptureTimer, bumpSnapshotGeneration } =
     deps
   const { observeGuestViewSize, openDialog } = deps
@@ -101,6 +104,12 @@ export function createBrowserScreencastMessageHandler(
         ackScreencastFrame(sessionId)
         return
       }
+      if (isDuplicateRawLiveFrame(data, metadata)) {
+        bumpSnapshotGeneration()
+        clearNavigationCaptureTimer()
+        paceDuplicateAck(sessionId)
+        return
+      }
       const decoded = Buffer.from(data, 'base64')
       const image =
         decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
@@ -120,7 +129,9 @@ export function createBrowserScreencastMessageHandler(
       queueFrame({
         metadata: enrichFrameMetadata(metadata, imageSize, options),
         image,
-        sessionId
+        sessionId,
+        rawBase64: data,
+        rawMetadata: metadata
       })
     } catch {
       ackScreencastFrame(sessionId)

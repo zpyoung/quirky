@@ -18,12 +18,6 @@ describe('buildGuestOverlayScript', () => {
     expect(typeof script).toBe('string')
   })
 
-  it('returns a non-empty string for finalize action', () => {
-    const script = buildGuestOverlayScript('finalize')
-    expect(script).toBeTruthy()
-    expect(typeof script).toBe('string')
-  })
-
   it('returns a non-empty string for teardown action', () => {
     const script = buildGuestOverlayScript('teardown')
     expect(script).toBeTruthy()
@@ -89,12 +83,6 @@ describe('buildGuestOverlayScript', () => {
     const script = buildGuestOverlayScript('teardown')
     expect(script).toContain('cleanup')
     expect(script).toContain('__quirkyGrab')
-  })
-
-  it('teardown script cancels pending awaitClick', () => {
-    const script = buildGuestOverlayScript('teardown')
-    expect(script).toContain('cancelAwait')
-    expect(buildGuestOverlayScript('awaitClick')).toContain('__quirkyCancelled')
   })
 
   it('arm script uses full-viewport overlay as click catcher', () => {
@@ -244,7 +232,7 @@ describe('awaitClick under a Zone.js-patched global Promise', () => {
   } {
     const grab: Record<string, unknown> = {
       extractPayload: options?.extractPayload ?? validPayload,
-      getCurrentElement: options?.getCurrentElement ?? ((): unknown => ({})),
+      pendingPicks: [],
       freezeHighlight(): void {},
       cleanup(): void {}
     }
@@ -253,7 +241,7 @@ describe('awaitClick under a Zone.js-patched global Promise', () => {
     const pick = (type: string): void => {
       const onPick = grab.onPick
       if (typeof onPick === 'function') {
-        onPick({ type })
+        onPick({ type, element: options?.getCurrentElement ? options.getCurrentElement() : {} })
       }
     }
     return {
@@ -270,12 +258,6 @@ describe('awaitClick under a Zone.js-patched global Promise', () => {
       Promise: ZoneAwarePromiseLike,
       Error
     })
-
-  it('returns the payload through a native async promise, not the page-global Promise', () => {
-    const script = buildGuestOverlayScript('awaitClick')
-    expect(script).toContain('(async function()')
-    expect(script).toContain('return await new Promise(')
-  })
 
   it('resolves { page, target } across the boundary despite ZoneAwarePromise', async () => {
     const harness = armGrabHarness()

@@ -18,6 +18,7 @@ import {
   INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY,
   screencastSubscriberIsGhost
 } from '../browser-screencast-ghost-subscriber-eviction'
+import { isRemoteRuntimeBinaryFrameWithinLimit } from '../../../shared/remote-runtime-memory-limits'
 import type { BrowserScreencastSession } from '../../browser/browser-screencast-stream-types'
 import type { RpcBinarySender } from '../rpc/rpc-binary-sender'
 import { getRuntimeDesktopSurface } from '../runtime-desktop-surface'
@@ -103,7 +104,8 @@ export class RuntimeBrowserScreencasts {
         stopping: false,
         subscribers,
         viewportOwnerSubscriptionId: null,
-        appliedBudget: budget
+        appliedBudget: budget,
+        lastFrame: null
       }
       // Why: guest frames come from the window's compositor, which a throttled hidden window stops.
       const win = this.host.getAvailableAuthoritativeWindow()
@@ -131,6 +133,7 @@ export class RuntimeBrowserScreencasts {
         ...viewport,
         holdPaint: () => browserManager.holdPaintForCapture(guest.id),
         onFrame: (bytes) => {
+          pendingRecord.lastFrame = isRemoteRuntimeBinaryFrameWithinLimit(bytes) ? bytes : null
           const ghosts: string[] = []
           for (const [subscriptionId, subscriber] of pendingRecord.subscribers) {
             // A slow viewer drops this frame without stalling every other viewer.
@@ -190,10 +193,11 @@ export class RuntimeBrowserScreencasts {
             subscriber.resolveDone()
           }
           pendingRecord.subscribers.clear()
+          pendingRecord.lastFrame = null
         })
         .catch(() => {})
     }
-    active.subscribers.set(subscriptionId, {
+    const subscriber: ActiveBrowserScreencastSubscriber = {
       sendBinary: stream.sendBinary,
       emit: stream.emit,
       done: subscriberDone,
@@ -209,7 +213,8 @@ export class RuntimeBrowserScreencasts {
           : undefined,
       ...(params.contextMenus === 1 && stream.pairedDeviceId ? { takesContextMenus: true } : {}),
       delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY
-    })
+    }
+    active.subscribers.set(subscriptionId, subscriber)
     // Why: normalizeScreencastViewport keeps undefined dimensions, so a sizeless
     // subscriber taking ownership would clear the emulation for every viewer.
     if (hasScreencastViewportSize(viewport)) {
@@ -226,10 +231,21 @@ export class RuntimeBrowserScreencasts {
     }
     try {
       if (!createdPageStream) {
-        if (active.viewportOwnerSubscriptionId === subscriptionId) {
+        const ownsViewport = active.viewportOwnerSubscriptionId === subscriptionId
+        if (ownsViewport) {
           await session.updateViewport(viewport)
         }
         await applySharedScreencastFrameBudget(active, session)
+        if (
+          !ownsViewport &&
+          !active.stopping &&
+          active.subscribers.has(subscriptionId) &&
+          !subscriber.delivery.hasDeliveredFrame &&
+          subscriber.pendingFrame === null &&
+          active.lastFrame !== null
+        ) {
+          deliverScreencastSubscriberFrame(subscriber, active.lastFrame)
+        }
       }
     } catch (error) {
       this.leaveScreencastSubscriber(active, subscriptionId, session)

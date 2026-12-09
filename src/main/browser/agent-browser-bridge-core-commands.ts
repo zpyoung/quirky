@@ -7,6 +7,7 @@ import type {
 } from '../../shared/runtime-types'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../shared/clipboard-text'
 import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
+import { redactBrowserMetadata } from '../../shared/browser-metadata-redaction'
 import { BrowserError } from './cdp-bridge'
 import { QUIRKY_TAB_SESSION_PREFIX } from './agent-browser-orphan-sweep'
 import { FILL_ELEMENT_FUNCTION } from './browser-element-functions'
@@ -19,6 +20,7 @@ import { AgentBrowserBridgeQueue } from './agent-browser-bridge-queue'
 import { assertRemoteCliPageAccess } from './remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from './agent-browser-snapshot-arguments'
 import { getBrowserPasskeyRequest } from './browser-passkey-requests'
+import { enrichSnapshotWithDomInteractiveFallback } from './agent-browser-snapshot-dom-fallback'
 
 export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQueue {
   async snapshot(
@@ -27,23 +29,50 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
     options: BrowserSnapshotOptions = {}
   ): Promise<BrowserSnapshotResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
-      const result = (await this.execAgentBrowser(
-        sessionName,
-        agentBrowserSnapshotArgs(options)
-      )) as BrowserSnapshotResult
-      // The agent now holds this tree, so its next action diffs against a fresh baseline.
-      this.forgetDeltaBaseline(sessionName)
-      // agent-browser's snapshot carries neither, so read them off the page it captured.
       const wc = this.requireTargetWebContents(target)
-      // The page may have navigated somewhere an SSH host must not see while the snapshot ran.
-      assertRemoteCliPageAccess(wc.id)
-      return {
-        ...result,
-        browserPageId: target.browserPageId,
-        url: wc.getURL(),
-        title: wc.getTitle(),
-        passkeyRequest: getBrowserPasskeyRequest(wc.id)
+      const initialUrl = wc.getURL()
+      let navigated = false
+      const onNavigate = (): void => {
+        navigated = true
+      }
+      wc.on('did-navigate', onNavigate)
+      try {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the helper returns the snapshot and refs; Quirky adds page metadata.
+        const result = (await this.execAgentBrowser(
+          sessionName,
+          agentBrowserSnapshotArgs(options)
+        )) as BrowserSnapshotResult
+        this.forgetDeltaBaseline(sessionName)
+        const live = this.requireTargetWebContents(target)
+        assertRemoteCliPageAccess(live.id)
+        const url = live.getURL()
+        const title = live.getTitle()
+        const enriched = await enrichSnapshotWithDomInteractiveFallback(
+          live,
+          result.snapshot,
+          options,
+          {
+            skip:
+              this.sessions.get(sessionName)?.clearChildFrameNavListener !== undefined ||
+              navigated ||
+              live !== wc ||
+              url !== initialUrl,
+            isStale: () => navigated
+          }
+        )
+        assertRemoteCliPageAccess(live.id)
+        return redactBrowserMetadata({
+          ...result,
+          ...enriched,
+          browserPageId: target.browserPageId,
+          url,
+          title,
+          passkeyRequest: getBrowserPasskeyRequest(live.id)
+        })
+      } finally {
+        if (!wc.isDestroyed()) {
+          wc.removeListener('did-navigate', onNavigate)
+        }
       }
     })
   }

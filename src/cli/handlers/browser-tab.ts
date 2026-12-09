@@ -20,7 +20,12 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../flags'
-import { RuntimeClientError } from '../runtime-client'
+import {
+  RuntimeClientError,
+  RuntimeRpcFailureError,
+  type RuntimeRpcSuccess
+} from '../runtime-client'
+import { escapeTerminalControlCharacters } from '../../shared/terminal-control-character-escape'
 import { isBrowserTabSplitDirection } from '../../shared/browser-tab-split-direction'
 import { BROWSER_HEADLESS_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
 import { getBrowserWorktreeSelector } from '../selectors'
@@ -30,12 +35,25 @@ import { withNonBrowserTabTypes } from './tab-all-types'
 const BROWSER_ONLY_TAB_HANDLERS: Record<string, CommandHandler> = {
   'open-url': async ({ flags, client, cwd, json }) => {
     const url = getRequiredStringFlag(flags, 'url')
-    const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
-    const result = await client.call<{ browserPageId: string }>(
-      'browser.openUrl',
-      { url, worktree },
-      { timeoutMs: 60_000 }
-    )
+    let result: RuntimeRpcSuccess<{ browserPageId: string }>
+    try {
+      const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
+      result = await client.call<{ browserPageId: string }>(
+        'browser.openUrl',
+        { url, worktree },
+        { timeoutMs: 60_000 }
+      )
+    } catch (error) {
+      const line = `\nOpen it in a browser yourself: ${escapeTerminalControlCharacters(url, true)}`
+      if (!(error instanceof Error)) {
+        throw new RuntimeClientError('runtime_error', `${String(error)}${line}`)
+      }
+      error.message += line
+      if (error instanceof RuntimeRpcFailureError) {
+        error.response.error.message = error.message
+      }
+      throw error
+    }
     printResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
   },
   'tab list': async ({ flags, client, cwd, json }) => {

@@ -73,6 +73,7 @@ export function useRemoteBrowserPageInput({
   busy,
   pickerAvailable,
   pagePointerOwned,
+  multiPickAvailable = false,
   inputQueue,
   imageRef,
   keyboardProxyRef,
@@ -94,6 +95,7 @@ export function useRemoteBrowserPageInput({
   pickerAvailable: boolean
   /** A page tool (the element picker) owns the pointer: hover and right presses go to the page. */
   pagePointerOwned: boolean
+  multiPickAvailable?: boolean
   inputQueue: RemoteBrowserInputQueue
   imageRef: React.RefObject<HTMLImageElement | null>
   keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
@@ -158,6 +160,7 @@ export function useRemoteBrowserPageInput({
     scheduleRemoteTabInfoRefresh,
     setPaneNotice
   })
+  const additivePressRef = useRef<number | null>(null)
   const getRemoteImagePoint = useCallback(
     (event: { clientX: number; clientY: number }): { x: number; y: number } | null => {
       const image = imageRef.current
@@ -204,6 +207,11 @@ export function useRemoteBrowserPageInput({
     const modifiers = pointerModifiers(event, button === 'right')
     event.preventDefault()
     keyboardProxyRef.current?.focus({ preventScroll: true })
+    const additive = multiPickAvailable && pagePointerOwned && button === 'left' && event.shiftKey
+    if (additive) {
+      additivePressRef.current = event.pointerId
+      heldPointer.current = null
+    }
     // Why: a release over the letterbox gutter or outside the pane must still send mouseUp, or
     // the host page keeps the button held.
     if (typeof image.setPointerCapture === 'function') {
@@ -221,6 +229,15 @@ export function useRemoteBrowserPageInput({
       closeForPageInput()
       try {
         const params = { worktree: runtimeWorktree, page: pageId }
+        if (additive) {
+          await callRuntimeRpc(
+            target,
+            'browser.mouseClick',
+            { ...params, ...point, button, modifiers: ['shift'] },
+            { timeoutMs: 15_000, suppressFeatureInteraction: true }
+          )
+          return
+        }
         await callRuntimeRpc(
           target,
           'browser.mouseMove',
@@ -267,6 +284,11 @@ export function useRemoteBrowserPageInput({
   }
 
   const handleRemotePointerUp = (event: React.PointerEvent<HTMLImageElement>): void => {
+    if (additivePressRef.current === event.pointerId) {
+      additivePressRef.current = null
+      event.preventDefault()
+      return
+    }
     const held = heldPointer.current
     if (!held || held.pointerId !== event.pointerId) {
       return

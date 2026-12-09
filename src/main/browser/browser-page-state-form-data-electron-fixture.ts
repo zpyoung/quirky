@@ -65,7 +65,7 @@ async function run(): Promise<void> {
 
   contents.once('did-start-navigation', () => preserveBrowserGuestFormData(contents))
   const replaced = Promise.withResolvers<void>()
-  contents.once('did-navigate-in-page', replaced.resolve)
+  contents.once('did-navigate-in-page', () => replaced.resolve())
   await contents.executeJavaScript('history.replaceState(null, "", location.href)')
   await replaced.promise
   const afterReplace = readBrowserGuestCurrentFormData(contents)

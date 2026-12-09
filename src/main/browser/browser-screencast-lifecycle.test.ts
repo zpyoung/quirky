@@ -140,6 +140,8 @@ describe('browser screencast lifecycle', () => {
       isClosed: () => false,
       isStopping: () => false,
       queueFrame: vi.fn(),
+      isDuplicateRawLiveFrame: () => false,
+      paceDuplicateAck: vi.fn(),
       ackScreencastFrame,
       scheduleNavigationFrameCapture: vi.fn(),
       clearNavigationCaptureTimer: vi.fn(),

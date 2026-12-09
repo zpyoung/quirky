@@ -29,6 +29,7 @@ import {
 import { HistoryReader } from './history-reader'
 import type { PtyBackgroundStreamEvent } from '../providers/pty-provider-contract'
 import type { DaemonPtyRouterDataEvent, DaemonPtyRouterExitEvent } from './daemon-pty-router-events'
+import { isProvenProcessExit } from '../../shared/terminal-exit-cause'
 
 export type PendingDaemonSpawnOperation = {
   exitsBySessionId: Map<string, { code: number; incarnationId?: string }[]>
@@ -186,9 +187,13 @@ export abstract class DaemonPtyRuntimeState {
     this.lastFullCheckpointAt.delete(sessionId)
     this.stopCheckpointTimerIfIdle()
     if (this.historyManager) {
-      void this.historyManager
-        .closeSession(sessionId, exitCode)
-        .catch((error) => console.warn('[history] closeSession failed:', sessionId, error))
+      if (isProvenProcessExit(exitCode)) {
+        void this.historyManager
+          .closeSession(sessionId, exitCode)
+          .catch((error) => console.warn('[history] closeSession failed:', sessionId, error))
+      } else {
+        this.historyManager.suspendSession(sessionId)
+      }
     }
     this.initialCwds.delete(sessionId)
     this.wslDistrosBySessionId.delete(sessionId)

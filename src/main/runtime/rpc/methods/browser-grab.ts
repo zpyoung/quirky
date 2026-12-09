@@ -1,7 +1,12 @@
 import { defineMethod, defineStreamingMethod } from '../core'
 import {
   GrabAwait,
+  GrabCancel,
+  GrabCaptureClean,
   GrabCaptureSelection,
+  GrabLabelAvoidArea,
+  GrabNavigate,
+  GrabPickedPresent,
   GrabSetMode,
   GrabTarget,
   GrabViewportBridge
@@ -12,7 +17,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.setMode',
     permission: 'workspace',
     params: GrabSetMode,
-    handler: async (params, { runtime }) => runtime.browserGrabSetMode(params)
+    handler: async (params, { runtime, signal }) => runtime.browserGrabSetMode(params, signal)
   }),
   defineMethod({
     name: 'browser.grab.await',
@@ -23,7 +28,7 @@ export const BROWSER_GRAB_METHODS = [
   defineMethod({
     name: 'browser.grab.cancel',
     permission: 'workspace',
-    params: GrabTarget,
+    params: GrabCancel,
     handler: async (params, { runtime }) => runtime.browserGrabCancel(params)
   }),
   defineMethod({
@@ -37,6 +42,30 @@ export const BROWSER_GRAB_METHODS = [
     permission: 'workspace',
     params: GrabTarget,
     handler: async (params, { runtime }) => runtime.browserGrabExtractHover(params)
+  }),
+  defineMethod({
+    name: 'browser.grab.navigate',
+    permission: 'workspace',
+    params: GrabNavigate,
+    handler: async (params, { runtime }) => runtime.browserGrabNavigate(params)
+  }),
+  defineMethod({
+    name: 'browser.grab.pickedPresent',
+    permission: 'workspace',
+    params: GrabPickedPresent,
+    handler: async (params, { runtime }) => runtime.browserGrabPickedPresent(params)
+  }),
+  defineMethod({
+    name: 'browser.grab.captureClean',
+    permission: 'workspace',
+    params: GrabCaptureClean,
+    handler: async (params, { runtime, signal }) => runtime.browserGrabCaptureClean(params, signal)
+  }),
+  defineMethod({
+    name: 'browser.grab.labelAvoidArea',
+    permission: 'workspace',
+    params: GrabLabelAvoidArea,
+    handler: async (params, { runtime }) => runtime.browserGrabLabelAvoidArea(params)
   }),
   defineMethod({
     name: 'browser.grab.viewportBridge',

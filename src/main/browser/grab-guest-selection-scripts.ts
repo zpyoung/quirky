@@ -1,101 +1,51 @@
-export const AWAIT_CLICK_SCRIPT = `(async function() {
-  // Why: hand the click result to executeJavaScript through a native (intrinsic)
-  // Promise. On pages that replace the global Promise with a non-native thenable
-  // — e.g. Angular Zone.js's ZoneAwarePromise — a bare \`new Promise(...)\` is not
-  // recognized as a promise by Electron, so its raw wrapper object (exposing
-  // __zone_symbol__state/__value instead of { page, target }) crosses the boundary
-  // and main rejects it as an invalid payload structure. An async function's
-  // promise comes from the engine intrinsic that page code cannot reassign, so
-  // Electron always unwraps it to the resolved payload.
+export const AWAIT_CLICK_SCRIPT = `(async function(pickerId) {
+  // Electron unwraps the intrinsic async promise even when Zone.js patches the global constructor.
   return await new Promise(function(resolve, reject) {
     'use strict';
     var grab = window.__quirkyGrab;
-    if (!grab) {
-      reject(new Error('Grab not armed'));
+    if (!grab || (pickerId !== null && grab.id !== pickerId)) {
+      resolve({ __quirkyCancelled: true });
       return;
     }
-
-    function extractSelectedPayload(el) {
-      try {
-        return grab.extractPayload(el);
-      } catch (error) {
-        grab.cleanup();
-        reject(error instanceof Error ? error : new Error('Failed to extract element context'));
-        return null;
-      }
-    }
-
-    // The overlay blocks the press and hands it here; a later await replaces this one.
-    grab.onPick = function(e) {
+    if (grab.cancelAwait) grab.cancelAwait();
+    function finish() {
       grab.onPick = null;
-      var el = grab.getCurrentElement();
-      if (!el) {
-        grab.cleanup();
+      grab.cancelAwait = null;
+    }
+    grab.onPick = function(event) {
+      finish();
+      var element = event.element;
+      if (!element) {
         reject(new Error('cancelled'));
         return;
       }
-      var payload = extractSelectedPayload(el);
-      if (!payload) return;
-      // Why: freeze the highlight instead of removing it so the user sees
-      // which element was selected while the copy menu is shown. Teardown
-      // happens later when the renderer calls setGrabMode(false) or re-arms.
-      grab.freezeHighlight(payload.page.capturedAt);
-      // The marker opens the action menu instead of auto-copying.
-      resolve(e.type === 'contextmenu' ? { __quirkyContextMenu: true, payload: payload } : payload);
+      try {
+        var payload = grab.extractPayload(element, event.document);
+        if (!payload) {
+          throw new Error('cancelled');
+        }
+        if (event.additive) {
+          resolve({ __quirkyAdditive: true, payload: payload });
+          return;
+        }
+        grab.freezeHighlight(payload.page.selectionId || payload.page.capturedAt, element);
+        resolve(event.type === 'contextmenu' ? { __quirkyContextMenu: true, payload: payload } : payload);
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error('Failed to extract element context'));
+      }
     };
-
-    // Store cancel hook so teardown can settle the Promise
     grab.cancelAwait = function() {
-      grab.cleanup();
-      // Why: teardown cancellation is a normal user flow; resolving a marker
-      // avoids a noisy guest-console Error while main still treats it as cancel.
+      finish();
       resolve({ __quirkyCancelled: true });
     };
+    var next = grab.pendingPicks.shift();
+    if (next) grab.onPick(next);
   });
-})()`
+})`
 
-export const FINALIZE_SCRIPT = `(function() {
+export const TEARDOWN_SCRIPT = `(function(pickerId) {
   'use strict';
   var grab = window.__quirkyGrab;
-  if (!grab) return null;
-  var el = grab.getCurrentElement();
-  if (!el) return null;
-  var payload = null;
-  try {
-    payload = grab.extractPayload(el);
-  } catch (e) {
-    grab.cleanup();
-    return null;
-  }
-  grab.cleanup();
-  return payload;
-})()`
-
-// extractHover: read payload but keep overlay/listeners active so the user can keep picking (C/S shortcut copy, no click).
-export const EXTRACT_HOVER_SCRIPT = `(function() {
-  'use strict';
-  var grab = window.__quirkyGrab;
-  if (!grab) return null;
-  var el = grab.getCurrentElement();
-  if (!el) return null;
-  try {
-    return grab.extractPayload(el);
-  } catch (e) {
-    return null;
-  }
-})()`
-
-export const TEARDOWN_SCRIPT = `(function() {
-  'use strict';
-  var grab = window.__quirkyGrab;
-  if (!grab) return true;
-  // If there's an active awaitClick Promise, cancel it: cancelAwait resolves
-  // it with the __quirkyCancelled marker so the executeJavaScript call in main
-  // settles the grab op as a cancellation.
-  if (grab.cancelAwait) {
-    grab.cancelAwait();
-  } else {
-    grab.cleanup();
-  }
-  return true;
-})()`
+  if (grab && (pickerId === null || grab.id === pickerId)) grab.cleanup();
+  return !document.getElementById('__quirky-grab-host');
+})`

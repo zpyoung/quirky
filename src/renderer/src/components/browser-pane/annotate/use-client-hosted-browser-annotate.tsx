@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, type RefObject } from 'react'
 import type { ClientHostedBrowserPagePaneProps } from '../describe-page/browser-page-types'
 import { bindGuestAnnotationDocument } from './bind-guest-annotation-document'
-import { MarkupOverlay } from './MarkupOverlay'
 import { useBrowserPageMarkupCapture } from './use-browser-page-markup-capture'
 import { useBrowserGuestAnnotateTools } from './use-browser-guest-annotate-tools'
 import { BrowserGuestAnnotateOverlays } from './browser-guest-annotate-overlays'
-import { BrowserGuestGrabBanner } from './browser-guest-grab-banner'
 
 export function useClientHostedBrowserAnnotate({
   browserTab,
@@ -17,6 +15,7 @@ export function useClientHostedBrowserAnnotate({
   chromeShortcutScope,
   unavailable,
   showFailureOverlay,
+  findOpen,
   showNewTab,
   webviewRef,
   viewportRef
@@ -24,6 +23,7 @@ export function useClientHostedBrowserAnnotate({
   unavailable: boolean
   showFailureOverlay: boolean
   showNewTab: boolean
+  findOpen: boolean
   webviewRef: RefObject<Electron.WebviewTag | null>
   viewportRef: RefObject<HTMLDivElement | null>
 }) {
@@ -40,6 +40,7 @@ export function useClientHostedBrowserAnnotate({
     isActive,
     toolsDisabled,
     markupIsActive: markup.isActive,
+    markup,
     containerRef: viewportRef,
     guestSurfaceRef: webviewRef,
     currentDocumentUrl: currentUrl,
@@ -102,38 +103,31 @@ export function useClientHostedBrowserAnnotate({
 
   return {
     bindGuest,
-    banner: <BrowserGuestGrabBanner tools={annotate} worktreeId={worktreeId} />,
     tools: {
       tools: annotate.elementTools,
       markup: {
         active: markup.isActive,
-        disabled: disabled || annotate.grab.state !== 'idle',
-        onToggle: () => (markup.isActive ? markup.cancel() : void markup.start()),
+        disabled,
+        onToggle: () => annotate.palette?.select('draw', true),
         canShowDiscoveryHint: isActive
       },
       notes: annotate.notes
     },
     overlays: (
-      <>
-        {showOverlay && markup.baseImage ? (
-          <MarkupOverlay
-            baseImage={markup.baseImage}
-            busy={markup.state === 'composing'}
-            onComplete={(input) => void markup.complete(input)}
-            onCancel={markup.cancel}
-          />
-        ) : null}
-        <BrowserGuestAnnotateOverlays
-          grab={annotate.grab}
-          annotationSend={annotate.annotationSend}
-          grabAnnotations={annotate.grabAnnotations}
-          containerRef={viewportRef}
-          guestSurfaceRef={webviewRef}
-          browserOverlayViewport={annotate.browserOverlayViewport}
-          worktreeId={worktreeId}
-          currentUrl={currentUrl}
-        />
-      </>
+      <BrowserGuestAnnotateOverlays
+        markup={disabled ? undefined : markup}
+        palette={annotate.palette}
+        findOpen={findOpen}
+        toolTargetId={browserPageId}
+        grab={annotate.grab}
+        annotationSend={annotate.annotationSend}
+        grabAnnotations={annotate.grabAnnotations}
+        containerRef={viewportRef}
+        guestSurfaceRef={webviewRef}
+        browserOverlayViewport={annotate.browserOverlayViewport}
+        worktreeId={worktreeId}
+        currentUrl={currentUrl}
+      />
     )
   }
 }

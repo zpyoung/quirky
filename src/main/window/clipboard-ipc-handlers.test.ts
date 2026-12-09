@@ -680,13 +680,15 @@ describe('registerClipboardHandlers', () => {
       'data:image/png;base64,',
       'A'.repeat(CLIPBOARD_IMAGE_MAX_BASE64_CHARS + 1)
     ].join('')
-    handlers.get('clipboard:writeImage')?.(makeClipboardEvent(), dataUrl)
+    expect(() => handlers.get('clipboard:writeImage')?.(makeClipboardEvent(), dataUrl)).toThrow(
+      'Clipboard image is too large'
+    )
 
     expect(nativeImageCreateFromBufferMock).not.toHaveBeenCalled()
     expect(clipboardWriteImageMock).not.toHaveBeenCalled()
   })
 
-  it('ignores clipboard write images with oversized decoded dimensions', () => {
+  it('rejects clipboard write images with oversized decoded dimensions', () => {
     nativeImageCreateFromBufferMock.mockReturnValue({
       getSize: () => ({ height: 1, width: CLIPBOARD_IMAGE_MAX_PIXELS + 1 }),
       isEmpty: () => false
@@ -695,7 +697,9 @@ describe('registerClipboardHandlers', () => {
     registerClipboardHandlers({} as never)
 
     const handlers = getRegisteredHandlers()
-    handlers.get('clipboard:writeImage')?.(makeClipboardEvent(), 'data:image/png;base64,AAAA')
+    expect(() =>
+      handlers.get('clipboard:writeImage')?.(makeClipboardEvent(), 'data:image/png;base64,AAAA')
+    ).toThrow('Clipboard image is too large')
 
     expect(nativeImageCreateFromBufferMock).toHaveBeenCalled()
     expect(clipboardWriteImageMock).not.toHaveBeenCalled()

@@ -25,6 +25,10 @@ const routing = vi.hoisted((): RoutingState => ({
   canOpenOwnedBrowser: true
 }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => routing } }))
+vi.mock('@/lib/client-creation-action-policy', () => ({
+  getClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } }),
+  getLocalClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } })
+}))
 vi.mock('@/lib/workspace-browser-tab-open', () => ({
   canOpenWorkspaceBrowserTabOnRuntime: () => routing.canOpenOwnedBrowser,
   canOpenWorkspaceBrowserTabOnSsh: () => routing.canOpenOwnedBrowser
@@ -83,14 +87,16 @@ function clickLink({
     extensions: [StarterKit],
     content: `<p><a href="${href}">example</a></p>`
   })
+  const event = new MouseEvent('click', {
+    metaKey: isMac && modKey,
+    ctrlKey: !isMac && modKey,
+    shiftKey
+  })
+  Object.defineProperty(event, 'target', { value: editor.view.dom.querySelector('a') })
   return handleRichMarkdownEditorClick({
     activateMarkdownLink,
     editorRef: { current: editor },
-    event: new MouseEvent('click', {
-      metaKey: isMac && modKey,
-      ctrlKey: !isMac && modKey,
-      shiftKey
-    }),
+    event,
     filePath: '/repo/docs/README.md',
     isMac,
     htmlSuperscriptLinkContext: createRichMarkdownHtmlSuperscriptLinkContext({
@@ -171,22 +177,19 @@ describe('rich Markdown alternate browser click', () => {
     expect(openOwnedBrowser).not.toHaveBeenCalled()
   })
 
-  it('keeps plain modifier clicks on the existing activation path', () => {
+  it('opens an external link per Link routing on a modifier click without Shift', () => {
     expect(clickLink({ shiftKey: false })).toBe(true)
-    expect(activateMarkdownLink).toHaveBeenCalledWith(
-      'https://example.com/docs',
-      expect.objectContaining({
-        worktreeId: 'wt-1',
-        sourceOwner: { kind: 'local' }
-      })
-    )
+    expect(openUrl).toHaveBeenCalledWith('https://example.com/docs')
+    expect(activateMarkdownLink).not.toHaveBeenCalled()
     expect(createBrowserTab).not.toHaveBeenCalled()
   })
 
-  it('keeps Shift alone from opening a link', () => {
-    expect(clickLink({ modKey: false })).toBe(false)
-    expect(activateMarkdownLink).not.toHaveBeenCalled()
-    expect(createBrowserTab).not.toHaveBeenCalled()
+  it('opens an external link in Quirky on a plain click when Link routing is on', () => {
+    routing.settings = { openLinksInApp: true, openLinksInAppModifierInverts: false }
+    expect(clickLink({ shiftKey: false, modKey: false })).toBe(true)
+    expect(createBrowserTab).toHaveBeenCalledWith('wt-1', 'https://example.com/docs', {
+      activate: true
+    })
     expect(openUrl).not.toHaveBeenCalled()
   })
 

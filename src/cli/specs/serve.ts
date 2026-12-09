@@ -6,10 +6,11 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve'],
     summary: 'Start an Quirky runtime server without opening a desktop window',
     usage:
-      'quirky serve [--port <port>] [--pairing-address <host>] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--json]',
+      'quirky serve [--port <port>] [--bind <ip>] [--pairing-address <host>] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'port',
+      'bind',
       'pairing-address',
       'mobile-pairing',
       'no-pairing',
@@ -22,6 +23,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Runs in the foreground and prints the bound endpoint, advertised endpoint, and pairing status. Stop it with Ctrl+C.',
       'With --port, serve exits with an error when that port is already in use. Without it, serve uses 6778 and moves to another port when 6778 is taken.',
+      '--bind sets the quirkyd listen address and is not supported by Electron serve. Standalone quirkyd defaults to loopback; pass --bind 0.0.0.0 to listen on every IPv4 interface.',
       '--pairing-address changes only the client-advertised address; use a reachable LAN, Tailscale, SSH-forward, or reverse-proxy endpoint.',
       'Use --recipe-json with --project-root from VM recipes to print the recipe result JSON and leave the server running.',
       'Use --mobile-pairing to print a mobile-scoped pairing QR/link instead of the default runtime-environment pairing link.',

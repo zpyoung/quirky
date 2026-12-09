@@ -35,7 +35,6 @@ function createRig(options: {
     recoveryNavigationValidationRef: { current: null },
     onUpdatePageStateRef: { current: onUpdatePageState },
     onSetUrlRef: { current: onSetUrl },
-    setBrowserOverlayViewport: vi.fn(),
     setAddressBarValue,
     focusAddressBarNow: () => false
   })

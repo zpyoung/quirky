@@ -16,7 +16,19 @@ import {
 import type { PreloadApi } from '../api-types'
 import type { BrowserUserAgentMode } from '../../shared/browser-user-agent-mode'
 import type { ManagedBrowserProfileOwner } from '../../shared/browser-profile-scope'
-import type { GrabIntent } from '../../shared/browser-grab-types'
+import type {
+  BrowserAwaitGrabSelectionArgs,
+  BrowserCancelGrabArgs,
+  BrowserCaptureSelectionScreenshotArgs,
+  BrowserExtractHoverArgs,
+  BrowserGrabActionShortcutArgs,
+  BrowserGrabPickedElementPresentArgs,
+  BrowserNavigateGrabArgs,
+  BrowserSetGrabLabelAvoidAreaArgs,
+  BrowserSetGrabModeArgs,
+  GrabIntent
+} from '../../shared/browser-grab-types'
+import type { BrowserCaptureCleanPageArgs } from '../../shared/browser-grab-clean-capture'
 import type {
   BrowserContextMenuRequestedEvent,
   BrowserTargetUrlChangedEvent
@@ -133,18 +145,23 @@ export const browserPageInteractionAndSessionsApi = {
   },
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelDownload', args),
-  setGrabMode: (args: { browserPageId: string; enabled: boolean }) =>
-    ipcRenderer.invoke('browser:setGrabMode', args),
-  awaitGrabSelection: (args: { browserPageId: string; opId: string }) =>
+  setGrabMode: (args: BrowserSetGrabModeArgs) => ipcRenderer.invoke('browser:setGrabMode', args),
+  awaitGrabSelection: (args: BrowserAwaitGrabSelectionArgs) =>
     ipcRenderer.invoke('browser:awaitGrabSelection', args),
-  cancelGrab: (args: { browserPageId: string }): Promise<boolean> =>
+  cancelGrab: (args: BrowserCancelGrabArgs): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelGrab', args),
-  captureSelectionScreenshot: (args: {
-    browserPageId: string
-    rect: { x: number; y: number; width: number; height: number }
-  }) => ipcRenderer.invoke('browser:captureSelectionScreenshot', args),
-  extractHoverPayload: (args: { browserPageId: string }) =>
+  captureSelectionScreenshot: (args: BrowserCaptureSelectionScreenshotArgs) =>
+    ipcRenderer.invoke('browser:captureSelectionScreenshot', args),
+  extractHoverPayload: (args: BrowserExtractHoverArgs) =>
     ipcRenderer.invoke('browser:extractHoverPayload', args),
+  navigateGrabSelection: (args: BrowserNavigateGrabArgs) =>
+    ipcRenderer.invoke('browser:navigateGrabSelection', args),
+  captureCleanPage: (args: BrowserCaptureCleanPageArgs) =>
+    ipcRenderer.invoke('browser:captureCleanPage', args),
+  grabPickedElementPresent: (args: BrowserGrabPickedElementPresentArgs) =>
+    ipcRenderer.invoke('browser:grabPickedElementPresent', args),
+  setGrabLabelAvoidArea: (args: BrowserSetGrabLabelAvoidAreaArgs) =>
+    ipcRenderer.invoke('browser:setGrabLabelAvoidArea', args),
   onGrabModeToggle: (
     callback: (browserPageId: string, intent: GrabIntent) => void
   ): (() => void) => {
@@ -156,13 +173,9 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.on('browser:grabModeToggle', listener)
     return () => ipcRenderer.removeListener('browser:grabModeToggle', listener)
   },
-  onGrabActionShortcut: (
-    callback: (args: { browserPageId: string; key: 'c' | 's' }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; key: 'c' | 's' }
-    ) => callback(data)
+  onGrabActionShortcut: (callback: (args: BrowserGrabActionShortcutArgs) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserGrabActionShortcutArgs) =>
+      callback(data)
     ipcRenderer.on('browser:grabActionShortcut', listener)
     return () => ipcRenderer.removeListener('browser:grabActionShortcut', listener)
   },

@@ -66,4 +66,5 @@ export type ActiveBrowserScreencastPage = {
   viewportOwnerSubscriptionId: string | null
   appliedBudget: BrowserScreencastFrameBudget
   stopContextMenuWatch?: () => void
+  lastFrame: Uint8Array<ArrayBufferLike> | null
 }
