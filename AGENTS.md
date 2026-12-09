@@ -99,8 +99,11 @@ Locally, run only the project that owns the files you touched:
 in a fixed list of `src/main` modules named in `config/tsconfig.cli.json`. When a change spans more
 than one project, run them one after another, never concurrently.
 
-For a single file, prefer the editor's TypeScript language server over spawning `tsc` at all; it
-answers from a graph that is already resident. `tsc --noEmit <file>` is not a substitute, because it
+For a single file, prefer a resident TypeScript language server over spawning `tsc` at all; it
+answers from a graph that is already loaded. Claude Code and opencode sessions in this repo get one
+from the repo-local `quirky-typescript` plugin, which runs this repo's own TypeScript 7 server
+(`config/scripts/agent-typescript-lsp.mjs`), so its diagnostics arrive after each edit; use the LSP
+tool for hover, definitions and references. `tsc --noEmit <file>` is not a substitute, because it
 drops the project's `paths` aliases and JSX settings and reports errors that do not exist.
 
 # Typed Observations: Quirky Issues
