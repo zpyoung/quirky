@@ -9,6 +9,8 @@ function createEditor(
 ): Editor {
   return {
     isDestroyed: false,
+    isFocused: false,
+    state: { doc: {}, selection: { eq: () => true } },
     commands: { focus },
     view: { dom: { focus: domFocus } }
   } as unknown as Editor
