@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import type * as migrateRestoredEditorFileOwnerModule from './migrate-restored-editor-file-owner'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -45,7 +46,10 @@ vi.mock('@/lib/runtime-workspace-file-route', () => ({
   findWorkspaceFileRoute: mocks.findWorkspaceFileRoute
 }))
 
-vi.mock('./migrate-restored-editor-file-owner', () => ({
+type MigrateRestoredEditorFileOwnerModule = typeof migrateRestoredEditorFileOwnerModule
+
+vi.mock('./migrate-restored-editor-file-owner', async (importOriginal) => ({
+  ...(await importOriginal<MigrateRestoredEditorFileOwnerModule>()),
   migrateRestoredEditorFileOwner: mocks.migrateRestoredEditorFileOwner
 }))
 
@@ -186,6 +190,28 @@ describe('remote sibling editor content routing', () => {
       )
     )
     expect(mocks.readRuntimeFileContent).not.toHaveBeenCalled()
+  })
+
+  it('reads a local file another workspace contains in place instead of moving its tab', async () => {
+    const activeFile = createOpenFile({
+      id: '/work/repo-b/docs/readme.md',
+      filePath: '/work/repo-b/docs/readme.md',
+      relativePath: '/work/repo-b/docs/readme.md',
+      worktreeId: 'repo-a::/work/repo-a',
+      runtimeEnvironmentId: null
+    })
+    mocks.findWorkspaceFileRoute.mockReturnValue({
+      worktreeId: 'repo-b::/work/repo-b',
+      relativePath: 'docs/readme.md',
+      executionHostId: 'local'
+    })
+    mocks.readRuntimeFileContent.mockResolvedValue({ content: '# readme', isBinary: false })
+
+    await act(async () => root?.render(<HookProbe activeFile={activeFile} />))
+
+    await vi.waitFor(() => expect(latestFileContents[activeFile.id]?.content).toBe('# readme'))
+    // Why: moving the active tab to its owner switched the user's workspace.
+    expect(mocks.migrateRestoredEditorFileOwner).not.toHaveBeenCalled()
   })
 
   it('reports a sibling-owner collision instead of remaining in loading state', async () => {
