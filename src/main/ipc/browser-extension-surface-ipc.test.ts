@@ -115,7 +115,8 @@ function fixture(tabId = 11, windowId = 21) {
     webContents: host
   })
   // SAFETY: The activation recorder uses the host only as an identity key.
-  recordExtensionTabActivation(host as unknown as Electron.WebContents, pageId)
+  const hostContents = host as unknown as Electron.WebContents
+  recordExtensionTabActivation(hostContents, pageId)
   const request = (raw: unknown) =>
     native.handlers.get(BROWSER_EXTENSION_SURFACE_CHANNEL)?.(
       { sender: host, senderFrame: host.mainFrame },
@@ -135,6 +136,7 @@ function fixture(tabId = 11, windowId = 21) {
     openPanel,
     action,
     host,
+    hostContents,
     guest,
     visible,
     focused,
@@ -176,6 +178,17 @@ it('never sends a popup grant to a different Session or a background owner windo
   })
   expect(target.host.send).not.toHaveBeenCalled()
   expect(foreign.host.send).not.toHaveBeenCalled()
+})
+
+it('lists the owned extension before activation and never grants a background surface', async () => {
+  const target = fixture()
+  recordExtensionTabActivation(target.hostContents, 'another-page')
+  target.visible.mockReturnValue(false)
+  target.focused.mockReturnValue(false)
+  expect(await target.list()).toMatchObject({ items: [{ id, action: 'popup', sidePanel: true }] })
+  target.host.emit('before-mouse-event', {}, { type: 'mouseUp', button: 'left' })
+  expect(await target.activate()).toBeNull()
+  expect(await target.openPanel()).toBeNull()
 })
 
 it('requires fresh native input for each toolbar activation and respects a disabled action', async () => {

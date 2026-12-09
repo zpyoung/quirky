@@ -129,6 +129,29 @@ for (const mode of ['popup', 'worker'] as const) {
       },
       { target: worktreeId, partition: profile.partition, profileId: profile.id, pageId: PAGE_ID }
     )
+    const host = await electronApp.browserWindow(quirkyPage)
+    const hostId = await host.evaluate((window) => window.webContents.id)
+    await expect
+      .poll(() =>
+        electronApp.evaluate(
+          ({ session, webContents }, fixture) => {
+            const ses = session.fromPartition(fixture.partition)
+            return (
+              Boolean(ses.extensions.getExtension(fixture.id)) &&
+              webContents
+                .getAllWebContents()
+                .some(
+                  (contents) =>
+                    contents.getType() === 'webview' &&
+                    contents.hostWebContents?.id === fixture.hostId &&
+                    contents.session === ses
+                )
+            )
+          },
+          { hostId, id, partition: profile.partition }
+        )
+      )
+      .toBe(true)
     const actions = quirkyPage.getByRole('button', { name: 'Extensions', exact: true })
     await expect
       .poll(() =>
@@ -137,10 +160,10 @@ for (const mode of ['popup', 'worker'] as const) {
             kind: 'list',
             browserPageId: pageId
           })
-          return list && 'items' in list ? list.items.map(({ title }) => title) : []
+          return list && 'items' in list ? list.items.map(({ title }) => title) : null
         }, PAGE_ID)
       )
-      .toContain(mode === 'worker' ? WORKER_READY : 'Quirky action fixture')
+      .toEqual(expect.arrayContaining([mode === 'worker' ? WORKER_READY : 'Quirky action fixture']))
 
     const loadedSurface = (filename: string) =>
       electronApp.evaluate(
@@ -166,7 +189,6 @@ for (const mode of ['popup', 'worker'] as const) {
     const button = quirkyPage.getByRole('button', {
       name: mode === 'worker' ? 'Run action' : 'Open popup'
     })
-    const host = await electronApp.browserWindow(quirkyPage)
     const foreground = await host.evaluate(
       (window) => window.isVisible() && !window.isMinimized() && window.isFocused()
     )

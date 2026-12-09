@@ -64,18 +64,25 @@ function resolveTarget(
   const window = BrowserWindow.fromWebContents(host)
   const owner = getBrowserExtensionPageTarget(host, browserPageId)
   const selection = getExtensionPageSelection(host)
-  if (!window || !owner || getActiveExtensionPageId(host) !== browserPageId) {
+  if (
+    !window ||
+    !owner ||
+    (requireForeground && getActiveExtensionPageId(host) !== browserPageId)
+  ) {
     return null
   }
   const { guest: page, partition, profile } = owner
   const session = page.session
   const isCurrent = () =>
     !window.isDestroyed() &&
-    (!requireForeground || (window.isVisible() && !window.isMinimized() && window.isFocused())) &&
+    (!requireForeground ||
+      (window.isVisible() &&
+        !window.isMinimized() &&
+        window.isFocused() &&
+        getExtensionPageSelection(host) === selection)) &&
     !page.isDestroyed() &&
     page.session === session &&
     isTrustedBrowserRenderer(host) &&
-    getExtensionPageSelection(host) === selection &&
     getBrowserExtensionPageTarget(host, browserPageId)?.guest === page
   return isCurrent()
     ? { browserPageId, host, page, partition, profile, window, session, isCurrent }
