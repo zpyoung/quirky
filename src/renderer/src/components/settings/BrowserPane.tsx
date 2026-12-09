@@ -12,11 +12,15 @@ import { BrowserUseSetup } from './BrowserUsePane'
 import { BrowserSearchEngineSetting } from './BrowserSearchEngineSetting'
 import { BrowserLinkRoutingSetting } from './BrowserLinkRoutingSetting'
 import { BrowserLinkRoutingModifierSetting } from './BrowserLinkRoutingModifierSetting'
+import { BrowserLinkRoutingBackgroundSetting } from './BrowserLinkRoutingBackgroundSetting'
 import { BrowserTerminalLinkActionsSetting } from './BrowserTerminalLinkActionsSetting'
 import { BrowserLocalhostWorktreeLabelsSetting } from './BrowserLocalhostWorktreeLabelsSetting'
 import { BrowserClientHostedRemoteSetting } from './BrowserClientHostedRemoteSetting'
 import { BrowserSshWorkspaceRoutingSetting } from './BrowserSshWorkspaceRoutingSetting'
+import { BrowserProfileScopeSetting } from './BrowserProfileScopeSetting'
 import { BrowserUserAgentSetting } from './BrowserUserAgentSetting'
+import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
+import { BrowserSitePermissionsSetting } from './BrowserSitePermissionsSetting'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
 import { BrowserSessionCookiesSection } from './BrowserSessionCookiesSection'
 import { BrowserNewProfileDialog } from './BrowserNewProfileDialog'
@@ -32,7 +36,11 @@ import {
 } from '../../../../shared/execution-host'
 import { isMacUserAgent } from '@/components/terminal-pane/pane-helpers'
 import { translate } from '@/i18n/i18n'
-import { resolveAvailableBrowserSessionHostId } from './browser-session-host-selection'
+import {
+  browserSessionHostOption,
+  resolveAvailableBrowserSessionHostId
+} from './browser-session-host-selection'
+import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/browser-host-state'
 import { motionSafeScrollBehavior } from '@/hooks/usePrefersReducedMotion'
 export { getBrowserPaneCombinedSearchEntries }
 
@@ -71,7 +79,6 @@ export function BrowserPane({
   const setBrowserSessionHostId = useAppStore((s) => s.setBrowserSessionHostId)
   const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
-  const defaultBrowserSessionProfileId = useAppStore((s) => s.defaultBrowserSessionProfileId)
   const setDefaultBrowserSessionProfileId = useAppStore((s) => s.setDefaultBrowserSessionProfileId)
   const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
   const nonDefaultProfiles = browserSessionProfiles.filter((p) => p.scope !== 'default')
@@ -115,6 +122,10 @@ export function BrowserPane({
   const showClientHostedRemote = matchesSettingsSearch(searchQuery, [browserSearchEntries[8]])
   const showSshWorkspaceRouting = matchesSettingsSearch(searchQuery, [browserSearchEntries[9]])
   const showUserAgent = matchesSettingsSearch(searchQuery, [browserSearchEntries[10]])
+  const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[11]])
+  const showSitePermissions = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
+  const showMemorySaver = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
+  const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[14]])
   const showBrowserUse = matchesSettingsSearch(searchQuery, getBrowserUsePaneSearchEntries())
   const isMac = isMacUserAgent()
   const linkRoutingDescription = getBrowserLinkRoutingDescription(
@@ -132,19 +143,7 @@ export function BrowserPane({
         runtimeEnvironments,
         runtimeStatusByEnvironmentId,
         hostLabelOverrides
-      })
-        .filter((host) => host.kind === 'local' || host.kind === 'runtime')
-        .map((host) => ({
-          id: host.id,
-          label: host.label,
-          detail:
-            host.kind === 'local'
-              ? translate('auto.components.settings.BrowserPane.86b7c83fee', 'This computer')
-              : translate(
-                  'auto.components.settings.BrowserPane.c0f85056d9',
-                  'Browser profiles on this Quirky server.'
-                )
-        })),
+      }).map((host) => browserSessionHostOption(host)),
     [
       repos,
       sshTargetLabels,
@@ -161,6 +160,9 @@ export function BrowserPane({
     browserSessionHostIdOverride,
     settingsFocusedHostId
   )
+  const activeBrowserSessionProfileId =
+    useAppStore((s) => getDefaultBrowserProfileForHost(s, selectedBrowserSessionHostId)) ??
+    'default'
   useEffect(() => {
     const requestedHostId = browserSessionHostIdOverride ?? settingsFocusedHostId
     if (selectedBrowserSessionHostId !== requestedHostId) {
@@ -248,6 +250,12 @@ export function BrowserPane({
 
       {showUserAgent ? <BrowserUserAgentSetting hostId={settingsFocusedHostId} /> : null}
 
+      {showSitePermissions ? <BrowserSitePermissionsSetting /> : null}
+
+      {showMemorySaver ? (
+        <BrowserMemorySaverSetting settings={settings} updateSettings={updateSettings} />
+      ) : null}
+
       {showLinkRouting ? (
         <BrowserLinkRoutingSetting
           settings={settings}
@@ -265,6 +273,10 @@ export function BrowserPane({
         />
       ) : null}
 
+      {showLinkRoutingBackground ? (
+        <BrowserLinkRoutingBackgroundSetting settings={settings} updateSettings={updateSettings} />
+      ) : null}
+
       {showTerminalLinkActions ? (
         <BrowserTerminalLinkActionsSetting
           settings={settings}
@@ -278,6 +290,10 @@ export function BrowserPane({
           settings={settings}
           updateSettings={updateSettings}
         />
+      ) : null}
+
+      {showProfileScope ? (
+        <BrowserProfileScopeSetting settings={settings} updateSettings={updateSettings} />
       ) : null}
 
       {showClientHostedRemote || showSshWorkspaceRouting ? (
@@ -305,9 +321,9 @@ export function BrowserPane({
           nonDefaultProfiles={nonDefaultProfiles}
           detectedBrowsers={detectedBrowsers}
           importState={browserSessionImportState}
-          defaultBrowserSessionProfileId={defaultBrowserSessionProfileId}
           hostOptions={browserSessionHostOptions}
           selectedHostId={selectedBrowserSessionHostId}
+          activeProfileId={activeBrowserSessionProfileId}
           onAddProfile={() => setNewProfileDialogOpen(true)}
           onSelectHost={selectBrowserSessionHost}
           onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}

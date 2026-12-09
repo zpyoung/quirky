@@ -426,6 +426,7 @@
     "view": "查看",
     "reload": "重新加载",
     "forceReload": "强制重新加载",
+    "toggleDevTools": "切换开发者工具",
     "resetSize": "重置缩放",
     "zoomIn": "放大",
     "zoomOut": "缩小",
@@ -1204,8 +1205,6 @@
         "cookie": {
           "import": {
             "toast": {
-              "restartFallbackUnavailableNone": "{{value0}} 个 Cookie 均无法加载，且重启回退不可用。此配置文件的旧 Cookie 已被替换。请重试导入。",
-              "restartFallbackUnavailablePartial": "已导入 {{value1}} 个 Cookie 中的 {{value0}} 个。其余无法加载，且重启回退不可用。请重试导入。",
               "googleCookiesSkipped": "未导入 Google cookie。使用此配置文件在 {{value0}} 上的 Quirky 中打开浏览器，然后登录 Google。",
               "undecryptableAppBound": "Quirky 无法解密此浏览器 cookie 的 {{value0}}，因为它们使用应用程序绑定加密。您可以使用“从文件...”从文件导入 cookie。",
               "undecryptableAppBoundMixed": "Quirky 无法解密该浏览器 cookie 的 {{value0}}，因为它们使用应用程序绑定加密；由于其他原因，{{value1}} more 无法解密。您可以使用“从文件...”从文件导入 cookie。",
@@ -1214,7 +1213,8 @@
               "undecryptableUnknown": "{{value0}} cookie 无法解密并被跳过。完全关闭源浏览器并再次尝试导入。",
               "unrecognizedWarning": "cookie 导入结束时出现此版本的 Quirky 无法识别的警告。更新 Quirky 以查看详细信息，然后在依赖其 cookie 之前检查此配置文件。",
               "undecryptableUnrecognizedReason": "{{value0}} cookies 无法解密并被跳过，原因是此版本的 Quirky 无法识别。更新 Quirky 以查看详细信息，然后再次尝试导入。",
-              "partitionSkippedBreakdown": "无法读取网站分区的 Cookie：{{value0}}。为保护现有会话而未导入的相关 Cookie：{{value1}}。这些网站现有的 Cookie 保持不变。再次登录前，请在此配置文件中检查这些网站。",
+              "cookiesSkipped": "已跳过 {{value0}} 个 Cookie。",
+              "partitionSkippedCounts": "无法读取网站分区的 Cookie：{{value0}}。同时跳过的相关 Cookie：{{value1}}。再次登录前，请在此配置文件中检查这些网站。",
               "partitionSkipped": "{{value0}} cookie 未导入，因为无法读取其站点分区。在 Quirky 中再次登录这些网站。",
               "locationClientHosted": "从此设备读取并存储在此处以供 {{value0}} 工作区使用。",
               "locationRemoteHost": "从 {{value0}} 上的浏览​​器读取并存储在那里。",
@@ -7090,8 +7090,6 @@
           "ee110e1830": "没有默认的基本参考"
         },
         "BrowserDefaultZoomSetting": {
-          "2622126877": "缩放级别应用于新打开的浏览器选项卡。",
-          "bbeec087d3": "应用于新打开的浏览器选项卡。",
           "265597101f": "默认缩放"
         },
         "BrowserHomePageSetting": {
@@ -9548,6 +9546,11 @@
               "invert": "反转",
               "opposite": "相反"
             },
+            "linkRoutingBackground": {
+              "background": "后台",
+              "focus": "焦点",
+              "tab": "标签页"
+            },
             "72c58f7792": "网页视图",
             "82ba1c80ea": "本地主机",
             "bea27bac4b": "链接",
@@ -11616,6 +11619,10 @@
           "titleQuirky": "按住 Shift 在 Quirky 中打开",
           "descriptionSystem": "链接在 Quirky 中打开，因此 {{chord}}+点击会将其发送到系统浏览器。",
           "descriptionQuirky": "链接在系统浏览器中打开。启用后，{{chord}}+点击会改在 Quirky 内置浏览器中打开。"
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "在后台打开链接",
+          "description": "终端、聊天和 Markdown 中的链接会在浏览器中打开，焦点仍停留在你点击的位置。"
         },
         "PluginConsentDialog": {
           "workerTrust": "后台工作进程 — 运行自己的进程",
@@ -15189,7 +15196,6 @@
                 "06e10d7356": "关闭模拟器",
                 "e7a0d1897e": "家",
                 "6bd8dff42a": "旋转",
-                "3d836b879c": "选择模拟器",
                 "81b3571a07": "连接",
                 "868c0f2938": "处理中…"
               }
@@ -16295,7 +16301,6 @@
             "95af781091": "向智能体发送反馈",
             "ac39b9366b": "发送",
             "a3508d7e6e": "{{value0}} 注释{{value1}} 准备就绪。选择另一个元素或复制所有反馈。",
-            "f796c774a4": "在上面输入 URL 即可开始浏览。",
             "366bf5d62c": "新标签",
             "1c78adc73d": "在外部打开",
             "da68d35f7b": "在默认浏览器中打开失败页面",
@@ -16309,7 +16314,6 @@
             "ec75d0c412": "打开浏览器开发工具",
             "fc9be38f6f": "注释页面元素",
             "fdfc7fe0ef": "抓取页面元素",
-            "a8f37f70c3": "检查页面",
             "1b179ab561": "复制页面网址",
             "f7ab83f7ed": "在默认浏览器中打开页面",
             "0e080d820e": "重新加载",
@@ -16372,7 +16376,26 @@
             "09a9489aa5": "显示",
             "2a4c4b8e1f": "复制",
             "b71dc3d930": "重新连接",
-            "fileUrlUnsupported": "此浏览器选项卡无法打开本地文件。对文件使用“打开侧面预览”。"
+            "fileUrlUnsupported": "此浏览器选项卡无法打开本地文件。对文件使用“打开侧面预览”。",
+            "addToDictionary": "添加到词典",
+            "undo": "撤销",
+            "redo": "重做",
+            "cut": "剪切",
+            "paste": "粘贴",
+            "pasteAndMatchStyle": "粘贴并匹配样式",
+            "pasteAsPlainText": "粘贴为纯文本",
+            "selectAll": "全选",
+            "openImageInNewTab": "在新标签页中打开图片",
+            "saveImage": "保存图片",
+            "copyImage": "复制图片",
+            "copyImageAddress": "复制图片地址",
+            "searchSelection": "使用 {{value0}} 搜索“{{value1}}”",
+            "inspect": "检查",
+            "devToolsTitle": "DevTools",
+            "devToolsDockRight": "停靠到右侧",
+            "devToolsDockBottom": "停靠到底部",
+            "devToolsUndock": "在单独窗口中打开",
+            "devToolsClose": "关闭 DevTools"
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "取消",
@@ -16421,7 +16444,8 @@
               "bar": {
                 "suggestions": {
                   "87fcdd0da9": "{{value0}} 搜索"
-                }
+                },
+                "placeholder": "搜索或输入网址"
               }
             }
           },
@@ -18616,7 +18640,9 @@
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",
-          "closeTabsToLeft": "关闭左侧的所有选项卡"
+          "closeTabsToLeft": "关闭左侧的所有选项卡",
+          "muteTab": "静音标签",
+          "unmuteTab": "取消静音标签"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "关闭其他",
@@ -19983,12 +20009,8 @@
       "certificateDateInvalid": "{{value0}} 的证书在当前日期和时间无效。",
       "certificateAuthorityInvalid": "Quirky 不信任签发 {{value0}} 证书的机构。",
       "certificateVerificationFailed": "Quirky 无法验证 {{value0}} 的证书。",
-      "trustedCertificateGuidance": "进行本地开发时，请尽可能使用受信任的本地证书。",
       "retry": "重试",
-      "copyAddress": "复制地址",
-      "addressCopied": "已复制当前页面地址。",
       "openExternally": "在外部打开",
-      "tryHttps": "尝试 HTTPS",
       "proceedUnsafe": "仍然继续（不安全）",
       "connecting": "正在连接…",
       "certificateChallengeExpired": "此证书审批已过期。请重试该页面以请求新的审批。",
@@ -19996,18 +20018,38 @@
       "certificateChallengeUnavailable": "此证书请求已不可用。请重试该页面以重新请求。",
       "certificateProceedFailed": "Quirky 无法批准此证书请求。请重试该页面后再试。",
       "sshRoutedHint": "此页面浏览工作区的 SSH 主机 - 该主机可能已断开连接或无法访问此站点。",
-      "recheckSshRoute": "运行连接检查"
+      "recheckSshRoute": "运行连接检查",
+      "notRunningTitle": "{{host}} 上还没有运行任何服务",
+      "notRunningDescription": "请启动此地址的开发服务器。",
+      "refusedTitle": "{{host}} 拒绝了连接",
+      "refusedDescription": "网站可能已关闭，或地址有误。",
+      "dnsTitle": "找不到 {{host}}",
+      "dnsDescription": "请检查地址是否有拼写错误。",
+      "offlineTitle": "你已离线",
+      "timeoutTitle": "{{host}} 响应时间过长",
+      "resetTitle": "与 {{host}} 的连接已中断",
+      "routeDownTitle": "无法连接到 SSH 主机",
+      "routeDownDescription": "此页面通过工作区的 SSH 主机加载，但该主机当前未连接。",
+      "waiting": "服务器响应后将重新加载",
+      "waitingForHost": "SSH 主机重新连接后将重新加载",
+      "waitingForNetwork": "恢复联网后将重新加载",
+      "notRunningSshDescription": "请在工作区的 SSH 主机上启动开发服务器。",
+      "waitingForServer": "服务器启动后将重新加载"
     },
     "guestRecovery": {
       "title": "浏览器页面已停止",
       "failed": "浏览器页面意外停止。重试恢复它。"
     },
+    "loadStall": {
+      "waitingForHost": "正在等待 {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "无法在此桌面上启动远程浏览器。检查配对连接并重试。",
-      "unavailableTitle": "客户端托管的浏览器不可用",
-      "unavailableDescription": "此页面目前在此桌面上不可用。",
-      "unavailableOtherDesktopDescription": "此页面已在另一台桌面上打开。",
-      "unavailableHostOfflineDescription": "{{host}} 已离线。重新连接后，此页面将在此处重新加载。",
+      "runsOnServerTitle": "此标签页在你的服务器上运行",
+      "runsOnServerBody": "请在那里打开以继续。",
+      "details": "详细信息",
+      "noBrowserTitle": "无法在此打开此标签页",
+      "noBrowserBody": "此服务器没有浏览器。",
       "download": {
         "started": "正在下载 {{filename}}...",
         "completed": "已下载{{filename}}",
@@ -20033,9 +20075,9 @@
       "reload": "重新加载"
     },
     "reopenOnServer": {
-      "action": "在服务器上重新打开",
-      "pending": "重新打开…",
-      "caveat": "这将在远程主机上的该页面的最后一个地址处打开一个新页面。登录状态和其他临时页面状态可能会有所不同，并且来自表单提交的页面会打开空白。",
+      "action": "在服务器上打开",
+      "pending": "正在打开…",
+      "caveat": "将在服务器上以此页面的最后地址打开。登录状态可能不同。",
       "failed": "无法在远程主机上打开此页面。检查连接并重试。"
     },
     "sshRoute": {

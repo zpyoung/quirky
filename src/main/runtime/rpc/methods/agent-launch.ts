@@ -35,6 +35,7 @@ import {
 } from '../../../agent-launch/agent-launch-not-started'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { defineMethod, type RpcContext } from '../core'
+import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
 import { admitAgentLaunchOperation, agentLaunchOperationCallerKey } from './agent-launch-replay'
 import {
   AgentLaunchExecutionError,
@@ -326,6 +327,7 @@ export const AGENT_LAUNCH_METHODS = [
         throw new Error('agent_launch_replay_unsupported')
       }
       assertAgentLaunchTargetAuthorized(wire.target, context)
+      assertRpcLaunchPermissionMode(context, wire.sessionOptions?.permissionMode)
       try {
         return await runReplaySafeAgentLaunch(wire, context)
       } catch (error) {
@@ -357,6 +359,7 @@ export const AGENT_LAUNCH_METHODS = [
         throw new Error('agent_launch_unsupported')
       }
       assertAgentLaunchTargetAuthorized(wire.target, context)
+      assertRpcLaunchPermissionMode(context, wire.sessionOptions?.permissionMode)
       if (!wire.operationId) {
         return runLegacyAgentLaunch(resolveChatLaunchEngine(wire, context.runtime), context)
       }

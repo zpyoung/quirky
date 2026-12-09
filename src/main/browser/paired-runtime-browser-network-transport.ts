@@ -6,8 +6,16 @@ import {
 } from '../../shared/remote-runtime-client'
 import type { RemoteRuntimeSubscriptionOptions } from '../../shared/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../shared/remote-runtime-client-error'
+import {
+  BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY
+} from '../../shared/browser-runtime-capabilities'
 import { BrowserNetworkTunnelClient } from './browser-network-tunnel-client'
 import type { BrowserNetworkTunnelOutboundMemoryLease } from './browser-network-tunnel-outbound-memory-budget'
+import {
+  BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
+} from './browser-network-tunnel-stream-state'
 
 const BROWSER_TUNNEL_WS_SOFT_CAP_BYTES = 1024 * 1024
 const BROWSER_TUNNEL_WS_MAX_QUEUED_BYTES = 7 * 1024 * 1024
@@ -92,6 +100,13 @@ export class PairedRuntimeBrowserNetworkTransport {
     this.rejectReady = rejectReady
     let readyTimeout: ReturnType<typeof setTimeout> | null = null
     try {
+      const clientCapabilities = [...(this.options.subscription?.clientCapabilities ?? [])]
+      for (const capability of this.options.attach.clientCapabilities) {
+        clientCapabilities.push(capability)
+        if (capability === BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY) {
+          clientCapabilities.push(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY)
+        }
+      }
       const subscription = await subscribeRemoteRuntimeRequest(
         this.options.connection,
         this.options.attach.method,
@@ -120,7 +135,12 @@ export class PairedRuntimeBrowserNetworkTransport {
             }
             const result = parsed.data
             if (result.type === 'ready') {
-              this.acceptReady(result.tunnelGeneration, resolveReady, rejectReady)
+              this.acceptReady(
+                result.tunnelGeneration,
+                result.capabilities?.includes(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY) === true,
+                resolveReady,
+                rejectReady
+              )
               return
             }
             if (this.tunnelValue?.generation === result.tunnelGeneration) {
@@ -158,10 +178,7 @@ export class PairedRuntimeBrowserNetworkTransport {
             maxDrainFramesPerTurn: 4
           },
           outboundMemoryBudget: this.options.outboundMemory,
-          clientCapabilities: [
-            ...(this.options.subscription?.clientCapabilities ?? []),
-            ...this.options.attach.clientCapabilities
-          ]
+          clientCapabilities
         }
       )
       if (this.closed) {
@@ -198,6 +215,7 @@ export class PairedRuntimeBrowserNetworkTransport {
 
   private acceptReady(
     tunnelGeneration: number,
+    windowV2: boolean,
     resolveReady: () => void,
     rejectReady: (error: Error) => void
   ): void {
@@ -217,6 +235,9 @@ export class PairedRuntimeBrowserNetworkTransport {
         sendBinary: (bytes) => this.subscription?.sendBinary(bytes) ?? false,
         outboundMemory: this.options.outboundMemory,
         maxStreamIds: this.options.maxStreamIds,
+        flowControl: windowV2
+          ? BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
+          : BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
         onClosed: (error) => this.fail(error, rejectReady)
       })
       this.options.onReady(this, tunnelGeneration)

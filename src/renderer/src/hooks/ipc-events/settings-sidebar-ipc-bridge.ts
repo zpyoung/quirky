@@ -1,3 +1,4 @@
+import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/focus-active-browser-address-bar'
 import { canShowRightSidebarForView } from '@/lib/right-sidebar-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/lib/floating-terminal'
@@ -148,8 +149,11 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
   )
 
   unsubs.push(
-    window.api.ui.onToggleRightSidebar(() => {
+    window.api.ui.onToggleRightSidebar((options) => {
       const store = useAppStore.getState()
+      if (options?.preferBrowserAddressBar && tryFocusActiveBrowserAddressBar(store)) {
+        return
+      }
       if (!canShowRightSidebarForView(store.activeView)) {
         return
       }

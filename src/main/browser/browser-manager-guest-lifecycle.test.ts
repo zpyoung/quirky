@@ -16,6 +16,19 @@ const browserMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({
+  WebContentsView: class {
+    onDestroyed: (() => void) | null = null
+    webContents = {
+      id: 9001,
+      isDestroyed: () => false,
+      close: () => this.onDestroyed?.(),
+      once: (_event: string, listener: () => void) => {
+        this.onDestroyed = listener
+      },
+      focus: vi.fn()
+    }
+    setVisible(): void {}
+  },
   app: {
     getPath: browserMocks.appGetPathMock
   },
@@ -78,6 +91,7 @@ const {
   guestSetBackgroundThrottlingMock,
   guestSetWindowOpenHandlerMock,
   guestOpenDevToolsMock,
+  browserWindowFromWebContentsMock,
   webContentsFromIdMock,
   menuBuildFromTemplateMock
 } = browserMocks
@@ -98,6 +112,8 @@ describe('browserManager', () => {
       id: 104,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -128,6 +144,8 @@ describe('browserManager', () => {
         id: 129,
         isDestroyed: vi.fn(() => false),
         getType: vi.fn(() => 'webview'),
+        isCurrentlyAudible: vi.fn(() => false),
+        send: vi.fn(),
         setBackgroundThrottling: guestSetBackgroundThrottlingMock,
         setWindowOpenHandler: guestSetWindowOpenHandlerMock,
         on: guestOnMock,
@@ -197,18 +215,32 @@ describe('browserManager', () => {
     expect(guestOpenDevToolsMock).not.toHaveBeenCalled()
   })
 
-  it('keeps devtools available for a desktop webview guest', async () => {
+  it('docks devtools into the page pane, or pops them out to a window when asked', async () => {
+    const setDevToolsWebContents = vi.fn()
     const guest = {
       id: 139,
+      hostWebContents: {},
       isDestroyed: vi.fn(() => false),
+      isDevToolsOpened: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
+      setDevToolsWebContents,
       on: guestOnMock,
+      once: vi.fn(),
       off: guestOffMock,
       openDevTools: guestOpenDevToolsMock
     }
-    webContentsFromIdMock.mockReturnValue(guest)
+    const renderer = { id: rendererWebContentsId, isDestroyed: () => false, send: vi.fn() }
+    webContentsFromIdMock.mockImplementation((id: number) =>
+      id === rendererWebContentsId ? renderer : guest
+    )
+    browserWindowFromWebContentsMock.mockReturnValue({
+      isDestroyed: () => false,
+      contentView: { addChildView: vi.fn(), removeChildView: vi.fn() }
+    })
     browserManager.attachGuestPolicies(guest as never)
     browserManager.registerGuest({
       browserPageId: 'desktop-devtools',
@@ -217,7 +249,19 @@ describe('browserManager', () => {
     })
 
     await expect(browserManager.openDevTools('desktop-devtools')).resolves.toBe(true)
-    expect(guestOpenDevToolsMock).toHaveBeenCalledWith({ mode: 'detach' })
+    expect(setDevToolsWebContents).toHaveBeenCalledWith(expect.objectContaining({ id: 9001 }))
+    expect(guestOpenDevToolsMock).not.toHaveBeenCalledWith({ mode: 'detach' })
+    expect(renderer.send).toHaveBeenLastCalledWith('browser:devToolsDockChanged', {
+      browserPageId: 'desktop-devtools',
+      docked: true
+    })
+
+    await browserManager.openDevTools('desktop-devtools', undefined, { detach: true })
+    expect(guestOpenDevToolsMock).toHaveBeenLastCalledWith({ mode: 'detach' })
+    expect(renderer.send).toHaveBeenLastCalledWith('browser:devToolsDockChanged', {
+      browserPageId: 'desktop-devtools',
+      docked: false
+    })
   })
 
   // Why the exit door needs the same check: a document page withdraws by revoking its grant, so its
@@ -240,6 +284,8 @@ describe('browserManager', () => {
     const guest = {
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       getURL: vi.fn(() => 'https://example.com/'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -268,6 +314,8 @@ describe('browserManager', () => {
     const guest = {
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       getURL: vi.fn(() => currentUrl),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -292,6 +340,8 @@ describe('browserManager', () => {
       id: 101,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -360,6 +410,8 @@ describe('browserManager', () => {
       id: 777,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -383,6 +435,8 @@ describe('browserManager', () => {
       id: 303,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -393,7 +447,7 @@ describe('browserManager', () => {
     browserManager.attachGuestPolicies(guest as never)
     browserManager.attachGuestPolicies(guest as never)
 
-    expect(guestSetBackgroundThrottlingMock).toHaveBeenCalledTimes(1)
+    expect(guestSetBackgroundThrottlingMock).not.toHaveBeenCalled()
     expect(guestSetWindowOpenHandlerMock).toHaveBeenCalledTimes(1)
     expect(guestOnMock.mock.calls.filter(([event]) => event === 'will-navigate')).toHaveLength(1)
     expect(guestOnMock.mock.calls.filter(([event]) => event === 'will-redirect')).toHaveLength(1)
@@ -407,6 +461,8 @@ describe('browserManager', () => {
       id: 304,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -437,6 +493,8 @@ describe('browserManager', () => {
       id: 306,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -469,6 +527,8 @@ describe('browserManager', () => {
       id: 305,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -529,6 +589,8 @@ describe('browserManager', () => {
       id: 501,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: oldGuestOnMock,
@@ -540,6 +602,8 @@ describe('browserManager', () => {
       id: 502,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: newGuestOnMock,
@@ -574,6 +638,8 @@ describe('browserManager', () => {
       webContentsId: newGuest.id,
       rendererWebContentsId
     })
+    // Registration also reports audio state; this test is about load-failure routing.
+    rendererSendMock.mockClear()
 
     const oldDidFailLoadHandler = oldGuestOnMock.mock.calls.find(
       ([event]) => event === 'did-fail-load'
@@ -624,6 +690,8 @@ describe('browserManager', () => {
       id: 808,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -671,6 +739,8 @@ describe('browserManager', () => {
       id: 809,
       isDestroyed: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
@@ -707,5 +777,50 @@ describe('browserManager', () => {
     browserManager.unregisterGuest('browser-no-debugger')
     expect(debuggerHandlers.has('detach')).toBe(false)
     expect(debuggerAttachMock).not.toHaveBeenCalled()
+  })
+
+  // The renderer re-applies a tab's mute on each registration report and clears the
+  // speaker on the unregister report, so neither may be skipped.
+  it('reports page audio on registration and on change, and silence on unregister', () => {
+    const rendererSend = vi.fn()
+    const guest = {
+      id: 301,
+      isDestroyed: vi.fn(() => false),
+      getType: vi.fn(() => 'webview'),
+      isCurrentlyAudible: vi.fn(() => true),
+      setBackgroundThrottling: guestSetBackgroundThrottlingMock,
+      setWindowOpenHandler: guestSetWindowOpenHandlerMock,
+      on: guestOnMock,
+      off: guestOffMock,
+      openDevTools: guestOpenDevToolsMock
+    }
+    webContentsFromIdMock.mockImplementation((id: number) =>
+      id === guest.id
+        ? guest
+        : id === rendererWebContentsId
+          ? { isDestroyed: () => false, send: rendererSend }
+          : null
+    )
+    browserManager.attachGuestPolicies(guest as never)
+    const onAudioStateChanged: (event: { audible: boolean }) => void = guestOnMock.mock.calls.find(
+      ([event]) => event === 'audio-state-changed'
+    )?.[1]
+
+    browserManager.registerGuest({
+      browserPageId: 'page-1',
+      webContentsId: guest.id,
+      rendererWebContentsId
+    })
+    onAudioStateChanged({ audible: false })
+    browserManager.unregisterGuest('page-1')
+    onAudioStateChanged({ audible: true })
+
+    expect(
+      rendererSend.mock.calls.filter(([channel]) => channel === 'browser:audio-state-changed')
+    ).toEqual([
+      ['browser:audio-state-changed', { browserPageId: 'page-1', audible: true }],
+      ['browser:audio-state-changed', { browserPageId: 'page-1', audible: false }],
+      ['browser:audio-state-changed', { browserPageId: 'page-1', audible: false }]
+    ])
   })
 })

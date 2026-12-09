@@ -6,10 +6,8 @@ import { preferLongestNonOverlappingMatches } from '@/lib/longest-non-overlappin
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import { buildCandidateLogicalLinesForBufferPosition } from './terminal-link-buffer-hit-testing'
-import {
-  isHtmlFilePath,
-  shouldOpenTerminalFileWithSystemDefault
-} from './terminal-file-open-routing'
+import { shouldOpenTerminalFileWithSystemDefault } from './terminal-file-open-routing'
+import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
@@ -176,7 +174,7 @@ export function createFilePathLinkProvider(
                   ? getTerminalWorktreePathOpenHint(canOpenWithSystemDefault, showActions)
                   : canOpenWithSystemDefault
                     ? isHtmlFilePath(mappedPath)
-                      ? getTerminalHtmlFileOpenHint(showActions)
+                      ? getTerminalHtmlFileOpenHint(localHtmlFileDestinations(), showActions)
                       : showActions
                         ? openLinkHint
                         : getTerminalFileOpenHint(false)

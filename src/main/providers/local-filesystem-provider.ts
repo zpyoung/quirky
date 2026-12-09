@@ -1,8 +1,11 @@
-import { constants, lstat, mkdir, readdir, stat, writeFile } from 'node:fs/promises'
+import { constants, lstat, mkdir, open, readdir, stat, writeFile } from 'node:fs/promises'
 import { copyFile, rm } from '../asar-transparent-fs'
 import { dirname } from 'node:path'
 import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
-import { readAuthorizedDocPreviewFile } from '../../shared/doc-preview-file-access'
+import {
+  readAuthorizedDocPreviewFile,
+  readAuthorizedDocPreviewFileChunk
+} from '../../shared/doc-preview-file-access'
 import { renameLocalPathSerializedByDestination } from '../destination-serialized-local-rename'
 import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../ipc/filesystem-auth'
 import { isENOENT } from '../ipc/filesystem-path-containment'
@@ -31,7 +34,9 @@ export type LocalFilesystemProviderOptions = {
  * Contract methods with a runtime-command local twin. Reads, listing and watching keep
  * their existing local call sites: their local limits and result shapes differ from the contract.
  */
-export type LocalFilesystemProvider = Required<Pick<IFilesystemProvider, 'listMarkdownDocuments'>> &
+export type LocalFilesystemProvider = Required<
+  Pick<IFilesystemProvider, 'listMarkdownDocuments' | 'readDocPreviewFileChunk'>
+> &
   Pick<
     IFilesystemProvider,
     | 'readDir'
@@ -70,7 +75,20 @@ export function createLocalFilesystemProvider(
     const content = Buffer.from(contentBase64, 'base64')
     const authorizedPath = await authorize(filePath)
     await mkdir(dirname(authorizedPath), { recursive: true })
-    await writeFile(authorizedPath, content, { flag: append ? 'a' : 'wx' })
+    if (append) {
+      await writeFile(authorizedPath, content, { flag: 'a' })
+      return
+    }
+    // An exclusive-open failure leaves the existing file alone; only a partial this call created is removed.
+    const handle = await open(authorizedPath, 'wx')
+    try {
+      await handle.writeFile(content)
+      await handle.close()
+    } catch (error) {
+      await handle.close().catch(() => undefined)
+      await rm(authorizedPath, { force: true }).catch(() => undefined)
+      throw error
+    }
   }
   const writeTextFile = async (
     filePath: string,
@@ -101,6 +119,7 @@ export function createLocalFilesystemProvider(
       )
     },
     readDocPreviewFile: readAuthorizedDocPreviewFile,
+    readDocPreviewFileChunk: readAuthorizedDocPreviewFileChunk,
     writeFile: async (filePath, content) => {
       await writeTextFile(filePath, content, undefined)
     },

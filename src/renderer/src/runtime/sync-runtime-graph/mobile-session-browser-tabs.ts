@@ -1,6 +1,8 @@
+import { redactBrowserMetadata } from '../../../../shared/browser-metadata-redaction'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/runtime-types'
 import type { Tab } from '../../../../shared/tab-types'
+import { remoteTabFaviconUrl } from '../../../../shared/browser-favicon-url'
 import type { MobileSessionWorktreeInputs } from './types'
 import { isUnifiedTabActiveInActiveGroup } from './mobile-session-surfaces'
 
@@ -14,16 +16,21 @@ export function buildMobileBrowserTab(
   const title =
     activePage?.title || workspace.title || activePage?.url || workspace.url || 'Browser'
   const unifiedTabId = unifiedTab?.id
-  return {
+  return redactBrowserMetadata({
     type: 'browser',
     id: unifiedTabId ?? workspace.id,
     title,
     browserWorkspaceId: workspace.id,
     browserPageId: activePage?.id ?? workspace.activePageId ?? null,
+    browserProfileId:
+      workspace.sessionProfileId === undefined || activePage?.browserRuntimeEnvironmentId
+        ? undefined
+        : (workspace.sessionProfileId ?? 'default'),
     url: activePage?.url ?? workspace.url ?? 'about:blank',
     loading: activePage?.loading ?? workspace.loading,
     canGoBack: activePage?.canGoBack ?? workspace.canGoBack,
     canGoForward: activePage?.canGoForward ?? workspace.canGoForward,
+    faviconUrl: remoteTabFaviconUrl(activePage?.faviconUrl),
     // Null means the active page cleared its failure; do not resurrect a stale workspace error.
     loadError: activePage ? activePage.loadError : workspace.loadError,
     certificateFailure: activePage
@@ -34,5 +41,5 @@ export function buildMobileBrowserTab(
     isActive: unifiedTabId
       ? isUnifiedTabActiveInActiveGroup(inputs, unifiedTabId)
       : inputs.activeBrowserWorkspaceId === workspace.id
-  }
+  })
 }

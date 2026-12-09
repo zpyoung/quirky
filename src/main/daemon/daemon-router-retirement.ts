@@ -2,6 +2,20 @@ import type { DaemonPtyAdapter } from './daemon-pty-adapter'
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from './types'
 
+export async function countLiveDaemonSessionsAcrossAdapters(
+  adapters: readonly DaemonPtyAdapter[]
+): Promise<number | null> {
+  const counts = await Promise.allSettled(adapters.map((adapter) => adapter.countLiveSessions()))
+  let total = 0
+  for (const count of counts) {
+    if (count.status === 'rejected') {
+      return null
+    }
+    total += count.value
+  }
+  return total
+}
+
 export class DaemonRouterRetirement {
   admissionClosed = false
   spawnInFlight = 0
@@ -46,16 +60,11 @@ export class DaemonRouterRetirement {
       this.admissionClosed = this.retirementAttempted
       return { state: 'unsupported' }
     }
-    const inventories = await Promise.allSettled(adapters.map((adapter) => adapter.listSessions()))
-    if (inventories.some((inventory) => inventory.status === 'rejected')) {
+    const liveSessions = await countLiveDaemonSessionsAcrossAdapters(adapters)
+    if (liveSessions === null) {
       this.admissionClosed = this.retirementAttempted
       return { state: 'unverifiable' }
     }
-    // Each adapter's inventory lists live sessions only.
-    const liveSessions = inventories.reduce(
-      (count, inventory) => count + (inventory.status === 'fulfilled' ? inventory.value.length : 0),
-      0
-    )
     if (liveSessions > 0) {
       this.admissionClosed = this.retirementAttempted
       return {

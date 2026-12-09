@@ -56,7 +56,7 @@ describe('emitServeBrowserIdentityActionLine', () => {
           }
         : {
             state,
-            appliedMode: 'clean' as const,
+            appliedMode: 'native' as const,
             configuredMode: null,
             explicitSelection: null,
             migrationNoticePending: null,

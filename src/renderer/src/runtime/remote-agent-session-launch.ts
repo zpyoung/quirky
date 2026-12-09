@@ -8,10 +8,19 @@ export async function runRemoteAgentSessionLaunch<TResult>(args: {
   environmentId: string
   hostAuthority?: () => Promise<TResult>
   hostAuthorityCapability?: RuntimeCapability
+  requireHostAuthority?: true
   legacy: (options: { skipCompatibilityCheck: boolean }) => Promise<TResult>
 }): Promise<TResult> {
+  const legacy = (options: { skipCompatibilityCheck: boolean }) => {
+    if (args.requireHostAuthority) {
+      throw new Error(
+        'This host cannot honor the selected launch options. Update Quirky on the host or clear the options.'
+      )
+    }
+    return args.legacy(options)
+  }
   if (!args.hostAuthority) {
-    return await args.legacy({ skipCompatibilityCheck: false })
+    return await legacy({ skipCompatibilityCheck: false })
   }
   let supported: boolean
   try {
@@ -25,12 +34,12 @@ export async function runRemoteAgentSessionLaunch<TResult>(args: {
     }
     // Why: a failed read-only probe has not launched anything, so preserving
     // the legacy path cannot duplicate an agent and keeps transient upgrades neutral.
-    return await args.legacy({ skipCompatibilityCheck: true })
+    return await legacy({ skipCompatibilityCheck: true })
   }
   // Why: choose before invoking either path; an ambiguous structured outcome
   // must never trigger a legacy retry that could spawn a duplicate.
   if (!supported) {
-    return await args.legacy({ skipCompatibilityCheck: true })
+    return await legacy({ skipCompatibilityCheck: true })
   }
   try {
     return await args.hostAuthority()
@@ -41,7 +50,7 @@ export async function runRemoteAgentSessionLaunch<TResult>(args: {
     ) {
       // Why: both responses prove no structured side effect began: the new host rejected an old
       // lower owner before dispatch, or an old host never recognized the method.
-      return await args.legacy({ skipCompatibilityCheck: true })
+      return await legacy({ skipCompatibilityCheck: true })
     }
     throw error
   }
