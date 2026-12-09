@@ -36,7 +36,9 @@ test('restores a transcript after a rewind and a window reload', async ({
   const reply = chat.getByText('Stub reply.', { exact: true })
   await expect(reply).toBeVisible({ timeout: 30_000 })
   await expect(chatStopButton(chat)).toHaveCount(0)
-  const prompt = chat.getByText('A turn to restore', { exact: true })
+  const prompt = chat
+    .getByRole('region', { name: 'Turn', exact: true })
+    .getByText('A turn to restore', { exact: true })
   await prompt.hover()
   await chat.getByRole('button', { name: 'Rewind to here', exact: true }).click()
   await page.getByRole('button', { name: 'Rewind', exact: true }).click()
