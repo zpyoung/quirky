@@ -201,17 +201,23 @@ describe('Linear agent access RPC methods', () => {
       teamInput: 'ENG',
       workspaceId: 'workspace-1'
     })
-    expect(runtime.linearIssueListForAgents).toHaveBeenCalledWith({
-      filter: 'open',
-      teamInput: 'ENG',
-      limit: 10,
-      workspaceId: 'workspace-1'
-    })
-    expect(runtime.linearProjectListForAgents).toHaveBeenCalledWith({
-      query: 'launch',
-      limit: 10,
-      workspaceId: 'all'
-    })
+    expect(runtime.linearIssueListForAgents).toHaveBeenCalledWith(
+      {
+        filter: 'open',
+        teamInput: 'ENG',
+        limit: 10,
+        workspaceId: 'workspace-1'
+      },
+      signal
+    )
+    expect(runtime.linearProjectListForAgents).toHaveBeenCalledWith(
+      {
+        query: 'launch',
+        limit: 10,
+        workspaceId: 'all'
+      },
+      signal
+    )
     expect(runtime.linearIssueUpdateTask).toHaveBeenCalledWith(
       {
         input: 'ENG-1',
