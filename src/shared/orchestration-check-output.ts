@@ -66,7 +66,8 @@ export function isLegacyReadOnlyMessage(
 
 export function formatOrchestrationCheckText(
   result: OrchestrationCheckOutput,
-  checkedTerminal: string
+  checkedTerminal: string,
+  acknowledgeAfterPrint = false
 ): string {
   const prepared = prepareOrchestrationCheckOutput(
     result,
@@ -87,7 +88,9 @@ export function formatOrchestrationCheckText(
   const delivery = prepared.deliveryId
     ? prepared.deliveryAcknowledged
       ? `Delivery ${prepared.deliveryId} (handled)\n`
-      : deliveryHeader(prepared.deliveryId)
+      : acknowledgeAfterPrint
+        ? `Delivery ${prepared.deliveryId} (older runtime; acknowledging after output)\n`
+        : deliveryHeader(prepared.deliveryId)
     : ''
   if (prepared.formatted) {
     return `${legacyHeader}${delivery}${prepared.formatted}${deliveryNotice}`

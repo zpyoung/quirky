@@ -126,9 +126,9 @@ it works for, without `run-create`; the helpers report to that worker.
 
 On wake, use `QUIRKY orchestration check --json`. It marks the returned batch
 handled; process each message and check again if more is waiting. `--peek` and
-`--all` inspect without consuming. If an older host returns a `deliveryId`
-without `deliveryAcknowledged: true`, handle that batch and pass the ID to
-`check --ack <delivery_id>`; run `check` separately for new mail.
+`--all` inspect without consuming. With an older host, the current CLI
+acknowledges the batch after writing it to stdout. If an older client
+leaves an already-processed batch outstanding, pass its ID to `check --ack`.
 
 Reply to questions with `QUIRKY orchestration reply --id <message_id> --body
 "<answer>"`. Match completion reports to the expected Dispatch. An empty

@@ -793,12 +793,13 @@ describe('orchestration approval-answer', () => {
           result: { dispatchId: 'ctx_1', approvalId: 'item_1', decision: 'deny' }
         })
       const result = ORCHESTRATION_HANDLERS['orchestration approval-answer']({
-        flags: new Map([
+        flags: new Map<string, string | boolean>([
           ['from', 'term_coord'],
           ['dispatch', 'ctx_1'],
           ['prompt', 'item_1'],
           ['decision', 'deny'],
-          ['reason', 'The user did not authorize this change.']
+          ['reason', 'The user did not authorize this change.'],
+          ['yes', true]
         ]),
         client: { call: callMock },
         cwd: '/repo',
@@ -810,13 +811,17 @@ describe('orchestration approval-answer', () => {
         return
       }
       await result
-      expect(callMock).toHaveBeenLastCalledWith('orchestration.approvalAnswer', {
-        from: 'term_coord',
-        dispatch: 'ctx_1',
-        prompt: 'item_1',
-        decision: 'deny',
-        reason: 'The user did not authorize this change.'
-      })
+      expect(callMock).toHaveBeenLastCalledWith(
+        'orchestration.approvalAnswer',
+        {
+          from: 'term_coord',
+          dispatch: 'ctx_1',
+          prompt: 'item_1',
+          decision: 'deny',
+          reason: 'The user did not authorize this change.'
+        },
+        { publicContract: true, confirm: true, timeoutMs: 130_000 }
+      )
     }
   )
 })

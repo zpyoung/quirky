@@ -20,6 +20,7 @@ import { escapeTerminalControlCharacters } from '../../../shared/terminal-contro
 export const CLAUDE_TERMINAL_APPROVAL_PREFIX = 'terminal-approval:'
 const SCREEN_POLL_MS = 500
 const SCREEN_START_BUDGET_MS = 5_000
+const PREVIEW_LIMIT = 1_000
 
 type TerminalWorkerApprovalsDeps = {
   getDb: () => OrchestrationDb | null
@@ -51,6 +52,7 @@ type Approval = {
   channel: ClaudePermissionHookChannel
   shown: boolean
   answering: boolean
+  allowAvailable: boolean
   deadline: number
   timer?: NodeJS.Timeout
 }
@@ -58,11 +60,22 @@ type Approval = {
 export class TerminalWorkerApprovals implements ClaudePermissionHolds {
   private readonly byPane = new Map<string, Approval>()
   private readonly byId = new Map<string, Approval>()
-  private readonly ambiguousPromptByPane = new Map<string, string>()
+  private readonly ambiguousPromptByPane = new Map<
+    string,
+    { promptId: string; dispatchId: string }
+  >()
 
   constructor(private readonly deps: TerminalWorkerApprovalsDeps) {}
 
-  admit(event: AgentHookEventPayload, open: () => ClaudePermissionHookChannel): boolean {
+  canHold(): boolean {
+    return this.deps.isEnabled()
+  }
+
+  admit(
+    event: AgentHookEventPayload,
+    open: () => ClaudePermissionHookChannel,
+    toolInput?: unknown
+  ): boolean {
     const { paneKey, launchToken, toolUseId, providerPromptId, toolAgentId, toolAgentType } = event
     const sessionId = event.providerSession?.id
     const process = event.agentPresence?.process
@@ -82,7 +95,7 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
       process?.platform !== 'darwin' ||
       event.isReplay ||
       event.connectionId !== null ||
-      this.ambiguousPromptByPane.get(paneKey) === providerPromptId
+      this.ambiguousPromptByPane.get(paneKey)?.promptId === providerPromptId
     ) {
       return false
     }
@@ -117,6 +130,16 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
       this.observe(event)
       return false
     }
+    // The status row has only a 160-character summary, not the input the permission covers.
+    const rawDetail =
+      toolInput && typeof toolInput === 'object' && !Array.isArray(toolInput)
+        ? JSON.stringify(toolInput)
+        : undefined
+    const redacted =
+      rawDetail === undefined ? undefined : replaceDispatchCapabilities(rawDetail).value
+    const detail = redacted === undefined ? undefined : escapeTerminalControlCharacters(redacted)
+    const allowAvailable =
+      detail !== undefined && detail.length <= PREVIEW_LIMIT && redacted === rawDetail
     const hold: Approval = {
       id: `${CLAUDE_TERMINAL_APPROVAL_PREFIX}${randomUUID()}`,
       paneKey,
@@ -130,29 +153,31 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
       channel: open(),
       shown: false,
       answering: false,
+      allowAvailable,
       deadline: Date.now() + SCREEN_START_BUDGET_MS
     }
     this.byPane.set(paneKey, hold)
     this.byId.set(hold.id, hold)
     const preview = {
       id: hold.id,
-      title: `Allow ${escapeTerminalControlCharacters(replaceDispatchCapabilities(tool).value)}?`,
-      detail: event.payload.toolInput
-        ? escapeTerminalControlCharacters(
-            replaceDispatchCapabilities(event.payload.toolInput).value
-          ).slice(0, 1_000)
-        : undefined
+      title: allowAvailable
+        ? `Allow ${escapeTerminalControlCharacters(replaceDispatchCapabilities(tool).value)}?`
+        : `${escapeTerminalControlCharacters(replaceDispatchCapabilities(tool).value)} permission request (preview incomplete; deny only)`,
+      detail:
+        detail && !allowAvailable
+          ? `${detail.slice(0, PREVIEW_LIMIT)}\n[Preview incomplete. Review the worker's terminal to allow.]`
+          : detail
     }
     this.scheduleScreen(hold, preview)
     return true
   }
 
-  observe(event: AgentHookEventPayload): boolean {
+  observe(event: AgentHookEventPayload, decisionHook = true): boolean {
     if (
       event.hookEventName === 'UserPromptSubmit' &&
       event.toolAgentId === undefined &&
       event.providerPromptId &&
-      this.ambiguousPromptByPane.get(event.paneKey) !== event.providerPromptId
+      this.ambiguousPromptByPane.get(event.paneKey)?.promptId !== event.providerPromptId
     ) {
       this.ambiguousPromptByPane.delete(event.paneKey)
     }
@@ -173,6 +198,15 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
       return true
     }
     if (event.hookEventName === 'PermissionRequest' || event.hookEventName === 'Elicitation') {
+      // The ordinary status script and the separate decision hook see the same tool call.
+      if (
+        !decisionHook &&
+        event.toolUseId === hold.toolUseId &&
+        event.providerPromptId === hold.promptId &&
+        event.hookEventName === 'PermissionRequest'
+      ) {
+        return false
+      }
       // One screen cannot distinguish overlapping prompts; let Claude show them in this turn.
       if (this.ambiguousPromptByPane.size >= 256) {
         const oldest = this.ambiguousPromptByPane.keys().next().value
@@ -180,7 +214,10 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
           this.ambiguousPromptByPane.delete(oldest)
         }
       }
-      this.ambiguousPromptByPane.set(event.paneKey, event.providerPromptId ?? hold.promptId)
+      this.ambiguousPromptByPane.set(event.paneKey, {
+        promptId: event.providerPromptId ?? hold.promptId,
+        dispatchId: hold.dispatch.id
+      })
       this.retire(hold.paneKey)
       return true
     }
@@ -212,6 +249,13 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     return hold?.dispatch.id === dispatchId && hold.shown
   }
 
+  hasHeldForPane(paneKey: string, dispatchId: string): boolean {
+    return (
+      this.byPane.get(paneKey)?.dispatch.id === dispatchId ||
+      this.ambiguousPromptByPane.get(paneKey)?.dispatchId === dispatchId
+    )
+  }
+
   retire(paneKey: string): void {
     const hold = this.byPane.get(paneKey)
     if (hold) {
@@ -232,6 +276,7 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
       hold.dispatch.id !== input.dispatchId ||
       !hold.shown ||
       hold.answering ||
+      (input.decision === 'allow' && !hold.allowAvailable) ||
       (input.decision !== 'allow' && input.decision !== 'deny')
     ) {
       return false

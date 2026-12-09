@@ -15,13 +15,13 @@ messages). Use `--peek` for unread rows without consuming them, or `--all`
 for history. Check again if more mail is waiting. When you're done preparing
 or handling mail, end your turn; Quirky wakes you for reports.
 
-`check --ack <delivery_id>` acknowledges just that batch. Use it only when an
-older host returned an ID without `deliveryAcknowledged: true`, or when you
-already processed an outstanding batch before upgrading. Add `--wait`,
-`--unread`, `--peek`, or `--all` if you need to combine acknowledgment with
-another read. Waiting reserves nothing; concurrent waits woken together share
-one batch. `--types` filters what can wake a wait, not what a consuming check
-returns in its FIFO batch.
+`check --ack <delivery_id>` acknowledges just that batch. An older host may
+require explicit acknowledgment; the current CLI sends it after writing the
+batch to stdout. Use manual `--ack` when a batch you already processed was
+left outstanding. Add `--wait`, `--unread`, `--peek`, or `--all` if you need to
+combine acknowledgment with another read. Concurrent waits woken together
+share one batch. `--types` filters what wakes a wait, not the FIFO batch it
+returns.
 
 ## Addresses
 
@@ -80,7 +80,9 @@ authorized that exact decision. Copy the Dispatch and prompt IDs from the
 report and record the reason:
 
 ```text
-QUIRKY orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason "<reason>"
+QUIRKY orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason "<reason>" --yes
 ```
 
-If Quirky refuses the answer, have the user handle the prompt in the app.
+The response confirms delivery of the decision. It does not confirm that the
+worker ran the tool. When the preview is incomplete, Quirky refuses `allow`.
+Ask the user to review the full request and answer in the worker’s terminal.

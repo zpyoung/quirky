@@ -4,6 +4,8 @@ import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-types'
 import {
   buildManagedCommandHook,
+  createManagedCommandMatcher,
+  getSharedManagedScriptPath,
   readHooksJson,
   writeHooksJson,
   type HooksConfig,
@@ -36,6 +38,8 @@ import {
   applyManagedHooks,
   applyManagedStatusLine,
   CLAUDE_HOOK_SETTINGS,
+  CLAUDE_WORKER_APPROVAL_SCRIPT,
+  getClaudeWorkerApprovalHook,
   getManagedScriptFileName,
   getConfigPath,
   getManagedEventHook,
@@ -48,6 +52,7 @@ import {
   getStatusLineScriptPath,
   getStatusLineSlotState,
   findManagedEventHookForms,
+  hasSameManagedHookInvocation,
   nonBlockingClaudePermissionHook,
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
@@ -170,6 +175,16 @@ export class ClaudeHookService {
     await (this.usesWindowsEntry
       ? refreshWindowsClaudeHookFiles(scriptPath, payload)
       : refreshManagedScriptIfPresent(scriptPath, payload))
+    if (this.options.agent === 'claude' && process.platform === 'darwin') {
+      await refreshManagedScriptIfPresent(
+        getSharedManagedScriptPath(CLAUDE_WORKER_APPROVAL_SCRIPT),
+        getManagedScript('local', {
+          permissionDecision: true,
+          skipWhenDevinImportsClaude: true,
+          skipWhenGrokImportsClaude: true
+        })
+      )
+    }
     // Why: no agent gate — the statusline script only ever exists for claude, so presence is the gate.
     await refreshManagedScriptIfPresent(
       getStatusLineScriptPath(this.options.settings),
@@ -208,6 +223,9 @@ export class ClaudeHookService {
       installWindowsClaudeHookFiles(scriptPath, payload)
     } else {
       writeManagedScript(scriptPath, payload)
+      if (this.options.agent === 'claude' && process.platform === 'darwin') {
+        nextConfig = this.installWorkerApprovalHook(nextConfig, plan)
+      }
     }
     // Why: a profile's statusLine arrives with the settings copy from the default home.
     if (options.configDir === undefined && plan.statusLine === 'install') {
@@ -217,6 +235,50 @@ export class ClaudeHookService {
     }
     writeHooksJson(configPath, nextConfig)
     return this.getStatus(options)
+  }
+
+  private installWorkerApprovalHook(config: HooksConfig, plan: ClaudeManagedHookPlan): HooksConfig {
+    const permission = plan.install.find((event) => event.eventName === 'PermissionRequest')
+    if (!permission) {
+      return plan.retire.some((event) => event.eventName === 'PermissionRequest')
+        ? removeManagedHooks(config, CLAUDE_WORKER_APPROVAL_SCRIPT).config
+        : config
+    }
+    // Older Quirky installers only rewrite the stock status script and its entry.
+    const stockHook = createManagedCommandMatcher(getManagedScriptFileName(this.options.settings))
+    if (
+      config.hooks?.PermissionRequest?.some((entry) =>
+        entry.hooks?.some((hook) => stockHook(hook.command) && hook.async === true)
+      )
+    ) {
+      return removeManagedHooks(config, CLAUDE_WORKER_APPROVAL_SCRIPT).config
+    }
+    writeManagedScript(
+      getSharedManagedScriptPath(CLAUDE_WORKER_APPROVAL_SCRIPT),
+      getManagedScript('local', {
+        permissionDecision: true,
+        skipWhenDevinImportsClaude: true,
+        skipWhenGrokImportsClaude: true
+      })
+    )
+    const decisionHook = getClaudeWorkerApprovalHook()
+    if (
+      config.hooks?.PermissionRequest?.some((entry) =>
+        entry.hooks?.some(
+          (hook) =>
+            hook.timeout === decisionHook.timeout &&
+            hasSameManagedHookInvocation(hook, decisionHook)
+        )
+      )
+    ) {
+      // A mixed-version installer may have moved the stock entry. Do not move this one back.
+      return config
+    }
+    return applyManagedHooks(config, () => decisionHook, CLAUDE_WORKER_APPROVAL_SCRIPT, {
+      install: [permission],
+      retire: [],
+      statusLine: 'leave'
+    })
   }
 
   // Why: the statusline feed is opportunistic (usage display, not agent status); a user who deleted the
@@ -334,11 +396,15 @@ export class ClaudeHookService {
       config,
       getManagedScriptFileName(this.options.settings)
     )
+    const approvalRemoved =
+      this.options.agent === 'claude'
+        ? removeManagedHooks(hooksRemoved, CLAUDE_WORKER_APPROVAL_SCRIPT)
+        : { config: hooksRemoved, changed: false }
     const { config: nextConfig, changed: statusLineChanged } = removeManagedStatusLine(
-      hooksRemoved,
+      approvalRemoved.config,
       getStatusLineScriptFileName(this.options.settings)
     )
-    if (hooksChanged || statusLineChanged) {
+    if (hooksChanged || approvalRemoved.changed || statusLineChanged) {
       writeHooksJson(configPath, nextConfig)
     }
     finalizeManagedStatusLineRemoval(getStatusLineScriptFileName(this.options.settings))

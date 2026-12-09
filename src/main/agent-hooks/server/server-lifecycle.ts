@@ -18,6 +18,9 @@ import { sessionInfoService } from '../../fork-session-info/session-info-service
 import { AgentHookServerStatusHookLifecycle } from './server-status-hook-lifecycle'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/opencode-startup-prompt'
 import {
+  CLAUDE_PERMISSION_HOOK_HEADER,
+  CLAUDE_PERMISSION_HOOK_VERSION,
+  CLAUDE_PERMISSION_PREFLIGHT_PATH,
   ClaudePermissionHookTransport,
   type ClaudePermissionHolds
 } from './claude-permission-hook-hold'
@@ -102,6 +105,11 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
       const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
       try {
         const body = await readRequestBody(req)
+        if (pathname === CLAUDE_PERMISSION_PREFLIGHT_PATH) {
+          res.writeHead(isStatusCurrent() && this.claudePermissionHooks.canHold() ? 204 : 404)
+          res.end()
+          return
+        }
         if (!isCurrent()) {
           res.writeHead(204)
           res.end()
@@ -197,8 +205,10 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
             // same key — later observations must not be ordered against the retired one.
             this.observations.rebind(event.paneKey)
           }
+          const decisionHook =
+            req.headers[CLAUDE_PERMISSION_HOOK_HEADER] === CLAUDE_PERMISSION_HOOK_VERSION
           const mayHoldClaudePermission =
-            source === 'claude' && !this.claudePermissionHooks.observe(event)
+            source === 'claude' && !this.claudePermissionHooks.observe(event, decisionHook)
           this.recordCurrentAuthorityObservation(event)
           const enriched = this.applyNormalizedStatus(event, normalized.onAccepted)
           if (enriched) {
@@ -217,6 +227,11 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
         res.end()
       } catch (error) {
         if (res.destroyed || res.writableEnded) {
+          return
+        }
+        if (pathname === CLAUDE_PERMISSION_PREFLIGHT_PATH) {
+          res.writeHead(404)
+          res.end()
           return
         }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {

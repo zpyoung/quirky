@@ -8,16 +8,16 @@ export type LegacyWorkerReadResult = {
 }
 
 export type WorkerStartReceipt = {
-  mode?: { detail: string }
+  mode?: { detail: string } | null
   taskId: string
   dispatchId: string
   state: string
-  failedStage?: string
-  lastError?: string
-  warning?: string
+  failedStage?: string | null
+  lastError?: string | null
+  warning?: string | null
   workstreamMembership?: { workstreamId: string; registered: boolean; reason?: string }
-  effects?: unknown[]
-  residualResources?: unknown[]
+  effects?: unknown[] | null
+  residualResources?: unknown[] | null
   nextCommands?: string[]
 }
 
@@ -28,7 +28,7 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   if (value.mode) {
     lines.push(value.mode.detail)
   }
-  const workspace = createdWorkspaceName(value.effects)
+  const workspace = createdWorkspaceName(value.effects ?? undefined)
   if (workspace) {
     lines.push(`Created workspace: ${workspace}`)
   }

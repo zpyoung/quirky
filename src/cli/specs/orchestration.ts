@@ -245,7 +245,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: 'Answer an exact permission prompt from an owned worker',
     usage:
-      'quirky orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason <text> [--from <handle>] [--retry-request <id>] [--json]',
+      'quirky orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason <text> [--from <handle>] [--yes] [--retry-request <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'dispatch',
@@ -253,11 +253,13 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'decision',
       'reason',
       'from',
+      'yes',
       'retry-request'
     ],
     identityFlagRoles: { from: 'caller' },
     notes: [
-      'Requires user opt-in and the attested coordinator of the Dispatch. Use the prompt ID from its worker report.'
+      'Requires user opt-in and the attested coordinator of the Dispatch. Use the prompt ID from its worker report.',
+      'Pass --yes only for an exact decision already authorized by the user. A receipt confirms delivery of the decision, not execution of the tool.'
     ]
   },
   {

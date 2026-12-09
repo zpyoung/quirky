@@ -52,6 +52,7 @@ async function withWorker(
     channel: ClaudePermissionHookChannel
     open: () => ClaudePermissionHookChannel
     approvalId: () => string
+    previewTitle: () => string
     enable: (enabled: boolean) => void
     setScreen: (lines: string[]) => void
   }) => Promise<void>
@@ -102,6 +103,7 @@ async function withWorker(
     }
     let enabled = true
     let id = ''
+    let title = ''
     const channel = { answer: vi.fn(async (_decision: 'allow' | 'deny') => true), release: vi.fn() }
     const approvals = new TerminalWorkerApprovals({
       getDb: () => db,
@@ -112,6 +114,7 @@ async function withWorker(
       readScreen: async () => view,
       onApproval: (_db, _dispatch, approval) => {
         id = approval.id
+        title = approval.title
       }
     })
     try {
@@ -122,6 +125,7 @@ async function withWorker(
         channel,
         open: () => channel,
         approvalId: () => id,
+        previewTitle: () => title,
         enable: (value) => {
           enabled = value
         },
@@ -141,7 +145,8 @@ async function withWorker(
 describe('Claude terminal worker permission requests', () => {
   it('answers one exact live prompt once and ignores an unrelated tool result', async () => {
     await withWorker(async ({ approvals, open, channel, dispatchId, approvalId }) => {
-      expect(approvals.admit(event(), open)).toBe(true)
+      expect(approvals.admit(event(), open, { file_path: 'hello.txt' })).toBe(true)
+      expect(approvals.observe(event(), false)).toBe(false)
       approvals.observe(event({ hookEventName: 'PostToolUse', toolUseId: 'unrelated' }))
       approvals.observe(event({ hookEventName: 'PostToolUse', toolUseId: undefined }))
       await vi.advanceTimersByTimeAsync(500)
@@ -153,6 +158,19 @@ describe('Claude terminal worker permission requests', () => {
       ])
       expect([first, second]).toEqual([true, false])
       expect(channel.answer).toHaveBeenCalledExactlyOnceWith('allow')
+    })
+  })
+
+  it('reports a truncated input as deny-only and never sends allow', async () => {
+    await withWorker(async ({ approvals, open, channel, dispatchId, approvalId, previewTitle }) => {
+      const request = event({ payload: { ...event().payload, toolInput: 'short status summary' } })
+      expect(approvals.admit(request, open, { new_string: 'x'.repeat(1_200) })).toBe(true)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(previewTitle()).toContain('preview incomplete; deny only')
+      const prompt = { dispatchId, approvalId: approvalId() }
+      expect(await approvals.answer({ ...prompt, decision: 'allow' })).toBe(false)
+      expect(await approvals.answer({ ...prompt, decision: 'deny' })).toBe(true)
+      expect(channel.answer).toHaveBeenCalledExactlyOnceWith('deny')
     })
   })
 

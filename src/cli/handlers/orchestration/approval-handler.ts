@@ -36,8 +36,14 @@ export const ORCHESTRATION_APPROVAL_HANDLER: Record<string, CommandHandler> = {
         prompt,
         decision,
         reason
-      }
+      },
+      // Leave time for the permission category's own confirmation flow to settle.
+      { publicContract: true, confirm: flags.has('yes'), timeoutMs: 130_000 }
     )
-    printResult(response, json, () => `Recorded ${decision} for prompt ${prompt} on ${dispatch}.`)
+    printResult(
+      response,
+      json,
+      () => `Delivered ${decision} for prompt ${prompt} on ${dispatch}. Execution is not confirmed.`
+    )
   }
 }

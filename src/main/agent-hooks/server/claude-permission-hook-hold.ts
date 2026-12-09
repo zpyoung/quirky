@@ -4,6 +4,7 @@ import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/
 
 export const CLAUDE_PERMISSION_HOOK_HEADER = 'x-quirky-claude-permission'
 export const CLAUDE_PERMISSION_HOOK_VERSION = 'v1'
+export const CLAUDE_PERMISSION_PREFLIGHT_PATH = '/hook/claude-permission-ready'
 export const CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS = 130
 export const CLAUDE_PERMISSION_CURL_TIMEOUT_SECONDS = 126
 // Leave Claude's own two-minute limit in place and return before curl's deadline.
@@ -15,8 +16,13 @@ export type ClaudePermissionHookChannel = {
   release: () => void
 }
 export type ClaudePermissionHolds = {
-  admit: (event: AgentHookEventPayload, open: () => ClaudePermissionHookChannel) => boolean
-  observe: (event: AgentHookEventPayload) => boolean
+  canHold: () => boolean
+  admit: (
+    event: AgentHookEventPayload,
+    open: () => ClaudePermissionHookChannel,
+    toolInput: unknown
+  ) => boolean
+  observe: (event: AgentHookEventPayload, decisionHook?: boolean) => boolean
   retire: (paneKey: string) => void
 }
 
@@ -43,8 +49,12 @@ export class ClaudePermissionHookTransport {
     this.holds = holds
   }
 
-  observe(event: AgentHookEventPayload): boolean {
-    return this.holds?.observe(event) ?? false
+  canHold(): boolean {
+    return this.holds?.canHold() === true
+  }
+
+  observe(event: AgentHookEventPayload, decisionHook: boolean): boolean {
+    return this.holds?.observe(event, decisionHook) ?? false
   }
 
   accept(
@@ -86,11 +96,18 @@ export class ClaudePermissionHookTransport {
       accepted.hookEventName !== 'PermissionRequest' ||
       accepted.toolUseId !== event.toolUseId ||
       accepted.payload.state !== 'waiting' ||
+      accepted.providerPromptId !== event.providerPromptId ||
+      accepted.providerSession?.id !== event.providerSession?.id ||
+      accepted.launchToken !== event.launchToken ||
       res.destroyed
     ) {
       return false
     }
-    return holds.admit(event, () => this.open(req, res, holds, event.paneKey))
+    return holds.admit(
+      event,
+      () => this.open(req, res, holds, event.paneKey),
+      'tool_input' in raw ? raw.tool_input : undefined
+    )
   }
 
   drain(): void {

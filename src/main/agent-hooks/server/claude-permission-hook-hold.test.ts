@@ -2,9 +2,11 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import { AgentHookServer } from '../server'
 import {
   CLAUDE_PERMISSION_HOOK_HEADER,
   CLAUDE_PERMISSION_HOOK_VERSION,
+  CLAUDE_PERMISSION_PREFLIGHT_PATH,
   ClaudePermissionHookTransport,
   type ClaudePermissionHookChannel
 } from './claude-permission-hook-hold'
@@ -34,6 +36,7 @@ async function withListener(
   const { promise: held, resolve } = Promise.withResolvers<ClaudePermissionHookChannel>()
   const retire = vi.fn()
   transport.set({
+    canHold: () => true,
     admit: (_event, open) => {
       resolve(open())
       return true
@@ -69,6 +72,33 @@ async function withListener(
 const decisionHeaders = { [CLAUDE_PERMISSION_HOOK_HEADER]: CLAUDE_PERMISSION_HOOK_VERSION }
 
 describe('Claude permission hook HTTP hold', () => {
+  it('keeps the long path closed when approvals are off, and authenticates the opt-in probe', async () => {
+    const server = new AgentHookServer()
+    const admit = vi.fn(() => false)
+    let enabled = false
+    server.setClaudePermissionHolds({
+      canHold: () => enabled,
+      admit,
+      observe: () => false,
+      retire: () => undefined
+    })
+    await server.start({ env: 'production' })
+    try {
+      const env = server.buildPtyEnv()
+      const probe = (token: string) =>
+        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}${CLAUDE_PERMISSION_PREFLIGHT_PATH}`, {
+          method: 'POST',
+          headers: { 'X-Quirky-Agent-Hook-Token': token }
+        })
+      expect((await probe(env.QUIRKY_AGENT_HOOK_TOKEN)).status).toBe(404)
+      enabled = true
+      expect((await probe('not-the-token')).status).toBe(403)
+      expect((await probe(env.QUIRKY_AGENT_HOOK_TOKEN)).status).toBe(204)
+      expect(admit).not.toHaveBeenCalled()
+    } finally {
+      server.stop()
+    }
+  })
   it('returns one allow-once reply without a permission or input update', async () => {
     await withListener(async ({ url, held, retire }) => {
       const response = fetch(url, { method: 'POST', headers: decisionHeaders })

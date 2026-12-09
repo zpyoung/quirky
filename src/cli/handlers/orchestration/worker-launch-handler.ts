@@ -17,6 +17,7 @@ import { resolveCoordinatorTerminalHandle } from './terminal-identity'
 import { formatWorkerStart } from './worker-output'
 import { compactOrchestrationText } from './compact-output'
 import { renderResolvedOrchestrationCommand } from '../../orchestration-mutation-recovery'
+import { reconcileWorkerStartTimeout, type WorkerLaunchReceipt } from './worker-start-timeout'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async ({ flags, client, cwd, json }) => {
@@ -74,45 +75,44 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const taskTitle = getOptionalStringFlag(flags, 'task-title')
     const deps = getOptionalStringFlag(flags, 'deps')
     const parent = getOptionalStringFlag(flags, 'parent')
-    const result = await callOrchestrationMutation<{
-      runId: string
-      taskId: string
-      dispatchId: string
-      state: string
-      failedStage?: string
-      lastError?: string
-      warning?: string
-      mode?: { mode: string; preferred: string; reason: string; detail: string }
-      effects: unknown[]
-      residualResources: unknown[]
-      nextCommands?: string[]
-      next?: string
-      workstreamMembership?: { workstreamId: string; registered: boolean; reason?: string }
-    }>(client, flags, 'orchestration.workerStart', {
-      task,
-      ...(spec ? { spec } : {}),
-      ...(taskTitle ? { taskTitle } : {}),
-      ...(deps ? { deps } : {}),
-      ...(parent ? { parent } : {}),
-      on: getOptionalStringFlag(flags, 'on'),
-      worktree: getOptionalStringFlag(flags, 'worktree'),
-      name: getOptionalStringFlag(flags, 'name'),
-      repo: getOptionalStringFlag(flags, 'repo'),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
-      displayName: getOptionalStringFlag(flags, 'display-name'),
-      comment: getOptionalStringFlag(flags, 'comment'),
-      setup: getOptionalStringFlag(flags, 'setup'),
-      ...(keepOpen ? { keepOpen: true } : {}),
-      agent,
-      ...(engine ? { engine } : {}),
-      model,
-      effort,
-      terminal: getOptionalStringFlag(flags, 'terminal'),
-      retryOf: getOptionalStringFlag(flags, 'retry-of'),
-      timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
-      run: getOptionalStringFlag(flags, 'run'),
-      from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
-      devMode: isDevCliInvocation()
+    const result = await callOrchestrationMutation<WorkerLaunchReceipt>(
+      client,
+      flags,
+      'orchestration.workerStart',
+      {
+        task,
+        ...(spec ? { spec } : {}),
+        ...(taskTitle ? { taskTitle } : {}),
+        ...(deps ? { deps } : {}),
+        ...(parent ? { parent } : {}),
+        on: getOptionalStringFlag(flags, 'on'),
+        worktree: getOptionalStringFlag(flags, 'worktree'),
+        name: getOptionalStringFlag(flags, 'name'),
+        repo: getOptionalStringFlag(flags, 'repo'),
+        baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+        displayName: getOptionalStringFlag(flags, 'display-name'),
+        comment: getOptionalStringFlag(flags, 'comment'),
+        setup: getOptionalStringFlag(flags, 'setup'),
+        ...(keepOpen ? { keepOpen: true } : {}),
+        agent,
+        ...(engine ? { engine } : {}),
+        model,
+        effort,
+        terminal: getOptionalStringFlag(flags, 'terminal'),
+        retryOf: getOptionalStringFlag(flags, 'retry-of'),
+        timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
+        run: getOptionalStringFlag(flags, 'run'),
+        from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
+        devMode: isDevCliInvocation()
+      }
+    ).catch(async (error: unknown) => {
+      if (!flags.has('retry-request')) {
+        const recovered = await reconcileWorkerStartTimeout(client, error)
+        if (recovered) {
+          return recovered
+        }
+      }
+      throw error
     })
     if (result.result.state !== 'ready') {
       process.exitCode = 1
@@ -164,6 +164,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       mode: value.mode,
       warning: value.warning,
       workstreamMembership: value.workstreamMembership,
+      mutation: value.mutation,
       next: value.next
     }
     printResult({ ...renderedResult, result: compact }, json, (row) => {

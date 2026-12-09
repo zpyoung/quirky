@@ -37,9 +37,10 @@ cancellation lands before the Task settles. `check` names its caller with
 `--terminal`, never `--from`. Stop checking after `worker_done`.
 
 Plain `check` marks the returned batch handled; repeat to drain more mail.
-Use `--peek` for non-consuming inspection. On an older host that returns a
-delivery ID without `deliveryAcknowledged: true`, process it and then run
-`check --ack <delivery_id>` before checking again.
+Use `--peek` for non-consuming inspection. When a host requires acknowledgment,
+the current CLI acknowledges the batch after writing it to stdout. If an
+older client left an already-processed batch outstanding, run `check --ack
+<delivery_id>` before checking again.
 
 Do not use `run-use` to check your Dispatch's mail or bind the Run you work for.
 You may resume a separate Run when your coordinator directs a handoff, but you

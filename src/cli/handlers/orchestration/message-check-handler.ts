@@ -8,6 +8,8 @@ import {
   prepareOrchestrationCheckOutput,
   type OrchestrationCheckOutput
 } from '../../../shared/orchestration-check-output'
+import { ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY } from '../../../shared/orchestration-runtime-capabilities'
+import type { RuntimeStatus } from '../../../shared/runtime-types'
 import { startCheckKeepalive } from './check-keepalive'
 import { callOrchestrationMutation } from './mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
@@ -35,13 +37,18 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     // Why: a session names itself by its id alone; a pane key it inherited is not its identity.
     const paneKey =
       explicitTerminal || terminal === undefined ? undefined : process.env.QUIRKY_PANE_KEY
+    const mailbox = {
+      terminal,
+      terminalPaneKey: paneKey || undefined,
+      compatibilityCliCommand: resolveCompatibilityCliCommand(),
+      run: getOptionalStringFlag(flags, 'run')
+    }
     const callerLabel = orchestrationCallerLabel(terminal)
     const stopKeepalive = wait ? startCheckKeepalive(timeoutMs) : null
     let result: Awaited<ReturnType<typeof client.call<CheckResult>>>
     try {
       result = await callOrchestrationMutation<CheckResult>(client, flags, 'orchestration.check', {
-        terminal,
-        terminalPaneKey: paneKey || undefined,
+        ...mailbox,
         // Old runtimes strip ackOnly; peek/unread:false still prevents them from taking new mail.
         unread: flags.has('unread') ? true : peek || acknowledgeOnly ? false : undefined,
         peek: peek || acknowledgeOnly ? true : undefined,
@@ -50,8 +57,6 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         types: getOptionalStringFlag(flags, 'types'),
         format: flags.has('format') ? true : undefined,
         inject: flags.has('inject') ? true : undefined,
-        compatibilityCliCommand: resolveCompatibilityCliCommand(),
-        run: getOptionalStringFlag(flags, 'run'),
         ack,
         wait: wait ? true : undefined,
         timeoutMs
@@ -73,10 +78,47 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
       ...result,
       result: prepareOrchestrationCheckOutput(result.result, callerLabel, flags.has('format'))
     }
+    const deliveryId = result.result.deliveryId
+    let legacyDeliveryAck: string | undefined
+    if (
+      deliveryId &&
+      !result.result.deliveryAcknowledged &&
+      result.result.count > 0 &&
+      !peek &&
+      !flags.has('all') &&
+      !acknowledgeOnly
+    ) {
+      const status = await client.call<RuntimeStatus>('status.get').catch(() => undefined)
+      if (
+        status &&
+        !status.result.capabilities?.includes(
+          ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
+        )
+      ) {
+        legacyDeliveryAck = deliveryId
+      }
+    }
     printResult(result, json, (value) => {
-      const text = formatOrchestrationCheckText(value, callerLabel)
+      const text = formatOrchestrationCheckText(value, callerLabel, legacyDeliveryAck !== undefined)
       return value.next ? `${text}\n${value.next}` : text
     })
+    if (legacyDeliveryAck) {
+      await flushOrchestrationStdout()
+      // Preserve old Peek's unread:false encoding and never consume a second batch.
+      const confirmed = await client.call<CheckResult>('orchestration.check', {
+        ...mailbox,
+        ack: legacyDeliveryAck,
+        ackOnly: true,
+        peek: true,
+        unread: false
+      })
+      if (confirmed.result.acknowledged !== legacyDeliveryAck) {
+        throw new RuntimeClientError(
+          'stale_delivery',
+          `The runtime did not confirm acknowledgment of ${legacyDeliveryAck}. The batch may replay.`
+        )
+      }
+    }
     const compatibilityAck = result.result.legacyCompatibility?.ackMessageIds
     if (compatibilityAck && compatibilityAck.length > 0) {
       await flushOrchestrationStdout()

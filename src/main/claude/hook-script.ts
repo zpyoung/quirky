@@ -25,6 +25,7 @@ import {
   CLAUDE_PERMISSION_CURL_TIMEOUT_SECONDS,
   CLAUDE_PERMISSION_HOOK_HEADER,
   CLAUDE_PERMISSION_HOOK_VERSION,
+  CLAUDE_PERMISSION_PREFLIGHT_PATH,
   claudePermissionReply
 } from '../agent-hooks/server/claude-permission-hook-hold'
 
@@ -40,6 +41,7 @@ export function getManagedScript(
     source?: AgentHookSource
     skipWhenDevinImportsClaude?: boolean
     skipWhenGrokImportsClaude?: boolean
+    permissionDecision?: boolean
   } = {}
 ): string {
   const source = options.source ?? 'claude'
@@ -70,9 +72,9 @@ export function getManagedScript(
     ].join('\r\n')
   }
 
-  const localClaude = target === 'local' && source === 'claude' && process.platform === 'darwin'
+  const decisionHook = options.permissionDecision === true
   const post = buildPosixAgentHookPostCommand(source, { cachedMetadata: true })
-  const decisionPost = localClaude
+  const decisionPost = decisionHook
     ? buildPosixAgentHookPostCommand(source, {
         cachedMetadata: true,
         curlCommand: '/usr/bin/curl -q'
@@ -85,17 +87,8 @@ export function getManagedScript(
   return [
     '#!/bin/sh',
     // Why: Claude-compatible permission hooks fail closed on empty stdout (#14818).
-    ...(localClaude
-      ? [
-          'quirky_permission=',
-          "quirky_permission_reply='{}'",
-          'if [ "${QUIRKY_CLAUDE_PERMISSION_REQUEST:-}" = 1 ]; then',
-          '  quirky_permission=1',
-          '  trap \'printf "%s\\n" "$quirky_permission_reply"\' EXIT',
-          'else',
-          '  printf "{}\\n"',
-          'fi'
-        ]
+    ...(decisionHook
+      ? ["quirky_permission_reply='{}'", 'trap \'printf "%s\\n" "$quirky_permission_reply"\' EXIT']
       : ['printf "{}\\n"']),
     ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
     ...(options.skipWhenGrokImportsClaude ? buildPosixGrokReplayGuardLines() : []),
@@ -125,9 +118,10 @@ export function getManagedScript(
     '  exit 0',
     'fi',
     ...buildPosixHookMetadataCacheLines(),
-    ...(localClaude
+    ...(decisionHook
       ? [
-          `if [ -n "$quirky_permission" ] && [ -r "\${QUIRKY_AGENT_HOOK_ENDPOINT:-}" ] && [ "\${QUIRKY_AGENT_HOOK_TRANSPORT:-}" = "${QUIRKY_HOOK_RAW_JSON_TRANSPORT}" ] && [ -n "\${quirky_agent_process:-}" ] && [ -n "\${QUIRKY_AGENT_LAUNCH_TOKEN:-}" ]; then`,
+          `if [ -r "\${QUIRKY_AGENT_HOOK_ENDPOINT:-}" ] && [ "\${QUIRKY_AGENT_HOOK_TRANSPORT:-}" = "${QUIRKY_HOOK_RAW_JSON_TRANSPORT}" ] && [ -n "\${quirky_agent_process:-}" ] && [ -n "\${QUIRKY_AGENT_LAUNCH_TOKEN:-}" ] && \\`,
+          `  /usr/bin/curl -q -fsS --connect-timeout 0.5 --max-time 0.5 --noproxy 127.0.0.1 -X POST -H "X-Quirky-Agent-Hook-Token: \${QUIRKY_AGENT_HOOK_TOKEN}" "http://127.0.0.1:\${QUIRKY_AGENT_HOOK_PORT}${CLAUDE_PERMISSION_PREFLIGHT_PATH}" >/dev/null 2>&1; then`,
           `  max_time=${CLAUDE_PERMISSION_CURL_TIMEOUT_SECONDS}`,
           '  if reply=$(',
           ...decisionPost.map((line) => `    ${line}`),
@@ -135,17 +129,12 @@ export function getManagedScript(
           '    case "$reply" in',
           `      '${claudePermissionReply('allow')}'|'${claudePermissionReply('deny')}') quirky_permission_reply=$reply ;;`,
           '    esac',
-          '  else',
-          '    spool_hook_event',
           '  fi 2>/dev/null',
-          '  exit 0',
           'fi'
         ]
-      : []),
-    // Why: keep full hook JSON off the command line and avoid IDS-friendly URL-encoded paths.
-    ...post.map((line, index, lines) =>
-      index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
-    ),
+      : post.map((line, index, lines) =>
+          index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
+        )),
     'exit 0',
     ''
   ].join('\n')
