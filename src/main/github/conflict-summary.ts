@@ -4,8 +4,10 @@ import {
   isUnsupportedMergeTreeWriteTreeError
 } from '../../shared/git-merge-tree-capability'
 import { gitExecFileAsync } from '../git/runner'
+import { offlineGitEnv } from '../git/command-runner/git-process-env'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git/git-runtime-options'
 import { createLocalGitObjectQuarantine } from '../git/local-git-object-quarantine'
+import { exitedWithStatus } from '../../shared/git-object-quarantine'
 import { _resetCanonicalRepoKeyCacheForTests } from '../git/canonical-repo-key'
 import { RuntimeRemoteFetchController } from '../runtime/runtime-remote-fetch-controller'
 import {
@@ -36,6 +38,11 @@ let remoteFetches: BaseRefreshController | null = null
 /** The runtime's controller, so a base refresh queues and dedupes with create and drift fetches. */
 export function setPRConflictSummaryRemoteFetches(controller: BaseRefreshController): void {
   remoteFetches = controller
+}
+
+// Why offline: a background preview must not lazy-fetch a partial clone's missing objects.
+function backgroundReadOptions(repoPath: string, localGitOptions: LocalGitExecOptions) {
+  return { ...gitOptionsForWorktree(repoPath, localGitOptions), env: offlineGitEnv() }
 }
 
 export function __resetPRConflictSummaryCachesForTests(): void {
@@ -188,7 +195,7 @@ async function resolveLatestBaseOid(
   for (const ref of [trackingRef, `${remoteName}/${baseRefName}`]) {
     try {
       const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', ref], {
-        ...gitOptionsForWorktree(repoPath, localGitOptions)
+        ...backgroundReadOptions(repoPath, localGitOptions)
       })
       const oid = stdout.trim()
       if (oid) {
@@ -209,7 +216,7 @@ async function resolveMergeBase(
   localGitOptions: LocalGitExecOptions
 ): Promise<string> {
   const { stdout } = await gitExecFileAsync(['merge-base', headOid, baseOid], {
-    ...gitOptionsForWorktree(repoPath, localGitOptions)
+    ...backgroundReadOptions(repoPath, localGitOptions)
   })
   return stdout.trim()
 }
@@ -220,7 +227,7 @@ async function countCommits(
   localGitOptions: LocalGitExecOptions
 ): Promise<number> {
   const { stdout } = await gitExecFileAsync(['rev-list', '--count', range], {
-    ...gitOptionsForWorktree(repoPath, localGitOptions)
+    ...backgroundReadOptions(repoPath, localGitOptions)
   })
   return Number.parseInt(stdout.trim(), 10) || 0
 }
@@ -259,15 +266,15 @@ async function loadConflictingFiles(
     { cwd: repoPath, wslDistro: localGitOptions.wslDistro },
     (capabilities) => {
       const runMergeTree = (args: string[]): Promise<{ stdout: string }> => {
-        const run = (env: NodeJS.ProcessEnv | undefined) =>
+        const run = (env: NodeJS.ProcessEnv) =>
           gitExecFileAsync(args, {
             ...gitOptionsForWorktree(repoPath, localGitOptions),
-            ...(env ? { env } : {})
+            env
           })
         // Why only once supported: an old Git still gets the folder, and Git < 2.35 can't prune a leftover.
         return capabilities.isKnownSupported('merge-tree-write-tree')
           ? quarantine.run(run)
-          : run(undefined)
+          : run(offlineGitEnv())
       }
       return capabilities.runWithFallback(
         'merge-tree-write-tree',
@@ -284,9 +291,9 @@ async function loadConflictingFiles(
                 }
                 // Why: `git merge-tree --write-tree` exits 1 for conflicts but still
                 // writes the useful file list; only option rejection reaches fallback.
-                const stdoutFromError = getGitErrorOutput(error, 'stdout')
-                if (stdoutFromError) {
-                  return parseMergeTreeNameOnlyOutput(stdoutFromError)
+                const conflictOutput = conflictListOutput(error)
+                if (conflictOutput) {
+                  return parseMergeTreeNameOnlyOutput(conflictOutput)
                 }
                 throw error
               }
@@ -313,9 +320,9 @@ async function loadConflictingFilesWithLegacyMergeTree(
     const result = await runMergeTree(legacyArgs)
     return parseMergeTreeNameOnlyOutput(result.stdout)
   } catch (fallbackError) {
-    const fallbackStdout = getGitErrorOutput(fallbackError, 'stdout')
-    if (fallbackStdout) {
-      return parseMergeTreeNameOnlyOutput(fallbackStdout)
+    const fallbackOutput = conflictListOutput(fallbackError)
+    if (fallbackOutput) {
+      return parseMergeTreeNameOnlyOutput(fallbackOutput)
     }
     throw fallbackError
   }
@@ -331,10 +338,16 @@ function parseMergeTreeNameOnlyOutput(stdout: string): string[] {
   return files
 }
 
-function getGitErrorOutput(error: unknown, key: 'stdout' | 'stderr'): string {
-  if (typeof error !== 'object' || error === null) {
+/**
+ * Only a merge-tree that exited 1 printed a complete conflict list; a killed, failed or
+ * overflowed run can leave partial stdout that must not read as a clean or partial list.
+ */
+function conflictListOutput(error: unknown): string {
+  if (!exitedWithStatus(error) || typeof error !== 'object' || error === null) {
     return ''
   }
-  const output = (error as Partial<Record<'stdout' | 'stderr', unknown>>)[key]
-  return typeof output === 'string' ? output : ''
+  if (!('code' in error) || error.code !== 1 || !('stdout' in error)) {
+    return ''
+  }
+  return typeof error.stdout === 'string' ? error.stdout : ''
 }

@@ -23,4 +23,10 @@ describe('findMentionQuery', () => {
   it('reads only the text before the caret', () => {
     expect(findMentionQuery('hi @octo trailing', 8)).toEqual({ atIndex: 3, query: 'octo' })
   })
+
+  it('reads an Enterprise Managed User login with an underscore', () => {
+    const value = 'cc @octocat_ac'
+
+    expect(findMentionQuery(value, value.length)).toEqual({ atIndex: 3, query: 'octocat_ac' })
+  })
 })

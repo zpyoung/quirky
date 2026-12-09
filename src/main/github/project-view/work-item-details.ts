@@ -1,4 +1,5 @@
 import { assertPositiveInt, projectGhExecOptions, runGraphql, validateSlugArgs } from './internals'
+import { normalizePRHeadSha } from '../../../shared/github/pull-request-head-sha'
 import type { PRComment } from '../../../shared/github/comment-types'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../../shared/github/work-item-types'
@@ -26,6 +27,7 @@ type RawWorkItemContent = {
   body?: string
   headRefName?: string
   baseRefName?: string
+  headRefOid?: string
   author?: { login?: string } | null
   labels?: { nodes?: RawLabel[] }
   assignees?: { nodes?: RawUser[] }
@@ -82,7 +84,8 @@ const ISSUE_FRAGMENT = `issue(number:$num) {
 }`
 
 const PULL_REQUEST_FRAGMENT = `pullRequest(number:$num) {
-  id number title url state isDraft updatedAt headRefName baseRefName body author { login }
+  id number title url state isDraft updatedAt headRefName baseRefName headRefOid body
+  author { login }
   labels(first:50) { nodes { name } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
@@ -126,6 +129,7 @@ function mapWorkItemDetails(
       })
     }
   }
+  const headSha = args.type === 'pr' ? normalizePRHeadSha(raw.headRefOid) : undefined
   const state: 'open' | 'closed' | 'merged' | 'draft' =
     args.type === 'pr'
       ? raw.isDraft
@@ -157,6 +161,7 @@ function mapWorkItemDetails(
     body: typeof raw.body === 'string' ? raw.body : '',
     comments,
     participants,
-    assignees
+    assignees,
+    ...(headSha ? { headSha } : {})
   }
 }

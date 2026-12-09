@@ -439,6 +439,17 @@ export const RewindParams = z
   .object({
     envelope: MutationEnvelope,
     itemId: Identifier('Invalid item id', 4096),
-    expectedEpoch: Identifier('Invalid journal epoch')
+    expectedEpoch: Identifier('Invalid journal epoch'),
+    /** Only sent when the host advertises agent-session.rewind-files.v1; older strict hosts reject it. */
+    restoreFiles: z.boolean().optional()
   })
   .strict()
+
+export const RewindCheckpointParams = z
+  .object({
+    sessionId: SessionId,
+    itemId: Identifier('Invalid item id', 4096)
+  })
+  .strict()
+
+export const UndoRewindFilesParams = z.object({ sessionId: SessionId }).strict()

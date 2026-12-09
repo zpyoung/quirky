@@ -9,8 +9,8 @@ import {
   getGitRepoRootAsync,
   inspectGitRepoForRegistration,
   inspectGitRepoForRegistrationAsync,
-  isGitRepo,
-  isGitRepoAsync
+  inspectGitRepoAccessAsync,
+  isGitRepo
 } from './repo-detection'
 
 let fixture: string
@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 async function expectSameDetection(path: string): Promise<void> {
-  expect(await isGitRepoAsync(path)).toBe(isGitRepo(path))
+  expect((await inspectGitRepoAccessAsync(path)).isRepo).toBe(isGitRepo(path))
   expect(await getGitRepoRootAsync(path)).toBe(getGitRepoRoot(path))
   expect(await inspectGitRepoForRegistrationAsync(path)).toEqual(
     inspectGitRepoForRegistration(path)
@@ -63,8 +63,8 @@ describe('asynchronous repository detection with real Git', () => {
     for (const path of [repo, nested, linked, bare, folder]) {
       await expectSameDetection(path)
     }
-    expect(await isGitRepoAsync(folder)).toBe(false)
-    expect(await isGitRepoAsync(bare)).toBe(true)
+    expect((await inspectGitRepoAccessAsync(folder)).isRepo).toBe(false)
+    expect((await inspectGitRepoAccessAsync(bare)).isRepo).toBe(true)
     expect((await inspectGitRepoForRegistrationAsync(linked)).mainRepoPath).not.toBeNull()
   })
 
@@ -74,9 +74,9 @@ describe('asynchronous repository detection with real Git', () => {
     mkdirSync(nested, { recursive: true })
     await git(repo, ['init', '--quiet'])
     vi.spyOn(runner, 'gitExecFileAsync').mockRejectedValue(new Error('Git unavailable'))
-    expect(await isGitRepoAsync(nested)).toBe(true)
+    expect((await inspectGitRepoAccessAsync(nested)).isRepo).toBe(true)
     expect(await getGitRepoRootAsync(nested)).toBe(repo.replaceAll('\\', '/'))
-    expect(await isGitRepoAsync(join(repo, '.git'))).toBe(false)
+    expect((await inspectGitRepoAccessAsync(join(repo, '.git'))).isRepo).toBe(false)
   })
 
   it('rejects missing directories and invalid Git markers without changing root fallback', async () => {
@@ -85,7 +85,7 @@ describe('asynchronous repository detection with real Git', () => {
     writeFileSync(join(invalid, '.git'), 'not a gitdir file')
     for (const path of [invalid, join(fixture, 'missing')]) {
       await expectSameDetection(path)
-      expect(await isGitRepoAsync(path)).toBe(false)
+      expect((await inspectGitRepoAccessAsync(path)).isRepo).toBe(false)
     }
   })
 
@@ -137,6 +137,6 @@ describe('asynchronous repository detection with real Git', () => {
     )
     writeFileSync(join(nested, '.git'), 'gitdir: missing-metadata')
     await expectSameDetection(alias)
-    expect(await isGitRepoAsync(alias)).toBe(false)
+    expect((await inspectGitRepoAccessAsync(alias)).isRepo).toBe(false)
   })
 })

@@ -25,6 +25,7 @@ describe('getCheckCounts', () => {
     expect(getCheckCounts(checks)).toEqual({
       passing: 5,
       failing: 0,
+      cancelled: 0,
       needsAction: 0,
       pending: 0,
       neutral: 0
@@ -34,12 +35,12 @@ describe('getCheckCounts', () => {
     expect(getProviderChecksLabel(summarizeProviderChecks(checks))).toBe('5/5 passed')
   })
 
-  // Why: action_required blocks merge but is not a red failure, so it keeps its own amber bucket
-  // even though the shared rollup treats it as failing.
-  it('keeps action_required separate from failures', () => {
+  // Why: action_required has not run yet, so it counts as pending but keeps its own amber bucket.
+  it('keeps action_required separate from failures and pending runs', () => {
     expect(getCheckCounts([check('action_required'), check('failure')])).toEqual({
       passing: 0,
       failing: 1,
+      cancelled: 0,
       needsAction: 1,
       pending: 0,
       neutral: 0
@@ -56,6 +57,7 @@ describe('getCheckCounts', () => {
     expect(getCheckCounts(checks)).toEqual({
       passing: 0,
       failing: 0,
+      cancelled: 0,
       needsAction: 0,
       pending: 1,
       neutral: 1
@@ -71,11 +73,27 @@ describe('getCheckCounts', () => {
     expect(getCheckCounts(checks)).toEqual({
       passing: 0,
       failing: 0,
+      cancelled: 0,
       needsAction: 0,
       pending: 0,
       neutral: 1
     })
     expect(getChecksSummaryLabel(checks)).toBe('0 of 1 checks passing')
+  })
+
+  it('keeps cancelled checks out of the failing count', () => {
+    const checks = [check('cancelled'), check('success', 'build')]
+
+    expect(getCheckCounts(checks)).toEqual({
+      passing: 1,
+      failing: 0,
+      cancelled: 1,
+      needsAction: 0,
+      pending: 0,
+      neutral: 0
+    })
+    expect(getChecksSummaryLabel(checks)).toBe('Cancelled')
+    expect(getChecksSummaryLabel([...checks, check('failure', 'lint')])).toBe('1 check failing')
   })
 
   it('reports no checks for an empty list', () => {

@@ -27,6 +27,7 @@ import type {
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
 
+import type { StructuredAgentSessionRewindCheckpoints } from '../checkpoints/rewind-checkpoint-host'
 export type StructuredAgentSessionMutationContext = {
   deps: StructuredAgentSessionHostDeps
   sessions: Map<string, StructuredAgentSessionHostSession>
@@ -67,6 +68,8 @@ export type StructuredAgentSessionMutationContext = {
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
   /** Moved by every pick a running child takes, so a report it read before is never persisted. */
   now: () => number
+  /** Pre-turn workspace snapshots a rewind restores files from. */
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 /** Admits the envelope and runs the plan inside the session's serialize. */

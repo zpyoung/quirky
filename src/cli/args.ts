@@ -5,7 +5,8 @@ import {
   CLI_BOOLEAN_FLAGS,
   CLI_GLOBAL_FLAGS,
   CLI_GLOBAL_VALUE_FLAGS,
-  findCliCommandIndex
+  findCliCommandIndex,
+  isCliSwitchValueOn
 } from '../shared/cli-argument-boundary'
 
 export { specPaths }
@@ -19,6 +20,7 @@ export type ParsedArgs = {
 
 export const GLOBAL_FLAGS = CLI_GLOBAL_FLAGS
 const GLOBAL_VALUE_FLAGS = new Set(CLI_GLOBAL_VALUE_FLAGS)
+const GLOBAL_SWITCHES = new Set(GLOBAL_FLAGS.filter((flag) => !GLOBAL_VALUE_FLAGS.has(flag)))
 export const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS
 
 export const REPEATED_FLAG_SEPARATOR = '\u0000'
@@ -58,6 +60,13 @@ function specForPathPrefix(
   return best?.spec
 }
 
+function isBooleanFlag(flag: string, spec: CommandSpec | undefined): boolean {
+  return (
+    !spec?.valueFlags?.includes(flag) &&
+    (BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true)
+  )
+}
+
 export function parseArgs(
   argv: string[],
   commandPaths?: readonly string[][],
@@ -80,15 +89,15 @@ export function parseArgs(
     // treats a `--`-leading next token as a new flag, so it can't express one.
     const equalsIndex = assignment.indexOf('=')
     if (equalsIndex !== -1) {
-      flagEntries.push([assignment.slice(0, equalsIndex), assignment.slice(equalsIndex + 1)])
+      const name = assignment.slice(0, equalsIndex)
+      const value = assignment.slice(equalsIndex + 1)
+      // Why: handlers test global switches with flags.has, so `--json=false` must clear the flag.
+      flagEntries.push([name, GLOBAL_SWITCHES.has(name) ? isCliSwitchValueOn(value) : value])
       continue
     }
 
     const flag = assignment
-    if (
-      BOOLEAN_FLAGS.has(flag) ||
-      specForPathPrefix(specs, commandPath)?.booleanFlags?.includes(flag)
-    ) {
+    if (isBooleanFlag(flag, specForPathPrefix(specs, commandPath))) {
       flagEntries.push([flag, true])
       continue
     }
@@ -115,8 +124,10 @@ export function parseArgs(
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
       setFlagValue(flags, name, value, repeatable)
+    } else if (value) {
+      flags.set(name, true)
     } else {
-      flags.set(name, value)
+      flags.delete(name)
     }
   }
   return { commandPath, flags }
@@ -292,6 +303,10 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,
         unknownFlagData(flag, effectiveAllowedFlags(spec))
       )
+    }
+    // Why: handlers read `--enter=true` as absent and `--all=false` as present.
+    if (typeof value === 'string' && isBooleanFlag(flag, spec)) {
+      throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
   }
 }

@@ -1,10 +1,8 @@
 import type { PRCheckDetail } from '../../../../src/shared/github/check-types'
-import type {
-  PRState,
-  ProviderCheckSummary
-} from '../../../../src/shared/github/pull-request-types'
+import type { PRState } from '../../../../src/shared/github/pull-request-types'
 import {
   classifyCheckOutcome,
+  getProviderChecksOutcome,
   summarizeProviderChecks,
   type CheckOutcome as SharedCheckOutcome
 } from '../../../../src/shared/provider-check-summary'
@@ -62,29 +60,36 @@ export type PRChecksSummary = {
   passed: number
   pending: number
   failed: number
+  cancelled: number
   // Worst-case outcome across all checks, for the summary badge color.
-  outcome: CheckOutcome | 'none'
+  outcome: CheckOutcome | 'cancelled' | 'none'
   label: string
-}
-
-const OUTCOME_BY_STATE: Record<ProviderCheckSummary['state'], CheckOutcome | 'none'> = {
-  success: 'success',
-  failure: 'failure',
-  pending: 'pending',
-  neutral: 'neutral',
-  none: 'none'
 }
 
 export function summarizePRChecks(checks: readonly PRCheckDetail[]): PRChecksSummary {
   if (checks.length === 0) {
-    return { total: 0, passed: 0, pending: 0, failed: 0, outcome: 'none', label: 'No checks' }
+    return {
+      total: 0,
+      passed: 0,
+      pending: 0,
+      failed: 0,
+      cancelled: 0,
+      outcome: 'none',
+      label: 'No checks'
+    }
   }
   // Counts and the worst-case rollup come from the shared summarizer; only the label wording is mobile's.
-  const { total, passed, pending, failed, neutral, state } = summarizeProviderChecks(checks)
-  const outcome = OUTCOME_BY_STATE[state]
+  const summary = summarizeProviderChecks(checks)
+  const { total, passed, pending, neutral } = summary
+  const cancelled = summary.cancelled ?? 0
+  const failed = summary.failed - cancelled
+  const outcome = getProviderChecksOutcome(summary)
   const parts: string[] = []
   if (failed > 0) {
     parts.push(`${failed} failing`)
+  }
+  if (cancelled > 0) {
+    parts.push(`${cancelled} cancelled`)
   }
   if (pending > 0) {
     parts.push(`${pending} pending`)
@@ -100,6 +105,7 @@ export function summarizePRChecks(checks: readonly PRCheckDetail[]): PRChecksSum
     passed,
     pending,
     failed,
+    cancelled,
     outcome,
     label: parts.join(' · ')
   }
@@ -136,7 +142,7 @@ export function checkStatusLabel(check: PRCheckDetail): string {
   }
 }
 
-export function checkOutcomeToken(outcome: CheckOutcome | 'none'): MobileStatusToken {
+export function checkOutcomeToken(outcome: CheckOutcome | 'cancelled' | 'none'): MobileStatusToken {
   switch (outcome) {
     case 'success':
       return 'statusGreen'

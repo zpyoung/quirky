@@ -79,8 +79,12 @@ export async function resolveObjectivePushTarget(
   runGit: ObjectiveGitCommand,
   localBranch: string
 ): Promise<ObjectivePushTarget | null> {
-  const configured = await resolveConfiguredGitPushTarget(runGit)
-  const remote = configured?.remote ?? 'origin'
+  const resolution = await resolveConfiguredGitPushTarget(runGit)
+  if (resolution.kind === 'rejected') {
+    return null
+  }
+  const configured = resolution.kind === 'target' ? resolution : null
+  const remote = configured?.remote ?? resolution.remote ?? 'origin'
   const branch = configured ? parsePushBranch(configured.refspec) : localBranch
   if (!branch || (!configured && !(await originExists(runGit)))) {
     return null

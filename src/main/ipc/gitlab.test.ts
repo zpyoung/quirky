@@ -242,7 +242,9 @@ describe('GitLab IPC handlers', () => {
       20,
       undefined,
       'fix login',
-      null
+      null,
+      {},
+      { involvement: undefined }
     )
     expect(listWorkItemsMock).toHaveBeenCalledWith(
       '/local/quirky',
@@ -271,7 +273,9 @@ describe('GitLab IPC handlers', () => {
       20,
       undefined,
       undefined,
-      null
+      null,
+      {},
+      { involvement: undefined }
     )
   })
 
@@ -429,7 +433,8 @@ describe('GitLab IPC handlers', () => {
       undefined,
       undefined,
       null,
-      localGitOptions
+      localGitOptions,
+      { involvement: undefined }
     )
     expect(issueListResult).toMatchObject({ totalPages: 3 })
     expect(listWorkItemsMock).toHaveBeenCalledWith(
@@ -622,6 +627,7 @@ describe('GitLab IPC handlers', () => {
       undefined,
       null,
       undefined,
+      null,
       localGitOptions
     )
     expect(updateMRMock).toHaveBeenCalledWith(

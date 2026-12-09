@@ -226,7 +226,7 @@ describe('getPRForBranch', () => {
       // Why: positional slugs are explicit about github.com too, so GH_HOST
       // cannot redirect them.
       ['repo', 'view', 'github.com/StablyAI/Quirky', '--json', 'isFork,parent'],
-      { cwd: '/repo-root', host: 'github.com', timeout: 10_000 }
+      { cwd: '/repo-root', host: 'github.com', timeout: 10_000, signal: expect.any(AbortSignal) }
     )
   })
 

@@ -9,6 +9,7 @@ import type {
   PipelineSaveDefinitionResult,
   PipelineSaveYamlParams,
   PipelineSaveYamlResult,
+  PipelineStageSkillsResult,
   StageAdvanceResult,
   WorkstreamPipelineApplyParams,
   WorkstreamPipelineSwitchParams,
@@ -78,6 +79,7 @@ export type WorkstreamsBridge = {
   summaryMarkSeen: (params: WorkstreamSummaryMarkSeenParams) => Promise<WorkstreamMutationResult>
   onChanged: (callback: (event: { id: string }) => void) => () => void
   pipelineList: (params?: PipelineListParams) => Promise<PipelineListResult>
+  pipelineStageSkills: () => Promise<PipelineStageSkillsResult>
   pipelineGet: (params: PipelineGetParams) => Promise<PipelineGetResult>
   pipelineSaveYaml: (params: PipelineSaveYamlParams) => Promise<PipelineSaveYamlResult>
   pipelineSaveDefinition: (

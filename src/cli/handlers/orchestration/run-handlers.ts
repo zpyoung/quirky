@@ -1,10 +1,7 @@
 import type { CommandHandler } from '../../dispatch'
 import { printResult } from '../../format'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../../flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../../flags'
+import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration-run-pagination'
 import { callOrchestrationMutation } from './mutation-request'
 import { resolveCoordinatorTerminalHandle } from './terminal-identity'
@@ -50,8 +47,8 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       runs: { id: string; objective: string; legacy: number }[]
       nextCursor: string | null
     }>('orchestration.runList', {
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit') ?? ORCHESTRATION_RUN_PAGE_LIMIT,
-      cursor: getOptionalStringFlag(flags, 'cursor')
+      limit: getOptionalPositiveIntegerValueFlag(flags, 'limit') ?? ORCHESTRATION_RUN_PAGE_LIMIT,
+      cursor: getPresentStringFlag(flags, 'cursor')
     })
     printResult(result, json, (r) => {
       const rows =

@@ -54,6 +54,16 @@ function restoreSections(
     const registry = useCombinedDiffSectionLoadRegistry([])
     return useCombinedDiffViewRestore({
       entrySet,
+      file: {
+        id: viewStateKey,
+        worktreeId: 'wt-1',
+        filePath: '/repo',
+        relativePath: '',
+        language: 'plaintext',
+        isDirty: false,
+        mode: 'diff',
+        diffSource: 'combined-all'
+      },
       gitStatusEntries: [],
       registry,
       setGeneration: () => {},
@@ -62,8 +72,7 @@ function restoreSections(
         sections = typeof value === 'function' ? value(sections) : value
       },
       succession,
-      viewStateKey,
-      worktreeId: 'wt-1'
+      viewStateKey
     })
   })
   return sections

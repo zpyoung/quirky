@@ -28,6 +28,15 @@ export type ConfirmationDialogOptions = {
   ignoresOpeningGesture?: boolean
   /** Renders a "Don't ask again" checkbox. `onConfirmed` runs only when the user confirms with it checked. */
   dontAskAgain?: { label?: string; onConfirmed: () => void }
+  /** Renders an option checkbox with a note under it. `onConfirmed` gets whether it was checked, only
+   *  on confirm; a disabled one always reads unchecked. */
+  option?: {
+    label: string
+    note?: string
+    checked?: boolean
+    disabled?: boolean
+    onConfirmed: (checked: boolean) => void
+  }
   /** Renders text inputs; Enter in one confirms. `onConfirmed` gets their values, only on confirm. */
   fields?: {
     inputs: ConfirmationDialogField[]

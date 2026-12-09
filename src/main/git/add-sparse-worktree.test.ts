@@ -23,6 +23,9 @@ vi.mock('./runner', () => ({
   translateWslOutputPaths: translateWslOutputPathsMock
 }))
 
+// Keep the ordered runner queues; worktree-checkout-progress-real-git covers the checkout.workers read.
+vi.mock('./checkout-workers-git-args', () => ({ checkoutWorkersGitArgs: async () => [] }))
+
 vi.mock('./status', () => ({
   resolveGitDir: resolveGitDirMock,
   runWithGitReadCacheInvalidation: <T>(run: () => Promise<T>) => run()
@@ -109,7 +112,7 @@ describe('addSparseWorktree', () => {
 
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
       ['sparse-checkout', 'set', '--', '-docs', 'src'],
-      { cwd: '/repo-feature' }
+      { cwd: '/repo-feature', admissionClass: 'checkout' }
     )
   })
 

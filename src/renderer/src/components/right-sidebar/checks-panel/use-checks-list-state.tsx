@@ -18,6 +18,8 @@ import {
 
 export type ChecksListProps = {
   checks: PRCheckDetail[]
+  /** A GitLab parent pipeline: shown as its provider link above the job rows, never as a job. */
+  pipelineCheck?: PRCheckDetail | null
   /** Set when the last read failed; replaces the empty-list copy. */
   checksError?: string | null
   checksLoading: boolean
@@ -68,10 +70,12 @@ export function useChecksListState({
   // null conclusion as pending kept a completed-but-unresolved check spinning forever.
   const {
     passed: passingCount,
-    failed: failingCount,
+    failed: inclusiveFailingCount,
+    cancelled: cancelledCount = 0,
     pending: pendingCount,
     neutral: neutralCount
   } = summarizeProviderChecks(checks)
+  const failingCount = inclusiveFailingCount - cancelledCount
 
   useEffect(() => {
     const validKeys = new Set(rows.map((row) => row.key))
@@ -346,6 +350,7 @@ export function useChecksListState({
     rows,
     passingCount,
     failingCount,
+    cancelledCount,
     pendingCount,
     neutralCount,
     toggleCheckExpanded,

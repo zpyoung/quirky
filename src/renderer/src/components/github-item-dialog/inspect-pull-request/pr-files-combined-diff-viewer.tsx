@@ -10,6 +10,7 @@ import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-d
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
 import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import type { GitBranchChangeEntry } from '../../../../../shared/git-diff-compare-types'
+import { getPRInlineCommentPlacement } from '../../../../../shared/github/pr-inline-comment-placement'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,
@@ -125,8 +126,8 @@ function PRFilesCombinedDiffSections({
   const inlineReviewComments = useMemo<DecoratedDiffComment[]>(
     () =>
       comments.flatMap((comment): DecoratedDiffComment[] => {
-        // Why: outdated threads' line number can attach the comment to unrelated current code, so skip them inline.
-        if (comment.isOutdated || !comment.path || typeof comment.line !== 'number') {
+        const placement = getPRInlineCommentPlacement(comment)
+        if (!placement) {
           return []
         }
         const createdAtMs = new Date(comment.createdAt).getTime()
@@ -134,10 +135,10 @@ function PRFilesCombinedDiffSections({
           {
             id: `github-pr-comment:${comment.id}`,
             worktreeId: `github-pr:${repoId}:${prNumber}`,
-            filePath: comment.path,
+            filePath: placement.path,
             source: 'diff',
-            startLine: comment.startLine,
-            lineNumber: comment.line,
+            startLine: placement.startLine,
+            lineNumber: placement.line,
             body: comment.body,
             createdAt: Number.isFinite(createdAtMs) ? createdAtMs : Date.now(),
             side: 'modified',

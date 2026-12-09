@@ -173,18 +173,55 @@ export async function listAutomationsForOwner(
  * history is read-only, and an older host that ignores the precondition answers
  * with the rows it has rather than acting on a fence it never honoured.
  */
-async function listRunsFenced(
+async function listRunsPageFenced(
   authority: AutomationAuthorityRef,
   automationId: string,
   expectedOwner: AutomationOwnerPrecondition,
   options: { limit?: number; cursor?: string } = {}
+): Promise<AutomationRunsPage> {
+  const result = await callAuthority<AutomationRunsPage | { runs: AutomationRun[] }>(
+    authority,
+    'automation.runs',
+    { automationId, expectedOwner, preview: true, ...options }
+  )
+  return { runs: result.runs, nextCursor: 'nextCursor' in result ? result.nextCursor : null }
+}
+
+/** Every run as previews; old hosts ignore `preview` and answer once with full rows and no cursor. */
+async function listRunsFenced(
+  authority: AutomationAuthorityRef,
+  automationId: string,
+  expectedOwner: AutomationOwnerPrecondition
 ): Promise<AutomationRun[]> {
-  const result = await callAuthority<{ runs: AutomationRun[] }>(authority, 'automation.runs', {
-    automationId,
+  const runs: AutomationRun[] = []
+  let cursor: string | undefined
+  do {
+    const page = await listRunsPageFenced(
+      authority,
+      automationId,
+      expectedOwner,
+      cursor ? { cursor } : {}
+    )
+    runs.push(...page.runs)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return runs
+}
+
+/** One full run for Details; null when an old host ignored `runId`, whose list rows were never cut. */
+export async function readFullAutomationRun(
+  authority: AutomationAuthorityRef,
+  expectedOwner: AutomationOwnerPrecondition,
+  run: Pick<AutomationRun, 'automationId' | 'id'>
+): Promise<AutomationRun | null> {
+  const result = await callAuthority<{ run?: AutomationRun }>(authority, 'automation.runs', {
+    automationId: run.automationId,
     expectedOwner,
-    ...options
+    runId: run.id,
+    // An old host ignores `runId` and lists; one row keeps that answer small.
+    limit: 1
   })
-  return result.runs
+  return result.run?.id === run.id ? result.run : null
 }
 
 export async function listAutomationRunsForOwner(
@@ -199,12 +236,7 @@ export async function listAutomationRunsPageForOwner(
   automationId: string,
   options: { limit?: number; cursor?: string } = {}
 ): Promise<AutomationRunsPage> {
-  const result = await callAuthority<AutomationRunsPage | { runs: AutomationRun[] }>(
-    owner.authority,
-    'automation.runs',
-    { automationId, expectedOwner: ownerPrecondition(owner), ...options }
-  )
-  return { runs: result.runs, nextCursor: 'nextCursor' in result ? result.nextCursor : null }
+  return await listRunsPageFenced(owner.authority, automationId, ownerPrecondition(owner), options)
 }
 
 /**
@@ -293,12 +325,7 @@ export async function listOrphanAutomationRunsPage(
   automationId: string,
   options: { limit?: number; cursor?: string } = {}
 ): Promise<AutomationRunsPage> {
-  const result = await callAuthority<AutomationRunsPage | { runs: AutomationRun[] }>(
-    authority,
-    'automation.runs',
-    { automationId, expectedOwner: ORPHAN_OWNER_PRECONDITION, ...options }
-  )
-  return { runs: result.runs, nextCursor: 'nextCursor' in result ? result.nextCursor : null }
+  return await listRunsPageFenced(authority, automationId, ORPHAN_OWNER_PRECONDITION, options)
 }
 
 export async function runAutomationNowForOwner(

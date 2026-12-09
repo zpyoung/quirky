@@ -7,6 +7,7 @@ import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { GitUpstreamStatus } from '../../../../shared/git-status-types'
 import { gitFetch } from '../../../git/remote'
 import { gitSyncForkDefaultBranch } from '../../../git/fork-sync'
+import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-upstream'
 import { getUpstreamStatus } from '../../../git/upstream'
 import { validateGitPushTarget } from '../../../git/push-target-validation'
 import { resolveRegisteredWorktreePath } from '../../registered-worktree-roots-cache'
@@ -98,9 +99,17 @@ export function registerGitRemoteSyncHandlers(context: FilesystemHandlerContext)
         args.worktreePath,
         worktreePath
       )
-      return gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
+      const syncGitOptions = {
         ...gitOptions,
-        admissionTier: 'interactive'
+        admissionTier: 'interactive' as const
+      }
+      return gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
+        ...syncGitOptions,
+        resolveForkParent: (_originPath, signal) =>
+          fetchGitHubForkParent(worktreePath, null, {
+            localGitExecOptions: syncGitOptions,
+            signal
+          })
       })
     }
   )
