@@ -15,17 +15,38 @@ export function clientCanObserveClientHostedBrowserPages(
 }
 
 export function projectSessionTabBrowserPlacements(
-  payload: RuntimeMobileSessionTabsResult,
-  clientCapabilities: readonly RuntimeCapability[] | undefined
+  snapshot: RuntimeMobileSessionTabsResult,
+  clientCapabilities: readonly RuntimeCapability[] | undefined,
+  clientKind?: 'mobile' | 'runtime'
 ): RuntimeMobileSessionTabsResult {
-  if (clientCanObserveClientHostedBrowserPages(clientCapabilities)) {
-    return payload
+  const canObserveClientPages = clientCanObserveClientHostedBrowserPages(clientCapabilities)
+  const removedIds = new Set<string>()
+  let stripsOwnership = false
+  for (const tab of snapshot.tabs) {
+    if (tab.type !== 'browser') {
+      continue
+    }
+    const mirrored = tab.hostRuntimeEnvironmentId !== undefined
+    stripsOwnership ||= mirrored
+    if (
+      (mirrored && clientKind === 'runtime') ||
+      (!canObserveClientPages && tab.placement?.kind === 'client')
+    ) {
+      removedIds.add(tab.id)
+    }
   }
-  const removedIds = new Set(
-    payload.tabs
-      .filter((tab) => tab.type === 'browser' && tab.placement?.kind === 'client')
-      .map((tab) => tab.id)
-  )
+  const payload = stripsOwnership
+    ? {
+        ...snapshot,
+        tabs: snapshot.tabs.map((tab) => {
+          if (tab.type !== 'browser' || tab.hostRuntimeEnvironmentId === undefined) {
+            return tab
+          }
+          const { hostRuntimeEnvironmentId: _owner, ...served } = tab
+          return served
+        })
+      }
+    : snapshot
   if (removedIds.size === 0) {
     return payload
   }

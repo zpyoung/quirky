@@ -33,7 +33,8 @@ export function projectSessionTabsForClient(
 ): RuntimeMobileSessionTabsResult {
   return projectSessionTabBrowserPlacements(
     projectSessionTabAgentStatus(snapshot, clientKind, clientCapabilities),
-    clientCapabilities
+    clientCapabilities,
+    clientKind
   )
 }
 

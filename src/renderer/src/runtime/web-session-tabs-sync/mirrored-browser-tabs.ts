@@ -8,6 +8,7 @@ import type { Tab } from '../../../../shared/tab-types'
 import type { WebSessionTabsSyncState, MirroredBrowserTab } from './state'
 import { readBrowserClientHostId } from '../browser-client-host-identity'
 import { peekWebSessionBrowserPlacementGroup } from '../web-session-browser-placement'
+import { getBrowserPageRemoteOwnerEnvironmentId } from '../remote-browser-tab-ownership'
 import { browserPageEqual } from './state-equality-tabs'
 import { sameStringArray } from './state-equality-core'
 import { collectLayoutGroupIds } from './tab-group-layout-tree'
@@ -38,6 +39,34 @@ export function findBrowserWorkspaceForRemotePage(
     }
   }
   return null
+}
+
+function isEchoedBrowserTab(
+  state: WebSessionTabsSyncState,
+  worktreeId: string,
+  environmentId: string,
+  tab: RuntimeMobileSessionBrowserTab
+): boolean {
+  const isOtherHost = (page: BrowserPage): boolean => {
+    const owner = getBrowserPageRemoteOwnerEnvironmentId(state, page)
+    return (
+      owner === null ||
+      (owner !== environmentId &&
+        (state.runtimeEnvironments?.some((environment) => environment.id === owner) ?? true))
+    )
+  }
+  let sameWorkspaceHasOtherHost = false
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
+    for (const page of state.browserPagesByWorkspace[workspace.id] ?? []) {
+      if (page.id === tab.browserPageId) {
+        return isOtherHost(page)
+      }
+      if (workspace.id === tab.browserWorkspaceId && isOtherHost(page)) {
+        sameWorkspaceHasOtherHost = true
+      }
+    }
+  }
+  return sameWorkspaceHasOtherHost
 }
 
 export function browserWorkspaceHasRemoteEnvironmentPage(
@@ -155,13 +184,16 @@ export function buildMirroredBrowserTabs(
   const clientGroupIds = new Set(
     (state.groupsByWorktree[snapshot.worktree] ?? []).map((group) => group.id)
   )
-  return snapshot.tabs.filter(isReadyBrowserTab).map((tab, index) => {
+  return snapshot.tabs.filter(isReadyBrowserTab).flatMap((tab, index) => {
     const existing = findBrowserWorkspaceForRemotePage(
       state,
       snapshot.worktree,
       environmentId,
       tab.browserPageId
     )
+    if (!existing && isEchoedBrowserTab(state, snapshot.worktree, environmentId, tab)) {
+      return []
+    }
     const workspaceId = existing?.workspace.id ?? tab.browserWorkspaceId
     const pageId = existing?.page.id ?? tab.browserPageId
     const createdAt = existing?.page.createdAt ?? now + sortOffset + index

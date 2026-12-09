@@ -272,6 +272,7 @@ export type WebSessionTabsSyncState = Pick<
       | 'recentlyRetiredAgentStatusPaneKeys'
       | 'retainedAgentsByPaneKey'
       | 'retentionSuppressedPaneKeys'
+      | 'runtimeEnvironments'
       | 'settings'
       | 'terminalDockPendingMutationsByPaneKey'
     >

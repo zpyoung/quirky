@@ -90,6 +90,8 @@ export type RuntimeMobileSessionBrowserTab = {
   browserProfileId?: string
   executionHostKey?: string
   placement?: RuntimeBrowserPlacement
+  /** Publisher-only ownership; stripped before the runtime serves the tab. */
+  hostRuntimeEnvironmentId?: string
   url: string
   loading: boolean
   canGoBack: boolean
