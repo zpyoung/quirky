@@ -94,12 +94,19 @@ describe('settings historical acceptance', () => {
   })
 
   it('mirrors terminal selection and caps the host scrollback on the phone', async () => {
-    const readFor = async (result: unknown) => terminalDisplaySettingsRead.interpret(
-      await terminalDisplaySettingsRead.request(replyWith(success(result)))
-    )
-    expect(await readFor({ settings: {
-      terminalCopyTrimsGutter: false, terminalScrollbackRows: 50_000, terminalWordSeparator: ''
-    } })).toEqual({
+    const readFor = async (result: unknown) =>
+      terminalDisplaySettingsRead.interpret(
+        await terminalDisplaySettingsRead.request(replyWith(success(result)))
+      )
+    expect(
+      await readFor({
+        settings: {
+          terminalCopyTrimsGutter: false,
+          terminalScrollbackRows: 50_000,
+          terminalWordSeparator: ''
+        }
+      })
+    ).toEqual({
       accepted: true,
       value: { trimsGutter: false, display: { scrollback: 10_000, wordSeparator: '' } }
     })

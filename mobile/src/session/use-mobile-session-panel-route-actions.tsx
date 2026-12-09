@@ -81,12 +81,17 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     }
     let stale = false
     const revision = launchSurfaceRevision.current
-    void AsyncStorage.getItem(LAUNCH_SURFACE_KEY).then((value) => {
-      if (!stale && revision === launchSurfaceRevision.current) {
-        setSavedLaunchSurface(value === 'chat' || value === 'terminal' ? value : null)
-      }
-    }, () => {})
-    return () => { stale = true }
+    void AsyncStorage.getItem(LAUNCH_SURFACE_KEY).then(
+      (value) => {
+        if (!stale && revision === launchSurfaceRevision.current) {
+          setSavedLaunchSurface(value === 'chat' || value === 'terminal' ? value : null)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      stale = true
+    }
   }, [showCreateTabDrawer])
   const launchSurface = savedLaunchSurface ?? (chatOption?.opensByDefault ? 'chat' : 'terminal')
   const selectLaunchSurface = (surface: NewTabLaunchSurface) => {
@@ -139,7 +144,10 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
                       launchSurface === 'chat' &&
                       unavailableChatReason === null &&
                       chatOption?.engines.includes(option.agent)
-                    void handleCreateTerminal(option.agent, canOpenChat ? { chat: { prompt: '' } } : undefined)
+                    void handleCreateTerminal(
+                      option.agent,
+                      canOpenChat ? { chat: { prompt: '' } } : undefined
+                    )
                   }
                 }))
               : [noEnabledAgentsRow])

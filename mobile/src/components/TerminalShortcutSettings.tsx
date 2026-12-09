@@ -31,7 +31,11 @@ import {
   setTerminalAccessoryBuiltInVisible,
   type TerminalAccessoryLayout
 } from '../terminal/terminal-accessory-layout'
-import { DEFAULT_TOOLBAR_IDS, TOOLBAR_ACTION_LABELS, useTerminalToolbarLayout } from '../terminal/terminal-toolbar-layout'
+import {
+  DEFAULT_TOOLBAR_IDS,
+  TOOLBAR_ACTION_LABELS,
+  useTerminalToolbarLayout
+} from '../terminal/terminal-toolbar-layout'
 
 // Why: DragReorderList absolutely positions rows, so every row in a
 // reorderable section must share one fixed height.
@@ -222,21 +226,27 @@ export function TerminalShortcutSettings({
           scrollOffsetY={scrollOffsetY}
           scrollContentHeight={scrollContentHeight}
           onDragActiveChange={onDragActiveChange}
-          onReorder={(ids) => saveToolbar({
-            ...toolbar.value,
-            ids: [
-              ...ids.filter((id) => toolbar.value.ids.includes(id)),
-              ...toolbar.value.ids.filter((id) => !toolbarById.has(id))
-            ]
-          })}
+          onReorder={(ids) =>
+            saveToolbar({
+              ...toolbar.value,
+              ids: [
+                ...ids.filter((id) => toolbar.value.ids.includes(id)),
+                ...toolbar.value.ids.filter((id) => !toolbarById.has(id))
+              ]
+            })
+          }
           renderRow={(key) => (
             <ShortcutBarRow
               shortcutKey={key}
               visible={toolbar.value.ids.includes(key.id)}
-              onToggle={(visible) => saveToolbar({
-                ...toolbar.value,
-                ids: visible ? [...toolbar.value.ids, key.id] : toolbar.value.ids.filter((id) => id !== key.id)
-              })}
+              onToggle={(visible) =>
+                saveToolbar({
+                  ...toolbar.value,
+                  ids: visible
+                    ? [...toolbar.value.ids, key.id]
+                    : toolbar.value.ids.filter((id) => id !== key.id)
+                })
+              }
             />
           )}
         />
@@ -245,8 +255,10 @@ export function TerminalShortcutSettings({
           visible={toolbar.value.agentKeys}
           onToggle={(agentKeys) => saveToolbar({ ...toolbar.value, agentKeys })}
         />
-        <Pressable style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-          onPress={() => saveToolbar({ ...toolbar.value, ids: DEFAULT_TOOLBAR_IDS })}>
+        <Pressable
+          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          onPress={() => saveToolbar({ ...toolbar.value, ids: DEFAULT_TOOLBAR_IDS })}
+        >
           <Text style={styles.rowLabel}>Reset toolbar</Text>
         </Pressable>
       </View>

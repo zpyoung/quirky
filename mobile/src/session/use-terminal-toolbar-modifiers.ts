@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createTerminalKeyChordInput } from '../terminal/terminal-key-chord-input'
-import { createTerminalLiveAccessoryInput, type TerminalLiveAccessoryInput } from '../terminal/terminal-live-accessory-input'
+import {
+  createTerminalLiveAccessoryInput,
+  type TerminalLiveAccessoryInput
+} from '../terminal/terminal-live-accessory-input'
 
 type Modifier = 'ctrl' | 'alt' | 'shift'
 type Latch = 'off' | 'armed' | 'locked'
@@ -14,7 +17,10 @@ export type TerminalToolbarModifiers = {
   consume: (key: { id: string; bytes: string }) => TerminalLiveAccessoryInput
 }
 
-export function useTerminalToolbarModifiers(handle: string | null, connected: boolean): TerminalToolbarModifiers {
+export function useTerminalToolbarModifiers(
+  handle: string | null,
+  connected: boolean
+): TerminalToolbarModifiers {
   const latches = useRef(OFF)
   const lastTap = useRef<{ id: Modifier; at: number } | null>(null)
   function update(next: typeof OFF) {
@@ -31,16 +37,28 @@ export function useTerminalToolbarModifiers(handle: string | null, connected: bo
     const current = latches.current[id]
     const doubleTap = lastTap.current?.id === id && now - lastTap.current.at <= LOCK_INTERVAL_MS
     lastTap.current = { id, at: now }
-    update({ ...latches.current, [id]: current === 'off' ? 'armed' : current === 'armed' && doubleTap ? 'locked' : 'off' })
+    update({
+      ...latches.current,
+      [id]: current === 'off' ? 'armed' : current === 'armed' && doubleTap ? 'locked' : 'off'
+    })
   }
   function chord(key: string) {
     const { ctrl, alt, shift } = latches.current
     if (ctrl === 'off' && alt === 'off' && shift === 'off') {
       return null
     }
-    const input = createTerminalKeyChordInput({ key, ctrl: ctrl !== 'off', alt: alt !== 'off', shift: shift !== 'off' })
+    const input = createTerminalKeyChordInput({
+      key,
+      ctrl: ctrl !== 'off',
+      alt: alt !== 'off',
+      shift: shift !== 'off'
+    })
     if (input && (ctrl === 'armed' || alt === 'armed' || shift === 'armed')) {
-      update({ ctrl: ctrl === 'locked' ? ctrl : 'off', alt: alt === 'locked' ? alt : 'off', shift: shift === 'locked' ? shift : 'off' })
+      update({
+        ctrl: ctrl === 'locked' ? ctrl : 'off',
+        alt: alt === 'locked' ? alt : 'off',
+        shift: shift === 'locked' ? shift : 'off'
+      })
     }
     return input
   }
@@ -49,4 +67,3 @@ export function useTerminalToolbarModifiers(handle: string | null, connected: bo
   }
   return { state, tap, chord, consume }
 }
-

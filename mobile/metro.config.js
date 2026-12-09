@@ -19,14 +19,20 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     lucideIconsDir ??= realpathSync(
       path.join(projectRoot, 'node_modules', 'lucide-react-native', 'dist', 'esm', 'icons')
     )
-    return { type: 'sourceFile', filePath: path.join(lucideIconsDir, moduleName.slice(lucideIconsPrefix.length)) }
+    return {
+      type: 'sourceFile',
+      filePath: path.join(lucideIconsDir, moduleName.slice(lucideIconsPrefix.length))
+    }
   }
   if (
     (platform === 'android' || platform === 'ios') &&
     context.originModulePath.includes(`${path.sep}zod${path.sep}`) &&
     (moduleName === '../locales/index.cjs' || moduleName === './locales/index.cjs')
   ) {
-    return { type: 'sourceFile', filePath: path.join(projectRoot, 'scripts', 'zod-locales-en-only-stub.cjs') }
+    return {
+      type: 'sourceFile',
+      filePath: path.join(projectRoot, 'scripts', 'zod-locales-en-only-stub.cjs')
+    }
   }
   return (defaultResolveRequest ?? context.resolveRequest)(context, moduleName, platform)
 }

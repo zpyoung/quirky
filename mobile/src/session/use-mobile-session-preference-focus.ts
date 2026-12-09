@@ -1,9 +1,6 @@
 import { useCallback } from 'react'
 import { useFocusEffect } from 'expo-router'
-import {
-  loadTerminalLinkOpenMode,
-  loadTerminalTextScale
-} from '../storage/preferences'
+import { loadTerminalLinkOpenMode, loadTerminalTextScale } from '../storage/preferences'
 import type { MobileSessionKeyboardStateModel } from './use-mobile-session-keyboard-state'
 
 export function useMobileSessionPreferenceFocus(scope: MobileSessionKeyboardStateModel) {

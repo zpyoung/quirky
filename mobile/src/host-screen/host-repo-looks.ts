@@ -8,9 +8,7 @@ import { readMobileRepoIcon, type MobileHostRepoIcon } from './host-screen-reply
 export type RepoLook = { color: string; icon: MobileHostRepoIcon | null }
 
 /** Decoded once per catalog, so a row's props keep their identity across polls. */
-function buildRepoLookById(
-  repoById: ReadonlyMap<string, SectionRepo>
-): Map<string, RepoLook> {
+function buildRepoLookById(repoById: ReadonlyMap<string, SectionRepo>): Map<string, RepoLook> {
   return new Map(
     [...repoById].map(([id, repo]) => [
       id,

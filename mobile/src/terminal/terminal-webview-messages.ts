@@ -25,7 +25,11 @@ export type TerminalWebViewCommand =
       frame: TerminalFrame | null
     }
   | { type: 'set-font-scale'; id?: number; fontScale: number }
-  | { type: 'set-terminal-display-options'; host?: MobileTerminalHostSettings; font?: TerminalFontStyle }
+  | {
+      type: 'set-terminal-display-options'
+      host?: MobileTerminalHostSettings
+      font?: TerminalFontStyle
+    }
   | { type: 'resize'; id?: number; cols: number; rows: number; frame: TerminalFrame | null }
   | { type: 'reflow'; id?: number; cols: number; rows: number; frame: TerminalFrame | null }
   | { type: 'clear'; id?: number }

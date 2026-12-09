@@ -102,7 +102,9 @@ describe('terminal settings text-size hydration', () => {
     await act(async () => {
       renderer = create(createElement(TerminalSettingsScreen))
     })
-    const picker = renderer.root.findAllByType(PickerModal).find((node) => node.props.title === 'Terminal text size')
+    const picker = renderer.root
+      .findAllByType(PickerModal)
+      .find((node) => node.props.title === 'Terminal text size')
     expect(picker?.props.selected).toBe('10')
   })
 })

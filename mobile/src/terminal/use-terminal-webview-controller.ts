@@ -127,7 +127,7 @@ export function useTerminalWebViewController(
     [postMessage]
   )
   const unparsedWrites = useMemo(
-    () => supportsParseAck ? new Set<() => void>() : null,
+    () => (supportsParseAck ? new Set<() => void>() : null),
     [supportsParseAck]
   )
   const discardWrites = useCallback(() => {
@@ -317,28 +317,30 @@ export function useTerminalWebViewController(
       write(data: string) {
         writeCoalescer.write(data)
       },
-      ...(unparsedWrites ? {
-        writeWithParseAck(data: string, onParsed: () => void) {
-          if (!isWebReadyRef.current) {
-            writeCoalescer.write(data)
-            onParsed()
-            return
-          }
-          writeCoalescer.flushNow()
-          const settle = () => {
-            if (unparsedWrites.delete(settle)) {
-              onParsed()
+      ...(unparsedWrites
+        ? {
+            writeWithParseAck(data: string, onParsed: () => void) {
+              if (!isWebReadyRef.current) {
+                writeCoalescer.write(data)
+                onParsed()
+                return
+              }
+              writeCoalescer.flushNow()
+              const settle = () => {
+                if (unparsedWrites.delete(settle)) {
+                  onParsed()
+                }
+              }
+              unparsedWrites.add(settle)
+              try {
+                postMessage({ type: 'write', data, onParsed: settle })
+              } catch (error) {
+                settle()
+                throw error
+              }
             }
           }
-          unparsedWrites.add(settle)
-          try {
-            postMessage({ type: 'write', data, onParsed: settle })
-          } catch (error) {
-            settle()
-            throw error
-          }
-        }
-      } : {}),
+        : {}),
       init({ cols, rows, initialData, preserveScroll, oscLinks, kittyFlags, frame }: TerminalInit) {
         // Why: arm a fresh ready promise BEFORE posting init. The document resolves it via the
         // 'ready' notify at the end of its rAF chain.

@@ -247,12 +247,16 @@ export class RuntimeBrowserScreencasts {
       )
       active.viewportOwnerSubscriptionId = fallback?.[0] ?? null
       if (active.subscribers.size > 0) {
-        void session.updateViewport(fallback?.[1].viewport ?? {
-          viewportWidth: undefined,
-          viewportHeight: undefined,
-          deviceScaleFactor: undefined,
-          mobile: false
-        }).catch(() => {})
+        void session
+          .updateViewport(
+            fallback?.[1].viewport ?? {
+              viewportWidth: undefined,
+              viewportHeight: undefined,
+              deviceScaleFactor: undefined,
+              mobile: false
+            }
+          )
+          .catch(() => {})
       }
     }
     if (active.subscribers.size === 0) {

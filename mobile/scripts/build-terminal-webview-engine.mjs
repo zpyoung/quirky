@@ -2,7 +2,10 @@ import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import * as esbuild from 'esbuild'
-import { terminalNerdFontCss, terminalBundledFontCss } from '../src/terminal/terminal-nerd-font-css.mjs'
+import {
+  terminalNerdFontCss,
+  terminalBundledFontCss
+} from '../src/terminal/terminal-nerd-font-css.mjs'
 
 const require = createRequire(import.meta.url)
 const scriptDir = import.meta.dirname
@@ -112,10 +115,12 @@ async function main() {
     .replace(/http:\/\/www\.w3\.org\/2000\/svg/g, 'http%3A//www.w3.org/2000/svg')
 
   const bundledFontCss = await Promise.all(
-    (/** @type {const} */ (['JetBrainsMono', 'FiraCode', 'GeistMono'])).map(async (id) => {
+    /** @type {const} */ (['JetBrainsMono', 'FiraCode', 'GeistMono']).map(async (id) => {
       const [latin, latinExt] = await Promise.all(
         ['Latin', 'LatinExt'].map(async (subset) => {
-          const content = await readFile(path.join(mobileRoot, 'assets', 'fonts', `${id}-${subset}.woff2`))
+          const content = await readFile(
+            path.join(mobileRoot, 'assets', 'fonts', `${id}-${subset}.woff2`)
+          )
           return `data:font/woff2;base64,${content.toString('base64')}`
         })
       )

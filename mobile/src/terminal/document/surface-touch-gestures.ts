@@ -13,11 +13,7 @@ import {
   resetSmoothScrollOffset
 } from './normal-buffer-smooth-scroll'
 import { dispatcherShouldBlockSurface } from './tap-dispatch'
-import {
-  applyTextScale,
-  MAX_TEXT_SCALE,
-  MIN_TEXT_SCALE
-} from './text-scaling'
+import { applyTextScale, MAX_TEXT_SCALE, MIN_TEXT_SCALE } from './text-scaling'
 import { snapTerminalTextScale } from '../terminal-text-scales'
 import { updateTransform } from './viewport-transform'
 import { viewportPoint } from './viewport-cell'

@@ -83,7 +83,11 @@ export class BridgeClientSubscriptions {
     envelope?: RpcEnvelopeFields
   ): boolean {
     this.streams.set(id, {
-      onData, onBinaryFrame, lastSeq: 0, unackedFrames: 0, unackedBytes: 0,
+      onData,
+      onBinaryFrame,
+      lastSeq: 0,
+      unackedFrames: 0,
+      unackedBytes: 0,
       ...(method === 'terminal.subscribe' ? { terminalReceipts: [] } : {})
     })
     const sent = this.options.send({

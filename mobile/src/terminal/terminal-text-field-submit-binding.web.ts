@@ -48,8 +48,7 @@ export function bindTerminalTextFieldSubmit(
     if (!(event instanceof KeyboardEvent)) {
       return
     }
-    const modifiedEnter =
-      event.key === 'Enter' && event.shiftKey !== event.ctrlKey && !event.altKey
+    const modifiedEnter = event.key === 'Enter' && event.shiftKey !== event.ctrlKey && !event.altKey
     if (
       (!captureAndroidChords && !modifiedEnter) ||
       !onKeyChord ||
@@ -69,7 +68,9 @@ export function bindTerminalTextFieldSubmit(
       (event.key === 'Enter' && !modifiedEnter) ||
       event.key === 'Backspace' ||
       event.key === 'Delete' ||
-      (!modifiedEnter && !specialKey && !(event.key.length === 1 && (event.ctrlKey || event.altKey)))
+      (!modifiedEnter &&
+        !specialKey &&
+        !(event.key.length === 1 && (event.ctrlKey || event.altKey)))
     ) {
       return
     }

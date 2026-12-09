@@ -1,7 +1,10 @@
 import { getLineText } from './cell-geometry'
 import type { TerminalDocumentScope, TerminalDocumentSelection } from './document-scope'
 import type { TerminalDocumentLine } from './document-terminal-shape'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR, isTerminalWordSeparator } from '../../../../src/shared/terminal-word-separator'
+import {
+  TERMINAL_DEFAULT_WORD_SEPARATOR,
+  isTerminalWordSeparator
+} from '../../../../src/shared/terminal-word-separator'
 
 // Match xterm double-click: a space grows over spaces, anything else over non-separators.
 function joinsPressedWord(pressed: string, text: string, separator: string) {
@@ -47,7 +50,12 @@ function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit
   )
 }
 
-function wordCellRange(line: TerminalDocumentLine | undefined, col: number, cols: number, separator: string) {
+function wordCellRange(
+  line: TerminalDocumentLine | undefined,
+  col: number,
+  cols: number,
+  separator: string
+) {
   const units = line && selectionUnits(line, cols)
   const index = units?.findIndex((unit) => unit.start <= col && col <= unit.end) ?? -1
   if (!units || index < 0) {
@@ -73,7 +81,12 @@ export type TerminalSelectionRange = {
 
 export function seedWordSelection(scope: TerminalDocumentScope, col: number, absRow: number) {
   const separator = scope.term?.options.wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR
-  const cells = wordCellRange(scope.term?.buffer.active.getLine(absRow), col, scope.term?.cols ?? 0, separator)
+  const cells = wordCellRange(
+    scope.term?.buffer.active.getLine(absRow),
+    col,
+    scope.term?.cols ?? 0,
+    separator
+  )
   if (cells) {
     scope.sel = {
       anchor: { col: cells.start, row: absRow },

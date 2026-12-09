@@ -13,9 +13,10 @@ export function inflateCompressedFrame(frame: Uint8Array): InflatedFrame | null 
     return null
   }
   const { payloadKind, inflatedByteLength, gzipped } = compressed
-  const limit = payloadKind === 'text'
-    ? REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
-    : REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
+  const limit =
+    payloadKind === 'text'
+      ? REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
+      : REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
   if (inflatedByteLength > limit) {
     throw new Error('Compressed frame exceeds the outbound limit')
   }

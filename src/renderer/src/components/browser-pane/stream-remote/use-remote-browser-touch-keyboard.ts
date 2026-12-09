@@ -57,11 +57,14 @@ export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
     }
   }, [])
 
-  const attach = useCallback((node: HTMLTextAreaElement | null) => {
-    proxy.current?.removeEventListener('beforeinput', beforeInput)
-    proxy.current = node
-    node?.addEventListener('beforeinput', beforeInput)
-  }, [beforeInput])
+  const attach = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      proxy.current?.removeEventListener('beforeinput', beforeInput)
+      proxy.current = node
+      node?.addEventListener('beforeinput', beforeInput)
+    },
+    [beforeInput]
+  )
 
   function takeText(field: HTMLTextAreaElement, event: Event): void {
     if (composing.current || (event instanceof InputEvent && event.isComposing)) {
@@ -84,9 +87,10 @@ export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
     attach,
     trackDown(event: PointerEvent<HTMLImageElement>) {
       if (event.pointerType === 'touch' || event.pointerType === 'pen') {
-        tap.current = event.isPrimary && event.button === 0 && tap.current === null
-          ? { id: event.pointerId, x: event.clientX, y: event.clientY }
-          : null
+        tap.current =
+          event.isPrimary && event.button === 0 && tap.current === null
+            ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+            : null
       }
     },
     trackMove(event: PointerEvent<HTMLImageElement>) {
@@ -128,7 +132,8 @@ export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
         ) {
           return
         }
-        const key = getRemoteBrowserKeyboardShortcut(event) ??
+        const key =
+          getRemoteBrowserKeyboardShortcut(event) ??
           (event.key.length !== 1 ? getRemoteBrowserKeypressKey(event) : null)
         if (key && send({ key })) {
           lastKeyDown.current = key

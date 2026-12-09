@@ -62,10 +62,14 @@ describe('mobile clipboard image followed by typing', () => {
       showToast: vi.fn()
     })
     await paste()
-    expect(sendRequest).toHaveBeenCalledWith('terminal.send', {
-      terminal: 'term-1',
-      text: `\x1b[200~${agent === 'omp' ? '@' : ''}/tmp/shot.png\x1b[201~ `,
-      enter: false
-    }, { failWhenDisconnected: true })
+    expect(sendRequest).toHaveBeenCalledWith(
+      'terminal.send',
+      {
+        terminal: 'term-1',
+        text: `\x1b[200~${agent === 'omp' ? '@' : ''}/tmp/shot.png\x1b[201~ `,
+        enter: false
+      },
+      { failWhenDisconnected: true }
+    )
   })
 })

@@ -543,17 +543,34 @@ describe('bridge client acks', () => {
       }
     })
     send.mockClear()
-    subscriptions.deliver({
-      v: BRIDGE_PROTOCOL_VERSION, type: 'event', id, seq: 1, payload: { type: 'data', chunk: 'text' }
-    }, BRIDGE_ACK_INTERVAL_BYTES)
-    subscriptions.deliver({
-      v: BRIDGE_PROTOCOL_VERSION, type: 'event', id, seq: 2, payload: { type: 'metadata' }
-    }, 100)
+    subscriptions.deliver(
+      {
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'event',
+        id,
+        seq: 1,
+        payload: { type: 'data', chunk: 'text' }
+      },
+      BRIDGE_ACK_INTERVAL_BYTES
+    )
+    subscriptions.deliver(
+      {
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'event',
+        id,
+        seq: 2,
+        payload: { type: 'metadata' }
+      },
+      100
+    )
     expect(send).not.toHaveBeenCalled()
     expect(parsed).toBeTypeOf('function')
     parsed?.()
     expect(send).toHaveBeenCalledExactlyOnceWith({
-      v: BRIDGE_PROTOCOL_VERSION, type: 'ack', id, seq: 2
+      v: BRIDGE_PROTOCOL_VERSION,
+      type: 'ack',
+      id,
+      seq: 2
     })
   })
 

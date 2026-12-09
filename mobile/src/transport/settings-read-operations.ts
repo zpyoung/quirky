@@ -1,6 +1,9 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from './rpc-operation'
 import type { RpcCompatibleReader } from './rpc-operation-contract'
-import { mobileTerminalHostSettings, type MobileTerminalHostSettings } from '../terminal/terminal-display-options'
+import {
+  mobileTerminalHostSettings,
+  type MobileTerminalHostSettings
+} from '../terminal/terminal-display-options'
 
 function settingsMember(raw: unknown): unknown {
   const boxed: { readonly settings?: unknown } | null | undefined = raw == null ? raw : Object(raw)
@@ -90,7 +93,9 @@ export const newTabSettingsRead = bindDeferredRpcOperation(
 )
 
 const terminalDisplaySettingsReader: RpcCompatibleReader<
-  unknown, 'copy-trims-gutter', { trimsGutter: boolean; display: MobileTerminalHostSettings }
+  unknown,
+  'copy-trims-gutter',
+  { trimsGutter: boolean; display: MobileTerminalHostSettings }
 > = (raw) => {
   const settings = raw == null ? undefined : settingsMember(raw)
   const trims: unknown =

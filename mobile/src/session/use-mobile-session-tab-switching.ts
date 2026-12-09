@@ -61,13 +61,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         }
       }
     },
-    [
-      client,
-      sessionTabs,
-      subscribeToTerminal,
-      unsubscribeTerminal,
-      worktreeId
-    ]
+    [client, sessionTabs, subscribeToTerminal, unsubscribeTerminal, worktreeId]
   )
 
   const switchSessionTab = useCallback(

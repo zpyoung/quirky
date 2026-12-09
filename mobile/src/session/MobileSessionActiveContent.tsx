@@ -100,15 +100,22 @@ export function MobileSessionActiveContent({
   const { style: terminalFontStyle } = useTerminalFontStyle()
   const [visitedTerminals, setVisitedTerminals] = useState<readonly string[]>([])
   let mountedTerminals = visitedTerminals
-  const terminalFrameShown = !showLoadingState && !showEmptyState && !activeMarkdownTab &&
-    !activeFileTab && !activeBrowserTab && !activePendingTerminalTab
+  const terminalFrameShown =
+    !showLoadingState &&
+    !showEmptyState &&
+    !activeMarkdownTab &&
+    !activeFileTab &&
+    !activeBrowserTab &&
+    !activePendingTerminalTab
   if (!terminalFrameShown && visitedTerminals.length > 0) {
     setVisitedTerminals([])
   } else if (terminalFrameShown && activeHandle && visitedTerminals[0] !== activeHandle) {
     mountedTerminals = [
       activeHandle,
-      ...visitedTerminals.filter((handle) => handle !== activeHandle &&
-        terminals.some((terminal) => terminal.handle === handle))
+      ...visitedTerminals.filter(
+        (handle) =>
+          handle !== activeHandle && terminals.some((terminal) => terminal.handle === handle)
+      )
     ].slice(0, 3)
     setVisitedTerminals(mountedTerminals)
   }
@@ -251,38 +258,40 @@ export function MobileSessionActiveContent({
     </View>
   ) : (
     <View style={styles.terminalFrame}>
-      {terminals.filter((terminal) => mountedTerminals.includes(terminal.handle)).map((terminal) => (
-        <TerminalPaneView
-          key={terminal.handle}
-          handle={terminal.handle}
-          active={terminal.handle === activeHandle}
-          keyboardLift={terminal.handle === activeHandle ? activeTerminalKeyboardLift : 0}
-          terminalTheme={terminal.terminalTheme}
-          terminalHostSettings={terminalHostSettings}
-          terminalFontStyle={terminalFontStyle}
-          textScale={terminalTextScale}
-          onTextScaleChange={(scale) => {
-            // Why: pinch-to-zoom reports a new preset; persist it so the size sticks across panes and launches.
-            setTerminalTextScale(scale)
-            void saveTerminalTextScale(scale)
-          }}
-          onRef={setTerminalWebViewRef}
-          onWebReady={handleTerminalWebReady}
-          onCellBoxChange={notifyTerminalCellBoxChange}
-          onSelectionMode={handleSelectionMode}
-          onSelectionCopy={handleSelectionCopy}
-          onSelectionEvicted={handleSelectionEvicted}
-          onClipboardWrite={handleClipboardWrite}
-          onModesChanged={handleModesChanged}
-          onKeyboardAvoidanceMetrics={handleKeyboardAvoidanceMetrics}
-          onHaptic={handleHaptic}
-          onTerminalInput={handleTerminalInput}
-          onTerminalQueryReply={handleTerminalQueryReply}
-          onTerminalTap={handleTerminalTap}
-          onFileTap={handleFileTap}
-          onOpenUrl={handleTerminalOpenUrl}
-        />
-      ))}
+      {terminals
+        .filter((terminal) => mountedTerminals.includes(terminal.handle))
+        .map((terminal) => (
+          <TerminalPaneView
+            key={terminal.handle}
+            handle={terminal.handle}
+            active={terminal.handle === activeHandle}
+            keyboardLift={terminal.handle === activeHandle ? activeTerminalKeyboardLift : 0}
+            terminalTheme={terminal.terminalTheme}
+            terminalHostSettings={terminalHostSettings}
+            terminalFontStyle={terminalFontStyle}
+            textScale={terminalTextScale}
+            onTextScaleChange={(scale) => {
+              // Why: pinch-to-zoom reports a new preset; persist it so the size sticks across panes and launches.
+              setTerminalTextScale(scale)
+              void saveTerminalTextScale(scale)
+            }}
+            onRef={setTerminalWebViewRef}
+            onWebReady={handleTerminalWebReady}
+            onCellBoxChange={notifyTerminalCellBoxChange}
+            onSelectionMode={handleSelectionMode}
+            onSelectionCopy={handleSelectionCopy}
+            onSelectionEvicted={handleSelectionEvicted}
+            onClipboardWrite={handleClipboardWrite}
+            onModesChanged={handleModesChanged}
+            onKeyboardAvoidanceMetrics={handleKeyboardAvoidanceMetrics}
+            onHaptic={handleHaptic}
+            onTerminalInput={handleTerminalInput}
+            onTerminalQueryReply={handleTerminalQueryReply}
+            onTerminalTap={handleTerminalTap}
+            onFileTap={handleFileTap}
+            onOpenUrl={handleTerminalOpenUrl}
+          />
+        ))}
       <MobileNativeChatOverlay
         controller={nativeChatController}
         onOpenFile={handleNativeChatFileTap}

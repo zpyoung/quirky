@@ -79,140 +79,150 @@ export function useMobileTerminalPaste({
   // clipboard image reaches 24 MiB of base64 against an 8 MiB reply ceiling.
   const clipboard = useClipboardReader()
   const pasteRunning = useRef(false)
-  return useCallback(async (historyText?: string) => {
-    if (!client || !activeHandle || !canSend) {
-      return
-    }
-    if (pasteRunning.current) {
-      onError()
-      showToast('A paste is already in progress.', 1500)
-      return
-    }
-    pasteRunning.current = true
-    const targetHandle = activeHandle
-    const generation = client.getGeneration?.()
-    const lastConnectedAt = client.getLastConnectedAt()
-    const sameConnection = () =>
-      clientRef.current === client &&
-      connStateRef.current === 'connected' &&
-      client.getGeneration?.() === generation &&
-      client.getLastConnectedAt() === lastConnectedAt
-    const sameTerminal = () =>
-      activeHandleRef.current === targetHandle && activeSessionTabTypeRef.current === 'terminal'
-    try {
-      const text = historyText ?? (await clipboard.readText())
-      let payload: string
-      let bracketed = false
-      if (text.length > 0 || historyText !== undefined) {
-        const modes = ptyModesRef.current.get(targetHandle)
-        bracketed = modes?.bracketedPasteMode === true
-        payload = buildMobileTerminalClipboardTextPayload(text, modes)
-      } else {
-        const image = await clipboard.readImage()
-        if (!image) {
-          // Why: null is also iOS refusing the read ("Don't Allow Paste") or an image it cannot decode.
+  return useCallback(
+    async (historyText?: string) => {
+      if (!client || !activeHandle || !canSend) {
+        return
+      }
+      if (pasteRunning.current) {
+        onError()
+        showToast('A paste is already in progress.', 1500)
+        return
+      }
+      pasteRunning.current = true
+      const targetHandle = activeHandle
+      const generation = client.getGeneration?.()
+      const lastConnectedAt = client.getLastConnectedAt()
+      const sameConnection = () =>
+        clientRef.current === client &&
+        connStateRef.current === 'connected' &&
+        client.getGeneration?.() === generation &&
+        client.getLastConnectedAt() === lastConnectedAt
+      const sameTerminal = () =>
+        activeHandleRef.current === targetHandle && activeSessionTabTypeRef.current === 'terminal'
+      try {
+        const text = historyText ?? (await clipboard.readText())
+        let payload: string
+        let bracketed = false
+        if (text.length > 0 || historyText !== undefined) {
+          const modes = ptyModesRef.current.get(targetHandle)
+          bracketed = modes?.bracketedPasteMode === true
+          payload = buildMobileTerminalClipboardTextPayload(text, modes)
+        } else {
+          const image = await clipboard.readImage()
+          if (!image) {
+            // Why: null is also iOS refusing the read ("Don't Allow Paste") or an image it cannot decode.
+            onError()
+            showToast("Couldn't read the clipboard", 1500)
+            refreshCanPaste()
+            return
+          }
+          const connectionId = await getActiveWorktreeConnectionId()
+          const base64 = await prepareMobileClipboardImageBase64(image, resizeMobileClipboardImage)
+          const imagePath = await saveMobileClipboardImageAsTempFile(client, base64, {
+            connectionId
+          })
+          payload = separateImagePasteFromFollowingText(
+            buildMobileImagePastePayload(imagePath, agent),
+            true
+          )
+        }
+
+        if (await isTerminalInputTooLargeWithYield(payload)) {
           onError()
-          showToast("Couldn't read the clipboard", 1500)
-          refreshCanPaste()
+          showToast('Paste is too large.', 1500)
           return
         }
-        const connectionId = await getActiveWorktreeConnectionId()
-        const base64 = await prepareMobileClipboardImageBase64(image, resizeMobileClipboardImage)
-        const imagePath = await saveMobileClipboardImageAsTempFile(client, base64, {
-          connectionId
-        })
-        payload = separateImagePasteFromFollowingText(
-          buildMobileImagePastePayload(imagePath, agent),
-          true
-        )
-      }
-
-      if (await isTerminalInputTooLargeWithYield(payload)) {
-        onError()
-        showToast('Paste is too large.', 1500)
-        return
-      }
-      const flushedPendingInput =
-        sameConnection() && sameTerminal() &&
-        (await flushPendingLiveInputBeforeExternalSend(targetHandle))
-      if (!sameConnection()) {
-        onError()
-        showToast('Paste failed (disconnected)', 1500)
-        return
-      }
-      if (!sameTerminal()) {
-        onError()
-        showToast('Paste canceled (terminal changed)', 1500)
-        return
-      }
-      if (!flushedPendingInput) {
-        onError()
-        showToast('Paste failed', 1500)
-        return
-      }
-      const deviceToken = deviceTokenRef.current
-      const sendChunk = (chunk: string) =>
-        terminalInputSend.request(client, {
-          terminal: targetHandle,
-          text: chunk,
-          enter: false,
-          ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
-        }, TERMINAL_INPUT_SEND_OPTIONS).then(
-          (response) => terminalInputSend.interpret(response) === true,
-          () => false
-        )
-      let started = false
-      for (const chunk of iterateTerminalInputChunks(payload, PASTE_SEND_CHUNK_BYTES)) {
-        if (!sameConnection() || !sameTerminal() || !(await sendChunk(chunk))) {
-          if (started && bracketed && sameConnection()) {
-            await sendChunk(BRACKETED_PASTE_END)
-          }
+        const flushedPendingInput =
+          sameConnection() &&
+          sameTerminal() &&
+          (await flushPendingLiveInputBeforeExternalSend(targetHandle))
+        if (!sameConnection()) {
+          onError()
+          showToast('Paste failed (disconnected)', 1500)
+          return
+        }
+        if (!sameTerminal()) {
+          onError()
+          showToast('Paste canceled (terminal changed)', 1500)
+          return
+        }
+        if (!flushedPendingInput) {
           onError()
           showToast('Paste failed', 1500)
           return
         }
-        started = true
+        const deviceToken = deviceTokenRef.current
+        const sendChunk = (chunk: string) =>
+          terminalInputSend
+            .request(
+              client,
+              {
+                terminal: targetHandle,
+                text: chunk,
+                enter: false,
+                ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
+              },
+              TERMINAL_INPUT_SEND_OPTIONS
+            )
+            .then(
+              (response) => terminalInputSend.interpret(response) === true,
+              () => false
+            )
+        let started = false
+        for (const chunk of iterateTerminalInputChunks(payload, PASTE_SEND_CHUNK_BYTES)) {
+          if (!sameConnection() || !sameTerminal() || !(await sendChunk(chunk))) {
+            if (started && bracketed && sameConnection()) {
+              await sendChunk(BRACKETED_PASTE_END)
+            }
+            onError()
+            showToast('Paste failed', 1500)
+            return
+          }
+          started = true
+        }
+        if (started) {
+          reportWorkerTerminalUserInput(client, targetHandle)
+        }
+        onSuccess()
+        refreshCanPaste()
+      } catch (e) {
+        onError()
+        const err = e as { name?: string; message?: string }
+        const isDisconnected = !sameConnection()
+        // eslint-disable-next-line no-console
+        console.warn('[mobile-clip] paste failed', { name: err.name, message: err.message })
+        if (isDisconnected) {
+          showToast('Paste failed (disconnected)', 1500)
+        } else if (err.message === 'Clipboard image is too large') {
+          showToast('Image too large to paste', 1500)
+        } else if (e instanceof Error && 'reason' in e && e.reason === 'reply-too-large') {
+          showToast('Paste is too large for the clipboard connection.', 1500)
+        } else {
+          showToast('Paste failed', 1500)
+        }
+      } finally {
+        pasteRunning.current = false
       }
-      if (started) {
-        reportWorkerTerminalUserInput(client, targetHandle)
-      }
-      onSuccess()
-      refreshCanPaste()
-    } catch (e) {
-      onError()
-      const err = e as { name?: string; message?: string }
-      const isDisconnected = !sameConnection()
-      // eslint-disable-next-line no-console
-      console.warn('[mobile-clip] paste failed', { name: err.name, message: err.message })
-      if (isDisconnected) {
-        showToast('Paste failed (disconnected)', 1500)
-      } else if (err.message === 'Clipboard image is too large') {
-        showToast('Image too large to paste', 1500)
-      } else if (e instanceof Error && 'reason' in e && e.reason === 'reply-too-large') {
-        showToast('Paste is too large for the clipboard connection.', 1500)
-      } else {
-        showToast('Paste failed', 1500)
-      }
-    } finally {
-      pasteRunning.current = false
-    }
-  }, [
-    activeHandle,
-    agent,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    canSend,
-    client,
-    clientRef,
-    clipboard,
-    connStateRef,
-    deviceTokenRef,
-    flushPendingLiveInputBeforeExternalSend,
-    getActiveWorktreeConnectionId,
-    onError,
-    onSuccess,
-    ptyModesRef,
-    refreshCanPaste,
-    showToast
-  ])
+    },
+    [
+      activeHandle,
+      agent,
+      activeHandleRef,
+      activeSessionTabTypeRef,
+      canSend,
+      client,
+      clientRef,
+      clipboard,
+      connStateRef,
+      deviceTokenRef,
+      flushPendingLiveInputBeforeExternalSend,
+      getActiveWorktreeConnectionId,
+      onError,
+      onSuccess,
+      ptyModesRef,
+      refreshCanPaste,
+      showToast
+    ]
+  )
 }

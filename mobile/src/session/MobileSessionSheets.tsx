@@ -113,20 +113,22 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     if (!path) {
       return []
     }
-    return [{
-      label: 'Copy Path',
-      icon: FileText,
-      onPress: () => {
-        dismiss()
-        void clipboard.writeText(path).then(
-          () => showToast('Path copied'),
-          () => {
-            triggerError()
-            showToast("Couldn't copy path", 1500)
-          }
-        )
+    return [
+      {
+        label: 'Copy Path',
+        icon: FileText,
+        onPress: () => {
+          dismiss()
+          void clipboard.writeText(path).then(
+            () => showToast('Path copied'),
+            () => {
+              triggerError()
+              showToast("Couldn't copy path", 1500)
+            }
+          )
+        }
       }
-    }]
+    ]
   }
   return (
     <>
@@ -198,7 +200,11 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         ]}
         onClose={() => setShowCreateTabDrawer(false)}
       >
-        <View style={launchStyles.row} accessibilityRole="radiogroup" accessibilityLabel="Launch agents as">
+        <View
+          style={launchStyles.row}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Launch agents as"
+        >
           {(['chat', 'terminal'] as const).map((surface) => (
             <Pressable
               key={surface}
@@ -440,8 +446,19 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
 }
 
 const launchStyles = themedStyleSheet(() => ({
-  row: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
-  option: { flex: 1, alignItems: 'center', padding: spacing.sm, borderRadius: radii.button, backgroundColor: colors.bgPanel },
+  row: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm
+  },
+  option: {
+    flex: 1,
+    alignItems: 'center',
+    padding: spacing.sm,
+    borderRadius: radii.button,
+    backgroundColor: colors.bgPanel
+  },
   selected: { backgroundColor: colors.bgRaised, borderWidth: 1, borderColor: colors.borderSubtle },
   text: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
 }))

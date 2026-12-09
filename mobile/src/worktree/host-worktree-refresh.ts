@@ -55,18 +55,21 @@ export function startHostWorktreeRefresh({
   })
   const interval = sidebarFeed
     ? null
-    : setInterval(() => {
-        if (appState.currentState !== 'active') {
-          return
-        }
-        void fetchWorktrees()
-        // Why: desktop Settings repo edits (icon/color/name, repo removal) now emit `reposChanged`
-        // (#11994), but a host on an older build does not; keep this periodic repo.list as the
-        // convergence safety-net. fetchRepoMetadata self-throttles to REPO_METADATA_REFRESH_MS
-        // (60s), so this is ~1 request/min while foregrounded — the AppState gate is what removes
-        // the waste (both stop while backgrounded).
-        void fetchRepoMetadata()
-      }, rowEvents ? WORKTREE_BACKSTOP_MS : WORKTREE_REFRESH_MS)
+    : setInterval(
+        () => {
+          if (appState.currentState !== 'active') {
+            return
+          }
+          void fetchWorktrees()
+          // Why: desktop Settings repo edits (icon/color/name, repo removal) now emit `reposChanged`
+          // (#11994), but a host on an older build does not; keep this periodic repo.list as the
+          // convergence safety-net. fetchRepoMetadata self-throttles to REPO_METADATA_REFRESH_MS
+          // (60s), so this is ~1 request/min while foregrounded — the AppState gate is what removes
+          // the waste (both stop while backgrounded).
+          void fetchRepoMetadata()
+        },
+        rowEvents ? WORKTREE_BACKSTOP_MS : WORKTREE_REFRESH_MS
+      )
   const unsubscribe = client.subscribe(
     'runtime.clientEvents.subscribe',
     null,

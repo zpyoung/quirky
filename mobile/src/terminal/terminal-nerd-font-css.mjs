@@ -20,7 +20,10 @@ function terminalFontFaceCss(family, url, weights, range) {
 /** @param {string} url */
 export function terminalNerdFontCss(url) {
   return terminalFontFaceCss(
-    'Quirky Nerd Font Symbols', url, '400', 'U+E000-F8FF,U+F0000-FFFFD,U+100000-10FFFD'
+    'Quirky Nerd Font Symbols',
+    url,
+    '400',
+    'U+E000-F8FF,U+F0000-FFFFD,U+100000-10FFFD'
   )
 }
 
@@ -42,6 +45,8 @@ const LATIN_EXT =
  */
 export function terminalBundledFontCss(id, latin, latinExt) {
   const { family, weights } = TERMINAL_BUNDLED_FONTS[id]
-  return terminalFontFaceCss(family, latinExt, weights, LATIN_EXT) +
+  return (
+    terminalFontFaceCss(family, latinExt, weights, LATIN_EXT) +
     terminalFontFaceCss(family, latin, weights, LATIN)
+  )
 }

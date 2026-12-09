@@ -94,17 +94,25 @@ export function MobileSessionCommandDock({
     </>
   )
   return (
-    <View style={[
-      styles.commandDock,
-      { paddingBottom: insets.bottom, transform: [{ translateY: -keyboardLift }] }
-    ]}>
+    <View
+      style={[
+        styles.commandDock,
+        { paddingBottom: insets.bottom, transform: [{ translateY: -keyboardLift }] }
+      ]}
+    >
       {bufferedTerminalDraftState.input.length > 0 && (
-        <Pressable style={styles.stagedCommand} onPress={() => setDraftHandle(activeHandle)}
-          accessibilityRole="button" accessibilityLabel="Review staged command">
+        <Pressable
+          style={styles.stagedCommand}
+          onPress={() => setDraftHandle(activeHandle)}
+          accessibilityRole="button"
+          accessibilityLabel="Review staged command"
+        >
           <Text style={styles.accessoryKeyText}>Review staged command</Text>
         </Pressable>
       )}
-      {keysInRail ? <View style={styles.railTerminalActions}>{trailing}</View> : (
+      {keysInRail ? (
+        <View style={styles.railTerminalActions}>{trailing}</View>
+      ) : (
         <MobileTerminalToolbar controller={controller} modifiers={modifiers} trailing={trailing} />
       )}
       <View pointerEvents="none" style={styles.liveInputClip}>
@@ -114,7 +122,8 @@ export function MobileSessionCommandDock({
           value={liveInputCapture}
           onChange={(event) => {
             const { text } = event.nativeEvent
-            const composing = 'isComposing' in event.nativeEvent && event.nativeEvent.isComposing === true
+            const composing =
+              'isComposing' in event.nativeEvent && event.nativeEvent.isComposing === true
             if (!composing && text.startsWith(liveInputCapture)) {
               const added = text.slice(liveInputCapture.length)
               if (added.length === 1) {

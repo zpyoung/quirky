@@ -27,7 +27,11 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
           worktreeId={worktreeId}
         />
         {/* Content-row host (KTD2): on wide, content shares this row with the docked panel as the flex-1 left child. */}
-        <MobileSessionContentRow controller={controller} keysInRail={rail.keysInRail} modifiers={modifiers} />
+        <MobileSessionContentRow
+          controller={controller}
+          keysInRail={rail.keysInRail}
+          modifiers={modifiers}
+        />
       </View>
       <MobileSessionSheets controller={controller} />
     </View>

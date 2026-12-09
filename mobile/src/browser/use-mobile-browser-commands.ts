@@ -214,7 +214,9 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
                   options
                 )
               )
-            : browserDialogDismiss.interpret(await browserDialogDismiss.request(rpc, page, options)),
+            : browserDialogDismiss.interpret(
+                await browserDialogDismiss.request(rpc, page, options)
+              ),
         { suppressError: true, timeoutMs: 5_000 }
       )
       // A refused or timed-out answer leaves the page blocked on the same dialog, so the card

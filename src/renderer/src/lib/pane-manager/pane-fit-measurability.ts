@@ -29,7 +29,9 @@ function hasPaneFitPixelBox(pane: ManagedPane): boolean {
   return rect.width >= MIN_PANE_FIT_WIDTH_PX && rect.height >= MIN_PANE_FIT_HEIGHT_PX
 }
 
-export function getMeasurablePaneFitDimensions(pane: ManagedPane): { cols: number; rows: number } | null {
+export function getMeasurablePaneFitDimensions(
+  pane: ManagedPane
+): { cols: number; rows: number } | null {
   if (!hasPaneFitPixelBox(pane)) {
     return null
   }

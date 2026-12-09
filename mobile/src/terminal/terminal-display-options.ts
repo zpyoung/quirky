@@ -13,21 +13,38 @@ export function mobileTerminalHostSettings(value: unknown): MobileTerminalHostSe
     return DEFAULT_MOBILE_TERMINAL_HOST_SETTINGS
   }
   return {
-    scrollback: Math.min(10_000, normalizeDesktopTerminalScrollbackRows(Reflect.get(value, 'terminalScrollbackRows'))),
-    wordSeparator: 'terminalWordSeparator' in value && typeof value.terminalWordSeparator === 'string'
-      ? value.terminalWordSeparator
-      : TERMINAL_DEFAULT_WORD_SEPARATOR
+    scrollback: Math.min(
+      10_000,
+      normalizeDesktopTerminalScrollbackRows(Reflect.get(value, 'terminalScrollbackRows'))
+    ),
+    wordSeparator:
+      'terminalWordSeparator' in value && typeof value.terminalWordSeparator === 'string'
+        ? value.terminalWordSeparator
+        : TERMINAL_DEFAULT_WORD_SEPARATOR
   }
 }
 
 export const TERMINAL_FONT_FAMILIES = [
-  'System', 'Menlo', 'Monaco', 'Courier New', 'Roboto Mono', 'JetBrains Mono', 'Fira Code', 'Geist Mono'
+  'System',
+  'Menlo',
+  'Monaco',
+  'Courier New',
+  'Roboto Mono',
+  'JetBrains Mono',
+  'Fira Code',
+  'Geist Mono'
 ] as const
 export type TerminalFontFamily = (typeof TERMINAL_FONT_FAMILIES)[number]
-export type TerminalFontStyle = { family: TerminalFontFamily; lineHeight: number; weight: 300 | 400 | 500 | 600 }
+export type TerminalFontStyle = {
+  family: TerminalFontFamily
+  lineHeight: number
+  weight: 300 | 400 | 500 | 600
+}
 
 export const DEFAULT_TERMINAL_FONT_STYLE: TerminalFontStyle = {
-  family: 'System', lineHeight: 1, weight: 400
+  family: 'System',
+  lineHeight: 1,
+  weight: 400
 }
 
 export function normalizeTerminalFontStyle(value: unknown): TerminalFontStyle {
@@ -36,9 +53,16 @@ export function normalizeTerminalFontStyle(value: unknown): TerminalFontStyle {
   }
   const candidate = 'family' in value ? value.family : undefined
   const family = TERMINAL_FONT_FAMILIES.find((name) => name === candidate)
-  const lineHeight = 'lineHeight' in value && typeof value.lineHeight === 'number' &&
-    value.lineHeight >= 1 && value.lineHeight <= 1.5 ? value.lineHeight : 1
-  const weight = 'weight' in value && (value.weight === 300 || value.weight === 500 || value.weight === 600)
-    ? value.weight : 400
+  const lineHeight =
+    'lineHeight' in value &&
+    typeof value.lineHeight === 'number' &&
+    value.lineHeight >= 1 &&
+    value.lineHeight <= 1.5
+      ? value.lineHeight
+      : 1
+  const weight =
+    'weight' in value && (value.weight === 300 || value.weight === 500 || value.weight === 600)
+      ? value.weight
+      : 400
   return { family: family ?? 'System', lineHeight, weight }
 }

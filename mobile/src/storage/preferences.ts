@@ -82,7 +82,9 @@ export async function loadTerminalTextScale(): Promise<number> {
       return DEFAULT_TEXT_SCALE
     }
     const parsed = Number(raw)
-    return Number.isFinite(parsed) && parsed > 0 ? snapTerminalTextScale(parsed) : DEFAULT_TEXT_SCALE
+    return Number.isFinite(parsed) && parsed > 0
+      ? snapTerminalTextScale(parsed)
+      : DEFAULT_TEXT_SCALE
   } catch {
     return DEFAULT_TEXT_SCALE
   }

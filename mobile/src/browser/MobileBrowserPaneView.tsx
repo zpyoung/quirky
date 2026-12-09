@@ -129,7 +129,8 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const [promptAnswer, setPromptAnswer] = useState<{ occurrence: number; text: string } | null>(
     null
   )
-  const promptText = promptAnswer?.occurrence === dialog?.occurrence ? promptAnswer?.text : undefined
+  const promptText =
+    promptAnswer?.occurrence === dialog?.occurrence ? promptAnswer?.text : undefined
   return (
     <View ref={setRootViewRef} style={styles.root}>
       <View style={styles.toolbar}>

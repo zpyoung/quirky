@@ -76,29 +76,35 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
         return
       }
       let stale = false
-      void import('./terminal-web-document-mount').then(({ mountTerminalWebDocument }) => {
-        if (stale) {
-          return
-        }
-        const live = mountTerminalWebDocument(host, (message) => receiveRef.current?.(message), atMount)
-        documentRef.current = live
-        for (const command of beforeMountRef.current) {
-          live.send(command)
-        }
-        beforeMountRef.current = []
-      }).catch((error: unknown) => {
-        documentRef.current?.dispose()
-        documentRef.current = null
-        if (!stale) {
-          receiveRef.current?.({
-            type: 'error',
-            fatal: true,
-            message: `terminal document failed to start - ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          })
-        }
-      })
+      void import('./terminal-web-document-mount')
+        .then(({ mountTerminalWebDocument }) => {
+          if (stale) {
+            return
+          }
+          const live = mountTerminalWebDocument(
+            host,
+            (message) => receiveRef.current?.(message),
+            atMount
+          )
+          documentRef.current = live
+          for (const command of beforeMountRef.current) {
+            live.send(command)
+          }
+          beforeMountRef.current = []
+        })
+        .catch((error: unknown) => {
+          documentRef.current?.dispose()
+          documentRef.current = null
+          if (!stale) {
+            receiveRef.current?.({
+              type: 'error',
+              fatal: true,
+              message: `terminal document failed to start - ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            })
+          }
+        })
       return () => {
         stale = true
         const live = documentRef.current

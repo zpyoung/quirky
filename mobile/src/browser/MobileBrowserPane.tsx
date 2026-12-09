@@ -7,7 +7,10 @@ import type { MobileBrowserViewMode } from './browser-screencast-request'
 import type { BrowserPointerModifier } from './MobileBrowserPointerModifiers'
 import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
-import type { BrowserCertificateFailure, BrowserLoadError } from '../../../src/shared/browser-workspace-types'
+import type {
+  BrowserCertificateFailure,
+  BrowserLoadError
+} from '../../../src/shared/browser-workspace-types'
 import {
   getInitialMobileBrowserViewMode,
   saveMobileBrowserViewMode

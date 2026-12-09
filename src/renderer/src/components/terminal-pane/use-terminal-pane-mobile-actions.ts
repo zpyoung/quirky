@@ -25,9 +25,17 @@ import { terminalDockLeafOwnsFocus } from './fork-terminal-dock/terminal-dock-co
 
 const restoredViewportClaimers = new Set<(ptyIds: ReadonlySet<string>) => void>()
 
-function claimRestoredViewport(pane: ManagedPane, transport: PtyTransport | undefined, ptyId: string): void {
-  if (!transport?.claimViewport || transport.getPtyId() !== ptyId ||
-      !isRemoteRuntimePtyId(ptyId) || isManagedPaneDisplayNone(pane)) {
+function claimRestoredViewport(
+  pane: ManagedPane,
+  transport: PtyTransport | undefined,
+  ptyId: string
+): void {
+  if (
+    !transport?.claimViewport ||
+    transport.getPtyId() !== ptyId ||
+    !isRemoteRuntimePtyId(ptyId) ||
+    isManagedPaneDisplayNone(pane)
+  ) {
     return
   }
   const grid = getMeasurablePaneFitDimensions(pane)

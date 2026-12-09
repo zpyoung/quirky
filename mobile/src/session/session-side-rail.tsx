@@ -13,14 +13,22 @@ import type { TerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
 export type SessionRailPlacement = { backInRail: boolean; keysInRail: boolean }
 
 // The Duo's side rail takes what would cost the session rows: the terminal keys, and Back on the cover, where no sidebar sits beside it.
-export function useSessionSideRail(controller: MobileSessionController, modifiers: TerminalToolbarModifiers): SessionRailPlacement {
+export function useSessionSideRail(
+  controller: MobileSessionController,
+  modifiers: TerminalToolbarModifiers
+): SessionRailPlacement {
   const edge = useSideRailEdge()
   const { isWideLayout } = useResponsiveLayout()
   const backInRail = edge !== null && !isWideLayout
   const keysInRail = edge !== null && sessionCommandDockShown(controller)
   useSideRailClaim(
     backInRail || keysInRail ? (
-      <SessionRail controller={controller} back={backInRail} keys={keysInRail} modifiers={modifiers} />
+      <SessionRail
+        controller={controller}
+        back={backInRail}
+        keys={keysInRail}
+        modifiers={modifiers}
+      />
     ) : null
   )
   return { backInRail, keysInRail }

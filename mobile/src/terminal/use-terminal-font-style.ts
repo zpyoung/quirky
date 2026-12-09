@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored, subscribeMirroredKey } from '../storage/mirrored-storage-keys'
-import { DEFAULT_TERMINAL_FONT_STYLE, normalizeTerminalFontStyle, type TerminalFontStyle } from './terminal-display-options'
+import {
+  DEFAULT_TERMINAL_FONT_STYLE,
+  normalizeTerminalFontStyle,
+  type TerminalFontStyle
+} from './terminal-display-options'
 
 const KEY = 'quirky:terminal-font-style'
 
@@ -22,11 +26,14 @@ export function useTerminalFontStyle() {
       written = true
       setStyle(parseFontStyle(raw))
     })
-    void AsyncStorage.getItem(KEY).then((raw) => {
-      if (!stale && !written) {
-        setStyle(parseFontStyle(raw))
-      }
-    }, () => {})
+    void AsyncStorage.getItem(KEY).then(
+      (raw) => {
+        if (!stale && !written) {
+          setStyle(parseFontStyle(raw))
+        }
+      },
+      () => {}
+    )
     return () => {
       stale = true
       unsubscribe()

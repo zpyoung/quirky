@@ -30,11 +30,13 @@ function parseStoredCustomKeys(raw: string | null): CustomKey[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? '[]')
     return Array.isArray(parsed)
-      ? parsed.filter(isCustomKey).map((key) =>
-          key.label === 'Ctrl+Enter' && key.bytes === '\r'
-            ? { ...key, bytes: TERMINAL_CSI_U_CTRL_ENTER_INPUT }
-            : key
-        )
+      ? parsed
+          .filter(isCustomKey)
+          .map((key) =>
+            key.label === 'Ctrl+Enter' && key.bytes === '\r'
+              ? { ...key, bytes: TERMINAL_CSI_U_CTRL_ENTER_INPUT }
+              : key
+          )
       : []
   } catch {
     return []

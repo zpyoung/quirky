@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { AppState, StyleSheet, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { TerminalWebView } from '../terminal/TerminalWebView'
-import type { MobileTerminalHostSettings, TerminalFontStyle } from '../terminal/terminal-display-options'
+import type {
+  MobileTerminalHostSettings,
+  TerminalFontStyle
+} from '../terminal/terminal-display-options'
 import type {
   MobileTerminalTheme,
   TerminalKeyboardAvoidanceMetrics,

@@ -1,10 +1,7 @@
 import { setCachedWorktrees } from '../cache/worktree-cache'
 import type { RpcClient } from '../transport/rpc-client'
 import { isLogicalClientCutoverError } from '../transport/stable-logical-rpc-client'
-import {
-  markHomeWorktreeCatalogUnavailable,
-  type HostWorktreeInfo
-} from './home-worktree-info'
+import { markHomeWorktreeCatalogUnavailable, type HostWorktreeInfo } from './home-worktree-info'
 import { pickResumeWorktree } from './resume-worktree'
 import { isWorktreeActive, type Worktree } from './workspace-list-sections'
 import { WorktreeCatalogSnapshotClient } from './worktree-catalog-snapshot-client'

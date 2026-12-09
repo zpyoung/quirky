@@ -21,9 +21,16 @@ import { setTerminalAutoRestoreFitMsForHost } from '../src/terminal/terminal-aut
 import { terminalSettingsScreenStyles as styles } from '../src/terminal/terminal-settings-screen-styles'
 import { setTerminalSettingsScrollEnabled } from '../src/terminal/terminal-settings-scroll-lock'
 import { useTerminalTextScaleSetting } from '../src/terminal/use-terminal-text-scale-setting'
-import { TERMINAL_FONT_FAMILIES, type TerminalFontStyle } from '../src/terminal/terminal-display-options'
+import {
+  TERMINAL_FONT_FAMILIES,
+  type TerminalFontStyle
+} from '../src/terminal/terminal-display-options'
 import { useTerminalFontStyle } from '../src/terminal/use-terminal-font-style'
-import { MIN_TERMINAL_FONT_POINTS, MAX_TERMINAL_FONT_POINTS, TERMINAL_BASE_FONT_POINTS } from '../src/terminal/terminal-text-scales'
+import {
+  MIN_TERMINAL_FONT_POINTS,
+  MAX_TERMINAL_FONT_POINTS,
+  TERMINAL_BASE_FONT_POINTS
+} from '../src/terminal/terminal-text-scales'
 
 type RestoreValue = 'indefinite' | '60s' | '5m' | '30m'
 
@@ -34,7 +41,10 @@ const TEXT_SIZE_OPTIONS: PickerOption[] = Array.from(
     return { value: String(points), label: `${points} pt` }
   }
 )
-const FONT_FAMILY_OPTIONS = TERMINAL_FONT_FAMILIES.map((family) => ({ value: family, label: family }))
+const FONT_FAMILY_OPTIONS = TERMINAL_FONT_FAMILIES.map((family) => ({
+  value: family,
+  label: family
+}))
 const LINE_SPACING_OPTIONS = [
   { value: 'normal', label: 'Normal', lineHeight: 1 },
   { value: 'relaxed', label: 'Relaxed', lineHeight: 1.15 },
@@ -144,7 +154,9 @@ export default function TerminalSettingsScreen() {
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
 
   const [textScale, selectTextScale] = useTerminalTextScaleSetting()
-  const [fontPicker, setFontPicker] = useState<'size' | 'family' | 'spacing' | 'weight' | null>(null)
+  const [fontPicker, setFontPicker] = useState<'size' | 'family' | 'spacing' | 'weight' | null>(
+    null
+  )
   const [saveFontError, setSaveFontError] = useState(false)
   const { style: font, save: saveFontStyle } = useTerminalFontStyle()
   const points = Math.round(textScale * TERMINAL_BASE_FONT_POINTS)
@@ -295,12 +307,17 @@ export default function TerminalSettingsScreen() {
           Changes apply to terminals on this device. Pinch in a terminal to change the size.
         </Text>
         <View style={[styles.section, styles.sectionTopGap]}>
-          <Text style={[styles.fontPreview, {
-            ...(font.family === 'System' ? {} : { fontFamily: font.family }),
-            fontSize: points,
-            fontWeight: font.weight,
-            lineHeight: Math.ceil(points * 1.4 * font.lineHeight)
-          }]}>
+          <Text
+            style={[
+              styles.fontPreview,
+              {
+                ...(font.family === 'System' ? {} : { fontFamily: font.family }),
+                fontSize: points,
+                fontWeight: font.weight,
+                lineHeight: Math.ceil(points * 1.4 * font.lineHeight)
+              }
+            ]}
+          >
             {'$ git status\nOn branch main'}
           </Text>
           <Pressable
@@ -314,11 +331,13 @@ export default function TerminalSettingsScreen() {
             </View>
             <ChevronRight size={16} color={colors.textMuted} />
           </Pressable>
-          {([
-            ['family', 'Font family', font.family],
-            ['spacing', 'Line spacing', lineSpacing?.label],
-            ['weight', 'Font weight', fontWeight?.label]
-          ] as const).map(([id, label, value]) => (
+          {(
+            [
+              ['family', 'Font family', font.family],
+              ['spacing', 'Line spacing', lineSpacing?.label],
+              ['weight', 'Font weight', fontWeight?.label]
+            ] as const
+          ).map(([id, label, value]) => (
             <Pressable
               key={id}
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
@@ -332,7 +351,9 @@ export default function TerminalSettingsScreen() {
             </Pressable>
           ))}
         </View>
-        {saveFontError && <Text style={styles.groupDescription}>Could not save the terminal font.</Text>}
+        {saveFontError && (
+          <Text style={styles.groupDescription}>Could not save the terminal font.</Text>
+        )}
 
         <TerminalShortcutSettings
           scrollRef={scrollRef}

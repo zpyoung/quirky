@@ -1,6 +1,9 @@
 import type { MobileTerminalTheme } from '../terminal/terminal-webview-contract'
 import type { AgentStatusEntry } from '../../../src/shared/agent-status-types'
-import type { BrowserCertificateFailure, BrowserLoadError } from '../../../src/shared/browser-workspace-types'
+import type {
+  BrowserCertificateFailure,
+  BrowserLoadError
+} from '../../../src/shared/browser-workspace-types'
 
 export type TerminalRecord = {
   handle: string

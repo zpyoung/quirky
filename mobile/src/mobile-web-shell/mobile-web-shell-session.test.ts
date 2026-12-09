@@ -467,12 +467,14 @@ describe('try again', () => {
     const manifest = run(retried.session, { type: 'cache-read', generation: CACHED })
     expect(manifest.effects).toEqual([{ kind: 'read-manifest' }])
     const reopened = run(manifest.session, { type: 'manifest-read', manifest: MANIFEST })
-    expect(reopened.effects).toEqual([{
-      kind: 'open-generation',
-      directory: CACHED.directory,
-      buildId: CACHED.buildId,
-      totalBytes: CACHED.totalBytes
-    }])
+    expect(reopened.effects).toEqual([
+      {
+        kind: 'open-generation',
+        directory: CACHED.directory,
+        buildId: CACHED.buildId,
+        totalBytes: CACHED.totalBytes
+      }
+    ])
     const again = run(
       reopened.session,
       {

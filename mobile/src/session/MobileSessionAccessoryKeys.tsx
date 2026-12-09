@@ -19,7 +19,14 @@ import { useKeyboardPersistingTaps } from '../platform/keyboard-persisting-taps'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import type { TerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
 
-const DIRECTION_KEYS = new Set(['arrowUp', 'arrowLeft', 'arrowRight', 'arrowDown', 'backspace', 'delete'])
+const DIRECTION_KEYS = new Set([
+  'arrowUp',
+  'arrowLeft',
+  'arrowRight',
+  'arrowDown',
+  'backspace',
+  'delete'
+])
 const railDirectionKeys = TERMINAL_ACCESSORY_KEYS.filter((key) => DIRECTION_KEYS.has(key.id))
 
 // The Duo keeps its physical key rail even when the bottom toolbar is hidden.
@@ -86,7 +93,11 @@ export function MobileSessionAccessoryKeys({
         keyboardShouldPersistTaps="always"
       >
         <Pressable
-          style={[styles.accessoryKey, styles.accessoryKeyVertical, directionsOpen && styles.accessoryKeyActive]}
+          style={[
+            styles.accessoryKey,
+            styles.accessoryKeyVertical,
+            directionsOpen && styles.accessoryKeyActive
+          ]}
           accessibilityRole="button"
           accessibilityLabel="D-pad"
           accessibilityState={{ expanded: directionsOpen }}
@@ -95,14 +106,24 @@ export function MobileSessionAccessoryKeys({
           <Gamepad2 size={18} color={directionsOpen ? colors.bgBase : colors.textPrimary} />
         </Pressable>
         {(['ctrl', 'alt', 'shift'] as const).map((id) => (
-          <Pressable key={id}
-            style={[styles.accessoryKey, styles.accessoryKeyVertical, modifiers.state[id] !== 'off' && styles.accessoryKeyActive]}
+          <Pressable
+            key={id}
+            style={[
+              styles.accessoryKey,
+              styles.accessoryKeyVertical,
+              modifiers.state[id] !== 'off' && styles.accessoryKeyActive
+            ]}
             accessibilityRole="button"
             accessibilityState={{ selected: modifiers.state[id] !== 'off' }}
             disabled={!canSend}
             onPress={() => modifiers.tap(id)}
           >
-            <Text style={[styles.accessoryKeyText, modifiers.state[id] !== 'off' && styles.accessoryKeyTextActive]}>
+            <Text
+              style={[
+                styles.accessoryKeyText,
+                modifiers.state[id] !== 'off' && styles.accessoryKeyTextActive
+              ]}
+            >
               {id === 'ctrl' ? 'Ctrl' : id === 'alt' ? 'Alt' : 'Shift'}
             </Text>
           </Pressable>
