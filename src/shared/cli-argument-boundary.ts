@@ -6,6 +6,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'all',
   'archive',
   'allow-failed-archive-hook',
+  'allow-system-shortcut',
   'attachments',
   'children',
   'comments',
