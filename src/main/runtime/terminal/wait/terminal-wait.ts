@@ -57,8 +57,15 @@ export class RuntimeTerminalWait {
   ) {}
 
   /** Why one helper: the immediate check and the poll must rank the same terminal the same way. */
-  private evaluate(pty: RuntimePtyWorktreeRecord, waitText: string): TuiIdleVerdict {
-    return evaluateTuiIdle(ptyTuiIdleEvidence(this.deps, pty, () => waitText))
+  private evaluate(
+    pty: RuntimePtyWorktreeRecord,
+    waitText: string,
+    launchReadiness?: boolean
+  ): TuiIdleVerdict {
+    return evaluateTuiIdle({
+      ...ptyTuiIdleEvidence(this.deps, pty, () => waitText),
+      launchReadiness
+    })
   }
 
   async wait(
@@ -78,7 +85,8 @@ export class RuntimeTerminalWait {
     }
     const waitText = buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
     // Only strong verdicts settle synchronously; weak evidence needs the poll's rendered-screen check.
-    const verdict = condition === 'tui-idle' ? this.evaluate(pty, waitText) : null
+    const verdict =
+      condition === 'tui-idle' ? this.evaluate(pty, waitText, options?.launchReadiness) : null
     if (verdict?.kind === 'blocked') {
       return buildPtyTerminalWaitBlockedResult(handle, condition, pty, verdict.reason)
     }

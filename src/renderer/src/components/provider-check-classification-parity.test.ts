@@ -148,6 +148,7 @@ const PARITY_CASES: ParityCase[] = [
     state: 'failure',
     passed: 1,
     failed: 1,
+    cancelled: 1,
     pending: 0,
     neutral: 0
   }),
@@ -160,7 +161,7 @@ const PARITY_CASES: ParityCase[] = [
   {
     name: 'genuine action_required',
     checks: [completed('success'), completed('action_required')],
-    expected: { state: 'failure', passed: 1, failed: 1, pending: 0, neutral: 0 }
+    expected: { state: 'pending', passed: 1, failed: 0, pending: 1, neutral: 0, actionRequired: 1 }
   }
 ]
 
@@ -168,17 +169,19 @@ describe('provider check classification parity', () => {
   it.each(PARITY_CASES)(
     '$name resolves identically on every desktop surface',
     ({ checks, expected, gitLabJobStatuses, gitLabPipelineStatus }) => {
-      const summary = { ...expected, total: checks.length }
+      const summary = { cancelled: 0, ...expected, total: checks.length }
       expect(summarizeProviderChecks(checks)).toEqual(summary)
-      expect(deriveTaskPagePRCheckSummary(checks)).toEqual(summary)
+      // Detail lists never publish cancellation metadata.
+      const { cancelled: _cancelled, ...withoutCancelled } = summary
+      expect(deriveTaskPagePRCheckSummary(checks)).toEqual(withoutCancelled)
       // Why: the PR page and the work-item dialog share these counts; their absence here is how
       // their neutral chip kept saying "skipped" for what the sidebar calls "unresolved".
       const paneCounts = getCheckCounts(checks)
       expect({
         passed: paneCounts.passing,
-        // Both panes split action_required into its own amber chip; it is still the failed bucket.
-        failed: paneCounts.failing + paneCounts.needsAction,
-        pending: paneCounts.pending,
+        failed: paneCounts.failing + paneCounts.cancelled,
+        // Both panes split action_required into its own amber chip; it is still the pending bucket.
+        pending: paneCounts.pending + paneCounts.needsAction,
         neutral: paneCounts.neutral
       }).toEqual({
         passed: expected.passed,

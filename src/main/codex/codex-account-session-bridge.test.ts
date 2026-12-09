@@ -73,8 +73,7 @@ describe('bridgeCodexSessionsIntoAccountHome', () => {
 
     const summary = await bridgeCodexSessionsIntoAccountHome({
       targetCodexHomePath: targetHome,
-      sourceCodexHomePaths: [systemHome, otherAccountHome],
-      options: { batchSize: 1, yieldMs: 0 }
+      sourceCodexHomePaths: [systemHome, otherAccountHome]
     })
 
     expect(summary).toEqual({

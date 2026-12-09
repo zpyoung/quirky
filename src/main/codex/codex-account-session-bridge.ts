@@ -1,14 +1,13 @@
-import { existsSync, mkdirSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
-import { listCodexSessionRolloutFilesIncrementally } from './codex-session-file-listing'
-import type { CodexSessionBridgeIncrementalOptions } from './codex-session-file-listing'
 import {
   createCodexAccountStateDb,
   healCodexAccountSessionIndex
 } from './codex-account-session-index-heal'
-import { parseCodexRolloutThreadId } from './codex-session-index-heal-state'
-import { linkCodexSessionFile } from './codex-session-link'
+import {
+  linkMissingCodexSessionRollouts,
+  type CodexSessionLinkPass
+} from './codex-session-link-pass'
 import {
   countCodexSessionFilesUpTo,
   findNewestCodexStateDbPath,
@@ -26,12 +25,7 @@ import {
  * homes list it.
  */
 
-export type CodexAccountSessionBridgeSummary = {
-  scannedFiles: number
-  linkedFiles: number
-  /** Thread id -> rollout timestamp for every rollout present in the target home via this bridge. */
-  bridgedThreads: Map<string, string>
-}
+export type CodexAccountSessionBridgeSummary = CodexSessionLinkPass
 
 const backgroundBridgeTasksByTargetHome = new Map<string, Promise<void>>()
 let stopping = false
@@ -94,7 +88,6 @@ export function startCodexAccountSessionBridgeInBackground(
   args: {
     targetCodexHomePath: string
     sourceCodexHomePaths: readonly string[]
-    options?: CodexSessionBridgeIncrementalOptions
   },
   dependenciesOverride: Partial<BackgroundBridgeDependencies> = {}
 ): Promise<void> {
@@ -146,85 +139,12 @@ export function stopCodexAccountSessionBridges(): void {
 export async function bridgeCodexSessionsIntoAccountHome(args: {
   targetCodexHomePath: string
   sourceCodexHomePaths: readonly string[]
-  options?: CodexSessionBridgeIncrementalOptions
 }): Promise<CodexAccountSessionBridgeSummary> {
-  const summary: CodexAccountSessionBridgeSummary = {
-    scannedFiles: 0,
-    linkedFiles: 0,
-    bridgedThreads: new Map()
-  }
-  const targetSessionsRoot = join(args.targetCodexHomePath, 'sessions')
-  for (const sourceHomePath of dedupeSourceHomes(
-    args.sourceCodexHomePaths,
-    args.targetCodexHomePath
-  )) {
-    const sourceSessionsRoot = join(sourceHomePath, 'sessions')
-    if (!existsSync(sourceSessionsRoot)) {
-      continue
-    }
-    for await (const sourceFilePath of listCodexSessionRolloutFilesIncrementally(
-      sourceSessionsRoot,
-      args.options ?? {}
-    )) {
-      summary.scannedFiles += 1
-      const result = bridgeRolloutIntoAccountHome(
-        sourceSessionsRoot,
-        targetSessionsRoot,
-        sourceFilePath
-      )
-      if (result === 'linked') {
-        summary.linkedFiles += 1
-      }
-      const rollout = parseCodexRolloutThreadId(sourceFilePath)
-      if (result !== 'failed' && rollout) {
-        summary.bridgedThreads.set(rollout.threadId, rollout.rolloutStamp)
-      }
-    }
-  }
-  return summary
-}
-
-/**
- * Links one rollout into the target sessions tree at the same relative path.
- */
-function bridgeRolloutIntoAccountHome(
-  sourceSessionsRoot: string,
-  targetSessionsRoot: string,
-  sourceFilePath: string
-): 'linked' | 'existing' | 'failed' {
-  const targetFilePath = join(targetSessionsRoot, relative(sourceSessionsRoot, sourceFilePath))
-  // Why: rollout names carry the session UUID, so an existing target path is the
-  // same conversation already bridged (often the same inode) — never a conflict.
-  if (existsSync(targetFilePath)) {
-    return 'existing'
-  }
-  try {
-    mkdirSync(dirname(targetFilePath), { recursive: true })
-  } catch (error) {
-    console.warn('[codex-account-session-bridge] Failed to create session directory:', error)
-    return 'failed'
-  }
-  return linkCodexSessionFile(sourceFilePath, targetFilePath) ? 'linked' : 'failed'
-}
-
-/**
- * Drops duplicate and self-referential sources so one launch links each home once.
- */
-function dedupeSourceHomes(
-  sourceCodexHomePaths: readonly string[],
-  targetCodexHomePath: string
-): string[] {
-  const seen = new Set([normalizeRuntimePathForComparison(targetCodexHomePath)])
-  const sources: string[] = []
-  for (const sourceHomePath of sourceCodexHomePaths) {
-    const key = normalizeRuntimePathForComparison(sourceHomePath)
-    if (seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    sources.push(sourceHomePath)
-  }
-  return sources
+  return linkMissingCodexSessionRollouts({
+    sourceCodexHomePaths: args.sourceCodexHomePaths,
+    targetCodexHomePath: args.targetCodexHomePath,
+    shouldStop: () => stopping
+  })
 }
 
 export const _internals = {

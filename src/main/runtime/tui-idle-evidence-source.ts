@@ -1,5 +1,6 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../shared/agent-detection'
+import type { RuntimeTerminalWaitBlockedReason } from '../../shared/runtime-types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import {
@@ -32,6 +33,8 @@ export type TuiIdleEvidenceSource = {
   /** The painted grid on the PTY's own size, which only agents whose rules read the trusted
    *  screen, and screen vetoes, use. Absent, they have no trustworthy screen. */
   readRuledScreen?(ptyId: string | null | undefined): RuledScreen | null
+  /** A settled screen that proves the tail's blocked dialog was erased in place. */
+  readScreenClearingBlockedTail?(ptyId: string): string | null
   /** The PTY's quiet clock: its last output, else when main began receiving its silent stream. */
   getOutputClockAt?(ptyId: string | null | undefined): number | null
 }
@@ -115,27 +118,55 @@ function lazyWaitText(readWaitText: () => string): () => string {
   return () => (waitText ??= readWaitText())
 }
 
+/**
+ * The wait text and tail-blocked read for one terminal. The settled screen may clear a tail block a
+ * dialog left behind (#24187); a clear tail never pays the screen read.
+ */
+function tailBlockEvidence(
+  source: TuiIdleEvidenceSource,
+  ptyId: string | null | undefined,
+  readWaitText: () => string
+): {
+  waitText: () => string
+  readTailBlockedReason: () => RuntimeTerminalWaitBlockedReason | null
+} {
+  const tailText = lazyWaitText(readWaitText)
+  let clearingScreenText: string | null = null
+  return {
+    waitText: () => clearingScreenText ?? tailText(),
+    readTailBlockedReason: () => {
+      const reason = detectTerminalWaitBlockedReason(tailText())
+      if (reason === null || !ptyId) {
+        return reason
+      }
+      clearingScreenText = source.readScreenClearingBlockedTail?.(ptyId) ?? null
+      return clearingScreenText === null ? reason : null
+    }
+  }
+}
+
 export function ptyTuiIdleEvidence(
   source: TuiIdleEvidenceSource,
   pty: RuntimePtyWorktreeRecord,
   readWaitText: () => string
 ): TuiIdleEvaluationInput {
-  const waitText = lazyWaitText(readWaitText)
+  const { waitText, readTailBlockedReason } = tailBlockEvidence(source, pty.ptyId, readWaitText)
   const agent = source.getPaneAgent(pty.ptyId)
   const readScreen = screenReader(source, agent, pty.ptyId)
   const record = evidenceRecord(source, pty)
   return {
     record,
-    readTailBlockedReason: () => detectTerminalWaitBlockedReason(waitText()),
+    readTailBlockedReason,
     readPositiveBodyEvidence: () =>
       (agent !== 'qoder' &&
         agent !== 'qoder-cn' &&
+        agent !== 'hermes' &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
       isKnownReadyPromptBody(waitText(), agent, readScreen, record.lastOutputAt !== null),
     readQuietReadyBodyEvidence: () => isQuietReadyScreenBody(waitText(), agent, readScreen),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
     readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId),
-    titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
+    titleObservedAtEpochMs: pty.lastOscTitleEpochMs ?? null,
     agent,
     firstPartyStatus: source.getFirstPartyAgentStatus(pty.ptyId),
     readHookTurn: hookTurnReader(source, agent, pty.ptyId),

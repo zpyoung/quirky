@@ -1,7 +1,10 @@
 import { useChecksDetailTimer } from './use-checks-detail-timer'
 import { ChecksDetailPollingPolicy } from './checks-detail-polling-policy'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { gitLabPipelineJobsToPRChecks } from '../../../../../shared/gitlab-pipeline-checks'
+import {
+  gitLabPipelineJobsToPRChecks,
+  gitLabPipelineToPRCheck
+} from '../../../../../shared/gitlab-pipeline-checks'
 import {
   checksPanelAsyncResultKey,
   checksPanelHostedReviewAsyncResultKey
@@ -12,6 +15,8 @@ import type { ChecksPanelComposerState } from './use-checks-panel-composer-state
 import { fetchGitLabMRDetailsForChecks, gitLabMRCommentsToPRComments } from './gitlab-review-client'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
+import { translate } from '@/i18n/i18n'
+import type { GitLabProjectRef } from '../../../../../shared/gitlab-types'
 
 export type ChecksPanelPollingInput = Pick<
   ChecksPanelContextState,
@@ -55,6 +60,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     activeGitLabReview ? 'gitlab' : 'github',
     activeGitLabReview?.number ?? prNumber,
     activeGitLabReview?.headSha ?? pr?.headSha,
+    activeGitLabReview?.gitlabProject?.host,
+    activeGitLabReview?.gitlabProject?.path,
     pr?.prRepo?.owner,
     pr?.prRepo?.repo,
     pr?.prRepo?.host,
@@ -150,11 +157,13 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     async ({
       mrNumberOverride,
       headShaOverride,
+      projectRefOverride,
       commitAsCurrent = false,
       isRequestCurrent
     }: {
       mrNumberOverride?: number | null
       headShaOverride?: string | null
+      projectRefOverride?: GitLabProjectRef
       commitAsCurrent?: boolean
       isRequestCurrent?: () => boolean
     } = {}) => {
@@ -177,6 +186,9 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         prevChecksRef
       } = modelRef.current
       const targetMRNumber = mrNumberOverride ?? activeGitLabReview?.number ?? null
+      // the project must belong to the same review as the iid; a missing one stays out of the payload
+      const targetProjectRef =
+        mrNumberOverride == null ? activeGitLabReview?.gitlabProject : projectRefOverride
       const targetHeadSha =
         headShaOverride === undefined ? (activeGitLabReview?.headSha ?? null) : headShaOverride
       if (!repo || !targetMRNumber) {
@@ -187,6 +199,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         branch,
         'gitlab',
         targetMRNumber,
+        targetProjectRef,
         targetHeadSha
       )
       if (isRequestCurrent?.() === false) {
@@ -204,7 +217,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
           repoPath: repo.path,
           repoId: repo.id,
           iid: targetMRNumber,
-          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree)
+          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
+          projectRef: targetProjectRef
         })
         if (isRequestCurrent?.() === false || !isCurrentAsyncResult(requestKey)) {
           return
@@ -213,10 +227,16 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
           throw new Error('GitLab MR details are unavailable')
         }
         gitLabProjectRefRef.current = details.item.projectRef ?? null
-        const result = gitLabPipelineJobsToPRChecks(details?.pipelineJobs ?? [])
-        setChecks(result)
+        const result = gitLabPipelineJobsToPRChecks(details.pipelineJobs ?? [])
+        const pipelineCheck = details.pipeline
+          ? gitLabPipelineToPRCheck(
+              details.pipeline,
+              translate('auto.components.GitLabItemDialog.02cbe2de44', 'Pipeline')
+            )
+          : null
+        setChecks(result, pipelineCheck)
         setComments(gitLabMRCommentsToPRComments(details?.comments))
-        const signature = policyRef.current.accept(result)
+        const signature = policyRef.current.accept(result, pipelineCheck)
         pollIntervalRef.current =
           signature === prevChecksRef.current
             ? Math.min(pollIntervalRef.current * 2, 120_000)

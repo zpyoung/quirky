@@ -136,7 +136,9 @@ export function getInheritedAgentHookEnvKeysToDelete(
     ...AGENT_HOOK_RUNTIME_ENV_KEYS,
     'QUIRKY_OPENCODE_AGENT',
     'QUIRKY_OPENCODE_CONFIG_DIR',
-    'QUIRKY_OPENCODE_SOURCE_CONFIG_DIR'
+    'QUIRKY_OPENCODE_SOURCE_CONFIG_DIR',
+    'QUIRKY_MIMOCODE_CONFIG_DIR',
+    'QUIRKY_MIMOCODE_SOURCE_CONFIG_DIR'
   ].filter((key) => env[key] === undefined)
 }
 
@@ -156,17 +158,19 @@ export function isMimoLaunchCommand(launchCommand: string | undefined): boolean 
   return getAgentLaunchExecutableName(launchCommand) === 'mimo'
 }
 
-export function resolveMimocodeSourceHome(baseEnv: Record<string, string>): string | undefined {
-  const sourceHome = baseEnv.QUIRKY_MIMOCODE_SOURCE_HOME ?? process.env.QUIRKY_MIMOCODE_SOURCE_HOME
-  if (sourceHome) {
-    return sourceHome
+/** Call after the overlay env is restored: an explicit pane value wins over inherited markers. */
+export function resolveMimocodeSourceConfigDir(
+  baseEnv: Record<string, string>,
+  inheritedEnv: NodeJS.ProcessEnv = process.env
+): string | undefined {
+  if (baseEnv.MIMOCODE_CONFIG_DIR) {
+    return baseEnv.MIMOCODE_CONFIG_DIR
   }
-  const configHome = baseEnv.MIMOCODE_HOME ?? process.env.MIMOCODE_HOME
-  const quirkyHome = baseEnv.QUIRKY_MIMOCODE_HOME ?? process.env.QUIRKY_MIMOCODE_HOME
-  if (configHome && quirkyHome && configHome === quirkyHome) {
-    return undefined
+  if (inheritedEnv.QUIRKY_MIMOCODE_SOURCE_CONFIG_DIR) {
+    return inheritedEnv.QUIRKY_MIMOCODE_SOURCE_CONFIG_DIR
   }
-  return configHome
+  const configDir = inheritedEnv.MIMOCODE_CONFIG_DIR
+  return configDir && configDir === inheritedEnv.QUIRKY_MIMOCODE_CONFIG_DIR ? undefined : configDir
 }
 
 export function resolveOpenCodeSourceConfigDir(

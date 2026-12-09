@@ -10,10 +10,11 @@ import { toLinuxPath, toWindowsWslPath } from '../../shared/wsl-paths'
 import { parseWslPath } from '../wsl'
 import { usesHostGitForWslLinkedWorktree } from './wsl-linked-worktree-git-routing'
 import { readRepoCommonDirFromGit } from './worktree-list-reader'
+import { offlineGitEnv } from './command-runner/git-process-env'
 
 export type LocalGitObjectQuarantine = {
-  /** `env` is a full process env for `gitExecFileAsync`, or undefined to run unquarantined. */
-  run: <T>(command: (env: NodeJS.ProcessEnv | undefined) => Promise<T>) => Promise<T>
+  /** `env` is a full, offline process env for `gitExecFileAsync`, quarantined when bookkeeping succeeds. */
+  run: <T>(command: (env: NodeJS.ProcessEnv) => Promise<T>) => Promise<T>
 }
 
 /** `objects/` in Git's spelling and, for WSL Git, translated to one the main process can open. */
@@ -76,7 +77,11 @@ export function createLocalGitObjectQuarantine(
   })
   return {
     run: (command) =>
-      // Why no WSLENV: the WSL runner puts both variables on WSL Git's command line.
-      quarantine.run((env) => command(env ? { ...process.env, ...env } : undefined))
+      // Why offline: a lazy fetch inherits the alternate store and scans its refs, and a ref to a
+      // missing object makes each fetch start another. Why no WSLENV: the WSL runner puts both
+      // variables on WSL Git's command line.
+      quarantine.run((env) =>
+        command(offlineGitEnv(env ? { ...process.env, ...env } : process.env))
+      )
   }
 }

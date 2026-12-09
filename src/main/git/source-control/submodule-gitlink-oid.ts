@@ -1,6 +1,12 @@
 import type { GitRuntimeOptions } from '../git-runtime-options'
 import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync, gitOptionalLocksDisabledEnv } from '../runner'
+import { literalPathspec } from './git-pathspec'
+
+/** The text `git diff` shows for a gitlink side. */
+export function subprojectCommitText(oid: string): string {
+  return `Subproject commit ${oid}\n`
+}
 
 export async function readGitlinkOidFromTree(
   worktreePath: string,
@@ -9,10 +15,13 @@ export async function readGitlinkOidFromTree(
   options: GitRuntimeOptions
 ): Promise<string> {
   try {
-    const { stdout } = await gitExecFileAsync(['ls-tree', ref, '--', submodulePath], {
-      ...gitOptionsForWorktree(worktreePath, options),
-      env: gitOptionalLocksDisabledEnv()
-    })
+    const { stdout } = await gitExecFileAsync(
+      ['ls-tree', ref, '--', literalPathspec(submodulePath, options)],
+      {
+        ...gitOptionsForWorktree(worktreePath, options),
+        env: gitOptionalLocksDisabledEnv()
+      }
+    )
     return stdout.match(/^160000 commit ([0-9a-f]+)\t/m)?.[1] ?? ''
   } catch {
     return ''
@@ -25,10 +34,13 @@ export async function readGitlinkOidFromIndex(
   options: GitRuntimeOptions
 ): Promise<string> {
   try {
-    const { stdout } = await gitExecFileAsync(['ls-files', '-s', '--', submodulePath], {
-      ...gitOptionsForWorktree(worktreePath, options),
-      env: gitOptionalLocksDisabledEnv()
-    })
+    const { stdout } = await gitExecFileAsync(
+      ['ls-files', '-s', '--', literalPathspec(submodulePath, options)],
+      {
+        ...gitOptionsForWorktree(worktreePath, options),
+        env: gitOptionalLocksDisabledEnv()
+      }
+    )
     return stdout.match(/^160000 ([0-9a-f]+) /m)?.[1] ?? ''
   } catch {
     return ''

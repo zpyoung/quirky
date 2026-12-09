@@ -34,8 +34,8 @@ describe('checkOutcome', () => {
     expect(checkOutcome(check({ conclusion: 'cancelled' }))).toBe('failure')
     expect(checkOutcome(check({ conclusion: 'timed_out' }))).toBe('failure')
   })
-  it('maps a merge-blocking action_required gate to failure', () => {
-    expect(checkOutcome(check({ conclusion: 'action_required' }))).toBe('failure')
+  it('maps an action_required gate to pending, matching the shared classifier', () => {
+    expect(checkOutcome(check({ conclusion: 'action_required' }))).toBe('pending')
   })
   it('maps skipped to success and neutral to neutral (desktop parity)', () => {
     expect(checkOutcome(check({ conclusion: 'skipped' }))).toBe('success')

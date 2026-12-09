@@ -106,7 +106,8 @@ function parentPrChecksRowToCardDisplay(row: ParentPrChecksRow): WorktreeCardPrD
     title: row.title,
     ...(row.reviewState ? { state: row.reviewState } : {}),
     ...(row.reviewUrl ? { url: row.reviewUrl } : {}),
-    status: row.checkTone
+    // Worktree cards do not distinguish cancelled checks yet; they keep reading as failed.
+    status: row.checkTone === 'cancelled' ? 'failure' : row.checkTone
   }
 }
 

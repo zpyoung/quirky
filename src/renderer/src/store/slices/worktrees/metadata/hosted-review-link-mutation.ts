@@ -5,6 +5,7 @@ import { applyWorktreeUpdates } from '../../worktree-helpers'
 import { branchName } from '@/lib/git-utils'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
+import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments'
 import { applyDetectedWorktreeUpdates } from '../listing/detected-worktree-meta'
 import type {
   HostedReviewLinkKey,
@@ -16,12 +17,17 @@ export const HOSTED_REVIEW_LINK_KEYS: readonly HostedReviewLinkKey[] = [
   'linkedGitLabMR'
 ]
 
+export const CLEARED_HOSTED_REVIEW_SELECTION_UPDATES: Pick<WorktreeMeta, HostedReviewLinkKey> = {
+  linkedPR: null,
+  linkedGitLabMR: null
+}
+
+/** Branch switches clear the active review and push target, preserving workspace references. */
 export const CLEARED_HOSTED_REVIEW_LINK_UPDATES: Pick<
   WorktreeMeta,
   HostedReviewLinkKey | 'pushTarget'
 > = {
-  linkedPR: null,
-  linkedGitLabMR: null,
+  ...CLEARED_HOSTED_REVIEW_SELECTION_UPDATES,
   pushTarget: undefined
 }
 
@@ -182,7 +188,7 @@ export function rememberHostedReviewLinkClear(
 
 export function sanitizeHostedReviewLinksForBranchClear<
   T extends Pick<Worktree, 'id' | 'branch'> &
-    Partial<Pick<Worktree, HostedReviewLinkKey | 'pushTarget' | 'head'>>
+    Partial<Pick<Worktree, HostedReviewLinkKey | 'pushTarget' | 'head' | 'linkedItems'>>
 >(worktree: T, currentWorktrees?: readonly T[]): T {
   const hostedReviewWorktreeId = resolveHostedReviewLinkWorktreeId(worktree.id)
   const tombstone = hostedReviewLinkClearTombstonesByWorktreeId.get(hostedReviewWorktreeId)
@@ -213,13 +219,13 @@ export function sanitizeHostedReviewLinksForBranchClear<
     ...worktree,
     branch: guardBranch,
     ...(guardHead !== undefined ? { head: guardHead } : {}),
-    ...CLEARED_HOSTED_REVIEW_LINK_UPDATES
+    ...normalizeWorkspaceAttachmentUpdate(worktree, CLEARED_HOSTED_REVIEW_LINK_UPDATES)
   }
 }
 
 export function sanitizeHostedReviewLinksForBranchClears<
   T extends Pick<Worktree, 'id' | 'branch'> &
-    Partial<Pick<Worktree, HostedReviewLinkKey | 'pushTarget' | 'head'>>
+    Partial<Pick<Worktree, HostedReviewLinkKey | 'pushTarget' | 'head' | 'linkedItems'>>
 >(worktrees: readonly T[], currentWorktrees?: readonly T[]): T[] {
   let changed = false
   const sanitized = worktrees.map((worktree) => {

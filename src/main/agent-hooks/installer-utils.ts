@@ -20,6 +20,7 @@ import {
   WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
 } from './windows-native-hook-executable'
 import { isSiblingAppHookCommand } from './sibling-app-hook-commands'
+import { isPlainObject } from './hooks-json-read'
 
 export type HookCommandConfig = {
   type: 'command'
@@ -181,6 +182,10 @@ export function removeManagedCommands(
   isManagedCommand: (command: string | undefined) => boolean
 ): HookDefinition[] {
   return definitions.flatMap((definition) => {
+    // Why: the file is user-editable, so an entry may not be an object; keep it untouched.
+    if (!isPlainObject(definition)) {
+      return [definition]
+    }
     const directCommandKeys = ['command', 'bash', 'powershell'] as const
     const directManagedKeys = directCommandKeys.filter((key) => isManagedCommand(definition[key]))
     const hasNestedHooks = Array.isArray(definition.hooks)
@@ -220,6 +225,9 @@ export function removeManagedCommands(
 }
 
 function hookHasManagedCommand(hook: HookCommandConfig, matches: (value?: string) => boolean) {
+  if (!isPlainObject(hook)) {
+    return false
+  }
   const args = Array.isArray(hook.args) ? hook.args : []
   return matches(hook.command) || args.some((arg) => typeof arg === 'string' && matches(arg))
 }
@@ -229,11 +237,12 @@ export function hookDefinitionHasManagedCommand(
   isManagedCommand: (command: string | undefined) => boolean
 ): boolean {
   return (
-    isManagedCommand(definition.command) ||
-    isManagedCommand(definition.bash) ||
-    isManagedCommand(definition.powershell) ||
-    (Array.isArray(definition.hooks) &&
-      definition.hooks.some((hook) => hookHasManagedCommand(hook, isManagedCommand)))
+    isPlainObject(definition) &&
+    (isManagedCommand(definition.command) ||
+      isManagedCommand(definition.bash) ||
+      isManagedCommand(definition.powershell) ||
+      (Array.isArray(definition.hooks) &&
+        definition.hooks.some((hook) => hookHasManagedCommand(hook, isManagedCommand))))
   )
 }
 

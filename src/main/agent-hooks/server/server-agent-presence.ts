@@ -3,6 +3,10 @@ import type {
   AgentStatusIpcPayload,
   ParsedAgentStatusPayload
 } from '../../../shared/agent-status-types'
+import {
+  ClaudeSessionContinuationTracker,
+  resolvePaneClaudeContinuation
+} from '../../../shared/agent-hook-listener/claude-session-continuation'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import {
   isSameAgentProcess,
@@ -10,6 +14,9 @@ import {
 } from '../../../shared/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../shared/agent-process-presence-probe'
 import { AgentHookServerLifecycle } from './server-lifecycle'
+
+const CLAUDE_CONTINUATION_SCAN_INTERVAL_MS = 5_000
+const MAX_CONTINUATION_SCAN_ENTRIES = 256
 
 export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecycle {
   private readonly presenceChecks = new WeakMap<
@@ -20,6 +27,9 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
       promise: Promise<AgentProcessVerdict | null>
     }
   >()
+  private readonly claudeContinuations = new ClaudeSessionContinuationTracker()
+  // the continuation scan reads transcripts synchronously on the main thread, so it runs at most once per pane per window
+  private readonly continuationScannedAtByPaneKey = new Map<string, number>()
 
   /** A live hook proves its own process alive; only another process's hook casts doubt on the owner. */
   checkAgentPresenceAfterHook(event: AgentHookEventPayload, row: AgentHookEventPayload): void {
@@ -100,6 +110,7 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
 
   checkAgentPresence(paneKey: string): Promise<AgentProcessVerdict | null> {
     const resolved = this.resolvePaneKeyAlias(paneKey)
+    this.followClaudeSessionContinuation(resolved)
     const row = this.state.lastStatusByPaneKey.get(resolved)
     // Why: an ended owner already published its exit, and an owner no hook identified cannot be checked.
     if (!row?.agentPresence?.process || row.agentPresence.ended) {
@@ -141,6 +152,7 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
           const { suspended: _suspended, ...unsuspended } = presence
           this.applyNormalizedStatus({
             ...row,
+            isReplay: undefined,
             hookEventName: undefined,
             hasExplicitPrompt: undefined,
             agentPresence: suspended ? { ...unsuspended, suspended: true } : unsuspended
@@ -168,6 +180,7 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
     const generation = this.statusHookGeneration
     await this.initializeStatusHookOwner()
     const resolved = this.resolvePaneKeyAlias(paneKey)
+    this.followClaudeSessionContinuation(resolved)
     const row = this.state.lastStatusByPaneKey.get(resolved)
     if (!row || row.connectionId !== null || row.agentPresence?.ended) {
       return null
@@ -180,5 +193,46 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
       this.state.lastStatusByPaneKey.get(resolved) === row
       ? row.payload
       : null
+  }
+
+  /** A Claude session forked into a daemon job keeps running in this pane while the job's hooks
+   *  are declined; the pane's own transcript names the fork, so rebind the row to it. */
+  private followClaudeSessionContinuation(paneKey: string): void {
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    if (!row || row.connectionId !== null) {
+      return
+    }
+    const now = Date.now()
+    const scannedAt = this.continuationScannedAtByPaneKey.get(paneKey)
+    if (scannedAt !== undefined && now - scannedAt < CLAUDE_CONTINUATION_SCAN_INTERVAL_MS) {
+      return
+    }
+    this.continuationScannedAtByPaneKey.delete(paneKey)
+    this.continuationScannedAtByPaneKey.set(paneKey, now)
+    if (this.continuationScannedAtByPaneKey.size > MAX_CONTINUATION_SCAN_ENTRIES) {
+      const oldest = this.continuationScannedAtByPaneKey.keys().next().value
+      if (oldest !== undefined) {
+        this.continuationScannedAtByPaneKey.delete(oldest)
+      }
+    }
+    const next = resolvePaneClaudeContinuation(
+      this.claudeContinuations,
+      this.state.lastStatusByPaneKey,
+      paneKey
+    )
+    if (next) {
+      this.applyNormalizedStatus(
+        {
+          ...row,
+          providerSession: next,
+          // Why: only the identity moved; the state is unchanged, so keep its evidence clock.
+          isReplay: true,
+          hookEventName: undefined,
+          hasExplicitPrompt: undefined
+        },
+        undefined,
+        'process'
+      )
+    }
   }
 }

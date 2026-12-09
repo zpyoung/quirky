@@ -116,6 +116,8 @@ export abstract class QuirkyRuntimeWithAttachWindow extends QuirkyRuntimeWithNot
     ...args: Parameters<RecordPtyWorktreeMethods['recordPtyWorktree']>
   ): ReturnType<RecordPtyWorktreeMethods['recordPtyWorktree']>
 
+  protected abstract followExportedPaneKeys(): void
+
   protected abstract scheduleMobileSessionTabsChanged(
     ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
   ): ReturnType<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>

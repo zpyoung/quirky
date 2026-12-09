@@ -101,6 +101,19 @@ describe('MiMo title detection', () => {
   )
 })
 
+describe('permission keywords in agent titles', () => {
+  it.each([
+    ['Antigravity - fix permission bug', 'idle'],
+    ['agy waiting for CI', 'idle'],
+    ['codex permission-check', 'idle'],
+    ['claude awaiting', 'idle'],
+    ['agy | claude - action required', 'permission'],
+    ['Codex - waiting for approval', 'permission']
+  ])('classifies %j as %s', (title, status) => {
+    expect(detectAgentStatusFromTitle(title)).toBe(status)
+  })
+})
+
 describe('OpenCode native title detection', () => {
   // Why: `OC | …` names no agent token, so title-derived display and target surfaces
   // previously dropped OpenCode panes. Runtime sends corroborate the title separately.
@@ -161,7 +174,10 @@ describe('Pi-compatible title detection', () => {
     // Why: titles stored by the old collapse are still bare "Pi"; re-detection
     // from stored lastOscTitle must still classify idle, not neutral.
     ['Pi', 'Pi', 'idle'],
-    ['Pi - action required', 'Pi', 'permission']
+    ['Pi - action required', 'Pi', 'permission'],
+    // Owner-rebranded session titles must not fall through to Claude's braille heuristic.
+    ['\u280b OMP - fixing the sidebar - quirky', 'OMP', 'working'],
+    ['OMP - fixing the sidebar - quirky', 'OMP', 'idle']
   ] as const)('classifies synthesized %s', (title, expectedLabel, expectedStatus) => {
     expect(getAgentLabel(title)).toBe(expectedLabel)
     expect(detectAgentStatusFromTitle(title)).toBe(expectedStatus)

@@ -1,4 +1,8 @@
 import type { GitRuntimeOptions } from './git-runtime-options'
+import {
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../lib/worktree-background-fs-semaphore'
 import { canonicalWorktreePath } from './worktree-path-comparison'
 import { detectSparseCheckout } from './worktree-sparse-state'
 
@@ -21,7 +25,8 @@ import { detectSparseCheckout } from './worktree-sparse-state'
 //    on the rare edge that actually flipped, rather than partial state that could quietly diverge.
 //  - App cold start: the map starts empty, so the first read is always a fresh detect.
 const SPARSE_CHECKOUT_CACHE_RECONCILE_INTERVAL_MS = 5 * 60_000
-export const MAX_SPARSE_CHECKOUT_CACHE_ENTRIES = 512
+// Fleet-scale repos can carry thousands of linked worktrees; 512 thrashed at 0% hit rate on every scan.
+export const MAX_SPARSE_CHECKOUT_CACHE_ENTRIES = 16_384
 
 // Part of the cache key, not just a probe argument. A distro-less read of a WSL-hosted repo
 // resolves the gitdir pointer against a fabricated Win32 path and reports "not sparse"; several
@@ -91,12 +96,19 @@ export function onSparseCheckoutStateChanged(
 export async function detectSparseCheckoutCached(
   repoPath: string,
   worktreePath: string,
-  options: SparseCheckoutProbeOptions = {}
+  options: SparseCheckoutProbeOptions & { signal?: AbortSignal } = {}
 ): Promise<boolean> {
   const key = cacheKey(repoPath, worktreePath, options)
   const cached = sparseCheckoutStateCache.get(key)
   if (!cached) {
-    const isSparse = await detectSparseCheckout(worktreePath, options)
+    const isSparse = await withBackgroundWorktreeFsSlot(
+      () => detectSparseCheckout(worktreePath, options),
+      {
+        priority: BACKGROUND_WORKTREE_FS_PRIORITY.interactive,
+        signal: options.signal,
+        scopeKey: canonicalWorktreePath(repoPath)
+      }
+    )
     retainSparseCheckoutCacheEntry(key, { isSparse, cachedAt: Date.now() })
     return isSparse
   }
@@ -108,7 +120,9 @@ export async function detectSparseCheckoutCached(
   // deduplicated so concurrent readers past the window don't each start their own probe. Whichever
   // reader wins the dedupe re-probes with the entry's own distro, because that distro is what
   // routed it to this key.
-  cached.revalidating ??= revalidateInBackground(key, repoPath, worktreePath, cached, options)
+  cached.revalidating ??= revalidateInBackground(key, repoPath, worktreePath, cached, {
+    wslDistro: options.wslDistro
+  })
   return cached.isSparse
 }
 
@@ -120,7 +134,15 @@ async function revalidateInBackground(
   options: SparseCheckoutProbeOptions
 ): Promise<void> {
   try {
-    const isSparse = await detectSparseCheckout(worktreePath, options)
+    // Background revalidation takes a lower-priority slot than awaited cache misses, so thousands
+    // of simultaneous five-minute expiries cannot starve fresh listings or stampede libuv.
+    const isSparse = await withBackgroundWorktreeFsSlot(
+      () => detectSparseCheckout(worktreePath, options),
+      {
+        priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+        scopeKey: canonicalWorktreePath(repoPath)
+      }
+    )
     // Identity guard against a race with an explicit invalidate/clear -- or a remove+recreate at
     // the same path that repopulates the key with a fresh cold read -- while this was in flight.
     // A `has()`/presence check can't tell "still mine" from "someone else's fresh value" sharing

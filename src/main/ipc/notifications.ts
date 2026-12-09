@@ -156,6 +156,8 @@ export function registerNotificationHandlers(store: Store, runtime?: QuirkyRunti
       : null,
     readAuthorizationStatus: readNotificationAuthorizationStatus,
     recordDeliveryOutcome: recordNotificationDeliveryOutcome,
+    isWorkspaceMutedByUser: (worktreeId) =>
+      store.getUI().notificationsMutedByWorktree?.[worktreeId] === true,
     deliverNative: deliverNativeNotification,
     platform: process.platform,
     now: () => Date.now(),

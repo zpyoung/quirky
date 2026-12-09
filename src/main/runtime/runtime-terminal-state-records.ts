@@ -63,6 +63,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   wslDistro: string | null
   tabId: string | null
   paneKey: string | null
+  /** The QUIRKY_PANE_KEY the execution host reports this PTY's env exported; absent when unreported. */
+  spawnPaneKey?: string | null
   /**
    * `graphSequence` when `paneKey` was last written. A surface recorded since the last graph
    * statement has not yet been offered one that could contradict it — see
@@ -73,6 +75,9 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchToken: string | null
   launchIncarnationId: PtyIncarnationId | null
   launchAgent: TuiAgent | null
+  /** The agent a runtime-spawned `--command` names even when flags keep it unmanaged; names the
+   *  pane before any foreground-process read lands. Null for adopted or restored panes. */
+  launchCommandAgent: TuiAgent | null
   /** Which agent Quirky launched here. Authority retires on the shell's first command-finished
    *  marker; the identity must outlive it, or a prompt write races that marker. */
   launchedAgent: TuiAgent | null
@@ -103,6 +108,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   } | null
   lastAgentStatusStartedAtEpochMs: number | null
   lastAgentStatusRichInvalidatedAtEpochMs: number | null
+  /** When a replacement process took over this PTY id; earlier hooks describe its predecessor. */
+  providerGenerationResetAtEpochMs?: number
   lastOscTitle: string | null
   lastOscTitleAt: number | null
   lastOscTitleEpochMs: number | null
@@ -115,6 +122,10 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   controllerTitle: string | null
   title: string | null
   titleUpdatedAt: number | null
+  /** The name a rename gave this terminal: display only, never title evidence. */
+  manualTitle?: string | null
+  /** Wall clock for the recorded title; absent on older or unobserved records. */
+  titleObservedAtEpochMs?: number | null
   lastOutputAt: number | null
   /** When main began receiving a stream that had printed nothing yet; silence since then is measured quiet. */
   outputObservedSince?: number | null

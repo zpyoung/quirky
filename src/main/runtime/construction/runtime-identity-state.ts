@@ -278,7 +278,7 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
   /** Rank launch authority first, then foreground evidence for agents Quirky did not launch. */
   protected getPaneTerminalAgent(ptyId: string | null | undefined): TerminalAgent | null {
     const pty = ptyId ? this.ptysById.get(ptyId) : undefined
-    return pty?.launchAgent ?? pty?.foregroundAgent ?? null
+    return pty?.launchAgent ?? pty?.foregroundAgent ?? pty?.launchCommandAgent ?? null
   }
 
   protected getPaneAgentForTuiIdle(ptyId: string | null | undefined): TuiAgent | null {
@@ -348,6 +348,7 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
     readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
+    readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId),
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId)
   }
 

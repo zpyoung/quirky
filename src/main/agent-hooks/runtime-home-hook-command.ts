@@ -1,4 +1,5 @@
 import { CLAUDE_HOOK_PARENT_CAPTURE } from './hook-process-capture'
+import { POSIX_QUIRKY_PANE_GUARD } from './posix-hook-command'
 import {
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
   WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
@@ -21,18 +22,19 @@ function assertManagedScriptBaseName(scriptBaseName: string): void {
 function buildPosixBranch(
   scriptBaseName: string,
   missingScriptFallback: string,
-  options: { requireHome?: boolean } = {}
+  options: { requireHome?: boolean; requirePane?: boolean } = {}
 ): string {
   const posixScript = `"\${HOME-}/.quirky/agent-hooks/${scriptBaseName}.sh"`
   const homeGuard = options.requireHome ? '[ -n "${HOME-}" ] && ' : ''
+  const paneGuard = options.requirePane ? `${POSIX_QUIRKY_PANE_GUARD} && ` : ''
   const parentCapture =
     scriptBaseName === 'claude-hook' || scriptBaseName === 'openclaude-hook'
       ? CLAUDE_HOOK_PARENT_CAPTURE
       : ''
-  return `if ${homeGuard}[ -f ${posixScript} ] && [ -r ${posixScript} ] && [ -x ${posixScript} ]; then ${parentCapture}/bin/sh ${posixScript}; else ${missingScriptFallback}; fi`
+  return `if ${paneGuard}${homeGuard}[ -f ${posixScript} ] && [ -r ${posixScript} ] && [ -x ${posixScript} ]; then ${parentCapture}/bin/sh ${posixScript}; else ${missingScriptFallback}; fi`
 }
 
-/** The POSIX branch of wrapRuntimeHomeHookCommand alone, for hosts known to be POSIX. */
+/** The POSIX branch of wrapRuntimeHomeHookCommand alone, for hosts known to be POSIX. Claude echoes this command after /compact and the event is rare, so it stays short and unguarded. */
 export function wrapRuntimeHomePosixHookCommand(scriptBaseName: string): string {
   assertManagedScriptBaseName(scriptBaseName)
   return buildPosixBranch(scriptBaseName, POSIX_HOOK_STDIN_DRAIN_COMMAND, { requireHome: true })
@@ -70,7 +72,9 @@ export function wrapRuntimeHomeHookCommand(
   const powershellInvocation = `${powershell} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodedCommand}`
   const encodedWindowsBranch = `if [ -f ${powershell} ]; then ${powershellInvocation}; else ${windowsMissingScriptFallback}; fi`
   const windowsBranch = `if [ -f ${windowsScript} ]; then case "\${HOME-}" in ${WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE}) ${encodedWindowsBranch} ;; *) ${windowsScript} ;; esac; else ${windowsMissingScriptFallback}; fi`
-  const posixBranch = buildPosixBranch(scriptBaseName, posixMissingScriptFallback)
+  const posixBranch = buildPosixBranch(scriptBaseName, posixMissingScriptFallback, {
+    requirePane: true
+  })
   // Why: OSTYPE is shell-owned, so platform selection adds no process to every hook invocation.
   return `if [ -z "\${HOME-}" ]; then ${missingScriptFallback}; else case "\${OSTYPE-}" in msys*|cygwin*|win32*) ${windowsBranch} ;; *) ${posixBranch} ;; esac; fi`
 }

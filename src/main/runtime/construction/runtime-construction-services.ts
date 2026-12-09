@@ -104,6 +104,9 @@ export abstract class RuntimeConstructionServices {
     agent: TuiAgent
   ): TuiIdleHookTurn | null
   protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
+  protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
+  protected abstract clearWaitBlockedStamp(ptyId: string): void
+  protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
   protected abstract readOutputClockAt(ptyId: string | null | undefined): number | null
   protected abstract headlessTerminals: Map<string, RuntimeHeadlessTerminal>
@@ -127,6 +130,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract getPtyTitleDisplayClear(
     ptyId: string | null | undefined
   ): TitleDisplayClear | null
+  protected abstract flushPendingWaitBlockedCheck(ptyId: string): void
   protected abstract makeDecorativeTitleGateKey(rawTitle: string, normalizedTitle: string): string
   protected abstract refreshTerminalSideEffectConsumerAvailability(): void
   protected abstract resolveNativeChatLaunchDraftOwner(handle: string): {

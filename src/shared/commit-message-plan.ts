@@ -36,11 +36,13 @@ export type CommitMessagePlan = {
   args: string[]
   /** Non-null when the prompt should be piped via stdin. */
   stdinPayload: string | null
+  /** Execution-host-owned prompt attachment, materialized only when starting the process. */
+  promptFile?: { content: string; argIndex: number }
   /** Human-readable label used in error prefixes (e.g. "Claude failed: ..."). */
   label: string
   /** Leading command assignments, applied on the execution host. */
   env?: Record<string, string>
-  outputFormat?: 'opencode-json'
+  outputFormat?: 'cursor-text' | 'opencode-json'
 }
 
 export type CommitMessagePlanResult =
@@ -163,10 +165,13 @@ function applySingletonOptionOverrides(args: {
   return { generatedArgs, prefixArgs, recipeArgs }
 }
 
+/** Stands in for the prompt attachment until the execution host writes the file. */
+const PROMPT_FILE_PLACEHOLDER = '@{prompt-file}'
+
 function insertAdditionalAgentArgs(args: {
   baseArgs: string[]
   agentArgs: string[]
-  promptDelivery: 'argv' | 'stdin'
+  promptDelivery: 'argv' | 'stdin' | 'file'
   prompt: string
 }): string[] {
   if (!args.agentArgs.length) {
@@ -251,7 +256,12 @@ export function planCommitMessageGeneration(
     }
   }
 
-  const argvPrompt = spec.promptDelivery === 'argv' ? prompt : ''
+  const argvPrompt =
+    spec.promptDelivery === 'file'
+      ? PROMPT_FILE_PLACEHOLDER
+      : spec.promptDelivery === 'argv'
+        ? prompt
+        : ''
   const agentArgs = planAdditionalAgentArgs(input.agentArgs, input.backslash)
   if (!agentArgs.ok) {
     return agentArgs
@@ -304,7 +314,11 @@ export function planCommitMessageGeneration(
       binary: command.binary,
       args: generationArgs,
       stdinPayload: spec.promptDelivery === 'stdin' ? prompt : null,
+      ...(spec.promptDelivery === 'file'
+        ? { promptFile: { content: prompt, argIndex: generationArgs.lastIndexOf(argvPrompt) } }
+        : {}),
       label: spec.label,
+      ...(input.agentId === 'cursor' ? { outputFormat: 'cursor-text' as const } : {}),
       ...(formatOption?.value === 'json' ? { outputFormat: 'opencode-json' as const } : {}),
       ...(command.env ? { env: command.env } : {})
     }
