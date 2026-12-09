@@ -235,6 +235,7 @@ describe('browserManager.setAnnotationViewportBridge', () => {
       { ...BRIDGE_OPTIONS, enabled: false },
       resolveGuest
     )
+    release()
 
     await expect(inFlight).resolves.toBe(true)
     await expect(olderEnable).resolves.toBe(false)
