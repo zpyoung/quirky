@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY,
   WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY,
   WORKTREE_TAGS_RUNTIME_CAPABILITY
 } from '../../../../../shared/worktree-runtime-capabilities'
@@ -26,13 +27,24 @@ async function uiUpdateForPairedHost(update: UiUpdate): Promise<UiUpdate> {
   if (!environment) {
     return update
   }
-  const [supportsTags, supportsViewActivityFilters] = await Promise.all([
+  const [supportsTags, supportsViewActivityFilters, supportsNotificationsMute] = await Promise.all([
     runtimeEnvironmentSupportsCapability(environment.id, WORKTREE_TAGS_RUNTIME_CAPABILITY).catch(
       () => false
     ),
-    probeHostSupportsViewActivityFilters(environment.id)
+    probeHostSupportsViewActivityFilters(environment.id),
+    'notificationsMutedByWorktree' in update
+      ? runtimeEnvironmentSupportsCapability(
+          environment.id,
+          UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY
+        ).catch(() => false)
+      : Promise.resolve(true)
   ])
-  return omitUiFieldsUnsupportedByOlderHost(update, supportsTags, supportsViewActivityFilters)
+  return omitUiFieldsUnsupportedByOlderHost(
+    update,
+    supportsTags,
+    supportsViewActivityFilters,
+    supportsNotificationsMute
+  )
 }
 
 /** The last answer each paired host gave, so a transient probe failure keeps that answer. */

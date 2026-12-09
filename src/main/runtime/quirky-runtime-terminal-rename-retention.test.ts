@@ -1,6 +1,7 @@
 import './quirky-runtime-test-lifecycle.spec'
 import type { RuntimeStore } from './runtime-store-contract'
 import { describe, expect, it, vi } from 'vitest'
+import { getDefaultWorkspaceSession } from '../../shared/constants'
 import { createMobileCreateTestNotifier } from './quirky-runtime-test-scenario-builders.spec'
 import { QuirkyRuntimeService } from './quirky-runtime-test-mocks.spec'
 import {
@@ -10,6 +11,35 @@ import {
   makeWorkspaceSessionWithHeadlessTerminal
 } from './quirky-runtime-test-fixtures.spec'
 import type { RuntimeNotifier } from './runtime-notifier-contract'
+
+// The name is display only: every reader that shows the terminal still shows it.
+describe('terminal rename display', () => {
+  it('reveals a renamed background terminal under its name', async () => {
+    const { runtimeStore } = makeRuntimeStoreWithWorkspaceSession(getDefaultWorkspaceSession())
+    const runtime = new QuirkyRuntimeService(runtimeStore)
+    runtime.setPtyController({
+      spawn: vi.fn(async () => ({ id: 'background-pty' })),
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null
+    })
+    const notifier = createMobileCreateTestNotifier(vi.fn())
+    runtime.setNotifier(notifier)
+    const created = await runtime.createTerminal(`id:${TEST_WORKTREE_ID}`, {
+      tabId: 'host-tab',
+      leafId: HEADLESS_LEAF_ID,
+      presentation: 'background'
+    })
+    runtime.onPtyData('background-pty', '\x1b]0;bash\x07', Date.now())
+
+    await runtime.renameTerminal(created.handle, 'Review worker')
+    await runtime.focusTerminal(created.handle)
+
+    expect(notifier.revealTerminalSession.mock.calls.at(-1)?.[1]).toMatchObject({
+      title: 'Review worker'
+    })
+  })
+})
 
 describe('terminal rename before renderer graph hydration', () => {
   it.each(['Media Engine Orch', null])(
@@ -131,8 +161,7 @@ describe('terminal view rename characterization', () => {
     runtime['touchMobileSessionSnapshotsForPty'] = function (this: QuirkyRuntimeService, ptyId) {
       receivers.push(this)
       expect(ptyId).toBe('rename-pty')
-      expect(pty.title).toBe('Pinned')
-      expect(pty.titleUpdatedAt).toBeGreaterThan(0)
+      expect(pty.title).toBeNull()
       events.push('touch')
     }
     await expect(runtime.renameTerminal(handle, 'Pinned')).resolves.toEqual({

@@ -80,3 +80,29 @@ describe('open conflict status indexing', () => {
     expect(updated[1]).toBe(files[1])
   })
 })
+
+describe('reconcileOpenFilesForStatus staged renames', () => {
+  const staged = openFile({ mode: 'diff', diffSource: 'staged', relativePath: 'b.ts' })
+
+  it('records the HEAD source of a staged rename on its open diff', () => {
+    const entry: GitStatusEntry = {
+      path: 'b.ts',
+      oldPath: 'a.ts',
+      status: 'renamed',
+      area: 'staged'
+    }
+
+    const [next] = reconcileOpenFilesForStatus([staged], 'wt', [entry], true)
+
+    expect(next.branchOldPath).toBe('a.ts')
+  })
+
+  it('drops a stale source once the entry is no longer a rename', () => {
+    const entry: GitStatusEntry = { path: 'b.ts', status: 'modified', area: 'staged' }
+    const files = [{ ...staged, branchOldPath: 'a.ts' }]
+
+    const [next] = reconcileOpenFilesForStatus(files, 'wt', [entry], true)
+
+    expect(next.branchOldPath).toBeUndefined()
+  })
+})

@@ -12,11 +12,12 @@ vi.mock('node:fs/promises', () => ({
   realpath: realpathMock
 }))
 
-vi.mock('electron', () => ({
-  shell: { trashItem: trashItemMock }
-}))
+import { deleteAiVaultSessionFile as deleteSessionFile } from './session-delete'
 
-import { deleteAiVaultSessionFile } from './session-delete'
+const removePath = (removal: { path: string }): Promise<void> => trashItemMock(removal.path)
+
+const deleteAiVaultSessionFile = (args: Parameters<typeof deleteSessionFile>[0]) =>
+  deleteSessionFile(args, removePath)
 
 const HOME = join('/tmp', 'quirky-ai-vault-delete-exec-fixture-home')
 const GEMINI_ROOT = join(HOME, '.gemini', 'tmp')

@@ -14,6 +14,7 @@ import { homedir } from 'node:os'
 import { lock } from 'proper-lockfile'
 import { renameFileWithWindowsRetry } from '../codex-accounts/fs-utils'
 import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
+import { createClaudeGlobalConfig } from './claude-global-config-creation'
 import { parseWslUncPath } from '../../shared/wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../claude-accounts/runtime-auth/runtime-auth-types'
 
@@ -180,8 +181,10 @@ export async function grantClaudeFolderTrust(args: {
   configFile: string
   folderKeys: readonly string[]
 }): Promise<ClaudeFolderTrustOutcome> {
-  const outcome = await updateClaudeGlobalConfig(args.configFile, (config) =>
-    applyClaudeFolderTrust(config, args.folderKeys)
+  const outcome = await updateClaudeGlobalConfig(
+    args.configFile,
+    (config) => applyClaudeFolderTrust(config, args.folderKeys),
+    { createMissing: true }
   )
   return outcome === 'updated' ? 'granted' : outcome
 }
@@ -191,24 +194,33 @@ export type ClaudeGlobalConfigUpdateOutcome =
   | 'updated'
 
 /**
- * Quirky's one writer of a Claude global config. Never creates the file, never breaks Claude's
- * lock, and never rewrites a file it could not read and parse. `change` must be pure: it runs
- * once to plan and again under the lock.
+ * Quirky's one writer of a Claude global config. Creates a missing file only when asked to, never
+ * breaks Claude's lock, and never rewrites a file it could not read and parse. `change` must be
+ * pure: it runs once to plan and again under the lock.
  */
 export function updateClaudeGlobalConfig(
   configFile: string,
-  change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange
+  change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange,
+  options?: { createMissing?: boolean }
 ): Promise<ClaudeGlobalConfigUpdateOutcome> {
   return runKeyedSerializedOperation(updateQueueByConfigFile, configFile, () =>
-    updateClaudeGlobalConfigNow({ configFile, change })
+    updateClaudeGlobalConfigNow({ configFile, change, createMissing: options?.createMissing })
   )
 }
 
 async function updateClaudeGlobalConfigNow(args: {
   configFile: string
   change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange
+  createMissing?: boolean
 }): Promise<ClaudeGlobalConfigUpdateOutcome> {
   const probe = readConfigAt(resolveConfigTarget(args.configFile))
+  const seed = probe === 'missing-config' && args.createMissing ? args.change({}) : null
+  if (seed?.kind === 'changed') {
+    const created = await createClaudeGlobalConfig(args.configFile, seed.config)
+    return created === 'exists'
+      ? updateClaudeGlobalConfigNow({ ...args, createMissing: false })
+      : created
+  }
   if (typeof probe === 'string') {
     return probe
   }

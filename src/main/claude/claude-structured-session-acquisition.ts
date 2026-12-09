@@ -9,6 +9,7 @@ import { claudeStartedUnechoedSend } from './claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
 import { settleClaudeTurnEndWaiters } from './claude-request-end-wait'
 import {
+  claudeForeignFrameRefusesStartup,
   createClaudeInitProof,
   readClaudeCapabilities,
   readClaudeFrameString,
@@ -63,7 +64,7 @@ export async function acquireClaudeSession({
   let unbindReadingControl: (() => void) | undefined
   let liveSession: ClaudeSession | null = null
   let observedLeafUuid: string | null = null,
-    expectedProviderSessionId: string | null = null
+    launched: { providerSessionId: string; resumesTranscript: boolean } | null = null
   // The CLI's own account of why it ended (stderr included): the only reason a user can act on.
   let childEnded: Error | null = null
   // Frames are admitted only after launch resolution proves the provider session
@@ -77,10 +78,10 @@ export async function acquireClaudeSession({
   })
   const onMessage = (message: Record<string, unknown>): void => {
     const init = readClaudeInit(message)
-    if (readClaudeFrameString(message, 'session_id') !== expectedProviderSessionId) {
+    if (readClaudeFrameString(message, 'session_id') !== launched?.providerSessionId) {
       // An init proof for another (or unnamed) provider must fail the start or end the session
       // promptly, while ordinary foreign frames stay quarantined silently.
-      if (init || (message.type === 'system' && message.subtype === 'init')) {
+      if (launched && claudeForeignFrameRefusesStartup(message, launched)) {
         initProof.refuse()
       }
       return
@@ -178,7 +179,7 @@ export async function acquireClaudeSession({
       previous,
       attempt
     })
-    expectedProviderSessionId = launch.providerSessionId
+    launched = launch
     attempt.account = launch.account
     observedLeafUuid = launch.resumeLeafUuid
     const open = deps.openConnection ?? openClaudeStreamJsonConnection

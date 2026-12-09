@@ -47,16 +47,12 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['agent', 'models'],
-    summary: 'List the provider model IDs an agent can use at launch',
-    usage: 'quirky agent models --agent <id> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree'],
+    summary: 'List provider model IDs an agent accepts for --model',
+    usage: 'quirky agent models --agent <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'agent'],
     notes: [
-      'Use a listed model ID with --model in `quirky agent launch`. Find agent IDs with `quirky agent installed`.',
-      'On the first query, Quirky waits for the provider to list models. JSON includes result.models[].id, the catalog origin and its timestamp.'
+      'Lists the models the host knows for the agent, the same IDs `quirky agent launch --model` takes. It waits for a listing in progress, and fails with the reason when the CLI is missing or signed out.'
     ],
-    examples: [
-      'quirky agent models --agent claude --json',
-      'quirky agent models --agent codex --worktree current'
-    ]
+    examples: ['quirky agent models --agent codex', 'quirky agent models --agent opencode --json']
   }
 ]

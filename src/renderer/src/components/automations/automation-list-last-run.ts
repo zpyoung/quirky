@@ -5,6 +5,7 @@ import type {
   AutomationRunStatus,
   ExternalAutomationJob
 } from '../../../../shared/automations-types'
+import { getAutomationRunLastRunAt } from '../../../../shared/automation-run-last-run-at'
 import {
   formatAutomationDateTime,
   formatAutomationRelativeTime,
@@ -46,10 +47,6 @@ export function indexLatestAutomationRuns(
     }
   }
   return latest
-}
-
-export function getAutomationRunLastRunAt(run: AutomationRun): number {
-  return run.dispatchedAt ?? run.startedAt ?? run.createdAt
 }
 
 export function getToneForAutomationRunStatus(status: AutomationRunStatus): AutomationLastRunTone {

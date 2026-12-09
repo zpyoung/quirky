@@ -58,7 +58,11 @@ describe('openAiVaultSessionLogInQuirky', () => {
     const state = makeState()
     getStateMock.mockReturnValue(state)
 
-    await openAiVaultSessionLogInQuirky({ filePath: LOG_PATH, executionHostId: 'local' })
+    await openAiVaultSessionLogInQuirky({
+      agent: 'claude',
+      filePath: LOG_PATH,
+      executionHostId: 'local'
+    })
 
     expect(state.openFile).toHaveBeenCalledTimes(1)
     const [file, options] = state.openFile.mock.calls[0]
@@ -85,9 +89,18 @@ describe('openAiVaultSessionLogInQuirky', () => {
     const state = makeState()
     getStateMock.mockReturnValue(state)
 
-    await openAiVaultSessionLogInQuirky({ filePath: '   ', executionHostId: 'local' })
-    await openAiVaultSessionLogInQuirky({ filePath: LOG_PATH, executionHostId: 'ssh:dev-box' })
     await openAiVaultSessionLogInQuirky({
+      agent: 'claude',
+      filePath: '   ',
+      executionHostId: 'local'
+    })
+    await openAiVaultSessionLogInQuirky({
+      agent: 'claude',
+      filePath: LOG_PATH,
+      executionHostId: 'ssh:dev-box'
+    })
+    await openAiVaultSessionLogInQuirky({
+      agent: 'opencode',
       filePath: '/home/user/.opencode/db.sqlite#sess_1',
       executionHostId: 'local'
     })
@@ -99,7 +112,11 @@ describe('openAiVaultSessionLogInQuirky', () => {
     const state = makeState({ worktreesByRepo: {}, folderWorkspaces: [] })
     getStateMock.mockReturnValue(state)
 
-    await openAiVaultSessionLogInQuirky({ filePath: LOG_PATH, executionHostId: 'local' })
+    await openAiVaultSessionLogInQuirky({
+      agent: 'claude',
+      filePath: LOG_PATH,
+      executionHostId: 'local'
+    })
 
     expect(state.openFile).not.toHaveBeenCalled()
     expect(toastErrorMock).toHaveBeenCalledWith(
@@ -121,7 +138,11 @@ describe('openAiVaultSessionLogInQuirky', () => {
     })
     getStateMock.mockReturnValue(state)
 
-    await openAiVaultSessionLogInQuirky({ filePath: LOG_PATH, executionHostId: 'local' })
+    await openAiVaultSessionLogInQuirky({
+      agent: 'claude',
+      filePath: LOG_PATH,
+      executionHostId: 'local'
+    })
 
     expect(state.openFile).toHaveBeenCalledTimes(1)
     expect(toastMock).toHaveBeenCalledWith('Log is already open for editing.')

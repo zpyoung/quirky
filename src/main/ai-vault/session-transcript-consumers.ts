@@ -57,6 +57,8 @@ export type TranscriptReadStart = {
    * begins. Absent when the read has no resumable parse state to ask.
    */
   identity?: () => TranscriptSessionIdentity | null
+  /** Offsets where this replacement read reports the digest of the bytes before them. */
+  prefixOffsets?: ReadonlySet<number>
 }
 
 export type TranscriptReadOutcome = {
@@ -72,12 +74,16 @@ export type TranscriptReadOutcome = {
   incomplete: boolean
   /** The caller cancelled the read: not a failure, so the file stays owed as before. */
   cancelled?: boolean
+  /** SHA-256 of bytes [0, byteOffset); absent when the read could not hash its whole prefix. */
+  prefixHash?: string
 }
 
 /** One consumer's view of one file read. */
 export type TranscriptReadConsumer = {
   message(message: TranscriptMessage): void
   finish(outcome: TranscriptReadOutcome): void
+  /** The read has consumed exactly [0, offset), whose bytes hash to digest. */
+  prefixReached?(offset: number, digest: string): void
 }
 
 export type TranscriptConsumer = {
@@ -87,6 +93,8 @@ export type TranscriptConsumer = {
    * it must never ask another consumer where it is.
    */
   beginRead(start: TranscriptReadStart): TranscriptReadConsumer | null
+  /** Cursor this consumer could resume at if a replacement read proves the bytes before it unchanged. */
+  resumableOffset?(candidate: SessionFileCandidate): number | null
 }
 
 const consumers = new Set<TranscriptConsumer>()
@@ -100,6 +108,21 @@ export function registerTranscriptConsumer(consumer: TranscriptConsumer): () => 
 
 export function transcriptConsumers(): readonly TranscriptConsumer[] {
   return [...consumers]
+}
+
+export function transcriptResumableOffsets(candidate: SessionFileCandidate): Set<number> {
+  const offsets = new Set<number>()
+  for (const consumer of consumers) {
+    try {
+      const offset = consumer.resumableOffset?.(candidate)
+      if (typeof offset === 'number' && offset > 0) {
+        offsets.add(offset)
+      }
+    } catch {
+      // A consumer failure only costs that consumer its resume.
+    }
+  }
+  return offsets
 }
 
 export function hasTranscriptConsumers(): boolean {

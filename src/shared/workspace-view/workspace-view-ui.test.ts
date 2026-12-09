@@ -171,6 +171,14 @@ describe('omitUiFieldsUnsupportedByOlderHost', () => {
     expect(omitUiFieldsUnsupportedByOlderHost(update, true)).toEqual(update)
   })
 
+  it('drops the per-workspace mute map for a host without the mute capability', () => {
+    const withMute = { sidebarWidth: 280, notificationsMutedByWorktree: { wt: true } }
+    expect(omitUiFieldsUnsupportedByOlderHost(withMute, true, true, false)).toEqual({
+      sidebarWidth: 280
+    })
+    expect(omitUiFieldsUnsupportedByOlderHost(withMute, true, true, true)).toEqual(withMute)
+  })
+
   describe('activity filters', () => {
     const group = { ...DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS, activityWindow: 'week' as const }
     const views = [{ id: 'a', name: 'A', activityFilters: group, groupBy: 'repo' }, { id: 'b' }]

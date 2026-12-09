@@ -439,12 +439,11 @@ describe('registerPtyHandlers', () => {
       const env = await spawnAndGetEnv()
       expect(env.QUIRKY_IMAGE_PROTOCOL).toBe('kitty')
     })
-    it('keeps indexed Git prompt guards in a local agent terminal env', async () => {
+    it('guards a local agent terminal with scalar Git prompt variables only', async () => {
       const env = await spawnAndGetEnv(undefined, undefined, undefined, undefined, 'claude')
       expect(env.GIT_TERMINAL_PROMPT).toBe('0')
       expect(env.GCM_INTERACTIVE).toBe('never')
-      expect(Object.values(env)).toContain('credential.interactive')
-      expect(Object.values(env)).toContain('credential.guiPrompt')
+      expect(env.GIT_CONFIG_COUNT).toBe(process.env.GIT_CONFIG_COUNT)
     })
     it('guards a trusted local agent when its command uses a custom wrapper', async () => {
       const env = await spawnAndGetEnv(

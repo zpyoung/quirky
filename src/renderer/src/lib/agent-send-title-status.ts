@@ -1,10 +1,10 @@
 import type { AgentStatus } from './agent-status'
+import { leadingGeminiGlyphStatus } from '../../../shared/agent-title-core'
 import { isOpenCodeNativeTitle } from '../../../shared/opencode-terminal-title'
 import { classifyTitleActivity, resolveTitleActivityLabel } from '@/lib/pane-agent-evidence'
 
 const EXPLICIT_IDLE_SEND_TITLE_RE = /(^|\s)(ready|idle|done)(\s|$|[.!?])/i
 const CLAUDE_IDLE_PREFIX = '\u2733'
-const GEMINI_IDLE_PREFIX = '\u25c7'
 const PI_IDLE_PREFIX = '\u03c0 - '
 
 export function detectAgentSendTitleStatus(title: string | null | undefined): AgentStatus | null {
@@ -30,7 +30,7 @@ function isExplicitIdleSendTitle(title: string): boolean {
     isOpenCodeNativeTitle(title) ||
     title.startsWith(CLAUDE_IDLE_PREFIX) ||
     title.startsWith('* ') ||
-    title.includes(GEMINI_IDLE_PREFIX) ||
+    leadingGeminiGlyphStatus(title) === 'idle' ||
     title.startsWith(PI_IDLE_PREFIX)
   )
 }

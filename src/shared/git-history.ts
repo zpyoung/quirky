@@ -1,3 +1,4 @@
+import { getGitCurrentBranchName } from './git-current-branch'
 import {
   GIT_HISTORY_COMMIT_FORMAT,
   gitHistoryRefFromFullName,
@@ -96,22 +97,17 @@ async function resolveCurrentRef(
   cwd: string,
   headOid: string
 ): Promise<{ currentRef: GitHistoryItemRef; branchName: string | null }> {
-  try {
-    const { stdout } = await git(['symbolic-ref', '--quiet', '--short', 'HEAD'], cwd)
-    const branchName = stdout.trim()
-    if (branchName) {
-      return {
-        branchName,
-        currentRef: {
-          id: `refs/heads/${branchName}`,
-          name: branchName,
-          revision: headOid,
-          category: 'branches'
-        }
+  const branchName = await getGitCurrentBranchName((args) => git(args, cwd))
+  if (branchName) {
+    return {
+      branchName,
+      currentRef: {
+        id: `refs/heads/${branchName}`,
+        name: branchName,
+        revision: headOid,
+        category: 'branches'
       }
     }
-  } catch {
-    // Detached HEAD.
   }
 
   return {
@@ -211,6 +207,7 @@ export async function loadGitHistoryFromExecutor(
       'log',
       '--no-show-signature',
       '--no-color',
+      '--encoding=UTF-8',
       `--format=${GIT_HISTORY_COMMIT_FORMAT}`,
       '-z',
       '--topo-order',

@@ -7,9 +7,7 @@ import {
 function expectGuarded(env: Record<string, string>): void {
   expect(env.GIT_TERMINAL_PROMPT).toBe('0')
   expect(env.GCM_INTERACTIVE).toBe('never')
-  expect(Object.values(env)).toContain('credential.interactive')
-  expect(Object.values(env)).toContain('credential.guiPrompt')
-  expect(Object.values(env)).not.toContain('credential.helper')
+  expect(env.GIT_CONFIG_COUNT).toBeUndefined()
 }
 
 describe('applyTerminalGitCredentialPromptGuard', () => {
@@ -122,15 +120,19 @@ describe('applyTerminalGitCredentialPromptGuard', () => {
     })
 
     expect(env.GIT_ASKPASS).toBe('/usr/local/bin/user-askpass')
-    expect(env.GIT_CONFIG_COUNT).toBe('3')
+    expect(env.GIT_CONFIG_COUNT).toBe('1')
     expect(env.GIT_CONFIG_KEY_0).toBe('http.proxy')
     expect(env.GIT_CONFIG_VALUE_0).toBe('http://proxy.invalid')
-    expect(env.GIT_CONFIG_KEY_1).toBe('credential.interactive')
-    expect(env.GIT_CONFIG_KEY_2).toBe('credential.guiPrompt')
+    expect(env.GIT_CONFIG_KEY_1).toBeUndefined()
   })
 
   it('registers a guarded Windows agent environment for WSL forwarding', () => {
-    const env: Record<string, string> = { PATH: 'C:\\Windows\\System32' }
+    const env: Record<string, string> = {
+      PATH: 'C:\\Windows\\System32',
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'http.proxy',
+      GIT_CONFIG_VALUE_0: 'http://proxy.invalid'
+    }
 
     applyTerminalGitCredentialPromptGuard(env, {
       launchCommand: 'claude',

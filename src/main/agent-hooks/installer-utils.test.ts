@@ -37,6 +37,10 @@ import {
 import { wrapRuntimeHomeHookCommand } from './runtime-home-hook-command'
 import { findBareHookCommandVariables } from './managed-hook-command-env.test-fixture'
 
+const PANE_GUARD = '[ -n "${QUIRKY_PANE_KEY-}${QUIRKY_AGENT_PANE-}" ]'
+// managed hooks run only inside a Quirky pane, which CI's shell is not
+const IN_PANE_ENV = { ...process.env, QUIRKY_PANE_KEY: 'tab-1:leaf-1' }
+
 let tmpDir: string
 let configPath: string
 
@@ -488,7 +492,7 @@ describe('wrapPosixHookCommand', () => {
   it('produces a guarded command that no-ops when the script is missing', () => {
     const cmd = wrapPosixHookCommand('/does/not/exist.sh')
     expect(cmd).toBe(
-      `if [ -f '/does/not/exist.sh' ] && [ -r '/does/not/exist.sh' ] && [ -x '/does/not/exist.sh' ]; then /bin/sh '/does/not/exist.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+      `if ${PANE_GUARD} && [ -f '/does/not/exist.sh' ] && [ -r '/does/not/exist.sh' ] && [ -x '/does/not/exist.sh' ]; then /bin/sh '/does/not/exist.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
     )
   })
 
@@ -498,7 +502,7 @@ describe('wrapPosixHookCommand', () => {
     // /bin/sh as a single argument.
     const cmd = wrapPosixHookCommand("/path/with'quote/x.sh")
     expect(cmd).toBe(
-      `if [ -f '/path/with'\\''quote/x.sh' ] && [ -r '/path/with'\\''quote/x.sh' ] && [ -x '/path/with'\\''quote/x.sh' ]; then /bin/sh '/path/with'\\''quote/x.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+      `if ${PANE_GUARD} && [ -f '/path/with'\\''quote/x.sh' ] && [ -r '/path/with'\\''quote/x.sh' ] && [ -x '/path/with'\\''quote/x.sh' ]; then /bin/sh '/path/with'\\''quote/x.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
     )
   })
 
@@ -507,7 +511,7 @@ describe('wrapPosixHookCommand', () => {
       QUIRKY_COPILOT_HOOK_EVENT: 'UserPromptSubmit'
     })
     expect(cmd).toBe(
-      `if [ -f '/does/not/exist.sh' ] && [ -r '/does/not/exist.sh' ] && [ -x '/does/not/exist.sh' ]; then QUIRKY_COPILOT_HOOK_EVENT='UserPromptSubmit' /bin/sh '/does/not/exist.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+      `if ${PANE_GUARD} && [ -f '/does/not/exist.sh' ] && [ -r '/does/not/exist.sh' ] && [ -x '/does/not/exist.sh' ]; then QUIRKY_COPILOT_HOOK_EVENT='UserPromptSubmit' /bin/sh '/does/not/exist.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
     )
   })
 
@@ -523,7 +527,7 @@ describe('wrapPosixHookCommand', () => {
   it('emits a fallback response before draining when the caller supplies one', () => {
     const cmd = wrapPosixHookCommand('/does/not/exist.sh', {}, { fallbackStdout: '{"a":"b"}' })
     expect(cmd).toBe(
-      `if [ -f '/does/not/exist.sh' ] && [ -r '/does/not/exist.sh' ] && [ -x '/does/not/exist.sh' ]; then /bin/sh '/does/not/exist.sh'; else printf '%s\\n' '{"a":"b"}'; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+      `if ${PANE_GUARD} && [ -f '/does/not/exist.sh' ] && [ -r '/does/not/exist.sh' ] && [ -x '/does/not/exist.sh' ]; then /bin/sh '/does/not/exist.sh'; else printf '%s\\n' '{"a":"b"}'; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
     )
   })
 
@@ -546,7 +550,7 @@ describe('wrapPosixHookCommand', () => {
       const scriptPath = join(tmpDir, 'present-hook.sh')
       writeFileSync(scriptPath, "#!/bin/sh\nprintf 'from-script\\n'\n", { mode: 0o755 })
       const cmd = wrapPosixHookCommand(scriptPath, {}, { fallbackStdout: '{"a":"b"}' })
-      const result = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8' })
+      const result = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: IN_PANE_ENV })
       expect(result.stdout).toBe('from-script\n')
     }
   )
@@ -591,7 +595,7 @@ describe('wrapPosixHookCommand', () => {
       writeFileSync(scriptPath, '#!/bin/sh\nexit 7\n', 'utf-8')
       chmodSync(scriptPath, 0o755)
       const cmd = wrapPosixHookCommand(scriptPath)
-      const result = spawnSync('/bin/sh', ['-c', cmd])
+      const result = spawnSync('/bin/sh', ['-c', cmd], { env: IN_PANE_ENV })
       expect(result.status).toBe(7)
     }
   )
@@ -763,7 +767,7 @@ describe('wrapRuntimeHomeHookCommand', () => {
         : '/bin/sh'
     const result = spawnSync(shell, ['-c', wrapRuntimeHomeHookCommand('claude-hook')], {
       env: {
-        ...process.env,
+        ...IN_PANE_ENV,
         HOME: destinationHome.replaceAll('\\', '/'),
         USERPROFILE: destinationHome
       }

@@ -8,6 +8,7 @@ import type { AgentSessionExecutionLocation } from '../../shared/agent-session-r
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import { onAgentsRefreshedOnHost } from '../preflight/workspace-agent-detection'
+import { onManagedRuntimeReleasesChanged } from '../node-runtime/managed-runtime-installation'
 import { observeStructuredAgentLaunch } from './structured-agent-launch-support'
 import { STRUCTURED_AGENT_RUNTIME_METADATA } from './structured-agent-runtime-metadata'
 import type { StructuredAgentRuntimeMetadata } from './structured-agent-runtime-registration-types'
@@ -94,6 +95,7 @@ export function installStructuredAgentAvailability(
     }
   })
   onAgentsRefreshedOnHost(() => derive(false))
+  onManagedRuntimeReleasesChanged(() => derive(false))
   derive()
   return {
     /** Reads the latest snapshot and every later one; returns the release. */

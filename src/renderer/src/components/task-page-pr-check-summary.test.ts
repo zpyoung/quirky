@@ -59,18 +59,19 @@ describe('deriveTaskPagePRCheckSummary', () => {
     })
   })
 
-  it('counts action_required as failed so a blocked PR never reads as passing', () => {
+  it('counts action_required as pending so a PR awaiting approval never reads as passing or failed', () => {
     expect(
       deriveTaskPagePRCheckSummary([
         check({ conclusion: 'success' }),
         check({ conclusion: 'action_required' })
       ])
     ).toEqual({
-      state: 'failure',
+      state: 'pending',
       total: 2,
       passed: 1,
-      failed: 1,
-      pending: 0,
+      failed: 0,
+      pending: 1,
+      actionRequired: 1,
       neutral: 0
     })
   })

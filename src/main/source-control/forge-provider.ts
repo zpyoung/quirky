@@ -13,6 +13,7 @@ import {
 } from '../github/client'
 import { getMergeRequest, getMergeRequestForBranchOrThrow, getProjectSlug } from '../gitlab/client'
 import { createGitLabMergeRequest } from '../gitlab/merge-request-creation'
+import { withSharedRemoteUrlReads } from '../git/remote-url-probe'
 import { mapGitHubReview, mapGitLabReview } from './forge-review-mappers'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
@@ -203,12 +204,15 @@ export function getForgeProviderById(id: ForgeProviderId): ForgeProvider {
 export async function getForgeProviderForRepository(
   context: ForgeProviderRepositoryContext
 ): Promise<ForgeProvider | null> {
-  for (const provider of FORGE_PROVIDERS) {
-    if (await provider.resolveRepository(context)) {
-      return provider
+  // Every provider probes the same remote; one detection pass reads it once.
+  return withSharedRemoteUrlReads(async () => {
+    for (const provider of FORGE_PROVIDERS) {
+      if (await provider.resolveRepository(context)) {
+        return provider
+      }
     }
-  }
-  return null
+    return null
+  })
 }
 
 export async function detectHostedReviewProvider(

@@ -1,16 +1,12 @@
 import { invalidateReviewLookupsAfterPRMutation } from '../../pr-mutation-review-invalidation'
 import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-request-types'
-import {
-  ghExecFileAsync,
-  acquire,
-  release,
-  classifyGhError,
-  type LocalGitExecOptions
-} from '../../gh-utils'
+import { ghExecFileAsync, acquire, release, type LocalGitExecOptions } from '../../gh-utils'
+import { classifyPullRequestUpdateError } from '../../gh-error-classification'
 import { resolveGitHubRepoExecution, type GitHubApiRepository } from '../../github-api-repository'
 import { githubPRStackExecutionScope, type GhExecOptions } from './../github-exec-scope'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import { getRestPRByNumber } from './../lookup/pr-number-lookup'
+import { errorMessage } from '../../../../shared/error-message'
 export const PR_AUTO_MERGE_IDENTITY_JSON_FIELDS = 'id,headRefOid,baseRefName'
 
 export const GITHUB_AUTO_MERGE_METHODS: Record<GitHubPRMergeMethod, 'MERGE' | 'SQUASH' | 'REBASE'> =
@@ -21,11 +17,14 @@ export const GITHUB_AUTO_MERGE_METHODS: Record<GitHubPRMergeMethod, 'MERGE' | 'S
   }
 
 // Why: GitHub rejects auto-merge on an already-mergeable PR ("clean status"); surface an actionable message instead of the raw error.
-export function classifySetAutoMergeError(message: string): string {
-  if (/in clean status/i.test(message)) {
+export function classifySetAutoMergeError(message: string, enabled = true): string {
+  if (enabled && /in clean status/i.test(message)) {
     return 'This pull request can already be merged. Use Merge instead of auto-merge.'
   }
-  return classifyGhError(message).message
+  return classifyPullRequestUpdateError(
+    message,
+    `${enabled ? 'enable' : 'disable'} auto-merge for pull request`
+  ).message
 }
 
 export type PRAutoMergeIdentity = {
@@ -56,11 +55,15 @@ export async function runPRAutoMergeCommand(
   prNumber: number,
   method: GitHubPRMergeMethod,
   ownerRepo: GitHubApiRepository | null,
-  ghOptions: GhExecOptions
+  ghOptions: GhExecOptions,
+  expectedHeadSha?: string | null
 ): Promise<void> {
   const args = ['pr', 'merge', String(prNumber), '--auto', `--${method}`]
   if (ownerRepo) {
     args.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
+  }
+  if (expectedHeadSha) {
+    args.push('--match-head-commit', expectedHeadSha)
   }
   await ghExecFileAsync(args, {
     ...ghOptions,
@@ -68,14 +71,14 @@ export async function runPRAutoMergeCommand(
   })
 }
 
-export async function shouldUseMergeQueueAutoMerge(
+async function resolveMergeQueueAutoMergePath(
   pr: PRAutoMergeIdentity,
   ownerRepo: GitHubApiRepository | null,
   ghOptions: GhExecOptions,
   executionScope?: string
-): Promise<boolean> {
+): Promise<'enqueue' | 'gh-auto' | null> {
   if (!ownerRepo || !pr.baseRefName) {
-    return false
+    return null
   }
   const mergeMetadata = await detectRepositoryMergeMetadata(
     ownerRepo,
@@ -83,7 +86,33 @@ export async function shouldUseMergeQueueAutoMerge(
     ghOptions,
     executionScope
   )
-  return mergeMetadata.mergeQueueRequired === true
+  if (mergeMetadata.mergeQueueRequired !== true) {
+    return null
+  }
+  // Why: gh pr merge --auto calls enablePullRequestAutoMerge, which GitHub rejects when the repo disables auto-merge.
+  return mergeMetadata.autoMergeAllowed === false ? 'enqueue' : 'gh-auto'
+}
+
+async function enqueuePullRequest(
+  pr: PRAutoMergeIdentity,
+  ghOptions: GhExecOptions
+): Promise<void> {
+  const query = `mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID) {
+    enqueuePullRequest(input: {
+      pullRequestId: $pullRequestId,
+      expectedHeadOid: $expectedHeadOid
+    }) {
+      mergeQueueEntry { id }
+    }
+  }`
+  const args = ['api', 'graphql', '-f', `query=${query}`, '-f', `pullRequestId=${pr.id}`]
+  if (pr.headRefOid) {
+    args.push('-f', `expectedHeadOid=${pr.headRefOid}`)
+  }
+  await ghExecFileAsync(args, {
+    ...ghOptions,
+    env: { ...process.env, GH_PROMPT_DISABLED: '1' }
+  })
 }
 
 export async function enablePRAutoMerge(
@@ -91,7 +120,8 @@ export async function enablePRAutoMerge(
   method: GitHubPRMergeMethod,
   ownerRepo: GitHubApiRepository | null,
   ghOptions: GhExecOptions,
-  executionScope?: string
+  executionScope?: string,
+  expectedHeadSha?: string | null
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (ownerRepo) {
     try {
@@ -106,13 +136,33 @@ export async function enablePRAutoMerge(
       // GitHub remains authoritative when stack metadata cannot be read.
     }
   }
-  const pr = await getPRAutoMergeIdentity(prNumber, ownerRepo, ghOptions)
-  if (!pr?.id) {
+  const identity = await getPRAutoMergeIdentity(prNumber, ownerRepo, ghOptions)
+  if (!identity?.id) {
     return { ok: false, error: 'Could not resolve GitHub pull request ID' }
   }
-  const useMergeQueue = await shouldUseMergeQueueAutoMerge(pr, ownerRepo, ghOptions, executionScope)
-  if (useMergeQueue) {
-    await runPRAutoMergeCommand(prNumber, method, ownerRepo, ghOptions)
+  const pr = expectedHeadSha ? { ...identity, headRefOid: expectedHeadSha } : identity
+  const mergeQueuePath = await resolveMergeQueueAutoMergePath(
+    pr,
+    ownerRepo,
+    ghOptions,
+    executionScope
+  )
+  if (mergeQueuePath === 'enqueue') {
+    try {
+      await enqueuePullRequest(pr, ghOptions)
+    } catch (err) {
+      return {
+        ok: false,
+        error: classifyPullRequestUpdateError(
+          errorMessage(err),
+          'add pull request to the merge queue'
+        ).message
+      }
+    }
+    return { ok: true }
+  }
+  if (mergeQueuePath === 'gh-auto') {
+    await runPRAutoMergeCommand(prNumber, method, ownerRepo, ghOptions, expectedHeadSha)
     return { ok: true }
   }
   const query = `mutation($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!, $expectedHeadOid: GitObjectID) {
@@ -152,6 +202,7 @@ export async function setPRAutoMerge(
   method: GitHubPRMergeMethod = 'squash',
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
+  expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
@@ -171,7 +222,8 @@ export async function setPRAutoMerge(
         method,
         ownerRepo,
         ghOptions,
-        githubPRStackExecutionScope(connectionId, localGitOptions)
+        githubPRStackExecutionScope(connectionId, localGitOptions),
+        expectedHeadSha
       )
       if (result.ok) {
         invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
@@ -191,7 +243,7 @@ export async function setPRAutoMerge(
   } catch (err) {
     const message =
       err instanceof Error ? err.message : typeof err === 'string' ? err : 'Unknown error'
-    return { ok: false, error: classifySetAutoMergeError(message) }
+    return { ok: false, error: classifySetAutoMergeError(message, enabled) }
   } finally {
     release()
   }

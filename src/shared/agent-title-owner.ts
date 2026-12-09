@@ -6,11 +6,11 @@ import {
   SYNTHETIC_AGENT_TITLE_PROFILES,
   type SyntheticAgentTitleProfile
 } from './synthetic-agent-title'
-import { isLegacyPiCompatibleTitle } from './pi-compatible-synthetic-title'
+import {
+  isLegacyPiCompatibleTitle,
+  rebrandPiCompatibleTitle
+} from './pi-compatible-synthetic-title'
 import { getWrapperTitleSegments } from './terminal-title-wrapper-segments'
-
-/** The π brand a Pi/OMP title leads with; the owner's label replaces it in place. */
-const LEGACY_PI_BRAND = 'π'
 
 type TitleProfileMatch = {
   profile: SyntheticAgentTitleProfile
@@ -162,16 +162,11 @@ export function normalizeCompatibleAgentTitleForOwner(
   if (stateTitle !== null) {
     return stateTitle
   }
-  // Why: a π-branded title is the agent's own semantic session title (`π > <session> - <cwd>`;
-  // Quirky's injected extension writes the same shape). Swap only the BRAND for the owner's label
-  // so the pane still reads as its launch owner (#6689, #7633, #9077) without discarding the
-  // session name and cwd, which collapsing to a bare profile label threw away (#16093).
-  if (isLegacyPiCompatibleTitle(source.sourceTitle)) {
-    // Why scoped to the matched segment: a multiplexer prefix could itself contain the brand,
-    // and a whole-string replace would rewrite that instead of the pane's own identity. Note the
-    // scoping is only as good as the segment match — a prefix that itself parses as a π title
-    // makes the whole string the match, and then the prefix's brand is what gets swapped.
-    const ownedSegment = source.sourceTitle.replace(LEGACY_PI_BRAND, ownerProfile.workingLabel)
+  // A π-branded title is the agent's own semantic session title; swap only the leading brand for
+  // the owner's label so the pane keeps its launch owner without losing the session name and cwd (#16093).
+  // Scoped to the matched segment so a multiplexer prefix containing the brand is not rewritten.
+  const ownedSegment = rebrandPiCompatibleTitle(source.sourceTitle, ownerProfile.workingLabel)
+  if (ownedSegment !== null) {
     const segmentAt = title.lastIndexOf(source.sourceTitle)
     return segmentAt === -1 ? ownedSegment : title.slice(0, segmentAt) + ownedSegment
   }

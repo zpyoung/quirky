@@ -52,6 +52,8 @@ export const WORKTREE_ARCHIVE_SLEEPS_RUNTIME_CAPABILITY = 'worktree-archive-slee
 export const WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY = 'worktree-port-blocks.v1' as const
 // Why: rows from older hosts carry no `unreadSource`, so a reader cannot tell a bell from agent news.
 export const WORKSPACE_UNREAD_SOURCE_RUNTIME_CAPABILITY = 'workspace-unread-source.v1' as const
+// Why: older hosts' strict ui.set rejects the whole call over `notificationsMutedByWorktree`.
+export const UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY = 'ui.notifications-mute.v1' as const
 
 // Hosts that run an existing worktree's setup once the user approves that worktree's content.
 export const WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY =
@@ -76,5 +78,6 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_ARCHIVE_SLEEPS_RUNTIME_CAPABILITY,
   WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY,
   WORKSPACE_UNREAD_SOURCE_RUNTIME_CAPABILITY,
-  WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY
+  WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY,
+  UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY
 ] as const

@@ -142,7 +142,8 @@ export function createAgentCompletionNotificationController({
     return (
       previous.agentIdentity !== null &&
       completionIdentity.agentIdentity !== null &&
-      previous.agentIdentity === completionIdentity.agentIdentity
+      previous.agentIdentity === completionIdentity.agentIdentity &&
+      (completionIdentity.source !== 'process-exit' || !identityScope.previousTurnRetired())
     )
   }
 

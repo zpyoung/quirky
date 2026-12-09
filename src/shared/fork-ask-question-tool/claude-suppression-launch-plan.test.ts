@@ -36,7 +36,7 @@ describe('a managed Claude launch under an above-floor local verdict', () => {
     const plan = buildAgentStartupPlan({ ...base, agent: 'claude', prompt: 'fix the build' })
 
     // the prompt stays last: a flag appended after it would be read as part of the prompt
-    expect(plan?.launchCommand).toBe(`claude ${suppression} 'fix the build'`)
+    expect(plan?.launchCommand).toBe(`claude ${suppression} -- 'fix the build'`)
   })
 
   it('carries both flags on an empty-prompt launch', () => {
@@ -88,6 +88,6 @@ describe('a managed Claude launch with no verdict yet', () => {
   it('is byte-identical to the unsuppressed command', () => {
     const plan = buildAgentStartupPlan({ ...base, agent: 'claude', prompt: 'fix the build' })
 
-    expect(plan?.launchCommand).toBe("claude 'fix the build'")
+    expect(plan?.launchCommand).toBe("claude -- 'fix the build'")
   })
 })

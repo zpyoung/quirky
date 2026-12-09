@@ -41,8 +41,8 @@ const BUNDLED_WRITER_PATH = normalizePath(
   resolve(__dirname, 'terminal/input/terminal-agent-prompt.ts')
 )
 const BUNDLED_WRITER_EXTERNALS: Record<string, object> = {
-  '../wait/terminal-wait-permission': {
-    QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermission: class {}
+  '../wait/titleless-pane-agent-identity': {
+    QuirkyRuntimeWithTitlelessPaneAgentIdentity: class {}
   },
   '../../quirky-runtime-core': {
     assertAgentPromptRequestActive: () => {},

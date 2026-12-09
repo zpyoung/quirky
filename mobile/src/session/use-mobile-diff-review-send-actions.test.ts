@@ -30,7 +30,11 @@ function requestPortRpcClient(sendRequest: RpcClient['sendRequest']): RpcClient 
 
 type SendActions = ReturnType<typeof useMobileDiffReviewSendActions>
 
-vi.mock('../platform/haptics', () => ({ triggerSuccess: vi.fn() }))
+vi.mock('../platform/haptics', () => ({
+  triggerError: vi.fn(),
+  triggerSelection: vi.fn(),
+  triggerSuccess: vi.fn()
+}))
 // Resolving `true`, which is what the pasteboard answers when it took the text: the seam reads
 // that boolean, and a mock resolving `undefined` put every copy down the refusal arm unseen.
 const clipboardMock = vi.hoisted(() => ({ setStringAsync: vi.fn() }))
@@ -210,19 +214,15 @@ describe('useMobileDiffReviewSendActions', () => {
     await mount({ sendRequest } as unknown as RpcClient)
     markMobileNativeChatInputStale('terminal-1')
 
-    let error: unknown
     await act(async () => {
-      error = await actions?.sendPromptToTerminal('terminal-1', [COMMENT]).catch((err) => err)
+      await actions?.sendPromptToTerminal('terminal-1', [COMMENT])
     })
 
-    expect(error).toBeInstanceOf(Error)
-    expect((error as Error).message).toBe('Failed to send notes')
+    expect(setActionError).toHaveBeenLastCalledWith('Failed to send notes')
     // Only the failed clear — never the notes.
     expect(sendRequest).toHaveBeenCalledTimes(1)
     expect(sendRequest.mock.calls[0]?.[1]).toMatchObject({ text: '\x15', enter: false })
     expect(saveCommentsAndReviewState).not.toHaveBeenCalled()
-    expect(setActionError).not.toHaveBeenCalled()
-    expect(sheets.closeSheet).not.toHaveBeenCalled()
     // Marker survives for the next attempt.
     expect(isMobileNativeChatInputStale('terminal-1')).toBe(true)
   })
@@ -232,12 +232,11 @@ describe('useMobileDiffReviewSendActions', () => {
     await mount({ sendRequest } as unknown as RpcClient)
     markMobileNativeChatInputStale('terminal-1')
 
-    let error: unknown
     await act(async () => {
-      error = await actions?.sendPromptToTerminal('terminal-1', [COMMENT]).catch((err) => err)
+      await actions?.sendPromptToTerminal('terminal-1', [COMMENT])
     })
 
-    expect((error as Error).message).toBe('Failed to send notes')
+    expect(setActionError).toHaveBeenLastCalledWith('Failed to send notes')
     expect(sendRequest).toHaveBeenCalledTimes(1)
     expect(saveCommentsAndReviewState).not.toHaveBeenCalled()
     expect(isMobileNativeChatInputStale('terminal-1')).toBe(true)
@@ -280,12 +279,11 @@ describe('useMobileDiffReviewSendActions', () => {
     await mount({ sendRequest } as unknown as RpcClient)
     markMobileNativeChatInputStale('terminal-1')
 
-    let error: unknown
     await act(async () => {
-      error = await actions?.sendPromptToTerminal('terminal-1', [COMMENT]).catch((err) => err)
+      await actions?.sendPromptToTerminal('terminal-1', [COMMENT])
     })
 
-    expect((error as Error).message).toBe('Terminal input is locked')
+    expect(setActionError).toHaveBeenLastCalledWith('Terminal input is locked')
     expect(saveCommentsAndReviewState).not.toHaveBeenCalled()
   })
 
@@ -295,13 +293,40 @@ describe('useMobileDiffReviewSendActions', () => {
       .mockResolvedValue({ id: 'send', ok: false, error: { message: 'pane gone' } })
     await mount({ sendRequest } as unknown as RpcClient)
 
-    let error: unknown
     await act(async () => {
-      error = await actions?.sendPromptToTerminal('terminal-1', [COMMENT]).catch((err) => err)
+      await actions?.sendPromptToTerminal('terminal-1', [COMMENT])
     })
 
-    expect((error as Error).message).toBe('pane gone')
+    expect(setActionError).toHaveBeenLastCalledWith('pane gone')
     expect(saveCommentsAndReviewState).not.toHaveBeenCalled()
+  })
+
+  it('sends each note once while a send waits, and lets a failed one go again', async () => {
+    const second: DiffComment = { ...COMMENT, id: 'comment-2', body: 'second' }
+    const replies: Array<(reply: RpcResponse | Error) => void> = []
+    const sendRequest = vi.fn(
+      () =>
+        new Promise<RpcResponse>((resolve, reject) => {
+          replies.push((reply) => (reply instanceof Error ? reject(reply) : resolve(reply)))
+        })
+    )
+    await mount({ sendRequest } as unknown as RpcClient)
+
+    await act(async () => {
+      void actions?.sendPromptToTerminal('terminal-1', [COMMENT])
+      void actions?.sendPromptToTerminal('terminal-1', [COMMENT])
+      void actions?.sendPromptToTerminal('terminal-1', [COMMENT, second])
+    })
+    expect(sendRequest).toHaveBeenCalledTimes(2)
+    expect(String(sendRequest.mock.calls[1]?.[1]?.text)).toContain('second')
+    expect(String(sendRequest.mock.calls[1]?.[1]?.text)).not.toContain('rename this')
+
+    await act(async () => replies[0]?.(new Error('Network down')))
+    expect(setActionError).toHaveBeenLastCalledWith('Network down')
+    await act(async () => {
+      void actions?.sendPromptToTerminal('terminal-1', [COMMENT])
+    })
+    expect(sendRequest).toHaveBeenCalledTimes(3)
   })
 
   it('starts a new agent with the notes through the host and marks them sent', async () => {

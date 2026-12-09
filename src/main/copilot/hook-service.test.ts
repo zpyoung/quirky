@@ -96,7 +96,7 @@ describe('CopilotHookService', () => {
       const scriptPath = join(tmpDir, '.quirky', 'agent-hooks', 'copilot-hook.cmd')
       expect(firstPromptHook.powershell).toBe(getManagedCommand(scriptPath, 'UserPromptSubmit'))
     } else {
-      expect(firstPromptHook.bash).toContain('if [ -f ')
+      expect(firstPromptHook.bash).toContain('&& [ -f ')
       expect(firstPromptHook.bash).toContain('] && [ -x ')
       expect(firstPromptHook.bash).toContain('.quirky/agent-hooks/copilot-hook.sh')
       expect(firstPromptHook.bash).toContain("QUIRKY_COPILOT_HOOK_EVENT='UserPromptSubmit'")

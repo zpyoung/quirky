@@ -8,7 +8,7 @@ import {
   type RuntimeRpcSuccess,
   getDefaultUserDataPath
 } from '../runtime-client'
-import type { AgentHookInstallStatus } from '../../shared/agent-hook-types'
+import { getAgentHookConfigPaths, type AgentHookInstallStatus } from '../../shared/agent-hook-types'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../shared/quirky-profiles'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/profile-state-offline-settings'
@@ -154,10 +154,10 @@ function localSuccess<TResult>(result: TResult): RuntimeRpcSuccess<TResult> {
 function formatAgentHookCommandResult(result: AgentHookCommandResult): string {
   // Why the path: it names the home a status reports on, which the CLI's process may not share with the app's panes.
   const statusSummary = result.statuses
-    .map(
-      (status) =>
-        `${status.agent}: ${status.state}${status.configPath ? ` (${status.configPath})` : ''}`
-    )
+    .map((status) => {
+      const paths = getAgentHookConfigPaths(status)
+      return `${status.agent}: ${status.state}${paths.length > 0 ? ` (${paths.join(', ')})` : ''}`
+    })
     .join('\n')
   return [
     `agentStatusHooksEnabled: ${result.enabled}`,

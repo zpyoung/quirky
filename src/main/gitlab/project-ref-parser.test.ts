@@ -13,6 +13,19 @@ describe('gitlab project ref parsing', () => {
     })
   })
 
+  it.each([
+    'ssh://git@altssh.gitlab.com:443/team/project.git',
+    'git@altssh.gitlab.com:team/project.git',
+    'ssh://git@ALTSSH.GITLAB.COM:443/team/project.git',
+    'git+ssh://git@altssh.gitlab.com:443/team/project.git'
+  ])('parses the SSH alias as the canonical GitLab host: %s', (remote) => {
+    expect(parseGitLabProjectRef(remote)).toEqual({ host: 'gitlab.com', path: 'team/project' })
+  })
+
+  it('does not treat an alias lookalike as GitLab', () => {
+    expect(parseGitLabProjectRef('git@altssh.gitlab.com.example.com:team/project.git')).toBeNull()
+  })
+
   it('preserves nested group paths', () => {
     expect(parseGitLabProjectRef('git@gitlab.com:group/subgroup/project.git')).toEqual({
       host: 'gitlab.com',

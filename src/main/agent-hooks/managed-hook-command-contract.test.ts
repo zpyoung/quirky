@@ -59,7 +59,9 @@ function antigravityPosixCommands(path: string): string[] {
     wrapPosixHookCommand(
       path,
       { QUIRKY_ANTIGRAVITY_EVENT: event.eventName },
-      event.eventName === 'PreToolUse' ? { fallbackStdout: ANTIGRAVITY_PRE_TOOL_USE_DECISION } : {}
+      event.eventName === 'PreToolUse'
+        ? { fallbackStdout: ANTIGRAVITY_PRE_TOOL_USE_DECISION, stdinMayStayOpen: true }
+        : { stdinMayStayOpen: true }
     )
   )
 }
@@ -171,7 +173,7 @@ const buildersByAgent = new Map<string, CommandBuilders>([
     {
       local: (path) => [getGrokManagedCommand(path)],
       // Why: grok-hook-remote-install.ts calls this wrapper directly, with the pane guard.
-      remote: (path) => [wrapPosixHookCommand(path, {}, { requiredEnvVar: 'QUIRKY_PANE_KEY' })]
+      remote: (path) => [wrapPosixHookCommand(path)]
     }
   ],
   [

@@ -3067,7 +3067,8 @@
             "1e4b81d892": "Thump",
             "86af8d938c": "Bong",
             "80f7cc95b3": "Two Tone",
-            "017abebfa6": "Son système par défaut"
+            "017abebfa6": "Son système par défaut",
+            "silent": "Silencieux"
           }
         }
       },
@@ -5646,6 +5647,7 @@
           "0777de5970": "Worktree principal (répertoire de clone d'origine)",
           "0f33af979b": "Checkout partiel. Les fichiers hors de ces chemins ne sont pas sur le disque.",
           "4f964d5e8c": "sparse",
+          "notificationsMuted": "Notifications désactivées",
           "7d517f82e2": "principal",
           "4eba2ea99e": "Échec du nommage automatique. Cliquez pour voir les détails.",
           "74522ee457": "échec du renommage",
@@ -5760,6 +5762,8 @@
           "84cdbb7e30": "Déplacer vers le statut",
           "56cde9e8e6": "Déplacer les statuts vers",
           "f50603c6b2": "Marquer comme non lu",
+          "muteNotifications": "Désactiver les notifications",
+          "unmuteNotifications": "Réactiver les notifications",
           "8dacff1fe0": "Marquer comme lu",
           "3baa7d6507": "Épingler",
           "697d0f6e1b": "Désépingler",
@@ -13659,6 +13663,7 @@
             "prepareSessionResumeFailed": "Impossible de préparer cette session pour la reprise.",
             "sessionDeleted": "Session supprimée",
             "sessionDeleteFailed": "Impossible de supprimer la session",
+            "sessionDeleteCheckingHost": "Vérification de {{value0}}…",
             "resumeInChatConflict": "Un autre chat tient déjà cette conversation.",
             "resumeInChatTranscriptMissing": "L'historique de cette conversation n'a pas pu être chargé, elle ne peut donc pas être reprise dans le chat.",
             "resumeInChatFailed": "Impossible de reprendre cette session dans un nouveau chat.",
@@ -13802,6 +13807,7 @@
             "deleteReasonNonLocalHost": "Seules les sessions de cet appareil peuvent être supprimées.",
             "deleteReasonSyntheticPath": "Cette session ne peut pas être supprimée depuis Quirky.",
             "deleteReasonUnsupportedAgent": "{{value0}} sessions ne peuvent pas être supprimées depuis Quirky.",
+            "deleteReasonHostUpdateRequired": "Mettez à jour {{value0}} pour supprimer ses sessions depuis ici.",
             "resumeInNewNativeChat": "Reprendre dans un nouveau chat",
             "resumeInNewCli": "Reprendre dans un nouveau terminal",
             "resumeInNewCliTooltipFork": "Démarre une nouvelle session de l’agent de terminal avec une copie de cette conversation.",
@@ -13810,6 +13816,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "Supprimer cette session ?",
             "description": "« {{value0}} » sera supprimée. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
+            "remoteDescription": "« {{value0}} » sera supprimée de {{value2}}. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
             "confirm": "Supprimer"
           },
           "FileExplorerNameFilter": {
@@ -13978,12 +13985,13 @@
             "sourceActionsUnavailable": "La source de la transcription n'est pas disponible."
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}} : {{settled}} sur {{total}} éléments potentiels de l’historique vérifiés",
             "fileCount_one": "{{value0}} fichier",
             "fileCount_other": "{{value0}} fichiers",
             "databaseCount_one": "{{value0}} base de données",
             "databaseCount_other": "{{value0}} bases de données",
             "scanning": "Analyse de {{value0}}",
-            "reading": "Lecture de {{value0}} fichiers",
+            "checking": "Vérification {{value0}}",
             "scanned": "{{value0}} analysés"
           }
         }
@@ -17547,6 +17555,10 @@
           "running": "Importation...",
           "import": "Importer depuis Orca Dev"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "Fusionner sans vérifier le head ?",
+        "mergeHeadFenceConfirm": "Fusionner quand même"
       }
     },
     "i18n": {
@@ -17592,6 +17604,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "La machine qui possède ce dépôt n'est pas encore connue. Reconnectez-la et réessayez.",
         "thisComputer": "cet ordinateur"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "Ce serveur ne peut pas confirmer que le head de la PR n'a pas changé depuis son chargement."
       }
     },
     "ssh": {
@@ -18933,6 +18948,7 @@
       "install": "Installer {{agent}}",
       "installManaged": "Installer la copie d'Quirky",
       "installed": "Installé",
+      "installedByQuirky": "Installé par Quirky · {{version}}",
       "notInstalled": "Non installé.",
       "progress": "Téléchargement de {{agent}}",
       "readFailed": "Impossible de vérifier {{agent}} sur cet hôte. Nouvel essai en cours.",
@@ -19316,8 +19332,12 @@
       "status": "PR #{{number}} non lié"
     },
     "discard": {
+      "deleteUntrackedFileDescription": "Cela supprimera définitivement ce fichier non suivi. Cette action est irréversible.",
+      "deleteUntrackedFilesDescription": "Cela supprimera définitivement ces {{count}} fichiers non suivis. Cette action est irréversible.",
       "restoreStagedVersionDescription": "Cela restaurera la dernière version intermédiaire et annulera la suppression. Cela ne peut pas être annulé.",
-      "unstagedChangesDescription": "Cela annulera les modifications non planifiées apportées à ce fichier. Cela ne peut pas être annulé."
+      "unstagedChangesDescription": "Cela annulera les modifications non planifiées apportées à ce fichier. Cela ne peut pas être annulé.",
+      "unstagedSelectionIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis de cette sélection. Cette action est irréversible.",
+      "unstagedFilesIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis parmi ces {{count}} fichiers. Cette action est irréversible."
     }
   },
   "agentsSidebarIntro": {
