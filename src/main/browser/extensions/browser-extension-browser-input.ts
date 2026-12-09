@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { BrowserWindow } from 'electron'
 import {
   BROWSER_EXTENSION_SURFACE_REQUESTED_CHANNEL,
   type BrowserExtensionSurfaceRequestEvent
@@ -14,6 +15,7 @@ import {
 } from '../../../shared/keybindings'
 import { isTrustedBrowserRenderer } from '../../ipc/browser-renderer-trust'
 import { isAgentInjectingInput } from '../agent-input-injection'
+import { getActiveExtensionPageId } from './api-runtime/browser-tabs'
 import { readContextMenuTarget } from './api-runtime/context-menus'
 import { browserExtensionOwnerForSession } from './browser-extension-sessions'
 import { grantBrowserExtensionSurface } from './browser-extension-surface-admission'
@@ -170,12 +172,25 @@ export function routeExtensionGuestShortcut(
   }
   const result = api.command(guest.id, input)
   if (result?.kind === 'popup') {
+    const window = BrowserWindow.fromWebContents(host)
+    const isTargetCurrent = () =>
+      window !== null &&
+      !window.isDestroyed() &&
+      window.isVisible() &&
+      !window.isMinimized() &&
+      window.isFocused() &&
+      getActiveExtensionPageId(host) === browserPageId &&
+      owner.isCurrent()
+    if (!isTargetCurrent()) {
+      return false
+    }
     const surface = grantBrowserExtensionSurface({
       host,
       page: guest,
       extension: result.extension,
       url: result.url,
-      partition: owner.partition
+      partition: owner.partition,
+      isTargetCurrent
     })
     host.send(BROWSER_EXTENSION_SURFACE_REQUESTED_CHANNEL, {
       browserPageId,

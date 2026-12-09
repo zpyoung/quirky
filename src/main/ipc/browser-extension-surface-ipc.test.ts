@@ -87,6 +87,7 @@ function fixture(tabId = 11, windowId = 21) {
     send: vi.fn()
   })
   const visible = vi.fn(() => true)
+  const focused = vi.fn(() => true)
   const guest = Object.assign(new EventEmitter(), {
     id: tabId,
     session,
@@ -109,6 +110,7 @@ function fixture(tabId = 11, windowId = 21) {
     id: windowId,
     isDestroyed: () => false,
     isMinimized: () => false,
+    isFocused: focused,
     isVisible: visible,
     webContents: host
   })
@@ -135,6 +137,7 @@ function fixture(tabId = 11, windowId = 21) {
     host,
     guest,
     visible,
+    focused,
     tabId,
     windowId,
     session,
@@ -156,13 +159,16 @@ it('shows manifest and tab-local titles in the toolbar, using the name for an ex
   })
 })
 
-it('never sends a popup grant to a different Session or a hidden owner window', async () => {
+it('never sends a popup grant to a different Session or a background owner window', async () => {
   const target = fixture()
   const foreign = fixture(12, 22)
   expect(await target.action('openPopup', { windowId: foreign.windowId })).toEqual({
     ok: false,
     error: `No window with id: ${foreign.windowId}.`
   })
+  target.focused.mockReturnValue(false)
+  expect(await target.action('openPopup', {})).toMatchObject({ ok: false })
+  target.focused.mockReturnValue(true)
   target.visible.mockReturnValue(false)
   expect(await target.action('openPopup', {})).toMatchObject({
     ok: false,

@@ -56,7 +56,11 @@ type Target = {
   isCurrent: () => boolean
 }
 
-function visibleTarget(host: WebContents, browserPageId: string): Target | null {
+function resolveTarget(
+  host: WebContents,
+  browserPageId: string,
+  requireForeground = true
+): Target | null {
   const window = BrowserWindow.fromWebContents(host)
   const owner = getBrowserExtensionPageTarget(host, browserPageId)
   const selection = getExtensionPageSelection(host)
@@ -67,8 +71,7 @@ function visibleTarget(host: WebContents, browserPageId: string): Target | null 
   const session = page.session
   const isCurrent = () =>
     !window.isDestroyed() &&
-    window.isVisible() &&
-    !window.isMinimized() &&
+    (!requireForeground || (window.isVisible() && !window.isMinimized() && window.isFocused())) &&
     !page.isDestroyed() &&
     page.session === session &&
     isTrustedBrowserRenderer(host) &&
@@ -92,7 +95,7 @@ function watchActionInput(host: WebContents): void {
       return
     }
     const selected = getActiveExtensionPageId(host)
-    const target = selected && visibleTarget(host, selected)
+    const target = selected && resolveTarget(host, selected)
     state.input = target ? { target, time: Date.now() } : undefined
   }
   host.on('before-mouse-event', (event, input) => {
@@ -205,7 +208,7 @@ function findTarget(
   const page = webContents.fromId(tabId)
   const host = page && !page.isDestroyed() ? page.hostWebContents : null
   const browserPageId = host ? getActiveExtensionPageId(host) : undefined
-  const target = host && browserPageId ? visibleTarget(host, browserPageId) : null
+  const target = host && browserPageId ? resolveTarget(host, browserPageId) : null
   return target &&
     target.page === page &&
     target.session === session &&
@@ -227,7 +230,7 @@ async function handleRequest(
     closeBrowserExtensionSurface(host, request.token)
     return null
   }
-  const target = visibleTarget(host, request.browserPageId)
+  const target = resolveTarget(host, request.browserPageId, request.kind !== 'list')
   if (!target) {
     return null
   }
