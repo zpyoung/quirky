@@ -186,3 +186,27 @@ describe('pairing ticket exchange', () => {
     expect(registry.validateToken(offer.token)).toBeNull()
   })
 })
+
+describe('first sighting that cannot be saved', () => {
+  it('stays signed in and is written by the retry', () => {
+    vi.useFakeTimers()
+    try {
+      const registry = new DeviceRegistry(dir)
+      const offer = registry.getOrCreatePendingDevice('Phone', 'mobile')
+      const save = registry['save'].bind(registry)
+      registry['save'] = vi.fn(() => {
+        throw new Error('disk full')
+      })
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      expect(() => registry.updateLastSeen(offer.deviceId)).toThrow('disk full')
+      expect(registry.getDevice(offer.deviceId)?.lastSeenAt).toBeGreaterThan(0)
+
+      registry['save'] = save
+      vi.advanceTimersByTime(60_000)
+      expect(new DeviceRegistry(dir).getDevice(offer.deviceId)?.lastSeenAt).toBeGreaterThan(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

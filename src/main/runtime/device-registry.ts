@@ -51,6 +51,8 @@ export type { DeviceEntry, DeviceKeyLookup, TokenDeviceEntry }
 // Why: a lastSeen refresh is pure bookkeeping, so coalesce reconnect bursts into one write instead of
 // paying a secure-file rewrite (two synchronous PowerShell ACL spawns on Windows) per connection.
 const LAST_SEEN_FLUSH_DELAY_MS = 250
+// Unpersisted, a restart would refuse and prune a signed-in row as an expired unused offer.
+const FIRST_SIGHTING_RETRY_MS = 60_000
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
 export class DeviceRegistry {
@@ -64,6 +66,7 @@ export class DeviceRegistry {
   private pendingLastSeenFlush: NodeJS.Timeout | null = null
   /** First sightings this session, kept even when their persist failed. */
   private readonly seenDeviceIds = new Set<string>()
+  private firstSightingRetryPending = false
 
   constructor(userDataPath: string) {
     this.registryPath = join(userDataPath, DEVICE_REGISTRY_FILENAME)
@@ -362,7 +365,7 @@ export class DeviceRegistry {
     // Why: a failed write must not leave a scanned device never-scanned on disk, where rotation drops it.
     this.seenDeviceIds.add(deviceId)
     const seenAt = Date.now()
-    this.replaceRow(deviceId, ({ offerExpiresAt: _paired, ...device }) =>
+    const sight = ({ offerExpiresAt: _paired, ...device }: DeviceEntry): DeviceEntry =>
       seen(
         device.ticket === true && device.lastSeenAt === 0
           ? { ...device, ticketFirstSeenAt: seenAt }
@@ -370,7 +373,15 @@ export class DeviceRegistry {
         seenAt,
         sourceClass
       )
-    )
+    try {
+      this.replaceRow(deviceId, sight)
+    } catch (error) {
+      // Keep the sighting in memory so any later save writes it, and retry until one lands.
+      this.devices = this.devices.map((d) => (d.deviceId === deviceId ? sight(d) : d))
+      this.firstSightingRetryPending = true
+      this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
+      throw error
+    }
   }
 
   /**
@@ -388,13 +399,14 @@ export class DeviceRegistry {
     this.devices = this.devices.map((device) =>
       device === existing ? seen(device, seenAt, sourceClass) : device
     )
+    this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
+  }
+
+  private scheduleLastSeenFlush(delayMs: number): void {
     if (this.pendingLastSeenFlush) {
       return
     }
-    this.pendingLastSeenFlush = setTimeout(
-      () => this.flushPendingLastSeen(),
-      LAST_SEEN_FLUSH_DELAY_MS
-    )
+    this.pendingLastSeenFlush = setTimeout(() => this.flushPendingLastSeen(), delayMs)
     // Why: bookkeeping must never hold the process open.
     this.pendingLastSeenFlush.unref?.()
   }
@@ -406,7 +418,15 @@ export class DeviceRegistry {
     }
     this.cancelPendingLastSeenFlush()
     // Why: matches the async hardening path — a failed bookkeeping write must not take down the runtime.
-    this.saveOrLog({}, 'persist device lastSeen')
+    try {
+      this.save(this.devices)
+      this.firstSightingRetryPending = false
+    } catch (error) {
+      console.error('[runtime] Failed to persist device lastSeen:', error)
+      if (this.firstSightingRetryPending) {
+        this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
+      }
+    }
   }
 
   private pruneExpiredOffers(live: DeviceEntry[]): void {
