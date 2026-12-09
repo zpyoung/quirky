@@ -136,8 +136,7 @@ function closestWaiting(matches: RuleMatch[]): WorkspaceCleanupWaiting | undefin
 
 function protectionCause(
   input: WorkspaceCleanupEvaluationInput,
-  policy: ResolvedWorkspaceCleanupPolicy,
-  reason: WorkspaceCleanupRuleReason
+  policy: ResolvedWorkspaceCleanupPolicy
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
     if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
@@ -187,7 +186,7 @@ export function evaluateWorkspaceCleanup(
   if (elapsedMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
     return { action: 'keep', cause: 'recently-active', reason }
   }
-  const protection = protectionCause(input, policy, reason)
+  const protection = protectionCause(input, policy)
   if (protection) {
     return { action: 'keep', cause: protection, reason }
   }
