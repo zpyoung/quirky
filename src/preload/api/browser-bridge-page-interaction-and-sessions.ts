@@ -2,37 +2,17 @@ import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../api-types'
 import type { BrowserUserAgentMode } from '../../shared/browser-user-agent-mode'
 import type { GrabIntent } from '../../shared/browser-grab-types'
+import type {
+  BrowserContextMenuRequestedEvent,
+  BrowserTargetUrlChangedEvent
+} from '../../shared/browser-guest-events'
 
 export const browserPageInteractionAndSessionsApi = {
   onContextMenuRequested: (
-    callback: (event: {
-      browserPageId: string
-      x: number
-      y: number
-      screenX: number
-      screenY: number
-      pageUrl: string
-      linkUrl: string | null
-      selectionText: string
-      canGoBack: boolean
-      canGoForward: boolean
-    }) => void
+    callback: (event: BrowserContextMenuRequestedEvent) => void
   ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: {
-        browserPageId: string
-        x: number
-        y: number
-        screenX: number
-        screenY: number
-        pageUrl: string
-        linkUrl: string | null
-        selectionText: string
-        canGoBack: boolean
-        canGoForward: boolean
-      }
-    ) => callback(data)
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserContextMenuRequestedEvent) =>
+      callback(data)
     ipcRenderer.on('browser:context-menu-requested', listener)
     return () => ipcRenderer.removeListener('browser:context-menu-requested', listener)
   },
@@ -41,6 +21,12 @@ export const browserPageInteractionAndSessionsApi = {
       callback(data)
     ipcRenderer.on('browser:context-menu-dismissed', listener)
     return () => ipcRenderer.removeListener('browser:context-menu-dismissed', listener)
+  },
+  onTargetUrlChanged: (callback: (event: BrowserTargetUrlChangedEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserTargetUrlChangedEvent) =>
+      callback(data)
+    ipcRenderer.on('browser:target-url-changed', listener)
+    return () => ipcRenderer.removeListener('browser:target-url-changed', listener)
   },
   onNavigationUpdate: (
     callback: (event: { browserPageId: string; url: string; title: string }) => void

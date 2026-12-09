@@ -268,6 +268,7 @@
     "view": "表示",
     "reload": "リロード",
     "forceReload": "強制リロード",
+    "toggleDevTools": "開発者ツールの切り替え",
     "resetSize": "サイズをリセット",
     "zoomIn": "ズームイン",
     "zoomOut": "ズームアウト",
@@ -9292,6 +9293,11 @@
               "invert": "反転",
               "opposite": "逆"
             },
+            "linkRoutingBackground": {
+              "background": "バックグラウンド",
+              "focus": "フォーカス",
+              "tab": "タブ"
+            },
             "72c58f7792": "ウェブビュー",
             "82ba1c80ea": "ローカルホスト",
             "bea27bac4b": "リンク",
@@ -11299,6 +11305,10 @@
           "titleQuirky": "Shift を押しながらクリックすると Quirky で開きます",
           "descriptionSystem": "リンクは Quirky で開きます。{{chord}}+クリックすると、システムのブラウザで開きます。",
           "descriptionQuirky": "リンクはシステムのブラウザで開きます。有効にすると、{{chord}}+クリックで Quirky 内蔵のブラウザで開きます。"
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "リンクをバックグラウンドで開く",
+          "description": "ターミナル、チャット、Markdown のリンクを、クリックした場所からフォーカスを移さずにブラウザーで開きます。"
         },
         "PluginConsentDialog": {
           "workerTrust": "バックグラウンドワーカー — 自身のプロセスを実行",
@@ -15943,7 +15953,6 @@
             "ec75d0c412": "ブラウザの開発ツールを開く",
             "fc9be38f6f": "ページ要素に注釈を付ける",
             "fdfc7fe0ef": "ページ要素を取得する",
-            "a8f37f70c3": "ページの検査",
             "1b179ab561": "ページの URL をコピー",
             "f7ab83f7ed": "デフォルトのブラウザでページを開く",
             "0e080d820e": "リロード",
@@ -16006,7 +16015,26 @@
             "09a9489aa5": "表示",
             "2a4c4b8e1f": "コピー",
             "b71dc3d930": "再接続",
-            "fileUrlUnsupported": "このブラウザタブではローカルファイルを開くことができません。代わりに、ファイルで「プレビューを横に開く」を使用してください。"
+            "fileUrlUnsupported": "このブラウザタブではローカルファイルを開くことができません。代わりに、ファイルで「プレビューを横に開く」を使用してください。",
+            "addToDictionary": "辞書に追加",
+            "undo": "元に戻す",
+            "redo": "やり直す",
+            "cut": "切り取り",
+            "paste": "貼り付け",
+            "pasteAndMatchStyle": "スタイルを合わせて貼り付け",
+            "pasteAsPlainText": "プレーンテキストとして貼り付け",
+            "selectAll": "すべて選択",
+            "openImageInNewTab": "画像を新しいタブで開く",
+            "saveImage": "画像を保存",
+            "copyImage": "画像をコピー",
+            "copyImageAddress": "画像アドレスをコピー",
+            "searchSelection": "{{value0}} で「{{value1}}」を検索",
+            "inspect": "検証",
+            "devToolsTitle": "DevTools",
+            "devToolsDockRight": "右側にドッキング",
+            "devToolsDockBottom": "下部にドッキング",
+            "devToolsUndock": "別ウィンドウで開く",
+            "devToolsClose": "DevTools を閉じる"
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "キャンセル",
@@ -18259,7 +18287,9 @@
         },
         "BrowserTab": {
           "closeOthers": "その他を閉じる",
-          "closeTabsToLeft": "左側のすべてのタブを閉じる"
+          "closeTabsToLeft": "左側のすべてのタブを閉じる",
+          "muteTab": "タブをミュート",
+          "unmuteTab": "タブのミュートを解除"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "その他を閉じる",
@@ -19007,12 +19037,8 @@
       "certificateDateInvalid": "{{value0}} の証明書は現在の日時では有効ではありません。",
       "certificateAuthorityInvalid": "Quirky は {{value0}} の証明書を発行した認証局を信頼していません。",
       "certificateVerificationFailed": "Quirky は {{value0}} の証明書を検証できませんでした。",
-      "trustedCertificateGuidance": "ローカル開発では、可能な限り信頼されたローカル証明書を使用してください。",
       "retry": "再試行",
-      "copyAddress": "アドレスをコピー",
-      "addressCopied": "現在のページのアドレスをコピーしました。",
       "openExternally": "外部で開く",
-      "tryHttps": "HTTPS を試す",
       "proceedUnsafe": "続行（安全ではない）",
       "connecting": "接続中…",
       "certificateChallengeExpired": "この証明書の承認は期限切れです。ページを再試行して、承認をもう一度リクエストしてください。",
@@ -19020,7 +19046,23 @@
       "certificateChallengeUnavailable": "この証明書のリクエストは利用できなくなりました。ページを再試行して、もう一度リクエストしてください。",
       "certificateProceedFailed": "Quirky はこの証明書のリクエストを承認できませんでした。ページを再試行して、もう一度お試しください。",
       "sshRoutedHint": "このページは、ワークスペースの SSH ホストを介して参照します。ホストが切断されているか、このサイトにアクセスできない可能性があります。",
-      "recheckSshRoute": "接続チェックを実行する"
+      "recheckSshRoute": "接続チェックを実行する",
+      "notRunningTitle": "{{host}} ではまだ何も動いていません",
+      "notRunningDescription": "このアドレスの開発サーバーを起動してください。",
+      "refusedTitle": "{{host}} が接続を拒否しました",
+      "refusedDescription": "サイトが停止しているか、アドレスが間違っている可能性があります。",
+      "dnsTitle": "{{host}} が見つかりません",
+      "dnsDescription": "アドレスに入力ミスがないか確認してください。",
+      "offlineTitle": "オフラインです",
+      "timeoutTitle": "{{host}} の応答に時間がかかりすぎています",
+      "resetTitle": "{{host}} への接続が中断されました",
+      "routeDownTitle": "SSH ホストに接続できません",
+      "routeDownDescription": "このページはワークスペースの SSH ホスト経由で読み込まれますが、現在そのホストに接続されていません。",
+      "waiting": "サーバーが応答すると再読み込みします",
+      "waitingForHost": "SSH ホストに再接続すると再読み込みします",
+      "waitingForNetwork": "オンラインに戻ると再読み込みします",
+      "notRunningSshDescription": "ワークスペースの SSH ホストで開発サーバーを起動してください。",
+      "waitingForServer": "サーバーが起動すると再読み込みします"
     },
     "guestRecovery": {
       "title": "ブラウザページが停止しました",

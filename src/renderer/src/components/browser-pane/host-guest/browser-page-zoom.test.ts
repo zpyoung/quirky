@@ -3,7 +3,6 @@ import {
   applyBrowserPageZoom,
   browserPageZoomLevelToPercent,
   forgetExplicitBrowserPageZoomLevel,
-  getBrowserPageZoomIndicatorState,
   getExplicitBrowserPageZoomLevel,
   nextBrowserPageZoomLevel,
   normalizeBrowserPageZoomLevel,
@@ -309,22 +308,5 @@ describe('browser panes sharing one hostname', () => {
     setBrowserPageZoomLevel(tabB, 0.5)
 
     expect(hostLevel).toBe(0.5)
-  })
-})
-
-describe('getBrowserPageZoomIndicatorState', () => {
-  it('shows browser zoom percent only while feedback is active', () => {
-    expect(
-      getBrowserPageZoomIndicatorState({ feedbackVisible: true, isDefaultZoom: false })
-    ).toEqual({
-      ariaHidden: false,
-      opacityClassName: 'opacity-100'
-    })
-    expect(
-      getBrowserPageZoomIndicatorState({ feedbackVisible: false, isDefaultZoom: false })
-    ).toEqual({
-      ariaHidden: true,
-      opacityClassName: 'opacity-0'
-    })
   })
 })

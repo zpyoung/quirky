@@ -4,6 +4,7 @@ import { translateSearchKeyword } from './settings-search-keywords'
 import { getBrowserUserAgentSearchEntry } from './browser-user-agent-search'
 import {
   getBrowserLinkRoutingDescription,
+  getLinkRoutingBackgroundSearchEntry,
   getLinkRoutingModifierDescription,
   getLinkRoutingModifierTitle
 } from './browser-link-routing-copy'
@@ -296,6 +297,7 @@ export function getBrowserPaneSearchEntries(
         )
       ]
     },
-    getBrowserUserAgentSearchEntry()
+    getBrowserUserAgentSearchEntry(),
+    getLinkRoutingBackgroundSearchEntry()
   ]
 }

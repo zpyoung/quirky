@@ -44,7 +44,6 @@
 1 src/renderer/src/components/editor/markdown-preview-link-actions.ts
 1 src/renderer/src/components/editor/markdown-preview-system-link-action.ts
 1 src/renderer/src/components/editor/restored-editor-workspace-runtime-owner.ts
-2 src/renderer/src/components/editor/rich-markdown-editor-click-routing.ts
 2 src/renderer/src/components/editor/useEditorPanelContentState.ts
 1 src/renderer/src/components/editor/useEditorPanelFileContentLoader.ts
 2 src/renderer/src/components/editor/useMarkdownDocuments.ts
@@ -246,7 +245,6 @@
 1 src/renderer/src/hooks/ipc-events/browser-state-ipc-bridge.ts
 1 src/renderer/src/hooks/ipc-events/runtime-environment-subscription-selection.ts
 1 src/renderer/src/hooks/ipc-events/settings-sidebar-ipc-bridge.ts
-1 src/renderer/src/hooks/ipc-events/tab-lifecycle-ipc-bridge.ts
 1 src/renderer/src/hooks/ipc-events/terminal-request-ipc-bridge.ts
 2 src/renderer/src/hooks/use-active-skill-discovery-runtime-target.ts
 1 src/renderer/src/hooks/useActiveProjectSkillRuntime.ts

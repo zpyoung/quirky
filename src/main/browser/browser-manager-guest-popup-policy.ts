@@ -1,11 +1,12 @@
-import { shell } from 'electron'
-import { normalizeExternalBrowserUrl, redactKagiSessionToken } from '../../shared/browser-url'
+import { normalizeExternalBrowserUrl } from '../../shared/browser-url'
 import { trackBrowserGuestInputGesture } from './browser-guest-input-gesture'
 import {
   isNewBrowserTabPopupIntent,
   isBrowserTabPopupRequest,
+  isSystemBrowserChordPopupRequest,
   normalizeBrowserPopupUrl
 } from './browser-popup-new-tab-intent'
+import { openPopupInSystemBrowser } from './browser-popup-system-browser'
 import { SAFE_POPUP_WINDOW_OPTIONS, safeOrigin } from './browser-manager-types'
 import { openPopupWithOriginBar, type PopupChildWindowOptions } from './popup-origin-bar-window'
 import { BrowserManagerNavigation } from './browser-manager-navigation'
@@ -30,22 +31,36 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     guest.on('did-create-window', handleDidCreateWindow)
     guest.setWindowOpenHandler(({ url, frameName, disposition, postBody, features, referrer }) => {
       // Why: as in Chrome, every open spends the click, so a popup's click cannot fund a later tab.
+      const systemBrowserChord = gesture.takeSystemBrowserChord()
       const clicked = gesture.consume()
       const ownerContext = this.resolvePopupOwnerContext(guest.id)
       const browserTabId = ownerContext?.browserTabId ?? null
       const externalUrl = normalizeExternalBrowserUrl(url)
+      const openExternal = (targetUrl: string): void => {
+        openPopupInSystemBrowser(targetUrl, (origin) =>
+          this.forwardOrQueuePopupEvent(guest.id, { origin, action: 'opened-external' })
+        )
+      }
+      if (
+        externalUrl &&
+        isSystemBrowserChordPopupRequest({ disposition, postBody }, systemBrowserChord)
+      ) {
+        openExternal(externalUrl)
+        return { action: 'deny' }
+      }
+      const newTabUrl = externalUrl ?? (isLocalFileLinkFromLocalPage(guest, url) ? url : null)
       // Why: one rule for every link and window.open; opener-dependent shapes are excluded by
       // isNewBrowserTabPopupIntent and still get a real child window below.
       if (
         ownerContext &&
-        externalUrl &&
+        newTabUrl &&
         isNewBrowserTabPopupIntent({ url, frameName, disposition, postBody })
       ) {
         // Why: one activation lets a page loop window.open, and each routed tab persists into
         // workspace session state, so only opens beyond the observed clicks draw on the budget.
         if (!clicked && !this.tryConsumePageInitiatedTab(ownerContext.rootGuestWebContentsId)) {
           this.forwardOrQueuePopupEvent(guest.id, {
-            origin: safeOrigin(externalUrl),
+            origin: safeOrigin(newTabUrl),
             action: 'blocked'
           })
           return { action: 'deny' }
@@ -53,12 +68,12 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         if (
           this.openLinkInQuirkyTab(
             ownerContext.browserTabId,
-            externalUrl,
+            newTabUrl,
             disposition !== 'background-tab'
           )
         ) {
           this.forwardOrQueuePopupEvent(guest.id, {
-            origin: safeOrigin(externalUrl),
+            origin: safeOrigin(newTabUrl),
             action: 'opened-in-quirky'
           })
         }
@@ -109,12 +124,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
             })
         }
       } else if (externalUrl && !postBody) {
-        // Why: Kagi target=_blank popup URLs still contain the bearer token; redact before handing to the OS browser.
-        void shell.openExternal(redactKagiSessionToken(externalUrl))
-        this.forwardOrQueuePopupEvent(guest.id, {
-          origin: safeOrigin(externalUrl),
-          action: 'opened-external'
-        })
+        openExternal(externalUrl)
       } else if (!this.requestExternalAppLaunch(guest, url, () => referrer.url || null)) {
         // Why: popup URLs can carry auth redirects/one-time tokens; surface only sanitized origin metadata.
         this.forwardOrQueuePopupEvent(guest.id, {
@@ -174,4 +184,9 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     }
     return openPopupWithOriginBar(options, url, () => false).contentWebContents
   }
+}
+
+// Web pages must not reach the filesystem; only a local page may link to local files.
+export function isLocalFileLinkFromLocalPage(guest: Electron.WebContents, url: string): boolean {
+  return url.startsWith('file:') && guest.getURL().startsWith('file:')
 }

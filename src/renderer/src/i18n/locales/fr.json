@@ -28,12 +28,8 @@
       "certificateDateInvalid": "Le certificat de {{value0}} n'est pas valide à la date et à l'heure actuelles.",
       "certificateAuthorityInvalid": "Quirky ne fait pas confiance à l'autorité qui a émis le certificat de {{value0}}.",
       "certificateVerificationFailed": "Quirky n'a pas pu vérifier le certificat de {{value0}}.",
-      "trustedCertificateGuidance": "Pour le développement local, utilisez si possible un certificat local de confiance.",
       "retry": "Réessayer",
-      "copyAddress": "Copier l'adresse",
-      "addressCopied": "Adresse de la page actuelle copiée.",
       "openExternally": "Ouvrir en externe",
-      "tryHttps": "Essayer HTTPS",
       "proceedUnsafe": "Continuer quand même (non sécurisé)",
       "connecting": "Connexion…",
       "certificateChallengeExpired": "Cette approbation de certificat a expiré. Rechargez la page pour en demander une nouvelle.",
@@ -41,7 +37,23 @@
       "certificateChallengeUnavailable": "Cette demande de certificat n'est plus disponible. Rechargez la page pour en demander une nouvelle.",
       "certificateProceedFailed": "Quirky n'a pas pu approuver cette demande de certificat. Rechargez la page et réessayez.",
       "sshRoutedHint": "Cette page parcourt l'hôte SSH de l'espace de travail : l'hôte peut être déconnecté ou incapable d'accéder à ce site.",
-      "recheckSshRoute": "Exécuter la vérification de la connexion"
+      "recheckSshRoute": "Exécuter la vérification de la connexion",
+      "notRunningTitle": "Rien ne tourne encore sur {{host}}",
+      "notRunningDescription": "Démarrez le serveur de développement de cette adresse.",
+      "refusedTitle": "{{host}} a refusé la connexion",
+      "refusedDescription": "Le site est peut-être hors service, ou l'adresse est incorrecte.",
+      "dnsTitle": "Impossible de trouver {{host}}",
+      "dnsDescription": "Vérifiez que l'adresse ne contient pas de faute.",
+      "offlineTitle": "Vous êtes hors ligne",
+      "timeoutTitle": "{{host}} a mis trop de temps à répondre",
+      "resetTitle": "La connexion à {{host}} a été interrompue",
+      "routeDownTitle": "Impossible de joindre l'hôte SSH",
+      "routeDownDescription": "Cette page passe par l'hôte SSH de l'espace de travail, qui n'est pas connecté pour le moment.",
+      "waiting": "Rechargement dès que le serveur répond",
+      "waitingForHost": "Rechargement dès que l'hôte SSH se reconnecte",
+      "waitingForNetwork": "Rechargement dès que vous êtes de nouveau en ligne",
+      "notRunningSshDescription": "Démarrez le serveur de développement sur l'hôte SSH de l'espace de travail.",
+      "waitingForServer": "Rechargement dès que le serveur démarre"
     },
     "guestRecovery": {
       "title": "Page du navigateur arrêtée",
@@ -372,6 +384,7 @@
     "view": "Affichage",
     "reload": "Recharger",
     "forceReload": "Forcer le rechargement",
+    "toggleDevTools": "Afficher/Masquer les outils de développement",
     "resetSize": "Réinitialiser la taille",
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
@@ -9420,6 +9433,11 @@
               "invert": "inverser",
               "opposite": "opposé"
             },
+            "linkRoutingBackground": {
+              "background": "arrière-plan",
+              "focus": "focus",
+              "tab": "onglet"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "click": "clic",
@@ -11385,6 +11403,10 @@
           "titleQuirky": "Maintenez Shift pour ouvrir dans Quirky",
           "descriptionSystem": "Les liens s'ouvrent dans Quirky ; {{chord}}+clic les envoie plutôt à votre navigateur système.",
           "descriptionQuirky": "Les liens s'ouvrent dans votre navigateur système. Une fois activé, {{chord}}+clic en ouvre un dans le navigateur intégré d'Quirky."
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "Ouvrir les liens en arrière-plan",
+          "description": "Les liens du terminal, du chat et du markdown s'ouvrent dans le navigateur sans retirer le focus de l'endroit où vous avez cliqué."
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "Afficher les actions de lien du terminal",
@@ -16027,6 +16049,25 @@
             "7c31b0da94": "Impossible de reprendre cet onglet. Vérifiez la session sur le téléphone, puis réessayez."
           },
           "BrowserPane": {
+            "addToDictionary": "Ajouter au dictionnaire",
+            "undo": "Annuler",
+            "redo": "Rétablir",
+            "cut": "Couper",
+            "paste": "Coller",
+            "pasteAndMatchStyle": "Coller et adapter le style",
+            "pasteAsPlainText": "Coller en texte brut",
+            "selectAll": "Tout sélectionner",
+            "openImageInNewTab": "Ouvrir l’image dans un nouvel onglet",
+            "saveImage": "Enregistrer l’image",
+            "copyImage": "Copier l’image",
+            "copyImageAddress": "Copier l’adresse de l’image",
+            "searchSelection": "Rechercher « {{value1}} » avec {{value0}}",
+            "inspect": "Inspecter",
+            "devToolsTitle": "DevTools",
+            "devToolsDockRight": "Ancrer à droite",
+            "devToolsDockBottom": "Ancrer en bas",
+            "devToolsUndock": "Ouvrir dans une fenêtre séparée",
+            "devToolsClose": "Fermer les DevTools",
             "1ded0d3168": "Copier la capture d'écran",
             "f30d2d35a7": "Capture effectuée",
             "fa6ea61de3": "Annuler",
@@ -16051,7 +16092,6 @@
             "ec75d0c412": "Ouvrir les devtools du navigateur",
             "fc9be38f6f": "Annoter un élément de la page",
             "fdfc7fe0ef": "Capturer un élément de la page",
-            "a8f37f70c3": "Inspecter la page",
             "1b179ab561": "Copier l'URL de la page",
             "f7ab83f7ed": "Ouvrir la page dans le navigateur par défaut",
             "0e080d820e": "Recharger",
@@ -18328,7 +18368,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Fermer les autres",
-          "closeTabsToLeft": "Fermer tous les onglets à gauche"
+          "closeTabsToLeft": "Fermer tous les onglets à gauche",
+          "muteTab": "Couper le son de l'onglet",
+          "unmuteTab": "Réactiver le son de l'onglet"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fermer les autres",

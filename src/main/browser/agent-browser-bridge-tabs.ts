@@ -106,6 +106,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
       const certificateFailure = this.browserManager.getBrowserPageCertificateFailure(tabId)
       result.push({
         browserPageId: tabId,
+        profileId: this.browserManager.getSessionProfileIdForTab(tabId) ?? 'default',
         index: index++,
         // Why: failed WebContents report chrome-error://, not the address the user asked to load.
         url: loadError?.validatedUrl ?? wc.getURL() ?? '',
