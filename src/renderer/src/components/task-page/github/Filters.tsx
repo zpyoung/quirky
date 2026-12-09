@@ -82,6 +82,7 @@ export function TaskPageGitHubFilters({
               type="button"
               onClick={() => {
                 const query = option.query
+                model.filteredDraftResumeRef.current = null
                 setTaskSearchInput(query)
                 setAppliedTaskSearch(query)
                 setActiveTaskPreset(option.id)

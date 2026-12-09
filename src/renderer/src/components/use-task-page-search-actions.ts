@@ -5,7 +5,7 @@ import {
   scopeGitHubTaskSearch,
   getDefaultPresetForGitHubTaskKind
 } from '@/components/task-page-github-task-kind'
-import { withQualifier } from '../../../shared/task-query'
+import { patchGitHubTaskQuery } from '@/components/task-page-github-filter-query'
 import type { TaskViewPresetId } from '../../../shared/ui-chrome-types'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -21,6 +21,8 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     taskSource,
     githubMode,
     taskSearchInput,
+    appliedTaskSearch,
+    filteredDraftResumeRef,
     setTaskSearchInput,
     setAppliedTaskSearch,
     taskSearchInputRef,
@@ -36,41 +38,20 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
   } = model
   const applyPRFilterChange = useCallback(
     (change: PRFilterChange): void => {
-      let next = scopeGitHubTaskSearch(taskSearchInput, activeGithubTaskKind)
-      // Why: withQualifier round-trips through parseTaskQuery so each dropdown's patch preserves prior filters and free-text.
-      if ('authors' in change) {
-        next = withQualifier(next, 'authors', change.authors ?? [])
-      }
-      if ('assignee' in change) {
-        next = withQualifier(next, 'assignee', change.assignee ?? null)
-      }
-      if ('labels' in change) {
-        next = withQualifier(next, 'labels', change.labels ?? [])
-      }
-      if ('state' in change && change.state) {
-        next = withQualifier(next, 'state', change.state)
-        if (change.state !== 'open') {
-          next = withQualifier(next, 'draft', null)
-        }
-      }
-      if ('draft' in change) {
-        next = withQualifier(next, 'draft', change.draft ? 'true' : 'false')
-      }
-      if ('reviewer' in change) {
-        // Why: the two reviewer qualifiers are mutually exclusive — clear the other whenever one is set so the chip matches the query.
-        const reviewer = change.reviewer ?? null
-        if (reviewer === null) {
-          next = withQualifier(next, 'reviewRequested', null)
-          next = withQualifier(next, 'reviewedBy', null)
-        } else if (reviewer.kind === 'requested') {
-          next = withQualifier(next, 'reviewedBy', null)
-          next = withQualifier(next, 'reviewRequested', reviewer.login)
-        } else {
-          next = withQualifier(next, 'reviewRequested', null)
-          next = withQualifier(next, 'reviewedBy', reviewer.login)
-        }
-      }
-      setTaskSearchInput(next)
+      // Why: patch the applied query, not the draft, so removing a filter keeps the terms the list is showing.
+      const applied = scopeGitHubTaskSearch(appliedTaskSearch, activeGithubTaskKind)
+      const next = patchGitHubTaskQuery(applied, change)
+      // Carry the filter change into a pending draft so its idle submit keeps the filter and the edits.
+      const draft = taskSearchInput.trim()
+        ? scopeGitHubTaskSearch(taskSearchInput, activeGithubTaskKind)
+        : applied
+      const draftQuery = draft === applied ? next : patchGitHubTaskQuery(draft, change)
+      // A filter click used to commit the draft immediately, so resume that click if we leave before idle.
+      filteredDraftResumeRef.current =
+        draftQuery === next
+          ? null
+          : { appliedQuery: next, githubItemsPreset: null, githubItemsQuery: draftQuery }
+      setTaskSearchInput(draftQuery)
       setAppliedTaskSearch(next)
       setActiveTaskPreset(null)
       setTaskResumeState({
@@ -83,6 +64,8 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     },
     [
       activeGithubTaskKind,
+      appliedTaskSearch,
+      filteredDraftResumeRef,
       setTaskResumeState,
       taskSearchInput,
       setActiveTaskPreset,
@@ -94,6 +77,7 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
   )
   const handleApplyTaskSearch = useCallback((): void => {
     const scoped = scopeGitHubTaskSearch(taskSearchInput, activeGithubTaskKind)
+    filteredDraftResumeRef.current = null
     setTaskSearchInput(scoped)
     setAppliedTaskSearch(scoped)
     setActiveTaskPreset(null)
@@ -105,6 +89,7 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     setTaskRefreshNonce((current) => current + 1)
   }, [
     activeGithubTaskKind,
+    filteredDraftResumeRef,
     setTaskResumeState,
     taskSearchInput,
     setTasksFiltering,
@@ -138,6 +123,7 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     (kind: GitHubTaskKind): void => {
       const preset = getDefaultPresetForGitHubTaskKind(kind)
       const query = getTaskPresetQuery(preset)
+      filteredDraftResumeRef.current = null
       setTaskSearchInput(query)
       setAppliedTaskSearch(query)
       setActiveTaskPreset(preset)
@@ -149,6 +135,7 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
       setTaskRefreshNonce((current) => current + 1)
     },
     [
+      filteredDraftResumeRef,
       setTaskResumeState,
       setActiveTaskPreset,
       setTasksFiltering,
