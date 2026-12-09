@@ -66,19 +66,31 @@ export type AvatarFloorHoldInput = {
    * from fresh state and never from the avatar's words.
    */
   verified?: { display: string[] }
+  /** The bot whose call this is; its hold also becomes a Needs you row, since no one may be watching its chat. */
+  botName?: string
 }
 
 export type AvatarFloorOutcome = 'approved' | 'declined' | 'timed-out'
 
 export type AvatarFloorRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'cancel'>
 
+const BOT_HOLD_MARKER = 'bot-'
+
 /** True for an ask the floor registered, so ask listeners can skip it. */
 export function isAvatarFloorRequestId(requestId: string): boolean {
   return requestId.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX)
 }
 
+/** True for a floor hold on a bot's call; both floor prefixes still lead, so only you may answer it. */
+export function isBotFloorRequestId(requestId: string): boolean {
+  return (
+    requestId.startsWith(`${AVATAR_FLOOR_REQUEST_ID_PREFIX}${BOT_HOLD_MARKER}`) ||
+    requestId.startsWith(`${AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX}${BOT_HOLD_MARKER}`)
+  )
+}
+
 function describeHold(input: AvatarFloorHoldInput): string {
-  const lines = [`The avatar wants to: ${input.summary}`, '']
+  const lines = [`${input.botName ?? 'The avatar'} wants to: ${input.summary}`, '']
   lines.push(...input.reasons.map((reason) => REASON_TEXT[reason]))
   if (input.commands.length > 0) {
     lines.push('', 'Commands it would run:')
@@ -113,7 +125,7 @@ export async function holdForYou(
       {
         id: FLOOR_QUESTION_ID,
         type: 'confirm',
-        header: 'The avatar needs you',
+        header: `${input.botName ?? 'The avatar'} needs you`,
         question: describeHold(input),
         required: true,
         default: false
@@ -128,7 +140,7 @@ export async function holdForYou(
         input.verified === undefined
           ? AVATAR_FLOOR_REQUEST_ID_PREFIX
           : AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
-      }${randomUUID()}`
+      }${input.botName === undefined ? '' : BOT_HOLD_MARKER}${randomUUID()}`
     }
   )
   const envelope = await registry.waitChunk(askId, AVATAR_FLOOR_HOLD_TIMEOUT_MS, signal)

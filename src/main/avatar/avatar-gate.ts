@@ -403,7 +403,10 @@ export class AvatarGate implements AvatarGateServices {
       prompts: card.prompts ?? [],
       originalText: this.originalTextFor(frame),
       worktreeId: card.worktreeId,
-      ...(card.verified === undefined ? {} : { verified: card.verified })
+      ...(card.verified === undefined ? {} : { verified: card.verified }),
+      ...(frame.bot === undefined
+        ? {}
+        : { botName: this.deps.bots?.botName(frame.bot.botId) ?? 'A bot' })
     })
     if (outcome === 'declined') {
       throw this.refuse(frame, 'avatar_floor_declined', 'You declined this.', { reasons })
