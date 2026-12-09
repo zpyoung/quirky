@@ -5546,6 +5546,8 @@
         },
         "WorktreeContextMenu": {
           "newChildWorktree": "新建子工作树…",
+          "copySubmenu": "复制",
+          "relationshipsSubmenu": "工作树关系",
           "c39c37676a": "创建一个组并将该项目移入其中。",
           "6664418e98": "新项目组",
           "e091caab15": "找不到该项目",

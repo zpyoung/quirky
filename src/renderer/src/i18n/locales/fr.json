@@ -5700,6 +5700,8 @@
         },
         "WorktreeContextMenu": {
           "newChildWorktree": "Nouvel arbre de travail enfant…",
+          "copySubmenu": "Copier",
+          "relationshipsSubmenu": "Liens de l’arbre de travail",
           "c39c37676a": "Créez un groupe et déplacez-y ce projet.",
           "6664418e98": "Nouveau groupe de projets",
           "e091caab15": "Le projet est introuvable",

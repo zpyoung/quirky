@@ -5546,6 +5546,8 @@
         },
         "WorktreeContextMenu": {
           "newChildWorktree": "子ワークツリーを作成…",
+          "copySubmenu": "コピー",
+          "relationshipsSubmenu": "ワークツリーの親子関係",
           "c39c37676a": "グループを作成し、このプロジェクトをそのグループに移動します。",
           "6664418e98": "新規プロジェクトグループ",
           "e091caab15": "プロジェクトが見つかりませんでした",

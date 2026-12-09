@@ -5546,6 +5546,8 @@
         },
         "WorktreeContextMenu": {
           "newChildWorktree": "새 하위 워크트리…",
+          "copySubmenu": "복사",
+          "relationshipsSubmenu": "워크트리 관계",
           "c39c37676a": "그룹을 만들고 이 프로젝트를 그룹으로 이동하세요.",
           "6664418e98": "새로운 프로젝트 그룹",
           "e091caab15": "프로젝트를 찾을 수 없습니다.",

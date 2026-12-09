@@ -5560,6 +5560,8 @@
         },
         "WorktreeContextMenu": {
           "newChildWorktree": "Nuevo árbol de trabajo secundario…",
+          "copySubmenu": "Copiar",
+          "relationshipsSubmenu": "Relaciones del árbol de trabajo",
           "c39c37676a": "Crea un grupo y mueve este proyecto a él.",
           "6664418e98": "Nuevo grupo de proyecto",
           "e091caab15": "No se pudo encontrar el proyecto.",
