@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@quirky/process-host'
 import { connect, type Socket } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { RelayFrameBuffer } from '../../../shared/relay-frame-buffer'
@@ -121,7 +122,9 @@ export class ScrcpyStreamSession {
     const { sdk, serial, maxSize } = this.options
     // The server is long-running, so spawn it directly rather than via the
     // request/response command runner.
-    this.server = spawn(sdk.adb, startScrcpyServerArgs(serial, { scid: this.scid, maxSize }), {
+    this.server = spawnProcess({
+      program: sdk.adb,
+      args: startScrcpyServerArgs(serial, { scid: this.scid, maxSize }),
       stdio: ['ignore', 'pipe', 'pipe']
     })
     let serverLog = ''
