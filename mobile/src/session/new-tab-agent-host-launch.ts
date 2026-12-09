@@ -1,4 +1,5 @@
 import type { MobileQuickCommandLaunch } from '../terminal/quick-commands'
+import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../../src/shared/terminal-quick-command-capabilities'
 import type { MobileSessionTab } from './mobile-session-route-types'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch-runtime-capability'
@@ -89,6 +90,11 @@ export async function launchNewTabAgentThroughHost(args: {
   const { options, pendingSelectionRef, showToast } = args
   const chat = options?.chat
   const prompt = chat?.prompt ?? options?.agentPrompt ?? options?.initialPrompt
+  const sessionOptions =
+    chat?.sessionOptions ??
+    (args.hostCapabilities?.includes(TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY)
+      ? options?.quickCommandSessionOptions
+      : undefined)
   // An agent row is a terminal and Chat is its own entry; a host that predates `surface` decides
   // for itself, as it always has.
   const surface = hostReadsAgentLaunchSurface(args.hostCapabilities)
@@ -118,7 +124,7 @@ export async function launchNewTabAgentThroughHost(args: {
     ...(chat?.attempt ? { operationId: chat.attempt.operationId } : {}),
     ...(afterTabId ? { placement: { afterTabId } } : {}),
     ...(surface ? { surface } : {}),
-    ...(chat?.sessionOptions ? { sessionOptions: chat.sessionOptions } : {}),
+    ...(sessionOptions ? { sessionOptions } : {}),
     ...(prompt?.trim() ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(chat
       ? {}

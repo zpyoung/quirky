@@ -1,4 +1,5 @@
 import { isTuiAgent, TUI_AGENT_CONFIG } from './tui-agent-config'
+import { normalizeAutomationLaunchOverrides } from './fork-automation-launch-settings/automation-launch-overrides-migration'
 import type {
   TerminalAgentQuickCommand,
   TerminalCommandQuickCommand,
@@ -131,12 +132,13 @@ export function normalizeTerminalQuickCommands(input: unknown): TerminalQuickCom
       if (agent === null) {
         continue
       }
-      const agentId = agent
+      const launchOverrides = normalizeAutomationLaunchOverrides(record.launchOverrides)
       normalized.push({
         ...base,
         action: 'agent-prompt',
-        agent: agentId,
-        prompt: hasPrompt ? String(record.prompt).trimEnd() : ''
+        agent,
+        prompt: hasPrompt ? String(record.prompt).trimEnd() : '',
+        ...(launchOverrides ? { launchOverrides } : {})
       })
     } else {
       const command = hasCommand ? String(record.command).trimEnd() : ''
@@ -156,7 +158,7 @@ export function normalizeTerminalQuickCommands(input: unknown): TerminalQuickCom
   return normalized
 }
 
-function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
+function hasExactKeys(record: object, keys: readonly string[]): boolean {
   const actual = Object.keys(record)
   return actual.length === keys.length && keys.every((key) => Object.hasOwn(record, key))
 }
@@ -193,10 +195,16 @@ function isNormalizedTerminalQuickCommand(value: unknown, expected: TerminalQuic
   }
   if (isTerminalAgentQuickCommand(expected)) {
     return (
-      hasExactKeys(command, ['id', 'label', 'action', 'agent', 'prompt', 'scope']) &&
+      hasExactKeys(
+        command,
+        expected.launchOverrides
+          ? ['id', 'label', 'action', 'agent', 'prompt', 'scope', 'launchOverrides']
+          : ['id', 'label', 'action', 'agent', 'prompt', 'scope']
+      ) &&
       command.action === 'agent-prompt' &&
       command.agent === expected.agent &&
-      command.prompt === expected.prompt
+      command.prompt === expected.prompt &&
+      isNormalizedLaunchSelection(command.launchOverrides, expected.launchOverrides)
     )
   }
   return (
@@ -204,6 +212,36 @@ function isNormalizedTerminalQuickCommand(value: unknown, expected: TerminalQuic
     command.action === 'terminal-command' &&
     command.command === expected.command &&
     command.appendEnter === expected.appendEnter
+  )
+}
+
+function isNormalizedLaunchSelection(
+  value: unknown,
+  expected: TerminalAgentQuickCommand['launchOverrides']
+): boolean {
+  if (!expected) {
+    return value === undefined
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  if (!hasExactKeys(value, Object.keys(expected))) {
+    return false
+  }
+  const model = 'model' in value ? value.model : undefined
+  if (model !== expected.model) {
+    return false
+  }
+  const options = 'optionValues' in value ? value.optionValues : undefined
+  if (!expected.optionValues) {
+    return options === undefined
+  }
+  return (
+    typeof options === 'object' &&
+    options !== null &&
+    !Array.isArray(options) &&
+    hasExactKeys(options, Object.keys(expected.optionValues)) &&
+    Object.entries(options).every(([key, option]) => expected.optionValues?.[key] === option)
   )
 }
 

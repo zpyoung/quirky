@@ -29,7 +29,7 @@ export type HostAgentLaunchArgs = {
   /** Absent uses the settings default; `null` means no arguments. */
   agentArgs?: string | null
   cwd?: string
-  /** The launch's session options; only string values reach the host, which reads no others. */
+  /** The launch's session options; the pane's wire format encodes Fast as text. */
   sessionOptions?: Record<string, SessionOptionValue>
   launchSource?: LaunchSource
   quickCommandLabel?: string | null
@@ -42,9 +42,14 @@ export type HostAgentLaunchArgs = {
 function stringSessionOptions(options: Record<string, SessionOptionValue> | undefined): {
   sessionOptions?: Record<string, string>
 } {
-  const strings = Object.entries(options ?? {}).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string'
-  )
+  const strings: [string, string][] = []
+  for (const [id, value] of Object.entries(options ?? {})) {
+    if (typeof value === 'string') {
+      strings.push([id, value])
+    } else if (id === 'fastMode') {
+      strings.push([id, String(value)])
+    }
+  }
   return strings.length > 0 ? { sessionOptions: Object.fromEntries(strings) } : {}
 }
 

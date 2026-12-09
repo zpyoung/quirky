@@ -263,6 +263,7 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
       worktreeId,
       ...(groupId ? { groupId } : {}),
       prompt: trimmedPrompt,
+      ...(sessionOptions ? { sessionOptions } : {}),
       ...(agentArgs !== undefined ? { agentArgs } : {}),
       ...(initialCwd?.trim() ? { cwd: initialCwd } : {}),
       // The same source main's window stamps on its own launches.
