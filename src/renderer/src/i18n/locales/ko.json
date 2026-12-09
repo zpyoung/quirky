@@ -579,7 +579,11 @@
           "wslFilesystemBoundaryTitle": "이 프로젝트는 Windows 드라이브에 저장되어 있습니다.",
           "wslFilesystemBoundaryDescription": "이 프로젝트의 Git은 WSL 파일 시스템 브리지를 통해 Windows 드라이브에 연결되는 {{distro}}에서 실행됩니다. git은 {{distro}}에 저장된 복사본에 비해 약 20배 느릴 것으로 예상됩니다.",
           "moveToGroupOtherHost": "프로젝트를 그룹으로 이동할 수 없습니다",
-          "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 참여할 수 있습니다."
+          "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 참여할 수 있습니다.",
+          "pendingRemovalRefused": "오프라인 중에 삭제한 프로젝트를 서버가 유지했습니다",
+          "removeProjectHostUnreachable": "서버에 연결할 수 없습니다. 지금 이 데스크톱에서 삭제하면 서버가 다시 연결될 때 Quirky가 서버에서도 삭제합니다.",
+          "removeProjectLocallyNow": "지금 이 데스크톱에서 삭제",
+          "removeProjectHostDisconnected": "서버 연결이 끊어졌습니다. 지금 이 데스크톱에서 삭제하면 다시 연결할 때 Quirky가 서버에서도 삭제합니다."
         },
         "settings": {
           "e12dab333b": "서버를 전환하지 못했습니다.",

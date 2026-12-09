@@ -579,7 +579,11 @@
           "wslFilesystemBoundaryTitle": "このプロジェクトは Windows ドライブに保存されています",
           "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブに到達します。 git は、{{distro}} 内に保存されたコピーよりも約 20 倍遅くなることが予想されます。",
           "moveToGroupOtherHost": "プロジェクトをグループに移動できませんでした",
-          "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。"
+          "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。",
+          "pendingRemovalRefused": "オフライン中に削除したプロジェクトがサーバーに残りました",
+          "removeProjectHostUnreachable": "サーバーに接続できません。今すぐこのデスクトップから削除すると、再接続時に Quirky がサーバーからも削除します。",
+          "removeProjectLocallyNow": "今すぐこのデスクトップから削除",
+          "removeProjectHostDisconnected": "サーバーが切断されています。今すぐこのデスクトップから削除すると、再接続時に Quirky がサーバーからも削除します。"
         },
         "settings": {
           "e12dab333b": "サーバーの切り替えに失敗しました",

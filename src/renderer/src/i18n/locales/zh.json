@@ -579,7 +579,11 @@
           "wslFilesystemBoundaryTitle": "该项目存储在 Windows 驱动器上",
           "wslFilesystemBoundaryDescription": "该项目的 Git 在 {{distro}} 中运行，它通过 WSL 文件系统桥到达 Windows 驱动器。预计 git 的速度比存储在 {{distro}} 内的副本慢大约 20 倍。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
-          "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组。项目只能加入保存在其所在计算机上的分组。"
+          "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组。项目只能加入保存在其所在计算机上的分组。",
+          "pendingRemovalRefused": "您在离线时删除的项目仍被服务器保留",
+          "removeProjectHostUnreachable": "无法连接其服务器。现在从此桌面移除，Quirky 会在服务器重新连接时将其从服务器移除。",
+          "removeProjectLocallyNow": "现在从此桌面移除",
+          "removeProjectHostDisconnected": "其服务器已断开连接。现在从此桌面移除，Quirky 会在您重新连接时将其从服务器移除。"
         },
         "settings": {
           "e12dab333b": "切换服务器失败",
