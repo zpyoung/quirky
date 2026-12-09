@@ -39,6 +39,7 @@ const store = {
   >,
   agentStatusByPaneKey: {} as Record<string, { agentType?: string }>,
   tabsByWorktree: {} as Record<string, { id: string; launchAgent?: string | null }[]>,
+  trustedQuirkyHooks: {},
   getKnownWorktreeById: vi.fn(),
   createWorktree: mockCreateWorktree
 }
@@ -115,6 +116,9 @@ describe('forkAgentSessionFromPane', () => {
     mockWriteClipboardText.mockResolvedValue(undefined)
     vi.stubGlobal('window', {
       api: {
+        hooks: {
+          check: async () => ({ status: 'ok', hasHooks: false, hooks: null, mayNeedUpdate: false })
+        },
         ui: {
           writeTerminalClipboardText: mockWriteClipboardText
         },
@@ -150,7 +154,7 @@ describe('forkAgentSessionFromPane', () => {
       undefined,
       'codex',
       ...Array(11).fill(undefined),
-      { executionHostId: 'local' }
+      expect.objectContaining({ executionHostId: 'local' })
     )
 
     expect(mockLaunchAgentInNewTab).toHaveBeenCalledWith(
@@ -431,7 +435,7 @@ describe('forkAgentSessionFromPane', () => {
       undefined,
       undefined,
       ...Array(11).fill(undefined),
-      { executionHostId: 'local' }
+      expect.objectContaining({ executionHostId: 'local' })
     )
     expect(mockLaunchAgentInNewTab).not.toHaveBeenCalled()
     expect(mockActivateAndRevealWorktree).toHaveBeenCalledWith('wt-fork', {

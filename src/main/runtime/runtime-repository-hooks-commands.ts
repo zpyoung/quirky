@@ -11,7 +11,6 @@ import { isENOENT } from '../ipc/filesystem-path-containment'
 import { isFolderRepo } from '../../shared/repo-kind'
 import { inspectSetupScriptImportCandidates } from '../../shared/setup-script-imports'
 import { joinWorktreeRelativePath } from './runtime-relative-paths'
-import { isRepoOnCatalogHost } from '../../shared/execution-host'
 import { readCreateSourceSetupHooks } from '../create-source-setup-hooks'
 
 type RuntimeRepositoryHooksCommandsDeps = {
@@ -48,7 +47,7 @@ export class RuntimeRepositoryHooksCommands {
 
   async checkRepoHooks(repoSelector: string, setupBaseRef?: string) {
     const repo = await this.deps.resolveRepo(repoSelector)
-    if (!isRepoOnCatalogHost(repo)) {
+    if (getStoredRepoSshConnectionId(repo)) {
       return { status: 'error' as const, hasHooks: false, hooks: null, mayNeedUpdate: false }
     }
     if (setupBaseRef !== undefined) {

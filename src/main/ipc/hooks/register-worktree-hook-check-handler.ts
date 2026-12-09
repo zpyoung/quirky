@@ -1,4 +1,4 @@
-import { isRepoOnCatalogHost } from '../../../shared/execution-host'
+import { getStoredRepoSshConnectionId } from '../../repo-execution-host'
 import { ipcMain } from 'electron'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { isFolderRepo } from '../../../shared/repo-kind'
@@ -24,7 +24,7 @@ export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): v
           mayNeedUpdate: false
         }
       }
-      if (!isRepoOnCatalogHost(repo)) {
+      if (getStoredRepoSshConnectionId(repo)) {
         // Why: this process serves no SSH filesystem.
         return {
           status: 'error',
