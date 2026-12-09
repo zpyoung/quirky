@@ -232,7 +232,7 @@ describe('pasteDraftWhenAgentReady', () => {
     expect(testState.storeSubscribers.size).toBe(0)
     expect(testState.ptyObserver).not.toBeNull()
     expect(testState.replayPreHandlerPtyData).toHaveBeenCalledWith('pty-1', testState.ptyObserver)
-    await flushMicrotasks()
+    await vi.advanceTimersByTimeAsync(0)
 
     expect(testState.sendRuntimePtyInputVerified).toHaveBeenCalledWith('pty-1', PASTED_ISSUE_URL)
     await vi.advanceTimersByTimeAsync(POST_PASTE_SUBMIT_DELAY_MS + CODEX_SUBMIT_RETRY_DELAY_MS)
@@ -399,6 +399,10 @@ describe('pasteDraftWhenAgentReady', () => {
   })
 
   it('submits in a separate write after force-pasting native-prefill agents', async () => {
+    testState.inspectRuntimeTerminalProcess.mockResolvedValue({
+      foregroundProcess: 'claude',
+      hasChildProcesses: false
+    })
     const promise = pasteDraftWhenAgentReady({
       tabId: 'tab-1',
       content: ISSUE_URL,
@@ -422,6 +426,10 @@ describe('pasteDraftWhenAgentReady', () => {
   })
 
   it('does not submit when the verified paste write fails', async () => {
+    testState.inspectRuntimeTerminalProcess.mockResolvedValue({
+      foregroundProcess: 'claude',
+      hasChildProcesses: false
+    })
     testState.sendRuntimePtyInputVerified.mockResolvedValueOnce(false)
 
     const promise = pasteDraftWhenAgentReady({
