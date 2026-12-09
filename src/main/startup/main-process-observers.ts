@@ -5,6 +5,7 @@ import { registerSystemResumeBroadcast } from '../system-resume-broadcast'
 import { agentHookServer } from '../agent-hooks/server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/hook-status-session-tabs-republish'
 import { initObservability } from '../observability'
+import { startMainStallTrace } from '../diagnostics/main-stall-trace'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/durable-crash-breadcrumb'
 import { reportPreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { getCanonicalUserDataPath } from '../persistence'
@@ -59,6 +60,10 @@ export function initializeMainProcessObservers(): void {
   // Honors DO_NOT_TRACK / QUIRKY_TELEMETRY_DISABLED / QUIRKY_DIAGNOSTICS_DISABLED
   // / CI internally; those gates do not need to be re-checked here.
   initObservability()
+  const stopStallTrace = startMainStallTrace()
+  if (stopStallTrace) {
+    app.once('will-quit', stopStallTrace)
+  }
   recordDurableCrashBreadcrumb('main_process_lifecycle_started', {
     packaged: app.isPackaged,
     platform: process.platform
