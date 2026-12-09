@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Copy, TextSelect, X } from 'lucide-react-native'
+import { Copy, GitFork, TextSelect, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { ActionSheetContent } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
@@ -9,21 +9,26 @@ import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { nativeChatMessagePlainText } from './mobile-native-chat-message-plain-text'
 import type { MobileNativeChatMessageDetails } from './mobile-native-chat-row-overlays'
+import type { MobileChatFork } from './use-mobile-chat-fork'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 type Props = {
   /** The long-pressed message. The owner mounts this only while the sheet is open. */
   message: NativeChatMessage
   /** What the row says about itself above the actions, such as a peer card's exact provenance. */
   details?: MobileNativeChatMessageDetails
+  fork?: MobileChatFork
   onClose: () => void
 }
 
 export function MobileNativeChatMessageActionsSheet({
   message,
   details,
+  fork,
   onClose
 }: Props): React.JSX.Element {
   const clipboard = useClipboardWriter()
+  const t = useMobileTranslation()
   const [sheetVisible, setSheetVisible] = useState(true)
   const [selecting, setSelecting] = useState(false)
   // Wait for the drawer to unmount before presenting another native modal.
@@ -64,7 +69,20 @@ export function MobileNativeChatMessageActionsSheet({
               onPress: () => {
                 selectRequested.current = true
               }
-            }
+            },
+            ...(fork
+              ? [
+                  {
+                    label: t('session.chat.fork.fromResponse', 'Fork from this response'),
+                    icon: GitFork,
+                    disabled: fork.pending || fork.unavailable !== null,
+                    onPress: () => {
+                      closeSheet()
+                      void fork.run({ throughItemId: message.id })
+                    }
+                  }
+                ]
+              : [])
           ]}
         />
       </BottomDrawer>

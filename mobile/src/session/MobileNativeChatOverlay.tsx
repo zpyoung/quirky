@@ -29,6 +29,9 @@ import {
   MobileNativeChatConsultContext,
   type MobileNativeChatConsult
 } from './mobile-native-chat-consult-context'
+import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-command'
+import { MobileChatForkActions } from './MobileChatForkActions'
+import type { MobileChatFork } from './use-mobile-chat-fork'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />
@@ -72,6 +75,7 @@ type Props = {
   onConsultError?: (message: string) => void
   /** Opens a peer's session as a chat tab. */
   onOpenPeerSession?: (peerSessionId: string, peerName: string) => void
+  fork?: MobileChatFork
 }
 
 /** Keeps the terminal mounted underneath chat so its PTY subscription survives
@@ -101,7 +105,8 @@ export function MobileNativeChatOverlay({
   transcriptHidden = false,
   sessionOptionsHidden = false,
   onConsultError,
-  onOpenPeerSession
+  onOpenPeerSession,
+  fork
 }: Props): React.JSX.Element | null {
   const session = controller.nativeChatSession
   // The chat is drawn only with a resolved agent; the fallback never reaches the screen.
@@ -141,20 +146,59 @@ export function MobileNativeChatOverlay({
     },
     backgroundTasks: controller.nativeChatBackgroundTasks
   })
+  const hasForkActions =
+    fork !== undefined && !transcriptHidden && !controller.nativeChatConsult?.peerSession
+  const send = async (text: string): Promise<boolean> => {
+    const command = hasForkActions && fork.supported ? parseChatForkCommand(text) : null
+    if (!command || !fork) {
+      return images.sendNativeChat(text)
+    }
+    if (images.attachments.length || images.isAttaching || structuredComposer?.files.length) {
+      fork.reportError('Fork commands take text only. Remove the attachments before sending.')
+      return false
+    }
+    if (command.kind === 'fork' && command.extra) {
+      fork.reportError('Send /fork on its own, or use /btw to ask a side question.')
+      return false
+    }
+    const generation = getSendCompletionGeneration()
+    const edit = controller.getChatComposerEditGeneration()
+    const accepted = await fork.run(
+      command.kind === 'side' ? { sideQuestion: command.question } : {}
+    )
+    if (
+      accepted &&
+      getSendCompletionGeneration() === generation &&
+      controller.getChatComposerEditGeneration() === edit
+    ) {
+      controller.setChatComposerText((draft) => (draft === text ? '' : draft))
+    }
+    return accepted
+  }
   const trayWithAccessory = useMemo(
     () =>
-      composerAccessory
+      composerAccessory || hasForkActions
         ? {
             ...composerTray,
             content: (
               <>
+                {hasForkActions ? (
+                  <MobileChatForkActions
+                    fork={fork}
+                    onSide={() =>
+                      controller.setChatComposerText((draft) =>
+                        parseChatForkCommand(draft)?.kind === 'side' ? draft : `/btw ${draft}`
+                      )
+                    }
+                  />
+                ) : null}
                 {composerAccessory}
                 {composerTray.content}
               </>
             )
           }
         : composerTray,
-    [composerAccessory, composerTray]
+    [composerAccessory, composerTray, controller.setChatComposerText, fork, hasForkActions]
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
@@ -186,7 +230,10 @@ export function MobileNativeChatOverlay({
     return null
   }
   return (
-    <MobileNativeChatRowOverlaysHost conversation={{ surfaceId: sendSurfaceId, sessionId }}>
+    <MobileNativeChatRowOverlaysHost
+      conversation={{ surfaceId: sendSurfaceId, sessionId }}
+      {...(hasForkActions ? { fork } : {})}
+    >
       <View style={styles.overlay}>
         <MobileNativeChatVisualContext.Provider value={visuals}>
           <MobileNativeChatSkillFileSheetContext.Provider value={renderSkillFileSheet}>
@@ -230,7 +277,7 @@ export function MobileNativeChatOverlay({
                     hasMore={session.hasMore}
                     olderPages={session.olderPages}
                     onLoadEarlier={session.loadEarlier}
-                    onSend={images.sendNativeChat}
+                    onSend={hasForkActions ? send : images.sendNativeChat}
                     sendSurfaceId={sendSurfaceId}
                     getSendCompletionGeneration={getSendCompletionGeneration}
                     getComposerEditGeneration={controller.getChatComposerEditGeneration}

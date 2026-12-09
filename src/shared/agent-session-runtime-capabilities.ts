@@ -131,6 +131,9 @@ export const AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY =
 // on a host that lacks it.
 export const AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY =
   'agent-session.v1-chat-methods.v1' as const
+/** The host can fork a frozen journal through a finished response, even during another reply. */
+export const AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY =
+  'agent-session.completed-fork.v1' as const
 /** The client retires acknowledged echoes even when a catch-up snapshot skips their rows. */
 export const AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY =
   'agent-session.snapshot-catch-up.v1' as const
@@ -197,6 +200,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,

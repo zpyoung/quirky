@@ -300,12 +300,35 @@ export const AgentSessionForkParams = z
   .object({
     envelope: MutationEnvelope,
     fromItemId: Identifier('Invalid item id').optional(),
+    completed: z
+      .object({
+        throughItemId: Identifier('Invalid response id').optional(),
+        sideQuestion: z
+          .string()
+          .refine(
+            (text) => Buffer.byteLength(text, 'utf8') <= MAX_PROMPT_BYTES,
+            'Question is too long'
+          )
+          .optional()
+      })
+      .strict()
+      .optional(),
     title: z.string().min(1).max(MAX_TITLE_LENGTH).optional()
   })
   .strict()
+export type AgentSessionCompletedFork = NonNullable<
+  z.infer<typeof AgentSessionForkParams>['completed']
+>
+export type AgentSessionForkFailure =
+  | 'unsupported'
+  | 'busy'
+  | 'no-response'
+  | 'original-unavailable'
+  | 'failed'
+  | 'unconfirmed'
 export type AgentSessionForkResult =
-  | { ok: true; sessionId: string }
-  | { ok: false; reason: 'unsupported' | 'busy' | 'failed' }
+  | { ok: true; sessionId: string; agent?: string; questionAccepted?: boolean }
+  | { ok: false; reason: AgentSessionForkFailure }
 
 /** `agentSession.turnDiff`: one file's patch for a turn's `turn-changes` item. */
 export const AgentSessionTurnDiffParams = OptionsParams.extend({

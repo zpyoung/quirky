@@ -12,6 +12,8 @@ import {
 } from '../../../../../shared/native-chat-turn-layout'
 import { Badge } from '@/components/ui/badge'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { Button } from '@/components/ui/button'
+import { GitFork } from 'lucide-react'
 import {
   readStructuredAgentSessionItem,
   supportsStructuredAgentSessionItemDetail
@@ -166,7 +168,7 @@ function BlockView({
   turnEnded: boolean
   turnId: string | null
 }): React.JSX.Element | null {
-  const { roster, watchAgentsCard, sessionId, target } = useChatTurnEnv()
+  const { roster, watchAgentsCard, sessionId, target, fork } = useChatTurnEnv()
   const readFullItem = useCallback(
     async (itemId: string): Promise<AgentJournalRenderItem | null> =>
       (await supportsStructuredAgentSessionItemDetail(target))
@@ -177,12 +179,28 @@ function BlockView({
   switch (block.type) {
     case 'prose':
       return (
-        <Prose
-          text={block.text}
-          streaming={block.streaming}
-          tone={place === 'rail' ? 'rail' : 'answer'}
-          turnId={turnId}
-        />
+        <div>
+          <Prose
+            text={block.text}
+            streaming={block.streaming}
+            tone={place === 'rail' ? 'rail' : 'answer'}
+            turnId={turnId}
+          />
+          {fork?.responses.has(block.itemId) ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-chat-foreground-faint"
+              disabled={fork.unavailable !== null || fork.pending}
+              title={fork.unavailable ?? undefined}
+              onClick={() => void fork.run({ throughItemId: block.itemId })}
+            >
+              <GitFork aria-hidden="true" />
+              {translate('components.chat.fork.fromResponse', 'Fork from this response')}
+            </Button>
+          ) : null}
+        </div>
       )
     case 'reasoning':
       return (

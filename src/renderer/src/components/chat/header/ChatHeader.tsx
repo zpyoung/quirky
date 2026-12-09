@@ -14,24 +14,13 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { cacheExpiresSoon, cacheMsRemaining, formatCacheClock } from './cache-timer'
 import { useClock } from './use-clock'
 import { ChatHandleField } from './ChatHandleField'
+import { forkFailureWords } from '../session/use-chat-fork'
 
 export type ChatHeaderStatus =
   | { kind: 'working'; startedAt: number | null }
   | { kind: 'waiting' }
   | { kind: 'ready'; agentsRunning: number }
   | { kind: 'done'; agentsRunning: number }
-
-/** What a refused or failed fork tells the person. */
-export function forkFailureWords(reason: 'unsupported' | 'busy' | 'failed'): string {
-  switch (reason) {
-    case 'unsupported':
-      return translate('components.chat.header.forkUnsupported', "This agent can't fork a chat.")
-    case 'busy':
-      return translate('components.chat.header.forkBusy', 'Wait for the turn to finish, then fork.')
-    case 'failed':
-      return translate('components.chat.header.forkFailed', 'Could not fork this chat.')
-  }
-}
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 

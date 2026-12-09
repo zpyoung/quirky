@@ -4,10 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import type { MobileNativeChatController } from './use-mobile-native-chat-controller'
+import type { MobileChatFork } from './use-mobile-chat-fork'
 
 vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles, absoluteFillObject: {} },
-  View: 'View'
+  View: 'View',
+  Pressable: 'Pressable',
+  Text: 'Text'
 }))
 
 vi.mock('./MobileNativeChatView', () => ({ MobileNativeChatView: 'ChatView' }))
@@ -42,6 +45,8 @@ type Tick = {
   /** The host says a person's Stop is ending the turn. */
   stopping?: boolean
   acceptsImages?: boolean
+  fork?: MobileChatFork
+  send?: (text: string) => Promise<boolean>
 }
 
 function overlayElement(tick: Tick): ReturnType<typeof createElement> {
@@ -63,6 +68,7 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
     chatPending: [],
     chatImagePreviewsByMessageId: {},
     chatComposerText: '',
+    getChatComposerEditGeneration: () => 0,
     setChatComposerText: vi.fn(),
     nativeChatQueued: {
       cards: [],
@@ -76,7 +82,14 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
   } as unknown as MobileNativeChatController
   return createElement(MobileNativeChatOverlay, {
     controller,
-    images: {} as never,
+    images: {
+      attachments: [],
+      isAttaching: false,
+      attachImage: vi.fn(async () => undefined),
+      removeAttachment: vi.fn(),
+      sendNativeChat: tick.send ?? vi.fn(async () => true)
+    },
+    ...(tick.fork ? { fork: tick.fork } : {}),
     onMicPress: vi.fn(),
     micActive: false,
     dictationMode: 'toggle',
@@ -251,4 +264,36 @@ describe('MobileNativeChatOverlay attach button', () => {
     const view = renderer!.root.find((node) => node.type === 'ChatView')
     expect(typeof view.props.onAttachImage === 'function').toBe(accepts)
   })
+})
+
+it('routes /btw away from the live source and leaves the draft when the side send is unconfirmed', async () => {
+  const send = vi.fn(async () => true)
+  const run = vi.fn(async () => false)
+  let rendered: ReactTestRenderer | undefined
+  try {
+    await act(async () => {
+      rendered = create(
+        overlayElement({
+          streamLive: true,
+          send,
+          fork: {
+            supported: true,
+            unavailable: null,
+            pending: false,
+            latest: 'previous-reply',
+            responses: new Map<string, number>(),
+            reportError: vi.fn(),
+            run
+          }
+        })
+      )
+    })
+    const view = rendered?.root.find((node) => node.type === 'ChatView')
+    await expect(view?.props.onSend('/btw A side question')).resolves.toBe(false)
+    expect(run).toHaveBeenCalledWith({ sideQuestion: 'A side question' })
+    expect(send).not.toHaveBeenCalled()
+    expect(view?.props.onComposerTextChange).not.toHaveBeenCalled()
+  } finally {
+    act(() => rendered?.unmount())
+  }
 })

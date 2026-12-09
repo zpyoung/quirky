@@ -69,6 +69,7 @@ import { useChatFind } from './use-chat-find'
 import { useChatSessionErrorActions } from './use-chat-session-error-actions'
 import { useLiveChatAgent } from './use-live-chat-agent'
 import { useChatSplitShortcut } from './use-chat-split-shortcut'
+import { useChatFork } from './use-chat-fork'
 import { workspaceImageReaderFor } from './workspace-image-reading'
 
 export type ChatSessionProps = {
@@ -353,6 +354,16 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     },
     [agent, ownerWorktreeId, tabId, target]
   )
+  const fork = useChatFork({
+    target,
+    sessionId,
+    tabId,
+    worktreeId: ownerWorktreeId,
+    items: controller.journalItems,
+    working: controller.isWorking,
+    fence: controller.fence,
+    onForked
+  })
 
   const onBrainstormResumedElsewhere = useCallback(
     (resumedSessionId: string, resumedAgent: string) => {
@@ -471,6 +482,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           onOpenPlan={onOpenPlan}
           onOpenVisual={onOpenVisual}
           onForked={onForked}
+          {...(avatar ? {} : { fork })}
           workspaceRoot={imageRuntimeContext?.worktreePath ?? null}
           worktreeId={ownerWorktreeId}
           {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
@@ -553,6 +565,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   {...(avatar
                     ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } }
                     : {
+                        fork,
                         brainstorm: { awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm },
                         consult
                       })}

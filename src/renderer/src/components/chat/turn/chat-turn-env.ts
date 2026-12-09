@@ -10,6 +10,7 @@ import type { ConsultActions, DebateDecisionDraft } from '../consult/use-consult
 import type { ChatMarkdownAssets } from '../markdown'
 import type { WorkspaceImage } from '../panels/view-render/view-runtime'
 import type { AgentsCardWatch } from './use-agents-cards-on-screen'
+import type { ChatForkActions } from '../session/use-chat-fork'
 
 /** What the blocks of a turn need from the chat around them, supplied once by `ChatView`. */
 export type ChatTurnEnv = {
@@ -36,6 +37,7 @@ export type ChatTurnEnv = {
   readWorkspaceImage?: (relativePath: string) => Promise<WorkspaceImage>
   /** The host serves `agentSession.turnDiff` and `agentSession.fork`. */
   hostServesV1ChatMethods: boolean
+  fork?: ChatForkActions
   /** Lets an Agents card report when it is on screen, so the agent dock can step aside. */
   watchAgentsCard?: AgentsCardWatch
   /** The harness the chat is on now; a turn another harness made is rewound or forked back to it. */

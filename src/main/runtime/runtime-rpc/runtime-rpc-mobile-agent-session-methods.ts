@@ -22,6 +22,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.commands',
   'agentSession.readSkillFile',
   'agentSession.history',
+  'agentSession.fork',
   'agentSession.currentRequests',
   'agentSession.subscribe',
   'agentSession.unsubscribe',

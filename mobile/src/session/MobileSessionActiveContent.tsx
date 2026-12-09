@@ -13,6 +13,7 @@ import { useReportAgentFocus } from './use-report-agent-focus'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { FileReader } from './MobileSessionFileReader'
 import { MarkdownReader } from './MobileSessionMarkdownReader'
+import { useMobileChatFork } from './use-mobile-chat-fork'
 
 export function MobileSessionActiveContent({
   controller
@@ -92,6 +93,20 @@ export function MobileSessionActiveContent({
   } = controller
   const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
   const activeTab = controller.activeSessionTab
+  const chatSessionId = resolveMobileNativeChatSessionId(activeTab)
+  const chatFork = useMobileChatFork({
+    client,
+    sessionId: chatSessionId,
+    hostCapabilities: controller.hostCapabilities,
+    connected: connState === 'connected',
+    working: nativeChatController.nativeChatAgentWorking,
+    items: nativeChatController.nativeChatTurnJournal?.items,
+    getGeneration: controller.getSendCompletionGeneration,
+    fetchTabs: fetchSessionTabs,
+    getTabs: () => sessionTabsRef.current,
+    switchTab: switchSessionTab,
+    reportError: nativeChatSendError.show
+  })
   useReportAgentFocus({
     client: client ?? null,
     sessionId: activeTab?.type === 'agent-session' ? (activeTab.sessionId ?? null) : null,
@@ -276,7 +291,8 @@ export function MobileSessionActiveContent({
         sendErrorMessage={nativeChatSendError.message}
         onClearSendError={nativeChatSendError.clear}
         sendSurfaceId={controller.nativeChatScopeKey ?? ''}
-        sessionId={resolveMobileNativeChatSessionId(controller.activeSessionTab)}
+        sessionId={chatSessionId}
+        {...(activeTab?.type === 'agent-session' && chatSessionId ? { fork: chatFork } : {})}
         getSendCompletionGeneration={controller.getSendCompletionGeneration}
         keyboardInset={keyboardLift}
         onConsultError={nativeChatSendError.show}
