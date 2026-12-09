@@ -1,5 +1,4 @@
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
-import { WORKER_QUIET_MISSED_HEARTBEATS } from '../../shared/fork-workstreams/orchestrator-preamble'
 import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { PipelineSignalKind } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Todo, Workstream } from '../../shared/fork-workstreams/workstream-types'
@@ -290,10 +289,7 @@ export class WorkstreamSupervisor {
     this.waitingTerminals = stillWaiting
   }
 
-  /**
-   * A worker that has not reported done and has gone quiet wakes the orchestrator once per quiet
-   * spell, whatever it is waiting on: an unanswered question to the orchestrator included.
-   */
+  /** A transcript-proven stall wakes the orchestrator once per quiet spell. */
   async pollQuietWorkers(): Promise<void> {
     const observe = this.deps.quietWorkers
     if (!observe) {
@@ -303,9 +299,14 @@ export class WorkstreamSupervisor {
     for (const record of await this.activeRecords()) {
       let quiet: ReturnType<typeof observe>
       try {
-        quiet = observe(record.runId, WORKER_QUIET_MISSED_HEARTBEATS)
+        quiet = observe(record.runId)
       } catch (error) {
         console.warn('[workstreams] could not observe quiet workers', record.id, error)
+        for (const key of this.quietDispatches) {
+          if (key.startsWith(`${record.id}|`)) {
+            stillQuiet.add(key)
+          }
+        }
         continue
       }
       for (const worker of quiet) {
@@ -316,7 +317,7 @@ export class WorkstreamSupervisor {
           this.signal(record.id, {
             kind: 'worker-quiet',
             subject: worker.dispatchId,
-            summary: `${who} (dispatch ${worker.dispatchId}) has sent no heartbeat or worker_done in ${worker.quietMinutes} minutes. Check whether it is stuck or waiting on you.`
+            summary: `${who} (dispatch ${worker.dispatchId}) has shown no transcript progress for ${worker.quietMinutes} minutes. Check whether it is stalled.`
           })
         }
       }

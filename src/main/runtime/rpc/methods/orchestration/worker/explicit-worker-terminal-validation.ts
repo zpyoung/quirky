@@ -64,6 +64,14 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       `Terminal ${terminal} is not running a recognized agent.`
     )
   }
+  const status = await runtime.getTerminalAgentStatus?.(terminal).catch(() => null)
+  if (status?.status === 'working' || status?.status === 'permission') {
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `Terminal ${terminal} is busy. Wait for its current turn to end or start a new worker.`,
+      { effectsApplied: false }
+    )
+  }
 }
 
 /** A `--terminal` party: a terminal pane, or a chat named by its Quirky session ID. */
@@ -75,6 +83,17 @@ export async function assertExplicitWorkerUsable(args: {
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
 }): Promise<void> {
+  const occupied = args.db.findActiveDispatchForAssignee(
+    args.terminal.address,
+    args.runtime.getTerminalPaneKey(args.terminal.address) ?? undefined
+  )
+  if (occupied) {
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `Worker ${args.terminal.address} is already working on Dispatch ${occupied.id}.`,
+      { effectsApplied: false }
+    )
+  }
   const chat = chatAssigneeOf(args.terminal)
   await (chat
     ? assertExplicitWorkerChatUsable({ ...args, chat })

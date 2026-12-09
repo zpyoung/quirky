@@ -18,8 +18,8 @@ const CODEX_ITEM_ID = 'item-4'
 describe('codex approval items', () => {
   it('offers only the decisions this request named', () => {
     expect(codexApprovalOptions({ availableDecisions: ['accept', 'decline'] })).toEqual([
-      { id: 'accept', label: 'Allow' },
-      { id: 'decline', label: 'Deny' }
+      { id: 'accept', label: 'Allow', intent: 'allow_once' },
+      { id: 'decline', label: 'Deny', intent: 'reject_once' }
     ])
   })
 

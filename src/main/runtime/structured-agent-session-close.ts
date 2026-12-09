@@ -48,6 +48,8 @@ export type StructuredAgentSessionCloseOptions = {
    * workspace about to be gone, and it republishes the chat at the next launch pointing at it.
    */
   restoreTabOnUnprovenClose?: boolean
+  // Last word in the session lane before Stop; false refuses the close and restores the tab.
+  admitClose?: () => boolean
 }
 
 export async function closeStructuredAgentSessionChild(
@@ -95,7 +97,7 @@ async function closeHiddenStructuredAgentSessionChild(
     await host.setSessionTabVisibility?.(sessionId, false, undefined, { deferHiddenNotice: true })
     closeAttempted = true
     // A worktree teardown or an orchestration stop: not the user closing this chat.
-    await host.close(sessionId, 'evict')
+    await host.close(sessionId, 'evict', options.admitClose)
   } catch (error) {
     // Only `closeAttempted` proves the hide landed: the store transaction restores its own state on
     // failure, so a `setSessionTabVisibility` that threw hid nothing and has nothing to undo.
