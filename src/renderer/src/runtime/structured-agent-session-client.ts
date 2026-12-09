@@ -8,7 +8,10 @@ import type {
   AgentSessionTurnCompletionEvent
 } from '../../../shared/agent-session-wire'
 import type { AgentSessionConversationOutline } from '../../../shared/agent-session-conversation-outline'
-import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session-rewind'
+import type {
+  AgentSessionRewindCheckpointAvailability,
+  AgentSessionRewindFilesOutcome
+} from '../../../shared/agent-session-rewind'
 import { AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS } from '../../../shared/agent-session-conversation-command'
 import {
   AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY,
@@ -151,6 +154,17 @@ export async function readStructuredAgentSessionRewindCheckpoint(
     { sessionId, itemId },
     signal ? { signal } : {}
   )
+}
+
+/** Puts back the files the chat's latest file rewind replaced. Only offered after a rewind that
+ *  restored files, which only a host advertising file rewind does. */
+export function undoStructuredAgentSessionRewindFiles(
+  target: RuntimeClientTarget,
+  sessionId: string
+): Promise<AgentSessionRewindFilesOutcome> {
+  return callRuntimeRpc<AgentSessionRewindFilesOutcome>(target, 'agentSession.undoRewindFiles', {
+    sessionId
+  })
 }
 
 const STRUCTURED_AGENT_SESSION_METHOD_TIMEOUT_MS: ReadonlyMap<string, number> = new Map([

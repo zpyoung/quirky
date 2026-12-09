@@ -60,7 +60,7 @@ const reasonCopy = {
   'workspace-busy': () =>
     translate(
       'components.native-chat.rewind.workspaceBusy',
-      'Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.'
+      'Another chat or a terminal agent is working in this workspace. Stop it first to rewind files, or keep file changes.'
     ),
   'git-index-locked': () =>
     translate(
@@ -71,6 +71,21 @@ const reasonCopy = {
     translate(
       'components.native-chat.rewind.fileRestoreFailed',
       "Quirky couldn't restore the workspace files for this message. Nothing was changed."
+    ),
+  'file-rollback-incomplete': () =>
+    translate(
+      'components.native-chat.rewind.fileRollbackIncomplete',
+      "Quirky couldn't restore the workspace files, and couldn't put every file back afterwards. The chat wasn't rewound, and a backup of your files was kept on disk."
+    ),
+  'head-moved': () =>
+    translate(
+      'components.native-chat.rewind.headMoved',
+      "The branch has moved since this message (a commit, checkout or rebase), so its files can't be rewound. Nothing was changed."
+    ),
+  'undo-unavailable': () =>
+    translate(
+      'components.native-chat.rewind.undoUnavailable',
+      "Quirky couldn't save the current files first, so the rewind couldn't be undone. Nothing was changed."
     )
 } satisfies Record<AgentSessionRewindReason, () => string>
 
@@ -126,12 +141,17 @@ export function nativeChatRewindFilesUnavailableCopy(
     case 'workspace-busy':
       return translate(
         'components.native-chat.rewind.unavailableWorkspaceBusy',
-        'Another chat is active in this workspace. Stop it first to rewind files.'
+        'Another chat or a terminal agent is working in this workspace. Stop it first to rewind files.'
       )
     case 'capture-failed':
       return translate(
         'components.native-chat.rewind.unavailableCaptureFailed',
-        'The file snapshot for this message could not be saved.'
+        "Quirky couldn't snapshot the workspace before this message, often because it is too large to read in time. Its files won't be rewound."
+      )
+    case 'head-moved':
+      return translate(
+        'components.native-chat.rewind.unavailableHeadMoved',
+        "The branch has moved since this message (a commit, checkout or rebase), so its files can't be rewound."
       )
     case 'no-checkpoint':
       return translate(
@@ -149,16 +169,28 @@ export function nativeChatRewindFilesUnavailableCopy(
 
 /** What a rewind that asked for its files says when they didn't come back; null when they did. */
 export function nativeChatRewindFilesOutcomeCopy(result: AgentSessionRewindResult): string | null {
-  if (result.filesRestored !== false) {
-    return null
-  }
-  return result.filesRollbackIncomplete
+  return result.filesRestored === false
     ? translate(
-        'components.native-chat.rewind.filesRestorePartialAfterRewind',
-        'Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk.'
-      )
-    : translate(
         'components.native-chat.rewind.filesRestoreFailedAfterRewind',
         'Chat was rewound, but workspace files could not be restored. File changes on disk were kept.'
       )
+    : null
+}
+
+export function nativeChatRewindFilesRestoredCopy(): string {
+  return translate(
+    'components.native-chat.rewind.filesRestored',
+    'Rewound the chat and its workspace files.'
+  )
+}
+
+export function nativeChatRewindUndoFilesLabel(): string {
+  return translate('components.native-chat.rewind.undoFiles', 'Undo file changes')
+}
+
+export function nativeChatRewindFilesUndoneCopy(): string {
+  return translate(
+    'components.native-chat.rewind.filesUndone',
+    'Workspace files are back as they were before the rewind. The chat stays rewound.'
+  )
 }

@@ -3,7 +3,8 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const toastError = vi.hoisted(() => vi.fn())
-vi.mock('sonner', () => ({ toast: { error: toastError } }))
+const toastSuccess = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError, success: toastSuccess } }))
 
 import { AGENT_SESSION_REWIND_REASONS } from '../../../../shared/agent-session-rewind'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../shared/structured-agent-session-reducer'
@@ -28,6 +29,7 @@ type Input = Parameters<typeof useNativeChatRewind>[0]
 afterEach(cleanup)
 beforeEach(() => {
   toastError.mockReset()
+  toastSuccess.mockReset()
   writeNativeChatDraftCache('pane', '')
 })
 const done = { kind: 'done' as const, value: { itemId: 'user', epoch: 'new' } }
@@ -101,16 +103,17 @@ describe('structured chat rewind', () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
-  it('offers the workspace files when the host has their snapshot and says when they stay', async () => {
+  it('offers the workspace files when the host has their snapshot, then a way to undo them', async () => {
     const props = input()
-    props.send.mockResolvedValue({ ...done, value: { ...done.value, filesRestored: false } })
+    props.send.mockResolvedValue({ ...done, value: { ...done.value, filesRestored: true } })
     const checkFiles = vi.fn().mockResolvedValue({ canRestoreFiles: true })
+    const undoFiles = vi.fn().mockResolvedValue({ ok: true })
     // the person confirms with the files option left checked
     const confirm = vi.fn(async (options: { option?: { onConfirmed: (c: boolean) => void } }) => {
       options.option?.onConfirmed(true)
       return true
     })
-    const view = render({ ...props, checkFiles })
+    const view = render({ ...props, checkFiles, undoFiles })
     await act(() => view.result.current.request('user', confirm))
     expect(checkFiles).toHaveBeenCalledWith('user', expect.any(AbortSignal))
     expect(confirm).toHaveBeenCalledWith(
@@ -124,8 +127,14 @@ describe('structured chat rewind', () => {
       expectedEpoch: 'old',
       restoreFiles: true
     })
-    expect(toastError).toHaveBeenCalledWith(
-      'Chat was rewound, but workspace files could not be restored. File changes on disk were kept.'
+    expect(toastError).not.toHaveBeenCalled()
+    const [message, options] = toastSuccess.mock.calls[0]!
+    expect(message).toBe('Rewound the chat and its workspace files.')
+    expect(options.action.label).toBe('Undo file changes')
+    await act(async () => options.action.onClick())
+    expect(undoFiles).toHaveBeenCalledOnce()
+    expect(toastSuccess).toHaveBeenLastCalledWith(
+      'Workspace files are back as they were before the rewind. The chat stays rewound.'
     )
   })
 
@@ -137,8 +146,10 @@ describe('structured chat rewind', () => {
     await act(() => view.result.current.request('user', confirm))
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({
+        description: expect.stringMatching(/File changes on disk are kept/),
         option: expect.objectContaining({
           disabled: true,
+          checked: false,
           note: 'This folder is not a Git repository.'
         })
       })

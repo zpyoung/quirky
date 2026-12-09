@@ -6,6 +6,7 @@ import {
   agentSessionRewindFields,
   isAgentSessionRewindTarget,
   type AgentSessionRewindCheckpointAvailability,
+  type AgentSessionRewindFilesOutcome,
   type AgentSessionRewindParams,
   type AgentSessionRewindReason,
   type AgentSessionRewindResult,
@@ -16,7 +17,10 @@ import type { AgentSessionWriteFailure } from '../../../../shared/agent-session-
 import type { StructuredAgentSessionState } from '../../../../shared/structured-agent-session-reducer'
 import {
   nativeChatRewindFilesOutcomeCopy,
+  nativeChatRewindFilesRestoredCopy,
   nativeChatRewindFilesUnavailableCopy,
+  nativeChatRewindFilesUndoneCopy,
+  nativeChatRewindUndoFilesLabel,
   nativeChatRewindPendingCopy,
   nativeChatRewindReasonCopy,
   nativeChatRewindReturnedUnknownCopy,
@@ -80,6 +84,8 @@ export type RewindInput = {
     itemId: string,
     signal: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability | null>
+  /** Puts back the files the chat's latest file rewind replaced. */
+  undoFiles?: () => Promise<AgentSessionRewindFilesOutcome>
 }
 
 /** How long the confirmation waits to learn whether files can go back too before it opens without. */
@@ -101,10 +107,33 @@ async function rewindFilesOption(
         available: true,
         note: translate(
           'components.native-chat.rewind.restoreFilesDescription',
-          'Undoes both agent and manual file edits made since this turn.'
+          "Undoes every file change in this workspace since this turn: the agent's, yours, other chats', and untracked files. You can undo the rewind afterwards."
         )
       }
     : { available: false, note: nativeChatRewindFilesUnavailableCopy(availability.reason) }
+}
+
+/** The toast after a rewind that restored files, with the way back to the files it replaced. */
+function offerFilesUndo(undoFiles: RewindInput['undoFiles']): void {
+  toast.success(nativeChatRewindFilesRestoredCopy(), {
+    duration: 15_000,
+    ...(undoFiles
+      ? {
+          action: {
+            label: nativeChatRewindUndoFilesLabel(),
+            onClick: () => {
+              void undoFiles()
+                .catch(() => ({ ok: false, reason: 'file-restore-failed' }) as const)
+                .then((undone) =>
+                  undone.ok
+                    ? toast.success(nativeChatRewindFilesUndoneCopy())
+                    : toast.error(nativeChatRewindReasonCopy(undone.reason))
+                )
+            }
+          }
+        }
+      : {})
+  })
 }
 
 function laterTurnsWords(count: number): string {
@@ -340,7 +369,7 @@ export function useNativeChatRewind(input: RewindInput) {
           return
         }
         let restoreFiles = false
-        const copy = rewindConfirmCopy(scope, files !== null)
+        const copy = rewindConfirmCopy(scope, files?.available === true)
         const confirmed = await confirm({
           title: copy.title,
           description: copy.description,
@@ -356,7 +385,7 @@ export function useNativeChatRewind(input: RewindInput) {
                     'Also rewind workspace files'
                   ),
                   note: files.note,
-                  checked: true,
+                  checked: files.available,
                   disabled: !files.available,
                   onConfirmed: (checked: boolean) => {
                     restoreFiles = checked
@@ -404,6 +433,8 @@ export function useNativeChatRewind(input: RewindInput) {
           const filesNote = restoreFiles ? nativeChatRewindFilesOutcomeCopy(outcome.value) : null
           if (filesNote) {
             toast.error(filesNote)
+          } else if (outcome.value.filesRestored === true) {
+            offerFilesUndo(current.undoFiles)
           }
           const caughtUp =
             reset ||
