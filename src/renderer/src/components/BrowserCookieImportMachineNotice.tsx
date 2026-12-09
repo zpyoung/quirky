@@ -1,4 +1,3 @@
-import { DropdownMenuLabel } from './ui/dropdown-menu'
 import { useAppStore } from '../store'
 import { translate } from '@/i18n/i18n'
 import type {
@@ -13,10 +12,10 @@ function SshPageCookieImportNotice({
 }): React.JSX.Element {
   return (
     <>
-      <DropdownMenuLabel>
+      <div className="px-2 py-1 text-2xs font-semibold text-muted-foreground">
         {translate('browser.cookieImport.sshPage.label', 'Browsers on this device')}
-      </DropdownMenuLabel>
-      <p className="max-w-60 px-2 pb-1.5 text-[11px] leading-4 text-muted-foreground">
+      </div>
+      <p className="max-w-60 px-2 pb-1.5 text-2xs leading-4 text-muted-foreground">
         {translate(
           'browser.cookieImport.sshPage.destination',
           'Imports into the browser for {{host}}.',
@@ -61,7 +60,7 @@ export function BrowserCookieImportMachineNotice({
   const hostLabel = detectedBrowsersHost.hostLabel
   return (
     <>
-      <DropdownMenuLabel>
+      <div className="px-2 py-1 text-2xs font-semibold text-muted-foreground">
         {clientHosted
           ? translate(
               'auto.components.BrowserCookieImportMachineNotice.clientLabel',
@@ -72,8 +71,8 @@ export function BrowserCookieImportMachineNotice({
               'Browsers on {{value0}}',
               { value0: hostLabel }
             )}
-      </DropdownMenuLabel>
-      <p className="max-w-60 px-2 pb-1.5 text-[11px] leading-4 text-muted-foreground">
+      </div>
+      <p className="max-w-60 px-2 pb-1.5 text-2xs leading-4 text-muted-foreground">
         {clientHosted
           ? translate(
               'auto.components.BrowserCookieImportMachineNotice.clientNoteLocalStorage',

@@ -62,6 +62,9 @@ describe('cookie-import Google disclosure footer', () => {
           onSwitchProfile={vi.fn()}
           onNewProfile={vi.fn()}
           detectedBrowsers={DETECTED_BROWSERS}
+          detectedBrowsersLoaded
+          importPickerOpen
+          onImportPickerOpenChange={vi.fn()}
           onFetchDetectedBrowsers={vi.fn()}
           browserSessionImportState={null}
           onImportFromBrowser={vi.fn()}
@@ -80,7 +83,10 @@ describe('cookie-import Google disclosure footer', () => {
         />
       )
     ],
-    ['browser toolbar hint', () => <BrowserImportHintButton profileId="default" />],
+    [
+      'browser toolbar hint',
+      () => <BrowserImportHintButton profileId="default" worktreeId="wt-1" />
+    ],
     [
       'Settings browser-use setup',
       () => (
@@ -166,7 +172,12 @@ function dropdownMenuStubs(): Record<string, unknown> {
 function popoverStubs(): Record<string, unknown> {
   const passthrough = ({ children }: { children?: ReactNode }): ReactNode => children
   const block = ({ children }: { children?: ReactNode }): ReactNode => <div>{children}</div>
-  return { Popover: passthrough, PopoverContent: block, PopoverTrigger: passthrough }
+  return {
+    Popover: passthrough,
+    PopoverAnchor: () => null,
+    PopoverContent: block,
+    PopoverTrigger: passthrough
+  }
 }
 
 function appStoreStub(): unknown {

@@ -63,10 +63,11 @@ export function BrowserToolbarMenu({
   showProfiles = true,
   overflow
 }: BrowserToolbarMenuProps): React.JSX.Element {
-  const { pageRoute, detectedBrowsers, fetchDetectedBrowsers } = useBrowserPageCookieImport(
-    worktreeId,
-    clientHostEnvironmentId ? { environmentId: clientHostEnvironmentId, browserPageId } : null
-  )
+  const { pageRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
+    useBrowserPageCookieImport(
+      worktreeId,
+      clientHostEnvironmentId ? { environmentId: clientHostEnvironmentId, browserPageId } : null
+    )
   // The page's own host, not the one Settings › Browser shows.
   const profileHostId = clientHostEnvironmentId
     ? toRuntimeExecutionHostId(clientHostEnvironmentId)
@@ -99,7 +100,10 @@ export function BrowserToolbarMenu({
     persistedUIReady,
     browserImportHintHidden
   })
-  const shouldForceMenuOpen = browserCookieTourStepActive && isActive && !importHintVisible
+  // The picker replaces the menu it opened from, so the tour stops holding the menu while it shows.
+  const [importPickerOpen, setImportPickerOpen] = useState(false)
+  const shouldForceMenuOpen =
+    browserCookieTourStepActive && isActive && !importHintVisible && !importPickerOpen
 
   const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void => {
     setBrowserPageViewportPreset(browserPageId, nextId)
@@ -358,7 +362,10 @@ export function BrowserToolbarMenu({
         onNewProfile={() => setNewProfileDialogOpen(true)}
         showImportCookies={showProfiles}
         detectedBrowsers={detectedBrowsers}
+        detectedBrowsersLoaded={detectedBrowsersLoaded}
         pageRoute={pageRoute}
+        importPickerOpen={importPickerOpen}
+        onImportPickerOpenChange={setImportPickerOpen}
         onFetchDetectedBrowsers={() => void fetchDetectedBrowsers()}
         browserSessionImportState={browserSessionImportState}
         onImportFromBrowser={(browserFamily, browserProfile) =>
