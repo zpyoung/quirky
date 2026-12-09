@@ -340,13 +340,6 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     },
     [changeControl]
   )
-  const selectAgent = useCallback(
-    (agent: TuiAgent | null, overrides?: AgentLaunchOverrides) => {
-      setSelectedAgent(agent)
-      setLaunchOverrides(overrides)
-    },
-    [setSelectedAgent]
-  )
   const editPreview = useCallback((value: string) => {
     setPreviewBody(value)
     applyHandoffPreviewEvent({ type: 'user-edit' }, setPreviewPhase)
@@ -479,7 +472,10 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     agents,
     selectedAgent,
     launchOverrides,
-    selectAgent,
+    selectAgent: (agent: TuiAgent | null, overrides?: AgentLaunchOverrides) => {
+      setSelectedAgent(agent)
+      setLaunchOverrides(overrides)
+    },
     detectingAgents,
     agentDetectionFailed,
     contextMode,

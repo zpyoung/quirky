@@ -32,7 +32,7 @@ function render() {
     `${keyboardProtocolMode ? `\x1b]0;\u280b ${keyboardProtocolAgent} is thinking\x07\x1b[>1u` : '\x1b]0;Golden Stub Agent\x07'}${[
       '\x1b[H\x1b[2JGolden Stub Agent',
       `[${READY_MARKER}]`,
-      ...(modelFlag < 0 ? [] : [`[GOLDEN_STUB_MODEL] ${process.argv[modelFlag + 1]}`]),
+      ...(modelFlag === -1 ? [] : [`[GOLDEN_STUB_MODEL] ${process.argv[modelFlag + 1]}`]),
       ...(effortFlag ? [`[GOLDEN_STUB_EFFORT] ${effortFlag.split('=')[1]}`] : []),
       '',
       ...renderedComposer,
