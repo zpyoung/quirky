@@ -10,6 +10,7 @@ import {
   type RuntimeEnvironmentSource
 } from './runtime-environments'
 import {
+  overlayEnvironmentStoreSidecar,
   readEnvironmentStore,
   readPersistedEnvironmentStore,
   retryOnEnvironmentStoreConflict,
@@ -101,7 +102,9 @@ function saveEnvironmentFromPairingCodeOnce(
   // Why the overlaid entry: SSH access or a deployment lives only there, and the guard reads it.
   const samePaired =
     samePersisted &&
-    readEnvironmentStore(userDataPath).environments.find((entry) => entry.id === samePersisted.id)
+    overlayEnvironmentStoreSidecar(userDataPath, store).environments.find(
+      (entry) => entry.id === samePersisted.id
+    )
   if (samePersisted && !samePaired) {
     throw new RuntimeEnvironmentStoreError(
       'invalid_argument',
@@ -324,7 +327,10 @@ function markEnvironmentUsedOnce(
     return
   }
   if (runtimeIdChanged || pairedDeviceIdChanged) {
-    const current = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), environment.id)
+    const current = resolveEnvironmentFromStore(
+      overlayEnvironmentStoreSidecar(userDataPath, store),
+      environment.id
+    )
     // quirkyd mints a runtimeId per start; only a pending link must keep the runtime it verifies.
     const intent = current.pendingSshAccessOperation
     if (intent?.operation === 'link' || (pairedDeviceIdChanged && (current.sshAccess || intent))) {

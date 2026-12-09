@@ -81,7 +81,23 @@ export function readEnvironmentStore(
   version: 1
   environments: KnownRuntimeEnvironment[]
 } {
-  const store = readPersistedEnvironmentStore(userDataPath, options)
+  return overlayEnvironmentStoreSidecar(
+    userDataPath,
+    readPersistedEnvironmentStore(userDataPath, options)
+  )
+}
+
+/**
+ * Overlays sidecar state on records the command already read. Why not reread: the command's first
+ * read is its write baseline, and a second read would hide a save another process made in between.
+ */
+export function overlayEnvironmentStoreSidecar(
+  userDataPath: string,
+  store: RuntimeEnvironmentStore
+): {
+  version: 1
+  environments: KnownRuntimeEnvironment[]
+} {
   let sidecar: ReturnType<typeof readRuntimeEnvironmentSidecar>
   try {
     sidecar = readRuntimeEnvironmentSidecar(userDataPath)
