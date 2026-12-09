@@ -41,6 +41,9 @@ export const EDITOR_STALE_SAVE_MESSAGE =
 /** The rejection an explicit save reports for a non-UTF-8 file, so the caller can ask to convert. */
 export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it wasn't saved."
 
+export const EDITOR_GRANT_OWNER_CHANGED_MESSAGE =
+  'This file belongs to a host that is no longer this tab’s owner.'
+
 /** The Monaco model a tab edits; tabs of one file on one host share it, and so share its text. */
 export function editorTabModelUri(state: AppState, file: OpenFile): string {
   return toEditorModelUri(file.filePath, getEditorModelOwnerKey(file, state))
@@ -216,9 +219,7 @@ export function writeEditorSave(
   if (grant) {
     // Why: a granted host file must never fall through to a write of this computer's same path.
     if (context.target.kind !== 'environment' || !context.worktreeId) {
-      return Promise.reject(
-        new Error('This file belongs to a host that is no longer this tab’s owner.')
-      )
+      return Promise.reject(new Error(EDITOR_GRANT_OWNER_CHANGED_MESSAGE))
     }
     const target = context.target
     const worktreeId = context.worktreeId

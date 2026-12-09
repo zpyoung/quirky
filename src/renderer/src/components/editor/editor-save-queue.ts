@@ -34,6 +34,7 @@ import {
 } from './editor-save-rebaseline'
 import type { FileWriteResult } from '../../../../shared/file-write-disk-precondition'
 import {
+  EDITOR_GRANT_OWNER_CHANGED_MESSAGE,
   editorSavePrecondition,
   editorTabModelUri,
   editorSaveGrant,
@@ -77,9 +78,6 @@ export type EditorSaveQueue = {
 }
 
 class EditorSaveMovedError extends Error {}
-
-export const HOST_GRANT_SAVE_REFUSAL =
-  'This file was opened from outside your workspaces and is read-only. Open it in its workspace to edit it.'
 
 function normalizedOwner(file: OpenFile): string | null {
   return file.runtimeEnvironmentId?.trim() || null
@@ -139,14 +137,6 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       throw new Error('Large CSV previews are read-only.')
     }
 
-    // Why: a host grant authorizes reading one file outside every workspace, never writing it.
-    if (liveFile.terminalArtifactGrantId) {
-      if (trigger === 'autosave') {
-        return 'failed'
-      }
-      throw new Error(HOST_GRANT_SAVE_REFUSAL)
-    }
-
     // Why: read-only tabs (AI Vault View Log) must never write the agent-owned artifact through editor paths.
     if (liveFile.readOnly === true) {
       return 'failed'
@@ -189,6 +179,17 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         : null
       return getEditorFileOperationContext(latest, current, worktree?.path ?? null)
     }
+    const initialContext = contextFor(liveFile)
+    // Why: a grant must not send the buffer to a formatter or writer on this computer.
+    if (
+      liveFile.terminalArtifactGrantId &&
+      (initialContext.target.kind !== 'environment' || !initialContext.worktreeId)
+    ) {
+      if (trigger === 'autosave') {
+        return 'failed'
+      }
+      throw new Error(EDITOR_GRANT_OWNER_CHANGED_MESSAGE)
+    }
     // The tab this save may still write: same file on the same owner as when it started.
     const currentWriter = (): OpenFile | 'gone' | 'moved' => {
       const current = liveEditorSaveWriter(store.getState(), fileId, recordViewIds, trigger)
@@ -201,18 +202,11 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         : 'moved'
     }
     const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
-    const formatted = editorFormatOnSave(
-      store,
-      liveFile,
-      contextFor(liveFile),
-      trigger,
-      buffered,
-      () => {
-        if (discarded()) {
-          throw new EditorSaveDiscardedError()
-        }
+    const formatted = editorFormatOnSave(store, liveFile, initialContext, trigger, buffered, () => {
+      if (discarded()) {
+        throw new EditorSaveDiscardedError()
       }
-    )
+    })
     const formattedContent = formatted ? await formatted : buffered
     // Why re-resolve: formatting can take seconds, and a rename, owner change or re-stamp may land meanwhile.
     const writer = formatted ? currentWriter() : liveFile
@@ -232,7 +226,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     ) {
       return 'failed'
     }
-    const fileContext = contextFor(writer)
+    const fileContext = formatted ? contextFor(writer) : initialContext
     const connectionId = fileContext.connectionId
     const precondition = editorSavePrecondition(writer, trigger)
     if (precondition.kind === 'blocked') {

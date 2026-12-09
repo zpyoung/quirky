@@ -118,7 +118,8 @@ describe('a granted host file outside every workspace', () => {
 
     await expect(readRuntimeFileContent(granted)).resolves.toEqual({
       content: 'new',
-      isBinary: false
+      isBinary: false,
+      terminalArtifactGrantId: 'g-2'
     })
     expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
       expect.objectContaining({
