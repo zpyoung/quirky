@@ -70,8 +70,8 @@ export function useChecksDetailTimer({
         const returnRead =
           context?.returned === true && !isGitLabReview && policyRef.current.checksRunning()
         if (
-          !returnRead &&
-          (now - lastAttemptAtRef.current < REVIEW_REFRESH_COOLDOWN_MS ||
+          now - lastAttemptAtRef.current < REVIEW_REFRESH_COOLDOWN_MS ||
+          (!returnRead &&
             (Number.isFinite(nextAttemptAt)
               ? now < nextAttemptAt
               : nextAttemptAt === Infinity &&
