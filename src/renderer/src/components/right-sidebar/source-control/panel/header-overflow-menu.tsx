@@ -1,6 +1,5 @@
 import React from 'react'
-import { List, ListTree, MessageSquare, MoreHorizontal, RefreshCw, Settings2 } from 'lucide-react'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome-types'
+import { GitFork, MessageSquare, MoreHorizontal, RefreshCw, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -13,29 +12,20 @@ import {
 import { translate } from '@/i18n/i18n'
 
 export function SourceControlHeaderOverflowMenu({
-  sourceControlViewMode,
-  viewModeToggleDisabled,
-  onToggleViewMode,
   onChangeBaseRef,
   onRefreshBranchCompare,
   branchCompareRefreshDisabled,
   diffCommentCount,
+  onOpenGitGraph,
   onExpandNotes
 }: {
-  sourceControlViewMode: SourceControlViewMode
-  viewModeToggleDisabled: boolean
-  onToggleViewMode: () => void
   onChangeBaseRef: () => void
   onRefreshBranchCompare: () => void
   branchCompareRefreshDisabled: boolean
   diffCommentCount: number
+  onOpenGitGraph?: () => void
   onExpandNotes: () => void
 }): React.JSX.Element {
-  const viewModeLabel =
-    sourceControlViewMode === 'tree'
-      ? translate('auto.components.right.sidebar.SourceControl.a91f8e2b01', 'View as list')
-      : translate('auto.components.right.sidebar.SourceControl.b82e9f3c12', 'View as tree')
-
   return (
     <DropdownMenu>
       <Tooltip>
@@ -65,14 +55,12 @@ export function SourceControlHeaderOverflowMenu({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="min-w-[180px]">
-        <DropdownMenuItem disabled={viewModeToggleDisabled} onSelect={onToggleViewMode}>
-          {sourceControlViewMode === 'tree' ? (
-            <List className="size-3.5" />
-          ) : (
-            <ListTree className="size-3.5" />
-          )}
-          {viewModeLabel}
-        </DropdownMenuItem>
+        {onOpenGitGraph && (
+          <DropdownMenuItem onSelect={onOpenGitGraph}>
+            <GitFork className="size-3.5" />
+            {translate('scmGraph.title', 'Git Graph')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={onChangeBaseRef}>
           <Settings2 className="size-3.5" />
           {translate('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}…

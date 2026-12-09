@@ -1,11 +1,12 @@
 import React from 'react'
-import { CircleDashed, LoaderCircle } from 'lucide-react'
+import { CircleDashed } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CHECK_COLOR } from '@/components/right-sidebar/checks-panel/check-presentation'
 import { getCheckCountChips, type getCheckCounts } from '@/components/pr-check-counts'
 import { getCheckDetailsKey } from '@/components/github/pr-check-presentation'
 import { translate } from '@/i18n/i18n'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
+import { ReviewLoading } from '../presentation/review-loading'
 
 export function ChecksTabLayouts({
   loading,
@@ -38,9 +39,7 @@ export function ChecksTabLayouts({
     return (
       <>
         {variant === 'compact' ? compactHeader : null}
-        <div className="flex items-center justify-center py-10">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-        </div>
+        <ReviewLoading section="checks" />
       </>
     )
   }
@@ -54,7 +53,7 @@ export function ChecksTabLayouts({
               <span className="truncate text-[13px] font-medium text-foreground">
                 {translate('auto.components.PullRequestPage.45877f5089', 'No checks found')}
               </span>
-              <span className="truncate text-[11px] text-muted-foreground">
+              <span className="truncate text-2xs text-muted-foreground">
                 {translate(
                   'auto.components.PullRequestPage.3912daf310',
                   'This pull request has no reported checks yet.'
@@ -71,7 +70,7 @@ export function ChecksTabLayouts({
         {compactHeader}
         <div className="flex flex-col items-center justify-center gap-1 px-4 py-6 text-center">
           <CircleDashed className="size-4 text-muted-foreground/60" />
-          <div className="text-[12px] text-muted-foreground">
+          <div className="text-xs text-muted-foreground">
             {translate('auto.components.PullRequestPage.a18d01cda3', 'No checks reported yet')}
           </div>
         </div>
@@ -96,7 +95,7 @@ export function ChecksTabLayouts({
                 {summaryLabel}
               </span>
               {countChips.length > 1 && (
-                <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
                   {countChips.map((chip, i) => (
                     <React.Fragment key={chip.tone}>
                       {i > 0 && <span className="opacity-40">·</span>}

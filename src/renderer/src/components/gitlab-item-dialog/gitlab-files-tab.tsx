@@ -1,6 +1,7 @@
 import { LoaderCircle, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TabsContent } from '@/components/ui/tabs'
+import { ReviewLoading } from '../pull-request-page/presentation/review-loading'
 import { translate } from '@/i18n/i18n'
 import { hasBoundedCommentBodyText } from '@/lib/comment-body-submit-state'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
@@ -32,9 +33,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
   return (
     <TabsContent value="files" className="mt-0 space-y-3">
       {loading && !details ? (
-        <div className="flex items-center justify-center py-12">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-        </div>
+        <ReviewLoading section="files" />
       ) : details?.files?.length ? (
         <>
           <div className="rounded-md border border-border/50 bg-muted/20 p-3">

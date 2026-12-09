@@ -50,6 +50,7 @@ export const gitApi = {
     ipcRenderer.invoke('git:abortMerge', args),
   abortRebase: (args: { worktreePath: string; connectionId?: string }): Promise<void> =>
     ipcRenderer.invoke('git:abortRebase', args),
+  blame: (args: Parameters<PreloadApi['git']['blame']>[0]) => ipcRenderer.invoke('git:blame', args),
   diff: (args: {
     worktreePath: string
     filePath: string

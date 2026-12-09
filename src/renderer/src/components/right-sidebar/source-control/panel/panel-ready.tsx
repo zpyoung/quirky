@@ -4,10 +4,14 @@ import { SourceControlNotesShelf } from '../notes/notes-shelf'
 import { SourceControlPanelContent } from './panel-content'
 import { SourceControlPanelDialogs } from './panel-dialogs'
 import type { SourceControlPanelReadyProps } from './panel-props'
+import { ChangeScopeMenu } from './change-scope-menu'
+import { PausedOperationRow } from './paused-operation-row'
+import { openGitGraph } from '@/components/editor/git-graph/open-git-graph'
+import { WorktreeScmBranchPicker } from '../../scm-branches/scm-branch-picker'
 
 /** The panel chrome: toolbar, notes shelf, the scrolling file surface, bulk bar and dialog layer. */
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
-  const { model, worktreePath } = props
+  const { activeWorktree, model, worktreePath, currentWorktreeId } = props
   const {
     activeGroupId,
     activeWorktreeId,
@@ -52,8 +56,39 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     settings,
     sourceControlViewMode,
     suppressedGitHubPRState,
-    visibleCreatePrHeaderAction
+    visibleCreatePrHeaderAction,
+    changeScope,
+    conflictOperation,
+    effectiveBaseRef,
+    fileListScrollElement,
+    gitHistoryState,
+    handleResolveConflictsWithAI,
+    isAbortingOperation,
+    isCommitting,
+    isGitHistoryVisible,
+    isRemoteOperationActive,
+    openConflictReview,
+    pausedOperation,
+    refreshGitHistory,
+    repositoryHuge,
+    runRemoteAction,
+    setChangeScope,
+    setScopeMenuOpen,
+    sourceControlAiActionsVisible,
+    statusReadError,
+    unresolvedConflictReviewEntries
   } = model
+  const conflictCount = unresolvedConflictReviewEntries.length
+  const canStartBaseRebase =
+    conflictOperation === 'unknown' &&
+    conflictCount === 0 &&
+    statusReadError === undefined &&
+    !isRemoteOperationActive &&
+    !isCommitting &&
+    !isExecutingBulk &&
+    branchSummary?.status === 'ready' &&
+    Boolean(effectiveBaseRef) &&
+    gitIdentityDisplay?.kind === 'branch'
 
   return (
     <>
@@ -65,7 +100,10 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
         <SourceControlHeaderToolbar
           filterQuery={filterQuery}
           filterExpanded={filterExpanded}
-          onFilterQueryChange={setFilterQuery}
+          onFilterQueryChange={(value) => {
+            setFilterQuery(value)
+            fileListScrollElement?.scrollTo({ top: 0 })
+          }}
           onFilterExpandedChange={setFilterExpanded}
           visibleCreatePrHeaderAction={visibleCreatePrHeaderAction}
           hostedReview={hostedReview}
@@ -78,7 +116,9 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           }
           onRelinkSuppressedGitHubPR={handleRelinkSuppressedGitHubPR}
           sourceControlViewMode={sourceControlViewMode}
-          viewModeToggleDisabled={settings === null}
+          viewModeToggleDisabled={
+            settings === null || typeof changeScope === 'object' || changeScope === 'history'
+          }
           onToggleViewMode={handleToggleSourceControlViewMode}
           onChangeBaseRef={() => setBaseRefDialogOpen(true)}
           onRefreshBranchCompare={() => void refreshBranchCompare()}
@@ -89,7 +129,68 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           branchLineTotal={branchLineTotal}
           compareBaseRef={compareBaseRef}
           headDisplay={gitIdentityDisplay}
+          headControl={
+            gitIdentityDisplay && (
+              <WorktreeScmBranchPicker
+                worktree={activeWorktree}
+                label={
+                  gitIdentityDisplay.kind === 'branch'
+                    ? gitIdentityDisplay.branchName
+                    : gitIdentityDisplay.sourceControlLabel
+                }
+              />
+            )
+          }
           manualReviewUrl={manualReviewUrl}
+          onOpenGitGraph={() => openGitGraph(activeWorktree)}
+          onRebaseFromBase={
+            canStartBaseRebase && branchSummary?.status === 'ready'
+              ? () => void runRemoteAction('rebase', { baseRef: branchSummary.baseRef })
+              : undefined
+          }
+          scopeMenu={
+            <ChangeScopeMenu
+              scope={changeScope}
+              onOpenChange={setScopeMenuOpen}
+              onSelect={(scope) => {
+                clearSelection()
+                setFilterQuery('')
+                fileListScrollElement?.scrollTo({ top: 0 })
+                setChangeScope(scope)
+              }}
+              history={gitHistoryState}
+              allowHistory={isGitHistoryVisible}
+              onRetry={() => void refreshGitHistory()}
+            />
+          }
+          pausedOperationRow={
+            conflictOperation !== 'unknown' && (
+              <PausedOperationRow
+                operation={conflictOperation}
+                unresolvedCount={conflictCount}
+                canContinue={statusReadError === undefined && !repositoryHuge}
+                busy={
+                  pausedOperation.busy ||
+                  isAbortingOperation ||
+                  isExecutingBulk ||
+                  isRemoteOperationActive
+                }
+                onReview={() =>
+                  openConflictReview(
+                    currentWorktreeId,
+                    worktreePath,
+                    unresolvedConflictReviewEntries,
+                    'live-summary'
+                  )
+                }
+                onContinue={() => void pausedOperation.run({ action: 'continue' })}
+                onAbort={() => void pausedOperation.run({ action: 'abort' })}
+                onResolveWithAi={
+                  sourceControlAiActionsVisible ? handleResolveConflictsWithAI : undefined
+                }
+              />
+            )
+          }
         />
 
         {/* Why: hidden when count is 0 — notes are created from the diff view, so an empty Notes shelf here is pure chrome. */}

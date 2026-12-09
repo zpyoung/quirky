@@ -232,6 +232,18 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         baseRef
       })
     },
+    blame: async ({ worktreePath, filePath, knownHeadOid }) => {
+      const file = await resolveRuntimeFilePath(filePath, worktreePath)
+      return callRuntimeResult(
+        'git.blame',
+        {
+          worktree: toRuntimeWorktreeSelector(file.worktree.id),
+          filePath: file.relativePath,
+          knownHeadOid
+        },
+        120_000
+      )
+    },
     branchDiff: async ({ worktreePath, filePath, compare, oldPath }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
       return callRuntimeResult('git.branchDiff', {
