@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
@@ -45,4 +46,39 @@ test('shows commit files in Git Graph and refuses checkout with local edits', as
   expect(
     execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd, encoding: 'utf8' }).trim()
   ).toBe(fixture.branchName)
+})
+
+test('a branch selected in Changes survives worktree removal', async ({
+  quirkyPage,
+  testRepoPath,
+  registerPostElectronShutdownCleanup
+}) => {
+  const fixture = createGoldenWorktree(testRepoPath, 'switch-branch')
+  const branch = `${fixture.branchName}-keep`
+  registerPostElectronShutdownCleanup(async () => {
+    cleanupGoldenWorktree(testRepoPath, fixture)
+    execFileSync('git', ['update-ref', '-d', `refs/heads/${branch}`], { cwd: testRepoPath })
+  })
+  execFileSync('git', ['branch', branch], { cwd: fixture.worktreePath })
+  await waitForSessionReady(quirkyPage)
+  await openGoldenSourceControl(quirkyPage, testRepoPath, fixture)
+  await quirkyPage.getByRole('button', { name: `Switch branch: ${fixture.branchName}` }).click()
+  await quirkyPage.getByRole('option', { name: branch, exact: true }).click()
+  await expect(quirkyPage.getByRole('button', { name: `Switch branch: ${branch}` })).toBeVisible()
+  const result = await quirkyPage.evaluate(async () => {
+    const state = window.__store?.getState()
+    const id = state?.activeWorktreeId
+    if (!state || !id) {
+      throw new Error('The branch worktree is not active')
+    }
+    return state.removeWorktree({ id, executionHostId: 'local' }, true)
+  })
+  expect(result).toMatchObject({ ok: true })
+  await expect.poll(() => existsSync(fixture.worktreePath)).toBe(false)
+  expect(
+    execFileSync('git', ['branch', '--list', branch], {
+      cwd: testRepoPath,
+      encoding: 'utf8'
+    }).trim()
+  ).toBe(branch)
 })
