@@ -75,6 +75,7 @@ export const WorktreePsParams = z.object({
   afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
   // Opt-in: the caller holds afterSnapshotId's rows and can rebuild a catalog from rowsFromBase; older hosts ignore it.
   acceptRowDelta: z.literal(true).optional(),
+  exactActivity: z.literal(true).optional(),
   supportsWorktreeVisibilitySourceDefaults: z.literal(true).optional(),
   supportsChatProviderIdentity: z.literal(true).optional()
 })

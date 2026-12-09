@@ -245,6 +245,22 @@ describe('fetchHomeHostWorktreeInfo', () => {
     expect(store.current['host-1'].staleCounts).toBe(true)
   })
 
+  it('answers concurrent refreshes with one trailing read', async () => {
+    const store = infoStore()
+    const host = fakeSession()
+    const refresh = () => fetchHomeHostWorktreeInfo(host.client, 'host-1', store.setInfo, notDisposed)
+    const first = refresh()
+    const second = refresh()
+    const third = refresh()
+    host.settle(catalogResponse(12, 2))
+    await first
+    host.settle(catalogResponse(13, 3))
+    await Promise.all([second, third])
+
+    expect(host.calls).toBe(2)
+    expect(store.current['host-1']).toMatchObject({ totalWorktrees: 13, activeCount: 3 })
+  })
+
   it('ignores a response that lands after the screen is disposed', async () => {
     const store = infoStore()
     const host = fakeSession()

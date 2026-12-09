@@ -3,18 +3,77 @@ import type { RpcClient } from '../transport/rpc-client'
 import { isLogicalClientCutoverError } from '../transport/stable-logical-rpc-client'
 import {
   markHomeWorktreeCatalogUnavailable,
-  type HomeWorktreeSummary,
   type HostWorktreeInfo
 } from './home-worktree-info'
 import { pickResumeWorktree } from './resume-worktree'
-import { isWorktreeActive } from './workspace-list-sections'
-import { worktreeCatalogRead } from './worktree-catalog-operations'
-import { WORKTREE_PS_FULL_LIMIT } from './worktree-catalog-snapshot-client'
+import { isWorktreeActive, type Worktree } from './workspace-list-sections'
+import { WorktreeCatalogSnapshotClient } from './worktree-catalog-snapshot-client'
 
 // Why: a relay↔direct cutover rejects in-flight reads without ever leaving 'connected', so the
 // connect gate never re-arms. Re-issue on the replacement session; cap it so a migration loop
 // can't spin. See runtime-capability-probe.ts for the same hazard on status.get.
 const CUTOVER_RETRY_LIMIT = 2
+
+type HomeCatalogState = {
+  snapshots: WorktreeCatalogSnapshotClient
+  inFlight: Promise<Worktree[] | null> | null
+  trailing: Promise<Worktree[] | null> | null
+}
+
+const homeCatalogs = new WeakMap<RpcClient, Map<string, HomeCatalogState>>()
+
+function readHomeCatalog(client: RpcClient, hostId: string): Promise<Worktree[] | null> {
+  let byHost = homeCatalogs.get(client)
+  if (!byHost) {
+    byHost = new Map()
+    homeCatalogs.set(client, byHost)
+  }
+  let state = byHost.get(hostId)
+  if (!state) {
+    state = {
+      snapshots: new WorktreeCatalogSnapshotClient({ exactActivity: true }),
+      inFlight: null,
+      trailing: null
+    }
+    byHost.set(hostId, state)
+  }
+  const catalog = state
+  const start = () => {
+    const read = readHomeCatalogOnce(catalog.snapshots, client, hostId).finally(() => {
+      catalog.inFlight = null
+    })
+    catalog.inFlight = read
+    return read
+  }
+  if (!catalog.inFlight) {
+    return start()
+  }
+  // A refresh joins one trailing read instead of settling with a reply to an older request.
+  const settled = () => {
+    catalog.trailing = null
+    return start()
+  }
+  catalog.trailing ??= catalog.inFlight.then(settled, settled)
+  return catalog.trailing
+}
+
+async function readHomeCatalogOnce(
+  snapshots: WorktreeCatalogSnapshotClient,
+  client: RpcClient,
+  hostId: string
+): Promise<Worktree[] | null> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const fetched = await snapshots.fetch(client, hostId)
+    if (fetched.kind === 'request_failed') {
+      return null
+    }
+    const rows = snapshots.admit(fetched.pending)
+    if (rows !== null) {
+      return rows
+    }
+  }
+  return null
+}
 
 export type HostWorktreeInfoSetter = (
   updater: (prev: Record<string, HostWorktreeInfo>) => Record<string, HostWorktreeInfo>
@@ -36,19 +95,15 @@ export function fetchHomeHostWorktreeInfo(
   }
 
   const attempt = (cutoverRetriesLeft: number): Promise<void> =>
-    worktreeCatalogRead
-      .requestSingleFlight(client, hostId, { limit: WORKTREE_PS_FULL_LIMIT })
-      .then((reply) => {
+    readHomeCatalog(client, hostId)
+      .then((worktrees) => {
         if (disposed()) {
           return
         }
-        const catalog = worktreeCatalogRead.interpret(reply)
-        if (!catalog.accepted) {
+        if (worktrees === null) {
           markUnavailable()
           return
         }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `worktrees` is a salvaged member, so the `?? []` is what makes it an array; the rows stay opaque because three screens project a row differently. This card reads `status` and the resume pick, both through their own guards, and the `worktree-home-catalog` golden records the row it is given as `{worktreeId, displayName, repo, status}`.
-        const worktrees = (catalog.value.worktrees ?? []) as HomeWorktreeSummary[]
         setCachedWorktrees(hostId, worktrees, { proven: true })
         // Count what the list shows: archived rows are hidden, and active is the sleeping filter's rule.
         const listed = worktrees.filter((w) => w.isArchived !== true)

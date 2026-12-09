@@ -73,6 +73,8 @@ export class WorktreeCatalogSnapshotClient {
   private snapshotId: string | null = null
   private confirmedWorktrees: Worktree[] | null = null
 
+  constructor(private readonly options: { exactActivity?: boolean } = {}) {}
+
   async fetch(client: RpcClient, hostId: string): Promise<WorktreeCatalogFetchResult> {
     if (this.client !== client || this.hostId !== hostId) {
       this.client = client
@@ -81,10 +83,12 @@ export class WorktreeCatalogSnapshotClient {
       this.confirmedWorktrees = null
     }
     const requestedSnapshotId = this.snapshotId
+    const exact = this.options.exactActivity === true
     const reply = await worktreeCatalogRead.request(client, {
       limit: WORKTREE_PS_FULL_LIMIT,
-      afterSnapshotId: requestedSnapshotId,
-      acceptRowDelta: true
+      ...(exact && requestedSnapshotId === null ? {} : { afterSnapshotId: requestedSnapshotId }),
+      acceptRowDelta: true,
+      ...(exact ? { exactActivity: true } : {})
     })
     const catalog = worktreeCatalogRead.interpret(reply)
     if (!catalog.accepted) {

@@ -277,4 +277,20 @@ describe('worktree.ps row deltas', () => {
     expect(optedOut.worktrees).toHaveLength(2)
     expect(unknownBase.worktrees).toHaveLength(3)
   })
+
+  it('preserves exact activity from the first opt-in poll', async () => {
+    const live = psRow({ lastOutputAt: 1_700_000_039_000, preview: 'step 2' })
+    const dispatcher = new RpcDispatcher({
+      runtime: runtimeReturning(catalog(live), catalog(live)),
+      methods: WORKTREE_METHODS
+    })
+    const params = { limit: 10_000, acceptRowDelta: true, exactActivity: true }
+    const first = await poll(dispatcher, params)
+    expect(first.worktrees).toEqual([live])
+    expect(typeof first.snapshotId).toBe('string')
+    expect(await poll(dispatcher, { ...params, afterSnapshotId: first.snapshotId })).toEqual({
+      unchanged: true,
+      snapshotId: first.snapshotId
+    })
+  })
 })
