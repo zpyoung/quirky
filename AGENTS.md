@@ -1,10 +1,8 @@
 # Useful Commands
 
-- **Pre-handoff gate**: `pnpm check:changed` runs format, lint, ratchets and the affected typechecks against the origin/main merge base and prints only failures; it lists the direct tests as one-file commands and runs them only with `--tests`
-- **Typecheck**: `pnpm tc` (or `tc:node` / `tc:cli` / `tc:web`)
-- **Test**: see [Running Tests](#running-tests) — run one file at a time; the full suite runs on GitHub Actions
-- **Lint**: `oxlint`, or `pnpm run check:code-quality:changed` for changed files (full `pnpm lint` is slow); format with `pnpm format`
-- **Design system**: `pnpm run lint:design-system` for the full renderer report (not a gate); the changed-lines gate above is what CI enforces
+- **Format**: `pnpm exec oxfmt <files>` (in `mobile/`: `cd mobile && pnpm exec oxfmt <files>`), then commit with `git commit --no-verify`, because the pre-commit hook runs oxlint
+- **Checks**: tests, typechecks, lint, builds and app launches run on GitHub Actions, never on this Mac; see [Checks Run on GitHub Actions](#checks-run-on-github-actions)
+- **Type feedback**: the repo-local TypeScript language server; see [Type Feedback Without tsc](#type-feedback-without-tsc)
 
 # Design System
 
@@ -12,12 +10,17 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 
 # Electron UI Validation
 
-Always run tests and agent-launched apps in the background with `QUIRKY_BACKGROUND_LAUNCH=1`.
-Never steal monitor focus or reveal test windows: no `show()`, `showInactive()`, `bringToFront()`,
-`app.focus()`, or OS activation. Use CDP screenshots of hidden renderers. Keep native-focus and visible-window tests paused on the user's desktop; run them on an isolated display or CI.
-Rebuild modified launch-policy code before running an app; stale build wrappers are not safe.
+Don't launch Quirky, `pnpm dev` or UI tests on this Mac. For a rendered UI check, dispatch the e2e
+workflow on your branch with the spec files that cover the change, then watch the run:
 
-Use the `$electron` skill and Playwright CDP for rendered Quirky UI checks. Do not use computer-use for Quirky UI validation.
+```sh
+gh workflow run e2e.yml -R zpyoung/quirky -f ref=<branch> -f test_files="<spec files>"
+gh run watch -R zpyoung/quirky <run id>
+```
+
+Tests and app code must never steal focus or reveal windows: no `show()`, `showInactive()`,
+`bringToFront()`, `app.focus()`, or OS activation. Check hidden renderers through CDP screenshots
+(the `$electron` skill and Playwright CDP), never computer-use.
 
 # Code Style
 
@@ -66,45 +69,28 @@ If changing code around `git`, `gh`, source-control, or review behavior read [`d
 
 Avoid adding low-value tests. These might be fine for development but offer low value when checked in. [Anti-patterns](./docs/reference/test-antipatterns.md)
 
-## Running Tests
+## Checks Run on GitHub Actions
 
-Run one test file locally, after `pnpm run build:packages`:
+Never run tests, typechecks, linting, builds, `pnpm dev` or any app launch on this Mac; a hook on the
+owner's machine refuses them. Get every result from CI, in this order:
 
-```sh
-QUIRKY_ALLOW_LOCAL_TESTS=1 pnpm exec vitest run --config config/vitest.config.ts <file>
-```
+1. Format the files you changed with oxfmt and commit with `git commit --no-verify`.
+2. `unset GITHUB_TOKEN`, because the shell's token can't push, then push.
+3. Keep the PR open and marked ready. A draft PR skips every check, so run
+   `gh pr ready <number> -R zpyoung/quirky`.
+4. Read results with `gh pr checks <number> -R zpyoung/quirky --watch`, and a failed job's log with
+   `gh run view --job <id> -R zpyoung/quirky --log-failed`.
 
-Never run the full suite on the Mac. It runs on GitHub Actions, and only for a PR marked ready: a draft PR skips every check, so run `gh pr ready <number>` when you want results. Read the result with `gh pr checks <number> --watch`. Run `unset GITHUB_TOKEN` before pushing, because the shell's token can't push.
+Batch your changes so each push is worth a CI run. The `typecheck` job in
+[`.github/workflows/pr.yml`](./.github/workflows/pr.yml) checks every project.
 
-## Typechecking: Scope It to What You Changed
+## Type Feedback Without tsc
 
-Never run `pnpm typecheck` (all projects) on this machine. Local typechecks use incremental tsrs on
-Apple Silicon (Bun on Intel Macs) and size their checker threads from the 1-minute load average when
-they start (`QUIRKY_TYPECHECK_CHECKERS=<n>` pins it). That bound is per run: runs started together in
-other worktrees all see the same idle cores, and with a floor of two checkers and up to 7 GiB of heap
-for the node project they still saturate the machine. The full sweep belongs to the `typecheck` job
-in [`.github/workflows/pr.yml`](./.github/workflows/pr.yml), which uses Bun. Each worktree keeps its
-own cache in `.cache/typecheck/`; delete it to force a fresh check.
-
-Locally, run only the project that owns the files you touched:
-
-| Changed path                                                    | Command               |
-| --------------------------------------------------------------- | --------------------- |
-| `src/main/**`, `src/preload/**`, `src/relay/**`, `src/types/**` | `pnpm typecheck:node` |
-| `src/renderer/**`                                               | `pnpm typecheck:web`  |
-| `src/cli/**`                                                    | `pnpm typecheck:cli`  |
-| `tests/**`                                                      | `pnpm typecheck:e2e`  |
-
-`src/shared/**` is included by the node, web, and cli projects alike, and the cli project also pulls
-in a fixed list of `src/main` modules named in `config/tsconfig.cli.json`. When a change spans more
-than one project, run them one after another, never concurrently.
-
-For a single file, prefer a resident TypeScript language server over spawning `tsc` at all; it
-answers from a graph that is already loaded. Claude Code and opencode sessions in this repo get one
-from the repo-local `quirky-typescript` plugin, which runs this repo's own TypeScript 7 server
-(`config/scripts/agent-typescript-lsp.mjs`), so its diagnostics arrive after each edit; use the LSP
-tool for hover, definitions and references. `tsc --noEmit <file>` is not a substitute, because it
-drops the project's `paths` aliases and JSX settings and reports errors that do not exist.
+Claude Code and opencode sessions in this repo get a resident TypeScript language server from the
+repo-local `quirky-typescript` plugin, which runs this repo's own TypeScript 7 server
+(`config/scripts/agent-typescript-lsp.mjs`). Its diagnostics arrive after each edit; use the LSP tool
+for hover, definitions and references. `tsc --noEmit <file>` is not a substitute, because it drops the
+project's `paths` aliases and JSX settings and reports errors that do not exist.
 
 # Typed Observations: Quirky Issues
 
