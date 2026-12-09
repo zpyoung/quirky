@@ -53,6 +53,8 @@ vi.mock('@/lib/launch-chat-in-new-tab', () => ({
   chatLaunchRefusalText: (reason: string) => `refused: ${reason}`
 }))
 
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({ default: () => null }))
+
 vi.mock('@/lib/agent-catalog', () => ({
   getAgentCatalog: () => [{ id: 'claude', label: 'Claude' }],
   AgentIcon: function AgentIcon() {
@@ -92,6 +94,7 @@ vi.mock('@/components/ui/tooltip', () => ({
 }))
 
 vi.mock('lucide-react', () => ({
+  Bot: () => null,
   Maximize2: function Maximize2() {
     return null
   },

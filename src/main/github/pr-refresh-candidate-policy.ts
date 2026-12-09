@@ -13,7 +13,12 @@ export const POST_PUSH_DELAY_MS = 2_500
 
 type PRBranchLookupCandidate = Pick<
   GitHubPRRefreshCandidate,
-  'localGitOptions' | 'linkedPRNumber' | 'fallbackPRNumber' | 'fallbackPRSource' | 'currentHeadOid'
+  | 'localGitOptions'
+  | 'linkedPRNumber'
+  | 'linkedPRUrl'
+  | 'fallbackPRNumber'
+  | 'fallbackPRSource'
+  | 'currentHeadOid'
 >
 
 function shouldAcceptMergedFallbackPR(candidate: PRBranchLookupCandidate): boolean {
@@ -41,6 +46,9 @@ export function hostedReviewOptionArgs(
   if (typeof candidate.currentHeadOid === 'string' && candidate.currentHeadOid.trim().length > 0) {
     options.currentHeadOid = candidate.currentHeadOid.trim()
   }
+  if (candidate.linkedPRUrl) {
+    options.linkedPRUrl = candidate.linkedPRUrl
+  }
   return Object.keys(options).length > 0 ? [options] : []
 }
 
@@ -56,7 +64,9 @@ export function refreshKey(candidate: GitHubPRRefreshCandidate): string {
     ? 'remote'
     : `runtime:${candidate.localGitOptions?.wslDistro ? `wsl:${candidate.localGitOptions.wslDistro}` : 'host'}`
   if (typeof candidate.linkedPRNumber === 'number') {
-    return `${connectionScope}::${runtimeScope}::${candidate.repoPath}::pr::${candidate.linkedPRNumber}`
+    // The same number names different PRs in a fork and its parent.
+    const url = candidate.linkedPRUrl ? `::${candidate.linkedPRUrl}` : ''
+    return `${connectionScope}::${runtimeScope}::${candidate.repoPath}::pr::${candidate.linkedPRNumber}${url}`
   }
   return `${connectionScope}::${runtimeScope}::${candidate.repoPath}::branch::${candidate.branch}`
 }
@@ -132,6 +142,7 @@ export function aliasFromCandidate(candidate: GitHubPRRefreshCandidate): GitHubP
     connectionId: candidate.connectionId ?? null,
     currentHeadOid: candidate.currentHeadOid ?? null,
     linkedPRNumber: candidate.linkedPRNumber ?? null,
+    ...(candidate.linkedPRUrl ? { linkedPRUrl: candidate.linkedPRUrl } : {}),
     fallbackPRNumber:
       candidate.linkedPRNumber == null ? (candidate.fallbackPRNumber ?? null) : null,
     fallbackPRSource: candidate.linkedPRNumber == null ? (candidate.fallbackPRSource ?? null) : null
@@ -202,6 +213,7 @@ export function sameAliasRequestIdentity(
     left.connectionId === right.connectionId &&
     left.executionHostId === right.executionHostId &&
     left.linkedPRNumber === right.linkedPRNumber &&
+    left.linkedPRUrl === right.linkedPRUrl &&
     left.fallbackPRNumber === right.fallbackPRNumber &&
     left.fallbackPRSource === right.fallbackPRSource &&
     left.currentHeadOid === right.currentHeadOid

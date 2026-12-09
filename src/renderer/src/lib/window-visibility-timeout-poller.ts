@@ -3,7 +3,7 @@ import { isWindowVisible } from './window-visibility-interval'
 export type WindowVisibilityTimeoutPollerTimer = ReturnType<typeof setTimeout>
 
 export function installWindowVisibilityTimeoutPoller(args: {
-  run: () => Promise<void> | void
+  run: (context?: { returned: boolean }) => Promise<void> | void
   getDelayMs: () => number | null
   cooldownMs?: number
   setTimeoutFn?: (callback: () => void, delayMs: number) => WindowVisibilityTimeoutPollerTimer
@@ -44,7 +44,7 @@ export function installWindowVisibilityTimeoutPoller(args: {
     }, remainingMs ?? delayMs)
   }
 
-  function runAndSchedule(explicitRefresh = false): void {
+  function runAndSchedule(explicitRefresh = false, returned = false): void {
     if (disposed || !isWindowVisible() || inFlight) {
       return
     }
@@ -55,7 +55,7 @@ export function installWindowVisibilityTimeoutPoller(args: {
         clearScheduledPoll()
         timeoutId = setTimeoutFn(() => {
           timeoutId = null
-          runAndSchedule(true)
+          runAndSchedule(true, returned)
         }, cooldownRemainingMs)
       }
       return
@@ -68,7 +68,7 @@ export function installWindowVisibilityTimeoutPoller(args: {
       schedulePoll()
     }
     try {
-      void Promise.resolve(args.run()).then(finish, finish)
+      void Promise.resolve(args.run(returned ? { returned } : undefined)).then(finish, finish)
     } catch {
       finish()
     }
@@ -84,7 +84,7 @@ export function installWindowVisibilityTimeoutPoller(args: {
         }
         return
       }
-      runAndSchedule()
+      runAndSchedule(false, true)
     } else {
       clearScheduledPoll()
     }

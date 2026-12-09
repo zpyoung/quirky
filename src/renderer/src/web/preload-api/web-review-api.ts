@@ -12,7 +12,11 @@ export function createRuntimeNamespaceApi(prefix: string): never {
 
 export function createHooksApi(): NonNullable<Partial<PreloadApi>['hooks']> {
   return {
-    check: async ({ repoId }) => callRuntimeResult('repo.hooksCheck', { repo: repoId }),
+    check: async ({ repoId, setupBaseRef }) =>
+      callRuntimeResult('repo.hooksCheck', {
+        repo: repoId,
+        ...(setupBaseRef !== undefined ? { setupBaseRef } : {})
+      }),
     inspectSetupScriptImports: async ({ repoId }) =>
       callRuntimeResult('repo.setupScriptImports', { repo: repoId }),
     createIssueCommandRunner: async () => ({ launched: false }) as never,

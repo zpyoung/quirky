@@ -683,6 +683,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} 处的工作树（本地 {{value1}} 的检出位置）有未提交的更改。请提交、暂存或丢弃这些更改，然后手动更新本地 {{value1}}。",
           "localBaseRefRefreshFailedDetailDirty": "检出本地 {{value0}} 的工作树有未提交的更改。请提交、暂存或丢弃这些更改，然后手动更新本地 {{value0}}。",
           "localBaseRefRefreshFailedDetailNotFastForward": "本地 {{value0}} 不存在，或无法从远程基线干净快进。手动更新前请检查是否有仅存在于本地的提交。",
+          "createMissingBaseHelp": "请创建一个初始提交（例如在 main 上），或在“创建自”中选择现有分支，然后重试。",
+          "createPreparationNeedsInput": "准备工作树需要更多输入。",
+          "createPreparationTimedOut": "准备工作树超时。",
+          "localBaseDisableCheck": "停止检查",
+          "localBaseOnlyCommits": "本地 {{branch}} 有 {{count}} 个远程基线没有的提交。",
+          "localBaseShallowHistory": "此浅克隆缺少共同历史记录。更新本地基线前，请运行 git fetch --unshallow。",
+          "localBaseSync": "同步",
+          "localBaseSyncCheck": "再次检查",
+          "localBaseSyncCheckedOut": "基线分支正在使用。请切换到其他分支后再同步。",
+          "localBaseSyncPending": "正在检查本地基线分支…",
+          "localBaseSyncRefused": "无法同步本地基线。请检查当前分支的最新提交后重试。",
+          "localBaseSyncRestored": "已恢复本地基线，备份 {{branch}} 已保留。",
+          "localBaseSyncSaved": "你的本地提交保存在 {{branch}} 上。",
+          "localBaseSyncUnconfirmed": "未能确认同步结果。请检查分支及其备份后再重试。",
+          "localBaseSyncUndo": "撤销",
+          "reopenCreateComposer": "重新打开",
           "localBaseRefRefreshFailedDetailError": "更新本地 {{value0}} 时 Git 返回错误。请检查仓库是否有锁定的 refs 或异常工作树状态，然后手动更新本地 {{value0}}。",
           "0216895fb5": "删除分支失败",
           "19db0085fb": "本地分支已删除",
@@ -705,6 +721,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "请更新远程运行时以关闭工作区命名错误。",
                   "877e3638d8": "更新远程运行时以更改此工作区的链接议题",
                   "4367540861": "更新远程运行时以链接 Linear 议题",
                   "github": {
@@ -2310,7 +2327,7 @@
         "99c2755218": "搜索议题或输入 JQL，例如 project = ABC",
         "2ff9fd71fd": "刷新 Jira 议题",
         "0b65d3fb2c": "搜索 Linear 项目...",
-        "eec0c5c079": "搜索 Linear 议题...",
+        "eec0c5c079": "搜索...",
         "8964184a8b": "刷新 Linear",
         "3feb524d42": "新建 Linear 议题",
         "0cbf7e5cf3": "Linear 任务模式",
@@ -2907,7 +2924,11 @@
           "4e50c7bc03": "负责人",
           "7bf3a6e5ac": "作者",
           "66256a73b3": "状态",
-          "3ce4d5e96e": "PR"
+          "3ce4d5e96e": "PR",
+          "labelCount_one": "{{count}} 个标签",
+          "labelCount_other": "{{count}} 个标签",
+          "authorCount_one": "{{count}} 位作者",
+          "authorCount_other": "{{count}} 位作者"
         },
         "github": {
           "rate": {
@@ -3108,6 +3129,8 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "mergedStatus": "已合并",
+            "unchangedStatus": "无新提交",
             "3828408538": "删除 {{value0}}",
             "352f15d6fc": "最后活跃",
             "cbf2f664e2": "删除",
@@ -3227,9 +3250,15 @@
             "volatileLocalContextBlocker": "易变本地上下文",
             "recentVisibleContextBlocker": "最近访问的标签页",
             "liveAgentBlocker": "活动智能体",
+            "workstreamMemberBlocker": "属于未关闭的工作流",
+            "avatarHeldBlocker": "由头像保留",
+            "openPrBlocker": "存在未关闭的拉取请求",
             "sshDisconnectedBlocker": "远程不可用",
             "gitStatusErrorBlocker": "Git 状态不可用",
             "dirtyFilesBlocker": "已更改文件",
+            "ignoredFilesBlocker": "被忽略的本地文件",
+            "ignoredFilesNamed": "被忽略的文件:{{value0}}",
+            "ignoredFilesUnchecked": "未完整检查被忽略的文件",
             "unknownBaseBlocker": "无法验证未推送提交",
             "dismissedBlocker": "已忽略"
           },
@@ -3242,6 +3271,12 @@
                 }
               }
             }
+          },
+          "reasonSentence": {
+            "merged": "已合并到基础分支",
+            "orchestrationWorker": "Worker 已释放,其工作已并入",
+            "automationRun": "自动化运行已完成",
+            "unchanged": "与基础分支相比无更改"
           }
         }
       },
@@ -5249,6 +5284,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "关闭错误提示",
           "aed1623b1e": "关闭",
           "eab8b45238": "复制错误",
           "a23b22d16f": "已复制",
@@ -5442,6 +5478,7 @@
           "keepDefaultBranchAria": "隐藏休眠工作区时仍显示默认分支"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "选择主机…",
           "projects": "项目",
           "92154beb7e": "新工作区",
           "49f62c5665": "工作区板",
@@ -5711,6 +5748,9 @@
           "fed49903c9": "{{value0}} 直播 {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "新建子工作树…",
+          "copySubmenu": "复制",
+          "relationshipsSubmenu": "工作树关系",
           "c39c37676a": "创建一个组并将该项目移入其中。",
           "6664418e98": "新项目组",
           "e091caab15": "找不到该项目",
@@ -5746,12 +5786,30 @@
           "deleteWithDescendants": "与后代一起删除..."
         },
         "WorktreeList": {
+          "hideProject": "隐藏项目",
+          "showProject": "显示项目",
+          "hiddenProjects": "隐藏的项目",
+          "projectVisibilityFailed": "无法更改项目可见性。请检查主机连接和版本。",
+          "collapseProjects": "折叠所有项目",
+          "expandProjects": "展开所有项目",
+          "refreshProjectGroup": "刷新项目",
+          "refreshingProjectGroup": "正在刷新 {{group}}…",
+          "projectGroupScanFailed": "无法扫描项目组。",
+          "projectGroupScanIncomplete": "文件夹扫描提前停止，可能遗漏部分项目。",
+          "noNewProjects": "未找到新项目。",
+          "projectGroupRefreshPartial": "部分项目无法添加到项目组。",
+          "projectGroupRefreshed": "已将项目添加到 {{group}}。",
+          "placeProjectGroup": "调整组的位置",
+          "placeGroupFirst": "放在项目之前",
+          "placeGroupAfter": "放在 {{project}} 之后",
+          "projectGroupOrderFailed": "无法调整组的顺序。请检查主机连接和版本。",
           "d880ea0744": "创建一个组并将该项目移入其中。",
           "bc1460beb3": "更新侧栏中显示的组名称。",
           "13757c053c": "新项目组",
           "f9dc6cc5d3": "重命名项目组",
           "370c6a55dd": "清除筛选条件",
           "b7acbf038b": "未找到工作区",
+          "discovering": "正在查找工作区…",
           "0c6ee14f23": "子",
           "5fc9d1891b": "正在删除...",
           "c83968f87f": "删除项目",
@@ -5788,6 +5846,8 @@
           "failedNestWorkspace": "无法嵌套工作区",
           "sidebarRowMissing": "目标不再存在",
           "failedUnnestWorkspace": "展开工作区失败",
+          "groupCreateFailed": "创建组失败",
+          "groupCreateFailedDesc": "Quirky 无法与该项目的主机确认新组。重新连接后请先检查组列表，然后再试。",
           "groupRenameFailed": "重命名组失败",
           "groupRenameFailedDesc": "Quirky 无法与该群组的主持人确认新名称。重新连接后重新检查该组。",
           "hostRepairRequired": "Re-pair required"
@@ -5841,8 +5901,10 @@
           "remoteEditorUnsupportedDetail": "请选择 VS Code、Cursor 或 Zed，或在本地使用该应用。",
           "remotePathInvalid": "路径对此 SSH 主机无效。",
           "remotePathInvalidDetail": "请先刷新工作区，再重试。",
-          "remoteLaunchFailed": "无法在编辑器中打开此路径。",
-          "remoteLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
+          "pathLaunchFailed": "无法在编辑器中打开此路径。",
+          "pathLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
+          "pathNotFound": "未找到文件或文件夹。它可能已被移动或删除。",
+          "pathInvalid": "路径不是有效的本地路径。",
           "wsl": "WSL",
           "remoteEditorHint": "只有 VS Code、Cursor 和 Zed 可以打开 SSH 主机上的文件夹。"
         },
@@ -6431,6 +6493,10 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview": "{{count}} 个待检查的分支",
+                "branchesToReview_one": "{{count}} 个待检查的分支",
+                "branchesToReview_other": "{{count}} 个待检查的分支",
+                "review": "检查",
                 "a3cdd9d9e6": "Git 保留 {{count}} 本地分支，因为它们可能包含未合并的提交。保留的分支不保留工作区文件夹；他们的提交保留在存储库中。 Quirky 可能会继续在后台释放工作区磁盘空间。",
                 "a3cdd9d9e6_one": "Git 保留 {{count}} 本地分支，因为它可能包含未合并的提交。保留的分支不保留工作区文件夹；他们的提交保留在存储库中。 Quirky 可能会继续在后台释放工作区磁盘空间。",
                 "a3cdd9d9e6_other": "Git 保留 {{count}} 本地分支，因为它们可能包含未合并的提交。保留的分支不保留工作区文件夹；他们的提交保留在存储库中。 Quirky 可能会继续在后台释放工作区磁盘空间。",
@@ -6455,6 +6521,7 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
+          "keptReason": "这些分支可能包含未合并的提交，因此 Git 保留了它们。",
           "c4bf8e7eaf": "审查保留的分支",
           "f21976c9a8": "选择要强制删除的本地分支。未选择的分支保留在其存储库中。",
           "38c947f7c5": "选择全部",
@@ -6472,7 +6539,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} 的工作树扫描失败",
           "retry": "重试扫描",
-          "retained": "现有工作树将保留，直到扫描成功。单击警告图标重试。",
+          "retained": "现有工作树将保留，直到扫描成功。",
           "xcodeLicense": "Apple 开发者工具需要接受许可证才能运行 Git。",
           "developerTools": "Apple 命令行开发人员工具丢失或不可用。",
           "architectureMismatch": "与 Git 相关的可执行文件无法运行，因为其 CPU 架构与此执行主机不兼容。为主机架构安装 Git 和相关工具。",
@@ -18463,7 +18530,96 @@
     },
     "workspace": {
       "cleanup": {
+        "confirm": {
+          "back": "返回",
+          "deletePermanently": "永久删除",
+          "localFilesSection": "本地文件将丢失",
+          "retryDescription": "这会永久删除 {{name}} 及其本地文件",
+          "showMore": "再显示 {{count}} 个",
+          "title": "删除 {{count}} 个工作区？",
+          "title_other": "删除 {{count}} 个工作区？"
+        },
+        "deleting": {
+          "progress": "已删除 {{done}}/{{total}}",
+          "runInBackground": "在后台运行",
+          "statusDeleted": "已删除",
+          "statusDeleting": "正在删除…",
+          "statusFailed": "无法删除",
+          "statusWaiting": "等待中",
+          "title": "正在删除 {{count}} 个工作区",
+          "title_other": "正在删除 {{count}} 个工作区",
+          "unconfirmed": "无法确认已删除。请刷新以检查"
+        },
+        "done": {
+          "button": "完成",
+          "failedLine": "{{count}} 个无法删除",
+          "failedLine_other": "{{count}} 个无法删除",
+          "singleTitle": "已删除 {{deleted}}/{{total}} 个工作区",
+          "title": "已删除 {{deleted}}/{{total}} 个工作区"
+        },
+        "footer": {
+          "delete": "删除 {{count}} 个工作区",
+          "delete_other": "删除 {{count}} 个工作区",
+          "selected": "已选 {{count}} 个",
+          "waitForDelete": "请等待当前删除完成"
+        },
+        "group": {
+          "cannotDelete": "无法删除",
+          "empty": "这里没有工作区",
+          "label": "工作区分组",
+          "localFiles": "有本地文件",
+          "nothingLocal": "无本地内容",
+          "selected": "已选 {{count}} 个"
+        },
+        "review": {
+          "checking": "正在检查更改",
+          "refresh": "刷新",
+          "title": "检查工作区",
+          "updatesAvailable": "有更新。刷新"
+        },
+        "row": {
+          "avatarHeld": "虚拟形象占用期间无法删除。",
+          "couldntCheck": "无法检查更改",
+          "mainCheckout": "无法删除项目的主工作树",
+          "notGit": "不是 Git 工作区。请改为从 Quirky 中移除该项目",
+          "projectOnHost": "{{project}} · {{host}}",
+          "reviewLabel": "评审",
+          "signalsLabel": "信号",
+          "sizeLabel": "大小",
+          "statusLabel": "状态",
+          "uncommittedFiles": "{{count}} 个未提交的文件",
+          "uncommittedFiles_other": "{{count}} 个未提交的文件",
+          "unreachable": "无法连接 {{host}}。重新连接后即可删除，或将其从 Quirky 中移除",
+          "workstreamMember": "工作区属于未关闭的工作流时无法删除。"
+        },
+        "runCard": {
+          "dismiss": "关闭",
+          "progress": "{{done}}/{{total}}",
+          "show": "显示",
+          "title": "正在删除工作区"
+        },
+        "selectAll": {
+          "all": "全选 {{count}} 个",
+          "partial": "已选 {{selected}}/{{total}} 个"
+        },
         "browse": {
+          "copyPath": "复制路径",
+          "gitNotChecked": "未检查",
+          "ignoreTooltip": "忽略：批量删除时跳过",
+          "lastActive": "最后活跃：{{value0}}",
+          "pathLabel": "路径",
+          "projectNamed": "项目：{{value0}}",
+          "restoreFailed": "无法取消忽略 {{value0}}",
+          "selectionVanishedCount": "所选的 {{count}} 个工作区已不存在",
+          "selectionVanishedCount_other": "所选的 {{count}} 个工作区已不存在",
+          "selectionWithheldCount": "所选的 {{count}} 个工作区被当前筛选条件隐藏，已取消选择",
+          "selectionWithheldCount_other": "所选的 {{count}} 个工作区被当前筛选条件隐藏，已取消选择",
+          "sortAscending": "升序",
+          "sortDescending": "降序",
+          "stopIgnoring": "取消忽略",
+          "stopIgnoringNamed": "取消忽略 {{value0}}",
+          "workspaceCount": "{{count}} 个工作区",
+          "workspaceCount_other": "{{count}} 个工作区",
           "gitStatusCheckFailed": "Git 状态检查失败",
           "gitStatusUnverified": "无法验证 Git 状态",
           "deleteAnyway": "仍然删除",
@@ -18719,6 +18875,10 @@
           "checkingDetails": "检查…",
           "unavailableDetails": "详细信息不可用"
         }
+      },
+      "atRiskLocalFiles": {
+        "namesAndMore": "{{names}} 等",
+        "namesWithCount": "{{names}} +{{value0}}"
       }
     },
     "agentSessionContinuation": {
@@ -18795,7 +18955,8 @@
     "jiraUserPicker": {
       "select": "选择{{value0}}",
       "search": "搜索用户",
-      "empty": "没有找到用户"
+      "empty": "没有找到用户",
+      "useKnownId": "使用已知用户 ID“{{value0}}”"
     },
     "status": {
       "bar": {
@@ -18813,6 +18974,241 @@
       }
     },
     "settings": {
+      "repository": {
+        "workspaceCleanup": {
+          "custom": "自定义",
+          "description": "仅适用于 {{name}} 的规则，选择“使用全局设置”则跟随“设置 / 工作区清理”",
+          "globalDefault": "全局默认：{{rules}}",
+          "keywordCleanup": "清理",
+          "keywordDelete": "删除",
+          "keywordMerged": "已合并",
+          "off": "关闭",
+          "rules": "清理规则",
+          "rulesDescription": "此项目适用哪些工作区清理规则",
+          "title": "工作区清理",
+          "useGlobal": "使用全局设置",
+          "usingGlobal": "正在使用全局设置：{{rules}}"
+        }
+      },
+      "workspaceCleanup": {
+        "activity": {
+          "archived": "已归档",
+          "chatsDeletedCount": "{{count}} 条对话记录已移到废纸篓",
+          "chatsDeletedCount_one": "{{count}} 条对话记录已移到废纸篓",
+          "chatsDeletedCount_other": "{{count}} 条对话记录已移到废纸篓",
+          "chatsDeleted": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
+          "chatsDeleted_one": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
+          "chatsDeleted_other": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
+          "chatsFailed": "{{count}} 条对话记录无法移到废纸篓",
+          "chatsFailed_one": "{{count}} 条对话记录无法移到废纸篓",
+          "chatsFailed_other": "{{count}} 条对话记录无法移到废纸篓",
+          "deleted": "已删除",
+          "empty": "清理尚未运行过",
+          "failed": "失败 · {{count}}",
+          "failedCount": "失败 {{count}} 个",
+          "kept": "已保留 · {{count}}",
+          "keptCount": "已保留 {{count}} 个",
+          "loadFailed": "无法加载活动记录：{{error}}",
+          "notListed": "另有 {{count}} 个保留的工作区未列出",
+          "notListed_other": "另有 {{count}} 个保留的工作区未列出",
+          "nothingRemoved": "没有需要清理的内容",
+          "removed": "已移除 · {{count}}",
+          "removedCount": "已移除 {{count}} 个",
+          "showMore": "再显示 {{count}} 个",
+          "title": "活动记录",
+          "unfinished": "未能完成",
+          "waiting": "已不活跃 {{elapsed}}/{{after}} 天"
+        },
+        "automatic": {
+          "off": "已关闭",
+          "offDetail": "开启一条规则，即可按计划移除工作区",
+          "on": "已开启",
+          "runNow": "立即运行规则",
+          "running": "正在移除规则匹配的工作区…",
+          "runningButton": "正在运行…",
+          "title": "自动清理"
+        },
+        "change": {
+          "apply": "应用",
+          "description": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
+          "description_one": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
+          "description_other": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
+          "title": "更改“{{rule}}”？"
+        },
+        "chatHistory": {
+          "confirmDescription": "Quirky 会将已不存在的工作区的 Claude Code 对话记录移到废纸篓，包括今天以前删除的工作区。仍存在的工作区的记录会保留。",
+          "confirmTitle": "将已删除工作区的 Claude Code 对话记录移到废纸篓？",
+          "deleteWithWorkspace": "将已删除工作区的 Claude Code 对话记录移到废纸篓",
+          "deleteWithWorkspaceDescription": "自动将已删除工作区的 Claude Code 对话记录移到废纸篓，以释放磁盘空间。",
+          "title": "聊天记录",
+          "unsupported": "更新 {{host}} 上的 Quirky 后即可使用此设置。",
+          "updateFailed": "无法更新 {{host}} 上的设置。"
+        },
+        "description": "移除你已不再需要的工作区。在移除任何内容之前，Quirky 会再次检查是否有未保存的工作",
+        "disableIgnoredFiles": {
+          "description": "对于使用这些清理规则的项目，被忽略的文件将不再阻止自动清理。.env 和本地配置这类文件可能会被删除，且无法恢复",
+          "matches": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
+          "matches_one": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
+          "matches_other": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
+          "noMatches": "当前没有额外匹配的工作区，此设置会影响使用这些规则的项目今后的清理",
+          "title": "关闭被忽略文件保护？",
+          "turnOff": "关闭保护"
+        },
+        "enable": {
+          "cancel": "取消",
+          "description": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
+          "description_one": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
+          "description_other": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
+          "summary": "将删除 {{count}} 个",
+          "title": "开启“{{rule}}”？",
+          "turnOn": "开启"
+        },
+        "keep": {
+          "activeWorkspace": "当前已打开",
+          "agentRunning": "智能体正在运行",
+          "archiveScript": "有归档脚本",
+          "archiveUnavailable": "无法归档",
+          "avatarHeld": "被虚拟形象占用",
+          "folderWorkspaceSibling": "此工作区中的另一个仓库仍在使用中",
+          "gitUnknown": "无法读取 Git 状态",
+          "ignoredFiles": "被忽略的文件",
+          "noRuleMatched": "没有匹配的规则",
+          "notRemovable": "主工作区或文件夹项目",
+          "openPr": "未关闭的拉取请求",
+          "pinned": "已固定",
+          "projectOff": "此项目已关闭清理",
+          "recentlyActive": "过去一小时内使用过",
+          "removing": "正在移除中",
+          "rulesOff": "未开启任何规则",
+          "terminalRunning": "终端正在运行进程",
+          "terminalUnknown": "终端状态未知",
+          "uncommittedChanges": "未提交的更改",
+          "unpushedCommits": "未推送的提交",
+          "unsavedEditorChanges": "编辑器中未保存的更改",
+          "waiting": "等待中",
+          "withDetail": "{{cause}} · {{detail}}",
+          "workstreamMember": "属于未关闭的工作流"
+        },
+        "manual": {
+          "description": "查看所有工作区，并选择要删除哪些",
+          "label": "删除你选择的工作区",
+          "review": "检查工作区",
+          "title": "手动清理"
+        },
+        "pinAndKeep": {
+          "description": "确认后会固定所选工作区，已固定的工作区在取消固定前不会被自动清理",
+          "label": "固定并保留",
+          "named": "固定并保留 {{name}}"
+        },
+        "pinFailed": "无法保留 {{name}}",
+        "previewFailed": "无法检查此更改会匹配哪些工作区",
+        "protection": {
+          "alwaysKeptLabel": "始终保留",
+          "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交",
+          "keepIgnoredFiles": "保留含有被忽略文件的工作区",
+          "keepIgnoredFilesDescription": ".env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内",
+          "title": "保护"
+        },
+        "reason": {
+          "automationRun": "自动化运行",
+          "inactive": "不活跃",
+          "merged": "已合并",
+          "mergedNumber": "{{label}} · #{{number}}",
+          "orchestrationWorker": "编排工作者",
+          "unchanged": "无改动"
+        },
+        "retry": "重试",
+        "rules": {
+          "advancedDescription": "自动化和编排工作者的工作区",
+          "archive": "归档",
+          "archiveDescription": "归档会释放磁盘空间，并将工作区保留在侧边栏中",
+          "automationRuns": "删除已完成的自动化工作区",
+          "automationRunsDescription": "自动化运行创建的工作区，在运行结束后删除",
+          "branchNote": "已合并的分支会随工作区一起删除，未合并的分支会保留",
+          "checkFailed": "无法检查匹配的工作区",
+          "checking": "正在检查匹配的工作区…",
+          "days": "天",
+          "delete": "删除",
+          "deleteDescription": "删除会移除工作区及其文件夹",
+          "hideMatches": "隐藏",
+          "inactive": "删除不活跃的工作区",
+          "inactiveCleanUp": "清理不活跃的工作区",
+          "inactiveDescription": "{{count}} 天没有活动",
+          "inactiveDescription_other": "{{count}} 天没有活动",
+          "inactiveFor": "不活跃时长",
+          "matchesCount": "当前匹配 {{count}} 个工作区",
+          "matchesCount_other": "当前匹配 {{count}} 个工作区",
+          "merged": "删除已合并的工作区",
+          "mergedDescription": "拉取请求已合并，且工作区中的所有内容都已包含在其中",
+          "orchestrationWorkers": "删除已释放的编排工作者工作区",
+          "orchestrationWorkersDescription": "编排工作者使用过的工作区，在协调者释放它之后删除",
+          "recommended": "推荐",
+          "showMatches": "显示",
+          "then": "然后",
+          "unchanged": "删除无改动的工作区",
+          "unchangedDescription": "相对默认分支没有新提交，也没有任何编辑"
+        },
+        "rulesLoadFailed": "无法加载此主机的清理规则：{{error}}",
+        "runFailed": "无法运行清理",
+        "search": {
+          "activityDescription": "每次清理移除和保留了哪些工作区",
+          "automatic": "自动",
+          "automaticDescription": "自动清理是否已开启、下次运行时间，以及立即运行规则",
+          "automations": "自动化",
+          "chat": "聊天",
+          "cleanUp": "清理",
+          "cleanUpNow": "立即清理",
+          "cleanup": "清理",
+          "days": "天",
+          "delete": "删除",
+          "diskSpace": "磁盘空间",
+          "envFile": ".env",
+          "history": "历史记录",
+          "inactiveDescription": "若干天没有活动",
+          "manual": "手动",
+          "orchestration": "编排",
+          "protection": "保护",
+          "pullRequest": "PR",
+          "runRulesNow": "立即运行规则",
+          "runs": "运行记录",
+          "schedule": "计划",
+          "stale": "陈旧",
+          "transcripts": "对话记录"
+        },
+        "status": {
+          "inUnderAMinute": "不到一分钟后",
+          "justNow": "刚刚",
+          "lastRunChats": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
+          "lastRunChats_one": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
+          "lastRunChats_other": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
+          "lastRunFailed": "上次运行（{{when}}）未能完成：{{error}}",
+          "lastRunFreed": "上次运行（{{when}}）移除了 {{count}} 个工作区，释放了 {{size}}",
+          "lastRunFreed_other": "上次运行（{{when}}）移除了 {{count}} 个工作区，释放了 {{size}}",
+          "lastRunNothing": "上次运行（{{when}}）没有移除任何工作区",
+          "lastRunRemoved": "上次运行（{{when}}）移除了 {{count}} 个工作区",
+          "lastRunRemoved_other": "上次运行（{{when}}）移除了 {{count}} 个工作区",
+          "nextRun": "下次运行：{{when}}"
+        },
+        "summary": {
+          "automationRuns": "自动化工作区",
+          "inactive": "删除不活跃",
+          "inactiveCleanUp": "清理不活跃",
+          "merged": "删除已合并",
+          "off": "关闭",
+          "orchestrationWorkers": "编排工作者",
+          "unchanged": "删除无改动"
+        },
+        "title": "工作区清理",
+        "trigger": {
+          "cli": "通过 CLI",
+          "hourly": "每小时",
+          "runNow": "立即运行规则",
+          "settings": "规则更改后",
+          "startup": "启动时"
+        },
+        "unsupportedHost": "此主机上的 Quirky 版本不支持自动清理，请更新该主机上的 Quirky 以使用这些设置",
+        "updateFailed": "无法保存清理规则"
+      },
       "TerminalInteraction": {
         "copyTrimsGutter": "修剪副本上的装订线",
         "copyTrimsGutterDescription": "将左侧装订线智能体输出绘制在后面，因此复制的文本不会缩进。仅删除每个选定行共享的缩进。",
@@ -19600,11 +19996,35 @@
     }
   },
   "sidebar": {
+    "baseRefNotNow": "暂不",
+    "setupImport": {
+      "review": "查看设置脚本",
+      "skipped": "未导入：{{fields}}",
+      "cancel": "取消",
+      "save": "保存脚本"
+    },
+    "groupScripts": {
+      "title": "文件夹工作区脚本",
+      "description": "脚本在项目组主机上的工作区文件夹中运行。创建工作区时运行设置脚本；运行归档脚本前会询问。",
+      "notSaved": "主机未保存这些脚本。",
+      "archiveConfirmation": "此脚本在共享文件夹中运行。移除工作区不会删除文件夹。"
+    },
+    "hookApproval": {
+      "approve": "批准",
+      "reviewArchive": "查看归档脚本",
+      "reviewDescription": "批准后，这些命令可在以后的工作区操作中运行。现在不会运行任何命令。",
+      "futureVersions": "信任 {{repo}} 中 quirky.yaml 的后续版本"
+    },
     "revealFiltered": {
       "title": "显示隐藏的工作区？",
       "description": "活动工作区隐藏在侧边栏中。显示它只会调整隐藏它的过滤器。",
       "confirm": "调整滤镜并显示",
       "cancel": "保留过滤器"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} 个空闲",
+      "hideIdleChildren": "隐藏 {{count}} 个空闲子代理",
+      "showIdleChildren": "显示 {{count}} 个空闲子代理"
     }
   },
   "editor": {
@@ -19861,7 +20281,9 @@
   },
   "common": {
     "retry": "重试",
-    "cancel": "取消"
+    "cancel": "取消",
+    "close": "关闭",
+    "delete": "删除"
   },
   "fileExplorer": {
     "root": {
@@ -20206,6 +20628,11 @@
     "inspectionOnly": "仅查看 · 文件行顺序不变"
   },
   "worktree": {
+    "delete": {
+      "allVerb": "全部删除",
+      "batchTitle": "要删除 {{count}} 个工作区吗？",
+      "singleTitle": "要删除 {{name}} 吗？"
+    },
     "nestedRemoval": {
       "refreshFailed": "无法刷新工作区列表",
       "review": "连同嵌套工作树一起删除…",
@@ -20219,6 +20646,16 @@
       "deleting": "正在删除…",
       "confirm": "删除所有列出的工作树",
       "preservedBranches": "部分嵌套工作树分支已保留"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "请在仓库中手动运行归档脚本，或检查项目设置 › 钩子。",
+      "failedExited": "删除前归档脚本失败（退出码 {{exitCode}}）。",
+      "failedHowToRun": "删除仍已继续。请在仓库中手动运行归档脚本，或检查项目设置 › 钩子。",
+      "failedToStart": "归档脚本未运行：它在删除前未能启动或完成。",
+      "checkoutMissing": "归档脚本未运行：工作树检出目录已经不存在。",
+      "checkoutMissingHowToRun": "如果仍需清理，请在仓库中手动运行归档脚本。",
+      "notAttempted": "归档脚本未运行：未注册的工作树检出目录已被直接删除。",
+      "skipped": "归档脚本未运行：删除前已被跳过。"
     }
   },
   "mediaPreview": {
@@ -20248,7 +20685,13 @@
     "preferenceSaveFailed": "无法保存删除偏好设置",
     "alwaysForceDelete": "始终强制删除",
     "moreActions": "更多强制删除选项",
-    "alwaysForceDeleteTooltip": "适用于今后所有工作区删除操作。"
+    "alwaysForceDeleteTooltip": "适用于今后所有工作区删除操作。",
+    "detachedCommitsWorkspaceTitle": "工作区已删除，提交已保存",
+    "detachedCommitsWorktreeTitle": "工作树已删除，提交已保存",
+    "detachedCommitsDescription": "其未推送的提交位于这个新分支上。",
+    "detachedCommitsNotSavedTitle": "工作区已删除，但其提交未能保存",
+    "detachedCommitsNotSavedDescription": "Quirky 无法将其未推送的提交保存在分支上。可用以下命令恢复：{{command}}",
+    "copyCommitId": "复制提交 ID"
   },
   "workspace": {
     "links": {
@@ -20412,7 +20855,9 @@
       "chooseTransition": "选择状态更改：",
       "cancel": "取消",
       "noTransition": "{{key}} 没有可转到 {{column}} 的状态更改。",
-      "queryTooLong": "Jira 查询过长。请缩短查询或清除筛选条件。"
+      "queryTooLong": "Jira 查询过长。请缩短查询或清除筛选条件。",
+      "reorderColumn": "重新排列 {{column}}",
+      "reorderColumnHint": "此列中的议题：{{count}}。使用左右方向键移动此列。"
     },
     "favourites": {
       "activeLabel": "Jira 收藏夹：{{name}}",

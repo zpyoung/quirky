@@ -22,6 +22,7 @@ export type RuntimeWorktreeRemovalTarget = {
 export type RemoveManagedWorktreeOptions = {
   force?: boolean
   runHooks?: boolean
+  approvedArchiveHash?: string
   approvedFolderArchiveHash?: string
   /** Waives proof that every PTY stopped (#11960). Set by explicit Force Delete only. */
   allowUnverifiedPtyStop?: boolean
@@ -37,9 +38,10 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     RemoveManagedWorktreeOptions,
     | 'force'
     | 'runHooks'
+    | 'approvedArchiveHash'
+    | 'approvedFolderArchiveHash'
     | 'allowUnverifiedPtyStop'
     | 'allowFailedArchiveHook'
-    | 'approvedFolderArchiveHash'
   >
 ): string {
   // Why: a forced retry must not coalesce onto the in-flight attempt that just
@@ -49,7 +51,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   // onto the in-flight attempt that is about to refuse on it.
   const archiveKey = options.allowFailedArchiveHook ? 'allow-failed-archive' : 'require-archive'
   const hooksKey = options.runHooks ? 'run-hooks' : 'skip-hooks'
-  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.approvedFolderArchiveHash ?? ''}`
+  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}`
 }
 
 // Null executionHostId means host-unaware: path-only callers match any repo, and the first runtime

@@ -34,7 +34,11 @@ function failureLabel(reason: Extract<AgentCliUpdateRunResult, { ok: false }>['r
   }
 }
 
-async function runUpdate(group: AgentCliUpdateGroup, row: AgentCliUpdate): Promise<void> {
+async function runUpdate(
+  group: AgentCliUpdateGroup,
+  row: AgentCliUpdate,
+  onUpdated?: () => void
+): Promise<void> {
   const result = await updateAgentCliOnHost(group.key, row.agent)
   if (!result) {
     return
@@ -54,6 +58,7 @@ async function runUpdate(group: AgentCliUpdateGroup, row: AgentCliUpdate): Promi
             host
           })
     )
+    onUpdated?.()
     return
   }
   toast.error(
@@ -70,7 +75,7 @@ async function runUpdate(group: AgentCliUpdateGroup, row: AgentCliUpdate): Promi
         ? {
             action: {
               label: translate('agentCliUpdate.retry', 'Retry'),
-              onClick: () => void runUpdate(group, row)
+              onClick: () => void runUpdate(group, row, onUpdated)
             }
           }
         : {})
@@ -78,12 +83,14 @@ async function runUpdate(group: AgentCliUpdateGroup, row: AgentCliUpdate): Promi
   )
 }
 
-function AgentCliUpdateRow({
+export function AgentCliUpdateRow({
   group,
-  row
+  row,
+  onUpdated
 }: {
   group: AgentCliUpdateGroup
   row: AgentCliUpdate
+  onUpdated?: () => void
 }): React.JSX.Element {
   const name = TUI_AGENT_DISPLAY_NAMES[row.agent]
   const failure = group.failures[row.agent]
@@ -103,7 +110,7 @@ function AgentCliUpdateRow({
             size="xs"
             className="w-20"
             disabled={!group.online || group.updating !== null}
-            onClick={() => void runUpdate(group, row)}
+            onClick={() => void runUpdate(group, row, onUpdated)}
           >
             {updating
               ? translate('agentCliUpdate.running', 'Updating…')

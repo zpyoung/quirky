@@ -27,7 +27,7 @@ import {
 type Props = {
   query: string
   onQueryChange: (query: string) => void
-  browseHost: string
+  browseHost: string | undefined
   browseError: GitHubProjectViewError | null
   browseLoading: boolean
   browseProjects: GitHubProjectSummary[]

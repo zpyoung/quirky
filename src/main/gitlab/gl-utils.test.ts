@@ -135,6 +135,56 @@ describe('gitlab project ref resolution', () => {
     expect(gitRemoteGetUrlCalls('origin')).toHaveLength(1)
   })
 
+  it('finds the GitLab project on other remotes, preferring one named gitlab like glab', async () => {
+    mockGitRemoteCommands({
+      origin: 'git@github.com:stablyai/orca.git\n',
+      'a-fork': 'git@gitlab.com:someone/orca.git\n',
+      gitlab: 'git@gitlab.com:stablyai/orca.git\n'
+    })
+
+    await expect(getIssueProjectRef('/repo')).resolves.toEqual({
+      host: 'gitlab.com',
+      path: 'stablyai/orca'
+    })
+  })
+
+  it('adds no glab probe for extra remotes that are not GitLab', async () => {
+    mockGitRemoteCommands({
+      origin: 'git@git.example.com:stablyai/orca.git\n',
+      fork: 'git@git.example.com:someone/orca.git\n'
+    })
+
+    await expect(getIssueProjectRef('/repo')).resolves.toBeNull()
+    expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(1)
+  })
+
+  // `glab auth status --hostname <host>` output (glab 1.102) for a host with a stray config entry.
+  function rejectHostnameProbeWithStatusBlock(host: string): void {
+    glabExecFileAsyncMock.mockRejectedValue(
+      Object.assign(new Error('glab auth status failed'), {
+        stdout: '',
+        stderr: [
+          host,
+          `  x ${host}: API call failed: 404 Not Found`,
+          '  ✓ Token found: **************************'
+        ].join('\n')
+      })
+    )
+  }
+
+  it('does not claim a github.com remote from a stray glab github.com host entry', async () => {
+    mockGitRemoteCommands({ origin: 'https://github.com/owner/repo.git' })
+    rejectHostnameProbeWithStatusBlock('github.com')
+
+    await expect(getProjectRef('/repo')).resolves.toBeNull()
+  })
+
+  it('does not claim a github.com remote listed in the glab known-host inventory', async () => {
+    mockGitRemoteCommands({ origin: 'git@github.com:owner/repo.git' })
+
+    await expect(getProjectRef('/repo', ['gitlab.com', 'github.com'])).resolves.toBeNull()
+  })
+
   it('does not mix origin and upstream cache entries for the same repo path', async () => {
     mockGitRemoteCommands({
       origin: 'git@gitlab.com:fork/quirky.git\n',
@@ -288,7 +338,7 @@ describe('gitlab project ref resolution', () => {
   it('asks glab about an unauthenticated host once per interval, not once per repo', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000_000)
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: 'git@github.com:team/quirky.git\n' })
+    gitExecFileAsyncMock.mockResolvedValue({ stdout: 'git@git.example.com:team/quirky.git\n' })
     glabExecFileAsyncMock.mockRejectedValue(new Error('not authenticated'))
 
     // Expiring project-ref negatives must not turn the hosted-review poll into a
@@ -638,19 +688,12 @@ describe('glabHostEnvOptions', () => {
     vi.restoreAllMocks()
   })
 
-  it('carries the host in GITLAB_HOST for a connection-backed workspace', () => {
-    const { env } = glabHostEnvOptions(projectRef, 'conn-1')
-
-    expect(env?.GITLAB_HOST).toBe('gitlab.example.internal')
-  })
-
-  it('returns nothing for a local workspace', () => {
-    expect(glabHostEnvOptions(projectRef, null)).toEqual({})
-    expect(glabHostEnvOptions(projectRef, undefined)).toEqual({})
+  it('carries the project host in GITLAB_HOST for local and remote workspaces', () => {
+    expect(glabHostEnvOptions(projectRef).env?.GITLAB_HOST).toBe('gitlab.example.internal')
   })
 
   it('returns nothing when the project ref carries no host', () => {
-    expect(glabHostEnvOptions(null, 'conn-1')).toEqual({})
-    expect(glabHostEnvOptions({ host: '' }, 'conn-1')).toEqual({})
+    expect(glabHostEnvOptions(null)).toEqual({})
+    expect(glabHostEnvOptions({ host: '' })).toEqual({})
   })
 })

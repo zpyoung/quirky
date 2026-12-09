@@ -14,6 +14,7 @@ export async function prepareWorktreeCreationHooks(
   }
 
   const isCancelled = (): boolean => !useAppStore.getState().pendingWorktreeCreations[creationId]
+  let approvedSetupHash: string | undefined
   const confirmHook = (kind: 'setup' | 'vmRecipe'): Promise<'run' | 'skip'> =>
     ensureHooksConfirmed(
       useAppStore.getState,
@@ -21,9 +22,17 @@ export async function prepareWorktreeCreationHooks(
       kind,
       preparation.executionHostId,
       undefined,
-      isCancelled
+      isCancelled,
+      kind === 'setup'
+        ? {
+            baseRef: request.baseBranch ?? '',
+            onApprovedHash: (hash) => {
+              approvedSetupHash = hash
+            }
+          }
+        : undefined
     )
-  const trustDecision = await confirmHook('setup')
+  const trustDecision = request.setupDecision === 'skip' ? 'run' : await confirmHook('setup')
   if (isCancelled()) {
     return null
   }
@@ -63,6 +72,7 @@ export async function prepareWorktreeCreationHooks(
     hookPreparation: undefined,
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision: trustDecision === 'skip' ? 'skip' : request.setupDecision,
+    approvedSetupHash,
     issueCommand
   }
   useAppStore.getState().updatePendingWorktreeCreation(creationId, {

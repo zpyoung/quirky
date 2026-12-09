@@ -165,14 +165,14 @@ describe('worktree-card-agents-expansion-state module cache', () => {
     clearWorktreeAgentExpansionStateForTests()
   })
 
-  it('persists a collapsed lineage parent across a hook remount and toggles independently', async () => {
+  it('persists an expanded lineage parent across a hook remount and toggles independently', async () => {
     function Probe({ worktreeId }: { worktreeId: string }) {
-      const { collapsedLineageParents, toggleLineageParent } =
+      const { expandedLineageParents, toggleLineageParent } =
         useWorktreeAgentExpansionState(worktreeId)
       return (
         <button
           type="button"
-          data-collapsed={collapsedLineageParents.has('pane-x') ? 'true' : 'false'}
+          data-expanded={expandedLineageParents.has('pane-x') ? 'true' : 'false'}
           onClick={() => toggleLineageParent('pane-x')}
         >
           probe
@@ -186,7 +186,7 @@ describe('worktree-card-agents-expansion-state module cache', () => {
     await act(async () => {
       root.render(<Probe worktreeId="wt-probe" />)
     })
-    const read = () => host.querySelector('button')!.getAttribute('data-collapsed')
+    const read = () => host.querySelector('button')!.getAttribute('data-expanded')
     expect(read()).toBe('false')
 
     await act(async () => {
@@ -194,7 +194,7 @@ describe('worktree-card-agents-expansion-state module cache', () => {
     })
     expect(read()).toBe('true')
 
-    // Remount the hook consumer: the collapsed parent must survive.
+    // Remount the hook consumer: the expanded parent must survive.
     await act(async () => root.unmount())
     root = createRoot(host)
     await act(async () => {
@@ -208,14 +208,16 @@ describe('worktree-card-agents-expansion-state module cache', () => {
 
   it('drops default (empty) state and bounds the cache with LRU eviction', () => {
     seedWorktreeAgentExpansionStateForTests('wt-default', {
-      collapsedLineageParents: new Set(),
+      expandedLineageParents: new Set(),
+      expandedIdleChildGroups: new Set(),
       compactRootListExpanded: false
     })
     expect(getWorktreeAgentExpansionCountForTests()).toBe(0)
 
     for (let i = 0; i < MAX_PERSISTED_WORKTREE_AGENT_EXPANSIONS + 25; i++) {
       seedWorktreeAgentExpansionStateForTests(`wt-${i}`, {
-        collapsedLineageParents: new Set(),
+        expandedLineageParents: new Set(),
+        expandedIdleChildGroups: new Set(),
         compactRootListExpanded: true
       })
     }

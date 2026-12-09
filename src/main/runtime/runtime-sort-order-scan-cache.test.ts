@@ -72,7 +72,8 @@ async function expectOrderSaveSkipsGitScan(
     }
   ])
 
-  runtime.publishWorktreeRemovalChange(TEST_REPO_ID)
+  // a structural catalog change still rescans; a removal publish no longer does
+  runtime.notifyWorktreesChanged(TEST_REPO_ID)
   await runtime.listDetectedManagedWorktrees(`id:${TEST_REPO_ID}`)
   expect(listWorktrees).toHaveBeenCalledTimes(2)
 }

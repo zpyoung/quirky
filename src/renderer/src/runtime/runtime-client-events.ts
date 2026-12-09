@@ -94,6 +94,7 @@ function isRuntimeClientEvent(
     message.type === 'issuesChanged' ||
     message.type === 'linearLinkedIssueUpdated' ||
     message.type === 'activateWorktree' ||
-    message.type === 'worktreeTerminalSleepState'
+    message.type === 'worktreeTerminalSleepState' ||
+    message.type === 'workspaceCleanupRunFinished'
   )
 }

@@ -57,7 +57,8 @@ vi.mock('fs/promises', () => ({
   mkdir: mkdirMock,
   access: accessMock,
   readdir: readdirMock,
-  rm: rmMock
+  rm: rmMock,
+  realpath: async (path: string) => path
 }))
 
 // `availableParallelism` is read at module load by the git admission scheduler,

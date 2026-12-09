@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+import { getExternalVolumeRoot, onExternalVolumesMounted } from './external-volume-mounts'
 import type { WebContents } from 'electron'
 import { onWatcherChildCapacityAvailable } from './parcel-watcher-child-registry'
 import type { LocalWatcherCapacityRetry } from './filesystem-watcher-lifecycle-state'
@@ -16,6 +18,7 @@ import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 const PAUSED_EXPLORER_REFRESH_INTERVAL_MS = 60_000
 
 export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>
+
 /** Waits to retry and may resync while paused; returns a cancel for both. */
 export type WaitForLocalWatcherRetry = (
   retry: () => Promise<void>,
@@ -33,6 +36,43 @@ export const waitForWatcherCrashFuseCooldown: WaitForLocalWatcherRetry = (retry,
   return () => {
     clearTimeout(timer)
     stopResync()
+  }
+}
+
+export function waitForMountedWatcherRoot(rootPath: string): WaitForLocalWatcherRetry | undefined {
+  const root = getExternalVolumeRoot(rootPath)
+  if (!root || process.platform !== 'darwin') {
+    return undefined
+  }
+  return (retry) => {
+    let cancelled = false
+    let checking = false
+    const check = async (): Promise<void> => {
+      if (cancelled || checking) {
+        return
+      }
+      checking = true
+      const accessible = await stat(rootPath).then(
+        (stats) => stats.isDirectory(),
+        () => false
+      )
+      checking = false
+      if (!cancelled && accessible) {
+        cancel()
+        await retry()
+      }
+    }
+    const unsubscribe = onExternalVolumesMounted((volumes) => {
+      if (volumes.has(root)) {
+        void check()
+      }
+    })
+    const cancel = () => {
+      cancelled = true
+      unsubscribe()
+    }
+    void check()
+    return cancel
   }
 }
 

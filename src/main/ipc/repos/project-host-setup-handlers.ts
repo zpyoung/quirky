@@ -63,7 +63,7 @@ function alignRepoWithRequestedProject(
     const updated = store.updateRepo(
       repo,
       resolveImportedFolderProjectLink(
-        folderRemote,
+        { id: repo.id, gitRemoteIdentity: folderRemote.gitRemoteIdentity },
         projectId,
         project?.providerIdentity ?? requestedProviderIdentity
       )

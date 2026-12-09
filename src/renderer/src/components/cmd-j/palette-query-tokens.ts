@@ -81,6 +81,19 @@ function isUnsegmentedScriptToken(token: string): boolean {
   return UNSEGMENTED_SCRIPT_TOKEN_RE.test(token)
 }
 
+export function isCmdJPaletteShortQueryAllowed(query: string): boolean {
+  return query.length > 0 && isUnsegmentedScriptToken(query)
+}
+
+export function keepShortQueryTitleMatches<T extends { title: string }>(
+  query: string,
+  candidates: readonly T[]
+): readonly T[] {
+  return query.length === 1
+    ? candidates.filter(({ title }) => normalizeCmdJPaletteQuery(title).startsWith(query))
+    : candidates
+}
+
 // Why: navigation filler carries no intent ("open ssh settings" means "ssh settings"), so an
 // unmatched filler word must not count against a candidate's coverage.
 const CMD_J_QUERY_FILLER_TOKENS = new Set([

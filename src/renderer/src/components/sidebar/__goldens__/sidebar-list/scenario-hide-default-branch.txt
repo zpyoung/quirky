@@ -15,7 +15,8 @@ ITEM rowKey=all:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
-renderedKeys: 18
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
+renderedKeys: 19
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/w/feat-b |quirky::/w/feat-c |lab::/w/gitlab-mr ssh:gpu-vm|quirky-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same runtime:env-1|api::/w/api-y local|shared::/w/same |quirky::/w/Zeta local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a#lineage:quirky::/w/feat-a 2=quirky::/w/feat-b#lineage:quirky::/w/feat-b 3=quirky::/w/feat-c 4=lab::/w/gitlab-mr 5=quirky-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=api::/w/api-y@runtime:env-1 8=shared::/w/same@local 9=quirky::/w/Zeta
@@ -32,8 +33,9 @@ ITEM rowKey=all:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a pinned:|quirky::/w/feat-b pinned:|quirky::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|quirky-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
-renderedKeys: 12
+renderedKeys: 13
 placeholders: -
 selectionOrder: runtime:env-1|api::/w/api-y local|shared::/w/same |quirky::/w/Zeta local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=api::/w/api-y@runtime:env-1 2=shared::/w/same@local 3=quirky::/w/Zeta 4=folder:fw-review@local 5=folder:fw-notes@local 6=folder:fw-remote@ssh:gpu-vm
@@ -62,13 +64,14 @@ ITEM rowKey=all:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 PREFERRED |quirky::/w/feat-a -> all:|quirky::/w/feat-a
 PREFERRED |quirky::/w/feat-b -> all:|quirky::/w/feat-b
 PREFERRED |quirky::/w/feat-c -> all:|quirky::/w/feat-c
 PREFERRED |lab::/w/gitlab-mr -> all:|lab::/w/gitlab-mr
 PREFERRED ssh:gpu-vm|quirky-ssh::/w/remote-x -> all:ssh:gpu-vm|quirky-ssh::/w/remote-x
 PREFERRED ssh:gpu-vm|shared::/w/same -> all:ssh:gpu-vm|shared::/w/same
-renderedKeys: 24
+renderedKeys: 25
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/w/feat-b |quirky::/w/feat-c |lab::/w/gitlab-mr ssh:gpu-vm|quirky-ssh::/w/remote-x runtime:env-1|api::/w/api-y local|shared::/w/same ssh:gpu-vm|shared::/w/same |quirky::/w/Zeta local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a#lineage:quirky::/w/feat-a 2=quirky::/w/feat-b#lineage:quirky::/w/feat-b 3=quirky::/w/feat-c 4=lab::/w/gitlab-mr 5=quirky-ssh::/w/remote-x@ssh:gpu-vm 6=api::/w/api-y@runtime:env-1 7=shared::/w/same@local 8=shared::/w/same@ssh:gpu-vm 9=quirky::/w/Zeta
@@ -88,6 +91,7 @@ ITEM rowKey=all:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a pinned:|quirky::/w/feat-b pinned:|quirky::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|quirky-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
 SECTION all: all:|quirky::/w/feat-a all:|quirky::/w/feat-b all:|quirky::/w/feat-c all:|lab::/w/gitlab-mr all:ssh:gpu-vm|quirky-ssh::/w/remote-x all:runtime:env-1|api::/w/api-y all:local|shared::/w/same all:ssh:gpu-vm|shared::/w/same all:|quirky::/w/Zeta
 PREFERRED |quirky::/w/feat-a -> all:|quirky::/w/feat-a
@@ -96,7 +100,7 @@ PREFERRED |quirky::/w/feat-c -> all:|quirky::/w/feat-c
 PREFERRED |lab::/w/gitlab-mr -> all:|lab::/w/gitlab-mr
 PREFERRED ssh:gpu-vm|quirky-ssh::/w/remote-x -> all:ssh:gpu-vm|quirky-ssh::/w/remote-x
 PREFERRED ssh:gpu-vm|shared::/w/same -> all:ssh:gpu-vm|shared::/w/same
-renderedKeys: 15
+renderedKeys: 16
 placeholders: -
 selectionOrder: |quirky::/w/feat-a ssh:gpu-vm|quirky-ssh::/w/remote-x runtime:env-1|api::/w/api-y local|shared::/w/same ssh:gpu-vm|shared::/w/same |quirky::/w/Zeta local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a#lineage:quirky::/w/feat-a 2=quirky-ssh::/w/remote-x@ssh:gpu-vm 3=api::/w/api-y@runtime:env-1 4=shared::/w/same@local 5=shared::/w/same@ssh:gpu-vm 6=quirky::/w/Zeta 7=folder:fw-review@local 8=folder:fw-notes@local 9=folder:fw-remote@ssh:gpu-vm
@@ -260,8 +264,9 @@ FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth
 HEADER key=workspace-status:completed label="Done" count=2 tone="text-workspace-status-done" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[quirky::/w/Zeta]} ids=[api::/w/api-y,quirky::/w/Zeta]
 ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
 ITEM rowKey=workspace-status:completed:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-quirky
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION workspace-status:in-review: -
-renderedKeys: 20
+renderedKeys: 21
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/w/feat-b |quirky::/w/feat-c |lab::/w/gitlab-mr ssh:gpu-vm|quirky-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same local|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote local|folder:fw-review runtime:env-1|api::/w/api-y |quirky::/w/Zeta
 cmd1-9 mounted: 1=quirky::/w/feat-a#lineage:quirky::/w/feat-a 2=quirky::/w/feat-b#lineage:quirky::/w/feat-b 3=quirky::/w/feat-c 4=lab::/w/gitlab-mr 5=quirky-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=shared::/w/same@local 8=folder:fw-notes@local 9=folder:fw-remote@ssh:gpu-vm
@@ -279,9 +284,10 @@ HEADER key=workspace-status:in-review label="In review" count=1 tone="text-works
 HEADER key=workspace-status:completed label="Done" count=2 tone="text-workspace-status-done" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[quirky::/w/Zeta]} ids=[api::/w/api-y,quirky::/w/Zeta]
 ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
 ITEM rowKey=workspace-status:completed:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-quirky
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a pinned:|quirky::/w/feat-b pinned:|quirky::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|quirky-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
 SECTION workspace-status:in-review: -
-renderedKeys: 12
+renderedKeys: 13
 placeholders: -
 selectionOrder: local|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |quirky::/w/Zeta
 cmd1-9 mounted: 1=shared::/w/same@local 2=folder:fw-notes@local 3=folder:fw-remote@ssh:gpu-vm 4=api::/w/api-y@runtime:env-1 5=quirky::/w/Zeta
@@ -312,13 +318,14 @@ FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth
 HEADER key=workspace-status:completed label="Done" count=2 tone="text-workspace-status-done" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[quirky::/w/Zeta]} ids=[api::/w/api-y,quirky::/w/Zeta]
 ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
 ITEM rowKey=workspace-status:completed:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-quirky
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 PREFERRED |quirky::/w/feat-a -> workspace-status:in-progress:|quirky::/w/feat-a
 PREFERRED |quirky::/w/feat-b -> workspace-status:in-review:|quirky::/w/feat-b
 PREFERRED |quirky::/w/feat-c -> workspace-status:in-progress:|quirky::/w/feat-c
 PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
 PREFERRED ssh:gpu-vm|quirky-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|quirky-ssh::/w/remote-x
 PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
-renderedKeys: 26
+renderedKeys: 27
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |lab::/w/gitlab-mr ssh:gpu-vm|quirky-ssh::/w/remote-x local|shared::/w/same ssh:gpu-vm|shared::/w/same |quirky::/w/feat-c local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |quirky::/w/feat-b local|folder:fw-review runtime:env-1|api::/w/api-y |quirky::/w/Zeta
 cmd1-9 mounted: 1=quirky::/w/feat-a#lineage:quirky::/w/feat-a 2=lab::/w/gitlab-mr 3=quirky-ssh::/w/remote-x@ssh:gpu-vm 4=shared::/w/same@local 5=shared::/w/same@ssh:gpu-vm 6=quirky::/w/feat-c 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=quirky::/w/feat-b#lineage:quirky::/w/feat-b
@@ -340,6 +347,7 @@ HEADER key=workspace-status:in-review label="In review" count=2 tone="text-works
 HEADER key=workspace-status:completed label="Done" count=2 tone="text-workspace-status-done" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[quirky::/w/Zeta]} ids=[api::/w/api-y,quirky::/w/Zeta]
 ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
 ITEM rowKey=workspace-status:completed:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-quirky
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a pinned:|quirky::/w/feat-b pinned:|quirky::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|quirky-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
 SECTION workspace-status:in-progress: workspace-status:in-progress:|quirky::/w/feat-a workspace-status:in-progress:|lab::/w/gitlab-mr workspace-status:in-progress:ssh:gpu-vm|quirky-ssh::/w/remote-x workspace-status:in-progress:local|shared::/w/same workspace-status:in-progress:ssh:gpu-vm|shared::/w/same workspace-status:in-progress:|quirky::/w/feat-c
 SECTION workspace-status:in-review: workspace-status:in-review:|quirky::/w/feat-b
@@ -349,7 +357,7 @@ PREFERRED |quirky::/w/feat-c -> workspace-status:in-progress:|quirky::/w/feat-c
 PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
 PREFERRED ssh:gpu-vm|quirky-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|quirky-ssh::/w/remote-x
 PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
-renderedKeys: 16
+renderedKeys: 17
 placeholders: -
 selectionOrder: |quirky::/w/feat-a ssh:gpu-vm|quirky-ssh::/w/remote-x local|shared::/w/same ssh:gpu-vm|shared::/w/same |quirky::/w/feat-c local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |quirky::/w/Zeta
 cmd1-9 mounted: 1=quirky::/w/feat-a#lineage:quirky::/w/feat-a 2=quirky-ssh::/w/remote-x@ssh:gpu-vm 3=shared::/w/same@local 4=shared::/w/same@ssh:gpu-vm 5=quirky::/w/feat-c 6=folder:fw-notes@local 7=folder:fw-remote@ssh:gpu-vm 8=api::/w/api-y@runtime:env-1 9=quirky::/w/Zeta
@@ -374,7 +382,8 @@ FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
 HEADER key=pr:closed label="Closed" count=1 tone="text-muted-foreground" icon=CircleX hostCounts={local:1} hostIds={local:[quirky::/w/Zeta]} ids=[quirky::/w/Zeta]
 ITEM rowKey=pr:closed:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-quirky
-renderedKeys: 20
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
+renderedKeys: 21
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/w/feat-b |quirky::/w/feat-c |lab::/w/gitlab-mr ssh:gpu-vm|quirky-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same runtime:env-1|api::/w/api-y local|shared::/w/same local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |quirky::/w/Zeta
 cmd1-9 mounted: 1=quirky::/w/feat-a#lineage:quirky::/w/feat-a 2=quirky::/w/feat-b#lineage:quirky::/w/feat-b 3=quirky::/w/feat-c 4=lab::/w/gitlab-mr 5=quirky-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=api::/w/api-y@runtime:env-1 8=shared::/w/same@local 9=folder:fw-review@local
@@ -389,9 +398,10 @@ ITEM rowKey=pr:in-review:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 lastCh
 HEADER key=pr:in-progress label="In progress" count=4 tone="text-workspace-status-progress" icon=ConductorProgressIcon hostCounts={local:3 ssh:gpu-vm:1} hostIds={local:[shared::/w/same] ssh:gpu-vm:[]} ids=[shared::/w/same]
 HEADER key=pr:closed label="Closed" count=1 tone="text-muted-foreground" icon=CircleX hostCounts={local:1} hostIds={local:[quirky::/w/Zeta]} ids=[quirky::/w/Zeta]
 ITEM rowKey=pr:closed:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-quirky
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a pinned:|quirky::/w/feat-b pinned:|quirky::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|quirky-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
 SECTION pr:in-progress: pr:in-progress:local|shared::/w/same
-renderedKeys: 7
+renderedKeys: 8
 placeholders: -
 selectionOrder: runtime:env-1|api::/w/api-y |quirky::/w/Zeta
 cmd1-9 mounted: 1=api::/w/api-y@runtime:env-1 2=quirky::/w/Zeta
@@ -423,13 +433,14 @@ FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
 HEADER key=pr:closed label="Closed" count=1 tone="text-muted-foreground" icon=CircleX hostCounts={local:1} hostIds={local:[quirky::/w/Zeta]} ids=[quirky::/w/Zeta]
 ITEM rowKey=pr:closed:|quirky::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-quirky
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 PREFERRED |quirky::/w/feat-a -> pr:in-review:|quirky::/w/feat-a
 PREFERRED |quirky::/w/feat-b -> pr:done:|quirky::/w/feat-b
 PREFERRED |quirky::/w/feat-c -> pr:in-progress:|quirky::/w/feat-c
 PREFERRED |lab::/w/gitlab-mr -> pr:in-progress:|lab::/w/gitlab-mr
 PREFERRED ssh:gpu-vm|quirky-ssh::/w/remote-x -> pr:in-progress:ssh:gpu-vm|quirky-ssh::/w/remote-x
 PREFERRED ssh:gpu-vm|shared::/w/same -> pr:in-progress:ssh:gpu-vm|shared::/w/same
-renderedKeys: 27
+renderedKeys: 28
 placeholders: -
 selectionOrder: |quirky::/w/feat-b |quirky::/w/feat-a runtime:env-1|api::/w/api-y ssh:gpu-vm|quirky-ssh::/w/remote-x |lab::/w/gitlab-mr local|shared::/w/same ssh:gpu-vm|shared::/w/same |quirky::/w/feat-c local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |quirky::/w/Zeta
 cmd1-9 mounted: 1=quirky::/w/feat-b#lineage:quirky::/w/feat-b 2=quirky::/w/feat-a#lineage:quirky::/w/feat-a 3=api::/w/api-y@runtime:env-1 4=quirky-ssh::/w/remote-x@ssh:gpu-vm 5=lab::/w/gitlab-mr 6=shared::/w/same@local 7=shared::/w/same@ssh:gpu-vm 8=quirky::/w/feat-c 9=folder:fw-review@local
@@ -452,6 +463,7 @@ FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
 HEADER key=pr:closed label="Closed" count=1 tone="text-muted-foreground" icon=CircleX hostCounts={local:1} hostIds={local:[quirky::/w/Zeta]} ids=[quirky::/w/Zeta]
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a pinned:|quirky::/w/feat-b pinned:|quirky::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|quirky-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
 SECTION pr:in-review: pr:in-review:|quirky::/w/feat-a pr:in-review:runtime:env-1|api::/w/api-y
 SECTION pr:closed: pr:closed:|quirky::/w/Zeta
@@ -461,7 +473,7 @@ PREFERRED |quirky::/w/feat-c -> pr:in-progress:|quirky::/w/feat-c
 PREFERRED |lab::/w/gitlab-mr -> pr:in-progress:|lab::/w/gitlab-mr
 PREFERRED ssh:gpu-vm|quirky-ssh::/w/remote-x -> pr:in-progress:ssh:gpu-vm|quirky-ssh::/w/remote-x
 PREFERRED ssh:gpu-vm|shared::/w/same -> pr:in-progress:ssh:gpu-vm|shared::/w/same
-renderedKeys: 18
+renderedKeys: 19
 placeholders: -
 selectionOrder: |quirky::/w/feat-b ssh:gpu-vm|quirky-ssh::/w/remote-x |lab::/w/gitlab-mr local|shared::/w/same ssh:gpu-vm|shared::/w/same |quirky::/w/feat-c local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-b 2=quirky-ssh::/w/remote-x@ssh:gpu-vm 3=lab::/w/gitlab-mr 4=shared::/w/same@local 5=shared::/w/same@ssh:gpu-vm 6=quirky::/w/feat-c 7=folder:fw-review@local 8=folder:fw-notes@local 9=folder:fw-remote@ssh:gpu-vm

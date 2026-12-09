@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type * as RuntimeLinearCommandDependencies from './runtime-linear-command-dependencies'
 
-const mocks = vi.hoisted(() => ({ listLinearIssues: vi.fn() }))
+const mocks = vi.hoisted(() => ({ listLinearIssues: vi.fn(), listLinearProjects: vi.fn() }))
 
 vi.mock('./runtime-linear-command-dependencies', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeLinearCommandDependencies>()),
-  listLinearIssues: mocks.listLinearIssues
+  listLinearIssues: mocks.listLinearIssues,
+  listLinearProjects: mocks.listLinearProjects
 }))
 
 import { RuntimeLinearReadCommands } from './runtime-linear-read-commands'
@@ -28,14 +29,14 @@ function createCommands(): RuntimeLinearReadCommands {
 describe('RuntimeLinearReadCommands', () => {
   it('reports truncated project results at the top level', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'linearListProjects').mockResolvedValue({
+    mocks.listLinearProjects.mockResolvedValue({
       items: [
         { id: 'project-1', name: 'One' },
         { id: 'project-2', name: 'Two' }
       ],
       hasMore: false,
       errors: []
-    } as never)
+    })
 
     await expect(commands.linearProjectListForAgents({ limit: 1 })).resolves.toMatchObject({
       projects: [{ id: 'project-1', name: 'One' }],

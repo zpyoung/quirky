@@ -1,5 +1,5 @@
-import React from 'react'
-import { CircleDot, Ellipsis, Plus } from 'lucide-react'
+import React, { useState } from 'react'
+import { CircleDot, Ellipsis, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -10,6 +10,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import { RootProjectGroupPlacementMenu } from './RootProjectGroupPlacementMenu'
+import { ProjectGroupScriptsDialog } from './ProjectGroupScriptsDialog'
 import { getFolderWorkspacePathStatusDescription } from '@/lib/folder-workspace-path-status'
 import type { ProjectGroup } from '../../../../../../shared/project-group-types'
 import type { FolderWorkspacePathStatus } from '../../../../../../shared/folder-workspace-path-status'
@@ -27,7 +29,10 @@ export function ProjectGroupHeaderMenu({
   label,
   onRename,
   onDelete,
-  onOpenIssues
+  onOpenIssues,
+  onRefresh,
+  orderableGroup,
+  scriptGroup
 }: {
   groupId: string
   /** Owner host of the group row, so rename/delete route to the host that holds it. */
@@ -36,54 +41,82 @@ export function ProjectGroupHeaderMenu({
   onRename: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
   onOpenIssues?: () => void
+  onRefresh?: () => void
+  orderableGroup?: ProjectGroup
+  scriptGroup?: ProjectGroup
 }): React.JSX.Element {
+  const [editingScripts, setEditingScripts] = useState(false)
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className={REPO_HEADER_ACTION_BUTTON_CLASS}
-          data-repo-header-action=""
-          aria-label={translate(
-            'auto.components.sidebar.WorktreeList.79465e9034',
-            'Group actions for {{value0}}',
-            { value0: label }
-          )}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={stopRepoHeaderKeyboardToggle}
-          onPointerDown={handleRepoHeaderActionPointerDown}
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className={REPO_HEADER_ACTION_BUTTON_CLASS}
+            data-repo-header-action=""
+            aria-label={translate(
+              'auto.components.sidebar.WorktreeList.79465e9034',
+              'Group actions for {{value0}}',
+              { value0: label }
+            )}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={stopRepoHeaderKeyboardToggle}
+            onPointerDown={handleRepoHeaderActionPointerDown}
+          >
+            <Ellipsis className="size-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          side="bottom"
+          sideOffset={6}
+          // Why: Radix portals keep React bubbling through the project header; block menu events from arming row drag/collapse.
+          onPointerDown={stopRepoHeaderMenuEvent}
+          onMouseDown={stopRepoHeaderMenuEvent}
+          onPointerUp={stopRepoHeaderMenuEvent}
+          onMouseUp={stopRepoHeaderMenuEvent}
+          onClick={stopRepoHeaderMenuEvent}
+          onKeyDown={stopRepoHeaderMenuEvent}
         >
-          <Ellipsis className="size-3.5" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        side="bottom"
-        sideOffset={6}
-        // Why: Radix portals keep React bubbling through the project header; block menu events from arming row drag/collapse.
-        onPointerDown={stopRepoHeaderMenuEvent}
-        onMouseDown={stopRepoHeaderMenuEvent}
-        onPointerUp={stopRepoHeaderMenuEvent}
-        onMouseUp={stopRepoHeaderMenuEvent}
-        onClick={stopRepoHeaderMenuEvent}
-        onKeyDown={stopRepoHeaderMenuEvent}
-      >
-        {onOpenIssues ? (
-          <DropdownMenuItem onSelect={onOpenIssues}>
-            <CircleDot className="size-3.5" />
-            {translate('auto.components.sidebar.WorktreeList.openIssues', 'Open issues')}
+          {onOpenIssues ? (
+            <DropdownMenuItem onSelect={onOpenIssues}>
+              <CircleDot className="size-3.5" />
+              {translate('auto.components.sidebar.WorktreeList.openIssues', 'Open issues')}
+            </DropdownMenuItem>
+          ) : null}
+          {onRefresh ? (
+            <DropdownMenuItem onSelect={onRefresh}>
+              <RefreshCw className="size-3.5" />
+              {translate(
+                'auto.components.sidebar.WorktreeList.refreshProjectGroup',
+                'Refresh projects'
+              )}
+            </DropdownMenuItem>
+          ) : null}
+          {orderableGroup ? <RootProjectGroupPlacementMenu group={orderableGroup} /> : null}
+          {scriptGroup && (hostId === 'local' || hostId?.startsWith('runtime:')) ? (
+            <DropdownMenuItem onSelect={() => setEditingScripts(true)}>
+              {translate('sidebar.groupScripts.title', 'Folder workspace scripts')}
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
+            {translate('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
           </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
-          {translate('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(groupId, label, hostId)}>
-          {translate('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuItem variant="destructive" onSelect={() => onDelete(groupId, label, hostId)}>
+            {translate('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {editingScripts && scriptGroup ? (
+        <ProjectGroupScriptsDialog
+          group={scriptGroup}
+          hostId={hostId}
+          onClose={() => setEditingScripts(false)}
+        />
+      ) : null}
+    </>
   )
 }
 

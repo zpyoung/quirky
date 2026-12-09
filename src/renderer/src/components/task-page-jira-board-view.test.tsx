@@ -63,6 +63,7 @@ function mount(
   return render(
     <TooltipProvider>
       <TaskPageJiraBoardView
+        columnOrderScopeKey="test-board"
         issues={[issue]}
         loading={loading}
         selectedIssue={null}

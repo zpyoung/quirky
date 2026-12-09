@@ -1,5 +1,7 @@
 export type ProjectGroupCreatedFrom = 'manual' | 'folder-scan' | 'migration'
 
+export type ProjectGroupFolderScripts = { setup: string; archive: string }
+
 export type ProjectGroup = {
   id: string
   name: string
@@ -11,10 +13,18 @@ export type ProjectGroup = {
   parentGroupId: string | null
   createdFrom: ProjectGroupCreatedFrom
   tabOrder: number
+  rootProjectOrder?: number
   isCollapsed: boolean
   color: string | null
   createdAt: number
   updatedAt: number
+  folderScripts?: ProjectGroupFolderScripts | null
+}
+
+export type ProjectGroupUpdate = Partial<
+  Pick<ProjectGroup, 'name' | 'isCollapsed' | 'tabOrder' | 'color' | 'folderScripts'>
+> & {
+  rootProjectOrder?: number | null
 }
 
 export type NestedRepoScanOptions = {

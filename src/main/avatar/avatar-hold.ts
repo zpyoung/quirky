@@ -279,6 +279,17 @@ export class AvatarHold implements AvatarHoldPort {
     }
   }
 
+  /** Whether an open item of this host is about this worktree, so the avatar still needs it. */
+  holdsWorktree(worktreeId: string): boolean {
+    return this.deps.persistence
+      .listByState(OPEN_STATES)
+      .some(
+        (item) =>
+          item.hostId === this.deps.hostId &&
+          (item.source.worktreeId === worktreeId || item.origin?.worktreeId === worktreeId)
+      )
+  }
+
   /** Resolves every open item of this host whose hold key `matches`, for a source that is gone. */
   resolveHoldKeysWhere(matches: (holdKey: string) => boolean): void {
     const items = this.deps.persistence

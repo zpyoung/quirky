@@ -56,7 +56,7 @@ export function ProjectSingleSelectCell({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-56 p-1">
+      <PopoverContent className="popover-scroll-content scrollbar-sleek w-56 p-1" wheelScroll>
         {options.map((option) => (
           <button
             key={option.id}
@@ -122,7 +122,7 @@ export function ProjectIterationCell({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
+      <PopoverContent className="popover-scroll-content scrollbar-sleek w-64 p-1" wheelScroll>
         <IterationGroup
           label={translate('auto.components.github.project.ProjectCell.e17bb96881', 'Completed')}
           iterations={iterations.filter((iteration) => iteration.completed)}

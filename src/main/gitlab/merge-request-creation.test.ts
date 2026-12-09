@@ -12,9 +12,9 @@ const {
   getProjectSlugMock: vi.fn(),
   glabExecFileAsyncMock: vi.fn(),
   glabHostnameArgsMock: vi.fn((projectRef: { host: string }) => ['--hostname', projectRef.host]),
-  glabHostEnvOptionsMock: vi.fn((projectRef: { host: string }, connectionId?: string | null) =>
-    connectionId ? { env: { GITLAB_HOST: projectRef.host } } : {}
-  ),
+  glabHostEnvOptionsMock: vi.fn((projectRef: { host: string }) => ({
+    env: { GITLAB_HOST: projectRef.host }
+  })),
   glabRepoExecOptionsMock: vi.fn((repoPath: string, connectionId?: string | null) =>
     connectionId ? {} : { cwd: repoPath }
   ),
@@ -93,15 +93,14 @@ describe('createGitLabMergeRequest', () => {
         '--draft'
       ])
     )
-    // Why: a local workspace resolves the host from cwd, so neither the flag
-    // nor the env override belongs on the command.
+    // Why: `mr create` rejects --hostname, and a bare -R resolves against glab's default host, so the project host goes in GITLAB_HOST.
     expect(args).not.toContain('--hostname')
     expect(options).toMatchObject({
       cwd: '/repo-root',
       timeout: 60_000,
       idempotent: false
     })
-    expect(options.env).toBeUndefined()
+    expect(options.env?.GITLAB_HOST).toBe('gitlab.com')
     expect(acquireMock).toHaveBeenCalledOnce()
     expect(releaseMock).toHaveBeenCalledOnce()
   })

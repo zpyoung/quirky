@@ -17,6 +17,7 @@ import {
   renderSessionHistorySettingsSection,
   renderAutomationsSettingsSection,
   renderGeneralSettingsSection,
+  renderWorkspaceCleanupSettingsSection,
   renderIntegrationsSettingsSection,
   renderMobileSettingsSection,
   renderSetupGuideSettingsSection
@@ -141,6 +142,7 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                   {renderDesktopCapabilitySettingsSections(context)}
                   {renderSetupGuideSettingsSection(context)}
                   {renderGeneralSettingsSection(context)}
+                  {renderWorkspaceCleanupSettingsSection(context)}
                   {renderIntegrationsSettingsSection(context)}
                   {renderMobileSettingsSection(context)}
                   {renderAutomationsSettingsSection(context)}
