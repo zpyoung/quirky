@@ -17811,15 +17811,6 @@
             "disabledBody": "Enable the plugin to show this tab.",
             "enable": "Enable"
           }
-        },
-        "search": {
-          "typing": "typing",
-          "input": "input",
-          "jump": "jump",
-          "bottom": "bottom",
-          "scrollback": "scrollback",
-          "snap": "snap",
-          "position": "position"
         }
       },
       "useHostedReviewActions": {
