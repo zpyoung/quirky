@@ -239,7 +239,7 @@ describe('editor runtime file watch recovery', () => {
       const onError = vi.fn()
       const refusal = new Error('Runtime environment pairing changed')
       runtime.subscribe.mockRejectedValueOnce(refusal).mockResolvedValue(vi.fn())
-      subscribeEditorRuntimeFileWatch(target, vi.fn(), onError)
+      subscribeEditorRuntimeFileWatch(target, vi.fn(), onError, vi.fn())
       await vi.advanceTimersByTimeAsync(0)
       expect(runtime.subscribe).toHaveBeenCalledTimes(1)
 

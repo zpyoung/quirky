@@ -3,6 +3,7 @@ import {
   compareDiskWritePrecondition,
   isConfirmedFileNotFoundError,
   FILE_WRITE_OK,
+  FILE_WRITE_UNCHANGED,
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../shared/file-write-disk-precondition'
@@ -122,7 +123,10 @@ export async function writeRuntimeTerminalArtifactFile(
         `${args.absolutePath} was deleted on its host; Quirky can't recreate it there.`
       )
     }
-    const comparison = compareDiskWritePrecondition(args.precondition, current)
+    const comparison = compareDiskWritePrecondition(args.precondition, current, args.content)
+    if (comparison === 'identical') {
+      return FILE_WRITE_UNCHANGED
+    }
     return comparison === null ? null : { ok: false, diskConflict: comparison }
   }
   const send = async (grantId: string): Promise<FileWriteResult> => {

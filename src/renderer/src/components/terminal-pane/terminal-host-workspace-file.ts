@@ -36,11 +36,9 @@ export type HostGrantedFile = {
   /** The host's canonical path; the grant is bound to it. */
   absolutePath: string
   grantId: string
-  /** The host re-grants this file only to the terminal that printed it, so a preview could not read it. */
-  readOnly?: true
   isDirectory: false
-  /** Older hosts mint read-only grants for chat-cited files. */
-  readOnly: boolean
+  /** Older hosts mint read-only grants, and a host may re-grant only to the terminal that printed it. */
+  readOnly?: true
 }
 
 /** Editor tab fields for a granted host file: the grant is its only read and write authority; older hosts may grant read-only. */
@@ -148,7 +146,9 @@ export async function resolveHostWorkspaceFile(
         absolutePath: openTarget.absolutePath,
         grantId: openTarget.grantId,
         isDirectory: false,
-        readOnly: openTarget.readOnly === true || !(await hostSavesGrantedFiles(environmentId))
+        ...(openTarget.readOnly === true || !(await hostSavesGrantedFiles(environmentId))
+          ? { readOnly: true as const }
+          : {})
       }
     }
     if (resolved.exists) {
