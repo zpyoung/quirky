@@ -21,10 +21,18 @@ export async function withExternalChromiumPageCdp<T>(
   session: Pick<ExternalChromiumBrowserSession, 'run'>,
   browser: Pick<ExternalChromiumBrowserSession, 'readTabs'>,
   tabId: string,
-  run: (send: SendCdp, tab: AgentBrowserTab) => Promise<T>
+  run: (send: SendCdp, tab: AgentBrowserTab) => Promise<T>,
+  options: { tab?: AgentBrowserTab; timeoutMs?: number } = {}
 ): Promise<T> {
-  const { cdpUrl } = Endpoint.parse(await session.run(['get', 'cdp-url']))
-  const tab = (await browser.readTabs()).find((candidate) => candidate.tabId === tabId)
+  const deadline = options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs
+  const remainingMs = (): number =>
+    deadline === undefined ? TIMEOUT_MS : Math.max(1, deadline - Date.now())
+  const signal =
+    options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs)
+  const { cdpUrl } = Endpoint.parse(await session.run(['get', 'cdp-url'], { signal }))
+  const tab =
+    options.tab ?? (await browser.readTabs(signal)).find((candidate) => candidate.tabId === tabId)
+  signal?.throwIfAborted()
   if (!tab?.targetId) {
     throw new BrowserError('browser_tab_not_found', `Browser tab ${tabId} has no DevTools target.`)
   }
@@ -35,7 +43,7 @@ export async function withExternalChromiumPageCdp<T>(
   ) {
     throw new BrowserError('browser_error', 'Chromium did not provide a local DevTools endpoint.')
   }
-  const socket = new WebSocket(endpoint, { handshakeTimeout: TIMEOUT_MS })
+  const socket = new WebSocket(endpoint, { handshakeTimeout: remainingMs() })
   const ready = Promise.withResolvers<void>()
   const pending = new Map<number, (error?: Error, result?: unknown) => void>()
   const disconnected = (): void => {
@@ -84,7 +92,7 @@ export async function withExternalChromiumPageCdp<T>(
     }
     const timer = setTimeout(
       () => finish(new BrowserError('browser_timeout', `${method} timed out.`)),
-      TIMEOUT_MS
+      remainingMs()
     )
     pending.set(id, finish)
     socket.send(JSON.stringify({ id, method, params, sessionId }), (error) => {
@@ -95,12 +103,15 @@ export async function withExternalChromiumPageCdp<T>(
     return promise
   }
   try {
+    signal?.addEventListener('abort', disconnected, { once: true })
     await ready.promise
     const { sessionId } = Attached.parse(
       await request('Target.attachToTarget', { targetId: tab.targetId, flatten: true })
     )
+    signal?.throwIfAborted()
     return await run((method, params) => request(method, params, sessionId), tab)
   } finally {
+    signal?.removeEventListener('abort', disconnected)
     socket.close()
   }
 }

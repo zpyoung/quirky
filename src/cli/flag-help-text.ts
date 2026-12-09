@@ -130,6 +130,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'window-index': '--window-index <n>   Target a window index from list-windows',
   // Browser automation flags
   element: '--element <ref>        Element ref from snapshot (e.g. e3)',
+  selector: '--selector <css|xpath>  Target an element by selector',
   url: '--url <url>            URL to navigate to',
   value: '--value <text>         Value to fill or select',
   input: '--input <text>         Text to type at current focus',

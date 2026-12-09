@@ -202,6 +202,13 @@ export class ExternalChromiumTabRegistry {
 
   async describePage(page: ExternalChromiumPageRecord): Promise<Record<string, unknown>> {
     const tabs = await this.session.readTabs()
+    return this.describePageFromTabs(page, tabs)
+  }
+
+  describePageFromTabs(
+    page: ExternalChromiumPageRecord,
+    tabs: readonly AgentBrowserTab[]
+  ): Record<string, unknown> {
     const scopedTabs = tabs.filter(
       (tab) => this.pagesByAgentId.get(tab.tabId)?.worktreeId === page.worktreeId
     )

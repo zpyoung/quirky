@@ -169,9 +169,9 @@ describe('CdpWsProxy under a host command', () => {
       // Off the page, so letting go completes no click the host had started.
       expect(mock.webContents.debugger.sendCommand).toHaveBeenCalledWith(
         MOUSE,
-        expect.objectContaining({ type: 'mouseReleased', x: -1, y: -1 })
+        expect.objectContaining({ type: 'mouseMoved', x: -1, y: -1, buttons: 0 })
       )
-      expect(mouseEvents(mock)).toEqual(['mousePressed', 'mouseReleased'])
+      expect(mouseEvents(mock)).toEqual(['mousePressed', 'mouseMoved'])
       expect(keyUps(mock)).toHaveLength(1)
       client.close()
     }
@@ -280,7 +280,7 @@ describe('CdpWsProxy under a host command', () => {
     expect(failed.error).toBeDefined()
     expect(mock.webContents.debugger.sendCommand).toHaveBeenCalledWith(
       MOUSE,
-      expect.objectContaining({ type: 'mouseReleased', x: -1, y: -1 })
+      expect.objectContaining({ type: 'mouseMoved', x: -1, y: -1, buttons: 0 })
     )
     client.close()
   })

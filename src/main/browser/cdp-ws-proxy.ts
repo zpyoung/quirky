@@ -192,6 +192,7 @@ export class CdpWsProxy {
     // Why: session and focus state belongs to one websocket and must not cross client replacement.
     this.domFocusReplay.clear()
     this.pageCapture.clear()
+    this.debuggerChannel.cancelPendingDescribeProbes()
     this.sessions.clear()
   }
 

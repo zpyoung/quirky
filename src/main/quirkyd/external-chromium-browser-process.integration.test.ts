@@ -22,7 +22,7 @@ describe('ExternalChromiumBrowserProcess integration', () => {
       const fixturePath = join(root, 'fixture.html')
       await writeFile(
         fixturePath,
-        '<!doctype html><title>External Chromium</title><main>external-ready</main><input>'
+        '<!doctype html><title>External Chromium</title><main>external-ready</main><input><input id="password" type="password" aria-label="Password" value="private"><a id="extra" onclick="this.textContent = \'done\'">Extra action</a>'
       )
       const provider = await resolveQuirkydBrowserProvider({
         userDataPath: root,
@@ -71,7 +71,18 @@ describe('ExternalChromiumBrowserProcess integration', () => {
             expression: 'document.querySelector("main")?.textContent'
           })
         ).resolves.toMatchObject({ result: 'external-ready' })
+        const snapshot = await commands.browserSnapshot({ page: 'external-page' })
+        expect(snapshot.snapshot).toContain('textbox "Password"')
+        expect(snapshot.snapshot).toContain('••••••••')
+        expect(snapshot.snapshot).not.toContain('private')
+        expect(snapshot.snapshot).toContain('[selector="#extra"]')
+        await expect(
+          commands.browserGet({ page: 'external-page', what: 'value', selector: '#password' })
+        ).resolves.toEqual({ value: '••••••••' })
         const page = 'external-page'
+        await expect(commands.browserMouseClick({ page, x: 1.5, y: 2.5 })).resolves.toMatchObject({
+          clicked: { x: 1.5, y: 2.5 }
+        })
         const inputValue = (): Promise<unknown> =>
           commands.browserEval({ page, expression: 'document.querySelector("input").value' })
         for (const text of ['--help', '-x', '--', 'a -- b', '--json --session other']) {

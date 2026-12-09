@@ -305,8 +305,12 @@ describe('AgentBrowserBridge under a host revocation', () => {
 
     await expect(click).rejects.toMatchObject({ code: 'desktop_browser_bridge_unavailable' })
     expect(dispatchedMouseEvents(wc)).toEqual([
+      ['Input.dispatchMouseEvent', expect.objectContaining({ type: 'mouseMoved', x: 10, y: 20 })],
       ['Input.dispatchMouseEvent', expect.objectContaining({ type: 'mousePressed', x: 10 })],
-      ['Input.dispatchMouseEvent', expect.objectContaining({ type: 'mouseReleased', x: -1, y: -1 })]
+      [
+        'Input.dispatchMouseEvent',
+        expect.objectContaining({ type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
+      ]
     ])
   })
 
@@ -325,11 +329,18 @@ describe('AgentBrowserBridge under a host revocation', () => {
         .map((call) =>
           typeof call === 'object' && call !== null && 1 in call ? call[1] : undefined
         )
-        .map((params) =>
-          typeof params === 'object' && params !== null && 'type' in params
-            ? params.type
-            : undefined
-        )
+        .map((params) => {
+          if (typeof params !== 'object' || params === null || !('type' in params)) {
+            return undefined
+          }
+          return params.type === 'mouseMoved' &&
+            'x' in params &&
+            params.x === -1 &&
+            'y' in params &&
+            params.y === -1
+            ? 'cancelled'
+            : params.type
+        })
         .filter((type) => type !== 'mouseMoved')
     }
 
@@ -346,10 +357,16 @@ describe('AgentBrowserBridge under a host revocation', () => {
 
       host.abort()
 
-      await vi.waitFor(() => expect(mouseTypes(wc)).toEqual(['mousePressed', 'mouseReleased']))
+      await vi.waitFor(() => expect(mouseTypes(wc)).toEqual(['mousePressed', 'cancelled']))
       expect(dispatchedMouseEvents(wc)[1]).toEqual([
         'Input.dispatchMouseEvent',
-        expect.objectContaining({ type: 'mouseReleased', x: -1, y: -1, button: 'left' })
+        expect.objectContaining({
+          type: 'mouseMoved',
+          x: -1,
+          y: -1,
+          button: 'none',
+          buttons: 0
+        })
       ])
     })
 
@@ -382,7 +399,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
       expect(mouseTypes(wc)).toEqual(['mousePressed'])
 
       host.abort()
-      await vi.waitFor(() => expect(mouseTypes(wc)).toEqual(['mousePressed', 'mouseReleased']))
+      await vi.waitFor(() => expect(mouseTypes(wc)).toEqual(['mousePressed', 'cancelled']))
     })
 
     it("is no longer the host's once the desktop presses that button itself", async () => {
@@ -411,8 +428,8 @@ describe('AgentBrowserBridge under a host revocation', () => {
       host.abort()
       await bridge.mouseDown('left', undefined, 'tab-1')
 
-      expect(mouseTypes(wc)).toEqual(['mousePressed', 'mouseReleased', 'mousePressed'])
-      expect(dispatchedMouseEvents(wc)[2]).toEqual([
+      expect(mouseTypes(wc)).toEqual(['mousePressed', 'cancelled', 'mousePressed'])
+      expect(dispatchedMouseEvents(wc).at(-1)).toEqual([
         'Input.dispatchMouseEvent',
         expect.objectContaining({ type: 'mousePressed', buttons: 1 })
       ])
@@ -452,7 +469,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
       await hostCommand(host, () => bridge.mouseDown('left', undefined, 'tab-1'))
       await bridge.mouseMove(1, 2, undefined, 'tab-1')
 
-      expect(mouseTypes(wc)).toEqual(['mousePressed', 'mouseReleased'])
+      expect(mouseTypes(wc)).toEqual(['mousePressed', 'cancelled'])
     })
 
     it("stays the host's when the desktop's own press of it fails", async () => {
@@ -473,7 +490,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
       host.abort()
 
       await vi.waitFor(() =>
-        expect(mouseTypes(wc)).toEqual(['mousePressed', 'mousePressed', 'mouseReleased'])
+        expect(mouseTypes(wc)).toEqual(['mousePressed', 'mousePressed', 'cancelled'])
       )
     })
 
@@ -490,7 +507,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
       await vi.waitFor(() => expect(mouseTypes(wc)).toHaveLength(3))
       expect(dispatchedMouseEvents(wc)[2]).toEqual([
         'Input.dispatchMouseEvent',
-        expect.objectContaining({ type: 'mouseReleased', button: 'left', buttons: 2 })
+        expect.objectContaining({ type: 'mouseMoved', x: -1, y: -1, button: 'right', buttons: 2 })
       ])
     })
 
@@ -510,7 +527,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
           'mousePressed',
           'mouseReleased',
           'mousePressed',
-          'mouseReleased'
+          'cancelled'
         ])
       )
     })

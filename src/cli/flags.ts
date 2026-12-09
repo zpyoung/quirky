@@ -110,7 +110,7 @@ export function getOptionalNumberFlag(
   if (typeof value !== 'string' || value.length === 0) {
     return undefined
   }
-  const parsed = Number(value)
+  const parsed = value.trim() ? Number(value) : Number.NaN
   if (!Number.isFinite(parsed)) {
     throw new RuntimeClientError('invalid_argument', `Invalid numeric value for --${name}`)
   }
@@ -162,7 +162,7 @@ export function getRequiredFiniteNumber(
   name: string
 ): number {
   const raw = getRequiredStringFlag(flags, name)
-  const value = Number(raw)
+  const value = raw.trim() ? Number(raw) : Number.NaN
   if (!Number.isFinite(value)) {
     throw new RuntimeClientError('invalid_argument', `--${name} must be a valid number`)
   }

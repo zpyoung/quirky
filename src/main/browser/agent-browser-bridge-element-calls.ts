@@ -33,13 +33,17 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
   }
 
   /** Resolves a ref or selector to the element the helper found, with the CDP session of its frame. */
-  protected async captureElement(sessionName: string, element: string): Promise<CapturedTarget> {
+  protected async captureElement(
+    sessionName: string,
+    element: string,
+    pointAtTarget = true
+  ): Promise<CapturedTarget> {
     const session = this.sessions.get(sessionName)
     if (!session) {
       throw this.createPageUnavailableError(sessionName)
     }
     session.proxy.elementCapture.start()
-    session.proxy.pointAtNextNode(true)
+    session.proxy.pointAtNextNode(pointAtTarget)
     let captured: CapturedElement | null
     try {
       // Any element read makes the helper resolve the ref or selector, in whichever frame owns it.
@@ -73,7 +77,10 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     let response: unknown
     try {
       if (movesFocus) {
-        await enablePageFocusEmulation((method, params) => sendGuestCdpCommand(wc, method, params))
+        await enablePageFocusEmulation(
+          (method, params) => sendGuestCdpCommand(wc, method, params),
+          wc
+        )
       }
       response = await this.sendElementCdpCommand(
         sessionName,

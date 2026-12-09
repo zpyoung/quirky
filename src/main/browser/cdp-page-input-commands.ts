@@ -120,7 +120,7 @@ export class CdpPageInputCommands {
     }
     if (!isEmbeddedGuest(this.webContents)) {
       if (isFocusTakingCdpInput(method, params)) {
-        await enablePageFocusEmulation(this.sendRoot)
+        await enablePageFocusEmulation(this.sendRoot, this.webContents)
       }
       return await this.debuggerChannel.sendDebuggerCommand(method, params, sessionId)
     }
@@ -133,7 +133,7 @@ export class CdpPageInputCommands {
       return await send()
     }
     // Why: presses and focus-routed input keep the page's focus emulated and hand the user's back.
-    await enablePageFocusEmulation(this.sendRoot)
+    await enablePageFocusEmulation(this.sendRoot, this.webContents)
     const release = await this.guardFocus()
     try {
       if (routedByFocus) {

@@ -26,6 +26,7 @@ import {
   type AgentBrowserNetworkOutput
 } from './agent-browser-log-entries'
 import { touchEmulationParams } from './guest-touch-emulation'
+import { resolvePassthroughFrameScopeEffect } from './agent-browser-passthrough-frame-scope'
 
 export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridgeInteractionCommands {
   // ── Cookie commands ──
@@ -308,10 +309,47 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => await this.execAgentBrowser(sessionName, args, { cliArgv: true }),
-      // Raw commands and batches can click or press keys too.
-      { elements: passthroughElementArgs(args), blockFileChooser: true }
+      async (sessionName) => {
+        try {
+          const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
+          this.notePassthroughFrameScope(sessionName, args, result)
+          return result
+        } catch (error) {
+          this.notePassthroughFrameScope(sessionName, args, undefined, true)
+          throw error
+        }
+      },
+      { elements: passthroughElementArgs(args), rawPassthrough: true, blockFileChooser: true }
     )
+  }
+
+  private notePassthroughFrameScope(
+    sessionName: string,
+    args: string[],
+    result?: unknown,
+    failed = false
+  ): void {
+    const session = this.sessions.get(sessionName)
+    if (!session) {
+      return
+    }
+    const effect = resolvePassthroughFrameScopeEffect(args, result, failed)
+    if (effect === 'main') {
+      session.clearChildFrameNavListener?.()
+    } else if (effect === 'child' && !session.clearChildFrameNavListener) {
+      const wc = this.getWebContents(session.webContentsId)
+      if (!wc) {
+        return
+      }
+      const clear = (): void => {
+        if (!wc.isDestroyed()) {
+          wc.removeListener('did-navigate', clear)
+        }
+        session.clearChildFrameNavListener = undefined
+      }
+      session.clearChildFrameNavListener = clear
+      wc.once('did-navigate', clear)
+    }
   }
 }
 
@@ -336,7 +374,8 @@ const ELEMENT_FIRST_COMMANDS = new Set([
 // Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
 function passthroughElementArgs([command, ...operands]: string[]): string[] {
   const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
-  return command && ELEMENT_FIRST_COMMANDS.has(command) && operands[0]
-    ? [operands[0], ...explicit]
+  const firstPositional = operands.find((arg) => !arg.startsWith('-'))
+  return command && ELEMENT_FIRST_COMMANDS.has(command) && firstPositional
+    ? [firstPositional, ...explicit]
     : explicit
 }

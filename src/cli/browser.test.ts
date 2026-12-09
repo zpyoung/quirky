@@ -48,6 +48,7 @@ describe('quirky cli browser page targeting', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    process.exitCode = undefined
   })
 
   it('passes explicit page ids to snapshot without resolving the current worktree', async () => {

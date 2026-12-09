@@ -102,6 +102,9 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     const assertNotRevoked = captureRemoteCliBrowserRevocation()
     const origin = captureRemoteCliBrowserScope()
     assertNotRevoked()
+    if (!options.rawPassthrough && options.elements?.some((element) => element?.startsWith('-'))) {
+      throw new BrowserError('invalid_argument', 'Element selector cannot start with "-".')
+    }
     const { browserPageId: pageId, webContentsId } = this.resolveCommandTarget(
       worktreeId,
       browserPageId,

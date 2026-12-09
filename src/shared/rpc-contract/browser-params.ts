@@ -289,14 +289,18 @@ export const MouseXY = ExpectUrlBrowserTarget.extend({
 })
 
 export const MouseButton = ExpectUrlBrowserTarget.extend({
-  button: OptionalPlainString
+  button: OptionalPlainString,
+  x: z.number().optional(),
+  y: z.number().optional()
 })
 
 export const MouseWheel = ExpectUrlBrowserTarget.extend({
   dy: z.custom<number>((v) => typeof v === 'number', {
     message: 'Missing required --dy'
   }),
-  dx: OptionalFiniteNumber
+  dx: OptionalFiniteNumber,
+  x: z.number().optional(),
+  y: z.number().optional()
 })
 
 export const SetDevice = BrowserTarget.extend({

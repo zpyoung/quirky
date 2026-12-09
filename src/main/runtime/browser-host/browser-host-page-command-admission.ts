@@ -5,6 +5,10 @@ import {
   BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
 } from '../../../shared/browser-client-automation-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser-expected-url'
+import {
+  BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
+  requiresAtomicBrowserPointer
+} from '../../../shared/browser-runtime-capabilities'
 import { BrowserError } from '../../browser/browser-error'
 import {
   BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY,
@@ -56,6 +60,16 @@ export function assertBrowserHostPageCommandAdmission(
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
       'The client hosting this page cannot check --expect-url. Update Quirky on that client or drop the flag.'
+    )
+  }
+  if (
+    command.type === 'automation' &&
+    requiresAtomicBrowserPointer(command.method, command.params) &&
+    !lease.hostCapabilities.includes(BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The client hosting this page does not support atomic or positioned mouse commands. Update that client.'
     )
   }
   if (

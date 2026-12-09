@@ -3,7 +3,10 @@ import { assertClipboardTextWriteWithinLimitWithYield } from '../../shared/clipb
 import { iterateBrowserTextInsertionChunks } from '../../shared/browser-text-insertion-chunks'
 import { AGENT_BROWSER_TEXT_ARGUMENT_MAX_BYTES } from './agent-browser-bridge-types'
 import { AgentBrowserBridgeCoreCommands } from './agent-browser-bridge-core-commands'
-import { SELECT_OPTION_TARGET_FUNCTION } from './browser-element-functions'
+import {
+  READ_ELEMENT_VALUE_FUNCTION,
+  SELECT_OPTION_TARGET_FUNCTION
+} from './browser-element-functions'
 
 export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridgeCoreCommands {
   async select(
@@ -73,6 +76,16 @@ export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridge
       worktreeId,
       browserPageId,
       async (sessionName) => {
+        if (what === 'value' && selector) {
+          const target = await this.captureElement(sessionName, selector, false)
+          return this.callElementFunction(
+            sessionName,
+            target,
+            selector,
+            'read value of',
+            READ_ELEMENT_VALUE_FUNCTION
+          )
+        }
         const args = ['get', what]
         if (selector) {
           args.push(selector)
