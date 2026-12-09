@@ -37,11 +37,16 @@ test('leaves discovered store extensions unchecked and does not offer non-store 
   electronApp,
   quirkyPage
 }) => {
-  const home = await electronApp.evaluate(({ app }) => app.getPath('home'))
-  const roots = [
-    join(home, 'Library', 'Application Support', 'Google', 'Chrome'),
-    join(home, '.config', 'google-chrome')
-  ]
+  const root = await electronApp.evaluate(({ app }) => {
+    const home = app.getPath('home')
+    if (process.platform === 'linux') {
+      // Never seed a fixture under the CI runner's inherited desktop config directory.
+      process.env.XDG_CONFIG_HOME = `${home}/.config`
+      return `${process.env.XDG_CONFIG_HOME}/google-chrome`
+    }
+    return `${home}/Library/Application Support/Google/Chrome`
+  })
+  const profile = join(root, 'Default')
   const sourceSettings = {
     ['a'.repeat(32)]: {
       state: 1,
@@ -62,30 +67,28 @@ test('leaves discovered store extensions unchecked and does not offer non-store 
       }
     }
   }
-  for (const root of roots) {
-    const profile = join(root, 'Default')
-    await mkdir(profile, { recursive: true })
-    await writeFile(
-      join(root, 'Local State'),
-      JSON.stringify({
-        profile: { info_cache: { Default: { name: 'Chrome fixture' } } }
-      })
-    )
-    await writeFile(
-      join(profile, 'Preferences'),
-      JSON.stringify({
-        extensions: { settings: sourceSettings }
-      })
-    )
-  }
+  await mkdir(profile, { recursive: true })
+  await writeFile(
+    join(root, 'Local State'),
+    JSON.stringify({
+      profile: { info_cache: { Default: { name: 'Chrome fixture' } } }
+    })
+  )
+  await writeFile(
+    join(profile, 'Preferences'),
+    JSON.stringify({
+      extensions: { settings: sourceSettings }
+    })
+  )
   const dialog = await openImportDialog(quirkyPage)
-  const storeExtension = dialog.getByRole('checkbox', { name: 'Store fixture extension' })
+  const storeExtension = dialog.getByRole('checkbox', { name: /Store fixture extension/ })
   await expect(storeExtension).toBeVisible()
   await expect(storeExtension).not.toBeChecked()
   await expect(dialog.getByText('Non-store fixture extension')).toHaveCount(0)
   const submit = dialog.getByRole('button', { name: 'Import', exact: true })
   await expect(submit).toBeDisabled()
-  await storeExtension.check()
+  await storeExtension.click()
+  await expect(storeExtension).toBeChecked()
   await expect(submit).toBeEnabled()
   await test.info().attach('browser-extension-import-selection', {
     body: await quirkyPage.screenshot(),
