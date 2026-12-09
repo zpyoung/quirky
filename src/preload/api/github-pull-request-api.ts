@@ -37,6 +37,7 @@ export type GithubPullRequestApi = {
   prForBranch: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     branch: string
     linkedPRNumber?: number | null
     linkedPRUrl?: string
@@ -80,6 +81,7 @@ export type GithubPullRequestApi = {
   prCheckDetails: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     checkRunId?: number
     workflowRunId?: number
@@ -98,6 +100,7 @@ export type GithubPullRequestApi = {
   prComments: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     prNumber: number
     prRepo?: GitHubOwnerRepo | null
@@ -106,6 +109,7 @@ export type GithubPullRequestApi = {
   setPRCommentReaction: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     reactionSubjectId: string
     content: GitHubReactionContent
@@ -115,6 +119,7 @@ export type GithubPullRequestApi = {
   resolveReviewThread: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     threadId: string
     resolve: boolean

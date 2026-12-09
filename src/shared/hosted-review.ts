@@ -177,6 +177,8 @@ export type HostedReviewCreationEligibility = {
 export type HostedReviewCreationEligibilityArgs = {
   repoPath: string
   repoId?: string
+  /** Desktop IPC-only owner guard; runtime RPC callers omit this field. */
+  repoOwnerExecutionHostId?: string
   worktreePath?: string
   connectionId?: string | null
   branch: string
