@@ -20,6 +20,7 @@ import {
   webviewRegistry
 } from './webview-registry'
 import { browserPageExists } from '../describe-page/browser-page-load-error'
+import { reportBrowserGuestVisibility } from './browser-guest-activity'
 import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserTabPageState
@@ -113,6 +114,7 @@ export function createBrowserPageWebviewGuestSession({
         }
         if (registered) {
           registeredWebContentsIds.set(browserTabId, webContentsId)
+          reportBrowserGuestVisibility(browserTabId)
           return true
         }
         return null

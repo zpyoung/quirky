@@ -11,6 +11,7 @@ import {
 } from './doc-preview-guest-policy'
 import { setupGuestShortcutForwarding } from './browser-guest-shortcut-forwarding'
 import { forwardGuestMousePress } from './browser-guest-mouse-press'
+import { trackBrowserGuestEdits } from './browser-guest-edit-state'
 import { installGuestDevToolsCloseShortcut } from './browser-guest-devtools-close-shortcut'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
@@ -45,6 +46,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       }
     }
     guest.on('audio-state-changed', forwardAudioState)
+    const disposeEditTracking = trackBrowserGuestEdits(guest)
     const disposeDevToolsCloseShortcut = installGuestDevToolsCloseShortcut({
       guest,
       getKeybindings: () => this.settingsResolver?.().keybindings,
@@ -57,6 +59,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       disposePopupPolicy()
       disposeNavigationPolicy()
       disposeDevToolsCloseShortcut()
+      disposeEditTracking()
       if (!guest.isDestroyed()) {
         guest.off('audio-state-changed', forwardAudioState)
       }

@@ -7,6 +7,7 @@ import {
 import type { BrowserViewportOverride } from '../../shared/browser-workspace-types'
 import { BrowserManagerDownloadLifecycle } from './browser-manager-download-lifecycle'
 import { sendGuestCdpCommand } from './guest-cdp-command'
+import { readBrowserGuestSemanticVisibility } from './browser-guest-visibility-state'
 import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
 
 // Why no maxTouchPoints: Chromium rejects values outside 1..16 even when disabling, which left
@@ -99,15 +100,16 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
       if (guest !== focused) {
         continue
       }
-      if (window && this.resolveRendererForBrowserTab(browserTabId) !== window.webContents) {
+      if (
+        window &&
+        (this.resolveRendererForBrowserTab(browserTabId) !== window.webContents ||
+          readBrowserGuestSemanticVisibility(guest) === false)
+      ) {
+        // A hidden guest can inherit root-view focus; never pass it back to native routing.
         window.webContents.toggleDevTools()
         return true
       }
-      if (
-        this.devToolsDock.isOpening(guest.id) ||
-        this.devToolsDock.isDocked(guest.id) ||
-        guest.isDevToolsOpened()
-      ) {
+      if (this.isGuestDevToolsActive(guest)) {
         this.closeGuestDevTools(guest)
       } else {
         void this.openDevTools(browserTabId)
@@ -115,6 +117,14 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
       return true
     }
     return false
+  }
+
+  isGuestDevToolsActive(guest: Electron.WebContents): boolean {
+    return (
+      this.devToolsDock.isOpening(guest.id) ||
+      this.devToolsDock.isDocked(guest.id) ||
+      guest.isDevToolsOpened()
+    )
   }
 
   setDevToolsDockBounds(

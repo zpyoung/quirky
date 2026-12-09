@@ -7,6 +7,10 @@ import {
   PRELOAD_BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL
 } from './browser/links/browser-guest-link-chord-click-report'
 import {
+  installBrowserGuestEditReport,
+  PRELOAD_BROWSER_GUEST_EDIT_REPORT_CHANNEL
+} from './browser/edit-protection/browser-guest-edit-report'
+import {
   installBrowserGuestDarkScrollbar,
   PRELOAD_BROWSER_GUEST_NATIVE_THEME_UPDATED,
   PRELOAD_BROWSER_TAB_SCROLLBARS_ARGUMENT
@@ -30,6 +34,8 @@ contextBridge.executeInMainWorld({
 installBrowserGuestLinkChordClickReport((click) =>
   ipcRenderer.send(PRELOAD_BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, click)
 )
+
+installBrowserGuestEditReport(() => ipcRenderer.send(PRELOAD_BROWSER_GUEST_EDIT_REPORT_CHANNEL))
 
 if (process.platform === 'darwin' && process.isMainFrame) {
   installHistorySwipeWheel({
