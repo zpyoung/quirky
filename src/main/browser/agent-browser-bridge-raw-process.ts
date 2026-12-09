@@ -78,7 +78,12 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeExe
             // Why: agent-browser exits non-zero on failure but still writes structured JSON to stdout — parse it for the real error.
             if (stdout) {
               try {
-                const parsed = parseAgentBrowserJsonOutput(stdout)
+                const parsed = parseAgentBrowserJsonOutput(stdout, execOptions)
+                // A batch exits 1 when any step failed; its reply carries each step's outcome.
+                if (parsed.success) {
+                  resolve(stdout)
+                  return
+                }
                 if (parsed.error) {
                   const code = classifyErrorCode(parsed.error)
                   reject(
@@ -110,10 +115,10 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeExe
       if (session) {
         session.activeProcess = child
       }
-      if (execOptions?.stdinText !== undefined && child?.stdin) {
-        // Why: eval --stdin keeps paste-sized scripts out of argv on every platform.
+      if (child?.stdin) {
         child.stdin.on('error', () => {})
-        child.stdin.end(execOptions.stdinText)
+        // A command that reads stdin, like bare `batch`, would otherwise wait out the exec timeout.
+        child.stdin.end(execOptions?.stdinText)
       }
     })
   }
