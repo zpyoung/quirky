@@ -25,10 +25,14 @@ export function getWorkerTerminalAutoReleaseScheduler(
 export class WorkerTerminalAutoReleaseScheduler {
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerDeadlineMs: number | undefined
+  private stopped = false
 
   constructor(private readonly runtime: WorkerTerminalReleaseRuntime) {}
 
   rearm(): void {
+    if (this.stopped) {
+      return
+    }
     const next = this.runtime.getOrchestrationDb().nextWorkerTerminalAutoReleaseAtMs()
     if (this.timer && this.timerDeadlineMs === next) {
       return
@@ -67,6 +71,9 @@ export class WorkerTerminalAutoReleaseScheduler {
       // Claimed rows stay requested, so release recovery retries them after the next inventory.
       warnAutoReleaseFailure(error)
     }
+    if (this.stopped) {
+      return
+    }
     try {
       const federated = this.runtime
         .getOrchestrationDb()
@@ -86,6 +93,11 @@ export class WorkerTerminalAutoReleaseScheduler {
     } catch (error) {
       warnAutoReleaseFailure(error)
     }
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.clear()
   }
 
   clear(): void {

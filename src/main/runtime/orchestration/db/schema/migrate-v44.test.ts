@@ -204,6 +204,6 @@ describe('orchestration schema v44', () => {
       reservedTypes: undefined
     })
 
-    expect(batch.map((message) => message.type)).toEqual(['workstream_signal'])
+    expect(batch.messages.map((message) => message.type)).toEqual(['workstream_signal'])
   })
 })

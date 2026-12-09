@@ -106,7 +106,7 @@ function fullDispatchReads(calls: [string, ...unknown[]][]): string[] {
 
 describe('remaining dispatch metadata statement compilation', () => {
   it.each(['fresh', 'v41'] as const)(
-    'reuses stale and direct-owner reads with exact rows, rebinding, plans and cross-connection freshness (%s)',
+    'reuses direct-owner reads with exact rows, rebinding and cross-connection freshness (%s)',
     (version) => {
       const {
         writer,
@@ -114,12 +114,8 @@ describe('remaining dispatch metadata statement compilation', () => {
         run,
         entries: [{ dispatch, expected }]
       } = fixture(1, version)
-      vi.useFakeTimers()
-      vi.setSystemTime(new Date(NOW))
       const compile = vi.spyOn(DatabaseSync.prototype, 'prepare')
       for (let call = 0; call < 10; call += 1) {
-        expect(reader.getStaleDispatches('2026-10-02T11:00:00Z')).toEqual([expected])
-        expect(reader.getStaleDispatches('2026-10-02T09:00:00Z')).toEqual([])
         expect(reader.findActiveDispatchForDirectMessageOwner(run.id, 'worker_0')).toEqual(expected)
         expect(reader.findActiveDispatchForDirectMessageOwner(run.id, 'missing', PANE)).toEqual(
           expected
@@ -136,28 +132,16 @@ describe('remaining dispatch metadata statement compilation', () => {
         ).toBeUndefined()
       }
       writer.db
-        .prepare(
-          'UPDATE dispatch_contexts SET last_heartbeat_at = ?, assignee_handle = ? WHERE id = ?'
-        )
-        .run(NOW, 'updated', dispatch.id)
-      expect(reader.getStaleDispatches('2026-10-02T11:00:00Z')).toEqual([])
+        .prepare('UPDATE dispatch_contexts SET assignee_handle = ? WHERE id = ?')
+        .run('updated', dispatch.id)
       expect(reader.findActiveDispatchForDirectMessageOwner(run.id, 'worker_0')).toBeUndefined()
       expect(reader.findActiveDispatchForDirectMessageOwner(run.id, 'updated')).toEqual({
         ...expected,
-        last_heartbeat_at: NOW,
         assignee_handle: 'updated'
       })
       const reads = fullDispatchReads(compile.mock.calls)
-      const staleSql = reads.find((sql) => sql.includes('julianday'))
       compile.mockRestore()
-      if (!staleSql) {
-        throw new Error('Missing stale query')
-      }
-      const wildcardSql = staleSql.replace(/SELECT .*? FROM/, 'SELECT * FROM')
-      expect(writer.db.prepare(`EXPLAIN QUERY PLAN ${staleSql}`).all(NOW, NOW)).toEqual(
-        writer.db.prepare(`EXPLAIN QUERY PLAN ${wildcardSql}`).all(NOW, NOW)
-      )
-      expect(reads).toHaveLength(3)
+      expect(reads).toHaveLength(2)
     }
   )
 

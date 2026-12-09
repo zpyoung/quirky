@@ -1,4 +1,5 @@
 import { AgentTransitionDetector } from '../agent-hooks/agent-transition-detector'
+import { agentHookServer } from '../agent-hooks/server'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/runtime-session-contracts'
 import { parsePaneKey } from '../../shared/stable-pane-id'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
@@ -7,6 +8,11 @@ import { QuirkyRuntimeWithIssues as QuirkyRuntimeWithMigrationCatalog } from './
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import type { AgentStatusStoreView } from './sidebar-inputs/workspace-activity-facts-producer'
 import { TerminalWorkerTurnStops } from './orchestration/terminal-worker-turn-stops'
+import { TerminalWorkerApprovals } from './orchestration/terminal-worker-approvals'
+import { reportWorkerTurnStop } from './orchestration/worker-turn-stop-report'
+import { activeCreatorDispatch } from './orchestration/dispatch-report-mailbox'
+import { currentRunCoordinatorQuirkySessionId } from './orchestration/db/runs/run-coordinator-quirky-session'
+import { isEquivalentPaneKey } from './orchestration/db/pane-key-match'
 import type { WorkerTerminalResourceRow } from './orchestration/worker-terminal-ownership'
 import { resolveStructuredWorkerIdentity } from './structured-worker-authority'
 import { chatStatusInTurn, terminalPhaseInTurn } from './orchestration/worker-auto-release-activity'
@@ -50,6 +56,49 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     setTimer: unrefTimer,
     now: Date.now
   })
+  readonly terminalWorkerApprovals = new TerminalWorkerApprovals({
+    getDb: () => this._orchestrationDb,
+    getHandle: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+    getAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle),
+    isEnabled: () => this.coordinatorWorkerApprovalsEnabled(),
+    hasCoordinator: (db, dispatch) => {
+      const parent = activeCreatorDispatch(db, dispatch)
+      const run = db.getRun(dispatch.run_id)
+      const sessionId = parent
+        ? parent.assignee_quirky_session_id
+        : run && currentRunCoordinatorQuirkySessionId(run)
+      if (sessionId && getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)) {
+        return true
+      }
+      const handle = parent ? parent.assignee_handle : run?.coordinator_handle
+      const expectedPane = parent ? parent.assignee_pane_key : run?.coordinator_pane_key
+      const authority = handle ? this.getOrchestrationDispatchAuthority(handle) : null
+      return !!(
+        authority?.hostScope.kind === 'local' &&
+        authority.launchTokenHash &&
+        authority.processIncarnation &&
+        authority.paneKey &&
+        expectedPane &&
+        isEquivalentPaneKey(expectedPane, authority.paneKey) &&
+        (!parent || parent.process_incarnation === authority.processIncarnation)
+      )
+    },
+    readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 20 }),
+    onApproval: (db, dispatch, approval, handle) =>
+      reportWorkerTurnStop(
+        db,
+        { kind: 'local', dispatch },
+        {
+          from: handle,
+          stopKey: approval.id,
+          reason: 'needs-input',
+          lastOutput: approval.detail,
+          approval
+        },
+        this.workerTurnStopReportDeps
+      )
+  })
+
   // The execution host observes its own panes, so local, SSH and paired-server workers are all seen.
   private readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
     ...this.workerTurnStopReportDeps,
@@ -57,7 +106,9 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     setTimer: unrefTimer,
     getHandle: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
     getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
-    readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 })
+    readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
+    hasApproval: (paneKey, dispatchId) =>
+      this.terminalWorkerApprovals.hasOpenForPane(paneKey, dispatchId)
   })
 
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithMigrationCatalog>) {
@@ -88,7 +139,15 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
 
   /** Attaches the detector; layers above subscribe their readers first. */
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
-    return this.agentTransitions.attach(store)
+    const detach = this.agentTransitions.attach(store)
+    if (store !== agentHookServer) {
+      return detach
+    }
+    agentHookServer.setClaudePermissionHolds(this.terminalWorkerApprovals)
+    return () => {
+      agentHookServer.setClaudePermissionHolds(null)
+      detach()
+    }
   }
 
   // The window's labels (getNotificationWorkspaceLabels), read from this host's own records.

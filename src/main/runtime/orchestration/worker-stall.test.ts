@@ -7,7 +7,12 @@ const MINUTE = 60_000
 
 function fixture() {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({ objective: 'Workstream run', workstreamId: 'ws1' })
+  const run = db.createRun({
+    objective: 'Workstream run',
+    workstreamId: 'ws1',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
   const task = db.createTask({ spec: 'Work', runId: run.id })
   const dispatch = createRootDispatch(db, task.id, 'worker')
   const watch = new WorkerStallWatch({

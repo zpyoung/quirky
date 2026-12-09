@@ -12,6 +12,9 @@ import { resolveStructuredWorkerAuthority } from '../../../structured-worker-aut
 import { defineMethod } from '../../core'
 import { hasUserTransportProvenance } from '../../user-transport-provenance'
 import { PublicRpcError } from '../../public-rpc-error'
+import { isEquivalentPaneKey } from '../../../orchestration/db/pane-key-match'
+import { CLAUDE_TERMINAL_APPROVAL_PREFIX } from '../../../orchestration/terminal-worker-approvals'
+import { orchestrationCallerIdentity } from './runs/run-scope'
 
 export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
   defineMethod({
@@ -32,23 +35,82 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
           'This Dispatch has no active worker prompt.'
         )
       }
-      const person = !orchestrationCaller && hasUserTransportProvenance(caller, clientKind)
-      if (!person) {
-        const parent = activeCreatorDispatch(db, dispatch)
-        const owns =
-          orchestrationCaller &&
-          (parent
-            ? parent.assignee_quirky_session_id === orchestrationCaller.quirkySessionId
-            : db.getCoordinatedRun(orchestrationCaller, dispatch.run_id))
-        if (!owns || !runtime.coordinatorWorkerApprovalsEnabled() || !params.reason) {
+      const terminal = context.orchestrationCompatibilityCallerAuthority
+      const actor =
+        orchestrationCaller ??
+        (terminal && (!params.from || params.from === terminal.terminalHandle)
+          ? orchestrationCallerIdentity(runtime, {
+              handle: terminal.terminalHandle,
+              paneKey: terminal.paneKey,
+              session: undefined
+            })
+          : undefined)
+      const person = !actor && hasUserTransportProvenance(caller, clientKind)
+      const permitted = (): boolean => {
+        const current = db.getDispatchContextById(dispatch.id)
+        if (
+          current?.status !== 'dispatched' ||
+          current.consumer_generation !== dispatch.consumer_generation
+        ) {
+          return false
+        }
+        if (person) {
+          return true
+        }
+        if (!actor || !runtime.coordinatorWorkerApprovalsEnabled() || !params.reason) {
+          return false
+        }
+        if (!orchestrationCaller && terminal) {
+          const live = runtime.getOrchestrationDispatchAuthority(terminal.terminalHandle)
+          if (
+            live?.processIncarnation !== terminal.processIncarnation ||
+            live?.launchTokenHash !== terminal.launchTokenHash ||
+            !live.paneKey ||
+            !isEquivalentPaneKey(live.paneKey, terminal.paneKey)
+          ) {
+            return false
+          }
+        }
+        const parent = activeCreatorDispatch(db, current)
+        return parent
+          ? (actor.quirkySessionId !== null &&
+              parent.assignee_quirky_session_id === actor.quirkySessionId) ||
+              Boolean(
+                !orchestrationCaller &&
+                terminal &&
+                parent.assignee_pane_key &&
+                isEquivalentPaneKey(terminal.paneKey, parent.assignee_pane_key) &&
+                terminal.processIncarnation === parent.process_incarnation
+              )
+          : db.getCoordinatedRun(actor, current.run_id) !== undefined
+      }
+      if (!permitted()) {
+        throw new PublicRpcError(
+          'unauthorized',
+          'worker_approval_requires_person',
+          [],
+          undefined,
+          'A verified coordinator needs permission from the user and a reason to answer this prompt.'
+        )
+      }
+      if (params.prompt.startsWith(CLAUDE_TERMINAL_APPROVAL_PREFIX)) {
+        if (
+          !(await runtime.terminalWorkerApprovals.answer({
+            dispatchId: dispatch.id,
+            approvalId: params.prompt,
+            decision: params.decision,
+            revalidate: permitted
+          }))
+        ) {
           throw new PublicRpcError(
-            'unauthorized',
-            'worker_approval_requires_person',
+            'conflict',
+            'worker_approval_not_open',
             [],
             undefined,
-            'A verified coordinator needs permission from the user and a reason to answer this prompt.'
+            'The terminal worker no longer holds that approval.'
           )
         }
+        return { dispatchId: dispatch.id, approvalId: params.prompt, decision: params.decision }
       }
       const worker = resolveStructuredWorkerAuthority(handle, db)
       const address = chatAssigneeSessionId(handle)
@@ -112,12 +174,12 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
       }
       if (
         params.reason &&
-        orchestrationCaller &&
+        actor &&
         db.getDispatchContextById(dispatch.id)?.status === 'dispatched'
       ) {
         const message = db.insertMessage({
           runId: dispatch.run_id,
-          from: orchestrationCaller.address,
+          from: actor.address,
           to: `dispatch:${dispatch.id}`,
           subject: `Coordinator ${params.decision === 'allow' ? 'allowed' : 'denied'} a permission request`,
           body: replaceDispatchCapabilities(params.reason).value,

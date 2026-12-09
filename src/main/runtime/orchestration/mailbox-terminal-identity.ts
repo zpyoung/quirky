@@ -2,6 +2,7 @@ import { QuirkyRuntimeWithGetPtyRecordForPaneKey } from './terminal-pane-mail-ro
 import type { OrchestrationMailboxTerminal } from './mailbox-owner'
 import type { RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
+import { isEquivalentPaneKey } from './db/pane-key-match'
 
 /** Which live terminal orchestration types mail into, and the handle it is known by. */
 export abstract class QuirkyRuntimeWithMailboxTerminalIdentity extends QuirkyRuntimeWithGetPtyRecordForPaneKey {
@@ -67,14 +68,19 @@ export abstract class QuirkyRuntimeWithMailboxTerminalIdentity extends QuirkyRun
     if (shownIn.length > 0) {
       return shownIn.map((leaf) => `${leaf.tabId}:${leaf.leafId}`)
     }
-    const { paneKey } = this.paneOfPty(pty)
+    const { paneKey } = pty
     const pane = parsePaneKey(paneKey ?? '')
     if (!paneKey || (pane && this.leaves.get(this.getLeafKey(pane.tabId, pane.leafId))?.ptyId)) {
       return []
     }
     // A retained predecessor and its replacement can both claim a pane no window shows.
     for (const other of this.ptysById.values()) {
-      if (other !== pty && other.connected && this.paneOfPty(other).paneKey === paneKey) {
+      if (
+        other !== pty &&
+        other.connected &&
+        other.paneKey &&
+        isEquivalentPaneKey(other.paneKey, paneKey)
+      ) {
         return []
       }
     }

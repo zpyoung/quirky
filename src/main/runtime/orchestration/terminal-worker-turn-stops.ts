@@ -23,6 +23,7 @@ export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
   getHandle: (paneKey: string) => string | null
   getProcessIncarnation: (handle: string) => string | null
   readScreen: (handle: string) => Promise<RuntimeTerminalRead>
+  hasApproval?: (paneKey: string, dispatchId: string) => boolean
 }
 
 /** Report a terminal worker whose turn ended (or stopped at a prompt) while its Dispatch is open. */
@@ -104,7 +105,7 @@ export class TerminalWorkerTurnStops {
 
   private async report(stop: PreparedStop): Promise<void> {
     const stopped = this.stillStopped(stop)
-    if (!stopped) {
+    if (!stopped || (stop.dispatchId && this.deps.hasApproval?.(stop.paneKey, stop.dispatchId))) {
       return
     }
     const reason: WorkerTurnStopReason =
@@ -122,7 +123,7 @@ export class TerminalWorkerTurnStops {
         .catch(() => undefined))
     // The read awaited: the worker may have resumed, reported, or been handed a new Dispatch since.
     const resolved = this.stillStopped(stop)
-    if (!resolved) {
+    if (!resolved || (stop.dispatchId && this.deps.hasApproval?.(stop.paneKey, stop.dispatchId))) {
       return
     }
     reportWorkerTurnStop(

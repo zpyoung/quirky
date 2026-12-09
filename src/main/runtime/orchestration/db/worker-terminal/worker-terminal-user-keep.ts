@@ -147,9 +147,6 @@ export function getWorkerAutoCloseState(
   this: OrchestrationDb,
   paneKey: string
 ): WorkerAutoCloseState | null {
-  if (this.workerAutoReleaseEnabled?.() === false) {
-    return null
-  }
   const [candidate] = findResources(
     this,
     paneKey,
@@ -161,6 +158,9 @@ export function getWorkerAutoCloseState(
   }
   if (resource.release_state === 'retained') {
     return resource.retained_reason === 'user_kept' ? { kept: true } : null
+  }
+  if (this.workerAutoReleaseEnabled?.() === false) {
+    return null
   }
   const ownerState =
     this.getWorkerDispatch(resource.owner_dispatch_id)?.state ??

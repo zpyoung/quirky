@@ -290,6 +290,9 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
   stopOrchestrationDbMaintenance(): void {
     this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
+    if (this._orchestrationDb) {
+      getWorkerTerminalAutoReleaseScheduler(this).stop()
+    }
   }
 
   stopLegacyWorkerTerminalRecovery(): Promise<void> {

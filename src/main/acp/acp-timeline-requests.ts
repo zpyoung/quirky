@@ -32,9 +32,8 @@ export function acpPermissionPresentation(
       options: options.map((option) => ({
         id: option.optionId,
         label: option.name,
-        ...(option.kind === 'allow_once' || option.kind === 'reject_once'
-          ? { intent: option.kind }
-          : {})
+        ...(option.kind === 'allow_once' ? { intent: 'allow_once' as const } : {}),
+        ...(option.kind === 'reject_once' ? { intent: 'reject_once' as const } : {})
       })),
       resolution: pendingAcpResolution
     },

@@ -647,6 +647,7 @@ describe('terminal wait ownership', () => {
     const pending = Promise.withResolvers<RuntimeTerminalWait>()
     const waiter: TerminalWaiter = {
       handle: 'handle-1',
+      ptyId: 'pty-1',
       condition: 'tui-idle',
       resolve: pending.resolve,
       reject: pending.reject,
