@@ -3,7 +3,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { DiffCommentDeliverySnapshot } from '@/store/slices/diff-comments/create-diff-comments-slice'
+import type { DiffCommentDeliverySnapshot } from '@/store/slices/diffComments'
 import { NotesSendMenu, type NotesSendMenuScope } from './NotesSendMenu'
 
 const note: DiffCommentDeliverySnapshot = {
