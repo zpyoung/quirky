@@ -23,6 +23,7 @@ type Props = {
   visible: boolean
   title?: string
   message?: string
+  children?: ReactNode
   actions: ActionSheetAction[]
   onClose: () => void
 }
@@ -114,7 +115,7 @@ export function ActionSheetContent({ title, message, children, actions, onClose 
   )
 }
 
-export function ActionSheetModal({ visible, title, message, actions, onClose }: Props) {
+export function ActionSheetModal({ visible, title, message, actions, onClose, children }: Props) {
   const pendingActionRef = useRef<(() => void) | null>(null)
   const sequencedActions = actions.map((action) =>
     action.closeBeforePress
@@ -144,6 +145,7 @@ export function ActionSheetModal({ visible, title, message, actions, onClose }: 
         title={title}
         message={message}
         actions={sequencedActions}
+        children={children}
         onClose={onClose}
       />
     </BottomDrawer>

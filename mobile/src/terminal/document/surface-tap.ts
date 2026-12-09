@@ -58,8 +58,8 @@ export function notifyTerminalSurfaceTap(
   if (clickInput) {
     // A cursor-moving click must follow the live field's pending text.
     notify(scope, { type: 'terminal-input', bytes: clickInput, click: true })
+    return
   }
-  // Touch still needs native input focus after the TUI consumes its mouse click.
   // A click with an unproven encoding reached no program, so it acts as a plain tap.
   if (
     focusKeyboard ||

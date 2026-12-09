@@ -1,3 +1,4 @@
+import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
 import { useCallback, useContext, useMemo } from 'react'
 import { nativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
 import {
@@ -281,7 +282,11 @@ export function MobileNativeChatView({
 
   const handleSend = useCallback(
     async (text: string): Promise<boolean> => {
+      const historyText = text.trim()
       const accepted = await onSend(text)
+      if (accepted && historyText) {
+        recordTerminalInputHistory(historyText, 'chat')
+      }
       if (!accepted) {
         return false
       }

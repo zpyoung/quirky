@@ -1,11 +1,16 @@
-import { memo } from 'react'
+import { lazy, memo, Suspense } from 'react'
 import { View, StyleSheet } from 'react-native'
-import { MobileSourceControlPanel } from '../source-control/MobileSourceControlPanel'
-import { MobileFileExplorerPanel } from '../files/MobileFileExplorerPanel'
 import { mobilePrSidebarStyles } from '../components/pr-sidebar/mobile-pr-sidebar-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileDockResize } from './use-mobile-dock-resize'
 import type { ActivePanel } from './session-panel-host'
+
+const MobileSourceControlPanel = lazy(async () => ({
+  default: (await import('../source-control/MobileSourceControlPanel')).MobileSourceControlPanel
+}))
+const MobileFileExplorerPanel = lazy(async () => ({
+  default: (await import('../files/MobileFileExplorerPanel')).MobileFileExplorerPanel
+}))
 
 type Props = {
   activePanel: Exclude<ActivePanel, null>
@@ -42,15 +47,17 @@ export function SessionDockColumn({
       {/* Dedicated drag handle over the dock's left border — a leaf overlay so the
           inner ScrollView can't intercept the gesture on Android. */}
       <View style={styles.resizeHandle} {...panHandlers} />
-      <DockPanelContent
-        activePanel={activePanel}
-        hostId={hostId}
-        worktreeId={worktreeId}
-        name={name}
-        onRequestClose={onRequestClose}
-        onFileOpenStart={onFileOpenStart}
-        onOpenedFileDiff={onOpenedFileDiff}
-      />
+      <Suspense fallback={null}>
+        <DockPanelContent
+          activePanel={activePanel}
+          hostId={hostId}
+          worktreeId={worktreeId}
+          name={name}
+          onRequestClose={onRequestClose}
+          onFileOpenStart={onFileOpenStart}
+          onOpenedFileDiff={onOpenedFileDiff}
+        />
+      </Suspense>
     </View>
   )
 }

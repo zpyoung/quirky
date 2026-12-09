@@ -50,6 +50,12 @@ export const terminalSettingsScreenStyles = themedStyleSheet(() => ({
     borderRadius: radii.card,
     overflow: 'hidden'
   },
+  fontPreview: {
+    fontFamily: typography.monoFamily,
+    padding: spacing.md,
+    backgroundColor: colors.bgRaised,
+    color: colors.textPrimary
+  },
   sectionTopGap: {
     marginTop: spacing.sm
   },

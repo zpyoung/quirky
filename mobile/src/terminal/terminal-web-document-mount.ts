@@ -7,7 +7,13 @@ import { TERMINAL_DOCUMENT_ELEMENT_STYLE, TERMINAL_DOCUMENT_MARKUP } from './ter
 import { scopeStyleToHost } from '../style-scoping/document-style-scoping'
 import { XTERM_ENGINE_CSS } from './terminal-webview-engine-css.generated'
 import terminalNerdFontUrl from '../../assets/fonts/SymbolsNerdFontMono-Regular.woff2'
-import { terminalNerdFontCss } from './terminal-nerd-font-css.mjs'
+import jetBrainsMonoLatin from '../../assets/fonts/JetBrainsMono-Latin.woff2'
+import jetBrainsMonoLatinExt from '../../assets/fonts/JetBrainsMono-LatinExt.woff2'
+import firaCodeLatin from '../../assets/fonts/FiraCode-Latin.woff2'
+import firaCodeLatinExt from '../../assets/fonts/FiraCode-LatinExt.woff2'
+import geistMonoLatin from '../../assets/fonts/GeistMono-Latin.woff2'
+import geistMonoLatinExt from '../../assets/fonts/GeistMono-LatinExt.woff2'
+import { terminalBundledFontCss, terminalNerdFontCss } from './terminal-nerd-font-css.mjs'
 import { createTerminalDocument } from './document/create-terminal-document'
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
 
@@ -64,7 +70,15 @@ function ensureDocumentStyle() {
   const prefix = `.${HOST_CLASS}`
   const engine = scopeStyleToHost(XTERM_ENGINE_CSS, prefix)
   const elements = scopeStyleToHost(TERMINAL_DOCUMENT_ELEMENT_STYLE, prefix)
-  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}`
+  style.textContent = [
+    terminalNerdFontCss(terminalNerdFontUrl),
+    terminalBundledFontCss('JetBrainsMono', jetBrainsMonoLatin, jetBrainsMonoLatinExt),
+    terminalBundledFontCss('FiraCode', firaCodeLatin, firaCodeLatinExt),
+    terminalBundledFontCss('GeistMono', geistMonoLatin, geistMonoLatinExt),
+    engine,
+    elements,
+    hostFrameStyle(prefix)
+  ].join('\n')
   document.head.appendChild(style)
 }
 

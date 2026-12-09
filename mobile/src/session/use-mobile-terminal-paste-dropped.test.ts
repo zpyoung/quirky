@@ -11,6 +11,7 @@ const pasteboard = vi.hoisted(() => {
 
 vi.mock('react', () => ({
   useCallback: (callback: unknown) => callback,
+  useRef: (current: unknown) => ({ current }),
   useMemo: (factory: () => unknown) => factory()
 }))
 vi.mock('expo-clipboard', () => ({

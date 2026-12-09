@@ -1,5 +1,6 @@
 import type { RuntimeMobileTerminalTheme } from '../../../src/shared/runtime-types'
 import type { TerminalOscLinkRange } from '../../../src/shared/terminal-osc-link-ranges'
+import type { MobileTerminalHostSettings, TerminalFontStyle } from './terminal-display-options'
 
 /** The frame React Native laid out, sent with each grid so the document fits a text-size change to it. */
 export type TerminalFrame = { width: number; height: number }
@@ -7,7 +8,7 @@ export type TerminalFrame = { width: number; height: number }
 export type TerminalWebViewCommand =
   | { type: 'set-interaction-active'; active: boolean }
   | { type: 'ping'; id?: number }
-  | { type: 'write'; id?: number; data: string }
+  | { type: 'write'; id?: number; data: string; onParsed?: () => void }
   | {
       type: 'init'
       id?: number
@@ -24,6 +25,7 @@ export type TerminalWebViewCommand =
       frame: TerminalFrame | null
     }
   | { type: 'set-font-scale'; id?: number; fontScale: number }
+  | { type: 'set-terminal-display-options'; host?: MobileTerminalHostSettings; font?: TerminalFontStyle }
   | { type: 'resize'; id?: number; cols: number; rows: number; frame: TerminalFrame | null }
   | { type: 'reflow'; id?: number; cols: number; rows: number; frame: TerminalFrame | null }
   | { type: 'clear'; id?: number }

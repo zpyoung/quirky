@@ -38,6 +38,20 @@ describe('the native submit binding', () => {
 })
 
 describe('the web sibling', () => {
+  it('commits the field value even if WebKit sends no later input event', () => {
+    const submit = vi.fn()
+    const commit = vi.fn()
+    const field = mountField()
+    const unbind = bindOnWeb(asField(field), submit, undefined, commit)
+    field.dispatchEvent(new Event('compositionstart'))
+    field.value = '日本語'
+    field.dispatchEvent(new Event('compositionend'))
+    expect(commit).toHaveBeenCalledExactlyOnceWith('日本語')
+    expect(submit).not.toHaveBeenCalled()
+    unbind()
+    field.remove()
+  })
+
   it('submits on the line break the browser reports, and cancels it', () => {
     const onSubmit = vi.fn()
     const field = mountField()

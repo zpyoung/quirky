@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored, subscribeMirroredKey } from '../storage/mirrored-storage-keys'
+import { TERMINAL_CSI_U_CTRL_ENTER_INPUT } from '../../../src/shared/terminal-modified-enter-encoding'
 
 const CUSTOM_ACCESSORY_KEYS_STORAGE_KEY = 'quirky:custom-accessory-keys'
 
@@ -28,7 +29,13 @@ function isCustomKey(value: unknown): value is CustomKey {
 function parseStoredCustomKeys(raw: string | null): CustomKey[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isCustomKey) : []
+    return Array.isArray(parsed)
+      ? parsed.filter(isCustomKey).map((key) =>
+          key.label === 'Ctrl+Enter' && key.bytes === '\r'
+            ? { ...key, bytes: TERMINAL_CSI_U_CTRL_ENTER_INPUT }
+            : key
+        )
+      : []
   } catch {
     return []
   }

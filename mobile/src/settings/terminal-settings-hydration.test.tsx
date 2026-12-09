@@ -82,20 +82,19 @@ describe('terminal settings text-size hydration', () => {
       renderer.root
         .findAllByType(PickerModal)
         .find((node) => node.props.title === 'Terminal text size')!
-    expect(picker().props.selected).toBe('default')
+    expect(picker().props.selected).toBe('13')
 
     await act(async () => {
-      picker().props.onSelect('larger')
+      picker().props.onSelect('20')
     })
-    expect(picker().props.selected).toBe('larger')
-    expect(AsyncStorage.setItem).toHaveBeenCalledWith('quirky:terminalTextScale', '1.5')
-    expect(storage.values.get('quirky:terminalTextScale')).toBe('1.5')
+    expect(picker().props.selected).toBe('20')
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('quirky:terminalTextScale', String(20 / 13))
+    expect(storage.values.get('quirky:terminalTextScale')).toBe(String(20 / 13))
 
     await act(async () => {
       resolveInitialRead('0.75')
     })
-    expect(picker().props.selected).toBe('larger')
-    expect(JSON.stringify(renderer.toJSON())).toContain('Larger (150%)')
+    expect(picker().props.selected).toBe('20')
   })
 
   it('still hydrates the saved size when the user has not edited it', async () => {
@@ -103,6 +102,7 @@ describe('terminal settings text-size hydration', () => {
     await act(async () => {
       renderer = create(createElement(TerminalSettingsScreen))
     })
-    expect(JSON.stringify(renderer.toJSON())).toContain('Smaller (75%)')
+    const picker = renderer.root.findAllByType(PickerModal).find((node) => node.props.title === 'Terminal text size')
+    expect(picker?.props.selected).toBe('10')
   })
 })

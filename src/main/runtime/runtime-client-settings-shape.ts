@@ -38,6 +38,8 @@ export type RuntimeClientSettings = Pick<
   | 'consultBudgetPerMessage'
   | 'debateDefaultRounds'
 > & {
+  terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
+  terminalWordSeparator?: GlobalSettings['terminalWordSeparator']
   /** Older clients still read these; none is persisted or accepted as an update. */
   experimentalNativeChat?: boolean
   openAgentTabsInChatByDefault?: boolean

@@ -16,9 +16,9 @@ import { dispatcherShouldBlockSurface } from './tap-dispatch'
 import {
   applyTextScale,
   MAX_TEXT_SCALE,
-  MIN_TEXT_SCALE,
-  snapToTextScalePreset
+  MIN_TEXT_SCALE
 } from './text-scaling'
+import { snapTerminalTextScale } from '../terminal-text-scales'
 import { updateTransform } from './viewport-transform'
 import { viewportPoint } from './viewport-cell'
 import { attachSurfaceWheelHandler } from './wheel-scroll'
@@ -241,7 +241,7 @@ export function attachSurfaceEventHandlers(
         // font size (reflowing the grid), so pinch-to-zoom IS the in-terminal way
         // to set the text size. The CSS pinch zoom (userScale) is reset; the real
         // size change reflows columns and RN persists + resizes the PTY to match.
-        const target = snapToTextScalePreset(scope.currentTextScale * scope.userScale)
+        const target = snapTerminalTextScale(scope.currentTextScale * scope.userScale)
         const changed = target !== scope.currentTextScale
         scope.userScale = 1
         scope.panX = 0

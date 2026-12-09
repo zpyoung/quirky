@@ -9,7 +9,7 @@ import {
   optionalSettingsRead,
   botOverridesRead,
   newTabSettingsRead,
-  terminalCopyTrimsGutterRead,
+  terminalDisplaySettingsRead,
   hostListSettingsRead
 } from './settings-read-operations'
 import type { RpcResponse } from './types'
@@ -93,22 +93,22 @@ describe('settings historical acceptance', () => {
     expect(botOverridesRead.interpret(empty)).toEqual({ accepted: true, value: [] })
   })
 
-  it('reads the gutter-trim preference, treating an older host as opted in', async () => {
-    const off = await terminalCopyTrimsGutterRead.request(
-      replyWith(success({ settings: { terminalCopyTrimsGutter: false } }))
+  it('mirrors terminal selection and caps the host scrollback on the phone', async () => {
+    const readFor = async (result: unknown) => terminalDisplaySettingsRead.interpret(
+      await terminalDisplaySettingsRead.request(replyWith(success(result)))
     )
-    expect(terminalCopyTrimsGutterRead.interpret(off)).toEqual({ accepted: true, value: false })
-    const on = await terminalCopyTrimsGutterRead.request(
-      replyWith(success({ settings: { terminalCopyTrimsGutter: true } }))
-    )
-    expect(terminalCopyTrimsGutterRead.interpret(on)).toEqual({ accepted: true, value: true })
-    // A host predating the setting sends no key; the desktop default is on.
-    const absent = await terminalCopyTrimsGutterRead.request(replyWith(success({ settings: {} })))
-    expect(terminalCopyTrimsGutterRead.interpret(absent)).toEqual({ accepted: true, value: true })
-    const empty = await terminalCopyTrimsGutterRead.request(replyWith(success(null)))
-    expect(terminalCopyTrimsGutterRead.interpret(empty)).toEqual({ accepted: true, value: true })
-    const refused = await terminalCopyTrimsGutterRead.request(replyWith(refusal()))
-    expect(terminalCopyTrimsGutterRead.interpret(refused)).toEqual({ accepted: false })
+    expect(await readFor({ settings: {
+      terminalCopyTrimsGutter: false, terminalScrollbackRows: 50_000, terminalWordSeparator: ''
+    } })).toEqual({
+      accepted: true,
+      value: { trimsGutter: false, display: { scrollback: 10_000, wordSeparator: '' } }
+    })
+    expect(await readFor({ settings: {} })).toMatchObject({
+      accepted: true,
+      value: { trimsGutter: true, display: { scrollback: 5_000 } }
+    })
+    const refused = await terminalDisplaySettingsRead.request(replyWith(refusal()))
+    expect(terminalDisplaySettingsRead.interpret(refused)).toEqual({ accepted: false })
   })
 
   it('reads the list settings, treating an absent or malformed key as the desktop default (off)', async () => {

@@ -9,13 +9,16 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 import { MobileSessionQuirkyAsk } from './MobileSessionQuirkyAsk'
+import type { TerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
 
 export function MobileSessionContentRow({
   controller,
-  keysInRail
+  keysInRail,
+  modifiers
 }: {
   controller: MobileSessionController
   keysInRail: boolean
+  modifiers: TerminalToolbarModifiers
 }) {
   useMobileColorScheme()
   const {
@@ -52,7 +55,7 @@ export function MobileSessionContentRow({
         <MobileSessionActiveContent controller={controller} />
         <MobileSessionQuirkyAsk controller={controller} />
         {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-        <MobileSessionCommandDock controller={controller} keysInRail={keysInRail} />
+        <MobileSessionCommandDock controller={controller} keysInRail={keysInRail} modifiers={modifiers} />
       </View>
       {canDockPanel && activePanel !== null && (
         <SessionDockColumn

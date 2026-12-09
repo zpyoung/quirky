@@ -18,7 +18,8 @@ import type { TerminalLiveAccessoryInput } from './terminal-live-accessory-input
 export function bindTerminalTextFieldSubmit(
   node: TextInput | null,
   onSubmit: () => void,
-  onKeyChord?: (input: TerminalLiveAccessoryInput) => boolean
+  onKeyChord?: (input: TerminalLiveAccessoryInput) => boolean,
+  onCompositionEnd?: (text: string) => void
 ): () => void {
   if (!(node instanceof HTMLInputElement) && !(node instanceof HTMLTextAreaElement)) {
     return () => {}
@@ -41,13 +42,16 @@ export function bindTerminalTextFieldSubmit(
   }
   const endComposition = (): void => {
     composing = false
+    onCompositionEnd?.(field.value)
   }
   const captureKeyChord = (event: Event): void => {
     if (!(event instanceof KeyboardEvent)) {
       return
     }
+    const modifiedEnter =
+      event.key === 'Enter' && event.shiftKey !== event.ctrlKey && !event.altKey
     if (
-      !captureAndroidChords ||
+      (!captureAndroidChords && !modifiedEnter) ||
       !onKeyChord ||
       event.defaultPrevented ||
       composing ||
@@ -62,15 +66,15 @@ export function bindTerminalTextFieldSubmit(
     }
     const specialKey = getTerminalLiveSpecialKeyId(event.key)
     if (
-      event.key === 'Enter' ||
+      (event.key === 'Enter' && !modifiedEnter) ||
       event.key === 'Backspace' ||
       event.key === 'Delete' ||
-      (!specialKey && !(event.key.length === 1 && (event.ctrlKey || event.altKey)))
+      (!modifiedEnter && !specialKey && !(event.key.length === 1 && (event.ctrlKey || event.altKey)))
     ) {
       return
     }
     const input = createTerminalKeyChordInput({
-      key: specialKey ?? event.key,
+      key: modifiedEnter ? 'enter' : (specialKey ?? event.key),
       ctrl: event.ctrlKey,
       alt: event.altKey,
       shift: event.shiftKey

@@ -4,7 +4,7 @@ import type { TerminalWebViewHandle, TerminalWebViewProps } from './terminal-web
 import { TerminalWebViewEngineErrorOverlay } from './terminal-webview-engine-error-state'
 import { TERMINAL_WEBVIEW_FRAME_STYLES } from './terminal-webview-frame-styles'
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
-import { mountTerminalWebDocument, type TerminalWebDocument } from './terminal-web-document-mount'
+import type { TerminalWebDocument } from './terminal-web-document-mount'
 import { useTerminalWebViewController } from './use-terminal-webview-controller'
 
 type Props = TerminalWebViewProps
@@ -46,6 +46,7 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
 
     const controller = useTerminalWebViewController(props, {
       post,
+      supportsParseAck: true,
       // No second content process to lose: the document is this page's own modules, and if they
       // were gone so was the component holding this handle.
       pingsOnForegroundRecovery: () => false
@@ -74,35 +75,35 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
       if (!host) {
         return
       }
-      let live
-      try {
-        live = mountTerminalWebDocument(host, (message) => receiveRef.current?.(message), atMount)
-      } catch (error) {
-        // A start that throws is the document's own failure and the factory has already unwound
-        // it, so there is no handle and no engine ran: no `error` notify is coming. It goes down
-        // the document's own reporting path, which names the cause in the overlay instead of
-        // leaving the readiness watchdog to say "no ready after 15s".
-        receiveRef.current?.({
-          type: 'error',
-          fatal: true,
-          message: `terminal document failed to start - ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        })
-        return
-      }
-      documentRef.current = live
-      // Posted by the flush that readiness triggered, one line above this, before there was a
-      // handle to send them through. Everything the queue can hold here is also carried by the
-      // `init` that follows — the theme and the text scale — so dropping the replay is invisible
-      // rather than harmless: the next command that is not re-sent would go missing silently.
-      for (const command of beforeMountRef.current) {
-        live.send(command)
-      }
-      beforeMountRef.current = []
-      return () => {
+      let stale = false
+      void import('./terminal-web-document-mount').then(({ mountTerminalWebDocument }) => {
+        if (stale) {
+          return
+        }
+        const live = mountTerminalWebDocument(host, (message) => receiveRef.current?.(message), atMount)
+        documentRef.current = live
+        for (const command of beforeMountRef.current) {
+          live.send(command)
+        }
+        beforeMountRef.current = []
+      }).catch((error: unknown) => {
+        documentRef.current?.dispose()
         documentRef.current = null
-        live.dispose()
+        if (!stale) {
+          receiveRef.current?.({
+            type: 'error',
+            fatal: true,
+            message: `terminal document failed to start - ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          })
+        }
+      })
+      return () => {
+        stale = true
+        const live = documentRef.current
+        documentRef.current = null
+        live?.dispose()
       }
       // Mounted once per generation: re-running this would throw away a live terminal and its
       // scrollback, and the controller's identity changes with every callback prop.

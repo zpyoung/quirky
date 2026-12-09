@@ -21,7 +21,7 @@ import {
 import type { createTerminalLiveAccessoryInput } from '../terminal/terminal-live-accessory-input'
 import { clearTerminalLiveInputFocusTimer } from '../terminal/terminal-live-input'
 import { stripTerminalSelectionGutter } from '../../../src/shared/terminal-selection-gutter'
-import { useTerminalCopyTrimsGutter } from '../terminal/terminal-copy-gutter-preference'
+import { useTerminalHostDisplaySettings } from '../terminal/terminal-host-display-settings'
 import { getRepoIdFromMobileWorktreeId } from './mobile-session-route-helpers'
 import type { MobileSessionTerminalInputModel } from './use-mobile-session-terminal-input'
 
@@ -55,7 +55,7 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
   } = scope
   const clipboard = useClipboardWriter()
   const clipboardContents = useClipboardReader().contents
-  const trimsGutterRef = useTerminalCopyTrimsGutter(client, connState)
+  const { trimsGutterRef, terminalHostSettings } = useTerminalHostDisplaySettings(client, connState)
   const [accessoryRepeat] = useState(() =>
     createTerminalAccessoryRepeatController<ReturnType<typeof createTerminalLiveAccessoryInput>>()
   )
@@ -260,6 +260,8 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
   }, [clipboardContents, setCanPaste])
   return {
     stopAccessoryRepeat,
+    cancelAccessoryRepeat,
+    terminalHostSettings,
     startAccessoryRepeat,
     setMobileSessionRootRef,
     handleSelectionMode,

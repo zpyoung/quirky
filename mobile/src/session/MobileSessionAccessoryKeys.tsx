@@ -1,15 +1,15 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { View, Text, ScrollView, Pressable } from 'react-native'
 import {
   ChevronDown,
-  ChevronsRight,
+  Gamepad2,
   Keyboard as KeyboardIcon,
   Monitor,
   Plus,
   Smartphone
 } from 'lucide-react-native'
 import { triggerMediumImpact } from '../platform/haptics'
-import { createTerminalLiveAccessoryInput } from '../terminal/terminal-live-accessory-input'
+import { TERMINAL_ACCESSORY_KEYS } from '../terminal/terminal-accessory-keys'
 import { keepHeldPressThroughLongPress } from './held-press-long-press'
 import { isTerminalPhoneDisplayMode } from './mobile-session-route-helpers'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -17,14 +17,18 @@ import { colors } from '../theme/mobile-theme'
 import { styles } from './mobile-session-styles'
 import { useKeyboardPersistingTaps } from '../platform/keyboard-persisting-taps'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import type { TerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
 
-// The terminal's key strip: a row above the input, or a column in the Duo's side rail.
+const DIRECTION_KEYS = new Set(['arrowUp', 'arrowLeft', 'arrowRight', 'arrowDown', 'backspace', 'delete'])
+const railDirectionKeys = TERMINAL_ACCESSORY_KEYS.filter((key) => DIRECTION_KEYS.has(key.id))
+
+// The Duo keeps its physical key rail even when the bottom toolbar is hidden.
 export function MobileSessionAccessoryKeys({
   controller,
-  vertical = false
+  modifiers
 }: {
   controller: MobileSessionController
-  vertical?: boolean
+  modifiers: TerminalToolbarModifiers
 }) {
   useMobileColorScheme()
   const {
@@ -36,27 +40,25 @@ export function MobileSessionAccessoryKeys({
     terminalModes,
     canPaste,
     canSend,
-    canCompose,
-    liveInputEnabled,
     toggleDisplayMode,
     handleAccessoryKey,
     dismissSoftwareKeyboard,
-    toggleLiveInput,
     stopAccessoryRepeat,
     startAccessoryRepeat,
     handlePaste,
     keyboardLift
   } = controller
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const [directionsOpen, setDirectionsOpen] = useState(false)
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its strip.
-  useEffect(() => stopAccessoryRepeat, [stopAccessoryRepeat])
+  useEffect(() => stopAccessoryRepeat, [directionsOpen, stopAccessoryRepeat])
   return (
-    <View ref={keepsKeyboard} style={vertical ? styles.accessoryRail : styles.accessoryBar}>
+    <View ref={keepsKeyboard} style={styles.accessoryRail}>
       {/* Why: fixed keyboard escape hatch; outside ScrollView + shortcut path so it can't scroll away or be hidden (#5106). */}
       {keyboardLift > 0 && (
         <Pressable
           style={({ pressed }) => [
-            vertical ? styles.keyboardDismissKeyVertical : styles.keyboardDismissKey,
+            styles.keyboardDismissKeyVertical,
             pressed && styles.accessoryKeyPressed
           ]}
           onPress={dismissSoftwareKeyboard}
@@ -78,17 +80,37 @@ export function MobileSessionAccessoryKeys({
       )}
       {/* Why: default tap handling makes the first accessory-key tap dismiss the keyboard and get swallowed (#5106). */}
       <ScrollView
-        style={vertical ? styles.accessoryScrollVertical : styles.accessoryScroll}
-        horizontal={!vertical}
-        showsHorizontalScrollIndicator={false}
+        style={styles.accessoryScrollVertical}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={vertical ? styles.accessoryContentVertical : styles.accessoryContent}
+        contentContainerStyle={styles.accessoryContentVertical}
         keyboardShouldPersistTaps="always"
       >
         <Pressable
+          style={[styles.accessoryKey, styles.accessoryKeyVertical, directionsOpen && styles.accessoryKeyActive]}
+          accessibilityRole="button"
+          accessibilityLabel="D-pad"
+          accessibilityState={{ expanded: directionsOpen }}
+          onPress={() => setDirectionsOpen(!directionsOpen)}
+        >
+          <Gamepad2 size={18} color={directionsOpen ? colors.bgBase : colors.textPrimary} />
+        </Pressable>
+        {(['ctrl', 'alt', 'shift'] as const).map((id) => (
+          <Pressable key={id}
+            style={[styles.accessoryKey, styles.accessoryKeyVertical, modifiers.state[id] !== 'off' && styles.accessoryKeyActive]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: modifiers.state[id] !== 'off' }}
+            disabled={!canSend}
+            onPress={() => modifiers.tap(id)}
+          >
+            <Text style={[styles.accessoryKeyText, modifiers.state[id] !== 'off' && styles.accessoryKeyTextActive]}>
+              {id === 'ctrl' ? 'Ctrl' : id === 'alt' ? 'Alt' : 'Shift'}
+            </Text>
+          </Pressable>
+        ))}
+        <Pressable
           style={({ pressed }) => [
             styles.accessoryKey,
-            vertical && styles.accessoryKeyVertical,
+            styles.accessoryKeyVertical,
             pressed && styles.accessoryKeyPressed,
             !canSend && styles.accessoryKeyDisabled
           ]}
@@ -110,37 +132,11 @@ export function MobileSessionAccessoryKeys({
             <Smartphone size={14} color={canSend ? colors.textSecondary : colors.textMuted} />
           )}
         </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.accessoryKey,
-            vertical && styles.accessoryKeyVertical,
-            liveInputEnabled && styles.accessoryKeyActive,
-            pressed && styles.accessoryKeyPressed,
-            !canCompose && styles.accessoryKeyDisabled
-          ]}
-          // Why: offline, live mode is dead but the buffered box still composes — keep the escape hatch tappable (#6713).
-          disabled={!canCompose}
-          onPress={toggleLiveInput}
-          accessibilityLabel={
-            liveInputEnabled ? 'Switch to buffered command input' : 'Switch to live terminal input'
-          }
-        >
-          <ChevronsRight
-            size={14}
-            color={
-              liveInputEnabled
-                ? colors.bgBase
-                : canCompose
-                  ? colors.textSecondary
-                  : colors.textMuted
-            }
-          />
-        </Pressable>
         {canPaste && (
           <Pressable
             style={({ pressed }) => [
               styles.accessoryKey,
-              vertical && styles.accessoryKeyVertical,
+              styles.accessoryKeyVertical,
               pressed && styles.accessoryKeyPressed,
               !canSend && styles.accessoryKeyDisabled
             ]}
@@ -153,12 +149,12 @@ export function MobileSessionAccessoryKeys({
             </Text>
           </Pressable>
         )}
-        {visibleBuiltInAccessoryKeys.map((key) => (
+        {(directionsOpen ? railDirectionKeys : visibleBuiltInAccessoryKeys).map((key) => (
           <Pressable
             key={key.id}
             style={({ pressed }) => [
               styles.accessoryKey,
-              vertical && styles.accessoryKeyVertical,
+              styles.accessoryKeyVertical,
               pressed && styles.accessoryKeyPressed,
               !canSend && styles.accessoryKeyDisabled
             ]}
@@ -167,7 +163,7 @@ export function MobileSessionAccessoryKeys({
               if (!key.repeatable) {
                 return
               }
-              startAccessoryRepeat(createTerminalLiveAccessoryInput(key))
+              startAccessoryRepeat(modifiers.consume(key))
             }}
             onPressOut={() => {
               if (key.repeatable) {
@@ -178,7 +174,7 @@ export function MobileSessionAccessoryKeys({
               if (key.repeatable) {
                 return
               }
-              void handleAccessoryKey(createTerminalLiveAccessoryInput(key))
+              void handleAccessoryKey(modifiers.consume(key))
             }}
             onLongPress={key.repeatable ? keepHeldPressThroughLongPress : undefined}
             accessibilityLabel={key.accessibilityLabel ?? `Send ${key.label}`}
@@ -193,7 +189,7 @@ export function MobileSessionAccessoryKeys({
             key={key.id}
             style={({ pressed }) => [
               styles.accessoryKey,
-              vertical && styles.accessoryKeyVertical,
+              styles.accessoryKeyVertical,
               styles.customAccessoryKey,
               pressed && styles.accessoryKeyPressed,
               !canSend && styles.accessoryKeyDisabled
@@ -215,7 +211,7 @@ export function MobileSessionAccessoryKeys({
         <Pressable
           style={({ pressed }) => [
             styles.accessoryKey,
-            vertical && styles.accessoryKeyVertical,
+            styles.accessoryKeyVertical,
             pressed && styles.accessoryKeyPressed
           ]}
           onPress={() => setShowCustomKeyModal(true)}

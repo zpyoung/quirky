@@ -1,3 +1,4 @@
+import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
 import { useEffect, useCallback, useRef } from 'react'
 import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
@@ -148,6 +149,7 @@ export function useMobileSessionNativeChatDictation(
           }
           const sent = await sendLiveTerminalInput(insertHandle, route.text)
           if (sent) {
+            recordTerminalInputHistory(route.text, 'dictation')
             showToast('Dictation inserted')
           }
         })()

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AppState, StyleSheet, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { TerminalWebView } from '../terminal/TerminalWebView'
+import type { MobileTerminalHostSettings, TerminalFontStyle } from '../terminal/terminal-display-options'
 import type {
   MobileTerminalTheme,
   TerminalKeyboardAvoidanceMetrics,
@@ -15,6 +16,8 @@ type TerminalPaneViewProps = {
   active: boolean
   keyboardLift: number
   terminalTheme?: MobileTerminalTheme
+  terminalHostSettings?: MobileTerminalHostSettings
+  terminalFontStyle?: TerminalFontStyle
   textScale: number
   onRef: (handle: string, ref: TerminalWebViewHandle | null) => void
   onWebReady: (handle: string) => void
@@ -39,6 +42,8 @@ export function TerminalPaneView({
   active,
   keyboardLift,
   terminalTheme,
+  terminalHostSettings,
+  terminalFontStyle,
   textScale,
   onRef,
   onWebReady,
@@ -57,10 +62,6 @@ export function TerminalPaneView({
   onTextScaleChange,
   onCellBoxChange
 }: TerminalPaneViewProps) {
-  const [visited, setVisited] = useState(active)
-  if (active && !visited) {
-    setVisited(true)
-  }
   const [routeFocused, setRouteFocused] = useState(false)
   useFocusEffect(
     useCallback(() => {
@@ -81,10 +82,11 @@ export function TerminalPaneView({
     },
     [handle, onRef]
   )
-
-  if (!active && !visited) {
-    return null
-  }
+  useEffect(() => {
+    if (active) {
+      onCellBoxChange(handle)
+    }
+  }, [active, handle, onCellBoxChange])
 
   return (
     <View
@@ -104,6 +106,8 @@ export function TerminalPaneView({
         textScale={textScale}
         shownAtMount={active}
         interactionActive={active && appActive && routeFocused}
+        terminalHostSettings={terminalHostSettings}
+        terminalFontStyle={terminalFontStyle}
         onWebReady={() => onWebReady(handle)}
         onSelectionMode={(a) => onSelectionMode(handle, a)}
         onSelectionCopy={(t) => onSelectionCopy(handle, t)}
@@ -118,7 +122,11 @@ export function TerminalPaneView({
         onFileTap={(pathText, line, column) => onFileTap(handle, pathText, line, column)}
         onOpenUrl={(url) => onOpenUrl(handle, url)}
         onTextScaleChange={onTextScaleChange}
-        onCellBoxChange={() => onCellBoxChange(handle)}
+        onCellBoxChange={() => {
+          if (active) {
+            onCellBoxChange(handle)
+          }
+        }}
       />
     </View>
   )

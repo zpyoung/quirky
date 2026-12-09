@@ -1,6 +1,10 @@
 import { getCellHeight, getCellWidth } from './cell-metrics'
 import { elementInRoot } from './document-host-seams'
-import { TERMINAL_TEXT_SCALES } from '../terminal-text-scales'
+import {
+  MAX_TERMINAL_FONT_POINTS,
+  MIN_TERMINAL_FONT_POINTS,
+  TERMINAL_BASE_FONT_POINTS
+} from '../terminal-text-scales'
 import type { TerminalDocumentScope } from './document-scope'
 import { scheduleDocumentFrame } from './document-frame-registry'
 import { applyFitScale } from './fit-scale'
@@ -15,31 +19,13 @@ import { fitDimensionsFromCell } from '../terminal-grid-fit'
 // real xterm fontSize (currentTextScale × BASE_FONT_PX), so changing it
 // reflows the grid: a bigger cell means fewer columns fit, and RN re-measures
 // and resizes the PTY (terminal.updateViewport) so the shell rewraps to the
-// new width. A finished pinch snaps to the nearest preset and reports it to RN.
+// new width. A finished pinch snaps to whole points and reports it to RN.
 
-const BASE_FONT_PX = 13
-const MIN_FONT_PX = 6
+export const MIN_TEXT_SCALE = MIN_TERMINAL_FONT_POINTS / TERMINAL_BASE_FONT_POINTS
+export const MAX_TEXT_SCALE = MAX_TERMINAL_FONT_POINTS / TERMINAL_BASE_FONT_POINTS
 
-const TEXT_SCALE_PRESETS: readonly number[] = TERMINAL_TEXT_SCALES
-
-/** The ends of the preset range, which a pinch is clamped to. */
-export const MIN_TEXT_SCALE = TEXT_SCALE_PRESETS[0]
-export const MAX_TEXT_SCALE = TEXT_SCALE_PRESETS[TEXT_SCALE_PRESETS.length - 1]
-
-export function snapToTextScalePreset(value: number) {
-  let best = TEXT_SCALE_PRESETS[0],
-    bestDelta = Infinity
-  for (let i = 0; i < TEXT_SCALE_PRESETS.length; i++) {
-    const delta = Math.abs(TEXT_SCALE_PRESETS[i] - value)
-    if (delta < bestDelta) {
-      bestDelta = delta
-      best = TEXT_SCALE_PRESETS[i]
-    }
-  }
-  return best
-}
 export function fontPxForScale(scale: number) {
-  return Math.max(MIN_FONT_PX, Math.round(BASE_FONT_PX * scale))
+  return Math.max(MIN_TERMINAL_FONT_POINTS, Math.round(TERMINAL_BASE_FONT_POINTS * scale))
 }
 export function isIOSWebView() {
   if (/iP(ad|hone|od)/.test(navigator.userAgent)) {

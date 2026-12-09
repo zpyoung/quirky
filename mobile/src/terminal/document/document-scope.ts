@@ -2,6 +2,12 @@ import { TerminalKittyKeyboardModeTracker } from '../../../../src/shared/termina
 import type { TerminalLaidOutCellBox } from '../terminal-cell-box'
 import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
 import {
+  DEFAULT_MOBILE_TERMINAL_HOST_SETTINGS,
+  DEFAULT_TERMINAL_FONT_STYLE,
+  type MobileTerminalHostSettings,
+  type TerminalFontStyle
+} from '../terminal-display-options'
+import {
   createEngineTerminal,
   createEngineUnicode11Addon,
   createEngineWebglAddon,
@@ -99,6 +105,8 @@ export type TerminalDocumentState = {
   currentTextScale: number
   /** `text-scaling`: the font stack xterm renders with. */
   terminalFontFamily: string
+  terminalHostSettings: MobileTerminalHostSettings
+  terminalFontStyle: TerminalFontStyle
   /** `terminal-init`: whether the first live chunk since init is still pending. */
   firstDataPending: boolean
   /** `laid-out-cell-box`: the box last reported or at ready, with the grid it was laid out at. */
@@ -291,6 +299,8 @@ function createTerminalDocumentState(): TerminalDocumentState {
     handledMessageIds: [],
     currentTextScale: 1,
     terminalFontFamily: '',
+    terminalHostSettings: DEFAULT_MOBILE_TERMINAL_HOST_SETTINGS,
+    terminalFontStyle: DEFAULT_TERMINAL_FONT_STYLE,
     firstDataPending: false,
     reportedCellBox: null,
     activeAltScreenSnapshot: false,

@@ -146,7 +146,7 @@ export function useMobileSessionTerminalSubscription(
           // undefined so an older host sees the params it has always seen.
           ...(snapshotByteBudget === undefined ? {} : { snapshotByteBudget })
         },
-        (result) => {
+        (result, deferAck) => {
           if (!lifetime.isCurrent()) {
             return
           }
@@ -263,7 +263,13 @@ export function useMobileSessionTerminalSubscription(
                 chunkLen: typeof data.chunk === 'string' ? data.chunk.length : 0
               })
             }
-            dataRef.write(data.chunk as string)
+            if (typeof data.chunk === 'string') {
+              if (deferAck && dataRef.writeWithParseAck) {
+                dataRef.writeWithParseAck(data.chunk, deferAck())
+              } else {
+                dataRef.write(data.chunk)
+              }
+            }
           } else if (data.type === 'resized') {
             updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
             // Server resize: reinit xterm on a full-buffer snapshot (width reflow rewraps scrollback), else just resize geometry.

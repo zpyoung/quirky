@@ -31,6 +31,7 @@ import {
   setTerminalAccessoryBuiltInVisible,
   type TerminalAccessoryLayout
 } from '../terminal/terminal-accessory-layout'
+import { DEFAULT_TOOLBAR_IDS, TOOLBAR_ACTION_LABELS, useTerminalToolbarLayout } from '../terminal/terminal-toolbar-layout'
 
 // Why: DragReorderList absolutely positions rows, so every row in a
 // reorderable section must share one fixed height.
@@ -41,7 +42,7 @@ function ShortcutBarRow({
   visible,
   onToggle
 }: {
-  shortcutKey: TerminalAccessoryKey
+  shortcutKey: Pick<TerminalAccessoryKey, 'label' | 'accessibilityLabel'>
   visible: boolean
   onToggle: (visible: boolean) => void
 }): React.JSX.Element {
@@ -101,6 +102,24 @@ export function TerminalShortcutSettings({
     loadShortcutLayout,
     saveTerminalAccessoryLayout
   )
+  const toolbar = useTerminalToolbarLayout()
+  const toolbarCandidates = [
+    ...Object.entries(TOOLBAR_ACTION_LABELS).map(([id, label]) => ({ id, label })),
+    ...TERMINAL_ACCESSORY_KEYS,
+    ...customKeys.map((key) => ({ id: `custom:${key.id}`, label: key.label }))
+  ]
+  const toolbarById = new Map(toolbarCandidates.map((key) => [key.id, key]))
+  const orderedToolbarCandidates = [
+    ...toolbar.value.ids.flatMap((id) => {
+      const key = toolbarById.get(id)
+      return key ? [key] : []
+    }),
+    ...toolbarCandidates.filter((key) => !toolbar.value.ids.includes(key.id))
+  ]
+  function saveToolbar(next: typeof toolbar.value) {
+    toolbar.setValue(next)
+    toolbar.persist(next)
+  }
 
   const handleDeleteCustomKey = useCallback(
     (key: CustomKey) => {
@@ -190,6 +209,47 @@ export function TerminalShortcutSettings({
 
   return (
     <>
+      <Text style={[styles.groupHeading, styles.groupTopGap]}>TERMINAL TOOLBAR</Text>
+      <Text style={styles.groupDescription}>
+        Choose the keys and actions in the terminal pill. Drag to reorder them.
+      </Text>
+      <View style={[styles.section, styles.sectionTopGap]}>
+        <DragReorderList
+          items={orderedToolbarCandidates}
+          itemKey={(key) => key.id}
+          rowHeight={REORDER_ROW_HEIGHT}
+          scrollRef={scrollRef}
+          scrollOffsetY={scrollOffsetY}
+          scrollContentHeight={scrollContentHeight}
+          onDragActiveChange={onDragActiveChange}
+          onReorder={(ids) => saveToolbar({
+            ...toolbar.value,
+            ids: [
+              ...ids.filter((id) => toolbar.value.ids.includes(id)),
+              ...toolbar.value.ids.filter((id) => !toolbarById.has(id))
+            ]
+          })}
+          renderRow={(key) => (
+            <ShortcutBarRow
+              shortcutKey={key}
+              visible={toolbar.value.ids.includes(key.id)}
+              onToggle={(visible) => saveToolbar({
+                ...toolbar.value,
+                ids: visible ? [...toolbar.value.ids, key.id] : toolbar.value.ids.filter((id) => id !== key.id)
+              })}
+            />
+          )}
+        />
+        <ShortcutBarRow
+          shortcutKey={{ label: 'Agent keys' }}
+          visible={toolbar.value.agentKeys}
+          onToggle={(agentKeys) => saveToolbar({ ...toolbar.value, agentKeys })}
+        />
+        <Pressable style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          onPress={() => saveToolbar({ ...toolbar.value, ids: DEFAULT_TOOLBAR_IDS })}>
+          <Text style={styles.rowLabel}>Reset toolbar</Text>
+        </Pressable>
+      </View>
       <Text style={[styles.groupHeading, styles.groupTopGap]}>SHORTCUT BAR</Text>
       <Text style={styles.groupDescription}>
         Toggle keys to show or hide them, and hold the grip to drag a key into the order you want on
