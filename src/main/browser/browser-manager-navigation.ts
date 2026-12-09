@@ -1,9 +1,8 @@
 import { openPopupWithOriginBar, type PopupChildWindowOptions } from './popup-origin-bar-window'
 import { getBrowserProcessUserAgentIdentity } from './browser-process-user-agent'
 import type { BrowserSessionRequestUserAgentResolver } from './browser-session-ua'
-import { isGoogleAuthUrl } from './browser-google-auth-ua'
 import {
-  googleAuthTabIdentity,
+  distinctSiteTabIdentities,
   resolveBrowserTabIdentity,
   type BrowserTabIdentity
 } from './browser-tab-identity'
@@ -20,35 +19,32 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     request: Parameters<BrowserSessionRequestUserAgentResolver>[0]
   ): BrowserTabIdentity {
     const processIdentity = getBrowserProcessUserAgentIdentity()
-    const googleAuth = googleAuthTabIdentity()
     const pendingNavigation =
       request.webContentsId === undefined
         ? undefined
         : this.pendingNavigationByGuestId.get(request.webContentsId)
-    // Firefox is delivered per-target and cannot reach workers; keep it clean-only to preserve one
-    // coherent identity per mode instead of pairing a Firefox document with native workers.
-    const googleAuthEnabled = processIdentity.mode === 'clean'
-    if (
-      googleAuthEnabled &&
-      request.currentUserAgent === googleAuth.userAgent &&
-      (!pendingNavigation || isGoogleAuthUrl(pendingNavigation.currentUrl))
-    ) {
-      return googleAuth
-    }
     const standingOverride =
       request.webContentsId === undefined
         ? undefined
         : this.standingCdpUserAgentOverride(request.webContentsId)
-    if (
-      googleAuthEnabled &&
-      !standingOverride &&
-      request.effectiveUserAgent === googleAuth.userAgent &&
-      (!pendingNavigation || isGoogleAuthUrl(pendingNavigation.currentUrl))
-    ) {
-      return googleAuth
-    }
-    if (googleAuthEnabled && standingOverride?.userAgent === googleAuth.userAgent) {
-      return googleAuth
+    // A request carrying a site's pinned UA comes from that site's tab, e.g. a sign-in subresource.
+    for (const site of distinctSiteTabIdentities(processIdentity.userAgent)) {
+      const siteUserAgent = site.identity.userAgent
+      const navigationStaysOnSite =
+        !pendingNavigation || site.matchesUrl(pendingNavigation.currentUrl)
+      if (request.currentUserAgent === siteUserAgent && navigationStaysOnSite) {
+        return site.identity
+      }
+      if (
+        !standingOverride &&
+        request.effectiveUserAgent === siteUserAgent &&
+        navigationStaysOnSite
+      ) {
+        return site.identity
+      }
+      if (standingOverride?.userAgent === siteUserAgent) {
+        return site.identity
+      }
     }
     // Shared and service worker requests carry no webContentsId, and resolving a session-wide mobile
     // intent for one put the mobile UA on the wire for a context whose own navigator.userAgent is
@@ -85,9 +81,7 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     const identity = this.resolveGuestTabIdentity(guest, url)
     // The WebContents UA carries no mobile identity: that needs metadata only CDP can send.
     const webContentsUserAgent =
-      identity.kind === 'google-auth'
-        ? identity.userAgent
-        : getBrowserProcessUserAgentIdentity().userAgent
+      identity.kind === 'site' ? identity.userAgent : getBrowserProcessUserAgentIdentity().userAgent
     let presentedByWebContents = guest.getUserAgent()
     if (!sameDocument && presentedByWebContents !== webContentsUserAgent) {
       guest.setUserAgent(webContentsUserAgent)

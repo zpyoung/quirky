@@ -5,11 +5,14 @@ import { getBrowserProcessUserAgentIdentity } from './browser-process-user-agent
 
 import {
   currentUserAgent,
-  googleAuthUserAgent,
   setUserAgentHeader,
-  shouldUseGoogleAuthIdentity,
   stripClientHints
-} from './browser-google-auth-ua'
+} from './browser-user-agent-request-headers'
+import {
+  googleAuthUserAgent,
+  shouldUseGoogleAuthIdentity,
+  teamsRequestUserAgent
+} from './browser-site-user-agent'
 
 export type BrowserSessionRequestUserAgentResolver = (args: {
   session: Session
@@ -65,7 +68,8 @@ export function installBrowserSessionUserAgentPolicy(
   sess: Session,
   resolveRequestUserAgent?: BrowserSessionRequestUserAgentResolver
 ): () => void {
-  const firefoxUa = googleAuthUserAgent()
+  const googleAuthUa = googleAuthUserAgent()
+  const processUa = getBrowserProcessUserAgentIdentity().userAgent
   sess.webRequest.onBeforeSendHeaders(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (details, callback) => {
@@ -77,14 +81,14 @@ export function installBrowserSessionUserAgentPolicy(
       } catch {
         // The request can race guest teardown; the header and manager state still provide a fallback.
       }
-      // Firefox is delivered per-target and cannot reach workers; keep it clean-only to preserve one
-      // coherent identity per mode instead of pairing a Firefox document with native workers.
       if (
-        getBrowserProcessUserAgentIdentity().mode === 'clean' &&
         shouldUseGoogleAuthIdentity(details.url, details.referrer ?? '', details.resourceType ?? '')
       ) {
-        setUserAgentHeader(headers, firefoxUa)
-        stripClientHints(headers)
+        // Chromium's own hints match the Electron UA; hints under any other UA came from an override.
+        if (requestUserAgent !== googleAuthUa && requestUserAgent !== processUa) {
+          stripClientHints(headers)
+        }
+        setUserAgentHeader(headers, googleAuthUa)
         callback({ requestHeaders: headers })
         return
       }
@@ -97,15 +101,15 @@ export function installBrowserSessionUserAgentPolicy(
         currentUserAgent: requestUserAgent,
         effectiveUserAgent
       })
-      if (!identity) {
-        callback({ requestHeaders: headers })
-        return
+      if (identity) {
+        setUserAgentHeader(headers, identity.userAgent)
+        if (identity.kind === 'mobile') {
+          applyUserAgentMetadataHeaders(headers, identity.userAgentMetadata)
+        }
       }
-      setUserAgentHeader(headers, identity.userAgent)
-      if (identity.kind === 'google-auth') {
-        stripClientHints(headers)
-      } else if (identity.kind === 'mobile') {
-        applyUserAgentMetadataHeaders(headers, identity.userAgentMetadata)
+      const outgoingUserAgent = currentUserAgent(headers)
+      if (outgoingUserAgent) {
+        setUserAgentHeader(headers, teamsRequestUserAgent(details.url, outgoingUserAgent))
       }
       callback({ requestHeaders: headers })
     }
