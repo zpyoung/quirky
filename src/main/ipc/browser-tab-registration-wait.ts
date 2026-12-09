@@ -13,22 +13,32 @@ const pendingAnyTabRegistrations = new Set<() => void>()
 function waitForRegistrationSet(
   registrationResolvers: Set<() => void>,
   timeoutMs: number,
-  onEmpty: () => void
+  onEmpty: () => void,
+  signal?: AbortSignal
 ): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const resolveRegistration = (): void => {
-      clearTimeout(timer)
-      resolve()
-    }
-    const timer = setTimeout(() => {
-      registrationResolvers.delete(resolveRegistration)
-      if (registrationResolvers.size === 0) {
-        onEmpty()
-      }
-      reject(new Error('Tab registration timed out'))
-    }, timeoutMs)
-    registrationResolvers.add(resolveRegistration)
-  })
+  const { promise, resolve, reject } = Promise.withResolvers<void>()
+  const resolveRegistration = (): void => {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+    resolve()
+  }
+  const remove = (): void => {
+    registrationResolvers.delete(resolveRegistration)
+    if (registrationResolvers.size === 0) onEmpty()
+  }
+  const abort = (): void => {
+    remove()
+    resolveRegistration()
+  }
+  const timer = setTimeout(() => {
+    remove()
+    signal?.removeEventListener('abort', abort)
+    reject(new Error('Tab registration timed out'))
+  }, timeoutMs)
+  registrationResolvers.add(resolveRegistration)
+  if (signal?.aborted) abort()
+  else signal?.addEventListener('abort', abort, { once: true })
+  return promise
 }
 
 function resolvePendingRegistrations(registrationResolvers: Set<() => void> | undefined): void {
@@ -69,16 +79,22 @@ export function waitForTabRegistration(browserPageId: string, timeoutMs = 8_000)
 
 export function waitForNextTabRegistration(
   browserPageId: string,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<void> {
   let registrationResolvers = pendingTabRegistrations.get(browserPageId)
   if (!registrationResolvers) {
     registrationResolvers = new Set()
     pendingTabRegistrations.set(browserPageId, registrationResolvers)
   }
-  return waitForRegistrationSet(registrationResolvers, timeoutMs, () => {
-    pendingTabRegistrations.delete(browserPageId)
-  })
+  return waitForRegistrationSet(
+    registrationResolvers,
+    timeoutMs,
+    () => {
+      pendingTabRegistrations.delete(browserPageId)
+    },
+    signal
+  )
 }
 
 export function waitForWorktreeTabRegistration(

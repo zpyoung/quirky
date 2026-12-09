@@ -11,7 +11,7 @@ import type {
 import { ensureBrowserPageWebview } from './browser-page-webview'
 import { applyBrowserPageViewportLayout, ensureBrowserPageViewport } from './browser-page-viewport'
 import { seedLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
-import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotate-tools'
+import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotation-viewport'
 import { bindBrowserPageWebviewListeners } from './bind-browser-page-webview-listeners'
 import type {
   BrowserPageRecoveryNavigationValidation,

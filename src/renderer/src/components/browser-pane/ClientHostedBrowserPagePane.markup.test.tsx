@@ -19,7 +19,9 @@ vi.mock('./browser-client-page-renderer-installation', () => ({
   attachBrowserClientPageToViewport: mocks.attach
 }))
 // Only image/native boundaries are mocked; the button, controller and overlay are real.
-vi.mock('./annotate/markup-base-image', () => ({ captureMarkupBaseImage: mocks.capture }))
+vi.mock('./annotate/markup-base-image', () => ({
+  flattenMarkupBaseImage: async (capture: MarkupBaseImage) => capture
+}))
 vi.mock('./annotate/markup-screenshot-compose', () => ({ composeMarkupDataUrl: mocks.compose }))
 vi.mock('./annotate/markup-canvas-render', () => ({
   renderCommittedLayer: vi.fn(),
@@ -41,7 +43,10 @@ const placement = {
 }
 
 beforeEach(() => {
-  installClientHostedPaneApi({ ui: { writeClipboardImage: mocks.clipboard } })
+  installClientHostedPaneApi({
+    browser: { captureCleanPage: mocks.capture, cancelGrab: vi.fn(async () => true) },
+    ui: { writeClipboardImage: mocks.clipboard }
+  })
   useAppStore.setState({ browserCertificateFailuresByPageId: {} })
   window.localStorage.setItem('quirky.browser.markup-draw-hint-seen', 'true')
   mocks.capture.mockResolvedValue(image)
@@ -111,7 +116,7 @@ function renderPane(overrides: Partial<PaneProps> = {}, attaches = true) {
 }
 
 function primaryTool(): HTMLElement {
-  return screen.getByRole('button', { name: 'Annotate page element' })
+  return screen.getByRole('button', { name: 'Toggle annotation tools' })
 }
 function toolMenu(): HTMLElement {
   return screen.getByRole('button', { name: 'More annotate tools' })
@@ -138,7 +143,10 @@ describe('client-hosted screenshot markup', () => {
     )
     const { webview } = renderPane()
     selectDraw()
-    expect(mocks.capture).toHaveBeenCalledWith({ kind: 'webview', webview })
+    expect(mocks.capture).toHaveBeenCalledWith({
+      browserPageId: 'page-a',
+      requestId: expect.stringMatching(/^draw-/)
+    })
     expect(webview.style.display).toBe('flex')
     expect(primaryTool().getAttribute('aria-pressed')).toBe('true')
     expect(overlay()).toBeNull()
@@ -169,7 +177,7 @@ describe('client-hosted screenshot markup', () => {
     const { webview } = renderPane()
     await startDrawing()
     if (action === 'Cancel') {
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close annotation tools' }))
     } else if (action === 'Escape') {
       fireEvent.keyDown(window, { key: 'Escape' })
     } else {

@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type {
-  BrowserGrabPayload,
-  BrowserGrabRejectReason,
-  BrowserGrabResult,
-  BrowserGrabScreenshot,
-  BrowserSetGrabModeResult
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  GRAB_BUDGET,
+  type BrowserGrabPayload,
+  type BrowserGrabRejectReason,
+  type BrowserGrabResult,
+  type BrowserGrabScreenshot,
+  type BrowserSetGrabModeResult
 } from '../../../../../shared/browser-grab-types'
+import { createBrowserUuid } from '@/lib/browser-uuid'
+import { browserElementSelectionKey } from './browser-element-selection'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { isEditableKeyboardTarget } from '../host-guest/browser-keyboard'
@@ -20,6 +23,10 @@ export type GrabModeState = 'idle' | 'armed' | 'awaiting' | 'confirming' | 'erro
 export type GrabModeHook = {
   state: GrabModeState
   payload: BrowserGrabPayload | null
+  selectedPayloads: readonly BrowserGrabPayload[]
+  updateSelectedPayloads: (
+    update: (current: readonly BrowserGrabPayload[]) => readonly BrowserGrabPayload[]
+  ) => void
   error: string | null
   /** True when the user right-clicked to select, signalling the renderer
    *  should show the full action menu instead of auto-copying. */
@@ -63,9 +70,20 @@ function getGrabEnableError(reason: BrowserGrabRejectReason): string {
   }
 }
 
-type GrabTarget = { browserPageId: string; transport: BrowserGuestToolsTransport }
+type GrabTarget = {
+  browserPageId: string
+  transport: BrowserGuestToolsTransport
+  requestId?: string
+}
 
-function disarmTarget({ browserPageId, transport }: GrabTarget, cancelSelection: boolean): void {
+function disarmTarget(
+  { browserPageId, transport, requestId }: GrabTarget,
+  cancelSelection: boolean
+): void {
+  if (requestId) {
+    void transport.cancelGrab({ browserPageId, requestId }).catch(() => {})
+    return
+  }
   void transport.setGrabMode({ browserPageId, enabled: false }).catch(() => {})
   if (cancelSelection) {
     void transport.cancelGrab({ browserPageId }).catch(() => {})
@@ -75,10 +93,12 @@ function disarmTarget({ browserPageId, transport }: GrabTarget, cancelSelection:
 export function useGrabMode(
   browserPageId: string,
   transport: BrowserGuestToolsTransport = ipcBrowserGuestToolsTransport,
-  ownsEscape?: (event: KeyboardEvent) => boolean
+  ownsEscape?: (event: KeyboardEvent) => boolean,
+  paletteKeys = false
 ): GrabModeHook {
   const [state, setState] = useState<GrabModeState>('idle')
   const [payload, setPayload] = useState<BrowserGrabPayload | null>(null)
+  const [selectedPayloads, setSelectedPayloads] = useState<readonly BrowserGrabPayload[]>([])
   const [error, setError] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState(false)
   const activeOpIdRef = useRef<string | null>(null)
@@ -109,6 +129,7 @@ export function useGrabMode(
     disarm()
     setState('idle')
     setPayload(null)
+    setSelectedPayloads([])
     setError(null)
     setContextMenu(false)
   }, [disarm])
@@ -130,20 +151,29 @@ export function useGrabMode(
     if (!browserPageId) {
       return
     }
-    const target = { browserPageId, transport }
+    const requestId = paletteKeys && transport.scopedRequests ? createBrowserUuid() : undefined
+    const target = { browserPageId, transport, requestId }
     const armGeneration = (armGenerationRef.current += 1)
     activeTargetRef.current = target
     setState('armed')
 
     // A rejected invoke (lost reply) must end in the error state, not a stuck 'armed'.
     const setResult = await transport
-      .setGrabMode({ browserPageId, enabled: true })
+      .setGrabMode({
+        browserPageId,
+        enabled: true,
+        ...(requestId ? { requestId } : {}),
+        ...(paletteKeys ? { paletteKeys } : {})
+      })
       .catch((): BrowserSetGrabModeResult => ({ ok: false, reason: 'injection-failed' }))
     if (!isCurrentOperationToken(armGeneration)) {
       const current = activeTargetRef.current
       if (
         setResult.ok &&
-        (!current || current.browserPageId !== browserPageId || current.transport !== transport)
+        (requestId ||
+          !current ||
+          current.browserPageId !== browserPageId ||
+          current.transport !== transport)
       ) {
         disarmTarget(target, true)
       }
@@ -156,28 +186,47 @@ export function useGrabMode(
       return
     }
 
-    // Generate opId and await selection
-    const opId = nextOpId()
-    activeOpIdRef.current = opId
-
     setState('awaiting')
-    const result = await transport
-      .awaitGrabSelection({ browserPageId, opId })
-      .catch((): BrowserGrabResult => ({ opId, kind: 'error', reason: 'Selection failed' }))
-
-    // Ignore stale results
-    if (!isCurrentOperationToken(armGeneration) || activeOpIdRef.current !== opId) {
-      return
+    let result: BrowserGrabResult
+    // Each wait is the successor of an additive pick from this same picker.
+    while (true) {
+      const opId = nextOpId()
+      activeOpIdRef.current = opId
+      result = await transport
+        .awaitGrabSelection({ browserPageId, opId, ...(requestId ? { requestId } : {}) })
+        .catch((): BrowserGrabResult => ({ opId, kind: 'error', reason: 'Selection failed' }))
+      if (!isCurrentOperationToken(armGeneration) || activeOpIdRef.current !== opId) {
+        return
+      }
+      activeOpIdRef.current = null
+      if (result.kind !== 'selected' || !result.additive || !paletteKeys) {
+        break
+      }
+      const picked = result.payload
+      const key = browserElementSelectionKey(picked)
+      setSelectedPayloads((current) => {
+        const index = current.findIndex((item) => browserElementSelectionKey(item) === key)
+        if (index !== -1) {
+          return current.filter((_, i) => i !== index)
+        }
+        return current.length < GRAB_BUDGET.maxSelectedElements ? [...current, picked] : current
+      })
     }
 
-    activeOpIdRef.current = null
-
     if (result.kind === 'selected' || result.kind === 'context-selected') {
-      // Capture screenshot for the selected element
+      if (paletteKeys) {
+        setContextMenu(result.kind === 'context-selected')
+        setPayload(result.payload)
+        setState('confirming')
+        return
+      }
       let screenshot: BrowserGrabScreenshot | null = null
       try {
         const ssResult = await transport.captureSelectionScreenshot({
           browserPageId,
+          ...(result.payload.page.selectionId
+            ? { selectionId: result.payload.page.selectionId }
+            : {}),
           rect: result.payload.target.rectViewport
         })
         if (ssResult.ok) {
@@ -197,13 +246,14 @@ export function useGrabMode(
       activeTargetRef.current = null
       setState('idle')
       setPayload(null)
+      setSelectedPayloads([])
     } else {
       activeTargetRef.current = null
       disarmTarget(target, false)
       setState('error')
       setError(result.reason)
     }
-  }, [browserPageId, isCurrentOperationToken, transport])
+  }, [browserPageId, isCurrentOperationToken, paletteKeys, transport])
 
   const toggle = useCallback(() => {
     if ((state === 'idle' || state === 'error') && activeTargetRef.current === null) {
@@ -229,7 +279,7 @@ export function useGrabMode(
   }, [armAndAwait])
 
   useEffect(() => {
-    if (state === 'idle') {
+    if (state === 'idle' || paletteKeys) {
       return
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -252,18 +302,35 @@ export function useGrabMode(
     }
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [state, cancel, ownsEscape])
+  }, [state, cancel, ownsEscape, paletteKeys])
 
-  return {
-    state,
-    payload,
-    error,
-    contextMenu,
-    toggle,
-    cancel,
-    rearm,
-    getOperationToken,
-    isCurrentOperationToken,
-    transport
-  }
+  return useMemo(
+    () => ({
+      state,
+      payload,
+      selectedPayloads,
+      updateSelectedPayloads: setSelectedPayloads,
+      error,
+      contextMenu,
+      toggle,
+      cancel,
+      rearm,
+      getOperationToken,
+      isCurrentOperationToken,
+      transport
+    }),
+    [
+      state,
+      payload,
+      selectedPayloads,
+      error,
+      contextMenu,
+      toggle,
+      cancel,
+      rearm,
+      getOperationToken,
+      isCurrentOperationToken,
+      transport
+    ]
+  )
 }

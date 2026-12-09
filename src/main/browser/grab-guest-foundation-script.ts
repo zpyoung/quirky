@@ -1,4 +1,4 @@
-export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
+export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function(pickerId, labelAvoidArea, scoped, paletteKeys) {
   'use strict';
 
   // Why: always tear down any pre-existing state before arming. A malicious

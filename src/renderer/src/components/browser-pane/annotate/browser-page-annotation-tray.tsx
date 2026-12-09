@@ -39,6 +39,7 @@ import type { BrowserPageAnnotationTrayProps } from '../describe-page/browser-pa
 
 export function BrowserPageAnnotationTray({
   browserAnnotations,
+  dockAtTop = false,
   currentUrl,
   annotationTraySendOpen,
   handleAnnotationTraySendOpenChange,
@@ -54,7 +55,7 @@ export function BrowserPageAnnotationTray({
   handleClearBrowserAnnotations,
   handleDeleteBrowserAnnotation,
   handleUpdateBrowserAnnotation
-}: BrowserPageAnnotationTrayProps): React.JSX.Element {
+}: BrowserPageAnnotationTrayProps & { dockAtTop?: boolean }): React.JSX.Element {
   const [editingAnnotationId, setEditingAnnotationId] = useState<string | null>(null)
   const [editComment, setEditComment] = useState('')
   const [editIntent, setEditIntent] = useState<BrowserAnnotationIntent>('change')
@@ -102,7 +103,9 @@ export function BrowserPageAnnotationTray({
 
   return (
     <Collapsible asChild open={expanded} onOpenChange={setExpanded}>
-      <div className="absolute right-3 bottom-3 z-30 flex max-h-[45%] w-[min(20rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]">
+      <div
+        className={`absolute right-3 z-30 flex max-h-[45%] w-[min(20rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-floating ${dockAtTop ? 'top-12' : 'bottom-3'}`}
+      >
         <div className="flex items-center gap-2 px-3 py-2">
           <Tooltip>
             <TooltipTrigger asChild>

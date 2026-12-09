@@ -1,5 +1,6 @@
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_GRAB_V2_RUNTIME_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
 } from '../../shared/browser-runtime-capabilities'
 import { QuirkyRuntimeWithGetRuntimeId } from './workspaces/session-hosts/get-runtime-id'
@@ -149,7 +150,8 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     if (canBrowse) {
       capabilities.push(
         BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
-        BROWSER_GRAB_RUNTIME_CAPABILITY
+        BROWSER_GRAB_RUNTIME_CAPABILITY,
+        BROWSER_GRAB_V2_RUNTIME_CAPABILITY
       )
     }
     if (getManagedServerActions()) {

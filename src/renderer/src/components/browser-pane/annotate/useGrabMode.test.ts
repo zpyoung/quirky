@@ -22,6 +22,7 @@ function createReactHookHarness() {
         effects.push({ effect, deps })
       },
       useLayoutEffect: () => {},
+      useMemo: <T>(compute: () => T): T => compute(),
       useRef: <T>(initialValue: T): { current: T } => {
         const index = refIndex
         refIndex += 1
@@ -222,6 +223,7 @@ describe('useGrabMode', () => {
       .mockResolvedValueOnce({
         kind: 'selected',
         payload: {
+          page: {},
           target: {
             rectViewport: { x: 0, y: 0, width: 1, height: 1 }
           }

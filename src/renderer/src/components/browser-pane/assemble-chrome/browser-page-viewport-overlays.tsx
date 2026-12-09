@@ -24,6 +24,7 @@ import BrowserFind from './BrowserFind'
 import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
 import { BrowserGuestAnnotateOverlays } from '../annotate/browser-guest-annotate-overlays'
 import type { MarkupModeController } from '../annotate/useMarkupMode'
+import type { BrowserAnnotatePaletteController } from '../annotate/use-browser-annotate-palette'
 import type { GrabModeHook } from '../annotate/useGrabMode'
 import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
 import { retryBrowserTabLoad } from '../describe-page/browser-page-url-display'
@@ -33,6 +34,7 @@ import type { BrowserPageGrabAnnotations } from '../annotate/use-browser-page-gr
 
 export function BrowserPageViewportOverlays({
   markup,
+  palette,
   feedbackBadgeRef,
   findOpen,
   setFindOpen,
@@ -58,6 +60,7 @@ export function BrowserPageViewportOverlays({
   grabAnnotations
 }: {
   markup: MarkupModeController
+  palette?: BrowserAnnotatePaletteController
   feedbackBadgeRef: RefObject<BrowserPageFeedbackBadgeHandle | null>
   findOpen: boolean
   setFindOpen: Dispatch<SetStateAction<boolean>>
@@ -88,6 +91,9 @@ export function BrowserPageViewportOverlays({
     <>
       <BrowserGuestAnnotateOverlays
         markup={markup}
+        palette={palette}
+        findOpen={findOpen}
+        toolTargetId={browserTab.id}
         grab={grab}
         annotationSend={annotationSend}
         grabAnnotations={grabAnnotations}

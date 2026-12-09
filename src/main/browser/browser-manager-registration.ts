@@ -202,6 +202,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.attachGuestPolicies(guest)
     const previousWebContentsId = this.webContentsIdByTabId.get(browserPageId)
     if (previousWebContentsId !== undefined && previousWebContentsId !== webContentsId) {
+      this.cancelGrabOp(browserPageId, 'evicted')
       this.retireStaleGuestWebContents(previousWebContentsId)
       this.viewportPresetByTabId.delete(browserPageId)
       this.viewportScrollStateByTabId.delete(browserPageId)

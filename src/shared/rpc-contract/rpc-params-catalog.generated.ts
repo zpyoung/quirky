@@ -186,7 +186,12 @@ import { CertificateProceed } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
 import {
   GrabAwait,
+  GrabCancel,
+  GrabCaptureClean,
   GrabCaptureSelection,
+  GrabLabelAvoidArea,
+  GrabNavigate,
+  GrabPickedPresent,
   GrabSetMode,
   GrabTarget,
   GrabViewportBridge
@@ -1028,9 +1033,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.get': Get,
   'browser.goto': Goto,
   'browser.grab.await': GrabAwait,
-  'browser.grab.cancel': GrabTarget,
+  'browser.grab.cancel': GrabCancel,
+  'browser.grab.captureClean': GrabCaptureClean,
   'browser.grab.captureSelection': GrabCaptureSelection,
   'browser.grab.extractHover': GrabTarget,
+  'browser.grab.labelAvoidArea': GrabLabelAvoidArea,
+  'browser.grab.navigate': GrabNavigate,
+  'browser.grab.pickedPresent': GrabPickedPresent,
   'browser.grab.setMode': GrabSetMode,
   'browser.grab.viewportBridge': GrabViewportBridge,
   'browser.grab.watch': GrabTarget,

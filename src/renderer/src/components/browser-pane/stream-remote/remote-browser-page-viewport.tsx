@@ -25,6 +25,8 @@ import {
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 
+import type { BrowserAnnotatePaletteController } from '../annotate/use-browser-annotate-palette'
+
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
   imageRef,
@@ -32,6 +34,8 @@ export function RemoteBrowserPageViewport({
   frameMetadata,
   busy,
   markup,
+  palette,
+  drawControls,
   browserTab,
   remoteError,
   streamStatus,
@@ -60,6 +64,8 @@ export function RemoteBrowserPageViewport({
   frameMetadata: BrowserScreencastFrameMetadata | null
   busy: boolean
   markup: MarkupModeController
+  palette?: BrowserAnnotatePaletteController
+  drawControls?: HTMLDivElement | null
   browserTab: BrowserPageState
   remoteError: string | null
   streamStatus: RemoteBrowserStreamStatus
@@ -112,7 +118,12 @@ export function RemoteBrowserPageViewport({
             baseImage={markup.baseImage}
             busy={markup.state === 'composing'}
             onComplete={(input) => void markup.complete(input)}
-            onCancel={markup.cancel}
+            onCancel={palette?.close ?? markup.cancel}
+            initialDocument={markup.initialDocument}
+            onDocumentChange={markup.updateDocument}
+            ownsKeys={palette?.ownsKeys}
+            controlsContainer={drawControls}
+            paletteControls={Boolean(drawControls)}
           />
         </div>
       ) : null}

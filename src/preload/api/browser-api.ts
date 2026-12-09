@@ -46,10 +46,19 @@ import type {
   BrowserCancelGrabArgs,
   BrowserCaptureSelectionScreenshotArgs,
   BrowserCaptureSelectionScreenshotResult,
+  BrowserGrabActionShortcutArgs,
+  BrowserGrabPickedElementPresentArgs,
+  BrowserNavigateGrabArgs,
+  BrowserNavigateGrabResult,
+  BrowserSetGrabLabelAvoidAreaArgs,
   BrowserExtractHoverArgs,
   BrowserExtractHoverResult,
   GrabIntent
 } from '../../shared/browser-grab-types'
+import type {
+  BrowserCaptureCleanPageArgs,
+  BrowserCleanPageCapture
+} from '../../shared/browser-grab-clean-capture'
 import type {
   BrowserContextMenuDismissedEvent,
   BrowserContextMenuRequestedEvent,
@@ -223,10 +232,12 @@ export type BrowserApi = {
     args: BrowserCaptureSelectionScreenshotArgs
   ) => Promise<BrowserCaptureSelectionScreenshotResult>
   extractHoverPayload: (args: BrowserExtractHoverArgs) => Promise<BrowserExtractHoverResult>
+  captureCleanPage?: (args: BrowserCaptureCleanPageArgs) => Promise<BrowserCleanPageCapture | null>
+  navigateGrabSelection?: (args: BrowserNavigateGrabArgs) => Promise<BrowserNavigateGrabResult>
+  setGrabLabelAvoidArea?: (args: BrowserSetGrabLabelAvoidAreaArgs) => Promise<boolean>
+  grabPickedElementPresent?: (args: BrowserGrabPickedElementPresentArgs) => Promise<boolean | null>
   onGrabModeToggle: (callback: (browserPageId: string, intent: GrabIntent) => void) => () => void
-  onGrabActionShortcut: (
-    callback: (args: { browserPageId: string; key: 'c' | 's' }) => void
-  ) => () => void
+  onGrabActionShortcut: (callback: (args: BrowserGrabActionShortcutArgs) => void) => () => void
   /** Escape pressed in a focused page. */
   onGuestEscape: (callback: (args: { browserPageId: string }) => void) => () => void
   sessionListProfiles: () => Promise<BrowserSessionProfile[]>

@@ -1,4 +1,5 @@
 import { BROWSER_GRAB_SELECTED_ATTRIBUTE } from '../../shared/browser-annotation-viewport-bridge'
+import { GRAB_GUEST_DOM_NAVIGATION_SCRIPT } from './grab-guest-dom-navigation-script'
 
 export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('div');
   host.id = '__quirky-grab-host';
@@ -25,6 +26,8 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
   overlay.appendChild(hoverLabel);
 
   var currentEl = null;
+  var lastPointer = null;
+${GRAB_GUEST_DOM_NAVIGATION_SCRIPT}
 
   function updateHighlight(el) {
     if (!el || el === document.documentElement || el === document.body) {
@@ -54,34 +57,70 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
     parts.push(w + 'x' + h);
     hoverLabel.textContent = parts.join('  ');
 
-    // Position label below the element, or above if near bottom
-    var labelY = rect.bottom + 6;
-    if (labelY + 28 > window.innerHeight) {
-      labelY = rect.top - 28;
-    }
-    hoverLabel.style.left = Math.max(4, rect.x) + 'px';
-    hoverLabel.style.top = labelY + 'px';
     hoverLabel.style.display = 'block';
+    var width = hoverLabel.offsetWidth;
+    var height = hoverLabel.offsetHeight;
+    var bottom = rect.bottom + 6;
+    var top = rect.top - height - 6;
+    var y = bottom + height <= window.innerHeight ? bottom : top;
+    var x = Math.max(4, Math.min(rect.x, window.innerWidth - width - 4));
+    if (labelAvoidArea) {
+      var sx = window.innerWidth / labelAvoidArea.frameWidth;
+      var sy = window.innerHeight / labelAvoidArea.frameHeight;
+      var area = labelAvoidArea;
+      function overlaps(px, py) {
+        return px < (area.x + area.width) * sx && px + width > area.x * sx &&
+          py < (area.y + area.height) * sy && py + height > area.y * sy;
+      }
+      if (overlaps(x, y)) {
+        var otherY = y === bottom ? top : bottom;
+        if (otherY >= 4 && otherY + height <= window.innerHeight - 4 && !overlaps(x, otherY)) {
+          y = otherY;
+        } else {
+          var left = area.x * sx - width - 4;
+          var right = (area.x + area.width) * sx + 4;
+          if (left >= 4) x = left;
+          else if (right + width <= window.innerWidth - 4) x = right;
+        }
+      }
+    }
+    hoverLabel.style.left = x + 'px';
+    hoverLabel.style.top = Math.max(4, Math.min(y, window.innerHeight - height - 4)) + 'px';
   }
 
-  function onPointerMove(e) {
-    // Temporarily hide the overlay to hit-test the element underneath
+  function hitAt(x, y) {
+    var oldPointerEvents = host.style.pointerEvents;
     host.style.pointerEvents = 'none';
-    var el = document.elementFromPoint(e.clientX, e.clientY);
-    // Document hit-testing stops at a shadow host; closed roots stay opaque.
-    // Page code can shadow shadowRoot (e.g. a form control named "shadowRoot"); keep the deepest real hit.
+    var el = null;
     try {
+      el = document.elementFromPoint(x, y);
       while (el && el.shadowRoot) {
-        var inner = el.shadowRoot.elementFromPoint(e.clientX, e.clientY);
+        var inner = el.shadowRoot.elementFromPoint(x, y);
         if (!inner || inner === el) break;
         el = inner;
       }
     } catch (err) {
     } finally {
-      host.style.pointerEvents = 'all';
+      host.style.pointerEvents = oldPointerEvents;
     }
-    if (el) {
-      requestAnimationFrame(function() { updateHighlight(el); });
+    return selectable(el) ? el : null;
+  }
+
+  var hoverFrame = null;
+  function onPointerMove(e) {
+    if (!e.isTrusted) return;
+    lastPointer = { x: e.clientX, y: e.clientY };
+    if (navAnchor) {
+      var dx = e.clientX - navAnchor.x;
+      var dy = e.clientY - navAnchor.y;
+      if (dx * dx + dy * dy < 36) return;
+    }
+    resetDomNavigation();
+    if (hoverFrame === null) {
+      hoverFrame = requestAnimationFrame(function() {
+        hoverFrame = null;
+        if (!navAnchor) updateHighlight(hitAt(lastPointer.x, lastPointer.y));
+      });
     }
   }
 
@@ -99,12 +138,18 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
     if (!e.isTrusted || (e.type === 'click' && e.detail === 0) || (e.type === 'contextmenu' && e.button === -1)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if ((e.type === 'click' || e.type === 'contextmenu') && grab.onPick) grab.onPick(e);
+    if (e.type === 'click' || e.type === 'contextmenu') {
+      lastPointer = { x: e.clientX, y: e.clientY };
+      var el = navAnchor ? currentEl : hitAt(e.clientX, e.clientY);
+      deliverPick(el, e.type, e.shiftKey || e.metaKey || e.ctrlKey);
+    }
   }
 
   function stopPointerInput() {
     window.removeEventListener('mousemove', onPointerMove, true);
     PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
+    if (hoverFrame !== null) cancelAnimationFrame(hoverFrame);
+    hoverFrame = null;
   }
 
   overlay.showPopover();
@@ -157,16 +202,83 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
     previousSelectedValue = null;
   }
 
+  var nextSelectionId = 0;
+  var picks = new Map();
+  var hoverPickId = null;
+  function capturePayload(el) {
+    var payload = extractPayload(el);
+    if (scoped && pickerId !== null) {
+      if (picks.size === 64) picks.delete(picks.keys().next().value);
+      var id = pickerId + '-' + (++nextSelectionId);
+      picks.set(id, new WeakRef(el));
+      payload.page.selectionId = id;
+    }
+    return payload;
+  }
+
+  function pickedElement(id) {
+    var reference = picks.get(id);
+    var el = reference && reference.deref();
+    return el && el.isConnected && el.ownerDocument === document ? el : null;
+  }
+
+  function hoverPayload(el) {
+    if (!selectable(el)) return null;
+    if (hoverPickId) picks.delete(hoverPickId);
+    var payload = capturePayload(el);
+    hoverPickId = payload.page.selectionId;
+    return payload;
+  }
+
+  function deliverPick(element, type, additive) {
+    var event = { element: element, type: type, additive: paletteKeys && type === 'click' && additive };
+    if (grab.onPick) grab.onPick(event);
+    else if (grab.pendingPicks.length < 16) grab.pendingPicks.push(event);
+  }
+
   var grab = window.__quirkyGrab = {
+    id: pickerId,
     host: host,
-    extractPayload: extractPayload,
-    getCurrentElement: function() { return currentEl; },
+    pendingPicks: [],
+    extractPayload: capturePayload,
+    extractHover: function() {
+      return hoverPayload((selectedEl || navAnchor) ? currentEl : lastPointer ? hitAt(lastPointer.x, lastPointer.y) : currentEl);
+    },
+    navigate: function(direction) {
+      var base = selectedEl || (navAnchor ? currentEl : lastPointer ? hitAt(lastPointer.x, lastPointer.y) : currentEl);
+      var el = navigateDom(direction, base);
+      if (!el) return null;
+      updateHighlight(el);
+      if (!selectedEl) return hoverPayload(el);
+      var payload = capturePayload(el);
+      grab.freezeHighlight(payload.page.selectionId || payload.page.capturedAt);
+      return payload;
+    },
+    confirm: function(additive) {
+      var el = navAnchor ? currentEl : lastPointer ? hitAt(lastPointer.x, lastPointer.y) : currentEl;
+      if (!selectedEl && selectable(el)) deliverPick(el, 'click', additive);
+    },
+    present: function(id) { return Boolean(pickedElement(id)); },
+    snapshot: function(id) {
+      var el = pickedElement(id);
+      if (!el) return null;
+      var rect = el.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, viewportWidth: window.innerWidth };
+    },
+    setLabelAvoidArea: function(area) {
+      labelAvoidArea = area;
+      if (currentEl) updateHighlight(currentEl);
+      return true;
+    },
     // Why: freeze the highlight so the selected element stays outlined while
     // the renderer shows the copy menu. Disabling pointer-events on the host
     // lets the cursor return to normal and prevents the crosshair from showing
     // over the dropdown menu's area in the webview.
-    freezeHighlight: function(selectionId) {
+    freezeHighlight: function(selectionId, el) {
+      if (el) updateHighlight(el);
       stopPointerInput();
+      stopTrackingSelection();
+      grab.pendingPicks.length = 0;
       host.style.pointerEvents = 'none';
       host.style.cursor = 'default';
       // Why: the outline must follow the element after the click — page and inner-box
@@ -197,14 +309,17 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
     // Set by awaitClick to receive the next pick.
     onPick: null,
     cleanup: function() {
+      if (grab.cancelAwait) grab.cancelAwait();
+      grab.pendingPicks.length = 0;
+      picks.clear();
       stopPointerInput();
       window.removeEventListener('toggle', raiseOverlay, true);
       window.removeEventListener('fullscreenchange', raiseOverlay, true);
       stopTrackingSelection();
       try { host.remove(); } catch(e) {}
-      delete window.__quirkyGrab;
+      if (window.__quirkyGrab === grab) delete window.__quirkyGrab;
     }
   };
 
   return true;
-})()`
+})`

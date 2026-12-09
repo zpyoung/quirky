@@ -386,29 +386,23 @@ describe('browserManager grab operations', () => {
       expect(await replacement).toEqual({ opId: 'op-2', kind: 'cancelled', reason: 'user' })
     })
 
-    it('replacement op skips teardown injection to preserve overlay', async () => {
-      // Why: when replacing an op, the old op's cleanup must NOT inject the
-      // teardown script because the new op reuses the already-armed overlay.
-      guestExecuteJavaScriptMock.mockImplementation(() => new Promise(() => {}))
+    it('does not let a stale cancel tear down the replacement wait', async () => {
+      guestExecuteJavaScriptMock.mockResolvedValueOnce(true)
+      await browserManager.setGrabMode('tab-1', true, guest)
+      const firstRead = Promise.withResolvers<unknown>()
+      guestExecuteJavaScriptMock.mockReturnValueOnce(firstRead.promise)
+      const first = browserManager.awaitGrabSelection('tab-1', 'op-1', guest)
 
-      void browserManager.awaitGrabSelection('tab-1', 'op-1', guest)
+      const replacementRead = Promise.withResolvers<unknown>()
+      guestExecuteJavaScriptMock.mockReturnValueOnce(replacementRead.promise)
+      const replacement = browserManager.awaitGrabSelection('tab-1', 'op-2', guest)
+      await expect(first).resolves.toEqual({ opId: 'op-1', kind: 'cancelled', reason: 'user' })
 
-      // Record call count before replacement
-      const callCountBefore = guestExecuteJavaScriptMock.mock.calls.length
-
-      // Replace with a new op
-      guestExecuteJavaScriptMock.mockImplementation(() => new Promise(() => {}))
-      void browserManager.awaitGrabSelection('tab-1', 'op-2', guest)
-
-      // The only new executeJavaScript call should be the awaitClick for op-2.
-      // No teardown should have been injected for op-1's cleanup.
-      // Why: distinguish teardown from awaitClick — both contain 'cancelAwait',
-      // but only the teardown script contains 'if (!grab) return true;'.
-      const newCalls = guestExecuteJavaScriptMock.mock.calls.slice(callCountBefore)
-      const teardownCalls = newCalls.filter(([script]) =>
-        (script as string).includes('if (!grab) return true;')
-      )
-      expect(teardownCalls).toHaveLength(0)
+      browserManager.cancelGrabOp('tab-1', 'timeout', 'op-1')
+      firstRead.resolve({ __quirkyCancelled: true })
+      replacementRead.resolve(makeValidGrabPayload())
+      await expect(replacement).resolves.toMatchObject({ opId: 'op-2', kind: 'selected' })
+      expect(browserManager.hasGrabPicker('tab-1', guest)).toBe(true)
     })
 
     it('times out if the guest never settles the armed selection', async () => {
@@ -422,6 +416,33 @@ describe('browserManager grab operations', () => {
       expect(result).toEqual({ opId: 'op-1', kind: 'cancelled', reason: 'timeout' })
 
       vi.useRealTimers()
+    })
+
+    it('does not retire a successor arming when the older await times out', async () => {
+      vi.useFakeTimers()
+      try {
+        await browserManager.setGrabMode('tab-1', true, guest)
+        guestExecuteJavaScriptMock.mockImplementationOnce(() => new Promise(() => {}))
+        const first = browserManager.awaitGrabSelection('tab-1', 'first', guest)
+        vi.advanceTimersByTime(120_000)
+
+        const injection = Promise.withResolvers<boolean>()
+        guestExecuteJavaScriptMock.mockReturnValueOnce(injection.promise)
+        const armed = browserManager.setGrabMode('tab-1', true, guest)
+        await expect(first).resolves.toEqual({
+          opId: 'first',
+          kind: 'cancelled',
+          reason: 'timeout'
+        })
+        injection.resolve(true)
+        await expect(armed).resolves.toBe(true)
+        guestExecuteJavaScriptMock.mockResolvedValueOnce(makeValidGrabPayload())
+        await expect(
+          browserManager.awaitGrabSelection('tab-1', 'successor', guest)
+        ).resolves.toMatchObject({ opId: 'successor', kind: 'selected' })
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('ignores a late guest selection after the op was already cancelled', async () => {
@@ -565,7 +586,7 @@ describe('browserManager grab operations', () => {
       )?.[1] as ((...args: unknown[]) => void) | undefined
 
       expect(navHandler).toBeTypeOf('function')
-      navHandler?.(null, 'https://example.com/new', false, true)
+      navHandler?.({ url: 'https://example.com/new', isSameDocument: false, isMainFrame: true })
 
       const result = await promise
       expect(result).toEqual({ opId: 'op-1', kind: 'cancelled', reason: 'navigation' })
@@ -582,7 +603,7 @@ describe('browserManager grab operations', () => {
       )?.[1] as ((...args: unknown[]) => void) | undefined
 
       expect(navHandler).toBeTypeOf('function')
-      navHandler?.(null, 'https://ads.example.com/', false, false)
+      navHandler?.({ url: 'https://ads.example.com/', isSameDocument: false, isMainFrame: false })
 
       // Grab should still be active
       expect(browserManager.hasActiveGrabOp('tab-1')).toBe(true)
@@ -598,7 +619,11 @@ describe('browserManager grab operations', () => {
       )?.[1] as ((...args: unknown[]) => void) | undefined
 
       expect(navHandler).toBeTypeOf('function')
-      navHandler?.(null, 'https://example.com/#section-2', true, true)
+      navHandler?.({
+        url: 'https://example.com/#section-2',
+        isSameDocument: true,
+        isMainFrame: true
+      })
 
       expect(browserManager.hasActiveGrabOp('tab-1')).toBe(true)
     })

@@ -1,5 +1,5 @@
 import { ImeInput } from '@/lib/ime-text-field'
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { MarkupToolbar } from './MarkupToolbar'
 import type { MarkupBaseImage } from './markup-base-image'
-import type { MarkupShape } from './markup-drawing-model'
+import type { MarkupDocument, MarkupShape } from './markup-drawing-model'
 import { TEXT_FONT_FAMILY } from './markup-shape-render'
 import { useMarkupEditor } from './useMarkupEditor'
 
@@ -16,6 +16,10 @@ export type MarkupOverlayProps = {
   busy: boolean
   onComplete: (input: { imageElement: HTMLImageElement; shapes: MarkupShape[] }) => void
   onCancel: () => void
+  initialDocument?: MarkupDocument
+  onDocumentChange?: (doc: MarkupDocument) => void
+  ownsKeys?: (event: KeyboardEvent) => boolean
+  paletteControls?: boolean
   /** Element outside the page box that hosts the controls as a footer instead of over the page. */
   controlsContainer?: HTMLElement | null
 }
@@ -25,11 +29,16 @@ export function MarkupOverlay({
   busy,
   onComplete,
   onCancel,
+  initialDocument,
+  ownsKeys,
+  onDocumentChange,
+  paletteControls,
   controlsContainer
 }: MarkupOverlayProps): React.JSX.Element {
   const baseImgRef = useRef<HTMLImageElement | null>(null)
   const [baseLoaded, setBaseLoaded] = useState(false)
-  const editor = useMarkupEditor(busy, onCancel)
+  const editor = useMarkupEditor(busy, onCancel, initialDocument, ownsKeys)
+  useLayoutEffect(() => onDocumentChange?.(editor.doc), [editor.doc, onDocumentChange])
   const { pendingText } = editor
 
   const handleDone = useCallback(() => {
@@ -45,13 +54,16 @@ export function MarkupOverlay({
       className={cn(
         'flex flex-col items-center gap-2 px-3',
         controlsContainer
-          ? 'shrink-0 bg-background py-3'
+          ? paletteControls
+            ? 'min-w-0'
+            : 'shrink-0 bg-background py-3'
           : 'pointer-events-none absolute inset-x-0 bottom-3'
       )}
     >
       {/* Why: cap at the available width so the toolbar wraps in a narrow viewport instead of clipping. */}
       <div className="pointer-events-auto max-w-full">
         <MarkupToolbar
+          embedded={paletteControls}
           tool={editor.tool}
           onToolChange={editor.setTool}
           color={editor.color}
@@ -67,17 +79,27 @@ export function MarkupOverlay({
           onClear={editor.clear}
         />
       </div>
-      <div className="pointer-events-auto flex items-center gap-2 rounded-md border border-border bg-card/95 p-1.5 shadow-md backdrop-blur">
-        <span className="px-1 text-xs text-muted-foreground">
-          {translate(
-            'auto.components.browser-pane.markup.hint',
-            'Draw on the page, then copy the markup to paste into your agent.'
-          )}
-        </span>
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-          <X className="size-4" />
-          {translate('auto.components.browser-pane.markup.cancel', 'Cancel')}
-        </Button>
+      <div
+        className={cn(
+          'pointer-events-auto flex flex-wrap items-center gap-2',
+          !paletteControls &&
+            'rounded-md border border-border bg-card/95 p-1.5 shadow-xs backdrop-blur'
+        )}
+      >
+        {paletteControls ? null : (
+          <span className="px-1 text-xs text-muted-foreground">
+            {translate(
+              'auto.components.browser-pane.markup.hint',
+              'Draw on the page, then copy the markup to paste into your agent.'
+            )}
+          </span>
+        )}
+        {paletteControls ? null : (
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
+            <X className="size-4" />
+            {translate('auto.components.browser-pane.markup.cancel', 'Cancel')}
+          </Button>
+        )}
         <Button type="button" size="sm" onClick={handleDone} disabled={busy || !baseLoaded}>
           <Check className="size-4" />
           {translate('auto.components.browser-pane.markup.copy', 'Copy Markup')}

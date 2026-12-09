@@ -166,8 +166,6 @@ export function BrowserPagePane({
   const isBlankTab = browserTab.url === 'about:blank' || browserTab.url === QUIRKY_BROWSER_BLANK_URL
   const showFailureOverlay = Boolean(browserTab.loadError) && !isBlankTab
   const pageToolsDisabled = isBlankTab || showFailureOverlay || inputLocked
-  const cancelMarkup = markup.cancel
-  useLayoutEffect(() => cancelMarkup, [browserTab.id, cancelMarkup, isActive, pageToolsDisabled])
   const {
     grab,
     annotationSend,
@@ -175,6 +173,7 @@ export function BrowserPagePane({
     browserOverlayViewport,
     viewportBridge,
     elementTools,
+    palette,
     notes
   } = useBrowserGuestAnnotateTools({
     browserPageId: browserTab.id,
@@ -182,6 +181,7 @@ export function BrowserPagePane({
     isActive,
     toolsDisabled: pageToolsDisabled,
     markupIsActive: markup.isActive,
+    markup,
     containerRef,
     guestSurfaceRef: webviewRef,
     trackingContainer: pageViewport?.container ?? null,
@@ -305,8 +305,8 @@ export function BrowserPagePane({
       return
     }
     // Why: some Electron builds keep painting a hidden guest layer, so drop it from layout (display:none) instead of just hiding it.
-    webview.style.display = showFailureOverlay ? 'none' : 'flex'
-  }, [showFailureOverlay])
+    webview.style.display = showFailureOverlay || markup.baseImage ? 'none' : 'flex'
+  }, [markup.baseImage, showFailureOverlay])
 
   return (
     <div
@@ -344,16 +344,13 @@ export function BrowserPagePane({
         dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}
         reload={reload}
         nav={nav}
-        grab={grab}
-        grabAnnotations={grabAnnotations}
-        annotationSend={annotationSend}
         elementTools={elementTools}
         notes={notes}
         onOpenFind={() => setFindOpen(true)}
         markup={{
           active: markup.isActive,
-          disabled: pageToolsDisabled || grab.state !== 'idle',
-          onToggle: () => (markup.isActive ? cancelMarkup() : void markup.start()),
+          disabled: pageToolsDisabled,
+          onToggle: () => palette?.select('draw', true),
           canShowDiscoveryHint: isActive
         }}
         currentBrowserUrl={currentBrowserUrl}
@@ -366,6 +363,7 @@ export function BrowserPagePane({
         ? createPortal(
             <BrowserPageViewportOverlays
               markup={markup}
+              palette={palette}
               feedbackBadgeRef={zoom.feedbackBadgeRef}
               findOpen={findOpen}
               setFindOpen={setFindOpen}

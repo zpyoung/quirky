@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserPageAnnotation } from './browser-grab-types'
+import { browserPageAnnotationSchema } from './browser-page-annotation-schema'
 import {
   BROWSER_ANNOTATION_INLINE_TEXT_MAX_LENGTH,
   formatBrowserAnnotationsAsMarkdown
@@ -93,6 +94,21 @@ describe('formatBrowserAnnotationsAsMarkdown', () => {
         '**Feedback:** Make this primary action more obvious.'
       ].join('\n')
     )
+  })
+
+  it('keeps peer targets when persisted and prints the feedback once', () => {
+    const note = makeAnnotation()
+    const peer = {
+      ...note.payload,
+      target: { ...note.payload.target, selector: 'main .second', sourceFile: 'src/Second.tsx:4' }
+    }
+    const restored = browserPageAnnotationSchema.parse({ ...note, additionalPayloads: [peer] })
+    const output = formatBrowserAnnotationsAsMarkdown([restored])
+    expect(output).toContain('### 1. 2 elements')
+    expect(output).toContain('`main.pricing > button.primary`')
+    expect(output).toContain('`main .second`')
+    expect(output).toContain('src/Second.tsx:4')
+    expect(output.match(/\*\*Feedback:\*\*/g)).toHaveLength(1)
   })
 
   it('adds page diagnostics when asked', () => {

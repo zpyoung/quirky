@@ -117,33 +117,41 @@ describe('browserManager grab operations', () => {
       expect(rendererSendMock).not.toHaveBeenCalled()
     })
 
-    it('forwards bare s from the guest while a grab op is active', async () => {
-      guestExecuteJavaScriptMock.mockImplementation(() => new Promise(() => {}))
-      void browserManager.awaitGrabSelection('tab-1', 'op-1', guest)
-
-      const handler = guestOnMock.mock.calls.find(
-        ([eventName]) => eventName === 'before-input-event'
-      )?.[1]
-      expect(handler).toBeTypeOf('function')
-
-      const preventDefault = vi.fn()
-      handler?.(
-        { preventDefault } as never,
-        {
-          type: 'keyDown',
-          meta: false,
-          control: false,
-          shift: false,
-          alt: false,
-          key: 's'
-        } as never
-      )
-
-      expect(preventDefault).toHaveBeenCalledTimes(1)
-      expect(rendererSendMock).toHaveBeenCalledWith('browser:grabActionShortcut', {
-        browserPageId: 'tab-1',
-        key: 's'
+    it('routes clipboard copy to a held palette pick instead of toggling the picker', async () => {
+      await browserManager.setGrabMode('tab-1', true, guest, {
+        scoped: true,
+        paletteKeys: true,
+        onShortcut: (key) =>
+          rendererSendMock('browser:grabActionShortcut', { browserPageId: 'tab-1', key })
       })
+      guestExecuteJavaScriptMock.mockResolvedValueOnce({
+        page: { sanitizedUrl: 'https://example.com/' },
+        target: { tagName: 'button' }
+      })
+      await expect(
+        browserManager.awaitGrabSelection('tab-1', 'op-1', guest)
+      ).resolves.toMatchObject({ kind: 'selected' })
+      const pressCopy = (): void => {
+        for (const [eventName, handler] of guestOnMock.mock.calls) {
+          if (eventName === 'before-input-event') {
+            handler(
+              { preventDefault: vi.fn() },
+              { type: 'keyDown', meta: true, key: 'c', code: 'KeyC' }
+            )
+          }
+        }
+      }
+
+      guestExecuteJavaScriptMock.mockResolvedValueOnce(false)
+      pressCopy()
+      await Promise.resolve()
+      expect(rendererSendMock).not.toHaveBeenCalled()
+
+      pressCopy()
+      await Promise.resolve()
+      expect(rendererSendMock.mock.calls).toEqual([
+        ['browser:grabActionShortcut', { browserPageId: 'tab-1', key: 'c' }]
+      ])
     })
   })
 

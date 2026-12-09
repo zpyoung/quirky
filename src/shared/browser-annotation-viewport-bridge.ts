@@ -31,6 +31,7 @@ export const BROWSER_ANNOTATION_VIEWPORT_BRIDGE_WORLD_ID = 1207
 export const BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX = '__quirky_annotation_viewport__:'
 // Set by the grab overlay on the element it froze on, so the isolated bridge can measure it.
 export const BROWSER_GRAB_SELECTED_ATTRIBUTE = 'data-quirky-grab-selected'
+export const BROWSER_ANNOTATION_MARKER_LIMIT = 50
 
 export function isValidBrowserAnnotationViewportBridgeToken(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(value)
@@ -41,7 +42,7 @@ export function isValidBrowserAnnotationViewportBridgeMarkers(
 ): value is BrowserAnnotationViewportBridgeMarker[] {
   return (
     Array.isArray(value) &&
-    value.length <= 50 &&
+    value.length <= BROWSER_ANNOTATION_MARKER_LIMIT &&
     value.every((marker) => {
       if (!marker || typeof marker !== 'object') {
         return false

@@ -2,7 +2,10 @@ import type {
   BrowserGrabPayload,
   BrowserPageAnnotation
 } from '../../../../../shared/browser-grab-types'
-import type { BrowserAnnotationViewportBridgeMarker } from '../../../../../shared/browser-annotation-viewport-bridge'
+import {
+  BROWSER_ANNOTATION_MARKER_LIMIT,
+  type BrowserAnnotationViewportBridgeMarker
+} from '../../../../../shared/browser-annotation-viewport-bridge'
 import { browserAnnotationMatchesPageUrl } from './browser-annotation-page-url'
 import {
   ipcBrowserGuestToolsTransport,
@@ -15,6 +18,7 @@ export function syncGuestAnnotationViewportBridge({
   annotations,
   currentDocument,
   pendingPayload,
+  trackSelected = false,
   surfaceActive,
   token,
   transport = ipcBrowserGuestToolsTransport
@@ -23,6 +27,7 @@ export function syncGuestAnnotationViewportBridge({
   annotations: BrowserPageAnnotation[]
   currentDocument?: { markerIds: readonly string[]; url: string }
   pendingPayload: BrowserGrabPayload | null
+  trackSelected?: boolean
   surfaceActive: boolean
   token: string
   transport?: BrowserGuestToolsTransport
@@ -49,16 +54,30 @@ export function syncGuestAnnotationViewportBridge({
         rectPage: annotation.payload.target.rectPage,
         rectViewport: annotation.payload.target.rectViewport
       })
+      if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) break
+      for (const [peerIndex, { target }] of (annotation.additionalPayloads ?? []).entries()) {
+        markers.push({
+          id: `${annotation.id}:${peerIndex}`,
+          index,
+          isFixed: target.isFixed === true,
+          rectPage: target.rectPage,
+          rectViewport: target.rectViewport
+        })
+        if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) break
+      }
+      if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) break
     }
   }
-  const emitViewport = surfaceActive && pendingPayload !== null
+  const emitViewport = surfaceActive && (pendingPayload !== null || trackSelected)
   void transport
     .setAnnotationViewportBridge({
       browserPageId: toolTargetId,
       emitViewport,
       enabled: emitViewport || markers.length > 0,
       markers,
-      selectionId: emitViewport ? pendingPayload.page.capturedAt : undefined,
+      selectionId: emitViewport
+        ? (pendingPayload?.page.selectionId ?? pendingPayload?.page.capturedAt)
+        : undefined,
       token
     })
     .catch(() => {

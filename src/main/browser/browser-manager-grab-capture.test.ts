@@ -25,6 +25,7 @@ vi.mock('electron', () => ({
 }))
 
 import { browserManager } from './browser-manager'
+import { captureCleanBrowserPage, setBrowserGrabMode } from './browser-grab-mode-sequencer'
 import { resetGrabTestEnvironment } from './browser-manager-grab-test-harness'
 
 const { guestCapturePageMock, guestExecuteJavaScriptMock } = grabMocks
@@ -63,15 +64,6 @@ describe('browserManager grab operations', () => {
         width: 100,
         height: 50
       })
-      expect(guestExecuteJavaScriptMock).toHaveBeenNthCalledWith(
-        1,
-        expect.stringContaining('__quirkyGrab')
-      )
-      expect(guestExecuteJavaScriptMock).toHaveBeenNthCalledWith(
-        2,
-        expect.stringContaining('__quirkyGrab')
-      )
-      expect(guestExecuteJavaScriptMock).toHaveBeenNthCalledWith(3, 'window.innerWidth')
     })
 
     it('omits screenshots that exceed the byte budget', async () => {
@@ -95,6 +87,55 @@ describe('browserManager grab operations', () => {
 
       expect(screenshot).toBeNull()
     })
+
+    it('uses the current picked geometry instead of the caller rect and drops moved picks', async () => {
+      await browserManager.setGrabMode('tab-1', true, guest, { scoped: true })
+      const crop = vi.fn(() => ({ toPNG: () => Buffer.from('picked pixels') }))
+      guestCapturePageMock.mockResolvedValue({
+        isEmpty: () => false,
+        getSize: () => ({ width: 1000, height: 500 }),
+        crop
+      })
+      const actual = { x: 100, y: 40, width: 140, height: 70, viewportWidth: 1000 }
+      const stale = { x: 1, y: 2, width: 3, height: 4 }
+      guestExecuteJavaScriptMock.mockResolvedValueOnce(actual).mockResolvedValueOnce(actual)
+      await expect(
+        browserManager.captureSelectionScreenshot('tab-1', stale, guest, 'pick-1')
+      ).resolves.toMatchObject({ width: 140, height: 70 })
+      expect(crop).toHaveBeenCalledWith({ x: 100, y: 40, width: 140, height: 70 })
+
+      guestExecuteJavaScriptMock
+        .mockResolvedValueOnce(actual)
+        .mockResolvedValueOnce({ ...actual, y: 41 })
+      await expect(
+        browserManager.captureSelectionScreenshot('tab-1', stale, guest, 'pick-1')
+      ).resolves.toBeNull()
+    })
+  })
+
+  it('discards a clean capture superseded by another picker while native pixels are pending', async () => {
+    const started = Promise.withResolvers<void>()
+    const pixels = Promise.withResolvers<{ isEmpty: () => boolean }>()
+    guestCapturePageMock.mockImplementationOnce(() => {
+      started.resolve()
+      return pixels.promise
+    })
+    const resolveGuest = (): Electron.WebContents => guest
+    const draw = captureCleanBrowserPage('tab-1', resolveGuest, {
+      owner: 'runtime',
+      requestId: 'draw-capture'
+    })
+    await started.promise
+    const pick = setBrowserGrabMode('tab-1', true, resolveGuest, {
+      owner: 'runtime',
+      requestId: 'next-pick'
+    })
+    expect(browserManager.hasGrabPicker('tab-1', guest)).toBe(false)
+    pixels.resolve({ isEmpty: () => false })
+
+    await expect(draw).resolves.toBeNull()
+    await expect(pick).resolves.toEqual({ ok: true })
+    expect(browserManager.hasGrabPicker('tab-1', guest)).toBe(true)
   })
 
   describe('extractHoverPayload', () => {

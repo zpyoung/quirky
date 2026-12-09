@@ -11,9 +11,27 @@ export type BrowserGuestToolsTransport = Pick<
   | 'setAnnotationViewportBridge'
   | 'onGrabModeToggle'
   | 'onGrabActionShortcut'
->
+> &
+  Pick<
+    BrowserApi,
+    | 'captureCleanPage'
+    | 'navigateGrabSelection'
+    | 'setGrabLabelAvoidArea'
+    | 'grabPickedElementPresent'
+  > & {
+    scopedRequests?: boolean
+  }
 
 export const ipcBrowserGuestToolsTransport: BrowserGuestToolsTransport = {
+  scopedRequests: true,
+  captureCleanPage: (args) => window.api.browser.captureCleanPage?.(args) ?? Promise.resolve(null),
+  navigateGrabSelection: (args) =>
+    window.api.browser.navigateGrabSelection?.(args) ??
+    Promise.resolve({ ok: false, reason: 'Navigation unavailable' }),
+  setGrabLabelAvoidArea: (args) =>
+    window.api.browser.setGrabLabelAvoidArea?.(args) ?? Promise.resolve(false),
+  grabPickedElementPresent: (args) =>
+    window.api.browser.grabPickedElementPresent?.(args) ?? Promise.resolve(null),
   setGrabMode: (args) => window.api.browser.setGrabMode(args),
   awaitGrabSelection: (args) => window.api.browser.awaitGrabSelection(args),
   cancelGrab: (args) => window.api.browser.cancelGrab(args),

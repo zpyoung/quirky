@@ -279,6 +279,27 @@
       "today": "Today",
       "yesterday": "Yesterday"
     },
+    "annotatePalette": {
+      "capturing": "Capturing page…",
+      "close": "Close annotation tools",
+      "discarded": "Drawing discarded",
+      "label": "Browser annotation tools",
+      "move": "Move annotation tools",
+      "moveHint": "Drag or use the arrow keys to move; double-click to reset",
+      "notes": "Notes ({{count}})",
+      "pickHint": "Shift-click to select more. Hold Option to see through the palette.",
+      "toggle": "Toggle annotation tools",
+      "undo": "Undo"
+    },
+    "annotateSelection": {
+      "clear": "Clear selection",
+      "copy": "Copy selected elements",
+      "copyFailed": "Could not copy selection",
+      "cut": "Cut selected elements",
+      "cutDone": "Cut selection",
+      "label": "Selected elements",
+      "remove": "Remove element {{index}}"
+    },
     "toolbar": {
       "annotate": "Annotate",
       "grab": "Grab",

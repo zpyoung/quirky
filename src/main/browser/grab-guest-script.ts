@@ -1,39 +1,69 @@
 import { COMPOSED_TREE_SCRIPT } from '../../shared/browser-composed-tree-script'
+import type { BrowserDomNavDirection } from '../../shared/browser-dom-navigation'
+import type { BrowserGrabLabelAvoidArea } from '../../shared/browser-grab-types'
 import { GRAB_GUEST_CONTENT_SCRIPT } from './grab-guest-content-script'
 import { GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT } from './grab-guest-element-context-script'
 import { GRAB_GUEST_FOUNDATION_SCRIPT } from './grab-guest-foundation-script'
 import { GRAB_GUEST_OVERLAY_SCRIPT } from './grab-guest-overlay-script'
 import { GRAB_GUEST_REACT_SCRIPT } from './grab-guest-react-script'
-import {
-  AWAIT_CLICK_SCRIPT,
-  EXTRACT_HOVER_SCRIPT,
-  FINALIZE_SCRIPT,
-  TEARDOWN_SCRIPT
-} from './grab-guest-selection-scripts'
+import { AWAIT_CLICK_SCRIPT, TEARDOWN_SCRIPT } from './grab-guest-selection-scripts'
 
-type GuestScriptAction = 'arm' | 'awaitClick' | 'finalize' | 'extractHover' | 'teardown'
+type GuestScriptAction =
+  | 'arm'
+  | 'awaitClick'
+  | 'extractHover'
+  | 'teardown'
+  | 'navigate'
+  | 'confirm'
+  | 'snapshot'
+  | 'present'
+  | 'setLabelAvoidArea'
 
-/**
- * Guest-page scripts for element grab mode. Executed via webContents.executeJavaScript.
- *
- * - `arm`: install the shadow-root overlay, hover listeners, and extraction logic
- * - `awaitClick`: return a Promise that resolves with the payload when the user clicks
- * - `finalize`: extract the payload for the currently hovered element and return it
- * - `extractHover`: extract the payload for the currently hovered element WITHOUT cleanup
- * - `teardown`: remove the overlay and all listeners
- */
-export function buildGuestOverlayScript(action: GuestScriptAction): string {
+type GrabGuestScriptOptions = {
+  pickerId?: string
+  selectionId?: string
+  direction?: BrowserDomNavDirection
+  area?: BrowserGrabLabelAvoidArea | null
+  additive?: boolean
+  scoped?: boolean
+  paletteKeys?: boolean
+}
+
+export function buildGuestOverlayScript(
+  action: GuestScriptAction,
+  {
+    pickerId,
+    selectionId,
+    direction,
+    area,
+    additive,
+    scoped,
+    paletteKeys
+  }: GrabGuestScriptOptions = {}
+): string {
+  const owner = JSON.stringify(pickerId ?? null)
   switch (action) {
     case 'arm':
-      return ARM_SCRIPT
+      return `${ARM_SCRIPT}(${owner},${JSON.stringify(area ?? null)},${scoped === true},${paletteKeys === true})`
     case 'awaitClick':
-      return AWAIT_CLICK_SCRIPT
-    case 'finalize':
-      return FINALIZE_SCRIPT
-    case 'extractHover':
-      return EXTRACT_HOVER_SCRIPT
+      return `${AWAIT_CLICK_SCRIPT}(${owner})`
     case 'teardown':
-      return TEARDOWN_SCRIPT
+      return `${TEARDOWN_SCRIPT}(${owner})`
+    default: {
+      const argument =
+        action === 'navigate'
+          ? direction
+          : action === 'confirm'
+            ? additive
+            : action === 'setLabelAvoidArea'
+              ? area
+              : selectionId
+      return `(function() {
+        var grab = window.__quirkyGrab;
+        if (!grab || (${owner} !== null && grab.id !== ${owner})) return null;
+        return grab[${JSON.stringify(action)}](${JSON.stringify(argument ?? null)});
+      })()`
+    }
   }
 }
 

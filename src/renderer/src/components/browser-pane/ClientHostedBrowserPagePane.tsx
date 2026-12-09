@@ -170,7 +170,6 @@ export function ClientHostedBrowserPagePane({
   const showNewTab = isBlankBrowserUrl(browserTab.url)
   const {
     bindGuest: bindAnnotationGuest,
-    banner,
     tools,
     overlays
   } = useClientHostedBrowserAnnotate({
@@ -185,6 +184,7 @@ export function ClientHostedBrowserPagePane({
     viewportRef,
     unavailable,
     showFailureOverlay,
+    findOpen,
     showNewTab
   })
 
@@ -473,7 +473,6 @@ export function ClientHostedBrowserPagePane({
           />
         </BrowserNavigationControlRow>
       </div>
-      {banner}
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
           ref={viewportRef}

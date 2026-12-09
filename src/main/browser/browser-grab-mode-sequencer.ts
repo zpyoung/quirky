@@ -1,81 +1,220 @@
 import { browserManager } from './browser-manager'
-import type { BrowserSetGrabModeResult } from '../../shared/browser-grab-types'
+import { subscribeToGrabDocumentEnd } from './browser-grab-session-controller'
+import type { GrabActionKey } from './browser-guest-grab-shortcuts'
+import type { BrowserCleanPageCapture } from '../../shared/browser-grab-clean-capture'
+import type {
+  BrowserGrabCancelReason,
+  BrowserGrabRect,
+  BrowserGrabResult,
+  BrowserGrabScreenshot,
+  BrowserSetGrabModeResult
+} from '../../shared/browser-grab-types'
 
-const grabModeIntentByPageId = new Map<string, symbol>()
-const grabModeOperationByPageId = new Map<string, Promise<void>>()
+type GrabOwner = number | 'runtime'
+type ResolveGuest = () => Electron.WebContents | null
 
-function queueGrabModeOperation(
-  browserPageId: string,
-  operation: () => Promise<BrowserSetGrabModeResult>
-): Promise<BrowserSetGrabModeResult> {
-  const previous = grabModeOperationByPageId.get(browserPageId) ?? Promise.resolve()
-  const result = previous.then(operation)
+type GrabRequestOptions = {
+  requestId?: string
+  owner: GrabOwner
+  paletteKeys?: boolean
+  signal?: AbortSignal
+  onShortcut?: (key: GrabActionKey) => void
+}
+
+type GrabRequest = {
+  owner: GrabOwner
+  id?: string
+  guest: Electron.WebContents | null
+  abort: AbortController
+  dispose: () => void
+}
+
+const requests = new Map<string, GrabRequest>()
+const operations = new WeakMap<Electron.WebContents, Promise<void>>()
+
+function queueGrabOperation<T>(guest: Electron.WebContents, run: () => Promise<T>): Promise<T> {
+  const result = (operations.get(guest) ?? Promise.resolve()).then(run)
   const completion = result.then(
     () => {},
     () => {}
   )
-  grabModeOperationByPageId.set(browserPageId, completion)
+  operations.set(guest, completion)
   return result.finally(() => {
-    if (grabModeOperationByPageId.get(browserPageId) === completion) {
-      grabModeOperationByPageId.delete(browserPageId)
-    }
+    if (operations.get(guest) === completion) operations.delete(guest)
   })
 }
 
-export function resetGrabModeState(): void {
-  grabModeIntentByPageId.clear()
-  // Retired registrations must not leave chains blocking new operations.
-  grabModeOperationByPageId.clear()
+function endRequest(page: string, request: GrabRequest, reason?: BrowserGrabCancelReason): void {
+  if (requests.get(page) !== request) return
+  requests.delete(page)
+  request.abort.abort()
+  request.dispose()
+  if (reason && request.guest) browserManager.cancelGrabOp(page, reason)
 }
 
-export function disposeGrabModeStateForPage(browserPageId: string): void {
-  grabModeIntentByPageId.delete(browserPageId)
-  // Reused page IDs must not queue behind destroyed guests.
-  grabModeOperationByPageId.delete(browserPageId)
+export function resetGrabModeState(): void {
+  for (const [page, request] of requests) endRequest(page, request, 'evicted')
+}
+
+export function disposeGrabModeStateForPage(page: string): void {
+  const request = requests.get(page)
+  if (request) endRequest(page, request, 'evicted')
+}
+
+type SetModeOptions = GrabRequestOptions & {
+  waitForGuest?: (signal: AbortSignal) => Promise<void>
+  afterClean?: (guest: Electron.WebContents, isCurrent: () => boolean) => Promise<boolean>
 }
 
 export async function setBrowserGrabMode(
   browserPageId: string,
   enabled: boolean,
-  resolveGuest: () => Electron.WebContents | null,
-  waitForGuest?: () => Promise<void>
+  resolveGuest: ResolveGuest,
+  options: SetModeOptions
 ): Promise<BrowserSetGrabModeResult> {
-  const intent = Symbol()
-  grabModeIntentByPageId.set(browserPageId, intent)
-  const isCurrentIntent = (): boolean => grabModeIntentByPageId.get(browserPageId) === intent
+  const { owner, requestId, signal, paletteKeys, onShortcut, waitForGuest, afterClean } = options
+  const previous = requests.get(browserPageId)
+  let guest = resolveGuest()
+  if (previous && !guest && previous.owner !== owner) return { ok: false, reason: 'not-authorized' }
+  if (
+    !enabled &&
+    !afterClean &&
+    previous &&
+    (previous.owner !== owner || previous.id !== requestId)
+  ) {
+    return { ok: true, clean: false }
+  }
+  if (signal?.aborted) return { ok: false, reason: 'not-ready' }
+  if (previous) endRequest(browserPageId, previous, 'user')
+
+  const request: GrabRequest = {
+    owner,
+    id: requestId,
+    guest: null,
+    abort: new AbortController(),
+    dispose: () => {}
+  }
+  requests.set(browserPageId, request)
+  const isCurrent = (): boolean =>
+    requests.get(browserPageId) === request && !request.abort.signal.aborted
+  const abort = (): void => endRequest(browserPageId, request, 'user')
+  const superseded = (): BrowserSetGrabModeResult =>
+    requestId === undefined ? { ok: true } : { ok: false, reason: 'not-ready' }
+  signal?.addEventListener('abort', abort, { once: true })
+  let keepPicker = false
   try {
-    if (!resolveGuest()) {
-      if (!enabled) {
-        return { ok: true }
-      }
-      if (!waitForGuest) {
-        return { ok: false, reason: 'not-ready' }
-      }
-      await waitForGuest()
-      if (!isCurrentIntent()) {
-        return { ok: true }
-      }
-      if (!resolveGuest()) {
-        return { ok: false, reason: 'not-ready' }
-      }
+    if (!guest && enabled && waitForGuest) {
+      await waitForGuest(request.abort.signal)
+      if (!isCurrent()) return superseded()
+      guest = resolveGuest()
     }
-    return await queueGrabModeOperation(browserPageId, async () => {
-      if (!isCurrentIntent()) {
+    if (!guest) return enabled ? { ok: false, reason: 'not-ready' } : { ok: true }
+    const boundGuest = guest
+    request.guest = boundGuest
+    request.dispose = subscribeToGrabDocumentEnd(boundGuest, (reason) =>
+      endRequest(browserPageId, request, reason)
+    )
+    const canRun = (): boolean =>
+      isCurrent() && resolveGuest() === boundGuest && !boundGuest.isDestroyed()
+    return await queueGrabOperation<BrowserSetGrabModeResult>(boundGuest, async () => {
+      if (!canRun()) return superseded()
+      const success = await browserManager.setGrabMode(browserPageId, enabled, boundGuest, {
+        scoped: requestId !== undefined,
+        paletteKeys: paletteKeys ?? requestId !== undefined,
+        onShortcut,
+        onRetired: () => endRequest(browserPageId, request)
+      })
+      if (!canRun()) return superseded()
+      if (!success) return { ok: false, reason: 'injection-failed' }
+      if (enabled) {
+        keepPicker = true
         return { ok: true }
       }
-      const guest = resolveGuest()
-      if (!guest) {
-        return enabled ? { ok: false, reason: 'not-ready' } : { ok: true }
-      }
-      const success = await browserManager.setGrabMode(browserPageId, enabled, guest)
-      if (!isCurrentIntent()) {
-        return { ok: true }
-      }
-      return success ? { ok: true } : { ok: false, reason: 'injection-failed' }
+      if (afterClean && (!(await afterClean(boundGuest, canRun)) || !canRun())) return superseded()
+      return requestId === undefined ? { ok: true } : { ok: true, clean: true }
     })
   } finally {
-    if (isCurrentIntent()) {
-      grabModeIntentByPageId.delete(browserPageId)
+    signal?.removeEventListener('abort', abort)
+    if (!keepPicker) endRequest(browserPageId, request, 'user')
+  }
+}
+
+export function cancelBrowserGrabMode(
+  page: string,
+  resolveGuest: ResolveGuest,
+  requestId: string | undefined,
+  owner: GrabOwner
+): boolean {
+  const request = requests.get(page)
+  if (request) {
+    if (request.owner !== owner || request.id !== requestId) return false
+    endRequest(page, request, 'user')
+    return true
+  }
+  if (requestId !== undefined || !resolveGuest()) return false
+  browserManager.cancelGrabOp(page, 'user')
+  return true
+}
+
+export async function awaitBrowserGrabSelection(
+  page: string,
+  opId: string,
+  guest: Electron.WebContents,
+  options: Pick<GrabRequestOptions, 'requestId' | 'owner' | 'signal'>
+): Promise<BrowserGrabResult> {
+  const current = requests.get(page)
+  if (options.requestId !== undefined || current !== undefined) {
+    if (
+      !current ||
+      current.owner !== options.owner ||
+      current.id !== options.requestId ||
+      current.guest !== guest ||
+      !browserManager.hasGrabPicker(page, guest)
+    )
+      return { opId, kind: 'cancelled', reason: 'navigation' }
+  }
+  return browserManager.awaitGrabSelection(page, opId, guest, options.signal)
+}
+
+export async function captureCleanBrowserPage(
+  page: string,
+  resolveGuest: ResolveGuest,
+  options: GrabRequestOptions & { requestId: string; maxDataUrlLength?: number }
+): Promise<BrowserCleanPageCapture | null> {
+  let capture: BrowserCleanPageCapture | null = null
+  const result = await setBrowserGrabMode(page, false, resolveGuest, {
+    ...options,
+    afterClean: async (guest, isCurrent) => {
+      capture = await browserManager.captureCleanPage(guest, isCurrent, options.maxDataUrlLength)
+      return capture !== null
     }
+  })
+  return result.ok && result.clean === true ? capture : null
+}
+
+export async function captureBrowserGrabSelection(
+  page: string,
+  rect: BrowserGrabRect,
+  guest: Electron.WebContents,
+  resolveGuest: ResolveGuest,
+  selectionId?: string
+): Promise<BrowserGrabScreenshot | null> {
+  let sameDocument = true
+  const stop = subscribeToGrabDocumentEnd(guest, () => {
+    sameDocument = false
+  })
+  try {
+    return await queueGrabOperation(guest, async () => {
+      if (!sameDocument || resolveGuest() !== guest) return null
+      const capture = await browserManager.captureSelectionScreenshot(
+        page,
+        rect,
+        guest,
+        selectionId
+      )
+      return sameDocument && resolveGuest() === guest ? capture : null
+    })
+  } finally {
+    stop()
   }
 }

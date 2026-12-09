@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { BrowserPageAnnotation } from './browser-grab-types'
+import { GRAB_BUDGET, type BrowserPageAnnotation } from './browser-grab-types'
 
 const rectSchema = z.object({
   x: z.number(),
@@ -73,5 +73,9 @@ export const browserPageAnnotationSchema: z.ZodType<BrowserPageAnnotation> = z.o
   priority: z.enum(['blocking', 'important', 'suggestion']),
   createdAt: z.string(),
   payload: payloadSchema,
+  additionalPayloads: z
+    .array(payloadSchema)
+    .max(GRAB_BUDGET.maxSelectedElements - 1)
+    .optional(),
   imagePaths: z.array(z.string()).optional()
 })
