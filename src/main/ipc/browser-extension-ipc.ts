@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
 import { ipcMain, type WebContents } from 'electron'
 import { z } from 'zod'
 import {
   BROWSER_EXTENSIONS_CHANNEL,
   CHROME_EXTENSION_ID_PATTERN,
+  compareBrowserExtensionVersions,
   type BrowserExtensionApproval,
   type BrowserExtensionReply
 } from '../../shared/browser-extensions'
@@ -14,6 +13,10 @@ import {
   browserExtensionProfileForId,
   prepareBrowserExtensionPartition
 } from '../browser/extensions/browser-extension-sessions'
+import {
+  createBrowserExtensionStage,
+  removeStagedBrowserExtension
+} from '../browser/extensions/browser-extension-staging'
 import { prepareWebStoreExtension } from '../browser/extensions/package/web-store-package'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
@@ -24,6 +27,7 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prepareProfile'), partition: z.string().min(1).max(256) }),
   z.object({ kind: z.literal('list'), profileId }),
   z.object({ kind: z.literal('prepareInstall'), profileId, id }),
+  z.object({ kind: z.literal('prepareUpdate'), profileId, id }),
   z.object({ kind: z.literal('approveInstall'), token }),
   z.object({ kind: z.literal('cancelInstall'), token }),
   z.object({ kind: z.literal('setEnabled'), profileId, id, enabled: z.boolean() }),
@@ -43,8 +47,9 @@ const INSTALL_TIMEOUT_MS = 5 * 60_000
 async function prepareInstall(
   sender: WebContents,
   profile: BrowserExtensionProfile,
-  extensionId: string
-): Promise<BrowserExtensionApproval> {
+  extensionId: string,
+  updating = false
+): Promise<BrowserExtensionApproval | null> {
   pendingBySender.get(sender)?.abort()
   const controller = new AbortController()
   let directory: string | undefined
@@ -53,7 +58,7 @@ async function prepareInstall(
       settle()
       controller.abort()
       if (pending.install) {
-        void removeStagedPackage(pending.install.directory)
+        void removeStagedBrowserExtension(pending.install.directory)
       }
     }
   }
@@ -78,29 +83,34 @@ async function prepareInstall(
   sender.on('did-start-navigation', abortOnNavigation)
   sender.once('destroyed', pending.abort)
   try {
-    if ((await profile.list()).some((extension) => extension.id === extensionId)) {
-      throw new Error('Browser extension is already installed')
+    const existing = (await profile.list()).find((extension) => extension.id === extensionId)
+    if (updating !== Boolean(existing)) {
+      throw new Error('The installed browser extension changed')
     }
-    const staging = join(dirname(profile.root), 'staging')
-    await mkdir(staging, { recursive: true, mode: 0o700 })
-    directory = await mkdtemp(join(staging, 'incoming-'))
+    directory = await createBrowserExtensionStage()
     controller.signal.throwIfAborted()
     const metadata = await prepareWebStoreExtension(extensionId, directory, controller.signal)
     controller.signal.throwIfAborted()
-    const approval = { ...metadata, id: extensionId, token: randomUUID() }
+    if (existing && !(compareBrowserExtensionVersions(metadata.version, existing.version) > 0)) {
+      settle()
+      await removeStagedBrowserExtension(directory)
+      return null
+    }
+    const approval = {
+      ...metadata,
+      id: extensionId,
+      token: randomUUID(),
+      ...(existing ? { previousVersion: existing.version } : {})
+    }
     pending.install = { approval, directory, profile, settle }
     return approval
   } catch (error) {
     settle()
     if (directory) {
-      await removeStagedPackage(directory)
+      await removeStagedBrowserExtension(directory)
     }
     throw error
   }
-}
-
-async function removeStagedPackage(directory: string): Promise<void> {
-  await rm(directory, { recursive: true, force: true }).catch(() => {})
 }
 
 async function handleRequest(sender: WebContents, raw: unknown): Promise<BrowserExtensionReply> {
@@ -122,21 +132,27 @@ async function handleRequest(sender: WebContents, raw: unknown): Promise<Browser
     install.settle()
     try {
       if (request.kind === 'approveInstall') {
-        const { token: _token, id: extensionId, ...metadata } = install.approval
-        await install.profile.install(extensionId, install.directory, metadata)
+        const { token: _token, id: extensionId, previousVersion, ...metadata } = install.approval
+        await install.profile.install(extensionId, install.directory, metadata, previousVersion)
         return { ok: true, entries: await install.profile.list() }
       }
       return { ok: true }
     } finally {
-      await removeStagedPackage(install.directory)
+      await removeStagedBrowserExtension(install.directory)
     }
   }
   const profile = browserExtensionProfileForId(request.profileId)
   if (!profile) {
     return { ok: false }
   }
-  if (request.kind === 'prepareInstall') {
-    return { ok: true, approval: await prepareInstall(sender, profile, request.id) }
+  if (request.kind === 'prepareInstall' || request.kind === 'prepareUpdate') {
+    const approval = await prepareInstall(
+      sender,
+      profile,
+      request.id,
+      request.kind === 'prepareUpdate'
+    )
+    return approval ? { ok: true, approval } : { ok: true, upToDate: true }
   }
   if (request.kind === 'setEnabled') {
     await profile.setEnabled(request.id, request.enabled)

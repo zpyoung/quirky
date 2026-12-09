@@ -6,7 +6,15 @@ const MAX_REDIRECTS = 20
 const STALL_TIMEOUT_MS = 30_000
 const TOTAL_TIMEOUT_MS = 5 * 60_000
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
-const CRX_HOST_SUFFIXES = ['google.com', 'googleusercontent.com', 'googleapis.com', 'gvt1.com']
+const CRX_HOSTS = {
+  'clients2.google.com': true,
+  'clients2.googleusercontent.com': true,
+  'downloads.googleusercontent.com': true,
+  'update.googleapis.com': true,
+  'download.googleapis.com': true,
+  'chrome.google.com': true,
+  'chromewebstore.google.com': true
+}
 
 function isAllowedLocation(url: URL): boolean {
   return (
@@ -14,9 +22,7 @@ function isAllowedLocation(url: URL): boolean {
     !url.username &&
     !url.password &&
     !url.port &&
-    CRX_HOST_SUFFIXES.some(
-      (suffix) => url.hostname === suffix || url.hostname.endsWith(`.${suffix}`)
-    )
+    (Object.hasOwn(CRX_HOSTS, url.hostname) || url.hostname.endsWith('.gvt1.com'))
   )
 }
 
