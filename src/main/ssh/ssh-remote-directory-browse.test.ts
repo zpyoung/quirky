@@ -96,3 +96,23 @@ describe.skipIf(process.platform === 'win32')('browseSshDirectory over a POSIX s
     }
   })
 })
+
+describe('browseSshDirectory packet boundaries', () => {
+  it('keeps a multibyte name intact when an SSH packet splits it mid-character', async () => {
+    const bytes = Buffer.from('/home/me\n项目/\n')
+    const split = bytes.indexOf(Buffer.from('项')) + 1
+    const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
+    setImmediate(() => {
+      channel.emit('data', bytes.subarray(0, split))
+      channel.emit('data', bytes.subarray(split))
+      channel.emit('exit', 0)
+      channel.emit('close', 0)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browseSshDirectory only calls getConnection(id).exec(command).
+    const manager = { getConnection: () => ({ exec: async () => channel }) } as never
+
+    const result = await browseSshDirectory(manager, 'target', '/home/me')
+
+    expect(result.entries).toEqual([{ name: '项目', isDirectory: true }])
+  })
+})
