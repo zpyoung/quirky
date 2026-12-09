@@ -79,6 +79,10 @@ const CONTRACT_GLOBALS = new Set([
   'PATH',
   'PROMPT_COMMAND',
   'PS1', // Bash appends its non-printing Readline readiness marker.
+  // bash-preexec's recursion guards, held while the rcfile finishes its deferred install.
+  '__bp_inside_precmd',
+  '__bp_inside_preexec',
+  '__bp_preexec_interactive_mode',
   'CURSOR',
   'ZDOTDIR',
   'precmd_functions',
