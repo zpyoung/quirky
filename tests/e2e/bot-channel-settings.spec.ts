@@ -3,7 +3,7 @@ import { waitForSessionReady } from './helpers/store'
 
 const BOT_NAME = 'Channel Shepherd'
 
-test('Slack settings offer credential file import without a token field', async ({
+test('bot channel setup offers file import without token fields', async ({
   quirkyPage
 }, testInfo) => {
   await waitForSessionReady(quirkyPage)
@@ -24,6 +24,13 @@ test('Slack settings offer credential file import without a token field', async 
   await expect(settings.getByRole('textbox')).toHaveCount(0)
   await testInfo.attach('bot-channel-settings', {
     body: await settings.screenshot(),
+    contentType: 'image/png'
+  })
+  const gmail = quirkyPage.getByTestId('bot-gmail-settings')
+  await expect(gmail.getByRole('button', { name: 'Connect Gmail' })).toBeVisible()
+  await expect(gmail.getByRole('textbox')).toHaveCount(0)
+  await testInfo.attach('bot-gmail-settings', {
+    body: await gmail.screenshot(),
     contentType: 'image/png'
   })
 })
