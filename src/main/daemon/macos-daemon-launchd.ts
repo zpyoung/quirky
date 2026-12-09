@@ -9,7 +9,11 @@ import { rm } from '../asar-transparent-fs'
 import { compareDottedVersions } from '../quirkyd/native-host-abi'
 import { DaemonClient } from './client'
 import { DaemonEndpointOwnershipError, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
-import { buildDaemonScriptArgs, type DaemonChildSpawnOptions } from './daemon-launched-child-spawn'
+import {
+  buildDaemonScriptArgs,
+  DAEMON_V8_FLAGS,
+  type DaemonChildSpawnOptions
+} from './daemon-launched-child-spawn'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 import type { DaemonProcessHandle } from './daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from './daemon-shutdown-deadline'
@@ -66,6 +70,7 @@ function buildMacDaemonLaunchJob(
     Label: label,
     ProgramArguments: [
       bundle.execPath,
+      ...DAEMON_V8_FLAGS,
       bundle.entryPath,
       ...buildDaemonScriptArgs(options, bundle.execPath)
     ],
