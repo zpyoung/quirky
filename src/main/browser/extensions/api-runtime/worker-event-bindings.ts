@@ -18,22 +18,14 @@ export function createWorkerEventBindings(
   const debug = console.debug.bind(console)
   const warn = console.error.bind(console)
   const encoder = new TextEncoder()
-  let stream: AbortController | undefined
   let scheduled = false
   let opening = Promise.resolve()
 
-  async function consume(
-    reader: ReadableStreamDefaultReader<Uint8Array>,
-    signal: AbortSignal
-  ): Promise<void> {
+  async function consume(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
     const text = new TextDecoder()
     let buffer = ''
     try {
-      while (!signal.aborted) {
-        const chunk = await reader.read()
-        if (chunk.done || signal.aborted) {
-          return
-        }
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
         buffer += text.decode(chunk.value, { stream: true })
         let newline: number
         while ((newline = buffer.indexOf('\n')) >= 0) {
@@ -75,9 +67,6 @@ export function createWorkerEventBindings(
   }
 
   async function connect(): Promise<void> {
-    stream?.abort()
-    const controller = new AbortController()
-    stream = controller
     const hex = (bytes: Uint8Array): string =>
       Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
     const nonce = hex(crypto.getRandomValues(new Uint8Array(32)))
@@ -105,14 +94,13 @@ export function createWorkerEventBindings(
         cache: 'no-store',
         redirect: 'error',
         headers: { 'content-type': 'text/plain' },
-        signal: controller.signal,
         body
       })
       if (response.status === 409) {
         continue
       }
       if (response.ok && response.body) {
-        void consume(response.body.getReader(), controller.signal).catch(() => {})
+        void consume(response.body.getReader()).catch(() => {})
       }
       return
     }

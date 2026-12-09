@@ -9,6 +9,7 @@ export type ExtensionWorkerBoot = {
   management?: boolean
   webNavigation?: boolean
   webRequest?: boolean
+  dnr?: boolean
 }
 type DocumentBoot = { origin: string; capability: string }
 

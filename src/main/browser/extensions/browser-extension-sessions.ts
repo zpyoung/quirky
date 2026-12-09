@@ -10,6 +10,10 @@ import { snapshotExtensionTabs } from './api-runtime/browser-tabs'
 import { browserTabLifecycle, registeredExtensionPage } from './api-runtime/browser-tab-lifecycle'
 import { observeExtensionNavigation } from './api-runtime/web-navigation'
 import { createWorkerCookieStore } from './api-runtime/worker-cookie-store'
+import {
+  openExtensionNetworkSession,
+  trackExtensionNetworkGuest
+} from './declarative-net-request/network-hooks'
 
 const FIRST_LOAD_WAIT_MS = 3_000
 
@@ -114,7 +118,8 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
     () => snapshotExtensionTabs(browserSession),
     route ? { partition, admitted: isCurrent } : undefined,
     createWorkerCookieStore,
-    browserTabLifecycle(browserSession, profile.id, partition)
+    browserTabLifecycle(browserSession, profile.id, partition),
+    (admitted) => openExtensionNetworkSession(browserSession, admitted)
   )
   const deadline = Promise.withResolvers<void>()
   const timer = setTimeout(deadline.resolve, FIRST_LOAD_WAIT_MS)
@@ -143,6 +148,7 @@ export function retainBrowserExtensionGuest(guest: WebContents): void {
   if (!binding) {
     return
   }
+  trackExtensionNetworkGuest(guest)
   const browserSession = guest.session
   observeExtensionNavigation(
     guest,

@@ -1,10 +1,10 @@
+import { extensionObservableNetworkUrl } from './extension-network-url'
 import { expect, it } from 'vitest'
 import { compileExtensionUrlPattern } from './chromium-pattern'
 import {
   compileWebRequestSubscription,
   extensionMayObserveRequest,
   webRequestDelivery,
-  webRequestNetworkUrl,
   type WebRequestDetails
 } from './web-request-filter'
 
@@ -38,7 +38,7 @@ it('delivers only the listener’s URL/type/window/tab selection, with per-liste
     extra: ['extraHeaders', 'requestHeaders', 'responseHeaders']
   })
   const metadata = compileWebRequestSubscription(base)
-  const url = webRequestNetworkUrl(request.url)
+  const url = extensionObservableNetworkUrl(request.url)
   if (!headers || !metadata || !url) {
     throw new Error('Valid fixture listener was rejected')
   }
@@ -88,6 +88,11 @@ it('requires both destination and initiating host permission for page resources'
       target
     )
   ).toBe(true)
-  expect(webRequestNetworkUrl('https://chromewebstore.google.com/detail/sensitive')).toBeNull()
-  expect(webRequestNetworkUrl('file:///private/data')).toBeNull()
+  expect(
+    extensionObservableNetworkUrl('https://chromewebstore.google.com/detail/sensitive')
+  ).toBeNull()
+  expect(
+    extensionObservableNetworkUrl('https://guest@chromewebstore.google.com:444/detail/sensitive')
+  ).toBeNull()
+  expect(extensionObservableNetworkUrl('file:///private/data')).toBeNull()
 })

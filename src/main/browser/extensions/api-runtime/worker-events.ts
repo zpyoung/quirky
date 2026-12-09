@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
+import { extensionObservableNetworkUrl } from './extension-network-url'
 import { navigationEvents } from './web-navigation'
 import type { WorkerGrant } from './worker-load'
 import { WORKER_EVENT_PROOF_PREFIX } from './worker-protocol'
@@ -11,7 +12,6 @@ import {
   compileWebRequestSubscription,
   extensionMayObserveRequest,
   webRequestDelivery,
-  webRequestNetworkUrl,
   webRequestSubscription,
   type CompiledWebRequestSubscription,
   type ExtensionWebRequestEvent,
@@ -135,10 +135,14 @@ export class ExtensionWorkerEvents {
     this.requests.clear()
   }
 
-  private closeChannel(): void {
+  private closeChannel(drain = false): void {
     const channel = this.channel
     this.channel = undefined
-    channel?.controller.error(new Error('Worker event channel ended'))
+    if (drain) {
+      channel?.controller.close()
+    } else {
+      channel?.controller.error(new Error('Worker event channel ended'))
+    }
   }
 
   open({ nonce, events, webRequests }: WorkerEventSubscription, headers: HeadersInit): Response {
@@ -197,7 +201,8 @@ export class ExtensionWorkerEvents {
     ) {
       return new Response(null, { status: 403, headers })
     }
-    this.closeChannel()
+    // A filter update by the same worker must not discard events already queued to its stream.
+    this.closeChannel(this.channel?.version === proof.version)
     this.listeners = new Set(events)
     this.requests = filters
     this.queue = this.queue.filter(({ event: pending }) => !pending.startsWith('webRequest.'))
@@ -260,7 +265,7 @@ export class ExtensionWorkerEvents {
     if (!this.channel || !filters || !this.current() || details.webContentsId !== tab.id) {
       return
     }
-    const url = webRequestNetworkUrl(details.url)
+    const url = extensionObservableNetworkUrl(details.url)
     if (
       !url ||
       !extensionMayObserveRequest(
@@ -272,7 +277,7 @@ export class ExtensionWorkerEvents {
     ) {
       return
     }
-    const redirect = details.redirectURL ? webRequestNetworkUrl(details.redirectURL) : null
+    const redirect = details.redirectURL ? extensionObservableNetworkUrl(details.redirectURL) : null
     const projected =
       redirect && this.grant.hosts.some((matches) => matches(redirect))
         ? details

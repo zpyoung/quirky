@@ -13,6 +13,8 @@ import {
 } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { z } from 'zod'
+import { hasDeclarativeNetRequestPermission } from '../declarative-net-request/dnr-access'
+import type { DnrExtensionRules } from '../declarative-net-request/extension-rules'
 import {
   chromiumUrlPathPattern,
   compileExtensionUrlPattern,
@@ -52,6 +54,7 @@ export type WorkerGrant = {
   action?: { default_popup?: string }
   menus?: ExtensionContextMenus
   installation?: { marker: string; pending?: Promise<void> }
+  dnrRules?: Promise<DnrExtensionRules | undefined>
 }
 export type PreparedExtensionLoad = { path: string; temporary: boolean; worker?: WorkerGrant }
 
@@ -259,7 +262,8 @@ export async function prepareExtensionLoad(
         cookies: permissions.has('cookies'),
         contextMenus: permissions.has('contextMenus'),
         webRequest: permissions.has('webRequest'),
-        action: manifest.action !== undefined
+        action: manifest.action !== undefined,
+        dnr: hasDeclarativeNetRequestPermission(permissions)
       }),
       { flag: 'wx', mode: 0o600 }
     )

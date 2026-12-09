@@ -110,6 +110,24 @@ function installWorkerNamespaces(
     ? requestEvents.map((name) => [name.slice('webRequest.'.length), bindEvent(name)] as const)
     : []
   for (const root of roots) {
+    if (boot.dnr) {
+      const dnr = namespace(root, 'declarativeNetRequest')
+      for (const name of [
+        'isRegexSupported',
+        'getDynamicRules',
+        'updateDynamicRules',
+        'getSessionRules',
+        'updateSessionRules',
+        'getEnabledRulesets',
+        'updateEnabledRulesets',
+        'getDisabledRuleIds',
+        'updateStaticRules',
+        'getAvailableStaticRuleCount',
+        'getMatchedRules'
+      ]) {
+        install(dnr, name, method(`declarativeNetRequest.${name}`))
+      }
+    }
     if (boot.webRequest) {
       const requests = namespace(root, 'webRequest')
       for (const [name, event] of requestBindings) {

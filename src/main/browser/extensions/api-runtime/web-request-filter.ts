@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CHROME_WEB_STORE_ORIGIN } from '../../../../shared/browser-extensions'
+import { extensionObservableNetworkUrl } from './extension-network-url'
 import { redactKagiSessionToken } from '../../../../shared/browser-url'
 import { compileExtensionUrlPattern, type ExtensionUrlMatch } from './chromium-pattern'
 
@@ -98,16 +98,6 @@ const protectedHeaders = new Set([
   'content-location'
 ])
 
-const storeHost = new URL(CHROME_WEB_STORE_ORIGIN).hostname
-export function webRequestNetworkUrl(raw: string): URL | null {
-  const url = URL.parse(raw)
-  if (!url || !['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) {
-    return null
-  }
-  const host = url.hostname.replace(/\.+$/, '')
-  return host === storeHost || host === 'chrome.google.com' ? null : url
-}
-
 export function extensionMayObserveRequest(
   id: string,
   hosts: readonly ExtensionUrlMatch[],
@@ -121,7 +111,7 @@ export function extensionMayObserveRequest(
   if (request.resourceType === 'mainFrame' || !origin || origin === `chrome-extension://${id}`) {
     return true
   }
-  const initiator = webRequestNetworkUrl(origin)
+  const initiator = extensionObservableNetworkUrl(origin)
   return initiator !== null && hosts.some((match) => match(initiator))
 }
 
@@ -188,7 +178,7 @@ export function webRequestDelivery(
   }
   const frame = request.frame && !request.frame.isDestroyed() ? request.frame : null
   const parent = frame?.parent
-  const redirect = request.redirectURL ? webRequestNetworkUrl(request.redirectURL) : null
+  const redirect = request.redirectURL ? extensionObservableNetworkUrl(request.redirectURL) : null
   return {
     requestId: String(request.id),
     url: safeNetworkString(url),

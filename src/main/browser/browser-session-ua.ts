@@ -15,6 +15,7 @@ import {
 } from './browser-site-user-agent'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
 import { reportExtensionWebRequest } from './extensions/api-runtime/web-request-observer'
+import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
 
 export type BrowserSessionRequestUserAgentResolver = (args: {
   session: Session
@@ -77,7 +78,14 @@ export function installBrowserSessionUserAgentPolicy(
     (details, callback) => {
       reportBrowserSessionWebRequest(sess, 'onBeforeSendHeaders', details)
       reportExtensionWebRequest(sess, 'webRequest.onBeforeSendHeaders', details)
-      const headers = details.requestHeaders
+      const googleAuth = shouldUseGoogleAuthIdentity(
+        details.url,
+        details.referrer ?? '',
+        details.resourceType ?? ''
+      )
+      const headers = googleAuth
+        ? details.requestHeaders
+        : (extensionNetworkSessions.get(sess)?.requestHeaders(details) ?? details.requestHeaders)
       const requestUserAgent = currentUserAgent(headers)
       let effectiveUserAgent: string | undefined
       try {
@@ -85,9 +93,7 @@ export function installBrowserSessionUserAgentPolicy(
       } catch {
         // The request can race guest teardown; the header and manager state still provide a fallback.
       }
-      if (
-        shouldUseGoogleAuthIdentity(details.url, details.referrer ?? '', details.resourceType ?? '')
-      ) {
+      if (googleAuth) {
         // Chromium's own hints match the Electron UA; hints under any other UA came from an override.
         if (requestUserAgent !== googleAuthUa && requestUserAgent !== processUa) {
           stripClientHints(headers)

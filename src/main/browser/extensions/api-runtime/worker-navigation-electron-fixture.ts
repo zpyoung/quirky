@@ -109,7 +109,7 @@ async function exercise(
   const metadata = {
     name: `Worker ${type}`,
     version: '1.0',
-    permissions: ['storage', 'nativeMessaging', 'webNavigation', 'management'],
+    permissions: ['storage', 'nativeMessaging', 'webNavigation', 'management', 'webRequest'],
     hostPermissions: ['http://127.0.0.1/*']
   }
   await writeFile(
@@ -190,6 +190,14 @@ async function exercise(
     const committed = waitFor(nav.onCommitted, {pathEquals: '/navigate'});
     const dom = waitFor(nav.onDOMContentLoaded, {pathEquals: '/navigate'});
     const done = waitFor(nav.onCompleted, {originAndPathMatches: '^http://127[.]0[.]0[.]1:[0-9]+/navigate$'});
+    const observedRequest = Promise.withResolvers();
+    const requestListener = (details) => {
+      observedRequest.resolve(details);
+      chrome.webRequest.onCompleted.removeListener(requestListener);
+    };
+    chrome.webRequest.onCompleted.addListener(requestListener, {
+      urls: ['http://127.0.0.1/navigate'], types: ['main_frame'], tabId
+    });
     await chrome.tabs.update(undefined, {url: ${JSON.stringify(`${webOrigin}/navigate`)}, muted: true, selected: true});
     const [started, navigated, domReady, complete] = await Promise.all([before, committed, dom, done]);
     const staleDocument = await nav.getFrame({documentId: main.documentId});
@@ -231,7 +239,8 @@ async function exercise(
       node: typeof globalThis.require,
       navigation: {
         main, child, childById, childByDocument, wrongTab, fileFrames, foreignFrames,
-        started, navigated, domReady, complete, staleDocument, reloaded, sameUrl, fragmentUrl, wrongFilterEvents
+        started, navigated, domReady, complete, staleDocument, reloaded, sameUrl, fragmentUrl, wrongFilterEvents,
+        webRequest: await observedRequest.promise
       },
       operations: { muted, language, fileLanguage, invalidUpdate, foreignUpdate, wrongHistory },
       management: { self, managed, all, enableRefused, selfDisableRefused, uninstallRefused }

@@ -492,7 +492,13 @@ export class ExtensionWorkerApiHost {
       }
       const call = { method, args }
       let response: Response
-      if (method.startsWith('cookies.')) {
+      if (method.startsWith('declarativeNetRequest.')) {
+        const { dispatchDnrCall } = await import('../declarative-net-request/rules-api')
+        response = Response.json(
+          await dispatchDnrCall(grant.permissions, grant.dnrRules, call, current),
+          { headers }
+        )
+      } else if (method.startsWith('cookies.')) {
         response = Response.json(
           await dispatchCookieCall(grant, call, this.tabs, this.cookies, current),
           { headers }

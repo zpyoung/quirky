@@ -90,7 +90,13 @@ it('projects exact-session tabs, frames and management into classic and module w
         fileFrames: null,
         wrongTab: null,
         staleDocument: null,
-        wrongFilterEvents: 0
+        wrongFilterEvents: 0,
+        webRequest: {
+          tabId,
+          type: 'main_frame',
+          statusCode: 200,
+          url: `${result.webOrigin}/navigate`
+        }
       })
       expect(nav.child.frameId).toBeGreaterThan(0)
       expect(nav.childById).toEqual(nav.child)

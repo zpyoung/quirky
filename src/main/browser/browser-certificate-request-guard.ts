@@ -5,6 +5,7 @@ import { getProxySessionApplicationReadiness } from '../network/proxy-settings'
 import { MAX_CERTIFICATE_GRANTS, type CertificateTrustGrant } from './browser-certificate-challenge'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
 import { reportExtensionWebRequest } from './extensions/api-runtime/web-request-observer'
+import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
 
 type CertificateIdentity = Pick<
   CertificateTrustGrant,
@@ -57,7 +58,7 @@ export class BrowserCertificateRequestGuard {
           return
         }
         reportExtensionWebRequest(session, 'webRequest.onBeforeRequest', details)
-        callback({})
+        callback(extensionNetworkSessions.get(session)?.beforeRequest(details) ?? {})
       }
       if (typeof readiness === 'boolean') {
         answer(readiness)

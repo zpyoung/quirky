@@ -15,6 +15,9 @@ import {
 } from './api-runtime/worker-api-host'
 import type { WorkerCookieStore } from './api-runtime/worker-cookie-store'
 import { prepareExtensionLoad, type PreparedExtensionLoad } from './api-runtime/worker-load'
+import type { ExtensionNetworkSession } from './declarative-net-request/network-session'
+import type { DnrExtensionRules } from './declarative-net-request/extension-rules'
+import { forgetExtensionNetworkRules } from './declarative-net-request/network-hooks'
 
 const IDLE_TIMEOUT_MS = 60_000
 
@@ -28,6 +31,8 @@ type RuntimeState = {
   idle?: NodeJS.Timeout
   api: ExtensionWorkerApiHost
   loads: Map<string, PreparedExtensionLoad>
+  network?: ExtensionNetworkSession
+  openNetwork?: (admitted: () => boolean) => Promise<ExtensionNetworkSession | undefined>
   route?: RouteAdmission
 }
 
@@ -38,6 +43,7 @@ export class BrowserExtensionProfile {
   private readonly runtimes = new Map<Runtime, RuntimeState>()
   private readonly loaded = new Map<Runtime, Set<string>>()
   private readonly failures = new Set<string>()
+  private readonly extensionOrder = new Map<string, number>()
   private tail: Promise<unknown> = Promise.resolve()
   private retired = false
   private runtimeRootReady = false
@@ -67,7 +73,8 @@ export class BrowserExtensionProfile {
     readTabs: () => ExtensionTabSnapshot,
     route?: RouteAdmission,
     cookieStore?: (session: RuntimeSession) => WorkerCookieStore,
-    lifecycle?: BrowserTabLifecycle
+    lifecycle?: BrowserTabLifecycle,
+    openNetwork?: RuntimeState['openNetwork']
   ): Promise<void> {
     return this.enqueue(async () => {
       const prepared = this.runtimes.get(runtime)
@@ -81,6 +88,9 @@ export class BrowserExtensionProfile {
         await this.detach(runtime)
       }
       const entries = await this.catalog.read()
+      for (const [index, entry] of entries.entries()) {
+        this.extensionOrder.set(entry.id, index)
+      }
       this.assertCurrent()
       if (route && !route.admitted()) {
         return
@@ -88,6 +98,7 @@ export class BrowserExtensionProfile {
       const state: RuntimeState = {
         guests: 0,
         route,
+        openNetwork,
         loads: new Map(),
         api: new ExtensionWorkerApiHost(
           runtime,
@@ -130,6 +141,7 @@ export class BrowserExtensionProfile {
     clearTimeout(state.idle)
     this.runtimes.delete(runtime)
     state.api.close()
+    state.network?.close()
     await Promise.all(Array.from(state.loads.keys(), (id) => this.unloadFrom(runtime, state, id)))
   }
 
@@ -165,6 +177,7 @@ export class BrowserExtensionProfile {
         await rm(destination, { recursive: true, force: true })
         throw error
       }
+      this.extensionOrder.set(id, entries.length)
       for (const runtime of this.runtimes.keys()) {
         await this.load(runtime, entry)
       }
@@ -285,6 +298,12 @@ export class BrowserExtensionProfile {
       return
     }
     let prepared: PreparedExtensionLoad | undefined
+    const hasNetworkRules =
+      entry.permissions.includes('declarativeNetRequest') ||
+      entry.permissions.includes('declarativeNetRequestWithHostAccess')
+    const networkReady = hasNetworkRules
+      ? Promise.withResolvers<DnrExtensionRules | undefined>()
+      : undefined
     try {
       if (state.route) {
         await this.catalog.recordRoute(state.route.partition)
@@ -311,6 +330,7 @@ export class BrowserExtensionProfile {
         throw new Error('Browser extension profile was retired during preparation')
       }
       if (prepared.worker) {
+        prepared.worker.dnrRules = networkReady?.promise
         state.api.admit(entry.id, prepared.worker)
       }
       const result = await runtime.extensions.loadExtension(prepared.path, {
@@ -328,17 +348,34 @@ export class BrowserExtensionProfile {
         throw new Error('Browser extension identity changed or profile was retired')
       }
       state.loads.set(entry.id, prepared)
+      if (hasNetworkRules) {
+        const admitted = () => this.isCurrentRuntime(runtime, state)
+        state.network ??= await state.openNetwork?.(admitted)
+        const rules = await state.network?.load(
+          result,
+          join(this.root, entry.directory),
+          entry.permissions,
+          entry.hostPermissions,
+          this.extensionOrder.get(entry.id) ?? 0
+        )
+        networkReady?.resolve(rules)
+      }
       this.failures.delete(entry.id)
     } catch {
       state.api.revoke(entry.id)
+      state.network?.unload(entry.id)
       this.failures.add(entry.id)
-      await Promise.allSettled([
-        prepared?.worker?.installation?.pending,
-        prepared?.worker?.menus?.flush()
-      ])
-      if (prepared?.temporary) {
+      if (state.loads.has(entry.id)) {
+        await this.unloadFrom(runtime, state, entry.id)
+      } else if (prepared?.temporary) {
+        await Promise.allSettled([
+          prepared.worker?.installation?.pending,
+          prepared.worker?.menus?.flush()
+        ])
         await rm(prepared.path, { recursive: true, force: true })
       }
+    } finally {
+      networkReady?.resolve(undefined)
     }
   }
 
@@ -350,6 +387,7 @@ export class BrowserExtensionProfile {
 
   private async unloadFrom(runtime: Runtime, state: RuntimeState, id: string): Promise<void> {
     state.api.revoke(id)
+    state.network?.unload(id)
     const load = state.loads.get(id)
     if (!load) {
       return
@@ -374,6 +412,7 @@ export class BrowserExtensionProfile {
     let storageStillOpen = false
     for (const runtime of targets) {
       await runtime.clearStorageData({ origin: `chrome-extension://${entry.id}` })
+      await forgetExtensionNetworkRules(runtime, entry.id, runtime.getStoragePath())
       // Chromium holds open a loaded extension's settings database until restart.
       if (this.loaded.get(runtime)?.has(entry.id)) {
         storageStillOpen = true

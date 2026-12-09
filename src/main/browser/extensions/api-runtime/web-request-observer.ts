@@ -1,14 +1,11 @@
 import type { ExtensionWebRequestEvent, WebRequestDetails } from './web-request-filter'
 
-export type ExtensionWebRequestNative = Pick<
+export type ExtensionResponseHooks = Pick<
   Electron.WebRequest,
-  | 'onSendHeaders'
-  | 'onHeadersReceived'
-  | 'onResponseStarted'
-  | 'onBeforeRedirect'
-  | 'onCompleted'
-  | 'onErrorOccurred'
+  'onHeadersReceived' | 'onCompleted' | 'onErrorOccurred'
 >
+export type ExtensionWebRequestNative = ExtensionResponseHooks &
+  Pick<Electron.WebRequest, 'onSendHeaders' | 'onResponseStarted' | 'onBeforeRedirect'>
 type Observe = (event: ExtensionWebRequestEvent, request: WebRequestDetails) => void
 
 type Hooks = {
@@ -48,11 +45,7 @@ function hooksFor(session: object): Hooks {
   return hooks
 }
 
-function updateResponseHooks(
-  session: object,
-  request: ExtensionWebRequestNative,
-  hooks: Hooks
-): void {
+function updateResponseHooks(session: object, request: ExtensionResponseHooks, hooks: Hooks): void {
   const needed = Boolean(hooks.observe || hooks.decideHeaders || hooks.finished)
   if (needed === hooks.ownsResponseHooks) {
     return
@@ -113,7 +106,7 @@ export function observeBrowserExtensionRequests(
 
 export function decideBrowserExtensionResponses(
   session: object,
-  request: ExtensionWebRequestNative,
+  request: ExtensionResponseHooks,
   decideHeaders: NonNullable<Hooks['decideHeaders']>,
   finished: NonNullable<Hooks['finished']>
 ): () => void {
