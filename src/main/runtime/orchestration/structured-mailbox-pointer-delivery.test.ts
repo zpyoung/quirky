@@ -101,7 +101,7 @@ function harness(options: {
     host: {
       readSessionFacts: async () => (attached ? { submissions } : null),
       hasActionablePromptNow: () => awaitingHuman,
-      isWorking: () => options.working ?? false,
+      isWorkingNow: () => options.working ?? false,
       currentFence: () => 4,
       currentContextClearOperationId: readContext,
       send
@@ -574,7 +574,7 @@ describe('forgetting one settled worker', () => {
       host: {
         readSessionFacts: async () => (attached ? { submissions: [] } : null),
         hasActionablePromptNow: () => false,
-        isWorking: () => false,
+        isWorkingNow: () => false,
         currentFence: () => 4,
         currentContextClearOperationId: () => undefined,
         send
@@ -677,7 +677,7 @@ describe('a mailbox a /clear moves while its nudge is in flight', () => {
       host: {
         readSessionFacts: async () => ({ submissions: [] }),
         hasActionablePromptNow: () => false,
-        isWorking: () => false,
+        isWorkingNow: () => false,
         currentFence: () => 4,
         currentContextClearOperationId: () => contextClearOperationId,
         send

@@ -1498,9 +1498,6 @@
           "d3756cf5bc": "disabled"
         },
         "OrchestrationPane": {
-          "heartbeatKeywordHeartbeat": "heartbeat",
-          "heartbeatKeywordInterval": "interval",
-          "heartbeatKeywordStalled": "stalled",
           "runRetentionKeywordCleanup": "cleanup",
           "runRetentionKeywordDatabase": "database",
           "runRetentionKeywordHistory": "history"

@@ -515,7 +515,7 @@ describe('orchestration RPC methods', () => {
       }
     )
 
-    it('creates a child worktree agent-first with setup run by default', async () => {
+    it('creates a child worktree agent-first with explicitly requested setup', async () => {
       setup()
       mockCurrentWorkerStart()
       vi.mocked(runtime.showManagedWorktree).mockResolvedValue({
@@ -553,6 +553,7 @@ describe('orchestration RPC methods', () => {
         from: 'term_coord',
         worktree: 'new-child',
         name: 'child-worker',
+        setup: 'run',
         agent: 'codex'
       })) as {
         state: string

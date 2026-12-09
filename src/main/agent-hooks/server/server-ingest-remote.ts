@@ -292,6 +292,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       payload: normalizedPayload
     }
     this.recordCurrentAuthorityObservation(event)
+    this.workerTerminalToolCalls.observe(event)
     this.applyNormalizedStatus(
       event,
       applyClaudeBackgroundWork

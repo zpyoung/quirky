@@ -11,6 +11,7 @@ export const FederationPullParams = z.object({
 export const FederationAckParams = z.object({
   dispatchId: requiredString('Missing Dispatch ID'),
   throughSequence: z.number().int().nonnegative(),
+  autoRelease: z.boolean().optional(),
   settlements: z
     .array(
       z.object({

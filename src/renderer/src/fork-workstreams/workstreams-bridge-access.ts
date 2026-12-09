@@ -1,6 +1,5 @@
 import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstreams-bridge-contract'
 import type {
-  Workstream,
   WorkstreamGetResult,
   WorkstreamListResult
 } from '../../../shared/fork-workstreams/workstream-types'
@@ -19,7 +18,7 @@ function isWorkstreamsBridge(value: unknown): value is WorkstreamsBridge {
 }
 
 /** A workstream with the live worker count its owning host reported alongside it. */
-export type WorkstreamWithLiveWorkers = { workstream: Workstream; liveWorkerCount: number }
+export type WorkstreamWithLiveWorkers = WorkstreamGetResult
 
 /** The preload workstreams bridge, or null when this build or window does not expose one. */
 export function getWorkstreamsBridge(): WorkstreamsBridge | null {

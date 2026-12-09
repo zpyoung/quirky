@@ -1,5 +1,8 @@
 import { cliWriterTopology, type CliWriterObservation } from './cli-writer-observation'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status-types'
+import type {
+  AgentStatusIpcPayload,
+  ParsedAgentStatusPayload
+} from '../../../shared/agent-status-types'
 import {
   ClaudeSessionContinuationTracker,
   resolvePaneClaudeContinuation
@@ -164,6 +167,32 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
       })
     this.presenceChecks.set(row, { token, statusHookGeneration, promise: check })
     return check
+  }
+
+  /** The last report of this pane's local agent, restored from disk or replayed from the offline
+   *  spool. A report naming its process counts only while that process runs. */
+  async readRestoredAgentStatus(
+    paneKey: string
+  ): Promise<Pick<ParsedAgentStatusPayload, 'state' | 'mainAgent' | 'sessionBoundary'> | null> {
+    if (!this.statusHooksEnabled) {
+      return null
+    }
+    const generation = this.statusHookGeneration
+    await this.initializeStatusHookOwner()
+    const resolved = this.resolvePaneKeyAlias(paneKey)
+    this.followClaudeSessionContinuation(resolved)
+    const row = this.state.lastStatusByPaneKey.get(resolved)
+    if (!row || row.connectionId !== null || row.agentPresence?.ended) {
+      return null
+    }
+    if (row.agentPresence?.process && (await this.checkAgentPresence(resolved)) !== 'live') {
+      return null
+    }
+    // Each await may have seen hooks turned off or a newer report replace this one.
+    return this.statusHookGeneration === generation &&
+      this.state.lastStatusByPaneKey.get(resolved) === row
+      ? row.payload
+      : null
   }
 
   /** A Claude session forked into a daemon job keeps running in this pane while the job's hooks
