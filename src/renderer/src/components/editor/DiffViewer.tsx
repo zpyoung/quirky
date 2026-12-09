@@ -53,7 +53,11 @@ export default function DiffViewer({
   largeDiffRenderLimit,
   largeDiffSaveContentAvailable
 }: DiffViewerProps): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const terminalFontSizeSetting = useAppStore((s) => s.settings?.terminalFontSize)
+  const editorFontFamily = useAppStore((s) => resolveEditorFontFamily(s.settings))
+  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
+  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
+  const diffCollapseUnchangedRegions = useAppStore((s) => s.settings?.diffCollapseUnchangedRegions)
   const isDark = useDocumentDarkTheme()
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
   const addDiffComment = useAppStore((s) => s.addDiffComment)
@@ -69,9 +73,8 @@ export default function DiffViewer({
     () => (allDiffComments ?? []).filter((c) => c.filePath === relativePath && isDiffComment(c)),
     [allDiffComments, relativePath]
   )
-  const terminalFontSize = settings?.terminalFontSize ?? 13,
+  const terminalFontSize = terminalFontSizeSetting ?? 13,
     diffEditorFontSize = computeDiffEditorFontSize(terminalFontSize, editorFontZoomLevel)
-  const diffWordWrap = settings?.diffWordWrap
 
   const diffEditorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
   const { registerDiffEditor, unregisterDiffEditor } = useDiffEditorRegistration()
@@ -313,6 +316,38 @@ export default function DiffViewer({
     }
   }, [diffWordWrap, sideBySide])
 
+  // Why: @monaco-editor/react calls updateOptions whenever this object's identity changes.
+  const editorOptions = useMemo<editor.IDiffEditorConstructionOptions>(
+    () => ({
+      dropIntoEditor: { enabled: false },
+      readOnly: !editable,
+      originalEditable: false,
+      renderSideBySide: sideBySide,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      fontSize: diffEditorFontSize,
+      fontFamily: editorFontFamily,
+      lineNumbers: 'on',
+      ...buildDiffEditorWordWrapOptions(diffWordWrap),
+      ...buildDiffEditorWhitespaceOptions(diffShowWhitespace),
+      ...buildDiffEditorHideUnchangedOptions(diffCollapseUnchangedRegions),
+      automaticLayout: true,
+      renderOverviewRuler: true,
+      scrollbar: diffEditorScrollbarOptions,
+      padding: { top: 0 },
+      find: monacoFindOptions
+    }),
+    [
+      editable,
+      sideBySide,
+      diffEditorFontSize,
+      editorFontFamily,
+      diffWordWrap,
+      diffShowWhitespace,
+      diffCollapseUnchangedRegions
+    ]
+  )
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="flex-1 min-h-0 relative">
@@ -340,25 +375,7 @@ export default function DiffViewer({
             modifiedModelPath={currentDiffModelPaths.modifiedModelPath}
             keepCurrentOriginalModel
             keepCurrentModifiedModel
-            options={{
-              dropIntoEditor: { enabled: false },
-              readOnly: !editable,
-              originalEditable: false,
-              renderSideBySide: sideBySide,
-              minimap: { enabled: false },
-              scrollBeyondLastLine: false,
-              fontSize: diffEditorFontSize,
-              fontFamily: resolveEditorFontFamily(settings),
-              lineNumbers: 'on',
-              ...buildDiffEditorWordWrapOptions(settings?.diffWordWrap),
-              ...buildDiffEditorWhitespaceOptions(settings?.diffShowWhitespace),
-              ...buildDiffEditorHideUnchangedOptions(settings?.diffCollapseUnchangedRegions),
-              automaticLayout: true,
-              renderOverviewRuler: true,
-              scrollbar: diffEditorScrollbarOptions,
-              padding: { top: 0 },
-              find: monacoFindOptions
-            }}
+            options={editorOptions}
           />
         )}
       </div>
