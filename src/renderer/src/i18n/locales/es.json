@@ -17404,6 +17404,10 @@
           "running": "Importando...",
           "import": "Importar desde Orca Dev"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "¿Fusionar sin comprobar el head?",
+        "mergeHeadFenceConfirm": "Fusionar de todos modos"
       }
     },
     "i18n": {
@@ -17449,6 +17453,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "Aún no se conoce el equipo que posee este repositorio. Vuelve a conectarlo e inténtalo de nuevo.",
         "thisComputer": "este equipo"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "Este servidor no puede confirmar que el head del PR no haya cambiado desde que lo cargaste."
       }
     },
     "ssh": {
@@ -19654,8 +19661,12 @@
   },
   "sourceControl": {
     "discard": {
+      "deleteUntrackedFileDescription": "Esto eliminará permanentemente este archivo sin seguimiento. No se puede deshacer.",
+      "deleteUntrackedFilesDescription": "Esto eliminará permanentemente estos {{count}} archivos sin seguimiento. No se puede deshacer.",
       "restoreStagedVersionDescription": "Esto restaurará la última versión preparada y descartará la eliminación. No se puede deshacer.",
-      "unstagedChangesDescription": "Esto revertirá los cambios no preparados de este archivo. No se puede deshacer."
+      "unstagedChangesDescription": "Esto revertirá los cambios no preparados de este archivo. No se puede deshacer.",
+      "unstagedSelectionIncludingUntrackedDescription": "Esto revertirá los cambios no preparados y eliminará permanentemente cualquier archivo sin seguimiento de esta selección. No se puede deshacer.",
+      "unstagedFilesIncludingUntrackedDescription": "Esto revertirá los cambios no preparados y eliminará permanentemente cualquier archivo sin seguimiento entre estos {{count}} archivos. No se puede deshacer."
     },
     "unlinkedPr": {
       "status": "PR #{{number}} desvinculada"

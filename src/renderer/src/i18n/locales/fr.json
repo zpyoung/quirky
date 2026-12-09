@@ -17529,6 +17529,10 @@
           "running": "Importation...",
           "import": "Importer depuis Orca Dev"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "Fusionner sans vérifier le head ?",
+        "mergeHeadFenceConfirm": "Fusionner quand même"
       }
     },
     "i18n": {
@@ -17574,6 +17578,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "La machine qui possède ce dépôt n'est pas encore connue. Reconnectez-la et réessayez.",
         "thisComputer": "cet ordinateur"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "Ce serveur ne peut pas confirmer que le head de la PR n'a pas changé depuis son chargement."
       }
     },
     "ssh": {
@@ -19300,8 +19307,12 @@
       "status": "PR #{{number}} non lié"
     },
     "discard": {
+      "deleteUntrackedFileDescription": "Cela supprimera définitivement ce fichier non suivi. Cette action est irréversible.",
+      "deleteUntrackedFilesDescription": "Cela supprimera définitivement ces {{count}} fichiers non suivis. Cette action est irréversible.",
       "restoreStagedVersionDescription": "Cela restaurera la dernière version intermédiaire et annulera la suppression. Cela ne peut pas être annulé.",
-      "unstagedChangesDescription": "Cela annulera les modifications non planifiées apportées à ce fichier. Cela ne peut pas être annulé."
+      "unstagedChangesDescription": "Cela annulera les modifications non planifiées apportées à ce fichier. Cela ne peut pas être annulé.",
+      "unstagedSelectionIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis de cette sélection. Cette action est irréversible.",
+      "unstagedFilesIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis parmi ces {{count}} fichiers. Cette action est irréversible."
     }
   },
   "agentsSidebarIntro": {

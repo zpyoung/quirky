@@ -87,6 +87,7 @@ describe('graph and annotated worktree scans', () => {
     const graphRows = await listWorktreeGraph(REPO, { wslDistro: 'Ubuntu' })
 
     expect(graphRows[0]?.path).toBe('C:\\wt\\x')
+    await vi.waitFor(() => expect(detectSparseCheckoutMock).toHaveBeenCalled())
     releaseProbe()
     expect((await annotatedScan)[0]?.isSparse).toBe(true)
   })

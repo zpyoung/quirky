@@ -13,6 +13,10 @@ import type {
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
+import {
+  mergeHeadFenceWarning,
+  withMergeHeadFenceWarning
+} from '@/runtime/merge-head-fence-warning'
 import { translate } from '@/i18n/i18n'
 import type { GitHubPRMergeStatePresentation } from '@/components/github-pr-merge-state'
 
@@ -109,6 +113,8 @@ export async function mergePullRequest(args: {
   mergeDisabled: boolean
   method: GitHubPRMergeMethod
   item: GitHubWorkItem
+  /** The PR head the page shows; the host refuses the merge if GitHub's head moved past it. */
+  expectedHeadSha: string | null
   repoPath: string | null
   repoId: string | null
   sourceContext?: TaskSourceContext | null
@@ -127,14 +133,18 @@ export async function mergePullRequest(args: {
     return
   }
   const label = GITHUB_PR_MERGE_METHOD_LABELS[args.method]
+  const fenceWarning = await mergeHeadFenceWarning(args.mergeTarget)
   const confirmed = await args.confirm({
     title: translate('auto.components.PullRequestPage.eec3706a6a', '{{value0}} PR #{{value1}}?', {
       value0: label,
       value1: args.item.number
     }),
-    description: translate(
-      'auto.components.PullRequestPage.a63b3c159c',
-      'This will update the pull request on GitHub.'
+    description: withMergeHeadFenceWarning(
+      translate(
+        'auto.components.PullRequestPage.a63b3c159c',
+        'This will update the pull request on GitHub.'
+      ),
+      fenceWarning
     ),
     confirmLabel: label
   })
@@ -152,7 +162,8 @@ export async function mergePullRequest(args: {
               repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
               prNumber: args.item.number,
               method: args.method,
-              prRepo: args.prRepo
+              prRepo: args.prRepo,
+              expectedHeadSha: args.expectedHeadSha
             },
             { timeoutMs: 30_000 }
           )
@@ -162,7 +173,8 @@ export async function mergePullRequest(args: {
             sourceContext: args.sourceContext,
             prNumber: args.item.number,
             method: args.method,
-            prRepo: args.prRepo
+            prRepo: args.prRepo,
+            expectedHeadSha: args.expectedHeadSha
           })
     if (!result.ok) {
       toast.error(result.error)
@@ -204,6 +216,7 @@ export async function setPullRequestAutoMerge(args: {
   prRepo: GitHubOwnerRepo | null
   mergeTarget: RuntimeClientTarget
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
+  expectedHeadSha: string | null
   setMergePending: (value: boolean) => void
   onMutated: () => void
 }): Promise<void> {
@@ -223,7 +236,8 @@ export async function setPullRequestAutoMerge(args: {
               prNumber: args.item.number,
               enabled,
               method: enabled ? args.mergeMethods.defaultMethod : undefined,
-              prRepo: args.prRepo
+              prRepo: args.prRepo,
+              expectedHeadSha: enabled ? args.expectedHeadSha : null
             },
             { timeoutMs: 30_000 }
           )
@@ -234,7 +248,8 @@ export async function setPullRequestAutoMerge(args: {
             prNumber: args.item.number,
             enabled,
             method: enabled ? args.mergeMethods.defaultMethod : undefined,
-            prRepo: args.prRepo
+            prRepo: args.prRepo,
+            expectedHeadSha: enabled ? args.expectedHeadSha : null
           })
     if (!result.ok) {
       toast.error(result.error)

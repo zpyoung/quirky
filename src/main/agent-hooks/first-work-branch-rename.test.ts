@@ -636,15 +636,15 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
   it('does not rename when the branch changes while generation is running', async () => {
     let branchReadCount = 0
     gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
-      if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref' && args[2] === 'HEAD') {
+      if (args[0] === 'symbolic-ref') {
         branchReadCount += 1
-        return { stdout: `${branchReadCount === 1 ? 'you/Nautilus' : 'you/manual'}\n`, stderr: '' }
+        return {
+          stdout: `refs/heads/${branchReadCount === 1 ? 'you/Nautilus' : 'you/manual'}\n`,
+          stderr: ''
+        }
       }
       if (args[0] === 'rev-parse' && args.some((arg) => arg.includes('@{u}'))) {
         throw noUpstreamError
-      }
-      if (args[0] === 'symbolic-ref') {
-        return { stdout: 'you/Nautilus\n', stderr: '' }
       }
       if (args[0] === 'rev-parse' && args.includes('refs/remotes/origin/you/Nautilus')) {
         throw new Error('not found')
@@ -663,18 +663,15 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
   it('does not rename when the branch gains an upstream while generation is running', async () => {
     let upstreamReadCount = 0
     gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
-      if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref' && args[2] === 'HEAD') {
-        return { stdout: 'you/Nautilus\n', stderr: '' }
-      }
       if (args[0] === 'symbolic-ref') {
-        return { stdout: 'you/Nautilus\n', stderr: '' }
+        return { stdout: 'refs/heads/you/Nautilus\n', stderr: '' }
       }
       if (args[0] === 'rev-parse' && args.some((arg) => arg.includes('@{u}'))) {
         upstreamReadCount += 1
         if (upstreamReadCount === 1) {
           throw noUpstreamError
         }
-        return { stdout: 'origin/you/Nautilus\n', stderr: '' }
+        return { stdout: 'refs/remotes/origin/you/Nautilus\norigin/you/Nautilus\n', stderr: '' }
       }
       if (args[0] === 'rev-parse' && args.includes('refs/remotes/origin/you/Nautilus')) {
         throw new Error('not found')

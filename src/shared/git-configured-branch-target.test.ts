@@ -3,10 +3,11 @@
 // `hasConfiguredBranchPushTarget` resolves up to two of them, so a 58-remote repo paid
 // up to 118 subprocesses for one question. These tests pin the count and result parity.
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   getConfiguredBranchRemoteUpstream,
-  hasConfiguredBranchPushTarget
+  hasConfiguredBranchPushTarget,
+  isRemoteDefaultBranch
 } from './git-configured-branch-target'
 
 const BRANCH = 'imp/translation'
@@ -171,5 +172,31 @@ describe('getConfiguredBranchRemoteUpstream', () => {
       getConfiguredBranchRemoteUpstream(runGit, BRANCH, remoteTrackingRefExists)
     ).resolves.toMatchObject({ remoteName: 'origin' })
     expect(spawns.filter((args) => args[0] === 'remote')).toEqual([])
+  })
+})
+
+describe('isRemoteDefaultBranch live HEAD check', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('falls back to the local remote HEAD when ls-remote never answers', async () => {
+    vi.useFakeTimers()
+    const runGit = async (args: string[]): Promise<{ stdout: string }> => {
+      if (args[0] === 'symbolic-ref') {
+        return { stdout: 'refs/remotes/upstream/trunk\n' }
+      }
+      if (args[0] === 'ls-remote') {
+        return new Promise(() => {})
+      }
+      throw new Error(`unexpected git command: ${args.join(' ')}`)
+    }
+
+    const pending = isRemoteDefaultBranch(runGit, 'upstream', 'trunk', {
+      verifyRemoteHead: 'fetch'
+    })
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    await expect(pending).resolves.toBe(true)
   })
 })

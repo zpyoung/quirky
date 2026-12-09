@@ -4,7 +4,12 @@ import type {
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
 import type { AutomationRun, AutomationRunOutputSnapshot } from '../../shared/automations-types'
-import { judgeIdleRun, type AutomationRunAgentEvidence } from './automation-run-agent-evidence'
+import {
+  judgeHeldRunTurn,
+  judgeIdleRun,
+  type AutomationRunAgentEvidence,
+  type IdleRunVerdict
+} from './automation-run-agent-evidence'
 
 const TERMINAL_SNAPSHOT_LIMIT = 2_000
 
@@ -19,6 +24,9 @@ const AGENT_START_PROBE_TIMEOUT_MS = 250
  *  the prompt reached an agent. Covers the deliberate pre-Enter delay plus agent
  *  spin-up over SSH; past that, silence is not evidence of work. */
 const AGENT_START_DEADLINE_MS = 2 * 60 * 1000
+/** How long the agent's own `done` must stand before it settles a run whose screen never reads
+ *  idle (a lost stream or an unknown idle screen, #34064); past any blocked verdict a screen gives. */
+const HELD_DONE_SETTLE_MS = 30_000
 /** Total observation budget. Each tui-idle wait expires on the runtime's own
  *  5-minute schedule and a live agent legitimately outlives many of them, so the
  *  bound is wall-clock and generous; it exists so a pane whose agent is never
@@ -59,9 +67,13 @@ async function judgeIdleTail(
   runStartedAt: number
 ): Promise<AutomationRunCompletionObservation | null> {
   const verdict = judgeIdleRun(evidence, run, tail, runStartedAt, Date.now())
-  if (verdict.kind === 'wait') {
-    return null
-  }
+  return verdict.kind === 'wait' ? null : observationOf(verdict, tail)
+}
+
+function observationOf(
+  verdict: Exclude<IdleRunVerdict, { kind: 'wait' }>,
+  tail: readonly string[]
+): AutomationRunCompletionObservation {
   return verdict.kind === 'completed'
     ? { status: 'completed', outputSnapshot: snapshotOf(tail), error: null }
     : { status: 'dispatch_failed', outputSnapshot: snapshotOf(tail), error: verdict.error }
@@ -161,6 +173,15 @@ async function waitForAgentStart(
   return false
 }
 
+export const AGENT_HOOKS_REVIEW_BLOCKED_ERROR =
+  'The agent is waiting for someone to review new or changed hooks ("Hooks need review"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.'
+
+function describeBlockedAgent(blockedReason: string): string {
+  return blockedReason === 'agent-hooks-review-prompt'
+    ? AGENT_HOOKS_REVIEW_BLOCKED_ERROR
+    : `Automation agent is blocked: ${blockedReason}.`
+}
+
 async function readTerminalSnapshot(
   runtime: AutomationRunTerminalHost,
   handle: string
@@ -189,7 +210,7 @@ async function buildObservation(
     status: 'dispatch_failed',
     outputSnapshot,
     error: wait.blockedReason
-      ? `Automation agent is blocked: ${wait.blockedReason}.`
+      ? describeBlockedAgent(wait.blockedReason)
       : 'Automation agent did not report completion.'
   }
 }
@@ -244,7 +265,11 @@ export function createRuntimeAutomationRunTerminalObserver(
       const deadlineAt = startedAt + OBSERVE_DEADLINE_MS
       while (Date.now() < deadlineAt) {
         try {
-          const wait = await runtime.waitForTerminal(handle, { condition: 'tui-idle', signal })
+          const wait = await runtime.waitForTerminal(handle, {
+            condition: 'tui-idle',
+            signal,
+            ...(judged ? { timeoutMs: HELD_DONE_SETTLE_MS } : {})
+          })
           if (!judged || !wait.satisfied) {
             return await buildObservation(runtime, handle, wait)
           }
@@ -264,6 +289,18 @@ export function createRuntimeAutomationRunTerminalObserver(
           // working past that window is live, so re-arm rather than fail it.
           if (signal.aborted || !isTerminalWaitTimeout(error)) {
             throw error
+          }
+          const held = judged
+            ? judgeHeldRunTurn(
+                judged.evidence,
+                judged.run,
+                runStartedAt,
+                Date.now(),
+                HELD_DONE_SETTLE_MS
+              )
+            : null
+          if (held) {
+            return observationOf(held, await readTail(runtime, handle))
           }
         }
       }

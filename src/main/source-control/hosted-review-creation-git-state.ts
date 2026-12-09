@@ -220,18 +220,31 @@ export async function baseRefExistsOnRemote(
   }
 }
 
-export async function getCurrentBranch(
+export async function getCurrentBranchAndHead(
   repoPath: string,
   executionHostId: ExecutionHostId,
   options: HostedReviewExecutionOptions = {}
-): Promise<string> {
-  const { stdout } = await runGitForHostedReview(
-    repoPath,
-    ['rev-parse', '--abbrev-ref', 'HEAD'],
-    executionHostId,
-    options
-  )
-  return stripRefPrefix(stdout.trim())
+): Promise<{ branch: string; headOid: string | null }> {
+  try {
+    // One process: the first HEAD prints the commit, the --symbolic-full-name HEAD after it the branch.
+    const { stdout } = await runGitForHostedReview(
+      repoPath,
+      ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'],
+      executionHostId,
+      options
+    )
+    const [headOid = '', branch = ''] = stdout.trim().split(/\r?\n/)
+    return { branch: stripRefPrefix(branch.trim()), headOid: headOid.trim() || null }
+  } catch {
+    // An unborn branch has no HEAD commit; its name still resolves.
+    const { stdout } = await runGitForHostedReview(
+      repoPath,
+      ['rev-parse', '--symbolic-full-name', 'HEAD'],
+      executionHostId,
+      options
+    )
+    return { branch: stripRefPrefix(stdout.trim()), headOid: null }
+  }
 }
 
 export async function hasUncommittedChanges(

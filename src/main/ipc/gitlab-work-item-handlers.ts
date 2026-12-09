@@ -55,6 +55,7 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
         iid: number
         type: 'issue' | 'mr'
         includeReviewDetails?: boolean
+        projectRef?: ProjectRef | null
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
@@ -64,7 +65,7 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
         args.type,
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        undefined,
+        args.projectRef,
         localGitOptionArgs(store, repo)[0] ?? {},
         { includeReviewDetails: args.includeReviewDetails }
       )

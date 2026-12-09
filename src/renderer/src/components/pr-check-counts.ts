@@ -5,6 +5,7 @@ import type { PRCheckDetail } from '../../../shared/github/check-types'
 export type PRCheckCounts = {
   passing: number
   failing: number
+  cancelled: number
   needsAction: number
   pending: number
   neutral: number
@@ -23,24 +24,23 @@ export function getCheckConclusion(check: PRCheckDetail): NonNullable<PRCheckDet
  */
 export function getCheckCounts(checks: readonly PRCheckDetail[]): PRCheckCounts {
   // Why: every bucket is read off the shared rollup rather than re-derived, so these panes cannot
-  // disagree with the checks pill. action_required is the one split back out: it blocks merge like
-  // a failure but reads amber, not red.
+  // disagree with the checks pill. action_required counts as pending but reads amber, so it is split out.
   const summary = summarizeProviderChecks(checks)
-  const needsAction = checks.filter(
-    (check) => getCheckConclusion(check) === 'action_required'
-  ).length
+  const cancelled = summary.cancelled ?? 0
+  const needsAction = summary.actionRequired ?? 0
   return {
     passing: summary.passed,
-    failing: summary.failed - needsAction,
+    failing: summary.failed - cancelled,
+    cancelled,
     needsAction,
-    pending: summary.pending,
+    pending: summary.pending - needsAction,
     neutral: summary.neutral
   }
 }
 
 /** `tone` keys the caller's `CHECK_COLOR`/`CHECK_ICON` maps so styling stays with the surface. */
 export type PRCheckCountChip = {
-  tone: 'success' | 'failure' | 'action_required' | 'pending' | 'neutral'
+  tone: 'success' | 'failure' | 'cancelled' | 'action_required' | 'pending' | 'neutral'
   label: string
 }
 
@@ -65,6 +65,12 @@ export function getCheckCountChips(counts: PRCheckCounts): PRCheckCountChip[] {
       label: translate('auto.components.pr-check-counts.failingChip', '{{value0}} failing', {
         value0: counts.failing
       })
+    })
+  }
+  if (counts.cancelled > 0) {
+    chips.push({
+      tone: 'cancelled',
+      label: `${counts.cancelled} ${translate('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}`
     })
   }
   if (counts.needsAction > 0) {
@@ -110,6 +116,9 @@ export function getChecksSummaryLabel(checks: readonly PRCheckDetail[]): string 
   }
   if (counts.pending > 0) {
     return `${counts.pending} ${counts.pending === 1 ? 'check' : 'checks'} pending`
+  }
+  if (counts.cancelled > 0) {
+    return 'Cancelled'
   }
   if (counts.passing === checks.length) {
     return 'All checks passing'

@@ -140,6 +140,8 @@ describe('detectSparseCheckoutCached', () => {
         () => new Promise<boolean>((resolve) => (resolveDetect = resolve))
       )
       await detectSparseCheckoutCached('/repo', '/repo/wt-a')
+      // The probe starts once it holds a background slot.
+      await flushBackgroundRevalidation()
 
       // The worktree is removed (or the repo cache is cleared) while the detect above is in flight.
       invalidateSparseCheckoutState('/repo', '/repo/wt-a')
@@ -169,6 +171,7 @@ describe('detectSparseCheckoutCached', () => {
         () => new Promise<boolean>((resolve) => (resolveStaleDetect = resolve))
       )
       await detectSparseCheckoutCached('/repo', '/repo/wt-a')
+      await flushBackgroundRevalidation()
 
       // The worktree is removed (invalidate) and a new one is recreated at the exact same path,
       // repopulating the key with a fresh, different value via a normal cold read.

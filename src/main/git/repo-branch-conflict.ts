@@ -11,6 +11,11 @@ import {
   type ExactRefProbeStdinExec
 } from './exact-ref-probe'
 
+/** Folds case and Unicode normalization the way ref filesystems treat names as one. */
+export function foldGitRefNameCase(name: string): string {
+  return name.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD')
+}
+
 export type BranchConflictKind = 'local' | 'remote'
 
 function runGit(
@@ -71,14 +76,12 @@ async function hasCaseFoldedLocalConflict(
     ['for-each-ref', '--format=%(refname)', 'refs/heads/'],
     options
   )
-  const foldRef = (name: string) =>
-    name.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD')
-  const foldedRef = foldRef(ref)
+  const foldedRef = foldGitRefNameCase(ref)
   for (const existingRef of stdout.split(/\r?\n/).filter(Boolean)) {
     if (!existingRef.startsWith('refs/heads/') || !isSafeGitRefName(existingRef)) {
       throw new Error('Cannot verify branch-name case conflicts.')
     }
-    if (foldRef(existingRef) === foldedRef) {
+    if (foldGitRefNameCase(existingRef) === foldedRef) {
       return true
     }
   }

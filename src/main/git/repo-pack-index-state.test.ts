@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { probeRepoPackIndexDirectory } from './repo-pack-index-state'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PACK_INDEX_PROBE_TIMEOUT_MS, probeRepoPackIndexDirectory } from './repo-pack-index-state'
 
 const roots: string[] = []
 async function directory(): Promise<string> {
@@ -21,6 +21,7 @@ function indexHeader(version = 1, hash = 1): Buffer {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -58,6 +59,24 @@ describe('pack-index metadata protection', () => {
     await writeFile(join(packs, 'multi-pack-index'), indexHeader(1, hash))
     await expect(
       probeRepoPackIndexDirectory(packs, 64, new AbortController().signal)
-    ).resolves.toEqual({ protected: false, packCountFloor: 0 })
+    ).resolves.toEqual({ protected: false, packCountFloor: 0, timedOut: false })
+  })
+})
+
+describe('pack-index probe wall-clock limit', () => {
+  it('reports a timeout as timedOut rather than protected', async () => {
+    const packs = await directory()
+    await writeFile(join(packs, 'pack-a.pack'), '')
+    await writeFile(join(packs, 'pack-b.pack'), '')
+    let clock = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      const current = clock
+      clock += PACK_INDEX_PROBE_TIMEOUT_MS
+      return current
+    })
+
+    const result = await probeRepoPackIndexDirectory(packs, 64, new AbortController().signal)
+
+    expect(result).toMatchObject({ timedOut: true, protected: false })
   })
 })

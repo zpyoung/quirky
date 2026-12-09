@@ -1,12 +1,15 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
 import type { AutomationOwnerPrecondition } from '../../../../shared/automation-owner-precondition'
-import { defineMethod, type RpcContext } from '../core'
+import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
   AutomationCreate,
   AutomationId,
   AutomationList,
   AutomationRuns,
-  AutomationUpdate
+  AutomationUpdate,
+  automationUpdateScheduleInputError
 } from '../../../../shared/rpc-contract/automation-params'
 
 function mutationOwner(
@@ -58,12 +61,26 @@ export const AUTOMATION_METHODS = [
     name: 'automation.update',
     permission: 'workspace',
     params: AutomationUpdate,
-    handler: async (params, context) => ({
-      automation: await context.runtime.updateAutomation(params.id, params.updates, {
-        expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
-        destination: params.destination
-      })
-    })
+    handler: async (params, context) => {
+      const { rrule, timezone } = params.updates
+      const scheduleError =
+        rrule !== undefined || timezone !== undefined
+          ? automationUpdateScheduleInputError(context.runtime.showAutomation(params.id), {
+              rrule,
+              timezone
+            })
+          : null
+      if (scheduleError) {
+        throw new InvalidArgumentError(scheduleError)
+      }
+      return {
+        automation: await context.runtime.updateAutomation(params.id, params.updates, {
+          expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
+          destination: params.destination,
+          expectedWorkspaceMode: params.expectedWorkspaceMode
+        })
+      }
+    }
   }),
   defineMethod({
     name: 'automation.delete',
@@ -90,7 +107,26 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runs',
     permission: 'workspace',
     params: AutomationRuns,
-    handler: (params, { runtime }) => {
+    handler: (params, { runtime, requestId }) => {
+      if (params.runId !== undefined) {
+        if (!params.automationId) {
+          throw new Error('A run id requires an automation id.')
+        }
+        return {
+          run: runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner)
+        }
+      }
+      if (params.preview) {
+        return previewAutomationRunsPage(
+          runtime.listAutomationRunsPage(
+            params.automationId,
+            params.expectedOwner,
+            params.limit,
+            params.cursor
+          ),
+          remoteRpcContentBudget(requestId ?? '')
+        )
+      }
       if (params.limit !== undefined || params.cursor !== undefined) {
         return runtime.listAutomationRunsPage(
           params.automationId,

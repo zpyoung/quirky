@@ -46,6 +46,7 @@ function harness(options: { startupTerminal?: Record<string, unknown> | null } =
       paneKey === 'tab-prev:leaf-1' ? 'term_prev' : null
     ),
     getTerminalPtyIdForHandle: vi.fn((_handle: string) => 'pty-prev'),
+    getPtyLivenessVerdict: vi.fn((_ptyId: string): { status: string } | null => null),
     deliverStartupFollowup: vi.fn(
       async (_handle: string, _followup: { expectedProcess: string; prompt: string }) => true
     )
