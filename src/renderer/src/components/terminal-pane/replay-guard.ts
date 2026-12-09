@@ -9,7 +9,7 @@ import {
   notifyUndeliverableWrite,
   recordTerminalParseProgress
 } from '@/lib/pane-manager/terminal-write-pipeline-health'
-import { writeXtermParseBarrier } from '@/lib/pane-manager/xterm-parse-barrier'
+import { writeXtermParseBarrier } from '../../../../shared/xterm-parse-barrier'
 import { redactPtyIdForDiagnostics } from '../../../../shared/pty-delivery-diagnostics'
 
 // Why this guard exists: xterm auto-replies to query sequences (DA1/DECRQM/OSC 10-11/CPR) via onData → shell stdin, so replaying recorded PTY bytes leaks stray replies onto the new shell's prompt.

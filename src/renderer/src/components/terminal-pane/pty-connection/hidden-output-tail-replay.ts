@@ -5,7 +5,7 @@ import { queuedByTerminal } from '@/lib/pane-manager/pane-terminal-output-queue-
 import { presentPaneViewport } from '@/lib/pane-manager/pane-viewport-present'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-write-pipeline-health'
 import { isXtermInstanceDisposed } from '@/lib/pane-manager/xterm-instance-disposed'
-import { writeXtermParseBarrier } from '@/lib/pane-manager/xterm-parse-barrier'
+import { writeXtermParseBarrier } from '../../../../../shared/xterm-parse-barrier'
 import { runGuardedWriteCompletionStep } from '@/lib/pane-manager/xterm-write-callback-guard'
 import { isPaneReplaying } from '../replay-guard'
 import { observeTerminalBracketedPasteModeOutput } from '../terminal-bracketed-paste'

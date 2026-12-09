@@ -8,6 +8,8 @@ type FirstWindowTerminalStartupOptions<TServices, TWindow> = {
   openWindow: (loadObserver: MainWindowLoadObserver) => TWindow
   shellPathReady: Promise<void>
   startServices: () => TServices
+  /** Services that leave terminals on local PTYs, for when the startup chain itself rejects. */
+  fallbackServices: () => TServices
 }
 
 /**
@@ -22,9 +24,12 @@ export function startTerminalServicesAfterFirstWindowLoad<TServices, TWindow>(
   const firstWindowLoad = Promise.withResolvers<void>()
   const fallback = setTimeout(firstWindowLoad.resolve, FIRST_WINDOW_LOAD_FALLBACK_MS)
   fallback.unref()
-  const services = Promise.all([options.shellPathReady, firstWindowLoad.promise]).then(
-    options.startServices
-  )
+  const services = Promise.all([options.shellPathReady, firstWindowLoad.promise])
+    .then(options.startServices)
+    .catch((error: unknown) => {
+      console.error('[startup] terminal services failed to start; terminals use local PTYs', error)
+      return options.fallbackServices()
+    })
   options.bindServices(services)
   // a failed load has nothing left to protect, so terminals should not wait out the fallback
   const onLoadSettled = (): void => {

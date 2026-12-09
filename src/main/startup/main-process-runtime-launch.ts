@@ -260,7 +260,12 @@ export async function initializeMainProcessRuntimeLaunch(
       bindServices: bindTerminalRuntimeStartupServices,
       openWindow: (loadObserver) => options.openMainWindow({ loadObserver }),
       shellPathReady,
-      startServices: startTerminalRuntimeStartupServices
+      startServices: startTerminalRuntimeStartupServices,
+      fallbackServices: () => ({
+        firstWindowReady: Promise.resolve(),
+        localPtyReady: Promise.resolve(),
+        localPtyProviderReady: Promise.resolve()
+      })
     }).window
   } else {
     await shellPathReady

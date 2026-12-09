@@ -22,7 +22,8 @@ describe('first window before terminal services', () => {
           observer = loadObserver
         },
         shellPathReady: Promise.resolve(),
-        startServices
+        startServices,
+        fallbackServices: () => ({})
       })
 
       await vi.advanceTimersByTimeAsync(1_000)
@@ -40,12 +41,29 @@ describe('first window before terminal services', () => {
       bindServices: vi.fn(),
       openWindow: () => {},
       shellPathReady: Promise.resolve(),
-      startServices
+      startServices,
+      fallbackServices: () => ({})
     })
 
     await vi.advanceTimersByTimeAsync(4_000)
     expect(startServices).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(startServices).toHaveBeenCalledOnce()
+  })
+
+  it('falls back to local-PTY services when the startup chain rejects', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fallback = { local: true }
+    const { services } = startTerminalServicesAfterFirstWindowLoad({
+      bindServices: vi.fn(),
+      openWindow: () => {},
+      shellPathReady: Promise.reject(new Error('shell PATH probe failed')),
+      startServices: vi.fn(() => ({ local: false })),
+      fallbackServices: () => fallback
+    })
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await expect(services).resolves.toBe(fallback)
+    expect(consoleError).toHaveBeenCalledOnce()
   })
 })

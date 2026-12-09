@@ -6,7 +6,7 @@ import {
 import { exposeTerminalOutputSchedulerDebugApi as exposeDebugApi } from './pane-terminal-output-scheduler-debug'
 import { flushTerminalOutputImpl } from './pane-terminal-output-flusher'
 import { writeTerminalOutputImpl } from './pane-terminal-output-writer'
-import { writeXtermParseBarrier } from './xterm-parse-barrier'
+import { writeXtermParseBarrier } from '../../../../shared/xterm-parse-barrier'
 import {
   requestRegisteredTerminalBacklogRecovery,
   type TerminalOutputTarget,

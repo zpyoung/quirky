@@ -6,7 +6,7 @@ import {
   discardTerminalOutput,
   writeTerminalOutput
 } from '@/lib/pane-manager/pane-terminal-output-scheduler'
-import { writeXtermParseBarrier } from '@/lib/pane-manager/xterm-parse-barrier'
+import { writeXtermParseBarrier } from '../../../../../shared/xterm-parse-barrier'
 import { writeHeadlessTerminal } from '../pty-connection-test-async'
 import { DeferredReattachLiveDataQueue } from '../deferred-reattach-live-data-queue'
 import { deliverPulledPtyModelRestoreMarkers } from '../pty-model-restore-channel'

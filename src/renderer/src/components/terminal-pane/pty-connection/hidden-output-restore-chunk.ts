@@ -10,7 +10,7 @@ import {
 } from '../../../../../shared/terminal-reply-query-scan'
 import { isPrimaryDeviceAttributesQuerySequence } from '../../../../../shared/terminal-reply-query-extraction'
 import { flushTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
-import { writeXtermParseBarrier } from '@/lib/pane-manager/xterm-parse-barrier'
+import { writeXtermParseBarrier } from '../../../../../shared/xterm-parse-barrier'
 
 export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): void {
   let coveredQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE

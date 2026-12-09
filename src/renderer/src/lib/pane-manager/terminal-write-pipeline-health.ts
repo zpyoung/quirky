@@ -12,7 +12,7 @@
 // pane's PTY connection) that requests pane recovery — a remount that rebuilds
 // the xterm and reattaches the live PTY.
 
-import { writeXtermParseBarrier } from './xterm-parse-barrier'
+import { writeXtermParseBarrier } from '../../../../shared/xterm-parse-barrier'
 
 type WriteTarget = {
   write(data: string | Uint8Array, callback?: () => void): void

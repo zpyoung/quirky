@@ -9,7 +9,7 @@ import {
   isTerminalWritePipelineCertifiedDead,
   requestTerminalWritePipelineProbe
 } from './terminal-write-pipeline-health'
-import { writeXtermParseBarrier } from './xterm-parse-barrier'
+import { writeXtermParseBarrier } from '../../../../shared/xterm-parse-barrier'
 
 vi.mock('@/lib/e2e-config', () => ({ e2eConfig: { exposeStore: false } }))
 

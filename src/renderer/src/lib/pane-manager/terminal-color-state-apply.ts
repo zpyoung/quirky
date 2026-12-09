@@ -6,6 +6,7 @@ import {
   type TerminalViewRgb
 } from '../../../../shared/terminal-view-attributes'
 import { runGuardedWriteCompletionStep } from './xterm-write-callback-guard'
+import { writeXtermParseBarrier } from '../../../../shared/xterm-parse-barrier'
 
 type XtermColor = { css: string; rgba: number }
 type XtermColorSet = Record<TerminalOscSpecialColorSlot, XtermColor> & { ansi: XtermColor[] }
@@ -80,7 +81,7 @@ export function writeTerminalColorState(
   }
   try {
     // Parse order keeps older queued bytes from overriding the state and newer live bytes winning.
-    terminal.write('', () =>
+    writeXtermParseBarrier(terminal, () =>
       runGuardedWriteCompletionStep('restore-color-state', () =>
         applyTerminalColorState(terminal, state)
       )

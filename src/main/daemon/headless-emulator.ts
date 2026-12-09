@@ -32,6 +32,7 @@ import {
   readHeadlessTerminalLines,
   type HeadlessTerminalRow
 } from './headless-terminal-rows'
+import { writeXtermParseBarrier } from '../../shared/xterm-parse-barrier'
 
 export type HeadlessEmulatorOptions = {
   cols: number
@@ -190,7 +191,7 @@ export class HeadlessEmulator {
     this.oscText.scan(data)
     // Why the sentinel: xterm parses writes async, so its zero-byte callback fires in FIFO order to open the window at exactly this chunk.
     if (forwardQueryReplies) {
-      this.terminal.write('', () => {
+      writeXtermParseBarrier(this.terminal, () => {
         this.queryReplyForwardingDepth += 1
       })
     }

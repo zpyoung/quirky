@@ -60,6 +60,7 @@ function createWiring() {
         return producer.pause('stream', true, onStallTimeout)
       }
       producer.resumeClient('stream')
+      return undefined
     }
   })
   const produceUntilPaused = (): number => {
