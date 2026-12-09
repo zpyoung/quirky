@@ -47,6 +47,24 @@ describe('runPortScanCommandInProcess', () => {
     // pass -- it has been red since #12217 landed.
   }, 15_000)
 
+  it('runs the command in a UTF-8 locale so non-ASCII workspace paths match', async () => {
+    execFileMock.mockImplementation(
+      (_command: string, _args: string[], _options: unknown, callback: unknown) => {
+        ;(callback as (e: null, out: string) => void)(null, LSOF_OUTPUT)
+        return { kill: vi.fn() }
+      }
+    )
+
+    await runPortScanCommandInProcess('lsof', ['-nP', '-iTCP'])
+
+    expect(execFileMock).toHaveBeenCalledWith(
+      'lsof',
+      ['-nP', '-iTCP'],
+      expect.objectContaining({ env: expect.objectContaining({ LC_ALL: 'en_US.UTF-8' }) }),
+      expect.any(Function)
+    )
+  })
+
   it('kills the child and times out when the callback never arrives', async () => {
     vi.useFakeTimers()
     const killMock = vi.fn()
