@@ -3382,6 +3382,7 @@ private final class PermissionDragAssistantController: NSWindowController {
         let isVisible: Bool
     }
 
+    private static let systemSettingsBundleIdentifier = "com.apple.systempreferences"
     private let fallbackVisibleFrame: NSRect?
     private let onRefreshPermissions: () -> Void
     private let onClose: () -> Void
@@ -3539,7 +3540,7 @@ private final class PermissionDragAssistantController: NSWindowController {
 
     private func systemSettingsIsFrontmost() -> Bool {
         let bundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        return bundleId == "com.apple.systempreferences" || bundleId == "com.apple.SystemSettings"
+        return bundleId == Self.systemSettingsBundleIdentifier || bundleId == "com.apple.SystemSettings"
     }
 
     private func positionNearSettingsWindow(_ settingsFrame: NSRect) {
@@ -3576,12 +3577,18 @@ private final class PermissionDragAssistantController: NSWindowController {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return nil
         }
+        let settingsProcessIdentifiers = Set(
+            NSRunningApplication.runningApplications(withBundleIdentifier: Self.systemSettingsBundleIdentifier)
+                .map(\.processIdentifier)
+        )
         var occludingFrames: [NSRect] = []
         for windowInfo in windows {
             guard let frame = cgWindowFrame(windowInfo), isNormalWindow(windowInfo), frame.width > 0, frame.height > 0 else {
                 continue
             }
-            if isSystemSettingsWindow(windowInfo), frame.width > 520, frame.height > 360 {
+            // Why: kCGWindowOwnerName is UI-localized ("系统设置"), so match the Settings process by bundle id.
+            if let pid = windowInfo[kCGWindowOwnerPID as String] as? pid_t, settingsProcessIdentifiers.contains(pid),
+               frame.width > 520, frame.height > 360 {
                 return SettingsWindowState(
                     frame: appKitFrameForCGWindowFrame(frame),
                     isVisible: !isWindowFullyCovered(frame, by: occludingFrames)
@@ -3590,13 +3597,6 @@ private final class PermissionDragAssistantController: NSWindowController {
             occludingFrames.append(frame)
         }
         return nil
-    }
-
-    private func isSystemSettingsWindow(_ windowInfo: [String: Any]) -> Bool {
-        guard let ownerName = windowInfo[kCGWindowOwnerName as String] as? String else {
-            return false
-        }
-        return ownerName == "System Settings" || ownerName == "System Preferences"
     }
 
     private func isNormalWindow(_ windowInfo: [String: Any]) -> Bool {
