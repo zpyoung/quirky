@@ -5276,6 +5276,7 @@
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "ホストを選択…",
           "projects": "プロジェクト",
           "92154beb7e": "新規ワークスペース",
           "49f62c5665": "ワークスペースボード",
@@ -5544,6 +5545,7 @@
           "fed49903c9": "{{value0}} ライブ {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "子ワークツリーを作成…",
           "c39c37676a": "グループを作成し、このプロジェクトをそのグループに移動します。",
           "6664418e98": "新規プロジェクトグループ",
           "e091caab15": "プロジェクトが見つかりませんでした",
@@ -5581,6 +5583,19 @@
           "showProject": "プロジェクトを表示",
           "hiddenProjects": "非表示のプロジェクト",
           "projectVisibilityFailed": "プロジェクトの表示設定を変更できませんでした。ホストの接続とバージョンを確認してください。",
+          "collapseProjects": "すべてのプロジェクトを折りたたむ",
+          "expandProjects": "すべてのプロジェクトを展開する",
+          "refreshProjectGroup": "プロジェクトを更新",
+          "refreshingProjectGroup": "{{group}} を更新中…",
+          "projectGroupScanFailed": "プロジェクトグループをスキャンできませんでした。",
+          "projectGroupScanIncomplete": "フォルダーのスキャンが途中で停止しました。一部のプロジェクトが見つかっていない可能性があります。",
+          "noNewProjects": "新しいプロジェクトは見つかりませんでした。",
+          "projectGroupRefreshPartial": "一部のプロジェクトをグループに追加できませんでした。",
+          "projectGroupRefreshed": "{{group}} にプロジェクトを追加しました。",
+          "placeProjectGroup": "グループの位置を変更",
+          "placeGroupFirst": "プロジェクトの前",
+          "placeGroupAfter": "{{project}} の後",
+          "projectGroupOrderFailed": "グループの順序を変更できませんでした。ホストの接続とバージョンを確認してください。",
           "d880ea0744": "グループを作成し、このプロジェクトをそのグループに移動します。",
           "bc1460beb3": "サイドバーに表示されるグループ名を更新します。",
           "13757c053c": "新規プロジェクトグループ",

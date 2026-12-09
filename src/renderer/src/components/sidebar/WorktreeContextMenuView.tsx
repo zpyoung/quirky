@@ -21,7 +21,8 @@ import {
   Trash2,
   Unlink,
   Workflow,
-  FolderTree
+  FolderTree,
+  GitBranchPlus
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { WorktreeRowOpenInSubMenu } from './WorktreeRowOpenInSubMenu'
@@ -257,6 +258,15 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                   <WorkstreamMembershipMenuItems disabled={isDeleting} />
                 ) : null}
                 <DropdownMenuSeparator />
+                {model.canCreateChildWorktree ? (
+                  <DropdownMenuItem onSelect={model.handleNewChildWorktree} disabled={isDeleting}>
+                    <GitBranchPlus className="size-3.5" />
+                    {translate(
+                      'auto.components.sidebar.WorktreeContextMenu.newChildWorktree',
+                      'New child worktree…'
+                    )}
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem
                   onSelect={handleOpenParentPicker}
                   disabled={isWorktreeParentPickerDisabled({ isDeleting, eligibleParentCount })}

@@ -5422,6 +5422,7 @@
           "keepDefaultBranchAria": "Garder la branche par défaut visible tout en masquant les espaces de travail en veille"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "Choisir un hôte…",
           "92154beb7e": "Nouvel espace de travail",
           "49f62c5665": "Tableau des espaces de travail",
           "5c9c7c16aa": "Ajoutez un projet pour créer des espaces de travail",
@@ -5698,6 +5699,7 @@
           "fed49903c9": "{{value0}} {{value1}} actif(s)"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "Nouvel arbre de travail enfant…",
           "c39c37676a": "Créez un groupe et déplacez-y ce projet.",
           "6664418e98": "Nouveau groupe de projets",
           "e091caab15": "Le projet est introuvable",
@@ -5735,6 +5737,19 @@
           "showProject": "Afficher le projet",
           "hiddenProjects": "Projets masqués",
           "projectVisibilityFailed": "Impossible de modifier la visibilité du projet. Vérifiez la connexion et la version de l’hôte.",
+          "collapseProjects": "Réduire tous les projets",
+          "expandProjects": "Développer tous les projets",
+          "refreshProjectGroup": "Actualiser les projets",
+          "refreshingProjectGroup": "Actualisation de {{group}}…",
+          "projectGroupScanFailed": "Impossible d’analyser le groupe de projets.",
+          "projectGroupScanIncomplete": "L’analyse du dossier s’est arrêtée prématurément. Certains projets peuvent manquer.",
+          "noNewProjects": "Aucun nouveau projet trouvé.",
+          "projectGroupRefreshPartial": "Certains projets n’ont pas pu être ajoutés au groupe.",
+          "projectGroupRefreshed": "Projets ajoutés à {{group}}.",
+          "placeProjectGroup": "Placer le groupe",
+          "placeGroupFirst": "Avant les projets",
+          "placeGroupAfter": "Après {{project}}",
+          "projectGroupOrderFailed": "Impossible de déplacer le groupe. Vérifiez la connexion et la version de l’hôte.",
           "7a8b9c0d1e": "Mise à jour requise",
           "hostAuthNeeded": "Authentification requise",
           "hostDisconnected": "Déconnecté",

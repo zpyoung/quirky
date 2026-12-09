@@ -5290,6 +5290,7 @@
           "keepDefaultBranchAria": "Mantener visible la rama predeterminada al ocultar los espacios de trabajo en reposo"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "Elegir host…",
           "projects": "Proyectos",
           "92154beb7e": "Nuevo espacio de trabajo",
           "49f62c5665": "Tablero de espacios de trabajo",
@@ -5558,6 +5559,7 @@
           "fed49903c9": "{{value0}} en vivo {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "Nuevo árbol de trabajo secundario…",
           "c39c37676a": "Crea un grupo y mueve este proyecto a él.",
           "6664418e98": "Nuevo grupo de proyecto",
           "e091caab15": "No se pudo encontrar el proyecto.",
@@ -5595,6 +5597,19 @@
           "showProject": "Mostrar proyecto",
           "hiddenProjects": "Proyectos ocultos",
           "projectVisibilityFailed": "No se pudo cambiar la visibilidad del proyecto. Comprueba la conexión y la versión del host.",
+          "collapseProjects": "Contraer todos los proyectos",
+          "expandProjects": "Expandir todos los proyectos",
+          "refreshProjectGroup": "Actualizar proyectos",
+          "refreshingProjectGroup": "Actualizando {{group}}…",
+          "projectGroupScanFailed": "No se pudo explorar el grupo de proyectos.",
+          "projectGroupScanIncomplete": "La búsqueda en la carpeta terminó antes de tiempo. Pueden faltar proyectos.",
+          "noNewProjects": "No se encontraron proyectos nuevos.",
+          "projectGroupRefreshPartial": "No se pudieron añadir algunos proyectos al grupo.",
+          "projectGroupRefreshed": "Se añadieron proyectos a {{group}}.",
+          "placeProjectGroup": "Colocar grupo",
+          "placeGroupFirst": "Antes de los proyectos",
+          "placeGroupAfter": "Después de {{project}}",
+          "projectGroupOrderFailed": "No se pudo reordenar el grupo. Comprueba la conexión y la versión del host.",
           "d880ea0744": "Crea un grupo y mueve este proyecto a él.",
           "bc1460beb3": "Actualiza el nombre del grupo que se muestra en la barra lateral.",
           "13757c053c": "Nuevo grupo de proyecto",

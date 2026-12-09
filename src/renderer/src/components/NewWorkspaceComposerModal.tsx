@@ -45,6 +45,7 @@ type ComposerModalData = {
   taskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialBaseBranch?: string
+  initialParentWorktreeId?: string
   initialWorkspaceStatus?: WorkspaceStatus
   enableIssueAutomation?: boolean
   contextualTourSource?: string
@@ -143,6 +144,7 @@ function QuickTabBody({
     initialProjectGroupId: modalData.initialProjectGroupId,
     initialWorkspaceStatus: modalData.initialWorkspaceStatus,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
+    initialParentWorktreeId: modalData.initialParentWorktreeId,
     persistDraft: false,
     onCreated: onClose,
     isSubmissionCancelled,

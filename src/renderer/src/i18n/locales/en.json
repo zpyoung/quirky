@@ -5657,6 +5657,7 @@
           "keepDefaultBranchAria": "Keep the default branch visible while hiding sleeping workspaces"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "Choose host…",
           "projects": "Projects",
           "spaces": "Spaces",
           "92154beb7e": "New workspace",
@@ -5936,6 +5937,7 @@
           "fed49903c9": "{{value0}} live {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "New child worktree…",
           "c39c37676a": "Create a group and move this project into it.",
           "6664418e98": "New Project Group",
           "e091caab15": "The project could not be found",
@@ -5973,6 +5975,19 @@
           "showProject": "Show project",
           "hiddenProjects": "Hidden projects",
           "projectVisibilityFailed": "Could not change project visibility. Check the host connection and version.",
+          "collapseProjects": "Collapse all projects",
+          "expandProjects": "Expand all projects",
+          "refreshProjectGroup": "Refresh projects",
+          "refreshingProjectGroup": "Refreshing {{group}}…",
+          "projectGroupScanFailed": "Could not scan the project group.",
+          "projectGroupScanIncomplete": "The folder scan stopped early. Some projects may be missing.",
+          "noNewProjects": "No new projects found.",
+          "projectGroupRefreshPartial": "Some projects could not be added to the group.",
+          "projectGroupRefreshed": "Added projects to {{group}}.",
+          "placeProjectGroup": "Place group",
+          "placeGroupFirst": "Before projects",
+          "placeGroupAfter": "After {{project}}",
+          "projectGroupOrderFailed": "Could not reorder the group. Check the host connection and version.",
           "7a8b9c0d1e": "Update required",
           "hostAuthNeeded": "Authentication needed",
           "hostDisconnected": "Disconnected",
