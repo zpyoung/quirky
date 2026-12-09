@@ -1,5 +1,6 @@
 import {
   isDocumentBodyOrNull,
+  isTerminalImeInputContextRefocusPending,
   refreshTerminalImeInputContext,
   scheduleNextFrame,
   type TerminalImeInputContextRefocusScheduler
@@ -18,6 +19,27 @@ export function setRegularTerminalInputFocusAttribute(focused: boolean): void {
     return
   }
   document.documentElement.toggleAttribute(REGULAR_TERMINAL_INPUT_FOCUSED_ATTRIBUTE, focused)
+}
+
+// returning from a browser guest gives the helper no text-field relatedTarget, yet macOS keeps
+// the guest's input context; a page focus loss marks the next helper arrival for a rebuild
+let pageFocusLostSinceHelperArrival = false
+let pageFocusLossTracked = false
+
+export function trackPageFocusLossForTerminalIme(): void {
+  if (pageFocusLossTracked || typeof window === 'undefined') {
+    return
+  }
+  pageFocusLossTracked = true
+  window.addEventListener('blur', () => {
+    pageFocusLostSinceHelperArrival = true
+  })
+}
+
+export function consumePageFocusLossForTerminalIme(): boolean {
+  const lost = pageFocusLostSinceHelperArrival
+  pageFocusLostSinceHelperArrival = false
+  return lost
 }
 
 export function getPaneOwnedActiveHelperTextarea(
@@ -122,7 +144,11 @@ export function resyncTerminalFocusForWindowFocus(args: {
         isDocumentBodyOrNull(active, reclaimedHelper.ownerDocument)
       ) {
         reclaimedHelper.focus()
-        if (reclaimedHelper.ownerDocument.activeElement === reclaimedHelper) {
+        // the reclaim's focusin may start an input-context refresh, which blurs until next frame
+        if (
+          reclaimedHelper.ownerDocument.activeElement === reclaimedHelper ||
+          isTerminalImeInputContextRefocusPending(reclaimedHelper)
+        ) {
           args.syncFocused(true)
         } else {
           syncFocusAfterFailedReclaim(reclaimedHelper.ownerDocument.activeElement, args.syncFocused)
@@ -138,18 +164,22 @@ export function resyncTerminalFocusForWindowFocus(args: {
 
   // Why: macOS app reactivation leaves a stale NSTextInputContext on the
   // still-focused helper (electron#32307/#34952); non-mac returns false inside.
-  refreshTerminalImeInputContext(reclaimedHelper, {
+  const refreshed = refreshTerminalImeInputContext(reclaimedHelper, {
     isMac: args.isMac,
     // Why: if another control wins during the refresh frame, the terminal
     // mirror must follow that owner instead of remaining latched true.
     onRefocusSkipped: (active) => syncFocusAfterFailedReclaim(active, args.syncFocused),
     scheduleRefocus: args.scheduleRefocus
   })
+  if (refreshed) {
+    // this refresh covers the page focus loss; its refocus must not start a second one
+    consumePageFocusLossForTerminalIme()
+  }
 
   return true
 }
 
-function syncFocusAfterFailedReclaim(
+export function syncFocusAfterFailedReclaim(
   activeElement: Element | null,
   syncFocused: TerminalInputFocusSync
 ): void {
