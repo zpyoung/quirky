@@ -6,21 +6,23 @@ import type {
   SkillDiscoveryResult,
   SkillSourceKind
 } from '../../src/shared/skills'
+import { ORCHESTRATION_SKILL_NAME } from '../../src/shared/agent-feature-install-commands'
 import { ORCHESTRATION_ENABLED_STORAGE_KEY } from '../../src/renderer/src/lib/orchestration-setup-state'
 
 type MockSkillDiscoveryGlobal = typeof globalThis & {
   __quirkySettingsSkillDiscoveryResult?: SkillDiscoveryResult
 }
 
-function makeSkill(sourceKind: SkillSourceKind, directoryPath: string): DiscoveredSkill {
+function makeSkill(sourceKind: SkillSourceKind, rootPath: string): DiscoveredSkill {
+  const directoryPath = `${rootPath}/${ORCHESTRATION_SKILL_NAME}`
   return {
     id: `${sourceKind}-quirky-cli`,
-    name: 'orchestration',
+    name: ORCHESTRATION_SKILL_NAME,
     description: null,
     providers: ['agent-skills'],
     sourceKind,
     sourceLabel: sourceKind,
-    rootPath: directoryPath.replace(/[\\/]orchestration$/, ''),
+    rootPath,
     directoryPath,
     skillFilePath: `${directoryPath}/SKILL.md`,
     installed: true,
@@ -104,8 +106,8 @@ test.describe('Settings skill detection', () => {
     await installMockSkillDiscovery(
       electronApp,
       discoveryResult([
-        makeSkill('repo', '/workspace/.agents/skills/orchestration'),
-        makeSkill('plugin', '/Users/test/.codex/plugins/cache/vendor/orchestration')
+        makeSkill('repo', '/workspace/.agents/skills'),
+        makeSkill('plugin', '/Users/test/.codex/plugins/cache/vendor')
       ])
     )
 
@@ -121,7 +123,7 @@ test.describe('Settings skill detection', () => {
 
     await setMockSkillDiscovery(
       electronApp,
-      discoveryResult([makeSkill('home', '/Users/test/.agents/skills/orchestration')])
+      discoveryResult([makeSkill('home', '/Users/test/.agents/skills')])
     )
     await section.getByRole('button', { name: 'Re-check' }).click()
 
