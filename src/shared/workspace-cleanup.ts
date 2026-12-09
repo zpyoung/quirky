@@ -2,6 +2,9 @@
 import type { WorkspaceCleanupBrowseState } from './workspace-cleanup-browse-state'
 import type { ExecutionHostId } from './execution-host'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
+import type { WorktreeAtRiskLocalFiles } from './worktree-at-risk-local-files'
+import type { AutomationWorkspaceProvenance } from './worktree/types'
+import { isFinalAutomationRunStatus, type AutomationRun } from './automations-types'
 
 export const WORKSPACE_CLEANUP_CLASSIFIER_VERSION = 2
 export const WORKSPACE_CLEANUP_ARCHIVED_IDLE_MS = 7 * 24 * 60 * 60 * 1000
@@ -9,7 +12,29 @@ export const WORKSPACE_CLEANUP_IDLE_MS = 30 * 24 * 60 * 60 * 1000
 
 export type WorkspaceCleanupTier = 'ready' | 'review' | 'protected'
 
-export type WorkspaceCleanupReason = 'archived' | 'idle-clean'
+export type WorkspaceCleanupReason =
+  | 'archived'
+  | 'idle-clean'
+  | 'merged'
+  | 'unchanged'
+  | 'automation-run'
+  | 'orchestration-worker'
+
+/** What HEAD holds beyond the workspace's base ref (worktree base, else project base, else repo default). */
+export type WorkspaceCleanupMergeEvidence = {
+  /** Merged review for the branch; `containsHead` when HEAD is its head or the provider confirmed it. */
+  mergedReview?: {
+    number: number
+    provider: 'github'
+    containsHead: boolean
+  }
+  /** Every change on HEAD is in the base: an ancestor, or Git proved a squash or rebase landed it. */
+  headInDefaultBranch: boolean
+  /** Commits on HEAD the base ref cannot reach. */
+  aheadOfDefault: number
+  /** Set only for a released orchestration worker's workspace: every change on HEAD is in its coordinator's branch. */
+  headInCoordinatorBranch?: boolean
+}
 
 export type WorkspaceCleanupInactivityInput = {
   isArchived: boolean
@@ -27,9 +52,13 @@ export type WorkspaceCleanupBlocker =
   | 'volatile-local-context'
   | 'recent-visible-context'
   | 'live-agent'
+  | 'open-pr'
+  | 'workstream-member'
+  | 'avatar-held'
   | 'ssh-disconnected'
   | 'git-status-error'
   | 'dirty-files'
+  | 'ignored-files'
   | 'unpushed-commits'
   | 'unknown-base'
   | 'dismissed'
@@ -81,6 +110,12 @@ export type WorkspaceCleanupCandidate = {
     upstreamAhead: number | null
     upstreamBehind: number | null
     checkedAt: number | null
+    /** Changed/untracked entries in `git status`; absent from older hosts. */
+    dirtyFileCount?: number | null
+    /** Absent when Git was not read or the base ref could not be resolved. */
+    merge?: WorkspaceCleanupMergeEvidence
+    /** Absent from older hosts, which never checked ignored files. */
+    atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
   }
   fingerprint: string
 }
@@ -155,6 +190,8 @@ const LEGACY_WORKSPACE_CLEANUP_HARD_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocke
   'volatile-local-context',
   'live-agent',
   'recent-visible-context',
+  'workstream-member',
+  'avatar-held',
   'ssh-disconnected',
   'git-status-error',
   'dirty-files',
@@ -166,6 +203,8 @@ const LEGACY_WORKSPACE_CLEANUP_HARD_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocke
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
   'folder-repo',
+  'workstream-member',
+  'avatar-held',
   'ssh-disconnected'
 ])
 
@@ -190,6 +229,15 @@ export function shouldForceWorkspaceCleanupRemoval(
     candidate.git.clean !== true ||
     candidate.git.checkedAt === null ||
     candidate.blockers.some((blocker) => WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS.has(blocker))
+  )
+}
+
+/** Rows the user must review before removal; ignored files never make git refuse, so they need no force. */
+export function needsWorkspaceCleanupRemovalApproval(
+  candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
+): boolean {
+  return (
+    shouldForceWorkspaceCleanupRemoval(candidate) || candidate.blockers.includes('ignored-files')
   )
 }
 
@@ -256,6 +304,63 @@ export function getWorkspaceCleanupInactivityReasons(
     reasons.push('idle-clean')
   }
   return reasons
+}
+
+/** HEAD's commits already live in the base, a merged review or the coordinator's branch, so removing it loses no commits. */
+export function isWorkspaceCleanupHeadLanded(
+  merge: WorkspaceCleanupMergeEvidence | undefined
+): boolean {
+  return (
+    merge !== undefined &&
+    (merge.headInDefaultBranch ||
+      merge.mergedReview?.containsHead === true ||
+      merge.headInCoordinatorBranch === true)
+  )
+}
+
+/** A workspace a worker start created, whose worker was released, and whose commits already landed or live on a remote. */
+export function getWorkspaceCleanupOrchestrationWorkerReasons(
+  releasedWorker: boolean,
+  merge: WorkspaceCleanupMergeEvidence | undefined,
+  headOnRemote = false
+): WorkspaceCleanupReason[] {
+  return releasedWorker && (isWorkspaceCleanupHeadLanded(merge) || headOnRemote)
+    ? ['orchestration-worker']
+    : []
+}
+
+export function getWorkspaceCleanupMergeReasons(
+  merge: WorkspaceCleanupMergeEvidence | undefined
+): WorkspaceCleanupReason[] {
+  if (!merge) {
+    return []
+  }
+  // A Git-proved squash or rebase is a merge even when no review was cached for the branch.
+  const merged =
+    merge.mergedReview?.containsHead === true ||
+    (merge.headInDefaultBranch && (merge.aheadOfDefault > 0 || merge.mergedReview !== undefined))
+  if (merged) {
+    return ['merged']
+  }
+  return merge.aheadOfDefault === 0 ? ['unchanged'] : []
+}
+
+export type WorkspaceCleanupAutomationRunLookup = (
+  runId: string
+) => Pick<AutomationRun, 'status' | 'terminalPtyId'> | undefined
+
+/** The run that created this workspace is over and its automation no longer holds the run's terminal. */
+export function getWorkspaceCleanupAutomationRunReasons(
+  provenance: AutomationWorkspaceProvenance | undefined,
+  findRun: WorkspaceCleanupAutomationRunLookup
+): WorkspaceCleanupReason[] {
+  if (!provenance) {
+    return []
+  }
+  const run = findRun(provenance.automationRunId)
+  return run && isFinalAutomationRunStatus(run.status) && !run.terminalPtyId
+    ? ['automation-run']
+    : []
 }
 
 /** Newest activity stamp Quirky itself persisted; 0 when it never observed the workspace. */

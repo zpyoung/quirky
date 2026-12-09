@@ -1,3 +1,4 @@
+import { useUnsavedEditorHostReport } from '../runtime/unsaved-editor-host-report'
 import { useAppStore } from '../store'
 import { useClosedEditorTabCleanup } from '../components/editor/useClosedEditorTabCleanup'
 import { useIpcEvents } from '../hooks/useIpcEvents'
@@ -50,6 +51,7 @@ export function useAppShellServices(): void {
   useIpcEvents()
   useProfileStateSaveDelayNotice()
   useRemoteRuntimeRecoveryTriggers()
+  useUnsavedEditorHostReport()
   useVisibleReviewRefreshReporting()
   useVisibleHostedReviewRefresh({ enabled: workspaceSessionReady })
   useTerminalViewerColorPublication()

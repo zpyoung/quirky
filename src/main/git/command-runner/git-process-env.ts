@@ -13,6 +13,14 @@ export function gitOptionalLocksDisabledEnv(
   }
 }
 
+/** Git 2.44+ skips partial-clone lazy fetches; older Git is refused every transport. */
+export const OFFLINE_GIT_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' }
+
+/** For reads that must never reach a remote. */
+export function offlineGitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, ...OFFLINE_GIT_ENV }
+}
+
 /**
  * Append git config via the GIT_CONFIG_COUNT/KEY_n/VALUE_n env protocol (git >= 2.31),
  * composing with any count already in `env` so we never clobber a caller's config.

@@ -3064,9 +3064,15 @@
             "volatileLocalContextBlocker": "Contexto local volátil",
             "recentVisibleContextBlocker": "Pestañas visitadas recientemente",
             "liveAgentBlocker": "Agente activo",
+            "workstreamMemberBlocker": "En un workstream abierto",
+            "avatarHeldBlocker": "Retenido por el avatar",
+            "openPrBlocker": "Pull request abierto",
             "sshDisconnectedBlocker": "Remoto no disponible",
             "gitStatusErrorBlocker": "Estado de Git no disponible",
             "dirtyFilesBlocker": "Archivos modificados",
+            "ignoredFilesBlocker": "Archivos locales ignorados",
+            "ignoredFilesNamed": "Archivos ignorados: {{value0}}",
+            "ignoredFilesUnchecked": "Archivos ignorados no comprobados del todo",
             "unknownBaseBlocker": "No se pudieron verificar confirmaciones sin enviar",
             "dismissedBlocker": "Ignorado"
           },
@@ -3079,6 +3085,12 @@
                 }
               }
             }
+          },
+          "reasonSentence": {
+            "merged": "Fusionado en la rama base",
+            "orchestrationWorker": "Worker liberado, su trabajo ya está integrado",
+            "automationRun": "Ejecución de automatización finalizada",
+            "unchanged": "Sin cambios respecto a la rama base"
           }
         }
       },

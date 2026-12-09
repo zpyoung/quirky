@@ -8,6 +8,7 @@ import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences
 } from '../worktree/visibility-sources'
+import { RepoWorkspaceCleanupPolicyParam } from './workspace-cleanup-policy-params'
 import { OptionalFiniteNumber, OptionalString } from './rpc-param-primitives'
 
 export const RepoSourceControlAiOverrides = z
@@ -89,7 +90,8 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       externalWorktreeDiscoverySuppressedAt: z.number().finite().nullable().optional(),
       projectGroupId: OptionalString.nullable().optional(),
       projectGroupOrder: OptionalFiniteNumber,
-      sourceControlAi: RepoSourceControlAiOverrides
+      sourceControlAi: RepoSourceControlAiOverrides,
+      workspaceCleanupPolicy: RepoWorkspaceCleanupPolicyParam.optional()
     })
   })
 }

@@ -3065,9 +3065,15 @@
             "volatileLocalContextBlocker": "揮発性のローカルコンテキスト",
             "recentVisibleContextBlocker": "最近表示したタブ",
             "liveAgentBlocker": "アクティブな Agent",
+            "workstreamMemberBlocker": "オープンなワークストリーム内",
+            "avatarHeldBlocker": "アバターが保持中",
+            "openPrBlocker": "オープンなプルリクエスト",
             "sshDisconnectedBlocker": "リモート利用不可",
             "gitStatusErrorBlocker": "Git 状態を利用できません",
             "dirtyFilesBlocker": "変更済みファイル",
+            "ignoredFilesBlocker": "無視されたローカルファイル",
+            "ignoredFilesNamed": "無視されたファイル: {{value0}}",
+            "ignoredFilesUnchecked": "無視されたファイルは完全には確認されていません",
             "unknownBaseBlocker": "未プッシュのコミットを確認できませんでした",
             "dismissedBlocker": "無視済み"
           },
@@ -3080,6 +3086,12 @@
                 }
               }
             }
+          },
+          "reasonSentence": {
+            "merged": "ベースブランチにマージ済み",
+            "orchestrationWorker": "ワーカーは解放済みで、作業は反映済み",
+            "automationRun": "オートメーションの実行が完了",
+            "unchanged": "ベースブランチからの変更なし"
           }
         }
       },

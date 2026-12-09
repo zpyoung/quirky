@@ -19,6 +19,7 @@ import { activeNotificationsById } from '../ipc/native-notification-lifecycle'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mute'
+import { setWorkspaceCleanupWorkstreamMembership } from '../workspace-cleanup-holds'
 import { setWorkstreamEscalationHandler } from './workstream-escalation-port'
 import { WorkstreamDecisions, setWorkstreamDecisions } from './workstream-decisions'
 import type { DecisionNotice, DecisionTarget } from './workstream-decisions'
@@ -400,6 +401,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
       service.setMilestoneHandler(createMilestoneRecorder({ now: Date.now, offer: offerToAvatar }))
       const members = new WorkstreamMemberIndex(service)
       setWorkspaceQuietPredicate((workspaceId) => members.isMemberWorkspace(workspaceId))
+      setWorkspaceCleanupWorkstreamMembership((worktreeId) => members.isMemberWorkspace(worktreeId))
       void members.start()
 
       // the stores these watch open lazily, so nothing is touched until a workstream is active

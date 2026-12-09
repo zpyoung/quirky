@@ -9,13 +9,23 @@ import {
   getNoUnpushedCommitsLabel,
   getUncommittedChangesLabel,
   getUnpushedCommitsLabel,
-  getWorkspaceCleanupBlockerLabel
+  getWorkspaceCleanupBlockerLabel,
+  formatWorkspaceCleanupIgnoredFilesLabel
 } from './workspace-cleanup-candidate-labels'
 
 export type StatusPillTone = 'neutral' | 'ready' | 'review' | 'destructive'
 
 export function getWorkspaceCleanupBlockerLabels(candidate: WorkspaceCleanupCandidate): string[] {
-  return candidate.blockers.map((blocker) => getWorkspaceCleanupBlockerLabel(blocker))
+  return candidate.blockers.map((blocker) => getBlockerDisplayLabel(candidate, blocker))
+}
+
+function getBlockerDisplayLabel(
+  candidate: WorkspaceCleanupCandidate,
+  blocker: WorkspaceCleanupCandidate['blockers'][number]
+): string {
+  return blocker === 'ignored-files'
+    ? formatWorkspaceCleanupIgnoredFilesLabel(candidate.git.atRiskLocalFiles)
+    : getWorkspaceCleanupBlockerLabel(blocker)
 }
 
 export function getCandidateFactStatuses(candidate: WorkspaceCleanupCandidate): {
@@ -30,7 +40,7 @@ export function getCandidateFactStatuses(candidate: WorkspaceCleanupCandidate): 
               'auto.components.workspace.cleanup.WorkspaceCleanupDialog.e8b3741ff7',
               'Ignored'
             )
-          : getWorkspaceCleanupBlockerLabel(blocker),
+          : getBlockerDisplayLabel(candidate, blocker),
       tone: blocker === 'git-status-error' || blocker === 'unknown-base' ? 'destructive' : 'neutral'
     }))
   }
