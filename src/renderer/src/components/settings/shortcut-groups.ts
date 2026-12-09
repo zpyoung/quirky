@@ -18,13 +18,12 @@ export const EMPTY_DISABLED_TUI_AGENTS: readonly TuiAgent[] = []
 
 export const getLocalizedShortcutDefinitions = createLocalizedCatalog(() =>
   KEYBINDING_DEFINITIONS.map((definition) => {
-    if (definition.id !== 'tab.newBrowserSplitRight') {
-      return definition
-    }
-    const title = translate(
-      'keybindings.title.tabNewBrowserSplitRight',
-      'New browser tab in right split'
-    )
+    const title =
+      definition.id === 'tab.newBrowserSplitRight'
+        ? translate('keybindings.title.tabNewBrowserSplitRight', 'New browser tab in right split')
+        : definition.id === 'view.plugins'
+          ? translate('keybindings.title.viewPlugins', 'Open Plugins')
+          : definition.title
     return title === definition.title ? definition : { ...definition, title }
   })
 )

@@ -1,7 +1,8 @@
 {
   "keybindings": {
     "title": {
-      "tabNewBrowserSplitRight": "New browser tab in right split"
+      "tabNewBrowserSplitRight": "New browser tab in right split",
+      "viewPlugins": "Open Plugins"
     }
   },
   "csv": {
