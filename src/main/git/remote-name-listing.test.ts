@@ -13,6 +13,7 @@ vi.mock('../github/local-git-config-signature', () => ({
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-url-probe'
 import {
   _resetRemoteNameListingCache,
+  isRemoteListedAbsent,
   listCachedRemoteNames,
   shouldProbeGitRemote
 } from './remote-name-listing'
@@ -169,5 +170,27 @@ describe('cached git remote name listing', () => {
   it('fails open for an SSH repo instead of listing locally', async () => {
     await expect(shouldProbeGitRemote('/remote/repo', 'upstream', 'ssh-1')).resolves.toBe(true)
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
+  })
+
+  it('answers a missing remote from the signed listing without spawning Git', async () => {
+    gitExecFileAsyncMock.mockResolvedValue({ stdout: 'upstream\n' })
+    await listCachedRemoteNames('/repo')
+    gitExecFileAsyncMock.mockClear()
+
+    await expect(isRemoteListedAbsent('/repo', 'origin')).resolves.toBe(true)
+    await expect(isRemoteListedAbsent('/repo', 'upstream')).resolves.toBe(false)
+    expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
+
+    readLocalGitConfigSignatureMock.mockImplementation(async () => 'sig-2')
+    await expect(isRemoteListedAbsent('/repo', 'origin')).resolves.toBe(false)
+  })
+
+  it('never calls a remote absent from an unsigned listing or for an SSH repo', async () => {
+    readLocalGitConfigSignatureMock.mockImplementation(async () => undefined)
+    gitExecFileAsyncMock.mockResolvedValue({ stdout: 'upstream\n' })
+    await listCachedRemoteNames('/repo')
+
+    await expect(isRemoteListedAbsent('/repo', 'origin')).resolves.toBe(false)
+    await expect(isRemoteListedAbsent('/repo', 'origin', 'ssh-1')).resolves.toBe(false)
   })
 })
