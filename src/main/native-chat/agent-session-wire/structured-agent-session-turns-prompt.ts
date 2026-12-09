@@ -39,6 +39,7 @@ export type AgentSessionPromptRequest = {
   /** A decision id; or, from a client that predates `answers`, a question answer packed into one id. */
   optionId?: string
   answers?: AgentSessionQuestionAnswer[]
+  canCommit?: () => boolean
 }
 
 function invalid(
@@ -145,6 +146,9 @@ export async function performPrompt(
       response,
       fence: ctx.fence,
       commit: async () => {
+        if (input.canCommit && !input.canCommit()) {
+          throw new AgentSessionPromptUnavailableError(input.itemId)
+        }
         committed.item = await ctx.journal.appendItem(
           identity,
           { ...prompt, resolution },

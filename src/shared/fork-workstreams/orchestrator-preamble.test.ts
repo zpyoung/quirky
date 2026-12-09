@@ -28,17 +28,6 @@ describe('buildOrchestratorPreamble', () => {
     expect(text).toContain('6')
   })
 
-  it('promises worker-quiet wakes only while heartbeats are on, at three intervals', () => {
-    const base = { workstreamName: 'x', folderPath: '/tmp/x', mode: 'fresh', workerCap: 4 } as const
-
-    expect(buildOrchestratorPreamble({ ...base, heartbeatIntervalMinutes: 10 })).toContain(
-      'three heartbeat intervals (30 minutes)'
-    )
-    const off = buildOrchestratorPreamble({ ...base, heartbeatIntervalMinutes: null })
-    expect(off).toContain("workers you start don't trigger `worker-quiet`")
-    expect(off).not.toContain('Quirky also wakes you with `worker-quiet`')
-  })
-
   it('tells a restarted or reopened orchestrator it replaces an earlier one', () => {
     for (const mode of ['restart', 'reopen'] as const) {
       const text = buildOrchestratorPreamble({

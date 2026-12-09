@@ -127,6 +127,6 @@ export type ListProjectViewsArgs = {
 }
 
 export type ListAccessibleProjectsArgs = {
-  /** GitHub host (e.g. GHES); absent means github.com. */
+  /** GitHub host (e.g. GHES); absent means gh's own default host. */
   host?: string
 }

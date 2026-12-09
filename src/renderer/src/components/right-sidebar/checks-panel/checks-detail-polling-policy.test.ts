@@ -45,4 +45,15 @@ describe('detailed checks refresh policy', () => {
     policy.fail()
     expect(policy.delayMs('merged', 'success', 240_000)).toBe(240_000)
   })
+
+  it('reports running checks only after a successful read that still shows them pending', () => {
+    const policy = new ChecksDetailPollingPolicy()
+    expect(policy.checksRunning()).toBe(false)
+    policy.accept([{ name: 'Build', url: null, status: 'in_progress', conclusion: null }])
+    expect(policy.checksRunning()).toBe(true)
+    policy.fail()
+    expect(policy.checksRunning()).toBe(false)
+    policy.accept([{ name: 'Build', url: null, status: 'completed', conclusion: 'success' }])
+    expect(policy.checksRunning()).toBe(false)
+  })
 })

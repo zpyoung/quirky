@@ -26,6 +26,7 @@ import {
   gitHubPRWhoChange,
   gitHubPRWhoPreset
 } from './task-page-pr-chips'
+import { deriveGitHubTaskPreset } from './task-page-preset-highlight'
 
 function PresetChip({
   label,
@@ -77,7 +78,6 @@ export function TaskPageGitHubFilters({
     appliedTaskSearch,
     setAppliedTaskSearch,
     taskSearchInputRef,
-    activeTaskPreset,
     setActiveTaskPreset,
     setTaskRefreshNonce,
     perRepoSourceState,
@@ -100,6 +100,7 @@ export function TaskPageGitHubFilters({
     handleTaskSearchKeyDown,
     githubTasksBusy
   } = model
+  const highlightedPreset = deriveGitHubTaskPreset(activeGithubTaskKind, appliedTaskQuery)
   const prStateChip = deriveGitHubPRStateChip(appliedTaskQuery)
   const prWhoChip = deriveGitHubPRWhoChip(appliedTaskQuery)
   // Why: filter metadata for the primary slug is read from the host that owns the repo it came from.
@@ -167,9 +168,10 @@ export function TaskPageGitHubFilters({
             <PresetChip
               key={option.id}
               label={option.label}
-              active={activeTaskPreset === option.id}
+              active={highlightedPreset === option.id}
               onSelect={() => {
                 const query = option.query
+                model.filteredDraftResumeRef.current = null
                 setTaskSearchInput(query)
                 setAppliedTaskSearch(query)
                 setActiveTaskPreset(option.id)

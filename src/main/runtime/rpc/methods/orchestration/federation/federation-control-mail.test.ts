@@ -272,9 +272,9 @@ describe('orchestration federation control mail', () => {
     })
   })
 
-  it('uses imported types for waiter eligibility and returns the oldest full batch', async () => {
+  it('wakes only matching filtered waiters and consumes the oldest full batch once', async () => {
     vi.useFakeTimers()
-    await dispatchImport(importRequest('import-heartbeat', 1, 'relay-heartbeat', 'heartbeat'))
+    await dispatchImport(importRequest('import-question', 1, 'relay-question', 'question'))
 
     const escalationWaiter = workerDispatcher.dispatch(
       checkRequest('wait-escalation', true, 1_000, 'escalation')
@@ -288,8 +288,9 @@ describe('orchestration federation control mail', () => {
       ok: true,
       result: {
         count: 2,
+        deliveryAcknowledged: true,
         messages: [
-          { id: 'relay-heartbeat', type: 'heartbeat' },
+          { id: 'relay-question', type: 'question' },
           { id: 'relay-escalation', type: 'escalation' }
         ]
       }
@@ -300,6 +301,7 @@ describe('orchestration federation control mail', () => {
       ok: true,
       result: { count: 0, timedOut: true }
     })
+    expect(workerDb.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
   })
 
   function checkRequest(id: string, wait = false, timeoutMs = 5_000, types?: string): RpcRequest {

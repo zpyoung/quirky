@@ -140,7 +140,7 @@ export {
   getWorkItemCountedTotalPages,
   isGitHubWorkItemsSshRemoteRequiredError,
   PER_REPO_FETCH_LIMIT,
-  sortWorkItemsByNumber,
+  sortWorkItemsByRecency,
   taskPageToGitHubApiPage
 } from '../../../src/shared/work-items'
 export {

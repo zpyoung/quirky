@@ -18,6 +18,7 @@ import {
   PANE_KEY,
   pointerCount,
   PTY_ID,
+  publishMailboxPane,
   registerSecondPane,
   SECOND_LAUNCH_TOKEN,
   SECOND_LEAF_ID,
@@ -49,19 +50,23 @@ describe('orchestration notification mailbox consistency', () => {
     }
   })
 
+  function rebindToNewRun(db: OrchestrationDb, objective: string) {
+    const run = createBoundRun(db, objective)
+    db.bindRun({ runId: run.id, coordinatorHandle: TERMINAL_HANDLE, coordinatorPaneKey: PANE_KEY })
+    return run
+  }
+
   it('never points direct Run A mail after the pane is rebound to Run B', async () => {
     vi.useFakeTimers()
     const db = new OrchestrationDb(':memory:')
     const first = createRuntime(db)
     const runA = createBoundRun(db, 'Run A')
     const staleDirectMessage = insertDirectRunMessage(db, runA.id, 'Run A completion')
-    const runB = createBoundRun(db, 'Run B')
+    const runB = rebindToNewRun(db, 'Run B')
 
     await driveToLiveIdle(first.runtime)
     const checked = await checkBoundMailbox(first.runtime)
-    const mismatch = pointerCount(first.write) > 0 && checked.count === 0
-
-    expect(mismatch).toBe(false)
+    expect(pointerCount(first.write)).toBe(0)
     expect(checked).toMatchObject({
       runId: runB.id,
       deliveryId: null,
@@ -112,7 +117,7 @@ describe('orchestration notification mailbox consistency', () => {
     const oldDb = new OrchestrationDb(dbPath)
     const runA = createBoundRun(oldDb, 'Persisted Run A')
     const message = insertDirectRunMessage(oldDb, runA.id, 'Persisted Run A completion')
-    createBoundRun(oldDb, 'Persisted Run B')
+    rebindToNewRun(oldDb, 'Persisted Run B')
     sqliteFor(oldDb)
       .prepare('UPDATE messages SET to_handle = ? WHERE id = ?')
       .run(TERMINAL_HANDLE, message.id)
@@ -156,7 +161,7 @@ describe('orchestration notification mailbox consistency', () => {
     const messages = Array.from({ length: 151 }, (_, index) =>
       insertDirectRunMessage(db, runA.id, `Backlog message ${index}`)
     )
-    createBoundRun(db, 'Backlog Run B')
+    rebindToNewRun(db, 'Backlog Run B')
     const placeholders = messages.map(() => '?').join(',')
     sqliteFor(db)
       .prepare(`UPDATE messages SET to_handle = ? WHERE id IN (${placeholders})`)
@@ -182,6 +187,7 @@ describe('orchestration notification mailbox consistency', () => {
     await vi.advanceTimersToNextTimerAsync()
     expect(directRemaining()).toBe(0)
     expect(notify).toHaveBeenCalledTimes(4)
+    expect(notify.mock.calls).toEqual(Array.from({ length: 4 }, () => [`run:${runA.id}`, 'status']))
     expect(pointerCount(harness.write)).toBe(0)
     db.close()
   })
@@ -299,7 +305,7 @@ describe('orchestration notification mailbox consistency', () => {
     await driveToLiveIdle(first.runtime)
     expect(pointerCount(first.write)).toBe(1)
 
-    const runB = createBoundRun(firstDb, 'Run B')
+    const runB = rebindToNewRun(firstDb, 'Run B')
     await vi.advanceTimersByTimeAsync(500)
     expect(first.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)
     expect(firstDb.getMessageById(message.id)?.delivered_at).toBeNull()
@@ -309,9 +315,7 @@ describe('orchestration notification mailbox consistency', () => {
     const restarted = createRuntime(restartedDb)
     await driveToLiveIdle(restarted.runtime)
     const checked = await checkBoundMailbox(restarted.runtime)
-    const replayedMismatch = pointerCount(restarted.write) > 0 && checked.count === 0
-
-    expect(replayedMismatch).toBe(false)
+    expect(pointerCount(restarted.write)).toBe(0)
     expect(checked).toMatchObject({ runId: runB.id, deliveryId: null, count: 0, messages: [] })
     expect(restartedDb.getMessageById(message.id)).toMatchObject({
       read: 0,
@@ -433,45 +437,52 @@ describe('orchestration notification mailbox consistency', () => {
     db.close()
   })
 
-  it('releases a staged pointer when its Run moves to another live pane', async () => {
-    vi.useFakeTimers()
-    const db = new OrchestrationDb(':memory:')
-    const harness = createRuntime(db)
-    const runA = createBoundRun(db, 'Run A')
-    const message = insertDirectRunMessage(db, runA.id, 'Run A completion')
-    await driveToLiveIdle(harness.runtime)
-    expect(pointerCount(harness.write)).toBe(1)
+  it.each([0, 500])(
+    'releases a staged pointer when its Run moves after %ims',
+    async (handoffDelay) => {
+      vi.useFakeTimers()
+      const db = new OrchestrationDb(':memory:')
+      const harness = createRuntime(db)
+      const runA = createBoundRun(db, 'Run A')
+      const message = insertDirectRunMessage(db, runA.id, 'Run A completion')
+      await driveToLiveIdle(harness.runtime)
+      expect(pointerCount(harness.write)).toBe(1)
 
-    createBoundRun(db, 'Run B')
-    registerSecondPane(harness.runtime, SECOND_LEAF_ID, false)
-    db.bindRun({
-      runId: runA.id,
-      coordinatorHandle: SECOND_TERMINAL_HANDLE,
-      coordinatorPaneKey: SECOND_PANE_KEY
-    })
-    harness.runtime.onPtyData(SECOND_PTY_ID, '\x1b]0;Codex working\x07', 1)
-    harness.runtime.onPtyData(SECOND_PTY_ID, '\x1b]0;Codex done\x07', 2)
-    await vi.advanceTimersByTimeAsync(500)
+      createBoundRun(db, 'Run B')
+      registerSecondPane(harness.runtime, SECOND_LEAF_ID, false)
+      if (handoffDelay) {
+        await vi.advanceTimersByTimeAsync(handoffDelay)
+        expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)
+      }
+      db.bindRun({
+        runId: runA.id,
+        coordinatorHandle: SECOND_TERMINAL_HANDLE,
+        coordinatorPaneKey: SECOND_PANE_KEY
+      })
+      harness.runtime.onPtyData(SECOND_PTY_ID, '\x1b]0;Codex working\x07', 1)
+      harness.runtime.onPtyData(SECOND_PTY_ID, '\x1b]0;Codex done\x07', 2)
+      await vi.advanceTimersByTimeAsync(500)
 
-    expect(
-      harness.write.mock.calls.filter(
-        ([ptyId, payload]) => ptyId === SECOND_PTY_ID && isMailboxPointer(payload)
-      )
-    ).toHaveLength(1)
-    expect(
-      harness.write.mock.calls.filter(([ptyId, payload]) => ptyId === PTY_ID && payload === '\r')
-    ).toHaveLength(0)
+      expect(
+        harness.write.mock.calls.filter(
+          ([ptyId, payload]) => ptyId === SECOND_PTY_ID && isMailboxPointer(payload)
+        )
+      ).toHaveLength(1)
+      expect(
+        harness.write.mock.calls.filter(([ptyId, payload]) => ptyId === PTY_ID && payload === '\r')
+      ).toHaveLength(0)
 
-    await vi.advanceTimersByTimeAsync(500)
-    const checked = await checkBoundMailbox(harness.runtime, {
-      terminal: SECOND_TERMINAL_HANDLE,
-      paneKey: SECOND_PANE_KEY,
-      launchToken: SECOND_LAUNCH_TOKEN
-    })
-    expect(checked).toMatchObject({ runId: runA.id, count: 1 })
-    expect(checked.messages).toEqual([expect.objectContaining({ id: message.id })])
-    db.close()
-  })
+      await vi.advanceTimersByTimeAsync(500)
+      const checked = await checkBoundMailbox(harness.runtime, {
+        terminal: SECOND_TERMINAL_HANDLE,
+        paneKey: SECOND_PANE_KEY,
+        launchToken: SECOND_LAUNCH_TOKEN
+      })
+      expect(checked).toMatchObject({ runId: runA.id, count: 1 })
+      expect(checked.messages).toEqual([expect.objectContaining({ id: message.id })])
+      db.close()
+    }
+  )
 
   it('serializes equivalent panes while newer mail arrives during Enter delay', async () => {
     vi.useFakeTimers()
@@ -562,24 +573,36 @@ describe('orchestration notification mailbox consistency', () => {
       db.close()
     }
   )
-  it('submits a staged pointer once when a live PTY is cold-parked before Enter', async () => {
-    vi.useFakeTimers()
-    const db = new OrchestrationDb(':memory:')
-    const harness = createRuntime(db)
-    const run = createBoundRun(db, 'Cold-park Run')
-    const message = insertDirectRunMessage(db, run.id, 'Submit while parked')
+  it.each(['unmounted', 'reloading'] as const)(
+    'resumes the same staged pointer after a %s pane republishes custody',
+    async (beforeRepublish) => {
+      vi.useFakeTimers()
+      const db = new OrchestrationDb(':memory:')
+      const harness = createRuntime(db)
+      const run = createBoundRun(db, 'Cold-park Run')
+      const message = insertDirectRunMessage(db, run.id, 'Submit while parked')
 
-    await driveToLiveIdle(harness.runtime)
-    expect(pointerCount(harness.write)).toBe(1)
-    // Parking unmounts the renderer leaf but intentionally leaves the PTY alive.
-    harness.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+      await driveToLiveIdle(harness.runtime)
+      expect(pointerCount(harness.write)).toBe(1)
+      if (beforeRepublish === 'reloading') {
+        harness.runtime.markRendererReloading(1)
+      } else {
+        harness.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+      }
 
-    await vi.advanceTimersByTimeAsync(500)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)
 
-    expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
-    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-    db.close()
-  })
+      publishMailboxPane(harness.runtime, true)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(pointerCount(harness.write)).toBe(1)
+
+      expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      db.close()
+    }
+  )
 
   it('keeps a staged Enter deferred when a parked watcher republishes the leaf beside a decoy', async () => {
     vi.useFakeTimers()
@@ -672,6 +695,7 @@ describe('orchestration notification mailbox consistency', () => {
       expect(pointerCount(harness.write)).toBe(1)
       harness.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
       harness.runtime.onPtyData(PTY_ID, title, 3)
+      publishMailboxPane(harness.runtime, true)
 
       await vi.advanceTimersByTimeAsync(500)
 
@@ -712,7 +736,7 @@ describe('orchestration notification mailbox consistency', () => {
     db.close()
   })
 
-  it('routes same-Run direct mail through the bound check and acknowledgment path', async () => {
+  it('routes same-Run direct mail through bounded pointers and consuming checks', async () => {
     vi.useFakeTimers()
     const db = new OrchestrationDb(':memory:')
     const harness = createRuntime(db)
@@ -733,7 +757,11 @@ describe('orchestration notification mailbox consistency', () => {
     await vi.advanceTimersByTimeAsync(500)
     const checked = await checkBoundMailbox(harness.runtime)
 
-    expect(pointerCount(harness.write)).toBe(1)
+    expect(pointerCount(harness.write)).toBe(2)
+    expect(harness.write).toHaveBeenCalledWith(
+      PTY_ID,
+      expect.stringContaining('You have 1 orchestration message.')
+    )
     expect(harness.write).toHaveBeenCalledWith(
       PTY_ID,
       expect.stringContaining('You have 50 orchestration messages')
@@ -753,22 +781,23 @@ describe('orchestration notification mailbox consistency', () => {
       detail: string
     }[]
     expect(revalidationPlan.map((row) => row.detail).join(' ')).toContain('idx_messages_id')
-    expect(checked).toMatchObject({ runId: run.id, count: 50 })
+    expect(checked).toMatchObject({ runId: run.id, count: 50, deliveryAcknowledged: true })
     expect(checked.deliveryId).toBeTruthy()
     expect(checked.messages).toEqual(
       messages.slice(0, 50).map((message) => expect.objectContaining({ id: message.id }))
     )
     expect(db.getMessageById(messages[0]!.id)).toMatchObject({
       to_handle: `run:${run.id}`,
-      read: 0,
+      read: 1,
       delivered_at: expect.any(String)
     })
     expect(db.getMessageById(messages[50]!.id)?.delivered_at).toBeNull()
 
-    const acknowledged = await checkBoundMailbox(harness.runtime, { ack: checked.deliveryId! })
-    expect(acknowledged.acknowledged).toBe(checked.deliveryId)
-    expect(acknowledged.messages).toEqual([expect.objectContaining({ id: messages[50]!.id })])
-    expect(db.getMessageById(messages[0]!.id)?.read).toBe(1)
+    const next = await checkBoundMailbox(harness.runtime)
+    expect(next).toMatchObject({ count: 1, deliveryAcknowledged: true })
+    expect(next.messages).toEqual([expect.objectContaining({ id: messages[50]!.id })])
+    await vi.advanceTimersByTimeAsync(500)
+    expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
     db.close()
   })
 
@@ -843,20 +872,25 @@ describe('orchestration notification mailbox consistency', () => {
     const insert = (subject: string) =>
       db.insertMessage({ from: 'term_worker', to: `run:${run.id}`, subject, runId: run.id })
     const firstMessage = insert('First status')
-    const firstDelivery = await checkBoundMailbox(harness.runtime)
+    const heldDelivery = db.getOrCreateRunDelivery({
+      runId: run.id,
+      consumerGeneration: run.consumer_generation
+    })
+    expect(heldDelivery?.messages.map((message) => message.id)).toEqual([firstMessage.id])
+    const deliveryId = heldDelivery!.delivery.id
     const newerMessage = insert('Newer status')
 
     const enters = () => harness.write.mock.calls.filter(([, payload]) => payload === '\r').length
     await driveToLiveIdle(harness.runtime)
     const pointers = harness.write.mock.calls.filter(([, payload]) => isMailboxPointer(payload))
     expect(pointers).toHaveLength(1)
-    expect(String(pointers[0]![1])).toContain(`--ack ${firstDelivery.deliveryId}`)
+    expect(String(pointers[0]![1])).toContain(`--ack ${deliveryId}`)
 
-    // A turn that starts inside the Enter delay keeps the reminder until it ends.
+    // An observed Codex turn can queue this reminder, once.
     harness.runtime.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', 3)
     await harness.runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(500)
-    expect(enters()).toBe(0)
+    expect(enters()).toBe(1)
     harness.runtime.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 4)
     await harness.runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(500)
@@ -872,11 +906,11 @@ describe('orchestration notification mailbox consistency', () => {
 
     const replayed = await checkBoundMailbox(harness.runtime)
     expect(replayed.messages).toEqual([expect.objectContaining({ id: firstMessage.id })])
-    expect(replayed.deliveryId).toBe(firstDelivery.deliveryId)
+    expect(replayed).toMatchObject({ deliveryId, replayed: true, deliveryAcknowledged: true })
 
-    const next = await checkBoundMailbox(harness.runtime, { ack: firstDelivery.deliveryId! })
+    const next = await checkBoundMailbox(harness.runtime)
     expect(next.messages).toEqual([expect.objectContaining({ id: newerMessage.id })])
-    expect(next.deliveryId).not.toBe(firstDelivery.deliveryId)
+    expect(next.deliveryId).not.toBe(deliveryId)
     db.close()
   })
 })

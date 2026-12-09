@@ -279,7 +279,9 @@ async function hasStoredToken(
 
 export async function isGhAuthenticated(probe: CommandRuntime): Promise<boolean> {
   try {
-    await execLocalPreflightCommandOrThrow(probe.binary ?? 'gh', ['auth', 'status'])
+    await execLocalPreflightCommandOrThrow(probe.binary ?? 'gh', ['auth', 'status'], {
+      configuredProxy: true
+    })
     // Why: for plain-text `gh auth status`, exit 0 means gh did not detect any
     // authentication issues for the checked hosts/accounts.
     return true
@@ -303,7 +305,9 @@ export async function isGhAuthenticated(probe: CommandRuntime): Promise<boolean>
 // status to stderr in some versions and stdout in others; check both.
 export async function isGlabAuthenticated(probe: CommandRuntime): Promise<boolean> {
   try {
-    await execLocalPreflightCommandOrThrow(probe.binary ?? 'glab', ['auth', 'status'])
+    await execLocalPreflightCommandOrThrow(probe.binary ?? 'glab', ['auth', 'status'], {
+      configuredProxy: true
+    })
     return true
   } catch (error) {
     if (isProbeTimeout(error)) {

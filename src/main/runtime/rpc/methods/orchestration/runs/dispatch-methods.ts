@@ -1,7 +1,6 @@
 import { defineMethod } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/preamble'
-import { recordDispatchHeartbeatInterval } from '../../../../orchestration/db/dispatch-context/dispatch-heartbeat-interval'
 import { sendAgentTurn } from '../../../../orchestration/send-agent-turn'
 import { resolveDispatchCreator } from './dispatch-creator'
 import {
@@ -77,7 +76,6 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           taskId: task.id,
           dispatchId: 'ctx_dryrun',
           canDispatchSubWorkers: previewDepth < maxDepth,
-          heartbeatIntervalMinutes: runtime.getOrchestrationHeartbeatMinutes(),
           taskSpec: task.spec,
           coordinatorHandle: quirkySessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: assignee ? quirkySessionIdOrHandle(assignee, db) : 'worker',
@@ -163,16 +161,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         maxDepth: runtime.getNestedWorkerMaxDepth()
       })
 
-      // Why: built after ctx so dispatchId is the real ctx.id, letting heartbeats attribute liveness to a specific dispatch context, not just a task.
+      // Build after ctx so worker_done carries this Dispatch's real id.
       const preamble = buildDispatchPreamble({
         taskId: task.id,
         dispatchId: ctx.id,
         canDispatchSubWorkers: ctx.depth < runtime.getNestedWorkerMaxDepth(),
-        heartbeatIntervalMinutes: recordDispatchHeartbeatInterval(
-          db,
-          ctx.id,
-          runtime.getOrchestrationHeartbeatMinutes()
-        ),
         taskSpec: task.spec,
         coordinatorHandle: quirkySessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: quirkySessionIdOrHandle(to, db),
@@ -252,7 +245,6 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           // Why: use the real ctx.id when present so the preview matches what was injected; placeholder when no dispatch has occurred yet.
           dispatchId: ctx?.id ?? 'ctx_preview',
           canDispatchSubWorkers: (ctx?.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
-          heartbeatIntervalMinutes: runtime.getOrchestrationHeartbeatMinutes(),
           taskSpec: task.spec,
           coordinatorHandle: quirkySessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: quirkySessionIdOrHandle(workerHandle, db),

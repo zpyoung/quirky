@@ -17,6 +17,13 @@ import { clearAllListenerCaches } from '../../../shared/agent-hook-listener/list
 import { sessionInfoService } from '../../fork-session-info/session-info-service'
 import { AgentHookServerStatusHookLifecycle } from './server-status-hook-lifecycle'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/opencode-startup-prompt'
+import {
+  CLAUDE_PERMISSION_HOOK_HEADER,
+  CLAUDE_PERMISSION_HOOK_VERSION,
+  CLAUDE_PERMISSION_PREFLIGHT_PATH,
+  ClaudePermissionHookTransport,
+  type ClaudePermissionHolds
+} from './claude-permission-hook-hold'
 
 type HookServerStartOptions = {
   env?: string
@@ -27,6 +34,18 @@ type HookServerStartOptions = {
 
 export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHookLifecycle {
   private readonly startup = new AgentHookStartup()
+  private readonly claudePermissionHooks = new ClaudePermissionHookTransport()
+
+  setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {
+    this.claudePermissionHooks.set(holds)
+  }
+
+  override setStatusHooksEnabled(enabled: boolean): void {
+    if (!enabled) {
+      this.claudePermissionHooks.drain()
+    }
+    super.setStatusHooksEnabled(enabled)
+  }
 
   /** Start the loopback listener after hydration and spool replay have settled. */
   start(options?: HookServerStartOptions): Promise<void> {
@@ -86,6 +105,11 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
       const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
       try {
         const body = await readRequestBody(req)
+        if (pathname === CLAUDE_PERMISSION_PREFLIGHT_PATH) {
+          res.writeHead(isStatusCurrent() && this.claudePermissionHooks.canHold() ? 204 : 404)
+          res.end()
+          return
+        }
         if (!isCurrent()) {
           res.writeHead(204)
           res.end()
@@ -181,19 +205,44 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
             // same key — later observations must not be ordered against the retired one.
             this.observations.rebind(event.paneKey)
           }
+          const decisionHook =
+            req.headers[CLAUDE_PERMISSION_HOOK_HEADER] === CLAUDE_PERMISSION_HOOK_VERSION
+          const mayHoldClaudePermission =
+            source === 'claude' && !this.claudePermissionHooks.observe(event, decisionHook)
           this.recordCurrentAuthorityObservation(event)
+          this.workerTerminalToolCalls.observe(event)
           const enriched = this.applyNormalizedStatus(event, normalized.onAccepted)
           if (enriched) {
             this.checkAgentPresenceAfterHook(event, enriched)
             this.scheduleAssistantMessageRetry(source, aliasedBody, enriched)
             this.scheduleTranscriptPoll(source, aliasedBody, enriched)
+            if (
+              mayHoldClaudePermission &&
+              this.claudePermissionHooks.accept(req, res, event, enriched, body)
+            ) {
+              return
+            }
           }
         }
         res.writeHead(204)
         res.end()
       } catch (error) {
+        const interrupted = isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap
+        const source = resolveHookSource(pathname)
+        // A TCP reset can destroy the response before the body reader rejects.
+        if (interrupted && source) {
+          this.transportInterference.record({ source, error })
+        }
+        if (res.destroyed || res.writableEnded) {
+          return
+        }
+        if (pathname === CLAUDE_PERMISSION_PREFLIGHT_PATH) {
+          res.writeHead(404)
+          res.end()
+          return
+        }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
-          if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {
+          if (interrupted) {
             res.writeHead(503)
             res.end()
             return
@@ -201,12 +250,6 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
           res.writeHead(200, { 'content-type': 'application/json' })
           res.end('{"allowed":false}')
           return
-        }
-        // Why (#11217): an authenticated POST whose body dies short of its own Content-Length was cut
-        // by something on the loopback path, not by a bad payload. Fail open as before, but count it —
-        // this is the one failure mode that silently stops status for every runtime at once.
-        if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {
-          this.transportInterference.record({ source: resolveHookSource(pathname) ?? null, error })
         }
         // Why: fail open — return success on malformed payloads so a broken hook never blocks the agent.
         res.writeHead(204)
@@ -253,6 +296,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
    *  background tasks from the status store to decide what to offer to resume; exit frees it. */
   stop(options?: { keepStatus?: boolean }): void {
     this.startup.stop()
+    this.claudePermissionHooks.set(null)
     // Terminal status may still have a pending write while hook ingress is disabled.
     if (this.statusHooksEnabled || this.statusPersistTimer) {
       this.flushStatusPersistSync()
@@ -296,6 +340,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
     this.connectionTimestampWatermarkById.clear()
     this.evidenceObservedAtByPaneKey.clear()
     this.programStatusFacets.clear()
+    this.workerTerminalToolCalls.clear()
     this.activeHookTurnCompletedAtByPaneKey.clear()
     this.legacyPaneKeyAliases.clear()
     this.paneKeyAliasPersistenceListener = null

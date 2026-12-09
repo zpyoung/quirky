@@ -1,15 +1,11 @@
 import type { AgentStatus } from '../../../../shared/agent-detection'
-import type {
-  RuntimePtyWorktreeRecord,
-  RuntimeLeafRecord
-} from '../../runtime-terminal-state-records'
+import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
 import { QuirkyRuntimeWithGetUnpersistedTrackedTitleForPty } from './terminal-title-tracker'
 import type { TerminalTitleFactMeta } from '../../../../shared/terminal-output-side-effects'
 import { detectAgentStatusFromTitle } from '../../../../shared/agent-detection'
 import { terminalTitleBlocksExplicitAgentStatus } from '../../runtime-worktree-status-projection'
 import type { ClaudeTerminalEvidence } from '../../../../shared/claude-terminal-interrupt'
-import type { OrchestrationMailboxLeaf } from '../../orchestration/mailbox-owner'
-import type { PtyLaneMailboxTarget } from '../query/pty-terminal-summary'
+import { agentStatusTakesTypedInput } from '../../orchestration/mailbox-owner'
 
 export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntimeWithGetUnpersistedTrackedTitleForPty {
   protected abstract collectPaneKeysForPty(ptyId: string): Set<string>
@@ -33,15 +29,7 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
     titleObservedAt: number,
     foregroundRefresh: Promise<boolean>
   ): void
-  protected abstract resolveTuiIdleWaiters(leaf: RuntimeLeafRecord): void
-  protected abstract checkDeliverySettledAndArmRecheck(leaf: {
-    tabId: string
-    leafId: string
-  }): boolean
-  protected abstract deliverPendingMessagesForLeaf(leaf: OrchestrationMailboxLeaf): void
-  protected abstract getPtyLaneMailboxTargetForPty(
-    pty: RuntimePtyWorktreeRecord | undefined
-  ): PtyLaneMailboxTarget | null
+  protected abstract deliverPendingMessagesForPty(ptyId: string): void
   protected abstract clearAgentPromptCorrelationForPty(ptyId: string): void
   protected abstract collectAgentStatusPaneKeysForPty(ptyId: string): Set<string>
   protected abstract markPaneLiveTitlesDirty(): void
@@ -78,16 +66,16 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
       const { programAtRest: _ended, ...status } = pty.lastExplicitAgentStatus
       pty.lastExplicitAgentStatus = status
     }
-    if (entry.lastTitle) {
-      // A stale-spinner clear stands for the title it replaced, so a dead spinner is not revived.
-      const raw = pty?.titleDisplayClear?.title ?? entry.lastTitle.raw
-      const changed = this.applyTrackedPtyTitle(ptyId, raw, entry.lastTitle.normalized, undefined, {
-        statusOnly: true
-      })
-      // The chunk's session-tab fan-out carries the new status to mobile.
-      if (changed && entry.applyingChunk) {
-        entry.chunkTouchedSessionTabs = true
-      }
+    // A stale-spinner clear stands for the title it replaced, so a dead spinner is not revived.
+    // Programs that never set a title still report their status here.
+    const title = entry.lastTitle ?? { raw: '', normalized: '' }
+    const raw = pty?.titleDisplayClear?.title ?? title.raw
+    const changed = this.applyTrackedPtyTitle(ptyId, raw, title.normalized, undefined, {
+      statusOnly: true
+    })
+    // The chunk's session-tab fan-out carries the new status to mobile.
+    if (changed && entry.applyingChunk) {
+      entry.chunkTouchedSessionTabs = true
     }
   }
 
@@ -98,8 +86,9 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
     rawTitle: string,
     normalizedTitle: string,
     meta?: TerminalTitleFactMeta,
-    /** `statusOnly`: no title was observed, so title evidence, clocks and display stay as they are. */
-    { statusOnly = false }: { statusOnly?: boolean } = {}
+    /** `statusOnly`: no title was observed, so title evidence, clocks and display stay as they are.
+     *  `status`: the agent reported its status some other way, so the title is not classified. */
+    { statusOnly = false, status }: { statusOnly?: boolean; status?: AgentStatus } = {}
   ): boolean {
     if (meta?.staleWorkingTitleClear) {
       return this.applyStaleWorkingTitleClear(ptyId, rawTitle, normalizedTitle)
@@ -122,21 +111,23 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
       : identityOnlyTitle
         ? null
         : normalizedTitle
-    const agentStatus = identityOnlyTitle ? null : this.classifyPtyTitleStatus(ptyId, rawTitle)
+    const agentStatus =
+      status ?? (identityOnlyTitle ? null : this.classifyPtyTitleStatus(ptyId, rawTitle))
     // Why before retiring the clear: the lifecycle counts a turn from the status the clear showed.
     this.recordAgentPromptLifecycleState(ptyId, agentStatus)
     let ptyRecordChanged = false
-    let ptyIdleEdge = false
+    let ptyInputEdge = false
     const pty = this.ptysById.get(ptyId)
     if (pty) {
       const prevStatus = pty.lastAgentStatus
       const prevTitle = pty.lastOscTitle
-      // Same delivery edge as the leaf branch below: live idle, or an idle title that changed.
-      ptyIdleEdge =
-        agentStatus === 'idle' &&
-        (prevStatus !== 'idle' ||
+      // Mail goes to a terminal taking input, at rest or mid-turn, so offer it when the terminal starts
+      // taking input (first live status after seed/respawn included); idle titles re-offer upgrades (#12536).
+      ptyInputEdge =
+        agentStatusTakesTypedInput(agentStatus) &&
+        (prevStatus !== agentStatus ||
           !pty.lastAgentStatusObservedLive ||
-          (!statusOnly && prevTitle !== recordedTitle))
+          (agentStatus === 'idle' && !statusOnly && prevTitle !== recordedTitle))
       const observedAt = this.nextTitleObservationSequence()
       const observedAtEpochMs = identityOnlyTitle ? null : Date.now()
       if (!statusOnly) {
@@ -208,61 +199,15 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
       // daemon-hosted terminals (no renderer pushing pane titles) had no
       // way to clear a stale 'working' status after the agent exited and
       // the shell took over the title — the stuck-spinner bug in #1437.
-      const prevStatus = leaf.lastAgentStatus
-      const prevObservedLive = leaf.lastAgentStatusObservedLive
-      const leafTitleChanged = !statusOnly && leaf.lastOscTitle !== recordedTitle
       if (!statusOnly) {
         leaf.lastOscTitle = recordedTitle
         leaf.lastOscTitleAt = identityOnlyTitle ? null : this.nextTitleObservationSequence()
       }
-      // Why: when a new OSC title doesn't classify as an agent state (e.g.
-      // bare shell title after the agent exits), clear lastAgentStatus so
-      // it is no longer sticky. Tui-idle waiters that needed the previous
-      // 'idle' transition were already resolved at the moment of the
-      // transition below; only fresh waiters registered after the agent
-      // exits would observe the cleared value, and they correctly fall
-      // back to title-based detection / polling.
       leaf.lastAgentStatus = agentStatus
       leaf.lastAgentStatusObservedLive = true
-      // Why: resolve tui-idle on any transition TO idle (not just working→idle).
-      // Claude Code may skip "working" entirely on fast tasks, going null→idle,
-      // and the coordinator's tui-idle waiter would hang forever waiting for a
-      // working→idle transition that never comes. Permission→idle is excluded:
-      // it means the agent was blocked on user approval and the user said no,
-      // which isn't a task-completion signal.
-      // Why not `prevStatus !== 'idle'`: see the pty branch — the resolve helper re-ranks,
-      // so an idle→idle step that upgrades weak evidence to explicit must still be offered.
-      // Why the change gate: see the pty branch — repainted frames must not re-scan the tail.
-      if (
-        agentStatus === 'idle' &&
-        prevStatus !== 'permission' &&
-        (prevStatus !== agentStatus || leafTitleChanged)
-      ) {
-        this.resolveTuiIdleWaiters(leaf)
-      }
-      // Why the second condition: push delivery is gated on LIVE idle, so its
-      // authorizing edge is liveness as well as status. A restore seed or a
-      // status kept across a same-id respawn leaves a stale 'idle' behind, and
-      // an agent whose first live title is already idle (claude --resume at its
-      // prompt) then shows no transition — the row would strand, which is
-      // exactly #12536. Waiter semantics stay transition-only above.
-      // Why the title change joins the edge: a name-only frame routinely lands before the
-      // hook's `X ready`, and it consumes the working→idle transition. The later ready title
-      // is an idle→idle step, so gating delivery on `prevStatus !== 'idle'` meant the
-      // strongest evidence this pane will ever emit never reached delivery at all. The
-      // waiter branch above already re-offers on that step; the gate makes a repeat harmless.
-      if (
-        agentStatus === 'idle' &&
-        (prevStatus !== 'idle' || !prevObservedLive || leafTitleChanged) &&
-        this.checkDeliverySettledAndArmRecheck(leaf)
-      ) {
-        this.deliverPendingMessagesForLeaf(leaf)
-      }
     }
-    // A pane no window publishes (headless serve) has no leaf above; its PTY is the mailbox target.
-    const lane = ptyIdleEdge ? this.getPtyLaneMailboxTargetForPty(pty) : null
-    if (lane && this.checkDeliverySettledAndArmRecheck(lane.leaf)) {
-      this.deliverPendingMessagesForLeaf(lane.leaf)
+    if (ptyInputEdge) {
+      this.deliverPendingMessagesForPty(ptyId)
     }
     return ptyRecordChanged
   }

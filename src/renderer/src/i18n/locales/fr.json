@@ -2435,7 +2435,7 @@
         "99c2755218": "Recherchez des issues ou saisissez du JQL, ex. project = ABC",
         "2ff9fd71fd": "Actualiser les tickets Jira",
         "0b65d3fb2c": "Rechercher des projets Linear...",
-        "eec0c5c079": "Rechercher des tickets Linear...",
+        "eec0c5c079": "Rechercher...",
         "8964184a8b": "Actualiser Linear",
         "3feb524d42": "Nouveau ticket Linear",
         "0cbf7e5cf3": "Mode tâches Linear",
@@ -3032,7 +3032,11 @@
           "4e50c7bc03": "assigné",
           "7bf3a6e5ac": "auteur",
           "66256a73b3": "statut",
-          "3ce4d5e96e": "prs"
+          "3ce4d5e96e": "prs",
+          "labelCount_one": "{{count}} étiquette",
+          "labelCount_other": "{{count}} étiquettes",
+          "authorCount_one": "{{count}} auteur",
+          "authorCount_other": "{{count}} auteurs"
         },
         "github": {
           "rate": {
@@ -8039,14 +8043,10 @@
           "191ac34567": "Orchestration d'agents",
           "nestedWorkerDepthTitle": "Profondeur du travailleur imbriqué",
           "nestedWorkerDepthDescription": "Combien de générations de travailleurs détachés peuvent engendrer leurs propres travailleurs. 1 maintient l'arborescence des agents à plat : un coordinateur répartit les travailleurs, et ces travailleurs ne répartissent pas.",
-          "heartbeatTitle": "Signaux de vie des travailleurs",
-          "heartbeatDescription": "Les travailleurs assignés se signalent toutes les quelques minutes pour que le coordinateur distingue un agent qui travaille d'un agent figé. Les désactiver réduit les messages envoyés au coordinateur, mais il perd ce signal de suivi. S'applique aux travailleurs assignés après le changement.",
-          "heartbeatKeywordHeartbeat": "signal de vie",
-          "heartbeatKeywordStalled": "bloqué",
-          "heartbeatKeywordInterval": "intervalle",
-          "heartbeatIntervalTitle": "Intervalle des signaux de vie",
-          "heartbeatIntervalDescription": "Un intervalle plus court donne au coordinateur des nouvelles plus fréquentes, mais lui envoie plus de messages. Un intervalle plus long envoie moins de messages, mais laisse plus de temps entre deux signaux. S'applique aux travailleurs assignés après le changement.",
-          "heartbeatIntervalSuffix": "minutes",
+          "workerAutoReleaseTitle": "Libérer automatiquement les travailleurs qui ont terminé",
+          "workerAutoReleaseDescription": "Quand un travailleur signale la fin de sa tâche, Quirky enregistre sa sortie et le ferme après un délai, sauf si vous le gardez ouvert.",
+          "coordinatorApprovalsTitle": "Autoriser les coordinateurs à répondre aux demandes des travailleurs",
+          "coordinatorApprovalsDescription": "Un coordinateur peut accepter ou refuser une demande d'autorisation à la fois dans les chats de ses travailleurs. Une demande acceptée peut exécuter des commandes ou modifier des fichiers sans vous consulter à nouveau.",
           "runRetentionTitle": "Effacer l'historique d'orchestration terminé",
           "runRetentionDescription": "Supprime une exécution terminée, avec ses messages et ses enregistrements de workers, un jour après sa dernière activité, pour que la base de données d'orchestration reste petite. Les exécutions d'un flux de travail et celles qu'un terminal ouvert utilise encore sont conservées. Désactivez cette option pour tout conserver.",
           "runRetentionKeywordHistory": "historique",
@@ -19070,7 +19070,8 @@
     "jiraUserPicker": {
       "select": "Sélectionnez {{value0}}",
       "search": "Rechercher des utilisateurs",
-      "empty": "Aucun utilisateur trouvé"
+      "empty": "Aucun utilisateur trouvé",
+      "useKnownId": "Utiliser l’identifiant utilisateur connu « {{value0}} »"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -20868,7 +20869,9 @@
       "chooseTransition": "Choisissez un changement de statut :",
       "cancel": "Annuler",
       "noTransition": "Aucun changement de statut vers {{column}} n'est disponible pour {{key}}.",
-      "queryTooLong": "La requête Jira est trop longue. Raccourcissez la requête ou effacez les filtres."
+      "queryTooLong": "La requête Jira est trop longue. Raccourcissez la requête ou effacez les filtres.",
+      "reorderColumn": "Réorganiser {{column}}",
+      "reorderColumnHint": "Issues dans cette colonne : {{count}}. Utilisez les flèches gauche et droite pour la déplacer."
     },
     "favourites": {
       "activeLabel": "Favoris Jira : {{name}}",

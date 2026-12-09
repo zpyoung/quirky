@@ -18,7 +18,7 @@ import { searchTaskPageJiraIssues } from '@/components/task-page-jira-search'
 import { JIRA_ITEM_LIMIT, TASK_SEARCH_DEBOUNCE_MS } from './task-page-source-context'
 import { readLinkedJiraIssues } from './task-page-jira-linked-issues'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/runtime-client-target'
-import { buildJiraPresetJql } from '../../../shared/jira-preset-jql'
+import { searchJiraPreset } from '../../../shared/jira-preset-jql'
 import { restrictJiraQueryToProject } from '../../../shared/jira-project-reference'
 export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffectsModel) {
   const {
@@ -157,14 +157,11 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
             favourite || exactSavedJql ? 'jql' : 'input'
           ).then((result) => ({ ...result, error: null }))
         : jiraProjectFilter
-          ? searchWithinLimit(
-              restrictJiraQueryToProject(
-                buildJiraPresetJql(activeJiraPreset, {
-                  statuses: selectedJiraStatuses,
-                  currentSprint: jiraCurrentSprint
-                }),
-                jiraProjectFilter
-              )
+          ? // Site authType is optional from older runtimes, so retry on any statusCategory rejection; Cloud never rejects it.
+            searchJiraPreset(
+              activeJiraPreset,
+              { statuses: selectedJiraStatuses, currentSprint: jiraCurrentSprint },
+              (jql) => searchWithinLimit(restrictJiraQueryToProject(jql, jiraProjectFilter))
             ).then((issues) => ({ issues, jqlRejection: null, error: null }))
           : listJiraIssues(activeJiraPreset, JIRA_ITEM_LIMIT, {
               sourceContext: jiraTaskSourceContext,

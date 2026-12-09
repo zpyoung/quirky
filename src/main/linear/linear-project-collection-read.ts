@@ -16,22 +16,39 @@ import {
 export async function readCollection<T>(
   key: string,
   workspaceId: LinearWorkspaceSelection | null | undefined,
-  load: (entry: LinearClientForWorkspace) => Promise<LinearCollectionResult<T>>,
-  force = false
+  load: (
+    entry: LinearClientForWorkspace,
+    yieldSlot: () => Promise<void>
+  ) => Promise<LinearCollectionResult<T>>,
+  force = false,
+  signal?: AbortSignal
 ): Promise<LinearCollectionResult<T>> {
-  return coalesce(
+  const entries = getClients(workspaceId, signal)
+  if (entries.length === 0) {
+    return { items: [] }
+  }
+  // Resolve mutable default/all selections before sharing an in-flight request.
+  const scopedKey = JSON.stringify([
     key,
+    entries.map(({ workspace }) => [workspace.id, workspace.credentialRevision ?? 0])
+  ])
+  return coalesce(
+    scopedKey,
     async () => {
-      const entries = getClients(workspaceId)
-      if (entries.length === 0) {
-        return { items: [] }
-      }
-
       const results = await Promise.all(
         entries.map(async (entry) => {
-          await acquire()
+          await acquire(signal)
+          let holdsSlot = true
+          // Multi-page loads requeue between pages so a long walk cannot starve other reads.
+          const yieldSlot = async () => {
+            release()
+            holdsSlot = false
+            await acquire(signal)
+            holdsSlot = true
+          }
           try {
-            return await load(entry)
+            signal?.throwIfAborted()
+            return await load(entry, yieldSlot)
           } catch (error) {
             if (isAuthError(error)) {
               clearToken(entry.workspace.id)
@@ -43,7 +60,9 @@ export async function readCollection<T>(
             }
             return { items: [], errors: [workspaceError(entry, error)] }
           } finally {
-            release()
+            if (holdsSlot) {
+              release()
+            }
           }
         })
       )

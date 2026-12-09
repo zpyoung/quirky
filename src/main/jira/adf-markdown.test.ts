@@ -304,3 +304,54 @@ describe('adfToMarkdownText link marks', () => {
     )
   })
 })
+
+describe('adfToMarkdownText task lists, expand titles and dates', () => {
+  it('renders task items as GFM checkboxes and nests sibling task lists', () => {
+    const markdown = adfToMarkdownText({
+      type: 'doc',
+      content: [
+        {
+          type: 'taskList',
+          content: [
+            { type: 'taskItem', attrs: { state: 'DONE' }, content: [{ type: 'text', text: 'a' }] },
+            {
+              type: 'taskList',
+              content: [
+                {
+                  type: 'taskItem',
+                  attrs: { state: 'TODO' },
+                  content: [{ type: 'text', text: 'b' }]
+                }
+              ]
+            },
+            { type: 'taskItem', attrs: { state: 'TODO' } }
+          ]
+        }
+      ]
+    })
+    expect(markdown).toBe('* [x] a\n  * [ ] b')
+  })
+
+  it('keeps the expand title and renders date pills', () => {
+    const markdown = adfToMarkdownText({
+      type: 'doc',
+      content: [
+        {
+          type: 'expand',
+          attrs: { title: 'Details' },
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Ship on ' },
+                { type: 'date', attrs: { timestamp: '1700000000000' } },
+                { type: 'date', attrs: { timestamp: 'nope' } }
+              ]
+            }
+          ]
+        }
+      ]
+    })
+    expect(markdown).toBe('**Details**\n\nShip on 2023-11-14')
+  })
+})

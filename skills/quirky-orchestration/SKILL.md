@@ -2,8 +2,8 @@
 name: quirky-orchestration
 description: >-
   Coordinate supervised Quirky workers, or work as a dispatched worker
-  (heartbeats, ask, worker_done): threaded messages, blocking ask/reply, task
-  dispatch, worker_done/escalation waits, task DAGs, decision gates,
+  (ask, mail, worker_done): supervised dispatch, threaded questions and replies,
+  worker reports, task dependencies, decision gates,
   coordinator loops, and decomposing work across agents. Use `quirky-cli` for full
   ownership handoffs — "hand off", "handoff", "handover", "give this to another
   agent", "another worktree" — unless asked to supervise, monitor, or coordinate

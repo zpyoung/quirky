@@ -2327,7 +2327,7 @@
         "99c2755218": "Issue を検索するか JQL を入力、例: project = ABC",
         "2ff9fd71fd": "Jira Issue を更新する",
         "0b65d3fb2c": "Linear プロジェクトを検索…",
-        "eec0c5c079": "Linear Issue を検索…",
+        "eec0c5c079": "検索…",
         "8964184a8b": "Linear を更新",
         "3feb524d42": "新規 Linear Issue",
         "0cbf7e5cf3": "Linear タスクモード",
@@ -2924,7 +2924,11 @@
           "4e50c7bc03": "担当者",
           "7bf3a6e5ac": "著者",
           "66256a73b3": "状態",
-          "3ce4d5e96e": "PRs"
+          "3ce4d5e96e": "PRs",
+          "labelCount_one": "{{count}} 件のラベル",
+          "labelCount_other": "{{count}} 件のラベル",
+          "authorCount_one": "{{count}} 人の作成者",
+          "authorCount_other": "{{count}} 人の作成者"
         },
         "github": {
           "rate": {
@@ -7921,14 +7925,10 @@
           "191ac34567": "Agent オーケストレーション",
           "nestedWorkerDepthTitle": "ネストされたワーカーの深さ",
           "nestedWorkerDepthDescription": "起動されたワーカーが、さらに自分のワーカーを起動できる世代数です。1 にすると Agent ツリーはフラットになります。コーディネーターがワーカーを起動し、そのワーカーはワーカーを起動しません。",
-          "heartbeatTitle": "ワーカーのハートビート",
-          "heartbeatDescription": "割り当てられたワーカーが数分ごとに状況を知らせるので、コーディネーターは作業中の Agent と応答しなくなった Agent を見分けられます。オフにするとコーディネーターへのメッセージは減りますが、その定期連絡がなくなります。変更後に割り当てられたワーカーに適用されます。",
-          "heartbeatKeywordHeartbeat": "ハートビート",
-          "heartbeatKeywordStalled": "停止",
-          "heartbeatKeywordInterval": "間隔",
-          "heartbeatIntervalTitle": "ハートビートの間隔",
-          "heartbeatIntervalDescription": "間隔を短くするとコーディネーターへの定期連絡が増えますが、メッセージも増えます。長くするとメッセージは減りますが、連絡の間隔が空きます。変更後に割り当てられたワーカーに適用されます。",
-          "heartbeatIntervalSuffix": "分",
+          "workerAutoReleaseTitle": "完了したワーカーを自動で解放",
+          "workerAutoReleaseDescription": "ワーカーが完了を報告すると、Quirky は出力を保存します。開いたままにする設定をしなければ、猶予期間の経過後にワーカーを閉じます。",
+          "coordinatorApprovalsTitle": "コーディネーターにワーカーの承認要求への回答を許可",
+          "coordinatorApprovalsDescription": "コーディネーターはワーカーのチャットで許可要求を 1 件ずつ承認または拒否できます。承認すると、再確認なしにコマンドの実行やファイルの変更が行われることがあります。",
           "runRetentionTitle": "完了したオーケストレーション履歴を消去",
           "runRetentionDescription": "完了した Run を、そのメッセージやワーカー記録とともに、最後の活動から 1 日後に削除し、オーケストレーションのデータベースを小さく保ちます。ワークストリームが所有する Run と、開いているターミナルがまだ使用している Run は保持されます。すべての Run を残すにはオフにしてください。",
           "runRetentionKeywordHistory": "履歴",
@@ -18951,7 +18951,8 @@
     "jiraUserPicker": {
       "select": "{{value0}} を選択してください",
       "search": "ユーザーを検索する",
-      "empty": "ユーザーが見つかりませんでした"
+      "empty": "ユーザーが見つかりませんでした",
+      "useKnownId": "既知のユーザー ID「{{value0}}」を使用"
     },
     "status": {
       "bar": {
@@ -20850,7 +20851,9 @@
       "chooseTransition": "ステータス変更を選択:",
       "cancel": "キャンセル",
       "noTransition": "{{key}} では {{column}} へのステータス変更を利用できません。",
-      "queryTooLong": "Jira クエリが長すぎます。クエリを短くするか、フィルターをクリアしてください。"
+      "queryTooLong": "Jira クエリが長すぎます。クエリを短くするか、フィルターをクリアしてください。",
+      "reorderColumn": "{{column}} を並び替え",
+      "reorderColumnHint": "このレーンの Issue: {{count}} 件。左右の矢印キーで移動できます。"
     },
     "favourites": {
       "activeLabel": "Jira のお気に入り: {{name}}",
