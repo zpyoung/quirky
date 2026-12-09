@@ -183,20 +183,6 @@ describe('restored turns on a synced leaf', () => {
     )
   })
 
-  it('keeps a restored turn when a manual shell-like label overrides an agent OSC title', () => {
-    const receivedAt = Date.now() - 60_000
-    const leaf = {
-      ...leafWithTitle('✳ Claude'),
-      paneTitle: 'bash',
-      paneTitleUpdatedAt: 2
-    }
-    const result = project(leaf, receivedAt + 1_000, receivedAt)
-
-    expect(result.agentStatus).toEqual(
-      expect.objectContaining({ state: 'working', restoredUnconfirmed: true })
-    )
-  })
-
   // STA-12043: Done beside a shell claimed a completion nobody saw; the turn keeps only its identity.
   it('retires to identity only once the leaf PTY paints a newer shell title', () => {
     const receivedAt = Date.now() - 60_000

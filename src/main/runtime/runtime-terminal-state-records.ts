@@ -122,6 +122,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   controllerTitle: string | null
   title: string | null
   titleUpdatedAt: number | null
+  /** The name a rename gave this terminal: display only, never title evidence. */
+  manualTitle?: string | null
   /** Wall clock for the recorded title; absent on older or unobserved records. */
   titleObservedAtEpochMs?: number | null
   lastOutputAt: number | null

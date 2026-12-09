@@ -89,12 +89,7 @@ export function buildRuntimeMobileAgentStatus(
       : null
   const ptyTitle = titleCandidate?.title?.trim() || null
   const ptyTitleClassification = classifyAgentTitle(ptyTitle)
-  const titleOmitsAgent = ptyTitle !== null && ptyTitleClassification !== 'agent'
-  const oscTitle = pty?.lastOscTitle ?? leaf?.lastOscTitle ?? null
-  // Why: a manual rename is not the shell reclaiming the pane, so the hook session stays addressable (#20626).
-  const manualTitleOverridesAgentOsc =
-    titleOmitsAgent && ptyTitle !== oscTitle && classifyAgentTitle(oscTitle) === 'agent'
-  const nonAgentTitle = titleOmitsAgent && !manualTitleOverridesAgentOsc
+  const nonAgentTitle = ptyTitle !== null && ptyTitleClassification !== 'agent'
   if (nonAgentTitle) {
     // Why: non-agent title = shell reclaimed the pane; suppress to clear stuck spinners (#1437), though a live hook signal survives.
     const hasLiveHookSignal =
@@ -230,7 +225,6 @@ export function buildRuntimeMobileAgentStatus(
     pty?.lastOscTitleEpochMs ?? host.getPtyTitleObservedAtEpochMs?.(leaf?.ptyId ?? null) ?? 0
   const shellTitleRetiredRestored =
     hookRow.restored !== null &&
-    !manualTitleOverridesAgentOsc &&
     terminalTitleBlocksExplicitAgentStatus(ptyTitle) &&
     titleObservedAt >= hookRow.restored.updatedAt
   if (shellTitleRetiredRestored && hookRow.restored && !pty?.lastAgentStatus) {
