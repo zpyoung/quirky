@@ -200,6 +200,18 @@
     {
       "file": "src/platform/speech/on-device-speech-locale.web.ts",
       "reason": "The language the phone's recognizer is asked about. The native file reads the device's language list through expo-localization, which the page does not load; the WebView's navigator.languages is that same list, so the shell's Voice settings and the session page ask about one locale."
+    },
+    {
+      "file": "src/dictation/MobileDictationGrapeDots.web.tsx",
+      "reason": "The nine dictation meter dots write transforms directly to their DOM elements on the page so 20 Hz level ticks cost style writes rather than React renders."
+    },
+    {
+      "file": "src/platform/page-box.web.ts",
+      "reason": "Hold-mode cancel-by-drag measures the cancel button's page rectangle on release. RNW's async measure skips detached nodes, which would lose a release; reading getBoundingClientRect synchronously avoids dropping it."
+    },
+    {
+      "file": "src/platform/accessibility-announcer.web.ts",
+      "reason": "RNW's AccessibilityInfo.announceForAccessibility is a no-op; returning false routes dictation progress announcements to MobileDictationStatusAnnouncement's polite live region."
     }
   ]
 }

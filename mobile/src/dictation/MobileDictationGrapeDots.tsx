@@ -1,14 +1,13 @@
-import { useEffect } from 'react'
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  type SharedValue
-} from 'react-native-reanimated'
+import { useSyncExternalStore } from 'react'
+import { View } from 'react-native'
 import { DICTATION_GRAPES } from '../../../src/shared/speech/dictation/dictation-audio-meter'
 import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
-import { grapeDotStyle, grapeLift, grapeScale, type DictationGrape } from './dictation-grape-motion'
+import { grapeDotStyle, grapeLift, grapeScale } from './dictation-grape-motion'
 
-/** The nine dots, moved by the meter's level on the UI thread; React renders only for colour. */
+const noopSubscribe = () => () => {}
+const zeroLevel = () => 0
+
+/** The nine dots, moved by the meter's level without pulling reanimated into the chat/root graph. */
 export function MobileDictationGrapeDots({
   meter,
   dotSize,
@@ -20,44 +19,24 @@ export function MobileDictationGrapeDots({
   color: string
   reduceMotion: boolean
 }) {
-  const energy = useSharedValue(0)
-  useEffect(() => {
-    // Reduce Motion holds the level at rest; clipping still tints.
-    if (reduceMotion) {
-      energy.value = 0
-      return undefined
-    }
-    const follow = () => {
-      energy.value = meter.getSnapshot().level
-    }
-    follow()
-    return meter.subscribe(follow)
-  }, [energy, meter, reduceMotion])
+  const energy = useSyncExternalStore(
+    reduceMotion ? noopSubscribe : meter.subscribe,
+    reduceMotion ? zeroLevel : () => meter.getSnapshot().level,
+    zeroLevel
+  )
   // A fixed list whose rest sizes all differ, so each size names its dot.
   return DICTATION_GRAPES.map((grape) => (
-    <GrapeDot key={grape.base} grape={grape} energy={energy} dotSize={dotSize} color={color} />
+    <View
+      key={grape.base}
+      style={[
+        grapeDotStyle(dotSize, color),
+        {
+          transform: [
+            { translateY: grapeLift(grape, energy) },
+            { scale: grapeScale(grape, energy) }
+          ]
+        }
+      ]}
+    />
   ))
-}
-
-function GrapeDot({
-  grape,
-  energy,
-  dotSize,
-  color
-}: {
-  grape: DictationGrape
-  energy: SharedValue<number>
-  dotSize: number
-  color: string
-}) {
-  const motion = useAnimatedStyle(
-    () => ({
-      transform: [
-        { translateY: grapeLift(grape, energy.value) },
-        { scale: grapeScale(grape, energy.value) }
-      ]
-    }),
-    [energy, grape]
-  )
-  return <Animated.View style={[grapeDotStyle(dotSize, color), motion]} />
 }
