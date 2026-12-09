@@ -102,7 +102,9 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
         // model with no pre-TUI history to restore from (#6106).
         // desktop depth: a hidden-output reveal repaints the pane from this model
         const rendered = await controller.serializeBuffer!(ptyId, {
-          scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
+          scrollbackRows: state.providerOwnsScrollback
+            ? 0
+            : DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
         })
         if (
           this.headlessTerminals.get(ptyId) !== state ||

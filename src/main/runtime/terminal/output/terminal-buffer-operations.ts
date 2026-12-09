@@ -73,7 +73,7 @@ export abstract class QuirkyRuntimeWithSerializeMainTerminalBuffer extends Quirk
   ): RuntimeHeadlessTerminal
   protected abstract applySeededAgentStatus(ptyId: string, title: string): void
 
-  serializeMainTerminalBuffer(
+  async serializeMainTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<{
@@ -91,6 +91,15 @@ export abstract class QuirkyRuntimeWithSerializeMainTerminalBuffer extends Quirk
     pendingEscapeTailAnsi?: string
     terminalOwner?: 'shell'
   } | null> {
+    if (
+      (opts.scrollbackRows ?? 0) > 0 &&
+      this.headlessTerminals.get(ptyId)?.providerOwnsScrollback
+    ) {
+      const snapshot = await this.serializeProviderTerminalBuffer(ptyId, opts)
+      if (snapshot) {
+        return snapshot
+      }
+    }
     return this.serializeHeadlessTerminalBuffer(ptyId, { ...opts, includeEmpty: true })
   }
 

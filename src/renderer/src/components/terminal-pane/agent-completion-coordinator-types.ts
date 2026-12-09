@@ -66,11 +66,6 @@ export type AgentCompletionCoordinatorOptions = {
   // this renderer CONSUMES that evidence and can tell "no evidence published"
   // from "host too old to publish it" — mixed-version hosts omit the field.
   shouldPollNoEvidenceProcessCadence?: () => boolean
-  // Why: where one inspection is a whole-process-table scan (local Windows
-  // PowerShell/CIM) or a host round trip plus a host-side scan (remote/SSH),
-  // panes without agent evidence relax to a slow cadence and re-arm from
-  // output/title/hook activity. See agent-process-inspection-cost.ts.
-  isProcessInspectionCostly?: () => boolean
 }
 
 export type AgentCompletionCoordinator = {
