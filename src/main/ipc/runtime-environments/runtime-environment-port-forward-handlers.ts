@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { resolveEnvironment } from '../../../shared/runtime-environment-store'
+import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-tunnel'
 import { getPreferredPairedRuntimeConnection } from '../../../shared/runtime-environments'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
@@ -68,13 +69,15 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
 }): void {
   configurePairedPortForwards({
-    resolveConnection: async (environmentId) => {
+    resolveConnection: async (environmentId, resolveOptions) => {
       if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
         throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
       }
-      return getPreferredPairedRuntimeConnection(
-        resolveEnvironment(options.getUserDataPath(), environmentId)
-      )
+      // Managed SSH tunnels start only when dialing, never during lazy restore.
+      const environment = resolveOptions?.prepare
+        ? await resolveManagedRuntimeEnvironment(options.getUserDataPath(), environmentId)
+        : resolveEnvironment(options.getUserDataPath(), environmentId)
+      return getPreferredPairedRuntimeConnection(environment)
     },
     onChanged: publishPortForwardsChanged,
     saved: {
@@ -94,7 +97,14 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   )
   ipcMain.handle('runtimeEnvironments:ensurePortForward', (_event, input: unknown) =>
     ensurePairedPortForward(
-      z.object({ environmentId: EnvironmentId, remotePort: Port, label: Label }).parse(input)
+      z
+        .object({
+          environmentId: EnvironmentId,
+          remotePort: Port,
+          label: Label,
+          verify: z.boolean().optional()
+        })
+        .parse(input)
     )
   )
   ipcMain.handle('runtimeEnvironments:takeRestoredPortForwardMoves', () =>

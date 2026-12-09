@@ -906,6 +906,11 @@
             "useSshPorts": "无法转发 {{host}} 的端口 {{port}}。请先在“端口”中转发，然后重试。",
             "restoredMoved": "已将 {{host}} 的端口 {{port}} 转发到 localhost:{{localPort}}",
             "restoredMovedReason": "此电脑上的 localhost:{{previousPort}} 已被占用。"
+          },
+          "forwardedUrl": {
+            "openedIpv4": "已打开 127.0.0.1:{{port}}，而不是 localhost",
+            "openedIpv4Reason": "此电脑上的另一个应用正在使用 localhost:{{port}}。",
+            "openFailed": "无法在默认浏览器中打开 {{address}}。"
           }
         }
       },

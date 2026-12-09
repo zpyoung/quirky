@@ -61,19 +61,20 @@ export function registerSshPortForwardHandlers(): void {
         throw new Error('Invalid port forward request')
       }
       return serializePortForwardChange(`ssh:${targetId}`, async () => {
+        const conn = connectionManager!.getConnection(targetId)
+        if (!conn) {
+          throw new Error(`SSH connection "${targetId}" not found`)
+        }
         const existing = portForwardManager!
           .listForwards(targetId)
           .find(
             (forward) =>
               forward.remotePort === remotePort &&
-              loopbackPortForwardDialHost(forward.remoteHost) !== null
+              loopbackPortForwardDialHost(forward.remoteHost) !== null &&
+              portForwardManager!.isForwardServing(forward.id, conn)
           )
         if (existing) {
           return { entry: existing, created: false }
-        }
-        const conn = connectionManager!.getConnection(targetId)
-        if (!conn) {
-          throw new Error(`SSH connection "${targetId}" not found`)
         }
         const entry = await addForwardOnFreeLocalPort({
           remotePort,

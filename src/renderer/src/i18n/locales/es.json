@@ -905,6 +905,11 @@
             "useSshPorts": "No se pudo reenviar el puerto {{port}} desde {{host}}. Reenvíalo en Puertos e inténtalo de nuevo.",
             "restoredMoved": "Puerto {{port}} de {{host}} reenviado a localhost:{{localPort}}",
             "restoredMovedReason": "localhost:{{previousPort}} está en uso en este equipo."
+          },
+          "forwardedUrl": {
+            "openedIpv4": "Se abrió 127.0.0.1:{{port}} en lugar de localhost",
+            "openedIpv4Reason": "Otra aplicación de este equipo usa localhost:{{port}}.",
+            "openFailed": "No se pudo abrir {{address}} en tu navegador predeterminado."
           }
         }
       },

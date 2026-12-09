@@ -36,7 +36,11 @@ import {
 } from './paired-port-forward-tunnels'
 
 type PairedPortForwardsDeps = {
-  resolveConnection: (environmentId: string) => Promise<PairedRuntimeConnection>
+  /** `prepare` starts a managed server's SSH tunnel first; lazy restore leaves it off. */
+  resolveConnection: (
+    environmentId: string,
+    options?: { prepare?: boolean }
+  ) => Promise<PairedRuntimeConnection>
   onChanged: (environmentId: string) => void
   /** Saved forwards by environment; absent where nothing persists them. */
   saved?: PairedPortForwardStore
@@ -153,9 +157,16 @@ export function ensurePairedPortForward(args: {
   environmentId: string
   remotePort: number
   label?: string
+  /** Verify the server's forward tunnel attaches before handing out the local port. */
+  verify?: boolean
 }): Promise<{ entry: PortForwardEntry; created: boolean }> {
   return serializePortForwardChange(forwardChangeKey(args.environmentId), async () => {
     const hostKey = await requireForwardableServer(args.environmentId)
+    if (args.verify) {
+      await tunnelFor(args.environmentId, hostKey)
+        .ensureConnected()
+        .catch(retireIdleTunnelAfter(args.environmentId))
+    }
     // Every paired forward dials the server's own loopback, so its port alone names the service.
     const existing = manager
       .listForwards(args.environmentId)
@@ -309,7 +320,9 @@ async function requireForwardableServer(environmentId: string): Promise<string> 
 }
 
 function tunnelFor(environmentId: string, hostKey: string): PairedPortForwardTunnel {
-  return openPairedForwardTunnel(environmentId, hostKey, requireConnectionResolver())
+  return openPairedForwardTunnel(environmentId, hostKey, (id) =>
+    requireConnectionResolver()(id, { prepare: true })
+  )
 }
 
 function requireConnectionResolver(): PairedPortForwardsDeps['resolveConnection'] {

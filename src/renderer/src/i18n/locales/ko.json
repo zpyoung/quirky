@@ -906,6 +906,11 @@
             "useSshPorts": "{{host}}의 포트 {{port}}를 전달하지 못했습니다. 포트에서 전달한 뒤 다시 시도하세요.",
             "restoredMoved": "{{host}}의 포트 {{port}}를 localhost:{{localPort}}(으)로 전달했습니다",
             "restoredMovedReason": "이 컴퓨터에서 localhost:{{previousPort}}이(가) 사용 중입니다."
+          },
+          "forwardedUrl": {
+            "openedIpv4": "localhost 대신 127.0.0.1:{{port}}을(를) 열었습니다",
+            "openedIpv4Reason": "이 컴퓨터의 다른 앱이 localhost:{{port}}을(를) 사용 중입니다.",
+            "openFailed": "기본 브라우저에서 {{address}}을(를) 열 수 없습니다."
           }
         }
       },

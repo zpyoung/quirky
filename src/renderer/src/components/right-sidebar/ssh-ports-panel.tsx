@@ -13,6 +13,7 @@ import { SshForwardedPortRow } from './ssh-forwarded-port-row'
 import { SshDetectedPortRow } from './ssh-detected-port-row'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import type { PortForwardOwner } from './port-forward-owner'
+import { openForwardedUrlInSystemBrowser } from '@/lib/forwarded-url-system-browser-open'
 import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
 
 export function SshPortsPanel({
@@ -86,7 +87,7 @@ export function SshPortsPanel({
           isMac: navigator.userAgent.includes('Mac')
         })
       ) {
-        void window.api.shell.openUrl(url)
+        void openForwardedUrlInSystemBrowser(url, entry, 'ssh')
         return
       }
       if (!activeWorktree?.id) {

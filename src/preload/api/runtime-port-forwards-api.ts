@@ -26,6 +26,8 @@ export type RuntimePortForwardsPreloadApi = {
     environmentId: string
     remotePort: number
     label?: string
+    /** Verify the server's forward tunnel attaches before returning the local port. */
+    verify?: boolean
   }) => Promise<{ entry: PortForwardEntry; created: boolean }>
   /** Restored forwards that moved off a busy port here; each is returned to one caller, once. */
   takeRestoredMoves: () => Promise<RestoredPortForwardMove[]>

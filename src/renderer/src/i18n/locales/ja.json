@@ -906,6 +906,11 @@
             "useSshPorts": "{{host}} のポート {{port}} を転送できませんでした。「ポート」で転送してからもう一度お試しください。",
             "restoredMoved": "{{host}} のポート {{port}} を localhost:{{localPort}} に転送しました",
             "restoredMovedReason": "localhost:{{previousPort}} はこのコンピューターで使用中です。"
+          },
+          "forwardedUrl": {
+            "openedIpv4": "localhost の代わりに 127.0.0.1:{{port}} を開きました",
+            "openedIpv4Reason": "このコンピューター上の別のアプリが localhost:{{port}} を使用しています。",
+            "openFailed": "{{address}} を既定のブラウザーで開けませんでした。"
           }
         }
       },

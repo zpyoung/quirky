@@ -1,5 +1,9 @@
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type {
+  ForwardedUrlOpenRequest,
+  ForwardedUrlOpenResult
+} from '../../shared/forwarded-url-open'
+import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
   ShellOpenLocalPathResult
@@ -22,6 +26,8 @@ export type ShellApi = {
     request: ShellOpenExternalEditorRequest
   ) => Promise<ShellOpenExternalEditorResult>
   openUrl: (url: string) => Promise<void>
+  /** Desktop only: opens a forward's local URL, choosing 127.0.0.1 when another app holds [::1]. */
+  openForwardedUrl?: (request: ForwardedUrlOpenRequest) => Promise<ForwardedUrlOpenResult>
   openFilePath: (path: string, ownerHostId: ExecutionHostId) => Promise<boolean>
   openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<void>
   pathsExist?: (paths: string[]) => Promise<boolean[]>

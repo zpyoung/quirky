@@ -1010,6 +1010,11 @@
             "useSshPorts": "Impossible de transférer le port {{port}} depuis {{host}}. Transférez-le dans Ports, puis réessayez.",
             "restoredMoved": "Port {{port}} de {{host}} transféré vers localhost:{{localPort}}",
             "restoredMovedReason": "localhost:{{previousPort}} est utilisé sur cet ordinateur."
+          },
+          "forwardedUrl": {
+            "openedIpv4": "127.0.0.1:{{port}} ouvert au lieu de localhost",
+            "openedIpv4Reason": "Une autre application de cet ordinateur utilise localhost:{{port}}.",
+            "openFailed": "Impossible d'ouvrir {{address}} dans votre navigateur par défaut."
           }
         }
       },

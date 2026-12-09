@@ -8,6 +8,7 @@ import { translate } from '@/i18n/i18n'
 import { SshForwardedPortRow } from './ssh-forwarded-port-row'
 import type { PortForwardDialogState } from './ssh-port-forward-dialog'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-port-urls'
+import { openForwardedUrlInSystemBrowser } from '@/lib/forwarded-url-system-browser-open'
 import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
 
 const NO_FORWARDS: readonly PortForwardEntry[] = []
@@ -70,7 +71,11 @@ export function SshForwardedPortsSection({
               // Why the system browser: the forward listens on this machine, while the workspace's
               // Quirky browser may be the server's or routed through the SSH host.
               onOpenInBrowser={() =>
-                void window.api.shell.openUrl(browserUrlForPortForwardEntry(entry))
+                void openForwardedUrlInSystemBrowser(
+                  browserUrlForPortForwardEntry(entry),
+                  entry,
+                  owner.kind === 'ssh' ? 'ssh' : 'paired'
+                )
               }
             />
           ))
