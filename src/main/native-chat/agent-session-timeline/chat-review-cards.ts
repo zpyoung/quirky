@@ -173,7 +173,8 @@ export class ChatReviewCards {
   }
 
   private async poll(): Promise<void> {
-    for (const [watchKey, watch] of [...this.watches]) {
+    // New watches join the next tick, not the batch already reading the network.
+    for (const [watchKey, watch] of Array.from(this.watches)) {
       if (this.watches.get(watchKey) !== watch) {
         continue
       }

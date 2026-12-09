@@ -1,10 +1,10 @@
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
+import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 
-test('shows a review opened by the agent as a card in its turn', async ({
+test('shows review and question cards while keeping the next draft', async ({
   quirkyPage: page,
   claudeStub
 }) => {
@@ -38,4 +38,18 @@ test('shows a review opened by the agent as a card in its turn', async ({
   await expect(card.locator('xpath=ancestor::section[@data-turn-key]')).toContainText(
     'Report the opened review card'
   )
+
+  const composer = chat.locator('.cm-content[role="textbox"]')
+  await expect(chatStopButton(chat)).toHaveCount(0)
+  await composer.click()
+  await page.keyboard.type('Ask for my release preference')
+  await chatSendButton(chat).click()
+  const question = chat.locator('[data-chat-prompt-band]')
+  await expect(question.getByText('Which release channel?')).toBeVisible({ timeout: 30_000 })
+  await composer.click()
+  await page.keyboard.type('Keep this draft')
+  await question.getByRole('button', { name: /Stable/ }).click()
+  await question.getByRole('button', { name: 'Submit', exact: true }).click()
+  await expect(chat.getByText('Release preference answered.')).toBeVisible({ timeout: 30_000 })
+  await expect(composer).toHaveText('Keep this draft')
 })

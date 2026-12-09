@@ -27,15 +27,11 @@ import {
   type WorkspaceTreeSnapshot
 } from '../../git/turn-tree-snapshot'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
-import { deriveTestResult } from '../agent-session-timeline/test-result-derivation'
-import { chatReviewNoticeBody } from '../../../shared/native-chat-review'
-import { isCommandToolName } from '../../../shared/native-chat-tool-activity'
-import { chatReviewEvidence } from '../agent-session-timeline/chat-review-evidence'
+import { TurnToolResults } from './turn-tool-results'
 import { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
 import {
   editToolTurnChanges,
   gitTreeTurnChanges,
-  testResultIdentity,
   turnChangesIdentity
 } from '../agent-session-timeline/turn-changes-item'
 import { editedPathsOfItem, editToolFiles } from '../agent-session-timeline/turn-edit-tool-paths'
@@ -104,8 +100,7 @@ type SessionState = {
   sequence: number
   turns: Map<string, WatchedTurn>
   unstartedTurns: Map<string, string>
-  tests: Map<string, AgentJournalTurnScope>
-  reviewCommands: Map<string, AgentJournalTurnScope>
+  tools: TurnToolResults
 }
 const MAX_OBSERVED_SESSIONS = 64
 
@@ -167,15 +162,25 @@ export class StructuredAgentSessionTurnObserver {
           }
         })
       }
-      this.remember(sessionId, {
-        journalRef: new WeakRef(journal),
+      const journalRef = new WeakRef(journal)
+      const next: SessionState = {
+        journalRef,
         epoch: cursor.epoch,
         sequence: cursor.sequence,
         turns: new Map(),
         unstartedTurns,
-        tests: new Map(),
-        reviewCommands: new Map()
-      })
+        tools: new TurnToolResults({
+          sessionId,
+          reviewCards: this.deps.reviewCards,
+          read: (itemId) => journalRef.deref()?.itemBody(itemId) ?? null,
+          current: () =>
+            this.deps.canWrite?.() !== false && journalRef.deref()?.cursor().epoch === next.epoch,
+          workspace: () => this.deps.workspace(sessionId),
+          publish: (identity, body, scope) => this.append(sessionId, next, identity, body, scope),
+          track: (work) => this.track(work)
+        })
+      }
+      this.remember(sessionId, next)
       return
     }
     this.settleWatched(sessionId, state, journal)
@@ -243,26 +248,7 @@ export class StructuredAgentSessionTurnObserver {
         )
       }
     }
-    for (const [toolItemId, scope] of state.tests) {
-      const body = journal.itemBody(toolItemId)
-      if (body?.kind === 'tool-call' && body.state === 'running') {
-        continue
-      }
-      state.tests.delete(toolItemId)
-      if (body) {
-        this.writeTestResult(sessionId, state, toolItemId, body, scope)
-      }
-    }
-    for (const [toolItemId, scope] of state.reviewCommands) {
-      const body = journal.itemBody(toolItemId)
-      if (body?.kind === 'tool-call' && body.state === 'running') {
-        continue
-      }
-      state.reviewCommands.delete(toolItemId)
-      if (body?.kind === 'tool-call') {
-        this.observeReviewCommand(sessionId, state, toolItemId, body, scope)
-      }
-    }
+    state.tools.settle()
   }
 
   private observeNewItem(
@@ -291,79 +277,8 @@ export class StructuredAgentSessionTurnObserver {
       return
     }
     if (body.kind === 'tool-call') {
-      const scope = turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
-      if (this.writeTestResult(sessionId, state, itemId, body, scope) === 'running') {
-        state.tests.set(itemId, scope)
-      }
-      if (this.deps.reviewCards && isCommandToolName(body.name)) {
-        if (body.state === 'running') {
-          state.reviewCommands.set(itemId, scope)
-        } else {
-          this.observeReviewCommand(sessionId, state, itemId, body, scope)
-        }
-      }
+      state.tools.observe(itemId, body, turnScope ?? AGENT_JOURNAL_THREAD_SCOPE)
     }
-  }
-
-  private observeReviewCommand(
-    sessionId: string,
-    state: SessionState,
-    itemId: string,
-    body: Extract<AgentJournalItemBody, { kind: 'tool-call' }>,
-    scope: AgentJournalTurnScope
-  ): void {
-    const cards = this.deps.reviewCards
-    const evidence = cards && chatReviewEvidence(body)
-    if (!cards || !evidence || this.deps.canWrite?.() === false) {
-      return
-    }
-    const current = () => {
-      const journal = state.journalRef.deref()
-      return (
-        this.deps.canWrite?.() !== false &&
-        journal?.cursor().epoch === state.epoch &&
-        journal.itemBody(itemId)?.kind === 'tool-call'
-      )
-    }
-    this.track(
-      this.deps.workspace(sessionId).then((workspace) =>
-        workspace && current()
-          ? cards.record(evidence, {
-              sessionId,
-              directory: workspace.directory,
-              current,
-              publish: (key, notice) =>
-                current()
-                  ? this.append(
-                      sessionId,
-                      state,
-                      { provider: 'quirky', clientMessageId: `chat-review:${key}` },
-                      chatReviewNoticeBody(notice),
-                      scope
-                    )
-                  : Promise.resolve()
-            })
-          : undefined
-      )
-    )
-  }
-
-  private writeTestResult(
-    sessionId: string,
-    state: SessionState,
-    toolItemId: string,
-    body: AgentJournalItemBody,
-    turnScope: AgentJournalTurnScope
-  ): 'running' | 'final' | 'none' {
-    if (body.kind !== 'tool-call') {
-      return 'none'
-    }
-    const result = deriveTestResult(body, body.callId ?? toolItemId)
-    if (!result) {
-      return 'none'
-    }
-    this.track(this.append(sessionId, state, testResultIdentity(toolItemId), result, turnScope))
-    return result.state === 'running' ? 'running' : 'final'
   }
 
   private snapshotBefore(sessionId: string, turnId: string): Promise<TurnBefore> {

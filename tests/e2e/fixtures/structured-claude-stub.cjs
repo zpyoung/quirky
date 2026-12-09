@@ -35,6 +35,31 @@ const initializeResponse = {
 const TURN_MS = 500
 const SLOW_TURN_MS = 60_000
 let turnTimer = null
+let questionRequestId = null
+
+function finishTurn(reply) {
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [{ type: 'text', text: reply }]
+    }
+  })
+  write({
+    type: 'result',
+    subtype: 'success',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    is_error: false,
+    terminal_reason: 'completed',
+    result: reply
+  })
+}
 
 function startTurn(frame) {
   // The CLI's --replay-user-messages echo, which opens the turn.
@@ -44,6 +69,33 @@ function startTurn(frame) {
   turnTimer = setTimeout(
     () => {
       turnTimer = null
+      if (prompt.includes('Ask for my release preference')) {
+        questionRequestId = randomUUID()
+        write({
+          type: 'control_request',
+          request_id: questionRequestId,
+          request: {
+            subtype: 'can_use_tool',
+            tool_name: 'AskUserQuestion',
+            tool_use_id: `toolu_${randomUUID()}`,
+            input: {
+              questions: [
+                {
+                  question: 'Which release channel?',
+                  header: 'Release',
+                  multiSelect: false,
+                  options: [
+                    { label: 'Stable', description: 'Use the stable channel' },
+                    { label: 'Preview', description: 'Use the preview channel' }
+                  ]
+                }
+              ]
+            },
+            permission_suggestions: []
+          }
+        })
+        return
+      }
       if (prompt.includes('Report the opened review card')) {
         const toolId = randomUUID()
         write({
@@ -82,27 +134,7 @@ function startTurn(frame) {
           }
         })
       }
-      write({
-        type: 'assistant',
-        uuid: randomUUID(),
-        session_id: sessionId,
-        parent_tool_use_id: null,
-        message: {
-          id: randomUUID(),
-          role: 'assistant',
-          model: 'claude-fake',
-          content: [{ type: 'text', text: 'Stub reply.' }]
-        }
-      })
-      write({
-        type: 'result',
-        subtype: 'success',
-        uuid: randomUUID(),
-        session_id: sessionId,
-        is_error: false,
-        terminal_reason: 'completed',
-        result: 'Stub reply.'
-      })
+      finishTurn('Stub reply.')
     },
     slow ? SLOW_TURN_MS : TURN_MS
   )
@@ -140,6 +172,15 @@ process.stdin.on('data', (chunk) => {
     }
     if (frame?.type === 'user') {
       startTurn(frame)
+      continue
+    }
+    if (
+      frame?.type === 'control_response' &&
+      questionRequestId &&
+      frame.response?.request_id === questionRequestId
+    ) {
+      questionRequestId = null
+      finishTurn('Release preference answered.')
       continue
     }
     if (frame?.type !== 'control_request') {
