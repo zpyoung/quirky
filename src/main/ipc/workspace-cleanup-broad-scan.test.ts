@@ -24,6 +24,11 @@ const {
   getLocalProjectWorktreeGitOptionsMock: vi.fn()
 }))
 
+vi.mock('../worktree-at-risk-local-files', () => ({
+  // the at-risk read spawns real git; these tests cover status, upstream and merge evidence
+  readWorktreeAtRiskLocalFiles: vi.fn(async () => ({ count: 0, samplePaths: [], complete: true }))
+}))
+
 vi.mock('node:fs/promises', () => ({
   lstat: lstatMock,
   readFile: readFileMock
@@ -315,7 +320,8 @@ describe('workspace cleanup broad scan opt-in', () => {
       clean: null,
       upstreamAhead: null,
       upstreamBehind: null,
-      checkedAt: null
+      checkedAt: null,
+      atRiskLocalFiles: null
     })
     expect(
       result.candidates.find((candidate) => candidate.worktreeId === 'repo-1::/repo-old')?.git
