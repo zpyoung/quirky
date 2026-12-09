@@ -1,6 +1,13 @@
 import { app, shell } from 'electron'
 
 import { DOC_PREVIEW_SCHEME } from '../../shared/doc-preview-scheme'
+import { isEligibleLocalCertificateHost } from '../../shared/browser-url'
+import {
+  BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN,
+  browserExternalAppPermission
+} from '../../shared/browser-site-permission'
+import { browserPermissionMemory } from './browser-site-permission-store'
+import { takeDirectBrowserGuestPress } from './browser-guest-input-gesture'
 import {
   browserPagePromptOrigin,
   openBrowserPagePrompt,
@@ -92,22 +99,68 @@ export function requestBrowserExternalAppLaunch(args: {
   /** URL of the frame that asked; null shows the prompt without naming a site. */
   requestingUrl: () => string | null
 }): boolean {
+  const { requester, target } = args
   const url = toBrowserExternalAppUrl(args.rawUrl)
-  if (!url) {
+  if (!url || !target || requester.isDestroyed()) {
     return false
   }
-  const opening = openBrowserPagePrompt({
-    kind: 'external-app',
-    requester: args.requester,
-    target: args.target,
-    details: () => ({
-      appName: externalAppName(url.href),
-      scheme: url.protocol.slice(0, -1),
-      origin: browserPagePromptOrigin(args.requestingUrl())
-    }),
-    parseAnswer: (value) => (value === true ? true : undefined),
-    settle: (open) => (open ? launchExternalApp(url.href) : undefined)
-  })
-  // Why: a quiet or busy page still must not reach the link, so the caller keeps blocking it.
-  return opening !== 'no-window'
+  const requestingUrl = args.requestingUrl()
+  const origin = browserPagePromptOrigin(requestingUrl)
+  const site =
+    requestingUrl?.startsWith('file:') ||
+    requestingUrl === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
+      ? BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
+      : origin
+  const canRemember =
+    site === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN ||
+    Boolean(
+      origin &&
+      (origin.startsWith('https:') ||
+        (origin.startsWith('http:') && isEligibleLocalCertificateHost(new URL(origin).hostname)))
+    )
+  const memory =
+    target !== 'awaiting-registration' && canRemember
+      ? browserPermissionMemory(requester.session)
+      : undefined
+  const rememberSite = memory ? site : null
+  const scheme = url.protocol.slice(0, -1)
+  const permission = browserExternalAppPermission(scheme)
+  const ask = (): ReturnType<typeof openBrowserPagePrompt> =>
+    openBrowserPagePrompt({
+      kind: 'external-app',
+      requester,
+      target,
+      details: () => ({
+        appName: externalAppName(url.href),
+        scheme,
+        origin,
+        ...(rememberSite ? { rememberSite } : {})
+      }),
+      parseAnswer: (value) => (value === true || value === 'always' ? value : undefined),
+      settle: (answer) => {
+        if (!answer) {
+          return undefined
+        }
+        if (answer === 'always' && rememberSite) {
+          memory?.set(rememberSite, [permission], 'allow')
+        }
+        return launchExternalApp(url.href)
+      }
+    })
+  const directPress = takeDirectBrowserGuestPress(requester)
+  if (
+    directPress &&
+    rememberSite &&
+    memory?.get(rememberSite, permission) === 'allow' &&
+    externalAppName(url.href)
+  ) {
+    const pageUrl = requester.getURL()
+    void launchExternalApp(url.href).then((result) => {
+      if (result === 'failed' && !requester.isDestroyed() && requester.getURL() === pageUrl) {
+        ask()
+      }
+    })
+    return true
+  }
+  return ask() !== 'no-window'
 }

@@ -22,7 +22,7 @@ import type {
   BrowserTargetUrlChangedEvent
 } from '../../shared/browser-guest-events'
 import type {
-  BrowserSitePermission,
+  BrowserSitePermissionKey,
   BrowserSitePermissionDecision
 } from '../../shared/browser-site-permission'
 
@@ -221,7 +221,7 @@ export const browserPageInteractionAndSessionsApi = {
   sitePermissionsSet: (args: {
     profileId: string
     origin: string
-    permission: BrowserSitePermission
+    permission: BrowserSitePermissionKey
     decision: BrowserSitePermissionDecision | null
   }) => ipcRenderer.invoke('browser:sitePermissions:set', args),
   sessionClearCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>

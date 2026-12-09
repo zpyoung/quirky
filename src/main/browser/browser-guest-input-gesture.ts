@@ -56,6 +56,17 @@ export function isSystemBrowserLinkChord(payload: unknown): boolean {
 export type ObservedBrowserGuestGesture = { byAgent: boolean; fromThisDesktop: boolean }
 
 const gestureEpochByGuest = new WeakMap<WebContents, number>()
+const directPressByGuest = new WeakMap<WebContents, { at: number; epoch: number }>()
+
+export function takeDirectBrowserGuestPress(guest: WebContents): boolean {
+  const press = directPressByGuest.get(guest)
+  directPressByGuest.delete(guest)
+  return (
+    press !== undefined &&
+    press.epoch === (gestureEpochByGuest.get(guest) ?? 0) &&
+    isRecentBrowserGuestInput(press.at, Date.now())
+  )
+}
 
 export function forgetBrowserGuestInputGestures(guest: WebContents): void {
   gestureEpochByGuest.set(guest, (gestureEpochByGuest.get(guest) ?? 0) + 1)
@@ -82,9 +93,11 @@ export function trackBrowserGuestInputGesture(
   now: () => number = Date.now,
   {
     onActivatingInput,
+    isDirectDesktopInput,
     isAgentCommandShownHere
   }: {
     onActivatingInput?: (byAgent: boolean) => void
+    isDirectDesktopInput?: () => boolean
     isAgentCommandShownHere?: (guestId: number) => boolean
   } = {}
 ): BrowserGuestInputGesture {
@@ -114,6 +127,13 @@ export function trackBrowserGuestInputGesture(
       lastGestureByAgent = isAgentInjectingInput(guest)
       systemBrowserChord = false
       gestureEpoch = gestureEpochByGuest.get(guest) ?? 0
+      if (input.type === 'mouseDown') {
+        if (!lastGestureByAgent && isDirectDesktopInput?.()) {
+          directPressByGuest.set(guest, { at: lastGestureAt, epoch: gestureEpoch })
+        } else {
+          directPressByGuest.delete(guest)
+        }
+      }
       fromThisDesktop = !lastGestureByAgent || isAgentCommandShownHere?.(guest.id) === true
       noOpener.record(null)
       onActivatingInput?.(lastGestureByAgent)
@@ -136,7 +156,10 @@ export function trackBrowserGuestInputGesture(
       systemBrowserChord = isSystemBrowserLinkChord(payload)
     }
   }
-  const onDidNavigate = (): void => noOpener.reset()
+  const onDidNavigate = (): void => {
+    directPressByGuest.delete(guest)
+    noOpener.reset()
+  }
   let attached = false
   try {
     guest.on('input-event', onInputEvent)
@@ -170,6 +193,7 @@ export function trackBrowserGuestInputGesture(
     hasRestrictedSandbox: noOpener.hasRestrictedSandbox,
     dispose: () => {
       lastGestureAt = null
+      directPressByGuest.delete(guest)
       systemBrowserChord = false
       noOpener.reset()
       if (!attached) {

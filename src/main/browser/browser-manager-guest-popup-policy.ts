@@ -32,6 +32,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
           this.releaseAgentLead(guest.id)
         }
       },
+      isDirectDesktopInput: () => !this.isListedAsServerPage(guest.id),
       isAgentCommandShownHere: (id) => this.isAgentCommandShownHere(id)
     })
     const handleDidCreateWindow = (window: Electron.BrowserWindow): void => {

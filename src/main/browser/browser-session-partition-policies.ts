@@ -19,6 +19,7 @@ import {
   savedBrowserSitePermissions,
   sessionBrowserSitePermissions
 } from './browser-site-permission-prompt'
+import { setBrowserPermissionMemory } from './browser-site-permission-store'
 import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
 import {
   registerBrowserSessionPagePreload,
@@ -223,13 +224,14 @@ export async function installBrowserSessionPartitionPolicies(
       options.sitePermissions === 'session'
         ? sessionBrowserSitePermissions(partition)
         : savedBrowserSitePermissions(profile.id)
+    setBrowserPermissionMemory(sess, siteMemory)
     sess.setPermissionRequestHandler((webContents, permission, callback, details) => {
       if (
         permission === 'openExternal' &&
         browserManager.requestExternalAppLaunch(
           webContents,
           'externalURL' in details ? details.externalURL : undefined,
-          () => resolvePermissionNoticeUrl(webContents, details) || null
+          () => browserSitePermissionRequestingOrigin(webContents, details)
         )
       ) {
         // Why: Quirky launches the app itself after the user says yes, so Chromium's own launch stays denied.
@@ -345,6 +347,7 @@ export function clearBrowserSessionPartitionPolicies(partition: string, sess: Se
   invalidateBrowserSessionProxyApplication(sess)
   retireBrowserSessionUserAgentPolicy(sess)
   configuredPartitions.delete(partition)
+  setBrowserPermissionMemory(sess, null)
   unregisterBrowserSessionPagePreload(sess)
   if (partition !== DOC_PREVIEW_PARTITION) {
     browserManager.removeCertificateRequestGuard(sess)
