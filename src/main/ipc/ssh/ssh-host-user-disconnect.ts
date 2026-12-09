@@ -19,6 +19,8 @@ import {
 } from '../runtime-environments/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentStatusOwner } from '../runtime-environments/runtime-environment-request-connections'
 import { disconnectRegisteredSshTarget } from './ssh-session-teardown'
+import { noteRuntimeEnvironmentConnectRequested } from '../runtime-environments/runtime-environment-pairing-refusal-registry'
+import { clearSshCredentialDeclinedForEnvironment } from '../../ssh/ssh-credential-decline'
 
 /**
  * A server reached through an SSH host cannot work without it, and its status checks redial it.
@@ -118,6 +120,18 @@ export function liftSshHostUserDisconnect(targetId: string): string[] {
     }
   }
   return lifted
+}
+
+/** Update, Recover and like actions lift what Connect lifts but dial the host themselves, skipping Connect's server-update check. Returns the servers to resume afterwards. */
+export function liftUserHoldsForServerAction(
+  environment: Pick<KnownRuntimeEnvironment, 'id' | 'quirkydDeployment' | 'sshAccess'>
+): string[] {
+  const lifted = isRuntimeEnvironmentManuallyDisconnected(environment.id) ? [environment.id] : []
+  clearRuntimeEnvironmentManualDisconnect(environment.id)
+  noteRuntimeEnvironmentConnectRequested(environment.id)
+  clearSshCredentialDeclinedForEnvironment(environment)
+  const targetId = getRuntimeSshAccess(environment)?.sshTargetId
+  return targetId ? [...new Set([...lifted, ...liftSshHostUserDisconnect(targetId)])] : lifted
 }
 
 /** Why after the connect: an earlier status check would race the connect for the same host. */

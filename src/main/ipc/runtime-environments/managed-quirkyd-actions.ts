@@ -2,6 +2,7 @@
 import {
   cancelManagedQuirkydStop,
   forgetManagedQuirkydEnvironment,
+  forgetRedundantManagedQuirkydEnvironment,
   stopManagedQuirkydEnvironment
 } from '../../managed-server/lifecycle/quirkyd-runtime-decommission'
 import { getManagedQuirkydRuntimeStatus } from '../../managed-server/lifecycle/quirkyd-runtime-status'
@@ -22,6 +23,11 @@ import { forgetManagedQuirkydAutomaticFailures } from '../../managed-server/life
 import { runManagedQuirkydStaleLockReclaim } from '../../managed-server/lifecycle/quirkyd-managed-stale-lock-reclaim'
 import { clearLaunchSessionNote } from './runtime-environment-managed-tunnel'
 import { forgetLaunchSessionVerdict } from '../ssh/ssh-host-launch-session-note'
+import {
+  liftUserHoldsForServerAction,
+  resumeRuntimeEnvironmentStatus
+} from '../ssh/ssh-host-user-disconnect'
+import { releaseUnlinkedHostTransport } from '../ssh/ssh-session-teardown'
 import type { ManagedServerActions } from '../../runtime/managed-server-actions-registry'
 import {
   retireRemovedRuntimeEnvironment,
@@ -48,48 +54,49 @@ export function createManagedQuirkydActions(
     isActiveEnvironment: (environmentId: string) =>
       options.getActiveEnvironmentId() === environmentId,
     retireLocalState: (environmentId: string) =>
-      retireRemovedRuntimeEnvironment(environmentId, options.invalidateTransport, options.store)
+      retireRemovedRuntimeEnvironment(environmentId, options.invalidateTransport, options.store),
+    releaseHostTransport: releaseUnlinkedHostTransport
   }
   return {
     status: (selector) => getManagedQuirkydRuntimeStatus(userDataPath(), selector),
-    update: async (selector, force, pastLiveTerminals) => {
-      forgetFailuresForExplicitAction(userDataPath(), selector)
-      const result = await updateManagedQuirkydEnvironment(userDataPath(), {
-        selector,
-        force,
-        ...(pastLiveTerminals ? { pastLiveTerminals } : {})
-      })
-      // Why: a restarted quirkyd drops the old connection; reconnect on the new one.
-      if (result.outcome === 'updated') {
-        await options.invalidateTransport(result.environment.id)
-      }
-      if (result.outcome !== 'deferred') {
-        const targetId = getQuirkydSshDeployment(result.environment)?.sshTargetId
-        if (targetId) {
-          options.clearHostServerNotes(targetId, result.environment.id)
+    update: (selector, force, pastLiveTerminals) =>
+      asExplicitServerAction(userDataPath(), selector, async () => {
+        const result = await updateManagedQuirkydEnvironment(userDataPath(), {
+          selector,
+          force,
+          ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+        })
+        // Why: a restarted quirkyd drops the old connection; reconnect on the new one.
+        if (result.outcome === 'updated') {
+          await options.invalidateTransport(result.environment.id)
         }
-      }
-      return result
-    },
-    rollback: async (selector) => {
-      forgetFailuresForExplicitAction(userDataPath(), selector)
-      const result = await rollbackManagedQuirkydEnvironment(userDataPath(), { selector })
-      if (result.outcome === 'rolled-back') {
-        await options.invalidateTransport(result.environment.id)
-      }
-      return result
-    },
-    recover: async (selector, acceptChangedState) => {
-      forgetFailuresForExplicitAction(userDataPath(), selector)
-      const result = await recoverManagedQuirkydEnvironment(userDataPath(), {
-        selector,
-        acceptChangedState: acceptChangedState === true
-      })
-      if (result.outcome === 'recovered' && result.activeVersion) {
-        await options.invalidateTransport(result.environment.id)
-      }
-      return result
-    },
+        if (result.outcome !== 'deferred') {
+          const targetId = getQuirkydSshDeployment(result.environment)?.sshTargetId
+          if (targetId) {
+            options.clearHostServerNotes(targetId, result.environment.id)
+          }
+        }
+        return result
+      }),
+    rollback: (selector) =>
+      asExplicitServerAction(userDataPath(), selector, async () => {
+        const result = await rollbackManagedQuirkydEnvironment(userDataPath(), { selector })
+        if (result.outcome === 'rolled-back') {
+          await options.invalidateTransport(result.environment.id)
+        }
+        return result
+      }),
+    recover: (selector, acceptChangedState) =>
+      asExplicitServerAction(userDataPath(), selector, async () => {
+        const result = await recoverManagedQuirkydEnvironment(userDataPath(), {
+          selector,
+          acceptChangedState: acceptChangedState === true
+        })
+        if (result.outcome === 'recovered' && result.activeVersion) {
+          await options.invalidateTransport(result.environment.id)
+        }
+        return result
+      }),
     stop: async (selector) => {
       const result = await stopManagedQuirkydEnvironment(userDataPath(), { selector }, unlinkPolicy)
       if (result.outcome === 'unlinked') {
@@ -108,6 +115,17 @@ export function createManagedQuirkydActions(
         options.clearHostServerStatus(result.sshTargetId)
       }
       return result
+    },
+    forgetRedundant: async (selector) => {
+      const result = await forgetRedundantManagedQuirkydEnvironment(
+        userDataPath(),
+        { selector },
+        unlinkPolicy
+      )
+      if (result.outcome === 'forgotten') {
+        options.clearHostServerStatus(result.sshTargetId)
+      }
+      return result
     }
   }
 }
@@ -117,12 +135,13 @@ export async function restartManagedQuirkyd(
   options: ManagedQuirkydActionOptions,
   selector: string
 ): Promise<QuirkydManagedRestartResult> {
-  forgetFailuresForExplicitAction(options.getUserDataPath(), selector)
-  const result = await restartManagedQuirkydEnvironment(options.getUserDataPath(), selector)
-  if (result.outcome === 'restarted') {
-    await reconnectRestartedManagedQuirkyd(options, result.environmentId)
-  }
-  return result
+  return asExplicitServerAction(options.getUserDataPath(), selector, async () => {
+    const result = await restartManagedQuirkydEnvironment(options.getUserDataPath(), selector)
+    if (result.outcome === 'restarted') {
+      await reconnectRestartedManagedQuirkyd(options, result.environmentId)
+    }
+    return result
+  })
 }
 
 /** Desktop-only: the host status line offers it when a start refused a possibly stale lock (#32177). */
@@ -158,11 +177,33 @@ async function reconnectRestartedManagedQuirkyd(
   }
 }
 
-/** A user's Update, Rollback, Recover or Restart, like Connect, re-arms automatic starts on that host. */
-function forgetFailuresForExplicitAction(userDataPath: string, selector: string): void {
+/** A user's Update, Rollback, Recover or Restart is a Connect: it re-arms automatic starts and lifts a Disconnect. */
+async function asExplicitServerAction<T>(
+  userDataPath: string,
+  selector: string,
+  action: () => Promise<T>
+): Promise<T> {
+  let lifted: string[] = []
   try {
-    forgetManagedQuirkydAutomaticFailures(userDataPath, resolveEnvironment(userDataPath, selector).id)
+    const environment = resolveEnvironment(userDataPath, selector)
+    forgetManagedQuirkydAutomaticFailures(userDataPath, environment.id)
+    lifted = liftUserHoldsForServerAction(environment)
   } catch {
     // An unknown selector fails in the action itself with its own error.
+  }
+  try {
+    // `action` includes its transport invalidation, so resumed status never probes the old transport.
+    return await action()
+  } finally {
+    resumeLiftedStatus(lifted)
+  }
+}
+
+function resumeLiftedStatus(environmentIds: readonly string[]): void {
+  try {
+    resumeRuntimeEnvironmentStatus(environmentIds)
+  } catch (error) {
+    // A server removed during the action has no status to resume; keep the action's own result.
+    console.warn('[managed-quirkyd] Could not resume status after an explicit action:', error)
   }
 }
