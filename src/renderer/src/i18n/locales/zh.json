@@ -1127,7 +1127,9 @@
         "nativeDropUnresolvedPaths": "Quirky 无法读取已删除文件的路径。",
         "nativeDropTempCopyFailed": "Quirky 无法复制 {{count}} 个拖放的文件。",
         "nativeDropTempCopyFailed_one": "Quirky 无法复制 {{count}} 个拖放的文件。",
-        "nativeDropTempCopyFailed_other": "Quirky 无法复制 {{count}} 个拖放的文件。"
+        "nativeDropTempCopyFailed_other": "Quirky 无法复制 {{count}} 个拖放的文件。",
+        "hostMismatch": "此编辑器位于另一台主机上。请从文件的源工作区打开它",
+        "workspaceOpenFailed": "无法打开 {{fileName}}。请从其源工作区打开后重试"
       },
       "useIpcEvents": {
         "0e3cf53060": "未找到浏览器选项卡 {{value0}}",

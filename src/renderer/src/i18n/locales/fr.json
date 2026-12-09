@@ -1231,7 +1231,9 @@
         "nativeDropUnresolvedPaths": "Quirky n'a pas pu lire le chemin des fichiers supprimés.",
         "nativeDropTempCopyFailed": "Quirky n'a pas pu copier {{count}} fichiers déposés.",
         "nativeDropTempCopyFailed_one": "Quirky n'a pas pu copier {{count}} fichier déposé.",
-        "nativeDropTempCopyFailed_other": "Quirky n'a pas pu copier {{count}} fichiers déposés."
+        "nativeDropTempCopyFailed_other": "Quirky n'a pas pu copier {{count}} fichiers déposés.",
+        "hostMismatch": "Cet éditeur se trouve sur un autre hôte. Ouvrez le fichier depuis son espace de travail d'origine.",
+        "workspaceOpenFailed": "Impossible d'ouvrir {{fileName}}. Ouvrez-le depuis son espace de travail d'origine et réessayez."
       },
       "useIpcEvents": {
         "0e3cf53060": "Onglet de navigateur {{value0}} introuvable",

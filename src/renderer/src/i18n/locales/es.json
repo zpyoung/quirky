@@ -1126,7 +1126,9 @@
         "nativeDropUnresolvedPaths": "Quirky no pudo leer una ruta para los archivos soltados.",
         "nativeDropTempCopyFailed": "Quirky no pudo copiar {{count}} archivos soltados.",
         "nativeDropTempCopyFailed_one": "Quirky no pudo copiar {{count}} archivo soltado.",
-        "nativeDropTempCopyFailed_other": "Quirky no pudo copiar {{count}} archivos soltados."
+        "nativeDropTempCopyFailed_other": "Quirky no pudo copiar {{count}} archivos soltados.",
+        "hostMismatch": "Este editor está en otro host. Abre el archivo desde su espacio de trabajo de origen.",
+        "workspaceOpenFailed": "No se pudo abrir {{fileName}}. Ábrelo desde su espacio de trabajo de origen e inténtalo de nuevo."
       },
       "useIpcEvents": {
         "0e3cf53060": "Pestaña del navegador {{value0}} no encontrada",

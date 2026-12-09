@@ -1127,7 +1127,9 @@
         "nativeDropUnresolvedPaths": "Quirky가 삭제된 파일의 경로를 읽을 수 없습니다.",
         "nativeDropTempCopyFailed": "Quirky가 드롭한 파일 {{count}}개를 복사하지 못했습니다.",
         "nativeDropTempCopyFailed_one": "Quirky가 드롭한 파일 {{count}}개를 복사하지 못했습니다.",
-        "nativeDropTempCopyFailed_other": "Quirky가 드롭한 파일 {{count}}개를 복사하지 못했습니다."
+        "nativeDropTempCopyFailed_other": "Quirky가 드롭한 파일 {{count}}개를 복사하지 못했습니다.",
+        "hostMismatch": "이 편집기는 다른 호스트에 있습니다. 원본 워크스페이스에서 파일을 여세요.",
+        "workspaceOpenFailed": "{{fileName}}을(를) 열 수 없습니다. 원본 워크스페이스에서 열고 다시 시도하세요."
       },
       "useIpcEvents": {
         "0e3cf53060": "브라우저 탭 {{value0}}을(를) 찾을 수 없습니다",

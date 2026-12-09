@@ -1127,7 +1127,9 @@
         "nativeDropUnresolvedPaths": "Quirky はドロップされたファイルのパスを読み取ることができませんでした。",
         "nativeDropTempCopyFailed": "ドロップされた {{count}} 個のファイルを Quirky でコピーできませんでした。",
         "nativeDropTempCopyFailed_one": "ドロップされた {{count}} 個のファイルを Quirky でコピーできませんでした。",
-        "nativeDropTempCopyFailed_other": "ドロップされた {{count}} 個のファイルを Quirky でコピーできませんでした。"
+        "nativeDropTempCopyFailed_other": "ドロップされた {{count}} 個のファイルを Quirky でコピーできませんでした。",
+        "hostMismatch": "このエディターは別のホスト上にあります。元のワークスペースからファイルを開いてください。",
+        "workspaceOpenFailed": "{{fileName}} を開けませんでした。元のワークスペースから開いて、もう一度お試しください。"
       },
       "useIpcEvents": {
         "0e3cf53060": "ブラウザタブ {{value0}} が見つかりません",
