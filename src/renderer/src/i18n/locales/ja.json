@@ -5674,8 +5674,10 @@
           "remoteEditorUnsupportedDetail": "VS Code を選択するか、このアプリをローカルで使用してください。",
           "remotePathInvalid": "このパスは SSH ホストでは無効です。",
           "remotePathInvalidDetail": "ワークスペースを更新してから、もう一度お試しください。",
-          "remoteLaunchFailed": "VS Code でパスを開けませんでした。",
-          "remoteLaunchFailedDetail": "このマシンに設定されている VS Code のコマンドを確認してください。",
+          "pathLaunchFailed": "エディターでパスを開けませんでした。",
+          "pathLaunchFailedDetail": "このマシンで設定されているエディターのコマンドを確認してください。",
+          "pathNotFound": "ファイルまたはフォルダーが見つかりません。移動または削除された可能性があります。",
+          "pathInvalid": "パスは有効なローカルパスではありません。",
           "wsl": "WSL"
         },
         "WorktreeTitleInlineRename": {

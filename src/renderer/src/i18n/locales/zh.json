@@ -5674,8 +5674,10 @@
           "remoteEditorUnsupportedDetail": "请选择 VS Code 或在本地使用该应用。",
           "remotePathInvalid": "路径对此 SSH 主机无效。",
           "remotePathInvalidDetail": "请先刷新工作区，再重试。",
-          "remoteLaunchFailed": "无法在 VS Code 中打开此路径。",
-          "remoteLaunchFailedDetail": "请检查此机器上配置的 VS Code 命令。",
+          "pathLaunchFailed": "无法在编辑器中打开此路径。",
+          "pathLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
+          "pathNotFound": "未找到文件或文件夹。它可能已被移动或删除。",
+          "pathInvalid": "路径不是有效的本地路径。",
           "wsl": "WSL"
         },
         "WorktreeTitleInlineRename": {
