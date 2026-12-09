@@ -107,7 +107,10 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
       // Read by the pop latch, which clears on the route this shell is mounted at changing.
       usePathname: () => dependencies.pathname,
       // The screen's own place on the stack, which is where the iOS swipe-back is taken away.
-      useNavigation: () => ({ setOptions: dependencies.setScreenOptions }),
+      useNavigation: () => ({
+        setOptions: dependencies.setScreenOptions,
+        isFocused: () => dependencies.screenFocused
+      }),
       useFocusEffect: (effect: () => undefined | (() => void)) => React.useEffect(effect, [effect])
     }),
     // A component rather than a host string: the React key is what makes a retry a rebuilt WebView,
@@ -162,6 +165,7 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
         // down and rebuilt on every render of this screen — and every pending request settled with it.
         snapshot: SCREEN_SNAPSHOT,
         unreadable: dependencies.snapshotUnreadable,
+        retry: () => {},
         readStorage: () => ({ storage: {}, storageOversize: [] }),
         refreshStorage: () => {
           dependencies.storageRefreshes += 1

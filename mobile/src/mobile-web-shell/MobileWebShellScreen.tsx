@@ -49,6 +49,8 @@ function failureMessage(reason: MobileWebShellFailureCause): string {
       return "This device's WebView is too old to open the workspace safely."
     case 'download-failed':
       return 'The latest app could not be downloaded from this host.'
+    case 'host-profile-unreadable':
+      return 'Could not read this host on your device. Try again.'
     case 'status-unreadable':
       return "Could not read this host's status. Go back and reopen it."
     case 'render-process-gone':
@@ -203,8 +205,15 @@ export function MobileWebShellScreen({
   // native screen, and the page lifts by the height native screens read.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
   const pageInsets = pageSafeAreaInsets({ insets, topCovered: noticeShown })
-  const { snapshot, unreadable, readStorage, refreshStorage, writeStorage, readWorkspaceKey } =
-    usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
+  const {
+    snapshot,
+    unreadable,
+    retry: retryHostSnapshot,
+    readStorage,
+    refreshStorage,
+    writeStorage,
+    readWorkspaceKey
+  } = usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
   // Declared before the bridge so the handler it is handed already belongs to this session: the
   // media verbs hold staged files, and a registry born after the host would outlive the page.
   const serveDeviceVerb = useNativeDeviceVerbs(state.kind === 'ready' ? state.sessionId : null)
@@ -332,19 +341,16 @@ export function MobileWebShellScreen({
   // on the stack, which is a screen option, and the router has no member that says it.
   useShellPageBack({
     claimed: backClaimed,
+    isFocused: () => navigation.isFocused(),
     sendBack: bridge.sendBack,
     setOptions: navigation.setOptions
   })
 
-  // A profile read that rejected never becomes a host, so the session would otherwise sit in
-  // `ready` behind an un-hidden view with nothing serving it and the page asking forever.
-  // `document-load-failed` because that is the outcome: the document loads and no session opens.
-  // The refetch it costs is wasted on a device-local read, and the second report is terminal, which
-  // is the failure screen with a Try again this deserves.
+  // Profile failures preserve verified bundle bytes and retry the device store.
   useEffect(() => {
     if (unreadable) {
       console.warn('[web-shell] this host could not be read from the app store')
-      reportShellFailure('document-load-failed')
+      reportShellFailure('host-profile-unreadable')
     }
   }, [reportShellFailure, unreadable])
   // Log-only and separate, so the failure effect above keeps its own dependencies.
@@ -361,7 +367,17 @@ export function MobileWebShellScreen({
     return <ProtocolBlockScreen verdict={state.verdict} />
   }
   if (state.kind === 'failed') {
-    return <Failed state={state} onRetry={retry} />
+    return (
+      <Failed
+        state={state}
+        onRetry={() => {
+          if (unreadable) {
+            retryHostSnapshot()
+          }
+          retry()
+        }}
+      />
+    )
   }
   if (state.kind === 'offline') {
     return (

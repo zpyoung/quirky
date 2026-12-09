@@ -194,6 +194,38 @@ describe('mobile E2EE v2 physical channel', () => {
     ).toEqual(new Uint8Array([2]))
   })
 
+  it('ignores queued and newly arriving frames after disposal', async () => {
+    let releaseBinary!: (bytes: Uint8Array) => void
+    const pendingBinary = new Promise<Uint8Array>((resolve) => (releaseBinary = resolve))
+    const ctx = setup(async () => pendingBinary)
+    await authenticate(ctx)
+    ctx.events.length = 0
+
+    const binary = serverFrame(new Uint8Array([7]), 'binary', 1n, ctx.schedule)
+    const text = serverFrame(new TextEncoder().encode('retired'), 'text', 2n, ctx.schedule)
+    const first = ctx.channel.handleMessage({ delayedBlob: true })
+    const second = ctx.channel.handleMessage(Buffer.from(text).toString('base64'))
+    await Promise.resolve()
+    ctx.channel.dispose()
+
+    const successor = setup(async () => null)
+    await authenticate(successor)
+    successor.events.length = 0
+    const live = serverFrame(new TextEncoder().encode('successor'), 'text', 1n, successor.schedule)
+    await successor.channel.handleMessage(Buffer.from(live).toString('base64'))
+    expect(successor.events).toEqual(['text:successor'])
+    expect(successor.onError).not.toHaveBeenCalled()
+
+    releaseBinary(binary)
+    await Promise.all([first, second])
+    expect(ctx.events).toEqual([])
+
+    const late = serverFrame(new TextEncoder().encode('late'), 'text', 1n, ctx.schedule)
+    await ctx.channel.handleMessage(Buffer.from(late).toString('base64'))
+    expect(ctx.events).toEqual([])
+    expect(ctx.onError).not.toHaveBeenCalled()
+  })
+
   it('bounds the unified outbound queue and reports a wedged link', async () => {
     const ctx = setup(async () => null)
     await authenticate(ctx)

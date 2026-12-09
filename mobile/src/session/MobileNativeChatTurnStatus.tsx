@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import {
   describeNativeChatTurnFooter,
@@ -9,21 +9,14 @@ import {
   nativeChatElapsedSeconds
 } from '../../../src/shared/native-chat-turn-status'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { useNow } from '../hooks/use-now'
 
 /** Seconds tick only while a turn is actually counting, so a settled transcript
  *  holds no timers. */
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
   // Preserves the pre-stamp epoch for the frame before the turn's startedAt lands.
   const [mountedAt] = useState(() => Date.now())
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!counting) {
-      return
-    }
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1_000)
-    return () => clearInterval(timer)
-  }, [counting])
+  const now = useNow(1_000, counting)
   return counting ? nativeChatElapsedSeconds(startedAt, mountedAt, now) : 0
 }
 

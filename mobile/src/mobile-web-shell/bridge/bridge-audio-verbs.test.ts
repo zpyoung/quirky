@@ -416,10 +416,15 @@ describe('the shell capture', () => {
     const gate = new Promise<void>((resolve) => {
       prompt.release = resolve
     })
+    let opened = false
     const { engine, liveListeners, log } = createTestEngine({
       permission: async () => {
         await gate
         return 'granted'
+      },
+      open: async (sampleRate) => {
+        opened = true
+        return { opened: true, sampleRate }
       }
     })
     const capture = createNativeAudioCapture(engine)
@@ -428,10 +433,8 @@ describe('the shell capture', () => {
     prompt.release()
     await expect(pending).resolves.toMatchObject({ started: false })
     expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
-    // And the device is left torn down. The open succeeded — on a phone that is `initialize()`
-    // bringing the audio session up — so a start that simply returned here would leave it up with
-    // nothing holding it: the local end is a no-op with no capture, and nobody else will call one.
-    expect(log).toContain('end')
+    expect(opened).toBe(false)
+    expect(log).not.toContain('end')
   })
 
   it('tears the device down for a start that lost the race after opening', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaFrame } from 'react-native-safe-area-context'
 import { ChevronLeft, Save } from 'lucide-react-native'
@@ -49,6 +49,8 @@ export function MobileFilePreviewScreen({ route }: Props) {
   const [savedContent, setSavedContent] = useState('')
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const saveRevisionRef = useRef(0)
   const draftContentRef = useRef(draftContent)
   const savedContentRef = useRef(savedContent)
   const draftSourceKeyRef = useRef<string | null>(null)
@@ -66,6 +68,18 @@ export function MobileFilePreviewScreen({ route }: Props) {
     [routePreviewSource]
   )
   const previewSourceKeyRef = useRef(previewSourceKey)
+  // Grant-only refreshes keep the source key, so loads read the source here instead of re-running.
+  const previewSourceRef = useRef(previewSource)
+  const previewLoadRevisionRef = useRef(0)
+
+  useLayoutEffect(
+    () => () => {
+      saveRevisionRef.current += 1
+      savingRef.current = false
+      setSaving(false)
+    },
+    [routePreviewSourceKey]
+  )
   const lineColumn = useMemo(
     () =>
       previewParams
@@ -84,6 +98,10 @@ export function MobileFilePreviewScreen({ route }: Props) {
   }, [previewSourceKey])
 
   useEffect(() => {
+    previewSourceRef.current = previewSource
+  }, [previewSource])
+
+  useEffect(() => {
     draftContentRef.current = draftContent
   }, [draftContent])
 
@@ -92,8 +110,12 @@ export function MobileFilePreviewScreen({ route }: Props) {
   }, [savedContent])
 
   const loadPreview = useCallback(async () => {
+    const revision = ++previewLoadRevisionRef.current
     const loadSourceKey = previewSourceKey
-    if (!previewParams || !previewSource || loadSourceKey !== routePreviewSourceKey) {
+    const loadSource = previewSourceRef.current
+    const isCurrent = () =>
+      revision === previewLoadRevisionRef.current && previewSourceKeyRef.current === loadSourceKey
+    if (!previewParams || !loadSource || loadSourceKey !== routePreviewSourceKey) {
       setPreview(previewError(route.ok ? 'Unable to load preview' : route.message))
       return
     }
@@ -113,11 +135,17 @@ export function MobileFilePreviewScreen({ route }: Props) {
     }
     setSaveError('')
     try {
-      const result = await loadMobileFilePreview(client, previewSource, undefined, {
-        onTerminalArtifactSourceRefreshed: setPreviewSource,
+      const result = await loadMobileFilePreview(client, loadSource, undefined, {
+        isCurrent,
+        onTerminalArtifactSourceRefreshed: (source) => {
+          if (isCurrent()) {
+            previewSourceRef.current = source
+            setPreviewSource(source)
+          }
+        },
         refreshGrant: true
       })
-      if (previewSourceKeyRef.current !== loadSourceKey) {
+      if (!isCurrent()) {
         return
       }
       if (shouldKeepDirtyDraftOnPreviewLoadResult(preserveDirtyDraft, result)) {
@@ -139,6 +167,9 @@ export function MobileFilePreviewScreen({ route }: Props) {
       }
       setPreview(result)
     } catch (err) {
+      if (!isCurrent()) {
+        return
+      }
       const message = err instanceof Error ? err.message : 'Unable to load preview'
       if (preserveDirtyDraft) {
         setSaveError(message)
@@ -146,15 +177,7 @@ export function MobileFilePreviewScreen({ route }: Props) {
       }
       setPreview(previewError(message))
     }
-  }, [
-    client,
-    connState,
-    previewParams,
-    previewSource,
-    previewSourceKey,
-    route,
-    routePreviewSourceKey
-  ])
+  }, [client, connState, previewParams, previewSourceKey, route, routePreviewSourceKey])
 
   useEffect(() => {
     void loadPreview()
@@ -200,29 +223,53 @@ export function MobileFilePreviewScreen({ route }: Props) {
   })
 
   const saveArtifact = useCallback(async () => {
-    if (!client || previewSource?.source !== 'terminalArtifact' || !canSaveArtifact || saving) {
+    if (
+      !client ||
+      previewSource?.source !== 'terminalArtifact' ||
+      !canSaveArtifact ||
+      savingRef.current
+    ) {
       return
     }
+    savingRef.current = true
+    const saveRevision = ++saveRevisionRef.current
+    const isCurrentSave = () => saveRevisionRef.current === saveRevision
     setSaving(true)
     setSaveError('')
     try {
       const result = await saveMobileTerminalArtifactPreview(client, previewSource, draftContent, {
         baseContent: savedContent,
-        onTerminalArtifactSourceRefreshed: setPreviewSource
+        isCurrent: isCurrentSave,
+        onTerminalArtifactSourceRefreshed: (source) => {
+          if (isCurrentSave()) {
+            previewSourceRef.current = source
+            setPreviewSource(source)
+          }
+        }
       })
+      if (!isCurrentSave()) {
+        return
+      }
       if (result.status === 'saved') {
         setSavedContent(draftContent)
       } else {
         setSaveError(saveErrorMessageFromPreviewResult(result))
       }
     } catch (err) {
+      if (!isCurrentSave()) {
+        return
+      }
       const message = err instanceof Error ? err.message : 'Unable to save file'
       setSaveError(message)
     } finally {
-      setSaving(false)
+      if (isCurrentSave()) {
+        savingRef.current = false
+        setSaving(false)
+      }
     }
-  }, [canSaveArtifact, client, draftContent, previewSource, savedContent, saving])
+  }, [canSaveArtifact, client, draftContent, previewSource, savedContent])
 
+  // Unmount retires pending saves; a refused back keeps the document and its save alive.
   const leave = useCallback(() => router.back(), [router])
   const { confirmingDiscard, requestBack, stay, discard } = useMobileFilePreviewBack({
     hasUnsavedDraft: hasUnsavedTerminalArtifactDraft,
@@ -291,7 +338,11 @@ export function MobileFilePreviewScreen({ route }: Props) {
       <ConfirmModal
         visible={confirmingDiscard}
         title="Discard changes?"
-        message="Unsaved edits will be lost."
+        message={
+          saving
+            ? 'The save in progress may not finish. Unsaved edits will be lost.'
+            : 'Unsaved edits will be lost.'
+        }
         confirmLabel="Discard"
         cancelLabel="Stay"
         destructive
