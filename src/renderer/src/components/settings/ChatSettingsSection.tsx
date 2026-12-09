@@ -16,9 +16,11 @@ import type { SettingsSearchEntry } from './settings-search'
 import { useAppStore } from '../../store'
 import { getChatAppearanceSearchEntries } from './chat-appearance-search'
 import { getChatBehaviorTitle } from './chat-behavior-search'
+import type { SettingsHostScope } from './settings-host-scope'
 
 export function ChatSettingsSection({
   settings,
+  hostScope,
   updateSettings,
   writeSourceControlAiSettings,
   onChatPromptDirtyChange,
@@ -29,6 +31,7 @@ export function ChatSettingsSection({
   isMounted
 }: {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onChatPromptDirtyChange?: (dirty: boolean) => void
@@ -105,6 +108,7 @@ export function ChatSettingsSection({
             <ChatNamingSetting
               key={chatPromptDiscardSignal}
               settings={settings}
+              hostScope={hostScope}
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
               onDirtyChange={(dirty) => reportUnsaved('names', dirty)}

@@ -23,6 +23,7 @@ import { buildCmdJSettingsResults } from '../cmd-j/palette-results'
 import { isSettingsNavigationTarget } from '@/lib/settings-navigation-types'
 import { getSettingsSectionId, getSettingsScrollTarget } from './settings-navigation-foundations'
 import { getSettingsSectionSearchEntries, matchesSettingsSearch } from './settings-search'
+import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
 
 const state = vi.hoisted(
   (): {
@@ -70,6 +71,7 @@ function renderChat(
     <ActiveSettingsSectionProvider value={active}>
       <ChatSettingsSection
         settings={settings}
+        hostScope={LOCAL_SETTINGS_HOST_SCOPE}
         updateSettings={updateSettings}
         writeSourceControlAiSettings={async () => {}}
         searchEntries={[

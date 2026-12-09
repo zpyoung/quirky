@@ -11,6 +11,7 @@ import { matchesSettingsSearch } from './settings-search'
 import { getSettingsScrollTarget } from './settings-navigation-foundations'
 import { buildSettingsNavigationMetadata } from '@/hooks/useSettingsNavigationMetadata'
 import { buildCmdJSettingsResults } from '../cmd-j/palette-results'
+import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
 
 const state = vi.hoisted((): { settingsSearchQuery: string; settings: GlobalSettings | null } => ({
   settingsSearchQuery: '',
@@ -39,6 +40,7 @@ function renderChat(nativeChatInlineVisuals: boolean | undefined) {
       <ActiveSettingsSectionProvider value="chat">
         <ChatSettingsSection
           settings={settings}
+          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
           updateSettings={updateSettings}
           writeSourceControlAiSettings={async () => {}}
           searchEntries={[getChatInlineVisualsSearchEntry()]}
