@@ -104,6 +104,8 @@ export type GitHubWorkItemDetails = {
 export type ListWorkItemsResult<T> = {
   items: T[]
   sources: {
+    /** Affirmative other-forge identity; absent on unresolved or legacy results. */
+    ineligible?: true
     issues: GitHubOwnerRepo | null
     prs: GitHubOwnerRepo | null
     /** Raw `origin` remote resolved for this repo, independent of the
