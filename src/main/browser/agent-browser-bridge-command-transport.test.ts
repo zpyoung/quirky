@@ -74,6 +74,7 @@ import {
   overrideBridgeWebContentsLookup,
   resetAgentBrowserBridgeMocks,
   succeedRecordingAgentBrowserSpawns,
+  type AgentBrowserSpawn,
   type ExecFileCallback
 } from './agent-browser-bridge-test-harness'
 
@@ -131,8 +132,16 @@ describe('AgentBrowserBridge', () => {
   // ── Embedded CDP ownership ──
 
   it('passes --cdp on every helper command family so a restarted daemon cannot launch Chrome', async () => {
-    const spawns = succeedRecordingAgentBrowserSpawns(execFileMock, stdinWrites, {
-      snapshot: '...'
+    const spawns: AgentBrowserSpawn[] = []
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb, args) => {
+      spawns.push({ command, args })
+      const data =
+        command[0] === 'console'
+          ? { messages: [] }
+          : command[0] === 'snapshot'
+            ? { snapshot: '...' }
+            : {}
+      cb(null, JSON.stringify({ success: true, data }), '')
     })
     await bridge.snapshot()
     await bridge.click('@e1')
@@ -416,9 +425,8 @@ describe('AgentBrowserBridge', () => {
 
     const args = agentBrowserCommandsIn(stdinWrites).at(-1)
     const options = execFileMock.mock.calls.at(-1)![2] as { timeout?: number; env?: unknown }
-    expect(args).toContain('wait')
-    expect(args).toContain('#ready')
-    expect(options.timeout).toBe(2200)
+    expect(args).toEqual(['wait', '#ready', '--timeout', '1200'])
+    expect(options.timeout).toBe(6200)
     // Why not toBe(process.env): the bridge hands the daemon an idle-lifetime bound (#16367).
     const env = options.env as NodeJS.ProcessEnv
     expect(env.PATH).toBe(process.env.PATH)

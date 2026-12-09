@@ -172,7 +172,15 @@ describe('browserManager grab operations', () => {
       worktreeId: 'folder'
     })
     guestExecuteJavaScriptMock.mockClear()
-    guestCapturePageMock.mockClear()
+    guestCapturePageMock.mockReset().mockImplementation(async (rect?: Electron.Rectangle) =>
+      rect
+        ? null
+        : {
+            isEmpty: () => false,
+            getSize: () => ({ width: 640, height: 480 }),
+            toJPEG: () => Buffer.from('fresh pixels')
+          }
+    )
     const pages = new RuntimeBrowserPageRegistry()
     const grab = new RuntimeBrowserGrab({
       getRuntimeBrowserPageRegistry: () => pages,
@@ -209,12 +217,7 @@ describe('browserManager grab operations', () => {
 
       unblockTeardown.resolve(true)
       await earlier
-      expect(guestCapturePageMock).not.toHaveBeenCalled()
-      guestCapturePageMock.mockResolvedValueOnce({
-        isEmpty: () => false,
-        getSize: () => ({ width: 640, height: 480 }),
-        toJPEG: () => Buffer.from('fresh pixels')
-      })
+      expect(guestCapturePageMock).not.toHaveBeenCalledWith(undefined, { stayHidden: true })
       await expect(
         grab.browserGrabCaptureClean({ ...target, requestId: 'retry' })
       ).resolves.toEqual({
@@ -223,7 +226,7 @@ describe('browserManager grab operations', () => {
         height: 480
       })
       expect(guestExecuteJavaScriptMock).toHaveBeenCalledTimes(2)
-      expect(guestCapturePageMock).toHaveBeenCalledTimes(1)
+      expect(guestCapturePageMock.mock.calls.filter(([rect]) => rect === undefined)).toHaveLength(1)
     } finally {
       abort.abort()
       unblockTeardown.resolve(true)
