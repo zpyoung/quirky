@@ -58,7 +58,7 @@ export const MANAGED_SERVER_COMMAND_SPECS: CommandSpec[] = [
     usage: 'quirky environment stop --environment <selector> --yes [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'yes'],
     notes: [
-      'Stops quirkyd on the SSH host and, once the host proves it exited, removes the server from this machine. Its terminals end. Requires --yes.',
+      'Stops quirkyd on the SSH host and, once the host proves it exited, removes the server from this machine and disconnects the host. Its terminals end. Connecting the host again sets up a new server. Requires --yes.',
       'If the host cannot prove quirkyd exited, the server stays linked and the refusal says why; nothing is removed on a guess. For a host that is gone for good, use `quirky environment forget`.',
       'If this server is the default host for new projects, choose another one first. `quirky environment cancel-stop` withdraws a stop quirkyd has not acted on yet.',
       SELECTOR_NOTE,
@@ -74,7 +74,8 @@ export const MANAGED_SERVER_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'yes'],
     notes: [
       'Removes the server from this machine without contacting its host, so the SSH host can then be removed. Use it when the host was deleted or can never be reached again. Requires --yes.',
-      'Nothing on the host is stopped: if it comes back, quirkyd may still be running there, and connecting to it again relinks it.',
+      'Nothing on the host is stopped: if it comes back, quirkyd may still be running there.',
+      'The SSH host is left disconnected, since no Quirky server serves it any more. Connecting it again (Connect in Quirky) sets its server up again, relinking one still running there.',
       SELECTOR_NOTE,
       DESKTOP_NOTE
     ],

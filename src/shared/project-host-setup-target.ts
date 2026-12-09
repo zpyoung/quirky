@@ -1,5 +1,10 @@
 import type { ExecutionHostId } from './execution-host'
 
+/** Projects on an SSH host live in its Quirky server, which only connecting the host sets up. */
+export function sshHostWithoutServerMessage(hostLabel: string): string {
+  return `No Quirky server is running on ${hostLabel} yet. Connect the host to set one up, then try again.`
+}
+
 /**
  * Names one setup. Repo-backed setups take the repo id, so twins on different hosts share
  * `setupId` and `hostId` picks the host; older clients omit it and keep the first match by id.

@@ -19,7 +19,20 @@ import {
 } from '../../runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { adoptEndpointProjectCatalog } from '../../../../shared/endpoint-catalog-adoption'
-import type { ProjectHostSetupTarget } from '../../../../shared/project-host-setup-target'
+import {
+  sshHostWithoutServerMessage,
+  type ProjectHostSetupTarget
+} from '../../../../shared/project-host-setup-target'
+
+/** This computer's SSH host has no Quirky server yet; Connect sets one up. */
+export class SshProjectHostWithoutServerError extends Error {
+  constructor(
+    readonly targetId: string,
+    hostLabel: string
+  ) {
+    super(sshHostWithoutServerMessage(hostLabel))
+  }
+}
 
 export function getProjectSetupRuntimeTarget(
   hostId: ProjectHostSetupExistingFolderArgs['hostId']

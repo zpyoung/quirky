@@ -9,6 +9,8 @@ import type {
 } from '../../../shared/quirkyd-managed-runtime'
 import type { QuirkydDaemonRetirementVerdict } from '../../../shared/quirkyd-stop-request'
 import { removeManagedQuirkydEnvironment } from '../../../shared/runtime-environment-managed-quirkyd-store'
+import { listEnvironments } from '../../../shared/runtime-environment-store'
+import { findManagedSshTwin } from '../../../shared/runtime-environment-host-key-match'
 import type {
   KnownRuntimeEnvironment,
   QuirkydSshDeploymentLink
@@ -35,6 +37,8 @@ export type ManagedQuirkydStopPolicy = {
   isActiveEnvironment: (environmentId: string) => boolean
   /** Invalidates the server's transport and retires its client-side state once it is unlinked. */
   retireLocalState: (environmentId: string) => Promise<void> | void
+  /** Runs inside the host's lifecycle, so a Connect queued behind the unlink still wins. */
+  releaseHostTransport: (sshTargetId: string) => Promise<void>
 }
 
 type Refusal = Extract<QuirkydManagedStopResult, { outcome: 'refused' }>
@@ -83,23 +87,54 @@ export function forgetManagedQuirkydEnvironment(
   args: { selector: string },
   policy: ManagedQuirkydStopPolicy
 ): Promise<QuirkydManagedForgetResult> {
-  return withManagedQuirkydLifecycle(userDataPath, args.selector, async (managed) => {
-    const { environment, deployment } = managed
-    if (policy.isActiveEnvironment(environment.id)) {
-      return refuse(
-        'live',
-        'quirkyd_forget_active_environment',
-        'This server is the default host for new projects. Choose another one under New projects open on before forgetting it.'
+  return withManagedQuirkydLifecycle(userDataPath, args.selector, (managed) =>
+    forgetLinkedEnvironment(userDataPath, managed, policy)
+  )
+}
+
+/** Forget one of two saved entries for one managed server; the other keeps managing it, so the host is not contacted. */
+export function forgetRedundantManagedQuirkydEnvironment(
+  userDataPath: string,
+  args: { selector: string },
+  policy: ManagedQuirkydStopPolicy
+): Promise<QuirkydManagedForgetResult> {
+  return withManagedQuirkydLifecycle(userDataPath, args.selector, (managed) => {
+    // checked in the queue and unlinked in the same tick, so two Removes cannot each count the other as the twin
+    if (!findManagedSshTwin(listEnvironments(userDataPath), managed.environment)) {
+      return Promise.resolve(
+        refuse(
+          'live',
+          'quirkyd_forget_no_managed_twin',
+          'No other saved entry manages this server anymore, so removing this one would leave it unmanaged. Stop it instead.'
+        )
       )
     }
-    await unlinkEnvironmentLocally(userDataPath, environment, deployment, policy)
-    return {
-      outcome: 'forgotten',
-      verdict: 'unverifiable',
-      environmentId: environment.id,
-      sshTargetId: deployment.sshTargetId
-    }
+    return forgetLinkedEnvironment(userDataPath, managed, policy)
   })
+}
+
+async function forgetLinkedEnvironment(
+  userDataPath: string,
+  {
+    environment,
+    deployment
+  }: { environment: KnownRuntimeEnvironment; deployment: QuirkydSshDeploymentLink },
+  policy: ManagedQuirkydStopPolicy
+): Promise<QuirkydManagedForgetResult> {
+  if (policy.isActiveEnvironment(environment.id)) {
+    return refuse(
+      'live',
+      'quirkyd_forget_active_environment',
+      'This server is the default host for new projects. Choose another one under New projects open on before forgetting it.'
+    )
+  }
+  await unlinkEnvironmentLocally(userDataPath, environment, deployment, policy)
+  return {
+    outcome: 'forgotten',
+    verdict: 'unverifiable',
+    environmentId: environment.id,
+    sshTargetId: deployment.sshTargetId
+  }
 }
 
 /** Proven exit, or the refusal that keeps the server linked. */
@@ -178,6 +213,8 @@ async function unlinkEnvironmentLocally(
   await claims.flush()
   // After the fence: a crash between leaves a stale journal a later conversion clears.
   removeQuirkydMigrationJournalsForDestination(userDataPath, deployment.sshTargetId, environment.id)
+  // No server serves the host now, and an unserved host never stays connected.
+  await policy.releaseHostTransport(deployment.sshTargetId)
 }
 
 /** Withdraws a stop quirkyd has not acted on yet; the server then keeps serving. */

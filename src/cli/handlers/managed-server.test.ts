@@ -78,7 +78,7 @@ describe('managed server CLI verbs', () => {
       { selector: 'build-box' },
       { timeoutMs: MANAGED_SERVER_ACTION_TIMEOUT_MS }
     )
-    expect(log).toHaveBeenCalledWith('Stopped build-box and unlinked it from this machine.')
+    expect(log).toHaveBeenCalledWith('Stopped build-box, unlinked it from this machine and disconnected its SSH host.')
   })
 
   it('forgets a server only with --yes, over its own method (P1-E)', async () => {

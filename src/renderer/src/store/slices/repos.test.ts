@@ -571,8 +571,10 @@ describe('repo slice runtime routing', () => {
     expect(reposClone).not.toHaveBeenCalled()
     expect(projectsSetupExistingFolder).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith('Failed to add project', {
-      description: 'SSH connection "ssh-1" not found or not connected',
-      duration: expect.any(Number)
+      description:
+        'No Quirky server is running on ssh-1 yet. Connect the host to set one up, then try again.',
+      duration: expect.any(Number),
+      action: expect.objectContaining({ label: 'Connect' })
     })
   })
 

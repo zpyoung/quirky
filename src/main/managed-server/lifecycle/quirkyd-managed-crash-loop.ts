@@ -2,7 +2,10 @@
 import { QuirkydUnexpectedExitSchema } from '../../../shared/quirkyd-unexpected-exit'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime-client-error'
 import type { QuirkydHealth } from '../../quirkyd/quirkyd-health'
-import { isQuirkydLaunchFailure, quirkydLaunchFailureRanProcess } from '../../ssh/quirkyd-launch-failure'
+import {
+  isQuirkydLaunchFailure,
+  quirkydLaunchFailureRanProcess
+} from '../../ssh/quirkyd-launch-failure'
 import { quirkydSlotDir, type QuirkydSlotOptions } from '../../ssh/quirkyd-recovery-slot'
 import { joinRemotePath } from '../../ssh/ssh-remote-platform'
 import { execQuirkydRemote } from '../install/quirkyd-remote-runtime-control'
