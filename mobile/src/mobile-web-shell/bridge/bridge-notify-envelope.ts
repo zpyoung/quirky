@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { BridgeErrorCaptureSchema } from './bridge-error-capture'
 import { BRIDGE_HAPTICS_NOTIFY_FIELDS } from './bridge-haptics-notify'
+import { BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS } from './bridge-liveness-probe-notify'
 import { BRIDGE_BACK_CLAIM_NOTIFY } from './bridge-page-back'
 import { BRIDGE_PAGE_PAINTED } from './bridge-page-painted'
 import { BRIDGE_CLEARABLE_ROUTE_PARAMS, BRIDGE_ROUTE_PARAM_CLEAR } from './bridge-route-update'
@@ -94,6 +95,7 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
   }),
   // Behind the `haptics` grant, and the fields are its own module's for the reason stated there.
   z.object({ v: versionSchema, ...BRIDGE_HAPTICS_NOTIFY_FIELDS }),
+  z.object({ v: versionSchema, ...BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS }),
   // The reader erasing its own request (ruling 34). Ungranted, because it can only spend
   // something this shell put on the route: the param is closed to the one the shell hands over,
   // and the value is what the page applied — a shell holding a newer one ignores the frame.
