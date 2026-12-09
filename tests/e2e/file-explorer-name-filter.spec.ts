@@ -8,9 +8,7 @@ import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 // Unit tests pin the intermediate hook renders; these specs pin the user-visible
 // wiring (search field -> name rows / empty Files section) against regressions.
 function rowByName(explorer: Locator, page: Page, name: string): Locator {
-  return explorer
-    .locator('[data-file-explorer-row]')
-    .filter({ has: page.locator('[data-file-explorer-row-name]', { hasText: name }) })
+  return explorer.locator('[data-file-explorer-row]').filter({ has: page.getByText(name) })
 }
 
 function matchByName(explorer: Locator, name: string): Locator {

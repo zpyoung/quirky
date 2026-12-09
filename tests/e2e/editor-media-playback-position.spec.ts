@@ -30,7 +30,7 @@ test('restores media playback after switching editor tabs without retaining the 
   await openFileExplorer(quirkyPage)
   const row = (name: string) =>
     quirkyPage.locator('[data-file-explorer-row]').filter({
-      has: quirkyPage.locator('[data-file-explorer-row-name]').getByText(name, { exact: true })
+      has: quirkyPage.getByText(name, { exact: true })
     })
   await row('playback.mp4').dblclick()
   const video = quirkyPage.locator('video')
