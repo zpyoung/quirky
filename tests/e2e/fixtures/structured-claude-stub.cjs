@@ -25,10 +25,11 @@ function argValue(name) {
   return index !== -1 ? args[index + 1] : undefined
 }
 
-const sessionId = argValue('--session-id') ?? argValue('--resume') ?? randomUUID()
+const conversationId = argValue('--session-id') ?? argValue('--resume')
+const sessionId = conversationId ?? randomUUID()
 
 function recordPausedEvent(event) {
-  if (pausedTurnDir) {
+  if (pausedTurnDir && conversationId) {
     fs.appendFileSync(join(pausedTurnDir, 'provider-events.log'), `${event} ${process.pid}\n`)
   }
 }
