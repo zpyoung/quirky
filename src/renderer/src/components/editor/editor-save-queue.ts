@@ -36,11 +36,13 @@ import type { FileWriteResult } from '../../../../shared/file-write-disk-precond
 import {
   editorSavePrecondition,
   editorTabModelUri,
+  isCodeViewTab,
   writeEditorSave,
   type EditorSaveResult,
   type EditorSaveTrigger
 } from './editor-save-disk-precondition'
 import { editorFormatOnSave } from './editor-format-on-save'
+import { insertFinalNewlineBeforeSave } from './editor-final-newline'
 import { withEditorFileWriteLock } from './editor-file-write-lock'
 import {
   editorSaveWriterView,
@@ -92,7 +94,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     writerViewIds: readonly string[],
     request: EditorSaveRequest
   ): Promise<EditorSaveResult> => {
-    const { trigger } = request
+    const { trigger, requestedFromCodeView } = request
     const state = store.getState()
     // Why: the write-lock wait may have closed the writer; another view of its record holds the text.
     const liveFile = liveEditorSaveWriter(state, writerId, writerViewIds, trigger)
@@ -152,11 +154,11 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         throw new EditorSaveDiscardedError()
       }
     })
-    const contentToSave = formatted ? await formatted : buffered
+    const formattedContent = formatted ? await formatted : buffered
     if (
       trigger === 'autosave' &&
       hasPendingEditorBufferChange(store.getState(), fileId) &&
-      liveFile.lastKnownDiskSignature === getDiskBaselineSignature(contentToSave)
+      liveFile.lastKnownDiskSignature === getDiskBaselineSignature(formattedContent)
     ) {
       return 'failed'
     }
@@ -165,6 +167,22 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (precondition.kind === 'blocked') {
       setModelExternalMutation(store.getState(), fileId, 'changed')
       return 'blocked-stale'
+    }
+    let contentToSave = formattedContent
+    if (store.getState().settings?.editorInsertFinalNewline === true && requestedFromCodeView) {
+      if (discarded()) {
+        return nothingToWrite
+      }
+      const current = liveEditorSaveWriter(store.getState(), fileId, recordViewIds, trigger)
+      if (!current) {
+        throw new Error('This file is no longer open for saving.')
+      }
+      contentToSave = insertFinalNewlineBeforeSave(
+        store.getState(),
+        current,
+        formattedContent,
+        buffered
+      )
     }
     // Why: stamp before writing so useEditorExternalWatch ignores our own fs:changed echo (editor-self-write-registry).
     recordSelfWrite(
@@ -274,6 +292,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       fallbackContent,
       trigger,
       requestedDirty,
+      requestedFromCodeView: isCodeViewTab(store.getState(), file),
       recordId: key,
       discardEpoch
     })

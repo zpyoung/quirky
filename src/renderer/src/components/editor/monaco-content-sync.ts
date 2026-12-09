@@ -4,7 +4,7 @@ export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
 type MonacoMountSyncMode = MonacoContentSyncMode | 'reset-history'
 
-function normalizeToModelEol(
+export function normalizeToModelEol(
   content: string,
   model: editor.ITextModel,
   currentContent: string

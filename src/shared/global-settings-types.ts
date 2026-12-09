@@ -98,6 +98,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   appFontFamily: string
   editorAutoSave: boolean
   editorFormatOnSave?: boolean
+  editorInsertFinalNewline?: boolean
   editorAutoSaveDelayMs: number
   editorMinimapEnabled: boolean
   /** Opt-in code-editor font; empty (the default) keeps following `terminalFontFamily`. */
