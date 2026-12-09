@@ -3,6 +3,8 @@ import { Plus } from 'lucide-react'
 import type { PluginHostInstallSource, PluginHostListEntry } from '../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { translate } from '@/i18n/i18n'
+import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
+import { ShortcutKeyCombo } from '../ShortcutKeyCombo'
 import { Button } from '../ui/button'
 import { PluginConsentDialog } from './PluginConsentDialog'
 import { PluginInstallDialog } from './PluginInstallDialog'
@@ -24,6 +26,11 @@ type PluginsSettingsSectionProps = {
 function errorMessage(cause: unknown, fallback: string): string {
   console.warn('[plugins] settings action failed:', cause)
   return fallback
+}
+
+function PluginsShortcutHint(): React.JSX.Element | null {
+  const shortcut = useShortcutKeyDetails('view.plugins')
+  return shortcut.keys.length > 0 ? <ShortcutKeyCombo {...shortcut} /> : null
 }
 
 export function PluginsSettingsSection({
@@ -305,6 +312,7 @@ export function PluginsSettingsSection({
     <SettingsSection
       id="plugins"
       {...sectionPresentation}
+      badgeAccessory={<PluginsShortcutHint />}
       headerAction={
         <Button
           variant="outline"

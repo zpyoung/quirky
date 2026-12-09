@@ -7,6 +7,7 @@ import { getSelectedTextForFileSearch } from '../lib/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugin-command-execution'
 import { findPluginCommandForKeybinding } from '@/lib/plugin-command-keybindings'
+import { isEditableTarget } from '@/lib/editable-target'
 import {
   isFloatingWorkspacePanelFocused,
   isFloatingWorkspaceTerminalInputTarget,
@@ -246,6 +247,14 @@ export function useGlobalKeybindings(args: {
       if (
         matchShortcut('sidebar.childWorkspaces.toggle') &&
         handlers.get('sidebar.childWorkspaces.toggle')?.()
+      ) {
+        return
+      }
+      // Rich Markdown uses the same chord for strikethrough.
+      if (
+        matchShortcut('view.plugins') &&
+        !isEditableTarget(input.target) &&
+        handlers.get('view.plugins')?.()
       ) {
         return
       }

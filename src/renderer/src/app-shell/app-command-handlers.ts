@@ -2,6 +2,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { canShowRightSidebarForView } from '@/lib/right-sidebar-visibility'
 import { isFloatingWorkspacePanelFocused } from '@/lib/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/visible-overlay'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/scroll-to-current-workspace-status'
 import { requestVirtualizedScrollAnchorRecord } from '@/hooks/requestVirtualizedScrollAnchorRecord'
 import { showTerminalShortcutCaptureNotification } from '@/lib/terminal-shortcut-capture-notification'
@@ -366,6 +367,14 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
     }
     return context.claim('view.tasks', () => store.openTaskPage())
   },
+  'view.plugins': (context) => () =>
+    isPairedWebClientWindow()
+      ? context.decline('view.plugins', 'Plugins settings is only available in the desktop app')
+      : context.claim('view.plugins', () => {
+          const store = useAppStore.getState()
+          store.openSettingsTarget({ pane: 'plugins', repoId: null })
+          store.openSettingsPage()
+        }),
   'view.ledger': (context) => () =>
     context.claim('view.ledger', () => useAppStore.getState().openIssuesPage()),
   'issues.create': (context) => () =>
