@@ -6,15 +6,21 @@ import {
   installBrowserGuestLinkChordClickReport,
   PRELOAD_BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL
 } from './browser/links/browser-guest-link-chord-click-report'
+import {
+  installBrowserGuestDarkScrollbar,
+  PRELOAD_BROWSER_GUEST_NATIVE_THEME_UPDATED,
+  PRELOAD_BROWSER_TAB_SCROLLBARS_ARGUMENT
+} from './browser/scrollbars/browser-guest-dark-scrollbar'
 import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
-import type { ContextBridge, IpcRenderer } from 'electron'
+import type { ContextBridge, IpcRenderer, WebFrame } from 'electron'
 
 // Why: raw require keeps the sandboxed preload standalone in the main-process CJS build.
 const electron: {
   contextBridge: ContextBridge
   ipcRenderer: Pick<IpcRenderer, 'on' | 'send' | 'sendToHost'>
+  webFrame: WebFrame
 } = require('electron')
-const { contextBridge, ipcRenderer } = electron
+const { contextBridge, ipcRenderer, webFrame } = electron
 
 contextBridge.executeInMainWorld({
   func: installBrowserWindowCloseGuard,
@@ -30,4 +36,10 @@ if (process.platform === 'darwin' && process.isMainFrame) {
     send: (channel, wheel) => ipcRenderer.send(channel, wheel),
     on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
   })
+}
+
+if (process.isMainFrame && process.argv.includes(PRELOAD_BROWSER_TAB_SCROLLBARS_ARGUMENT)) {
+  installBrowserGuestDarkScrollbar(webFrame, (listener) =>
+    ipcRenderer.on(PRELOAD_BROWSER_GUEST_NATIVE_THEME_UPDATED, listener)
+  )
 }

@@ -1,4 +1,8 @@
-import { isEligibleLocalCertificateHost, isWildcardBindHost } from './browser-url'
+import {
+  isEligibleLocalCertificateHost,
+  isWildcardBindHost,
+  redactKagiSessionToken
+} from './browser-url'
 
 // Why this lives apart from the <img>: Chromium only emits `page-favicon-updated` when a document's
 // icon URL list *changes*, so both the chrome that renders an icon and the guest listeners that
@@ -15,7 +19,9 @@ export function displayableFaviconUrl(faviconUrl: string | null | undefined): st
   }
   try {
     const url = new URL(trimmed)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? trimmed : null
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? redactKagiSessionToken(trimmed)
+      : null
   } catch {
     return null
   }

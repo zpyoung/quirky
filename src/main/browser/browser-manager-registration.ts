@@ -81,6 +81,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.certificateTrustController?.onGuestRegistered(webContentsId, browserTabId)
     // Earlier audio events had no page; this report also cues the renderer to re-apply a tab's mute.
     this.notifyAudioStateChanged(browserTabId, guest.isCurrentlyAudible())
+    this.siteDisplayController?.onGuestRegistered(guest, sessionProfileId ?? null)
 
     this.setupContextMenu(browserTabId, guest)
     this.setupGrabShortcut(browserTabId, guest)

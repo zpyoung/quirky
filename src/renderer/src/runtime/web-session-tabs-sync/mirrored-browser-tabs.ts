@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../../shared/browser-metadata-redaction'
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionTabsResult
@@ -188,7 +189,7 @@ export function buildMirroredBrowserTabs(
         : undefined
     const groupId = clientGroupId ?? hostGroupId
     const content = resolveMirroredBrowserPageContent(tab, existing?.page)
-    const nextPage: BrowserPage = {
+    const nextPage: BrowserPage = redactBrowserMetadata({
       id: pageId,
       workspaceId,
       worktreeId: snapshot.worktree,
@@ -200,7 +201,7 @@ export function buildMirroredBrowserTabs(
       createdAt,
       browserRuntimeEnvironmentId: environmentId,
       viewportPresetId: existing?.page.viewportPresetId ?? null
-    }
+    })
     // Why: reuse hinges on browserPageEqual comparing workspaceId — the removed-workspace
     // page-list cleanup gates on page.workspaceId matching this entry's workspace.id.
     const page = existing && browserPageEqual(existing.page, nextPage) ? existing.page : nextPage

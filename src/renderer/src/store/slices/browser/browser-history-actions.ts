@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../../../shared/browser-metadata-redaction'
 import type { BrowserHistoryEntry } from '../../../../../shared/browser-workspace-types'
 import type {
   BrowserSlice,
@@ -84,6 +85,7 @@ export function createBrowserHistoryActions(
     addBrowserHistoryEntry: (url, title, faviconUrl, options) => {
       const bump = options?.bump ?? true
       const safeUrl = redactKagiSessionToken(url)
+      const safeMetadata = redactBrowserMetadata({ title, faviconUrl })
       if (safeUrl === QUIRKY_BROWSER_BLANK_URL || safeUrl === 'about:blank' || !safeUrl) {
         return
       }
@@ -94,8 +96,8 @@ export function createBrowserHistoryActions(
         if (
           existing &&
           !bump &&
-          existing.title === title &&
-          (faviconUrl === undefined || existing.faviconUrl === faviconUrl)
+          existing.title === safeMetadata.title &&
+          (faviconUrl === undefined || existing.faviconUrl === safeMetadata.faviconUrl)
         ) {
           return s
         }
@@ -104,8 +106,8 @@ export function createBrowserHistoryActions(
               entry === existing
                 ? {
                     ...entry,
-                    title,
-                    ...(faviconUrl !== undefined ? { faviconUrl } : {}),
+                    title: safeMetadata.title,
+                    ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
                     ...(bump ? { lastVisitedAt: Date.now(), visitCount: entry.visitCount + 1 } : {})
                   }
                 : entry
@@ -114,8 +116,8 @@ export function createBrowserHistoryActions(
               {
                 url: safeUrl,
                 normalizedUrl: normalized,
-                title,
-                ...(faviconUrl !== undefined ? { faviconUrl } : {}),
+                title: safeMetadata.title,
+                ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
                 lastVisitedAt: Date.now(),
                 visitCount: 1
               },

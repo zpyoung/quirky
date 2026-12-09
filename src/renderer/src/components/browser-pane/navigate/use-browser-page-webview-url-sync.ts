@@ -90,10 +90,10 @@ export function useBrowserPageWebviewUrlSync({
       return
     }
     const normalizedLiveUrl = liveUrl ? (normalizeBrowserNavigationUrl(liveUrl) ?? liveUrl) : null
-    const declaredSrc = webview.getAttribute('src')
+    const declaredSrc = redactKagiSessionToken(webview.getAttribute('src') ?? '')
     if (
       normalizedLiveUrl !== normalizedUrl &&
-      webview.src !== normalizedUrl &&
+      redactKagiSessionToken(webview.src) !== normalizedUrl &&
       declaredSrc !== normalizedUrl
     ) {
       lastKnownWebviewUrlRef.current = normalizedUrl

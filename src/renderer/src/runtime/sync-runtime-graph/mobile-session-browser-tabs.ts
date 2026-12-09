@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../../shared/browser-metadata-redaction'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/runtime-types'
 import type { Tab } from '../../../../shared/tab-types'
@@ -15,7 +16,7 @@ export function buildMobileBrowserTab(
   const title =
     activePage?.title || workspace.title || activePage?.url || workspace.url || 'Browser'
   const unifiedTabId = unifiedTab?.id
-  return {
+  return redactBrowserMetadata({
     type: 'browser',
     id: unifiedTabId ?? workspace.id,
     title,
@@ -40,5 +41,5 @@ export function buildMobileBrowserTab(
     isActive: unifiedTabId
       ? isUnifiedTabActiveInActiveGroup(inputs, unifiedTabId)
       : inputs.activeBrowserWorkspaceId === workspace.id
-  }
+  })
 }

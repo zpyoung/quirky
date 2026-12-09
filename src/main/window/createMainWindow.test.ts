@@ -344,7 +344,7 @@ describe('createMainWindow', () => {
       { src: 'data:text/html,' } as never
     )
 
-    expect(guestPreferences.additionalArguments).toBeUndefined()
+    expect(readBrowserClientHostIdArgument(guestPreferences.additionalArguments ?? [])).toBeNull()
   })
 
   it('sets platform-specific titlebar and frame options for every desktop platform', () => {

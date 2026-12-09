@@ -34,7 +34,7 @@ export function getBrowserDisplayTitle(title: string | null | undefined, url: st
   ) {
     return 'New Tab'
   }
-  return title
+  return redactKagiSessionToken(title)
 }
 
 export function isChromiumErrorPage(url: string): boolean {

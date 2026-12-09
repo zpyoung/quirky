@@ -305,6 +305,9 @@ describe('browser-url helpers', () => {
     expect(redactKagiSessionToken('https://kagi.com/search/?token=secret&q=hi')).toBe(
       'https://kagi.com/search/?q=hi'
     )
+    expect(redactKagiSessionToken('https://kagi.com/search?q=a~b%20c&token=secret')).toBe(
+      'https://kagi.com/search?q=a~b%20c'
+    )
   })
 
   it('opens private IPv4 addresses over http and public ones over https', () => {

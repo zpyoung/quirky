@@ -1,5 +1,6 @@
 import { screen } from 'electron'
 import type { BrowserTargetUrlChangedEvent } from '../../shared/browser-guest-events'
+import { redactKagiSessionToken } from '../../shared/browser-url'
 import type { ResolveRenderer } from './browser-guest-renderer-target'
 
 const POINTER_REFRESH_MS = 100
@@ -43,7 +44,7 @@ export function setupGuestTargetUrlForwarding(args: {
     } else if (!url && targetUrl) {
       guest.off('before-mouse-event', refreshPointer)
     }
-    targetUrl = url
+    targetUrl = redactKagiSessionToken(url)
     send()
   }
 

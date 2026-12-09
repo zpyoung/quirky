@@ -1,5 +1,7 @@
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
 import { browserManager } from '../browser/browser-manager'
+import { browserSiteDisplayController } from '../browser/browser-site-display-controller'
+import { isBrowserPageZoomDirection } from '../../shared/browser-page-zoom'
 import { publishBrowserClientPageMetadata } from '../browser/browser-client-page-metadata-transport'
 import {
   BrowserClientPageMetadataParams,
@@ -9,6 +11,10 @@ import { RemoteRuntimeClientError } from '../../shared/remote-runtime-client-err
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import type { BrowserViewportOverride } from '../../shared/browser-workspace-types'
 import { isValidBrowserGrabRect } from '../../shared/browser-annotation-viewport-report'
+import {
+  isBrowserSiteColorScheme,
+  type BrowserPageSiteDisplay
+} from '../../shared/browser-site-display'
 import {
   isValidBrowserAnnotationViewportBridgeMarkers,
   isValidBrowserAnnotationViewportBridgeToken,
@@ -39,6 +45,9 @@ export function registerBrowserGuestViewHandlers(): void {
   ipcMain.removeHandler('browser:cancelDownload')
   ipcMain.removeHandler('browser:publishClientPageMetadata')
   ipcMain.removeHandler('browser:setPageAudioMuted')
+  ipcMain.removeHandler('browser:getPageSiteDisplay')
+  ipcMain.removeHandler('browser:zoomPage')
+  ipcMain.removeHandler('browser:setPageSiteColorScheme')
 
   // Why the page registry only: these act on a browser page, never on a document preview.
   const pageGuestId = (event: IpcMainInvokeEvent, browserPageId: unknown): number | null =>
@@ -64,6 +73,41 @@ export function registerBrowserGuestViewHandlers(): void {
       }
       guest.setAudioMuted(args.muted)
       return true
+    }
+  )
+
+  ipcMain.handle(
+    'browser:getPageSiteDisplay',
+    (event, args: { browserPageId: string }): BrowserPageSiteDisplay | null => {
+      const guestId = pageGuestId(event, args?.browserPageId)
+      return guestId === null ? null : browserSiteDisplayController.getPageDisplay(guestId)
+    }
+  )
+
+  ipcMain.handle(
+    'browser:zoomPage',
+    (event, args: { browserPageId: string; direction: unknown }): BrowserPageSiteDisplay | null => {
+      const guestId = pageGuestId(event, args?.browserPageId)
+      const { direction } = args
+      if (guestId === null || !isBrowserPageZoomDirection(direction)) {
+        return null
+      }
+      return browserSiteDisplayController.zoomPage(guestId, direction)
+    }
+  )
+
+  ipcMain.handle(
+    'browser:setPageSiteColorScheme',
+    (
+      event,
+      args: { browserPageId: string; colorScheme: unknown }
+    ): BrowserPageSiteDisplay | null => {
+      const guestId = pageGuestId(event, args?.browserPageId)
+      const { colorScheme } = args
+      if (guestId === null || (colorScheme !== null && !isBrowserSiteColorScheme(colorScheme))) {
+        return null
+      }
+      return browserSiteDisplayController.setColorScheme(guestId, colorScheme)
     }
   )
 

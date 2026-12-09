@@ -41,15 +41,20 @@ vi.mock('./popup-origin-bar-window', () => ({
   openPopupWithOriginBar: browserMocks.openPopupWithOriginBarMock
 }))
 
-vi.mock('./browser-process-user-agent', () => ({
+vi.mock('./browser-process-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   getBrowserProcessUserAgentIdentity: () => ({
     mode: browserMocks.processUserAgentMode,
-    userAgent: browserMocks.processUserAgent
+    userAgent: browserMocks.processUserAgent,
+    electronUserAgent:
+      browserMocks.processUserAgentMode === 'native'
+        ? browserMocks.processUserAgent
+        : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) quirky/1.0.0 Chrome/134.0.0.0 Electron/30.0.0 Safari/537.36'
   })
 }))
 
 import { browserManager } from './browser-manager'
-import { googleAuthUserAgent } from './browser-google-auth-ua'
+import { googleAuthUserAgent } from './browser-site-user-agent'
 import {
   guestBaseUserAgent,
   rendererWebContentsId,
@@ -84,7 +89,7 @@ describe('browserManager', () => {
     vi.useRealTimers()
   })
 
-  it('presents the Firefox UA on Google auth hosts and restores the base UA off them', async () => {
+  it('presents the Electron UA on Google auth hosts and restores the base UA off them', async () => {
     let currentUa = guestBaseUserAgent
     const sendCommand = vi.fn().mockResolvedValue(undefined)
     const setUserAgent = vi.fn((ua: string) => {
@@ -127,7 +132,7 @@ describe('browserManager', () => {
     expect(setUserAgent).toHaveBeenLastCalledWith(googleAuthUserAgent())
 
     // A redirect off the auth host must derive the CDP write from the session UA, not the stale
-    // Firefox WebContents UA installed by the direct navigation.
+    // Auth WebContents UA installed by the direct navigation.
     sendCommand.mockClear()
     willRedirect(null, 'https://myaccount.google.com/', false, true)
     const uaOverrideIndex = sendCommand.mock.calls.findIndex(
@@ -288,7 +293,7 @@ describe('browserManager', () => {
 
     // Why: the CDP override outranks the WebContents UA, so getUserAgent() still reports the base
     // identity. Leaving the auth host must read the override, not that stale value, or the guest
-    // keeps presenting Firefox on every later host. The WebContents UA already presents the process
+    // keeps presenting the auth UA on every later host. The WebContents UA already presents the process
     // identity, so leaving clears the override rather than restating the UA without client hints.
     sendCommand.mockClear()
     const didStartNavigation = guestOnMock.mock.calls.find(
@@ -441,11 +446,11 @@ describe('browserManager', () => {
     )
   })
 
-  // Why: a direct navigation onto the auth host writes Firefox into the WebContents UA, and a redirect
+  // Why: a direct navigation onto the auth host writes the auth UA into the WebContents UA, and a redirect
   // off it cannot rewrite that layer without cancelling the navigation. Clearing the CDP override
-  // there would expose that stale Firefox UA on an ordinary host, so the override must carry the
+  // there would expose that stale auth UA on an ordinary host, so the override must carry the
   // process identity until the next direct navigation can restore the WebContents UA and clear it.
-  it('never clears the override onto a stale Firefox WebContents UA and heals it on the next navigation', async () => {
+  it('never clears the override onto a stale auth WebContents UA and heals it on the next navigation', async () => {
     browserMocks.processUserAgent = GUEST_CLEAN_UA
     const { guest, debuggerSendCommand, presentedUserAgent, standingUserAgentOverride } =
       makeViewportGuest(9001)
