@@ -4,7 +4,7 @@
   "family": "files.explorer-screen",
   "namedDeltas": [],
   "values": {
-    "081f2fa4de0e": {
+    "1ae82afde388": {
       "crash": {
         "$rpc": "null"
       },
@@ -14,6 +14,7 @@
         "Pressable": 1,
         "SafeAreaView": 1,
         "Text": 2,
+        "TextInput": 1,
         "View": 3
       },
       "labels": ["Back to session"],
@@ -114,6 +115,23 @@
       "ordinal": 4,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"files.list\",\"params\":{\"worktree\":\"id:wt-files\"}}"
     },
+    "9daff368d275": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ActivityIndicator": 1,
+        "ChevronLeft": 1,
+        "Pressable": 1,
+        "SafeAreaView": 1,
+        "Text": 2,
+        "TextInput": 1,
+        "View": 4
+      },
+      "labels": ["Back to session"],
+      "rows": [],
+      "text": ["Files", "quirky-files"]
+    },
     "c43a315b7a85": {
       "name": "files.readDir#1",
       "ordinal": 1,
@@ -142,22 +160,6 @@
         "startedAt": 0
       }
     },
-    "c57ef4775a38": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ActivityIndicator": 1,
-        "ChevronLeft": 1,
-        "Pressable": 1,
-        "SafeAreaView": 1,
-        "Text": 2,
-        "View": 4
-      },
-      "labels": ["Back to session"],
-      "rows": [],
-      "text": ["Files", "quirky-files"]
-    },
     "eb79a9b3682a": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -178,7 +180,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "c57ef4775a38",
+          "state": "9daff368d275",
           "effects": []
         }
       },
@@ -190,7 +192,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "081f2fa4de0e",
+          "state": "1ae82afde388",
           "effects": []
         }
       }

@@ -4,53 +4,6 @@
   "family": "files.explorer-screen",
   "namedDeltas": [],
   "values": {
-    "021557fd019d": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "FlatList": 1,
-        "Pressable": 1,
-        "SafeAreaView": 1,
-        "Text": 2,
-        "View": 3
-      },
-      "labels": ["Back to session"],
-      "rows": ["dir:src", "file:README.md"],
-      "text": ["Files", "quirky-files"]
-    },
-    "081f2fa4de0e": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "FlatList": 1,
-        "Pressable": 1,
-        "SafeAreaView": 1,
-        "Text": 2,
-        "View": 3
-      },
-      "labels": ["Back to session"],
-      "rows": ["dir:src", "file:README.md"],
-      "text": ["Files", "quirky-files", " - Showing first 5000"]
-    },
-    "0c3130bc7934": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "Pressable": 2,
-        "SafeAreaView": 1,
-        "Text": 4,
-        "View": 4
-      },
-      "labels": ["Back to session"],
-      "rows": [],
-      "text": ["Files", "quirky-files", "transport failure", "Retry"]
-    },
     "12a1befd5b29": {
       "name": "files.readDir#1",
       "ordinal": 1,
@@ -131,6 +84,39 @@
         }
       }
     },
+    "1ae82afde388": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "FlatList": 1,
+        "Pressable": 1,
+        "SafeAreaView": 1,
+        "Text": 2,
+        "TextInput": 1,
+        "View": 3
+      },
+      "labels": ["Back to session"],
+      "rows": ["dir:src", "file:README.md"],
+      "text": ["Files", "quirky-files", " - Showing first 5000"]
+    },
+    "1eef60bc394b": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "Pressable": 1,
+        "SafeAreaView": 1,
+        "Text": 3,
+        "TextInput": 1,
+        "View": 4
+      },
+      "labels": ["Back to session"],
+      "rows": [],
+      "text": ["Files", "quirky-files", "No files found"]
+    },
     "2220dd82ca15": {
       "name": "files.readDir#1",
       "ordinal": 1,
@@ -167,6 +153,23 @@
           "ok": false
         }
       }
+    },
+    "30ef3597e6c2": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "FlatList": 1,
+        "Pressable": 1,
+        "SafeAreaView": 1,
+        "Text": 2,
+        "TextInput": 1,
+        "View": 3
+      },
+      "labels": ["Back to session"],
+      "rows": ["dir:src", "file:README.md"],
+      "text": ["Files", "quirky-files"]
     },
     "34bd55d6f194": {
       "name": "files.readDir#1",
@@ -254,6 +257,22 @@
         }
       }
     },
+    "5aca0c9560c4": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "Pressable": 2,
+        "SafeAreaView": 1,
+        "Text": 4,
+        "TextInput": 1,
+        "View": 4
+      },
+      "labels": ["Back to session"],
+      "rows": [],
+      "text": ["Files", "quirky-files", "Unable to load files", "Retry"]
+    },
     "5eb92a8d3b8a": {
       "name": "files.readDir#1",
       "ordinal": 1,
@@ -287,6 +306,22 @@
           "isRpcDeliveryUnknown": true
         }
       }
+    },
+    "6287c687d58e": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "Pressable": 2,
+        "SafeAreaView": 1,
+        "Text": 4,
+        "TextInput": 1,
+        "View": 4
+      },
+      "labels": ["Back to session"],
+      "rows": [],
+      "text": ["Files", "quirky-files", "outer refused", "Retry"]
     },
     "64f1a4c077b7": {
       "name": "files.readDir#1",
@@ -397,21 +432,6 @@
         }
       }
     },
-    "6c1da6596d9b": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "Pressable": 2,
-        "SafeAreaView": 1,
-        "Text": 4,
-        "View": 4
-      },
-      "labels": ["Back to session"],
-      "rows": [],
-      "text": ["Files", "quirky-files", "Unable to load files", "Retry"]
-    },
     "75aaf142eb3b": {
       "name": "files.list#1",
       "ordinal": 4,
@@ -490,35 +510,22 @@
         }
       }
     },
-    "8a62d0ba28d6": {
+    "9daff368d275": {
       "crash": {
         "$rpc": "null"
       },
       "elements": {
+        "ActivityIndicator": 1,
         "ChevronLeft": 1,
         "Pressable": 1,
         "SafeAreaView": 1,
-        "Text": 3,
+        "Text": 2,
+        "TextInput": 1,
         "View": 4
       },
       "labels": ["Back to session"],
       "rows": [],
-      "text": ["Files", "quirky-files", "No files found"]
-    },
-    "98f5e8cef81a": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "Pressable": 2,
-        "SafeAreaView": 1,
-        "Text": 4,
-        "View": 4
-      },
-      "labels": ["Back to session"],
-      "rows": [],
-      "text": ["Files", "quirky-files", "outer refused", "Retry"]
+      "text": ["Files", "quirky-files"]
     },
     "a0e2919ab720": {
       "name": "files.readDir#1",
@@ -556,6 +563,27 @@
         }
       }
     },
+    "a565d4368298": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "Pressable": 2,
+        "SafeAreaView": 1,
+        "Text": 4,
+        "TextInput": 1,
+        "View": 4
+      },
+      "labels": ["Back to session"],
+      "rows": [],
+      "text": [
+        "Files",
+        "quirky-files",
+        "The host sent a reply this app could not read (files.readDir)",
+        "Retry"
+      ]
+    },
     "c43a315b7a85": {
       "name": "files.readDir#1",
       "ordinal": 1,
@@ -584,7 +612,7 @@
         "startedAt": 0
       }
     },
-    "c57e9bd0e24c": {
+    "d058328cd3d2": {
       "crash": {
         "$rpc": "null"
       },
@@ -593,32 +621,12 @@
         "Pressable": 2,
         "SafeAreaView": 1,
         "Text": 4,
+        "TextInput": 1,
         "View": 4
       },
       "labels": ["Back to session"],
       "rows": [],
-      "text": [
-        "Files",
-        "quirky-files",
-        "The host sent a reply this app could not read (files.readDir)",
-        "Retry"
-      ]
-    },
-    "c57ef4775a38": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ActivityIndicator": 1,
-        "ChevronLeft": 1,
-        "Pressable": 1,
-        "SafeAreaView": 1,
-        "Text": 2,
-        "View": 4
-      },
-      "labels": ["Back to session"],
-      "rows": [],
-      "text": ["Files", "quirky-files"]
+      "text": ["Files", "quirky-files", "transport failure", "Retry"]
     },
     "eb79a9b3682a": {
       "status": "fulfilled",
@@ -640,7 +648,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "c57ef4775a38",
+          "state": "9daff368d275",
           "effects": []
         }
       },
@@ -652,7 +660,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "021557fd019d",
+          "state": "30ef3597e6c2",
           "effects": []
         }
       },
@@ -664,7 +672,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "c57e9bd0e24c",
+          "state": "a565d4368298",
           "effects": []
         }
       },
@@ -676,7 +684,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "c57e9bd0e24c",
+          "state": "a565d4368298",
           "effects": []
         }
       },
@@ -688,7 +696,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "c57e9bd0e24c",
+          "state": "a565d4368298",
           "effects": []
         }
       },
@@ -700,7 +708,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "c57e9bd0e24c",
+          "state": "a565d4368298",
           "effects": []
         }
       },
@@ -712,7 +720,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "c57e9bd0e24c",
+          "state": "a565d4368298",
           "effects": []
         }
       },
@@ -724,7 +732,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "98f5e8cef81a",
+          "state": "6287c687d58e",
           "effects": []
         }
       },
@@ -736,7 +744,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "6c1da6596d9b",
+          "state": "5aca0c9560c4",
           "effects": []
         }
       },
@@ -748,7 +756,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "081f2fa4de0e",
+          "state": "1ae82afde388",
           "effects": []
         }
       },
@@ -760,7 +768,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "0c3130bc7934",
+          "state": "d058328cd3d2",
           "effects": []
         }
       },
@@ -772,7 +780,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "8a62d0ba28d6",
+          "state": "1eef60bc394b",
           "effects": []
         }
       }
