@@ -188,4 +188,22 @@ describe('editor runtime file watch recovery', () => {
     stop()
     expect(stopStream).toHaveBeenCalledOnce()
   })
+
+  it('re-watches after a reconnect refuses the first watch, then reports a real failure', async () => {
+    vi.useFakeTimers()
+    try {
+      const onError = vi.fn()
+      const refusal = new Error('Runtime environment pairing changed')
+      runtime.subscribe.mockRejectedValueOnce(refusal).mockResolvedValue(vi.fn())
+      subscribeEditorRuntimeFileWatch(target, vi.fn(), onError)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(runtime.subscribe).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(250)
+      expect(runtime.subscribe).toHaveBeenCalledTimes(2)
+      expect(onError).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
