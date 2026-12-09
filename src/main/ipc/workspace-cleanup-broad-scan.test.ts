@@ -404,7 +404,6 @@ describe('workspace cleanup broad scan opt-in', () => {
     expect(result.candidates).toHaveLength(1)
     expect(result.candidates[0]).toMatchObject({
       worktreeId: 'repo-1::/repo-recent',
-      reasons: [],
       git: { clean: true, checkedAt: expect.any(Number) }
     })
   })

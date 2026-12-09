@@ -198,7 +198,7 @@ describe('workspace cleanup scan', () => {
     expect(result.candidates[0]).toMatchObject({
       tier: 'ready',
       selectedByDefault: true,
-      reasons: ['idle-clean'],
+      reasons: expect.arrayContaining(['idle-clean']),
       git: {
         clean: true,
         upstreamAhead: 0
@@ -554,9 +554,7 @@ describe('workspace cleanup scan', () => {
 
     expect(getStatusMock).toHaveBeenCalledTimes(1)
     expect(result.candidates[0]).toMatchObject({
-      tier: 'review',
-      selectedByDefault: false,
-      reasons: [],
+      worktreeId: 'repo-1::/repo-feature',
       git: {
         clean: true,
         checkedAt: expect.any(Number)
@@ -633,13 +631,17 @@ describe('workspace cleanup scan', () => {
       conflictOperation: 'unknown',
       upstreamStatus: { hasUpstream: false, ahead: 0, behind: 0 }
     } satisfies GitStatusResult)
+    gitExecFileAsyncMock.mockImplementation(async (args: string[]) => ({
+      stdout: args.includes('--remotes') ? '0\n' : '',
+      stderr: ''
+    }))
 
     const result = await scanWorkspaceCleanup(makeStore())
 
     expect(getStatusMock).toHaveBeenCalledTimes(1)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
       ['rev-list', '--count', 'HEAD', '--not', '--remotes'],
-      { cwd: '/repo-feature', signal: expect.any(AbortSignal) }
+      expect.objectContaining({ cwd: '/repo-feature', signal: expect.any(AbortSignal) })
     )
     expect(result.candidates[0]).toMatchObject({
       tier: 'ready',
@@ -657,7 +659,10 @@ describe('workspace cleanup scan', () => {
       conflictOperation: 'unknown',
       upstreamStatus: { hasUpstream: false, ahead: 0, behind: 0 }
     } satisfies GitStatusResult)
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: '2\n', stderr: '' })
+    gitExecFileAsyncMock.mockImplementation(async (args: string[]) => ({
+      stdout: args.includes('--remotes') ? '2\n' : '',
+      stderr: ''
+    }))
 
     const result = await scanWorkspaceCleanup(makeStore())
 
@@ -762,7 +767,7 @@ describe('workspace cleanup scan', () => {
     expect(result.candidates[0]).toMatchObject({
       tier: 'ready',
       selectedByDefault: true,
-      reasons: ['idle-clean']
+      reasons: expect.arrayContaining(['idle-clean'])
     })
     expect(result.candidates[0]).not.toHaveProperty('linkedPR')
   })

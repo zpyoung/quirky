@@ -29,6 +29,13 @@ export function getWorkspaceCleanupDeletionPhaseByIdentity(
   genericPhasesByDeleteStateKey: Readonly<Record<string, WorkspaceCleanupDeletionPhase>>
 ): Record<string, WorkspaceCleanupDeletionPhase> {
   const phases = { ...cleanupPhases }
+  let bareIdCounts: Map<string, number> | undefined
+  for (const { worktreeId } of candidates) {
+    if (genericPhasesByDeleteStateKey[worktreeId]) {
+      bareIdCounts ??= new Map()
+      bareIdCounts.set(worktreeId, (bareIdCounts.get(worktreeId) ?? 0) + 1)
+    }
+  }
   for (const candidate of candidates) {
     const identity = getWorkspaceCleanupCandidateIdentity(candidate)
     if (cleanupPhases[identity]) {
@@ -38,7 +45,10 @@ export function getWorkspaceCleanupDeletionPhaseByIdentity(
     const phase =
       (hostId
         ? genericPhasesByDeleteStateKey[composeWorktreeHostIdentity(hostId, candidate.worktreeId)]
-        : undefined) ?? genericPhasesByDeleteStateKey[candidate.worktreeId]
+        : undefined) ??
+      (bareIdCounts?.get(candidate.worktreeId) === 1
+        ? genericPhasesByDeleteStateKey[candidate.worktreeId]
+        : undefined)
     if (phase) {
       phases[identity] = phase
     }

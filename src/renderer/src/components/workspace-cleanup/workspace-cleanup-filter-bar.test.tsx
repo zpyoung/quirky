@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '../ui/tooltip'
 import {
   createDefaultWorkspaceCleanupFilterState,
   DEFAULT_WORKSPACE_CLEANUP_SORT
@@ -50,7 +51,8 @@ function renderFilterBar(
       onQueryChange={vi.fn()}
       onClearFilters={overrides.onClearFilters ?? vi.fn()}
       onClearAppliedFilter={overrides.onClearAppliedFilter ?? vi.fn()}
-    />
+    />,
+    { wrapper: TooltipProvider }
   )
 }
 
