@@ -3,6 +3,7 @@ import type { WorkspaceVisibleTabType } from '../../../../../../shared/tab-types
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session-state-types'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import type { AppState } from '../../../types'
+import { strandedDraftFiles, type StrandedEditorDrafts } from '@/lib/stranded-editor-drafts'
 import type { OpenFile } from '../types/open-file'
 import { reconcileEditorBufferMembership } from '../buffers/editor-buffer-record'
 import { buildEditorBufferViewIndex } from '../buffers/editor-buffer-views'
@@ -28,6 +29,7 @@ export type HydratedEditorSessionState = Pick<
   | 'activeFileIdByWorktree'
   | 'activeTabType'
   | 'activeTabTypeByWorktree'
+  | 'strandedEditorDrafts'
 >
 
 /**
@@ -49,6 +51,7 @@ export function buildHydratedEditorSessionState(
 
   const openFiles: OpenFile[] = []
   const editorDrafts: Record<string, string> = {}
+  const strandedEditorDrafts: StrandedEditorDrafts = {}
   const usedOpenFileIds = new Set<string>()
   const legacyFileIndex = new LegacyHydratedEditorFileIndex()
   const editorFileIdMigrationsByWorktree: Record<string, Map<string, string>> = {}
@@ -63,6 +66,11 @@ export function buildHydratedEditorSessionState(
   }
   for (const [worktreeId, files] of Object.entries(openFilesByWorktree)) {
     if (!validWorktreeIds.has(worktreeId)) {
+      // Why: unsaved text is never dropped automatically; keep it for recovery and later saves.
+      const drafts = strandedDraftFiles(files)
+      if (drafts.length > 0) {
+        strandedEditorDrafts[worktreeId] = drafts
+      }
       continue
     }
     for (const pf of files) {
@@ -170,7 +178,8 @@ export function buildHydratedEditorSessionState(
       activeFileId: nextActiveFileId,
       activeFileIdByWorktree: filteredActiveFileIdByWorktree,
       activeTabType: nextActiveTabType,
-      activeTabTypeByWorktree: filteredActiveTabTypeByWorktree
+      activeTabTypeByWorktree: filteredActiveTabTypeByWorktree,
+      strandedEditorDrafts
     },
     editorFileIdMigrationsByWorktree
   }
