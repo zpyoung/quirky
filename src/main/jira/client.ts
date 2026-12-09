@@ -201,7 +201,21 @@ export async function testConnection(
   }
 }
 
-export function clearToken(siteId: string): void {
+// Why: a stale 401 from an in-flight request must not delete credentials the user has since replaced.
+export function clearToken(failedClient: JiraClientForSite): void {
+  const siteId = failedClient.site.id
+  let currentClient: JiraClientForSite | undefined
+  try {
+    currentClient = getClients(siteId)[0]
+  } catch (error) {
+    if (error instanceof CredentialDecryptionError) {
+      return
+    }
+    throw error
+  }
+  if (!currentClient || currentClient.authorization !== failedClient.authorization) {
+    return
+  }
   deleteToken(siteId)
   // Why: auth failure removes the site; drop cached attachment data URLs too.
   clearAttachmentImagesForSite(siteId)

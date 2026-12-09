@@ -73,7 +73,7 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
     return { ok: true, id: created.id, key: created.key, url: issueUrl(entry.site, created.key) }
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.site.id)
+      clearToken(entry)
       throw error
     }
     return { ok: false, error: error instanceof Error ? error.message : 'Failed to create issue.' }
@@ -146,7 +146,7 @@ export async function updateIssue(
     return { ok: true }
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.site.id)
+      clearToken(entry)
       throw error
     }
     return { ok: false, error: error instanceof Error ? error.message : 'Failed to update issue.' }
@@ -177,7 +177,7 @@ export async function addIssueComment(
     return { ok: true, id: comment.id }
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.site.id)
+      clearToken(entry)
       throw error
     }
     return { ok: false, error: error instanceof Error ? error.message : 'Failed to add comment.' }
