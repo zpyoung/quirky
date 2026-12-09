@@ -2,7 +2,9 @@ import { StyleSheet } from 'react-native'
 import { colors, radii, spacing } from '../theme/mobile-theme'
 
 /** Round controls on the action row: the attach button, the mic and Send/Stop. */
-const COMPOSER_CONTROL_SIZE = 38
+export const COMPOSER_CONTROL_SIZE = 38
+/** Grows a round control to a 44 pt touch box without crossing the action row's gap. */
+export const COMPOSER_CONTROL_HIT_SLOP = (44 - COMPOSER_CONTROL_SIZE) / 2
 /** Space above the composer box; the queue box above reaches through it. */
 export const COMPOSER_INSET_TOP = 6
 

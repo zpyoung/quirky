@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES } from '../../hooks/mobile-dictation-pending-audio-budget'
+import { MAX_DICTATION_AUDIO_CHUNK_BYTES } from '../../../../src/shared/rpc-contract/speech/speech-params'
 
 /**
  * The wire shapes of `native.audio.start`, `native.audio.read` and `native.audio.stop`.
@@ -29,7 +29,7 @@ import { MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES } from '../../hooks/mobile-dic
  * `MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE` when it would. Two numbers that must agree are
  * one that drifts, and a ring larger than the budget would hand the page bytes it will throw away.
  */
-export const BRIDGE_AUDIO_RING_MAX_BYTES = MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES
+export const BRIDGE_AUDIO_RING_MAX_BYTES = MAX_DICTATION_AUDIO_CHUNK_BYTES
 
 /** Whole base64 groups of the ring: four characters encode three bytes, so a full drain is exactly
  *  this many characters and never one more. A drain of the whole ring is 213,336 characters, which

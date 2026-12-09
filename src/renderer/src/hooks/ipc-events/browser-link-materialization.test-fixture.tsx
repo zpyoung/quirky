@@ -79,13 +79,15 @@ export function installBrowserLinkMaterializationProbe() {
         enabled: false,
         sttModel: '',
         modelsDir: '',
-        language: 'en',
-        dictationMode: 'hold',
+        dictationLanguage: 'auto',
+        dictationMode: 'toggle',
+        dictationHoldToRecord: true,
+        removeFillerWords: false,
         terminalConfirmBeforeInsert: true,
-        userModels: [],
         openAiApiKeyConfigured: false,
         microphoneDeviceId: null,
-        microphoneDeviceLabel: null
+        microphoneDeviceLabel: null,
+        unloadModelAfterMinutes: 30
       }
     })
   useAppStore.setState({

@@ -26,6 +26,8 @@ import { extractPairingCodeFromUrl } from '../src/transport/pairing'
 import { appUpdateChecker } from '../src/app-update/app-update-runtime'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { recordMobileScreenVisit } from '../src/avatar/avatar-screen-context'
+import { MobileDictationHostProvider } from '../src/dictation/mobile-dictation-host'
+import { MobileDictationPillLayer } from '../src/dictation/MobileDictationPill'
 
 // Why: keeps the native splash screen visible until the React tree is mounted
 // and ready to render. Without this the user sees a blank white/black frame
@@ -204,53 +206,56 @@ export default function RootLayout() {
 
   return (
     <RpcClientProvider>
-      <View style={styles.root} onLayout={onNavigatorLayout}>
-        <StatusBar style="light" />
-        <SideSafeArea>
-          <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: colors.bgPanel },
-              headerTintColor: colors.textPrimary,
-              headerTitleStyle: { fontSize: 16, fontWeight: '600' },
-              contentStyle: { backgroundColor: colors.bgBase },
-              headerShadowVisible: false
-              // Why: deliberately no `orientation` screenOption. react-native-screens
-              // has no value that respects the device rotation lock — even 'default'
-              // calls setRequestedOrientation(UNSPECIFIED) at runtime, overriding the
-              // manifest. Leaving it unset lets the manifest's "fullUser" (set by the
-              // android-respect-rotation-lock config plugin) honor the auto-rotate lock.
-            }}
-          >
-            <Stack.Screen
-              name="index"
-              options={{
-                headerShown: false,
-                headerTitle: () => <QuirkyLogo size={22} />
+      <MobileDictationHostProvider>
+        <View style={styles.root} onLayout={onNavigatorLayout}>
+          <StatusBar style="light" />
+          <SideSafeArea>
+            <Stack
+              screenOptions={{
+                headerStyle: { backgroundColor: colors.bgPanel },
+                headerTintColor: colors.textPrimary,
+                headerTitleStyle: { fontSize: 16, fontWeight: '600' },
+                contentStyle: { backgroundColor: colors.bgBase },
+                headerShadowVisible: false
+                // Why: deliberately no `orientation` screenOption. react-native-screens
+                // has no value that respects the device rotation lock — even 'default'
+                // calls setRequestedOrientation(UNSPECIFIED) at runtime, overriding the
+                // manifest. Leaving it unset lets the manifest's "fullUser" (set by the
+                // android-respect-rotation-lock config plugin) honor the auto-rotate lock.
               }}
-            />
-            <Stack.Screen name="needs-you" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="avatar" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="avatar-rules" options={{ headerShown: false }} />
-            <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
-            <Stack.Screen name="pair" options={{ headerShown: false }} />
-            <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
-            <Stack.Screen
-              name="mobile-onboarding"
-              options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
-            />
-            <Stack.Screen name="settings" options={{ headerShown: false }} />
-            <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="notifications" options={{ headerShown: false }} />
-            <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
-            <Stack.Screen name="connection-log" options={{ headerShown: false }} />
-            <Stack.Screen name="about" options={{ headerShown: false }} />
-            <Stack.Screen name="h" options={{ headerShown: false }} />
-          </Stack>
-        </SideSafeArea>
-      </View>
+            >
+              <Stack.Screen
+                name="index"
+                options={{
+                  headerShown: false,
+                  headerTitle: () => <QuirkyLogo size={22} />
+                }}
+              />
+              <Stack.Screen name="needs-you" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="avatar" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="avatar-rules" options={{ headerShown: false }} />
+              <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
+              <Stack.Screen name="pair" options={{ headerShown: false }} />
+              <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="mobile-onboarding"
+                options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
+              />
+              <Stack.Screen name="settings" options={{ headerShown: false }} />
+              <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="notifications" options={{ headerShown: false }} />
+              <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
+              <Stack.Screen name="connection-log" options={{ headerShown: false }} />
+              <Stack.Screen name="about" options={{ headerShown: false }} />
+              <Stack.Screen name="h" options={{ headerShown: false }} />
+            </Stack>
+          </SideSafeArea>
+          <MobileDictationPillLayer />
+        </View>
+      </MobileDictationHostProvider>
     </RpcClientProvider>
   )
 }

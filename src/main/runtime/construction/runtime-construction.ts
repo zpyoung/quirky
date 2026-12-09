@@ -148,8 +148,7 @@ export abstract class QuirkyRuntimeWithStateFields extends QuirkyRuntimeWithLine
       subscriptions: this.subscriptions,
       mobileNotifications: this.mobileNotifications,
       accounts: this.accounts,
-      mobileSpeech: this.mobileSpeech,
-      mobileDictation: this.mobileDictation,
+      mobileSpeechOwners: this.mobileSpeechOwners,
       browserDrivers: this.browserDrivers,
       messageWaiters: this.messageWaiters
     })

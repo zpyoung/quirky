@@ -11,6 +11,7 @@ import { lookupQuirkyAgentSession } from '../orchestration/structured-session-ma
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import { resolveDestructiveForCall } from './destructive-previewers'
 import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
+import { resolveAgentSendTarget } from './methods/agent-send-target'
 
 /** A verified workstream orchestrator, whose writes outside its workstream must ask the user. */
 export type WorkstreamBoundary = { workstreamId: string }
@@ -52,6 +53,9 @@ function workerStartExistingSelector(params: unknown): string | undefined {
  * Reads are never gated.
  */
 export function isBoundaryMutation(method: string, params: unknown): boolean {
+  if (method === 'agent.send') {
+    return recordField(params, 'replayOnly') !== true
+  }
   if (method === TERMINAL_SEND || method === CHAT_SEND) {
     return true
   }
@@ -97,6 +101,9 @@ type BoundaryTargetRuntime = Pick<
   | 'showTerminalWorkspaceLaunchScope'
   | 'getTerminalWorktreeIdForHandle'
   | 'resolveOrchestrationWorkerServer'
+  | 'openAgentSessionRecordStore'
+  | 'getExistingOrchestrationDb'
+  | 'resolveTerminalAgentSession'
 >
 
 function chatSessionWorkspaceId(params: unknown): string | undefined {
@@ -183,6 +190,12 @@ export async function resolveBoundaryTarget(
     }
     case CHAT_SEND:
       return localTarget(runtime, chatSessionWorkspaceId(params))
+    case 'agent.send': {
+      const id = stringField(params, 'id')
+      return id
+        ? localTarget(runtime, (await resolveAgentSendTarget(runtime, id)).worktreeId)
+        : undefined
+    }
     case WORKER_START: {
       const selector = workerStartExistingSelector(params)
       if (selector === undefined) {

@@ -44,7 +44,7 @@ vi.mock('../browser/browser-manager', () => ({
     registerGuest: vi.fn(() => true),
     attachGuestPolicies: vi.fn(),
     unregisterGuest: vi.fn(),
-    getGuestWebContentsId: vi.fn(),
+    getGuestWebContentsId: vi.fn(() => null),
     getWebContentsIdByTabId: vi.fn(() => new Map()),
     getWorktreeIdForTab: vi.fn(),
     getAuthorizedGuest: getAuthorizedGuestMock,
@@ -130,6 +130,7 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:activeTabChanged',
   'browser:openDevTools',
   'browser:setViewportOverride',
+  'browser:insertDictationText',
   'browser:publishClientPageMetadata',
   'browser:cancelDownload',
   'browser:session:listProfiles',
@@ -339,7 +340,8 @@ describe('doc preview tool authorization', () => {
       await handler?.(trustedSender(HOST_RENDERER_ID), {
         browserPageId: preview.browserPageId,
         profileId: preview.browserPageId,
-        environmentId: preview.browserPageId
+        environmentId: preview.browserPageId,
+        text: 'dictated text'
       })
     } catch {
       // A malformed-for-this-channel payload may throw; the claim is about which registry was read.

@@ -11,7 +11,7 @@ async function setDictationVisualState(
   page: Page,
   state: 'listening' | 'stopping',
   meter: MeterFixture,
-  partialTranscript = ''
+  tentative = ''
 ): Promise<void> {
   await page.evaluate(
     ({ dictationState, transcript }) => {
@@ -21,10 +21,10 @@ async function setDictationVisualState(
       }
       store.setState({
         dictationState,
-        partialTranscript: transcript
+        liveText: { committed: '', tentative: transcript, speechPending: false }
       })
     },
-    { dictationState: state, transcript: partialTranscript }
+    { dictationState: state, transcript: tentative }
   )
   await page.waitForFunction(() => Boolean(window.__dictationMeterE2E))
   await page.evaluate((dictationMeter) => {
@@ -45,14 +45,14 @@ test('dictation grapes react across the visible recording lifecycle', async ({ q
   const indicator = quirkyPage.getByTestId('dictation-indicator')
   const status = indicator.getByRole('status')
   await expect(indicator).toBeVisible()
-  await expect(status).toHaveText('Listening')
-  await expect(indicator.getByTestId('dictation-grapes').locator('span')).toHaveCount(9)
-  await expect(indicator.getByRole('button', { name: 'Stop dictation' })).toBeVisible()
+  const grapes = indicator.getByTestId('dictation-grapes')
+  const firstGrape = grapes.locator('span').first()
+  await expect(status).toHaveText('Listening…')
+  await expect(grapes.locator('span')).toHaveCount(9)
+  await expect(indicator.getByRole('button', { name: 'Finish' })).toBeVisible()
   await quirkyPage.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(indicator.getByTestId('dictation-grapes').locator('span').first()).toHaveCSS(
-    'transition-property',
-    'none'
-  )
+  await expect(firstGrape).toHaveCSS('transition-property', 'none')
+  const quietTransform = await firstGrape.evaluate((node) => getComputedStyle(node).transform)
   await quirkyPage.emulateMedia({ reducedMotion: 'no-preference' })
   await pauseForRecordedProof(quirkyPage)
 
@@ -62,14 +62,13 @@ test('dictation grapes react across the visible recording lifecycle', async ({ q
     isClipping: false
   }
   await setDictationVisualState(quirkyPage, 'listening', speaking)
-  await expect(indicator.getByText('Speaking')).toBeVisible()
-  await expect(status).toHaveText('Listening')
+  await expect(firstGrape).not.toHaveCSS('transform', quietTransform)
   await pauseForRecordedProof(quirkyPage)
 
   const clipping = { ...speaking, level: 1, isClipping: true }
   await setDictationVisualState(quirkyPage, 'listening', clipping)
   await expect(status).toHaveText('Too loud')
-  await expect(indicator).toHaveClass(/text-destructive/)
+  await expect(grapes).toHaveClass(/text-destructive/)
   await pauseForRecordedProof(quirkyPage)
 
   await setDictationVisualState(
@@ -81,11 +80,11 @@ test('dictation grapes react across the visible recording lifecycle', async ({ q
   await expect(
     quirkyPage.getByText('The visualizer follows every word without covering the workspace.')
   ).toBeVisible()
-  await expect(status).toHaveText('Listening')
+  await expect(status).toHaveText('Listening…')
   await pauseForRecordedProof(quirkyPage)
 
   await setDictationVisualState(quirkyPage, 'stopping', quiet)
-  await expect(status).toHaveText('Processing…')
-  await expect(indicator.getByRole('button', { name: 'Stop dictation' })).toHaveCount(0)
+  await expect(status).toHaveText('Finishing…')
+  await expect(indicator.getByRole('button', { name: 'Finish' })).toHaveCount(0)
   await pauseForRecordedProof(quirkyPage)
 })

@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Inbox, MessageCircle, Monitor } from 'lucide-react-native'
 import { useAvatarHostId } from '../avatar/avatar-host-store'
+import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useNeedsYouHostId } from '../needs-you/needs-you-capable-hosts'
 import { useNeedsYou } from '../needs-you/use-needs-you'
 import { triggerSelection } from '../platform/haptics'
@@ -36,13 +38,17 @@ export function RootTabBar({
   const avatarHostId = useAvatarHostId(pairedHostIds)
   const needsYouHostId = useNeedsYouHostId(pairedHostIds)
   const { view } = useNeedsYou(pairedHostIds, { connect: false })
-  if (avatarHostId === null && needsYouHostId === null) {
+  const [barHeight, setBarHeight] = useState(0)
+  const hidden = avatarHostId === null && needsYouHostId === null
+  useMobileDictationClearance(hidden ? 0 : barHeight)
+  if (hidden) {
     return null
   }
   const tabs = TABS.filter(({ tab }) => tab !== 'avatar' || avatarHostId !== null)
   return (
     <View
       style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}
+      onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
       accessibilityRole="tablist"
     >
       {tabs.map(({ tab, label, href, Icon }) => {
