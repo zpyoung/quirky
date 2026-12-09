@@ -124,6 +124,15 @@ export const QUIRKYD_STANDALONE_HELPERS = [
   'bin/quirky-sidecar'
 ] as const
 
+export function quirkydStandaloneMachOs(target: string): string[] {
+  return [
+    QUIRKYD_STANDALONE_FILENAME,
+    ...QUIRKYD_STANDALONE_HELPERS,
+    QUIRKYD_PARCEL_WATCHER_NATIVE,
+    quirkydRipgrepArtifact(target)
+  ]
+}
+
 // Equals FOREIGN_SQLITE_READER_ENTRY_FILENAME; that module is not loadable under type stripping.
 export const QUIRKYD_FOREIGN_SQLITE_READER_ENTRY = 'foreign-sqlite-reader-entry.js'
 /** Worker thread that runs workspace port detection's probe commands off the event loop. */

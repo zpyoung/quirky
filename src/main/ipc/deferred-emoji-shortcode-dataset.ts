@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import { QUIRKYD_EMOJI_SHORTCODE_DATASET } from '../../shared/quirkyd-artifacts'
-import { resolveQuirkydInstallRoot } from '../quirkyd/quirkyd-app-paths'
 import type { EmojiShortcodeDataset } from '../../shared/emoji-shortcode-catalog'
 
 // Why createRequire (same reason as linear-sdk.ts): a static import inlines the 166 KB
@@ -15,7 +15,7 @@ const requireFromMain = createRequire(__filename)
 export function requireEmojiShortcodeDataset(): EmojiShortcodeDataset {
   return requireFromMain(
     isBunCompiledExecutable()
-      ? join(resolveQuirkydInstallRoot(), QUIRKYD_EMOJI_SHORTCODE_DATASET)
+      ? join(dirname(realpathSync(process.execPath)), QUIRKYD_EMOJI_SHORTCODE_DATASET)
       : 'emojibase-data/en/shortcodes/emojibase.json'
   ) as EmojiShortcodeDataset
 }

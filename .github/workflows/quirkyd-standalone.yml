@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/quirkyd-standalone.yml'
+      - '.github/actions/build-standalone-quirkyd/**'
       - '.github/workflows/release-mac-build.yml'
       - 'config/.bun-version'
       - 'config/scripts/*quirkyd*'
@@ -52,31 +53,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: none
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: config/.bun-version
-      - name: Set up Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            native/quirky-sidecar/target
-            native/quirky-terminal-host/target
-          key: rust-quirkyd-${{ matrix.target }}-${{ hashFiles('native/**/Cargo.lock') }}
-      - uses: ./.github/actions/build-mobile-web-bundle
-      - name: Build and pack standalone quirkyd
+      - uses: ./.github/actions/build-standalone-quirkyd
         env:
           QUIRKYD_BUILD_TARGET: ${{ matrix.target }}
-        run: |
-          pnpm build:quirkyd-standalone
-          node config/scripts/pack-quirkyd-standalone.mjs
+      - name: Pack standalone quirkyd
+        run: node config/scripts/pack-quirkyd-standalone.mjs
       - name: Pair to an extracted bundle without Node on PATH and use its terminal
         env:
           TARGET: ${{ matrix.target }}
@@ -93,16 +74,16 @@ jobs:
           QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
           QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" QUIRKY_SMOKE_PORT_OFFSET=1 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone --standalone-cli-launch
           echo "QUIRKY_SMOKE_STANDALONE_DIR=$isolated/quirkyd" >> "$GITHUB_ENV"
-      - name: Check out the previous Node client and server
+      - name: Check out the published Node client and server
         if: github.event_name == 'pull_request' && matrix.target == 'darwin-arm64'
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: .build/standalone-node-base
+          ref: refs/tags/v2026.1208.0
+          path: .build/standalone-node-release
           persist-credentials: false
-      - name: Build the previous Node server and its client
+      - name: Build the published Node server and its client
         if: github.event_name == 'pull_request' && matrix.target == 'darwin-arm64'
-        working-directory: .build/standalone-node-base
+        working-directory: .build/standalone-node-release
         run: |
           mkdir -p out
           cp -R "$GITHUB_WORKSPACE/out/mobile-web" out/mobile-web

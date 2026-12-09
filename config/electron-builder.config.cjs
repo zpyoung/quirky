@@ -415,21 +415,6 @@ module.exports = {
         signBinary: (path, name) => signMacStandaloneHelper(path, name, context.packager)
       })
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
-      if (isMacRelease && process.env.QUIRKY_PACK_STANDALONE_QUIRKYD === '1') {
-        const { packStandaloneQuirkyd } = await import('./scripts/pack-quirkyd-standalone.mjs')
-        await packStandaloneQuirkyd({
-          target: `darwin-${macSliceArch(context.arch, 'standalone quirkyd')}`,
-          signBinary: (path, isServer) =>
-            signMacStandaloneHelper(
-              path,
-              'standalone quirkyd',
-              context.packager,
-              isServer
-                ? join(__dirname, '../resources/build/entitlements.quirkyd.mac.plist')
-                : undefined
-            )
-        })
-      }
     }
   },
   mac: {

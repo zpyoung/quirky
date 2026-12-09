@@ -1,52 +1,104 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { runProcessSync } from '@quirky/process-host'
 import {
   QUIRKYD_STANDALONE_FILENAME,
-  QUIRKYD_STANDALONE_HELPERS,
-  QUIRKYD_PARCEL_WATCHER_NATIVE,
   QUIRKYD_VERSION_FILENAME,
-  quirkydRipgrepArtifact
+  quirkydStandaloneMachOs
 } from '../../src/shared/quirkyd-artifacts.ts'
 import { assertNotDarkBuild } from '../dark-build-switches.cjs'
 import { computeQuirkydFullVersion } from './quirkyd-artifact-version.mjs'
 import { currentTarget } from './server-build-target.mjs'
-import { describeProcessFailure } from './process-failure-message.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
+const entitlements = join(root, 'resources/build/entitlements.quirkyd.mac.plist')
 
-export async function packStandaloneQuirkyd({ target, signBinary }) {
+function packStandaloneQuirkyd(target, notarize) {
   if (target !== 'darwin-arm64' && target !== 'darwin-x64') {
     throw new Error(`Cannot package standalone quirkyd for ${target}`)
   }
   const slot = join(root, 'out', 'quirkyd-standalone', target, 'quirkyd')
   assertNotDarkBuild([slot])
-  if (signBinary) {
-    for (const filename of [
-      QUIRKYD_STANDALONE_FILENAME,
-      ...QUIRKYD_STANDALONE_HELPERS,
-      QUIRKYD_PARCEL_WATCHER_NATIVE,
-      quirkydRipgrepArtifact(target)
-    ]) {
-      await signBinary(join(slot, filename), filename === QUIRKYD_STANDALONE_FILENAME)
-    }
+  if (notarize) {
+    signStandaloneQuirkyd(slot, target)
     const version = computeQuirkydFullVersion(slot, { target, standalone: true })
     writeFileSync(join(slot, QUIRKYD_VERSION_FILENAME), `${version}\n`)
+    notarizeStandaloneQuirkyd(slot)
   }
   const archive = join(root, 'dist', `quirkyd-${target}.tar.gz`)
   mkdirSync(dirname(archive), { recursive: true })
-  const result = runProcessSync({
-    program: 'tar',
-    args: ['-czf', archive, '-C', dirname(slot), 'quirkyd'],
+  execFileSync('tar', ['-czf', archive, '-C', dirname(slot), 'quirkyd'], {
     env: { ...process.env, COPYFILE_DISABLE: '1' },
-    timeoutMs: null
+    stdio: 'inherit'
   })
-  if (result.code !== 0) {
-    throw new Error(`Could not archive standalone quirkyd:\n${describeProcessFailure(result)}`)
+}
+
+function signStandaloneQuirkyd(slot, target) {
+  const identity = process.env.QUIRKYD_SIGN_IDENTITY
+  const keychain = process.env.QUIRKYD_SIGN_KEYCHAIN
+  if (!identity || !keychain) {
+    throw new Error('Standalone quirkyd signing requires a Developer ID identity and keychain')
+  }
+  for (const filename of quirkydStandaloneMachOs(target)) {
+    const path = join(slot, filename)
+    execFileSync(
+      'codesign',
+      [
+        '--force',
+        '--sign',
+        identity,
+        '--keychain',
+        keychain,
+        '--options',
+        'runtime',
+        '--timestamp',
+        ...(filename === QUIRKYD_STANDALONE_FILENAME ? ['--entitlements', entitlements] : []),
+        path
+      ],
+      { stdio: 'inherit' }
+    )
+    execFileSync('codesign', ['--verify', '--strict', path], { stdio: 'inherit' })
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await packStandaloneQuirkyd({ target: currentTarget() })
+function notarizeStandaloneQuirkyd(slot) {
+  const temporary = mkdtempSync(join(tmpdir(), 'quirkyd-notary-'))
+  try {
+    const archive = join(temporary, 'quirkyd.zip')
+    execFileSync('ditto', ['-c', '-k', '--keepParent', slot, archive], { stdio: 'inherit' })
+    const credentials = [
+      '--keychain',
+      process.env.QUIRKYD_SIGN_KEYCHAIN,
+      '--keychain-profile',
+      'quirkyd'
+    ]
+    // The notary publishes online tickets for these bare executables; tarballs cannot be stapled.
+    const result = JSON.parse(
+      execFileSync(
+        'xcrun',
+        [
+          'notarytool',
+          'submit',
+          archive,
+          ...credentials,
+          '--wait',
+          '--timeout',
+          '75m',
+          '--output-format',
+          'json'
+        ],
+        { encoding: 'utf8' }
+      )
+    )
+    console.log(`Standalone quirkyd notarization ${result.id}: ${result.status}`)
+    if (result.status !== 'Accepted') {
+      execFileSync('xcrun', ['notarytool', 'log', result.id, ...credentials], { stdio: 'inherit' })
+      throw new Error(`Standalone quirkyd notarization ${result.status}`)
+    }
+  } finally {
+    rmSync(temporary, { recursive: true, force: true })
+  }
 }
+
+packStandaloneQuirkyd(currentTarget(), process.argv.includes('--notarize'))

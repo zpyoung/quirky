@@ -2,10 +2,11 @@
  * `quirky serve` on this machine's quirkyd slot. Whether to (and the slot itself) is decided
  * app-side by `src/main/quirkyd/quirkyd-local-serve-selection.ts`; the CLI only asks and runs.
  */
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { readFileSync, realpathSync } from 'node:fs'
 import {
   QUIRKYD_CLI_ENTRY_FILENAME,
+  QUIRKYD_STANDALONE_FILENAME,
   QUIRKYD_VERSION_FILENAME
 } from '../../shared/quirkyd-artifacts'
 import { runProcess, spawnProcess } from '@quirky/process-host'
@@ -75,10 +76,13 @@ export function resolveStandaloneServeRuntime(): Extract<
   ServeRuntimeSelection,
   { kind: 'quirkyd' }
 > | null {
-  if (!('bun' in process.versions) || process.env.BUN_BE_BUN !== '1' || !process.argv[1]) {
+  if (!process.versions.bun || !process.argv[1]) {
     return null
   }
   const runtime = realpathSync(process.execPath)
+  if (basename(runtime) !== QUIRKYD_STANDALONE_FILENAME) {
+    return null
+  }
   const root = dirname(runtime)
   if (realpathSync(process.argv[1]) !== join(root, QUIRKYD_CLI_ENTRY_FILENAME)) {
     return null
