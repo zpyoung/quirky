@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
+import type * as Os from 'node:os'
 import { join, sep } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppPathName } from '../../shared/app-environment'
@@ -8,6 +9,11 @@ import {
   resolveQuirkydPath,
   resolveUserDataPath
 } from './quirkyd-app-paths'
+
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof Os>()
+  return { ...os, homedir: vi.fn(os.homedir) }
+})
 
 const ALL_PATH_NAMES: AppPathName[] = [
   'userData',
@@ -28,6 +34,8 @@ function setPlatform(value: NodeJS.Platform): void {
 afterEach(() => {
   Object.defineProperty(process, 'platform', originalPlatform)
   vi.unstubAllEnvs()
+  vi.mocked(homedir).mockReset()
+  vi.restoreAllMocks()
 })
 
 describe('resolveUserDataPath', () => {
@@ -69,6 +77,44 @@ describe('resolveQuirkydPath', () => {
     vi.stubEnv('QUIRKY_USER_DATA', join(sep, 'srv', 'quirky-state'))
     expect(resolveQuirkydPath('logs')).toBe(join(sep, 'srv', 'quirky-state', 'logs'))
   })
+
+  it('uses the live macOS HOME for paths even if the OS home was resolved earlier', () => {
+    setPlatform('darwin')
+    vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.4.3' })
+    vi.spyOn(process, 'argv', 'get').mockReturnValue([process.execPath, '/$bunfs/root/quirkyd.js'])
+    const cachedHome = join(sep, 'srv', 'startup-home')
+    vi.mocked(homedir).mockReturnValue(cachedHome)
+    vi.stubEnv('HOME', cachedHome)
+    expect(resolveQuirkydPath('home')).toBe(cachedHome)
+    const home = join(sep, 'srv', 'service-account')
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('QUIRKY_USER_DATA', '')
+    vi.stubEnv('XDG_DATA_HOME', '')
+    vi.stubEnv('XDG_DOWNLOAD_DIR', '')
+    expect(resolveQuirkydPath('home')).toBe(home)
+    expect(resolveQuirkydPath('appData')).toBe(join(home, 'Library', 'Application Support'))
+    expect(resolveQuirkydPath('downloads')).toBe(join(home, 'Downloads'))
+    expect(resolveUserDataPath()).toBe(join(home, '.quirky'))
+  })
+
+  it.each(['relative/home', '', undefined])(
+    'uses the OS home for the standalone profile when HOME is %j',
+    (home) => {
+      setPlatform('darwin')
+      vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.4.3' })
+      vi.spyOn(process, 'argv', 'get').mockReturnValue([
+        process.execPath,
+        '/$bunfs/root/quirkyd.js'
+      ])
+      const cachedHome = join(sep, 'srv', 'startup-home')
+      vi.mocked(homedir).mockReturnValue(cachedHome)
+      vi.stubEnv('HOME', home)
+      vi.stubEnv('QUIRKY_USER_DATA', undefined)
+      vi.stubEnv('XDG_DATA_HOME', undefined)
+
+      expect(resolveUserDataPath()).toBe(join(cachedHome, '.quirky'))
+    }
+  )
 
   it("answers 'home' and 'temp' from the OS", () => {
     expect(resolveQuirkydPath('home')).toBe(homedir())

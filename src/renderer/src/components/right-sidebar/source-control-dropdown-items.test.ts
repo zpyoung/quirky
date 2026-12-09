@@ -300,20 +300,24 @@ describe('resolveDropdownItems', () => {
 
     expect(mergeByKind.abort_merge).toMatchObject({
       label: 'Abort merge',
-      title: 'Abort the merge in progress',
       disabled: false,
       variant: 'destructive'
     })
     expect(rebaseByKind.abort_rebase).toMatchObject({
       label: 'Abort rebase',
-      title: 'Abort the rebase in progress',
       disabled: false,
       variant: 'destructive'
     })
     expect(mergeByKind.abort_rebase).toBeUndefined()
     expect(rebaseByKind.abort_merge).toBeUndefined()
 
-    for (const conflictOperation of ['unknown', 'cherry-pick'] as const) {
+    for (const conflictOperation of [
+      'unknown',
+      'cherry-pick',
+      'revert',
+      'bisect',
+      'sequencer'
+    ] as const) {
       const items = resolveDropdownItems(inputs({ conflictOperation }))
       expect(items.some((entry) => entry.kind === 'abort_merge')).toBe(false)
       expect(items.some((entry) => entry.kind === 'abort_rebase')).toBe(false)

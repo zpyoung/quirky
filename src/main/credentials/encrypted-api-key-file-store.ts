@@ -1,7 +1,7 @@
 import { getSecretStore } from '../../shared/secret-store'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 import {
   hardenExistingSecureFile,
   isUnreadableError,
@@ -40,7 +40,7 @@ export function createEncryptedApiKeyFileStore({
   }
 
   function getQuirkyDir(): string {
-    return join(homedir(), '.quirky')
+    return join(resolveRuntimeHome(), '.quirky')
   }
 
   function getApiKeyPath(): string {

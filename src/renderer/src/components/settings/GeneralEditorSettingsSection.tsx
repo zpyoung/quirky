@@ -243,6 +243,25 @@ export function GeneralEditorSettingsSection({
 
       <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />
 
+      <SearchableSetting
+        title={translate('editor.gitBlame.inlineTitle', 'Inline git blame')}
+        description={translate(
+          'editor.gitBlame.inlineDescription',
+          'Show who last changed the cursor line next to the code.'
+        )}
+        keywords={['git', 'blame', 'author', 'commit']}
+      >
+        <SettingsSwitchRow
+          label={translate('editor.gitBlame.inlineTitle', 'Inline git blame')}
+          description={translate(
+            'editor.gitBlame.inlineDescription',
+            'Show who last changed the cursor line next to the code.'
+          )}
+          checked={settings.inlineGitBlame === true}
+          onChange={() => updateSettings({ inlineGitBlame: !settings.inlineGitBlame })}
+        />
+      </SearchableSetting>
+
       <DiffShowWhitespaceSetting settings={settings} updateSettings={updateSettings} />
 
       <CollapseUnchangedRegionsSetting settings={settings} updateSettings={updateSettings} />

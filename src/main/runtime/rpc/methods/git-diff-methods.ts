@@ -1,6 +1,14 @@
 import { defineMethod } from '../core'
-import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
-import { GitBranchDiff, GitCommitDiff, GitDiff } from '../../../../shared/rpc-contract/git-params'
+import {
+  remoteRpcContentBudget,
+  remoteRpcResultExceedsContentBudget
+} from '../../../../shared/remote-rpc-content-budget'
+import {
+  GitBlame,
+  GitBranchDiff,
+  GitCommitDiff,
+  GitDiff
+} from '../../../../shared/rpc-contract/git-params'
 
 // Why: clientKind is set only for WebSocket-transported requests, so desktop-local and in-process
 // callers keep uncapped full-fidelity diffs.
@@ -12,6 +20,24 @@ function remoteDiffContentBudget(
 }
 
 export const GIT_DIFF_METHODS = [
+  defineMethod({
+    name: 'git.blame',
+    permission: 'workspace',
+    params: GitBlame,
+    handler: async (params, { runtime, clientKind, requestId }) => {
+      const result = await runtime.getRuntimeGitBlame(
+        params.worktree,
+        params.filePath,
+        params.knownHeadOid
+      )
+      const budget = remoteDiffContentBudget(clientKind, requestId)
+      return result.kind === 'ready' &&
+        budget !== undefined &&
+        remoteRpcResultExceedsContentBudget(result, budget, ['headText'])
+        ? { kind: 'too-large' as const }
+        : result
+    }
+  }),
   defineMethod({
     name: 'git.diff',
     permission: 'workspace',
