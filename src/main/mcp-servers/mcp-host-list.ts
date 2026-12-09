@@ -18,6 +18,7 @@ import {
 } from '../../shared/mcp-servers/mcp-servers'
 import { mcpServerInputOf, type McpServerConfig } from '../../shared/mcp-servers/mcp-server-config'
 import { McpServersError } from '../../shared/mcp-servers/mcp-servers-error'
+import { redactMcpArgs, redactMcpUrl } from '../../shared/mcp-servers/mcp-server-redaction'
 import {
   changeMcpHostList,
   mcpHostListFolder,
@@ -32,7 +33,7 @@ const nameTaken = (name: string): McpServersError =>
 const secretsUnavailable = (): McpServersError =>
   new McpServersError(
     'mcp_server_secrets_unavailable',
-    'This host can’t seal saved values (its keychain is unavailable), so it can’t keep headers or environment values.'
+    'This host can’t seal saved values (its keychain is unavailable), so it can’t keep headers, environment values, or keys in a URL or arguments.'
   )
 
 /** Whether this host can seal saved values at rest. */
@@ -75,6 +76,37 @@ function unseal(secrets: Record<string, string>): Record<string, string> | null 
   }
 }
 
+type Target = { url: string } | { args: string[] }
+
+/** The real URL or arguments of an entry whose stored copy is redacted; null when they don't open here. */
+function openTarget(entry: StoredMcpServer): Target | null {
+  if (!entry.sealedTarget) {
+    return 'url' in entry ? { url: entry.url } : { args: entry.args }
+  }
+  const opened = unseal({ target: entry.sealedTarget })?.target
+  if (opened === undefined) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(opened)
+    if (typeof parsed === 'object' && parsed !== null) {
+      if ('url' in parsed && typeof parsed.url === 'string') {
+        return { url: parsed.url }
+      }
+      if (
+        'args' in parsed &&
+        Array.isArray(parsed.args) &&
+        parsed.args.every((arg): arg is string => typeof arg === 'string')
+      ) {
+        return { args: parsed.args }
+      }
+    }
+  } catch {
+    // An unreadable sealed target opens to nothing, like a value sealed on another computer.
+  }
+  return null
+}
+
 function viewOf(entry: StoredMcpServer): McpServer {
   return {
     id: entry.id,
@@ -82,6 +114,7 @@ function viewOf(entry: StoredMcpServer): McpServer {
     detail: mcpServerDetail(entry),
     transport: 'url' in entry ? 'http' : 'command',
     secretNames: Object.keys(entry.secrets),
+    targetSealed: entry.sealedTarget !== undefined,
     agentsOff: entry.agentsOff,
     workspaces: entry.workspaces
   }
@@ -91,7 +124,7 @@ function viewOf(entry: StoredMcpServer): McpServer {
 function versionOf(entry: StoredMcpServer): string {
   const target = 'url' in entry ? ['url', entry.url] : ['command', entry.command, entry.args]
   return createHash('sha256')
-    .update(JSON.stringify([entry.name, target, entry.secrets]))
+    .update(JSON.stringify([entry.name, target, entry.secrets, entry.sealedTarget ?? null]))
     .digest('hex')
 }
 
@@ -101,7 +134,11 @@ export async function readMcpHostList(folder = mcpHostListFolder()): Promise<Mcp
     await changeMcpHostList((servers) => ({ servers, result: undefined }), folder)
     return readMcpHostList(folder)
   }
-  return { servers: file.servers.map(viewOf), canSaveSecrets: canSaveMcpSecrets() }
+  return {
+    servers: file.servers.map(viewOf),
+    canSaveSecrets: canSaveMcpSecrets(),
+    agentsOff: file.agentsOff
+  }
 }
 
 /** A stored entry from new settings: `kept` supplies the saved values a `keep` row names. */
@@ -132,9 +169,54 @@ function storedFrom(
     }
   }
   Object.assign(secrets, seal(fresh))
+  // A key or token in the URL or arguments is sealed whole; the file and every client see a redacted copy.
+  const redacted = 'url' in input ? redactMcpUrl(input.url) : redactMcpArgs(input.args)
+  const real = 'url' in input ? input.url : input.args
+  const sealed =
+    JSON.stringify(redacted) === JSON.stringify(real)
+      ? {}
+      : {
+          sealedTarget: seal({
+            target: JSON.stringify('url' in input ? { url: input.url } : { args: input.args })
+          }).target
+        }
   return 'url' in input
-    ? { ...base, name: input.name, url: input.url, secrets }
-    : { ...base, name: input.name, command: input.command, args: input.args, secrets }
+    ? { ...base, name: input.name, url: redactMcpUrl(input.url), secrets, ...sealed }
+    : {
+        ...base,
+        name: input.name,
+        command: input.command,
+        args: redactMcpArgs(input.args),
+        secrets,
+        ...sealed
+      }
+}
+
+/** `input` with a URL or arguments the editor showed redacted (and left alone) put back to the real ones. */
+function withRealTarget(input: McpServerInput, previous: StoredMcpServer): McpServerInput {
+  if (!previous.sealedTarget) {
+    return input
+  }
+  const shownUnchanged =
+    'url' in input && 'url' in previous
+      ? input.url === previous.url
+      : 'command' in input &&
+        'command' in previous &&
+        JSON.stringify(input.args) === JSON.stringify(previous.args)
+  if (!shownUnchanged) {
+    return input
+  }
+  const real = openTarget(previous)
+  if (!real) {
+    throw new McpServersError(
+      'mcp_server_secrets_unavailable',
+      'The saved URL or arguments of this server don’t open on this host. Enter them again.'
+    )
+  }
+  if ('url' in input && 'url' in real) {
+    return { ...input, url: real.url }
+  }
+  return 'command' in input && 'args' in real ? { ...input, args: real.args } : input
 }
 
 /**
@@ -213,7 +295,11 @@ export async function updateMcpServer(
       'url' in previous && 'url' in input
         ? previous.url === input.url
         : 'command' in previous && 'command' in input
-    const next = storedFrom(input, sameTarget ? previous.secrets : {}, previous)
+    const next = storedFrom(
+      withRealTarget(input, previous),
+      sameTarget ? previous.secrets : {},
+      previous
+    )
     return {
       servers: servers.map((server) => (server === previous ? next : server)),
       result: viewOf(next)
@@ -314,14 +400,17 @@ export async function mcpServersForLaunch(
   workspaceKey: string | null,
   folder = mcpHostListFolder()
 ): Promise<McpLaunchServer[]> {
-  const { servers } = await readMcpHostListFile(folder)
+  const { servers, agentsOff } = await readMcpHostListFile(folder)
+  if (agentsOff.includes(agent)) {
+    return []
+  }
   return servers
     .filter((entry) => isOnFor(entry, agent, workspaceKey))
     .map((entry) => {
       const shared = {
         id: entry.id,
         name: entry.name,
-        hasSecrets: Object.keys(entry.secrets).length > 0
+        hasSecrets: Object.keys(entry.secrets).length > 0 || entry.sealedTarget !== undefined
       }
       return 'url' in entry
         ? { ...shared, url: entry.url }
@@ -329,30 +418,70 @@ export async function mcpServersForLaunch(
     })
 }
 
+export type OpenedMcpServer =
+  | { kind: 'off' }
+  | { kind: 'unsealable' }
+  | { kind: 'on'; config: McpServerConfig }
+
 /**
  * The server with `id` with its saved values opened, as a session of `agent` in the workspace
- * with `workspaceKey` gets it; null when it's off there, gone, or its values don't open here.
+ * with `workspaceKey` gets it: off when it's off there or gone, unsealable when its saved values
+ * don't open on this host.
  */
 export async function openMcpServerForLaunch(
   id: string,
   agent: string,
   workspaceKey: string | null,
   folder = mcpHostListFolder()
-): Promise<McpServerConfig | null> {
-  const entry = (await readMcpHostListFile(folder)).servers.find((server) => server.id === id)
-  if (!entry || !isOnFor(entry, agent, workspaceKey)) {
-    return null
+): Promise<OpenedMcpServer> {
+  const file = await readMcpHostListFile(folder)
+  const entry = file.servers.find((server) => server.id === id)
+  if (!entry || file.agentsOff.includes(agent) || !isOnFor(entry, agent, workspaceKey)) {
+    return { kind: 'off' }
   }
   const values = unseal(entry.secrets)
-  if (values === null) {
-    return null
+  const target = openTarget(entry)
+  if (values === null || target === null) {
+    return { kind: 'unsealable' }
   }
-  return 'url' in entry
-    ? { name: entry.name, url: entry.url, headers: values }
-    : { name: entry.name, command: entry.command, args: entry.args, env: values }
+  const config: McpServerConfig =
+    'url' in entry
+      ? { name: entry.name, url: 'url' in target ? target.url : entry.url, headers: values }
+      : {
+          name: entry.name,
+          command: entry.command,
+          args: 'args' in target ? target.args : entry.args,
+          env: values
+        }
+  return { kind: 'on', config }
 }
 
 /** Every server's URL or command line, to mark agents' own servers the list already has. */
-export async function mcpHostListTargets(folder = mcpHostListFolder()): Promise<StoredMcpServer[]> {
-  return (await readMcpHostListFile(folder)).servers
+export async function mcpHostListTargets(folder = mcpHostListFolder()): Promise<McpServerConfig[]> {
+  return (await readMcpHostListFile(folder)).servers.map((entry) => {
+    const target = openTarget(entry)
+    return 'url' in entry
+      ? { name: entry.name, url: target && 'url' in target ? target.url : entry.url }
+      : {
+          name: entry.name,
+          command: entry.command,
+          args: target && 'args' in target ? target.args : entry.args
+        }
+  })
+}
+
+/** Whether the host gives `agent` any of its servers at all; on for every agent until switched off. */
+export async function setMcpAgentDelivery(
+  agent: string,
+  enabled: boolean,
+  folder = mcpHostListFolder()
+): Promise<string[]> {
+  return changeMcpHostList((servers, file) => {
+    if (file.agentsOff.includes(agent) !== enabled) {
+      return { servers, result: file.agentsOff }
+    }
+    const off = file.agentsOff.filter((other) => other !== agent)
+    const agentsOff = enabled ? off : [...off, agent]
+    return { servers, agentsOff, result: agentsOff }
+  }, folder)
 }

@@ -54,6 +54,12 @@ function runCommand(
   })
 }
 
+/** An HTTP error's text without any URL, which can carry a key the host list keeps sealed. */
+function withoutUrls(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  return text.replace(/https?:\/\/\S+/gi, '<server URL>')
+}
+
 function isRequest(message: JSONRPCMessage): message is JSONRPCMessage & {
   id: string | number
   method: string
@@ -76,7 +82,7 @@ async function bridgeHttp(
     void stdio.send(message)
   }
   http.onerror = (error) => {
-    process.stderr.write(`quirky mcp connect: ${error.message}\n`)
+    process.stderr.write(`quirky mcp connect: ${withoutUrls(error)}\n`)
   }
   stdio.onmessage = (message) => {
     http.send(message).catch((error: unknown) => {
@@ -85,10 +91,7 @@ async function bridgeHttp(
         void stdio.send({
           jsonrpc: '2.0',
           id: message.id,
-          error: {
-            code: -32000,
-            message: error instanceof Error ? error.message : String(error)
-          }
+          error: { code: -32000, message: withoutUrls(error) }
         })
       }
     })
@@ -131,7 +134,7 @@ export async function runMcpConnect(client: RuntimeClient, request: ConnectReque
     await bridgeHttp(connection)
   } catch (error) {
     // Quirky isn't running or refused: the agent shows this server as failed to start.
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = withoutUrls(error)
     process.stderr.write(`quirky mcp connect: ${reason}\n`)
     process.exitCode = 1
   }

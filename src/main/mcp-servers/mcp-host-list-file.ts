@@ -32,6 +32,7 @@ const StoredEntrySchema = z.union([
     name: z.string(),
     url: z.string(),
     secrets: Ciphertexts.optional(),
+    sealedTarget: z.string().optional(),
     agentsOff: z.array(z.string()).optional(),
     workspaces: z.unknown().optional()
   }),
@@ -41,17 +42,23 @@ const StoredEntrySchema = z.union([
     command: z.string(),
     args: z.array(z.string()),
     secrets: Ciphertexts.optional(),
+    sealedTarget: z.string().optional(),
     agentsOff: z.array(z.string()).optional(),
     workspaces: z.unknown().optional()
   })
 ])
 
-/** One server as the file keeps it. `secrets` keys are header or env names; values are ciphertext. */
+/**
+ * One server as the file keeps it. `secrets` keys are header or env names; values are ciphertext.
+ * With `sealedTarget`, `url` or `args` is a redacted copy for display and the real one is that
+ * ciphertext, because it carried a key or token.
+ */
 export type StoredMcpServer = (
   | { id: string; name: string; url: string }
   | { id: string; name: string; command: string; args: string[] }
 ) & {
   secrets: Record<string, string>
+  sealedTarget?: string
   agentsOff: string[]
   workspaces: McpServerWorkspaces
 }
@@ -59,9 +66,19 @@ export type StoredMcpServer = (
 export type McpHostListFile = {
   version: 1
   servers: StoredMcpServer[]
+  /** Agents that get none of the host's servers, whatever each server's own switches say. */
+  agentsOff: string[]
   /** An entry edited outside Quirky had no usable id and got a fresh one on this read. */
   idsAssigned?: boolean
 }
+
+const validAgents = (agents: readonly unknown[]): string[] => [
+  ...new Set(
+    agents.filter(
+      (agent): agent is string => typeof agent === 'string' && MCP_SERVER_AGENT_PATTERN.test(agent)
+    )
+  )
+]
 
 function normalized(
   raw: z.infer<typeof StoredEntrySchema>,
@@ -75,7 +92,8 @@ function normalized(
     assigned: !kept,
     name: raw.name,
     secrets: raw.secrets ?? {},
-    agentsOff: [...new Set((raw.agentsOff ?? []).filter((a) => MCP_SERVER_AGENT_PATTERN.test(a)))],
+    ...(raw.sealedTarget ? { sealedTarget: raw.sealedTarget } : {}),
+    agentsOff: validAgents(raw.agentsOff ?? []),
     // An entry whose workspaces can't be read is on nowhere, never everywhere.
     workspaces:
       raw.workspaces === undefined
@@ -89,8 +107,9 @@ function normalized(
 
 function parseFile(text: string): McpHostListFile {
   const parsed: unknown = JSON.parse(text)
-  const servers =
-    typeof parsed === 'object' && parsed !== null && 'servers' in parsed ? parsed.servers : []
+  const root = typeof parsed === 'object' && parsed !== null ? parsed : {}
+  const servers = 'servers' in root ? root.servers : []
+  const agentsOff = 'agentsOff' in root && Array.isArray(root.agentsOff) ? root.agentsOff : []
   const seen = new Set<string>()
   let idsAssigned = false
   const read = (Array.isArray(servers) ? servers : []).flatMap((entry) => {
@@ -102,7 +121,12 @@ function parseFile(text: string): McpHostListFile {
     idsAssigned ||= assigned
     return [server]
   })
-  return { version: 1, servers: read, ...(idsAssigned ? { idsAssigned } : {}) }
+  return {
+    version: 1,
+    servers: read,
+    agentsOff: validAgents(agentsOff),
+    ...(idsAssigned ? { idsAssigned } : {})
+  }
 }
 
 /** Bumped by every write this process makes, so callers can tell whether a call wrote the list. */
@@ -116,8 +140,8 @@ export async function readMcpHostListFile(folder = mcpHostListFolder()): Promise
   try {
     return parseFile(await readFile(join(folder, FILE_NAME), 'utf8'))
   } catch (error) {
-    if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-      return { version: 1, servers: [] }
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return { version: 1, servers: [], agentsOff: [] }
     }
     throw error
   }
@@ -127,20 +151,25 @@ let queue: Promise<unknown> = Promise.resolve()
 
 /**
  * Applies `change` to the list under a cross-process lock and writes the result. A change that
- * returns the same array writes nothing. Changes within this process run one at a time.
+ * returns the same arrays writes nothing. Changes within this process run one at a time.
  */
 export function changeMcpHostList<T = void>(
-  change: (servers: StoredMcpServer[]) => { servers: StoredMcpServer[]; result: T },
+  change: (
+    servers: StoredMcpServer[],
+    file: McpHostListFile
+  ) => { servers: StoredMcpServer[]; agentsOff?: string[]; result: T },
   folder = mcpHostListFolder()
 ): Promise<T> {
   const path = join(folder, FILE_NAME)
   const run = queue.then(() =>
     withFileTransactionLock(path, async () => {
       const before = await readMcpHostListFile(folder)
-      const { servers, result } = change(before.servers)
-      if (servers !== before.servers || before.idsAssigned) {
+      const { servers, agentsOff = before.agentsOff, result } = change(before.servers, before)
+      if (servers !== before.servers || agentsOff !== before.agentsOff || before.idsAssigned) {
         const tmp = durableWriteTempPath(path)
-        await writeFile(tmp, JSON.stringify({ version: 1, servers }, null, 2), { mode: 0o600 })
+        await writeFile(tmp, JSON.stringify({ version: 1, servers, agentsOff }, null, 2), {
+          mode: 0o600
+        })
         await renameDurable(tmp, path)
         epoch += 1
       }

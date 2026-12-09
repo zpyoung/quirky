@@ -3,7 +3,7 @@
 // overrides. A server with saved values goes through `quirky mcp connect`, so no header or env
 // value lands in a config file, the command line or the terminal's environment.
 import { createHash } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
@@ -13,6 +13,7 @@ import { prependQuirkyCliDirToChildPath } from '../cli/quirky-cli-child-path'
 import { agentOwnMcpServerNames } from './agent-mcp-config-read'
 import { mcpServersForLaunch, type McpLaunchServer } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-file'
+import { durableWriteTempPath, renameDurable } from '../durable-file-write'
 
 type DeliveredServer =
   | { name: string; url: string }
@@ -82,15 +83,42 @@ async function claudeLaunchFile(servers: readonly DeliveredServer[]): Promise<st
     ])
   )
   const text = JSON.stringify({ mcpServers }, null, 2)
-  const folder = join(mcpHostListFolder(), 'launch')
+  const folder = launchFolder()
   await mkdir(folder, { recursive: true, mode: 0o700 })
+  pruneOldLaunchFilesOnce(folder)
   // Named by content, so every launch with the same servers shares one file.
   const path = join(
     folder,
     `claude-${createHash('sha256').update(text).digest('hex').slice(0, 24)}.json`
   )
-  await writeFile(path, text, { mode: 0o600 })
+  const tmp = durableWriteTempPath(path)
+  await writeFile(tmp, text, { mode: 0o600 })
+  await chmod(tmp, 0o600)
+  await renameDurable(tmp, path)
   return path
+}
+
+const launchFolder = (): string => join(mcpHostListFolder(), 'launch')
+
+const LAUNCH_FILE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+let pruned = false
+
+/** Once per process, at its first launch with servers: drops launch files no launch rewrote in a week. */
+function pruneOldLaunchFilesOnce(folder: string): void {
+  if (pruned) {
+    return
+  }
+  pruned = true
+  void (async () => {
+    const cutoff = Date.now() - LAUNCH_FILE_MAX_AGE_MS
+    for (const name of await readdir(folder)) {
+      const path = join(folder, name)
+      const info = await stat(path).catch(() => null)
+      if (info?.isFile() && info.mtimeMs < cutoff) {
+        await rm(path, { force: true })
+      }
+    }
+  })().catch(() => {})
 }
 
 const isTomlControl = (code: number): boolean => (code < 0x20 && code !== 0x09) || code === 0x7f

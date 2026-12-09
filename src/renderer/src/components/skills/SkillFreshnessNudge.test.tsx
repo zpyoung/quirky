@@ -162,7 +162,9 @@ describe('SkillFreshnessNudge', () => {
     }
     await renderNudge()
 
-    expect(mocks.startRun).toHaveBeenCalledWith(['quirky-cli'])
+    expect(mocks.startRun).toHaveBeenCalledWith(['quirky-cli'], {
+      expectedStates: { 'quirky-cli': expect.any(String) }
+    })
     expect(mocks.toastInfo).not.toHaveBeenCalled()
   })
 

@@ -16,6 +16,7 @@ import {
   discoverAgentMcpServers,
   mcpServerDetails,
   removeMcpServer,
+  setMcpAgentDelivery,
   setMcpServerAgentEnabled
 } from '@/runtime/mcp-servers-client'
 import { Badge } from '../../ui/badge'
@@ -50,11 +51,13 @@ function workspacesSummary(server: McpServer): string {
 function ServerRow({
   server,
   host,
+  hostAgentsOff,
   onEdit,
   onRemove
 }: {
   server: McpServer
   host: RuntimeClientTarget
+  hostAgentsOff: readonly string[]
   onEdit: (server: McpServer) => void
   onRemove: (server: McpServer) => void
 }): React.JSX.Element {
@@ -74,17 +77,25 @@ function ServerRow({
               ? translate('components.settings.mcpServers.badgeHttp', 'HTTP')
               : translate('components.settings.mcpServers.badgeCommand', 'Command')}
           </Badge>
+          {server.targetSealed ? (
+            <Badge variant="outline">
+              {translate('components.settings.mcpServers.badgeKeySealed', 'Key encrypted')}
+            </Badge>
+          ) : null}
         </div>
-        <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-          {server.detail}
-        </div>
+        {server.detail ? (
+          <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+            {server.detail}
+          </div>
+        ) : null}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
           {MCP_SERVER_AGENTS.map((agent) => (
             <label key={agent} className="flex items-center gap-1.5">
               <AgentIcon agent={agent} size={12} />
               <span>{getAgentLabel(agent)}</span>
               <Switch
-                checked={!server.agentsOff.includes(agent)}
+                checked={!server.agentsOff.includes(agent) && !hostAgentsOff.includes(agent)}
+                disabled={hostAgentsOff.includes(agent)}
                 onCheckedChange={(checked) => toggle(agent, checked)}
                 aria-label={translate(
                   'components.settings.mcpServers.agentSwitch',
@@ -259,9 +270,38 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
   if (state.status === 'error') {
     return <p className="text-sm text-destructive">{state.message}</p>
   }
-  const { servers, canSaveSecrets } = state.list
+  const { servers, canSaveSecrets, agentsOff } = state.list
+  const codexOn = !agentsOff.includes('codex')
   return (
     <div className="flex flex-col gap-4">
+      <label className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-sm">
+            {translate(
+              'components.settings.mcpServers.codexDelivery',
+              'Give these servers to Codex terminals'
+            )}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {translate(
+              'components.settings.mcpServers.codexDeliveryHint',
+              'Codex panes that get them run without the shared Codex app-server.'
+            )}
+          </span>
+        </span>
+        <Switch
+          checked={codexOn}
+          onCheckedChange={(checked) =>
+            void setMcpAgentDelivery(host, 'codex', checked).catch((error: unknown) =>
+              toast.error(errorText(error))
+            )
+          }
+          aria-label={translate(
+            'components.settings.mcpServers.codexDelivery',
+            'Give these servers to Codex terminals'
+          )}
+        />
+      </label>
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
           <h4 className="text-sm font-medium">
@@ -285,6 +325,7 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
               key={server.id}
               server={server}
               host={host}
+              hostAgentsOff={agentsOff}
               onEdit={edit}
               onRemove={(target) => void remove(target)}
             />

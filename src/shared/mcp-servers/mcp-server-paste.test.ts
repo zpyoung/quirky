@@ -59,3 +59,22 @@ describe('mergeMcpServerWorkspaces', () => {
     })
   })
 })
+
+describe('MCP target redaction', () => {
+  it('redacts key-like query values and token-shaped values, leaving the rest', async () => {
+    const { redactMcpArgs, redactMcpUrl, MCP_REDACTED_VALUE } =
+      await import('./mcp-server-redaction')
+    expect(redactMcpUrl('https://h.dev/mcp?key=abc&region=us')).toBe(
+      `https://h.dev/mcp?key=${MCP_REDACTED_VALUE}&region=us`
+    )
+    expect(redactMcpUrl('https://mcp.notion.com/mcp')).toBe('https://mcp.notion.com/mcp')
+    expect(redactMcpArgs(['-y', 'pkg', '--token', 'abc', '--api-key=def', '--verbose'])).toEqual([
+      '-y',
+      'pkg',
+      '--token',
+      MCP_REDACTED_VALUE,
+      `--api-key=${MCP_REDACTED_VALUE}`,
+      '--verbose'
+    ])
+  })
+})

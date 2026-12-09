@@ -3,7 +3,7 @@ import {
   SUPPORTED_GLOBAL_SKILL_TOPOLOGIES,
   skillPlacementParticipatesInGlobalFreshness,
   type SkillFreshnessInventory
-} from '../../../../shared/skill-freshness'
+} from './skill-freshness'
 
 /**
  * Names whose every outdated placement is a Quirky-installed copy of bytes Quirky shipped, so

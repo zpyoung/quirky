@@ -19217,7 +19217,7 @@
         "headers": "Headers",
         "env": "Environment",
         "addRow": "Add",
-        "secretsNote": "Values are sealed in this host’s keychain and never written to an agent’s config.",
+        "secretsNote": "Values are encrypted at rest on this host and never written to an agent’s config file. Agents Quirky starts here can still read them.",
         "secretsUnavailable": "This host can’t seal saved values, so it can’t keep headers or environment values.",
         "rowName": "Name",
         "rowValue": "Value",
@@ -19263,9 +19263,13 @@
         "repoDescription": "Claude Code and Codex terminals in this repository get the servers switched on here.",
         "repoSwitch": "Give {{name}} to agents in this repository",
         "title": "MCP Servers",
-        "description": "Add an MCP server once and every Claude Code and Codex terminal on this host gets it. Saved headers and environment values stay sealed on the host.",
+        "description": "Add an MCP server once and every Claude Code and Codex terminal on this host gets it. Saved headers, environment values and keys are encrypted at rest on the host.",
         "navTitle": "MCP Servers",
-        "navDescription": "Servers this host gives the agent terminals it starts."
+        "navDescription": "Servers this host gives the agent terminals it starts.",
+        "sealedTargetHint": "Keys and tokens here are encrypted on the host and shown as asterisks. Leave them as shown to keep them.",
+        "badgeKeySealed": "Key encrypted",
+        "codexDelivery": "Give these servers to Codex terminals",
+        "codexDeliveryHint": "Codex panes that get them run without the shared Codex app-server."
       }
     },
     "agentChildRow": {

@@ -5,6 +5,7 @@ import {
   type McpServerDetails,
   type McpServerInput
 } from '../../../../../shared/mcp-servers/mcp-servers'
+import { MCP_REDACTED_VALUE } from '../../../../../shared/mcp-servers/mcp-server-redaction'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import {
@@ -103,6 +104,7 @@ function DetailsForm({
   canSaveSecrets: boolean
 }): React.JSX.Element {
   const http = draft.transport === 'http'
+  const sealedShown = (http ? draft.url : draft.args).includes(MCP_REDACTED_VALUE)
   const setRow = (index: number, row: Partial<SecretRow>) =>
     onChange({
       ...draft,
@@ -175,6 +177,14 @@ function DetailsForm({
           </div>
         </>
       )}
+      {sealedShown ? (
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'components.settings.mcpServers.sealedTargetHint',
+            'Keys and tokens here are encrypted on the host and shown as asterisks. Leave them as shown to keep them.'
+          )}
+        </p>
+      ) : null}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between">
           <Label>
@@ -202,7 +212,7 @@ function DetailsForm({
           <p className="text-xs text-muted-foreground">
             {translate(
               'components.settings.mcpServers.secretsNote',
-              'Values are sealed in this host’s keychain and never written to an agent’s config.'
+              'Values are encrypted at rest on this host and never written to an agent’s config file. Agents Quirky starts here can still read them.'
             )}
           </p>
         ) : (

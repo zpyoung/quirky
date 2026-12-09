@@ -51,6 +51,8 @@ export const McpServerSetAgentEnabled = z.object({
   enabled: z.boolean()
 })
 
+export const McpServerSetAgentDelivery = z.object({ agent: Agent, enabled: z.boolean() })
+
 // `base` is the choice the edit was made from, so the host writes only what changed.
 export const McpServerSetWorkspaces = z.object({
   id: ServerId,

@@ -118,6 +118,19 @@ export async function setMcpServerWorkspaces(
   ).server
 }
 
+export async function setMcpAgentDelivery(
+  target: RuntimeClientTarget,
+  agent: string,
+  enabled: boolean
+): Promise<string[]> {
+  return (
+    await callRuntimeRpc<{ agentsOff: string[] }>(target, 'mcpServers.setAgentDelivery', {
+      agent,
+      enabled
+    })
+  ).agentsOff
+}
+
 export async function discoverAgentMcpServers(
   target: RuntimeClientTarget
 ): Promise<DiscoveredMcpServer[]> {

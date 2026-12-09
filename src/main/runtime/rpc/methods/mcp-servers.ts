@@ -5,6 +5,7 @@ import {
   McpServerConnect,
   McpServerCopy,
   McpServerPreviewPaste,
+  McpServerSetAgentDelivery,
   McpServerSetAgentEnabled,
   McpServerSetWorkspaces,
   McpServerTarget,
@@ -18,6 +19,7 @@ import {
 import { McpServersError } from '../../../../shared/mcp-servers/mcp-servers-error'
 import { McpServerConfigSchema } from '../../../../shared/mcp-servers/mcp-server-config'
 import { parseMcpServersPaste } from '../../../../shared/mcp-servers/mcp-server-paste'
+import { redactedMcpServerDetail } from '../../../../shared/mcp-servers/mcp-server-redaction'
 import {
   addMcpServers,
   mcpHostListTargets,
@@ -25,6 +27,7 @@ import {
   openMcpServerForLaunch,
   readMcpHostList,
   removeMcpServer,
+  setMcpAgentDelivery,
   setMcpServerAgentEnabled,
   setMcpServerWorkspaces,
   updateMcpServer
@@ -64,12 +67,29 @@ function pasted(source: string) {
   }
 }
 
-/** The answer carries saved values, so only this host's own CLI (beside its agents) is served. */
-function assertLocalCaller(context: RpcContext): void {
+const isTransportFree = (context: RpcContext): boolean =>
+  context.clientKind === undefined && context.pairedDeviceId === undefined
+
+/** This host's own desktop or CLI: no paired device, phone or remote runtime client. */
+function isOwnerCaller(context: RpcContext): boolean {
+  return (
+    isTransportFree(context) &&
+    (context.caller?.kind === 'desktop' || context.caller?.kind === 'local-cli')
+  )
+}
+
+/**
+ * The answer carries saved values, so only this host's own CLI (beside its agents) is served; any
+ * caller without that proven identity is refused. The SSH relay's CLI bridge never reaches this
+ * method: it dispatches only its orchestration whitelist (legacy-relay-cli-server.ts).
+ */
+export function assertMcpConnectCaller(
+  context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId'>
+): void {
   if (
-    context.pairedDeviceId !== undefined ||
-    context.clientKind === 'mobile' ||
-    (context.caller !== undefined && context.caller.kind !== 'local-cli')
+    context.caller?.kind !== 'local-cli' ||
+    context.clientKind !== undefined ||
+    context.pairedDeviceId !== undefined
   ) {
     throw new McpServersError(
       'mcp_server_not_for_caller',
@@ -83,7 +103,24 @@ export const MCP_SERVER_METHODS = [
     name: 'mcpServers.list',
     permission: 'workspace',
     params: null,
-    handler: (_params, context) => onHost(context, () => readMcpHostList())
+    handler: (_params, context) =>
+      onHost(context, async () => {
+        const list = await readMcpHostList()
+        // A server's URL or command line stays on this host's own desktop and CLI.
+        return isOwnerCaller(context)
+          ? list
+          : { ...list, servers: list.servers.map((server) => ({ ...server, detail: '' })) }
+      })
+  }),
+  defineMethod({
+    // Whether the host gives an agent's terminals any of its servers.
+    name: 'mcpServers.setAgentDelivery',
+    permission: 'settings-write',
+    params: McpServerSetAgentDelivery,
+    handler: (params, context) =>
+      onHost(context, async () => ({
+        agentsOff: await setMcpAgentDelivery(params.agent, params.enabled)
+      }))
   }),
   defineMethod({
     // What a paste would add, without adding it, so the Add dialog can name the servers first.
@@ -94,7 +131,7 @@ export const MCP_SERVER_METHODS = [
       servers: pasted(params.source).map((server) => ({
         name: server.name,
         transport: 'url' in server ? ('http' as const) : ('command' as const),
-        detail: 'url' in server ? server.url : [server.command, ...server.args].join(' '),
+        detail: redactedMcpServerDetail(server),
         secretNames: Object.keys(('url' in server ? server.headers : server.env) ?? {})
       }))
     })
@@ -189,16 +226,7 @@ export const MCP_SERVER_METHODS = [
     params: null,
     handler: async () => {
       const [merged, targets] = await Promise.all([readAgentMcpServers(), mcpHostListTargets()])
-      return {
-        servers: discoveredMcpServers(
-          merged,
-          targets.map((entry) =>
-            'url' in entry
-              ? { name: entry.name, url: entry.url }
-              : { name: entry.name, command: entry.command, args: entry.args }
-          )
-        )
-      }
+      return { servers: discoveredMcpServers(merged, targets) }
     }
   }),
   defineMethod({
@@ -225,12 +253,20 @@ export const MCP_SERVER_METHODS = [
     permission: 'workspace',
     params: McpServerConnect,
     handler: async (params, context): Promise<McpServerConnection> => {
-      assertLocalCaller(context)
+      assertMcpConnectCaller(context)
       const key = params.workspaceId === null ? null : mcpServerWorkspaceKeyOf(params.workspaceId)
-      const server = await openMcpServerForLaunch(params.id, params.agent, key)
-      if (!server) {
+      const opened = await openMcpServerForLaunch(params.id, params.agent, key)
+      if (opened.kind === 'off') {
         return { on: false }
       }
+      if (opened.kind === 'unsealable') {
+        // An error, not "off": the agent then shows the server failed to start instead of empty.
+        throw new McpServersError(
+          'mcp_server_secrets_unavailable',
+          'This server’s saved values don’t open on this host. Enter them again in Settings > MCP Servers.'
+        )
+      }
+      const server = opened.config
       return 'url' in server
         ? { on: true, url: server.url, headers: server.headers ?? {} }
         : { on: true, command: server.command, args: server.args, env: server.env ?? {} }

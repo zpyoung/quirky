@@ -201,4 +201,13 @@ export type SkillUpdateRun =
 
 export type SkillUpdateStartResult =
   | { started: true }
-  | { started: false; reason: 'already-running' | 'invalid-names' | 'unsafe-command-path' }
+  | {
+      started: false
+      reason: 'already-running' | 'invalid-names' | 'unsafe-command-path' | 'state-changed'
+    }
+
+/**
+ * A silent update names, per skill, the observed state it planned from (planSilentSkillUpdates);
+ * the host re-plans from a fresh scan right before running and drops names whose state moved.
+ */
+export type SkillUpdateStartOptions = { expectedStates?: Record<string, string> }

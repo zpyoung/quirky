@@ -13,7 +13,8 @@ import {
   type AgentMcpConfigDialect,
   type McpServerConfig
 } from '../../shared/mcp-servers/mcp-server-config'
-import { mcpServerDetail, type DiscoveredMcpServer } from '../../shared/mcp-servers/mcp-servers'
+import { type DiscoveredMcpServer } from '../../shared/mcp-servers/mcp-servers'
+import { redactedMcpServerDetail } from '../../shared/mcp-servers/mcp-server-redaction'
 import { resolveClaudeGlobalConfigFile } from '../claude/claude-folder-trust-file'
 import { readUserClaudeConfigDir } from '../claude-accounts/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../codex/codex-real-home-path'
@@ -188,7 +189,7 @@ export function discoveredMcpServers(
   return [...merged].map(([key, { server, agents, files }]) => ({
     key,
     name: server.name,
-    detail: mcpServerDetail(server),
+    detail: redactedMcpServerDetail(server),
     transport: 'url' in server ? 'http' : 'command',
     agents,
     files,

@@ -152,6 +152,8 @@ export type McpServer = {
   transport: 'http' | 'command'
   /** Header names (HTTP) or env names (command) with a saved value in the host's vault. */
   secretNames: string[]
+  /** The URL or arguments carried a key or token, so `detail` is redacted and the real one sealed. */
+  targetSealed: boolean
   /** Agents it's off for; on for every other agent. */
   agentsOff: string[]
   workspaces: McpServerWorkspaces
@@ -174,6 +176,8 @@ export type McpHostList = {
   servers: McpServer[]
   /** False when this host can't seal saved values, so servers that need them can't be added. */
   canSaveSecrets: boolean
+  /** Agents the host gives none of its servers to, whatever each server says. */
+  agentsOff: string[]
 }
 
 /**

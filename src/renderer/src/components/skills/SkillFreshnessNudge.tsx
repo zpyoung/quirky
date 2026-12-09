@@ -9,7 +9,7 @@ import {
   isQuirkySkillLockSource,
   skillPlacementParticipatesInGlobalFreshness
 } from '../../../../shared/skill-freshness'
-import { planSilentSkillUpdates } from './skill-freshness-auto-update'
+import { planSilentSkillUpdates } from '../../../../shared/skill-silent-update-plan'
 import { requestSkillFreshnessUpdateDialog } from './skill-freshness-update-dialog'
 import { startSkillUpdateRun, useSkillUpdateRun } from './skill-update-run-store'
 
@@ -97,7 +97,12 @@ export function SkillFreshnessNudge(): null {
       }
     }
     if (namesToStart.length > 0) {
-      void startSkillUpdateRun(namesToStart)
+      // Main re-plans from a fresh scan and skips any name whose observed state moved meanwhile.
+      void startSkillUpdateRun(namesToStart, {
+        expectedStates: Object.fromEntries(
+          namesToStart.map((name) => [name, silentPlan.get(name) ?? ''])
+        )
+      })
     }
     const candidates = inventory.installations.flatMap((installation) =>
       // Why: a project copy the global update never touches must not enter the dismissal
