@@ -102,7 +102,7 @@ describe('Claude session continued into a daemon job', () => {
     expect(after?.prompt).toBe(before?.prompt)
     server.flushStatusPersistSync()
     const persisted = JSON.parse(
-      readFileSync(join(root, 'orca', 'agent-hooks', 'last-status.json'), 'utf8')
+      readFileSync(join(root, 'quirky', 'agent-hooks', 'last-status.json'), 'utf8')
     )
     expect(persisted.entries[PANE].providerSession.id).toBe(FORK)
   })
