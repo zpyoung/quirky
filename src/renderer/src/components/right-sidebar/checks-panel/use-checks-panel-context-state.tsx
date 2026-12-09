@@ -199,8 +199,10 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   }
   // Why: background PR refreshes replace the cache map; Checks only renders the entry for the active repo and branch.
   const prCacheEntry = useAppStore((s) => selectReviewCacheEntry(s.prCache, prCacheKey || null))
-  const pr: PRInfo | null = prCacheEntry?.data ?? null
-  const prCachedHasPR = prCacheEntry ? prCacheEntry.data !== null : null
+  const pr: PRInfo | null = isStaleMergedGitHubReviewForHead(prCacheEntry, activeWorktree?.head)
+    ? null
+    : (prCacheEntry?.data ?? null)
+  const prCachedHasPR = prCacheEntry ? pr !== null : null
   const hostedReviewEntryData = useAppStore((s) =>
     hostedReviewCacheKey ? (s.hostedReviewCache[hostedReviewCacheKey]?.data ?? null) : null
   )
