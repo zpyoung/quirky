@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { spawnDaemonChildProcess } from './daemon-launched-child-spawn'
 
 const { spawn, fork } = vi.hoisted(() => ({ spawn: vi.fn(), fork: vi.fn() }))
@@ -20,7 +22,10 @@ const options = {
   macosLoginSessionWatch: false
 }
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+})
 
 describe('daemon launch scope ownership', () => {
   it('only arms lifetime cleanup through the private scope launcher', () => {
@@ -70,6 +75,26 @@ describe('daemon launch environment', () => {
       expect(spec.env.ELECTRON_RUN_AS_NODE).toBe('1')
     }
   )
+
+  it('uses embedded Bun to run the detached child against its own terminal host', () => {
+    vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.3.0' })
+    vi.spyOn(process, 'argv', 'get').mockReturnValue([process.execPath, '/$bunfs/root/quirkyd.js'])
+    spawnDaemonChildProcess(options, false)
+    expect(fork).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modulePath: options.forkEntryPath,
+        execArgv: [],
+        env: expect.objectContaining({
+          BUN_BE_BUN: '1',
+          QUIRKY_TERMINAL_HOST_BIN: join(
+            dirname(realpathSync(process.execPath)),
+            'bin',
+            'quirky-terminal-host'
+          )
+        })
+      })
+    )
+  })
 
   it('keeps a real session bus address', () => {
     process.env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/run/user/1000/bus'

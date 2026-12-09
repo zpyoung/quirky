@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -38,6 +38,8 @@ describe('quirkyd forked-child paths', () => {
 
   afterEach(() => {
     process.argv = originalArgv
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     rmSync(deployRoot, { recursive: true, force: true })
   })
 
@@ -56,6 +58,31 @@ describe('quirkyd forked-child paths', () => {
       join(deployRoot, FOREIGN_SQLITE_READER_ENTRY_FILENAME)
     )
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'resolves flat children from the real compiled executable, not the virtual entry or symlink',
+    () => {
+      const executable = join(deployRoot, 'quirkyd')
+      const launcher = join(deployRoot, 'bin', 'quirkyd')
+      writeFileSync(executable, '')
+      mkdirSync(join(deployRoot, 'bin'))
+      writeFileSync(join(deployRoot, '.version'), '2026.1208.0+aaaaaaaaaaaa\n')
+      symlinkSync(executable, launcher)
+      vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.3.0' })
+      vi.spyOn(process, 'execPath', 'get').mockReturnValue(launcher)
+      process.argv = [launcher, '/$bunfs/root/quirkyd-server.js']
+      vi.stubEnv('QUIRKY_VERSION', undefined)
+      installQuirkydHostAdapters()
+
+      const slot = realpathSync(deployRoot)
+      expect(getAppEnvironment().getAppPath()).toBe(slot)
+      expect(getAppEnvironment().getVersion()).toBe('2026.1208.0+aaaaaaaaaaaa')
+      expect(getAiVaultServiceEntryPath()).toBe(join(slot, AI_VAULT_SERVICE_ENTRY_FILENAME))
+      expect(resolveForeignSqliteReaderEntryPath(currentWorkerEntryLayout('/$bunfs/root'))).toBe(
+        join(slot, FOREIGN_SQLITE_READER_ENTRY_FILENAME)
+      )
+    }
+  )
 
   it('ignores a decoy child under the working directory', () => {
     // A cwd-derived app root finds the real child only when the operator happens to

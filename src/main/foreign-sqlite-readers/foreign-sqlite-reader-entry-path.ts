@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
+import { resolveQuirkydInstallRoot } from '../quirkyd/quirkyd-app-paths'
 import { resolveWorkerThreadEntryPath, type WorkerEntryLayout } from '../worker-thread-entry-path'
 
 // Electron-free: the OpenCode scanner reaches this from plain-Node processes too.
@@ -15,6 +17,9 @@ export function findForeignSqliteReaderEntry(
   runtimeDir: string,
   pathExists: (path: string) => boolean = existsSync
 ): string {
+  if (isBunCompiledExecutable()) {
+    return join(resolveQuirkydInstallRoot(), FOREIGN_SQLITE_READER_ENTRY_FILENAME)
+  }
   const adjacent = join(runtimeDir, FOREIGN_SQLITE_READER_ENTRY_FILENAME)
   // Rollup factors shared callers into out/main/chunks; worker entries stay in out/main.
   const parent = join(runtimeDir, '..', FOREIGN_SQLITE_READER_ENTRY_FILENAME)

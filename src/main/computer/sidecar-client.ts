@@ -1,5 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
+import { getForkedChildEntryPath } from '../forked-child-entry-path'
 import { join } from 'node:path'
 import type {
   ComputerActionResult,
@@ -100,6 +102,9 @@ function getComputerSidecar(): ComputerSidecarProcess {
 }
 
 function getComputerSidecarEntryPath(): string {
+  if (isBunCompiledExecutable()) {
+    return getForkedChildEntryPath('computer-sidecar.js')
+  }
   const app = loadElectronApp()
   const appPath = app?.getAppPath() ?? process.cwd()
   const isPackaged = app?.isPackaged ?? false
@@ -212,13 +217,15 @@ class ComputerSidecarProcess {
     this.cleanupActiveChildListeners()
     this.child = null
 
+    const standalone = isBunCompiledExecutable()
     const child = fork(this.entryPath, [], {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: {
         ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
+        ...(standalone ? { BUN_BE_BUN: '1' } : { ELECTRON_RUN_AS_NODE: '1' }),
         QUIRKY_COMPUTER_SIDECAR: '1'
       },
+      ...(standalone ? { execArgv: [] } : {}),
       ...(process.platform === 'win32' ? { windowsHide: true } : {})
     })
 

@@ -28,6 +28,7 @@ function setPlatform(value: NodeJS.Platform): void {
 afterEach(() => {
   Object.defineProperty(process, 'platform', originalPlatform)
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe('resolveUserDataPath', () => {
@@ -68,6 +69,21 @@ describe('resolveQuirkydPath', () => {
   it("keeps 'logs' inside the data root so the whole deployment is one directory", () => {
     vi.stubEnv('QUIRKY_USER_DATA', join(sep, 'srv', 'quirky-state'))
     expect(resolveQuirkydPath('logs')).toBe(join(sep, 'srv', 'quirky-state', 'logs'))
+  })
+
+  it('uses the live macOS HOME for paths even if the OS home was resolved earlier', () => {
+    setPlatform('darwin')
+    vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.4.3' })
+    resolveQuirkydPath('home')
+    const home = join(sep, 'srv', 'service-account')
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('QUIRKY_USER_DATA', '')
+    vi.stubEnv('XDG_DATA_HOME', '')
+    vi.stubEnv('XDG_DOWNLOAD_DIR', '')
+    expect(resolveQuirkydPath('home')).toBe(home)
+    expect(resolveQuirkydPath('appData')).toBe(join(home, 'Library', 'Application Support'))
+    expect(resolveQuirkydPath('downloads')).toBe(join(home, 'Downloads'))
+    expect(resolveUserDataPath()).toBe(join(home, '.quirky'))
   })
 
   it("answers 'home' and 'temp' from the OS", () => {

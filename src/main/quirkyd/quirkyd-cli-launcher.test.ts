@@ -30,6 +30,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   Object.defineProperty(process, 'platform', platformDescriptor)
+  vi.restoreAllMocks()
   await rm(directory, { recursive: true, force: true })
 })
 
@@ -67,6 +68,36 @@ describe('quirkyd profile CLI launcher', () => {
       })
       expect(result.code).toBe(0)
       expect(JSON.parse(result.stdout)).toEqual({ profile: roots.profile, args })
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'runs the sibling CLI in embedded Bun interpreter mode with the serving profile',
+    async () => {
+      vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.4.3' })
+      vi.spyOn(process, 'argv', 'get').mockReturnValue([
+        process.execPath,
+        '/$bunfs/root/quirkyd.js'
+      ])
+      const entry = join(roots.install, ...QUIRKYD_CLI_ENTRY_FILENAME.split('/'))
+      await mkdir(dirname(entry), { recursive: true })
+      // Node is the fixture interpreter; passing BUN_BE_BUN exercises the real shell shim.
+      await writeFile(
+        entry,
+        'console.log(JSON.stringify([process.env.BUN_BE_BUN, process.env.QUIRKY_USER_DATA_PATH, process.argv[2]]))'
+      )
+      await prepareQuirkydCliLauncher()
+      const launcher = getQuirkydCliLauncherPath()
+      if (!launcher) {
+        throw new Error('CLI launcher is missing')
+      }
+      const result = await runProcess({
+        program: launcher,
+        args: ["a 'quoted' $argument"],
+        timeoutMs: 5000
+      })
+      expect(result.code).toBe(0)
+      expect(JSON.parse(result.stdout)).toEqual(['1', roots.profile, "a 'quoted' $argument"])
     }
   )
 
