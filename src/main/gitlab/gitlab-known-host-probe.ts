@@ -242,16 +242,20 @@ function isCompletedGlabFailure(error: unknown): boolean {
   )
 }
 
-function parseGlabAuthenticatedHosts(output: string): string[] {
+function parseStrippedGlabAuthenticatedHosts(strippedOutput: string): string[] {
   const hosts = new Set<string>()
   // Why: self-hosted GitLab can run on a non-default port; preserve it so
   // services on the same hostname remain distinct downstream.
-  for (const match of stripAnsiEscapeSequences(output).matchAll(
+  for (const match of strippedOutput.matchAll(
     /^[\t ]*(?:\u2713[\t ]+)?Logged in to ([a-zA-Z0-9.-]+(?::\d+)?)[\t ]+as[\t ]+[^\s(]+/gim
   )) {
     hosts.add(match[1].toLowerCase())
   }
   return Array.from(hosts)
+}
+
+function parseGlabAuthenticatedHosts(output: string): string[] {
+  return parseStrippedGlabAuthenticatedHosts(stripAnsiEscapeSequences(output))
 }
 
 function rememberKnownHostsFailure(key: string, hosts: readonly string[]): void {
@@ -276,8 +280,9 @@ function rememberKnownHostsFailure(key: string, hosts: readonly string[]): void 
 }
 
 export function parseGlabAuthStatusHosts(output: string): string[] {
-  const hosts = new Set(parseGlabAuthenticatedHosts(output))
-  for (const line of stripAnsiEscapeSequences(output).split(/\r?\n/)) {
+  const strippedOutput = stripAnsiEscapeSequences(output)
+  const hosts = new Set(parseStrippedGlabAuthenticatedHosts(strippedOutput))
+  for (const line of strippedOutput.split(/\r?\n/)) {
     const bareLine = line.trim()
     const hostLine = bareLine.endsWith(':') ? bareLine.slice(0, -1) : bareLine
     if (
