@@ -3,7 +3,7 @@ import {
   isHostAccountSignInPage,
   type HostAccountSignInChannel
 } from '../../shared/host-account-sign-in'
-import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
+import { prepareClaudeSignInBrowser } from './claude-sign-in-browser'
 import type { ClaudeCommandConfig, runClaudeCommandProcess } from './claude-command-process'
 
 export async function runClaudePastedCodeLogin(
@@ -27,7 +27,7 @@ export async function runClaudePastedCodeLogin(
         }
         output = `${output}${chunk}`.slice(-8_000)
         for (const [, url] of stripAnsiEscapeSequences(output).matchAll(/(https:\/\/\S+)\s/g)) {
-          if (!isHostAccountSignInPage('claude', url) || isClaudeLocalSignInLink(url)) {
+          if (!isHostAccountSignInPage('claude', url)) {
             continue
           }
           prompted = true

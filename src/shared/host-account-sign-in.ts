@@ -27,15 +27,23 @@ export function isHostAccountSignInPage(
 ): boolean {
   try {
     const url = new URL(link)
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) {
+      return false
+    }
+    if (provider === 'codex') {
+      return url.hostname === 'auth.openai.com' && url.pathname === '/codex/device'
+    }
+    if (
+      (url.hostname !== 'claude.com' && url.hostname !== 'claude.ai') ||
+      (url.pathname !== '/cai/oauth/authorize' && url.pathname !== '/oauth/authorize') ||
+      url.searchParams.get('code') !== 'true'
+    ) {
+      return false
+    }
+    const redirect = url.searchParams.get('redirect_uri')
     return (
-      url.protocol === 'https:' &&
-      !url.username &&
-      !url.password &&
-      !url.port &&
-      (provider === 'codex'
-        ? url.hostname === 'auth.openai.com' && url.pathname === '/codex/device'
-        : (url.hostname === 'claude.com' || url.hostname === 'claude.ai') &&
-          url.searchParams.get('code') === 'true')
+      redirect === 'https://platform.claude.com/oauth/code/callback' ||
+      redirect === 'https://console.anthropic.com/oauth/code/callback'
     )
   } catch {
     return false

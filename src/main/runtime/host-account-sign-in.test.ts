@@ -3,7 +3,7 @@ import { HostAccountSignIn } from './host-account-sign-in'
 
 const claudePrompt = {
   provider: 'claude',
-  url: 'https://claude.ai/oauth/authorize?code=true'
+  url: 'https://claude.com/cai/oauth/authorize?code=true&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback'
 } as const
 
 describe('paired account sign-in', () => {
@@ -56,6 +56,18 @@ describe('paired account sign-in', () => {
     })
     flows.start('desktop', 'flow', 'claude')
     flows.submit('desktop', 'flow', 'private-provider-diagnostic')
+    await vi.waitFor(() => expect(flows.status('desktop', 'flow')).toEqual({ phase: 'failed' }))
+  })
+
+  it('will not show a Claude challenge redirecting to another site', async () => {
+    const flows = new HostAccountSignIn(async (_, channel) => {
+      channel.onPrompt({
+        provider: 'claude',
+        url: 'https://claude.com/cai/oauth/authorize?code=true&redirect_uri=https%3A%2F%2Fexample.test'
+      })
+      throw new Error('No sign-in link')
+    })
+    expect(flows.start('desktop', 'flow', 'claude')).toEqual({ phase: 'starting' })
     await vi.waitFor(() => expect(flows.status('desktop', 'flow')).toEqual({ phase: 'failed' }))
   })
 })
