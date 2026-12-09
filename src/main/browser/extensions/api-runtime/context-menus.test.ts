@@ -90,13 +90,13 @@ it('rejects protected documents and does not expose credentials or private targe
       documentUrlPatterns: ['https://kagi.com/*token=secret*']
     },
     { id: 'local', title: 'Local', contexts: ['link'], targetUrlPatterns: ['<all_urls>'] }
-  ] satisfies Array<{
+  ] satisfies {
     id: string
     title: string
     contexts: ('selection' | 'all' | 'link')[]
     documentUrlPatterns?: string[]
     targetUrlPatterns?: string[]
-  }>) {
+  }[]) {
     await menus.invoke({ method: 'contextMenus.create', args: [props] })
   }
   const result = menus.visible(target)

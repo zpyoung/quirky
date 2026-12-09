@@ -35,7 +35,9 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
           const payload: { event: WorkerEvent; args: unknown[] } = JSON.parse(line)
           const listeners = subscribers.get(payload.event)
           if (listeners) {
-            for (const listener of [...listeners]) {
+            // Adds/removes during a listener must not mutate this dispatch.
+            const snapshot = [...listeners]
+            for (const listener of snapshot) {
               try {
                 Promise.resolve(listener(...payload.args)).catch(warn)
               } catch (error) {
