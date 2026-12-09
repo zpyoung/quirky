@@ -135,7 +135,7 @@ describe('writeImportedCookies', () => {
     expect(store.writeCookieIdentity).not.toHaveBeenCalled()
   })
 
-  it('preserves the cookie value and keeps legacy insecure SameSite=None writable', async () => {
+  it('passes source values and SameSite through without silently changing cookie policy', async () => {
     const store = recordingStore()
     await writeImportedCookies(store, [
       sourceCookie({
@@ -149,7 +149,7 @@ describe('writeImportedCookies', () => {
     expect(
       store.writeCookieIdentity.mock.calls.map(([cookie]) => [cookie.value, cookie.sameSite])
     ).toEqual([
-      ['café', 'unspecified'],
+      ['café', 'no_restriction'],
       ['v', 'no_restriction']
     ])
   })
