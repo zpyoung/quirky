@@ -2,6 +2,7 @@ import { connect, type ConnectOptions, type RpcClient } from './rpc-client'
 import { resolvePairingHostIdentity, savePairedHost } from './host-store'
 import type { HostProfile, PairingOffer } from './types'
 import { recordHostDescriptorFromStatus } from './host-descriptor-recorder'
+import { exchangePairingTicket } from './pairing-ticket-exchange'
 import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import type { HostStatusReply } from './host-status-reply-schema'
 import {
@@ -26,7 +27,7 @@ export function pairingFailureMessage(
     return `Couldn't connect within ${timeoutMs / 1000}s — see log below for where it stalled`
   }
   if (error instanceof PairingCodeRejectedError) {
-    return 'This pairing code expired or was replaced. Show a new code on your desktop and scan again.'
+    return 'This pairing code expired, was already used, or was replaced. Show a new code on your desktop and scan again.'
   }
   return `Pairing failed: ${error instanceof Error ? error.message : String(error)}`
 }
@@ -42,6 +43,7 @@ type Dependencies = {
   resolveHostIdentity: typeof resolvePairingHostIdentity
   savePairedHost: typeof savePairedHost
   recordDescriptorFromStatus: typeof recordHostDescriptorFromStatus
+  exchangeTicket: typeof exchangePairingTicket
   now: () => number
 }
 
@@ -50,6 +52,7 @@ const defaultDependencies: Dependencies = {
   resolveHostIdentity: resolvePairingHostIdentity,
   savePairedHost,
   recordDescriptorFromStatus: recordHostDescriptorFromStatus,
+  exchangeTicket: exchangePairingTicket,
   now: Date.now
 }
 
@@ -149,8 +152,16 @@ async function runPairing(
   }
   assertActive(isDisposed)
 
-  await dependencies.savePairedHost(baseHost(offer, hostId, hostName, now))
-  recordWinnerDescriptor(dependencies, hostId, readPairingCandidateStatus(reply))
+  const status = readPairingCandidateStatus(reply)
+  // Why: last call on this socket; once the phone signs in with its own token the scanned one stops working.
+  const deviceToken = await dependencies.exchangeTicket({
+    client: directClient,
+    status,
+    ticket: offer.deviceToken
+  })
+  assertActive(isDisposed)
+  await dependencies.savePairedHost({ ...baseHost(offer, hostId, hostName, now), deviceToken })
+  recordWinnerDescriptor(dependencies, hostId, status)
   return { hostId }
 }
 

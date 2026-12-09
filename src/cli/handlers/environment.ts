@@ -19,6 +19,7 @@ import { getDefaultUserDataPath, RuntimeClientError } from '../runtime-client'
 import type { RuntimeClient, RuntimeRpcSuccess } from '../runtime-client'
 import { rejectRemoteSelectionFlags } from '../remote-selection-flag-rejection'
 import { redactRuntimeEnvironment } from '../../shared/runtime-environments'
+import { exchangeCliPairingCode } from '../runtime/environment-pairing-exchange'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import {
   addEnvironmentFromPairingCode,
@@ -54,7 +55,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   },
   'environment add': async ({ flags, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
-    const pairingCode = getRequiredStringFlag(flags, 'pairing-code')
+    const pairingCode = await exchangeCliPairingCode(getRequiredStringFlag(flags, 'pairing-code'))
     const environment = redactRuntimeEnvironment(
       addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
         name,
