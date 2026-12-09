@@ -1037,7 +1037,6 @@
       },
       "file": {
         "preview": {
-          "pairedOutsideWorktree": "工作区之外的文件尚无法在配对服务器上预览。",
           "webClientUnavailable": "文档预览在 Web 客户端中不可用。"
         }
       },
@@ -1127,7 +1126,9 @@
         "nativeDropUnresolvedPaths": "Quirky 无法读取已删除文件的路径。",
         "nativeDropTempCopyFailed": "Quirky 无法复制 {{count}} 个拖放的文件。",
         "nativeDropTempCopyFailed_one": "Quirky 无法复制 {{count}} 个拖放的文件。",
-        "nativeDropTempCopyFailed_other": "Quirky 无法复制 {{count}} 个拖放的文件。"
+        "nativeDropTempCopyFailed_other": "Quirky 无法复制 {{count}} 个拖放的文件。",
+        "hostMismatch": "此编辑器位于另一台主机上。请从文件的源工作区打开它",
+        "workspaceOpenFailed": "无法打开 {{fileName}}。请从其源工作区打开后重试"
       },
       "useIpcEvents": {
         "0e3cf53060": "未找到浏览器选项卡 {{value0}}",
@@ -5670,15 +5671,16 @@
           "sshTargetNotFoundDetail": "请刷新工作区或重新连接主机，然后重试。",
           "sshTargetInvalid": "SSH 主机配置不完整。",
           "sshTargetInvalidDetail": "请编辑或重新连接 SSH 主机，然后重试。",
-          "sshAliasRequired": "VS Code 需要此主机的 SSH 配置别名。",
+          "sshAliasRequired": "此编辑器需要此主机的 SSH 配置别名。",
           "sshAliasRequiredDetail": "请在本地 SSH 配置中为 {{host}}:{{port}} 添加 Host 别名，重新连接工作区，然后重试。",
           "remoteEditorUnsupported": "此应用无法打开 SSH 工作区。",
-          "remoteEditorUnsupportedDetail": "请选择 VS Code 或在本地使用该应用。",
+          "remoteEditorUnsupportedDetail": "请选择 VS Code、Cursor 或 Zed，或在本地使用该应用。",
           "remotePathInvalid": "路径对此 SSH 主机无效。",
           "remotePathInvalidDetail": "请先刷新工作区，再重试。",
-          "remoteLaunchFailed": "无法在 VS Code 中打开此路径。",
-          "remoteLaunchFailedDetail": "请检查此机器上配置的 VS Code 命令。",
-          "wsl": "WSL"
+          "remoteLaunchFailed": "无法在编辑器中打开此路径。",
+          "remoteLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
+          "wsl": "WSL",
+          "remoteEditorHint": "只有 VS Code、Cursor 和 Zed 可以打开 SSH 主机上的文件夹。"
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "未读：",
@@ -12389,8 +12391,7 @@
           "FileExplorer": {
             "79b1537dd3": "选择一个工作区来浏览文件",
             "4da4d89845": "返回资源管理器",
-            "6ed5ce817b": "搜索",
-            "2f4483d6c4": "没有文件匹配此筛选条件"
+            "6ed5ce817b": "搜索"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "新建文件夹",
@@ -12438,8 +12439,7 @@
             "31b4c3195d": "更多文件管理器操作",
             "d95e30fe28": "刷新文件管理器",
             "6026b16950": "全部折叠",
-            "693cbeadd0": "搜索",
-            "c1f3f3ec70": "搜索文件内容"
+            "693cbeadd0": "搜索"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "此工作区中没有文件",
@@ -12557,20 +12557,10 @@
             "1004af16ab": "复制 {{value0}}",
             "153d3a8026": "工作区主机未知"
           },
-          "Search": {
-            "1abfb25a66": "输入要在文件中搜索的内容",
-            "d56d140747": "按 Enter 进行搜索",
-            "0b8104eaf2": "文件",
-            "4107975b3a": "在",
-            "6aeda362ed": "结果",
-            "98c8435e36": "选择要搜索的工作区",
-            "1ec640c9c7": "匹配",
-            "dcc294f28d": "（结果被截断）"
-          },
           "SearchFilters": {
-            "01e4671ccf": "要排除的文件（例如 *.min.js、dist/**）",
+            "01e4671ccf": "例如 *.min.js、dist/**",
             "0a6412a895": "要排除的文件",
-            "8a77efcbd1": "要包含的文件（例如 *.ts、src/**）",
+            "8a77efcbd1": "例如 *.ts、src/**",
             "a69ee1bd0e": "要包含的文件"
           },
           "SearchHeader": {
@@ -13652,16 +13642,6 @@
             "description": "“{{value0}}”将被删除。删除后，也将无法通过 {{value1}} 自身的命令行恢复。",
             "remoteDescription": "“{{value0}}”将从 {{value2}} 删除。删除后，也无法再从 {{value1}} 自己的命令行恢复。",
             "confirm": "删除"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "查找文件",
-            "4d5a6b2a49": "清除文件筛选器",
-            "7a9fb1e6aa": "内容"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "名称",
-            "b3c8f1a902": "按名称筛选文件",
-            "f8a2c4d1e0": "资源管理器搜索模式"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "正在加载文件…",
@@ -15140,16 +15120,9 @@
         },
         "ImageViewer": {
           "3c9217f5a6": "放大",
-          "6c89c73d9f": "重置变焦",
           "be27304574": "缩小",
-          "77bfc9b35a": "在弹出窗口中打开图像",
           "3ef9551ba2": "正在加载预览...",
           "d9d2944855": "无法加载文件预览"
-        },
-        "ImageViewerPopup": {
-          "0ef78475e7": "按 Esc 关闭",
-          "535f4e2b56": "关闭",
-          "9e27b2ecaf": "全尺寸图像预览"
         },
         "IpynbViewer": {
           "859bf9fc21": "运行单元格",
@@ -15269,7 +15242,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "图表错误：",
-          "expand": "展开图表"
+          "expand": "展开图表",
+          "invalidSyntax": "Mermaid 语法无效"
         },
         "MonacoEditor": {
           "68cb83f4a7": "在选定的文本上添加注释",
@@ -15356,7 +15330,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "删除链接",
           "cdfe166f6f": "编辑链接",
-          "bfc813e909": "打开链接",
           "7b0b945fdc": "粘贴或输入链接...",
           "copyLink": "复制链接"
         },
@@ -15599,6 +15572,9 @@
             }
           }
         },
+        "staleViewEdit": {
+          "rejected": "文件已在另一个视图中更改，因此你在此视图中最近输入的内容已被丢弃。"
+        },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "粘贴内容过大。",
           "stopped": "大浆糊还没完成就停了。",
@@ -15661,7 +15637,16 @@
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
             },
             "sectionStale": {
-              "notice": "This file changed on disk since this section loaded."
+              "notice": "此部分加载后，磁盘上的文件发生了更改。"
+            },
+            "notUtf8": {
+              "notice": "{{name}} 不是 UTF-8 文本，因此已暂停自动保存。手动保存会将其重写为 UTF-8，并替换无效的 UTF-8 字符。",
+              "refused": "此文件不是 UTF-8 文本，因此未保存。",
+              "confirm": {
+                "title": "将 {{name}} 保存为 UTF-8？",
+                "description": "此文件不是 UTF-8 文本。保存为 UTF-8 会将无效的 UTF-8 字符替换为 �，且原始字节无法恢复。",
+                "action": "保存为 UTF-8"
+              }
             }
           }
         },
@@ -17393,6 +17378,9 @@
           "running": "正在导入...",
           "import": "从 Orca Dev 导入"
         }
+      },
+      "railPage": {
+        "closeSearch": "关闭搜索"
       },
       "useHostedReviewActions": {
         "mergeHeadFenceTitle": "不检查 head 就合并？",
@@ -19268,6 +19256,26 @@
       "searching": "正在搜索…",
       "searchFailed": "搜索未能完成，请重试。",
       "refreshFailed": "预览更新失败，正在显示上一版本。请打开源码视图查看当前内容。"
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "从磁盘重新加载 · 自动重新加载已暂停",
+      "ariaLabelPaused": "从磁盘重新加载，自动重新加载已暂停",
+      "noChanges": "磁盘上没有更改",
+      "readFailed": "无法读取 {{value0}}",
+      "retry": "重试",
+      "fileDeleted": "文件已从磁盘删除",
+      "cannotCheckDirty": "有未保存的编辑时无法与磁盘比较",
+      "changedOnDisk": "磁盘上已更改",
+      "editsKept": "{{value0}} 中未保存的编辑已保留",
+      "openTab": "打开标签页",
+      "paletteTitle": "从磁盘重新加载文件",
+      "paletteDescription": "从磁盘读取当前文件，如有更改则重新加载。",
+      "verbs": {
+        "reloadFile": "重新加载文件",
+        "reloadFromDisk": "从磁盘重新加载",
+        "refreshFile": "刷新文件",
+        "revertFile": "还原文件"
+      }
     }
   },
   "featureTips": {
@@ -19359,10 +19367,10 @@
       "status": "PR #{{number}} 未链接"
     },
     "discard": {
-      "deleteUntrackedFileDescription": "这将永久删除此未跟踪文件。此操作无法撤销。",
-      "deleteUntrackedFilesDescription": "这将永久删除这 {{count}} 个未跟踪文件。此操作无法撤销。",
       "restoreStagedVersionDescription": "这将恢复最后一个暂存版本并放弃删除。此操作无法撤消。",
       "unstagedChangesDescription": "这将恢复对此文件的未暂存更改。此操作无法撤消。",
+      "deleteUntrackedFileDescription": "这将永久删除此未跟踪文件。此操作无法撤销。",
+      "deleteUntrackedFilesDescription": "这将永久删除这 {{count}} 个未跟踪文件。此操作无法撤销。",
       "unstagedSelectionIncludingUntrackedDescription": "这将还原未暂存的更改，并永久删除此选择中的任何未跟踪文件。此操作无法撤销。",
       "unstagedFilesIncludingUntrackedDescription": "这将还原未暂存的更改，并永久删除这 {{count}} 个文件中的任何未跟踪文件。此操作无法撤销。"
     }
@@ -19491,17 +19499,46 @@
       "full": "仓库根目录",
       "viewing": "当前视图：{{path}}",
       "back": "返回 {{path}}",
-      "searchScope": "搜索范围：工作区文件",
       "retry": "重试",
       "omittedFiles": "稀疏检出中排除的文件不会被搜索。",
       "viewOnly": "稀疏检出 · 更改视图不会更改已检出的文件。",
       "sparseStatus": "稀疏检出",
       "scopeDetails": "关于稀疏检出范围",
       "scopeExplanation": "文件夹选择器只改变显示范围，不会改变检出的文件。仓库根目录视图也会显示根目录和上级文件夹中已检出的文件。",
-      "searchExplanation": "“名称”筛选当前查看的文件夹。“内容”搜索整个工作区。稀疏检出排除的文件不会被搜索。",
-      "findInFolder": "在 {{path}} 中查找",
       "folderLoadError": "无法加载此文件夹：",
-      "emptyFolder": "此文件夹中没有文件"
+      "emptyFolder": "此文件夹中没有文件",
+      "combinedSearchExplanation": "搜索磁盘上现有的文件。"
+    },
+    "trashFailed": {
+      "titleTrash": "无法将“{{name}}”移到废纸篓。是否永久删除？",
+      "description": "此操作无法撤销。",
+      "confirm": "永久删除"
+    },
+    "combinedSearch": {
+      "files": "文件",
+      "filesIn": "{{path}} 中的文件",
+      "text": "文本",
+      "textInWorkspace": "工作区中的文本",
+      "showAll": "显示全部 {{count}} 项",
+      "noResults": "无结果",
+      "refine": "匹配项过多",
+      "searching": "正在搜索…",
+      "noFiles": "没有文件",
+      "noMatches": "无匹配项",
+      "textMatchCountTruncated": "{{count}}+ 个文本匹配项",
+      "textMatchCount_other": "{{count}} 个文本匹配项",
+      "textMatchCount": "{{count}} 个文本匹配项",
+      "searchTextFor": "在文本中搜索“{{query}}”",
+      "searchFailed": "搜索失败",
+      "fileOptionCollapsed_other": "{{name}}，{{count}} 个匹配项，已折叠",
+      "fileOptionCollapsed": "{{name}}，{{count}} 个匹配项，已折叠",
+      "fileOptionCollapsedWithFolder_other": "{{name}}，{{folder}}，{{count}} 个匹配项，已折叠",
+      "fileOptionCollapsedWithFolder": "{{name}}，{{folder}}，{{count}} 个匹配项，已折叠",
+      "fileOptionExpanded_other": "{{name}}，{{count}} 个匹配项，已展开",
+      "fileOptionExpanded": "{{name}}，{{count}} 个匹配项，已展开",
+      "fileOptionExpandedWithFolder_other": "{{name}}，{{folder}}，{{count}} 个匹配项，已展开",
+      "fileOptionExpandedWithFolder": "{{name}}，{{folder}}，{{count}} 个匹配项，已展开",
+      "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },
   "sparsePreset": {
@@ -19735,7 +19772,18 @@
     }
   },
   "fileSearch": {
-    "failed": "搜索失败。再试一次。"
+    "failed": "搜索失败，再试一次",
+    "filters": {
+      "toggle": "切换搜索详情",
+      "active": "{{count}} 个已启用",
+      "includeSummary": "包含：{{patterns}}",
+      "excludeSummary": "排除：{{patterns}}"
+    },
+    "includePatternTooLong": "包含模式过长",
+    "excludePatternTooLong": "排除模式过长",
+    "textTooLong": "搜索文本过长",
+    "unavailable": "此处不可用",
+    "textTimedOut": "搜索超时"
   },
   "csv": {
     "detectingDelimiter": "正在检测分隔符…",
@@ -19787,9 +19835,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "无法播放此媒体文件。文件可能不可用或使用了不支持的编解码器。",
-    "openFailed": "无法在默认应用中打开此文件。",
-    "openDefault": "在默认应用中打开"
+    "unavailable": "无法播放此媒体文件。文件可能不可用或使用了不支持的编解码器。"
   },
   "projectBoard": {
     "noColumnField": "此看板视图没有可用于分组的单选或迭代字段，因此 Quirky 改为列出各项。",

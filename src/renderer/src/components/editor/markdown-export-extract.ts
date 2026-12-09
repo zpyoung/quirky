@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { detectLanguage } from '@/lib/language-detect'
 import { buildMarkdownExportHtml } from './markdown-export-html'
+import { pinMermaidColors } from './mermaid-diagram'
 
 export type MarkdownExportPayload = {
   title: string
@@ -72,6 +73,10 @@ export async function getActiveMarkdownExportPayload({
   }
 
   const clone = subtree.cloneNode(true) as Element
+  // Diagrams take their colours from the app's stylesheet, which the export document doesn't have.
+  const liveDiagrams = subtree.querySelectorAll<SVGSVGElement>('svg.pele')
+  const diagrams = liveDiagrams.length ? clone.querySelectorAll<SVGSVGElement>('svg.pele') : []
+  liveDiagrams.forEach((svg, index) => pinMermaidColors(svg, diagrams[index]))
   for (const selector of UI_ONLY_SELECTORS) {
     for (const node of clone.querySelectorAll(selector)) {
       node.remove()

@@ -22,9 +22,12 @@ type UseFileExplorerRowScrollingParams = {
   loadingDirPaths: ReadonlySet<string>
   rootCache: DirCache | undefined
   loadDir: (dirPath: string, depth: number, options?: { force?: boolean }) => Promise<boolean>
+  selectedPath: string | null
+  loadMoreDir?: (dirPath: string) => Promise<void>
   setSelectedPath: (path: string | null) => void
   activeFileId: string | null
   openFiles: OpenFile[]
+  hasNameFilterQuery: boolean
 }
 
 type UseFileExplorerRowScrollingResult = {
@@ -51,9 +54,12 @@ export function useFileExplorerRowScrolling({
   loadingDirPaths,
   rootCache,
   loadDir,
+  selectedPath,
+  loadMoreDir,
   setSelectedPath,
   activeFileId,
-  openFiles
+  openFiles,
+  hasNameFilterQuery
 }: UseFileExplorerRowScrollingParams): UseFileExplorerRowScrollingResult {
   const pendingExplorerReveal = useAppStore((s) => s.pendingExplorerReveal)
   const clearPendingExplorerReveal = useAppStore((s) => s.clearPendingExplorerReveal)
@@ -94,6 +100,7 @@ export function useFileExplorerRowScrolling({
     rootCache: displayRootPath ? dirCache[displayRootPath] : rootCache,
     rowProjection,
     loadDir,
+    loadMoreDir,
     setSelectedPath,
     setFlashingPath,
     flashTimeoutRef,
@@ -119,7 +126,9 @@ export function useFileExplorerRowScrolling({
     displayRootPath,
     pendingExplorerReveal,
     openFiles,
+    hasNameFilterQuery,
     rowProjection,
+    selectedPath,
     setSelectedPath,
     virtualizer
   })

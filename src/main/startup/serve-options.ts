@@ -1,6 +1,7 @@
 import {
   getServeFlagTypoError,
-  getServeOptionValidationError
+  getServeOptionValidationError,
+  SERVE_BIND_REQUIRES_QUIRKYD
 } from '../../shared/serve-option-validation'
 
 export type ServeOptions = {
@@ -92,6 +93,9 @@ function hasFlag(argv: readonly string[], flags: readonly string[]): boolean {
 
 export function getServeOptions(argv: readonly string[]): ServeOptions {
   const optionsArgv = optionsBeforeTerminator(argv)
+  if (hasFlag(optionsArgv, ['--bind', '--serve-bind'])) {
+    throw new Error(SERVE_BIND_REQUIRES_QUIRKYD)
+  }
   const typoError = getServeFlagTypoError(optionsArgv)
   if (typoError) {
     throw new Error(typoError)

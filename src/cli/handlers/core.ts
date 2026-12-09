@@ -7,6 +7,7 @@ import { resolveCliStatusCaller } from '../runtime/status-caller'
 import { getServeSuperviseValidationError } from '../runtime/serve-supervised-service'
 import { getOptionalServePort } from '../runtime/serve-port-flag'
 import { getServeOptionValidationError } from '../../shared/serve-option-validation'
+import { getPresentStringFlag } from '../flags'
 
 function envRecord(): Record<string, string> {
   // Why: the `quirky` launcher runs Quirky's Electron binary as Node, so this CLI
@@ -108,10 +109,12 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', validationError)
     }
     const port = getOptionalServePort(flags)
+    const bind = getPresentStringFlag(flags, 'bind')
     const pairingAddressValue = flags.get('pairing-address')
     const exitCode = await serveQuirkyApp({
       json,
       port,
+      ...(bind === undefined ? {} : { bind }),
       pairingAddress: typeof pairingAddressValue === 'string' ? pairingAddressValue : null,
       noPairing,
       mobilePairing,

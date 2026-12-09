@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { DEV_COMMAND_NAME, DEV_LAUNCHER_DIR } from './cli-install-constants'
 import { escapeWindowsBatchValue, isAbsoluteForPlatform } from './cli-install-path-format'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../shared/shell-argument-quoting'
+import { BUN_STANDALONE_INTERPRETER_ARGS } from '../../shared/bun-compiled-executable'
 
 export async function ensureDevLauncher(args: {
   platform: NodeJS.Platform
@@ -50,14 +51,17 @@ export function buildUnixCliLauncher(
   execPathValue: string,
   cliEntryPath: string,
   userDataPath: string,
-  runtime: 'electron' | 'node' = 'electron'
+  runtime: 'electron' | 'node' | 'bun-compiled' = 'electron'
 ): string {
-  if (runtime === 'node') {
+  if (runtime !== 'electron') {
+    const interpreterMode = runtime === 'bun-compiled' ? '\nexport BUN_BE_BUN=1' : ''
+    const interpreterArgs =
+      runtime === 'bun-compiled' ? ` ${BUN_STANDALONE_INTERPRETER_ARGS.join(' ')}` : ''
     return `#!/usr/bin/env sh
 set -eu
-export QUIRKY_USER_DATA_PATH=${quotePosixShellDoubleQuotedApostrophe(userDataPath)}
+export QUIRKY_USER_DATA_PATH=${quotePosixShellDoubleQuotedApostrophe(userDataPath)}${interpreterMode}
 unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
-exec ${quotePosixShellDoubleQuotedApostrophe(execPathValue)} ${quotePosixShellDoubleQuotedApostrophe(cliEntryPath)} "$@"
+exec ${quotePosixShellDoubleQuotedApostrophe(execPathValue)}${interpreterArgs} ${quotePosixShellDoubleQuotedApostrophe(cliEntryPath)} "$@"
 `
   }
   return `#!/usr/bin/env bash

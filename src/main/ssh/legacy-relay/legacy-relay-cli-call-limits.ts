@@ -6,6 +6,7 @@
 import { ORCHESTRATION_ASK_MAX_TIMEOUT_MS } from '../../../shared/orchestration-ask-timeout'
 import { isDurableMutation } from '../../../shared/orchestration-rpc-contract'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
+import type { RpcAnyMethodDeclaration } from '../../runtime/rpc/core'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods'
 import {
   hashCanonical,
@@ -93,19 +94,20 @@ export function isExactLegacyRelayCliReplay(
   call: LegacyRelayCliCall
 ): boolean {
   const receipt = runtime.getOrchestrationDb().getMutationReceipt(fingerprint, requestId)
-  // Widened: the union of every method's own schema type is too complex for the checker.
-  const params: ZodType | null | undefined = ALL_RPC_METHODS.find(
-    (entry) => entry.name === call.method
-  )?.params
+  // the registry's erased view: the full union of every method's params is too large for tsc here
+  const methods: readonly RpcAnyMethodDeclaration[] = ALL_RPC_METHODS
+  const method = methods.find((entry) => entry.name === call.method)
   if (
     receipt?.state !== 'completed' ||
     receipt.method !== call.method ||
-    !params ||
+    !method?.params ||
     !isDurableMutation(call.method, call.params)
   ) {
     return false
   }
-  const parsed = getCompiledSchema(params).safeParse(call.params)
+  // a declared ZodType keeps the RPC method union from exceeding the compiler's union limit
+  const paramsSchema: ZodType = method.params
+  const parsed = getCompiledSchema(paramsSchema).safeParse(call.params)
   if (!parsed.success) {
     return false
   }

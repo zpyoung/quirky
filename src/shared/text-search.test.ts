@@ -26,13 +26,13 @@ describe('normalizeRelativePath', () => {
 })
 
 describe('buildRgArgs', () => {
-  it('defaults to case-insensitive, fixed-strings, hidden, exclude .git', () => {
+  it('defaults to case-insensitive, fixed-strings, hidden, exclude VCS metadata', () => {
     const args = buildRgArgs('needle', '/root', {})
     expect(args).toContain('--json')
     expect(args).toContain('--hidden')
     expect(args).toContain('--ignore-case')
     expect(args).toContain('--fixed-strings')
-    expect(args.indexOf('!.git')).toBeGreaterThan(args.indexOf('--glob'))
+    expect(args.indexOf('!{.git,.jj}')).toBeGreaterThan(args.indexOf('--glob'))
     expect(args.slice(-3)).toEqual(['--', 'needle', '/root'])
   })
 
@@ -68,6 +68,16 @@ describe('splitSearchGlobPatterns', () => {
 
   it('preserves trailing escapes as literal glob input', () => {
     expect(splitSearchGlobPatterns('src\\')).toEqual(['src\\'])
+  })
+})
+
+describe('buildRgArgs VCS metadata', () => {
+  it('excludes VCS metadata after user include globs so a broad include cannot re-add it', () => {
+    const args = buildRgArgs('needle', '.', { includePattern: '*' })
+    const includeIndex = args.indexOf('*')
+    const vcsExcludeIndex = args.indexOf('!{.git,.jj}')
+    expect(includeIndex).toBeGreaterThan(-1)
+    expect(vcsExcludeIndex).toBeGreaterThan(includeIndex)
   })
 })
 

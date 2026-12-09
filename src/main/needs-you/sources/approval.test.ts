@@ -69,6 +69,32 @@ describe('ApprovalSource', () => {
     dispose()
   })
 
+  it("records a bot's floor hold so a timer chat's hold is seen, but not the avatar's own", () => {
+    const bot = setup('avatar-floor-bot-1')
+    bot.source.observe(
+      event({
+        spec: {
+          questions: [
+            { ...SPEC.questions[0], id: 'allow', question: 'Shepherd wants to: merge PR 12' }
+          ]
+        }
+      })
+    )
+    expect(bot.open()).toEqual([
+      expect.objectContaining({
+        holdKey: 'approval:local:ask_1',
+        answerShape: 'approve-reject',
+        origin: expect.objectContaining({ agentLabel: 'Shepherd' })
+      })
+    ])
+    bot.dispose()
+
+    const avatar = setup('avatar-floor-1')
+    avatar.source.observe(event())
+    expect(avatar.open()).toEqual([])
+    avatar.dispose()
+  })
+
   it.each<[string, Partial<AskRegistryEvent>, NeedsYouResolution]>([
     [
       'approved',

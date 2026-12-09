@@ -1,0 +1,123 @@
+import type Database from '../sqlite/sync-database'
+import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
+import {
+  ScopedSqliteDatabase,
+  type ScopedDatabaseDirectorySource
+} from '../fork-heimdall/scoped-sqlite-database'
+
+export const BOT_DATABASE_SCHEMA_VERSION = 1
+export const BOTS_DIRECTORY = 'fork-bots'
+
+const BOT_SCHEMA_V1_SQL = `
+CREATE TABLE bots (
+  id TEXT PRIMARY KEY,
+  bot_json TEXT NOT NULL,
+  deleted_ms INTEGER NULL,
+  updated_ms INTEGER NOT NULL
+);
+CREATE TABLE bot_chats (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  session_id TEXT NULL,
+  last_ms INTEGER NOT NULL,
+  chat_json TEXT NOT NULL
+);
+CREATE INDEX bot_chats_bot ON bot_chats (bot_id, last_ms);
+CREATE UNIQUE INDEX bot_chats_session ON bot_chats (session_id) WHERE session_id IS NOT NULL;
+CREATE TABLE bot_items (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  updated_ms INTEGER NOT NULL,
+  item_json TEXT NOT NULL,
+  UNIQUE (bot_id, number)
+);
+CREATE INDEX bot_items_status ON bot_items (bot_id, status);
+CREATE TABLE bot_item_activity (
+  seq INTEGER PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  at_ms INTEGER NOT NULL,
+  activity_json TEXT NOT NULL
+);
+CREATE INDEX bot_item_activity_item ON bot_item_activity (item_id, seq);
+CREATE TABLE bot_waits (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  item_id TEXT NULL,
+  state TEXT NOT NULL,
+  due_ms INTEGER NOT NULL,
+  wait_json TEXT NOT NULL
+);
+CREATE INDEX bot_waits_due ON bot_waits (state, due_ms);
+CREATE INDEX bot_waits_bot ON bot_waits (bot_id, state);
+CREATE TABLE bot_targets (
+  bot_id TEXT NOT NULL,
+  target_key TEXT NOT NULL,
+  target_json TEXT NOT NULL,
+  first_ms INTEGER NOT NULL,
+  last_ms INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, target_key)
+);
+CREATE TABLE bot_usage (
+  bot_id TEXT PRIMARY KEY,
+  turns INTEGER NOT NULL,
+  wakes INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL
+);
+CREATE TABLE bot_drafts (
+  id TEXT PRIMARY KEY,
+  state TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,
+  draft_json TEXT NOT NULL
+);
+CREATE TABLE bot_memory_history (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  at_ms INTEGER NOT NULL,
+  row_json TEXT NOT NULL
+);
+CREATE INDEX bot_memory_history_bot ON bot_memory_history (bot_id, at_ms);
+CREATE TABLE bot_settings (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL
+);
+`
+
+/**
+ * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
+ * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
+ * so an older build that opens one never finds the other at a schema it doesn't know.
+ */
+export class BotDatabase {
+  private readonly scoped: ScopedSqliteDatabase
+
+  constructor(profileDirectory: ScopedDatabaseDirectorySource) {
+    this.scoped = new ScopedSqliteDatabase({
+      profileDirectory,
+      supportsInMemory: true,
+      subdirectory: BOTS_DIRECTORY,
+      filename: 'bots.db',
+      schemaVersion: BOT_DATABASE_SCHEMA_VERSION,
+      migrations: [BOT_SCHEMA_V1_SQL],
+      busyTimeoutMs: 5_000,
+      missingDirectoryMessage: 'Bot persistence requires a profile storage directory',
+      readOnlyMessage: 'Bot database schema is newer than this build; database is read-only'
+    })
+  }
+
+  connection(): Database.Database {
+    return this.scoped.connection()
+  }
+
+  /** Runs `body` in one immediate write transaction; nests. */
+  write<T>(body: (db: Database.Database) => T): T {
+    this.scoped.assertWritable()
+    const db = this.connection()
+    return withReentrantImmediateTransaction(db, () => body(db))
+  }
+
+  close(): void {
+    this.scoped.close()
+  }
+}

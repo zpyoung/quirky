@@ -1,14 +1,17 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useVisibleWorktreeDiffComments } from '../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { FloatingSplitTabCloseButton } from '@/components/floating-terminal/floating-split-tab-close-button'
 import EditorViewToggle, {
   CSV_VIEW_MODE_METADATA,
-  NOTEBOOK_VIEW_MODE_METADATA
+  NOTEBOOK_VIEW_MODE_METADATA,
+  SVG_VIEW_MODE_METADATA
 } from './EditorViewToggle'
 import type { EditorToggleValue } from './EditorViewToggle'
+import { MarkdownDefaultViewContextMenu } from './MarkdownDefaultViewContextMenu'
 import type { EditorHeaderOpenFileState } from './editor-header'
 import { DiffNotesSendMenu } from './DiffNotesSendMenu'
 import { EditorPanelActionsMenu } from './EditorPanelActionsMenu'
@@ -18,15 +21,20 @@ import { EditorPanelHeaderPath } from './EditorPanelHeaderPath'
 import { useDiffNavigation } from './diff-navigation-context'
 import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
 import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
+import { useEditorHeaderReloadControls } from './reload-from-disk/EditorHeaderReloadControls'
+import type { EditorReloadUi } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 type EditorPanelHeaderProps = {
   activeFile: OpenFile
+  /** The tab showing this file; a floating split closes it from here. */
+  viewStateId: string
   copiedPathVisible: boolean
   isSingleDiff: boolean
   isDiffSurface: boolean
   isMarkdown: boolean
   isCsv: boolean
   isNotebook: boolean
+  isSvg?: boolean
   hasEditorToggle: boolean
   availableEditorToggleModes: readonly EditorToggleValue[]
   effectiveToggleValue: EditorToggleValue
@@ -50,16 +58,20 @@ type EditorPanelHeaderProps = {
   onToggleMarkdownTableOfContents: () => void
   onToggleMarkdownFrontmatter: () => void
   onExportMarkdownToPdf: () => void
+  /** Reload from Disk; absent where the panel can't reload (e.g. fixtures without a panel). */
+  onReloadFromDisk?: (ui?: EditorReloadUi) => void
 }
 
 export function EditorPanelHeader({
   activeFile,
+  viewStateId,
   copiedPathVisible,
   isSingleDiff,
   isDiffSurface,
   isMarkdown,
   isCsv,
   isNotebook,
+  isSvg = false,
   hasEditorToggle,
   availableEditorToggleModes,
   effectiveToggleValue,
@@ -82,8 +94,11 @@ export function EditorPanelHeader({
   onEditorToggleChange,
   onToggleMarkdownTableOfContents,
   onToggleMarkdownFrontmatter,
-  onExportMarkdownToPdf
+  onExportMarkdownToPdf,
+  onReloadFromDisk
 }: EditorPanelHeaderProps): React.JSX.Element {
+  const headerRef = useRef<HTMLDivElement>(null)
+  const reloadControls = useEditorHeaderReloadControls(activeFile, headerRef, onReloadFromDisk)
   const { comments: diffComments } = useVisibleWorktreeDiffComments(activeFile.worktreeId)
   const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[activeFile.worktreeId])
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap === true)
@@ -99,8 +114,27 @@ export function EditorPanelHeader({
   const previousChangeShortcut = useShortcutKeyDetails('editor.previousChange')
   const nextChangeShortcut = useShortcutKeyDetails('editor.nextChange')
 
+  // Why: Markdown edit tabs expose the default view on right-click; other files keep a plain switcher.
+  const canSetMarkdownDefaultView = isMarkdown && activeFile.mode === 'edit'
+  const editorViewToggle = (
+    <EditorViewToggle
+      value={effectiveToggleValue}
+      modes={availableEditorToggleModes}
+      onChange={onEditorToggleChange}
+      metadataOverride={
+        isCsv
+          ? CSV_VIEW_MODE_METADATA
+          : isNotebook
+            ? NOTEBOOK_VIEW_MODE_METADATA
+            : isSvg
+              ? SVG_VIEW_MODE_METADATA
+              : undefined
+      }
+    />
+  )
+
   return (
-    <div className="editor-header">
+    <div className="editor-header" ref={headerRef}>
       <EditorPanelHeaderPath
         activeFile={activeFile}
         copiedPathVisible={copiedPathVisible}
@@ -108,6 +142,7 @@ export function EditorPanelHeader({
         onCopyPath={onCopyPath}
         onOpenMarkdownPreview={onOpenMarkdownPreview}
       />
+      {reloadControls.headerControls}
       {canOpenPreviewToSide && (
         <TooltipProvider delayDuration={300}>
           <Tooltip>
@@ -262,16 +297,15 @@ export function EditorPanelHeader({
           </Tooltip>
         </TooltipProvider>
       )}
-      {hasEditorToggle && !activeFile.csvPreviewOnly && (
-        <EditorViewToggle
-          value={effectiveToggleValue}
-          modes={availableEditorToggleModes}
-          onChange={onEditorToggleChange}
-          metadataOverride={
-            isCsv ? CSV_VIEW_MODE_METADATA : isNotebook ? NOTEBOOK_VIEW_MODE_METADATA : undefined
-          }
-        />
-      )}
+      {hasEditorToggle &&
+        !activeFile.csvPreviewOnly &&
+        (canSetMarkdownDefaultView ? (
+          <MarkdownDefaultViewContextMenu onSelectView={onEditorToggleChange}>
+            {editorViewToggle}
+          </MarkdownDefaultViewContextMenu>
+        ) : (
+          editorViewToggle
+        ))}
       {canShowMarkdownTableOfContents && (
         <TooltipProvider delayDuration={300}>
           <Tooltip>
@@ -316,6 +350,7 @@ export function EditorPanelHeader({
             <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
           ) : undefined
         }
+        reloadAction={reloadControls.menuItem}
         isDiffSurface={isDiffSurface}
         diffWordWrap={diffWordWrap}
         diffShowWhitespace={diffShowWhitespace}
@@ -332,6 +367,7 @@ export function EditorPanelHeader({
         onToggleMarkdownFrontmatter={onToggleMarkdownFrontmatter}
         onExportMarkdownToPdf={onExportMarkdownToPdf}
       />
+      <FloatingSplitTabCloseButton worktreeId={activeFile.worktreeId} tabId={viewStateId} />
     </div>
   )
 }

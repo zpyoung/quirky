@@ -71,7 +71,6 @@ function restoreSections(
       setSections: (value) => {
         sections = typeof value === 'function' ? value(sections) : value
       },
-      setSideBySide: () => {},
       succession,
       viewStateKey
     })
@@ -134,8 +133,7 @@ describe('useCombinedDiffViewRestore deferral', () => {
         gitStatusSignature: '',
         sections: loadedSections,
         sectionHeights: {},
-        loadedIndices: [0],
-        sideBySide: false
+        loadedIndices: [0]
       }
     })
     releaseCombinedDiffView(lease)
@@ -203,8 +201,7 @@ describe('useCombinedDiffViewRestore deferral', () => {
         gitStatusSignature: '',
         sections: loadedSections,
         sectionHeights: {},
-        loadedIndices: [0],
-        sideBySide: false
+        loadedIndices: [0]
       }
     })
     releaseCombinedDiffView(lease)

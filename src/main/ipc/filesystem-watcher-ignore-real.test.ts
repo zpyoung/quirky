@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { subscribe, type AsyncSubscription, type Event } from '@parcel/watcher'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WATCHER_IGNORE_DIRS, buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { WATCHER_IGNORE_DIRS } from '../../shared/watcher-ignore-dirs'
 
 const DELIVERY_TIMEOUT_MS = 8_000
 

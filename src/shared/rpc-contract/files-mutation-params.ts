@@ -27,13 +27,21 @@ export const FileWrite = FileMutationOpen.extend({
     .refine((v): v is string => typeof v === 'string', { message: 'Missing file content' })
 })
 
+export const FileFormatText = FileMutationOpen.extend({
+  content: z.string().max(2 * 1024 * 1024)
+})
+
 // Why a separate method: a host too old to honor the precondition answers method_not_found
 // instead of silently dropping the field and writing over newer disk content.
+export const FileWriteDiskPreconditionParam = z.object({
+  expectedSignature: z.string().min(1).max(64),
+  allowMissing: z.boolean().optional(),
+  requireLosslessUtf8: z.boolean().optional(),
+  createMode: z.number().int().min(0).max(0o777).optional()
+})
+
 export const FileWriteIfUnchanged = FileWrite.extend({
-  diskPrecondition: z.object({
-    expectedSignature: z.string().min(1).max(64),
-    allowMissing: z.boolean().optional()
-  })
+  diskPrecondition: FileWriteDiskPreconditionParam
 })
 
 export const FileWriteBase64 = FileMutationOpen.extend({

@@ -4,12 +4,10 @@ import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { findRepoForHost } from '@/store/slices/repo-host-identity'
 import { isLocalWindowsDesktopClient } from '@/lib/desktop-window-chrome'
-import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
-  toSshExecutionHostId,
-  type ExecutionHostId
+  toSshExecutionHostId
 } from '../../../shared/execution-host'
 import { isGitRepoKind } from '../../../shared/repo-kind'
 import {
@@ -17,6 +15,11 @@ import {
   resolveEditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
 import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
+import {
+  getExplorerWatchView,
+  getSidebarWatchConsumer,
+  type WatchConsumer
+} from './editor-external-sidebar-watch'
 
 export type EditorExternalWatchTarget = {
   worktreeId: string
@@ -44,7 +47,10 @@ export type EditorExternalWatchTargetState = Pick<
   Partial<
     Pick<
       AppState,
-      'activeWorkspaceExecutionHostId' | 'rightSidebarEffectiveTab' | 'lastVisitedAtByWorktreeId'
+      | 'activeWorkspaceExecutionHostId'
+      | 'rightSidebarEffectiveTab'
+      | 'lastVisitedAtByWorktreeId'
+      | 'fileSearchStateByWorktree'
     >
   >
 
@@ -97,8 +103,6 @@ export function getLocalWindowsWslAliasOption(
     : {}
 }
 
-type WatchConsumer = { owner: string | null; hostId: ExecutionHostId | null }
-
 /** The host an open file was opened on; never the current selection, which may name another host's same-id workspace. */
 function getOpenFileWatchConsumer(
   file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance' | 'runtimeEnvironmentId'>
@@ -117,19 +121,6 @@ function getOpenFileWatchConsumer(
   }
 }
 
-function getSidebarWatchConsumer(
-  state: EditorExternalWatchTargetState,
-  worktreeId: string
-): WatchConsumer {
-  // Why: sidebar watcher must follow the selected worktree's host owner, not the host currently focused in the UI.
-  const owner = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
-  if (owner) {
-    return { owner, hostId: toRuntimeExecutionHostId(owner) }
-  }
-  const selectedHost = parseExecutionHostId(state.activeWorkspaceExecutionHostId)
-  return { owner, hostId: selectedHost && selectedHost.kind !== 'runtime' ? selectedHost.id : null }
-}
-
 function addWatchConsumer(
   consumersByWorktreeId: Map<string, Map<string, WatchConsumer>>,
   worktreeId: string,
@@ -146,6 +137,7 @@ function addWatchConsumer(
 export function selectEditorExternalWatchTargets(
   state: EditorExternalWatchTargetState
 ): WatchedTargetsSnapshot {
+  const explorerWatchView = getExplorerWatchView(state)
   const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   if (
@@ -158,7 +150,7 @@ export function selectEditorExternalWatchTargets(
     cachedRightSidebarOpen === state.rightSidebarOpen &&
     cachedRightSidebarTab === state.rightSidebarTab &&
     cachedRightSidebarEffectiveTab === state.rightSidebarEffectiveTab &&
-    cachedRightSidebarExplorerView === state.rightSidebarExplorerView &&
+    cachedRightSidebarExplorerView === explorerWatchView &&
     cachedGitStatusHugeByWorktree === state.gitStatusHugeByWorktree &&
     cachedSshConnectionStates === state.sshConnectionStates &&
     cachedFolderWorkspaces === state.folderWorkspaces &&
@@ -212,7 +204,7 @@ export function selectEditorExternalWatchTargets(
   const activeWorktreeNeedsSidebarWatch =
     activeWorktreeId !== null &&
     state.rightSidebarOpen &&
-    ((shownRightSidebarTab === 'explorer' && state.rightSidebarExplorerView === 'files') ||
+    ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
       (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
   if (activeWorktreeNeedsSidebarWatch) {
     // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
@@ -246,7 +238,7 @@ export function selectEditorExternalWatchTargets(
   cachedRightSidebarOpen = state.rightSidebarOpen
   cachedRightSidebarTab = state.rightSidebarTab
   cachedRightSidebarEffectiveTab = state.rightSidebarEffectiveTab
-  cachedRightSidebarExplorerView = state.rightSidebarExplorerView
+  cachedRightSidebarExplorerView = explorerWatchView
   cachedGitStatusHugeByWorktree = state.gitStatusHugeByWorktree
   cachedSshConnectionStates = state.sshConnectionStates
   cachedFolderWorkspaces = state.folderWorkspaces

@@ -22,9 +22,12 @@ const subscriptionState = vi.hoisted(() => ({
 }))
 
 vi.mock('@/store', () => ({
-  useAppStore: Object.assign((selector: (state: unknown) => unknown) => selector({}), {
-    getState: () => ({ openFiles: [] })
-  })
+  useAppStore: Object.assign(
+    (selector: (state: unknown) => unknown) => selector({ openFiles: [] }),
+    {
+      getState: () => ({ openFiles: [] })
+    }
+  )
 }))
 vi.mock('@/runtime/runtime-host-contact-regained', () => ({
   subscribeRuntimeHostContactRegained: (id: string, listener: () => void) => {
@@ -216,9 +219,11 @@ describe('useEditorExternalWatch subscriptions', () => {
         {
           worktreePath: '/runtime/repo',
           events: [{ kind: 'overflow', absolutePath: '/runtime/repo' }],
+          connectionId: 'nested-ssh',
           resync: true
         },
-        'runtime-1'
+        'runtime-1',
+        runtimeTarget()
       )
     } finally {
       warning.mockRestore()

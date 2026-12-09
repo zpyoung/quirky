@@ -18,7 +18,7 @@ export async function preflightQuirkydNativeRuntime(
   if (options.nativeFeatures === false) {
     return
   }
-  await probePtySpawn()
+  await preflightQuirkydPtyRuntime()
   const directory = await mkdtemp(join(tmpdir(), 'quirky-native-ready-'))
   const supervisor = new WatcherProcessSupervisor({
     entryPath: resolveWatcherProcessEntryPath(resolveQuirkydInstallRoot(), false),
@@ -67,7 +67,7 @@ export async function preflightQuirkydNativeRuntime(
 }
 
 /** Retries once only after a timeout; a spawn error or non-zero exit fails immediately. */
-async function probePtySpawn(): Promise<void> {
+export async function preflightQuirkydPtyRuntime(): Promise<void> {
   try {
     await runPtySpawnHealthProbe(PTY_SPAWN_HEALTH_TIMEOUT_MS)
   } catch (error) {
