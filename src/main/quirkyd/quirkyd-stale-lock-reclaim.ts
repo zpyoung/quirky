@@ -9,6 +9,7 @@
  * exit without that confirmation.
  */
 import { readdirSync, statSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
@@ -28,7 +29,10 @@ import { hasErrorCode } from '../daemon/daemon-process-inspection'
 import { resolveUserDataPath } from './quirkyd-app-paths'
 import { profileStateAccessMachineIdentity } from '../persistence/profile-state/profile-state-access-identity'
 import { readRuntimeMetadata } from '../runtime/runtime-metadata'
-import { RUNTIME_SOCKET_NAME_REGEX } from '../runtime/runtime-rpc/runtime-rpc-socket-metadata'
+import {
+  RUNTIME_SOCKET_NAME_REGEX,
+  runtimeSocketDirs
+} from '../runtime/runtime-rpc/runtime-rpc-socket-metadata'
 import {
   QUIRKYD_RECLAIM_STALE_LOCK_FLAG,
   QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG,
@@ -184,7 +188,7 @@ async function checkStaleLock(
       refusal: `The lock is less than ${QUIRKYD_STALE_LOCK_MIN_AGE_MS / 60_000} minutes old.`
     }
   }
-  const endpoints = holderEndpoints(dataRoot, holder.pid)
+  const endpoints = await holderEndpoints(dataRoot, holder.pid)
   if (!endpoints) {
     return { refusal: 'The runtime record in the data root cannot be read.' }
   }
@@ -213,7 +217,7 @@ async function checkStaleLock(
 }
 
 /** The holder's sockets and recorded transports; null when its runtime record is unreadable. */
-function holderEndpoints(dataRoot: string, pid: number): string[] | null {
+async function holderEndpoints(dataRoot: string, pid: number): Promise<string[] | null> {
   const endpoints = new Set<string>()
   try {
     const metadata = readRuntimeMetadata(dataRoot)
@@ -222,10 +226,12 @@ function holderEndpoints(dataRoot: string, pid: number): string[] | null {
         endpoints.add(transport.endpoint)
       }
     }
-    for (const entry of readdirSync(dataRoot)) {
-      if (RUNTIME_SOCKET_NAME_REGEX.exec(entry)?.[1] === String(pid)) {
-        endpoints.add(join(dataRoot, entry))
-      }
+    for (const dir of runtimeSocketDirs(dataRoot)) {
+      // A long data root relocates the holder's socket; it only listens in a dir this user can read.
+      const entries = dir === dataRoot ? readdirSync(dir) : await readdir(dir).catch(() => [])
+      entries
+        .filter((entry) => RUNTIME_SOCKET_NAME_REGEX.exec(entry)?.[1] === String(pid))
+        .forEach((entry) => endpoints.add(join(dir, entry)))
     }
   } catch {
     return null

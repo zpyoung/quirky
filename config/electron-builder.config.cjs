@@ -270,6 +270,7 @@ module.exports = {
     'out/main/hermes/**',
     'out/main/asar-transparent-fs.js',
     'out/main/macos-tree-clone.js',
+    'out/main/daemon/daemon-{socket-endpoint-path,private-file-modes}.js',
     'out/main/quirky-profiles/profile-index-store.js',
     'out/main/persistence/profile-state/**',
     'out/main/startup/http1-compatibility-marker.js',

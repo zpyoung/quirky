@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { QUIRKYD_LOCK_FILE_NAME, readQuirkydInstanceLockRecord } from './quirkyd-instance-lock'
 import type { QuirkydLockRecord } from './quirkyd-instance-lock'
 import { quirkydLockRecoveryPrefix } from './quirkyd-instance-lock-reclaim'
+import { shortDaemonSocketDir } from '../daemon/daemon-socket-endpoint-path'
 import {
   probeQuirkydEndpoint,
   reclaimStaleQuirkydInstanceLock,
@@ -172,6 +173,31 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleQuirkydInstanceLock (
     expect(result).toMatchObject({
       status: 'refused',
       exitCode: 1,
+      message: expect.stringContaining('Something on this machine answers')
+    })
+    expect(readQuirkydInstanceLockRecord(join(root, QUIRKYD_LOCK_FILE_NAME))?.nonce).toBe(
+      'stale-holder'
+    )
+  })
+
+  it('refuses while the holder answers at a socket relocated for a long data root', async () => {
+    const root = makeRoot()
+    writeLock(root, holderRecord())
+    const relocatedDir = shortDaemonSocketDir(root, process.getuid!())
+    mkdirSync(relocatedDir, { recursive: true, mode: 0o700 })
+    roots.push(relocatedDir)
+    const server = createServer()
+    servers.push(server)
+    await new Promise<void>((resolve) =>
+      server.listen(join(relocatedDir, `o-${HOLDER_PID}-rt.sock`), resolve)
+    )
+    const result = await reclaimStaleQuirkydInstanceLock(
+      root,
+      { yes: true, hintRuntime: null },
+      rebootedBox()
+    )
+    expect(result).toMatchObject({
+      status: 'refused',
       message: expect.stringContaining('Something on this machine answers')
     })
     expect(readQuirkydInstanceLockRecord(join(root, QUIRKYD_LOCK_FILE_NAME))?.nonce).toBe(

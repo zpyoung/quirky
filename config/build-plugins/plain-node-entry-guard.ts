@@ -23,6 +23,7 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'gitlab/project-ref-parser',
   'quirky-profiles/profile-index-store',
   'claude-accounts/keychain',
+  'daemon/daemon-socket-endpoint-path',
   'macos-tree-clone',
   'quirkyd/quirkyd-stale-lock-reclaim',
   ...[
