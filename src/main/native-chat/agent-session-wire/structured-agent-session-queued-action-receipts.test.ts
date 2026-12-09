@@ -102,10 +102,11 @@ const CONFLICT = {
 }
 
 it('sends the displayed queue as one turn, refusing a stale order and replaying the accepted batch', async () => {
-  await rig.workingSend()
+  const running = await rig.workingSend()
   const first = await queuedDraft('first queued prompt')
   const second = await queuedDraft('second queued prompt')
   await rig.stop()
+  await rig.settleAccepted(running, 'stopped')
   const history = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
   if (!history.ok) {
     throw new Error('expected the stopped chat history')
@@ -133,12 +134,16 @@ it('sends the displayed queue as one turn, refusing a stale order and replaying 
   expect(await rig.host.queuedMessagesSendAll(CALLER, batch([...entries].reverse()))).toMatchObject(
     {
       ok: false,
-      refusal: { code: 'agent_session_operation_invalid' }
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        message: 'The queue changed. Check the messages and try again.'
+      }
     }
   )
   expect((await rig.drafts()).map(({ messageId }) => messageId)).toEqual([first, second])
   const accepted = batch(entries)
-  expect(await rig.host.queuedMessagesSendAll(CALLER, accepted)).toMatchObject({ ok: true })
+  const result = await rig.host.queuedMessagesSendAll(CALLER, accepted)
+  expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
   expect(await rig.host.queuedMessagesSendAll(CALLER, accepted)).toMatchObject({
     ok: true,
     replayed: true
