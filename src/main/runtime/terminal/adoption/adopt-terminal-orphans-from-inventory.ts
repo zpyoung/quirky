@@ -104,6 +104,8 @@ export abstract class QuirkyRuntimeWithAdoptTerminalOrphansFromInventory extends
             allowAttachedWindow: true,
             onlyRuntimeOwnedTerminals: true
           })
+          // the rescue publishes untitled rows, so the saved session's rows must land first
+          this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
           this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktreeId, { notify: false })
         },
         notifySessionChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId),

@@ -676,7 +676,7 @@ describe('QuirkyRuntimeService', () => {
 
       runtime.markGraphUnavailable(2)
 
-      await expect(closePaired()).resolves.toEqual({ closed: true, retirementConfirmed: true })
+      await expect(closePaired()).resolves.toEqual({ closed: true })
       expect(closeTerminalTab).not.toHaveBeenCalled()
       expect(getSession().tabsByWorktree[TEST_WORKTREE_ID] ?? []).toEqual([])
       expect(getSession().terminalLayoutsByTabId['host-tab']).toBeUndefined()
