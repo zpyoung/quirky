@@ -7,9 +7,11 @@ import { isQuirkyYamlConversionWithinLimit } from './quirky-yaml-merge-expansion
 // Data-only parsers: imports never evaluate repo content, they only read values out of it.
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
+  return isObjectRecord(value) ? value : null
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : null
 }
 
 export function parseJsonObject(content: string | null): Record<string, unknown> | null {

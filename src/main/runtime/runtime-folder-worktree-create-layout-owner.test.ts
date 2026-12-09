@@ -31,6 +31,7 @@ function createDeps() {
     createTerminal,
     pasteDraft: vi.fn(),
     sendFollowup: vi.fn(),
+    provision: vi.fn(async () => ({ setupSpawned: false, setupTerminalHandle: null })),
     invalidateResolvedWorktrees: vi.fn(),
     notifyWorktreesChanged: vi.fn(),
     emitCreated: vi.fn(),

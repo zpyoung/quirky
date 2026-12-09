@@ -398,6 +398,7 @@ export function renderWorktreeSectionHeaderRow(args: {
                 hostId={projectGroupHostIdForHeader}
                 label={label}
                 onRename={ctx.onRenameProjectGroup}
+                scriptGroup={projectGroupForHeader}
                 orderableGroup={
                   ctx.headerDrag.canReorderRepoHeaders && !projectGroupForHeader?.parentGroupId
                     ? projectGroupForHeader

@@ -9,6 +9,7 @@ import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { resolveOwner } from '@/lib/resolve-owner'
 import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import { useAppStore } from '@/store'
+import { ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import { TUI_AGENT_CONFIG } from '../../../../shared/tui-agent-config'
 import { getForkAgentLaunchPlatform } from './terminal-agent-session-fork-launch-platform'
@@ -215,13 +216,29 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
+  const executionHostId = forkCreationHostId(store, fork.worktreeId)
+  let approvedSetupHash: string | undefined
+  const setupTrust = await ensureHooksConfirmed(
+    useAppStore.getState,
+    sourceWorktree.repoId,
+    'setup',
+    executionHostId,
+    undefined,
+    undefined,
+    {
+      baseRef: sourceBranch,
+      onApprovedHash: (hash) => {
+        approvedSetupHash = hash
+      }
+    }
+  )
   let created: Awaited<ReturnType<typeof store.createWorktree>>
   try {
     created = await store.createWorktree(
       sourceWorktree.repoId,
       forkName,
       sourceBranch,
-      'inherit',
+      setupTrust === 'run' ? 'inherit' : 'skip',
       undefined,
       `Fork of ${sourceWorktree.displayName || forkName}`,
       undefined,
@@ -240,7 +257,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       undefined,
       undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId: forkCreationHostId(store, fork.worktreeId) }
+      { executionHostId, approvedSetupHash }
     )
   } catch (error) {
     toast.error(

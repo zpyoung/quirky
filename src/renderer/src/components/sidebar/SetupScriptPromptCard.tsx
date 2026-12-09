@@ -27,8 +27,10 @@ import { translate } from '@/i18n/i18n'
 import { getRepoHostIdentity } from '@/store/slices/repo-host-identity'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import { useWorktreeById } from '@/store/selectors'
+import { SetupScriptImportReview } from './SetupScriptImportReview'
 
 function SetupScriptPromptCard(): React.JSX.Element | null {
+  const [review, setReview] = useState<SetupScriptImportCandidate | null>(null)
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
   const repos = useAppStore((s) => s.repos)
   const activeRepoId = useAppStore((s) => s.activeRepoId)
@@ -216,13 +218,11 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
       return
     }
     const isPackageManagerCandidate = promptState.candidate.provider === 'package-manager'
-    const actionPrefix = isPackageManagerCandidate ? 'save_detected_setup' : 'import'
-    const candidate = isPackageManagerCandidate
-      ? {
-          ...promptState.candidate,
-          setup: detectedSetupDraft.trim()
-        }
-      : promptState.candidate
+    if (!isPackageManagerCandidate) {
+      setReview(promptState.candidate)
+      return
+    }
+    const candidate = { ...promptState.candidate, setup: detectedSetupDraft.trim() }
     if (!candidate.setup) {
       toast.error(
         translate(
@@ -235,7 +235,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     await saveSetupCandidate({
       candidate,
       hasSharedHooks: promptState.hasSharedHooks,
-      actionPrefix
+      actionPrefix: 'save_detected_setup'
     })
   }, [activeRepo, detectedSetupDraft, promptState, saveSetupCandidate])
 
@@ -279,24 +279,42 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   const candidateProvenance = candidate ? formatCandidateProvenance(candidate) : null
 
   return (
-    <SetupScriptPromptCardShell
-      repoBadgeColor={activeRepo.badgeColor}
-      repoDisplayName={activeRepo.displayName}
-      isInspectionError={isInspectionError}
-      sharedSetupIgnored={sharedSetupIgnored}
-      isPackageManagerSuggestion={Boolean(isPackageManagerSuggestion && candidate)}
-      hasCandidate={Boolean(candidate)}
-      candidateSource={candidateSource}
-      candidateProvenance={candidateProvenance}
-      detectedSetupDraft={detectedSetupDraft}
-      isImporting={importingRepoHostIdentity === activeRepoHostIdentity}
-      renderedStateOk={renderedPromptState.status === 'ok'}
-      onDismiss={handleDismiss}
-      onRetryInspection={handleRetryInspection}
-      onConfigure={handleConfigure}
-      onImport={() => void handleImport()}
-      onSetupDraftChange={setDetectedSetupDraft}
-    />
+    <>
+      <SetupScriptPromptCardShell
+        repoBadgeColor={activeRepo.badgeColor}
+        repoDisplayName={activeRepo.displayName}
+        isInspectionError={isInspectionError}
+        sharedSetupIgnored={sharedSetupIgnored}
+        isPackageManagerSuggestion={Boolean(isPackageManagerSuggestion && candidate)}
+        hasCandidate={Boolean(candidate)}
+        candidateSource={candidateSource}
+        candidateProvenance={candidateProvenance}
+        detectedSetupDraft={detectedSetupDraft}
+        isImporting={importingRepoHostIdentity === activeRepoHostIdentity}
+        renderedStateOk={renderedPromptState.status === 'ok'}
+        onDismiss={handleDismiss}
+        onRetryInspection={handleRetryInspection}
+        onConfigure={handleConfigure}
+        onImport={() => void handleImport()}
+        onSetupDraftChange={setDetectedSetupDraft}
+      />
+      {candidate && review === candidate ? (
+        <SetupScriptImportReview
+          candidate={candidate}
+          onClose={() => setReview(null)}
+          onSave={() => {
+            setReview(null)
+            if (renderedPromptState.status === 'ok') {
+              void saveSetupCandidate({
+                candidate,
+                hasSharedHooks: renderedPromptState.hasSharedHooks,
+                actionPrefix: 'import'
+              })
+            }
+          }}
+        />
+      ) : null}
+    </>
   )
 }
 

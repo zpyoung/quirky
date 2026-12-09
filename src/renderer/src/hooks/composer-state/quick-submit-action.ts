@@ -26,14 +26,12 @@ type QuickSubmitActionInput = Pick<
   | 'onCreated'
   | 'parsedLinkedIssueNumber'
   | 'repoId'
-  | 'requiresExplicitSetupChoice'
   | 'resolvePendingSmartGitHubSubmit'
   | 'selectedRepo'
   | 'selectedRepoRequiresConnection'
   | 'selectedWorkspaceTarget'
   | 'setCreateError'
   | 'setCreating'
-  | 'setupDecision'
   | 'showProjectRequiredError'
   | 'sourceIntentBlocksCreate'
   | 'sparseError'
@@ -52,14 +50,12 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     onCreated,
     parsedLinkedIssueNumber,
     repoId,
-    requiresExplicitSetupChoice,
     resolvePendingSmartGitHubSubmit,
     selectedRepo,
     selectedRepoRequiresConnection,
     selectedWorkspaceTarget,
     setCreateError,
     setCreating,
-    setupDecision,
     showProjectRequiredError,
     sourceIntentBlocksCreate,
     sparseError,
@@ -90,7 +86,6 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         !workspaceNameSeed ||
         sourceIntentBlocksCreate ||
         selectedRepoRequiresConnection ||
-        (requiresExplicitSetupChoice && !setupDecision) ||
         sparseError !== null
       ) {
         return
@@ -169,14 +164,12 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       onCreated,
       parsedLinkedIssueNumber,
       repoId,
-      requiresExplicitSetupChoice,
       resolvePendingSmartGitHubSubmit,
       selectedRepo,
       selectedRepoRequiresConnection,
       selectedWorkspaceTarget,
       setCreateError,
       setCreating,
-      setupDecision,
       showProjectRequiredError,
       sourceIntentBlocksCreate,
       sparseError,

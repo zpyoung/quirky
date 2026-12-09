@@ -48,6 +48,11 @@ export const ProjectGroupCreate = z.object({
   createdFrom: z.enum(['manual', 'folder-scan', 'migration']).optional()
 })
 
+export const ProjectGroupFolderScriptsSchema = z.object({
+  setup: z.string().max(65_536),
+  archive: z.string().max(65_536)
+})
+
 export const ProjectGroupUpdate = z.object({
   groupId: requiredString('Missing group id'),
   updates: z.object({
@@ -55,7 +60,8 @@ export const ProjectGroupUpdate = z.object({
     isCollapsed: z.boolean().optional(),
     tabOrder: OptionalFiniteNumber,
     rootProjectOrder: z.number().finite().nullable().optional(),
-    color: OptionalString.nullable().optional()
+    color: OptionalString.nullable().optional(),
+    folderScripts: ProjectGroupFolderScriptsSchema.nullable().optional()
   })
 })
 

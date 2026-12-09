@@ -19522,6 +19522,25 @@
     }
   },
   "sidebar": {
+    "baseRefNotNow": "暂不",
+    "setupImport": {
+      "review": "查看设置脚本",
+      "skipped": "未导入：{{fields}}",
+      "cancel": "取消",
+      "save": "保存脚本"
+    },
+    "groupScripts": {
+      "title": "文件夹工作区脚本",
+      "description": "脚本在项目组主机上的工作区文件夹中运行。创建工作区时运行设置脚本；运行归档脚本前会询问。",
+      "notSaved": "主机未保存这些脚本。",
+      "archiveConfirmation": "此脚本在共享文件夹中运行。移除工作区不会删除文件夹。"
+    },
+    "hookApproval": {
+      "approve": "批准",
+      "reviewArchive": "查看归档脚本",
+      "reviewDescription": "批准后，这些命令可在以后的工作区操作中运行。现在不会运行任何命令。",
+      "futureVersions": "信任 {{repo}} 中 quirky.yaml 的后续版本"
+    },
     "revealFiltered": {
       "title": "显示隐藏的工作区？",
       "description": "活动工作区隐藏在侧边栏中。显示它只会调整隐藏它的过滤器。",

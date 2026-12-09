@@ -78,6 +78,7 @@ export function showLocalBaseRefRefreshToast(
             { value0: result.baseRef, value1: result.localBranch, value2: detail }
           ),
       duration: Infinity,
+      closeButton: true,
       dismissible: true
     }
   )

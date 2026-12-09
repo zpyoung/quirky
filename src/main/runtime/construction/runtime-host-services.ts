@@ -48,9 +48,14 @@ import { RuntimeWorkspaceSessionController } from '../runtime-workspace-session-
 import { RuntimeAiVaultCommands } from '../runtime-ai-vault-commands'
 import { ClaudeAgentTeamsService } from '../claude-agent-teams-service'
 import { teardownFolderWorkspacePtys } from '../folder-workspace-pty-teardown'
+import type { WorktreeTerminalProvisioningArgs } from '../runtime-worktree-terminal-provisioning'
 import { countRepoTerminalsNotKnownExited } from '../project-removal-impact'
 
 export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRuntimeWithTerminalDrivers {
+  abstract provisionManagedWorktreeTerminals(
+    args: WorktreeTerminalProvisioningArgs
+  ): Promise<{ setupSpawned: boolean; setupTerminalHandle: string | null }>
+
   declare addRepo: RuntimeRepositoryCommandSurface['addRepo']
   declare cloneRepo: RuntimeRepositoryCommandSurface['cloneRepo']
   abstract sleepManagedWorktree(worktreeSelector: string): Promise<{ worktreeId: string }>
@@ -311,6 +316,7 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
     withCatalogRemoval: (removal, expectedLedgers, mutate) =>
       this.withLedgerCatalogRemoval(removal, expectedLedgers, mutate),
     resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
+    provisionFolderSetup: (args) => this.provisionManagedWorktreeTerminals(args),
     teardownFolderWorkspacePtys: (worktreeId, connectionId) =>
       teardownFolderWorkspacePtys(
         {

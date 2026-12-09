@@ -19597,6 +19597,25 @@
     }
   },
   "sidebar": {
+    "baseRefNotNow": "Pas maintenant",
+    "setupImport": {
+      "review": "Examiner le script de configuration",
+      "skipped": "Non importé : {{fields}}",
+      "cancel": "Annuler",
+      "save": "Enregistrer les scripts"
+    },
+    "groupScripts": {
+      "title": "Scripts de l’espace de travail dossier",
+      "description": "Les scripts s’exécutent dans le dossier de l’espace sur l’hôte du groupe. La configuration s’exécute à la création. L’archivage demande une confirmation.",
+      "notSaved": "L’hôte n’a pas enregistré ces scripts.",
+      "archiveConfirmation": "Ce script s’exécute dans un dossier partagé. Retirer l’espace de travail ne supprime pas le dossier."
+    },
+    "hookApproval": {
+      "approve": "Approuver",
+      "reviewArchive": "Examiner le script d’archivage",
+      "reviewDescription": "L’approbation autorise ces commandes lors d’actions ultérieures sur l’espace de travail. Rien ne s’exécute maintenant.",
+      "futureVersions": "Faire confiance aux futures versions de quirky.yaml dans {{repo}}"
+    },
     "revealFiltered": {
       "title": "Révéler l'espace de travail caché ?",
       "description": "L'espace de travail actif est masqué dans la barre latérale. Le révéler ajustera uniquement les filtres qui le cachent.",
