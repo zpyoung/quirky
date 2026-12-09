@@ -25,11 +25,11 @@ const groupsSchema = z.array(
 )
 
 type Pool = (typeof poolForBucket)[keyof typeof poolForBucket]
-export type AntigravitySwitchQuota = ReadonlyArray<{
+export type AntigravitySwitchQuota = readonly {
   pool: Pool
   remaining: number
   resetsAt: number
-}>
+}[]
 
 // Transported only alongside the original, successful host CLI result; never a wire or vault field.
 const observed = new WeakMap<ProviderRateLimits, AntigravitySwitchQuota>()

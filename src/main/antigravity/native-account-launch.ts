@@ -44,9 +44,7 @@ export async function prepareAntigravityAccountForLaunch(args: {
     )
   }
   const service = getAntigravityAccountService({ runtime: 'host' })
-  if (args.hostOwnedFreshLaunch && isFreshAntigravityAutoSwitchCommand(args.command)) {
-    await service.prepareForLaunch(true)
-  } else {
-    await service.prepareForLaunch()
-  }
+  await (args.hostOwnedFreshLaunch && isFreshAntigravityAutoSwitchCommand(args.command)
+    ? service.prepareForLaunch(true)
+    : service.prepareForLaunch())
 }

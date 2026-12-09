@@ -117,7 +117,7 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
     value.token.refresh_token.trim() &&
     typeof value.token.expiry === 'string'
       ? Date.parse(value.token.expiry)
-      : NaN
+      : Number.NaN
   return {
     // Keep the exact native blob: a CLI upgrade may depend on fields Quirky does not know.
     contents,
