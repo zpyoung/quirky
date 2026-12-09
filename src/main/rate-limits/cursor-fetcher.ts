@@ -7,8 +7,10 @@ import {
   type CursorAuthReadResult,
   type CursorAuthSession
 } from './cursor-auth'
+import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../shared/cursor-usage-buckets'
 import { cursorSessionCookie, isCursorSessionTokenExpired } from './cursor-session-token'
 import {
+  mapCursorCurrentPeriodUsage,
   mapCursorLegacyRequestQuota,
   mapCursorUsageSummary,
   parseCursorUsageSummary
@@ -16,6 +18,7 @@ import {
 import { parseUsageRetryAfterMs } from './usage-retry-after'
 
 const DASHBOARD_ORIGIN = 'https://cursor.com'
+const CURRENT_PERIOD_USAGE_URL = `${DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
 const USAGE_SUMMARY_URL = `${DASHBOARD_ORIGIN}/api/usage-summary`
 const LEGACY_USAGE_URL = `${DASHBOARD_ORIGIN}/api/usage`
 const API_TIMEOUT_MS = 10_000
@@ -68,12 +71,15 @@ function requestHeaders(session: CursorAuthSession): Record<string, string> {
   }
 }
 
-type FetchOutcome = { kind: 'data'; data: unknown } | { kind: 'result'; result: ProviderRateLimits }
+type FetchOutcome =
+  | { kind: 'data'; data: unknown }
+  | { kind: 'result'; result: ProviderRateLimits; httpStatus?: number }
 
 async function fetchDashboardJson(
   url: string,
   session: CursorAuthSession,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  method: 'GET' | 'POST' = 'GET'
 ): Promise<FetchOutcome> {
   const source = usageSource(session)
   // Why on failures too: the account-switch guard downstream can only drop a
@@ -83,9 +89,13 @@ async function fetchDashboardJson(
   const res = await getMainHttpClient().fetch(url, {
     // Keep dashboard redirects visible without forwarding session credentials.
     redirect: 'manual',
+    headers: {
+      ...requestHeaders(session),
+      ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {})
+    },
+    ...(method === 'POST' ? { method, body: '{}' } : {}),
     // The selected account's Cookie must not be replaced by Electron's session jar.
     credentials: 'omit',
-    headers: requestHeaders(session),
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })
   if (res.status === 401) {
@@ -120,6 +130,7 @@ async function fetchDashboardJson(
   if (!res.ok) {
     return {
       kind: 'result',
+      httpStatus: res.status,
       result: result('error', `Cursor usage request failed (HTTP ${res.status})`, {
         usageMetadata: {
           source,
@@ -199,6 +210,59 @@ export async function fetchCursorRateLimits(
       return outcome.result
     }
     const mapped = mapCursorUsageSummary(parseCursorUsageSummary(outcome.data))
+
+    const unified = mapped.planType?.startsWith('unified_') === true
+    const planPools = mapped.buckets.filter(
+      (bucket) => bucket.name !== CURSOR_ON_DEMAND_BUCKET_NAME
+    )
+    // Weekly seats can leave obsolete zeroes in the summary; don't probe known healthy monthly plans.
+    const idlePools =
+      !mapped.isUnlimited &&
+      planPools.length > 0 &&
+      planPools.every((bucket) => bucket.usedPercent === 0)
+    if (unified || idlePools) {
+      const current = await fetchDashboardJson(
+        CURRENT_PERIOD_USAGE_URL,
+        session,
+        options.signal,
+        'POST'
+      ).catch((error: unknown) => {
+        if (unified || options.signal?.aborted) {
+          throw error
+        }
+        return null
+      })
+      if (current?.kind === 'result' && unified) {
+        const retired =
+          current.httpStatus === 404 ||
+          current.httpStatus === 405 ||
+          current.httpStatus === 501 ||
+          current.result.usageMetadata?.failureKind === 'parse'
+        if (!retired) {
+          return current.result
+        }
+      }
+      if (current?.kind === 'data') {
+        const period = mapCursorCurrentPeriodUsage(current.data)
+        const duration = period?.monthly?.windowMinutes ?? period?.buckets[0]?.windowMinutes
+        if (period && (unified || (duration !== undefined && duration < 27 * 24 * 60))) {
+          const onDemand = mapped.buckets.find(
+            (bucket) => bucket.name === CURSOR_ON_DEMAND_BUCKET_NAME
+          )
+          return result('ok', null, {
+            ...(period.monthly ? { monthly: period.monthly } : {}),
+            buckets: onDemand ? [...period.buckets, onDemand] : period.buckets,
+            planType: mapped.planType,
+            usageMetadata: metadata
+          })
+        }
+        if (unified) {
+          return result('error', 'Cursor current-period usage response could not be parsed', {
+            usageMetadata: { ...metadata, failureKind: 'parse' }
+          })
+        }
+      }
+    }
 
     // Why: an unlimited plan has no ceiling to divide by. Publish the plan so the
     // roster still lists the account, with no misleading bar.

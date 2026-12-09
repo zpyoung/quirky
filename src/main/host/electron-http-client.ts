@@ -1,9 +1,14 @@
+import { createHash } from 'node:crypto'
 import { net, session, type Session } from 'electron'
 import type { MainHttpClient } from '../network/http-client'
 import { hasElectronProxyCredentialsForSession } from '../network/electron-proxy-credentials'
-import { getProxySessionApplicationReadiness } from '../network/proxy-settings'
+import {
+  applyProxySettingsToSession,
+  getProxySessionApplicationReadiness
+} from '../network/proxy-settings'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import { fetchWithProxyLogin } from './electron-proxy-login-fetch'
+import type { NetworkProxySettings } from '../../shared/network-proxy'
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -37,6 +42,27 @@ async function fetchFromDefaultSession(url: string, init?: RequestInit): Promise
   return net.fetch(url, init)
 }
 
+async function fetchThroughProxy(
+  proxy: NetworkProxySettings,
+  url: string,
+  init?: RequestInit
+): Promise<Response> {
+  const key = createHash('sha256')
+    .update(`${proxy.httpProxyUrl ?? ''}\0${proxy.httpProxyBypassRules ?? ''}`)
+    .digest('hex')
+  const isolated = session.fromPartition(`quirky-http-proxy-${key}`)
+  const applied = await waitForPromiseWithSignal(
+    applyProxySettingsToSession(isolated, proxy, { probeUrl: url }),
+    init?.signal ?? undefined
+  )
+  if (applied.source !== 'settings') {
+    throw new Error('Proxy settings are invalid')
+  }
+  return hasElectronProxyCredentialsForSession(isolated)
+    ? fetchWithProxyLogin(new Request(url, init), isolated)
+    : isolated.fetch(url, init)
+}
+
 /**
  * The desktop HTTP client: Chromium's network stack, which follows session and proxy
  * state and sends a Chrome user agent.
@@ -46,6 +72,7 @@ async function fetchFromDefaultSession(url: string, init?: RequestInit): Promise
  */
 export const electronHttpClient: MainHttpClient = {
   fetch: fetchFromDefaultSession,
+  fetchThroughProxy,
   proxySession: () => session.defaultSession,
   partitionSession: (partition) => session.fromPartition(partition)
 }

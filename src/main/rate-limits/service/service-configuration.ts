@@ -43,6 +43,27 @@ export abstract class RateLimitServiceConfiguration extends RateLimitServiceAcco
     this.claudeFetchTarget = normalizeClaudeAccountSelectionTarget(target)
   }
 
+  async setClaudeOAuthUsageEnabled(enabled: boolean): Promise<void> {
+    if (enabled === this.claudeOAuthUsageEnabled) {
+      return
+    }
+    this.claudeOAuthUsageEnabled = enabled
+    if (!enabled) {
+      this.claudeOAuthAbort.abort()
+      this.claudeOAuthAbort = new AbortController()
+      this.claudeFetchGeneration += 1
+      this.inactiveClaudeAccountsGeneration += 1
+      this.inactiveClaudeCache.clear()
+      this.inactiveClaudeFetching.clear()
+      this.lastInactiveClaudeFetchAt = 0
+      this.activeFailureStreakByProvider.claude = 0
+      this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
+    }
+    if (enabled || !this.lastClaudeAuthSnapshot) {
+      await this.fetchClaudeOnly({ force: true })
+    }
+  }
+
   setOpenCodeGoConfigResolver(
     resolver: () => OpenCodeGoRateLimitConfig,
     apiKeyResolver?: () => string | null
