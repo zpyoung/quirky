@@ -401,7 +401,7 @@ describe('getBrowserAddressBarInlineCompletion', () => {
     ['ex', 'https://www.example.com/a', 'example.com', 'https://example.com/'],
     ['https://gi', 'https://github.com/x', 'https://github.com', 'https://github.com/'],
     [
-      'GitHub.com/st',
+      'GitHub.com/zp',
       'https://github.com/zpyoung/quirky',
       'GitHub.com/zpyoung/quirky',
       'https://github.com/zpyoung/quirky'
@@ -485,13 +485,18 @@ describe('workspace document suggestions', () => {
           url: 'https://example.com/repo/docs/index.html',
           normalizedUrl: 'https://example.com/repo/docs/index.html',
           title: 'Docs Index',
-          lastVisitedAt: Date.now(),
+          lastVisitedAt: 20,
           visitCount: 500
         }
       ],
       workspaceDocHistory: [DOC_ENTRY]
     })
 
-    expect(rows.find((row) => !row.isSearch)?.docLocation).toEqual(DOC_ENTRY.docLocation)
+    expect(rows.map((row) => row.url)).toEqual([
+      'file:///repo/docs',
+      DOC_ENTRY.docLocation.filePath,
+      'https://example.com/repo/docs/index.html'
+    ])
+    expect(rows[1]?.docLocation).toEqual(DOC_ENTRY.docLocation)
   })
 })
