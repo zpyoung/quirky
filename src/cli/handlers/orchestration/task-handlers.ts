@@ -1,10 +1,12 @@
 import type { CommandHandler } from '../../dispatch'
+import { readTextOrFileFlag } from '../../command-body-input'
 import { printResult } from '../../format'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../../flags'
 import { RuntimeClientError } from '../../runtime-client'
 import { abbreviateOrchestrationTasks } from '../../../shared/orchestration-task-summary'
 import { callOrchestrationMutation } from './mutation-request'
 import { resolveCoordinatorTerminalHandle, runScopedSessionCaller } from './terminal-identity'
+import { compactOrchestrationText } from './compact-output'
 
 const TASK_STATUS_VALUES = [
   'pending',
@@ -17,13 +19,17 @@ const TASK_STATUS_VALUES = [
 
 export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-create': async ({ flags, client, cwd, json }) => {
+    const spec = await readTextOrFileFlag(flags, cwd, 'spec', true)
+    if (!spec.trim()) {
+      throw new RuntimeClientError('invalid_argument', 'Task spec cannot be empty.')
+    }
     const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
     const result = await callOrchestrationMutation<{ task: { id: string; status: string } }>(
       client,
       flags,
       'orchestration.taskCreate',
       {
-        spec: getRequiredStringFlag(flags, 'spec'),
+        spec,
         taskTitle: getOptionalStringFlag(flags, 'task-title'),
         displayName: getOptionalStringFlag(flags, 'display-name'),
         deps: getOptionalStringFlag(flags, 'deps'),
@@ -36,7 +42,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration task-list': async ({ flags, client, cwd, json }) => {
-    const brief = flags.has('brief')
+    const brief = !flags.has('full')
     const run = getOptionalStringFlag(flags, 'run')
     const callerTerminalHandle = run
       ? runScopedSessionCaller(flags)
@@ -78,7 +84,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       const tasks = r.tasks
         .map((task) => {
           const label = task.display_name ?? task.task_title ?? task.spec
-          const head = `${task.id} [${task.status}] ${label.slice(0, 60)}`
+          const head = `${task.id} [${task.status}] ${brief ? compactOrchestrationText(label, 60) : label}`
           if (task.status === 'dispatched' && task.assignee_handle) {
             return `${head} -> ${task.assignee_handle} (${task.dispatch_id ?? '?'})`
           }

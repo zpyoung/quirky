@@ -37,6 +37,9 @@ export type OrchestrationCheckOutput = {
   count: number
   formatted?: string
   deliveryId?: string | null
+  deliveryAcknowledged?: boolean
+  acknowledged?: string | null
+  next?: string
   timedOut?: boolean
   cancelled?: boolean
   connectionLost?: boolean
@@ -81,8 +84,13 @@ export function formatOrchestrationCheckText(
         : '[LEGACY COMPATIBILITY]\n'
     : ''
   const deliveryNotice = formatCurrentDeliveryNotice(prepared.legacyCompatibility?.currentDelivery)
+  const delivery = prepared.deliveryId
+    ? prepared.deliveryAcknowledged
+      ? `Delivery ${prepared.deliveryId} (handled)\n`
+      : deliveryHeader(prepared.deliveryId)
+    : ''
   if (prepared.formatted) {
-    return `${legacyHeader}${prepared.deliveryId ? deliveryHeader(prepared.deliveryId) : ''}${prepared.formatted}${deliveryNotice}`
+    return `${legacyHeader}${delivery}${prepared.formatted}${deliveryNotice}`
   }
   if (prepared.count === 0) {
     if (prepared.timedOut) {
@@ -94,26 +102,29 @@ export function formatOrchestrationCheckText(
         : 'Wait cancelled; no messages were consumed.'
       return `${legacyHeader}${cancelled}${deliveryNotice}`
     }
-    return `${legacyHeader}No messages.${deliveryNotice}`
+    const empty = prepared.acknowledged ? `Acknowledged ${prepared.acknowledged}.` : 'No messages.'
+    return `${legacyHeader}${empty}${deliveryNotice}`
   }
   const rendered = prepared.messages
-    .map(
-      (message) =>
-        `${message.id}${formatMessageReadOnlyTag(
-          message,
-          compatibilityActive
-        )} [${message.type ?? 'status'}] from=${message.from_handle} "${message.subject}"`
-    )
-    .join('\n')
-  const output = prepared.deliveryId
-    ? `${deliveryHeader(prepared.deliveryId)}${rendered}`
-    : rendered
-  return `${legacyHeader}${output}${deliveryNotice}`
+    .map((message) => {
+      const header =
+        `${message.id}${formatMessageReadOnlyTag(message, compatibilityActive)}` +
+        `${formatMessagePriorityTag(message)} [${message.type ?? 'status'}] ` +
+        `from=${escapeTerminalControlCharacters(message.from_handle)}`
+      const subject = formatQuotedMessageField('subject', message.subject)
+      const body = message.body ? `\n${formatQuotedMessageField('body', message.body)}` : ''
+      const payload = message.payload
+        ? `\n${formatQuotedMessageField('payload', message.payload)}`
+        : ''
+      return `${header}\n${subject}${body}${payload}`
+    })
+    .join('\n\n')
+  return `${legacyHeader}${delivery}${rendered}${deliveryNotice}`
 }
 
 /** Names the batch and how to release it: check replays it, and holds newer mail, until acked. */
 function deliveryHeader(deliveryId: string): string {
-  return `Delivery ${deliveryId} (once handled, pass --ack ${deliveryId} to your next check; until then it replays and newer mail waits)\n`
+  return `Delivery ${deliveryId} (older runtime: after handling the whole batch, run check --ack ${deliveryId})\n`
 }
 
 export function prepareOrchestrationCheckOutput<T extends OrchestrationCheckOutput>(
@@ -192,6 +203,6 @@ function formatCurrentDeliveryNotice(
   return (
     `\n[CURRENT RUN MAIL WAITING]\n` +
     `Read: ${delivery.checkCommand}\n` +
-    `Then acknowledge the delivery ID it prints: ${delivery.ackCommand}`
+    `If it returns an unhandled delivery ID, acknowledge it: ${delivery.ackCommand}`
   )
 }

@@ -6,8 +6,7 @@ import type { RuntimeRpcSuccess } from '../../runtime-client'
 import {
   formatOrchestrationCheckText,
   prepareOrchestrationCheckOutput,
-  type LegacyCompatibilityResult,
-  type OrchestrationMessageSummary as MessageSummary
+  type OrchestrationCheckOutput
 } from '../../../shared/orchestration-check-output'
 import { startCheckKeepalive } from './check-keepalive'
 import { callOrchestrationMutation } from './mutation-request'
@@ -15,22 +14,14 @@ import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import { flushOrchestrationStdout, resolveCompatibilityCliCommand } from './runtime-compatibility'
 import { orchestrationCallerLabel, resolveOrchestrationTerminalHandle } from './terminal-identity'
 
-type CheckResult = {
-  messages: MessageSummary[]
-  count: number
-  formatted?: string
-  deliveryId?: string | null
-  runId?: string
-  timedOut?: boolean
-  cancelled?: boolean
-  connectionLost?: boolean
-  legacyCompatibility?: LegacyCompatibilityResult
-}
+type CheckResult = OrchestrationCheckOutput & { runId?: string }
 
 export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
   'orchestration check': async ({ flags, client, cwd, json }) => {
     const wait = flags.has('wait')
     const peek = flags.has('peek')
+    const ack = getOptionalStringFlag(flags, 'ack')
+    const acknowledgeOnly = !!ack && !wait && !peek && !flags.has('unread') && !flags.has('all')
     // Why: older runtimes strip unknown peek and run --unread --peek as destructive mark-read.
     if ([flags.has('unread'), peek, flags.has('all')].filter(Boolean).length > 1) {
       throw new RuntimeClientError(
@@ -51,16 +42,17 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
       result = await callOrchestrationMutation<CheckResult>(client, flags, 'orchestration.check', {
         terminal,
         terminalPaneKey: paneKey || undefined,
-        // Why: old runtimes degrade peek to non-consuming all mode instead of destructive mark-read.
-        unread: flags.has('unread') ? true : peek ? false : undefined,
-        peek: peek ? true : undefined,
+        // Old runtimes strip ackOnly; peek/unread:false still prevents them from taking new mail.
+        unread: flags.has('unread') ? true : peek || acknowledgeOnly ? false : undefined,
+        peek: peek || acknowledgeOnly ? true : undefined,
         all: flags.has('all') ? true : undefined,
+        ...(ack ? { ackOnly: acknowledgeOnly } : {}),
         types: getOptionalStringFlag(flags, 'types'),
         format: flags.has('format') ? true : undefined,
         inject: flags.has('inject') ? true : undefined,
         compatibilityCliCommand: resolveCompatibilityCliCommand(),
         run: getOptionalStringFlag(flags, 'run'),
-        ack: getOptionalStringFlag(flags, 'ack'),
+        ack,
         wait: wait ? true : undefined,
         timeoutMs
       })
@@ -70,11 +62,21 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     if (peek) {
       result = filterLegacyPeekResult(result, wait)
     }
+    if (acknowledgeOnly && result.result.acknowledged === ack) {
+      // An older host may include the (unconsumed) peek rows in its acknowledgment.
+      result = {
+        ...result,
+        result: { ...result.result, count: 0, messages: [], formatted: undefined }
+      }
+    }
     result = {
       ...result,
       result: prepareOrchestrationCheckOutput(result.result, callerLabel, flags.has('format'))
     }
-    printResult(result, json, (value) => formatOrchestrationCheckText(value, callerLabel))
+    printResult(result, json, (value) => {
+      const text = formatOrchestrationCheckText(value, callerLabel)
+      return value.next ? `${text}\n${value.next}` : text
+    })
     const compatibilityAck = result.result.legacyCompatibility?.ackMessageIds
     if (compatibilityAck && compatibilityAck.length > 0) {
       await flushOrchestrationStdout()

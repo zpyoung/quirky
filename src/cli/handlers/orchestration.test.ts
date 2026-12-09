@@ -458,6 +458,28 @@ describe('orchestration timeout flag validation', () => {
     })
   })
 
+  it('uses a non-consuming legacy RPC encoding for --ack without an explicit read', async () => {
+    process.env.QUIRKY_TERMINAL_HANDLE = 'term_worker'
+    callMock.mockResolvedValue({
+      result: {
+        acknowledged: 'delivery_old',
+        count: 1,
+        messages: [{ id: 'next', from_handle: 'a' }]
+      }
+    })
+    vi.mocked(printResult).mockClear()
+    await invokeCheck(new Map([['ack', 'delivery_old']]))
+    expect(callMock).toHaveBeenCalledWith(
+      'orchestration.check',
+      expect.objectContaining({ ack: 'delivery_old', ackOnly: true, peek: true, unread: false })
+    )
+    expect(printResult).toHaveBeenCalledWith(
+      expect.objectContaining({ result: expect.objectContaining({ count: 0, messages: [] }) }),
+      true,
+      expect.any(Function)
+    )
+  })
+
   it('filters already-read rows from a peek response for pre-peek runtimes', async () => {
     process.env.QUIRKY_TERMINAL_HANDLE = 'term_worker'
     callMock.mockResolvedValue({

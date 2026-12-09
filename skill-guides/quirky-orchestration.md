@@ -2,8 +2,8 @@
 name: quirky-orchestration
 description: >-
   Coordinate supervised Quirky workers, or work as a dispatched worker
-  (heartbeats, ask, worker_done): threaded messages, blocking ask/reply, task
-  dispatch, worker_done/escalation waits, task DAGs, decision gates,
+  (ask, mail, worker_done): supervised dispatch, threaded questions and replies,
+  worker reports, task dependencies, decision gates,
   coordinator loops, and decomposing work across agents. Use `quirky-cli` for full
   ownership handoffs — "hand off", "handoff", "handover", "give this to another
   agent", "another worktree" — unless asked to supervise, monitor, or coordinate
@@ -20,10 +20,8 @@ which attempt is authoritative, and when supervised work has settled.
 
 **Result:** every in-scope Task has one explicit outcome and every settled worker
 terminal has a next owner or cleanup decision. **Next consumer:** the user who
-requested supervision. **Done:** all expected Dispatches have settled, every
-delivered message was processed before acknowledgment, each settled worker was
-reused, explicitly retained, or released, and the turn ends only when the report
-to that user names, per Task, its outcome, the evidence behind it, and any
+requested supervision. **Done:** all expected Dispatches have settled, their mail
+has been handled, and your report names each Task's outcome, evidence, and any
 unresolved blocker.
 
 **Safe failure:** preserve work and authority and report the state as unknown or
@@ -78,40 +76,36 @@ requested.
 
 The injected preamble is authoritative. A dispatched worker must:
 
-1. Do only the current Task and use the preamble's `ask` command for a blocking
-   coordinator question. Never open a local question TUI the coordinator cannot
-   answer. Resume the same message ID after an ask timeout.
-2. Send heartbeats only at the cadence in the preamble, and only when it asks for
-   them. A heartbeat proves liveness, not completion. If a background loop sends
-   them, restart it if it expires mid-task, and stop it before `worker_done`.
-3. Read coordinator follow-ups at each natural checkpoint — before starting a
-   new file, after a test run — and once more immediately before `worker_done`:
-   `QUIRKY orchestration check --terminal <your_handle> --json`.
-   After processing every message, ack the batch, which returns the next one, and
-   repeat until `count` is 0; an unacked batch replays and hides newer mail:
-   `QUIRKY orchestration check --terminal <your_handle> --ack <delivery_id> --json`.
-4. Send `worker_done` exactly once, from the dispatched terminal, with a
-   three-sentence executive summary, both lifecycle IDs, and explicit
-   `--outcome succeeded` or `--outcome failed`. Never encode failure only in prose.
-5. Append `--files-modified` and `--report-path` only with real values when
-   applicable. After `worker_done`, end the dispatched turn and idle; do not poll
-   or start new work.
+1. Do the current Task. Use the preamble's `ask` command for a coordinator
+   question, then end your turn. Quirky wakes you with the answer on current
+   hosts. If a blocking wait times out, resume the same question ID.
+2. Read coordinator mail on wake and at natural checkpoints, including just
+   before `worker_done`: `QUIRKY orchestration check --json`. Process every
+   returned message; run `check` again if more is waiting.
+3. Send `worker_done` once, with both lifecycle IDs, explicit `--outcome
+   succeeded` or `--outcome failed`, and a short summary of what changed and
+   what remains. Add `--files-modified` or `--report-path` only for real values.
+   End your turn after the report; do not poll or start new work.
 
 A direct user instruction after completion starts new user-owned work and takes
 precedence over the idle rule. Do not reuse the settled lifecycle IDs.
 
 ## Canonical supervised loop
 
-Confirm the runtime, bind one Run, and start the full independent wave before
-waiting. `worker-start --spec` creates the Task and its attempt in one call:
+Confirm the runtime, bind a Run, and start the independent wave before ending
+your turn. `worker-start --spec` creates the Task and its first attempt together.
+Use `--spec-file <path>` (or `--spec-file -` for stdin) for longer instructions.
 
 ```text
 QUIRKY status --json
 QUIRKY orchestration run-create --objective "<objective>" --json
 QUIRKY orchestration worker-start --spec "<worker A task>" --worktree current --agent codex --json
 QUIRKY orchestration worker-start --spec "<worker B task>" --worktree current --agent claude --json
-QUIRKY orchestration check --wait --types "worker_done,escalation,question" --timeout-ms 900000 --json
 ```
+
+End your turn after dispatching the wave. Quirky wakes you for questions,
+escalations, completion, and workers that stop before reporting. Don't poll
+with `check --wait` or a background command.
 
 After a restart, resume your own Run with `run-use --id <run_id>`. A worker
 cannot bind the Run it works for or an ancestor, and cannot use
@@ -119,9 +113,9 @@ cannot bind the Run it works for or an ancestor, and cannot use
 coordinator directs a handoff, a replacement worker may resume a separate Run
 with plain `run-use`.
 
-If `worker-start` exits non-zero, do not relaunch. Read the receipt's
-`failedStage` and `residualResources`, then load
-`references/recovery-and-cleanup.md`.
+If `worker-start` exits non-zero, do not relaunch. Read the receipt and load
+`references/recovery-and-cleanup.md`. Diagnostics use `--full --json` on
+`worker-show`; do not rerun a mutation just to get full output.
 
 Use `task-create` plus `worker-start --task <task_id>` for planned fan-out with
 dependencies or a retry of a known Task. Use dependencies only for real ordering
@@ -130,35 +124,17 @@ workers obey the depth limit, and a new Run does not reset the caller's depth.
 A dispatched worker starts its own helpers with `worker-start --spec` on the Run
 it works for, without `run-create`; the helpers report to that worker.
 
-A consuming `check` names its caller with `--terminal <handle>`, never `--from`;
-omit it inside the coordinator's own Quirky terminal. It returns the bound Run's
-oldest FIFO Delivery and replays that batch until acknowledged. Process every
-message: reply to questions, validate each `worker_done` against the expected
-active Dispatch, and decide each settled terminal's next owner before the ack:
+On wake, use `QUIRKY orchestration check --json`. It marks the returned batch
+handled; process each message and check again if more is waiting. `--peek` and
+`--all` inspect without consuming. If an older host returns a `deliveryId`
+without `deliveryAcknowledged: true`, handle that batch and pass the ID to
+`check --ack <delivery_id>`; run `check` separately for new mail.
 
-```text
-QUIRKY orchestration reply --id <message_id> --body "<answer>" --json
-QUIRKY orchestration worker-release --dispatch <dispatch_id> --json
-QUIRKY orchestration check --ack <delivery_id> --wait --types "worker_done,escalation,question" --timeout-ms 900000 --json
-```
-
-Keep waiting until every expected Dispatch settles. A timeout or empty result is
-a checkpoint, not a failure. Do not stop, retry, release, or launch a duplicate
-editor without the positive proof `## Outcome` requires.
-
-After three consecutive empty waits, stop waiting blindly and enumerate with
-`QUIRKY orchestration worker-list --include-remote --json` (defaults to the bound
-Run; `--run <run_id>` overrides; the receipt's `scope` names which), acting on
-each row's `projection.attention` categories, `projection.attention.requiresAction`, and literal `projection.nextAction` argv.
-Rows come newest first and page at 100: while `page.hasMore`, follow `page.nextCursor` with `--cursor <value>`.
-A `none` `nextAction` has no argv to run: read `liveness.reason` and keep waiting
-with `check --wait`. Absence never earns an argv; settlement and pending work still do.
-Leave the wait only on positive proof the agent stopped: `exited` liveness, the
-worker's own observation of process exit, or a transcript whose final agent turn
-sent no `worker_done`. Then load `references/recovery-and-cleanup.md` and choose
-`worker-stop` or `worker-abandon` explicitly. `unverifiable` is absence,
-including when `worker-show` reports `agentWait` null. Absence never authorizes
-stop, abandon, retry, or release; keep waiting or inspect.
+Reply to questions with `QUIRKY orchestration reply --id <message_id> --body
+"<answer>"`. Match completion reports to the expected Dispatch. An empty
+inbox is not a failure. If you need to inspect outstanding workers, use
+`worker-list --json` and act on its `projection.nextAction` argv, if present.
+Treat an unknown observation as unknown, not as permission to retry.
 
 `worker-start` is the normal path, composing placement, terminal readiness,
 prompt injection, and supervised resource ownership. `dispatch --inject` leaves
@@ -176,20 +152,12 @@ Every Task spec must be self-contained and name:
 
 ## Completion accounting
 
-After an accepted success or failure report, immediately do exactly one:
-
-1. Reuse the same proven agent terminal for an immediate follow-up Dispatch.
-2. Record user-requested retention with `worker-retain`.
-3. Run `worker-release`.
-
-Release is post-settlement cleanup, not cancellation. Only an accepted
-settlement authorizes it; no other observation does. If release is uncertain,
-follow its exact recovery receipt and never substitute `terminal close`.
-
-A valid `worker_done` settles the Task and Dispatch automatically; do not follow
-it with `task-update --status completed`. Enumerate the terminals still owing a
-decision with `worker-list --run <run_id> --terminal-state reclaimable --json`,
-and do not end the coordinator turn until it returns none.
+An accepted `worker_done` settles the Task and Dispatch. Don't follow it with
+`task-update --status completed`. Quirky normally archives and releases the
+owned worker terminal after the turn ends. Keep it open with
+`worker-keep-open --dispatch <dispatch_id>` when the user wants it kept, or
+start it with `--keep-open`. For a terminal still owing explicit cleanup, use
+`worker-release` only after settlement; never substitute `terminal close`.
 
 ## Conditional references
 
@@ -205,9 +173,9 @@ older CLI rejects `--full`, keep this kernel's safety floor, use that command's
 | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | Expanded DAG waves, launch model/effort, same-terminal reuse, or review ownership                             | `references/coordinator-loop.md`          |
 | You are a dispatched worker and the live preamble does not answer your question, or `check` returned an error | `references/worker-contract.md`           |
-| New worktree, exact workspace, SSH, WSL, or connected-server placement                                        | `references/placement-and-remote.md`      |
-| Inbox replay, follow-up messages, group addresses, or decision gates                                          | `references/messaging-and-gates.md`       |
-| Failed/stopped/unknown attempts, retry, stop, abandon, retain, or uncertain release                           | `references/recovery-and-cleanup.md`      |
+| New worktree, exact workspace, SSH, or connected-server placement                                             | `references/placement-and-remote.md`      |
+| Mail, follow-ups, group addresses, or decision gates                                                          | `references/messaging-and-gates.md`       |
+| Failed/stopped/unknown attempts, retry, stop, abandon, keep-open, or uncertain release                        | `references/recovery-and-cleanup.md`      |
 | Custom argv or terminal topology that `worker-start` cannot express                                           | `references/low-level-topology.md`        |
 | Any legacy label, adopted Run, compatibility receipt, or takeover                                             | `references/legacy-contract-migration.md` |
 

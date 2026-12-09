@@ -1,9 +1,13 @@
 import type { CommandHandler } from '../../dispatch'
+import { readTextOrFileFlag } from '../../command-body-input'
 import { printResult } from '../../format'
 import { getOptionalStringFlag } from '../../flags'
 import { RuntimeClientError } from '../../runtime-client'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import {
+  ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../shared/protocol-version'
 import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../../../shared/agent-session-runtime-capabilities'
 import { isChatProviderAgent } from '../../../shared/chat-provider'
 import { callOrchestrationMutation } from './mutation-request'
@@ -11,15 +15,38 @@ import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import { isDevCliInvocation } from './runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from './terminal-identity'
 import { formatWorkerStart } from './worker-output'
+import { compactOrchestrationText } from './compact-output'
 import { renderResolvedOrchestrationCommand } from '../../orchestration-mutation-recovery'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async ({ flags, client, cwd, json }) => {
+    const task = getOptionalStringFlag(flags, 'task')
+    if (task && (flags.has('spec') || flags.has('spec-file'))) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use --task, --spec, or --spec-file, not more than one.'
+      )
+    }
+    const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
+    if (spec !== undefined && !spec.trim()) {
+      throw new RuntimeClientError('invalid_argument', 'Task spec cannot be empty.')
+    }
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const keepOpen = flags.has('keep-open')
+    if (keepOpen || model || effort) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (
+        keepOpen &&
+        !status.result.capabilities?.includes(ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Quirky runtime does not support --keep-open.'
+        )
+      }
+      if (
+        (model || effort) &&
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
         )
@@ -44,8 +71,6 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         )
       }
     }
-    const task = getOptionalStringFlag(flags, 'task')
-    const spec = getOptionalStringFlag(flags, 'spec')
     const taskTitle = getOptionalStringFlag(flags, 'task-title')
     const deps = getOptionalStringFlag(flags, 'deps')
     const parent = getOptionalStringFlag(flags, 'parent')
@@ -61,6 +86,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       effects: unknown[]
       residualResources: unknown[]
       nextCommands?: string[]
+      next?: string
+      workstreamMembership?: { workstreamId: string; registered: boolean; reason?: string }
     }>(client, flags, 'orchestration.workerStart', {
       task,
       ...(spec ? { spec } : {}),
@@ -75,6 +102,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
+      ...(keepOpen ? { keepOpen: true } : {}),
       agent,
       ...(engine ? { engine } : {}),
       model,
@@ -100,6 +128,51 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
           }
         }
       : result
-    printResult(renderedResult, json, formatWorkerStart)
+    const value = renderedResult.result
+    if (flags.has('full') || value.state !== 'ready') {
+      printResult(renderedResult, json, formatWorkerStart)
+      return
+    }
+    const effects = value.effects ?? []
+    const terminal = effects.find(
+      (effect) =>
+        typeof effect === 'object' &&
+        effect !== null &&
+        'kind' in effect &&
+        effect.kind === 'terminal' &&
+        'role' in effect &&
+        effect.role === 'agent'
+    )
+    const workspace = effects.find(
+      (effect) =>
+        typeof effect === 'object' &&
+        effect !== null &&
+        'kind' in effect &&
+        effect.kind === 'worktree'
+    )
+    const compact = {
+      dispatchId: value.dispatchId,
+      taskId: value.taskId,
+      runId: value.runId,
+      state: value.state,
+      terminal: terminal && 'id' in terminal ? terminal.id : undefined,
+      workspace: workspace && 'id' in workspace ? workspace.id : undefined,
+      mode: value.mode,
+      warning: value.warning,
+      workstreamMembership: value.workstreamMembership,
+      next: value.next
+    }
+    printResult({ ...renderedResult, result: compact }, json, (row) => {
+      const message = formatWorkerStart(row)
+      return [
+        message,
+        typeof row.terminal === 'string'
+          ? `Terminal: ${compactOrchestrationText(row.terminal)}`
+          : '',
+        row.next
+      ]
+        .filter(Boolean)
+        .join('\n')
+    })
   }
 }

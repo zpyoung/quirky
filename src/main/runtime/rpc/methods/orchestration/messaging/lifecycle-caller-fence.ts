@@ -17,6 +17,7 @@ export function assertLifecycleCallerIsNotAnotherParty(
     from: string
     fromPaneKey: string | undefined
     evidence: OrchestrationCompatibilityEvidence | undefined
+    checkingMail?: boolean
   }
 ): void {
   const { evidence } = args
@@ -46,7 +47,9 @@ export function assertLifecycleCallerIsNotAnotherParty(
   if (party) {
     throw new OrchestrationError(
       'consumer_fenced',
-      `This terminal is ${party} and cannot report as ${args.from}; run the command from the worker's own terminal. No effects were applied.`,
+      args.checkingMail
+        ? `This terminal is ${party} and cannot consume mail as ${args.from}; run check from the mailbox owner's terminal. No effects were applied.`
+        : `This terminal is ${party} and cannot report as ${args.from}; run the command from the worker's own terminal. No effects were applied.`,
       { effectsApplied: false }
     )
   }

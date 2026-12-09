@@ -95,11 +95,11 @@ describe('orchestration.check on a federated attachment across a restart', () =>
     store.markRemoteAttachmentReady(dispatchId)
   }
 
-  it('replays the coordinator instruction and takes its ack after the app restarts', async () => {
+  it('takes an older host’s outstanding instruction once after the app restarts', async () => {
     directory = mkdtempSync(join(tmpdir(), 'quirky-federated-check-'))
     const path = join(directory, 'orchestration.db')
 
-    const first = launch(path)
+    launch(path)
     attach(db as OrchestrationDb, DISPATCH_ID, 'run_coordinator')
     importFederatedControlMessage(db as OrchestrationDb, {
       dispatchId: DISPATCH_ID,
@@ -115,19 +115,23 @@ describe('orchestration.check on a federated attachment across a restart', () =>
       })
     })
 
-    const delivered = await check(first)
-    expect(delivered.messages.map((message) => message.id)).toEqual(['msg_federated_1'])
-    expect(delivered.runId).toBe('run_coordinator')
-    expect(delivered.replayed).toBe(false)
-    const deliveryId = delivered.deliveryId as string
-    expect(deliveryId).not.toBeNull()
+    const store = db as OrchestrationDb
+    const attachment = store.getRemoteDispatchAttachment(DISPATCH_ID)!
+    const deliveryId = store.getOrCreateMailboxDelivery({
+      runId: 'run_coordinator',
+      mailboxHandle: `dispatch:${DISPATCH_ID}`,
+      consumerGeneration: attachment.consumer_generation,
+      consumerSource: 'attachment'
+    })!.delivery.id
     ;(db as OrchestrationDb).close()
 
-    // The worker's process outlives the app; its instruction is still unacknowledged.
+    // This batch was created under the pre-V3 replay-until-ack contract.
     const second = launch(path)
     const replayed = await check(second)
     expect(replayed.deliveryId).toBe(deliveryId)
     expect(replayed.replayed).toBe(true)
+    expect(replayed.runId).toBe('run_coordinator')
+    expect(await check(second)).toMatchObject({ count: 0, messages: [] })
     expect(replayed.messages.map((message) => message.id)).toEqual(['msg_federated_1'])
 
     const acknowledged = await check(second, { ack: deliveryId })

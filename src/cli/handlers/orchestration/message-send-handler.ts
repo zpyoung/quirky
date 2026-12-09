@@ -3,6 +3,8 @@ import { printResult } from '../../format'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../../flags'
 import { RuntimeClientError } from '../../runtime-client'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session-caller-env'
+import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration-runtime-capabilities'
+import type { RuntimeStatus } from '../../../shared/runtime-types'
 import { requireWorkerDoneSettlement } from '../orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
 import { callOrchestrationMutation } from './mutation-request'
@@ -32,6 +34,8 @@ type OrchestrationSendResult =
   | {
       message: { id: string; run_id?: string }
       lifecycle?: LifecycleSendResult
+      interrupt?: 'stop requested' | 'stopped current turn' | 'stop unavailable'
+      next?: string
       warnings?: SendRecipientWarning[]
     }
   | {
@@ -84,6 +88,27 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       // Why: focus isn't lifecycle authority — an identity-less subprocess must fail closed rather than guess the worker.
       throwNoActiveSenderTerminal()
     }
+    if (flags.has('interrupt')) {
+      if (
+        !to?.startsWith('dispatch:') ||
+        type === 'worker_done' ||
+        type === 'heartbeat' ||
+        type === 'escalation' ||
+        type === 'decision_gate'
+      ) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--interrupt requires an exact Dispatch recipient and cannot accompany a lifecycle report.'
+        )
+      }
+      const { result } = await client.call<RuntimeStatus>('status.get')
+      if (!result.capabilities?.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Quirky runtime does not support --interrupt. No message was sent.'
+        )
+      }
+    }
 
     // Why: lifecycle senders preserve QUIRKY_TERMINAL_HANDLE across restarts for older runtimes.
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
@@ -96,6 +121,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId: getOptionalStringFlag(flags, 'thread-id'),
+      ...(flags.has('interrupt') ? { interrupt: true } : {}),
       payload: getOptionalStructuredMessagePayload(flags),
       // Why: pane key is the remint-stable sender identity the runtime verifies lifecycle ownership against; older runtimes strip it.
       // A session names itself by its id alone.
@@ -127,7 +153,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           ? [line, ...warnings.map((warning) => `Warning: ${warning.message}`)].join('\n')
           : line
       if ('message' in value) {
-        return withWarnings(`Sent ${value.message.id}`)
+        const interrupt = flags.has('interrupt')
+          ? `\nInterrupt: ${value.interrupt ?? 'not confirmed by the connected runtime'}`
+          : ''
+        return withWarnings(
+          `Sent ${value.message.id}${interrupt}${value.next ? `\n${value.next}` : ''}`
+        )
       }
       if ('relay' in value) {
         if (value.relay.destination === 'worker') {

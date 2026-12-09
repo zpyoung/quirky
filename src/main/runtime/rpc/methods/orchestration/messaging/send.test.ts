@@ -8,6 +8,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/protocol-version'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { MessageWake } from '../../../../runtime-message-waiters'
 
 function lifecycleGroupRecipientError(
   type: 'worker_done' | 'heartbeat' | 'escalation' | 'decision_gate'
@@ -102,7 +103,7 @@ describe('orchestration RPC methods', () => {
       })) as { message: { to_handle: string } }
 
       expect(result.message.to_handle).toBe(`run:${activeRunId}`)
-      await expect(waiting).resolves.toBe('notified')
+      await expect(waiting).resolves.toBeInstanceOf(MessageWake)
     })
 
     it('routes exact Dispatch mail independently of terminal handles', async () => {
@@ -440,7 +441,7 @@ describe('orchestration RPC methods', () => {
       expect(db.getMessageById(result.message.id)).toMatchObject({ read: 1 })
     })
 
-    it('still wakes waiters for a heartbeat on an active dispatch', async () => {
+    it('keeps compatibility heartbeats from waking waiters on an active dispatch', async () => {
       setup()
       const task = db.createTask({ spec: 'work' })
       const dispatch = createRootDispatch(db, task.id, 'term_worker')
@@ -455,7 +456,25 @@ describe('orchestration RPC methods', () => {
         payload: JSON.stringify({ dispatchId: dispatch.id })
       })
 
-      expect(notify).toHaveBeenCalledWith(`run:${activeRunId}`, 'heartbeat')
+      expect(notify).not.toHaveBeenCalled()
+    })
+
+    it('records an explicit worker status without waking the coordinator', async () => {
+      setup()
+      createRootDispatch(db, db.createTask({ spec: 'work' }).id, 'term_worker')
+      const notify = vi.spyOn(runtime, 'notifyMessageArrived')
+      expect(
+        await call('orchestration.send', {
+          from: 'term_worker',
+          type: 'status',
+          subject: 'Still working'
+        })
+      ).toMatchObject({ passive: true })
+      expect(notify).not.toHaveBeenCalled()
+      expect(db.getUnreadMessages(`run:${activeRunId}`)).toMatchObject([
+        { subject: 'Still working' }
+      ])
+      expect(db.getUndeliveredUnreadMessages(`run:${activeRunId}`, undefined, {})).toEqual([])
     })
 
     it('allows an omitted recipient so an active Dispatch can default to its Run', () => {
