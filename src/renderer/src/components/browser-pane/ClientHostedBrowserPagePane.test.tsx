@@ -279,7 +279,7 @@ describe('ClientHostedBrowserPagePane', () => {
     )
 
     expect(mocks.attach).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('Client-hosted browser unavailable')).not.toBeNull()
+    expect(screen.getByText('This tab runs on your server')).not.toBeNull()
     expect(document.querySelector('webview')).toBeNull()
   })
 
@@ -301,9 +301,9 @@ describe('ClientHostedBrowserPagePane', () => {
       />
     )
 
-    expect(screen.getByText(/Signed-in and other transient page state may differ/)).not.toBeNull()
+    expect(screen.getByText(/Sign-in state may differ/)).not.toBeNull()
     await act(async () => {
-      screen.getByRole('button', { name: 'Reopen on server' }).click()
+      screen.getByRole('button', { name: 'Open on server' }).click()
     })
 
     expect(mocks.createBrowserTab).toHaveBeenCalledWith({

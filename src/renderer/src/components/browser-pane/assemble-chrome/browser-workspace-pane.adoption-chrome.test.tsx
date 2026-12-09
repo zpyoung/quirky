@@ -607,7 +607,7 @@ describe.each([
     // The host has not minted this page yet: attaching would throw for an id the retained registry
     // has never seen and strand the pane on the unavailable notice.
     expect(mocks.attach).not.toHaveBeenCalled()
-    expect(screen.queryByText('Client-hosted browser unavailable')).toBeNull()
+    expect(screen.queryByText('This tab runs on your server')).toBeNull()
 
     const staged = startEditing('example.int')
     act(() => staged.setSelectionRange(3, 7))
@@ -651,7 +651,7 @@ describe.each([
       mocks.attach.mock.invocationCallOrder.at(-1) as number
     )
     // The claim the attach double models: out of order it throws, and this is where that lands.
-    expect(screen.queryByText('Client-hosted browser unavailable')).toBeNull()
+    expect(screen.queryByText('This tab runs on your server')).toBeNull()
     // ...without rebuilding the chrome around it, which is what the key change bought.
     expect(addressBar()).toBe(bar)
   })
@@ -725,7 +725,7 @@ describe.each([
     // The recovered page keeps its id but not its generation, so attaching now would strand the
     // pane on the unavailable notice.
     expect(mocks.attach).not.toHaveBeenCalled()
-    expect(screen.queryByText('Client-hosted browser unavailable')).toBeNull()
+    expect(screen.queryByText('This tab runs on your server')).toBeNull()
 
     act(() => adoptOntoClient())
     act(() => flushFrames())

@@ -350,7 +350,7 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
       { attaches: false }
     )
 
-    expect(screen.getByText('Client-hosted browser unavailable')).not.toBeNull()
+    expect(screen.getByText('This tab runs on your server')).not.toBeNull()
     // 'Copy Address' belongs to the load-failure overlay alone; the toolbar's own button reads
     // 'Retry' whenever a loadError stands, attached or not.
     expect(screen.queryByRole('button', { name: 'Copy Address' })).toBeNull()

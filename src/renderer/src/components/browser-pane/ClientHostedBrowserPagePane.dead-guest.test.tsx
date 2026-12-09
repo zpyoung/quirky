@@ -139,7 +139,7 @@ describe('client-hosted browser pane over a dead guest', () => {
     })
 
     expect(() => render(paneElement(true))).not.toThrow()
-    expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+    expect(screen.getByText('This tab runs on your server')).toBeTruthy()
     expect(mocks.detach).toHaveBeenCalled()
     expect(mocks.recordBreadcrumb).toHaveBeenCalledWith('browser_client_page_guest_unavailable', {
       browserPageId: 'page-a',
@@ -168,7 +168,7 @@ describe('client-hosted browser pane over a dead guest', () => {
   it('flips to the unavailable notice when the guest renderer goes away after attach', () => {
     const onUpdatePageState = vi.fn()
     render(paneElement(true, { browserTab: page({ loading: true }), onUpdatePageState }))
-    expect(screen.queryByText('Client-hosted browser unavailable')).toBeNull()
+    expect(screen.queryByText('This tab runs on your server')).toBeNull()
     onUpdatePageState.mockClear()
 
     // The registry pulls the tag out of the DOM on this event without telling the pane.
@@ -177,7 +177,7 @@ describe('client-hosted browser pane over a dead guest', () => {
       webview.dispatchEvent(new Event('render-process-gone'))
     })
 
-    expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+    expect(screen.getByText('This tab runs on your server')).toBeTruthy()
     expect(mocks.detach).toHaveBeenCalled()
     expect(onUpdatePageState).toHaveBeenCalledWith('page-a', { loading: false })
     expect(mocks.recordBreadcrumb).toHaveBeenCalledWith('browser_client_page_guest_unavailable', {
@@ -195,7 +195,7 @@ describe('client-hosted browser pane over a dead guest', () => {
       webview.dispatchEvent(new Event('destroyed'))
     })
 
-    expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+    expect(screen.getByText('This tab runs on your server')).toBeTruthy()
     expect(mocks.recordBreadcrumb).toHaveBeenCalledWith(
       'browser_client_page_guest_unavailable',
       expect.objectContaining({ reason: 'destroyed' })
@@ -220,7 +220,7 @@ describe('client-hosted browser pane over a dead guest', () => {
       webview.dispatchEvent(new Event('did-navigate'))
     })
 
-    expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+    expect(screen.getByText('This tab runs on your server')).toBeTruthy()
     expect(onUpdatePageState).toHaveBeenCalledWith('page-a', { loading: false })
   })
 
@@ -236,7 +236,7 @@ describe('client-hosted browser pane over a dead guest', () => {
       webview.dispatchEvent(pageNavigationStart())
     })
 
-    expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+    expect(screen.getByText('This tab runs on your server')).toBeTruthy()
     // The navigation start writes loading:true first; the loss must be the last word.
     expect(onUpdatePageState.mock.calls.at(-1)).toEqual(['page-a', { loading: false }])
   })
@@ -250,7 +250,7 @@ describe('client-hosted browser pane over a dead guest', () => {
     act(() => webview.dispatchEvent(pageNavigationStart()))
 
     expect(onUpdatePageState).not.toHaveBeenCalled()
-    expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+    expect(screen.getByText('This tab runs on your server')).toBeTruthy()
   })
 
   it('uses the guarded title snapshot if the guest dies immediately afterward', () => {
@@ -275,7 +275,7 @@ describe('client-hosted browser pane over a dead guest', () => {
 
     act(() => webview.dispatchEvent(new Event('did-fail-load')))
 
-    expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+    expect(screen.getByText('This tab runs on your server')).toBeTruthy()
     expect(onUpdatePageState.mock.calls.at(-1)).toEqual(['page-a', { loading: false }])
   })
 

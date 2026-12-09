@@ -117,7 +117,7 @@ function loadingShown(): boolean {
 }
 
 function noticeShown(): boolean {
-  return screen.queryByText('Client-hosted browser unavailable') !== null
+  return screen.queryByText('This tab runs on your server') !== null
 }
 
 describe('restored client-hosted recovery window', () => {
@@ -153,7 +153,7 @@ describe('restored client-hosted recovery window', () => {
 
     expect(noticeShown()).toBe(true)
     expect(loadingShown()).toBe(false)
-    expect(screen.getByRole('button', { name: 'Reopen on server' })).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Open on server' })).not.toBeNull()
   })
 
   // Why the row itself is checked: deleting it is the failure mode this replaced. The user decides.
