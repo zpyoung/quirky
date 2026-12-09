@@ -290,9 +290,19 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.lastClientRequestAt = Date.now()
         this.handleWebSocketBinaryMessage(bytes, socket.ws)
       },
-      onReady: (socket) => {
+      onReady: (socket, firstPairedDevice) => {
         logClientConnection('connected', socket)
         this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
+        if (firstPairedDevice) {
+          this.emitDesktopPairingNotification({
+            kind: 'device-paired',
+            deviceId: firstPairedDevice.deviceId,
+            deviceName: firstPairedDevice.name,
+            scope: firstPairedDevice.scope,
+            source: socket.transport.sourceClass ?? 'private',
+            pairedAt: Date.now()
+          })
+        }
         // Why: first authenticated mobile/remote client starts path-candidate tracking.
         // Activation is a local-host concern: candidate buffers live on the
         // buffer-owning host's runtime, so a remote runtime proxy may

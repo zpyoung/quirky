@@ -66,6 +66,8 @@ export class DeviceRegistry {
   /** First sightings this session, kept even when their persist failed. */
   private readonly seenDeviceIds = new Set<string>()
   private firstSightingRetryPending = false
+  // Why: a first sighting whose persist threw still reports the pairing on the next sighting.
+  private readonly pendingFirstPairingNotices = new Set<string>()
   private readonly writer: DeviceRegistryWriter
 
   constructor(userDataPath: string) {
@@ -402,15 +404,27 @@ export class DeviceRegistry {
    * Windows every save spawns PowerShell synchronously to reapply the registry's ACL.
    * The first-ever sighting still persists inline: rotatePendingDevice drops entries that disk says were
    * never scanned, so only that 0 -> non-zero transition is load-bearing.
+   * Returns the primary row on its first sighting, so the desktop can announce the new pairing.
    */
   updateLastSeenDeferred(
     deviceId: string,
     sourceClass?: NetworkSourceClass,
     framing?: DeviceSightingFraming
-  ): void {
+  ): DeviceEntry | null {
     const existing = this.getDevice(deviceId)
-    if (!existing || existing.lastSeenAt === 0) {
-      return existing ? this.updateLastSeen(deviceId, sourceClass, framing) : undefined
+    if (!existing) {
+      return null
+    }
+    if (existing.lastSeenAt === 0) {
+      const isPrimary =
+        existing.parentDeviceId === undefined &&
+        existing.forkedFrom === undefined &&
+        existing.ephemeral !== true
+      if (isPrimary) {
+        this.pendingFirstPairingNotices.add(deviceId)
+      }
+      this.updateLastSeen(deviceId, sourceClass, framing)
+      return this.pendingFirstPairingNotices.delete(deviceId) ? existing : null
     }
     const seenAt = Date.now()
     this.devices = this.devices.map((device) =>
@@ -419,6 +433,7 @@ export class DeviceRegistry {
         : device
     )
     this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
+    return this.pendingFirstPairingNotices.delete(deviceId) ? existing : null
   }
 
   private scheduleLastSeenFlush(delayMs: number): void {

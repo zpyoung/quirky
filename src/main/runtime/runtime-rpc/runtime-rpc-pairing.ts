@@ -1,6 +1,7 @@
 import type { RuntimeDeviceGrant } from '../rpc/rpc-caller-scope'
 import type { DeviceRegistry, DeviceScope, TokenDeviceEntry } from '../device-registry'
 import type { E2EEKeypair } from '../e2ee-keypair'
+import type { DesktopPairingNotification } from '../../../shared/desktop-pairing-notification'
 import type { MobileSocketWiring } from '../rpc/mobile-socket-wiring'
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../../shared/pairing'
 import type { RuntimePairingReach } from '../../../shared/runtime-pairing-reach'
@@ -34,6 +35,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   // Why: only the desktop shell can surface UI; headless serve leaves this unset.
   setOnUnpairedDeviceAuthFailure(callback: (() => void) | null): void {
     this.onUnpairedDeviceAuthFailure = callback
+  }
+
+  // Why: only the desktop shell surfaces pairing notices; headless serve leaves this unset.
+  setOnDesktopPairingNotification(
+    callback: ((notification: DesktopPairingNotification) => void) | null
+  ): void {
+    this.onDesktopPairingNotification = callback
   }
 
   getWebSocketEndpoint(): string | null {

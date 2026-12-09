@@ -1,4 +1,5 @@
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import type { DesktopPairingNotification } from '../../shared/desktop-pairing-notification'
 import type { RuntimeAccessGrant } from '../../shared/runtime-access-grants'
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import type { DeviceEntry } from '../runtime/device-registry'
@@ -49,6 +50,7 @@ export type MobileHandlerDependencies = {
   firewallEnvironment?: WindowsMobileFirewallEnvironment
   openWindowsNetworkSettings?: () => Promise<void>
   consumePendingUnpairedDeviceAuthFailure?: (webContentsId: number) => boolean
+  consumePendingPairingNotifications?: (webContentsId: number) => DesktopPairingNotification[]
   encodePairingQr?: (pairingUrl: string) => Promise<MobilePairingQrResult>
   getDefaultRouteInterfaceNames?: DefaultRouteInterfaceLookup
 }
@@ -194,7 +196,12 @@ export function registerMobileHandlers(
     if (!registry) {
       return { revoked: false }
     }
-    return { revoked: await rpcServer.revokeMobileDevice(args.deviceId) }
+    const revoked = await rpcServer.revokeMobileDevice(args.deviceId)
+    // Why: a toast's Revoke can race a Settings revoke; a readable registry without the row means it is already gone.
+    if (!revoked && registry.lookupDeviceKey(args.deviceId).kind === 'unknown') {
+      return { revoked: false, alreadyRevoked: true }
+    }
+    return { revoked }
   })
 
   ipcMain.handle('mobile:revokeRuntimeAccess', (_event, args: { deviceId: string }) => {
@@ -202,7 +209,12 @@ export function registerMobileHandlers(
     if (!registry) {
       return { revoked: false }
     }
-    return { revoked: rpcServer.revokeRuntimeAccess(args.deviceId) }
+    const revoked = rpcServer.revokeRuntimeAccess(args.deviceId)
+    // Why: a toast's Revoke can race a Settings revoke; a readable registry without the row means it is already gone.
+    if (!revoked && registry.lookupDeviceKey(args.deviceId).kind === 'unknown') {
+      return { revoked: false, alreadyRevoked: true }
+    }
+    return { revoked }
   })
 
   ipcMain.handle('mobile:isWebSocketReady', () => {
@@ -242,6 +254,13 @@ export function registerMobileHandlers(
       return false
     }
     return dependencies.consumePendingUnpairedDeviceAuthFailure?.(event.sender.id) ?? false
+  })
+
+  ipcMain.handle('mobile:consumePendingPairingNotifications', (event) => {
+    if (!isWindowRenderer(event)) {
+      return []
+    }
+    return dependencies.consumePendingPairingNotifications?.(event.sender.id) ?? []
   })
 }
 

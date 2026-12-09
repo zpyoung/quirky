@@ -41,6 +41,9 @@ import { scheduleAgentLaunchRecordWarmup } from './agent-launch-record-warmup'
 import { emitServeBrowserIdentityActionLine } from '../server/serve-stdout-boundary'
 import { getBrowserIdentityModeStatus } from '../browser/browser-identity-mode-store'
 
+// Why: bounds notices queued while no renderer drains them.
+const MAX_PENDING_PAIRING_NOTIFICATIONS = 8
+
 type RuntimeService = NonNullable<typeof state.runtime>
 
 export type MainProcessRuntimeLaunchOptions = {
@@ -117,8 +120,35 @@ function installRuntimeRpc(
       }
       state.pendingUnpairedDeviceAuthFailure = false
       return true
+    },
+    consumePendingPairingNotifications: (webContentsId) => {
+      if (
+        !state.mainWindow ||
+        state.mainWindow.isDestroyed() ||
+        state.mainWindow.webContents.id !== webContentsId
+      ) {
+        return []
+      }
+      return state.pendingDesktopPairingNotifications.splice(0)
     }
   })
+  // Why: links minted by `quirky pair` and first connections of new devices are security-relevant; tell the owner.
+  if (!serveOptions) {
+    runtimeRpc.setOnDesktopPairingNotification((notification) => {
+      const queue = state.pendingDesktopPairingNotifications
+      const existingIndex = queue.findIndex((item) => item.deviceId === notification.deviceId)
+      if (existingIndex !== -1) {
+        queue.splice(existingIndex, 1)
+      }
+      queue.push(notification)
+      if (queue.length > MAX_PENDING_PAIRING_NOTIFICATIONS) {
+        queue.splice(0, queue.length - MAX_PENDING_PAIRING_NOTIFICATIONS)
+      }
+      if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+        state.mainWindow.webContents.send('mobile:pairingNotification')
+      }
+    })
+  }
   // Why: repeated direct auth failures otherwise look like a client that never connects; point users to re-pairing.
   runtimeRpc.setOnUnpairedDeviceAuthFailure(() => {
     // Why: runtime startup races renderer mount; retain the one-shot until the listener consumes it.

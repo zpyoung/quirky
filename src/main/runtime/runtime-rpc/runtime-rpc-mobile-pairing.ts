@@ -6,7 +6,21 @@ import { pairingUnavailable, type MobilePairingOffer } from './runtime-rpc-pairi
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   protected override ownerPairingOffers(): PairingOffersRpcContext {
-    return { create: (params) => createOwnerPairingOffer(this, params) }
+    return {
+      create: async (params) => {
+        const offer = await createOwnerPairingOffer(this, params)
+        if (offer.available) {
+          // Why: a link minted outside the desktop UI (`quirky pair`) is announced so the owner can revoke it.
+          this.emitDesktopPairingNotification({
+            kind: 'cli-offer-created',
+            deviceId: offer.deviceId,
+            scope: offer.scope,
+            createdAt: Date.now()
+          })
+        }
+        return offer
+      }
+    }
   }
 
   async createMobilePairingOffer(args: {

@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import type { DesktopPairingNotification } from '../../shared/desktop-pairing-notification'
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import type { PreloadApi } from '../api-types'
 
@@ -65,12 +66,16 @@ export const mobileApi = {
     }[]
   }> => ipcRenderer.invoke('mobile:listDevices'),
 
-  revokeDevice: (args: { deviceId: string }): Promise<{ revoked: boolean }> =>
+  revokeDevice: (args: {
+    deviceId: string
+  }): Promise<{ revoked: boolean; alreadyRevoked?: boolean }> =>
     ipcRenderer.invoke('mobile:revokeDevice', args),
 
   listRuntimeAccessGrants: () => ipcRenderer.invoke('mobile:listRuntimeAccessGrants'),
 
-  revokeRuntimeAccess: (args: { deviceId: string }): Promise<{ revoked: boolean }> =>
+  revokeRuntimeAccess: (args: {
+    deviceId: string
+  }): Promise<{ revoked: boolean; alreadyRevoked?: boolean }> =>
     ipcRenderer.invoke('mobile:revokeRuntimeAccess', args),
 
   isWebSocketReady: (): Promise<{ ready: boolean; endpoint: string | null }> =>
@@ -84,5 +89,14 @@ export const mobileApi = {
     const listener = () => callback()
     ipcRenderer.on('mobile:unpairedDeviceAuthFailure', listener)
     return () => ipcRenderer.removeListener('mobile:unpairedDeviceAuthFailure', listener)
+  },
+
+  consumePendingPairingNotifications: (): Promise<DesktopPairingNotification[]> =>
+    ipcRenderer.invoke('mobile:consumePendingPairingNotifications'),
+
+  onPairingNotification: (callback: () => void): (() => void) => {
+    const listener = () => callback()
+    ipcRenderer.on('mobile:pairingNotification', listener)
+    return () => ipcRenderer.removeListener('mobile:pairingNotification', listener)
   }
 } satisfies PreloadApi['mobile']

@@ -2,6 +2,10 @@ import { canShowRightSidebarForView } from '@/lib/right-sidebar-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/lib/floating-terminal'
 import { subscribeToUnpairedDeviceAuthNotification } from '../unpaired-device-auth-notification'
+import {
+  showDesktopPairingNotificationToast,
+  subscribeToDesktopPairingNotifications
+} from '../desktop-pairing-notification'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { useAppStore } from '../../store'
@@ -66,6 +70,18 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
           }
         }
       )
+    })
+  )
+
+  unsubs.push(
+    subscribeToDesktopPairingNotifications(window.api.mobile, (notification) => {
+      const store = useAppStore.getState()
+      showDesktopPairingNotificationToast(notification, {
+        openSettingsPage: store.openSettingsPage,
+        openSettingsTarget: store.openSettingsTarget,
+        revokeDevice: window.api.mobile.revokeDevice,
+        revokeRuntimeAccess: window.api.mobile.revokeRuntimeAccess
+      })
     })
   )
 

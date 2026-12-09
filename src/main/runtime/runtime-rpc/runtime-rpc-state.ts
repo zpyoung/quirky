@@ -7,6 +7,7 @@ import type { RpcTransport } from '../rpc/transport'
 import type { WebSocket } from 'ws'
 import type { DeviceRegistry } from '../device-registry'
 import type { E2EEKeypair } from '../e2ee-keypair'
+import type { DesktopPairingNotification } from '../../../shared/desktop-pairing-notification'
 import type { RuntimeHostDescriptor } from '../../../shared/runtime-host-descriptor'
 import type { UnpairedDeviceAuthThrottle } from '../rpc/unpaired-device-auth-throttle'
 import type { MobileSocketWiring } from '../rpc/mobile-socket-wiring'
@@ -72,6 +73,17 @@ export class RuntimeRpcState {
   // transports under the SAME wiring (see ensureMobileSocketWiring).
   protected detachWebSocketWiring: (() => void) | null = null
   protected onUnpairedDeviceAuthFailure: (() => void) | null = null
+  protected onDesktopPairingNotification:
+    | ((notification: DesktopPairingNotification) => void)
+    | null = null
+
+  protected emitDesktopPairingNotification(notification: DesktopPairingNotification): void {
+    try {
+      this.onDesktopPairingNotification?.(notification)
+    } catch (error) {
+      console.error('[runtime] Failed to report desktop pairing notification:', error)
+    }
+  }
   protected unpairedDeviceAuthThrottle: UnpairedDeviceAuthThrottle | null = null
   protected readonly binaryMessageRouter = new RuntimeBinaryMessageRouter()
   protected readonly wsDispatchAbortStates = new Map<

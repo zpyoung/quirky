@@ -1561,6 +1561,25 @@
         "sshManagedServer": {
           "refusedBlocked": "Quirky couldn’t set itself up on this SSH host. SSH Hosts in Settings shows why."
         }
+      },
+      "desktopPairingNotification": {
+        "cliMobileTitle": "Mobile pairing link created",
+        "cliRuntimeTitle": "Remote access link created",
+        "pairedMobileTitle": "Phone paired",
+        "pairedRuntimeTitle": "Remote client paired",
+        "defaultDeviceName": "A device",
+        "cliBody": "Created from the command line on this computer. Revoke it if you did not run quirky pair.",
+        "pairedLoopbackBody": "{{deviceName}} connected from this computer. Revoke access if you did not expect this.",
+        "pairedPublicBody": "{{deviceName}} connected from an external network. Revoke access if you did not expect this.",
+        "pairedTailnetBody": "{{deviceName}} connected over Tailnet.",
+        "pairedLocalNetworkBody": "{{deviceName}} connected on your local network.",
+        "revokedTitle": "Access revoked",
+        "revokedOfferBody": "This pairing link can no longer be used.",
+        "revokedDeviceBody": "{{deviceName}} has been disconnected and can no longer connect.",
+        "revokeErrorTitle": "Could not revoke access",
+        "revokeErrorBody": "Open Settings to review connected devices.",
+        "manage": "Manage",
+        "revoke": "Revoke"
       }
     },
     "components": {
