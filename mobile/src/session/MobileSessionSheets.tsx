@@ -1,4 +1,4 @@
-import { Platform } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
 import { useClipboardWriter } from '../platform/clipboard'
 import { Copy, FileText, Globe, RefreshCw, SquareTerminal } from 'lucide-react-native'
 import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreActionsSheet'
@@ -19,8 +19,12 @@ import {
   isTerminalPhoneDisplayMode
 } from './mobile-session-route-helpers'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+  useMobileColorScheme()
   const {
     worktreeId,
     isFolderWorkspaceRoute,
@@ -91,6 +95,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     bulkCloseConfirm,
     closeWithBulkActions,
     createTabAgentActions,
+    launchSurface,
+    selectLaunchSurface,
     sendDiffNotesAgentActions,
     handlePanelTap,
     openAgentSessionHistory,
@@ -191,7 +197,21 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               ])
         ]}
         onClose={() => setShowCreateTabDrawer(false)}
-      />
+      >
+        <View style={launchStyles.row} accessibilityRole="radiogroup" accessibilityLabel="Launch agents as">
+          {(['chat', 'terminal'] as const).map((surface) => (
+            <Pressable
+              key={surface}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: launchSurface === surface }}
+              style={[launchStyles.option, launchSurface === surface && launchStyles.selected]}
+              onPress={() => selectLaunchSurface(surface)}
+            >
+              <Text style={launchStyles.text}>{surface === 'chat' ? 'Chat' : 'CLI'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </ActionSheetModal>
       <MobileNewChatComposer
         start={newChatComposerStart}
         client={client}
@@ -418,3 +438,10 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     </>
   )
 }
+
+const launchStyles = themedStyleSheet(() => ({
+  row: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
+  option: { flex: 1, alignItems: 'center', padding: spacing.sm, borderRadius: radii.button, backgroundColor: colors.bgPanel },
+  selected: { backgroundColor: colors.bgRaised, borderWidth: 1, borderColor: colors.borderSubtle },
+  text: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
+}))
