@@ -2,7 +2,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { canShowRightSidebarForView } from '@/lib/right-sidebar-visibility'
 import { isFloatingWorkspacePanelFocused } from '@/lib/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/visible-overlay'
-import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/scroll-to-current-workspace-status'
 import { requestVirtualizedScrollAnchorRecord } from '@/hooks/requestVirtualizedScrollAnchorRecord'
 import { showTerminalShortcutCaptureNotification } from '@/lib/terminal-shortcut-capture-notification'
@@ -30,7 +29,6 @@ import { useAppStore } from '../store'
 import { hasUnsentDiffNotesForActiveWorktree } from '../store/slices/ui/ui-slice-agent-actions'
 import type { usePluginCommands } from '@/store/plugin-panels'
 import { isGitRepoKind } from '../../../shared/repo-kind'
-import type { ExecutionHostId } from '../../../shared/execution-host'
 import {
   isKeybindingActionId,
   type KeybindingActionId,
@@ -43,6 +41,7 @@ import {
   resolveExplicitWorkspaceDeleteTarget
 } from './app-command-tab-handlers'
 import { ZOOM_COMMAND_FACTORIES } from './app-command-zoom'
+import { SETTINGS_COMMAND_FACTORIES } from './app-command-settings'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -197,8 +196,6 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
       }
       store.openModal('worktree-palette')
     }),
-  'app.settings': (context) => () =>
-    context.claim('app.settings', () => useAppStore.getState().openSettingsPage()),
   'sidebar.left.toggle': (context) => () =>
     context.claim('sidebar.left.toggle', () => context.state.actions.toggleSidebar()),
   'sidebar.sleepingWorkspaces.toggle': (context) => () =>
@@ -367,14 +364,6 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
     }
     return context.claim('view.tasks', () => store.openTaskPage())
   },
-  'view.plugins': (context) => () =>
-    isPairedWebClientWindow()
-      ? context.decline('view.plugins', 'Plugins settings is only available in the desktop app')
-      : context.claim('view.plugins', () => {
-          const store = useAppStore.getState()
-          store.openSettingsTarget({ pane: 'plugins', repoId: null })
-          store.openSettingsPage()
-        }),
   'view.ledger': (context) => () =>
     context.claim('view.ledger', () => useAppStore.getState().openIssuesPage()),
   'issues.create': (context) => () =>
@@ -423,6 +412,7 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
 
 const HANDLER_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
   ...STORE_FACTORIES,
+  ...SETTINGS_COMMAND_FACTORIES,
   ...ZOOM_COMMAND_FACTORIES,
   ...TAB_COMMAND_FACTORIES
 }
