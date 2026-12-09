@@ -23,6 +23,7 @@ vi.mock('../../shared/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => userData.dir })
 }))
 
+const { visibleSessionHostIds } = await import('./quirkyd-retained-source-session')
 const { isFrozenQuirkydSourceSessionPartition, visibleProjectGroups, visibleProjectHostSetups } =
   await import('./quirkyd-retained-source')
 
@@ -129,6 +130,25 @@ describe('lists while a converted host keeps its source rows', () => {
       ).toBe(false)
     } finally {
       rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
+  it('leaves the hidden host session out of the partition census until the host changes', () => {
+    const hostIds: ExecutionHostId[] = ['local', 'ssh:ssh-box', 'ssh:other', 'runtime:env-1']
+    expect(visibleSessionHostIds(catalog([FENCED]), hostIds)).toEqual([
+      'local',
+      'ssh:other',
+      'runtime:env-1'
+    ])
+    const changed = { ...FENCED, quirkydFence: { environmentId: 'env-1', sourceChangedAt: 'x' } }
+    expect(visibleSessionHostIds(catalog([changed]), hostIds)).toEqual(hostIds)
+    // a fenced move that has not committed still shows its repos, so their session stays too
+    const inFlight = mkdtempSync(join(tmpdir(), 'quirkyd-retained-lists-'))
+    try {
+      writeQuirkydMigrationSourceCutover(inFlight, quirkydMigrationCutoverFixture('m-1', FENCED.id))
+      expect(visibleSessionHostIds(catalog([FENCED]), hostIds, () => inFlight)).toEqual(hostIds)
+    } finally {
+      rmSync(inFlight, { recursive: true, force: true })
     }
   })
 })

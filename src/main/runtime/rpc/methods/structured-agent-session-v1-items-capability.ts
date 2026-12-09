@@ -5,6 +5,10 @@
 // at the RPC boundary only. The journal and every in-process reader keep the canonical body.
 
 import { isV1ChatItemKind } from '../../../../shared/agent-session-journal-v1-items'
+import {
+  AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
+  isChatReviewPresentation
+} from '../../../../shared/native-chat-review'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
 import type {
   AgentSessionHistoryPage,
@@ -36,15 +40,43 @@ function placeholder(item: AgentJournalRenderItem): AgentJournalRenderItem {
   }
 }
 
-function projectItems(items: AgentJournalRenderItem[]): AgentJournalRenderItem[] {
-  if (!items.some((item) => isV1ChatItemKind(item.body.kind))) {
-    return items
+function needsPlaceholder(ctx: V1ItemReader, { body }: AgentJournalRenderItem): boolean {
+  if (isV1ChatItemKind(body.kind)) {
+    return !readsV1Items(ctx)
   }
-  return items.map((item) => (isV1ChatItemKind(item.body.kind) ? placeholder(item) : item))
+  return (
+    ctx.clientKind !== undefined &&
+    body.kind === 'status' &&
+    isChatReviewPresentation(body.presentation) &&
+    ctx.clientCapabilities?.includes(AGENT_SESSION_REVIEW_CARDS_CAPABILITY) !== true
+  )
 }
 
-function projectPage(page: AgentSessionHistoryPage): AgentSessionHistoryPage {
-  const items = projectItems(page.items)
+function projectItems(
+  ctx: V1ItemReader,
+  items: AgentJournalRenderItem[]
+): AgentJournalRenderItem[] {
+  if (
+    ctx.clientKind === undefined ||
+    (readsV1Items(ctx) && ctx.clientCapabilities?.includes(AGENT_SESSION_REVIEW_CARDS_CAPABILITY))
+  ) {
+    return items
+  }
+  const first = items.findIndex((item) => needsPlaceholder(ctx, item))
+  if (first === -1) {
+    return items
+  }
+  const projected = items.slice()
+  for (let index = first; index < items.length; index++) {
+    if (index === first || needsPlaceholder(ctx, items[index])) {
+      projected[index] = placeholder(items[index])
+    }
+  }
+  return projected
+}
+
+function projectPage(ctx: V1ItemReader, page: AgentSessionHistoryPage): AgentSessionHistoryPage {
+  const items = projectItems(ctx, page.items)
   return items === page.items ? page : { ...page, items }
 }
 
@@ -52,23 +84,17 @@ function v1History(
   ctx: V1ItemReader,
   result: AgentSessionHistoryResult
 ): AgentSessionHistoryResult {
-  if (readsV1Items(ctx)) {
-    return result
-  }
-  const page = projectPage(result.page)
+  const page = projectPage(ctx, result.page)
   return page === result.page ? result : { ...result, page }
 }
 
 function v1Event(ctx: V1ItemReader, event: AgentSessionSubscribeEvent): AgentSessionSubscribeEvent {
-  if (readsV1Items(ctx)) {
-    return event
-  }
   if (event.type === 'batch') {
-    const items = projectItems(event.batch.items)
+    const items = projectItems(ctx, event.batch.items)
     return items === event.batch.items ? event : { ...event, batch: { ...event.batch, items } }
   }
   if (event.type === 'snapshot' || event.type === 'reset') {
-    const page = projectPage(event.page)
+    const page = projectPage(ctx, event.page)
     return page === event.page ? event : { ...event, page }
   }
   return event
@@ -95,7 +121,7 @@ export function projectV1Item(
   ctx: V1ItemReader,
   item: AgentJournalRenderItem | null
 ): AgentJournalRenderItem | null {
-  if (item === null || readsV1Items(ctx) || !isV1ChatItemKind(item.body.kind)) {
+  if (item === null || !needsPlaceholder(ctx, item)) {
     return projectBrainstormItem(ctx, item)
   }
   return placeholder(item)

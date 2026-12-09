@@ -3,6 +3,12 @@ import type { Duplex } from 'node:stream'
 import { GrowingByteBuffer } from '@quirky/process-host/growing-byte-buffer'
 import { BROWSER_NETWORK_TUNNEL_MAX_STREAMS } from './browser-network-tunnel-stream-state'
 import { pipeUpstreamToClient } from './remote-browser-socks-upstream'
+import { reserveBrowserTunnelQuirkyListenerPort } from './browser-network-tunnel-destination-policy'
+import {
+  assertSocksClientOwnerLookup,
+  createSocksClientAdmission,
+  holdSocksClientOwnerLookup
+} from './remote-browser-socks-client-owner'
 
 const SOCKS_VERSION = 5
 const SOCKS_NO_AUTH = 0
@@ -37,10 +43,13 @@ export class RemoteBrowserSocksServer {
   private listenPromise: Promise<{ host: string; port: number }> | null = null
   private closePromise: Promise<void> | null = null
   private state: 'idle' | 'starting' | 'listening' | 'closing' | 'closed' = 'idle'
+  private releaseTunnelReservation = (): void => {}
+  private releaseOwnerLookup = (): void => {}
+  private readonly admitClient = createSocksClientAdmission()
 
   constructor(options: RemoteBrowserSocksServerOptions) {
     this.open = options.open
-    this.server = createServer((socket) => this.accept(socket))
+    this.server = createServer((socket) => this.admitClient(socket, () => this.accept(socket)))
     this.server.maxConnections = BROWSER_NETWORK_TUNNEL_MAX_STREAMS
   }
 
@@ -52,12 +61,30 @@ export class RemoteBrowserSocksServer {
       return this.listenPromise
     }
     this.state = 'starting'
-    this.listenPromise = new Promise((resolve, reject) => {
+    this.listenPromise = assertSocksClientOwnerLookup('browser SOCKS listener').then(
+      // A close() during the check must not leave a listener behind.
+      () =>
+        this.state === 'starting'
+          ? this.bind()
+          : Promise.reject(new Error('Browser SOCKS server is closed')),
+      (error: unknown) => {
+        this.state = 'closed'
+        throw error
+      }
+    )
+    return this.listenPromise
+  }
+
+  private bind(): Promise<{ host: string; port: number }> {
+    return new Promise((resolve, reject) => {
       const onError = (error: Error): void => {
         this.state = 'closed'
+        this.releaseOwnerLookup()
         reject(error)
       }
       this.server.once('error', onError)
+      // Held before the first connection can arrive; closeServer releases it.
+      this.releaseOwnerLookup = holdSocksClientOwnerLookup()
       this.server.listen(0, '127.0.0.1', () => {
         this.server.off('error', onError)
         const address = this.server.address()
@@ -68,10 +95,11 @@ export class RemoteBrowserSocksServer {
         if (this.state === 'starting') {
           this.state = 'listening'
         }
+        // Unauthenticated SOCKS on loopback must not be chained through another client's tunnel.
+        this.releaseTunnelReservation = reserveBrowserTunnelQuirkyListenerPort(address.port)
         resolve({ host: '127.0.0.1', port: address.port })
       })
     })
-    return this.listenPromise
   }
 
   async close(): Promise<void> {
@@ -93,12 +121,19 @@ export class RemoteBrowserSocksServer {
     this.clients.clear()
     if (!this.server.listening) {
       this.state = 'closed'
+      this.releaseOwnerLookup()
+      this.releaseTunnelReservation()
       return
     }
-    await new Promise<void>((resolve, reject) => {
-      this.server.close((error) => (error ? reject(error) : resolve()))
-    })
-    this.state = 'closed'
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.server.close((error) => (error ? reject(error) : resolve()))
+      })
+      this.state = 'closed'
+    } finally {
+      this.releaseOwnerLookup()
+      this.releaseTunnelReservation()
+    }
   }
 
   private accept(socket: Socket): void {

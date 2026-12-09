@@ -111,6 +111,8 @@ export async function initDaemonPtyProvider(
     // Why: the launcher's temporary pair closes only after this permanent pair is established, leaving no adoption gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
+    // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
+    newAdapter.watchStaleBundleDaemon()
 
     // Why beside legacy discovery: older daemons are adopted, newer ones only hold their tabs.
     const [discoveredLegacyAdapters] = await Promise.all([

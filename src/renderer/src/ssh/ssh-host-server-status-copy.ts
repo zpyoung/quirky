@@ -6,11 +6,16 @@ import type {
 } from '../../../shared/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { compactIpcErrorMessage, extractIpcErrorMessage } from '@/lib/ipc-error'
+import { isWebClientLocation } from '@/lib/web-client-location'
+import { leaveBehindLine, REFUSAL_INLINE_CHARS, refusedLine } from './ssh-host-refused-move-copy'
 import { launchSessionEndedLine } from './ssh-host-launch-session-copy'
 import { bridgedTerminalsLine } from './ssh-host-bridged-terminals-copy'
 import { managedUpdateLine, withDetail } from './ssh-host-server-update-copy'
 import { blockedNodeDownload, nodeDownloadBlockedText } from './ssh-host-node-download-copy'
 import { settingUpLabel, sshHostServerReassurance } from './ssh-host-server-setup-copy'
+import { sshHostServerSetupRemedy } from '../../../shared/ssh-host-server-setup-remedy'
+import { sshHostSetupRemedyText } from './ssh-host-setup-remedy-copy'
 
 export type SshHostServerStatusLine = {
   text: string
@@ -81,7 +86,8 @@ export function sshConnectFailureText(
   fallback: string
 ): string {
   const status = state?.managedServer
-  return status?.kind === 'relay' ? unservedLine(status).text : fallback
+  // Uncapped: the pane and toast have no "Details", and a refusal's way out comes last.
+  return status?.kind === 'relay' ? unservedLine(status, Number.POSITIVE_INFINITY).text : fallback
 }
 
 export function sshTargetConnectFailureText(
@@ -89,10 +95,13 @@ export function sshTargetConnectFailureText(
   error: unknown,
   fallback: string
 ): string {
-  return sshConnectFailureText(
-    useAppStore.getState().sshConnectionStates.get(targetId),
-    error instanceof Error ? error.message : fallback
-  )
+  const state = useAppStore.getState().sshConnectionStates.get(targetId)
+  // main publishes the failure with its next step; the rejection carries only SSH's raw words
+  const published =
+    state?.status === 'error' || state?.status === 'auth-failed'
+      ? compactIpcErrorMessage(state.error ?? '')
+      : undefined
+  return sshConnectFailureText(state, published || extractIpcErrorMessage(error, fallback))
 }
 
 // Mirror main's QUIRKYD_TUNNEL_UNAVAILABLE_REASON.
@@ -103,7 +112,7 @@ function sourceChangedLine(): SshHostServerStatusLine {
     tone: 'warning',
     text: translate(
       'auto.components.settings.sshHostServer.sourceChanged',
-      'An older version of Quirky changed this host’s projects. Move those changes to this host’s Quirky server, or keep the server’s version, to connect again.'
+      'This computer has projects or folders for this host that its Quirky server doesn’t have yet, often added by an older version of Quirky. Move them to this host’s Quirky server, or keep the server’s version, to connect again.'
     )
   }
 }
@@ -190,13 +199,11 @@ function tunnelUnavailableLine(): SshHostServerStatusLine {
   }
 }
 
-function retryLine(): SshHostServerStatusLine {
+function setupStoppedLine(code: string | undefined): SshHostServerStatusLine {
+  const remedy = sshHostServerSetupRemedy(code)
   return {
-    tone: 'warning',
-    text: translate(
-      'auto.components.settings.sshHostServer.setupRetry',
-      'Quirky couldn’t start its server on this host. Try connecting again.'
-    )
+    tone: remedy === 'retry' || remedy === 'see-details' ? 'warning' : 'destructive',
+    text: sshHostSetupRemedyText(remedy)
   }
 }
 
@@ -244,7 +251,8 @@ function linkedProjectsLine(
 }
 
 function unservedLine(
-  status: Extract<NonNullable<SshConnectionState['managedServer']>, { kind: 'relay' }>
+  status: Extract<NonNullable<SshConnectionState['managedServer']>, { kind: 'relay' }>,
+  refusalChars = REFUSAL_INLINE_CHARS
 ): SshHostServerStatusLine {
   switch (status.reason) {
     case 'relay_terminals_live':
@@ -275,15 +283,10 @@ function unservedLine(
     case 'source_changed':
       return sourceChangedLine()
     case 'refused':
-      // `detail` is main's English refusal, so it stays behind "Details".
-      return {
-        tone: 'destructive',
-        text: translate(
-          'auto.components.settings.sshHostServer.refusedBlocked',
-          'Quirky isn’t set up on this host yet: something on the host stops the move.'
-        ),
-        ...withDetail(status.detail)
-      }
+      // Web clients can't run this desktop's Move anyway, so they keep main's reason.
+      return status.canLeaveBehind && !isWebClientLocation()
+        ? leaveBehindLine(status.detail, refusalChars)
+        : refusedLine(status.detail, refusalChars)
     case 'deferred':
     case 'failed': {
       const blocked = blockedNodeDownload(status)
@@ -294,7 +297,7 @@ function unservedLine(
             ? heldMoveLine()
             : status.contactLost
               ? contactLostLine()
-              : retryLine()),
+              : setupStoppedLine(status.code)),
         ...withDetail(status.detail)
       }
     }

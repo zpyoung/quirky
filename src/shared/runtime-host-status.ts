@@ -5,7 +5,10 @@ import type { RuntimeStatus } from './runtime-types'
 export const RUNTIME_HOST_STATUS_CHANNEL = 'runtimeEnvironments:statusChanged'
 
 /** Why a host refused this client: its pairing was revoked, or the versions cannot talk. */
-export type RuntimeHostBlockedReason = 'access-revoked' | 'incompatible'
+export type RuntimeHostBlockedReason = 'access-revoked' | 'server-replaced' | 'incompatible'
+
+/** Status code for a managed host whose own Quirky server is no longer the paired one. */
+export const RUNTIME_SERVER_REPLACED_STATUS_CODE = 'quirkyd_server_replaced'
 
 /** Local client state; never exchanged with the paired host. */
 export type RuntimeHostStatusSnapshot = {
@@ -111,6 +114,9 @@ export function runtimeHostStatusBlockedReason(
 ): RuntimeHostBlockedReason | null {
   if (ACCESS_REVOKED_CODES.includes(response.error.code)) {
     return 'access-revoked'
+  }
+  if (response.error.code === RUNTIME_SERVER_REPLACED_STATUS_CODE) {
+    return 'server-replaced'
   }
   return [
     'invalid_argument',

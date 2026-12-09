@@ -1,5 +1,6 @@
 import { defineStreamingMethod } from '../../core'
 import { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal-stream-params'
+import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { isTerminalReadPayloadIncomplete } from './terminal-stream-replay'
 import { runTerminalBinarySubscription } from './terminal-subscribe-binary'
 import {
@@ -21,7 +22,15 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
     params: TerminalSubscribe,
     handler: async (
       params,
-      { runtime, connectionId, requestId, sendBinary, registerBinaryStreamHandler, signal },
+      {
+        runtime,
+        connectionId,
+        pairedDeviceId,
+        requestId,
+        sendBinary,
+        registerBinaryStreamHandler,
+        signal
+      },
       emit
     ) => {
       const isMobile = params.client?.type === 'mobile'
@@ -38,12 +47,16 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         ? (runtime.getRendererTerminalSerializerGenerationForHandle?.(params.terminal) ?? 0)
         : 0
       let rendererMountRequestedBeforePty = false
-      const clientId = params.client?.id
+      const rawClientId = params.client?.id
+      const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
+      const clientId = canonicalClient?.id
+      const canonicalParams =
+        canonicalClient === params.client ? params : { ...params, client: canonicalClient }
       // Why: register before the pty wait so an unsubscribe, a same-slot replacement or a closed socket can end a pending stream.
       // Client-scoped keys also let a hidden watcher and a visible pane subscribe to one terminal.
       const registration = registerTerminalSubscription({
         runtime,
-        subscriptionId: clientId ? `${params.terminal}:${clientId}` : params.terminal,
+        subscriptionId: rawClientId ? `${params.terminal}:${rawClientId}` : params.terminal,
         connectionId,
         requestId,
         requestSignal: signal,
@@ -93,7 +106,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           isMobile &&
           (rendererMountRequestedBeforePty || runtime.hasHeadlessTerminalState?.(ptyId) === false)
         const args: TerminalSubscriptionArgs = {
-          params,
+          params: canonicalParams,
           runtime,
           registration,
           sendBinary,

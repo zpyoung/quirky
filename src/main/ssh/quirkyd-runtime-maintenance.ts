@@ -6,12 +6,15 @@
 import { getAppEnvironment } from '../../shared/app-environment'
 import { refreshManagedQuirkydPairing } from '../../shared/runtime-environment-managed-quirkyd-store'
 import { assertRuntimeEnvironmentNotReconciling } from '../../shared/runtime-environment-reconciliation-record'
+import { resolveEnvironment } from '../../shared/runtime-environment-store'
 import {
+  getPreferredPairingOffer,
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../shared/runtime-environments'
 import type {
   QuirkydManagedDeployResult,
+  QuirkydManagedPastLiveTerminals,
   QuirkydManagedRecoveryResult,
   QuirkydManagedRollbackResult
 } from '../../shared/quirkyd-managed-runtime'
@@ -38,6 +41,8 @@ import {
 import type { QuirkydRemoteContext } from '../managed-server/install/quirkyd-remote-context'
 import { readRemoteQuirkydBuildHash } from '../managed-server/install/quirkyd-remote-build-hash'
 import { deployQuirkyd, type QuirkydDeployOptions } from './quirkyd-remote-deploy'
+import type { QuirkydUpdateForce } from './quirkyd-update-plan'
+import { refuseQuirkydHostDowngrade } from './quirkyd-host-version-admission'
 import { QUIRKYD_ACTIVATION_POLICY_REFUSED_CODE } from './quirkyd-installed-activation'
 import { pruneManagedQuirkydVersions } from '../managed-server/lifecycle/quirkyd-managed-version-gc'
 import { rollbackQuirkyd } from '../managed-server/install/quirkyd-remote-rollback'
@@ -69,15 +74,16 @@ function refreshPairing(
   readiness: ServeReadiness,
   localPort: number
 ): KnownRuntimeEnvironment {
-  return refreshManagedQuirkydPairing(
-    userDataPath,
-    environment.id,
-    tunneledQuirkydPairingCode(readiness, localPort)
-  )
+  // the startup offer names a pending device that quirkyd re-mints once a client pairs with it, so
+  // taking it would change who this desktop is to the host; re-read because the census may have
+  // repaired a refused pairing since `environment` was read
+  const enrolled = getPreferredPairingOffer(resolveEnvironment(userDataPath, environment.id))
+  const pairingCode = tunneledQuirkydPairingCode(readiness, localPort, enrolled)
+  return refreshManagedQuirkydPairing(userDataPath, environment.id, pairingCode)
 }
 
 /** A launched slot may bind another port than the forward in use, so forward anew. */
-async function followLaunchedServerPort(
+export async function followLaunchedServerPort(
   userDataPath: string,
   environmentId: string
 ): Promise<void> {
@@ -90,18 +96,48 @@ async function followLaunchedServerPort(
   }
 }
 
+/** Full force over an uncounted census ends terminals quirkyd runs itself, so it needs a confirmation. */
+export function managedQuirkydUpdateForce(input: {
+  force?: boolean
+  pastLiveTerminals?: QuirkydManagedPastLiveTerminals
+  endInProcessTerminals?: boolean
+}): QuirkydUpdateForce | undefined {
+  if (input.pastLiveTerminals) {
+    return 'live-terminals'
+  }
+  if (!input.force) {
+    return input.force
+  }
+  return input.endInProcessTerminals === true ? true : 'live-terminals'
+}
+
 export function updateManagedQuirkydEnvironment(
   userDataPath: string,
-  args: LifecycleArgs & { force?: boolean }
+  args: LifecycleArgs & {
+    force?: boolean
+    pastLiveTerminals?: QuirkydManagedPastLiveTerminals
+    endInProcessTerminals?: boolean
+  }
 ): Promise<QuirkydManagedDeployResult> {
-  return withManagedQuirkydLifecycle(userDataPath, args.selector, async (managed) =>
-    runManagedQuirkydUpdate(
+  const { pastLiveTerminals } = args
+  return withManagedQuirkydLifecycle(userDataPath, args.selector, async (managed) => {
+    const appVersion = getAppEnvironment().getVersion()
+    // Why under the host fence: another desktop may have activated a build since the confirm.
+    const admitRecord: QuirkydDeployOptions['admitRecord'] | undefined = pastLiveTerminals
+      ? (record, candidateVersion) =>
+          record.active !== pastLiveTerminals.incumbentVersion
+            ? "This host's server changed since the update was confirmed. Review it and update again."
+            : refuseQuirkydHostDowngrade(record, candidateVersion, appVersion) &&
+              `Quirky ${record.activeAppVersion} last ran this host's server, newer than this Quirky (${appVersion}). Update Quirky to start it.`
+      : undefined
+    const force = managedQuirkydUpdateForce(args)
+    return runManagedQuirkydUpdate(
       userDataPath,
       managed,
       await resolveLinkedQuirkydContext(managed.environment, managed.deployment, args.signal),
-      args
+      { signal: args.signal, force, ...(admitRecord ? { admitRecord } : {}) }
     )
-  )
+  })
 }
 
 /** The Managed servers update, run inside the target's lifecycle queue with a resolved context. */
@@ -110,7 +146,7 @@ export async function runManagedQuirkydUpdate(
   { environment, deployment }: ReturnType<typeof requireManagedQuirkydEnvironment>,
   context: QuirkydRemoteContext,
   args: {
-    force?: boolean
+    force?: QuirkydUpdateForce
     signal?: AbortSignal
     localQuirkydDir?: string
     admitRecord?: QuirkydDeployOptions['admitRecord']
@@ -151,12 +187,14 @@ export async function runManagedQuirkydUpdate(
     }
     // A policy refusal is a decision about this host, not an update waiting to be retried.
     if (result.code !== QUIRKYD_ACTIVATION_POLICY_REFUSED_CODE) {
-      recordManagedQuirkydUpdateDeferral(environment.id, deferral)
+      recordManagedQuirkydUpdateDeferral(environment.id, deferral, context.activationRecord)
     }
     return deferral
   }
   clearManagedQuirkydUpdateDeferral(environment.id)
-  const started = result.outcome === 'already-active' && (await wakeAlreadyActiveQuirkyd(slot))
+  const alreadyActive = result.outcome === 'already-active'
+  const managed = { environmentId: environment.id, hostLabel: context.target.label }
+  const started = alreadyActive && (await wakeAlreadyActiveQuirkyd(slot, managed))
   const readiness = await probeManagedQuirkydReadiness(
     context,
     localQuirkydDir,

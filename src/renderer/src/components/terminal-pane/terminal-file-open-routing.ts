@@ -1,4 +1,8 @@
-import { downloadAndOpenRemoteTerminalFile } from './terminal-remote-file-download-open'
+import {
+  downloadAndOpenRemoteTerminalFile,
+  downloadRemoteTerminalFile,
+  downloadRemoteTerminalFolder
+} from './terminal-remote-file-download-open'
 import { findWorkspaceFileRoute } from '@/lib/runtime-workspace-file-route'
 import { isPathInsideWorktree, toWorktreeRelativePath } from '@/lib/terminal-links'
 import { isMissingRuntimePathError } from '@/runtime/runtime-file-metadata-client'
@@ -22,7 +26,9 @@ import {
 import { statUserOpenedPath } from '@/lib/user-opened-local-path'
 import {
   CLIENT_LOCAL_FILE_TARGET,
+  hostGrantedEditorFields,
   resolveHostWorkspaceFile,
+  revealHostWorkspaceRoot,
   type HostWorkspaceFile
 } from './terminal-host-workspace-file'
 import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
@@ -62,6 +68,8 @@ type TerminalFileOpenDeps = {
   wslDistro?: string | null
   /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */
   openWithSystemDefault?: boolean
+  /** Routes like openWithSystemDefault, but only saves a copy of the file or folder; never opens it. */
+  downloadOnly?: boolean
   /** Where a local HTML file opens, chosen from its popover; otherwise link routing decides. */
   browserDestination?: HttpLinkDestination
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
@@ -82,7 +90,8 @@ export function openDetectedFilePath(
   column: number | null,
   deps: TerminalFileOpenDeps
 ): void {
-  const { openWithSystemDefault = false, runtimeEnvironmentId } = deps
+  const { runtimeEnvironmentId } = deps
+  const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
     filePath,
@@ -115,8 +124,7 @@ export function openDetectedFilePath(
       getConnectionExecutionHostId(fileContext.connectionId)
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
     let hostWorkspaceFile: HostWorkspaceFile | null = null
-    let hostGrantId: string | null = null
-    let hostGrantReadOnly = false
+    let hostGrant: ReturnType<typeof hostGrantedEditorFields> | null = null
     let clientLocal = false
     if (!fileContext.sourceHostResolved) {
       if (refuseExplicitNonEditorRoute()) {
@@ -159,8 +167,7 @@ export function openDetectedFilePath(
         deps.terminalHandle
       )
       if (linkOwner?.kind === 'grant') {
-        hostGrantId = linkOwner.grantId
-        hostGrantReadOnly = linkOwner.readOnly === true
+        hostGrant = hostGrantedEditorFields(linkOwner)
         mappedFilePath = linkOwner.absolutePath
         statResult = { isDirectory: false, escapesWorktree: true }
       } else if (linkOwner?.kind === 'client') {
@@ -195,6 +202,14 @@ export function openDetectedFilePath(
       return
     }
 
+    // Why: download-only never opens or reveals the path, even one that turned out to be on this computer.
+    if (deps.downloadOnly) {
+      await (statResult.isDirectory
+        ? downloadRemoteTerminalFolder(fileContext, mappedFilePath)
+        : downloadRemoteTerminalFile(fileContext, mappedFilePath))
+      return
+    }
+
     const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
     if (explicitGroupRequest && openWithSystemDefault) {
       refuseExplicitNonEditorRoute()
@@ -204,7 +219,7 @@ export function openDetectedFilePath(
     const pageDestination =
       canOpenWithSystemDefault &&
       !clientLocal &&
-      hostGrantId === null &&
+      hostGrant === null &&
       !explicitGroupRequest &&
       isHtmlFilePath(mappedFilePath)
         ? (deps.browserDestination ??
@@ -233,22 +248,22 @@ export function openDetectedFilePath(
       }
       if (canOpenWithSystemDefault) {
         await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID)
+      } else if (hostWorkspaceFile) {
+        revealHostWorkspaceRoot(hostWorkspaceFile)
       }
       return
     }
 
     // Why: a granted file is readable only through its grant, so it opens in Quirky, never as a download.
-    if (openWithSystemDefault && !canOpenWithSystemDefault && hostGrantId === null) {
+    if (openWithSystemDefault && !canOpenWithSystemDefault && hostGrant === null) {
       // Why: the popover names Shift+Cmd/Ctrl "Download & open with default app", and the OS
       // cannot launch a remote path, so the direct gesture must reach the same download.
       await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath)
       return
     }
 
-    // Why: a local HTML file routed to Quirky renders in its browser, which also catches a
-    // system-browser open the OS could not launch.
-    // Why: a read-only grant comes from a host that re-grants only to the printing terminal, so preview reads would fail.
-    if (isHtmlFilePath(mappedFilePath) && !hostGrantReadOnly) {
+    // Host grants are usable by the editor only; a browser preview would read without the grant.
+    if (isHtmlFilePath(mappedFilePath) && hostGrant === null) {
       if (deps.openInSourceGroup) {
         refuseExplicitNonEditorRoute()
         return
@@ -291,7 +306,7 @@ export function openDetectedFilePath(
         relativePath = maybeRelative
       }
     } else if (
-      hostGrantId === null &&
+      hostGrant === null &&
       !isFloatingWorkspaceId(worktreeId) &&
       // a local file opens in the workspace it was clicked in, even if another holds it open
       targetExecutionHostId !== LOCAL_EXECUTION_HOST_ID &&
@@ -334,8 +349,7 @@ export function openDetectedFilePath(
         runtimeEnvironmentId: clientLocal ? null : runtimeEnvironmentId,
         // Why: a tab's owner must match its workspace's to be editable; this one is this computer's.
         ...(clientLocal && targetWorktreeId === worktreeId ? { readOnly: true } : {}),
-        // Why: the grant is the only authority to read a host file outside its workspaces.
-        ...(hostGrantId !== null ? { readOnly: true, terminalArtifactGrantId: hostGrantId } : {}),
+        ...hostGrant,
         // Why: absolute SSH paths outside the worktree otherwise look identical
         // to client-local external files when the editor reloads or restores.
         ...(relativePath === filePath &&

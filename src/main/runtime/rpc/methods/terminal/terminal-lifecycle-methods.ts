@@ -160,7 +160,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'terminal.resizeForClient',
     permission: 'workspace',
     params: TerminalResizeForClient,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, pairedDeviceId }) => {
       // Why: a stale handle must fail with terminal_handle_stale, not resize the wrong PTY (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
@@ -169,7 +169,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const result = await runtime.resizeForClient(
         leaf.ptyId,
         params.mode,
-        params.clientId,
+        pairedDeviceId ?? params.clientId,
         params.mode === 'mobile-fit' ? params.cols : undefined,
         params.mode === 'mobile-fit' ? params.rows : undefined
       )

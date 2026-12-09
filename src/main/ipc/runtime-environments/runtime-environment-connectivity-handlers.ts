@@ -15,6 +15,7 @@ import type { RuntimeRpcFailure, RuntimeRpcResponse } from '../../../shared/runt
 import type { RuntimeStatus } from '../../../shared/runtime-types'
 import type { Store } from '../../persistence'
 import { retireRemovedRuntimeEnvironment } from './runtime-environment-removal-cleanup'
+import { removeRedundantManagedPairing } from './runtime-environment-redundant-managed-removal'
 import { readSettingsWithRuntimeEnvironmentPreference } from './runtime-environment-preference'
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from './runtime-environment-pairing-verification'
 import { publishVerifiedPairing } from './runtime-environment-verified-pairing-publish'
@@ -116,6 +117,13 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
         throw new Error(
           'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
         )
+      }
+      const redundantManagedRemoval = removeRedundantManagedPairing(getUserDataPath(), environment)
+      if (redundantManagedRemoval) {
+        return redundantManagedRemoval.then((removal) => {
+          closeLegacySelectorTransport(args.selector, environment.id)
+          return removal
+        })
       }
       const removed = removeEnvironment(getUserDataPath(), args.selector)
       void retireRemovedRuntimeEnvironment(removed.id, invalidateTransport, store)

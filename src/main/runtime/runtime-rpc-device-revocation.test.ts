@@ -112,7 +112,8 @@ describe('QuirkyRuntimeRpcServer', () => {
           server['mobileSocketWiring']?.connectionCount === 0
       )
 
-      expect(disconnectSpy).toHaveBeenCalledTimes(1)
+      expect(disconnectSpy).toHaveBeenCalledTimes(2)
+      expect(disconnectSpy).toHaveBeenCalledWith(offer.deviceId)
     } finally {
       disconnectSpy.mockRestore()
       await server.stop()

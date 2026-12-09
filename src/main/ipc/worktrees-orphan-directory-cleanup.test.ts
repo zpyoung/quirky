@@ -393,7 +393,7 @@ describe('registerWorktreeHandlers', () => {
           worktreeId: `${repo.id}::${localPath}`,
           force: true
         })
-      ).rejects.toThrow('Remote connection dropped')
+      ).rejects.toThrow('Remove it from Quirky instead; files on the host are left untouched.')
 
       await expect(lstat(localPath)).resolves.toBeTruthy()
       expect(removeWorktreeMock).not.toHaveBeenCalled()

@@ -37,6 +37,7 @@ import {
   getManagedServerSummary,
   ManagedServerConfirmations,
   ManagedServerDetailLines,
+  managedServerForgettable,
   managedServerHasConfirmation,
   ManagedServerMenuItems,
   managedServerHasPrimaryAction,
@@ -108,6 +109,7 @@ export function RuntimeServerRow({
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const row = useRuntimeServerRowState(environment, details)
+  const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
   // Why: the revoked host rejects this token on every Connect; Re-pair is the only way back.
@@ -166,9 +168,15 @@ export function RuntimeServerRow({
 
   const versionText = getRuntimeServerVersionText(
     remoteUpdate,
-    managed?.status?.activeVersion ?? row.descriptorStatus?.appVersion
+    managed?.status?.activeAppVersion ??
+      managed?.status?.activeVersion ??
+      row.descriptorStatus?.appVersion
   )
-  const availableText = getRuntimeServerAvailableUpdateText(remoteUpdate)
+  const availableText =
+    getRuntimeServerAvailableUpdateText(remoteUpdate) ??
+    (managed?.status?.availableUpdate
+      ? translate('auto.components.settings.RemoteServerUpdateStatus.available', 'Update available')
+      : null)
   const infoParts = [sshRoute ?? address, versionText].filter((part): part is string =>
     Boolean(part)
   )
@@ -250,7 +258,9 @@ export function RuntimeServerRow({
 
   const showSshAccess = sshAccessApi !== null && !deployment && !pendingSshAccess
   const footer =
-    pendingSshAccess || expanded || (managed && managedServerHasConfirmation(managed)) ? (
+    pendingSshAccess ||
+    expanded ||
+    (managed && managedServerHasConfirmation(managed, managedForgettable)) ? (
       <>
         {pendingSshAccess && sshAccessApi ? (
           <RuntimeSshAccessControl
@@ -260,7 +270,9 @@ export function RuntimeServerRow({
             onChanged={() => onChanged?.()}
           />
         ) : null}
-        {managed ? <ManagedServerConfirmations lifecycle={managed} /> : null}
+        {managed ? (
+          <ManagedServerConfirmations lifecycle={managed} forgettable={managedForgettable} />
+        ) : null}
         {expanded ? (
           <RuntimeServerRowDetails
             endpoint={endpoint}
@@ -317,7 +329,11 @@ export function RuntimeServerRow({
             actionBusy={actionBusy}
             isBusy={isBusy}
             connectDisabled={row.connectionState === 'checking'}
-            managedItems={managed ? <ManagedServerMenuItems lifecycle={managed} /> : null}
+            managedItems={
+              managed ? (
+                <ManagedServerMenuItems lifecycle={managed} forgettable={managedForgettable} />
+              ) : null
+            }
             onUpdate={onOpenUpdate}
             onConnect={() => onConnect(environment)}
             onDisconnect={() => onDisconnect(environment)}

@@ -15,8 +15,16 @@ function testHomePath(...parts: string[]): string {
 }
 
 vi.mock('fs', () => ({
-  existsSync: (...args: unknown[]) => mockExistsSync(...args),
-  readFileSync: (...args: unknown[]) => mockReadFileSync(...args)
+  existsSync: (...args: unknown[]) => mockExistsSync(...args)
+}))
+vi.mock('../ssh-identity-file-read', () => ({
+  readSshIdentityFileSync: (path: string) => {
+    try {
+      return { contents: mockReadFileSync(path) ?? null, problem: null }
+    } catch (error) {
+      return { contents: null, problem: String(error) }
+    }
+  }
 }))
 
 import { buildConnectConfig } from './ssh-connect-config'
@@ -348,6 +356,26 @@ describe('buildConnectConfig', () => {
     expect(config.agent).toBeInstanceOf(BaseAgent)
     expect(config.privateKey).toBeUndefined()
     expect(mockReadFileSync).toHaveBeenCalledWith('/home/user/.ssh/work_key.pub')
+  })
+
+  it('applies a manual target IdentitiesOnly setting when ssh -G reports it off', () => {
+    mockReadFileSync.mockImplementation((path: unknown) => {
+      if (String(path) === '/home/user/.ssh/work_key.pub') {
+        return 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILI4wa2zRZoB26D015dsafYmu3jDCI7rh26bFXZrUiAp test-key'
+      }
+      throw new Error('unexpected read')
+    })
+    const config = buildConnectConfig(
+      makeTarget({
+        source: 'manual',
+        identitiesOnly: true,
+        identityFile: '/home/user/.ssh/work_key'
+      }),
+      makeResolved({ identitiesOnly: false })
+    )
+
+    expect(config.agent).toMatchObject({ kind: 'identity-filtered-agent' })
+    expect(config.privateKey).toBeUndefined()
   })
 
   it('does not offer broad agent auth when IdentitiesOnly keys cannot be parsed', () => {

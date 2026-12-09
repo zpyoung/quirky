@@ -91,6 +91,17 @@ describe('wakeStoppedManagedQuirkyd', () => {
     expect(launches()[0]).toContain(`${QUIRKYD_E2E_IDLE_TIMEOUT_ENV}='3000'`)
   })
 
+  // The crash-loop brake decides here, under the fence, so a server dying after an earlier check cannot slip past it.
+  it('launches nothing, and frees the fence, when the caller refuses a proven-stopped launch', async () => {
+    host = stoppedHost()
+
+    expect(await wakeStoppedManagedQuirkyd(slot, undefined, () => false)).toEqual({
+      outcome: 'launch-refused'
+    })
+    expect(launches()).toEqual([])
+    expect(host.fence).toBe(false)
+  })
+
   it('leaves a running server alone', async () => {
     host = FakeQuirkydHost.deployedOld()
 
@@ -301,6 +312,17 @@ describe('wakeStoppedManagedQuirkyd', () => {
     host = new FakeQuirkydHost()
 
     expect(await wakeStoppedManagedQuirkyd(slot)).toEqual({ outcome: 'not-activated' })
+    expect(launches()).toEqual([])
+  })
+
+  it('leaves an abandoned fence for later when the caller refuses a launch', async () => {
+    host = stoppedHost()
+    host.fence = true
+    host.wakeOwner = 'exited-run'
+
+    expect(await wakeStoppedManagedQuirkyd(slot, undefined, () => false)).toEqual({
+      outcome: 'launch-refused'
+    })
     expect(launches()).toEqual([])
   })
 })

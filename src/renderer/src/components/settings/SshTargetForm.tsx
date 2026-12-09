@@ -237,6 +237,7 @@ export function SshTargetForm({
                 </p>
               </div>
               <SshHostAdvancedFields
+                offerReconnectOnLaunch
                 open={advancedOpen}
                 onOpenChange={setAdvancedOpen}
                 form={form}
