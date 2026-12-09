@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { buildFolderStatusMap, buildStatusMap } from './status-display'
 import { getPathDecoration } from '../../../../shared/git-path-decoration'
-import type { GitFileStatus } from '../../../../shared/git-status-types'
+import type { GitUncommittedEntry } from '../../../../shared/git-status-types'
 
 describe('git path decoration for decomposed names', () => {
   it('matches a decomposed (NFD) listed name to the composed (NFC) path Git reports', () => {
-    const entries: { path: string; status: GitFileStatus }[] = [
-      { path: '회의/회의록.md', status: 'modified' }
+    const entries: GitUncommittedEntry[] = [
+      { path: '회의/회의록.md', status: 'modified', area: 'unstaged' }
     ]
     expect(getPathDecoration(buildStatusMap(entries), '회의/회의록.md'.normalize('NFD'))).toBe(
       'modified'
@@ -19,8 +19,8 @@ describe('git path decoration for decomposed names', () => {
   it('prefers the listed key over its composed twin on byte-exact hosts', () => {
     const decomposed = 'café.txt'.normalize('NFD')
     const statuses = buildStatusMap([
-      { path: 'café.txt', status: 'modified' },
-      { path: decomposed, status: 'untracked' }
+      { path: 'café.txt', status: 'modified', area: 'unstaged' },
+      { path: decomposed, status: 'untracked', area: 'unstaged' }
     ])
     expect(getPathDecoration(statuses, decomposed)).toBe('untracked')
   })
