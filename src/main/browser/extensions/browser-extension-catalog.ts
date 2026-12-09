@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { CHROME_EXTENSION_ID_PATTERN } from '../../../shared/browser-extensions'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
+import { isBrowserRoutePartition } from '../browser-route-identity'
 
 const storedExtensionSchema = z.object({
   id: z.string().regex(CHROME_EXTENSION_ID_PATTERN),
@@ -17,7 +18,8 @@ const storedExtensionSchema = z.object({
 
 const catalogSchema = z.object({
   schemaVersion: z.literal(1),
-  entries: z.array(storedExtensionSchema)
+  entries: z.array(storedExtensionSchema),
+  usedRoutes: z.array(z.string().refine(isBrowserRoutePartition)).optional()
 })
 export type StoredBrowserExtension = z.infer<typeof storedExtensionSchema>
 
@@ -25,6 +27,7 @@ export class BrowserExtensionCatalog {
   private readonly file: string
   private writer: AtomicSnapshotWriter | null = null
   private entries: StoredBrowserExtension[] | null = null
+  private usedRoutes = new Set<string>()
 
   constructor(root: string) {
     this.file = join(root, 'installed.json')
@@ -43,7 +46,8 @@ export class BrowserExtensionCatalog {
       }
       throw error
     }
-    const { entries } = catalogSchema.parse(JSON.parse(json))
+    const { entries, usedRoutes } = catalogSchema.parse(JSON.parse(json))
+    this.usedRoutes = new Set(usedRoutes)
     if (new Set(entries.map(({ id }) => id)).size !== entries.length) {
       throw new Error('Duplicate browser extension IDs')
     }
@@ -51,12 +55,31 @@ export class BrowserExtensionCatalog {
     return entries
   }
 
-  async write(entries: StoredBrowserExtension[]): Promise<void> {
+  async routePartitions(): Promise<ReadonlySet<string>> {
+    await this.read()
+    return this.usedRoutes
+  }
+
+  async recordRoute(partition: string): Promise<void> {
+    const entries = await this.read()
+    if (!this.usedRoutes.has(partition)) {
+      await this.write(entries, new Set([...this.usedRoutes, partition]))
+    }
+  }
+
+  async write(entries: StoredBrowserExtension[], usedRoutes = this.usedRoutes): Promise<void> {
     this.writer ??= new AtomicSnapshotWriter(() => this.file, {
       fileMode: 0o600,
       directoryMode: 0o700
     })
-    await this.writer.write(() => JSON.stringify({ schemaVersion: 1, entries }))
+    await this.writer.write(() =>
+      JSON.stringify({
+        schemaVersion: 1,
+        entries,
+        ...(usedRoutes.size ? { usedRoutes: [...usedRoutes] } : {})
+      })
+    )
+    this.usedRoutes = usedRoutes
     this.entries = entries
   }
 }

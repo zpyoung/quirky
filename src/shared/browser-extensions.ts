@@ -14,6 +14,17 @@ export type BrowserExtensionEntry = BrowserExtensionPackage & {
   loadFailed: boolean
 }
 
+export type BrowserExtensionListResult = {
+  profileId: string
+  extensions: BrowserExtensionEntry[]
+}
+
+export type BrowserExtensionReloadResult = {
+  extensionId: string
+  reloaded: number
+  failed: number
+}
+
 export type BrowserExtensionApproval = BrowserExtensionPackage & {
   id: string
   token: string

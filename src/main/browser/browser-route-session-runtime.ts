@@ -18,6 +18,7 @@ import {
 import { BrowserRouteSessionRegistry } from './browser-route-session-registry'
 import { BrowserRouteWebContentsRegistry } from './browser-route-webcontents-registry'
 import { browserSessionRegistry } from './browser-session-registry'
+import { bindBrowserExtensionRoutePartition } from './extensions/browser-extension-sessions'
 
 const routeWebContentsRegistryRef: {
   current: BrowserRouteWebContentsRegistry | null
@@ -54,6 +55,11 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
       : browserSessionRegistry.getProfile(browserProfileId)
     if (!profile) {
       throw new Error('browser_route_partition_profile_unavailable')
+    }
+    if (!profileMetadata && profile.id === 'default') {
+      bindBrowserExtensionRoutePartition(partition, profile.id, () =>
+        browserRouteSessionRegistry.isAllowedPartition(partition)
+      )
     }
     // Why: its profile ids collide with this computer's, and settings here cannot list them.
     return installBrowserRoutePartitionPolicies(profile, partition, { sitePermissions: 'session' })

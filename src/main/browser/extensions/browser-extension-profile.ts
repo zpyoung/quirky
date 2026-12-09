@@ -16,9 +16,12 @@ type Runtime = Pick<Electron.Session, 'clearStorageData' | 'getStoragePath'> & {
   >
 }
 
+type RouteAdmission = { partition: string; admitted: () => boolean }
+type RuntimeState = { guests: number; idle?: NodeJS.Timeout; route?: RouteAdmission }
+
 export class BrowserExtensionProfile {
   private readonly catalog: BrowserExtensionCatalog
-  private readonly runtimes = new Map<Runtime, { guests: number; idle?: NodeJS.Timeout }>()
+  private readonly runtimes = new Map<Runtime, RuntimeState>()
   private readonly loaded = new Map<Runtime, Set<string>>()
   private readonly failures = new Set<string>()
   private tail: Promise<unknown> = Promise.resolve()
@@ -27,7 +30,8 @@ export class BrowserExtensionProfile {
   constructor(
     readonly root: string,
     private readonly stillOwnsProfile: () => boolean,
-    private readonly primaryRuntime: () => Runtime
+    private readonly primaryRuntime: () => Runtime,
+    private readonly routeRuntime?: (partition: string) => Runtime
   ) {
     this.catalog = new BrowserExtensionCatalog(root)
   }
@@ -43,18 +47,24 @@ export class BrowserExtensionProfile {
     )
   }
 
-  prepare(runtime: Runtime): Promise<void> {
+  prepare(runtime: Runtime, route?: RouteAdmission): Promise<void> {
     return this.enqueue(async () => {
       const prepared = this.runtimes.get(runtime)
-      if (prepared) {
+      if (prepared && prepared.route?.admitted() !== false) {
         clearTimeout(prepared.idle)
         prepared.idle = undefined
         this.scheduleIdle(runtime)
         return
       }
+      if (prepared) {
+        this.detach(runtime)
+      }
       const entries = await this.catalog.read()
       this.assertCurrent()
-      this.runtimes.set(runtime, { guests: 0 })
+      if (route && !route.admitted()) {
+        return
+      }
+      this.runtimes.set(runtime, { guests: 0, route })
       this.scheduleIdle(runtime)
       for (const entry of entries) {
         if (entry.removed) {
@@ -64,6 +74,20 @@ export class BrowserExtensionProfile {
         }
       }
     })
+  }
+
+  detach(runtime: Runtime): void {
+    const state = this.runtimes.get(runtime)
+    if (!state) {
+      return
+    }
+    clearTimeout(state.idle)
+    this.runtimes.delete(runtime)
+    for (const id of this.loaded.get(runtime) ?? []) {
+      if (runtime.extensions.getExtension(id)) {
+        runtime.extensions.removeExtension(id)
+      }
+    }
   }
 
   retain(runtime: Runtime): (() => void) | null {
@@ -126,6 +150,29 @@ export class BrowserExtensionProfile {
     })
   }
 
+  reload(id: string): Promise<{ installed: boolean; reloaded: number; failed: number }> {
+    return this.enqueue(async () => {
+      const entry = (await this.catalog.read()).find((item) => item.id === id && !item.removed)
+      let reloaded = 0
+      let failed = 0
+      if (entry?.enabled) {
+        this.unload(id)
+        for (const [runtime, state] of this.runtimes) {
+          if (state.route?.admitted() === false) {
+            continue
+          }
+          await this.load(runtime, entry)
+          if (runtime.extensions.getExtension(id)) {
+            reloaded++
+          } else {
+            failed++
+          }
+        }
+      }
+      return { installed: Boolean(entry), reloaded, failed }
+    })
+  }
+
   remove(id: string): Promise<void> {
     return this.enqueue(async () => {
       const entries = await this.catalog.read()
@@ -144,13 +191,9 @@ export class BrowserExtensionProfile {
   async retire(): Promise<void> {
     this.retired = true
     await this.tail.catch(() => {})
-    for (const [runtime, state] of this.runtimes) {
-      clearTimeout(state.idle)
-      for (const { id } of runtime.extensions.getAllExtensions()) {
-        runtime.extensions.removeExtension(id)
-      }
+    for (const runtime of this.runtimes.keys()) {
+      this.detach(runtime)
     }
-    this.runtimes.clear()
     this.loaded.clear()
     await rm(this.root, { recursive: true, force: true })
   }
@@ -161,7 +204,7 @@ export class BrowserExtensionProfile {
     }
   }
 
-  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+  private enqueue<T>(operation: () => T | Promise<T>): Promise<T> {
     const result = this.tail
       .catch(() => {})
       .then(() => {
@@ -174,8 +217,15 @@ export class BrowserExtensionProfile {
 
   private async load(runtime: Runtime, entry: StoredBrowserExtension): Promise<void> {
     this.assertCurrent()
-    if (runtime.extensions.getExtension(entry.id)) {
+    const owner = this.runtimes.get(runtime)
+    if (!owner || owner.route?.admitted() === false || runtime.extensions.getExtension(entry.id)) {
       return
+    }
+    if (owner.route) {
+      await this.catalog.recordRoute(owner.route.partition)
+      if (!owner.route.admitted() || this.runtimes.get(runtime) !== owner) {
+        return
+      }
     }
     try {
       const result = await runtime.extensions.loadExtension(join(this.root, entry.directory), {
@@ -184,7 +234,13 @@ export class BrowserExtensionProfile {
       const loaded = this.loaded.get(runtime) ?? new Set<string>()
       loaded.add(result.id)
       this.loaded.set(runtime, loaded)
-      if (result.id !== entry.id || this.retired || !this.stillOwnsProfile()) {
+      if (
+        result.id !== entry.id ||
+        this.retired ||
+        !this.stillOwnsProfile() ||
+        this.runtimes.get(runtime) !== owner ||
+        owner.route?.admitted() === false
+      ) {
         runtime.extensions.removeExtension(result.id)
         throw new Error('Browser extension identity changed or profile was retired')
       }
@@ -203,18 +259,30 @@ export class BrowserExtensionProfile {
   }
 
   private async clearRemovedEntry(entry: StoredBrowserExtension): Promise<boolean> {
-    const primary = this.primaryRuntime()
-    await primary.clearStorageData({ origin: `chrome-extension://${entry.id}` })
-    await rm(join(this.root, entry.directory), { recursive: true, force: true })
-    // Chromium can retain an open settings database after unload. Keep the tombstone until restart.
-    if (this.loaded.get(primary)?.has(entry.id)) {
-      return false
-    }
-    const storage = primary.getStoragePath()
-    if (storage) {
-      for (const directory of ['Local Extension Settings', 'Sync Extension Settings']) {
-        await rm(join(storage, directory, entry.id), { recursive: true, force: true })
+    const targets = [this.primaryRuntime()]
+    if (this.routeRuntime) {
+      for (const partition of await this.catalog.routePartitions()) {
+        targets.push(this.routeRuntime(partition))
       }
+    }
+    let storageStillOpen = false
+    for (const runtime of targets) {
+      await runtime.clearStorageData({ origin: `chrome-extension://${entry.id}` })
+      // Chromium holds open a loaded extension's settings database until restart.
+      if (this.loaded.get(runtime)?.has(entry.id)) {
+        storageStillOpen = true
+        continue
+      }
+      const storage = runtime.getStoragePath()
+      if (storage) {
+        for (const directory of ['Local Extension Settings', 'Sync Extension Settings']) {
+          await rm(join(storage, directory, entry.id), { recursive: true, force: true })
+        }
+      }
+    }
+    await rm(join(this.root, entry.directory), { recursive: true, force: true })
+    if (storageStillOpen) {
+      return false
     }
     await this.catalog.write((await this.catalog.read()).filter(({ id }) => id !== entry.id))
     return true
@@ -226,16 +294,9 @@ export class BrowserExtensionProfile {
       return
     }
     const idle = setTimeout(() => {
-      void this.enqueue(async () => {
-        const entries = await this.catalog.read()
-        if (state.idle !== idle) {
-          return
-        }
-        this.runtimes.delete(runtime)
-        for (const { id } of entries) {
-          if (runtime.extensions.getExtension(id)) {
-            runtime.extensions.removeExtension(id)
-          }
+      void this.enqueue(() => {
+        if (state.idle === idle) {
+          this.detach(runtime)
         }
       }).catch(() => {})
     }, IDLE_TIMEOUT_MS)

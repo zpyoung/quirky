@@ -125,4 +125,51 @@ describe('browser extension profile lifecycle', () => {
     await expect(readFile(savedSettings)).rejects.toMatchObject({ code: 'ENOENT' })
     await reopened.retire()
   })
+
+  it('starts only on admitted routes and removes routed data before a reinstall', async () => {
+    const primaryRoot = join(root, 'primary-catalog')
+    const partition = `persist:quirky-browser-v1-${'a'.repeat(64)}`
+    const local = fakeSession(storage)
+    const routeStorage = join(root, 'route-session')
+    const route = fakeSession(routeStorage)
+    let admitted = false
+    const owner = new BrowserExtensionProfile(
+      primaryRoot,
+      () => true,
+      () => local,
+      () => route
+    )
+    await owner.install(id, source, metadata)
+    await owner.prepare(route, { partition, admitted: () => admitted })
+    expect(route.extensions.getExtension(id)).toBeNull()
+    admitted = true
+    await owner.prepare(route, { partition, admitted: () => admitted })
+    expect(route.extensions.getExtension(id)?.id).toBe(id)
+    expect(local.extensions.getExtension(id)).toBeNull()
+    const beforeReload = route.extensions.getExtension(id)
+    expect(await owner.reload(id)).toEqual({ installed: true, reloaded: 1, failed: 0 })
+    expect(route.extensions.getExtension(id)).not.toBe(beforeReload)
+    expect(local.extensions.getExtension(id)).toBeNull()
+
+    const settingsDir = join(routeStorage, 'Local Extension Settings', id)
+    await mkdir(settingsDir, { recursive: true })
+    const savedSettings = join(settingsDir, 'settings')
+    await writeFile(savedSettings, 'route-only data')
+    admitted = false
+    owner.detach(route)
+    expect(route.extensions.getExtension(id)).toBeNull()
+    await owner.remove(id)
+    expect(await readFile(savedSettings, 'utf8')).toBe('route-only data')
+
+    const reopened = new BrowserExtensionProfile(
+      primaryRoot,
+      () => true,
+      () => fakeSession(storage),
+      () => fakeSession(routeStorage)
+    )
+    await mkdir(source)
+    await reopened.install(id, source, metadata)
+    await expect(readFile(savedSettings)).rejects.toMatchObject({ code: 'ENOENT' })
+    await reopened.retire()
+  })
 })

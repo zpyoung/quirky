@@ -4,15 +4,23 @@ import { session, type Session, type WebContents } from 'electron'
 import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { browserSessionRegistry } from '../browser-session-registry'
+import { isBrowserRoutePartition } from '../browser-route-identity'
 import { BrowserExtensionProfile } from './browser-extension-profile'
+
+const FIRST_LOAD_WAIT_MS = 3_000
 
 const profiles = new Map<string, BrowserExtensionProfile>()
 type BrowserExtensionSessionOwner = {
   profile: BrowserExtensionProfile
   partition: string
   profileLabel: string
+  isCurrent: () => boolean
+  ready: Promise<void>
+  firstLoad: Promise<void>
+  preparing: boolean
 }
 const sessionOwners = new WeakMap<Session, BrowserExtensionSessionOwner>()
+const routes = new Map<string, { profile: BrowserSessionProfile; admitted: () => boolean }>()
 
 function extensionRoot(partition: string): string {
   const key = createHash('sha256').update(partition).digest('hex')
@@ -30,7 +38,8 @@ function partitionOwner(profile: BrowserSessionProfile): BrowserExtensionProfile
     owner = new BrowserExtensionProfile(
       extensionRoot(partition),
       () => isCurrentProfile(profile),
-      () => session.fromPartition(partition)
+      () => session.fromPartition(partition),
+      (routePartition) => session.fromPartition(routePartition)
     )
     profiles.set(partition, owner)
   }
@@ -45,31 +54,96 @@ export function browserExtensionProfileForId(profileId: string): BrowserExtensio
 export function browserExtensionOwnerForSession(
   browserSession: Session
 ): BrowserExtensionSessionOwner | null {
-  return sessionOwners.get(browserSession) ?? null
+  const owner = sessionOwners.get(browserSession)
+  return owner?.isCurrent() ? owner : null
+}
+
+export function bindBrowserExtensionRoutePartition(
+  partition: string,
+  profileId: string,
+  admitted: () => boolean
+): void {
+  const profile = browserSessionRegistry.getProfile(profileId)
+  if (profile && isBrowserRoutePartition(partition)) {
+    routes.set(partition, { profile, admitted })
+  }
+}
+
+export function unbindBrowserExtensionRoutePartition(partition: string): void {
+  if (!routes.delete(partition)) {
+    return
+  }
+  const runtime = session.fromPartition(partition)
+  sessionOwners.get(runtime)?.profile.detach(runtime)
+  sessionOwners.delete(runtime)
 }
 
 export async function prepareBrowserExtensionPartition(partition: string): Promise<void> {
-  const profile = browserSessionRegistry
-    .listProfiles()
-    .find((entry) => entry.partition === partition)
-  if (!profile || !partition.startsWith('persist:')) {
+  const route = routes.get(partition)
+  const profile =
+    route?.profile ??
+    browserSessionRegistry.listProfiles().find((entry) => entry.partition === partition)
+  const isCurrent = (): boolean =>
+    Boolean(
+      profile &&
+      isCurrentProfile(profile) &&
+      (!route || (routes.get(partition) === route && route.admitted()))
+    )
+  if (!profile || !partition.startsWith('persist:') || !isCurrent()) {
     return
   }
   const browserSession = session.fromPartition(partition)
   if (browserSession === session.defaultSession) {
     return
   }
-  const owner = partitionOwner(profile)
-  await owner.prepare(browserSession)
-  if (isCurrentProfile(profile)) {
-    sessionOwners.set(browserSession, { profile: owner, partition, profileLabel: profile.label })
+  const running = browserExtensionOwnerForSession(browserSession)
+  if (running?.preparing) {
+    return running.firstLoad
   }
+  const owner = partitionOwner(profile)
+  const ready = owner.prepare(
+    browserSession,
+    route ? { partition, admitted: isCurrent } : undefined
+  )
+  const deadline = Promise.withResolvers<void>()
+  const timer = setTimeout(deadline.resolve, FIRST_LOAD_WAIT_MS)
+  timer.unref()
+  const firstLoad = Promise.race([ready, deadline.promise])
+  const binding = {
+    profile: owner,
+    partition,
+    profileLabel: profile.label,
+    isCurrent,
+    firstLoad,
+    ready,
+    preparing: true
+  }
+  sessionOwners.set(browserSession, binding)
+  const finish = (): void => {
+    clearTimeout(timer)
+    binding.preparing = false
+  }
+  void ready.then(finish, finish)
+  await firstLoad
 }
 
 export function retainBrowserExtensionGuest(guest: WebContents): void {
-  const release = sessionOwners.get(guest.session)?.profile.retain(guest.session)
-  if (release) {
-    guest.once('destroyed', release)
+  const binding = browserExtensionOwnerForSession(guest.session)
+  if (!binding) {
+    return
+  }
+  const retain = (): void => {
+    if (!guest.isDestroyed() && binding.isCurrent()) {
+      const release = binding.profile.retain(guest.session)
+      if (release) {
+        guest.once('destroyed', release)
+      }
+    }
+  }
+  if (binding.preparing) {
+    void binding.ready.then(retain, () => {})
+  } else {
+    retain()
   }
 }
 

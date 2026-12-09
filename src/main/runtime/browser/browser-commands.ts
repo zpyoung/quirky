@@ -89,6 +89,8 @@ export class RuntimeBrowserCommands {
   readonly browserTabProfileShow: RuntimeBrowserProfiles['browserTabProfileShow']
   readonly browserTabProfileClone: RuntimeBrowserProfiles['browserTabProfileClone']
   readonly browserProfileList: RuntimeBrowserProfiles['browserProfileList']
+  readonly browserExtensionList: RuntimeBrowserProfiles['browserExtensionList']
+  readonly browserExtensionReload: RuntimeBrowserProfiles['browserExtensionReload']
   readonly browserProfileCreate: RuntimeBrowserProfiles['browserProfileCreate']
   readonly browserProfileDelete: RuntimeBrowserProfiles['browserProfileDelete']
   readonly browserScreencast: RuntimeBrowserScreencasts['browserScreencast']
@@ -197,6 +199,8 @@ export class RuntimeBrowserCommands {
     this.browserTabProfileShow = profiles.browserTabProfileShow.bind(profiles)
     this.browserTabProfileClone = profiles.browserTabProfileClone.bind(profiles)
     this.browserProfileList = profiles.browserProfileList.bind(profiles)
+    this.browserExtensionList = profiles.browserExtensionList.bind(profiles)
+    this.browserExtensionReload = profiles.browserExtensionReload.bind(profiles)
     this.browserProfileCreate = profiles.browserProfileCreate.bind(profiles)
     this.browserProfileDelete = profiles.browserProfileDelete.bind(profiles)
     this.browserScreencast = screencasts.browserScreencast.bind(screencasts)

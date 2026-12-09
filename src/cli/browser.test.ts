@@ -774,3 +774,40 @@ describe('quirky cli browser waits and viewport flags', () => {
     })
   })
 })
+
+describe('quirky cli browser extensions', () => {
+  beforeEach(() => {
+    callMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('reports extensions in the selected profile with the native load status', async () => {
+    const id = 'abcdefghijklmnopabcdefghijklmnop'
+    queueFixtures(
+      callMock,
+      okFixture('extension-list', {
+        profileId: 'work',
+        extensions: [{ id, name: 'Fixture', version: '1.2', enabled: true, loadFailed: true }]
+      })
+    )
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await main(['extension', 'list', '--profile', 'work'], '/tmp/outside-quirky')
+    expect(callMock).toHaveBeenCalledWith('browser.extensionList', { profileId: 'work' })
+    expect(log).toHaveBeenCalledWith(`${id}\tFixture\t1.2\tfailed`)
+  })
+
+  it('reports partial reload failures instead of claiming every browser session reloaded', async () => {
+    const id = 'abcdefghijklmnopabcdefghijklmnop'
+    queueFixtures(
+      callMock,
+      okFixture('extension-reload', { extensionId: id, reloaded: 1, failed: 1 })
+    )
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await main(['extension', 'reload', '--extension-id', id], '/tmp/outside-quirky')
+    expect(callMock).toHaveBeenCalledWith('browser.extensionReload', { extensionId: id })
+    expect(log).toHaveBeenCalledWith(`Extension ${id}: 1 reloaded, 1 failed.`)
+  })
+})
