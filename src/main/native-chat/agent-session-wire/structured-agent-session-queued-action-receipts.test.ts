@@ -696,6 +696,7 @@ describe('source-bound ordinary Continue', () => {
     expect(journal.queuedMessages.list()).toHaveLength(0)
     await rig.settleRejected(journal.submissions()[0]!.clientMessageId, 'done')
     const current = await limitedTurn('current')
+    await journal.appendQueueResume(1)
     const release = holdLane(rig.host, SESSION)
     try {
       const body = hostTestMessage('backlog')

@@ -248,6 +248,15 @@ export function paramsFor(method: string): unknown {
     }
     case 'agentSession.queuedMessagesResume':
       return { envelope: envelope({ method, fields: {}, fence }) }
+    case 'agentSession.queuedMessagesSendAll': {
+      const fields = {
+        entries: [
+          { messageId: 'queued-1', fingerprint: 'a'.repeat(64) },
+          { messageId: 'queued-2', fingerprint: 'b'.repeat(64) }
+        ]
+      }
+      return { envelope: envelope({ method, fields, fence }), ...fields }
+    }
     case 'agentSession.queuedMessageUpdate': {
       const fields = { messageId: 'queued-1', expectedBodyFingerprint: 'a'.repeat(64), text: 'hi' }
       return { envelope: envelope({ method, fields, fence }), ...fields }

@@ -17,7 +17,7 @@ export type AgentSessionQueuedMessagePausedReason = typeof QUEUED_MESSAGE_PAUSED
  *  its turn starts. A /clear or a reopen also holds cards until the chat's next turn, but nothing
  *  runs then, so neither is published. A client treats an unknown reason as a plain pause, so a
  *  newer host can add one. */
-export type AgentSessionQueuePause = { reason: 'stopped' }
+export type AgentSessionQueuePause = { reason: 'stopped' | 'failed' }
 
 /** What rides beside a frame's `queuedMessages`, published together with the list. */
 export type AgentSessionQueuePublicationFields = {

@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import type {
   AgentJournalMessageItem,
   AgentSessionJournalIdentity
@@ -647,6 +648,49 @@ export function registerQueuedMessagePauseTests(): void {
         ['failed', false]
       ])
     })
+  })
+  it('holds follow-ups after failure until a later Resume, including across replacement', async () => {
+    const journal = await open()
+    const identity = { provider: 'claude', sessionId: 'native-1', uuid: 'failed-turn' } as const
+    const body = {
+      kind: 'turn',
+      turnId: 'failed-turn',
+      state: 'completed',
+      outcome: 'failure'
+    } as const
+    await journal.appendItem(
+      identity,
+      { kind: 'turn', turnId: body.turnId, state: 'running' },
+      {
+        fence: 0,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+    await queueDraft(journal, 'before-failure')
+    await journal.appendQueueResume(0)
+    await journal.appendItem(identity, body, { fence: 0, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
+    await queueDraft(journal, 'after-failure')
+    expect(reason(journal)).toBe('failed')
+    expect(held(journal)).toEqual([
+      ['before-failure', true],
+      ['after-failure', true]
+    ])
+    await journal.replaceEpochItems('handle_forked', 0, [{ identity, body, ownerFence: 0 }])
+    expect(reason(journal)).toBe('failed')
+    await journal.appendQueueResume(0)
+    await journal.appendItem(
+      identity,
+      { ...body, durationMs: 200 },
+      {
+        fence: 0,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+    expect(reason(journal)).toBeNull()
+    expect(held(journal)).toEqual([
+      ['before-failure', false],
+      ['after-failure', false]
+    ])
   })
 
   describe('which cards the pauses in force hold', () => {

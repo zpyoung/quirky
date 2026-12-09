@@ -175,7 +175,11 @@ export function MobileNativeChatQueuedMessages({
           />
           <View style={styles.headerLabels} pointerEvents="none">
             <Text style={[styles.headerLabel, pause && styles.headerLabelPaused]}>
-              {pause ? 'Paused' : 'Queued'}
+              {pause?.reason === 'failed'
+                ? 'Paused after the turn failed'
+                : pause
+                  ? 'Paused'
+                  : 'Queued'}
             </Text>
             <Text
               style={styles.headerLabel}

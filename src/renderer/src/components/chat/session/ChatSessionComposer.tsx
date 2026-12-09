@@ -6,6 +6,10 @@ import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
 import { isAgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
+import {
+  nativeChatReplyCommand,
+  withNativeChatReply
+} from '../../../../../shared/native-chat-reply'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
@@ -27,6 +31,7 @@ import {
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { Composer } from '../composer/Composer'
+import { ChatReplyStrip, type ChatReplyTarget } from '../turn/ChatReply'
 import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
 import { normalizeSavedPeers } from '../../../../../shared/consult/consult-saved-peer'
 import {
@@ -175,6 +180,9 @@ export type ChatSessionComposerProps = {
   avatar?: { takeMessagePrefix: () => string | null }
   /** The chat's consults and debates; `@@` mentions, `/debate` and the Debate button need `served`. */
   consult?: ConsultController
+  reply?: ChatReplyTarget
+  dismissReply?: (target: ChatReplyTarget) => void
+  revealReply?: (itemId: string) => void
 }
 
 /**
@@ -205,7 +213,10 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       onError,
       brainstorm,
       avatar,
-      consult
+      consult,
+      reply,
+      dismissReply,
+      revealReply
     } = props
     const composerHandle = useRef<ComposerHandle>(null)
     useImperativeHandle(
@@ -394,9 +405,15 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       }
       const steer = avatar === undefined && working && options?.intent === 'steer'
       const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
+      const command = reply ? nativeChatReplyCommand(text) : undefined
+      const quoted =
+        reply && (command === undefined || !commands.some((entry) => entry.name === command))
+          ? reply
+          : null
+      const message = quoted ? withNativeChatReply(text, quoted) : text
       const prefix = avatar?.takeMessagePrefix() ?? null
-      const outgoing = prefix === null ? text : `${prefix}\n${text}`
-      return sendThroughLaunch(outgoing, attachments.length > 0, () =>
+      const outgoing = prefix === null ? message : `${prefix}\n${message}`
+      const result = sendThroughLaunch(outgoing, attachments.length > 0, () =>
         steer || skills.length > 0
           ? controller.send(outgoing, attachments, {
               ...(steer ? { steer: true } : {}),
@@ -404,6 +421,10 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
             })
           : controller.send(outgoing, attachments)
       )
+      if (quoted && result !== false) {
+        dismissReply?.(quoted)
+      }
+      return result
     }
     const onSubmit: ComposerSubmit = (text, attachments, options) => {
       if (noEngine) {
@@ -492,7 +513,18 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
             </Button>
           </div>
         ) : null}
+        {reply && revealReply && dismissReply ? (
+          <ChatReplyStrip
+            target={reply}
+            onReveal={revealReply}
+            onDismiss={() => {
+              dismissReply(reply)
+              composerHandle.current?.focus()
+            }}
+          />
+        ) : null}
         <Composer
+          {...(reply && dismissReply ? { onDismissReply: () => dismissReply(reply) } : {})}
           ref={composerHandle}
           mode="chat"
           onSubmit={onSubmit}

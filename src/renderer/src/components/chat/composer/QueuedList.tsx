@@ -77,9 +77,14 @@ export function QueuedList({
     >
       <div className="flex items-center gap-1 py-1 pr-1 pl-2.5 text-xs text-muted-foreground">
         <p className={cn('flex-1 truncate', pause && 'font-medium text-foreground')}>
-          {pause
-            ? translate('components.chat.composer.queuePaused', 'Paused')
-            : translate('components.chat.composer.queueQueued', 'Queued')}{' '}
+          {pause?.reason === 'failed'
+            ? translate(
+                'components.chat.composer.queuePausedAfterFailure',
+                'Paused after the turn failed'
+              )
+            : pause
+              ? translate('components.chat.composer.queuePaused', 'Paused')
+              : translate('components.chat.composer.queueQueued', 'Queued')}{' '}
           <span aria-hidden>·</span> {cards.length}
         </p>
         {cards.length > 1 && queue.sendAll ? (
