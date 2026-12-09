@@ -1,5 +1,9 @@
-import { writeSecureJsonFileWithinLimit } from './bounded-secure-json-file'
-import { JsonStringifyByteLimitError } from './node-bounded-json-stringify'
+import { isDeepStrictEqual } from 'node:util'
+import { writeSecureFile } from './secure-file'
+import {
+  JsonStringifyByteLimitError,
+  stringifyJsonWithinByteLimit
+} from './node-bounded-json-stringify'
 import {
   RuntimeEnvironmentStoreSchema,
   type KnownRuntimeEnvironment,
@@ -13,9 +17,11 @@ import {
 import {
   getEnvironmentStorePath,
   MAX_RUNTIME_ENVIRONMENT_STORE_FILE_BYTES,
+  EnvironmentStoreConflictError,
   readEnvironmentStoreRecords,
   RuntimeEnvironmentStoreError,
-  warnUnreadableEnvironmentState
+  warnUnreadableEnvironmentState,
+  type EnvironmentStoreRecords
 } from './runtime-environment-store-records'
 
 export {
@@ -25,6 +31,24 @@ export {
   type RuntimeEnvironmentStoreErrorCode
 } from './runtime-environment-store-records'
 
+/** The records each command last read, so its write can tell whether another process saved since. */
+const observedRecordsByPath = new Map<string, EnvironmentStoreRecords>()
+
+const MAX_CONFLICT_RETRIES = 3
+
+/** Reruns the whole command, so its change and its checks apply to what the other process saved. */
+export function retryOnEnvironmentStoreConflict<T>(command: () => T): T {
+  for (let retries = 0; ; retries++) {
+    try {
+      return command()
+    } catch (error) {
+      if (!(error instanceof EnvironmentStoreConflictError) || retries === MAX_CONFLICT_RETRIES) {
+        throw error
+      }
+    }
+  }
+}
+
 /**
  * The quirky-environments.json records this build can read. Unreadable ones (corrupt, or written by
  * a newer build) are left out here and carried through every write by writeEnvironmentStore.
@@ -33,7 +57,9 @@ export function readPersistedEnvironmentStore(
   userDataPath: string,
   options: { requireStoreFile?: boolean } = {}
 ): RuntimeEnvironmentStore {
-  const { environments, unreadable } = readEnvironmentStoreRecords(userDataPath, options)
+  const records = readEnvironmentStoreRecords(userDataPath, options)
+  const { environments, unreadable } = records
+  observedRecordsByPath.set(getEnvironmentStorePath(userDataPath), records)
   if (unreadable.length > 0) {
     warnUnreadableEnvironmentState(
       `Skipping ${unreadable.length} unreadable server record(s) in ${getEnvironmentStorePath(userDataPath)} (ids: ${unreadable.map((record) => record.id ?? '<none>').join(', ')}); they may need a newer version of Quirky and are kept on disk.`
@@ -90,7 +116,9 @@ export function readEnvironmentStore(
 export function writeEnvironmentStore(userDataPath: string, store: RuntimeEnvironmentStore): void {
   const path = getEnvironmentStorePath(userDataPath)
   const environments = RuntimeEnvironmentStoreSchema.parse(store).environments
-  const onDisk = readEnvironmentStoreRecords(userDataPath)
+  // the command's own read is the baseline; reading again here would hide a save made since
+  const onDisk = observedRecordsByPath.get(path) ?? readEnvironmentStoreRecords(userDataPath)
+  observedRecordsByPath.delete(path)
   const readableIds = new Set(onDisk.environments.map((environment) => environment.id))
   const unreadableIds = new Set(onDisk.unreadable.map((record) => record.id))
   // A new readable record must not shadow one a newer build owns under the same id.
@@ -100,14 +128,23 @@ export function writeEnvironmentStore(userDataPath: string, store: RuntimeEnviro
       'A server with this id already exists in a format that needs a newer version of Quirky.'
     )
   }
+  let unchanged = false
   try {
-    writeSecureJsonFileWithinLimit(
+    writeSecureFile(
       path,
+      stringifyJsonWithinByteLimit(
+        {
+          version: 1,
+          environments: [...environments, ...onDisk.unreadable.map((record) => record.raw)]
+        },
+        MAX_RUNTIME_ENVIRONMENT_STORE_FILE_BYTES
+      ).serialized,
       {
-        version: 1,
-        environments: [...environments, ...onDisk.unreadable.map((record) => record.raw)]
-      },
-      MAX_RUNTIME_ENVIRONMENT_STORE_FILE_BYTES
+        shouldPublish: () => {
+          unchanged = isDeepStrictEqual(readEnvironmentStoreRecords(userDataPath), onDisk)
+          return unchanged
+        }
+      }
     )
   } catch (error) {
     if (error instanceof JsonStringifyByteLimitError) {
@@ -117,5 +154,8 @@ export function writeEnvironmentStore(userDataPath: string, store: RuntimeEnviro
       )
     }
     throw error
+  }
+  if (!unchanged) {
+    throw new EnvironmentStoreConflictError()
   }
 }

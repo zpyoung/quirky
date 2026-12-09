@@ -11,6 +11,7 @@ import {
 import {
   readEnvironmentStore,
   readPersistedEnvironmentStore,
+  retryOnEnvironmentStoreConflict,
   RuntimeEnvironmentStoreError,
   writeEnvironmentStore
 } from './runtime-environment-store-file'
@@ -24,13 +25,22 @@ import { findCollidingEnvironmentName } from './runtime-environment-name-collisi
 /** Registers a server Quirky deployed over SSH, paired through its own loopback tunnel. */
 export function addManagedQuirkydEnvironment(
   userDataPath: string,
-  args: {
-    id: string
-    name: string
-    pairingCode: string
-    quirkydDeployment: QuirkydSshDeploymentLink
-    now?: number
-  }
+  args: ManagedQuirkydEnvironmentArgs
+): KnownRuntimeEnvironment {
+  return retryOnEnvironmentStoreConflict(() => addManagedQuirkydEnvironmentOnce(userDataPath, args))
+}
+
+type ManagedQuirkydEnvironmentArgs = {
+  id: string
+  name: string
+  pairingCode: string
+  quirkydDeployment: QuirkydSshDeploymentLink
+  now?: number
+}
+
+function addManagedQuirkydEnvironmentOnce(
+  userDataPath: string,
+  args: ManagedQuirkydEnvironmentArgs
 ): KnownRuntimeEnvironment {
   const offer = parsePairingCode(args.pairingCode)
   if (!offer) {
@@ -92,6 +102,12 @@ export function addManagedQuirkydEnvironment(
  * and the sidecar record that held its deployment link.
  */
 export function removeManagedQuirkydEnvironment(userDataPath: string, environmentId: string): void {
+  retryOnEnvironmentStoreConflict(() =>
+    removeManagedQuirkydEnvironmentOnce(userDataPath, environmentId)
+  )
+}
+
+function removeManagedQuirkydEnvironmentOnce(userDataPath: string, environmentId: string): void {
   const store = readPersistedEnvironmentStore(userDataPath)
   const persisted = resolveEnvironmentFromStore(store, environmentId)
   // Throws before the store write when the entry is unreadable, so its link is never orphaned.
@@ -107,6 +123,17 @@ export function refreshManagedQuirkydPairing(
   environmentId: string,
   pairingCode: string,
   now = Date.now()
+): KnownRuntimeEnvironment {
+  return retryOnEnvironmentStoreConflict(() =>
+    refreshManagedQuirkydPairingOnce(userDataPath, environmentId, pairingCode, now)
+  )
+}
+
+function refreshManagedQuirkydPairingOnce(
+  userDataPath: string,
+  environmentId: string,
+  pairingCode: string,
+  now: number
 ): KnownRuntimeEnvironment {
   const offer = parsePairingCode(pairingCode)
   if (!offer) {

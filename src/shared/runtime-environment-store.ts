@@ -12,6 +12,7 @@ import {
 import {
   readEnvironmentStore,
   readPersistedEnvironmentStore,
+  retryOnEnvironmentStoreConflict,
   RuntimeEnvironmentStoreError,
   writeEnvironmentStore
 } from './runtime-environment-store-file'
@@ -79,6 +80,16 @@ export function addOrUpdateEnvironmentFromPairingCode(
 }
 
 function saveEnvironmentFromPairingCode(
+  userDataPath: string,
+  args: AddEnvironmentArgs,
+  refreshSameServer: boolean
+): AddEnvironmentOutcome {
+  return retryOnEnvironmentStoreConflict(() =>
+    saveEnvironmentFromPairingCodeOnce(userDataPath, args, refreshSameServer)
+  )
+}
+
+function saveEnvironmentFromPairingCodeOnce(
   userDataPath: string,
   args: AddEnvironmentArgs,
   refreshSameServer: boolean
@@ -153,6 +164,10 @@ function parseRemotePairingCode(userDataPath: string, pairingCode: string): Pair
 }
 
 export function removeEnvironment(userDataPath: string, selector: string): KnownRuntimeEnvironment {
+  return retryOnEnvironmentStoreConflict(() => removeEnvironmentOnce(userDataPath, selector))
+}
+
+function removeEnvironmentOnce(userDataPath: string, selector: string): KnownRuntimeEnvironment {
   const environment = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), selector)
   assertNoIndependentSshAccess(environment)
   const store = readPersistedEnvironmentStore(userDataPath)
@@ -181,6 +196,17 @@ export function updateEnvironmentFromPairingCode(
 
 /** Swaps a saved server's pairing in place, keeping its id, name and history. */
 function replaceEnvironmentPairing(
+  userDataPath: string,
+  selector: string,
+  offer: PairingOffer,
+  args: { now: number; runtimeId?: string; connectionDependency?: 'ssh-tunnel' }
+): KnownRuntimeEnvironment {
+  return retryOnEnvironmentStoreConflict(() =>
+    replaceEnvironmentPairingOnce(userDataPath, selector, offer, args)
+  )
+}
+
+function replaceEnvironmentPairingOnce(
   userDataPath: string,
   selector: string,
   offer: PairingOffer,
@@ -261,6 +287,19 @@ export function markEnvironmentUsed(
     pairingDeviceToken?: string
     now?: number
   } = {}
+): void {
+  retryOnEnvironmentStoreConflict(() => markEnvironmentUsedOnce(userDataPath, selector, args))
+}
+
+function markEnvironmentUsedOnce(
+  userDataPath: string,
+  selector: string,
+  args: {
+    runtimeId?: string | null
+    pairedDeviceId?: string
+    pairingDeviceToken?: string
+    now?: number
+  }
 ): void {
   const store = readPersistedEnvironmentStore(userDataPath)
   const environment = resolveEnvironmentFromStore(store, selector)
