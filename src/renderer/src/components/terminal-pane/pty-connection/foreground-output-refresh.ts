@@ -1,3 +1,4 @@
+import { syncRemoteOutputCadence } from './remote-output-cadence'
 import * as unhideCoverage from './hidden-unhide-snapshot-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { recordTerminalFreezeBreadcrumb } from '../terminal-freeze-breadcrumbs'
@@ -229,6 +230,7 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     const mainGate = !transportGate && canSnapshot && session.isHiddenDeliveryGateManagedPty(ptyId)
     const retainGraphics = graphics.sync(ptyId, shouldHide, transportGate, mainGate)
     syncModelRestoreNeededSubscription(ptyId)
+    syncRemoteOutputCadence(session)
     if (session.remoteOutputGatedPtyId !== null && session.remoteOutputGatedPtyId !== ptyId) {
       session.remoteOutputGatedPtyId = null
       if (!session.mainSideEffectAuthority) {

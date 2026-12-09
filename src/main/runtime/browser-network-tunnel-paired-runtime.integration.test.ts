@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, connect, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { useVouchingSocketOwnerHelper } from '../browser/darwin-socket-owner-helper.test-fixture'
 import { PairedRuntimeBrowserNetworkRoute } from '../browser/paired-runtime-browser-network-route'
 import { PairedRuntimeBrowserHostLease } from '../browser/paired-runtime-browser-host-lease'
 import { parsePairingCode } from '../../shared/pairing'
@@ -13,6 +14,13 @@ import { QuirkyRuntimeRpcServer } from './runtime-rpc'
 import { ALL_RPC_METHODS } from './rpc/methods'
 
 const resources: (() => Promise<void> | void)[] = []
+
+// The route's SOCKS listener refuses clients its owner helper can't vouch for.
+let restoreOwnerHelper = async (): Promise<void> => {}
+beforeAll(async () => {
+  restoreOwnerHelper = (await useVouchingSocketOwnerHelper()).restore
+})
+afterAll(() => restoreOwnerHelper())
 
 afterEach(async () => {
   for (const cleanup of resources.splice(0).toReversed()) {

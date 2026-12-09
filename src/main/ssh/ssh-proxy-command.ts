@@ -109,10 +109,11 @@ export function spawnProxyCommand(
         })
       : (() => {
           const escape = process.platform === 'win32' ? cmdEscape : quotePosixShell
-          const expanded = proxy.command
-            .replace(/%h/g, escape(host))
-            .replace(/%p/g, escape(String(port)))
-            .replace(/%r/g, escape(user))
+          const values: Record<string, string> = { h: host, p: String(port), r: user }
+          // one pass, escaping only tokens present: an unused unsafe user must not refuse the command, and a replacer function keeps `$&` in values literal
+          const expanded = proxy.command.replace(/%([hpr])/g, (_token, key: string) =>
+            escape(values[key])
+          )
           const shell = getShellSpawnConfig(expanded)
           // Why not spawnProcess here: a ProxyCommand is a user-authored shell
           // snippet, so it keeps its own verbatim command line. The console

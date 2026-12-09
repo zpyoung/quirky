@@ -8,7 +8,9 @@ import { browseSshDirectory } from './ssh-remote-directory-browse'
 
 // Runs the generated remote command in a real local `sh`, standing in for the SSH exec channel.
 function shellBackedManager(): Parameters<typeof browseSshDirectory>[0] {
-  const exec = async (command: string): Promise<EventEmitter & { stderr: EventEmitter }> => {
+  const execWithClosedStdin = async (
+    command: string
+  ): Promise<EventEmitter & { stderr: EventEmitter }> => {
     const child = spawn('/bin/sh', ['-c', command], { stdio: ['ignore', 'pipe', 'pipe'] })
     const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
     child.stdout.on('data', (data: Buffer) => channel.emit('data', data))
@@ -19,8 +21,8 @@ function shellBackedManager(): Parameters<typeof browseSshDirectory>[0] {
     })
     return channel
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browseSshDirectory only calls getConnection(id).exec(command).
-  return { getConnection: () => ({ exec }) } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browseSshDirectory only calls getConnection(id).execWithClosedStdin(command).
+  return { getConnection: () => ({ execWithClosedStdin }) } as never
 }
 
 describe.skipIf(process.platform === 'win32')('browseSshDirectory over a POSIX shell', () => {
@@ -94,5 +96,25 @@ describe.skipIf(process.platform === 'win32')('browseSshDirectory over a POSIX s
     } finally {
       await chmod(unreadable, 0o700)
     }
+  })
+})
+
+describe('browseSshDirectory packet boundaries', () => {
+  it('keeps a multibyte name intact when an SSH packet splits it mid-character', async () => {
+    const bytes = Buffer.from('/home/me\n项目/\n')
+    const split = bytes.indexOf(Buffer.from('项')) + 1
+    const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
+    setImmediate(() => {
+      channel.emit('data', bytes.subarray(0, split))
+      channel.emit('data', bytes.subarray(split))
+      channel.emit('exit', 0)
+      channel.emit('close', 0)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browseSshDirectory only calls getConnection(id).exec(command).
+    const manager = { getConnection: () => ({ execWithClosedStdin: async () => channel }) } as never
+
+    const result = await browseSshDirectory(manager, 'target', '/home/me')
+
+    expect(result.entries).toEqual([{ name: '项目', isDirectory: true }])
   })
 })

@@ -35,6 +35,9 @@ export type QuirkydUpdateDecision =
     }
   | { action: 'defer'; code: QuirkydUpdateDeferCode; reason: string }
 
+/** `live-terminals` passes only a counted live-terminal deferral, never an uncounted census. */
+export type QuirkydUpdateForce = boolean | 'live-terminals'
+
 export type QuirkydUpdateDeferCode =
   | 'quirkyd_update_terminals_running'
   | 'quirkyd_update_terminal_census_unavailable'
@@ -56,7 +59,7 @@ export function planQuirkydUpdate(input: {
   census: QuirkydTerminalCensus
   /** The candidate's daemon protocol and the older ones it can still attach to. */
   candidateDaemonProtocol: QuirkydDaemonProtocolFacts
-  force?: boolean
+  force?: QuirkydUpdateForce
 }): QuirkydUpdateDecision {
   if (input.record.active === input.candidateVersion) {
     return {
@@ -103,7 +106,7 @@ export function planQuirkydUpdate(input: {
     }
   }
   if (liveSessions === null) {
-    if (!input.force) {
+    if (input.force !== true) {
       return {
         action: 'defer',
         code: 'quirkyd_update_terminal_census_unavailable',

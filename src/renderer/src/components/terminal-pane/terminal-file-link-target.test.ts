@@ -89,3 +89,46 @@ describe('mayCheckFileLinkTargetUnprompted', () => {
     ).toBe(false)
   })
 })
+
+describe('a paired terminal ~ link', () => {
+  function target(pathText: string, host: Partial<FileLinkHost> = {}) {
+    const link = extractTerminalFileLinks(pathText).find(
+      (candidate) => candidate.startIndex === 0 && candidate.endIndex === pathText.length
+    )
+    if (!link) {
+      throw new Error(`no link for ${pathText}`)
+    }
+    return resolveFileLinkTarget(link, {
+      cwd: '/srv/repo',
+      worktreeId: 'wt-1',
+      worktreePath: '/srv/repo',
+      runtimeEnvironmentId: 'env-1',
+      homeOnHost: true,
+      ...host
+    })
+  }
+
+  it('stays ~ for its host to expand, with the separators after it collapsed', () => {
+    expect(target('~/work/a.ts')?.absolutePath).toBe('~/work/a.ts')
+    expect(target('~//work/a.ts')?.absolutePath).toBe('~/work/a.ts')
+  })
+
+  it('links a folder only when the host answers with a workspace root', () => {
+    expect(target('~/proj/')).toMatchObject({ hostWorkspaceRootOnly: true })
+  })
+
+  it('keeps client-side expansion for chats, panes with their own HOME and SSH homes', () => {
+    expect(target('~/work/a.ts', { homeOnHost: false, homePath: '/Users/me' })?.absolutePath).toBe(
+      '/Users/me/work/a.ts'
+    )
+    expect(target('~/work/a.ts', { homePath: '/Users/me' })?.absolutePath).toBe(
+      '/Users/me/work/a.ts'
+    )
+    routing.connectionId = 'ssh-1'
+    try {
+      expect(target('~/work/a.ts', { homePath: '/Users/me' })?.absolutePath).not.toBe('~/work/a.ts')
+    } finally {
+      routing.connectionId = undefined
+    }
+  })
+})

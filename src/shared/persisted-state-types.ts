@@ -18,6 +18,7 @@ import type { OnboardingState } from './onboarding-state-types'
 import type { PersistedUIState } from './persisted-ui-state-types'
 import type { ProjectGroup } from './project-group-types'
 import type { RemoteLayoutSnapshot } from './remote-layout-snapshot'
+import type { PairedServerSavedPortForwards } from './paired-server-saved-port-forwards'
 import type { Project, ProjectHostSetup } from './project-types'
 import type { Repo } from './repo-types'
 import type { SparsePreset } from './worktree/create-types'
@@ -110,6 +111,8 @@ export type PersistedState = {
    *  only by the remote layout snapshot recorder; a separate domain because older builds write
    *  the `runtime:<env>` partitions. */
   remoteLayoutSnapshots?: Record<string, RemoteLayoutSnapshot>
+  /** Paired servers' port forwards to this computer, keyed by environment; restored when each reconnects. */
+  pairedPortForwards?: Record<string, PairedServerSavedPortForwards>
   sshTargets: SshTarget[]
   /** Highest SSH target registration generation issued; prevents identity reuse after rollback. */
   sshTargetGenerationCounter?: number

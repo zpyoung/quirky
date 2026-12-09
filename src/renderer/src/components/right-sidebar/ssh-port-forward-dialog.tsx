@@ -9,6 +9,12 @@ import {
 import { Button } from '@/components/ui/button'
 import type { PortForwardEntry } from '../../../../shared/ssh-types'
 import { translate } from '@/i18n/i18n'
+import {
+  addPortForward,
+  portForwardOwnerKey,
+  updatePortForward,
+  type PortForwardOwner
+} from './port-forward-owner'
 
 // Why: ports < 1024 require root to bind on the local machine. Remap them
 // to a high port so the default "Forward" action doesn't fail with EACCES.
@@ -19,13 +25,15 @@ function safeLocalPort(remotePort: number): number {
   return remotePort
 }
 
+// The owner is pinned when the dialog opens so worktree navigation cannot redirect the forward.
 export type PortForwardDialogState =
   | { mode: 'closed' }
   | {
       mode: 'add'
-      defaults: { remotePort?: number; remoteHost?: string; label?: string; targetId?: string }
+      owner: PortForwardOwner
+      defaults: { remotePort?: number; remoteHost?: string; label?: string }
     }
-  | { mode: 'edit'; entry: PortForwardEntry }
+  | { mode: 'edit'; owner: PortForwardOwner; entry: PortForwardEntry }
 
 function digitsOnly(value: string): string {
   return value.replace(/\D/g, '')
@@ -36,11 +44,9 @@ const INPUT_CLASS =
 
 export function SshPortForwardDialog({
   state,
-  activeConnectionId,
   onClose
 }: {
   state: PortForwardDialogState
-  activeConnectionId: string | null
   onClose: () => void
 }): React.JSX.Element {
   const isOpen = state.mode !== 'closed'
@@ -74,16 +80,6 @@ export function SshPortForwardDialog({
         ? (state.defaults.label ?? '')
         : ''
 
-  // Why: capture the target at dialog-open time via defaults.targetId so
-  // switching worktrees while the dialog is open doesn't redirect the
-  // forward to the wrong SSH connection.
-  const targetId =
-    state.mode === 'edit'
-      ? state.entry.connectionId
-      : state.mode === 'add'
-        ? (state.defaults.targetId ?? activeConnectionId ?? '')
-        : (activeConnectionId ?? '')
-
   return (
     <Dialog
       open={isOpen}
@@ -115,12 +111,12 @@ export function SshPortForwardDialog({
                 )}
           </DialogDescription>
         </DialogHeader>
-        {isOpen && (
+        {state.mode !== 'closed' && (
           <PortForwardForm
             key={
               state.mode === 'edit'
                 ? `edit-${state.entry.id}`
-                : `add-${targetId}-${initialRemotePort}-${initialRemoteHost}`
+                : `add-${portForwardOwnerKey(state.owner)}-${initialRemotePort}-${initialRemoteHost}`
             }
             mode={state.mode}
             editId={state.mode === 'edit' ? state.entry.id : undefined}
@@ -128,7 +124,7 @@ export function SshPortForwardDialog({
             initialLocalPort={initialLocalPort}
             initialRemoteHost={initialRemoteHost}
             initialLabel={initialLabel}
-            targetId={targetId}
+            owner={state.owner}
             onClose={onClose}
           />
         )}
@@ -144,7 +140,7 @@ function PortForwardForm({
   initialLocalPort,
   initialRemoteHost,
   initialLabel,
-  targetId,
+  owner,
   onClose
 }: {
   mode: 'add' | 'edit'
@@ -153,7 +149,7 @@ function PortForwardForm({
   initialLocalPort: string
   initialRemoteHost: string
   initialLabel: string
-  targetId: string
+  owner: PortForwardOwner
   onClose: () => void
 }): React.JSX.Element {
   const [remotePort, setRemotePort] = useState(initialRemotePort)
@@ -182,22 +178,15 @@ function PortForwardForm({
 
       setSubmitting(true)
       try {
+        const change = {
+          localPort: lPort,
+          remoteHost: remoteHost || 'localhost',
+          remotePort: rPort,
+          label: label || undefined
+        }
         await (mode === 'edit' && editId
-          ? window.api.ssh.updatePortForward({
-              id: editId,
-              targetId,
-              localPort: lPort,
-              remoteHost: remoteHost || 'localhost',
-              remotePort: rPort,
-              label: label || undefined
-            })
-          : window.api.ssh.addPortForward({
-              targetId,
-              localPort: lPort,
-              remoteHost: remoteHost || 'localhost',
-              remotePort: rPort,
-              label: label || undefined
-            }))
+          ? updatePortForward(owner, editId, change)
+          : addPortForward(owner, change))
         onClose()
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
@@ -211,7 +200,7 @@ function PortForwardForm({
       }
       setSubmitting(false)
     },
-    [mode, editId, remotePort, localPort, remoteHost, label, targetId, onClose]
+    [mode, editId, remotePort, localPort, remoteHost, label, owner, onClose]
   )
 
   return (

@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import type { AgentJournalQuestion } from '../../../../shared/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session-question-answer'
-import { NativeChatQuestionCard } from './NativeChatQuestionCard'
+import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './NativeChatQuestionCard'
 
 export function NativeChatStructuredQuestionCard({
   questions,
@@ -9,6 +9,7 @@ export function NativeChatStructuredQuestionCard({
   onCancel,
   isSubmitting,
   shouldFocus,
+  renderQuestion,
   answerInputRef
 }: {
   questions: readonly AgentJournalQuestion[]
@@ -16,6 +17,7 @@ export function NativeChatStructuredQuestionCard({
   onCancel: () => void
   isSubmitting?: boolean
   shouldFocus?: boolean
+  renderQuestion?: NativeChatQuestionCardProps['renderQuestion']
   answerInputRef?: RefObject<HTMLInputElement | null>
 }): React.JSX.Element {
   return (
@@ -33,6 +35,8 @@ export function NativeChatStructuredQuestionCard({
       }}
       allowOther={questions.map((question) => Boolean(question.freeTextQuestionId))}
       freeTextInputs={questions.map((question) => question.freeTextInput)}
+      requireAllAnswers
+      renderQuestion={renderQuestion}
       onAnswer={(answers) => {
         const chosen = questions.map((question, index) => {
           const answer = answers[index]

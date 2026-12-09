@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useAppStore } from '@/store'
 import type { RuntimeAccessGrant } from '../../../../shared/runtime-access-grants'
 import { Label } from '../ui/label'
 import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
@@ -10,21 +11,24 @@ import {
   RUNTIME_PAIRING_LOOPBACK_ADDRESS,
   cacheGeneratedRuntimePairingLink,
   clearGeneratedRuntimePairingLink,
+  followedRuntimePairingInterface,
+  readRuntimePairingInterface,
+  resolveAnotherDeviceAddress,
   runtimePairingLinkCache,
   runtimePairingReachForIntent,
   selectRuntimePairingIntent,
   type RuntimePairingIntent,
+  type RuntimePairingInterface,
   type RuntimePairingUrlGeneratorProps
 } from './runtime-pairing-link-state'
+import { useRuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 
 export function RuntimePairingUrlGenerator({
   framed = true,
   showHeader = true,
   showGeneratorForm = true
 }: RuntimePairingUrlGeneratorProps): React.JSX.Element {
-  const [networkInterfaces, setNetworkInterfaces] = useState<{ name: string; address: string }[]>(
-    []
-  )
+  const [networkInterfaces, setNetworkInterfaces] = useState<RuntimePairingInterface[]>([])
   const [selectedAddress, setSelectedAddress] = useState(runtimePairingLinkCache.selectedAddress)
   const [intent, setIntent] = useState<RuntimePairingIntent>(runtimePairingLinkCache.intent)
   const [generatedAddress, setGeneratedAddress] = useState<string | null>(
@@ -39,6 +43,7 @@ export function RuntimePairingUrlGenerator({
   const [runtimePairingDeviceId, setRuntimePairingDeviceId] = useState<string | null>(
     runtimePairingLinkCache.runtimePairingDeviceId
   )
+  const [expiresAt, setExpiresAt] = useState(runtimePairingLinkCache.expiresAt)
   const [runtimeAccessGrants, setRuntimeAccessGrants] = useState<RuntimeAccessGrant[]>([])
   const [isLoadingAccessGrants, setIsLoadingAccessGrants] = useState(false)
   const [refreshingNetworkInterfaces, setRefreshingNetworkInterfaces] = useState(false)
@@ -49,6 +54,10 @@ export function RuntimePairingUrlGenerator({
   const accessGrantLoadIdRef = useRef(0)
   const copiedTargetResetTimerRef = useRef<number | null>(null)
   const mountedRef = useMountedRef()
+  const updateSettings = useAppStore((state) => state.updateSettings)
+  const chosenInterface = useAppStore((state) =>
+    readRuntimePairingInterface(state.settings?.runtimePairingInterface)
+  )
 
   const clearCopiedTargetResetTimer = useCallback((): void => {
     if (copiedTargetResetTimerRef.current === null) {
@@ -150,15 +159,24 @@ export function RuntimePairingUrlGenerator({
     if (intent !== 'another' || networkInterfaces.length === 0) {
       return
     }
-    const addressStillAvailable = networkInterfaces.some(
-      (networkInterface) => networkInterface.address === selectedAddress
+    const nextAddress = resolveAnotherDeviceAddress(
+      networkInterfaces,
+      selectedAddress,
+      chosenInterface
     )
-    if (!addressStillAvailable) {
-      const nextAddress = networkInterfaces[0]?.address ?? ''
+    if (nextAddress !== selectedAddress) {
       runtimePairingLinkCache.selectedAddress = nextAddress
       setSelectedAddress(nextAddress)
+      const followed = followedRuntimePairingInterface(
+        networkInterfaces,
+        nextAddress,
+        chosenInterface
+      )
+      if (followed) {
+        void updateSettings({ runtimePairingInterface: followed })
+      }
     }
-  }, [intent, networkInterfaces, selectedAddress])
+  }, [chosenInterface, intent, networkInterfaces, selectedAddress, updateSettings])
 
   useEffect(() => {
     void loadRuntimeAccessGrants()
@@ -174,6 +192,7 @@ export function RuntimePairingUrlGenerator({
       setWebClientUrl(null)
       setRuntimePairingDeviceId(null)
       setGeneratedAddress(null)
+      setExpiresAt(null)
     }
   }
 
@@ -212,13 +231,15 @@ export function RuntimePairingUrlGenerator({
         address,
         pairingUrl: result.pairingUrl,
         webClientUrl: result.webClientUrl,
-        deviceId: result.deviceId
+        deviceId: result.deviceId,
+        expiresAt: result.expiresAt ?? null
       })
       if (mountedRef.current) {
         setRuntimePairingUrl(result.pairingUrl)
         setWebClientUrl(result.webClientUrl)
         setRuntimePairingDeviceId(result.deviceId)
         setGeneratedAddress(address)
+        setExpiresAt(result.expiresAt ?? null)
       }
       await loadRuntimeAccessGrants()
       if (mountedRef.current) {
@@ -302,6 +323,13 @@ export function RuntimePairingUrlGenerator({
     }
   }
 
+  const linkExpiry = useRuntimePairingLinkExpiry({
+    expiresAt,
+    grantId: runtimePairingDeviceId,
+    grants: runtimeAccessGrants,
+    onExpired: () => void loadRuntimeAccessGrants()
+  })
+
   const copyGeneratedUrl = async (target: 'web' | 'pairing', value: string): Promise<void> => {
     try {
       await window.api.ui.writeClipboardText(value)
@@ -345,13 +373,32 @@ export function RuntimePairingUrlGenerator({
     : 'space-y-4'
   const sharedAccessClassName = showGeneratorForm ? 'border-t border-border/40 pt-3' : ''
 
+  const disconnectedInterface =
+    intent === 'another' &&
+    networkInterfaces.length > 0 &&
+    chosenInterface?.address === selectedAddress &&
+    !networkInterfaces.some((networkInterface) => networkInterface.address === selectedAddress)
+      ? chosenInterface
+      : null
+
   const updateSelectedAddress = (address: string): void => {
     runtimePairingLinkCache.selectedAddress = address
     setSelectedAddress(address)
-    if (
-      intent === 'another' &&
-      !networkInterfaces.some((networkInterface) => networkInterface.address === address)
-    ) {
+    const pickedInterface =
+      intent === 'another'
+        ? networkInterfaces.find((networkInterface) => networkInterface.address === address)
+        : undefined
+    if (pickedInterface) {
+      // Why: the top-ranked address is the default, so picking it clears the choice instead of pinning it.
+      const nextChoice =
+        pickedInterface === networkInterfaces[0] ? null : { name: pickedInterface.name, address }
+      if (
+        nextChoice?.name !== chosenInterface?.name ||
+        nextChoice?.address !== chosenInterface?.address
+      ) {
+        void updateSettings({ runtimePairingInterface: nextChoice })
+      }
+    } else if (intent === 'another') {
       runtimePairingLinkCache.customAddress = address
       runtimePairingLinkCache.intent = 'custom'
       setIntent('custom')
@@ -362,13 +409,20 @@ export function RuntimePairingUrlGenerator({
 
   const updateIntent = (nextIntent: RuntimePairingIntent): void => {
     setIntent(nextIntent)
-    setSelectedAddress(
-      selectRuntimePairingIntent(
-        nextIntent,
-        networkInterfaces,
-        runtimePairingLinkCache.customAddress
-      )
+    const nextAddress = selectRuntimePairingIntent(
+      nextIntent,
+      networkInterfaces,
+      runtimePairingLinkCache.customAddress,
+      chosenInterface
     )
+    setSelectedAddress(nextAddress)
+    const followed =
+      nextIntent === 'another'
+        ? followedRuntimePairingInterface(networkInterfaces, nextAddress, chosenInterface)
+        : null
+    if (followed) {
+      void updateSettings({ runtimePairingInterface: followed })
+    }
   }
 
   return (
@@ -394,6 +448,7 @@ export function RuntimePairingUrlGenerator({
           intent={intent}
           loopbackAddress={RUNTIME_PAIRING_LOOPBACK_ADDRESS}
           networkInterfaces={networkInterfaces}
+          disconnectedInterface={disconnectedInterface}
           selectedAddress={selectedAddress}
           refreshingNetworkInterfaces={refreshingNetworkInterfaces}
           isGeneratingPairing={isGeneratingPairing}
@@ -401,6 +456,7 @@ export function RuntimePairingUrlGenerator({
           runtimePairingUrl={runtimePairingUrl}
           copiedTarget={copiedTarget}
           generatedAddress={generatedAddress}
+          linkExpiry={linkExpiry}
           onIntentChange={updateIntent}
           onSelectedAddressChange={updateSelectedAddress}
           onRefreshNetworkInterfaces={() => void loadNetworkInterfaces({ showToastOnError: true })}
