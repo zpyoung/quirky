@@ -6,6 +6,7 @@ import { BridgeHostSubscriptions } from './bridge-host-subscriptions'
 import { createBridgeHostStreamFrames } from './bridge-host-stream-frames'
 import {
   BRIDGE_FAULT_GRANT,
+  BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_PROTOCOL_VERSION,
   BRIDGE_RPC_ENVELOPE_GRANT,
   readBridgeClientMessage,
@@ -76,6 +77,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const granted: readonly string[] = [
     BRIDGE_FAULT_GRANT,
     BRIDGE_RPC_ENVELOPE_GRANT,
+    BRIDGE_LONG_EXTERNAL_LINK_GRANT,
     ...options.routeGrants
   ]
   // Checked here for the reason the route is: a pair the page's reader would refuse takes the whole
