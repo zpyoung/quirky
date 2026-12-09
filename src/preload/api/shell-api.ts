@@ -15,7 +15,7 @@ export type {
 
 export type ShellApi = {
   /** Every OS open names the path's owner; main refuses anything not owned by this computer. */
-  openPath: (path: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
+  openPath: (path: string, ownerHostId: ExecutionHostId) => Promise<void>
   openInFileManager: (
     path: string,
     ownerHostId: ExecutionHostId

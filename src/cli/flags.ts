@@ -47,15 +47,6 @@ export function getOptionalStringFlag(
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
-export function getOptionalStringFlagAllowingEmpty(
-  flags: Map<string, string | boolean>,
-  name: string
-): string | undefined {
-  const value = flags.get(name)
-  rejectValuelessFlag(value, name)
-  return typeof value === 'string' ? value : undefined
-}
-
 /** A flag that, when passed, must carry a value (non-empty unless `allowEmpty`); absent stays undefined. */
 export function getPresentStringFlag(
   flags: Map<string, string | boolean>,
