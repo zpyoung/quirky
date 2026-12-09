@@ -81,7 +81,6 @@ export function GeneralPane({
   onRequestFontSuggestions,
   wslSupportedPlatform,
   wslAvailable,
-  wslDistros,
   wslCapabilitiesLoading,
   subPage = null,
   onSelectSubPage
