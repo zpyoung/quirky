@@ -1,5 +1,5 @@
-export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSubset(el) {
-    var cs = window.getComputedStyle(el);
+export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSubset(el, doc) {
+    var cs = doc.defaultView.getComputedStyle(el);
     var result = {};
     for (var i = 0; i < STYLE_PROPS.length; i++) {
       result[STYLE_PROPS[i]] = cs.getPropertyValue(
@@ -47,9 +47,10 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     return tag;
   }
 
-  function isUniqueSelector(selector) {
+  function isUniqueSelector(scope, selector, el) {
     try {
-      return document.querySelectorAll(selector).length === 1;
+      var matches = scope.querySelectorAll(selector);
+      return matches.length === 1 && matches[0] === el;
     } catch(e) {
       return false;
     }
@@ -74,28 +75,28 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   }
 
   function buildSelector(el) {
-    var parts = [];
-    var current = el;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== document.body && parts.length < 10) {
+    var scope = pickerFrameDom.rootNode(el);
+    var body = pickerFrameDom.ownerDocument(el).body;
+    var selector = '';
+    for (var current = el, depth = 0; current && current !== body && depth < 10; depth++) {
       var part = buildSelectorPart(current);
-      var parent = current.parentElement;
-      if (parent && !isUniqueSelector(parts.concat([part]).reverse().join(' > '))) {
-        part += getNthOfTypeSuffix(current);
+      var descendant = selector ? ' > ' + selector : '';
+      selector = part + descendant;
+      if (isUniqueSelector(scope, selector, el)) break;
+      var nth = getNthOfTypeSuffix(current);
+      if (nth) {
+        selector = part + nth + descendant;
+        if (isUniqueSelector(scope, selector, el)) break;
       }
-      parts.unshift(part);
-      var selector = parts.join(' > ');
-      if (isUniqueSelector(selector)) {
-        return clampStr(selector, BUDGET.selectorMaxLength);
-      }
-      current = parent;
+      current = pickerFrameDom.parentElement(current);
     }
-    return clampStr(parts.join(' > ') || el.tagName.toLowerCase(), BUDGET.selectorMaxLength);
+    return clampStr(selector || el.tagName.toLowerCase(), BUDGET.selectorMaxLength);
   }
 
-  function buildReadablePath(el) {
+  function buildReadablePath(el, doc) {
     var parts = [];
     var current = el;
-    while (current && current !== document.documentElement && parts.length < 6) {
+    while (current && current !== doc.documentElement && parts.length < 6) {
       var tag = current.tagName.toLowerCase();
       if (tag === 'html' || tag === 'body') break;
       var label = tag;
@@ -112,24 +113,24 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
         label = '.' + cssEscape(stableClasses[0]);
       }
       parts.unshift(label);
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return clampStr(parts.join(' > '), BUDGET.pathMaxLength);
   }
 
-  function buildFullPath(el) {
+  function buildFullPath(el, doc) {
     var parts = [];
     var current = el;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== document.documentElement && parts.length < 20) {
+    while (current && current !== doc.documentElement && parts.length < 20) {
       parts.unshift(buildSelectorPart(current));
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return clampStr(parts.join(' > '), BUDGET.pathMaxLength);
   }
 
   function getNearbyText(el) {
     var results = [];
-    var parent = el.parentElement;
+    var parent = pickerFrameDom.parentElement(el);
     if (!parent) return results;
 
     function addSiblingText(sibling) {
@@ -168,20 +169,20 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     return results;
   }
 
-  function getAncestorPath(el) {
+  function getAncestorPath(el, doc) {
     var path = [];
-    var current = el.parentElement;
-    while (current && current !== document.documentElement && path.length < BUDGET.ancestorPathMaxEntries) {
+    var current = pickerFrameDom.parentElement(el);
+    while (current && current !== doc.documentElement && path.length < BUDGET.ancestorPathMaxEntries) {
       var tag = current.tagName.toLowerCase();
       var role = current.getAttribute('role');
       path.push(role ? tag + '[role=' + role + ']' : tag);
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return path;
   }
 
   function getNearbyElements(el) {
-    var parent = el.parentElement;
+    var parent = pickerFrameDom.parentElement(el);
     if (!parent) return [];
     var result = [];
 

@@ -1,4 +1,4 @@
-import { COMPOSED_TREE_SCRIPT } from '../../shared/browser-composed-tree-script'
+import { BROWSER_PICKER_FRAME_DOM_SCRIPT } from '../../shared/browser-picker-frame-dom'
 import type { BrowserDomNavDirection } from '../../shared/browser-dom-navigation'
 import type { BrowserGrabLabelAvoidArea } from '../../shared/browser-grab-types'
 import { GRAB_GUEST_CONTENT_SCRIPT } from './grab-guest-content-script'
@@ -69,7 +69,7 @@ export function buildGuestOverlayScript(
 
 const ARM_SCRIPT = [
   GRAB_GUEST_FOUNDATION_SCRIPT,
-  COMPOSED_TREE_SCRIPT,
+  BROWSER_PICKER_FRAME_DOM_SCRIPT,
   GRAB_GUEST_CONTENT_SCRIPT,
   GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT,
   GRAB_GUEST_REACT_SCRIPT,

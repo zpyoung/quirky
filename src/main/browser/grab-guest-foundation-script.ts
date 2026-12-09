@@ -127,7 +127,7 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function(pickerId, labelAvoidArea,
 
   function getBoundedText(el, max) {
     try {
-      var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      var walker = pickerFrameDom.ownerDocument(el).createTreeWalker(el, NodeFilter.SHOW_TEXT);
       var acc = createTextAccumulator();
       var inspected = 0;
       var node = walker.nextNode();

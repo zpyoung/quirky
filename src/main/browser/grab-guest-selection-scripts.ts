@@ -15,12 +15,13 @@ export const AWAIT_CLICK_SCRIPT = `(async function(pickerId) {
     grab.onPick = function(event) {
       finish();
       var element = event.element;
-      if (!element || element.isConnected === false) {
+      if (!element) {
         reject(new Error('cancelled'));
         return;
       }
       try {
-        var payload = grab.extractPayload(element);
+        var payload = grab.extractPayload(element, event.document);
+        if (!payload) throw new Error('cancelled');
         if (event.additive) {
           resolve({ __quirkyAdditive: true, payload: payload });
           return;

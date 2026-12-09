@@ -71,6 +71,8 @@ async function armGuest(previousMarker?: string, inShadowRoot = false, scoped = 
     window,
     document,
     Node: window.Node,
+    Element: window.Element,
+    AbortController: window.AbortController,
     NodeFilter: window.NodeFilter,
     URL,
     requestAnimationFrame: (callback: () => void) => frames.push(callback),
