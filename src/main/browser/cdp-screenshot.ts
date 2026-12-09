@@ -5,7 +5,7 @@ import { assertRemoteCliPageAccess, readRemoteCliAdmittedPage } from './remote-c
 /** Draws a hidden guest while a capture or agent input needs its frames; returns its release. */
 export type CapturePaintHold = () => () => void
 
-const SCREENSHOT_TIMEOUT_MS = 8000
+export const SCREENSHOT_TIMEOUT_MS = 8000
 // Why: offsets from the capture start; the last leaves a full-page capture (~0.5 s on a tall page) time before the deadline.
 const FRAME_PROBE_OFFSETS_MS = [250, 750, 1750, 3750]
 // Why: a 1x1 request is cheap; the frame it makes the page produce also answers the pending capture.
@@ -124,7 +124,11 @@ function getLayoutClip(
   }
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+export function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string
+): Promise<T> {
   let timer: NodeJS.Timeout | null = null
   return Promise.race([
     promise,
