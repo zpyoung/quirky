@@ -40,6 +40,29 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it.each([
+  {
+    case: 'running and ended relays',
+    counts: { liveRelays: 4, runningRelays: 2 },
+    killedRelayCount: 2
+  },
+  { case: 'a live-only census', counts: { liveRelays: 4 }, killedRelayCount: 4 },
+  {
+    case: 'ended relays only',
+    counts: { liveRelays: 4, runningRelays: 0 },
+    killedRelayCount: undefined
+  },
+  { case: 'a PTY-only peer', counts: {}, killedRelayCount: undefined }
+])('keeps the PTY kill count separate with $case', async ({ counts, killedRelayCount }) => {
+  mocks.request.mockResolvedValueOnce({
+    sessions: [{ isAlive: true }, { isAlive: false }],
+    ...counts
+  })
+  const result = await cleanupDaemonForProtocol('/runtime', 1, 4288)
+  expect(result).toMatchObject({ cleaned: true, killedCount: 1 })
+  expect(result.killedRelayCount).toBe(killedRelayCount)
+})
+
 describe('cleanupDaemonForProtocol with an expected owner', () => {
   it('never shuts down a different endpoint owner', async () => {
     mocks.identityPid = 9000

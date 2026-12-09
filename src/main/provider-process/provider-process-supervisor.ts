@@ -1,3 +1,5 @@
+import { BUN_STANDALONE_INTERPRETER_ARGS } from '../../shared/bun-compiled-executable'
+import { BUN_INTERPRETER_ENV } from '../daemon/daemon-child-environment'
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
 
@@ -24,8 +26,8 @@ export const PROVIDER_SUPERVISOR_MAX_STOP_MS =
 export const POSIX_PROVIDER_SUPERVISOR_SCRIPT = `
 const { spawn } = require('node:child_process')
 const spec = JSON.parse(Buffer.from(process.env.QUIRKY_PROVIDER_SUPERVISOR_SPEC, 'base64').toString())
-// The provider's own argv, after this script's '--'.
-const [providerCommand, ...providerArgs] = process.argv.slice(1)
+// Node and Bun need not expose the same eval prefix.
+const [providerCommand, ...providerArgs] = process.argv.slice(-spec.argc)
 // A detached supervisor is reparented when its owner exits. The new parent may
 // be PID 1 or a platform subreaper, so any other parent means no live owner.
 const ownerGone = () => process.ppid !== spec.ownerPid
@@ -33,9 +35,11 @@ const ownerGone = () => process.ppid !== spec.ownerPid
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => stopProviderGroup(signal))
 // Quirky can die before this runs; spawning then would start a provider nothing watches.
 if (ownerGone()) process.exit(1)
-const childEnv = { ...process.env, ...spec.nodeEnv }
+const childEnv = { ...process.env }
 delete childEnv.QUIRKY_PROVIDER_SUPERVISOR_SPEC
 delete childEnv.ELECTRON_RUN_AS_NODE
+delete childEnv.${BUN_INTERPRETER_ENV}
+Object.assign(childEnv, spec.nodeEnv)
 // The owner sees only this pid's exit; this marked last stderr line says the provider never started.
 const exitWithSpawnFailure = (error, thrown) => {
   const report = { thrown, code: (error && error.code) || 'UNKNOWN', message: String(error && error.message) }
@@ -204,8 +208,12 @@ export type ProviderSupervisorOptions = {
   sigtermGraceMs?: number
 }
 
-// The user's Node startup options, as the CLI launchers stash them away from Electron's bootstrap.
-const PROVIDER_ONLY_NODE_ENV_KEYS = ['NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE'] as const
+// Startup options meant for the provider, not for its supervisor's runtime.
+const PROVIDER_ONLY_NODE_ENV_KEYS = [
+  'NODE_OPTIONS',
+  'NODE_REPL_EXTERNAL_MODULE',
+  BUN_INTERPRETER_ENV
+] as const
 
 // A longer grace than the max stop allows would let recovery or close SIGKILL mid-stop.
 function assertGraceWithin(name: string, graceMs: number, maxMs: number): void {
@@ -247,6 +255,7 @@ export function supervisedPosixLaunch(
   }
   const supervisorSpec = Buffer.from(
     JSON.stringify({
+      argc: launch.args.length + 1,
       cwd,
       ownerPid,
       lifetime,
@@ -256,14 +265,22 @@ export function supervisedPosixLaunch(
       nodeEnv
     })
   ).toString('base64')
+  const bunRuntime = Boolean(process.versions.bun)
   return {
     command: process.execPath,
-    args: ['-e', POSIX_PROVIDER_SUPERVISOR_SCRIPT, '--', launch.command, ...launch.args],
+    args: [
+      ...(bunRuntime ? BUN_STANDALONE_INTERPRETER_ARGS : []),
+      '-e',
+      POSIX_PROVIDER_SUPERVISOR_SCRIPT,
+      '--',
+      launch.command,
+      ...launch.args
+    ],
     // Electron's executable needs Node mode for the inline supervisor. The
     // marker is removed above so providers never inherit Electron semantics.
     env: {
       ...supervisorEnv,
-      ELECTRON_RUN_AS_NODE: '1',
+      ...(bunRuntime ? { [BUN_INTERPRETER_ENV]: '1' } : { ELECTRON_RUN_AS_NODE: '1' }),
       QUIRKY_PROVIDER_SUPERVISOR_SPEC: supervisorSpec
     }
   }
