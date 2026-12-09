@@ -9,6 +9,7 @@ import type { BrowserManager } from './browser-manager'
 import type { AgentBrowserBridge } from './agent-browser-bridge'
 import { browserSessionRegistry } from './browser-session-registry'
 import { installBrowserJavaScriptDialogs } from './browser-javascript-dialogs'
+import { markOffscreenBrowserGuest } from './guest-cdp-command'
 import type { ServeBrowserPageState } from '../runtime/serve-browser-tab-layout'
 import { redactKagiSessionToken } from '../../shared/browser-url'
 import { browserPopupPageWebContentsId } from './browser-popup-page-id'
@@ -95,6 +96,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       }
     })
 
+    markOffscreenBrowserGuest(win.webContents)
     this.windowsByPageId.set(browserPageId, win)
     // Server pages have no window to ask in; agents and phones answer their dialogs.
     installBrowserJavaScriptDialogs(win.webContents, () => null)

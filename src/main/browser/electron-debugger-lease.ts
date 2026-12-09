@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { forgetGuestFrameSessions } from './guest-frame-input-sessions'
 
 type DebuggerLeaseState = {
   attachedByLease: boolean
@@ -48,6 +49,7 @@ export function acquireElectronDebugger(webContents: WebContents): ElectronDebug
       }
       try {
         dbg.detach()
+        forgetGuestFrameSessions(webContents)
       } catch {
         // Best-effort release: the tab may already be gone or DevTools may
         // have taken ownership after Electron emitted a detach event.

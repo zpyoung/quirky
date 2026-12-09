@@ -10,6 +10,8 @@ export type GuestSessionCdpSender = (
   params: Record<string, unknown>,
   sessionId?: string
 ) => Promise<unknown>
+export type GuestFrameTarget = Pick<WebContents, 'id'>
+export type CrossSiteFrameTargets = ReadonlyMap<string, string | null>
 
 // Why: a page paused in a debugger or blocked on a dialog never answers; input must not wait on it.
 const PAGE_PROBE_TIMEOUT_MS = 500
@@ -24,12 +26,12 @@ type FrameSessions = {
   emulatedSessionIds: Set<string>
   attachByTargetId: Map<string, Promise<string | null>>
   pendingPageAttaches: Map<string, number>
-  crossSiteTargets: { ids: Set<string>; at: number } | null
+  crossSiteTargets: { ids: CrossSiteFrameTargets; at: number } | null
 }
 
-const frameSessionsByGuest = new WeakMap<WebContents, FrameSessions>()
+const frameSessionsByGuest = new WeakMap<GuestFrameTarget, FrameSessions>()
 
-function frameSessionsFor(webContents: WebContents): FrameSessions {
+function frameSessionsFor(webContents: GuestFrameTarget): FrameSessions {
   let sessions = frameSessionsByGuest.get(webContents)
   if (!sessions) {
     sessions = {
@@ -121,7 +123,7 @@ export function isQuirkyFrameSessionTraffic(
   )
 }
 
-export function forgetFrameSession(webContents: WebContents, sessionId: string): void {
+export function forgetFrameSession(webContents: GuestFrameTarget, sessionId: string): void {
   const sessions = frameSessionsFor(webContents)
   sessions.emulatedSessionIds.delete(sessionId)
   for (const [targetId, cached] of sessions.sessionIdByTargetId) {
@@ -131,9 +133,13 @@ export function forgetFrameSession(webContents: WebContents, sessionId: string):
   }
 }
 
+export function forgetGuestFrameSessions(webContents: GuestFrameTarget): void {
+  frameSessionsByGuest.delete(webContents)
+}
+
 /** Quirky's session on a frame target; concurrent callers share one attach, and a late one is kept. */
 export async function frameSessionFor(
-  webContents: WebContents,
+  webContents: GuestFrameTarget,
   send: GuestSessionCdpSender,
   targetId: string
 ): Promise<string | null> {
@@ -166,41 +172,67 @@ export async function frameSessionFor(
   return await settleWithin(attach, null)
 }
 
-/** Cross-site frame target ids, from a briefly cached target list. */
+function cachedCrossSiteFrameTargets(sessions: FrameSessions): CrossSiteFrameTargets | undefined {
+  const cache = sessions.crossSiteTargets
+  return cache && Date.now() - cache.at < TARGET_LIST_TTL_MS ? cache.ids : undefined
+}
+
 export async function crossSiteFrameTargets(
-  webContents: WebContents,
+  webContents: GuestFrameTarget,
   send: GuestSessionCdpSender,
   { refresh }: { refresh: boolean }
-): Promise<Set<string>> {
+): Promise<CrossSiteFrameTargets> {
   const sessions = frameSessionsFor(webContents)
-  const cached = sessions.crossSiteTargets
-  if (!refresh && cached && Date.now() - cached.at < TARGET_LIST_TTL_MS) {
-    return cached.ids
+  const cached = refresh ? undefined : cachedCrossSiteFrameTargets(sessions)
+  if (cached) {
+    return cached
   }
-  const response = await settleWithin(send('Target.getTargets', {}), null)
+  const response = await settleWithin(
+    send('Target.getTargets', { filter: [{ type: 'iframe' }] }),
+    null
+  )
   const infos =
     response !== null && typeof response === 'object' && 'targetInfos' in response
       ? Object.getOwnPropertyDescriptor(response, 'targetInfos')?.value
       : null
-  const ids = new Set<string>()
-  if (Array.isArray(infos)) {
-    for (const info of infos) {
-      if (info !== null && typeof info === 'object') {
-        const record = Object.fromEntries(Object.entries(info))
-        const targetId = readString(record, 'targetId')
-        if (record.type === 'iframe' && targetId) {
-          ids.add(targetId)
-        }
-      }
+  const ids = new Map<string, string | null>()
+  if (!Array.isArray(infos)) {
+    return ids
+  }
+  for (const info of infos) {
+    if (
+      info !== null &&
+      typeof info === 'object' &&
+      info.type === 'iframe' &&
+      typeof info.targetId === 'string'
+    ) {
+      ids.set(info.targetId, typeof info.parentFrameId === 'string' ? info.parentFrameId : null)
+    }
+  }
+  for (const [targetId, sessionId] of sessions.sessionIdByTargetId) {
+    if (!ids.has(targetId)) {
+      sessions.sessionIdByTargetId.delete(targetId)
+      sessions.emulatedSessionIds.delete(sessionId)
     }
   }
   sessions.crossSiteTargets = { ids, at: Date.now() }
   return ids
 }
 
+export async function isCrossSiteFrameTarget(
+  webContents: GuestFrameTarget,
+  send: GuestSessionCdpSender,
+  frameId: string
+): Promise<boolean> {
+  return (
+    cachedCrossSiteFrameTargets(frameSessionsFor(webContents))?.has(frameId) === true ||
+    (await crossSiteFrameTargets(webContents, send, { refresh: true })).has(frameId)
+  )
+}
+
 /** Sends input on a frame session with focus emulation on, enabled once per session. */
 export async function sendFrameSessionInput(
-  webContents: WebContents,
+  webContents: GuestFrameTarget,
   send: GuestSessionCdpSender,
   sessionId: string,
   method: string,

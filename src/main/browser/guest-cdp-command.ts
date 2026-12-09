@@ -2,6 +2,7 @@ import type { WebContents } from 'electron'
 import { BrowserError } from './browser-error'
 import { withAgentInputInjection } from './agent-input-injection'
 import { readRemoteCliAdmittedPage, trackRemoteCliInput } from './remote-cli-page-admission'
+import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
 
 // Why: Chromium resizes the page's view for these without checking the view still exists
 // (WebContentsImpl::SetDeviceEmulationSize). A crashed renderer takes its view with it until the
@@ -16,6 +17,17 @@ type GuestCdpTarget = Pick<
   'id' | 'isDestroyed' | 'isCrashed' | 'setIgnoreMenuShortcuts'
 > & {
   debugger: Pick<WebContents['debugger'], 'sendCommand'>
+  isOffscreen?: () => boolean
+}
+
+const offscreenBrowserGuests = new WeakSet<GuestCdpTarget>()
+
+export function markOffscreenBrowserGuest(guest: GuestCdpTarget): void {
+  offscreenBrowserGuests.add(guest)
+}
+
+export function isOffscreenBrowserGuest(guest: GuestCdpTarget): boolean {
+  return offscreenBrowserGuests.has(guest) || guest.isOffscreen?.() === true
 }
 
 /**
@@ -40,12 +52,23 @@ export function sendGuestCdpCommand(
         )
       )
     }
-    return trackRemoteCliInput(guest.id, method, params, () =>
+    const sendRaw = (
+      command: string,
+      args?: Record<string, unknown>,
+      targetSession?: string
+    ): Promise<unknown> =>
       Promise.resolve(
-        sessionId === undefined
-          ? guest.debugger.sendCommand(method, params)
-          : guest.debugger.sendCommand(method, params, sessionId)
+        targetSession === undefined
+          ? guest.debugger.sendCommand(command, args)
+          : guest.debugger.sendCommand(command, args, targetSession)
       )
+    return trackRemoteCliInput(guest.id, method, params, () =>
+      method === 'Input.dispatchMouseEvent' &&
+      sessionId === undefined &&
+      params &&
+      isOffscreenBrowserGuest(guest)
+        ? sendOffscreenPagePointerInput(guest, sendRaw, params)
+        : sendRaw(method, params, sessionId)
     )
   }
   // Why: only a host's own work carries its scope; desktop-owned sends are never refused here.
