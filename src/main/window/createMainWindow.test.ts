@@ -21,6 +21,9 @@ vi.mock('../browser/browser-route-session-runtime', async () => ({
     attachGuest: (await import('./createMainWindow-test-harness')).attachRouteGuestMock
   }
 }))
+vi.mock('../browser/browser-main-window-readiness', () => ({
+  watchBrowserMainWindowReadiness: vi.fn()
+}))
 vi.mock('../browser/browser-javascript-dialogs', () => ({
   installBrowserJavaScriptDialogs: vi.fn()
 }))
