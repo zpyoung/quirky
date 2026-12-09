@@ -28,7 +28,6 @@ import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from './agent-se
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from './skill-install-capability'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from './sidebar-inputs-switch'
 import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from './workspace-unread-raise-capability'
-import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from './native-chat-review'
 
 // Keep every remote request transport on the same mixed-version capability contract.
 export function remoteRuntimeClientCapabilities(
@@ -41,7 +40,6 @@ export function remoteRuntimeClientCapabilities(
       AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
       AGENT_SESSION_TURN_ITEM_CAPABILITY,
       AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
-      AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
       AGENT_SESSION_BRAINSTORM_CAPABILITY,
       AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
       AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
