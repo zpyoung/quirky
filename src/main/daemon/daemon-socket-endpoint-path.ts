@@ -11,7 +11,6 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync } from 'node:fs'
 import { posix } from 'node:path'
 import { unixSocketPathFits } from '../../shared/unix-socket-path-limit'
-import { hasErrorCode } from './daemon-process-inspection'
 import { PRIVATE_DIR_MODE } from './daemon-private-file-modes'
 
 /** `/tmp` is the only POSIX directory whose length does not depend on the user. */
@@ -43,7 +42,9 @@ export function ensureOwnedPrivateDir(dir: string, uid: number): void {
   try {
     mkdirSync(dir, { mode: PRIVATE_DIR_MODE })
   } catch (error) {
-    if (!hasErrorCode(error, 'EEXIST')) {
+    const alreadyExists =
+      typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST'
+    if (!alreadyExists) {
       throw error
     }
   }

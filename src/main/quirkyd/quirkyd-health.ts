@@ -24,6 +24,8 @@ import {
 } from '../daemon/daemon-provider-state'
 import type { ProfileStateStorageClassification } from '../persistence/profile-state/profile-state-storage-classification'
 import { QUIRKYD_STOP_REQUESTS_CAPABILITY } from '../../shared/quirkyd-stop-request'
+import type { QuirkydUnexpectedExit } from '../../shared/quirkyd-unexpected-exit'
+import { quirkydPreviousUnexpectedExit } from './quirkyd-unexpected-exit'
 import type { QuirkydIdleStopRecord } from '../../shared/quirkyd-idle-exit'
 
 /**
@@ -99,6 +101,8 @@ export type QuirkydHealth = {
    * (a crash, a signal, or a first start). Absent on user-started and older builds.
    */
   previousIdleStop?: QuirkydIdleStopRecord | null
+  /** Older builds omit it; null means the previous run stopped cleanly or its boot is unknown. */
+  previousUnexpectedExit?: QuirkydUnexpectedExit | null
 }
 
 /**
@@ -206,6 +210,7 @@ export async function collectQuirkydHealth(
     terminalDaemon: await collectTerminalDaemonHealth(),
     ...(profileStateAuthority ? { profileStateAuthority } : {}),
     stopRequests: QUIRKYD_STOP_REQUESTS_CAPABILITY,
-    ...(previousIdleStop !== undefined ? { previousIdleStop } : {})
+    ...(previousIdleStop !== undefined ? { previousIdleStop } : {}),
+    previousUnexpectedExit: quirkydPreviousUnexpectedExit()
   }
 }

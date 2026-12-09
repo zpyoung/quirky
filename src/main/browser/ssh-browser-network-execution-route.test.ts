@@ -9,6 +9,7 @@ import { resolveSshBrowserNetworkExecutionRoute } from './ssh-browser-network-ex
 import { setNetworkProxySettingsSource } from './browser-network-proxy-settings-source'
 import type { BrowserNetworkTunnelSocket } from './browser-network-tunnel-stream-state'
 import { RemoteBrowserSocksServer } from './remote-browser-socks-server'
+import { useVouchingSocketOwnerHelper } from './darwin-socket-owner-helper.test-fixture'
 
 const executionHost = {
   kind: 'ssh' as const,
@@ -458,11 +459,21 @@ describe('SSH browser network execution route through the host proxy (#35217)', 
     warn.mockRestore()
   })
 
-  it('reaches external sites over system SSH through the host proxy', async () => {
+  it('reaches external sites over system SSH through the host proxy', async ({
+    onTestFinished
+  }) => {
     const network = await startHostNetwork()
+    const ownerHelper = await useVouchingSocketOwnerHelper()
     // Stands in for `ssh -D`, whose destinations are dialed by the host.
     const dynamicForward = new RemoteBrowserSocksServer({
       open: (target) => network.dial(target.host, target.port)
+    })
+    onTestFinished(async () => {
+      try {
+        await dynamicForward.close()
+      } finally {
+        await ownerHelper.restore()
+      }
     })
     const { port: localPort } = await dynamicForward.listen()
     const forwardProcess = new EventEmitter() as EventEmitter & {
@@ -494,6 +505,5 @@ describe('SSH browser network execution route through the host proxy (#35217)', 
     )
     expect(network.proxyRequests).toEqual(['example.com:443'])
     await route.close()
-    await dynamicForward.close()
   })
 })

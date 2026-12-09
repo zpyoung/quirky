@@ -139,11 +139,13 @@ export function RemoteBrowserPageContextMenu({
   contextMenu,
   onDismiss,
   onOpenLinkInQuirkyBrowser,
+  onOpenExternal,
   onNavigate
 }: {
   contextMenu: RemoteBrowserContextMenu
   onDismiss: () => void
   onOpenLinkInQuirkyBrowser: () => void
+  onOpenExternal: (url: string) => void
   onNavigate: (method: 'browser.back' | 'browser.forward' | 'browser.reload') => void
 }): React.JSX.Element {
   const contextMenuRef = useRef<HTMLDivElement>(null)
@@ -198,7 +200,7 @@ export function RemoteBrowserPageContextMenu({
               onClick={() => {
                 const targetUrl = normalizeExternalBrowserUrl(contextMenu.linkUrl!)
                 if (targetUrl) {
-                  void window.api.shell.openUrl(targetUrl)
+                  onOpenExternal(targetUrl)
                 }
                 onDismiss()
               }}
@@ -267,7 +269,7 @@ export function RemoteBrowserPageContextMenu({
           onClick={() => {
             const targetUrl = normalizeExternalBrowserUrl(contextMenu.pageUrl)
             if (targetUrl) {
-              void window.api.shell.openUrl(targetUrl)
+              onOpenExternal(targetUrl)
             }
             onDismiss()
           }}

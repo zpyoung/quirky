@@ -24,34 +24,7 @@ export function buildLocalPtySpawnEnvironment(args: {
   plan: LocalPtyLaunchPlan
 }): Record<string, string> | Promise<Record<string, string>> {
   const { id, spawn, getOptions, plan } = args
-  const inheritedEnv = stripInheritedBuildModeEnv(process.env)
-  restoreManagedDataAccountEnvironment(inheritedEnv)
-  const spawnEnv: Record<string, string> = {
-    ...mergeGitConfigEnvProtocol(inheritedEnv, spawn.env),
-    TERM: 'xterm-256color',
-    COLORTERM: 'truecolor',
-    TERM_PROGRAM: 'Quirky',
-    // Why: TUIs feature-gate on TERM_PROGRAM_VERSION; the fallback keeps tests and non-Electron runs working.
-    TERM_PROGRAM_VERSION: process.env.QUIRKY_APP_VERSION ?? '0.0.0-dev',
-    // Why: supports-hyperlinks rejects TERM_PROGRAM=Quirky, so tools drop OSC 8 links; force it since xterm.js parses them.
-    FORCE_HYPERLINK: '1',
-    [QUIRKY_IMAGE_PROTOCOL_ENV]: QUIRKY_IMAGE_PROTOCOL_VALUE
-  } satisfies Record<string, string>
-  removeUnspecifiedPaneIdentityEnv(spawnEnv, spawn.env)
-  stripPiProcessOwnerEnv(spawnEnv)
-  removeAppImageRuntimeEnv(spawnEnv)
-  removeChromiumDisabledSessionBus(spawnEnv)
-  removeInheritedNoColor(spawnEnv)
-  for (const key of spawn.envToDelete ?? []) {
-    delete spawnEnv[key]
-  }
-  if (spawn.env?.TERM) {
-    spawnEnv.TERM = spawn.env.TERM
-  }
-  // Why after the strips and deletes: an alias must never outlive the value it mirrors.
-  applyScrubSafeAgentEnvAliases(spawnEnv)
-
-  spawnEnv.LANG ??= 'en_US.UTF-8'
+  const spawnEnv = buildInheritedLocalPtyEnvironment(spawn.env, spawn.envToDelete)
 
   // Why: on Windows LANG doesn't set the console code page; PYTHONUTF8=1 forces Python UTF-8 stdio to avoid garbled CJK.
   if (process.platform === 'win32') {
@@ -73,6 +46,42 @@ export function buildLocalPtySpawnEnvironment(args: {
     cwd: plan.cwd,
     shellPath: plan.shellPath
   })
+}
+
+/** What any local PTY inherits from Quirky: its terminal identity, minus build and pane leftovers. */
+export function buildInheritedLocalPtyEnvironment(
+  explicitEnv: Record<string, string> | undefined,
+  envToDelete: readonly string[] = []
+): Record<string, string> {
+  const inheritedEnv = stripInheritedBuildModeEnv(process.env)
+  restoreManagedDataAccountEnvironment(inheritedEnv)
+  const spawnEnv: Record<string, string> = {
+    ...mergeGitConfigEnvProtocol(inheritedEnv, explicitEnv),
+    TERM: 'xterm-256color',
+    COLORTERM: 'truecolor',
+    TERM_PROGRAM: 'Quirky',
+    // Why: TUIs feature-gate on TERM_PROGRAM_VERSION; the fallback keeps tests and non-Electron runs working.
+    TERM_PROGRAM_VERSION: process.env.QUIRKY_APP_VERSION ?? '0.0.0-dev',
+    // Why: supports-hyperlinks rejects TERM_PROGRAM=Quirky, so tools drop OSC 8 links; force it since xterm.js parses them.
+    FORCE_HYPERLINK: '1',
+    [QUIRKY_IMAGE_PROTOCOL_ENV]: QUIRKY_IMAGE_PROTOCOL_VALUE
+  } satisfies Record<string, string>
+  removeUnspecifiedPaneIdentityEnv(spawnEnv, explicitEnv)
+  stripPiProcessOwnerEnv(spawnEnv)
+  removeAppImageRuntimeEnv(spawnEnv)
+  removeChromiumDisabledSessionBus(spawnEnv)
+  removeInheritedNoColor(spawnEnv)
+  for (const key of envToDelete) {
+    delete spawnEnv[key]
+  }
+  if (explicitEnv?.TERM) {
+    spawnEnv.TERM = explicitEnv.TERM
+  }
+  // Why after the strips and deletes: an alias must never outlive the value it mirrors.
+  applyScrubSafeAgentEnvAliases(spawnEnv)
+
+  spawnEnv.LANG ??= 'en_US.UTF-8'
+  return spawnEnv
 }
 
 /** App-level env builders can reintroduce deleted keys; enforce isolation after they finish. */

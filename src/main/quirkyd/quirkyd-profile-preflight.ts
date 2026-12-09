@@ -22,18 +22,79 @@ import { runProcess } from '@quirky/process-host'
 import { preflightQuirkydNativeRuntime } from './quirkyd-runtime-native-preflight'
 import { quirkydCompileCacheEnv } from './quirkyd-compile-cache'
 import {
+  consumeQuirkydStartupQualification,
+  discardQuirkydStartupQualification,
+  isQualifiableQuirkydSlot,
+  quirkydStartupQualificationKey,
+  recordQuirkydStartupQualification
+} from './quirkyd-startup-qualification'
+import {
   isRunningAsBundledQuirkydRuntime,
   QuirkydBundledRuntimeError,
   resolveBundledQuirkydSlot
 } from './quirkyd-bundled-runtime'
 
-/** Check every packaged start before a profile index, data-root lock or import is touched. */
-export async function preflightBundledQuirkydStartup(): Promise<void> {
+let pendingQualification: { directory: string; key: string } | null = null
+// The last marker write; recording fails open, so it never rejects.
+let markerRecording: Promise<void> = Promise.resolve()
+
+/**
+ * Check every packaged start before a profile index, data-root lock or import is touched.
+ * Resolves true when a marker from an earlier launch on this unchanged host vouched for the slot,
+ * so the node-pty probe may be skipped too.
+ */
+export async function preflightBundledQuirkydStartup(): Promise<boolean> {
   const directory = resolveBundledQuirkydSlot()
   if (!isRunningAsBundledQuirkydRuntime(directory)) {
-    return
+    return false
   }
   const identity = await readInstalledVersion(directory)
+  const key = isQualifiableQuirkydSlot(directory)
+    ? await quirkydStartupQualificationKey(directory, identity).catch(() => null)
+    : null
+  if (key && (await consumeQuirkydStartupQualification(directory, key))) {
+    pendingQualification = { directory, key }
+    return true
+  }
+  try {
+    await runStartupPreflightChild(directory, identity)
+  } catch (error) {
+    if (key) {
+      await discardQuirkydStartupQualification(directory)
+    }
+    throw error
+  }
+  pendingQualification = key ? { directory, key } : null
+  return false
+}
+
+/** node-pty failed to load at spawn: the next launch must re-probe and report why. */
+export async function discardBundledQuirkydStartupQualification(): Promise<void> {
+  pendingQualification = null
+  // A record still renaming its marker into place would recreate it after an earlier unlink.
+  await markerRecording
+  const directory = resolveBundledQuirkydSlot()
+  if (isQualifiableQuirkydSlot(directory)) {
+    await discardQuirkydStartupQualification(directory)
+  }
+}
+
+/** A launch whose node-pty probe did not pass must not let the next one skip either probe. */
+export function forgetBundledQuirkydStartupQualification(): void {
+  pendingQualification = null
+}
+
+/** Call once readiness is published: only a launch that got there lets the next one skip. */
+export async function confirmBundledQuirkydStartupQualified(): Promise<void> {
+  const qualified = pendingQualification
+  pendingQualification = null
+  if (qualified) {
+    markerRecording = recordQuirkydStartupQualification(qualified.directory, qualified.key)
+    await markerRecording
+  }
+}
+
+async function runStartupPreflightChild(directory: string, identity: string): Promise<void> {
   const nonce = randomUUID()
   const bunVersion = isBunCompiledExecutable() ? process.versions.bun : undefined
   const env: NodeJS.ProcessEnv = {

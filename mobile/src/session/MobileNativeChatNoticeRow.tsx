@@ -8,6 +8,8 @@ import {
   type NativeChatNoticeTone
 } from '../../../src/shared/native-chat-notice'
 import { isTextBlock, type NativeChatBlock } from '../../../src/shared/native-chat-types'
+import { readChatReviewNotice } from '../../../src/shared/native-chat-review'
+import { MobileNativeChatReviewRow } from './MobileNativeChatReviewRow'
 import { usageLimitLineText } from '../../../src/shared/agent-session-usage-limit-words'
 import { MobileMarkdown } from '../components/MobileMarkdown'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
@@ -47,6 +49,10 @@ export function MobileNativeChatNoticeRow({
         {text}
       </Text>
     ) : null
+  }
+  const review = readChatReviewNotice(notice)
+  if (review) {
+    return <MobileNativeChatReviewRow notice={review} fontScale={fontScale} />
   }
   const look = nativeChatNoticeLook(notice)
   switch (look.kind) {

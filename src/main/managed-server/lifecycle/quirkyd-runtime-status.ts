@@ -9,6 +9,11 @@ import {
 import { currentManagedQuirkydUpdateDeferral } from './quirkyd-managed-update-deferrals'
 import { findIncompleteManagedQuirkydMigration } from './quirkyd-managed-migration-status'
 import { collectManagedTerminalCensus } from '../../ssh/quirkyd-terminal-census-client'
+import { getAppEnvironment } from '../../../shared/app-environment'
+import {
+  availableManagedQuirkydUpdate,
+  bundledManagedQuirkydVersion
+} from './quirkyd-managed-auto-update'
 
 /** Read-only: what the host's activation record and journal say, without repairing either. */
 export async function getManagedQuirkydRuntimeStatus(
@@ -17,28 +22,45 @@ export async function getManagedQuirkydRuntimeStatus(
   signal?: AbortSignal
 ): Promise<QuirkydManagedRuntimeStatus> {
   const { environment, deployment } = requireManagedQuirkydEnvironment(userDataPath, selector)
-  return runTargetLifecycle(deployment.sshTargetId, async () => {
-    const context = await resolveLinkedQuirkydContext(environment, deployment, signal)
-    const record = context.activationRecord
-    const transaction = await readQuirkydActivationTransaction({
-      conn: context.connection,
-      host: context.host,
-      remoteHome: context.remoteHome,
-      signal
-    })
-    return {
-      environmentId: environment.id,
-      sshTargetId: context.target.id,
-      activeVersion: record.active,
-      previousVersion: record.previous,
-      activatedAt: record.activatedAt,
-      rollbackAvailable: Boolean(record.previous && record.snapshot),
-      recovery: transaction ? managedRecoveryStatus(transaction) : null,
-      terminals: await collectManagedTerminalCensus(userDataPath, environment, record),
-      migration: migrationStatus(userDataPath, environment.id),
-      deferredUpdate: currentManagedQuirkydUpdateDeferral(environment.id, record.active)
+  const { status, record, serverTarget } = await runTargetLifecycle(
+    deployment.sshTargetId,
+    async () => {
+      const context = await resolveLinkedQuirkydContext(environment, deployment, signal)
+      const record = context.activationRecord
+      const transaction = await readQuirkydActivationTransaction({
+        conn: context.connection,
+        host: context.host,
+        remoteHome: context.remoteHome,
+        signal
+      })
+      const status: QuirkydManagedRuntimeStatus = {
+        environmentId: environment.id,
+        sshTargetId: context.target.id,
+        activeVersion: record.active,
+        activeAppVersion: record.active ? (record.activeAppVersion ?? null) : null,
+        previousVersion: record.previous,
+        activatedAt: record.activatedAt,
+        rollbackAvailable: Boolean(record.previous && record.snapshot),
+        recovery: transaction ? managedRecoveryStatus(transaction) : null,
+        terminals: await collectManagedTerminalCensus(userDataPath, environment, record),
+        migration: migrationStatus(userDataPath, environment.id),
+        deferredUpdate: currentManagedQuirkydUpdateDeferral(environment.id, record)
+      }
+      return { status, record, serverTarget: context.serverTarget }
     }
-  })
+  )
+  // Why outside the host queue: hashing the local template must not hold up host actions, and
+  // a local template fault hides only the offer, never the host's status.
+  const candidateVersion = await bundledManagedQuirkydVersion(serverTarget).catch(() => null)
+  return {
+    ...status,
+    availableUpdate: availableManagedQuirkydUpdate({
+      record,
+      candidateVersion,
+      appVersion: getAppEnvironment().getVersion(),
+      deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
+    })
+  }
 }
 
 function managedRecoveryStatus(

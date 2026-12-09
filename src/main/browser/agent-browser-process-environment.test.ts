@@ -7,6 +7,16 @@ import {
 vi.mock('node:fs', () => ({ mkdirSync: vi.fn(), chmodSync: vi.fn() }))
 
 describe('agent-browser process environment', () => {
+  it('drops an inherited AGENT_BROWSER_CDP so only Quirky names the CDP target', () => {
+    const { env } = createAgentBrowserProcessEnvironment({
+      inheritedEnv: { AGENT_BROWSER_CDP: '9222', PATH: '/bin' },
+      platform: 'darwin',
+      userDataPath: '/user-data'
+    })
+    expect(env.AGENT_BROWSER_CDP).toBeUndefined()
+    expect(env.PATH).toBe('/bin')
+  })
+
   it('bounds Unix socket paths independently of a long profile path', () => {
     const { env, ownsSocketDirectory } = createAgentBrowserProcessEnvironment({
       inheritedEnv: { PATH: '/bin' },

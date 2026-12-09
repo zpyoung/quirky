@@ -2,7 +2,7 @@
 import { errorMessage } from '../../../shared/error-message'
 import { resolveEnvironment } from '../../../shared/runtime-environment-store'
 import { getQuirkydSshDeployment } from '../../../shared/runtime-environments'
-import { QuirkydManagedPairingRepairFailedError } from '../../managed-server/lifecycle/quirkyd-managed-pairing-repair-failure'
+import { managedQuirkydRefusalNeedingUserCode } from '../../managed-server/lifecycle/quirkyd-managed-tunnel-identity'
 import {
   managedQuirkydPairingFailureStands,
   recoverRefusedManagedQuirkydPairing
@@ -41,14 +41,13 @@ export function handleManagedSharedControlRefusal(
     (outcome) => (outcome === 'repaired' ? 'stop' : 'retry'),
     (error: unknown) => {
       // Why fenced: a newer pairing stored meanwhile has a successor owner this failure never judged.
-      if (
-        error instanceof QuirkydManagedPairingRepairFailedError &&
-        failureStands(userDataPath, environmentId)
-      ) {
+      const code = managedQuirkydRefusalNeedingUserCode(error)
+      if (code && error instanceof Error && failureStands(userDataPath, environmentId)) {
         // Why stop: the verdict stands until the user connects again.
         try {
           getRuntimeEnvironmentStatusOwner(userDataPath, environmentId).authenticationRejected(
-            error.message
+            error.message,
+            code
           )
         } catch {
           // Removed while it re-paired: nothing is left to report on.

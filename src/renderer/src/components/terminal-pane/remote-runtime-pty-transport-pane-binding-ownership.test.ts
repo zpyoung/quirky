@@ -20,7 +20,8 @@ const appStore = vi.hoisted(() => ({
 vi.mock('@/store', () => ({ useAppStore: { getState: appStore.getState } }))
 // Why: the recovery portals read a pairing-refusal hook this pane-binding test doesn't exercise.
 vi.mock('./use-managed-pairing-refused', () => ({
-  useManagedPairingRefusedEnvironmentId: () => null
+  useManagedPairingRefusedEnvironmentId: () => null,
+  useManagedServerReplaced: () => false
 }))
 
 let composedStore = false
@@ -325,6 +326,11 @@ describe('remote runtime pane binding ownership', () => {
           expect(await connecting).toBeUndefined()
           await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS + 1)
           vi.doMock('react-dom', () => ({ createPortal: (element: unknown) => element }))
+          // the portal component is called as a plain function here, outside a render
+          vi.doMock('react', async (importOriginal) => ({
+            ...(await importOriginal<object>()),
+            useCallback: (callback: unknown) => callback
+          }))
           vi.doMock('./use-wsl-host-unavailable-reason', () => ({
             useWslHostUnavailableReason: () => null
           }))

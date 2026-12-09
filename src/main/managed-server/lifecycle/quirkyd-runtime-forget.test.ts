@@ -9,6 +9,8 @@ import {
 import { quirkydMigrationCutoverFixture } from '../../ssh/quirkyd-migration-cutover-fixture'
 import { createManagedLifecycleHarness } from './quirkyd-managed-lifecycle-test-fixture'
 import { isManagedQuirkydSshTarget } from '../../ssh/connection/ssh-connection-store'
+import { addManagedQuirkydEnvironment } from '../../../shared/runtime-environment-managed-quirkyd-store'
+import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../../shared/pairing'
 
 const mocks = vi.hoisted(() => {
   const state: { store: unknown } = { store: null }
@@ -17,7 +19,8 @@ const mocks = vi.hoisted(() => {
     connect: vi.fn(),
     resolveContext: vi.fn(),
     closeTunnel: vi.fn(),
-    retire: vi.fn()
+    retire: vi.fn(),
+    releaseHost: vi.fn()
   }
 })
 
@@ -33,14 +36,18 @@ vi.mock('./quirkyd-managed-tunnel', () => ({
   ensureQuirkydManagedTunnel: vi.fn()
 }))
 
-const { forgetManagedQuirkydEnvironment, stopManagedQuirkydEnvironment } =
-  await import('./quirkyd-runtime-decommission')
+const {
+  forgetManagedQuirkydEnvironment,
+  forgetRedundantManagedQuirkydEnvironment,
+  stopManagedQuirkydEnvironment
+} = await import('./quirkyd-runtime-decommission')
 
 let harness: ReturnType<typeof createManagedLifecycleHarness>
 
 const policy = (isActive = false) => ({
   isActiveEnvironment: () => isActive,
-  retireLocalState: mocks.retire
+  retireLocalState: mocks.retire,
+  releaseHostTransport: mocks.releaseHost
 })
 
 beforeEach(() => {
@@ -87,6 +94,7 @@ describe('a managed server whose host is gone (P1-E)', () => {
     expect(harness.flushes).toHaveLength(1)
     expect(mocks.retire).toHaveBeenCalledWith('environment-1')
     expect(mocks.closeTunnel).toHaveBeenCalledWith('environment-1')
+    expect(mocks.releaseHost).toHaveBeenCalledWith('ssh-1')
     expect(listQuirkydMigrationSourceCutovers(harness.userDataPath)).toEqual([])
   })
 
@@ -97,6 +105,53 @@ describe('a managed server whose host is gone (P1-E)', () => {
     expect(listEnvironments(harness.userDataPath)).toHaveLength(1)
     expect(getManagedQuirkydFenceEnvironmentId(harness.current())).toBe('environment-1')
     expect(mocks.retire).not.toHaveBeenCalled()
+    expect(mocks.closeTunnel).not.toHaveBeenCalled()
+  })
+})
+
+describe('a managed server saved under a second SSH alias', () => {
+  // same host key in its padded spelling, reached through its own SSH target
+  const addTwin = () =>
+    addManagedQuirkydEnvironment(harness.userDataPath, {
+      id: 'environment-2',
+      name: 'Managed alias',
+      pairingCode: encodePairingOffer({
+        v: PAIRING_OFFER_VERSION,
+        endpoint: 'ws://127.0.0.1:46769/',
+        deviceToken: 'alias-device-token',
+        publicKeyB64: 'public-key='
+      }),
+      quirkydDeployment: {
+        sshTargetId: 'ssh-2',
+        sshTargetGeneration: 1,
+        localPort: 46_769,
+        remotePort: 6_768
+      }
+    })
+
+  it('forgets the redundant entry and leaves the other one managing the server', async () => {
+    addTwin()
+    await expect(
+      forgetRedundantManagedQuirkydEnvironment(
+        harness.userDataPath,
+        { selector: 'Managed' },
+        policy()
+      )
+    ).resolves.toMatchObject({ outcome: 'forgotten', environmentId: 'environment-1' })
+    expect(mocks.connect).not.toHaveBeenCalled()
+    expect(listEnvironments(harness.userDataPath).map(({ id }) => id)).toEqual(['environment-2'])
+  })
+
+  it('refuses when the other entry is gone by the time the removal runs', async () => {
+    await expect(
+      forgetRedundantManagedQuirkydEnvironment(
+        harness.userDataPath,
+        { selector: 'Managed' },
+        policy()
+      )
+    ).resolves.toMatchObject({ outcome: 'refused', code: 'quirkyd_forget_no_managed_twin' })
+    expect(listEnvironments(harness.userDataPath)).toHaveLength(1)
+    expect(getManagedQuirkydFenceEnvironmentId(harness.current())).toBe('environment-1')
     expect(mocks.closeTunnel).not.toHaveBeenCalled()
   })
 })

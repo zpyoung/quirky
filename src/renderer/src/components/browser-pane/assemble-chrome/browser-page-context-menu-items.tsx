@@ -12,6 +12,7 @@ import {
   type SearchEngine
 } from '../../../../../shared/browser-url'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 
 // `focus:` rather than `focus-visible:` — items are only ever focused programmatically
 // while the menu is open, so every focus here is keyboard navigation.
@@ -83,7 +84,7 @@ function buildMenuSections({
   const openExternally = (url: string): void => {
     const targetUrl = normalizeExternalBrowserUrl(url)
     if (targetUrl) {
-      void window.api.shell.openUrl(targetUrl)
+      openPageInSystemBrowser(targetUrl, { worktreeId })
     }
   }
 
