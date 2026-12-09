@@ -21,11 +21,13 @@ export function registerGitResolutionBinaryCompatibilityCases(
     }
 
     await expect(resolveConfiguredGitPushTarget(exec)).resolves.toEqual({
+      kind: 'target',
       remote: 'fork',
       refspec: `HEAD:${branch}`
     })
     await runGit(['config', `branch.${branch}.pushRemote`, 'other-fork'])
     await expect(resolveConfiguredGitPushTarget(exec)).resolves.toEqual({
+      kind: 'target',
       remote: 'other-fork',
       refspec: `HEAD:${branch}`
     })
@@ -41,8 +43,8 @@ export function registerGitResolutionBinaryCompatibilityCases(
     await runGit(['config', '--unset', `branch.${branch}.merge`])
     await runGit(['config', 'remote.pushDefault', 'fork'])
     const firstPush = await resolveConfiguredGitPushTarget(exec)
-    expect(firstPush).toEqual({ remote: 'other-fork', refspec: 'HEAD' })
-    if (!firstPush) {
+    expect(firstPush).toEqual({ kind: 'target', remote: 'other-fork', refspec: 'HEAD' })
+    if (firstPush.kind !== 'target') {
       throw new Error('missing first-publish target')
     }
     await runGit(['push', '--set-upstream', firstPush.remote, firstPush.refspec])
