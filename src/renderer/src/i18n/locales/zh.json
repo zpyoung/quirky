@@ -256,6 +256,38 @@
       "results": "设置搜索结果",
       "moreResults": "还有 {{value0}} 项 · 继续输入以缩小范围",
       "noResults": "没有与“{{value0}}”匹配的设置"
+    },
+    "general": {
+      "pages": {
+        "folder": "工作区文件夹",
+        "worktrees": "来自其他工具的工作树",
+        "openIn": "打开方式",
+        "editor": "编辑器与差异"
+      },
+      "confirmations": {
+        "title": "操作确认"
+      },
+      "workspaces": {
+        "title": "工作区"
+      },
+      "folder": {
+        "perProject": "按项目分文件夹",
+        "oneFolder": "单一文件夹"
+      },
+      "worktrees": {
+        "description": "Claude Code、GSD 及其他位置"
+      },
+      "openIn": {
+        "description": "工作区“打开方式”菜单中的应用",
+        "none": "未添加应用"
+      },
+      "editor": {
+        "description": "保存、编辑器、差异与 Markdown 选项",
+        "sideBySide": "并排差异",
+        "inline": "内联差异",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {

@@ -4,6 +4,7 @@ import { GeneralPane } from './GeneralPane'
 import { IntegrationsPane } from './IntegrationsPane'
 import { MobileSettingsPane } from './MobileSettingsPane'
 import { SettingsSetupGuidePane } from './SettingsSetupGuidePane'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { SettingsRenderContext } from './settings-render-context'
@@ -19,7 +20,7 @@ export function renderSetupGuideSettingsSection(context: SettingsRenderContext):
         'Finish the core workflows that make Quirky useful for parallel agent work.'
       )}
       searchEntries={navigation.getSectionSearchEntries('setup-guide')}
-      bodyClassName="overflow-hidden rounded-none border-0 bg-transparent p-0 shadow-none"
+      bodyClassName="overflow-hidden"
     >
       {view.isSectionMounted('setup-guide') ? <SettingsSetupGuidePane /> : null}
     </SettingsSection>
@@ -31,6 +32,7 @@ export function renderGeneralSettingsSection(context: SettingsRenderContext): Re
   return (
     <SettingsSection
       id="general"
+      hideHeader={model.generalSubPage != null}
       title={translate('auto.components.settings.Settings.7807c11c4d', 'General')}
       description={translate(
         'auto.components.settings.Settings.f9b77539fd',
@@ -49,6 +51,11 @@ export function renderGeneralSettingsSection(context: SettingsRenderContext): Re
           wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
           wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
           wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
+          subPage={model.generalSubPage}
+          onSelectSubPage={(page) => {
+            model.setGeneralSubPage(page)
+            interactions.contentScrollRef.current?.scrollTo({ top: 0 })
+          }}
         />
       ) : null}
     </SettingsSection>
@@ -68,7 +75,6 @@ export function renderIntegrationsSettingsSection(
         'Connect GitHub, GitLab, Linear, and source-hosting services.'
       )}
       searchEntries={navigation.getSectionSearchEntries('integrations')}
-      bodyClassName="rounded-none border-0 bg-transparent p-0 shadow-none"
     >
       {view.isSectionMounted('integrations') ? <IntegrationsPane /> : null}
     </SettingsSection>
@@ -90,7 +96,11 @@ export function renderMobileSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('mobile')}
     >
-      {view.isSectionMounted('mobile') ? <MobileSettingsPane /> : null}
+      {view.isSectionMounted('mobile') ? (
+        <SettingsGroup bodyClassName="py-4">
+          <MobileSettingsPane />
+        </SettingsGroup>
+      ) : null}
     </SettingsSection>
   ) : null
 }
@@ -110,7 +120,12 @@ export function renderAutomationsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('automations')}
     >
       {view.isSectionMounted('automations') ? (
-        <AutomationsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+        <SettingsGroup bodyClassName="py-4">
+          <AutomationsSettingsPane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )
@@ -131,10 +146,12 @@ export function renderSessionHistorySettingsSection(
       searchEntries={navigation.getSectionSearchEntries('session-history')}
     >
       {view.isSectionMounted('session-history') ? (
-        <SessionHistorySettingsPane
-          settings={model.settings}
-          updateSettings={model.updateSettingsOrThrow}
-        />
+        <SettingsGroup bodyClassName="py-4">
+          <SessionHistorySettingsPane
+            settings={model.settings}
+            updateSettings={model.updateSettingsOrThrow}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )

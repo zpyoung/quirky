@@ -40,8 +40,9 @@ export function AppearanceSection({
   return (
     <div
       ref={revealRef}
+      data-settings-group-card=""
       className={cn(
-        'overflow-hidden rounded-xl border border-border/50 bg-card transition-colors',
+        'overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs transition-colors',
         open && 'border-ring/40'
       )}
     >

@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 
 export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
   {
@@ -12,7 +13,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.86f54575c7', 'autosave'),
       ...translateSearchKeyword('auto.components.settings.general.search.4469b6fa4e', 'save')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.autoSave
   },
   {
     title: translate('auto.components.settings.general.search.14e46c745b', 'Auto Save Delay'),
@@ -27,7 +29,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
         'auto.components.settings.general.search.b2799ba622',
         'milliseconds'
       )
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.autoSaveDelay
   },
   {
     title: translate(
@@ -42,7 +45,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
       ...translateSearchKeyword('auto.components.settings.general.search.editorFontKw', 'font'),
       ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.fontFamily
   },
   {
     title: translate('auto.components.settings.general.search.e61157e926', 'Editor Word Wrap'),
@@ -53,7 +57,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
       ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.editorWrap
   },
   {
     title: translate(
@@ -75,7 +80,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
         'hide unchanged'
       ),
       ...translateSearchKeyword('auto.components.settings.general.search.foldKw', 'fold')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.collapseUnchanged
   },
   {
     title: translate('auto.components.settings.general.search.2760c9933f', 'Default Diff View'),
@@ -92,7 +98,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
         'side-by-side'
       ),
       ...translateSearchKeyword('auto.components.settings.general.search.be24c7cd67', 'split')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.diffView
   },
   {
     title: translate(
@@ -112,7 +119,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
         'combined diff'
       ),
       ...translateSearchKeyword('auto.components.settings.general.search.19baae651b', 'sidebar')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.diffTree
   },
   {
     title: translate('auto.components.settings.general.search.6f584fcb48', 'Minimap'),
@@ -125,7 +133,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.e3919429c0', 'overview'),
       ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code'),
       ...translateSearchKeyword('auto.components.settings.general.search.a0014961ae', 'scroll')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.minimap
   },
   {
     title: translate(
@@ -148,7 +157,8 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
         'auto.components.settings.general.search.d755962089',
         'red underline'
       )
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.spellcheck
   },
   {
     title: translate('auto.components.settings.general.search.128bc09325', 'Markdown Review Notes'),
@@ -165,6 +175,7 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
         'annotations'
       ),
       ...translateSearchKeyword('auto.components.settings.general.search.baa263d6d8', 'agents')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.reviewNotes
   }
 ])

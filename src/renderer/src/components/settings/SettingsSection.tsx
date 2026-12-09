@@ -19,7 +19,6 @@ type SettingsSectionProps = {
   children?: React.ReactNode
   className?: string
   bodyClassName?: string
-  grouped?: boolean
   hideHeader?: boolean
   badge?: string
   badgeAccessory?: React.ReactNode
@@ -46,7 +45,6 @@ export function SettingsSection({
   children,
   className,
   bodyClassName,
-  grouped = false,
   hideHeader = false,
   badge,
   badgeAccessory,
@@ -92,16 +90,7 @@ export function SettingsSection({
           {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
         </div>
       )}
-      <div
-        className={cn(
-          grouped
-            ? 'flex flex-col gap-8'
-            : 'rounded-xl border border-border/50 bg-card/50 px-7 py-6 shadow-xs',
-          bodyClassName
-        )}
-      >
-        {children}
-      </div>
+      <div className={cn('flex flex-col gap-8', bodyClassName)}>{children}</div>
     </section>
   )
 }

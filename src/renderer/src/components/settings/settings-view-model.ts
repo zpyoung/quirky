@@ -19,12 +19,14 @@ export function useSettingsNavigationActions(
     | 'setPendingNavRequestTick'
     | 'setSettingsSearchQuery'
     | 'settingsSearchQuery'
-  >,
+  > &
+    Partial<Pick<SettingsStoreModel, 'setGeneralSubPage'>>,
   interactions: SettingsInteractionController
 ) {
   const {
     activeSectionId,
     setActiveSectionId,
+    setGeneralSubPage,
     setHighlightedSettingsTarget,
     setPendingNavRequestTick,
     setSettingsSearchQuery,
@@ -53,6 +55,7 @@ export function useSettingsNavigationActions(
       pendingScrollTargetRef.current = null
       cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
       setHighlightedSettingsTarget(null)
+      setGeneralSubPage?.(null)
       setActiveSectionId(sectionId)
     },
     [
@@ -63,6 +66,7 @@ export function useSettingsNavigationActions(
       pendingScrollTargetRef,
       pendingScrollTargetWatchRef,
       setActiveSectionId,
+      setGeneralSubPage,
       setHighlightedSettingsTarget,
       setSettingsSearchQuery,
       settingsSearchQuery

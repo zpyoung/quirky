@@ -32,6 +32,7 @@ import {
   removeSettingsProjectFromAllHosts
 } from './settings-project-list'
 import { resolveSettingsHostScope } from './settings-host-scope'
+import type { GeneralSubPage } from './general-sub-pages'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { defaultScopeHost } from '@/lib/default-creation-host'
 
@@ -132,6 +133,7 @@ export function useSettingsStoreModel() {
     [fontSuggestions]
   )
   const [activeSectionId, setActiveSectionId] = useState('general')
+  const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mountedSectionIds, setMountedSectionIds] = useState<Set<string>>(
     getInitialMountedSectionIds
   )
@@ -226,6 +228,8 @@ export function useSettingsStoreModel() {
     terminalFontSuggestions,
     activeSectionId,
     setActiveSectionId,
+    generalSubPage,
+    setGeneralSubPage,
     mountedSectionIds,
     setMountedSectionIds,
     pendingNavRequestTick,

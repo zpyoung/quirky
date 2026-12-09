@@ -1,6 +1,8 @@
+import { SettingsGroup } from './SettingsGroup'
 import { ActiveSettingsSectionProvider, SettingsSection } from './SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
 import { SettingsHeader } from './SettingsHeader'
+import { getGeneralSubPageTitle } from './general-sub-pages'
 import { SettingsSidebar } from './SettingsSidebar'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
@@ -81,6 +83,10 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
   const activeSectionTitle =
     navigation.navSectionById.get(model.activeSectionId)?.title ??
     translate('auto.components.settings.Settings.7807c11c4d', 'General')
+  const generalSubPageTitle =
+    model.activeSectionId === 'general' && model.generalSubPage
+      ? getGeneralSubPageTitle(model.generalSubPage)
+      : undefined
   const hostPicker =
     !model.isWebClient &&
     shouldShowSettingsHostScopePicker(model.settingsHostScope, model.runtimeEnvironments) ? (
@@ -113,6 +119,7 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
           title={activeSectionTitle}
+          subPageTitle={generalSubPageTitle}
           hostPicker={hostPicker}
           onGeneral={() => void actions.scrollToSection('general')}
           onClose={() => void interactions.closeSettingsPageWithPromptGuard()}
@@ -166,7 +173,11 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                     )}
                     searchEntries={navigation.getSectionSearchEntries('pipelines')}
                   >
-                    {view.isSectionMounted('pipelines') ? <PipelinesSettingsSection /> : null}
+                    {view.isSectionMounted('pipelines') ? (
+                      <SettingsGroup bodyClassName="py-4">
+                        <PipelinesSettingsSection />
+                      </SettingsGroup>
+                    ) : null}
                   </SettingsSection>
                   {renderSessionHistorySettingsSection(context)}
                   {renderGitSettingsSection(context)}

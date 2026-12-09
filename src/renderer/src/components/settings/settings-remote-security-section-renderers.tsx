@@ -4,6 +4,7 @@ import { RuntimeServersHeaderActions } from './runtime-servers-header-actions'
 import { RuntimeServersPageProvider } from './runtime-servers-page-context'
 import { SshPane } from './SshPane'
 import { SshHostsHeaderSlot, SshHostsHeaderSlotProvider } from './ssh-hosts-header-slot'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { SettingsRenderContext } from './settings-render-context'
@@ -33,8 +34,6 @@ export function renderServersSettingsSection(context: SettingsRenderContext): Re
             <RuntimeServersHeaderActions canGeneratePairingUrl={!model.isWebClient} />
           ) : undefined
         }
-        // Why unframed: the server list and cards are the page's own surfaces; a band around them nests cards.
-        bodyClassName="rounded-none border-0 bg-transparent px-0 py-0 shadow-none"
       >
         {mounted ? (
           <RuntimeEnvironmentsPane
@@ -64,8 +63,6 @@ export function renderSshSettingsSection(context: SettingsRenderContext): React.
         )}
         searchEntries={navigation.getSectionSearchEntries('ssh')}
         headerAction={mounted ? <SshHostsHeaderSlot /> : undefined}
-        // Why unframed: the host groups are the page's own surfaces; a band around them nests cards.
-        bodyClassName="rounded-none border-0 bg-transparent px-0 py-0 shadow-none"
       >
         {mounted ? <SshPane addTargetIntentSignal={model.sshHostAddIntentSignal} /> : null}
       </SettingsSection>
@@ -87,7 +84,11 @@ export function renderDeveloperPermissionsSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('developer-permissions')}
     >
-      {view.isSectionMounted('developer-permissions') ? <DeveloperPermissionsPane /> : null}
+      {view.isSectionMounted('developer-permissions') ? (
+        <SettingsGroup bodyClassName="py-4">
+          <DeveloperPermissionsPane />
+        </SettingsGroup>
+      ) : null}
     </SettingsSection>
   ) : null
 }

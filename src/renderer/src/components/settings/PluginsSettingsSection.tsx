@@ -10,6 +10,7 @@ import { PluginRemoveDialog } from './PluginRemoveDialog'
 import { PluginRollbackDialog } from './PluginRollbackDialog'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
 import { getPluginsSectionPresentation } from './plugins-search'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { usePluginLogs } from './use-plugin-logs'
 import { usePluginMarketplaceLifecycle } from './use-plugin-marketplace-lifecycle'
@@ -316,28 +317,30 @@ export function PluginsSettingsSection({
         </Button>
       }
     >
-      <PluginSettingsOverview
-        featureEnabled={featureEnabled}
-        featureBusy={featureBusy}
-        settingsError={settingsError}
-        loading={loading}
-        error={error}
-        plugins={plugins}
-        busyPluginKeys={busyPluginKeys}
-        openLogs={pluginLogs.openLogs}
-        logsByPlugin={pluginLogs.logsByPlugin}
-        devPaths={settings.devPluginPaths}
-        devPathsBusy={devPathsBusy}
-        onToggleFeature={() => void toggleFeature()}
-        onRefresh={refresh}
-        onReview={setConsentPluginId}
-        onToggleEnabled={(entry) => void toggleEnabled(entry)}
-        onToggleLogs={pluginLogs.toggleLogs}
-        onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
-        onRollbackRequest={marketplaceLifecycle.requestRollback}
-        onRemoveRequest={setRemovePluginId}
-        onUpdateDevPaths={updateDevPaths}
-      />
+      <SettingsGroup bodyClassName="py-4">
+        <PluginSettingsOverview
+          featureEnabled={featureEnabled}
+          featureBusy={featureBusy}
+          settingsError={settingsError}
+          loading={loading}
+          error={error}
+          plugins={plugins}
+          busyPluginKeys={busyPluginKeys}
+          openLogs={pluginLogs.openLogs}
+          logsByPlugin={pluginLogs.logsByPlugin}
+          devPaths={settings.devPluginPaths}
+          devPathsBusy={devPathsBusy}
+          onToggleFeature={() => void toggleFeature()}
+          onRefresh={refresh}
+          onReview={setConsentPluginId}
+          onToggleEnabled={(entry) => void toggleEnabled(entry)}
+          onToggleLogs={pluginLogs.toggleLogs}
+          onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
+          onRollbackRequest={marketplaceLifecycle.requestRollback}
+          onRemoveRequest={setRemovePluginId}
+          onUpdateDevPaths={updateDevPaths}
+        />
+      </SettingsGroup>
       <PluginInstallDialog open={installOpen} onOpenChange={setInstallOpen} onInstall={install} />
       <PluginConsentDialog
         key={consentPlugin?.pluginKey ?? 'closed'}

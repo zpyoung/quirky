@@ -256,6 +256,38 @@
       "results": "設定の検索結果",
       "moreResults": "ほか {{value0}} 件 · 入力を続けて絞り込めます",
       "noResults": "「{{value0}}」に一致する設定はありません"
+    },
+    "general": {
+      "pages": {
+        "folder": "ワークスペースフォルダー",
+        "worktrees": "他のツールのワークツリー",
+        "openIn": "アプリで開く",
+        "editor": "エディターと差分"
+      },
+      "confirmations": {
+        "title": "確認"
+      },
+      "workspaces": {
+        "title": "ワークスペース"
+      },
+      "folder": {
+        "perProject": "プロジェクトごとのフォルダー",
+        "oneFolder": "1 つのフォルダー"
+      },
+      "worktrees": {
+        "description": "Claude Code、GSD などの場所"
+      },
+      "openIn": {
+        "description": "ワークスペースの「アプリで開く」メニューに表示するアプリ",
+        "none": "追加されたアプリはありません"
+      },
+      "editor": {
+        "description": "保存、エディター、差分、Markdown のオプション",
+        "sideBySide": "左右に並べた差分",
+        "inline": "インライン差分",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
