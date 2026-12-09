@@ -9,6 +9,11 @@ import {
 } from './browser-manager-guest-popup-policy'
 import { allowPageUnload } from './browser-guest-unload-policy'
 import { initiatingFrameUrl } from './browser-external-app-launch'
+import {
+  browserNavigationLeavesFaviconOrigin,
+  pickDisplayableFaviconUrl,
+  remoteTabFaviconUrl
+} from '../../shared/browser-favicon-url'
 
 export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManagerGuestPopupPolicy {
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
@@ -115,6 +120,10 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (!isMainFrame || isChromiumInternalErrorUrl(url)) {
         return
       }
+      // Why: a load that fails on the new origin never commits to clear the old site's icon.
+      if (!isInPlace && browserNavigationLeavesFaviconOrigin(guest.getURL(), url)) {
+        this.remoteTabFaviconUrlByGuestId.delete(guest.id)
+      }
       // Why: getURL() still reports the previous committed URL until this navigation commits, so
       // every UA writer must read the in-flight target or they disagree about the tab's host.
       this.startPendingNavigation(guest.id, url)
@@ -133,7 +142,14 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
+    let publishedUrl: string | null = null
+
     const didNavigateHandler = (_event: Electron.Event, url: string): void => {
+      // A redirect can still land on another origin.
+      if (browserNavigationLeavesFaviconOrigin(publishedUrl, url)) {
+        this.remoteTabFaviconUrlByGuestId.delete(guest.id)
+      }
+      publishedUrl = guest.getURL()
       // Why: once committed, getURL() reports this url, so the pending target is redundant.
       this.pendingNavigationByGuestId.delete(guest.id)
       // Why: a committed nav makes the did-start-navigation stash obsolete; drop it so a later ERR_ABORTED can't restore an error over it.
@@ -144,10 +160,29 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
+    // Why: renderer webviews keep their own icon. An offscreen page's icon arriving publishes; later
+    // swaps (animated or status icons) ride the page's next publish instead of one per frame.
+    const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
+      if (!this.offscreenGuestIds.has(guest.id)) {
+        return
+      }
+      const next = remoteTabFaviconUrl(pickDisplayableFaviconUrl(favicons))
+      const hadIcon = this.remoteTabFaviconUrlByGuestId.has(guest.id)
+      if (next) {
+        this.remoteTabFaviconUrlByGuestId.set(guest.id, next)
+      } else {
+        this.remoteTabFaviconUrlByGuestId.delete(guest.id)
+      }
+      if (next && !hadIcon) {
+        this.notifyBrowserGuestStateChanged(guest.id)
+      }
+    }
+
     guest.on('will-navigate', willNavigateHandler)
     guest.on('will-redirect', willRedirectHandler)
     guest.on('did-start-navigation', didStartNavigationHandler)
     guest.on('did-navigate', didNavigateHandler)
+    guest.on('page-favicon-updated', faviconUpdatedHandler)
     guest.on('did-fail-load', didFailLoadHandler)
     guest.on('will-prevent-unload', allowPageUnload)
     const handleDestroyed = (): void => {
@@ -172,6 +207,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         guest.off('will-redirect', willRedirectHandler)
         guest.off('did-start-navigation', didStartNavigationHandler)
         guest.off('did-navigate', didNavigateHandler)
+        guest.off('page-favicon-updated', faviconUpdatedHandler)
         guest.off('did-fail-load', didFailLoadHandler)
         guest.off('will-prevent-unload', allowPageUnload)
       }

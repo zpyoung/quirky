@@ -125,6 +125,9 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     }
     return { tabs: result }
   }
+  getRemoteTabFaviconUrl(browserPageId: string): string | null {
+    return this.browserManager.getBrowserPageRemoteTabFaviconUrl(browserPageId)
+  }
   getActivePageId(worktreeId?: string, browserPageId?: string): string | null {
     try {
       return this.resolveCommandTarget(worktreeId, browserPageId).browserPageId

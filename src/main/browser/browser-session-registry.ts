@@ -54,6 +54,7 @@ class BrowserSessionRegistry {
   private activeQuirkyProfileId = DEFAULT_LOCAL_QUIRKY_PROFILE_ID
   private metadataPathOverride: string | null = null
   private defaultPartition = QUIRKY_BROWSER_PARTITION
+  onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
 
   constructor() {
     this.resetDefaultProfile()
@@ -280,6 +281,13 @@ class BrowserSessionRegistry {
       pendingCookieImports,
       pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null
     })
+
+    try {
+      await this.onProfileDeleted?.(profileId)
+    } catch (error) {
+      // Why: the profile is already deleted and persisted, so route cleanup stays best-effort.
+      console.warn('[browser-session] Failed to retire route partitions for deleted profile', error)
+    }
 
     // Why: clear the partition's storage so deleting a profile doesn't leave orphaned cookies/cache behind.
     try {
