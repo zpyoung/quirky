@@ -214,6 +214,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               // host's code, against this host's cap.
               canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
               heartbeatIntervalMinutes: runtime.getOrchestrationHeartbeatMinutes(),
+              subWorkersInOwnRun: true,
               cliCommand: runtime.getTerminalOrchestrationCliCommand(terminalHandle)
             })
           }

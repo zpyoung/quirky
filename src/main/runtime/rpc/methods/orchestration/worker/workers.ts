@@ -9,6 +9,7 @@ import { decideWorkerStartMode } from '../../orchestration-worker-start-mode'
 import { resolveHostChatStart } from '../../agent-launch-chat-engine'
 import { isChatProviderAgent } from '../../../../../../shared/chat-provider'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
+import { assertHelperStartScope, resolveWorkerStartRun } from './worker-start-authority'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
@@ -53,13 +54,12 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
         callerEvidence: orchestrationCompatibilityEvidence,
         callerSession: orchestrationCaller
       })
-      const run = coordinator ? db.getCurrentRunForCoordinator(coordinator) : undefined
-      if (!run || (params.run && params.run !== run.id)) {
-        throw new OrchestrationError(
-          'consumer_fenced',
-          'worker-start requires the coordinator terminal currently bound to the Task Run.'
-        )
-      }
+      const { run, helperCreator } = resolveWorkerStartRun(runtime, {
+        coordinator,
+        from: params.from,
+        callerSession: orchestrationCaller,
+        runId: params.run
+      })
       const hooks = getWorkstreamWorkerHooks()
       const callerIsLiaison = orchestrationCaller
         ? hooks.workstreamForOrchestratorSession(orchestrationCaller.sessionId)?.role === 'liaison'
@@ -77,6 +77,9 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
           'task_not_found',
           `Task ${params.task} was not found in Run ${run.id}.`
         )
+      }
+      if (helperCreator) {
+        assertHelperStartScope(db, helperCreator, { task: existingTask, params })
       }
       assertWorkstreamWorkerCapacity(db, run.id)
       await assertWorkerStartTaskSpecWithinPromptBudget(params.spec ?? existingTask!.spec)
@@ -111,7 +114,8 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
         callerSession: orchestrationCaller,
         existingTask,
         orchestrationMutation,
-        mode
+        mode,
+        helperCreator
       })
     }
   })

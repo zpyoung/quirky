@@ -18,6 +18,10 @@ import {
 import { OrchestrationDb } from '../../orchestration/db'
 import { OrchestrationDbMaintenance } from '../../orchestration/db/maintenance/orchestration-db-maintenance'
 import type { RunPartyLiveness } from '../../orchestration/db/maintenance/settled-run-retirement'
+import {
+  committedHandBackTypes,
+  type MailHandBack
+} from '../../orchestration/db/messages/helper-mailbox-hand-back'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { getAppEnvironment } from '../../../../shared/app-environment'
@@ -162,6 +166,7 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
         this.orchestrationRunPartyLiveness()
       )
       this.orchestrationDbMaintenance.start()
+      this.bindMailHandBack(db)
       this.ensureOrchestrationFederationRelay()
       this.scheduleRestoredMessageRepoints()
     }
@@ -185,8 +190,34 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this._orchestrationDb = db
+    this.bindMailHandBack(db)
     this.ensureOrchestrationFederationRelay()
     this.scheduleRestoredMessageRepoints()
+  }
+
+  private bindMailHandBack(db: OrchestrationDb): void {
+    db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
+  }
+
+  /** Wakes the Run for helper mail its creator's settlement moved there, once that committed. */
+  private offerHandedBackMail(db: OrchestrationDb, handBack: MailHandBack): void {
+    // Why: a replaced database's consumers are not this runtime's to wake.
+    if (this._orchestrationDb !== db) {
+      return
+    }
+    try {
+      if (db.db.isTransaction) {
+        this.mailPointerRepointScheduler.schedule(handBack.mailbox)
+        return
+      }
+      // Why: re-reading the moved rows means a rolled-back settlement wakes no one.
+      for (const type of committedHandBackTypes(db, handBack)) {
+        this.notifyMessageArrived(handBack.mailbox, type)
+      }
+    } catch (error) {
+      console.warn('[orchestration] failed to offer handed-back helper mail', error)
+      this.mailPointerRepointScheduler.schedule(handBack.mailbox)
+    }
   }
 
   protected async flushWorkspaceSessionOrThrowAsync(): Promise<void> {
