@@ -9,38 +9,45 @@
 // `app.asar`. See `cli/appimage-payload-removal.ts` for the same bug at a call site short enough to
 // use the process-global flag.
 
-import * as nodeFs from 'node:fs'
+import type * as nodeFs from 'node:fs'
+import * as nodeFsPromises from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { promisify } from 'node:util'
 
 type NativeFs = {
-  promises: typeof nodeFs.promises
-  // Why callbacks: Electron's own fs.promises lstat/realpath promisify these callbacks.
+  promises: typeof nodeFsPromises
   lstat: (path: string) => Promise<nodeFs.Stats>
   realpath: (path: string) => Promise<string>
 }
 
 let resolved: NativeFs | undefined
 
-function loadOriginalFs(): typeof nodeFs {
+function loadOriginalFs(): typeof nodeFs | null {
   try {
     // Why require and not an import: `original-fs` only exists inside Electron, so vitest, the
-    // `quirky` CLI and the plain-node entrypoints must resolve `node:fs` instead — and there
+    // `quirky` CLI and the plain-node entrypoints fall back to `node:fs/promises` — and there
     // the shim does not exist either, so plain `fs` is already asar-transparent.
     return createRequire(__filename)('original-fs')
   } catch {
-    return nodeFs
+    return null
   }
 }
 
 function nativeFs(): NativeFs {
   if (!resolved) {
     const fs = loadOriginalFs()
-    resolved = {
-      promises: fs.promises,
-      lstat: promisify(fs.lstat),
-      realpath: promisify(fs.realpath.native)
-    }
+    resolved = fs
+      ? {
+          promises: fs.promises,
+          // Why callbacks: Electron's own fs.promises lstat/realpath promisify these callbacks.
+          lstat: promisify(fs.lstat),
+          realpath: promisify(fs.realpath.native)
+        }
+      : {
+          promises: nodeFsPromises,
+          lstat: (path) => nodeFsPromises.lstat(path),
+          realpath: (path) => nodeFsPromises.realpath(path)
+        }
   }
   return resolved
 }

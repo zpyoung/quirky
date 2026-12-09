@@ -541,6 +541,7 @@ describe('restored editor owner reparent', () => {
       fs: {
         watchWorktree,
         unwatchWorktree,
+        findSymlinkBelowRoot: vi.fn().mockResolvedValue(null),
         onFsChanged: vi.fn(() => vi.fn())
       }
     }
@@ -563,7 +564,8 @@ describe('restored editor owner reparent', () => {
     })
     expect(unwatchWorktree).toHaveBeenLastCalledWith({
       worktreePath: '/repo-a',
-      connectionId: undefined
+      connectionId: undefined,
+      handOver: false
     })
     expect(watchWorktree).toHaveBeenLastCalledWith({
       worktreePath: '/repo-b',
