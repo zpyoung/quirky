@@ -1,4 +1,6 @@
+import { useCallback } from 'react'
 import { createPortal } from 'react-dom'
+import { useAppStore } from '@/store'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import CodexRestartChip from '../CodexRestartChip'
 import { CodexSharedServerBanner } from './CodexSharedServerBanner'
@@ -7,7 +9,10 @@ import { ClaudeDiffPanelNoticeBanner } from './ClaudeDiffPanelNoticeBanner'
 import { NewerDaemonHoldBanner } from './NewerDaemonHoldBanner'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { TerminalSshReconnectOverlay } from './TerminalSshReconnectOverlay'
-import { useManagedPairingRefusedEnvironmentId } from './use-managed-pairing-refused'
+import {
+  useManagedPairingRefusedEnvironmentId,
+  useManagedServerReplaced
+} from './use-managed-pairing-refused'
 import { DelayedRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
 import { TerminalProcessExitOverlay } from './TerminalProcessExitOverlay'
 import { MobileDriverOverlay } from './MobileDriverOverlay'
@@ -177,6 +182,20 @@ export function TerminalPaneRecoveryPortals({
   const { managedPanes, paneTransportsRef, ptyRecoveryStatesByPaneId, showSshReconnectOverlay } =
     controller
   const pairingRefusedEnvironmentId = useManagedPairingRefusedEnvironmentId(controller.worktreeId)
+  const serverReplaced = useManagedServerReplaced(pairingRefusedEnvironmentId)
+  // Why Settings, not Connect: SSH access alone can't pair with the host's new server key.
+  const openReplacedServerSettings = useCallback(() => {
+    if (!pairingRefusedEnvironmentId) {
+      return
+    }
+    const state = useAppStore.getState()
+    state.openSettingsTarget({
+      pane: 'servers',
+      repoId: null,
+      sectionId: pairingRefusedEnvironmentId
+    })
+    state.openSettingsPage()
+  }, [pairingRefusedEnvironmentId])
   if (showSshReconnectOverlay) {
     return null
   }
@@ -208,6 +227,7 @@ export function TerminalPaneRecoveryPortals({
               retry()
             }}
             pairingRefused={pairingRefusedEnvironmentId !== null}
+            onOpenReplacedServerSettings={serverReplaced ? openReplacedServerSettings : null}
           />,
           pane.container,
           `remote-runtime-reconnect-${pane.id}`

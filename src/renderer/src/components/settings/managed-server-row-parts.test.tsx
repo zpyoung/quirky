@@ -9,6 +9,7 @@ import type { ManagedQuirkydPreloadApi } from '../../../../preload/api/managed-q
 import {
   ManagedServerConfirmations,
   ManagedServerDetailLines,
+  managedServerForgettable,
   ManagedServerMenuItems,
   ManagedServerPrimaryAction
 } from './managed-server-row-parts'
@@ -44,8 +45,14 @@ function ManagedRowHarness({
       <span>{environment.name}</span>
       <ManagedServerDetailLines lifecycle={lifecycle} />
       <ManagedServerPrimaryAction lifecycle={lifecycle} />
-      <ManagedServerConfirmations lifecycle={lifecycle} />
-      <ManagedServerMenuItems lifecycle={lifecycle} />
+      <ManagedServerConfirmations
+        lifecycle={lifecycle}
+        forgettable={managedServerForgettable(lifecycle, false)}
+      />
+      <ManagedServerMenuItems
+        lifecycle={lifecycle}
+        forgettable={managedServerForgettable(lifecycle, false)}
+      />
     </>
   )
 }
@@ -264,5 +271,13 @@ describe('managed server row', () => {
     await act(async () => button(stranded.container, 'Update')?.click())
     expect(button(stranded.container, 'Update anyway')).toBeUndefined()
     expect(stranded.update).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('managedServerForgettable', () => {
+  it('offers Forget for a replaced server even while its host still answers', () => {
+    expect(managedServerForgettable({ statusError: null }, true)).toBe(true)
+    expect(managedServerForgettable({ statusError: 'unreachable' }, false)).toBe(true)
+    expect(managedServerForgettable({ statusError: null }, false)).toBe(false)
   })
 })

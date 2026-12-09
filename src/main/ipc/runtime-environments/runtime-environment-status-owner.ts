@@ -6,7 +6,7 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../shared/runtime-environments'
-import { QuirkydManagedPairingRepairFailedError } from '../../managed-server/lifecycle/quirkyd-managed-pairing-repair-failure'
+import { managedQuirkydRefusalNeedingUserCode } from '../../managed-server/lifecycle/quirkyd-managed-tunnel-identity'
 import { recoverRefusedPairing } from './runtime-environment-pairing-refusal-registry'
 import { recordRuntimeEnvironmentUsage } from './runtime-environment-usage-record'
 import { RuntimeHostStatusOwner } from '../../../shared/runtime-host-status-owner'
@@ -51,8 +51,9 @@ async function answerRefusedPairing(
   try {
     outcome = await recovery
   } catch (error) {
-    return error instanceof QuirkydManagedPairingRepairFailedError
-      ? runtimeHostStatusFailure('unauthorized', error.message)
+    const code = managedQuirkydRefusalNeedingUserCode(error)
+    return code && error instanceof Error
+      ? runtimeHostStatusFailure(code, error.message)
       : runtimeHostStatusError(error)
   }
   // Why changed, not the refusal: the rebuild re-proved the server, so this answer is stale; only
@@ -83,8 +84,9 @@ export function createRuntimeEnvironmentStatusOwner(
         try {
           await resolveManagedRuntimeEnvironment(userDataPath, environment.id)
         } catch (error) {
-          if (error instanceof QuirkydManagedPairingRepairFailedError) {
-            return runtimeHostStatusFailure('unauthorized', error.message)
+          const code = managedQuirkydRefusalNeedingUserCode(error)
+          if (code && error instanceof Error) {
+            return runtimeHostStatusFailure(code, error.message)
           }
           throw error
         }
