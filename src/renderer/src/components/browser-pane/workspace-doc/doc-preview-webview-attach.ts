@@ -6,7 +6,6 @@ import {
   unregisterPersistentWebview,
   webviewRegistry
 } from '@/components/browser-pane/host-guest/webview-registry'
-import { isPageDocumentNavigationStart } from '@/components/browser-pane/host-guest/lifecycle/browser-page-webview-navigation-handlers'
 
 export function attachDocPreviewWebview({
   previewId,
@@ -46,7 +45,7 @@ export function attachDocPreviewWebview({
   webview.style.border = 'none'
   // Why not did-start-loading: it also fires for iframe loads, so lazy frames would re-cover the page.
   const onNavigationStarted = (event: Electron.DidStartNavigationEvent): void => {
-    if (isPageDocumentNavigationStart(event)) {
+    if (event.isMainFrame && !event.isInPlace) {
       onLoadStarted()
     }
   }

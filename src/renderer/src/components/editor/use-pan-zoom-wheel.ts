@@ -8,7 +8,7 @@ import {
   getFittedPanZoomView,
   panView,
   zoomViewAt
-} from '../../../../../shared/document-preview/pan-zoom-view'
+} from './pan-zoom-view'
 
 export type PanZoomGeometry = {
   content: PanZoomSize

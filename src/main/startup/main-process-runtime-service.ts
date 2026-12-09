@@ -75,7 +75,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   }
   const orchestrationEnvironmentTransport: OrchestrationEnvironmentTransport = {
     resolve: (selector) => {
-      const environment = resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), selector)
+      const environment = resolveEnvironment(app.getPath('userData'), selector)
       const connection = getPreferredPairedRuntimeConnection(environment)
       return {
         environmentId: environment.id,
@@ -86,7 +86,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     },
     call: (selector, method, params, timeoutMs, envelope, expectedPairingRevision) =>
       callRuntimeEnvironment(
-        getRuntimeEnvironmentRegistryRoot(),
+        app.getPath('userData'),
         selector,
         method,
         params,
