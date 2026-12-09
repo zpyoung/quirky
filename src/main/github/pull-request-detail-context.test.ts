@@ -74,8 +74,27 @@ describe('PR detail context requests', () => {
     })
     expect(exec).toHaveBeenCalledTimes(1)
     expect(graphqlCalls()).toHaveLength(1)
-    expect(graphqlCalls()[0].join(' ')).not.toMatch(/headRefOid|baseRefOid|\bbody\b/)
     expect(exec.mock.calls[0][1]).toMatchObject({ cwd: '/folder-workspace', host: 'github.com' })
+  })
+
+  it('keeps description and commit IDs when file view state is unavailable', async () => {
+    const pr = {
+      body: 'Describe the fix.',
+      headRefOid: '0123456789abcdef0123456789abcdef01234567',
+      baseRefOid: 'fedcba9876543210fedcba9876543210fedcba98',
+      participants: { nodes: [] }
+    }
+    mockReads([response(pr, null, [{ path: ['repository', 'viewedPullRequest', 'files'] }])])
+
+    await expect(getPRDetailContext('/workspace', 27, repository)).resolves.toEqual({
+      metadata: {
+        body: 'Describe the fix.',
+        headSha: pr.headRefOid,
+        baseSha: pr.baseRefOid
+      },
+      participants: [],
+      viewedStates: null
+    })
   })
 
   it('paginates only files after the first page and retains nullable viewer states', async () => {

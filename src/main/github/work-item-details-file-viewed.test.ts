@@ -193,12 +193,12 @@ describe('getWorkItemDetails PR file viewed state', () => {
 
     const details = await getWorkItemDetails('/repo-root', 42, 'pr')
 
-    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(3)
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(2)
     expect(
-      ghExecFileAsyncMock.mock.calls.find(([args]) =>
+      ghExecFileAsyncMock.mock.calls.some(([args]) =>
         args.includes('repos/stablyai/quirky/pulls/42')
-      )?.[0]
-    ).toEqual(['api', '--cache', '60s', 'repos/stablyai/quirky/pulls/42'])
+      )
+    ).toBe(false)
     expect(details?.body).toBe('PR body')
     expect(details?.pullRequestId).toBe('PR_kwDO123')
     expect(details?.headSha).toBe('head-sha')
