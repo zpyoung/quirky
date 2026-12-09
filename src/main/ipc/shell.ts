@@ -1,5 +1,6 @@
 import { validatePathExistenceBatch } from '../../shared/path-existence-batch'
-import { ipcMain, shell, dialog } from 'electron'
+import { ipcMain, shell } from 'electron'
+import { showSingleFlightOpenDialog } from './single-flight-open-dialog'
 import { constants, copyFile, readFile, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, normalize, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -219,7 +220,7 @@ export function registerShellHandlers(
   ipcMain.handle(
     'shell:pickDirectory',
     async (_event, args: { defaultPath?: string }): Promise<string | null> => {
-      const result = await dialog.showOpenDialog({
+      const result = await showSingleFlightOpenDialog({
         defaultPath: args.defaultPath,
         // Why: callers only need an existing folder grant; enabling native
         // creation can leave typed prefix directories behind on macOS.
@@ -235,7 +236,7 @@ export function registerShellHandlers(
   // Why: window.prompt() and <input type="file"> are unreliable in Electron,
   // so we use the native OS dialog to let the user pick any attachment file.
   ipcMain.handle('shell:pickAttachment', async (): Promise<string | null> => {
-    const result = await dialog.showOpenDialog({
+    const result = await showSingleFlightOpenDialog({
       properties: ['openFile']
     })
     if (result.canceled || result.filePaths.length === 0) {
@@ -247,7 +248,7 @@ export function registerShellHandlers(
   // Why: a separate plural handler, like repos:pickFolder/pickFolders — callers that
   // must take exactly one file (the notebook interpreter picker) keep pickAttachment.
   ipcMain.handle('shell:pickAttachments', async (): Promise<string[]> => {
-    const result = await dialog.showOpenDialog({
+    const result = await showSingleFlightOpenDialog({
       properties: ['openFile', 'multiSelections']
     })
     return result.canceled ? [] : result.filePaths
@@ -256,7 +257,7 @@ export function registerShellHandlers(
   // Why: window.prompt() and <input type="file"> are unreliable in Electron,
   // so we use the native OS dialog to let the user pick an image file.
   ipcMain.handle('shell:pickImage', async (): Promise<string | null> => {
-    const result = await dialog.showOpenDialog({
+    const result = await showSingleFlightOpenDialog({
       properties: ['openFile'],
       filters: [
         { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'] }
@@ -271,7 +272,7 @@ export function registerShellHandlers(
   ipcMain.handle(
     'shell:pickRepoIconImage',
     async (): Promise<{ dataUrl: string; fileName: string } | null> => {
-      const result = await dialog.showOpenDialog({
+      const result = await showSingleFlightOpenDialog({
         properties: ['openFile'],
         filters: [{ name: 'Repo icon images', extensions: ['png'] }]
       })
@@ -300,7 +301,7 @@ export function registerShellHandlers(
   )
 
   ipcMain.handle('shell:pickAudio', async (): Promise<string | null> => {
-    const result = await dialog.showOpenDialog({
+    const result = await showSingleFlightOpenDialog({
       properties: ['openFile'],
       filters: [{ name: 'Audio', extensions: ['ogg', 'mp3', 'wav', 'm4a', 'aac', 'flac'] }]
     })
