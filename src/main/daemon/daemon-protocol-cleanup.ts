@@ -1,6 +1,9 @@
 import { unlinkSync } from 'node:fs'
 import { DaemonClient } from './client'
-import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
+import {
+  DaemonEndpointOwnershipError,
+  readDaemonEndpointIdentity
+} from './daemon-endpoint-adoption'
 import { endpointIsProvenDead, probeSocketConnect } from './daemon-endpoint-probe'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -72,7 +75,9 @@ export async function cleanupDaemonForProtocol(
       liveRelays: inventory.runningRelays ?? inventory.liveRelays ?? 0
     })
 
-    relayGuardedShutdown = !!(preserveLiveRelays && client.getDaemonIdentity()?.providerRelayKeep)
+    relayGuardedShutdown = !!(
+      preserveLiveRelays && readDaemonEndpointIdentity(client)?.providerRelayKeep
+    )
     // Use the single-shot `shutdown` RPC (kills all sessions then exits) to avoid racing per-session `kill` calls against the daemon exiting.
     const reply = await client
       .request<{ relaysKept?: true }>('shutdown', {
