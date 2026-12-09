@@ -79,7 +79,7 @@ final class ActionArgumentValidationTests: XCTestCase {
     }
 
     func testScrollDirectionRejectsUnknownDirections() {
-        XCTAssertEqual(try ActionArgumentValidation.scrollDirection("down").get(), "down")
+        XCTAssertEqual(try ActionArgumentValidation.scrollDirection("down").get(), .down)
         XCTAssertEqual(
             failureMessage(ActionArgumentValidation.scrollDirection("diagonal")),
             "unsupported scroll direction: diagonal"
