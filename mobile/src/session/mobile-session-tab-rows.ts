@@ -12,13 +12,18 @@ import type { MobileSessionTab } from './mobile-session-route-types'
 
 export type MobileSessionTabGroup = 'needs-you' | 'working' | 'other'
 
-export type MobileSessionTabRow = {
+/** What the tab bar draws for every tab; cheap enough to rebuild on each tab snapshot and clock tick. */
+export type MobileSessionTabSummary = {
   tab: MobileSessionTab
   title: string
   /** The agent whose icon marks the tab; null draws the tab kind's icon. */
   agentId: string | null
   dotState: AgentDotState | undefined
   group: MobileSessionTabGroup
+}
+
+/** A row of the all-tabs sheet: the summary plus what only the open sheet shows. */
+export type MobileSessionTabRow = MobileSessionTabSummary & {
   /** The second line: the state, then what the tab is doing or showing. */
   detail: string
   timeAt: number | null
@@ -105,10 +110,28 @@ function tabKindLabel(tab: MobileSessionTab): string {
   }
 }
 
-export function buildMobileSessionTabRow(tab: MobileSessionTab, now: number): MobileSessionTabRow {
-  const title = getMobileSessionTabTitle(tab)
+export function buildMobileSessionTabSummary(
+  tab: MobileSessionTab,
+  now: number
+): MobileSessionTabSummary {
   const dotState = mobileSessionTabDotState(tab, now)
-  const group = tabGroup(dotState)
+  return {
+    tab,
+    title: getMobileSessionTabTitle(tab),
+    agentId:
+      tab.type === 'agent-session'
+        ? tab.agent
+        : tab.type === 'terminal'
+          ? resolveMobileTerminalTabAgentId(tab)
+          : null,
+    dotState,
+    group: tabGroup(dotState)
+  }
+}
+
+// Why: the preview scans each agent's last message, so only the open sheet pays for it.
+export function buildMobileSessionTabRow(summary: MobileSessionTabSummary): MobileSessionTabRow {
+  const { tab, title, dotState, group } = summary
   const stateWord = dotState && dotState !== 'idle' ? agentStateLabel(dotState) : ''
   const content = tabContent(tab, title, dotState, group)
   const timeAt =
@@ -118,16 +141,7 @@ export function buildMobileSessionTabRow(tab: MobileSessionTab, now: number): Mo
         ? tab.chatStatus.updatedAt
         : null
   return {
-    tab,
-    title,
-    agentId:
-      tab.type === 'agent-session'
-        ? tab.agent
-        : tab.type === 'terminal'
-          ? resolveMobileTerminalTabAgentId(tab)
-          : null,
-    dotState,
-    group,
+    ...summary,
     detail: [stateWord, content].filter(Boolean).join(' · ') || tabKindLabel(tab),
     timeAt
   }

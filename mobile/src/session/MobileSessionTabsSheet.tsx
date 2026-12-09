@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../components/BottomDrawer'
@@ -6,7 +6,12 @@ import { AgentStateDot } from '../components/AgentStateDot'
 import { useNow } from '../hooks/use-now'
 import { formatTimeAgo } from '../worktree/agent-row-display'
 import { colors, radii, spacing } from '../theme/mobile-theme'
-import type { MobileSessionTabGroup, MobileSessionTabRow } from './mobile-session-tab-rows'
+import {
+  buildMobileSessionTabRow,
+  type MobileSessionTabGroup,
+  type MobileSessionTabRow,
+  type MobileSessionTabSummary
+} from './mobile-session-tab-rows'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
@@ -22,25 +27,42 @@ const SECTION_TITLES: Record<MobileSessionTabGroup, string> = {
 /** Every tab in the workspace, what needs you first; tap one to go there, close one with its X. */
 export function MobileSessionTabsSheet({
   controller,
-  rows,
+  tabs,
   visible,
   onClose
 }: {
   controller: MobileSessionController
-  rows: readonly MobileSessionTabRow[]
+  tabs: readonly MobileSessionTabSummary[]
   visible: boolean
+  onClose: () => void
+}) {
+  // Why: the drawer draws its content only while shown, so a closed sheet runs no clock and builds no rows.
+  return (
+    <BottomDrawer visible={visible} onClose={onClose} dragContentToDismiss>
+      <MobileSessionTabsSheetContent controller={controller} tabs={tabs} onClose={onClose} />
+    </BottomDrawer>
+  )
+}
+
+function MobileSessionTabsSheetContent({
+  controller,
+  tabs,
+  onClose
+}: {
+  controller: MobileSessionController
+  tabs: readonly MobileSessionTabSummary[]
   onClose: () => void
 }) {
   const now = useNow(60_000)
   const { activeSessionTabId, worktreeName, switchSessionTab, handleCloseSessionTab } = controller
-  // Sections hold still while the sheet is open, so a row never moves under a finger.
-  const [frozenGroups, setFrozenGroups] = useState<ReadonlyMap<string, MobileSessionTabGroup>>()
-  if (visible && frozenGroups === undefined) {
-    setFrozenGroups(new Map(rows.map((row) => [row.tab.id, row.group])))
-  }
+  // Sections hold still while the sheet is shown (closing included), so a row never moves under a finger.
+  const [frozenGroups] = useState<ReadonlyMap<string, MobileSessionTabGroup>>(
+    () => new Map(tabs.map((tab) => [tab.tab.id, tab.group]))
+  )
+  const rows = useMemo(() => tabs.map((tab) => buildMobileSessionTabRow(tab)), [tabs])
   const sections = GROUP_ORDER.map((group) => ({
     group,
-    rows: rows.filter((row) => (frozenGroups?.get(row.tab.id) ?? row.group) === group)
+    rows: rows.filter((row) => (frozenGroups.get(row.tab.id) ?? row.group) === group)
   })).filter((section) => section.rows.length > 0)
   const title = rows.length === 1 ? '1 tab' : `${rows.length} tabs`
 
@@ -97,12 +119,7 @@ export function MobileSessionTabsSheet({
   }
 
   return (
-    <BottomDrawer
-      visible={visible}
-      onClose={onClose}
-      onAfterClose={() => setFrozenGroups(undefined)}
-      dragContentToDismiss
-    >
+    <>
       <View style={styles.header}>
         <Text style={styles.sheetTitle} numberOfLines={1}>
           {title}
@@ -123,7 +140,7 @@ export function MobileSessionTabsSheet({
           </Fragment>
         ))}
       </View>
-    </BottomDrawer>
+    </>
   )
 }
 

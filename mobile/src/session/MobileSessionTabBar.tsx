@@ -17,7 +17,10 @@ import { useReducedMotionEnabled } from '../platform/use-reduced-motion'
 import { useNow } from '../hooks/use-now'
 import { agentStateLabel } from '../worktree/agent-row-display'
 import { colors, radii, spacing } from '../theme/mobile-theme'
-import { buildMobileSessionTabRow, type MobileSessionTabRow } from './mobile-session-tab-rows'
+import {
+  buildMobileSessionTabSummary,
+  type MobileSessionTabSummary
+} from './mobile-session-tab-rows'
 import { MobileSessionHeaderIconButton } from './MobileSessionHeaderIconButton'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import { MobileSessionTabsSheet } from './MobileSessionTabsSheet'
@@ -57,11 +60,11 @@ export function MobileSessionTabBar({
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
   const now = useNow(60_000)
   const rows = useMemo(
-    () => visibleTabs.map((tab) => buildMobileSessionTabRow(tab, now)),
+    () => visibleTabs.map((tab) => buildMobileSessionTabSummary(tab, now)),
     [visibleTabs, now]
   )
   const activeIndex = rows.findIndex((row) => row.tab.id === activeSessionTabId)
-  const active: MobileSessionTabRow | undefined = rows[activeIndex]
+  const active: MobileSessionTabSummary | undefined = rows[activeIndex]
   const previous = activeIndex > 0 ? rows[activeIndex - 1] : undefined
   const next = activeIndex !== -1 ? rows[activeIndex + 1] : undefined
   const othersNeedYou = rows.some(
@@ -81,7 +84,7 @@ export function MobileSessionTabBar({
         ? { duration: 0, reduceMotion: ReduceMotion.Never }
         : { duration: SWIPE_SETTLE_MS, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }
     )
-  const step = (target: MobileSessionTabRow | undefined, direction: 1 | -1) => {
+  const step = (target: MobileSessionTabSummary | undefined, direction: 1 | -1) => {
     if (!target) {
       offset.value = settle(0)
       return
@@ -237,7 +240,7 @@ export function MobileSessionTabBar({
       />
       <MobileSessionTabsSheet
         controller={controller}
-        rows={rows}
+        tabs={rows}
         visible={sheetOpen}
         onClose={() => setSheetOpen(false)}
       />
