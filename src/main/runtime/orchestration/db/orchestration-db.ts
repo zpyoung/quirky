@@ -15,11 +15,9 @@ import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
 import { backfillStructuredWorkerQuirkySessionIds } from './schema/structured-worker-quirky-session-backfill'
 import { reconcileSettledWorkerDispatches } from './worker-dispatch/worker-dispatch-settlement'
 
-// Settled-Run retention and the coordinator hot paths read these tables by Run, Dispatch or handle.
+// Settled-Run retention and the coordinator hot paths read these tables by Run, Dispatch or handle;
+// tasks, messages and Dispatches by Run use the (run_id, ...) indexes the schema migrations create.
 const RETENTION_INDEXES_SQL = `
-  CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
-  CREATE INDEX IF NOT EXISTS idx_tasks_run ON tasks(run_id, status);
-  CREATE INDEX IF NOT EXISTS idx_messages_run ON messages(run_id);
   CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);
   CREATE INDEX IF NOT EXISTS idx_decision_gates_run ON decision_gates(run_id);
   CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_origin
