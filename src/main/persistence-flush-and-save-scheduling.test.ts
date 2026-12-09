@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { rmSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs'
+import { rmSync, mkdtempSync, mkdirSync, existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { PersistedState } from '../shared/persisted-state-types'
@@ -22,6 +22,12 @@ import { getDefaultPersistedState, getDefaultWorkspaceSession } from '../shared/
 import type { WorkspaceSessionState } from '../shared/workspace-session-state-types'
 import { _resetTracerForTests, setActiveSink } from './observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './persistence/loading-store/pty-binding-span'
+import { useKeyedJsonCacheTestWorker } from './sqlite/keyed-json-cache-test-worker'
+
+const writeCache = useKeyedJsonCacheTestWorker()
+vi.mock('./sqlite/keyed-json-row-cache-worker', () => ({
+  writeKeyedJsonRowsInBackground: (...args: Parameters<typeof writeCache>) => writeCache(...args)
+}))
 
 // Stub the ~/.ssh/config parser so the SSH-import test drives the real Store with deterministic hosts, not the operator's actual ~/.ssh/config.
 const { loadUserSshConfigMock, sshConfigHostsToTargetsMock } = vi.hoisted(() => ({
@@ -325,7 +331,7 @@ describe('Store', () => {
     expect((readDataFile() as PersistedState).worktreeMeta).toEqual({})
   })
 
-  // ── GitHub cache sidecar ───────────────────────────────────────────
+  // ── GitHub cache ────────────────────────────────────────────────────
 
   it('cache refreshes never rewrite the durable state file', async () => {
     vi.useFakeTimers()
@@ -338,8 +344,11 @@ describe('Store', () => {
       expect((readDataFile() as { githubCache?: unknown }).githubCache).toBeUndefined()
 
       store.setGitHubCache({ pr: { 'o/r#1': { fetchedAt: 123 } as never }, issue: {} })
-      vi.advanceTimersByTime(6000)
-      await store.waitForPendingWrite()
+      vi.advanceTimersByTime(179_999)
+      expect((await createStore()).getGitHubCache().pr['o/r#1']).toBeUndefined()
+      vi.advanceTimersByTime(1)
+      await store['runtime'].pendingGithubCacheWrite
+      expect((await createStore()).getGitHubCache().pr['o/r#1']).toEqual({ fetchedAt: 123 })
 
       expect(readPersistedStateJson(dataFile())).toBe(stateBefore)
     } finally {
@@ -347,17 +356,37 @@ describe('Store', () => {
     }
   })
 
-  it('snapshots the cache at flush and seeds the next Store from the sidecar', async () => {
+  it('snapshots the cache at flush and seeds the next Store from the rows', async () => {
     const store = await createStore()
     store.setGitHubCache({ pr: { 'o/r#7': { fetchedAt: 7 } as never }, issue: {} })
     store.flush()
-    expect(existsSync(join(testState.dir, 'quirky-github-cache.json'))).toBe(true)
 
     const restarted = await createStore()
     expect(restarted.getGitHubCache().pr['o/r#7']).toEqual({ fetchedAt: 7 })
   })
 
-  it('keeps GitHub cache sidecars scoped to explicit profile data files', async () => {
+  it('admits a legacy sidecar once without letting it shadow fresher entries', async () => {
+    writeFileSync(
+      join(testState.dir, 'quirky-github-cache.json'),
+      JSON.stringify({
+        pr: { 'o/r#8': { data: null, fetchedAt: 8 } },
+        issue: {}
+      })
+    )
+    const store = await createStore()
+    expect(store.getGitHubCache().pr['o/r#8']?.fetchedAt).toBe(8)
+    store.setGitHubCache({ pr: {}, issue: { 'o/r#9': { data: null, fetchedAt: 9 } } })
+    store.flush()
+
+    const restarted = await createStore()
+    expect(restarted.getGitHubCache()).toEqual({
+      pr: {},
+      issue: { 'o/r#9': { data: null, fetchedAt: 9 } }
+    })
+    expect(existsSync(join(testState.dir, 'quirky-github-cache.json'))).toBe(true)
+  })
+
+  it('keeps GitHub cache rows scoped to explicit profile data files', async () => {
     const profileADir = join(testState.dir, 'profiles', 'a')
     const profileBDir = join(testState.dir, 'profiles', 'b')
     const profileADataFile = join(profileADir, 'quirky-data.json')
