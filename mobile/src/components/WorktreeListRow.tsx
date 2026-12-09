@@ -29,7 +29,6 @@ function displayBranch(branch: string): string {
 type Props = {
   item: Worktree
   isReadOnly: boolean
-  now: number
   repoColor: string
   repoIcon?: MobileRenderableRepoIcon | null
   // When the list is already grouped under this repo's section header, the row
@@ -49,7 +48,6 @@ type Props = {
 function WorktreeListRowComponent({
   item,
   isReadOnly,
-  now,
   repoColor,
   repoIcon,
   hideRepo = false,
@@ -220,7 +218,6 @@ function WorktreeListRowComponent({
         {cardDetails.inlineAgents && item.agents && item.agents.length > 0 ? (
           <WorktreeAgentList
             agents={item.agents}
-            now={now}
             unvisited={item.unread}
             statusLive={statusLive}
             isReadOnly={isReadOnly}

@@ -6,7 +6,6 @@ import { useHostProtocolGates } from '../components/host-protocol-gates-context'
 import { visibleHostRouteNotice } from '../host-route-notice'
 import { resolveHostRouteActionState } from '../host-route-action-state'
 import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
-import { useNow } from '../hooks/use-now'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   useForgetHostClient,
@@ -66,8 +65,6 @@ export function useHostScreenController({
   const lastConnectedAt = useLastConnectedAt(hostId)
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
-  // One tick drives every visible agent row's relative timestamp.
-  const now = useNow(30_000)
   const { hostCapabilities, floatingWorkspaceEnabled } = useHostProtocolGates()
   const state = useHostScreenState(hostId, action)
   const settings = useHostViewSettings({ client, connState, state, hostCapabilities })
@@ -182,7 +179,6 @@ export function useHostScreenController({
     lastConnectedAt,
     needsYouCount,
     noticeParam,
-    now,
     onHideSidebar,
     reconnectAttempts,
     routeNotice,

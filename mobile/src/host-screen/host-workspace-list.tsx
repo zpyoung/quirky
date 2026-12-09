@@ -39,7 +39,7 @@ import { getWorktreeDotStatus } from '../worktree/workspace-list-ordering'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../src/shared/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
 import { hostScreenStyles as styles } from './host-screen-styles'
-import { buildRepoLookById } from './host-repo-looks'
+import { useRepoLookById } from './host-repo-looks'
 import { HostPendingCreationRow } from './host-pending-creation-row'
 import type { HostScreenController } from './use-host-screen-controller'
 
@@ -59,7 +59,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     isReadOnly,
     isWideLayout,
     noticeParam,
-    now,
     reconnectAttempts,
     routeNotice,
     router,
@@ -133,7 +132,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     () => new Set(pending.flatMap((change) => (change.kind === 'collapse' ? [change.key] : []))),
     [pending]
   )
-  const repoLookById = useMemo(() => buildRepoLookById(repoById), [repoById])
+  const repoLookById = useRepoLookById(repoById)
   const { worktreeCardProperties, compactWorktreeCards, newCardStyle } = state.view
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(worktreeCardProperties, { compactWorktreeCards, newCardStyle }),
@@ -310,7 +309,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
             <WorktreeListRow
               item={item}
               isReadOnly={isReadOnly}
-              now={now}
               status={getWorktreeDotStatus(item)}
               repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
               repoIcon={repoLookById.get(item.repoId)?.icon ?? null}

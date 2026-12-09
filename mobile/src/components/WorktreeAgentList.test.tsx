@@ -16,6 +16,7 @@ vi.mock('lucide-react-native', () => ({
 }))
 vi.mock('./AgentStateDot', () => ({ AgentStateDot: () => null }))
 vi.mock('./MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
+vi.mock('../hooks/use-now', () => ({ useSharedNow: () => 120_100 }))
 
 function agent(paneKey: string, parentPaneKey: string | null = null): RuntimeWorktreeAgentRow {
   return {
@@ -74,7 +75,6 @@ describe('WorktreeAgentList', () => {
             agent('agent-2'),
             agent('agent-3')
           ],
-          now: 120_100,
           unvisited: false,
           statusLive: true,
           onAgentPress
@@ -120,7 +120,6 @@ describe('WorktreeAgentList', () => {
             agent('agent-2'),
             agent('agent-3')
           ],
-          now: 2_000,
           unvisited: false,
           fullList: true,
           statusLive: true,
@@ -141,7 +140,6 @@ describe('WorktreeAgentList', () => {
       renderer = create(
         createElement(WorktreeAgentList, {
           agents: [agent('agent-1')],
-          now: 2_000,
           unvisited: false
         })
       )
@@ -156,7 +154,6 @@ describe('WorktreeAgentList', () => {
       renderer = create(
         createElement(WorktreeAgentList, {
           agents: [agent('parent-1'), agent('child-1', 'parent-1'), agent('parent-2')],
-          now: 2_000,
           unvisited: false
         })
       )
