@@ -17292,15 +17292,6 @@
             "signInHostOnly": "계정을 추가하거나 다시 로그인하는 것은 Quirky가 실행 중인 컴퓨터의 데스크톱 앱에서만 사용할 수 있습니다.",
             "claudeWslDefaultUnavailable": "WSL 계정을 시스템 기본값으로 다시 전환하는 작업은 데스크톱 앱에서만 사용할 수 있습니다."
           }
-        },
-        "search": {
-          "typing": "타이핑",
-          "input": "입력",
-          "jump": "이동",
-          "bottom": "맨 아래",
-          "scrollback": "스크롤백",
-          "snap": "스냅",
-          "position": "위치"
         }
       },
       "NativeChatResumeRunPanel": {

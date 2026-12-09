@@ -17292,15 +17292,6 @@
             "signInHostOnly": "添加或重新登录账户仅在运行 Quirky 的计算机上的桌面应用中可用。",
             "claudeWslDefaultUnavailable": "将 WSL 账户切换回系统默认仅在桌面应用中可用。"
           }
-        },
-        "search": {
-          "typing": "键入",
-          "input": "输入",
-          "jump": "跳转",
-          "bottom": "底部",
-          "scrollback": "回滚",
-          "snap": "吸附",
-          "position": "位置"
         }
       },
       "NativeChatResumeRunPanel": {

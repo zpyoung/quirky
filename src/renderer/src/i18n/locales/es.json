@@ -17252,15 +17252,6 @@
             "failed": "No se pudo iniciar el chat.",
             "unknown": "No se pudo confirmar la conexión del chat."
           }
-        },
-        "search": {
-          "typing": "escritura",
-          "input": "entrada",
-          "jump": "saltar",
-          "bottom": "final",
-          "scrollback": "historial",
-          "snap": "ajustar",
-          "position": "posición"
         }
       },
       "browserPane": {

@@ -17396,15 +17396,6 @@
             "signInHostOnly": "L'ajout ou la reconnexion d'un compte n'est disponible que dans l'application de bureau sur l'ordinateur qui exécute Quirky.",
             "claudeWslDefaultUnavailable": "Revenir d'un contexte WSL à la valeur par défaut du système n'est disponible que dans l'application de bureau."
           }
-        },
-        "search": {
-          "typing": "saisie",
-          "input": "entrée",
-          "jump": "sauter",
-          "bottom": "bas",
-          "scrollback": "historique",
-          "snap": "aligner",
-          "position": "position"
         }
       },
       "NativeChatResumeRunPanel": {
