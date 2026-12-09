@@ -6,7 +6,9 @@
 import { getAppEnvironment } from '../../shared/app-environment'
 import { refreshManagedQuirkydPairing } from '../../shared/runtime-environment-managed-quirkyd-store'
 import { assertRuntimeEnvironmentNotReconciling } from '../../shared/runtime-environment-reconciliation-record'
+import { resolveEnvironment } from '../../shared/runtime-environment-store'
 import {
+  getPreferredPairingOffer,
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../shared/runtime-environments'
@@ -72,11 +74,12 @@ function refreshPairing(
   readiness: ServeReadiness,
   localPort: number
 ): KnownRuntimeEnvironment {
-  return refreshManagedQuirkydPairing(
-    userDataPath,
-    environment.id,
-    tunneledQuirkydPairingCode(readiness, localPort)
-  )
+  // the startup offer names a pending device that quirkyd re-mints once a client pairs with it, so
+  // taking it would change who this desktop is to the host; re-read because the census may have
+  // repaired a refused pairing since `environment` was read
+  const enrolled = getPreferredPairingOffer(resolveEnvironment(userDataPath, environment.id))
+  const pairingCode = tunneledQuirkydPairingCode(readiness, localPort, enrolled)
+  return refreshManagedQuirkydPairing(userDataPath, environment.id, pairingCode)
 }
 
 /** A launched slot may bind another port than the forward in use, so forward anew. */
