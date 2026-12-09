@@ -5,6 +5,7 @@ import {
   moveFocusToRendererBeforeFocusedWebviewHidden
 } from '../../components/browser-pane/host-guest/webview-registry'
 import { releaseBrowserPageMount } from '../../components/browser-pane/host-guest/browser-page-mount-admission'
+import { forgetBrowserGuestVisibility } from '../../components/browser-pane/host-guest/browser-guest-activity'
 
 export { moveFocusToRendererBeforeFocusedWebviewHidden }
 
@@ -27,6 +28,7 @@ export function destroyWebviewsRemovedFromStore(
   for (const previousId of previousIds) {
     if (!currentIds.has(previousId)) {
       destroyRemovedBrowserWebview(previousId)
+      forgetBrowserGuestVisibility(previousId)
     }
   }
   return currentIds

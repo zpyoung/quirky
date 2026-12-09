@@ -25,6 +25,7 @@ import {
 import { syncGuestAnnotationViewportBridge } from '../annotate/guest-annotation-viewport-bridge'
 import { attachBrowserPageWebview } from './attach-browser-page-webview'
 import { setBrowserPageWebviewInputLock } from './browser-page-webview'
+import { setBrowserGuestVisible } from './browser-guest-activity'
 import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserPageUrlSetter,
@@ -286,6 +287,12 @@ export function useBrowserPageWebviewLifecycle({
     syncNavigationState,
     syncBrowserAnnotationViewportBridge
   ])
+
+  // Main frees guests that stay hidden; a pane that leaves the tree reads as hidden.
+  useLayoutEffect(() => {
+    setBrowserGuestVisible(browserTabId, isPaintable)
+  }, [browserTabId, isPaintable])
+  useEffect(() => () => setBrowserGuestVisible(browserTabId, false), [browserTabId])
 
   useEffect(() => {
     const becamePaintable = isPaintable && !wasPaintableForGuestValidationRef.current

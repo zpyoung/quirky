@@ -1,10 +1,7 @@
 import type { CommandHandler } from '../../dispatch'
 import { printResult } from '../../format'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../../flags'
+import { getOptionalStringFlag, getPresentStringFlag, getRequiredStringFlag } from '../../flags'
+import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import { RuntimeClientError } from '../../runtime-client'
 import { callOrchestrationMutation } from './mutation-request'
 import { formatWorkerRelease, type WorkerReleaseReceipt } from './worker-output'
@@ -138,8 +135,8 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       run: scope.run,
       terminalState,
       ...(flags.has('include-remote') ? { includeRemote: true } : {}),
-      cursor: getOptionalStringFlag(flags, 'cursor'),
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+      cursor: getPresentStringFlag(flags, 'cursor'),
+      limit: getOptionalPositiveIntegerValueFlag(flags, 'limit')
     })
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(

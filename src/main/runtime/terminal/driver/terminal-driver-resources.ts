@@ -163,6 +163,10 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
     this.serveBrowserTabs.navigated(page)
   }
 
+  serveBrowserPageSaved(page: { browserPageId: string; worktreeId: string }): boolean {
+    return this.serveBrowserTabs.isSaved(page)
+  }
+
   protected readonly edgeCommands = new RuntimeEdgeCommandController({
     jiraHost: {
       getSettings: () => this.requireStore().getSettings(),

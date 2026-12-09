@@ -150,6 +150,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'tab.openQuickCommandsMenu': rpc('Toggle the quick commands menu.'),
 
   'browser.find': uiOnly('Find text in the browser page.', BROWSER_PAGE),
+  'browser.showHistory': uiOnly('Open browsing history for the browser page.', BROWSER_PAGE),
   'chat.find': uiOnly(
     'Find text in the chat.',
     'acts on the focused chat view; use `quirky agent session ...`'

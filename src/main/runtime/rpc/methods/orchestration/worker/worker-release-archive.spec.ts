@@ -138,20 +138,17 @@ export function registerWorkerReleaseArchiveTests(): void {
           dispatch: dispatchId,
           limit: 1
         })) as { cursor: string }
+        // a first read tails the newest messages; its cursor continues from there
         expect(page).toMatchObject({
           archived: true,
           source: 'transcript',
           transcript: {
-            messages: [{ id: 'snapshot-one', blocks: [{ type: 'text', text: 'frozen first' }] }]
+            messages: [{ id: 'snapshot-two', blocks: [{ type: 'text', text: 'frozen second' }] }]
           }
         })
         await expect(
           h.call('orchestration.workerRead', { dispatch: dispatchId, cursor: page.cursor })
-        ).resolves.toMatchObject({
-          transcript: {
-            messages: [{ id: 'snapshot-two', blocks: [{ type: 'text', text: 'frozen second' }] }]
-          }
-        })
+        ).resolves.toMatchObject({ transcript: { messages: [] } })
       } finally {
         await rm(directory, { recursive: true, force: true })
       }

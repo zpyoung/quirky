@@ -14,6 +14,16 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     this.options.onTabsChanged?.(worktreeId)
   }
 
+  /** Page-less commands route to this page now; freeing it would retarget them to another page. */
+  isRoutedPage(browserPageId: string): boolean {
+    const webContentsId = this.browserManager.getGuestWebContentsId(browserPageId)
+    return (
+      webContentsId !== null &&
+      (this.activeWebContentsId === webContentsId ||
+        [...this.activeWebContentsPerWorktree.values()].includes(webContentsId))
+    )
+  }
+
   protected selectFallbackActiveWebContents(
     worktreeId: string,
     excludedWebContentsId?: number

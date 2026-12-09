@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as BrowserProcessUserAgentModule from './browser-process-user-agent'
 
 const identityMock = vi.hoisted(() => ({
   identity: {
@@ -11,7 +12,7 @@ const identityMock = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({ app: { isReady: () => false, userAgentFallback: '' } }))
 vi.mock('./browser-process-user-agent', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./browser-process-user-agent')>()),
+  ...(await importOriginal<typeof BrowserProcessUserAgentModule>()),
   getBrowserProcessUserAgentIdentity: () => identityMock.identity
 }))
 

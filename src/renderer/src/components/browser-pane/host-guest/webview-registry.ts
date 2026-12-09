@@ -4,6 +4,10 @@ import {
   removeBrowserPageViewport
 } from './browser-page-viewport'
 import {
+  registerBrowserGuestActivity,
+  unregisterBrowserGuestActivity
+} from './browser-guest-activity'
+import {
   acquireWebviewsDragPassthrough,
   isWebviewDragPassthroughActive,
   registerWebviewDragPassthroughSurface
@@ -189,6 +193,7 @@ export function registerPersistentWebview(
     onGuestDestroyed
   })
   webviewRegistry.set(browserTabId, webview)
+  registerBrowserGuestActivity(browserTabId, webview)
   applyCurrentDragPassthroughToWebview(webview)
   ensureDragListeners()
 }
@@ -210,6 +215,7 @@ export function unregisterPersistentWebview(browserTabId: string): void {
     dragPassthroughPreviousPointerEvents.delete(webview)
   }
   webviewRegistry.delete(browserTabId)
+  unregisterBrowserGuestActivity(browserTabId)
   if (webviewRegistry.size === 0) {
     removeDragListeners()
   }

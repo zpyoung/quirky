@@ -8,6 +8,10 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     isGuestRegistered: () => Promise.resolve(false),
     repairGuestRegistration: () => Promise.resolve(false),
     unregisterGuest: () => Promise.resolve(),
+    // A web client hosts no guests, so there is nothing for Memory Saver to free.
+    reportGuestVisibility: () => {},
+    onGuestIdleDiscardDue: () => noopUnsubscribe,
+    refuseGuestIdleDiscard: () => {},
     openDevTools: () => Promise.resolve(false),
     setViewportOverride: () => Promise.resolve(false),
     reportViewportScrollState: () => {},

@@ -17,6 +17,7 @@ import { clearRuntimeMetadataIfOwned } from '../runtime/runtime-metadata'
 import { shutdownPairedRuntimeBrowserClientHosts } from '../browser/paired-runtime-browser-client-host-runtime'
 import { disposeDesktopBrowserBridge } from '../ipc/desktop-browser-bridge-wiring'
 import { browserManager } from '../browser/browser-manager'
+import { flushBrowserSessionCookiesOnQuit } from '../browser/browser-session-cookie-persistence'
 import { stopCodexStateDbBackfillRecoveries } from '../codex/codex-state-db-backfill-recovery'
 import { stopCodexAccountSessionBridges } from '../codex/codex-account-session-bridge'
 import { awaitPackedRefsLockRelease } from '../git/local-repo-ref-maintenance'
@@ -158,6 +159,8 @@ function installWillQuitHandler(): void {
     state.uninstallRepoMaintenanceIdleGate = null
     // Why stop, not wait: a delete can run for minutes, and its record makes the next start finish it.
     stopBackgroundWorktreeRemovals()
+    // Why stop, not wait: a retirement pass cut short leaves only fewer settled rows for the next start.
+    state.runtime?.stopOrchestrationDbMaintenance()
     // Why keepStatus: the chat teardown above reads each chat's background work from that store
     // after this returns; cleared, a chat whose only work was a subagent or command is not offered.
     agentHookServer.stop({ keepStatus: true })
@@ -187,6 +190,7 @@ function installWillQuitHandler(): void {
           })
         : Promise.resolve()
     const statsFlush = state.stats?.flushAsync() ?? Promise.resolve()
+    const browserSessionCookieFlush = flushBrowserSessionCookiesOnQuit()
     // Why: agent-browser daemon processes would otherwise linger after quit, holding ports and stale session state on disk.
     // Why the barrier below: each session's close is its own agent-browser child taking hundreds of ms,
     // so an unawaited call reaches app.quit() first and every open tab's daemon survives the quit (#16367).
@@ -275,6 +279,7 @@ function installWillQuitHandler(): void {
     settleTeardownWithinDeadline([
       { name: 'daemon', promise: daemonTeardown },
       { name: 'browser', promise: browserShutdown },
+      { name: 'browser-session-cookies', promise: browserSessionCookieFlush },
       { name: 'runtime-rpc', promise: rpcStopAndClear },
       { name: 'watchers', promise: watcherShutdown },
       { name: 'emulator', promise: emulatorShutdown },

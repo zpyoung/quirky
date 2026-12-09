@@ -38,6 +38,10 @@ import {
 import { retireProxySessionApplication } from '../network/proxy-settings'
 import { invalidateBrowserSessionProxyApplication } from './browser-session-proxy'
 import { retireFailedBrowserSessionProfile } from './browser-session-profile-retirement'
+import {
+  forgetBrowserSessionCookies,
+  restoreBrowserSessionCookiesForPartition
+} from './browser-session-cookie-persistence'
 import { cancelBrowserWebAuthnAccountRequestsForSession } from './browser-webauthn-account-picker'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { markBrowserIdentityMigrationNoticePending } from './browser-identity-mode-store'
@@ -247,6 +251,7 @@ class BrowserSessionRegistry {
     }
     this.profiles.set(id, profile)
     this.persistProfiles()
+    void restoreBrowserSessionCookiesForPartition(partition)
     return profile
   }
 
@@ -294,6 +299,8 @@ class BrowserSessionRegistry {
     }
 
     // Why: clear the partition's storage so deleting a profile doesn't leave orphaned cookies/cache behind.
+    // Why: saved sign-ins go before the storage clear so a failed clear cannot leave them to come back.
+    await forgetBrowserSessionCookies(profile.partition)
     try {
       const sess = session.fromPartition(profile.partition)
       forgetBrowserSessionPartitionConfiguration(profile.partition)

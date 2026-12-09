@@ -42,7 +42,7 @@ export function createAppMenuReloadAndDevToolsItems(options: {
       label: translateMain('menu.toggleDevTools', 'Toggle Developer Tools'),
       // Same accelerator Electron gives the role.
       accelerator: 'Alt+Command+I',
-      click: () => {
+      click: (_item, window) => {
         const focused = webContents.getFocusedWebContents()
         const invokingWindow =
           window instanceof BrowserWindow ? window : BrowserWindow.getFocusedWindow()
