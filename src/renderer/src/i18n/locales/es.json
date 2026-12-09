@@ -732,7 +732,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "No se pudo iniciar {{value0}} en una nueva terminal.",
-                "a5a1f7033f": "No se envió tu {{value0}}; pégalo cuando el agente esté listo."
+                "a5a1f7033f": "No se envió tu {{value0}}; pégalo cuando el agente esté listo.",
+                "agentExited": "El agente salió antes de que se enviara tu prompt.",
+                "copy": "Copiar"
               }
             }
           },
@@ -18526,7 +18528,8 @@
       "TerminalContextMenu": {
         "copySessionId": "Copiar ID de sesión",
         "copySessionIdSuccess": "ID de sesión copiado",
-        "copySessionIdError": "No se pudo copiar el ID de sesión"
+        "copySessionIdError": "No se pudo copiar el ID de sesión",
+        "copySessionIdUnavailable": "No hay ningún ID de sesión que copiar"
       }
     },
     "agentChildRow": {

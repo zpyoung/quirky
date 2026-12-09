@@ -109,6 +109,8 @@ __quirky_osc133_preexec() {
   # emit C only on the first fire (the __quirky_in_command gate), and never for a
   # prompt-time hook — ours or bash-preexec's __bp_* helpers.
   [[ -z "\${__quirky_in_command:-}" ]] || return 0
+  # functrace subshells (e.g. PS0 $(...)) inherit this trap but cannot set __quirky_in_command here.
+  (( BASH_SUBSHELL == 0 )) || return 0
   # functrace runs this trap inside systemd's PS0 subshell, where a C would repeat the real command's
   case "$BASH_COMMAND" in __systemd_osc_context_*) return 0 ;; esac
   case "\${FUNCNAME[1]:-}" in __systemd_osc_context_*) return 0 ;; esac
@@ -117,8 +119,9 @@ __quirky_osc133_preexec() {
 }
 # Why: adopt the latest user trap before Quirky retakes lifecycle ownership.
 __quirky_osc133_epilogue() {
-  unset __quirky_in_prompt_command
+  # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __quirky_adopt_outer_debug_trap
+  unset __quirky_in_prompt_command
   trap '__quirky_osc133_preexec' DEBUG
   # Readline renders PS1 after entering raw mode; prompt hooks still run in cooked mode.
   if [[ -n "$__quirky_ready_marker" ]]; then

@@ -207,6 +207,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'terminal.expandPane': uiOnly('Expand or collapse the active terminal pane.', TERMINAL_PANE),
   'terminal.setTitle': uiOnly('Set the title of the active terminal pane.', TERMINAL_PANE),
   'terminal.clearPaneTitle': uiOnly('Clear the active pane title.', TERMINAL_PANE),
+  'terminal.copySessionId': uiOnly('Copy the active pane agent session ID.', TERMINAL_PANE),
   'terminal.closePane': uiOnly('Close the active terminal pane.', TERMINAL_PANE),
   'terminal.splitRight': uiOnly('Split the active terminal pane to the right.', TERMINAL_PANE),
   'terminal.splitDown': uiOnly('Split the active terminal pane downward.', TERMINAL_PANE),

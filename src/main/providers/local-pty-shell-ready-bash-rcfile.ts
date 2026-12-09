@@ -75,8 +75,9 @@ __quirky_osc133_precmd() {
   return "$exit_code"
 }
 __quirky_osc133_prompt_done() {
-  unset __quirky_in_prompt_command
+  # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __quirky_adopt_outer_debug_trap
+  unset __quirky_in_prompt_command
   trap '__quirky_osc133_preexec' DEBUG
 }
 __quirky_osc133_preexec() {
@@ -110,6 +111,8 @@ __quirky_osc133_preexec() {
   __quirky_run_user_debug_trap
   [[ -z "\${__quirky_in_prompt_command:-}" ]] || return 0
   [[ -z "\${__quirky_in_command:-}" ]] || return 0
+  # functrace subshells (e.g. PS0 $(...)) inherit this trap but cannot set __quirky_in_command here.
+  (( BASH_SUBSHELL == 0 )) || return 0
   # functrace runs this trap inside systemd's PS0 subshell, where a C would repeat the real command's
   case "$BASH_COMMAND" in __systemd_osc_context_*) return 0 ;; esac
   case "\${FUNCNAME[1]:-}" in __systemd_osc_context_*) return 0 ;; esac

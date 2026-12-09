@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getDaemonBashShellReadyRcfileContent } from './daemon-bash-shell-ready-rcfile'
+import { getBashShellReadyRcfileContent } from '../providers/local-pty-shell-ready-bash-rcfile'
 
 const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
 const itWithBash = hasBash ? it : it.skip
@@ -13,16 +14,22 @@ const bashMajor = hasBash
 const bashMinor = hasBash
   ? Number(spawnSync('bash', ['-lc', 'printf %s "${BASH_VERSINFO[1]}"']).stdout)
   : 0
+// macOS /bin/bash 3.2 runs DEBUG for prompt substitutions differently under functrace
+const itWithModernBash = hasBash && bashMajor >= 4 ? it : it.skip
 const bashPreservesOddTerminalBackslash = bashMajor > 4 || (bashMajor === 4 && bashMinor >= 4)
+const START_BEFORE_PROMPT = new RegExp(
+  `${String.fromCharCode(27)}]133;A${String.fromCharCode(7)}(?:(?!QUIRKY_PS1> )[\\s\\S])*${String.fromCharCode(27)}]133;C`
+)
 
 function runInteractiveBash(
   profile: string,
   tempHome: string,
-  input = 'true\nfalse\nexit 0\n'
+  input = 'true\nfalse\nexit 0\n',
+  rcfileContent = getDaemonBashShellReadyRcfileContent()
 ): string {
   const rcfile = join(tempHome, 'rcfile')
   writeFileSync(join(tempHome, '.bash_profile'), profile)
-  writeFileSync(rcfile, getDaemonBashShellReadyRcfileContent())
+  writeFileSync(rcfile, rcfileContent)
   const result = spawnSync(
     'bash',
     ['-lc', '"$BASH" --noprofile --rcfile "$1" -i 2>&1', 'bash', rcfile],
@@ -328,6 +335,66 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
     expect(output).not.toContain('OLD_FT:<true>')
     expectLifecycle(output, 0)
   })
+
+  itWithModernBash.each([
+    ['daemon', getDaemonBashShellReadyRcfileContent],
+    ['local PTY', getBashShellReadyRcfileContent]
+  ])('starts each command once, after its prompt, under functrace (%s)', (_name, getRcfile) => {
+    const profile = ['set -T', "PS0='$(:)'", "PS1='$(:)QUIRKY_PS1> '"].join('\n')
+    const input = "trap ':' DEBUG\nfalse\nexit 0\n"
+    const output = runInteractiveBash(profile, tempHome, input, getRcfile())
+
+    expect(output).toContain('QUIRKY_PS1> ')
+    expect(output).not.toMatch(START_BEFORE_PROMPT)
+    expectLifecycle(output)
+  })
+
+  // bash-preexec 0.5/0.6 (Atuin's hooks) defer install to a PROMPT_COMMAND string that runs `trap - DEBUG`.
+  const bashPreexecStub = [
+    '__bp_inside_precmd=0 __bp_inside_preexec=0 __bp_preexec_interactive_mode=""',
+    '__bp_precmd_invoke_cmd() { (( __bp_inside_precmd > 0 )) && return; local __bp_inside_precmd=1; printf "BP_PRECMD\\n"; }',
+    '__bp_interactive_mode() { __bp_preexec_interactive_mode=on; }',
+    '__bp_preexec_invoke_exec() {',
+    '  (( __bp_inside_preexec > 0 )) && return',
+    '  local __bp_inside_preexec=1',
+    '  [[ -n "$__bp_preexec_interactive_mode" ]] || return',
+    '  __bp_preexec_interactive_mode=""',
+    '  printf "BP_PREEXEC:<%s>\\n" "$BASH_COMMAND"',
+    '}',
+    '__bp_install() {',
+    '  printf "BP_INSTALL\\n"',
+    '  [[ "${PROMPT_COMMAND[*]:-}" == *__bp_precmd_invoke_cmd* ]] && return 1',
+    "  trap '__bp_preexec_invoke_exec' DEBUG",
+    '  PROMPT_COMMAND="__bp_precmd_invoke_cmd"$\'\\n\'"${PROMPT_COMMAND//"$__bp_install_string"/:}"$\'\\n__bp_interactive_mode\'',
+    '  __bp_precmd_invoke_cmd',
+    '  __bp_interactive_mode',
+    '}',
+    '__bp_install_string=$\'__bp_trap_string="$(trap -p DEBUG)"\\ntrap - DEBUG\\n__bp_install\'',
+    'PROMPT_COMMAND="$__bp_install_string"'
+  ].join('\n')
+
+  itWithBash.each(['', 'set -u'])(
+    'finishes a pending bash-preexec install (profile `%s`)',
+    (profileOptions) => {
+      const output = runInteractiveBash(`${profileOptions}\n${bashPreexecStub}`, tempHome)
+      const commands = [...output.matchAll(/BP_PREEXEC:<([^>]+)>/g)].map((match) => match[1])
+
+      expect(commands).toEqual(['true', 'false', 'exit 0'])
+      expect(output.match(/BP_PRECMD/g)).toHaveLength(3)
+      expectLifecycle(output)
+    }
+  )
+
+  itWithBash.each(['__bp_enable_subshells=1', 'set -o functrace', 'shopt -s extdebug'])(
+    'leaves the bash-preexec install to the first prompt after `%s`',
+    (tracing) => {
+      const output = runInteractiveBash(`${tracing}\n${bashPreexecStub}`, tempHome)
+      const promptIndex = output.indexOf('\x1b]133;A\x07')
+
+      expect(promptIndex).toBeGreaterThan(-1)
+      expect(output.indexOf('BP_INSTALL')).toBeGreaterThan(promptIndex)
+    }
+  )
 
   itWithBash('does not treat a DEBUG trap query as a mutation', () => {
     const profile = [

@@ -53,7 +53,7 @@ const CREATE_CHAT = { ...CREATE_LAUNCH, surface: 'chat' }
 const FOLDER_CHAT = { ...FOLDER_LAUNCH, surface: 'chat' }
 const CALLER = 'device-1'
 const REVEAL_WARNING =
-  'Terminal term_1 is running, but Quirky could not make it discoverable. Run `quirky terminal focus --terminal term_1` to reveal and focus it.'
+  'Terminal term_1 is running, but no Quirky window was available to focus it. Run `quirky terminal focus --terminal term_1` to reveal and focus it.'
 
 function selectionRuntime(options: Parameters<typeof runtimeStub>[0]) {
   return Object.assign(runtimeStub(options), {

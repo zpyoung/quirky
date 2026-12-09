@@ -1,3 +1,5 @@
+import type { TerminalTabCloseIntent } from '@/components/terminal/terminal-tab-close-intent'
+
 export const TOGGLE_TERMINAL_PANE_EXPAND_EVENT = 'quirky-toggle-terminal-pane-expand'
 export const FOCUS_TERMINAL_PANE_EVENT = 'quirky-focus-terminal-pane'
 export const PASTE_TERMINAL_TEXT_EVENT = 'quirky-paste-terminal-text'
@@ -70,6 +72,8 @@ export type RequestActiveTerminalPaneCloseDetail = {
 
 export type CloseTerminalPaneDetail = {
   tabId: string
+  /** Who asked, for when the pane is its tab's last and the whole tab closes. */
+  lastPaneCloseReason: TerminalTabCloseIntent
   paneRuntimeId?: number
   leafId?: string
   preservePty?: boolean
