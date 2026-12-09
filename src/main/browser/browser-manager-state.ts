@@ -234,7 +234,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     }
   }
 
-  protected isListedAsServerPage(guestId: number): boolean {
+  isListedAsServerPage(guestId: number): boolean {
     const owner = this.resolvePopupOwnerContext(guestId)
     return this.offscreenGuestIds.has(owner?.rootGuestWebContentsId ?? guestId)
   }

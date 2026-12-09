@@ -279,6 +279,8 @@ import {
 } from './browser-params'
 import {
   PagePromptAnswer,
+  ReadPrintPdf,
+  ReleasePrintPdf,
   ScreencastReclaimForDesktop,
   ScreencastUnsubscribe
 } from './browser-screencast-params'
@@ -1139,6 +1141,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.profileDetectBrowsers': null,
   'browser.profileImportFromBrowser': ProfileImportFromBrowser,
   'browser.profileList': null,
+  'browser.readPrintPdf': ReadPrintPdf,
+  'browser.releasePrintPdf': ReleasePrintPdf,
   'browser.reload': Reload,
   'browser.screencast': Screencast,
   'browser.screencast.reclaimForDesktop': ScreencastReclaimForDesktop,

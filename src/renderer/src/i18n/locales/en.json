@@ -242,6 +242,12 @@
     "serverPage": {
       "download": {
         "started": "Downloading to {{path}} on {{host}}"
+      },
+      "print": {
+        "failed": "Couldn’t save the page as a PDF",
+        "saved": "Saved PDF to {{path}}",
+        "open": "Open PDF",
+        "openFailed": "Couldn’t open the saved PDF"
       }
     },
     "viewerFiles": {

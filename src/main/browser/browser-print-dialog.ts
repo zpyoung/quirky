@@ -2,7 +2,8 @@ import { ipcMain, webContents } from 'electron'
 import {
   BROWSER_AGENT_LEAD_CHANNEL,
   BROWSER_AGENT_LEAD_QUERY_CHANNEL,
-  BROWSER_PRINT_REFUSED_CHANNEL
+  BROWSER_PRINT_REFUSED_CHANNEL,
+  BROWSER_PRINTS_HERE_CHANNEL
 } from '../../shared/browser-print-dialog'
 import { browserManager } from './browser-manager'
 import {
@@ -13,9 +14,10 @@ import {
 export function listenForBrowserPrintDialogs(): void {
   ipcMain.on(BROWSER_AGENT_LEAD_QUERY_CHANNEL, (event) => {
     event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.isAgentLedGuest(event.sender.id))
+    event.reply(BROWSER_PRINTS_HERE_CHANNEL, !browserManager.isListedAsServerPage(event.sender.id))
   })
   ipcMain.on(BROWSER_PRINT_REFUSED_CHANNEL, (event) => {
-    browserManager.reportRefusedPrint(event.sender.id, event.senderFrame?.origin ?? '')
+    browserManager.reportHeldPrint(event.sender.id, event.senderFrame ?? null)
   })
   browserManager.setAgentLeadListener((guestId, led) => {
     publishAgentLead(guestId, led)

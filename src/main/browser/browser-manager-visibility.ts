@@ -9,7 +9,16 @@ import {
 } from './browser-agent-activity'
 import { BrowserPageEvents, type BrowserPageEvent } from './browser-page-events'
 import { browserPopupPageId, browserPopupPageWebContentsId } from './browser-popup-page-id'
-import { resolveBrowserRouteGuestPopupOpener } from './browser-route-guest-popup-ownership'
+import {
+  listBrowserRouteGuestPopups,
+  resolveBrowserRouteGuestPopupOpener
+} from './browser-route-guest-popup-ownership'
+import {
+  browserViewerWithPrintCredit,
+  creditBrowserViewerInput,
+  withdrawBrowserPrintCredit
+} from './browser-page-input-credit'
+import { printForBrowserViewer } from './browser-print-viewers'
 
 export abstract class BrowserManagerVisibility extends BrowserManagerState {
   private readonly capturePaintHolds = new Map<Electron.WebContents, Map<string, number>>()
@@ -52,10 +61,23 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     const lease = this.agentActivity.beginCommand(browserPageId)
     const guestId =
       this.webContentsIdByTabId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
-    if (lease.agent && guestId !== null) {
-      this.leadAgent(resolveBrowserRouteGuestPopupOpener(guestId) ?? guestId)
+    if (!lease.agent || guestId === null) {
+      return lease
     }
-    return lease
+    this.leadAgent(resolveBrowserRouteGuestPopupOpener(guestId) ?? guestId)
+    return {
+      ...lease,
+      run: (execute) =>
+        lease.run(() => {
+          const currentGuestId = this.webContentsIdByTabId.get(browserPageId) ?? guestId
+          const root = this.resolvePopupOwnerContext(currentGuestId)
+          const rootGuest = root && webContents.fromId(root.rootGuestWebContentsId)
+          if (rootGuest) {
+            withdrawBrowserPrintCredit(rootGuest)
+          }
+          return execute()
+        })
+    }
   }
 
   private leadAgent(guestId: number): void {
@@ -98,12 +120,84 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     )
   }
 
-  reportRefusedPrint(guestId: number, origin: string): void {
+  creditPageViewerInput(guest: Electron.WebContents): void {
+    const owner = this.resolvePopupOwnerContext(guest.id)
+    const root =
+      owner && this.isListedAsServerPage(guest.id)
+        ? (webContents.fromId(owner.rootGuestWebContentsId) ?? null)
+        : null
+    creditBrowserViewerInput(
+      guest,
+      root,
+      root !== null && owner !== null && !this.agentExecutingInPrintTab(owner.browserTabId)
+    )
+  }
+
+  private agentExecutingInPrintTab(tabId: string): boolean {
+    if (this.agentActivity.isExecuting(tabId)) {
+      return true
+    }
+    for (const [guestId, owner] of this.popupOwnerContextByGuestId) {
+      if (
+        owner.browserTabId === tabId &&
+        this.agentActivity.isExecuting(browserPopupPageId(guestId))
+      ) {
+        return true
+      }
+    }
+    const rootGuestId = this.webContentsIdByTabId.get(tabId)
+    for (const guestId of listBrowserRouteGuestPopups()) {
+      if (
+        resolveBrowserRouteGuestPopupOpener(guestId) === rootGuestId &&
+        this.agentActivity.isExecuting(browserPopupPageId(guestId))
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
+  reportHeldPrint(guestId: number, frame: Electron.WebFrameMain | null): void {
+    const owner = this.resolvePopupOwnerContext(guestId)
+    if (
+      frame &&
+      owner &&
+      this.isListedAsServerPage(guestId) &&
+      !this.agentExecutingInPrintTab(owner.browserTabId)
+    ) {
+      const root = webContents.fromId(owner.rootGuestWebContentsId)
+      const deviceId = root && browserViewerWithPrintCredit(root)
+      if (deviceId) {
+        const receivers = new Set([guestId, owner.rootGuestWebContentsId])
+        for (const [id, popup] of this.popupOwnerContextByGuestId) {
+          if (popup.rootGuestWebContentsId === owner.rootGuestWebContentsId) {
+            receivers.add(id)
+          }
+        }
+        for (const id of listBrowserRouteGuestPopups()) {
+          if (resolveBrowserRouteGuestPopupOpener(id) === owner.rootGuestWebContentsId) {
+            receivers.add(id)
+          }
+        }
+        if (
+          printForBrowserViewer(
+            guestId,
+            frame,
+            deviceId,
+            webContents.fromId(guestId)?.getTitle() ?? '',
+            receivers
+          )
+        ) {
+          return
+        }
+      }
+    }
     if (!this.isAgentLedGuest(guestId)) {
       return
     }
-    const tabId = this.resolveBrowserTabIdForGuestWebContentsId(guestId)
+    const tabId = owner?.browserTabId
     const pageId = this.tabIdByWebContentsId.get(guestId) ?? browserPopupPageId(guestId)
+    const origin = frame?.origin ?? ''
     this.pageEvents.emit(pageId, { kind: 'print', origin })
     if (tabId && tabId !== pageId) {
       this.pageEvents.emit(tabId, { kind: 'print', origin })
