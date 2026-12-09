@@ -45,6 +45,7 @@ export function buildSettingsNavigationMetadata({
   hostQueuesMessages = false,
   managedBrowserCreationEnabled = !isWebClient,
   mobileEmulatorCreationEnabled = !isWebClient,
+  showWorkspaceCardLayout = true,
   isDev = import.meta.env.DEV,
   isLinearConnected = false,
   repos,
@@ -58,6 +59,7 @@ export function buildSettingsNavigationMetadata({
   hostQueuesMessages?: boolean
   managedBrowserCreationEnabled?: boolean
   mobileEmulatorCreationEnabled?: boolean
+  showWorkspaceCardLayout?: boolean
   isDev?: boolean
   isLinearConnected?: boolean
   repos: readonly Repo[]
@@ -86,6 +88,7 @@ export function buildSettingsNavigationMetadata({
     hostQueuesMessages,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
+    showWorkspaceCardLayout,
     isDev,
     isLinearConnected,
     repos,
@@ -114,6 +117,7 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
   const repos = useAppStore((state) => state.repos)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStore((state) => state.settings)
+  const showWorkspaceCardLayout = settings?.experimentalNewWorktreeCardStyle !== true
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] = useAppStore(
     useShallow((state) => {
       const policy = getClientCreationActionPolicy(state, state.activeWorktreeId)
@@ -170,6 +174,7 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
         hostQueuesMessages,
         managedBrowserCreationEnabled,
         mobileEmulatorCreationEnabled,
+        showWorkspaceCardLayout,
         isDev: import.meta.env.DEV,
         isLinearConnected,
         repos,
@@ -188,6 +193,7 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
       hostQueuesMessages,
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
+      showWorkspaceCardLayout,
       isLinearConnected,
       repos,
       projectHostSetupProjection,

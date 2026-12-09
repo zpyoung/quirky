@@ -31,7 +31,9 @@ describe('launch field reset ordering', () => {
           />
         )
       )
-      const input = screen.getByRole('textbox')
+      const input = screen.getByRole('textbox', {
+        name: field === 'arguments' ? 'Arguments' : 'Command'
+      })
       await user.click(input)
       await user.click(screen.getByRole('button', { name: 'Reset' }))
       expect(save).toHaveBeenNthCalledWith(1, field === 'arguments' ? '--custom' : '/host/custom')
@@ -64,7 +66,7 @@ describe('launch field reset ordering', () => {
       render(
         <AgentDefaultArgsInput defaultArgs="--default" argsOverride="--custom" onSaveArgs={save} />
       )
-      const input = screen.getByRole('textbox')
+      const input = screen.getByRole('textbox', { name: 'Arguments' })
       await user.click(input)
       await user.keyboard('{Enter}')
       await user.click(screen.getByRole('button', { name: 'Reset' }))

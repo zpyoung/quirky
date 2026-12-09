@@ -13,6 +13,7 @@ import { getOrchestrationPaneSearchEntries } from './orchestration-search'
 import { matchesSettingsSearch } from './settings-search'
 import { SKILLS_CLI_VERSION } from '../../../../shared/agent-feature-install-commands'
 import { QUIRKY_SKILLS_REPOSITORY_URL } from '../../../../shared/fork-skills-repository/skills-repository-url'
+import { LOCAL_SETTINGS_HOST_SCOPE, type SettingsHostScope } from './settings-host-scope'
 
 const INSTALL_COMMAND = `npx skills@${SKILLS_CLI_VERSION} add ${QUIRKY_SKILLS_REPOSITORY_URL}/tree/${QUIRKY_BUILD_COMMIT} --skill quirky-orchestration --global`
 const WINDOWS_INSTALL_COMMAND = `cmd.exe /d /s /c "where.exe npx >nul 2>nul & if errorlevel 1 (echo ERROR: npx was not found. Install Node.js LTS from https://nodejs.org/ to get npx. & echo Then close this terminal and start skill setup again - a new terminal picks up the updated PATH. & exit /b 1) else (npx skills@${SKILLS_CLI_VERSION} add ${QUIRKY_SKILLS_REPOSITORY_URL}/tree/${QUIRKY_BUILD_COMMIT} --skill quirky-orchestration --global)"`
@@ -110,18 +111,22 @@ function setNativeValue(input: HTMLInputElement, text: string): void {
   setValue?.call(input, text)
 }
 
-function getPaneProps(settings: GlobalSettings = getDefaultSettings('/tmp')) {
-  return { settings, updateSettings: mocks.updateSettings }
+function getPaneProps(
+  settings: GlobalSettings = getDefaultSettings('/tmp'),
+  hostScope: SettingsHostScope = LOCAL_SETTINGS_HOST_SCOPE
+) {
+  return { settings, hostScope, updateSettings: mocks.updateSettings }
 }
 
 async function renderPane(
-  settings: GlobalSettings = getDefaultSettings('/tmp')
+  settings: GlobalSettings = getDefaultSettings('/tmp'),
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 ): Promise<HTMLDivElement> {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () => {
-    root?.render(<OrchestrationPane {...getPaneProps(settings)} />)
+    root?.render(<OrchestrationPane {...getPaneProps(settings, hostScope)} />)
   })
   return container
 }
@@ -218,8 +223,12 @@ describe('OrchestrationPane', () => {
     expect(markup).toContain('aria-label="Nested worker depth"')
   })
 
-  it('commits a whole-number depth and rejects fractional values', async () => {
-    const rendered = await renderPane()
+  it('keeps depth edits on this computer even when Settings shows a server', async () => {
+    const rendered = await renderPane(undefined, {
+      target: { kind: 'environment', environmentId: 'server-a' },
+      available: true
+    })
+    expect(rendered.textContent).toContain('This setting applies to this computer.')
     const input = rendered.querySelector<HTMLInputElement>(
       'input[aria-label="Nested worker depth"]'
     )

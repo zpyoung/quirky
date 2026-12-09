@@ -27,6 +27,12 @@ import { findGroupAndWorktree } from '../tab-group-state'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { recordBrowserTabOpen } from './browser-layout-owner-commands'
 
+function closedSourcePaneError(): Error {
+  return new Error(
+    translate('auto.store.slices.browser.splitSourceClosed', 'The source pane is no longer open.')
+  )
+}
+
 export function createBrowserTabActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
@@ -182,11 +188,14 @@ export function createBrowserTabActions(
       return browserTab
     },
 
-    openNewBrowserTabInActiveWorkspace: async (groupId) => {
+    openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection) => {
       const state = get()
       // Why: the invoking group owns its workspace; global selection may already point elsewhere.
-      const worktreeId =
-        findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId ?? state.activeWorktreeId
+      const groupWorktreeId = findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId
+      if (splitDirection && !groupWorktreeId) {
+        throw closedSourcePaneError()
+      }
+      const worktreeId = groupWorktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
         return
       }
@@ -208,15 +217,33 @@ export function createBrowserTabActions(
         // The registered path stages on the click; a cold runtime loads before staging.
         const createPairedBrowserTab =
           getRegisteredPairedBrowserTabCreator() ?? (await loadPairedBrowserTabCreator())
+        let splitGroupId: string | null = null
+        if (splitDirection) {
+          const latest = get()
+          if (!latest.groupsByWorktree[worktreeId]?.some((group) => group.id === groupId)) {
+            throw closedSourcePaneError()
+          }
+          splitGroupId = latest.createEmptySplitGroup(worktreeId, groupId, splitDirection, {
+            activate: false
+          })
+          if (!splitGroupId) {
+            throw closedSourcePaneError()
+          }
+        }
         try {
           const created = await createPairedBrowserTab({
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url: defaultUrl,
-            // Why: desktop pane groups are client-owned — the local reconciler only honors a
-            // recorded clientTargetGroupId; targetGroupId steers snapshot-driven clients instead.
-            targetGroupId: groupId,
-            clientTargetGroupId: groupId
+            // New split IDs belong to this window and cannot be sent to the host.
+            ...(splitGroupId
+              ? {
+                  clientTargetGroupId: splitGroupId,
+                  clientTargetGroupCreated: true,
+                  selectWorktree: false,
+                  stagedFocusAddressBar: true
+                }
+              : { targetGroupId: groupId, clientTargetGroupId: groupId })
           })
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')
@@ -236,7 +263,9 @@ export function createBrowserTabActions(
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
         focusAddressBar: true,
         browserRuntimeEnvironmentId: null,
-        targetGroupId: groupId
+        ...(splitDirection
+          ? { split: { sourceGroupId: groupId, splitDirection } }
+          : { targetGroupId: groupId })
       })
       get().recordFeatureInteraction('browser-tab-created')
     },

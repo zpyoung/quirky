@@ -1,6 +1,5 @@
 import type React from 'react'
 import { cn } from '@/lib/utils'
-import { SettingsScrollList } from './SettingsScrollList'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
 
 const SETTINGS_GROUP_INSET_CLASS = 'px-5'
@@ -15,7 +14,6 @@ type SettingsGroupProps = {
   children?: React.ReactNode
   className?: string
   bodyClassName?: string
-  scrollLabel?: string
   bodyRef?: React.Ref<HTMLDivElement>
   id?: string
   onHeaderClick?: (event: React.MouseEvent<HTMLDivElement>) => void
@@ -29,7 +27,6 @@ export function SettingsGroup({
   children,
   className,
   bodyClassName,
-  scrollLabel,
   bodyRef,
   onHeaderClick
 }: SettingsGroupProps): React.JSX.Element {
@@ -51,7 +48,7 @@ export function SettingsGroup({
         bodyClassName
       )}
     >
-      {scrollLabel ? <SettingsScrollList label={scrollLabel}>{body}</SettingsScrollList> : body}
+      {body}
     </div>
   )
   return (

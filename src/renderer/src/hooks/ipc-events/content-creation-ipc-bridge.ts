@@ -1,3 +1,4 @@
+import { dispatchAppCommandWithResult } from '@/lib/app-command-dispatch'
 import { ensureSimulatorTab } from '@/lib/ensure-simulator-tab'
 import { openMobileEmulatorTab } from '@/lib/open-mobile-emulator-tab'
 import {
@@ -41,6 +42,15 @@ export function registerContentCreationIpcBridge(
       })
     })
   )
+
+  const unsubscribeBrowserSplit = window.api.ui.onNewBrowserTabSplitRight?.((browserPageId) => {
+    dispatchAppCommandWithResult('tab.newBrowserSplitRight', 'keyboard', {
+      sourceBrowserPageId: browserPageId
+    })
+  })
+  if (unsubscribeBrowserSplit) {
+    unsubs.push(unsubscribeBrowserSplit)
+  }
 
   unsubs.push(
     window.api.ui.onNewMarkdownTab(() => {

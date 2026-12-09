@@ -108,7 +108,11 @@ export function renderOrchestrationSettingsSection(
     >
       {view.isSectionMounted('orchestration') ? (
         <SettingsGroup bodyClassName="py-4">
-          <OrchestrationPane settings={model.settings} updateSettings={model.updateSettings} />
+          <OrchestrationPane
+            settings={model.settings}
+            hostScope={model.settingsHostScope}
+            updateSettings={model.updateSettings}
+          />
         </SettingsGroup>
       ) : null}
     </SettingsSection>

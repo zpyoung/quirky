@@ -30,7 +30,6 @@ export {
   updateAutoSaveDelayDraftState,
   type AutoSaveDelayDraftState
 } from './auto-save-delay-draft'
-export { shouldCommitOpenInApplicationsDraft } from './OpenInMenuSetting'
 
 type GeneralSearchEntry = ReturnType<typeof getGeneralNavigationSearchEntries>[number]
 

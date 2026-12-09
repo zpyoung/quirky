@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
+import { dispatchAppCommand } from '@/lib/app-command-dispatch'
 import type { KeybindingActionId } from '../../../shared/keybindings'
 import type { ChatProviderId } from '../../../shared/chat-provider'
 import type { TuiAgent } from '../../../shared/tui-agent'
@@ -153,6 +154,19 @@ export function handleTerminalWorkspaceKeyDown(
       return
     }
     handleNewBrowserTab()
+    return
+  }
+  if (
+    !event.repeat &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !floatingWorkspaceFocused &&
+    matchShortcut('tab.newBrowserSplitRight') &&
+    !isEventTargetInsideFloatingWorkspacePanel(event.target) &&
+    dispatchAppCommand('tab.newBrowserSplitRight', 'keyboard')
+  ) {
+    event.preventDefault()
+    notifyTerminalCapture('tab.newBrowserSplitRight')
     return
   }
   if (!event.repeat && mobileEmulatorEnabled && matchShortcut('tab.newSimulator')) {

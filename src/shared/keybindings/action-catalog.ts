@@ -116,6 +116,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'tab.newAgent': rpc('Open a new tab with the default agent.'),
   ...buildAgentTabEntries(),
   'tab.newBrowser': rpc('Open a new browser tab in the active workspace.'),
+  'tab.newBrowserSplitRight': rpc('Open a new browser tab in a split to the right.'),
   'tab.newSimulator': uiOnly(
     'Open a new mobile emulator tab.',
     'gated on the emulator being enabled in the window; use `quirky emulator ...`'

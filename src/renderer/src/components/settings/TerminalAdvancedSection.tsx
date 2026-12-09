@@ -136,6 +136,10 @@ export function TerminalAdvancedSection({
                 {scrollbackMode === 'custom' ? (
                   <div className="flex items-center gap-2">
                     <Input
+                      aria-label={translate(
+                        'auto.components.settings.TerminalPane.9df53f7c14',
+                        'Scrollback Rows'
+                      )}
                       type="number"
                       min={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN}
                       max={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX}
@@ -176,6 +180,10 @@ export function TerminalAdvancedSection({
             )}
             control={
               <Input
+                aria-label={translate(
+                  'auto.components.settings.TerminalPane.4bebcc2b2c',
+                  'Word Separators'
+                )}
                 value={settings.terminalWordSeparator ?? ''}
                 onChange={(e) => {
                   const value = e.target.value

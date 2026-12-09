@@ -1270,9 +1270,10 @@
         "pasteTooLarge": "粘贴内容过大。"
       },
       "useMacosTccPromptNotice": {
-        "title": "看到“Quirky 想要访问…”提示？",
-        "description": "当 Quirky 中运行的智能体或终端工具尝试访问受保护的文件时，macOS 可能会显示权限信息。请在“设置”中授予“完全磁盘访问权限”，以减少此类提示。",
-        "openSettings": "打开设置",
+        "titleOne": "macOS 显示了一条文件访问权限提示",
+        "titleMany": "macOS 显示了 {{count}} 条文件访问权限提示",
+        "description": "授予完全磁盘访问权限可减少 Quirky 或其工具打开受保护文件时的提示。",
+        "openSettings": "开启完全磁盘访问权限",
         "dismiss": "不再显示"
       },
       "useInstalledAgentSkills": {
@@ -18879,7 +18880,7 @@
       "checkingTitle": "正在检查下载内容",
       "progressOf": "{{done}} / {{total}} MB",
       "unpackingDetail": "正在解压运行时",
-      "checkingDetail": "正在检查已下载的运行时",
+      "checkingDetail": "正在验证 {{agent}}…",
       "stepDownload": "下载",
       "stepUnpack": "解压",
       "stepCheck": "检查"

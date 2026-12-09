@@ -2,6 +2,28 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EmulatorSessionInfo } from '../emulator/emulator-types'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import { QuirkyRuntimeService } from './quirky-runtime'
+import { RuntimeEmulatorCommands } from './quirky-runtime-emulator'
+
+describe('disabled emulator inventory', () => {
+  it('reports disabled without resolving a bridge for status or device lists', async () => {
+    const getEmulatorBridge = vi.fn(() => null)
+    const commands = new RuntimeEmulatorCommands({
+      getEmulatorBridge,
+      resolveEmulatorWorkspaceId: vi.fn(),
+      resolveEmulatorCleanupWorkspaceId: vi.fn(),
+      getAuthoritativeWindow: vi.fn(),
+      getSettings: () => ({ mobileEmulatorEnabled: false })
+    })
+    await expect(commands.emulatorAvailability()).resolves.toMatchObject({
+      available: false,
+      devices: [],
+      message: 'Mobile Emulator is disabled in Settings.'
+    })
+    await expect(commands.emulatorListDevices()).rejects.toThrow('Mobile Emulator is disabled')
+    await expect(commands.emulatorListSimulators()).rejects.toThrow('Mobile Emulator is disabled')
+    expect(getEmulatorBridge).not.toHaveBeenCalled()
+  })
+})
 
 export function registerQuirkyRuntimeEmulatorFolderWorkspaceTests(): void {
   const FOLDER_WORKSPACE_ID = 'folder-workspace-1'

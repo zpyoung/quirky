@@ -2,6 +2,8 @@ import type { BrowserWindow } from 'electron'
 import type { EmulatorBridge } from '../emulator/emulator-bridge'
 import { EmulatorError } from '../emulator/emulator-errors'
 import {
+  disabledEmulatorAvailability,
+  EMULATOR_DISABLED_MESSAGE,
   inspectEmulatorAvailability,
   type EmulatorAvailability
 } from '../emulator/emulator-availability'
@@ -29,6 +31,12 @@ export type RuntimeEmulatorCommandHost = {
 }
 
 type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
+
+function assertEmulatorEnabled(settings: EmulatorHostSettings): void {
+  if (settings.mobileEmulatorEnabled === false) {
+    throw new EmulatorError('emulator_disabled', EMULATOR_DISABLED_MESSAGE)
+  }
+}
 
 export class RuntimeEmulatorCommands {
   constructor(private readonly host: RuntimeEmulatorCommandHost) {}
@@ -128,9 +136,7 @@ export class RuntimeEmulatorCommands {
     focus?: boolean
   }): Promise<{ attached: boolean; info?: EmulatorSessionInfo }> {
     const settings = this.host.getSettings()
-    if (settings.mobileEmulatorEnabled === false) {
-      throw new EmulatorError('emulator_disabled', 'Mobile Emulator is disabled in Settings.')
-    }
+    assertEmulatorEnabled(settings)
     const bridge = this.requireEmulatorBridge()
     let device = params.device ?? settings.mobileEmulatorDefaultDeviceUdid ?? undefined
     if (!device) {
@@ -212,17 +218,21 @@ export class RuntimeEmulatorCommands {
     // Returns the full simctl list (including Shutdown devices) so the pane can choose a default and
     // rely on startHelperForDevice + ensureDeviceBooted to boot if needed. Worktree param ignored
     // (simulators are host-local, not per-worktree).
+    assertEmulatorEnabled(this.host.getSettings())
     const bridge = this.requireEmulatorBridge()
     return bridge.listSimulators()
   }
 
   async emulatorAvailability(_params: { worktree?: string } = {}): Promise<EmulatorAvailability> {
-    return inspectEmulatorAvailability(this.requireEmulatorBridge())
+    return this.host.getSettings().mobileEmulatorEnabled === false
+      ? disabledEmulatorAvailability()
+      : inspectEmulatorAvailability(this.requireEmulatorBridge())
   }
 
   // Why: unified device inventory across backends (iOS simulators + Android
   // devices/AVDs) for the cross-platform `quirky emulator devices` command.
   async emulatorListDevices(_params: { worktree?: string } = {}): Promise<EmulatorDevice[]> {
+    assertEmulatorEnabled(this.host.getSettings())
     return this.requireEmulatorBridge().listAllDevices()
   }
 

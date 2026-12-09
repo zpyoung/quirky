@@ -15,9 +15,13 @@ export function TerminalFontSizeSetting({
   updateSettings: (updates: Partial<GlobalSettings>) => void
   forceVisible?: boolean
 }): React.JSX.Element {
+  const label = translate(
+    'auto.components.settings.TerminalFontSizeSetting.a4a352b1e9',
+    'Font Size'
+  )
   return (
     <SearchableSetting
-      title={translate('auto.components.settings.TerminalFontSizeSetting.a4a352b1e9', 'Font Size')}
+      title={label}
       description={translate(
         'auto.components.settings.TerminalFontSizeSetting.0f4c92e595',
         'Default terminal font size for new panes and live updates.'
@@ -28,10 +32,7 @@ export function TerminalFontSizeSetting({
       {/* Why: helper text dropped per the copy audit — "Font Size" + px control
           is self-evident; the search index keeps the longer description. */}
       <SettingsRow
-        label={translate(
-          'auto.components.settings.TerminalFontSizeSetting.a4a352b1e9',
-          'Font Size'
-        )}
+        label={label}
         control={
           <div className="flex items-center gap-2">
             <Button
@@ -42,6 +43,7 @@ export function TerminalFontSizeSetting({
                 updateSettings({ terminalFontSize: next })
               }}
               disabled={settings.terminalFontSize <= 10}
+              aria-label={translate('settings.terminal.fontSize.decrease', 'Decrease font size')}
             >
               <Minus className="size-3" />
             </Button>
@@ -50,6 +52,7 @@ export function TerminalFontSizeSetting({
               type="number"
               min={10}
               max={24}
+              aria-label={label}
               value={settings.terminalFontSize}
               onChange={(e) => {
                 const value = Number.parseInt(e.target.value, 10)
@@ -67,6 +70,7 @@ export function TerminalFontSizeSetting({
                 updateSettings({ terminalFontSize: next })
               }}
               disabled={settings.terminalFontSize >= 24}
+              aria-label={translate('settings.terminal.fontSize.increase', 'Increase font size')}
             >
               <Plus className="size-3" />
             </Button>

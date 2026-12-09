@@ -122,6 +122,11 @@ export function forwardGuestShortcutInput(
   if (keybindingMatchesAction('tab.newBrowser', input, process.platform, keybindings)) {
     renderer.send('ui:newBrowserTab')
   } else if (
+    !isFloatingGuest &&
+    keybindingMatchesAction('tab.newBrowserSplitRight', input, process.platform, keybindings)
+  ) {
+    renderer.send('ui:newBrowserTabSplitRight', browserTabId)
+  } else if (
     process.platform === 'darwin' &&
     (isMobileEmulatorEnabled?.() ?? true) &&
     keybindingMatchesAction('tab.newSimulator', input, process.platform, keybindings)

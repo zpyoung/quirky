@@ -6,7 +6,11 @@ import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/scroll-to-
 import { requestVirtualizedScrollAnchorRecord } from '@/hooks/requestVirtualizedScrollAnchorRecord'
 import { showTerminalShortcutCaptureNotification } from '@/lib/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/lib/floating-terminal'
-import type { AppCommandDispatchResult, AppCommandSource } from '@/lib/app-command-dispatch'
+import type {
+  AppCommandDispatchOptions,
+  AppCommandDispatchResult,
+  AppCommandSource
+} from '@/lib/app-command-dispatch'
 import { openNewWorkspaceFromShortcut } from '../hooks/ipc-events/new-workspace-command'
 import { toggleAgentDashboardFromShortcut } from '../hooks/ipc-events/agent-dashboard-command'
 import { shouldShowWorktreeHistoryControls } from '../lib/titlebar-worktree-history-controls'
@@ -76,14 +80,8 @@ export type AppShortcutState = {
 }
 
 /** Per-call switches for a handler map built for something other than a key event. */
-export type AppCommandHandlerOptions = {
+export type AppCommandHandlerOptions = AppCommandDispatchOptions & {
   source?: AppCommandSource
-  /** Workspace named by an RPC caller. */
-  worktreeId?: string
-  /** Host that owns `worktreeId` when several hosts publish the same workspace id. */
-  hostId?: ExecutionHostId
-  /** Answer whether the handler would claim, without running it. */
-  probeOnly?: boolean
   /** Receives why a handler declined, keyed by action id. */
   declines?: Map<KeybindingActionId, string>
 }

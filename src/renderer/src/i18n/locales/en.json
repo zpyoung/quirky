@@ -1,4 +1,9 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "New browser tab in right split"
+    }
+  },
   "csv": {
     "detectingDelimiter": "Detecting delimiter…",
     "indexProgress": "Indexing CSV… {{percent}}%",
@@ -210,6 +215,11 @@
         "recipeDescription": "Generate a short name from the first message in a new chat.",
         "customCommandDescription": "Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.",
         "saveFailed": "Could not save chat name settings.",
+        "localRecipe": "Naming recipe for this computer",
+        "hostUnavailable": "This server is no longer saved. Choose another host in Settings.",
+        "updateHostToChange": "Update Quirky on {{host}} to change this setting there.",
+        "hostReadFailed": "Could not load chat naming on {{host}}.",
+        "hostSaveFailed": "Could not update chat naming on {{host}}.",
         "searchAgent": "agent",
         "searchTemplate": "command template"
       },
@@ -224,7 +234,7 @@
         "notInstalled": "Not installed",
         "install": "Install",
         "toggleLabel": "Offer {{value0}} in Chat",
-        "antigravityDescription": "Antigravity chats run a server Quirky downloads to this host, separate from the agy CLI.",
+        "antigravityDescription": "Runtime for Antigravity chats on this host.",
         "antigravityNotSignedIn": "Not signed in. Chats need an Antigravity sign-in, separate from your agy terminal account.",
         "antigravityAccount": "Account",
         "antigravitySignInNeeded": "Chats need an Antigravity sign-in, separate from your agy terminal account."
@@ -253,6 +263,10 @@
       }
     },
     "terminal": {
+      "fontSize": {
+        "decrease": "Decrease font size",
+        "increase": "Increase font size"
+      },
       "optionLayoutAlt": "ABC or U.S. — Option sends Alt/Esc sequences",
       "optionLayoutCompose": "layout uses Option to compose characters like @, €, [, ]",
       "optionLayoutUnknown": "unknown layout — Option composes characters (safe default)",
@@ -293,6 +307,10 @@
       }
     },
     "appearance": {
+      "uiZoom": {
+        "zoomOut": "Zoom out",
+        "zoomIn": "Zoom in"
+      },
       "language": {
         "title": "Language",
         "description": "Choose the language used by the Quirky interface.",
@@ -471,8 +489,8 @@
       "rowPermissionsLabel": "{{agent}} permissions",
       "customPermissions": "Custom arguments",
       "replaceWithPermissionMode": "Replace with {{mode}}",
-      "expandAgentSettings": "Expand agent settings",
-      "collapseAgentSettings": "Collapse agent settings",
+      "showAgentDetails": "Show {{agent}} details",
+      "hideAgentDetails": "Hide {{agent}} details",
       "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "approvals": {
         "workspaceDelete": "Workspace deletion",
@@ -832,6 +850,7 @@
       "slices": {
         "browser": {
           "d175274b6d": "New Browser Tab",
+          "splitSourceClosed": "The source pane is no longer open.",
           "08fc23631d": "Browser",
           "remoteCookieImportUnavailable": "Manual cookie file import is unavailable while a remote runtime is active."
         },
@@ -1605,9 +1624,10 @@
         "unreadableSkillSource": "A skill folder did not respond, so this status may be incomplete."
       },
       "useMacosTccPromptNotice": {
-        "title": "Seeing “Quirky would like to access…” prompts?",
-        "description": "Permission messages from macOS may appear when an agent or terminal tool running in Quirky attempts to access protected files. Grant Full Disk Access in Settings to reduce these prompts.",
-        "openSettings": "Open Settings",
+        "titleOne": "macOS showed a file access prompt",
+        "titleMany": "macOS showed {{count}} file access prompts",
+        "description": "Full Disk Access reduces prompts when Quirky or its tools open protected files.",
+        "openSettings": "Turn on Full Disk Access",
         "dismiss": "Don't show again"
       },
       "useMacTccAttributionSeveredNotice": {
@@ -8187,6 +8207,7 @@
           "191ac34567": "Agent Orchestration",
           "nestedWorkerDepthTitle": "Nested worker depth",
           "nestedWorkerDepthDescription": "How many generations of dispatched workers may spawn their own workers. 1 keeps the agent tree flat: a coordinator dispatches workers, and those workers do not dispatch.",
+          "nestedWorkerDepthLocalOnly": "This setting applies to this computer.",
           "heartbeatTitle": "Worker heartbeats",
           "heartbeatDescription": "Dispatched workers check in every few minutes so the coordinator can tell a working agent from a hung one. Turning this off means fewer messages to the coordinator, but it loses that check-in signal. Applies to workers dispatched after the change.",
           "heartbeatKeywordHeartbeat": "heartbeat",
@@ -12598,9 +12619,19 @@
         },
         "SettingsHostScopePicker": {
           "label": "Host",
+          "loading": "Loading hosts…",
           "unavailable": "{{value0}} (unavailable)",
           "description": "Accounts, detected agents and terminal options below are for this host.",
           "unavailableNotice": "This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings."
+        },
+        "SettingsLanguagePicker": {
+          "search": "Search languages…",
+          "empty": "No languages match."
+        },
+        "CodexHistoryDiskUsage": {
+          "title": "Codex history size",
+          "size": "Codex history: {{size}}",
+          "lowerBound": "Codex history: at least {{size}}"
         },
         "wslHostsExperimental": {
           "toggleLabel": "Toggle WSL distros as hosts",
@@ -16408,11 +16439,16 @@
               "25349b66fc": "New Markdown File",
               "784812ca24": "Open a browser tab in the active workspace.",
               "892bfa9339": "New Browser Tab",
+              "newBrowserTabSplitRight": "New Browser Tab in Right Split",
+              "newBrowserTabSplitRightDescription": "Open a browser tab in a new split to the right.",
               "verbs": {
                 "newBrowser": "new browser",
                 "newBrowserTab": "new browser tab",
                 "openBrowser": "open browser",
                 "browserTab": "browser tab",
+                "browserRight": "browser right",
+                "splitBrowser": "split browser",
+                "browserSplit": "browser split",
                 "newMarkdown": "new markdown",
                 "newMarkdownFile": "new markdown file",
                 "newMark": "new mark",
@@ -18100,6 +18136,8 @@
         "startTimedOut": "{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).",
         "startTimedOutKeepsHappening": "If this keeps happening, the computer running this chat may be overloaded.",
         "codexCliTooOld": "Codex {{installedVersion}} is too old for chats. Update to {{minimumVersion}} or newer.",
+        "chatHost": "the chat host",
+        "codexCliTooOldOnHost": "Codex on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.",
         "notSignedIn": "{{agent}} is not signed in.",
         "claudeSystemNotSignedIn": "Claude isn't signed in. Run `{{loginCommand}}`, or choose an account in Claude Accounts settings.",
         "claudeManagedNotSignedIn": "This Claude account isn't signed in. Sign in again in Claude Accounts settings.",
@@ -19400,8 +19438,10 @@
       "downloadSize": "{{size}} MB download.",
       "downloading": "Downloading {{done}} MB.",
       "downloadingOf": "Downloading {{done}} MB of {{total}} MB.",
-      "external": "Uses the copy of {{agent}} found on this host.",
-      "extracting": "Extracting {{agent}}.",
+      "external": "Uses your own {{agent}}",
+      "externalShort": "Uses your own copy",
+      "extracting": "Unpacking {{agent}}…",
+      "extractingShort": "Unpacking…",
       "failed": "Installation failed. Try again.",
       "cancelFailed": "Couldn't cancel the installation. Try again.",
       "install": "Install {{agent}}",
@@ -19424,7 +19464,7 @@
       "thisComputer": "this computer",
       "unavailable": "{{agent}} is not available on this host.",
       "update": "Update",
-      "verifying": "Checking the downloaded runtime.",
+      "verifying": "Verifying…",
       "installTitle": "Install {{agent}} to start chatting",
       "continueTitle": "Install {{agent}} to continue",
       "heroBody": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
@@ -19442,7 +19482,7 @@
       "checkingTitle": "Checking the download",
       "progressOf": "{{done}} of {{total}} MB",
       "unpackingDetail": "Unpacking the runtime",
-      "checkingDetail": "Checking the downloaded runtime",
+      "checkingDetail": "Verifying {{agent}}…",
       "stepDownload": "Download",
       "stepUnpack": "Unpack",
       "stepCheck": "Check"

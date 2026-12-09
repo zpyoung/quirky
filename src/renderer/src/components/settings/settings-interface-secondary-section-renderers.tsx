@@ -42,6 +42,7 @@ export type ChatSettingsRenderContext = {
   model: Pick<
     SettingsRenderContext['model'],
     | 'settings'
+    | 'settingsHostScope'
     | 'updateSettings'
     | 'setHasUnsavedChatPromptChanges'
     | 'sourceControlAiPromptDiscardSignal'
@@ -58,6 +59,7 @@ export function renderChatSettingsSection(context: ChatSettingsRenderContext): R
   return (
     <ChatSettingsSection
       settings={model.settings}
+      hostScope={model.settingsHostScope}
       updateSettings={model.updateSettings}
       writeSourceControlAiSettings={interactions.writeSourceControlAiSettingsOrThrow}
       onChatPromptDirtyChange={model.setHasUnsavedChatPromptChanges}

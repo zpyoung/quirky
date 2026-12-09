@@ -136,6 +136,12 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:newBrowserTab', listener)
     return () => ipcRenderer.removeListener('ui:newBrowserTab', listener)
   },
+  onNewBrowserTabSplitRight: (callback: (browserPageId: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, browserPageId: string) =>
+      callback(browserPageId)
+    ipcRenderer.on('ui:newBrowserTabSplitRight', listener)
+    return () => ipcRenderer.removeListener('ui:newBrowserTabSplitRight', listener)
+  },
   onNewMarkdownTab: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     ipcRenderer.on('ui:newMarkdownTab', listener)

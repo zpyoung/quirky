@@ -1270,9 +1270,10 @@
         "pasteTooLarge": "貼り付け内容が大きすぎます。"
       },
       "useMacosTccPromptNotice": {
-        "title": "「Quirky がアクセスしようとしています…」という確認が表示されますか？",
-        "description": "Quirky で実行中の Agent やターミナルツールが保護されたファイルにアクセスしようとすると、macOS の権限メッセージが表示されることがあります。これらの確認を減らすには、設定でフルディスクアクセスを許可してください。",
-        "openSettings": "設定を開く",
+        "titleOne": "macOS がファイルへのアクセス確認を表示しました",
+        "titleMany": "macOS がファイルへのアクセス確認を {{count}} 件表示しました",
+        "description": "フルディスクアクセスを許可すると、Quirky やそのツールが保護されたファイルを開くときの確認が減ります。",
+        "openSettings": "フルディスクアクセスを許可",
         "dismiss": "今後表示しない"
       },
       "useInstalledAgentSkills": {
@@ -18879,7 +18880,7 @@
       "checkingTitle": "ダウンロードを確認中",
       "progressOf": "{{total}} MB 中 {{done}} MB",
       "unpackingDetail": "ランタイムを展開しています",
-      "checkingDetail": "ダウンロードしたランタイムを確認しています",
+      "checkingDetail": "{{agent}} を検証中…",
       "stepDownload": "ダウンロード",
       "stepUnpack": "展開",
       "stepCheck": "確認"

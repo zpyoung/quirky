@@ -121,6 +121,28 @@ describe('browser tab creation placement', () => {
     expect(group(store, G1)?.tabOrder).toEqual(['A', 'B', 'C', n.id, m.id])
   })
 
+  it('opens a browser in a new split to the right of the invoking group', async () => {
+    seedSplit(store)
+    await store.getState().openNewBrowserTabInActiveWorkspace(G1, 'right')
+
+    const state = store.getState()
+    const splitGroupId = state.activeGroupIdByWorktree[WT]
+    const browser = state.browserTabsByWorktree[WT]![0]!
+    expect(group(store, G1)?.tabOrder).toEqual(['A', 'B', 'C'])
+    expect(group(store, G2)?.tabOrder).toEqual(['X'])
+    expect(group(store, splitGroupId)?.tabOrder).toEqual([createdUnifiedId(store, browser.id)])
+    expect(state.layoutByWorktree[WT]).toMatchObject({
+      direction: 'horizontal',
+      first: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', groupId: G1 },
+        second: { type: 'leaf', groupId: splitGroupId }
+      },
+      second: { type: 'leaf', groupId: G2 }
+    })
+  })
+
   it('uses the invoking group workspace instead of the globally selected one', async () => {
     seedSplit(store)
     store.setState({ activeWorktreeId: 'repo1::/elsewhere' })
