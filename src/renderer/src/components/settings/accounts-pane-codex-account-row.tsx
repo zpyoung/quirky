@@ -21,7 +21,8 @@ import { SavedAccountUsage } from './SavedAccountUsage'
 export function renderCodexAccountRow(
   account: CodexRateLimitAccountsState['accounts'][number],
   model: AccountsPaneSectionModel,
-  index: number
+  index: number,
+  filtering: boolean
 ): React.JSX.Element {
   const {
     accountRuntime,
@@ -201,8 +202,8 @@ export function renderCodexAccountRow(
           {canEditPresentation ? (
             <AccountPresentationMenu
               account={account}
-              first={index === 0}
-              last={index === model.visibleCodexAccounts.length - 1}
+              first={filtering || index === 0}
+              last={filtering || index === model.visibleCodexAccounts.length - 1}
               disabled={isBusy}
               onEdit={(edit) =>
                 void runCodexAccountAction(`presentation:${account.id}`, () =>

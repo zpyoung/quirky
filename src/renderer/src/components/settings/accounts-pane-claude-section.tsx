@@ -25,6 +25,7 @@ import {
 import { AccountPresentationMenu } from './AccountPresentationMenu'
 import { PairedAccountAddButton } from './PairedAccountAddButton'
 import { SavedAccountUsage } from './SavedAccountUsage'
+import { SavedAccountRoster } from './SavedAccountRoster'
 
 export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): React.JSX.Element {
   const {
@@ -253,155 +254,162 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                   )}
             </div>
           ) : (
-            visibleClaudeAccounts.map((account, index) => {
-              const isActive = providerAccountIsActiveInView(
-                account,
-                claudeAccounts,
-                accountRuntime,
-                accountVisibilityOptions
-              )
-              const isReauthing = claudeAction === `reauth:${account.id}`
-              const isBusy = claudeAction !== 'idle' || accountRuntimeUnavailable
-              const accountRuntimeView = getProviderAccountRuntime(account)
-              const reauthenticate = (copyLink: boolean): Promise<void> =>
-                runClaudeAccountAction(
-                  `reauth:${account.id}`,
-                  () =>
-                    withCopiedClaudeLink(
-                      copyLink,
-                      window.api.claudeAccounts.reauthenticate({ accountId: account.id, copyLink })
-                    ),
-                  accountRuntimeView
+            <SavedAccountRoster
+              key={accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}
+              accounts={visibleClaudeAccounts}
+              renderRow={(account, index, filtering) => {
+                const isActive = providerAccountIsActiveInView(
+                  account,
+                  claudeAccounts,
+                  accountRuntime,
+                  accountVisibilityOptions
                 )
+                const isReauthing = claudeAction === `reauth:${account.id}`
+                const isBusy = claudeAction !== 'idle' || accountRuntimeUnavailable
+                const accountRuntimeView = getProviderAccountRuntime(account)
+                const reauthenticate = (copyLink: boolean): Promise<void> =>
+                  runClaudeAccountAction(
+                    `reauth:${account.id}`,
+                    () =>
+                      withCopiedClaudeLink(
+                        copyLink,
+                        window.api.claudeAccounts.reauthenticate({
+                          accountId: account.id,
+                          copyLink
+                        })
+                      ),
+                    accountRuntimeView
+                  )
 
-              return (
-                <div
-                  key={account.id}
-                  className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-left transition-colors ${
-                    isActive
-                      ? 'border-foreground/20 bg-accent/15'
-                      : 'border-border/70 hover:border-border hover:bg-accent/8'
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-3 max-md:flex-col max-md:items-start">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void runClaudeAccountAction(
-                          `select:${account.id}`,
-                          () =>
-                            selectClaudeProviderAccount(accountOwner, {
-                              accountId: account.id,
-                              ...accountRuntimeView
-                            }),
-                          accountRuntimeView
-                        )
-                      }}
-                      disabled={isBusy || account.needsSignIn}
-                      className="flex min-w-0 flex-1 flex-col gap-0.5 text-left disabled:cursor-default"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-sm font-medium">
-                          {account.displayName ?? account.email}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/70"
-                        >
-                          {getClaudeAccountRuntimeLabel(account, accountRuntime.label)}
-                        </Badge>
-                        {isActive ? (
+                return (
+                  <div
+                    key={account.id}
+                    className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-left transition-colors ${
+                      isActive
+                        ? 'border-foreground/20 bg-accent/15'
+                        : 'border-border/70 hover:border-border hover:bg-accent/8'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-3 max-md:flex-col max-md:items-start">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void runClaudeAccountAction(
+                            `select:${account.id}`,
+                            () =>
+                              selectClaudeProviderAccount(accountOwner, {
+                                accountId: account.id,
+                                ...accountRuntimeView
+                              }),
+                            accountRuntimeView
+                          )
+                        }}
+                        disabled={isBusy || account.needsSignIn}
+                        className="flex min-w-0 flex-1 flex-col gap-0.5 text-left disabled:cursor-default"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm font-medium">
+                            {account.displayName ?? account.email}
+                          </span>
                           <Badge
                             variant="outline"
-                            className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/80"
+                            className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/70"
                           >
-                            {translate(
-                              'auto.components.settings.AccountsPane.e74831fb6b',
-                              'Active'
-                            )}
+                            {getClaudeAccountRuntimeLabel(account, accountRuntime.label)}
                           </Badge>
-                        ) : null}
-                      </div>
-                      <span className="truncate text-[11px] text-muted-foreground">
-                        {account.displayName ? `${account.email} · ` : null}
-                        {account.needsSignIn
-                          ? translate(
-                              'accounts.claude.signInRequired',
-                              'Sign in again to use this account'
-                            )
-                          : account.organizationName
-                            ? `${account.organizationName} · ${formatAccountTimestamp(account.lastAuthenticatedAt)}`
-                            : formatAccountTimestamp(account.lastAuthenticatedAt)}
-                      </span>
-                      <SavedAccountUsage
-                        state={accountUsage}
-                        provider="claude"
-                        accountId={account.id}
-                        accountRuntime={accountRuntimeView}
-                        active={isActive}
-                      />
-                    </button>
-                    <div className="flex shrink-0 items-center justify-end gap-1 max-md:w-full max-md:flex-wrap">
-                      <ButtonGroup>
+                          {isActive ? (
+                            <Badge
+                              variant="outline"
+                              className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/80"
+                            >
+                              {translate(
+                                'auto.components.settings.AccountsPane.e74831fb6b',
+                                'Active'
+                              )}
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <span className="truncate text-[11px] text-muted-foreground">
+                          {account.displayName ? `${account.email} · ` : null}
+                          {account.needsSignIn
+                            ? translate(
+                                'accounts.claude.signInRequired',
+                                'Sign in again to use this account'
+                              )
+                            : account.organizationName
+                              ? `${account.organizationName} · ${formatAccountTimestamp(account.lastAuthenticatedAt)}`
+                              : formatAccountTimestamp(account.lastAuthenticatedAt)}
+                        </span>
+                        <SavedAccountUsage
+                          state={accountUsage}
+                          provider="claude"
+                          accountId={account.id}
+                          accountRuntime={accountRuntimeView}
+                          active={isActive}
+                        />
+                      </button>
+                      <div className="flex shrink-0 items-center justify-end gap-1 max-md:w-full max-md:flex-wrap">
+                        <ButtonGroup>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              void reauthenticate(false)
+                            }}
+                            disabled={isRemoteAccountScope || isBusy}
+                            className="h-6 px-2 text-muted-foreground hover:text-foreground"
+                          >
+                            {isReauthing ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                              <RefreshCw className="size-3" />
+                            )}
+                            {translate('accounts.claude.signInAgain', 'Sign in again')}
+                          </Button>
+                          {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
+                            <ClaudeSignInLinkMenu
+                              variant="ghost"
+                              disabled={isRemoteAccountScope || isBusy}
+                              onCopyLink={() => void reauthenticate(true)}
+                            />
+                          ) : null}
+                        </ButtonGroup>
                         <Button
                           variant="ghost"
                           size="xs"
                           onClick={(event) => {
                             event.stopPropagation()
-                            void reauthenticate(false)
+                            setRemoveClaudeTarget({
+                              id: account.id,
+                              runtime: getProviderAccountRuntime(account)
+                            })
                           }}
-                          disabled={isRemoteAccountScope || isBusy}
-                          className="h-6 px-2 text-muted-foreground hover:text-foreground"
+                          disabled={isBusy}
+                          className="h-6 px-2 text-muted-foreground hover:text-destructive"
                         >
-                          {isReauthing ? (
-                            <Loader2 className="size-3 animate-spin" />
-                          ) : (
-                            <RefreshCw className="size-3" />
-                          )}
-                          {translate('accounts.claude.signInAgain', 'Sign in again')}
+                          <Trash2 className="size-3" />
+                          {translate('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
                         </Button>
-                        {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
-                          <ClaudeSignInLinkMenu
-                            variant="ghost"
-                            disabled={isRemoteAccountScope || isBusy}
-                            onCopyLink={() => void reauthenticate(true)}
+                        {canEditPresentation ? (
+                          <AccountPresentationMenu
+                            account={account}
+                            first={filtering || index === 0}
+                            last={filtering || index === visibleClaudeAccounts.length - 1}
+                            disabled={isBusy}
+                            onEdit={(edit) =>
+                              void runClaudeAccountAction(`presentation:${account.id}`, () =>
+                                updateProviderAccountPresentation(accountOwner, 'claude', edit)
+                              )
+                            }
                           />
                         ) : null}
-                      </ButtonGroup>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          setRemoveClaudeTarget({
-                            id: account.id,
-                            runtime: getProviderAccountRuntime(account)
-                          })
-                        }}
-                        disabled={isBusy}
-                        className="h-6 px-2 text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="size-3" />
-                        {translate('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
-                      </Button>
-                      {canEditPresentation ? (
-                        <AccountPresentationMenu
-                          account={account}
-                          first={index === 0}
-                          last={index === visibleClaudeAccounts.length - 1}
-                          disabled={isBusy}
-                          onEdit={(edit) =>
-                            void runClaudeAccountAction(`presentation:${account.id}`, () =>
-                              updateProviderAccountPresentation(accountOwner, 'claude', edit)
-                            )
-                          }
-                        />
-                      ) : null}
+                      </div>
                     </div>
                   </div>
-                </div>
-              )
-            })
+                )
+              }}
+            />
           )}
         </div>
       </SearchableSetting>

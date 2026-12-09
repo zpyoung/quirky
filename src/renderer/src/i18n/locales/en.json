@@ -20999,7 +20999,9 @@
       "name": "Account name",
       "rename": "Rename",
       "up": "Move up",
-      "down": "Move down"
+      "down": "Move down",
+      "search": "Search saved accounts",
+      "noMatches": "No accounts match your search."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",

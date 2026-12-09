@@ -12,6 +12,7 @@ import { getAccountsCodexSearchEntries } from './accounts-search'
 import { getCodexSystemDefaultSubtitle } from './accounts-pane-runtime'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
+import { SavedAccountRoster } from './SavedAccountRoster'
 
 export function renderCodexAccountsSection(model: AccountsPaneSectionModel): React.JSX.Element {
   const {
@@ -290,9 +291,13 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
                   )}
             </div>
           ) : (
-            visibleCodexAccounts.map((account, index) =>
-              renderCodexAccountRow(account, model, index)
-            )
+            <SavedAccountRoster
+              key={accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}
+              accounts={visibleCodexAccounts}
+              renderRow={(account, index, filtering) =>
+                renderCodexAccountRow(account, model, index, filtering)
+              }
+            />
           )}
         </div>
       </SearchableSetting>

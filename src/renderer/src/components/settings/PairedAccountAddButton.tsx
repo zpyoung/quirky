@@ -6,6 +6,7 @@ import type {
 } from '../../../../shared/host-account-sign-in'
 import { isHostAccountSignInPage } from '../../../../shared/host-account-sign-in'
 import { PAIRED_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../shared/account-runtime-capabilities'
+import { createNonSecureContextUuid } from '../../../../shared/non-secure-context-uuid'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type { HostAccountSignInAction } from '../../../../shared/rpc-contract/accounts-params'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/runtime-environment-revision'
@@ -87,7 +88,7 @@ export function PairedAccountAddButton({
       return
     }
     const attempt: Attempt = {
-      id: crypto.randomUUID(),
+      id: createNonSecureContextUuid(),
       target,
       revision: captureRuntimeEnvironmentRequestRevision(target.environmentId),
       controller: new AbortController(),
