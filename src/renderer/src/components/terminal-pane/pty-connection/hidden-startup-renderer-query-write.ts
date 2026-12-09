@@ -3,6 +3,7 @@ import {
   HIDDEN_STARTUP_RENDERER_QUERY_PENDING_CHARS,
   extractHiddenStartupRendererQueryData,
   findCsiFinalByteIndex,
+  isPrimaryDeviceAttributesQuerySequence,
   isStatefulRendererReplyCsiQuery,
   isStatelessRendererReplyCsiQuery
 } from '../../../../../shared/terminal-reply-query-extraction'
@@ -111,11 +112,14 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
   }
 
   // Why: discarding flood bytes must not swallow terminal queries (a lost DSR/CPR hangs the program); the snapshot repaint owns the content, so synthesize replies via the immediate input path, not xterm replay.
-  session.salvageRendererQueriesFromDiscardedRestoreData = function (data: string): void {
-    if (!data || !data.includes('\x1b')) {
-      return
+  session.salvageRendererQueriesFromDiscardedRestoreData = function (
+    data: string,
+    pending = ''
+  ): string {
+    if (!data || (!pending && !data.includes('\x1b'))) {
+      return pending
     }
-    const extracted = extractHiddenStartupRendererQueryData(data, '')
+    const extracted = extractHiddenStartupRendererQueryData(data, pending)
     if (extracted.oscColorQueryData && session.shouldAnswerPaneOscColorQueries()) {
       sendTerminalOscColorQueryReplies(
         extracted.oscColorQueryData,
@@ -133,7 +137,7 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
         const row = Math.min(buffer.cursorY + 1, session.pane.terminal.rows)
         const col = Math.min(buffer.cursorX + 1, session.pane.terminal.cols)
         session.sendDesktopQueryReplyImmediate(`\x1b[${row};${col}R`)
-      } else if (sequence === '\x1b[c' || sequence === '\x1b[0c') {
+      } else if (isPrimaryDeviceAttributesQuerySequence(sequence)) {
         session.sendDesktopQueryReplyImmediate(DEFAULT_DA1_RESPONSE)
       } else if (
         !replyTerminalPixelSizeQuery(

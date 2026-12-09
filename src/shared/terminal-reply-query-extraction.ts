@@ -151,6 +151,12 @@ export function isTerminalPixelSizeQuerySequence(sequence: string): boolean {
   return sequence === '\x1b[14t' || sequence === '\x1b[16t'
 }
 
+export const PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES = ['\x1b[c', '\x1b[0c'] as const
+
+export function isPrimaryDeviceAttributesQuerySequence(sequence: string): boolean {
+  return PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES.some((query) => query === sequence)
+}
+
 export function isStatelessRendererReplyCsiQuery(sequence: string): boolean {
   if (sequence.endsWith('c')) {
     return true
