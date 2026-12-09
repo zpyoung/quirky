@@ -10,6 +10,7 @@ import type {
   ShellOpenExternalEditorResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
+import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contracts'
 import { MAX_REPO_ICON_UPLOAD_BYTES } from '../../shared/repo-icon'
 import type { Store } from '../persistence'
 import {
@@ -18,6 +19,7 @@ import {
   resolveExternalEditorLaunchSpec
 } from '../external-editor-launch'
 import { resolveRemoteSshEditorLaunchSpec } from '../remote-ssh-editor-launch'
+import { openPathInDefaultApp } from '../default-app-location-open'
 import { toSshExecutionHostId } from '../../shared/execution-host'
 import {
   isEditorSshHostForOwner,
@@ -102,7 +104,11 @@ async function openInExternalEditor(
   }
 }
 
-async function openWithSystemDefault(pathValue: string, ownerHostId: unknown): Promise<boolean> {
+async function openWithSystemDefault(
+  pathValue: string,
+  ownerHostId: unknown,
+  location?: RuntimeFileOpenPosition
+): Promise<boolean> {
   if (!isLocallyOwned(ownerHostId)) {
     return false
   }
@@ -111,7 +117,7 @@ async function openWithSystemDefault(pathValue: string, ownerHostId: unknown): P
     return false
   }
   try {
-    const errorMessage = await shell.openPath(target.path)
+    const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0
   } catch {
     return false
@@ -160,8 +166,12 @@ export function registerShellHandlers(
 
   ipcMain.handle(
     'shell:openFilePath',
-    async (_event, filePath: string, ownerHostId: unknown): Promise<boolean> =>
-      openWithSystemDefault(filePath, ownerHostId)
+    async (
+      _event,
+      filePath: string,
+      ownerHostId: unknown,
+      location?: RuntimeFileOpenPosition
+    ): Promise<boolean> => openWithSystemDefault(filePath, ownerHostId, location)
   )
 
   ipcMain.handle('shell:openFileUri', async (_event, rawUri: string, ownerHostId: unknown) => {
