@@ -1,6 +1,6 @@
 /**
  * Plain SSH terminals: an unmanaged `ssh` login to a host whose move to its Quirky server is blocked,
- * so the user can keep working there meanwhile. A session is not an Quirky workspace or terminal:
+ * so the user can keep working there meanwhile. A session is not a Quirky workspace or terminal:
  * nothing persists or restores it, no agent or status runs in it, and it never marks the host
  * connected. One per host; it ends when ssh exits, its window closes or reloads, or Quirky quits.
  */
