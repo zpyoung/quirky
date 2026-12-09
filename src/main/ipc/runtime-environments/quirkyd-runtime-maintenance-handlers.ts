@@ -62,18 +62,6 @@ export function registerQuirkydRuntimeMaintenanceHandlers(
           : { yes: false }
       )
   )
-  ipcMain.handle(
-    'runtimeEnvironments:reclaimQuirkydStaleLock',
-    async (_event, args: { selector: string; yes?: boolean; expectNonce?: string }) =>
-      reclaimManagedQuirkydStaleLock(
-        options,
-        requiredString(args?.selector, 'Server'),
-        // A confirmation without the checked record's nonce could clear a lock written since.
-        args?.yes === true
-          ? { yes: true, expectNonce: requiredString(args.expectNonce, 'The checked lock') }
-          : { yes: false }
-      )
-  )
   ipcMain.handle('runtimeEnvironments:stopQuirkyd', async (_event, args: { selector: string }) =>
     actions.stop(requiredString(args?.selector, 'Server'))
   )
