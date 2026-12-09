@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   registerPluginGuard: vi.fn()
 }))
 
+vi.mock('../browser/browser-guest-native-theme', () => ({
+  trackBrowserGuestNativeTheme: vi.fn()
+}))
 vi.mock('../browser/browser-manager', () => ({
   browserManager: { attachGuestPolicies: mocks.attachGuestPolicies }
 }))

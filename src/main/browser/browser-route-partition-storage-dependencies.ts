@@ -9,6 +9,7 @@ import {
   routePartitionDataRoot
 } from './browser-route-partition-binding-runtime'
 import { browserSessionRegistry } from './browser-session-registry'
+import { forgetBrowserSessionCookies } from './browser-session-cookie-persistence'
 
 export function browserRoutePartitionStorageDependencies(
   isPartitionLive: (partition: string) => boolean
@@ -21,6 +22,7 @@ export function browserRoutePartitionStorageDependencies(
       const partitionSession = session.fromPartition(partition)
       await partitionSession.clearStorageData()
       await partitionSession.clearCache()
+      await forgetBrowserSessionCookies(partition)
       browserSessionRegistry.clearRoutePartitionPolicies(partition)
     },
     // Why: force ignores an already-absent directory, keeping the sweep idempotent.

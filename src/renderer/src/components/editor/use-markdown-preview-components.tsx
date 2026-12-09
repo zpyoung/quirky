@@ -32,6 +32,14 @@ import { documentResourceAccess } from '@/lib/local-file-access'
 import { MarkdownGitHubCallout } from '@/components/markdown-github-callout'
 import { readGitHubCalloutKind } from '@/lib/remark-github-callouts'
 
+function mermaidLinkHref(event: React.MouseEvent): string | undefined {
+  const link = event.target instanceof Element ? event.target.closest('a') : null
+  if (!link || !event.currentTarget.contains(link)) {
+    return undefined
+  }
+  return link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? undefined
+}
+
 export function useMarkdownPreviewComponents({
   foundation,
   viewport,
@@ -184,7 +192,23 @@ export function useMarkdownPreviewComponents({
       code: ({ className, children, ...props }) => {
         if (/language-mermaid/.test(className || '')) {
           return (
-            <MermaidBlock content={String(children).trimEnd()} onExpand={expandMermaidDiagram} />
+            <div
+              onClickCapture={(event) => {
+                const href = mermaidLinkHref(event)
+                if (href) {
+                  // Why: handle the SVG link before the diagram's click-to-expand handler.
+                  event.stopPropagation()
+                  void handleMarkdownPreviewLinkClick({
+                    event,
+                    href,
+                    filePath,
+                    context: linkContext
+                  })
+                }
+              }}
+            >
+              <MermaidBlock content={String(children).trimEnd()} onExpand={expandMermaidDiagram} />
+            </div>
           )
         }
         return (

@@ -426,6 +426,7 @@
     "view": "보기",
     "reload": "새로고침",
     "forceReload": "강제 새로고침",
+    "toggleDevTools": "개발자 도구 전환",
     "resetSize": "크기 재설정",
     "zoomIn": "확대",
     "zoomOut": "축소",
@@ -1177,8 +1178,6 @@
         "cookie": {
           "import": {
             "toast": {
-              "restartFallbackUnavailableNone": "None of the {{value0}} cookies could be loaded, and the restart fallback was unavailable. The previous cookies for this profile were replaced. Try the import again.",
-              "restartFallbackUnavailablePartial": "Imported {{value0}} of {{value1}} cookies. The rest could not be loaded, and the restart fallback was unavailable. Try the import again.",
               "googleCookiesSkipped": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}}의 Quirky에서 브라우저를 열고 Google에 로그인하세요.",
               "undecryptableAppBound": "Quirky는 앱 바인딩 암호화를 사용하기 때문에 이 브라우저 쿠키의 {{value0}}을(를) 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
               "undecryptableAppBoundMixed": "Quirky는 앱 바인딩 암호화를 사용하기 때문에 이 브라우저 쿠키의 {{value0}}을(를) 해독할 수 없습니다. 다른 이유로 인해 {{value1}} more을(를) 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
@@ -1187,7 +1186,8 @@
               "undecryptableUnknown": "{{value0}} 쿠키를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
               "unrecognizedWarning": "이 버전의 Quirky가 인식하지 못한다는 경고와 함께 쿠키 가져오기가 완료되었습니다. Quirky를 업데이트하여 세부 정보를 확인한 다음 쿠키를 사용하기 전에 이 프로필을 확인하세요.",
               "undecryptableUnrecognizedReason": "{{value0}} 쿠키는 이 버전의 Quirky가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Quirky를 업데이트하여 세부정보를 확인한 후 가져오기를 다시 시도하세요.",
-              "partitionSkippedBreakdown": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 기존 세션을 보호하기 위해 가져오지 않은 관련 쿠키: {{value1}}. 해당 사이트의 기존 쿠키는 변경되지 않았습니다. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
+              "cookiesSkipped": "쿠키 {{value0}}개를 건너뛰었습니다.",
+              "partitionSkippedCounts": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 함께 건너뛴 관련 쿠키: {{value1}}. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
               "partitionSkipped": "{{value0}} 쿠키는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Quirky에서 해당 사이트에 다시 로그인합니다.",
               "locationClientHosted": "이 기기에서 읽고 {{value0}} 워크스페이스를 위해 여기에 저장됩니다.",
               "locationRemoteHost": "{{value0}}의 브라우저에서 읽고 거기에 저장됩니다.",
@@ -7045,8 +7045,6 @@
           "ee110e1830": "기본 기준 참조 없음"
         },
         "BrowserDefaultZoomSetting": {
-          "2622126877": "새로 열린 브라우저 탭에 적용되는 확대/축소 수준입니다.",
-          "bbeec087d3": "새로 열린 브라우저 탭에 적용됩니다.",
           "265597101f": "기본 줌"
         },
         "BrowserHomePageSetting": {
@@ -9492,6 +9490,11 @@
               "invert": "반전",
               "opposite": "반대"
             },
+            "linkRoutingBackground": {
+              "background": "백그라운드",
+              "focus": "포커스",
+              "tab": "탭"
+            },
             "72c58f7792": "웹뷰",
             "82ba1c80ea": "로컬호스트",
             "bea27bac4b": "링크",
@@ -11559,6 +11562,10 @@
           "titleQuirky": "Shift를 누른 채 클릭하면 Quirky에서 열기",
           "descriptionSystem": "링크가 Quirky에서 열리므로, {{chord}}+클릭 시 시스템 기본 브라우저에서 대신 열립니다.",
           "descriptionQuirky": "링크가 시스템 기본 브라우저에서 열립니다. 활성화하면 {{chord}}+클릭 시 Quirky 내장 브라우저에서 대신 열립니다."
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "링크를 백그라운드에서 열기",
+          "description": "터미널, 채팅, 마크다운의 링크를 클릭한 위치에서 포커스를 옮기지 않고 브라우저에서 엽니다."
         },
         "PluginConsentDialog": {
           "workerTrust": "백그라운드 워커 — 자체 프로세스 실행",
@@ -15092,7 +15099,6 @@
                 "06e10d7356": "에뮬레이터 종료",
                 "e7a0d1897e": "홈",
                 "6bd8dff42a": "회전",
-                "3d836b879c": "에뮬레이터 선택",
                 "81b3571a07": "연결",
                 "868c0f2938": "작업 중…"
               }
@@ -16198,7 +16204,6 @@
             "95af781091": "agent에게 피드백 보내기",
             "ac39b9366b": "보내기",
             "a3508d7e6e": "{{value0}} 주석{{value1}}이 준비되었습니다. 다른 요소를 선택하거나 모든 피드백을 복사하세요.",
-            "f796c774a4": "탐색을 시작하려면 위에 URL을 입력하세요.",
             "366bf5d62c": "새 탭",
             "1c78adc73d": "외부에서 열기",
             "da68d35f7b": "기본 브라우저에서 실패한 페이지 열기",
@@ -16212,7 +16217,6 @@
             "ec75d0c412": "브라우저 개발자 도구 열기",
             "fc9be38f6f": "페이지 요소에 주석 달기",
             "fdfc7fe0ef": "페이지 요소 가져오기",
-            "a8f37f70c3": "페이지 검사",
             "1b179ab561": "페이지 URL 복사",
             "f7ab83f7ed": "기본 브라우저에서 페이지 열기",
             "0e080d820e": "새로고침",
@@ -16275,7 +16279,26 @@
             "09a9489aa5": "표시",
             "2a4c4b8e1f": "복사",
             "b71dc3d930": "다시 연결",
-            "fileUrlUnsupported": "이 브라우저 탭은 로컬 파일을 열 수 없습니다. 대신 파일에서 \"측면으로 미리보기 열기\"를 사용하세요."
+            "fileUrlUnsupported": "이 브라우저 탭은 로컬 파일을 열 수 없습니다. 대신 파일에서 \"측면으로 미리보기 열기\"를 사용하세요.",
+            "addToDictionary": "사전에 추가",
+            "undo": "실행 취소",
+            "redo": "다시 실행",
+            "cut": "잘라내기",
+            "paste": "붙여넣기",
+            "pasteAndMatchStyle": "서식에 맞춰 붙여넣기",
+            "pasteAsPlainText": "일반 텍스트로 붙여넣기",
+            "selectAll": "모두 선택",
+            "openImageInNewTab": "새 탭에서 이미지 열기",
+            "saveImage": "이미지 저장",
+            "copyImage": "이미지 복사",
+            "copyImageAddress": "이미지 주소 복사",
+            "searchSelection": "{{value0}}에서 “{{value1}}” 검색",
+            "inspect": "검사",
+            "devToolsTitle": "DevTools",
+            "devToolsDockRight": "오른쪽에 도킹",
+            "devToolsDockBottom": "아래쪽에 도킹",
+            "devToolsUndock": "별도 창에서 열기",
+            "devToolsClose": "DevTools 닫기"
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "취소",
@@ -16324,7 +16347,8 @@
               "bar": {
                 "suggestions": {
                   "87fcdd0da9": "{{value0}} 검색"
-                }
+                },
+                "placeholder": "검색어 또는 URL 입력"
               }
             }
           },
@@ -18538,7 +18562,9 @@
         },
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
-          "closeTabsToLeft": "왼쪽의 모든 탭 닫기"
+          "closeTabsToLeft": "왼쪽의 모든 탭 닫기",
+          "muteTab": "탭 음소거",
+          "unmuteTab": "탭 음소거 해제"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "다른 탭 닫기",
@@ -19869,12 +19895,8 @@
       "certificateDateInvalid": "{{value0}}의 인증서가 현재 날짜와 시간에는 유효하지 않습니다.",
       "certificateAuthorityInvalid": "Quirky는 {{value0}}의 인증서를 발급한 인증 기관을 신뢰하지 않습니다.",
       "certificateVerificationFailed": "Quirky가 {{value0}}의 인증서를 확인하지 못했습니다.",
-      "trustedCertificateGuidance": "로컬 개발에서는 가능하면 신뢰할 수 있는 로컬 인증서를 사용하세요.",
       "retry": "다시 시도",
-      "copyAddress": "주소 복사",
-      "addressCopied": "현재 페이지 주소를 복사했습니다.",
       "openExternally": "외부에서 열기",
-      "tryHttps": "HTTPS로 시도",
       "proceedUnsafe": "계속(안전하지 않음)",
       "connecting": "연결 중…",
       "certificateChallengeExpired": "이 인증서 승인이 만료되었습니다. 페이지를 다시 시도해 새로 요청하세요.",
@@ -19882,18 +19904,38 @@
       "certificateChallengeUnavailable": "이 인증서 요청은 더 이상 사용할 수 없습니다. 페이지를 다시 시도해 새로 요청하세요.",
       "certificateProceedFailed": "Quirky가 이 인증서 요청을 승인하지 못했습니다. 페이지를 다시 시도한 후 다시 요청하세요.",
       "sshRoutedHint": "이 페이지에서는 워크스페이스의 SSH 호스트를 탐색합니다. 호스트 연결이 끊어졌거나 이 사이트에 연결하지 못할 수 있습니다.",
-      "recheckSshRoute": "연결 확인 실행"
+      "recheckSshRoute": "연결 확인 실행",
+      "notRunningTitle": "{{host}}에서 아직 실행 중인 것이 없습니다",
+      "notRunningDescription": "이 주소의 개발 서버를 시작하세요.",
+      "refusedTitle": "{{host}}에서 연결을 거부했습니다",
+      "refusedDescription": "사이트가 중단되었거나 주소가 잘못되었을 수 있습니다.",
+      "dnsTitle": "{{host}}을(를) 찾을 수 없습니다",
+      "dnsDescription": "주소에 오타가 없는지 확인하세요.",
+      "offlineTitle": "오프라인 상태입니다",
+      "timeoutTitle": "{{host}}의 응답이 너무 오래 걸립니다",
+      "resetTitle": "{{host}} 연결이 중단되었습니다",
+      "routeDownTitle": "SSH 호스트에 연결할 수 없습니다",
+      "routeDownDescription": "이 페이지는 워크스페이스의 SSH 호스트를 통해 로드되는데, 지금은 그 호스트가 연결되어 있지 않습니다.",
+      "waiting": "서버가 응답하면 새로고침합니다",
+      "waitingForHost": "SSH 호스트가 다시 연결되면 새로고침합니다",
+      "waitingForNetwork": "다시 온라인이 되면 새로고침합니다",
+      "notRunningSshDescription": "워크스페이스의 SSH 호스트에서 개발 서버를 시작하세요.",
+      "waitingForServer": "서버가 시작되면 새로고침합니다"
     },
     "guestRecovery": {
       "title": "브라우저 페이지가 중지되었습니다.",
       "failed": "브라우저 페이지가 예기치 않게 중지되었습니다. 복원을 다시 시도하십시오."
     },
+    "loadStall": {
+      "waitingForHost": "{{host}} 응답을 기다리는 중…"
+    },
     "clientHosted": {
       "preparationFailed": "이 데스크톱에서 원격 브라우저를 시작할 수 없습니다. 페어링된 연결을 확인하고 다시 시도하세요.",
-      "unavailableTitle": "클라이언트 호스팅 브라우저를 사용할 수 없음",
-      "unavailableDescription": "이 페이지는 현재 이 데스크탑에서 사용할 수 없습니다.",
-      "unavailableOtherDesktopDescription": "이 페이지는 다른 데스크탑에서 열려 있습니다.",
-      "unavailableHostOfflineDescription": "{{host}}이(가) 오프라인입니다. 다시 연결되면 이 페이지가 여기에서 다시 로드됩니다.",
+      "runsOnServerTitle": "이 탭은 서버에서 실행됩니다",
+      "runsOnServerBody": "계속하려면 서버에서 여세요.",
+      "details": "세부 정보",
+      "noBrowserTitle": "여기에서 이 탭을 열 수 없습니다",
+      "noBrowserBody": "이 서버에는 브라우저가 없습니다.",
       "download": {
         "started": "{{filename}} 다운로드 중…",
         "completed": "{{filename}}을(를) 다운로드했습니다.",
@@ -19919,9 +19961,9 @@
       "reload": "새로고침"
     },
     "reopenOnServer": {
-      "action": "서버에서 다시 열기",
-      "pending": "다시 여는 중…",
-      "caveat": "그러면 이 페이지의 마지막 주소에 있는 원격 호스트에 새 페이지가 열립니다. 로그인된 상태와 기타 임시 페이지 상태는 다를 수 있으며 양식 제출 시 제공된 페이지가 공백으로 열립니다.",
+      "action": "서버에서 열기",
+      "pending": "여는 중…",
+      "caveat": "이 페이지의 마지막 주소로 서버에서 열립니다. 로그인 상태는 다를 수 있습니다.",
       "failed": "원격 호스트에서 이 페이지를 열 수 없습니다. 연결을 확인하고 다시 시도해 보세요."
     },
     "sshRoute": {
