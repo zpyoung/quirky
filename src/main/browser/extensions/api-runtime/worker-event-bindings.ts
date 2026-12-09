@@ -7,10 +7,21 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
   const post = globalThis.fetch.bind(globalThis)
   const debug = console.debug.bind(console)
   const warn = console.error.bind(console)
+  const parse = JSON.parse.bind(JSON)
   const encoder = new TextEncoder()
   let stream: AbortController | undefined
   let scheduled = false
   let opening = Promise.resolve()
+  let gesture: string | undefined
+
+  function dispatch(listener: Listener, args: unknown[], proof: string | undefined): unknown {
+    gesture = proof
+    try {
+      return listener(...args)
+    } finally {
+      gesture = undefined
+    }
+  }
 
   async function consume(
     reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -32,14 +43,14 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
           if (!line) {
             continue
           }
-          const payload: { event: WorkerEvent; args: unknown[] } = JSON.parse(line)
+          const payload: { event: WorkerEvent; args: unknown[]; gesture?: string } = parse(line)
           const listeners = subscribers.get(payload.event)
           if (listeners) {
             // Adds/removes during a listener must not mutate this dispatch.
             const snapshot = [...listeners]
             for (const listener of snapshot) {
               try {
-                Promise.resolve(listener(...payload.args)).catch(warn)
+                Promise.resolve(dispatch(listener, payload.args, payload.gesture)).catch(warn)
               } catch (error) {
                 warn(error)
               }
@@ -100,7 +111,7 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
     })
   }
 
-  return (name: WorkerEvent) => ({
+  const event = (name: WorkerEvent) => ({
     addListener(listener: Listener): void {
       if (typeof listener !== 'function') {
         throw new TypeError('Expected a listener function')
@@ -123,4 +134,5 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
     hasListener: (listener: Listener): boolean => subscribers.get(name)?.has(listener) === true,
     hasListeners: (): boolean => subscribers.has(name)
   })
+  return { event, gesture: () => gesture }
 }

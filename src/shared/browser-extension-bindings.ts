@@ -5,6 +5,7 @@ export type ExtensionWorkerBoot = {
   cookies?: boolean
   contextMenus?: boolean
   action?: boolean
+  sidePanel?: boolean
   proofPrefix?: string
 }
 type DocumentBoot = { origin: string; capability: string }
@@ -17,7 +18,7 @@ export type ExtensionWorkerBindingContext = {
   callable: (value: unknown) => value is (...args: unknown[]) => unknown
   namespace: (owner: ApiObject, key: string) => ApiObject
   install: (owner: ApiObject, key: string, value: unknown) => void
-  method: (name: string) => (...args: unknown[]) => unknown
+  method: (name: string, readGesture?: () => string | undefined) => (...args: unknown[]) => unknown
   invoke: (name: string, args: unknown[]) => Promise<unknown>
   withLastError: (error: unknown, callback: () => void) => void
 }
@@ -66,7 +67,7 @@ export function installExtensionBindings(
     install(owner, key, created)
     return created
   }
-  async function invoke(method: string, args: unknown[]): Promise<unknown> {
+  async function invoke(method: string, args: unknown[], gesture?: string): Promise<unknown> {
     let reply: unknown
     if ('origin' in boot) {
       if (!callable(documentCall)) {
@@ -75,7 +76,7 @@ export function installExtensionBindings(
       reply = await documentCall(method, args)
     } else {
       // Serialization precedes the first await: defaults are snapshotted even for callback calls.
-      const body = stringify({ token: boot.token, method, args })
+      const body = stringify({ token: boot.token, method, args, gesture })
       const response = await post(boot.endpoint, {
         method: 'POST',
         credentials: 'omit',
@@ -119,7 +120,7 @@ export function installExtensionBindings(
     }
   }
   const method =
-    (name: string) =>
+    (name: string, readGesture?: () => string | undefined) =>
     (...args: unknown[]): unknown => {
       while (args.length && args.at(-1) === undefined) {
         args.pop()
@@ -135,7 +136,7 @@ export function installExtensionBindings(
       // JSON would silently turn a non-trailing callback or undefined into null.
       const result = args.some((arg) => typeof arg === 'function' || arg === undefined)
         ? Promise.reject(new TypeError('Invalid extension API arguments'))
-        : invoke(name, args)
+        : invoke(name, args, readGesture?.())
       if (!callback) {
         return result
       }
@@ -147,7 +148,16 @@ export function installExtensionBindings(
     }
   function expose(root: ApiObject): void {
     const action = namespace(root, 'action')
-    for (const key of ['getTitle', 'setTitle', 'getPopup', 'setPopup', 'openPopup']) {
+    for (const key of [
+      'getTitle',
+      'setTitle',
+      'getPopup',
+      'setPopup',
+      'openPopup',
+      'enable',
+      'disable',
+      'isEnabled'
+    ]) {
       install(action, key, method(`action.${key}`))
     }
     if (!('origin' in boot)) {

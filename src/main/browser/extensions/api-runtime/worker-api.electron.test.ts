@@ -46,6 +46,7 @@ it('runs classic and module workers at their original URLs with real Chromium au
         opaque: { origin: 'null', result: 403, capability: 'undefined' },
         externalCapability: 'undefined',
         ungranted: true,
+        openedPanels: [`chrome-extension://${result.id}/regular.html`],
         actionSurface: {
           wrongHost: false,
           wrongPartition: false,
@@ -74,6 +75,7 @@ it('runs classic and module workers at their original URLs with real Chromium au
           commands: [{ name: 'toggle', description: 'Toggle page mode', shortcut: '⌥⇧Period' }],
           returnedId: 'selection',
           command: { name: 'toggle', tab: { id: tabId } },
+          sidePanel: { openedWithoutClick: false, delayed: false, opens: 1 },
           click: {
             info: {
               menuItemId: 'selection',

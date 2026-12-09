@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { compileExtensionUrlPattern } from './chromium-pattern'
 import { forgetExtensionTabActions, registerExtensionActionUI } from './action-api'
+import { ExtensionSidePanelState } from './side-panel-api'
 import type { ExtensionTab } from './tabs-api'
 import { ExtensionWorkerApiHost, type ExtensionProtocolSession } from './worker-api-host'
 import type { WorkerGrant } from './worker-load'
@@ -218,6 +219,92 @@ describe('chrome.action through the worker bridge', () => {
       error: expect.stringContaining('No popup')
     })
     expect(requested).toHaveBeenCalledTimes(4)
+  })
+})
+
+it('keeps side panel settings local to the granted extension and Session', async () => {
+  const own = sessionFixture([
+    tab(1, 'https://site.test/', 'One'),
+    tab(2, 'https://site.test/', 'Two')
+  ])
+  const other = sessionFixture([tab(1, 'https://other.test/', 'Other')])
+  const manifest = { side_panel: { default_path: 'panel.html' } }
+  own.load(
+    {
+      ...grant(undefined, undefined, ['sidePanel']),
+      sidePanel: await ExtensionSidePanelState.load()
+    },
+    id,
+    manifest
+  )
+  other.load(
+    {
+      ...grant(undefined, undefined, ['sidePanel']),
+      sidePanel: await ExtensionSidePanelState.load()
+    },
+    id,
+    manifest
+  )
+  own.load(grant('/profile/other-id', secondToken), otherId, {
+    ...manifest,
+    optional_permissions: ['sidePanel']
+  })
+  const call = (method: string, ...args: unknown[]) => json(own.call(`sidePanel.${method}`, args))
+  expect(await call('getOptions', { tabId: 1 })).toEqual({
+    ok: true,
+    value: { enabled: true, path: 'panel.html' }
+  })
+  expect(await call('setOptions', { tabId: 1, enabled: false })).toEqual({ ok: true })
+  expect(await call('getOptions', { tabId: 1 })).toEqual({
+    ok: true,
+    value: { tabId: 1, enabled: false }
+  })
+  expect(await call('setOptions', { tabId: 1, path: '/tab.html?mode=one#top' })).toEqual({
+    ok: true
+  })
+  expect(await call('getOptions', { tabId: 1 })).toEqual({
+    ok: true,
+    value: { tabId: 1, enabled: false, path: 'tab.html?mode=one#top' }
+  })
+  expect(
+    await call('setOptions', { path: `chrome-extension://${otherId}/foreign.html` })
+  ).toMatchObject({ ok: false })
+  expect(await call('setOptions', { tabId: 9, path: 'tab.html' })).toMatchObject({ ok: false })
+  expect(await call('getOptions', { tabId: 2 })).toEqual({
+    ok: true,
+    value: { enabled: true, path: 'panel.html' }
+  })
+  expect(await call('setPanelBehavior', { openPanelOnActionClick: true })).toEqual({ ok: true })
+  expect(await call('getPanelBehavior')).toEqual({
+    ok: true,
+    value: { openPanelOnActionClick: true }
+  })
+  expect(await json(other.call('sidePanel.getPanelBehavior', []))).toEqual({
+    ok: true,
+    value: { openPanelOnActionClick: false }
+  })
+  expect(await json(other.call('sidePanel.getOptions', [{ tabId: 1 }]))).toEqual({
+    ok: true,
+    value: { enabled: true, path: 'panel.html' }
+  })
+  expect(
+    await json(
+      own.call('sidePanel.getOptions', [{}], {
+        token: secondToken,
+        initiator: `chrome-extension://${otherId}`
+      })
+    )
+  ).toMatchObject({ ok: false, error: expect.stringContaining('permission') })
+  expect(await call('open', { tabId: 1 })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining('user gesture')
+  })
+  const raw = { token: firstToken, method: 'sidePanel.open', args: [{ windowId: 10 }] }
+  expect((await own.serve(JSON.stringify({ ...raw, gesture: true }))).status).toBe(400)
+  const forged = await own.serve(JSON.stringify({ ...raw, gesture: 'f'.repeat(64) }))
+  expect(await forged.json()).toMatchObject({
+    ok: false,
+    error: expect.stringContaining('user gesture')
   })
 })
 

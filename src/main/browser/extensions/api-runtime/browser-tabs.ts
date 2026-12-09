@@ -4,17 +4,30 @@ import { forgetExtensionTabActions } from './action-api'
 import type { ExtensionTab, ExtensionTabSnapshot } from './tabs-api'
 
 let activation = 0
-const activePages = new WeakMap<WebContents, { pageId: string; activation: number }>()
+const activePages = new WeakMap<
+  WebContents,
+  { pageId: string; activation: number; selection: number }
+>()
 const observedActionTabs = new WeakSet<WebContents>()
 
 export function recordExtensionTabActivation(host: WebContents, pageId: string): void {
   // The renderer may announce selection before the webview registers. Only the registered
   // page and its exact native host and Session are consulted when a worker reads it.
-  activePages.set(host, { pageId, activation: ++activation })
+  const previous = activePages.get(host)
+  const order = ++activation
+  activePages.set(host, {
+    pageId,
+    activation: order,
+    selection: previous?.pageId === pageId ? previous.selection : order
+  })
 }
 
 export function getActiveExtensionPageId(host: WebContents): string | undefined {
   return activePages.get(host)?.pageId
+}
+
+export function getExtensionPageSelection(host: WebContents): number | undefined {
+  return activePages.get(host)?.selection
 }
 
 export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {

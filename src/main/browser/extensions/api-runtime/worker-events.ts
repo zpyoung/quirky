@@ -1,8 +1,9 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
+import type { ExtensionTab } from './tabs-api'
 import type { WorkerGrant } from './worker-load'
 import { WORKER_EVENT_PROOF_PREFIX } from './worker-protocol'
 
@@ -32,7 +33,16 @@ type Channel = {
   worker: EventWorker
   version: number
 }
-type Pending = { event: WorkerEvent; args: unknown[]; expires: number }
+export type ExtensionActionGesture = Pick<ExtensionTab, 'id' | 'windowId' | 'contents'> & {
+  expires: number
+  current: () => boolean
+}
+type Pending = {
+  event: WorkerEvent
+  args: unknown[]
+  expires: number
+  gesture?: ExtensionActionGesture
+}
 const encoder = new TextEncoder()
 const PROOF_TTL = 3_000
 const EVENT_TTL = 10_000
@@ -41,6 +51,7 @@ const MAX_PENDING = 16
 export class ExtensionWorkerEvents {
   private readonly scope: string
   private readonly proofs = new Map<string, { version: number; expires: number }>()
+  private readonly gestures = new Map<string, ExtensionActionGesture>()
   private listeners = new Set<WorkerEvent>()
   private channel?: Channel
   private queue: Pending[] = []
@@ -121,6 +132,7 @@ export class ExtensionWorkerEvents {
   private closeChannel(): void {
     const channel = this.channel
     this.channel = undefined
+    this.gestures.clear()
     channel?.controller.error(new Error('Worker event channel ended'))
   }
 
@@ -174,6 +186,7 @@ export class ExtensionWorkerEvents {
         pull: () => this.flush(),
         cancel: () => {
           if (this.channel === opened) {
+            this.gestures.clear()
             this.channel = undefined
           }
         }
@@ -204,14 +217,19 @@ export class ExtensionWorkerEvents {
     }
   }
 
-  emit(event: WorkerEvent, args: unknown[]): boolean {
+  emit(event: WorkerEvent, args: unknown[], gesture?: ExtensionActionGesture): boolean {
     if (!this.current() || !this.listeners.has(event)) {
       return false
     }
     if (this.queue.length >= MAX_PENDING) {
       this.queue.shift()
     }
-    this.queue.push({ event, args, expires: Date.now() + EVENT_TTL })
+    this.queue.push({
+      event,
+      args,
+      expires: Date.now() + EVENT_TTL,
+      gesture: event === 'action.onClicked' ? gesture : undefined
+    })
     this.flush()
     if (!this.channel && !this.starting) {
       this.starting = true
@@ -234,6 +252,39 @@ export class ExtensionWorkerEvents {
     return true
   }
 
+  takeGesture(proof: string | undefined): ExtensionActionGesture | undefined {
+    if (!proof) {
+      return undefined
+    }
+    const gesture = this.gestures.get(proof)
+    this.gestures.delete(proof)
+    const channel = this.channel
+    return gesture &&
+      channel &&
+      !channel.worker.isDestroyed() &&
+      this.workers.getAllRunning()[channel.version] &&
+      this.current() &&
+      gesture.expires >= Date.now() &&
+      gesture.current()
+      ? gesture
+      : undefined
+  }
+
+  private issueGesture(gesture: ExtensionActionGesture | undefined): string | undefined {
+    if (!gesture || gesture.expires < Date.now() || !gesture.current()) {
+      return undefined
+    }
+    if (this.gestures.size >= MAX_PENDING) {
+      const oldest = this.gestures.keys().next().value
+      if (oldest) {
+        this.gestures.delete(oldest)
+      }
+    }
+    const nonce = randomBytes(32).toString('hex')
+    this.gestures.set(nonce, gesture)
+    return nonce
+  }
+
   private flush(): void {
     const channel = this.channel
     if (!channel || !this.current()) {
@@ -249,7 +300,13 @@ export class ExtensionWorkerEvents {
         continue
       }
       channel.controller.enqueue(
-        encoder.encode(`${JSON.stringify({ event: next.event, args: next.args })}\n`)
+        encoder.encode(
+          `${JSON.stringify({
+            event: next.event,
+            args: next.args,
+            gesture: this.issueGesture(next.gesture)
+          })}\n`
+        )
       )
       try {
         channel.worker.startTask().end()

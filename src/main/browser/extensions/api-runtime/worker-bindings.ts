@@ -21,7 +21,11 @@ function installWorkerNamespaces(
   }: ExtensionWorkerBindingContext,
   bindEvents: typeof createWorkerEventBindings
 ): void {
-  const bindEvent = bindEvents(boot.endpoint, boot.token, boot.proofPrefix ?? '')
+  const { event: bindEvent, gesture } = bindEvents(
+    boot.endpoint,
+    boot.token,
+    boot.proofPrefix ?? ''
+  )
   const onCommand = bindEvent('commands.onCommand')
   const onInstalled = bindEvent('runtime.onInstalled')
   const onMenuClicked = boot.contextMenus ? bindEvent('contextMenus.onClicked') : null
@@ -77,6 +81,19 @@ function installWorkerNamespaces(
     }
     if (onActionClicked) {
       install(namespace(root, 'action'), 'onClicked', onActionClicked)
+    }
+    if (boot.sidePanel) {
+      const panel = namespace(root, 'sidePanel')
+      for (const key of [
+        'getOptions',
+        'setOptions',
+        'getPanelBehavior',
+        'setPanelBehavior',
+        'open',
+        'close'
+      ]) {
+        install(panel, key, method(`sidePanel.${key}`, key === 'open' ? gesture : undefined))
+      }
     }
   }
 }

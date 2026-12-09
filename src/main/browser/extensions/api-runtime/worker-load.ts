@@ -24,6 +24,7 @@ import { EXTENSION_WORKER_CALL, EXTENSION_WORKER_SCHEME } from './worker-protoco
 
 import { readExtensionCommands, type ExtensionCommand } from './commands'
 import { ExtensionContextMenus } from './context-menus'
+import { ExtensionSidePanelState } from './side-panel-api'
 
 const manifestSchema = z.looseObject({
   manifest_version: z.union([z.literal(2), z.literal(3)]),
@@ -51,6 +52,7 @@ export type WorkerGrant = {
   commands?: ExtensionCommand[]
   action?: { default_popup?: string }
   menus?: ExtensionContextMenus
+  sidePanel?: ExtensionSidePanelState
   installation?: { marker: string; pending?: Promise<void> }
 }
 export type PreparedExtensionLoad = { path: string; temporary: boolean; worker?: WorkerGrant }
@@ -244,6 +246,9 @@ export async function prepareExtensionLoad(
       commands: readExtensionCommands(manifest.commands, manifest.action !== undefined),
       action: manifest.action,
       installation: stateFile ? { marker: `${stateFile}.installed` } : undefined,
+      ...(permissions.has('sidePanel')
+        ? { sidePanel: await ExtensionSidePanelState.load(stateFile && `${stateFile}.panel`) }
+        : {}),
       ...(permissions.has('contextMenus')
         ? { menus: await ExtensionContextMenus.open(stateFile) }
         : {})
@@ -256,7 +261,8 @@ export async function prepareExtensionLoad(
         storage: permissions.has('storage'),
         cookies: permissions.has('cookies'),
         contextMenus: permissions.has('contextMenus'),
-        action: manifest.action !== undefined
+        action: manifest.action !== undefined,
+        sidePanel: permissions.has('sidePanel')
       }),
       { flag: 'wx', mode: 0o600 }
     )

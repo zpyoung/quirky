@@ -6,7 +6,9 @@ export type BrowserExtensionActionItem = {
   id: string
   name: string
   title: string
-  surfaces: BrowserExtensionSurfaceKind[]
+  action: 'popup' | 'click' | 'sidePanel' | null
+  enabled: boolean
+  sidePanel: boolean
 }
 
 export type BrowserExtensionSurface = {
@@ -15,30 +17,27 @@ export type BrowserExtensionSurface = {
   token: string
 }
 
-export type BrowserExtensionPopupRequest = {
+export type BrowserExtensionSurfaceRequestEvent = {
   browserPageId: string
   name: string
+  kind: BrowserExtensionSurfaceKind
   surface: BrowserExtensionSurface
 }
 
 export type BrowserExtensionSurfaceRequest =
   | { kind: 'list'; browserPageId: string }
-  | {
-      kind: 'open'
-      browserPageId: string
-      extensionId: string
-      surface: BrowserExtensionSurfaceKind
-    }
+  | { kind: 'activate' | 'openPanel'; browserPageId: string; extensionId: string }
   | { kind: 'close'; token: string }
 
 export type BrowserExtensionSurfaceReply =
   | { items: BrowserExtensionActionItem[] }
-  | { surface: BrowserExtensionSurface }
+  | { kind: BrowserExtensionSurfaceKind; surface: BrowserExtensionSurface }
+  | { activated: true }
   | null
 
 export const BROWSER_EXTENSION_SURFACE_CHANNEL = 'browser:extensions:surface'
 export const BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL = 'browser:extensions:surfaceClosed'
-export const BROWSER_EXTENSION_POPUP_CHANNEL = 'browser:extensions:popup'
+export const BROWSER_EXTENSION_SURFACE_REQUESTED_CHANNEL = 'browser:extensions:surfaceRequested'
 export const BROWSER_EXTENSION_ACTIONS_CHANGED_CHANNEL = 'browser:extensions:actionsChanged'
 export const BROWSER_EXTENSION_ACTION_CHANNEL = 'browser:extension-action'
 export const BROWSER_EXTENSION_ACTION_CAPABILITY = '__quirkyExtensionAction'

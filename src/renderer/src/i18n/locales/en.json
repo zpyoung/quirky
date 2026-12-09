@@ -731,6 +731,7 @@
           "empty": "No extension actions in this browser profile.",
           "loading": "Loading extensions…",
           "popup": "Open popup",
+          "run": "Run action",
           "panel": "Open side panel"
         }
       },

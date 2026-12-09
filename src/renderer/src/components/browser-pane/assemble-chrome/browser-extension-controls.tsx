@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Puzzle, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -8,14 +8,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type {
   BrowserExtensionActionItem,
   BrowserExtensionSurface,
-  BrowserExtensionSurfaceKind,
   BrowserExtensionSurfaceReply,
   BrowserExtensionSurfaceRequest
 } from '../../../../../shared/browser-extension-surfaces'
 
 type Request = (request: BrowserExtensionSurfaceRequest) => Promise<BrowserExtensionSurfaceReply>
 
-type OpenSurface = BrowserExtensionSurface & { name: string; kind: BrowserExtensionSurfaceKind }
+type OpenSurface = BrowserExtensionSurface & { name: string }
 
 function ExtensionGuest({ surface }: { surface: OpenSurface }): React.JSX.Element {
   const slot = useRef<HTMLDivElement>(null)
@@ -47,17 +46,20 @@ export function BrowserExtensionControls({
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<BrowserExtensionActionItem[] | null>(null)
-  const [surface, setSurface] = useState<OpenSurface | null>(null)
+  const [popup, setPopup] = useState<OpenSurface | null>(null)
+  const [panel, setPanel] = useState<OpenSurface | null>(null)
   const [failed, setFailed] = useState(false)
   const opening = useRef(0)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const closeLabel = translate('settings.browser.extensions.actions.close', 'Close extension')
-  const activeToken = surface?.token
+  const popupToken = popup?.token
+  const panelToken = panel?.token
 
   useEffect(
     () =>
       window.api?.browser?.onExtensionSurfaceClosed?.((token) => {
-        setSurface((active) => (active?.token === token ? null : active))
+        setPopup((active) => (active?.token === token ? null : active))
+        setPanel((active) => (active?.token === token ? null : active))
       }),
     []
   )
@@ -70,24 +72,34 @@ export function BrowserExtensionControls({
   )
 
   useEffect(() => {
-    if (!activeToken) {
+    if (!popupToken) {
       return
     }
     return () => {
-      void request({ kind: 'close', token: activeToken }).catch(() => {})
+      void request({ kind: 'close', token: popupToken }).catch(() => {})
     }
-  }, [activeToken, request])
+  }, [popupToken, request])
+
+  useEffect(() => {
+    if (!panelToken) {
+      return
+    }
+    return () => {
+      void request({ kind: 'close', token: panelToken }).catch(() => {})
+    }
+  }, [panelToken, request])
 
   useEffect(
     () =>
-      window.api?.browser?.onExtensionPopupRequested?.(
-        ({ browserPageId: target, name, surface }) => {
+      window.api?.browser?.onExtensionSurfaceRequested?.(
+        ({ browserPageId: target, name, kind, surface }) => {
           if (target !== browserPageId) {
             return
           }
           const trigger = triggerRef.current
           if (
             !trigger ||
+            (kind === 'sidePanel' && !sidePanelSlot?.isConnected) ||
             trigger.closest('[inert]') ||
             !trigger.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
             document.visibilityState !== 'visible'
@@ -97,14 +109,18 @@ export function BrowserExtensionControls({
           }
           opening.current++
           setFailed(false)
-          setSurface({ ...surface, name, kind: 'popup' })
-          setOpen(true)
+          if (kind === 'sidePanel') {
+            setPanel({ ...surface, name })
+          } else {
+            setPopup({ ...surface, name })
+            setOpen(true)
+          }
         }
       ),
-    [browserPageId, request]
+    [browserPageId, request, sidePanelSlot]
   )
 
-  const showingPopup = surface?.kind === 'popup'
+  const showingPopup = popup !== null
   useEffect(() => {
     if (!open || showingPopup) {
       return
@@ -141,44 +157,50 @@ export function BrowserExtensionControls({
     setOpen(next)
     opening.current++
     if (!next) {
-      setSurface((active) => (active?.kind === 'popup' ? null : active))
+      setPopup(null)
       return
     }
     setItems(null)
     setFailed(false)
   }
 
-  async function openSurface(
+  async function activate(
+    event: MouseEvent<HTMLButtonElement>,
     item: BrowserExtensionActionItem,
-    kind: BrowserExtensionSurfaceKind
+    kind: 'activate' | 'openPanel'
   ): Promise<void> {
+    if (!event.nativeEvent.isTrusted) {
+      return
+    }
     const generation = ++opening.current
     setFailed(false)
-    const reply = await request({
-      kind: 'open',
-      browserPageId,
-      extensionId: item.id,
-      surface: kind
-    }).catch(() => null)
-    if (!reply || !('surface' in reply)) {
-      if (opening.current === generation) {
-        setFailed(true)
+    const reply = await request({ kind, browserPageId, extensionId: item.id }).catch(() => null)
+    if (opening.current !== generation) {
+      if (reply && 'surface' in reply) {
+        void request({ kind: 'close', token: reply.surface.token }).catch(() => {})
       }
       return
     }
-    if (opening.current !== generation) {
-      void request({ kind: 'close', token: reply.surface.token }).catch(() => {})
+    if (!reply || 'items' in reply) {
+      setFailed(true)
       return
     }
-    setSurface({ ...reply.surface, name: kind === 'popup' ? item.title : item.name, kind })
-    if (kind === 'sidePanel') {
+    if ('activated' in reply) {
       setOpen(false)
+      return
+    }
+    if (reply.kind === 'popup') {
+      setPopup({ ...reply.surface, name: item.title })
+    } else if (sidePanelSlot?.isConnected) {
+      setPanel({ ...reply.surface, name: item.name })
+      setOpen(false)
+    } else {
+      void request({ kind: 'close', token: reply.surface.token }).catch(() => {})
+      setFailed(true)
     }
   }
 
   const extensionsLabel = translate('settings.browser.extensions.title', 'Extensions')
-  const popup = surface?.kind === 'popup' ? surface : null
-  const panel = surface?.kind === 'sidePanel' ? surface : null
   return (
     <>
       <Popover open={open} onOpenChange={onOpenChange}>
@@ -207,7 +229,7 @@ export function BrowserExtensionControls({
                   variant="ghost"
                   size="icon-sm"
                   aria-label={closeLabel}
-                  onClick={() => setSurface(null)}
+                  onClick={() => setPopup(null)}
                 >
                   <X />
                 </Button>
@@ -241,20 +263,28 @@ export function BrowserExtensionControls({
                 <div key={item.id} className="space-y-1 border-b px-2 py-1 last:border-0">
                   <p className="truncate text-sm font-medium">{item.title}</p>
                   <div className="flex flex-wrap gap-1">
-                    {item.surfaces.includes('popup') ? (
+                    {item.action ? (
                       <Button
                         variant="secondary"
                         size="xs"
-                        onClick={() => void openSurface(item, 'popup')}
+                        disabled={!item.enabled || (item.action === 'sidePanel' && !sidePanelSlot)}
+                        onClick={(event) => void activate(event, item, 'activate')}
                       >
-                        {translate('settings.browser.extensions.actions.popup', 'Open popup')}
+                        {item.action === 'popup'
+                          ? translate('settings.browser.extensions.actions.popup', 'Open popup')
+                          : item.action === 'sidePanel'
+                            ? translate(
+                                'settings.browser.extensions.actions.panel',
+                                'Open side panel'
+                              )
+                            : translate('settings.browser.extensions.actions.run', 'Run action')}
                       </Button>
                     ) : null}
-                    {sidePanelSlot && item.surfaces.includes('sidePanel') ? (
+                    {sidePanelSlot && item.sidePanel && item.action !== 'sidePanel' ? (
                       <Button
                         variant="secondary"
                         size="xs"
-                        onClick={() => void openSurface(item, 'sidePanel')}
+                        onClick={(event) => void activate(event, item, 'openPanel')}
                       >
                         {translate('settings.browser.extensions.actions.panel', 'Open side panel')}
                       </Button>
@@ -275,7 +305,7 @@ export function BrowserExtensionControls({
                   variant="ghost"
                   size="icon-sm"
                   aria-label={closeLabel}
-                  onClick={() => setSurface(null)}
+                  onClick={() => setPanel(null)}
                 >
                   <X />
                 </Button>
