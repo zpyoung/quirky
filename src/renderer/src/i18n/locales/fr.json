@@ -18744,7 +18744,14 @@
         "search": {
           "bold": "gras",
           "bright": "vif",
-          "ansi": "ansi"
+          "ansi": "ansi",
+          "typing": "saisie",
+          "input": "entrée",
+          "jump": "sauter",
+          "bottom": "bas",
+          "scrollback": "historique",
+          "snap": "aligner",
+          "position": "position"
         }
       },
       "nativeChat": {

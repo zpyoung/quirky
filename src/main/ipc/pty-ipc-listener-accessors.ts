@@ -1,6 +1,6 @@
 import { onMock } from './pty-ipc-mock-registry'
 
-type IpcHandlerMap = Map<string, (_event: unknown, args: unknown) => unknown>
+type IpcHandlerMap = Map<string, (_event: unknown, ...args: unknown[]) => unknown>
 type MainWindowDouble = {
   webContents: { on: { mock: { calls: unknown[][] } }; send: { mock: { calls: unknown[][] } } }
 }

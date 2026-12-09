@@ -18592,7 +18592,14 @@
         "search": {
           "bold": "negrita",
           "bright": "brillante",
-          "ansi": "ansi"
+          "ansi": "ansi",
+          "typing": "escritura",
+          "input": "entrada",
+          "jump": "saltar",
+          "bottom": "final",
+          "scrollback": "historial",
+          "snap": "ajustar",
+          "position": "posición"
         }
       },
       "peers": {

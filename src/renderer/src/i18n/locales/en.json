@@ -19083,7 +19083,14 @@
         "search": {
           "bold": "bold",
           "bright": "bright",
-          "ansi": "ansi"
+          "ansi": "ansi",
+          "typing": "typing",
+          "input": "input",
+          "jump": "jump",
+          "bottom": "bottom",
+          "scrollback": "scrollback",
+          "snap": "snap",
+          "position": "position"
         }
       },
       "nativeChat": {

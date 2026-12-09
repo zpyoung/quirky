@@ -18640,7 +18640,14 @@
         "search": {
           "bold": "粗体",
           "bright": "亮色",
-          "ansi": "ansi"
+          "ansi": "ansi",
+          "typing": "输入",
+          "input": "输入内容",
+          "jump": "跳转",
+          "bottom": "底部",
+          "scrollback": "回滚",
+          "snap": "吸附",
+          "position": "位置"
         }
       },
       "nativeChat": {

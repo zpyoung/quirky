@@ -18640,7 +18640,14 @@
         "search": {
           "bold": "굵게",
           "bright": "밝은",
-          "ansi": "ansi"
+          "ansi": "ansi",
+          "typing": "입력 중",
+          "input": "입력",
+          "jump": "이동",
+          "bottom": "맨 아래",
+          "scrollback": "스크롤백",
+          "snap": "맞춤",
+          "position": "위치"
         }
       },
       "nativeChat": {
