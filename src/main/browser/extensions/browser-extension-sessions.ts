@@ -7,6 +7,7 @@ import { browserSessionRegistry } from '../browser-session-registry'
 import { isBrowserRoutePartition } from '../browser-route-identity'
 import { BrowserExtensionProfile } from './browser-extension-profile'
 import { snapshotExtensionTabs } from './api-runtime/browser-tabs'
+import { createWorkerCookieStore } from './api-runtime/worker-cookie-store'
 
 const FIRST_LOAD_WAIT_MS = 3_000
 
@@ -109,7 +110,8 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
   const ready = owner.prepare(
     browserSession,
     () => snapshotExtensionTabs(browserSession),
-    route ? { partition, admitted: isCurrent } : undefined
+    route ? { partition, admitted: isCurrent } : undefined,
+    createWorkerCookieStore
   )
   const deadline = Promise.withResolvers<void>()
   const timer = setTimeout(deadline.resolve, FIRST_LOAD_WAIT_MS)

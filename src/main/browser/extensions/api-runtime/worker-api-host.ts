@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
+import { dispatchCookieCall } from './cookies-api'
+import type { WorkerCookieStore } from './worker-cookie-store'
 import {
   extensionTabId,
   extensionTabQuery,
@@ -119,7 +121,8 @@ export class ExtensionWorkerApiHost {
   constructor(
     private readonly session: ExtensionProtocolSession,
     private readonly admitted: () => boolean,
-    private readonly tabs: () => ExtensionTabSnapshot
+    private readonly tabs: () => ExtensionTabSnapshot,
+    private readonly cookies?: WorkerCookieStore
   ) {}
 
   admit(extensionId: string, grant: WorkerGrant): void {
@@ -164,18 +167,30 @@ export class ExtensionWorkerApiHost {
       return new Response(null, { status: 400 })
     }
     const { token, method, args } = parsed.data
-    if (
-      token !== grant.token ||
-      this.grants.get(id) !== grant ||
-      !this.admitted() ||
-      this.session.extensions.getExtension(id)?.path !== grant.path
-    ) {
+    const current = () =>
+      this.grants.get(id) === grant &&
+      this.admitted() &&
+      this.session.extensions.getExtension(id)?.path === grant.path
+    if (token !== grant.token || !current()) {
       return new Response(null, { status: 403 })
     }
     const headers = { 'access-control-allow-origin': origin, 'cache-control': 'no-store' }
     try {
+      if (method.startsWith('cookies.')) {
+        const reply = await dispatchCookieCall(
+          grant,
+          { method, args },
+          this.tabs,
+          this.cookies,
+          current
+        )
+        return current() ? Response.json(reply, { headers }) : new Response(null, { status: 403 })
+      }
       return Response.json(dispatch(id, grant, { method, args }, this.tabs), { headers })
     } catch {
+      if (method.startsWith('cookies.') && !current()) {
+        return new Response(null, { status: 403 })
+      }
       // Never pass a Node/Electron error (which can contain filesystem paths) to the extension.
       return Response.json({ ok: false, error: 'Extension API call failed' }, { headers })
     }

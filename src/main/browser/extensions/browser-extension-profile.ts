@@ -11,6 +11,7 @@ import {
   ExtensionWorkerApiHost,
   type ExtensionProtocolSession
 } from './api-runtime/worker-api-host'
+import type { WorkerCookieStore } from './api-runtime/worker-cookie-store'
 import { prepareExtensionLoad, type PreparedExtensionLoad } from './api-runtime/worker-load'
 
 const IDLE_TIMEOUT_MS = 60_000
@@ -59,10 +60,11 @@ export class BrowserExtensionProfile {
     )
   }
 
-  prepare(
-    runtime: Runtime,
+  prepare<RuntimeSession extends Runtime>(
+    runtime: RuntimeSession,
     readTabs: () => ExtensionTabSnapshot,
-    route?: RouteAdmission
+    route?: RouteAdmission,
+    cookieStore?: (session: RuntimeSession) => WorkerCookieStore
   ): Promise<void> {
     return this.enqueue(async () => {
       const prepared = this.runtimes.get(runtime)
@@ -87,7 +89,8 @@ export class BrowserExtensionProfile {
         api: new ExtensionWorkerApiHost(
           runtime,
           () => this.isCurrentRuntime(runtime, state),
-          readTabs
+          readTabs,
+          cookieStore?.(runtime)
         )
       }
       this.runtimes.set(runtime, state)

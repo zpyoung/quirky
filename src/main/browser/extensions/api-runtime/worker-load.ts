@@ -228,7 +228,8 @@ export async function prepareExtensionLoad(
       browserExtensionWorkerSource({
         endpoint: EXTENSION_WORKER_CALL,
         token,
-        storage: permissions.has('storage')
+        storage: permissions.has('storage'),
+        cookies: permissions.has('cookies')
       }),
       { flag: 'wx', mode: 0o600 }
     )
