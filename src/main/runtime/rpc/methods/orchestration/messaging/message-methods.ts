@@ -14,6 +14,9 @@ import { resolveOrchestrationParty } from '../../../../orchestration/orchestrati
 import { recordReceiptBeforeNudge, replayMutationNudge } from './mutation-replay-nudge'
 import { resolveReplyRecipient } from './recipient-routing'
 import { helperQuestionAnswerer } from './helper-question-answerer'
+import { deliverQuestionAnswer } from '../../../../orchestration/question-answer-delivery'
+import { withAnswerNext } from '../receipt-next'
+import { supersededReplyWarning } from './superseded-reply-warning'
 import {
   ReplyParams,
   InboxParams,
@@ -90,8 +93,8 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         })
         return recordReceiptBeforeNudge(
           recordMutationReceipt,
-          { ...answered, message: exposeMessage(answered.message) },
-          () => runtime.notifyMessageArrived(`dispatch:${question.dispatch_id}`, 'status')
+          withAnswerNext({ ...answered, message: exposeMessage(answered.message) }),
+          () => deliverQuestionAnswer(runtime, question)
         )
       }
       if (question) {
@@ -110,11 +113,11 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           body: params.body
         })
         const federated = db.getFederatedDispatch(question.dispatch_id)
-        const receipt = {
+        const receipt = withAnswerNext({
           message: exposeMessage(answered.message),
           question: answered.question,
           duplicate: answered.duplicate
-        }
+        })
         if (federated) {
           db.enqueueFederationRelay({
             dispatchId: question.dispatch_id,
@@ -134,7 +137,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           )
         }
         return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-          runtime.notifyMessageArrived(`dispatch:${question.dispatch_id}`, 'status')
+          deliverQuestionAnswer(runtime, question)
         )
       }
 
@@ -144,6 +147,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         originalFrom: original.from_handle,
         originalRunId: original.run_id
       })
+      const warning = supersededReplyWarning(db, original)
       db.markAsRead([original.id])
       const reply = db.insertMessage({
         from: params.from ?? original.to_handle,
@@ -154,7 +158,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         runId: recipient.runId
       })
 
-      const receipt = { message: exposeMessage(reply) }
+      const receipt = { message: exposeMessage(reply), ...(warning ? { warnings: [warning] } : {}) }
       return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
         runtime.notifyMessageArrived(reply.to_handle, reply.type)
       )

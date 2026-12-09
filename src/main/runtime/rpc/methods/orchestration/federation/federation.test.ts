@@ -122,7 +122,7 @@ describe('orchestration federation', () => {
         taskId: task.id,
         state: 'ready',
         server: { environmentId: 'environment_windows', name: 'windows' },
-        setup: { source: 'orchestration_default' },
+        setup: { requested: 'skip', effective: 'skip', source: 'orchestration_default' },
         mutation: { requestId: 'request_windows_worker' }
       }
     })
@@ -237,7 +237,7 @@ describe('orchestration federation', () => {
     })
     const task = createHomeTask()
 
-    const response = await homeDispatcher.dispatch(startRequest(task.id))
+    const response = await homeDispatcher.dispatch(startRequest(task.id, { setup: 'run' }))
 
     expect(response).toMatchObject({
       ok: true,
@@ -258,6 +258,7 @@ describe('orchestration federation', () => {
     workerCapabilities = workerCapabilities.filter(
       (capability) => capability !== ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY
     )
+    const call = vi.spyOn(homeRuntime, 'callOrchestrationWorkerServer')
     const task = createHomeTask()
     const started = await homeDispatcher.dispatch(startRequest(task.id))
     expect(started).toMatchObject({
@@ -272,6 +273,14 @@ describe('orchestration federation', () => {
     })
     expect(homeDb.listPendingFederationRelay(dispatch.id, 'to_worker')).toHaveLength(0)
     expect(workerRuntime.createManagedWorktree).toHaveBeenCalledOnce()
+    expect(call).toHaveBeenCalledWith(
+      'environment_windows',
+      'orchestration.federationAttachStart',
+      expect.objectContaining({ setup: 'skip', setupSource: 'orchestration_default' }),
+      expect.any(Number),
+      expect.any(Object),
+      expect.any(Object)
+    )
     expect(workerRuntime.sendTerminalAgentPrompt).toHaveBeenCalledOnce()
   })
 
@@ -753,15 +762,14 @@ describe('orchestration federation', () => {
     const task = createHomeTask()
     await homeDispatcher.dispatch(startRequest(task.id))
     const dispatch = homeDb.getDispatchContext(task.id)!
+    const relay = homeRuntime.callOrchestrationWorkerServer.bind(homeRuntime)
     vi.spyOn(homeRuntime, 'callOrchestrationWorkerServer').mockImplementation(
-      async (_selector, method) => {
-        if (method === 'status.get') {
-          return { runtimeId: workerRuntime.getRuntimeId(), capabilities: workerCapabilities }
+      (...args: Parameters<typeof relay>) => {
+        if (args[1] === 'orchestration.federationStop') {
+          expect(homeDb.getWorkerDispatch(dispatch.id)?.state).toBe('stopping')
+          return Promise.reject(new Error('connection lost'))
         }
-        if (method === 'orchestration.federationStop') {
-          throw new Error('connection lost')
-        }
-        throw new Error(`Unexpected relay method ${method}`)
+        return relay(...args)
       }
     )
 

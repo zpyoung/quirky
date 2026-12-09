@@ -26,8 +26,13 @@ import type { SFTPWrapper } from 'ssh2'
 import { createManagedCommandMatcher, WINDOWS_CMD_SAFE_PATH } from '../agent-hooks/installer-utils'
 import { WINDOWS_HOOK_STDIN_DRAIN_LABEL } from '../agent-hooks/hook-stdin-contract'
 import { ClaudeHookService } from './hook-service'
-import { CLAUDE_EVENTS } from './claude-managed-hook-events'
-import { getWindowsManagedLifecycleHook, OPENCLAUDE_HOOK_SETTINGS } from './hook-settings'
+import { CLAUDE_EVENTS, getClaudeManagedHookPlan } from './claude-managed-hook-events'
+import {
+  applyManagedHooks,
+  getManagedEventHook,
+  getWindowsManagedLifecycleHook,
+  OPENCLAUDE_HOOK_SETTINGS
+} from './hook-settings'
 
 const CLAUDE_SCRIPT_FILE_NAME = process.platform === 'win32' ? 'claude-hook.cmd' : 'claude-hook.sh'
 const STATUSLINE_SCRIPT_FILE_NAME =
@@ -281,6 +286,68 @@ describe('ClaudeHookService.install', () => {
       rmSync(tmpHome, { recursive: true, force: true })
     }
   })
+
+  it.skipIf(process.platform !== 'darwin')(
+    'upgrades local Claude permission hooks without changing user or async hooks',
+    () => {
+      const tmpHome = mkdtempSync(join(tmpdir(), 'quirky-claude-permission-install-'))
+      vi.stubEnv('HOME', tmpHome)
+      try {
+        const service = new ClaudeHookService()
+        const settingsPath = join(tmpHome, '.claude', 'settings.json')
+        const scriptPath = join(tmpHome, '.quirky', 'agent-hooks', 'claude-hook.sh')
+        mkdirSync(join(tmpHome, '.claude'))
+        const userHook = { type: 'command', command: '/bin/echo user-hook' }
+        writeFileSync(
+          settingsPath,
+          JSON.stringify({
+            hooks: {
+              PermissionRequest: [
+                { matcher: 'Bash', hooks: [userHook] },
+                { matcher: '*', hooks: [{ type: 'command', command: scriptPath, async: true }] }
+              ]
+            }
+          })
+        )
+        expect(service.install(CURRENT_CLAUDE).state).toBe('installed')
+        const settings = JSON.parse(readFileSync(settingsPath, 'utf8'))
+        expect(settings.hooks.PermissionRequest[0]).toEqual({ matcher: 'Bash', hooks: [userHook] })
+        expect(settings.hooks.PermissionRequest[1].hooks[0]).toMatchObject({ async: true })
+        expect(settings.hooks.PermissionRequest).toHaveLength(2)
+        delete settings.hooks.PermissionRequest[1].hooks[0].async
+        writeFileSync(settingsPath, JSON.stringify(settings))
+        expect(service.install(CURRENT_CLAUDE).state).toBe('installed')
+        const upgraded = JSON.parse(readFileSync(settingsPath, 'utf8'))
+        const { PermissionRequest } = upgraded.hooks
+        const stock = getManagedEventHook('PermissionRequest', scriptPath)
+        expect(PermissionRequest[1].hooks[0]).toEqual(stock)
+        expect(stock.timeout).toBe(10)
+        expect(PermissionRequest[2].hooks[0]).toMatchObject({
+          command: expect.stringContaining('claude-worker-approval.sh'),
+          timeout: 130
+        })
+        const oldInstall = applyManagedHooks(
+          upgraded,
+          (name) => getManagedEventHook(name, scriptPath),
+          'claude-hook.sh',
+          getClaudeManagedHookPlan(CURRENT_CLAUDE.claudeVersion)
+        )
+        expect(oldInstall.hooks?.PermissionRequest).toContainEqual(PermissionRequest[2])
+        expect(readFileSync(scriptPath, 'utf8')).not.toContain('claude-permission-ready')
+        const dedicated = readFileSync(
+          join(tmpHome, '.quirky', 'agent-hooks', 'claude-worker-approval.sh'),
+          'utf8'
+        )
+        expect(dedicated).toContain('--max-time 0.5')
+        expect(dedicated.indexOf('/hook/claude-permission-ready')).toBeLessThan(
+          dedicated.indexOf('max_time=126')
+        )
+      } finally {
+        vi.unstubAllEnvs()
+        rmSync(tmpHome, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('writes only the events an old resolved Claude knows and reports that as installed', () => {
     const tmpHome = mkdtempSync(join(tmpdir(), 'quirky-claude-old-version-'))

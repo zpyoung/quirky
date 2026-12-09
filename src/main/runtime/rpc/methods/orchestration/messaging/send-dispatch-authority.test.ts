@@ -143,6 +143,50 @@ describe('orchestration.send Dispatch authority', () => {
       expect(db.listGates({ taskId: task.id })).toHaveLength(0)
     }
   )
+
+  it('routes explicitly addressed coordinator mail to a retained Run instead of the newest Run', async () => {
+    setup()
+    const coordinator = {
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: harness.coordinatorPaneKey
+    }
+    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockReturnValue(harness.coordinatorPaneKey)
+    const older = db.createRun({ objective: 'older', ...coordinator })
+    const newest = db.createRun({ objective: 'newest', ...coordinator })
+
+    await expect(
+      send({
+        from: 'term_coord',
+        to: 'term_coord',
+        run: older.id,
+        subject: 'For the older Run'
+      })
+    ).resolves.toMatchObject({ message: { run_id: older.id, to_handle: `run:${older.id}` } })
+    expect(db.getUnreadRunMailbox(newest.id, 10)).toEqual([])
+  })
+
+  it('lets the coordinator interrupt the exact Dispatch in a retained older Run', async () => {
+    setup()
+    const coordinator = {
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: harness.coordinatorPaneKey
+    }
+    const older = db.createRun({ objective: 'older', ...coordinator })
+    db.createRun({ objective: 'newest', ...coordinator })
+    const task = db.createTask({ spec: 'work', runId: older.id })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker')
+
+    await expect(
+      send({
+        from: 'term_coord',
+        to: `dispatch:${dispatch.id}`,
+        subject: 'Change direction',
+        interrupt: true
+      })
+    ).resolves.toMatchObject({
+      message: { run_id: older.id, to_handle: `dispatch:${dispatch.id}` }
+    })
+  })
 })
 
 // The same delivery plumbing `check` already strips; a send/reply receipt is the same mailbox row.
@@ -313,7 +357,7 @@ describe('orchestration.send to a settled Dispatch mailbox', () => {
     ).rejects.toMatchObject({ code: 'dispatch_inactive' })
   })
 
-  it('names the Run mailbox that is still reachable', async () => {
+  it('names the exact Dispatch for a follow-up, not its Run mailbox', async () => {
     setup()
     const task = db.createTask({ spec: 'worker that already reported' })
     const dispatch = createRootDispatch(db, task.id, 'term_worker')
@@ -325,10 +369,13 @@ describe('orchestration.send to a settled Dispatch mailbox', () => {
         to: `dispatch:${dispatch.id}`,
         subject: 'One more thing'
       })
-    ).rejects.toThrow(new RegExp(`run:${dispatch.run_id}`))
+    ).rejects.toMatchObject({
+      code: 'dispatch_inactive',
+      message: expect.stringContaining(`For new work, send to dispatch:${dispatch.id}`)
+    })
   })
 
-  it('names the Run a settled assignee now coordinates, not the sender Run', async () => {
+  it('never redirects a settled Dispatch into a different Run the assignee coordinates', async () => {
     setup()
     const leadPane = 'tab_lead:22222222-2222-4222-9222-222222222222'
     vi.spyOn(ctx.runtime, 'getLiveTerminalPaneKey').mockReturnValue(leadPane)
@@ -348,13 +395,13 @@ describe('orchestration.send to a settled Dispatch mailbox', () => {
     })
 
     await expect(rejection).rejects.toMatchObject({ code: 'dispatch_inactive' })
-    await expect(rejection).rejects.toThrow(new RegExp(`run:${leadRun.id}`))
+    await expect(rejection).rejects.not.toThrow(new RegExp(`run:${leadRun.id}`))
     await expect(rejection).rejects.not.toThrow(new RegExp(`run:${dispatch.run_id}`))
     expect(db.getInbox()).toEqual([])
     await expect(
       call('orchestration.check', { terminal: 'term_coord', run: leadRun.id })
     ).rejects.toMatchObject({ code: 'consumer_fenced' })
-    // Run addresses are already visible to callers; a hint grants no consuming authority.
+    // Refusing the send changes neither the Run's visibility nor its consuming authority.
     expect(await call('orchestration.runShow', { id: leadRun.id })).toMatchObject({
       run: { id: leadRun.id }
     })

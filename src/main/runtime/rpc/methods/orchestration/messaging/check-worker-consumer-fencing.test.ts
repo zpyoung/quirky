@@ -76,7 +76,11 @@ describe('orchestration.check on a re-attached Dispatch', () => {
 
   it('refuses the stale worker its ack and names the re-attach', async () => {
     const dispatchId = attachedDispatchWithMail()
-    const staleDelivery = (await check(PANE_A)).deliveryId
+    const staleDelivery = db.getOrCreateMailboxDelivery({
+      runId: db.getDispatchContextById(dispatchId)!.run_id,
+      mailboxHandle: `dispatch:${dispatchId}`,
+      consumerGeneration: db.getDispatchContextById(dispatchId)!.consumer_generation
+    })!.delivery.id
     expect(staleDelivery).not.toBeNull()
     reattach(dispatchId)
 
@@ -89,7 +93,11 @@ describe('orchestration.check on a re-attached Dispatch', () => {
 
   it('hands the live worker a fresh Delivery with the same unread mail', async () => {
     const dispatchId = attachedDispatchWithMail()
-    const staleDelivery = (await check(PANE_A)).deliveryId
+    const staleDelivery = db.getOrCreateMailboxDelivery({
+      runId: db.getDispatchContextById(dispatchId)!.run_id,
+      mailboxHandle: `dispatch:${dispatchId}`,
+      consumerGeneration: db.getDispatchContextById(dispatchId)!.consumer_generation
+    })!.delivery.id
     reattach(dispatchId)
 
     const live = await check(PANE_B)
@@ -101,13 +109,13 @@ describe('orchestration.check on a re-attached Dispatch', () => {
     expect(db.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
   })
 
-  it('keeps serving a worker whose process restarted without a re-attach', async () => {
+  it('does not deliver received instructions twice when the worker checks again', async () => {
     attachedDispatchWithMail()
     const first = await check(PANE_A)
 
     const replay = await check(PANE_A)
-    expect(replay.deliveryId).toBe(first.deliveryId)
-    expect(replay.replayed).toBe(true)
+    expect(replay.deliveryId).toBeNull()
+    expect(replay.messages).toEqual([])
     await expect(check(PANE_A, { ack: first.deliveryId })).resolves.toMatchObject({
       acknowledged: first.deliveryId
     })
@@ -115,7 +123,6 @@ describe('orchestration.check on a re-attached Dispatch', () => {
 
   it('refuses the stale worker a plain check, so it cannot steal the next Delivery', async () => {
     const dispatchId = attachedDispatchWithMail()
-    await check(PANE_A)
     reattach(dispatchId)
 
     await expect(check(PANE_A)).rejects.toMatchObject({
@@ -523,9 +530,13 @@ describe.each([false, true])('Dispatch recipient identity (settled=%s)', (settle
   }
   async function expectRun(runId: string) {
     if (settled) {
-      await expect(send()).rejects.toMatchObject({
+      const refusal = send()
+      await expect(refusal).rejects.toMatchObject({
         code: 'dispatch_inactive',
-        message: expect.stringContaining(`Send to run:${runId} instead`)
+        message: expect.stringContaining(`For new work, send to dispatch:${dispatch.id}`)
+      })
+      await expect(refusal).rejects.toMatchObject({
+        message: expect.not.stringContaining(`run:${runId}`)
       })
       expect(state.db.getInbox()).toEqual([])
     } else {

@@ -67,6 +67,10 @@ export type LegacyWorkerRecoveryPorts = {
   onPtyExit: (candidate: LegacyWorkerRecoveryCandidate) => void
   persist: (resolutions: readonly LegacyWorkerRecoveryResolution[]) => Promise<ReadonlySet<string>>
   rollback: (candidate: LegacyWorkerRecoveryCandidate) => void
+  resumeMissing?: (
+    candidate: LegacyWorkerRecoveryCandidate,
+    scope: TerminalWorkspaceLaunchScope
+  ) => Promise<boolean>
   reconcileMissing: (candidate: LegacyWorkerRecoveryCandidate) => boolean
   notifyResolution: (
     candidate: LegacyWorkerRecoveryCandidate,

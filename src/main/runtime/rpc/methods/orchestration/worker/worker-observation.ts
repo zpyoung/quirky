@@ -267,6 +267,7 @@ export function projectFleetWorkerPage(
   const now = Date.now()
   return projectWorkerFleet({
     rows,
+    db,
     attentionFacts: db.getWorkerAttentionFactsForDispatches([dispatchId], now),
     statuses: runtime.getOrchestrationFleetAgentStatusSnapshot(),
     limit: 1,
@@ -317,7 +318,8 @@ export function resolvePinnedFederatedServer(
 
 export async function callFederatedWorkerShow(
   runtime: WorkerTerminalReleaseRuntime,
-  federated: FederatedDispatchRow
+  federated: FederatedDispatchRow,
+  server = resolvePinnedFederatedServer(runtime, federated)
 ): Promise<{
   runtimeEpoch: string
   attachment: {
@@ -330,6 +332,10 @@ export async function callFederatedWorkerShow(
     effects: unknown[]
     residualResources: unknown[]
   }
+  /** Absent from hosts that predate automatic release. */
+  autoReleaseAt?: string | null
+  /** Absent from hosts that predate Keep open. */
+  keptOpen?: boolean
   terminal: unknown
   observation: {
     status: string
@@ -339,7 +345,6 @@ export async function callFederatedWorkerShow(
     agentWait?: RuntimeTerminalInteractiveWait | null
   }
 }> {
-  const server = resolvePinnedFederatedServer(runtime, federated)
   return (await runtime.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.federationShow',
