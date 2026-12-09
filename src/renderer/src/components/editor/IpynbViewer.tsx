@@ -1,3 +1,4 @@
+import { NEW_IPYNB_CONTENT } from '../../../../shared/new-ipynb-content'
 import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import { useCallback, useMemo, useState } from 'react'
 import { AlertCircle, Save } from 'lucide-react'
@@ -43,7 +44,7 @@ type IpynbViewerProps = {
 }
 
 export default function IpynbViewer({
-  content,
+  content: fileContent,
   fileId,
   filePath,
   worktreeId,
@@ -52,6 +53,7 @@ export default function IpynbViewer({
   onDirtyStateHint,
   onSave
 }: IpynbViewerProps): React.JSX.Element {
+  const content = fileContent === '' ? NEW_IPYNB_CONTENT : fileContent
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
   const rootPath = useAppStore((s) => findWorktreeById(s.worktreesByRepo, worktreeId)?.path ?? null)
   const executionHost = useAppStore((s) => resolveNotebookExecutionHost(s, worktreeId))
