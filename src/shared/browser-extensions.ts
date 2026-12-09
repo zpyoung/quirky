@@ -1,6 +1,9 @@
 export type BrowserExtensionPermissions = {
   permissions: string[]
   hostPermissions: string[]
+  optionalPermissions?: string[]
+  optionalHostPermissions?: string[]
+  externallyConnectable?: { sites: string[]; extensionIds: string[] }
 }
 
 export type BrowserExtensionPackage = BrowserExtensionPermissions & {
@@ -25,6 +28,7 @@ export type BrowserExtensionRequest =
   | { kind: 'prepareProfile'; partition: string }
   | { kind: 'list'; profileId: string }
   | { kind: 'prepareInstall'; profileId: string; id: string }
+  | { kind: 'prepareUpdate'; profileId: string; id: string }
   | { kind: 'approveInstall' | 'cancelInstall'; token: string }
   | { kind: 'prepareImport'; token: string; id: string }
   | { kind: 'cancelImport'; token: string }
@@ -49,6 +53,19 @@ export type BrowserExtensionImportCandidate = { id: string; name: string }
 export type BrowserExtensionImportBatchResult =
   | { ok: true; token: string }
   | { ok: false; reason: 'source-changed' | 'destination-unavailable' | 'unavailable' }
+
+/** Compare the components Chromium accepts, treating an omitted trailing component as zero. */
+export function compareBrowserExtensionVersions(left: string, right: string): number {
+  const a = left.split('.')
+  const b = right.split('.')
+  for (let index = 0; index < Math.max(a.length, b.length); index++) {
+    const order = Number(a[index] ?? '0') - Number(b[index] ?? '0')
+    if (order !== 0) {
+      return Math.sign(order)
+    }
+  }
+  return 0
+}
 
 export function parseChromeWebStoreExtensionId(input: string): string | null {
   const text = input.trim()

@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
 import { ipcMain, type WebContents } from 'electron'
 import { z } from 'zod'
 import type { BrowserDataImportSource } from '../../shared/browser-data-import'
 import {
   BROWSER_EXTENSIONS_CHANNEL,
   CHROME_EXTENSION_ID_PATTERN,
+  compareBrowserExtensionVersions,
   type BrowserExtensionApproval,
   type BrowserExtensionImportBatchResult,
   type BrowserExtensionReply
@@ -17,6 +16,10 @@ import {
   browserExtensionProfileForId,
   prepareBrowserExtensionPartition
 } from '../browser/extensions/browser-extension-sessions'
+import {
+  createBrowserExtensionStage,
+  removeStagedBrowserExtension
+} from '../browser/extensions/browser-extension-staging'
 import { prepareWebStoreExtension } from '../browser/extensions/package/web-store-package'
 import { isTrustedBrowserMainFrame } from './browser-renderer-trust'
 
@@ -133,7 +136,7 @@ async function prepareInstall(
       settle()
       controller.abort()
       if (pending.install) {
-        void removeStagedPackage(pending.install.directory)
+        void removeStagedBrowserExtension(pending.install.directory)
       }
     }
   }
@@ -162,20 +165,26 @@ async function prepareInstall(
     controller.signal.throwIfAborted()
     const metadata = await prepareWebStoreExtension(extensionId, directory, controller.signal)
     controller.signal.throwIfAborted()
-    const approval = { ...metadata, id: extensionId, token: randomUUID() }
+    if (existing && !(compareBrowserExtensionVersions(metadata.version, existing.version) > 0)) {
+      settle()
+      await removeStagedBrowserExtension(directory)
+      return null
+    }
+    const approval = {
+      ...metadata,
+      id: extensionId,
+      token: randomUUID(),
+      ...(existing ? { previousVersion: existing.version } : {})
+    }
     pending.install = { approval, directory, profile, settle }
     return approval
   } catch (error) {
     settle()
     if (directory) {
-      await removeStagedPackage(directory)
+      await removeStagedBrowserExtension(directory)
     }
     throw error
   }
-}
-
-async function removeStagedPackage(directory: string): Promise<void> {
-  await rm(directory, { recursive: true, force: true }).catch(() => {})
 }
 
 async function handleRequest(sender: WebContents, raw: unknown): Promise<BrowserExtensionReply> {
@@ -227,7 +236,7 @@ async function handleRequest(sender: WebContents, raw: unknown): Promise<Browser
       }
       return { ok: true }
     } finally {
-      await removeStagedPackage(install.directory)
+      await removeStagedBrowserExtension(install.directory)
     }
   }
   const profile = browserExtensionProfileForId(request.profileId)

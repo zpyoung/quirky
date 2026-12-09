@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { BrowserExtensionApproval } from '../../../../shared/browser-extensions'
 import { Button } from '../ui/button'
+import { BrowserExtensionAccessReview } from './BrowserExtensionAccessReview'
 import {
   Dialog,
   DialogContent,
