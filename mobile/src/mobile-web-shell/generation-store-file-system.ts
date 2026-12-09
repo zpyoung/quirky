@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system'
+import { requireOptionalNativeModule } from 'expo-modules-core'
 
-/** Root of the whole mobile-web cache, one level under the OS cache directory. */
-export const MOBILE_WEB_CACHE_DIRECTORY_NAME = 'mobile-web'
+const MOBILE_WEB_CACHE_DIRECTORY_NAME = 'mobile-web'
 
 export type GenerationDirectoryEntry = {
   readonly name: string
@@ -52,8 +52,17 @@ export function generationDirectoryPath(uri: string): string {
 }
 
 export function createExpoGenerationFileSystem(): GenerationFileSystem {
+  const shell = requireOptionalNativeModule<{ generationStoreDirectory?: () => string }>(
+    'QuirkyMobileWebShell'
+  )
+  let rootUri: string | undefined
+  try {
+    rootUri = shell?.generationStoreDirectory?.()
+  } catch {
+    // Retain the legacy cache when the native migration did not finish.
+  }
   return {
-    rootUri: new Directory(Paths.cache, MOBILE_WEB_CACHE_DIRECTORY_NAME).uri,
+    rootUri: rootUri ?? new Directory(Paths.cache, MOBILE_WEB_CACHE_DIRECTORY_NAME).uri,
     async list(uri) {
       const directory = new Directory(uri)
       if (!directory.exists) {

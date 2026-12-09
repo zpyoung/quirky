@@ -7,10 +7,22 @@ import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
 
 class QuirkyMobileWebShellModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("QuirkyMobileWebShell")
+
+    Function("generationStoreDirectory") {
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      val directory = File(context.filesDir, "mobile-web")
+      val legacy = File(context.cacheDir, "mobile-web")
+      if (!directory.exists() && legacy.isDirectory) {
+        check(legacy.renameTo(directory)) { "Could not move the page build cache" }
+      }
+      check(directory.isDirectory || directory.mkdirs()) { "Could not create the page build folder" }
+      Uri.fromFile(directory).toString()
+    }
 
     // Takes a FileProvider content:// URI; the grant lets the chosen viewer read Quirky's cache file.
     AsyncFunction("presentPdf") { uri: String ->
