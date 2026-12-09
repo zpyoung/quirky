@@ -19,6 +19,10 @@ const EXPECTED_MATRIX = {
     actions: 'read',
     contents: 'read'
   },
+  '.github/workflows/release-mac-build.yml#standalone-quirkyd': {
+    actions: 'read',
+    contents: 'write'
+  },
   ...Object.fromEntries(
     [
       'changes',
