@@ -19,7 +19,8 @@ export function useMountedTerminalHandles(
   const mounted = [
     activeHandle,
     ...visited.filter(
-      (handle) => handle !== activeHandle && terminals.some((terminal) => terminal.handle === handle)
+      (handle) =>
+        handle !== activeHandle && terminals.some((terminal) => terminal.handle === handle)
     )
   ].slice(0, 3)
   setVisited(mounted)

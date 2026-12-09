@@ -9,7 +9,9 @@ export function useTerminalHostDisplaySettings(
   connState: ConnectionState
 ) {
   const trimsGutterRef = useRef(true)
-  const [terminalHostSettings, setTerminalHostSettings] = useState(DEFAULT_MOBILE_TERMINAL_HOST_SETTINGS)
+  const [terminalHostSettings, setTerminalHostSettings] = useState(
+    DEFAULT_MOBILE_TERMINAL_HOST_SETTINGS
+  )
 
   useEffect(() => {
     if (!client || connState !== 'connected') {
