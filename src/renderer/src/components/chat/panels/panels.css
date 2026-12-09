@@ -12,6 +12,10 @@
   font-size: var(--text-sm);
 }
 
+.native-chat-panel-panel[data-plan-pending] {
+  border-color: var(--primary);
+}
+
 .native-chat-brainstorm-panel {
   flex: none;
   width: calc(var(--spacing) * 72);
@@ -111,6 +115,7 @@
 .native-chat-panel-plan-answers {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: calc(var(--spacing) * 2);
   padding: calc(var(--spacing) * 3);
   border-top: 1px solid var(--border);
