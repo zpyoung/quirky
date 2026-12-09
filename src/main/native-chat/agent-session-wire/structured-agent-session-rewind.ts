@@ -8,7 +8,6 @@ import {
   type AgentSessionRewindResult
 } from '../../../shared/agent-session-rewind'
 import type { AgentSessionMutationResult } from '../../../shared/agent-session-wire'
-import type { AgentSessionOperationOutcome } from '../../../shared/agent-session-operation-ledger'
 import {
   agentSessionFingerprintConflict,
   computeAgentSessionPayloadFingerprint
@@ -29,7 +28,7 @@ import {
 } from './structured-agent-session-mutation-admission'
 import { hostStructuredAgentSessionCurrentWork } from './structured-agent-session-host-current-work'
 import { conversationCommandBlocked } from './structured-conversation-command-admission'
-import { completedStructuredRewind } from './structured-rewind-replay'
+import { rewindOutcomes, rewindResultAtCurrentPosition } from './structured-rewind-replay'
 import { rewindRefusal, rewindRefusalBehindClear } from './structured-rewind-refusal'
 import {
   isStructuredRewindTarget,
@@ -51,7 +50,6 @@ import {
   restoreStructuredRewindFilesFirst,
   settleStructuredRewindProvider
 } from './structured-rewind-files'
-import type { AgentSessionTurnContext } from './structured-agent-session-turns'
 import { rewindPortableStructuredAgentSession } from './structured-rewind-portable'
 
 export async function rewindStructuredAgentSession(
@@ -272,7 +270,7 @@ async function rewindOnLiveSegment(
         }
       }
     })
-    return withCurrentPosition(context, sessionId, result)
+    return rewindResultAtCurrentPosition(context, sessionId, result)
   }
   return runWithReadyStructuredAgentSessionOperation(
     context,
@@ -300,47 +298,6 @@ const rewindOperation = (params: AgentSessionRewindParams) => ({
   method: 'agentSession.rewind',
   fields: agentSessionRewindFields(params)
 })
-
-/** What a rewind records for its operation id and answers a replay with. */
-function rewindOutcomes(
-  context: StructuredAgentSessionMutationContext,
-  caller: StructuredAgentSessionCaller,
-  params: AgentSessionRewindParams
-) {
-  const { sessionId, clientOperationId } = params.envelope
-  return {
-    settledOutcome: (rewind: AgentSessionRewindResult): AgentSessionOperationOutcome => ({
-      status: 'succeeded',
-      sessionId,
-      rewind
-    }),
-    replay: (
-      _ctx: AgentSessionTurnContext,
-      outcome: AgentSessionOperationOutcome
-    ): AgentSessionRewindResult | null =>
-      outcome.status === 'succeeded' && outcome.rewind
-        ? outcome.rewind
-        : completedStructuredRewind(
-            context.deps.store.getRecord(sessionId)?.rewind,
-            caller.callerKey,
-            clientOperationId
-          )
-  }
-}
-
-function withCurrentPosition(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string,
-  result: AgentSessionMutationResult<AgentSessionRewindResult>
-): AgentSessionMutationResult<AgentSessionRewindResult> {
-  return result.ok
-    ? {
-        ...result,
-        fence: context.deps.store.getRecord(sessionId)!.lease.runtimeFence,
-        cursor: context.sessions.get(sessionId)!.journal.cursor()
-      }
-    : result
-}
 
 type EnteredSegment =
   | { kind: 'same'; restore?: SegmentRestore }
@@ -554,5 +511,5 @@ async function rewindIntoFreshSegment(
       }
     })
   )
-  return withCurrentPosition(context, sessionId, result)
+  return rewindResultAtCurrentPosition(context, sessionId, result)
 }
