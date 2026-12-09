@@ -7,13 +7,15 @@ import {
 } from '@/components/github/PRFilterPickers'
 import { cn } from '@/lib/utils'
 import type { ParsedTaskQuery } from '../../../../shared/task-query'
+import { filterAuthorsValue, filterLabelsValue } from '@/components/github/pr-filter-value-summary'
 import { translate } from '@/i18n/i18n'
 
 export type PRFilterChange = {
-  author?: string | null
+  authors?: string[]
   assignee?: string | null
   reviewer?: { kind: 'requested' | 'reviewed-by'; login: string } | null
   labels?: string[]
+  selection?: { qualifier: 'authors' | 'labels'; value: string; selected: boolean }
   state?: 'open' | 'closed' | 'merged' | 'all'
   draft?: boolean
 }
@@ -177,17 +179,12 @@ export function SectionMenu({
     {
       key: 'author',
       label: translate('auto.components.github.PRFilterSections.24754c44ad', 'Author'),
-      value: parsed.author
+      value: filterAuthorsValue(parsed.authors)
     },
     {
       key: 'label',
       label: translate('auto.components.github.PRFilterSections.b1d9fdea08', 'Label'),
-      value:
-        parsed.labels.length === 0
-          ? null
-          : parsed.labels.length === 1
-            ? parsed.labels[0]
-            : `${parsed.labels.length} labels`
+      value: filterLabelsValue(parsed.labels)
     },
     ...(kind === 'prs'
       ? [
@@ -286,16 +283,20 @@ export function SectionDetail({
         <StatusSection parsed={parsed} kind={kind} onSelect={onSelect} />
       ) : null}
       {section === 'author' ? (
-        <SingleSelectList
+        <MultiSelectList
           options={authorOpts}
-          activeValue={parsed.author}
+          selected={parsed.authors}
           loading={false}
           error={null}
           searchPlaceholder="Filter or type a login..."
           emptyText={translate('auto.components.github.PRFilterSections.458ea3602b', 'No authors')}
           allowCustomValue
           renderOption={(opt) => <UserOptionRow option={opt} />}
-          onSelect={(value) => onSelect({ author: value })}
+          onChange={(next, selection) =>
+            onSelect(
+              selection ? { selection: { qualifier: 'authors', ...selection } } : { authors: next }
+            )
+          }
         />
       ) : null}
       {section === 'assignee' ? (
@@ -319,7 +320,11 @@ export function SectionDetail({
           error={labelsError}
           searchPlaceholder="Filter labels..."
           emptyText={translate('auto.components.github.PRFilterSections.de26e2eb06', 'No labels')}
-          onChange={(next) => onSelect({ labels: next })}
+          onChange={(next, selection) =>
+            onSelect(
+              selection ? { selection: { qualifier: 'labels', ...selection } } : { labels: next }
+            )
+          }
         />
       ) : null}
       {section === 'reviewer' ? (

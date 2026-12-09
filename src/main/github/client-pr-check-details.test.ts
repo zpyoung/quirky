@@ -178,6 +178,52 @@ describe('getPRCheckDetails', () => {
     )
   })
 
+  it.each([
+    { status: 'completed', count: 0, calls: 1 },
+    { status: 'in_progress', count: 0, calls: 2 },
+    { status: 'completed', count: 1, calls: 2 },
+    { status: 'completed', count: undefined, calls: 2 }
+  ])(
+    'only skips authoritative empty annotations for a completed check: %j',
+    async ({ status, count, calls }) => {
+      getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+      ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+        if (args[1] === 'repos/acme/widgets/check-runs/88') {
+          return {
+            stdout: JSON.stringify({
+              name: 'verify',
+              status,
+              conclusion: status === 'completed' ? 'failure' : null,
+              output: { title: 'Output retained', summary: 'Details', annotations_count: count }
+            })
+          }
+        }
+        if (args[1] === 'repos/acme/widgets/check-runs/88/annotations?per_page=20') {
+          return {
+            stdout: JSON.stringify(
+              count === 1
+                ? [
+                    {
+                      path: 'src/index.ts',
+                      start_line: 1,
+                      end_line: 1,
+                      annotation_level: 'failure',
+                      message: 'Retained'
+                    }
+                  ]
+                : []
+            )
+          }
+        }
+        throw new Error(`Unexpected request: ${args.join(' ')}`)
+      })
+      const details = await getPRCheckDetails('/repo-root', { checkRunId: 88 })
+      expect(details).toMatchObject({ title: 'Output retained', summary: 'Details', status })
+      expect(details?.annotations).toHaveLength(count === 1 ? 1 : 0)
+      expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(calls)
+    }
+  )
+
   it('rejects provider failures so callers can distinguish them from unavailable details', async () => {
     getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
     ghExecFileAsyncMock.mockRejectedValueOnce(new Error('authentication failed'))
@@ -359,5 +405,52 @@ describe('getPRCheckDetails', () => {
     )
     expect(logCalls).toHaveLength(2)
     expect(logCalls[1]?.[1]).toEqual(expect.objectContaining({ host: 'github.acme-corp.com' }))
+  })
+
+  it('reads a fine-grained token check from its Actions job when the check run is refused', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    const job = {
+      id: 71,
+      run_id: 7,
+      name: 'pytest',
+      status: 'completed',
+      conclusion: 'success',
+      html_url: 'https://github.com/acme/widgets/actions/runs/7/job/71',
+      started_at: '2026-11-10T10:00:00Z',
+      completed_at: '2026-11-10T10:05:00Z',
+      steps: []
+    }
+    ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+      const path = args.at(-1) ?? ''
+      if (path.includes('/check-runs/71')) {
+        throw Object.assign(new Error(`Command failed: gh api ${path}`), {
+          stderr: 'gh: Resource not accessible by personal access token (HTTP 403)\n',
+          stdout: ''
+        })
+      }
+      if (path.endsWith('/actions/jobs/71')) {
+        return { stdout: JSON.stringify(job), stderr: '' }
+      }
+      if (path.includes('/actions/runs/7/jobs')) {
+        return { stdout: JSON.stringify({ jobs: [job] }), stderr: '' }
+      }
+      throw new Error(`unexpected ${path}`)
+    })
+
+    const details = await getPRCheckDetails('/repo-root', {
+      checkRunId: 71,
+      workflowRunId: 7,
+      checkName: 'pytest'
+    })
+
+    expect(details).toMatchObject({
+      name: 'pytest',
+      status: 'completed',
+      conclusion: 'success',
+      url: 'https://github.com/acme/widgets/actions/runs/7/job/71',
+      startedAt: '2026-11-10T10:00:00Z',
+      completedAt: '2026-11-10T10:05:00Z',
+      jobs: [{ id: 71, name: 'pytest', status: 'completed', conclusion: 'success' }]
+    })
   })
 })

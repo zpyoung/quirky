@@ -103,8 +103,9 @@ function primeLookup(
       return { stdout: JSON.stringify(options.branchResult ? [pr] : []) }
     }
     if (args[0] === 'api' && args[1].includes('/pulls?head=')) {
+      // REST branch lookups revalidate with `gh api --include`, so replies carry HTTP headers.
       return {
-        stdout: JSON.stringify(
+        stdout: `HTTP/2.0 200 OK\n\n${JSON.stringify(
           options.branchResult && !options.trackedBranchMiss
             ? [
                 {
@@ -123,7 +124,7 @@ function primeLookup(
                 }
               ]
             : []
-        )
+        )}`
       }
     }
     if (args[0] === 'pr' && args[1] === 'view' && args[2] === '7') {

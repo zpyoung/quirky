@@ -30,7 +30,8 @@ vi.mock('./github-enterprise-repository', async (importOriginal) => ({
 }))
 
 vi.mock('../git/remote-name-listing', () => ({
-  shouldProbeGitRemote: shouldProbeGitRemoteMock
+  shouldProbeGitRemote: shouldProbeGitRemoteMock,
+  listCachedRemoteNames: async () => null
 }))
 
 import {

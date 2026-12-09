@@ -20,6 +20,7 @@ import {
   type LocalGitExecOptions
 } from './gl-utils'
 import { encodedProject } from './project-path-encoding'
+import { isTaskRepositoryIneligible } from '../git/task-repository-eligibility'
 
 const INVOLVEMENT_PARAM: Record<GitLabMRInvolvement, string> = {
   authored: 'author_id',
@@ -95,6 +96,9 @@ export async function listMergeRequests(
     localGitOptions
   )
   if (!projectRef) {
+    if (await isTaskRepositoryIneligible(repoPath, 'gitlab', connectionId, localGitOptions)) {
+      return { items: [], page, perPage, totalCount: 0, totalPages: 0 }
+    }
     if (involvement) {
       // before the SSH not_found: the task page hides that type, so the empty list would read as "none of yours"
       return {
@@ -165,7 +169,7 @@ export async function listMergeRequests(
         perPage,
         totalCount: 0,
         totalPages: 0,
-        error: classifyListFetchError(err)
+        error: classifyListFetchError(err, 'merge requests')
       }
     } finally {
       release()
@@ -194,15 +198,19 @@ export async function listMergeRequests(
       execOptions
     )
     const data = parseGlabJsonList<Parameters<typeof mapMRToWorkItem>[0]>(body)
+    const headerTotalCount = parseGlabPaginationHeader(headers['x-total'], 0)
+    // Why: GitLab omits both totals past 10,000 rows and proxies can strip them; a full page advertises one more probe.
+    const probedTotalPages = data.length < perPage ? page : page + 1
     return {
       items: data.map((d) => mapMRToWorkItem(d, repoId, projectRef)),
       page,
       perPage,
-      totalCount: parseGlabPaginationHeader(headers['x-total'], 0) ?? 0,
-      // Why: GitLab may omit x-total-pages for 'all' or large per_page; fall back to ceil(total/perPage).
+      totalCount: headerTotalCount ?? 0,
       totalPages:
         parseGlabPaginationHeader(headers['x-total-pages'], 1) ??
-        Math.max(1, Math.ceil((parseGlabPaginationHeader(headers['x-total'], 0) ?? 0) / perPage))
+        (headerTotalCount === undefined
+          ? probedTotalPages
+          : Math.max(1, Math.ceil(headerTotalCount / perPage)))
     }
   } catch (err) {
     return {
@@ -214,7 +222,7 @@ export async function listMergeRequests(
       error:
         err instanceof GitLabSignInRequiredError
           ? { type: 'permission_denied', message: SIGN_IN_REQUIRED_MESSAGE }
-          : classifyListFetchError(err)
+          : classifyListFetchError(err, 'merge requests')
     }
   } finally {
     release()

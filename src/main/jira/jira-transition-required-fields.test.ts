@@ -121,7 +121,7 @@ describe('required Jira transition fields', () => {
     const { listTransitions } = await import('./jira-transition-queries')
     await expect(listTransitions('APP-1')).rejects.toThrow('Unauthorized')
     expect(jiraRequest).toHaveBeenCalledTimes(1)
-    expect(clearToken).toHaveBeenCalledWith('site-1')
+    expect(clearToken).toHaveBeenCalledWith(entry)
   })
 
   it('keeps old-client bare transitions and Server comments compatible', async () => {

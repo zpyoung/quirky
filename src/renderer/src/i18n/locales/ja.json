@@ -2327,7 +2327,7 @@
         "99c2755218": "Issue を検索するか JQL を入力、例: project = ABC",
         "2ff9fd71fd": "Jira Issue を更新する",
         "0b65d3fb2c": "Linear プロジェクトを検索…",
-        "eec0c5c079": "Linear Issue を検索…",
+        "eec0c5c079": "検索…",
         "8964184a8b": "Linear を更新",
         "3feb524d42": "新規 Linear Issue",
         "0cbf7e5cf3": "Linear タスクモード",
@@ -2924,7 +2924,11 @@
           "4e50c7bc03": "担当者",
           "7bf3a6e5ac": "著者",
           "66256a73b3": "状態",
-          "3ce4d5e96e": "PRs"
+          "3ce4d5e96e": "PRs",
+          "labelCount_one": "{{count}} 件のラベル",
+          "labelCount_other": "{{count}} 件のラベル",
+          "authorCount_one": "{{count}} 人の作成者",
+          "authorCount_other": "{{count}} 人の作成者"
         },
         "github": {
           "rate": {
@@ -18951,7 +18955,8 @@
     "jiraUserPicker": {
       "select": "{{value0}} を選択してください",
       "search": "ユーザーを検索する",
-      "empty": "ユーザーが見つかりませんでした"
+      "empty": "ユーザーが見つかりませんでした",
+      "useKnownId": "既知のユーザー ID「{{value0}}」を使用"
     },
     "status": {
       "bar": {
@@ -20850,7 +20855,9 @@
       "chooseTransition": "ステータス変更を選択:",
       "cancel": "キャンセル",
       "noTransition": "{{key}} では {{column}} へのステータス変更を利用できません。",
-      "queryTooLong": "Jira クエリが長すぎます。クエリを短くするか、フィルターをクリアしてください。"
+      "queryTooLong": "Jira クエリが長すぎます。クエリを短くするか、フィルターをクリアしてください。",
+      "reorderColumn": "{{column}} を並び替え",
+      "reorderColumnHint": "このレーンの Issue: {{count}} 件。左右の矢印キーで移動できます。"
     },
     "favourites": {
       "activeLabel": "Jira のお気に入り: {{name}}",

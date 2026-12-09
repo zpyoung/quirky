@@ -11,8 +11,12 @@ import {
   validateTaskPageGitHubDuplicateTarget,
   type TaskPageGitHubCloseAction
 } from '@/components/task-page-github-status-actions'
-import { parseOwnerRepoFromItemUrl } from '@/components/github/github-work-item-identity'
+import {
+  parseOwnerRepoFromItemUrl,
+  resolveGitHubItemUrlRepository
+} from '@/components/github/github-work-item-identity'
 import { translate } from '@/i18n/i18n'
+import { publishTaskPageGitHubDialogAssigneeChange } from '@/components/task-page-github-dialog-state-authority'
 import type { GitHubItemDialogEditSectionProps } from '../load-item-details/github-item-dialog-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getGitHubRepositoryLabelsUrl } from './repository-labels-url'
@@ -78,7 +82,7 @@ function GHEditSectionItem({
     [projectOrigin, patchProjectRowContent]
   )
 
-  const issueRepo = useMemo(() => parseOwnerRepoFromItemUrl(item.url), [item.url])
+  const issueRepo = useMemo(() => resolveGitHubItemUrlRepository(item), [item])
   const metadataOptions = useMemo(
     () => ({ target: ownerTarget, ownerRepo: issueRepo }),
     [ownerTarget, issueRepo]
@@ -272,6 +276,39 @@ function GHEditSectionItem({
     ]
   )
 
+  const publishAssigneeChange = useCallback(
+    (login: string, assigned: boolean) => {
+      const user = repoAssignees.data.find((candidate) => candidate.login === login) ??
+        item.assignees?.find((candidate) => candidate.login === login) ?? {
+          login,
+          name: null,
+          avatarUrl: ''
+        }
+      const next = publishTaskPageGitHubDialogAssigneeChange({
+        repoId: item.repoId,
+        itemId: item.id,
+        user,
+        assigned,
+        baseUsers: item.assignees ?? [],
+        sourceContext
+      })
+      patchWorkItem(item.id, { assignees: next }, item.repoId, {
+        sourceContext,
+        ownerRepo: projectOrigin ?? issueRepo
+      })
+    },
+    [
+      item.assignees,
+      item.id,
+      item.repoId,
+      repoAssignees.data,
+      sourceContext,
+      projectOrigin,
+      issueRepo,
+      patchWorkItem
+    ]
+  )
+
   const handleAssigneeToggle = useCallback(
     (login: string) => {
       runGHEditAssigneeToggle({
@@ -288,10 +325,12 @@ function GHEditSectionItem({
         run,
         setLocalAssignees,
         patchProjectRowIfNeeded,
+        publishAssigneeChange,
         onMutated
       })
     },
     [
+      publishAssigneeChange,
       item.number,
       item.repoId,
       assigneesItemKey,

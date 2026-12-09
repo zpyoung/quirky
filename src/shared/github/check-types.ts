@@ -1,3 +1,5 @@
+import type { GitLabProjectRef } from '../gitlab-types'
+
 export type PRCheckDetail = {
   name: string
   status: 'queued' | 'in_progress' | 'completed'
@@ -23,6 +25,7 @@ export type PRCheckDetail = {
   // Why: the GitLab job trace API is addressed by numeric job id only, so the
   // Checks panel cannot load a job log without carrying it on the row.
   gitlabJobId?: number
+  gitlabJobProjectRef?: GitLabProjectRef
 }
 
 export type PRCheckAnnotation = {

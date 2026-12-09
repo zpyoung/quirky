@@ -90,7 +90,7 @@ describe('gh-account-token', () => {
     expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
       ['auth', 'token', '--user', 'Alice', '--hostname', 'github.com'],
       expect.objectContaining({ timeout: 10_000 }),
-      undefined
+      expect.any(Object)
     )
   })
 

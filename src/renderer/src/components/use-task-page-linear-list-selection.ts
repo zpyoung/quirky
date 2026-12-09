@@ -1,5 +1,5 @@
 import type { TaskPageGitLabLoadingModel } from './use-task-page-gitlab-loading'
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { LINEAR_ISSUE_LIST_MAX } from '../../../shared/linear/issue-read-limits'
 import { findTaskPageLinearIssue } from '@/components/task-page-cache-selectors'
 import type { LinearTeam } from '../../../shared/linear/workspace-types'
@@ -189,14 +189,25 @@ export function useTaskPageLinearListSelectionPrelude(model: TaskPageGitLabLoadi
   }, [availableTeams, linearIssueTeams])
 
   // Why: team IDs belong to one workspace, so a workspace switch must not leave the list filtered by stale team IDs.
-  useEffect(() => {
-    if (linearTeamOptions.length === 0) {
-      return
-    }
+  // Reconcile during render, keyed on team ids: options are rebuilt every render while an issue target change is pending.
+  const linearTeamOptionIds = useMemo(
+    () => linearTeamOptions.map((team) => team.id).join('\n'),
+    [linearTeamOptions]
+  )
+  const [reconciledTeamInputs, setReconciledTeamInputs] = useState<{
+    teamIds: string
+    selection: string[] | null
+  } | null>(null)
+  if (
+    linearTeamOptions.length > 0 &&
+    (reconciledTeamInputs?.teamIds !== linearTeamOptionIds ||
+      reconciledTeamInputs.selection !== defaultLinearTeamSelection)
+  ) {
+    setReconciledTeamInputs({ teamIds: linearTeamOptionIds, selection: defaultLinearTeamSelection })
     setLinearTeamSelection(
       reconcileLinearTeamSelection(linearTeamOptions, defaultLinearTeamSelection)
     )
-  }, [linearTeamOptions, defaultLinearTeamSelection])
+  }
   const nextModel = model as typeof model & {
     defaultLinearTeamSelection: typeof defaultLinearTeamSelection
     linearTeamSelection: typeof linearTeamSelection

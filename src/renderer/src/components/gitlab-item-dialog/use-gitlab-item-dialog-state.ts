@@ -1,5 +1,5 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: GitLab item dialogs reset draft/provider state and hydrate details from GitLab IPC when the selected item identity changes. */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { GitLabAssignableUser, GitLabWorkItemDetails } from '../../../../shared/gitlab-types'
 import type { JobTraceState } from '../gitlab-item-dialog-parts'
@@ -41,6 +41,11 @@ export function useGitLabItemDialogState(itemId: string | null) {
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
   const [actionInFlight, setActionInFlight] = useState<'close' | 'reopen' | 'merge' | null>(null)
   const mountedRef = useMountedRef()
+  // Why: a slow reply must not land on whichever item the dialog shows when it arrives.
+  const itemIdRef = useRef(itemId)
+  useEffect(() => {
+    itemIdRef.current = itemId
+  }, [itemId])
   const updateCommentDraft = useCallback(
     (value: string): void => {
       setCommentDraftState({ itemId, value })
@@ -62,6 +67,7 @@ export function useGitLabItemDialogState(itemId: string | null) {
     inlineCommentFilePath,
     inlineCommentLine,
     inlineCommentSubmitting,
+    itemIdRef,
     jobTraceById,
     labelDraft,
     labelOptions,
