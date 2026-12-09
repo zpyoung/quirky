@@ -136,9 +136,9 @@ export function useSettingsStoreModel() {
     getInitialMountedSectionIds
   )
   const [pendingNavRequestTick, setPendingNavRequestTick] = useState(0)
-  const [highlightedSettingsTargetId, setHighlightedSettingsTargetId] = useState<string | null>(
-    null
-  )
+  const [highlightedSettingsTarget, setHighlightedSettingsTarget] = useState<{
+    id: string
+  } | null>(null)
   const [quickCommandAddIntentSignal, setQuickCommandAddIntentSignal] = useState(0)
   const [sshHostAddIntentSignal, setSshHostAddIntentSignal] = useState(0)
   const [remoteServerAddIntentSignal, setRemoteServerAddIntentSignal] = useState(0)
@@ -230,8 +230,8 @@ export function useSettingsStoreModel() {
     setMountedSectionIds,
     pendingNavRequestTick,
     setPendingNavRequestTick,
-    highlightedSettingsTargetId,
-    setHighlightedSettingsTargetId,
+    highlightedSettingsTarget,
+    setHighlightedSettingsTarget,
     quickCommandAddIntentSignal,
     setQuickCommandAddIntentSignal,
     sshHostAddIntentSignal,

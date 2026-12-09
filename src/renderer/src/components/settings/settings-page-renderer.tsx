@@ -1,5 +1,6 @@
 import { ActiveSettingsSectionProvider, SettingsSection } from './SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
+import { SettingsHeader } from './SettingsHeader'
 import { SettingsSidebar } from './SettingsSidebar'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
@@ -77,6 +78,19 @@ export function renderSettingsLoading(
 
 export function renderSettingsPage(context: SettingsRenderContext): React.JSX.Element {
   const { model, interactions, navigation, actions, view } = context
+  const activeSectionTitle =
+    navigation.navSectionById.get(model.activeSectionId)?.title ??
+    translate('auto.components.settings.Settings.7807c11c4d', 'General')
+  const hostPicker =
+    !model.isWebClient &&
+    shouldShowSettingsHostScopePicker(model.settingsHostScope, model.runtimeEnvironments) ? (
+      <SettingsHostScopePicker
+        scope={model.settingsHostScope}
+        environments={model.runtimeEnvironments}
+        onChoose={model.setSettingsHostChoice}
+      />
+    ) : null
+
   return (
     <div
       ref={interactions.setSettingsRootNode}
@@ -88,22 +102,21 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
         generalGroups={view.generalNavGroups}
         repoSections={view.repoNavSections}
         hasRepos={model.repos.length > 0}
+        searchCandidates={navigation.searchCandidates}
         searchInputRef={interactions.searchInputRef}
-        // Why: deep-links open panes/modals that own focus; plain entry lands in search.
         searchAutoFocus={model.settingsNavigationTarget == null}
         onBack={interactions.closeSettingsPageWithPromptGuard}
         onSelectSection={actions.scrollToSection}
+        onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {!model.isWebClient &&
-        shouldShowSettingsHostScopePicker(model.settingsHostScope, model.runtimeEnvironments) ? (
-          <SettingsHostScopePicker
-            scope={model.settingsHostScope}
-            environments={model.runtimeEnvironments}
-            onChoose={model.setSettingsHostChoice}
-          />
-        ) : null}
+        <SettingsHeader
+          title={activeSectionTitle}
+          hostPicker={hostPicker}
+          onGeneral={() => void actions.scrollToSection('general')}
+          onClose={() => void interactions.closeSettingsPageWithPromptGuard()}
+        />
         <div
           ref={interactions.setContentScrollNode}
           className={cn(

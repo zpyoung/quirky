@@ -349,6 +349,17 @@
     "followSymlinkedDirectoriesDescription": "Recherchez les dossiers liés dans Quick Open et développez les dossiers liés locaux dans l'Explorateur de fichiers.",
     "accounts": {
       "claudeRemoveFolder": "Quirky supprime le dossier Claude de ce compte et sa connexion de cet ordinateur. L'historique de chat partagé avec Système par défaut est conservé. S'il est sélectionné, le prochain Claude que vous démarrez utilise Système par défaut."
+    },
+    "breadcrumb": {
+      "label": "Settings breadcrumb",
+      "settings": "Settings",
+      "close": "Close settings"
+    },
+    "search": {
+      "clear": "Clear search",
+      "results": "Settings search results",
+      "moreResults": "{{value0}} more · keep typing to narrow",
+      "noResults": "No settings match “{{value0}}”"
     }
   },
   "menu": {

@@ -87,9 +87,7 @@ export function renderDeveloperPermissionsSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('developer-permissions')}
     >
-      {view.isSectionMounted('developer-permissions') ? (
-        <DeveloperPermissionsPane highlightedSettingId={model.highlightedSettingsTargetId} />
-      ) : null}
+      {view.isSectionMounted('developer-permissions') ? <DeveloperPermissionsPane /> : null}
     </SettingsSection>
   ) : null
 }

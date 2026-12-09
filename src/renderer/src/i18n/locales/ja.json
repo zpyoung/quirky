@@ -245,6 +245,17 @@
     "followSymlinkedDirectoriesDescription": "クイックオープンでリンクされたフォルダーを検索し、ファイルエクスプローラーでローカルのリンクされたフォルダーを展開します。",
     "accounts": {
       "claudeRemoveFolder": "Quirky はこのアカウントの Claude フォルダーとサインイン情報をこのコンピュータから削除します。システムのデフォルトと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude はシステムのデフォルトを使用します。"
+    },
+    "breadcrumb": {
+      "label": "設定のパンくずリスト",
+      "settings": "設定",
+      "close": "設定を閉じる"
+    },
+    "search": {
+      "clear": "検索をクリア",
+      "results": "設定の検索結果",
+      "moreResults": "ほか {{value0}} 件 · 入力を続けて絞り込めます",
+      "noResults": "「{{value0}}」に一致する設定はありません"
     }
   },
   "menu": {

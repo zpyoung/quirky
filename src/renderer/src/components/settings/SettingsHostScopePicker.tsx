@@ -38,8 +38,8 @@ export function SettingsHostScopePicker({
     ? `${ENVIRONMENT_VALUE_PREFIX}${scopeEnvironmentId}`
     : LOCAL_VALUE
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-8 py-2 text-xs">
-      <span className="font-medium text-foreground">
+    <div className="flex min-w-0 items-center gap-2 text-settings-detail">
+      <span className="sr-only">
         {translate('auto.components.settings.SettingsHostScopePicker.label', 'Host')}
       </span>
       <Select
@@ -58,7 +58,7 @@ export function SettingsHostScopePicker({
         <SelectTrigger
           size="sm"
           aria-label={translate('auto.components.settings.SettingsHostScopePicker.label', 'Host')}
-          className="min-w-44"
+          className="min-w-40"
         >
           <SelectValue />
         </SelectTrigger>
@@ -70,7 +70,6 @@ export function SettingsHostScopePicker({
             </SelectItem>
           ))}
           {scopeEnvironmentId && !scope.available ? (
-            // Why: a removed server stays selected and says so; it never turns into another host.
             <SelectItem value={value} disabled>
               {translate(
                 'auto.components.settings.SettingsHostScopePicker.unavailable',
@@ -81,12 +80,6 @@ export function SettingsHostScopePicker({
           ) : null}
         </SelectContent>
       </Select>
-      <span className="text-muted-foreground">
-        {translate(
-          'auto.components.settings.SettingsHostScopePicker.description',
-          'Accounts, detected agents and terminal options below are for this host.'
-        )}
-      </span>
     </div>
   )
 }

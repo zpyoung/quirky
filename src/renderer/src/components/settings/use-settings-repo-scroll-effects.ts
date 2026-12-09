@@ -9,6 +9,7 @@ import type { SettingsInteractionController } from './use-settings-interaction-c
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
 import type { SettingsTerminalModel } from './use-settings-terminal-model'
 import { watchForSettingsDeepLinkTarget } from './settings-deep-link-target-watcher'
+import { requestSettingsTargetReveal } from './settings-target-highlight'
 import {
   cancelPendingSettingsDeepLinkTargetWatch,
   cancelPendingSettingsSubsectionScrollFrame,
@@ -28,6 +29,7 @@ export function useSettingsRepoScrollEffects(
     pendingNavRequestTick,
     repos,
     setActiveSectionId,
+    setHighlightedSettingsTarget,
     setPendingNavRequestTick,
     setRepoHooksMap,
     setSettingsSearchQuery,
@@ -152,10 +154,19 @@ export function useSettingsRepoScrollEffects(
             root: container,
             isTargetPresent: () =>
               getSettingsScrollTarget(scrollTargetId, contentScrollRef.current) !== null,
-            onTargetPresent: () => setPendingNavRequestTick((tick) => tick + 1)
+            onTargetPresent: () => setPendingNavRequestTick((tick) => tick + 1),
+            onTimeout: () => {
+              pendingNavSectionRef.current = null
+              pendingScrollTargetRef.current = null
+            }
           })
           return
         }
+        const revealTarget = getSettingsScrollTarget(scrollTargetId, container)
+        if (revealTarget) {
+          requestSettingsTargetReveal(revealTarget)
+        }
+        setHighlightedSettingsTarget({ id: scrollTargetId })
         const scrollToSubsection = (): void => {
           scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
         }
@@ -192,6 +203,7 @@ export function useSettingsRepoScrollEffects(
     pendingScrollTargetWatchRef,
     pendingSubsectionScrollFrameRef,
     setActiveSectionId,
+    setHighlightedSettingsTarget,
     setPendingNavRequestTick,
     setSettingsSearchQuery,
     settingsSearchQuery,
