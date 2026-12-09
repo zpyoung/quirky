@@ -359,7 +359,11 @@ type LinearUnconfirmedBuilder = {
   ): Error & { data?: { cause?: string; nextSteps?: string[] } }
   resolveLinearAgentState(input: string, states: unknown[]): unknown
   linearCreatedIssueMatchesIntent(issue: unknown, intent: unknown): boolean
-  linearSavedIssueMatchesIntent(issue: unknown, intent: unknown): boolean
+  linearIssueMatchesIntent(
+    issue: unknown,
+    intent: unknown,
+    descriptionKey: 'source' | 'markdown'
+  ): Promise<boolean>
   notifyLinearLinkedIssueUpdated(
     workspaceId: string,
     identifier: string | readonly string[]
@@ -605,7 +609,9 @@ describe('Linear agent write recovery helpers', () => {
     }
 
     expect(
-      builder.linearSavedIssueMatchesIntent(issue, {
+      await builder.linearIssueMatchesIntent(
+        issue,
+        {
         title: 'Updated title',
         description: 'Updated description',
         stateId: 'state-review',
@@ -616,9 +622,13 @@ describe('Linear agent write recovery helpers', () => {
         estimate: null,
         dueDate: null,
         labelIds: ['label-1']
-      })
+        },
+        'markdown'
+      )
     ).toBe(true)
-    expect(builder.linearSavedIssueMatchesIntent(issue, { projectId: 'project-2' })).toBe(false)
+    expect(await builder.linearIssueMatchesIntent(issue, { projectId: 'project-2' }, 'markdown')).toBe(
+      false
+    )
   })
 
   it('resolves workflow states by UUID or case-insensitive exact name', () => {

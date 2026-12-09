@@ -8,14 +8,32 @@ import {
 import { RuntimeLinearTaskFieldCommands } from './runtime-linear-task-fields-commands'
 
 export class RuntimeLinearSaveFieldCommands extends RuntimeLinearTaskFieldCommands {
-  public linearSavedIssueMatchesIntent(
+  public async linearIssueMatchesIntent(
+    issue: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
+    fields: LinearIssueUpdate,
+    descriptionKey: 'source' | 'markdown'
+  ): Promise<boolean> {
+    if (!this.linearSavedIssueFieldsMatchIntent(issue, fields)) {
+      return false
+    }
+    const description = issue.description ?? ''
+    if (fields.description === undefined || description === fields.description) {
+      return true
+    }
+    // Why dynamic: keeps the Markdown parser off startup while every bundle (Electron, quirkyd) inlines it.
+    const comparison = await import('./linear-issue-description-comparison')
+    const keyOf =
+      descriptionKey === 'source'
+        ? comparison.linearIssueDescriptionSourceKey
+        : comparison.linearIssueDescriptionMarkdownKey
+    return keyOf(description) === keyOf(fields.description)
+  }
+
+  private linearSavedIssueFieldsMatchIntent(
     issue: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
     fields: LinearIssueUpdate
   ): boolean {
     if (fields.title !== undefined && issue.title !== fields.title) {
-      return false
-    }
-    if (fields.description !== undefined && (issue.description ?? '') !== fields.description) {
       return false
     }
     if (fields.parentId !== undefined && (issue.parent?.id ?? null) !== fields.parentId) {
