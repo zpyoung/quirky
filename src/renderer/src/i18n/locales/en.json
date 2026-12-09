@@ -17772,6 +17772,10 @@
             "enable": "Enable"
           }
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "Merge without a head check?",
+        "mergeHeadFenceConfirm": "Merge anyway"
       }
     },
     "i18n": {
@@ -17821,6 +17825,9 @@
       },
       "structuredAgentSessionQueueMoveClient": {
         "notConnected": "The chat is not connected yet."
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "This server can't confirm the PR head hasn't changed since you loaded it."
       }
     },
     "ssh": {

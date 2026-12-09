@@ -17372,6 +17372,10 @@
           "running": "正在导入...",
           "import": "从 Orca Dev 导入"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "不检查 head 就合并？",
+        "mergeHeadFenceConfirm": "仍然合并"
       }
     },
     "i18n": {
@@ -17417,6 +17421,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "拥有此存储库的计算机尚不清楚。请重新连接它并重试。",
         "thisComputer": "此计算机"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "此服务器无法确认 PR head 自加载后未发生变化。"
       }
     },
     "ssh": {

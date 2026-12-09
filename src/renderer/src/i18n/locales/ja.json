@@ -17372,6 +17372,10 @@
           "running": "インポート中...",
           "import": "Orca Devからインポート"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "head を確認せずにマージしますか？",
+        "mergeHeadFenceConfirm": "それでもマージ"
       }
     },
     "i18n": {
@@ -17417,6 +17421,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "このリポジトリを所有するマシンはまだ判明していません。再接続して再試行してください。",
         "thisComputer": "このコンピュータ"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "このサーバーは、読み込み後に PR の head が変わっていないことを確認できません。"
       }
     },
     "ssh": {

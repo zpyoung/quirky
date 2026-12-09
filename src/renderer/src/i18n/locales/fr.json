@@ -17476,6 +17476,10 @@
           "running": "Importation...",
           "import": "Importer depuis Orca Dev"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "Fusionner sans vérifier le head ?",
+        "mergeHeadFenceConfirm": "Fusionner quand même"
       }
     },
     "i18n": {
@@ -17521,6 +17525,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "La machine qui possède ce dépôt n'est pas encore connue. Reconnectez-la et réessayez.",
         "thisComputer": "cet ordinateur"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "Ce serveur ne peut pas confirmer que le head de la PR n'a pas changé depuis son chargement."
       }
     },
     "ssh": {
