@@ -181,10 +181,14 @@ describe('automation background writer durability', () => {
     await acknowledgement.blocked
     service.stop()
     acknowledgement.release()
-    // The reconciler strands the row on the next start.
-    await expect(pending).resolves.toMatchObject({
-      status: index === 1 ? 'pending' : 'dispatching'
-    })
+    // A stopped Run now says it was cancelled instead of staying queued.
+    const run = await pending
+    await vi.waitFor(() =>
+      expect(store.listAutomationRuns(automation.id).find((r) => r.id === run.id)).toMatchObject({
+        status: 'dispatch_failed',
+        error: 'Quirky cancelled this run before it launched.'
+      })
+    )
     expect(dispatcher).not.toHaveBeenCalled()
   })
 

@@ -13,8 +13,9 @@ export function automationSystemSettled(clock: AwakeClock = getSystemAwakeClock(
   return clock.settled(AUTOMATION_WAKE_SETTLE_MS)
 }
 
-/** The longest the gate holds scheduling in one stretch. A stalled or napping process can read
- *  as freshly woken over and over; past this, passes run until the clock settles again. */
+/** The longest the gate holds scheduling in one continuous stretch of held passes. A stalled or
+ *  napping process can read as freshly woken over and over; past this, passes run until the
+ *  clock settles again. A sleep between held passes starts a new stretch. */
 export const AUTOMATION_WAKE_HOLD_CAP_MS = 5 * 60_000
 
 /** Holds scheduled runs while unsettled; the next admitted pass credits its capped wait against grace. */
@@ -22,6 +23,7 @@ export class AutomationWakeGate {
   /** False while asleep, in a dark wake, or just woken. */
   settled: () => boolean = () => true
   private heldSince: number | null = null
+  private holdStreak: { since: number; lastAt: number } | null = null
   private holdCapped = false
 
   /** Null holds this pass; otherwise the held wait to credit against grace, capped at the settle
@@ -34,12 +36,18 @@ export class AutomationWakeGate {
       store.listAutomations().some((automation) => automation.enabled) && !this.settled()
     if (!unsettled) {
       this.holdCapped = false
+      this.holdStreak = null
     } else if (!this.holdCapped) {
       this.heldSince ??= now
-      if (now - this.heldSince < AUTOMATION_WAKE_HOLD_CAP_MS) {
+      // Passes more than two ticks apart were not continuous: the machine slept in between.
+      const streak = this.holdStreak
+      const since = streak && now - streak.lastAt <= 2 * tickMs ? streak.since : now
+      this.holdStreak = { since, lastAt: now }
+      if (now - since < AUTOMATION_WAKE_HOLD_CAP_MS) {
         return null
       }
       this.holdCapped = true
+      this.holdStreak = null
     }
     const heldMs = this.heldSince === null ? 0 : now - this.heldSince
     this.heldSince = null

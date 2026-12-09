@@ -12,7 +12,7 @@ import { normalizeExecutionHostId } from '../execution-host'
 import { isKnownTimeZone, unknownTimeZoneMessage } from '../automation-timezone'
 import {
   getAutomationScheduleInputError,
-  isValidAutomationSchedule
+  isRunnableAutomationSchedule
 } from '../automation-schedule-parsing'
 import {
   MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS,
@@ -53,7 +53,7 @@ export const AutomationSchedule = requiredString('Missing trigger').superRefine(
 /** An edit may resend a stored schedule the strict input rules now refuse; the update handler
  *  applies them only to a changed value (automationUpdateScheduleInputError). */
 const RunnableAutomationSchedule = requiredString('Missing trigger').refine(
-  isValidAutomationSchedule,
+  isRunnableAutomationSchedule,
   { message: 'Invalid automation trigger' }
 )
 

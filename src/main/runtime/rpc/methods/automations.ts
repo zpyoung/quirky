@@ -62,17 +62,21 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     params: AutomationUpdate,
     handler: async (params, context) => {
-      const scheduleError = automationUpdateScheduleInputError(
-        context.runtime.showAutomation(params.id),
-        params.updates
-      )
+      const { rrule, timezone } = params.updates
+      const scheduleError =
+        rrule !== undefined || timezone !== undefined
+          ? automationUpdateScheduleInputError(context.runtime.showAutomation(params.id), {
+              rrule,
+              timezone
+            })
+          : null
       if (scheduleError) {
         throw new InvalidArgumentError(scheduleError)
       }
       return {
         automation: await context.runtime.updateAutomation(params.id, params.updates, {
-        expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
-        destination: params.destination,
+          expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
+          destination: params.destination,
           expectedWorkspaceMode: params.expectedWorkspaceMode
         })
       }
