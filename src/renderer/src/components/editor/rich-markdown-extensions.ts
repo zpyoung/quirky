@@ -14,7 +14,6 @@ import { TableRow } from '@tiptap/extension-table-row'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
 import { RichMarkdownClipboardLinkOrigin } from './rich-markdown-clipboard-link-origin'
-import { createLowlight, common } from 'lowlight'
 import {
   acquireLocalImageSrcLease,
   loadLocalImageSrc,
@@ -43,14 +42,12 @@ import { RichMarkdownOrderedList } from './rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownCodeBlockLowlight } from './rich-markdown-lowlight'
 import { RichMarkdownTaskList } from './rich-markdown-task-list'
-import { createCachedLowlight } from './rich-markdown-lowlight-cache'
+import { richMarkdownLowlight } from './rich-markdown-lowlight-instance'
 import { documentResourceAccess } from '@/lib/local-file-access'
 import {
   readRichMarkdownImageRuntimeContext,
   resolveRichMarkdownImageUrl
 } from './rich-markdown-image-context'
-
-const lowlight = createCachedLowlight(createLowlight(common))
 
 const RichMarkdownCode = Code.extend({
   // Why: Markdown supports linked code labels, so code cannot exclude the link
@@ -96,7 +93,7 @@ export function createRichMarkdownExtensions({
         })
       }
     }).configure({
-      lowlight,
+      lowlight: richMarkdownLowlight,
       defaultLanguage: null
     }),
     RichMarkdownLink.configure({
