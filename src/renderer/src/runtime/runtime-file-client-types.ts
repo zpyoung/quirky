@@ -3,11 +3,17 @@ import type { LocalFileAccess } from '../../../shared/local-file-access'
 
 export type RuntimeReadableFileContent = {
   mediaUrl?: string
+  /** Bytes behind `mediaUrl`, for viewers that no longer see the content. */
+  size?: number
   content: string
   isBinary: boolean
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
+  /** The grant that served a host file outside every workspace. */
+  terminalArtifactGrantId?: string
+  /** This copy can't be saved where it was read from, such as a file larger than its grant saves. */
+  readOnly?: true
 }
 
 export type RuntimeFileReadArgs = {

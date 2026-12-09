@@ -39,7 +39,8 @@ describe('a granted host file outside every workspace', () => {
 
     await expect(readRuntimeFileContent(granted)).resolves.toEqual({
       content: 'log',
-      isBinary: false
+      isBinary: false,
+      terminalArtifactGrantId: 'g-1'
     })
     expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'files.readTerminalArtifact', params: grantParams })
@@ -61,7 +62,11 @@ describe('a granted host file outside every workspace', () => {
       )
     )
 
-    await expect(readRuntimeFileContent(granted)).resolves.toEqual(preview)
+    await expect(readRuntimeFileContent(granted)).resolves.toEqual({
+      ...preview,
+      terminalArtifactGrantId: 'g-1',
+      readOnly: true
+    })
     expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'files.readTerminalArtifactPreview', params: grantParams })
     )

@@ -190,3 +190,22 @@ describe('two owners of one path on a headless host, layout-owner build', () => 
     ).toBeNull()
   })
 })
+
+describe('buildHeadlessMobileSessionEditorTabs untitled notes', () => {
+  it('lists a restored untitled note as untitled, so a phone cannot save it unnamed', () => {
+    const file = (name: string, extra: Record<string, unknown> = {}) => ({
+      filePath: `/repo/${name}`,
+      relativePath: name,
+      worktreeId: WT,
+      language: 'markdown',
+      ...extra
+    })
+    const session = {
+      ...ownedSession(),
+      openFilesByWorktree: { [WT]: [file('untitled.md', { isUntitled: true }), file('notes.md')] }
+    }
+    const tabs = buildHeadlessMobileSessionEditorTabs(WT, session)
+
+    expect(tabs.map((tab) => tab.type === 'markdown' && tab.isUntitled)).toEqual([true, undefined])
+  })
+})

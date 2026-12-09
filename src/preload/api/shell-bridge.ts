@@ -8,6 +8,7 @@ import type {
   ShellOpenExternalEditorResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
+import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contracts'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { PreloadApi } from '../api-types'
 
@@ -31,8 +32,11 @@ export const shellApi = {
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
     ipcRenderer.invoke('shell:openForwardedUrl', request),
 
-  openFilePath: (path: string, ownerHostId: ExecutionHostId): Promise<boolean> =>
-    ipcRenderer.invoke('shell:openFilePath', path, ownerHostId),
+  openFilePath: (
+    path: string,
+    ownerHostId: ExecutionHostId,
+    location?: RuntimeFileOpenPosition
+  ): Promise<boolean> => ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location),
 
   openFileUri: (uri: string, ownerHostId: ExecutionHostId): Promise<void> =>
     ipcRenderer.invoke('shell:openFileUri', uri, ownerHostId),

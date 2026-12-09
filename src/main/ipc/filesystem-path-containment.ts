@@ -17,7 +17,7 @@ export function isDescendantOrEqual(resolvedTarget: string, resolvedBase: string
   return ancestor !== null && isSameFilesystemObject(ancestor, resolvedBase)
 }
 
-function isDescendantOrEqualExact(resolvedTarget: string, resolvedBase: string): boolean {
+export function isDescendantOrEqualExact(resolvedTarget: string, resolvedBase: string): boolean {
   if (resolvedTarget === resolvedBase) {
     return true
   }

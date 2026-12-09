@@ -162,6 +162,7 @@ async function loadDiff(
   let modifiedIsBinary = false
   let modifiedDeleted = false
   let readFailed = false
+  let tooLarge = false
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -194,6 +195,7 @@ async function loadDiff(
       modifiedIsBinary = rightBlob.isBinary
       modifiedDeleted = !rightBlob.exists && !rightBlob.failed
       readFailed = leftBlob.failed === true || rightBlob.failed === true
+      tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
     } else {
       // The left chain (index→HEAD) is sequential within itself, but the working
       // tree read is a plain fs read that does not depend on it.
@@ -213,6 +215,7 @@ async function loadDiff(
       modifiedIsBinary = workingTreeBlob.isBinary
       modifiedDeleted = !workingTreeBlob.exists
       readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
+      tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
     }
   } catch {
     // Fallback
@@ -225,7 +228,8 @@ async function loadDiff(
     modifiedContent,
     originalIsBinary,
     modifiedIsBinary,
-    filePath
+    filePath,
+    tooLarge
   )
   // Converted output depends on config, keys and tools the stamp doesn't cover.
   const reusable = !readFailed && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)

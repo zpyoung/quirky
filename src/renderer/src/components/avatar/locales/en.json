@@ -107,7 +107,8 @@
           "narrow": "Applies to",
           "project": "project: {{name}}",
           "repo": "repo: {{name}}",
-          "workstream": "workstream: {{name}}"
+          "workstream": "workstream: {{name}}",
+          "bot": "bot: {{name}}"
         },
         "settled": {
           "reopen": "Reopen",
@@ -227,7 +228,8 @@
         "shownWithLiaison": "Shown to the avatar and liaison",
         "suggested": "Suggested {{day}}",
         "title": "Rules",
-        "youSaid": "You said this {{day}}"
+        "youSaid": "You said this {{day}}",
+        "scopeBot": "bot: {{name}}"
       },
       "settings": {
         "description": "One always-on agent chat into everything running in Quirky.",
@@ -249,6 +251,75 @@
         "offAria": "The avatar is off. Click to open it.",
         "stopped": "Avatar stopped",
         "stoppedAria": "The avatar isn't running; {{count}} reaching you directly. Click to open it."
+      },
+      "bots": {
+        "activity": "Activity",
+        "agent": "Agent and tools",
+        "agentLine": "Claude · one tool: Quirky, with the bot role. No shell, files or web; workers do that.",
+        "alsoInAvatar": "Also in the avatar's batch and Needs you; answering anywhere clears it.",
+        "back": "Back to Home",
+        "cancel": "Cancel",
+        "channels": "Channels",
+        "clearSchedule": "Remove",
+        "confirmSchedule": "Confirm schedule",
+        "create": "Create bot",
+        "danger": "Delete",
+        "delete": "Delete bot",
+        "deleteConfirm": "Delete {{name}}? Its open items and waits are canceled and its chats stay readable. Workers it launched keep running and show in Needs you.",
+        "draftTitle": "New bot: {{name}}",
+        "drafts": "{{count}} bot drafts to review",
+        "empty": "No bots yet. Ask the avatar for one, or start one here.",
+        "firstScreen": "{{name}} is getting to know your setup. Tell it what you need in its Home chat; its work shows here as items.",
+        "firstScreenSchedule": "Confirm its schedule in settings to let it run on its own.",
+        "instructions": "Instructions",
+        "item": {
+          "canceled": "Canceled",
+          "done": "Done",
+          "needsYou": "Needs you",
+          "planned": "Planned",
+          "snoozed": "Snoozed",
+          "waiting": "Waiting",
+          "working": "In progress"
+        },
+        "itemHeader": "Item {{number}} · {{status}}",
+        "loading": "Loading…",
+        "memory": "Memory",
+        "name": "Name",
+        "new": "New bot",
+        "newBlank": "New bot from scratch",
+        "noSchedule": "No recurring runs.",
+        "options": "Bot options",
+        "pause": "Pause",
+        "pauseAll": "Pause all bots",
+        "paused": "Paused. Nothing runs for you until you turn it back on.",
+        "pick": "Pick a bot in the sidebar to see its Home.",
+        "resume": "Resume",
+        "resumeAll": "Resume all bots",
+        "resumeItem": "Resume with fresh limits",
+        "schedule": "Schedule",
+        "settings": "Bot settings",
+        "soul": "Soul",
+        "status": {
+          "idle": "Nothing open",
+          "needsYou": "{{count}} need you",
+          "paused": "Paused"
+        },
+        "templateSchedule": "Proposes running {{summary}}; it waits for your confirmation in settings.",
+        "tidyNow": "Tidy up now",
+        "title": "Bots",
+        "undo": "Undo",
+        "undone": "Undone",
+        "upcoming": {
+          "proposed": "needs your confirmation",
+          "reminder": "Reminder: {{note}}",
+          "tidy": "Memory tidy-up nightly after 03:00",
+          "title": "Upcoming",
+          "wait": "Wait: {{note}}"
+        },
+        "usage": "{{turns}} turns · {{wakes}} wakes",
+        "waitingOn": "Waiting until {{what}}",
+        "whoMayAsk": "Who may ask",
+        "youOnly": "You only"
       }
     }
   }

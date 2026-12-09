@@ -142,7 +142,7 @@ describe('a server file keeps its id across a restart', () => {
     expect(restarted.openFiles.map((file) => file.id).sort()).toEqual([localId, serverId].sort())
   })
 
-  it('keeps the same server path in two workspaces apart, before and after a restart', () => {
+  it('keeps the same server path in two workspaces as two tabs of one record, through a restart', () => {
     const store = prepareStore()
     const idA = openServerFile(store, WT_A, ENV)
     const idB = openServerFile(store, WT_B, ENV)
@@ -156,7 +156,8 @@ describe('a server file keeps its id across a restart', () => {
     const restarted = restart(store)
     expect(editorEntityIds(restarted, WT_A)).toEqual([idA])
     expect(editorEntityIds(restarted, WT_B)).toEqual([idB])
-    expect(restarted.editorDrafts[idA]).toBe('draft a')
+    // One file, one record: the last edit is the draft both tabs hold.
+    expect(restarted.editorDrafts[idA]).toBe('draft b')
     expect(restarted.editorDrafts[idB]).toBe('draft b')
   })
 

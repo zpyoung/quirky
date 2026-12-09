@@ -22,6 +22,7 @@ import {
 } from './editor-save-disk-precondition'
 import { setModelExternalMutation } from './editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from './editor-autosave'
+import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 // Why: when an external process (usually an agent) rewrites a file while the
 // tab holds unsaved edits, the reload pipeline preserves the buffer and marks
@@ -204,64 +205,73 @@ export function ExternalFileChangeBanner({
   }
 
   return (
-    // Why: role=alert because the banner appears asynchronously (an agent
-    // rewrote the file) — screen readers must announce it unprompted.
-    <div role="alert" className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <TriangleAlert className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-          {/* Why: wraps instead of truncating — the overwrite warning at the
+    // Focus target for Reload from Disk when this conflict is already showing; never a button.
+    <div
+      tabIndex={-1}
+      {...{ [EXTERNAL_CHANGE_BANNER_FILE_ATTR]: file.id }}
+      className="outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      {/* Why: role=alert because the banner appears asynchronously (an agent rewrote the file) — screen readers must announce it unprompted. */}
+      <div role="alert" className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <TriangleAlert className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            {/* Why: wraps instead of truncating — the overwrite warning at the
               end of the sentence is the part the user must not lose. */}
-          <span className="min-w-0 font-medium text-foreground">
-            {translate(
-              'auto.components.editor.ExternalFileChangeBanner.7c41e90d12',
-              'This file changed on disk while you have unsaved edits. Overwrite replaces the newer disk content.'
-            )}
-          </span>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button type="button" size="xs" variant="outline" onClick={handleCompare}>
-            {translate('auto.components.editor.ExternalFileChangeBanner.90b2ce7d43', 'Compare')}
-          </Button>
-          <Button type="button" size="xs" variant="outline" onClick={handleReload}>
-            {translate(
-              'auto.components.editor.ExternalFileChangeBanner.3fa2b8d417',
-              'Reload from Disk'
-            )}
-          </Button>
-          {/* Why: with no unsaved edits there is nothing to write over the newer disk version. */}
-          {isModelDirty && (
-            <Button type="button" size="xs" variant="outline" onClick={handleOverwrite}>
-              {translate('auto.components.editor.ExternalFileChangeBanner.overwrite', 'Overwrite')}
+            <span className="min-w-0 font-medium text-foreground">
+              {translate(
+                'auto.components.editor.ExternalFileChangeBanner.7c41e90d12',
+                'This file changed on disk while you have unsaved edits. Overwrite replaces the newer disk content.'
+              )}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button type="button" size="xs" variant="outline" onClick={handleCompare}>
+              {translate('auto.components.editor.ExternalFileChangeBanner.90b2ce7d43', 'Compare')}
             </Button>
-          )}
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            onClick={handleKeepEdits}
-            title={translate(
-              'auto.components.editor.ExternalFileChangeBanner.keepHint',
-              'Keeps your version. Your next save replaces the version on disk.'
+            <Button type="button" size="xs" variant="outline" onClick={handleReload}>
+              {translate(
+                'auto.components.editor.ExternalFileChangeBanner.3fa2b8d417',
+                'Reload from Disk'
+              )}
+            </Button>
+            {/* Why: with no unsaved edits there is nothing to write over the newer disk version. */}
+            {isModelDirty && (
+              <Button type="button" size="xs" variant="outline" onClick={handleOverwrite}>
+                {translate(
+                  'auto.components.editor.ExternalFileChangeBanner.overwrite',
+                  'Overwrite'
+                )}
+              </Button>
             )}
-          >
-            {translate(
-              'auto.components.editor.ExternalFileChangeBanner.a95d02c644',
-              'Keep My Edits'
-            )}
-          </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={handleKeepEdits}
+              title={translate(
+                'auto.components.editor.ExternalFileChangeBanner.keepHint',
+                'Keeps your version. Your next save replaces the version on disk.'
+              )}
+            >
+              {translate(
+                'auto.components.editor.ExternalFileChangeBanner.a95d02c644',
+                'Keep My Edits'
+              )}
+            </Button>
+          </div>
         </div>
+        {compareOpen && (
+          <ExternalFileChangeCompareDialog
+            file={file}
+            currentContent={modelDraft ?? currentContent}
+            open={compareOpen}
+            onOpenChange={setCompareOpen}
+            onReload={handleReload}
+            onKeepEdits={handleKeepEdits}
+          />
+        )}
       </div>
-      {compareOpen && (
-        <ExternalFileChangeCompareDialog
-          file={file}
-          currentContent={modelDraft ?? currentContent}
-          open={compareOpen}
-          onOpenChange={setCompareOpen}
-          onReload={handleReload}
-          onKeepEdits={handleKeepEdits}
-        />
-      )}
     </div>
   )
 }

@@ -15,7 +15,7 @@ function localizeFileLoadError(message: string, code: string | undefined): strin
       "The host couldn't find this file's workspace. It may have been removed, or the host may not know about it yet. Retry, or close this tab from the tab strip."
     )
   }
-  // Why: the stored text keeps Electron's IPC wrapper for classifiers; the view drops it.
+  // Keep IPC wrappers in stored errors for classifiers; strip them only for display.
   const displayed = displayIpcErrorMessage(message) ?? message
   if (isFileTooLargeCodeMessage(displayed)) {
     return translate(

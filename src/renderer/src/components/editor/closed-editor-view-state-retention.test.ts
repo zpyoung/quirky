@@ -78,16 +78,16 @@ it('retires the actual model while retaining existing bounded scroll, selection 
   expect(pdfViewPositionCache.get(`${path}:pdf`)).toEqual({ pageNumber: 2, top: 12, left: 0 })
 })
 
-it('preserves the existing 20-entry LRU across 40 closed models without retaining the models', async () => {
-  for (let index = 0; index < 40; index += 1) {
+it('preserves the 64-entry LRU across 80 closed models without retaining the models', async () => {
+  for (let index = 0; index < 80; index += 1) {
     const path = `/tradeoff/lru-${index}.txt`
     const owner = open(path)
     setWithLRU(scrollTopCache, path, index)
     await owner.close()
   }
   expect(monaco.editor.getModels()).toHaveLength(0)
-  expect(scrollTopCache.size).toBe(20)
-  expect(scrollTopCache.get('/tradeoff/lru-39.txt')).toBe(39)
+  expect(scrollTopCache.size).toBe(64)
+  expect(scrollTopCache.get('/tradeoff/lru-79.txt')).toBe(79)
   expect(scrollTopCache.has('/tradeoff/lru-0.txt')).toBe(false)
 })
 

@@ -21,13 +21,7 @@ it('keeps checkout guidance behind a keyboard-accessible disclosure', () => {
   expect(screen.queryByText(/The folder picker changes/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'About sparse checkout scope' }))
   expect(screen.getByText(/The folder picker changes/)).toBeTruthy()
-  expect(screen.getByText(/Contents searches across the workspace/)).toBeTruthy()
-})
-
-it('labels content search scope without implying all repository files are present', () => {
-  render(<FileExplorerScopeNotice {...props} searching />)
-  expect(screen.getByText('Search scope: workspace files')).toBeTruthy()
-  expect(screen.getAllByRole('button')).toHaveLength(1)
+  expect(screen.getByText('Search covers files present on disk.')).toBeTruthy()
 })
 
 it('keeps return navigation alongside scope details and honors drag disabling', () => {

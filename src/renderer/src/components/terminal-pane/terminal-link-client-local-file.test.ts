@@ -108,7 +108,7 @@ describe('a link to this computer printed in a paired-server terminal', () => {
     })
     await flushDoubleRaf()
 
-    expect(openFilePathMock).toHaveBeenCalledWith('/Users/me/report.pdf', 'local')
+    expect(openFilePathMock).toHaveBeenCalledWith('/Users/me/report.pdf', 'local', undefined)
     expect(downloadAndOpenRemoteTerminalFile).not.toHaveBeenCalled()
   })
 

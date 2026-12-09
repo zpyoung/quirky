@@ -8,6 +8,7 @@ import type {
   ShellOpenExternalEditorResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
+import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contracts'
 
 export type {
   ShellOpenExternalEditorRequest,
@@ -28,7 +29,11 @@ export type ShellApi = {
   openUrl: (url: string) => Promise<void>
   /** Desktop only: opens a forward's local URL, choosing 127.0.0.1 when another app holds [::1]. */
   openForwardedUrl?: (request: ForwardedUrlOpenRequest) => Promise<ForwardedUrlOpenResult>
-  openFilePath: (path: string, ownerHostId: ExecutionHostId) => Promise<boolean>
+  openFilePath: (
+    path: string,
+    ownerHostId: ExecutionHostId,
+    location?: RuntimeFileOpenPosition
+  ) => Promise<boolean>
   openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<void>
   pathsExist?: (paths: string[]) => Promise<boolean[]>
   pathExists: (path: string) => Promise<boolean>

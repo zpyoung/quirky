@@ -5,6 +5,8 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { AVATAR_VERBS } from '../../shared/avatar/avatar-verbs'
+import type { AvatarVerb } from '../../shared/avatar/avatar-verb-definition'
+import { BOT_VERBS } from '../../shared/bots/bot-verbs'
 import { AvatarGateError, type AvatarGate } from './avatar-gate'
 
 export const AVATAR_TOOL_SERVER_NAME = 'quirky'
@@ -14,32 +16,55 @@ type AvatarToolOutput =
   | { ok: true; result: unknown; checkId?: string }
   | { ok: false; error: { code: string; message: string } }
 
-const [FIRST_VERB, ...OTHER_VERBS] = AVATAR_VERBS
+type ToolCatalog = {
+  input: {
+    verb: z.ZodType<string>
+    args: z.ZodType
+    host: z.ZodOptional<z.ZodString>
+  }
+  description: string
+}
+
+/**
+ * The tool's input and description for one role's catalog. `core` verbs are listed with their
+ * args; with `findable`, the rest are found with `verbs.find`.
+ */
+function toolCatalog(verbs: readonly AvatarVerb[], options: { findable: boolean }): ToolCatalog {
+  const core = options.findable ? verbs.filter((verb) => verb.tier === 'core') : verbs
+  const [firstVerb, ...otherVerbs] = verbs
+  const [firstCore, ...otherCore] = core
+  if (firstVerb === undefined || firstCore === undefined) {
+    throw new Error('A tool catalog needs at least one verb.')
+  }
+  const lines = core.map((verb) => `- ${verb.name}: ${verb.summary}`)
+  return {
+    // the Claude API refuses a top-level anyOf, so the union of the core verbs' args sits under `args`;
+    // the catch-all lets a verb found with `verbs.find` through, and the gate's `prepare` validates it
+    input: {
+      verb: z.enum([firstVerb.name, ...otherVerbs.map((verb) => verb.name)]),
+      args: z.union([
+        firstCore.args.describe(`args for ${firstCore.name}`),
+        ...otherCore.map((verb) => verb.args.describe(`args for ${verb.name}`)),
+        // a loose object, because the agent SDK can't convert a `z.record` inside a union
+        z.looseObject({}).describe('args for any other verb, as `verbs.find` lists them')
+      ]),
+      host: z.string().min(1).optional().describe('A paired host id. Omit it to act on this host.')
+    },
+    description: options.findable
+      ? [
+          'Run one Quirky verb. These verbs are the core set; each takes the args listed for it under `args`.',
+          ...lines,
+          'More verbs exist (issues, workstreams, orchestration, housekeeping, reads). Call `verbs.find` with what you need to get their names and args, then call them here.'
+        ].join('\n')
+      : [
+          'Run one Quirky verb. Each takes the args listed for it under `args`; no other verb exists for you.',
+          ...lines
+        ].join('\n')
+  }
+}
+
+const AVATAR_CATALOG = toolCatalog(AVATAR_VERBS, { findable: true })
 const VERB_NAMES = AVATAR_VERBS.map((verb) => verb.name)
-const CORE_VERBS = AVATAR_VERBS.filter((verb) => verb.tier === 'core')
-const [FIRST_CORE, ...OTHER_CORE] = CORE_VERBS
-
-// the Claude API refuses a top-level anyOf, so the union of the core verbs' args sits under `args`;
-// the catch-all lets a verb found with `verbs.find` through, and the gate's `prepare` validates it
-const AVATAR_TOOL_INPUT = {
-  verb: z.enum([FIRST_VERB.name, ...OTHER_VERBS.map((verb) => verb.name)]),
-  args: z.union([
-    FIRST_CORE.args.describe(`args for ${FIRST_CORE.name}`),
-    ...OTHER_CORE.map((verb) => verb.args.describe(`args for ${verb.name}`)),
-    // a loose object, because the agent SDK can't convert a `z.record` inside a union
-    z.looseObject({}).describe('args for any other verb, as `verbs.find` lists them')
-  ]),
-  host: z.string().min(1).optional().describe('A paired host id. Omit it to act on this host.')
-}
-
-function describeCatalog(): string {
-  const lines = CORE_VERBS.map((verb) => `- ${verb.name}: ${verb.summary}`)
-  return [
-    'Run one Quirky verb. These verbs are the core set; each takes the args listed for it under `args`.',
-    ...lines,
-    'More verbs exist (issues, workstreams, orchestration, housekeeping, reads). Call `verbs.find` with what you need to get their names and args, then call them here.'
-  ].join('\n')
-}
 
 function toolText(output: AvatarToolOutput): {
   content: [{ type: 'text'; text: string }]
@@ -60,12 +85,31 @@ export function createAvatarToolServer(
   sessionId: string,
   gate: Pick<AvatarGate, 'invoke'>
 ): McpSdkServerConfigWithInstance {
+  return createGatedToolServer(sessionId, gate, AVATAR_CATALOG)
+}
+
+let botCatalog: ToolCatalog | null = null
+
+/** A bot session's only tool: the same `quirky` tool over the bot catalog, bound to that session. */
+export function createBotToolServer(
+  sessionId: string,
+  gate: Pick<AvatarGate, 'invoke'>
+): McpSdkServerConfigWithInstance {
+  botCatalog ??= toolCatalog(BOT_VERBS, { findable: false })
+  return createGatedToolServer(sessionId, gate, botCatalog)
+}
+
+function createGatedToolServer(
+  sessionId: string,
+  gate: Pick<AvatarGate, 'invoke'>,
+  catalog: ToolCatalog
+): McpSdkServerConfigWithInstance {
   return createSdkMcpServer({
     name: AVATAR_TOOL_SERVER_NAME,
     version: '1.0.0',
     alwaysLoad: true,
     tools: [
-      tool(AVATAR_TOOL_NAME, describeCatalog(), AVATAR_TOOL_INPUT, async (input) => {
+      tool(AVATAR_TOOL_NAME, catalog.description, catalog.input, async (input) => {
         try {
           const outcome = await gate.invoke(sessionId, {
             verb: input.verb,

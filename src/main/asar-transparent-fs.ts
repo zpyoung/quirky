@@ -9,27 +9,60 @@
 // `app.asar`. See `cli/appimage-payload-removal.ts` for the same bug at a call site short enough to
 // use the process-global flag.
 
-import { rm as nodeRm } from 'node:fs/promises'
+import type * as nodeFs from 'node:fs'
+import * as nodeFsPromises from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { promisify } from 'node:util'
 
-type Rm = typeof nodeRm
+type NativeFs = {
+  promises: typeof nodeFsPromises
+  lstat: (path: string) => Promise<nodeFs.Stats>
+  realpath: (path: string) => Promise<string>
+}
 
-let resolvedRm: Rm | undefined
+let resolved: NativeFs | undefined
 
-function resolveRm(): Rm {
+function loadOriginalFs(): typeof nodeFs | null {
   try {
     // Why require and not an import: `original-fs` only exists inside Electron, so vitest, the
-    // `quirky` CLI and the plain-node entrypoints must resolve `node:fs/promises` instead — and there
+    // `quirky` CLI and the plain-node entrypoints fall back to `node:fs/promises` — and there
     // the shim does not exist either, so plain `fs` is already asar-transparent.
-    const originalFs = createRequire(__filename)('original-fs') as { promises?: { rm?: Rm } }
-    return typeof originalFs.promises?.rm === 'function' ? originalFs.promises.rm : nodeRm
+    return createRequire(__filename)('original-fs')
   } catch {
-    return nodeRm
+    return null
   }
 }
 
-/** `fs.promises.rm` that sees a `*.asar` as the file it is rather than as a directory. */
-export const rm: Rm = (path, options) => {
-  resolvedRm ??= resolveRm()
-  return resolvedRm(path, options)
+function nativeFs(): NativeFs {
+  if (!resolved) {
+    const fs = loadOriginalFs()
+    resolved = fs
+      ? {
+          promises: fs.promises,
+          // Why callbacks: Electron's own fs.promises lstat/realpath promisify these callbacks.
+          lstat: promisify(fs.lstat),
+          realpath: promisify(fs.realpath.native)
+        }
+      : {
+          promises: nodeFsPromises,
+          lstat: (path) => nodeFsPromises.lstat(path),
+          realpath: (path) => nodeFsPromises.realpath(path)
+        }
+  }
+  return resolved
 }
+
+// Why no platform gate: OS-provided paths like import/upload sources are never inside an archive.
+/** `fs.promises.rm` that sees a `*.asar` as the file it is rather than as a directory. */
+export const rm: typeof nodeFs.promises.rm = (...args) => nativeFs().promises.rm(...args)
+export const unlink = (path: string): Promise<void> => nativeFs().promises.unlink(path)
+/** `fs.promises.copyFile` that copies a `*.asar` as the file it is. */
+export const copyFile: typeof nodeFs.promises.copyFile = (...args) =>
+  nativeFs().promises.copyFile(...args)
+export const lstat = (path: string): Promise<nodeFs.Stats> => nativeFs().lstat(path)
+export const lstatBigInt = (path: string): Promise<nodeFs.BigIntStats> =>
+  nativeFs().promises.lstat(path, { bigint: true })
+export const realpath = (path: string): Promise<string> => nativeFs().realpath(path)
+export const open: typeof nodeFs.promises.open = (...args) => nativeFs().promises.open(...args)
+export const readdirWithFileTypes = (path: string): Promise<nodeFs.Dirent[]> =>
+  nativeFs().promises.readdir(path, { withFileTypes: true })

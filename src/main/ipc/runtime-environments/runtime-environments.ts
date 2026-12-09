@@ -3,7 +3,8 @@ import {
   type RetainedRemoteRuntimeSubscription,
   type PendingRuntimeSubscription
 } from './runtime-environment-subscription-handlers'
-import { app, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
+import { getRuntimeEnvironmentRegistryRoot } from './runtime-environment-registry-root'
 import { listEnvironments } from '../../../shared/runtime-environment-store'
 import type { Store } from '../../persistence'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
@@ -50,7 +51,7 @@ import { publishRuntimeEnvironmentCatalogChanged } from './runtime-environment-c
 import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge-reconcile'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
-const getUserDataPath = (): string => app.getPath('userData')
+const getUserDataPath = getRuntimeEnvironmentRegistryRoot
 
 function closeSubscriptionsForEnvironment(environmentId: string): void {
   for (const pending of pendingSubscriptions.values()) {

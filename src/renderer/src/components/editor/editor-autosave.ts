@@ -8,20 +8,22 @@ import {
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
 } from '../../../../shared/constants'
 import { clampNumber } from '@/lib/terminal-theme'
+import { isAutosavePausedForNonUtf8File } from './editor-non-utf8-autosave-pause'
 
 export const QUIRKY_EDITOR_QUIESCE_FILE_SAVES_EVENT = 'quirky:editor-quiesce-file-saves'
 export const QUIRKY_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'quirky:editor-external-file-change'
 export const QUIRKY_EDITOR_SAVE_FILE_EVENT = 'quirky:editor-save-file'
 export const QUIRKY_EDITOR_SAVE_AND_CLOSE_EVENT = 'quirky:save-and-close'
 export const QUIRKY_EDITOR_FILE_SAVED_EVENT = 'quirky:editor-file-saved'
-// Why: a sibling's baseline moved without its cached text, so the panel drops that cache.
+// Why: a sibling's baseline moved, so the panel refreshes that cache.
 export const QUIRKY_EDITOR_FILE_CACHE_STALE_EVENT = 'quirky:editor-file-cache-stale'
 
-export function notifyEditorFileCacheStale(fileId: string): void {
+export function notifyEditorFileCacheStale(fileId: string, savedContent?: string): void {
   window.dispatchEvent(
-    new CustomEvent<{ fileId: string }>(QUIRKY_EDITOR_FILE_CACHE_STALE_EVENT, {
-      detail: { fileId }
-    })
+    new CustomEvent<{ fileId: string; savedContent?: string }>(
+      QUIRKY_EDITOR_FILE_CACHE_STALE_EVENT,
+      { detail: { fileId, savedContent } }
+    )
   )
 }
 export const QUIRKY_EDITOR_REQUEST_CMD_SAVE_EVENT = 'quirky:editor-request-cmd-save'
@@ -38,13 +40,18 @@ export type EditorPathMutationTarget = {
   }
 }
 
-export type EditorSaveQuiesceTarget = { fileId: string } | EditorPathMutationTarget
+export type EditorSaveQuiesceTarget =
+  | {
+      fileId: string
+      /** Don't Save: no flush, and autosave held until the release runs. */ discard?: true
+    }
+  | EditorPathMutationTarget
 
 export type EditorSaveQuiesceDetail = EditorSaveQuiesceTarget & {
   claim: () => void
   resolve: () => void
   reject?: (message: string) => void
-  /** A path quiesce holds autosave of that file in every workspace until this release runs. */
+  /** A path or discard quiesce holds autosave of that file in every workspace until this release runs. */
   onHold?: (release: () => void) => void
 }
 
@@ -53,12 +60,14 @@ export type EditorSaveFileTarget = {
   fallbackContent?: string
   /** Only the conflict banner's Overwrite sets this. */
   overwrite?: true
+  /** Only the user's confirmation to replace a non-UTF-8 file's unreadable characters sets this. */
+  convertToUtf8?: true
 }
 
 export type EditorSaveAndCloseDetail = {
   fileId: string
   /** Called at once when the tab stays open, so a waiting dialog needn't time out. */
-  onNotClosed?: (reason: 'blocked-stale' | 'not-saved') => void
+  onNotClosed?: (reason: 'blocked-stale' | 'not-utf8' | 'not-saved') => void
 }
 
 export type EditorSaveFileDetail = EditorSaveFileTarget & {
@@ -70,6 +79,8 @@ export type EditorSaveFileDetail = EditorSaveFileTarget & {
 export type EditorFileSavedDetail = {
   fileId: string
   content: string
+  /** Every view of the saved record, read when the write landed: the saving view may close. */
+  recordViewIds?: readonly string[]
 }
 
 export type EditorRequestFileCloseDetail = {
@@ -103,24 +114,19 @@ export function canAutoSaveOpenFile(file: OpenFile): boolean {
   return file.mode === 'edit' || (file.mode === 'diff' && file.diffSource === 'unstaged')
 }
 
-// Why: autosave must not resolve a changed-on-disk conflict by overwriting
-// the newer external content, nor write over a restored tab whose disk
-// baseline is still unverified (the conflict may simply not be marked YET).
+// Why: autosave must not resolve a changed-on-disk conflict by overwriting the newer external
+// content. An unmarked conflict needs no pause: every save is guarded, and a refusal sets the mark.
 // One predicate so the save-queue gate and the timer scheduler cannot drift.
 export function isAutosaveSuspendedForFile(
   file: Pick<
     OpenFile,
-    | 'externalMutation'
-    | 'pendingDiskBaselineVerification'
-    | 'pendingLiveDiskVerification'
-    | 'pendingOwnerMigration'
+    'externalMutation' | 'pendingOwnerMigration' | 'filePath' | 'runtimeEnvironmentId'
   >
 ): boolean {
   return (
     file.externalMutation === 'changed' ||
-    file.pendingDiskBaselineVerification === true ||
-    file.pendingLiveDiskVerification === true ||
-    file.pendingOwnerMigration === true
+    file.pendingOwnerMigration === true ||
+    isAutosavePausedForNonUtf8File(file)
   )
 }
 

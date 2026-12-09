@@ -9,6 +9,7 @@ import {
   scoreSettingsSearch,
   type SettingsSearchEntry
 } from './settings-search'
+import { getGeneralEditorSearchEntries } from './general-editor-search'
 
 describe('settings-search', () => {
   it('normalizes settings search text for callers that need local query state', () => {
@@ -29,6 +30,12 @@ describe('settings-search', () => {
 
   it('treats empty search as matching all entries', () => {
     expect(matchesSettingsSearch('   ', { title: 'General' })).toBe(true)
+  })
+
+  it('finds the final-newline setting by its end-of-file aliases', () => {
+    const entries = getGeneralEditorSearchEntries()
+    expect(matchesSettingsSearch('final newline', entries)).toBe(true)
+    expect(matchesSettingsSearch('eof', entries)).toBe(true)
   })
 
   it('scores pane title matches above entry, description, and keyword matches', () => {

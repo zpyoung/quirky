@@ -94,7 +94,7 @@ describe('handleOscLink', () => {
       expect.objectContaining({ filePath: '/tmp/other-worktree' })
     )
     expect(statMock).toHaveBeenCalled()
-    expect(openFilePathMock).toHaveBeenCalledWith('/tmp/other-worktree', 'local')
+    expect(openFilePathMock).toHaveBeenCalledWith('/tmp/other-worktree', 'local', undefined)
     expect(activateAndRevealWorktree).not.toHaveBeenCalled()
     expect(openFileMock).not.toHaveBeenCalled()
   })

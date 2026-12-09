@@ -8,6 +8,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import type * as HttpLinkRouting from '@/lib/http-link-routing'
 
 const { toastErrorMock } = vi.hoisted(() => ({
   toastErrorMock: vi.fn()
@@ -26,7 +27,9 @@ vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
 }))
 
 const { openHttpLinkMock } = vi.hoisted(() => ({ openHttpLinkMock: vi.fn() }))
-vi.mock('@/lib/http-link-routing', () => ({
+vi.mock('@/lib/http-link-routing', async (importOriginal) => ({
+  // the store module registers its accessors here on import, so keep the real exports
+  ...(await importOriginal<typeof HttpLinkRouting>()),
   openHttpLink: openHttpLinkMock
 }))
 
@@ -192,10 +195,10 @@ describe('createEditorSlice activateMarkdownLink', () => {
       worktreeRoot: '/repo',
       sourceOwner: { kind: 'local' }
     })
-    expect(openHttpLinkMock).toHaveBeenCalledWith('https://example.com/', {
-      worktreeId: 'wt-1',
-      sourceOwner: { kind: 'local' }
-    })
+    expect(openHttpLinkMock).toHaveBeenCalledWith(
+      'https://example.com/',
+      expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
+    )
   })
 
   it('stats SSH markdown links through the source worktree connection before opening', async () => {
@@ -476,10 +479,10 @@ describe('createEditorSlice activateMarkdownLink', () => {
       worktreeId: 'wt-1',
       worktreeRoot: '/repo'
     })
-    expect(openHttpLinkMock).toHaveBeenCalledWith('https://example.com/', {
-      worktreeId: 'wt-1',
-      sourceOwner: { kind: 'local' }
-    })
+    expect(openHttpLinkMock).toHaveBeenCalledWith(
+      'https://example.com/',
+      expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
+    )
     expect(openUrlMock).not.toHaveBeenCalled()
     expect(store.getState().openFiles).toEqual([])
   })
@@ -502,10 +505,10 @@ describe('createEditorSlice activateMarkdownLink', () => {
       sourceOwner: { kind: 'local' }
     })
 
-    expect(openHttpLinkMock).toHaveBeenCalledWith('https://example.com/', {
-      worktreeId: 'wt-1',
-      sourceOwner: { kind: 'local' }
-    })
+    expect(openHttpLinkMock).toHaveBeenCalledWith(
+      'https://example.com/',
+      expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
+    )
   })
 
   it('opens in-worktree file links in Quirky', async () => {

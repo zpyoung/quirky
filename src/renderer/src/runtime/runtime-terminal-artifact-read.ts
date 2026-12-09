@@ -1,7 +1,5 @@
-import type { RuntimeFilePreviewResult, RuntimeFileReadResult } from '../../../shared/runtime-types'
 import type { RuntimeReadableFileContent } from './runtime-file-client-types'
-import { callRuntimeRpc } from './runtime-rpc-client'
-import { RuntimeRpcCallError } from './runtime-rpc-result'
+import { readRemoteFileContent } from './runtime-remote-file-content'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 import { chatScratchFileAddress } from './runtime-chat-scratch-file-address'
 import {
@@ -30,6 +28,7 @@ export async function readHostFileOutsideWorkspaces(args: {
   relativePath?: string
   grantId?: string
   expectedEnvironmentPairingRevision?: number
+  pageOversizedBinary?: boolean
 }): Promise<RuntimeReadableFileContent> {
   const pinned = pinTerminalArtifactGrantTarget({
     target: args.target,
@@ -38,16 +37,21 @@ export async function readHostFileOutsideWorkspaces(args: {
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
   })
   const grantId = args.grantId ?? (await renewRestoredHostFileGrant(pinned))
-  return readRuntimeTerminalArtifactContent({ ...pinned, grantId })
+  return readRuntimeTerminalArtifactContent({
+    ...pinned,
+    grantId,
+    pageOversizedBinary: args.pageOversizedBinary === true
+  })
 }
 
 /** Reads a host file outside every workspace through its grant, renewing a lapsed or stale one. */
 export async function readRuntimeTerminalArtifactContent(
-  unpinned: TerminalArtifactGrantTarget & { grantId: string }
+  unpinned: TerminalArtifactGrantTarget & { grantId: string; pageOversizedBinary?: boolean }
 ): Promise<RuntimeReadableFileContent> {
   const args = pinTerminalArtifactGrantTarget(unpinned)
+  const pageOversizedBinary = unpinned.pageOversizedBinary === true
   try {
-    return await readThroughGrant(args)
+    return await readThroughGrant(args, pageOversizedBinary)
   } catch (error) {
     if (!isRenewableGrantError(error)) {
       throw error
@@ -58,45 +62,39 @@ export async function readRuntimeTerminalArtifactContent(
   if (!renewed) {
     throw new Error(`File not found on its host: ${args.absolutePath}`)
   }
-  return readThroughGrant({ ...args, grantId: renewed.grantId })
+  return readThroughGrant({ ...args, grantId: renewed.grantId }, pageOversizedBinary)
 }
 
+// Why: hosts cap a grant write at their mobile read budget, so a larger file opens read-only.
+const TERMINAL_ARTIFACT_WRITE_MAX_BYTES = 512 * 1024
+
 async function readThroughGrant(
-  args: TerminalArtifactGrantTarget & { grantId: string }
+  args: TerminalArtifactGrantTarget & { grantId: string },
+  pageOversizedBinary: boolean
 ): Promise<RuntimeReadableFileContent> {
-  const params = {
-    worktree: toRuntimeWorktreeSelector(args.worktreeId),
-    grantId: args.grantId,
-    absolutePath: args.absolutePath
+  const content = await readRemoteFileContent(
+    {
+      target: args.target,
+      worktree: toRuntimeWorktreeSelector(args.worktreeId),
+      grantId: args.grantId,
+      absolutePath: args.absolutePath,
+      expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+    },
+    { pageOversizedBinary }
+  )
+  return {
+    ...content,
+    terminalArtifactGrantId: args.grantId,
+    ...(grantCanSave(content) ? {} : { readOnly: true as const })
   }
-  let result: RuntimeFileReadResult
-  try {
-    result = await callRuntimeRpc<RuntimeFileReadResult>(
-      args.target,
-      'files.readTerminalArtifact',
-      params,
-      {
-        timeoutMs: 15_000,
-        expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
-      }
-    )
-  } catch (err) {
-    // Why: the host refuses binary artifacts with this exact typed error; images use the preview.
-    if (err instanceof RuntimeRpcCallError && err.message === 'binary_file') {
-      return callRuntimeRpc<RuntimeFilePreviewResult>(
-        args.target,
-        'files.readTerminalArtifactPreview',
-        params,
-        {
-          timeoutMs: 15_000,
-          expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
-        }
-      )
-    }
-    throw err
-  }
-  if (result.truncated) {
-    throw new Error(`Remote file is too large to open in the editor (${result.byteLength} bytes)`)
-  }
-  return { content: result.content, isBinary: false }
+}
+
+/** A grant saves only text within one write; a larger or binary file opens read-only. */
+function grantCanSave(content: RuntimeReadableFileContent): boolean {
+  // Why the length first: UTF-8 never takes fewer bytes than UTF-16 units, so long text skips encoding.
+  return (
+    !content.isBinary &&
+    content.content.length <= TERMINAL_ARTIFACT_WRITE_MAX_BYTES &&
+    new TextEncoder().encode(content.content).byteLength <= TERMINAL_ARTIFACT_WRITE_MAX_BYTES
+  )
 }

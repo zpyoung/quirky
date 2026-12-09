@@ -15,5 +15,7 @@ export const persistedOpenFileSchema = z.object({
   dirtyDraftContent: z.string().optional(),
   lastKnownDiskSignature: z.string().optional(),
   readOnly: z.boolean().optional(),
-  liveTail: z.boolean().optional()
+  liveTail: z.boolean().optional(),
+  isUntitled: z.boolean().optional(),
+  deleteUntouchedOnClose: z.boolean().optional()
 })

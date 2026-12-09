@@ -1,0 +1,309 @@
+import {
+  botChatSchema,
+  botDefinitionSchema,
+  botItemActivitySchema,
+  botItemSchema,
+  botWaitSchema
+} from '../../shared/bots/bot-schema'
+import {
+  BOT_OPEN_ITEM_STATUSES,
+  type BotChat,
+  type BotDefinition,
+  type BotItem,
+  type BotItemActivity,
+  type BotWait,
+  type BotWaitState
+} from '../../shared/bots/bot-types'
+import { createTimeOrderedId } from '../time-ordered-id'
+import { BotSideStore, rowsOf } from './bot-side-store'
+
+export type { BotMemoryHistoryRow } from './bot-side-store'
+
+function openStatusList(): string {
+  return BOT_OPEN_ITEM_STATUSES.map((status) => `'${status}'`).join(', ')
+}
+
+/**
+ * Every bot record in `bots.db`. Rows are JSON validated on read, so a row a newer build wrote
+ * still loads with the fields this build knows, and a bad row is skipped rather than fatal.
+ */
+export class BotStore extends BotSideStore {
+  // bots
+
+  saveBot(bot: BotDefinition): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bots (id, bot_json, deleted_ms, updated_ms) VALUES (?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET bot_json = excluded.bot_json,
+             deleted_ms = excluded.deleted_ms, updated_ms = excluded.updated_ms`
+        )
+        .run(bot.id, JSON.stringify(bot), bot.deletedAt, bot.updatedAt)
+    )
+  }
+
+  getBot(id: string): BotDefinition | null {
+    const row = this.database.connection().prepare('SELECT bot_json FROM bots WHERE id = ?').get(id)
+    return rowsOf(botDefinitionSchema, row === undefined ? [] : [row], 'bot_json')[0] ?? null
+  }
+
+  /** Bots not deleted, oldest first. */
+  listBots(): BotDefinition[] {
+    return rowsOf(
+      botDefinitionSchema,
+      this.database
+        .connection()
+        .prepare('SELECT bot_json FROM bots WHERE deleted_ms IS NULL ORDER BY id')
+        .all(),
+      'bot_json'
+    )
+  }
+
+  // chats
+
+  saveChat(chat: BotChat): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_chats (id, bot_id, session_id, last_ms, chat_json) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET session_id = excluded.session_id,
+             last_ms = excluded.last_ms, chat_json = excluded.chat_json`
+        )
+        .run(chat.id, chat.botId, chat.sessionId, chat.lastActiveAt, JSON.stringify(chat))
+    )
+  }
+
+  getChat(id: string): BotChat | null {
+    const row = this.database
+      .connection()
+      .prepare('SELECT chat_json FROM bot_chats WHERE id = ?')
+      .get(id)
+    return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
+  }
+
+  chatBySession(sessionId: string): BotChat | null {
+    const row = this.database
+      .connection()
+      .prepare('SELECT chat_json FROM bot_chats WHERE session_id = ?')
+      .get(sessionId)
+    return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
+  }
+
+  /** A bot's chats, newest activity first. */
+  listChats(botId: string, limit = 200): BotChat[] {
+    return rowsOf(
+      botChatSchema,
+      this.database
+        .connection()
+        .prepare('SELECT chat_json FROM bot_chats WHERE bot_id = ? ORDER BY last_ms DESC LIMIT ?')
+        .all(botId, limit),
+      'chat_json'
+    )
+  }
+
+  /** Every chat session any bot runs or ran, for the gate's registry. */
+  listSessionChats(): BotChat[] {
+    return rowsOf(
+      botChatSchema,
+      this.database
+        .connection()
+        .prepare('SELECT chat_json FROM bot_chats WHERE session_id IS NOT NULL')
+        .all(),
+      'chat_json'
+    )
+  }
+
+  // items
+
+  /** Opens an item with the bot's next number. */
+  openItem(input: Pick<BotItem, 'botId' | 'title' | 'askedBy' | 'status' | 'chatId'>): BotItem {
+    return this.database.write((db) => {
+      const at = this.now()
+      const next = db
+        .prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM bot_items WHERE bot_id = ?')
+        .get(input.botId)
+      const number =
+        typeof next === 'object' && next !== null && typeof Reflect.get(next, 'next') === 'number'
+          ? Number(Reflect.get(next, 'next'))
+          : 1
+      const item: BotItem = {
+        id: createTimeOrderedId('bitm_', at),
+        number,
+        waitingOn: null,
+        question: null,
+        turns: 0,
+        rewakes: 0,
+        cappedAt: null,
+        closeNote: null,
+        createdAt: at,
+        updatedAt: at,
+        closedAt: null,
+        ...input
+      }
+      this.saveItem(item)
+      this.addActivity(item.id, 'opened', item.title)
+      return item
+    })
+  }
+
+  saveItem(item: BotItem): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_items (id, bot_id, number, status, updated_ms, item_json) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET status = excluded.status,
+             updated_ms = excluded.updated_ms, item_json = excluded.item_json`
+        )
+        .run(item.id, item.botId, item.number, item.status, item.updatedAt, JSON.stringify(item))
+    )
+  }
+
+  getItem(id: string): BotItem | null {
+    const row = this.database
+      .connection()
+      .prepare('SELECT item_json FROM bot_items WHERE id = ?')
+      .get(id)
+    return rowsOf(botItemSchema, row === undefined ? [] : [row], 'item_json')[0] ?? null
+  }
+
+  listOpenItems(botId: string): BotItem[] {
+    return rowsOf(
+      botItemSchema,
+      this.database
+        .connection()
+        .prepare(
+          `SELECT item_json FROM bot_items WHERE bot_id = ? AND status IN (${openStatusList()}) ORDER BY number`
+        )
+        .all(botId),
+      'item_json'
+    )
+  }
+
+  /** A bot's newest items of any status, newest first. */
+  listItems(botId: string, limit = 100): BotItem[] {
+    return rowsOf(
+      botItemSchema,
+      this.database
+        .connection()
+        .prepare('SELECT item_json FROM bot_items WHERE bot_id = ? ORDER BY number DESC LIMIT ?')
+        .all(botId, limit),
+      'item_json'
+    )
+  }
+
+  /** Waiting items of every bot, for the check-back pass. */
+  listWaitingItems(): BotItem[] {
+    return rowsOf(
+      botItemSchema,
+      this.database
+        .connection()
+        .prepare(`SELECT item_json FROM bot_items WHERE status = 'waiting'`)
+        .all(),
+      'item_json'
+    )
+  }
+
+  addActivity(itemId: string, kind: BotItemActivity['kind'], text: string): BotItemActivity {
+    const activity: BotItemActivity = {
+      id: createTimeOrderedId('bact_', this.now()),
+      itemId,
+      at: this.now(),
+      kind,
+      text
+    }
+    this.database.write((db) =>
+      db
+        .prepare('INSERT INTO bot_item_activity (item_id, at_ms, activity_json) VALUES (?, ?, ?)')
+        .run(itemId, activity.at, JSON.stringify(activity))
+    )
+    return activity
+  }
+
+  listActivity(itemId: string): BotItemActivity[] {
+    return rowsOf(
+      botItemActivitySchema,
+      this.database
+        .connection()
+        .prepare('SELECT activity_json FROM bot_item_activity WHERE item_id = ? ORDER BY seq')
+        .all(itemId),
+      'activity_json'
+    )
+  }
+
+  // waits
+
+  saveWait(wait: BotWait): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_waits (id, bot_id, item_id, state, due_ms, wait_json) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET state = excluded.state, due_ms = excluded.due_ms,
+             wait_json = excluded.wait_json`
+        )
+        .run(wait.id, wait.botId, wait.itemId, wait.state, wait.dueAt, JSON.stringify(wait))
+    )
+  }
+
+  getWait(id: string): BotWait | null {
+    const row = this.database
+      .connection()
+      .prepare('SELECT wait_json FROM bot_waits WHERE id = ?')
+      .get(id)
+    return rowsOf(botWaitSchema, row === undefined ? [] : [row], 'wait_json')[0] ?? null
+  }
+
+  /** Pending waits due at or before `at`, oldest due first. */
+  listDueWaits(at: number): BotWait[] {
+    return rowsOf(
+      botWaitSchema,
+      this.database
+        .connection()
+        .prepare(
+          `SELECT wait_json FROM bot_waits WHERE state = 'pending' AND due_ms <= ? ORDER BY due_ms`
+        )
+        .all(at),
+      'wait_json'
+    )
+  }
+
+  listPendingWaits(botId: string): BotWait[] {
+    return rowsOf(
+      botWaitSchema,
+      this.database
+        .connection()
+        .prepare(
+          `SELECT wait_json FROM bot_waits WHERE bot_id = ? AND state = 'pending' ORDER BY due_ms`
+        )
+        .all(botId),
+      'wait_json'
+    )
+  }
+
+  /** Waits of an item in any state, newest first. */
+  listItemWaits(itemId: string): BotWait[] {
+    return rowsOf(
+      botWaitSchema,
+      this.database
+        .connection()
+        .prepare('SELECT wait_json FROM bot_waits WHERE item_id = ? ORDER BY due_ms DESC')
+        .all(itemId),
+      'wait_json'
+    )
+  }
+
+  /**
+   * Moves a pending wait to `state` exactly once: false when it already left pending, so a wait
+   * that two passes see never fires twice.
+   */
+  settleWait(id: string, state: Exclude<BotWaitState, 'pending'>): BotWait | null {
+    return this.database.write(() => {
+      const wait = this.getWait(id)
+      if (wait === null || wait.state !== 'pending') {
+        return null
+      }
+      const settled: BotWait = { ...wait, state, firedAt: this.now() }
+      this.saveWait(settled)
+      return settled
+    })
+  }
+}

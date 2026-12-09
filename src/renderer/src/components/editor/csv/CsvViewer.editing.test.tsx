@@ -118,7 +118,9 @@ describe('editable CSV table', () => {
   it('saves the current cell value and reports a failed write without dropping the draft', async () => {
     const { save } = setup()
     save.mockResolvedValue(false)
-    fireEvent.keyDown(edit('B', 'saved value'), { key: 's', ctrlKey: true, metaKey: true })
+    // the save binding matches only the platform's own modifier
+    const isMac = navigator.userAgent.includes('Mac')
+    fireEvent.keyDown(edit('B', 'saved value'), { key: 's', metaKey: isMac, ctrlKey: !isMac })
     expect(save).toHaveBeenCalledWith('\ufeffname,value\r\nsaved value,2\r\nA,1')
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Your edits remain in the draft'

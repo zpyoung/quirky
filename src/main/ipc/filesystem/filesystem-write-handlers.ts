@@ -1,5 +1,6 @@
 import { ipcMain, shell } from 'electron'
 import { lstat } from 'node:fs/promises'
+import { rm } from '../../asar-transparent-fs'
 import type { SshMutationExpectation } from '../../../shared/ssh-types'
 import { assertSshMutationExpectation } from '../../ssh/connection/ssh-connection-generation'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
@@ -12,12 +13,12 @@ import { isENOENT } from '../filesystem-path-containment'
 import { registerFilesystemMutationHandlers } from '../filesystem-mutations'
 import { registerAgentSessionAttachmentUploadHandlers } from '../agent-session-attachment-upload-ipc'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
-import { assertLocalWriteTargetIsRegularFile } from './local-regular-file-read'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
 } from '../../../shared/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
+import { TRASH_DELETE_FAILED_MESSAGE } from '../../../shared/trash-delete-failure'
 
 export function registerFilesystemWriteHandlers(context: FilesystemHandlerContext): void {
   const { store } = context
@@ -54,7 +55,6 @@ export function registerFilesystemWriteHandlers(context: FilesystemHandlerContex
           throw error
         }
       }
-      await assertLocalWriteTargetIsRegularFile(filePath)
       return writeLocalTextFileWithDiskPrecondition(filePath, args.content, args.diskPrecondition)
     }
   )
@@ -67,6 +67,7 @@ export function registerFilesystemWriteHandlers(context: FilesystemHandlerContex
         targetPath: string
         connectionId?: string
         recursive?: boolean
+        permanent?: boolean
       } & SshMutationExpectation
     ): Promise<void> => {
       assertSshMutationExpectation(
@@ -82,6 +83,10 @@ export function registerFilesystemWriteHandlers(context: FilesystemHandlerContex
       const targetPath = await resolveDesktopAuthorizedPath(args.targetPath, store, {
         preserveSymlink: true
       })
+      if (args.permanent === true) {
+        await rm(targetPath, { recursive: args.recursive === true, force: true })
+        return
+      }
       // Why: swallow ENOENT so an external delete racing this UI delete stays idempotent (design §7.1).
       try {
         await shell.trashItem(targetPath)
@@ -89,7 +94,9 @@ export function registerFilesystemWriteHandlers(context: FilesystemHandlerContex
         if (isENOENT(error)) {
           return
         }
-        throw error
+        // Tagged so the renderer can offer permanent deletion (e.g. drive with Recycle Bin disabled).
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new Error(`${TRASH_DELETE_FAILED_MESSAGE}: ${reason}`)
       }
     }
   )

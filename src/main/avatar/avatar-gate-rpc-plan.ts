@@ -294,14 +294,17 @@ export async function planRpcCall(
   if (resolved !== null) {
     frame.target = resolved.target
   }
-  const context: AvatarRuleContext = resolved?.context ?? {
+  const baseContext: AvatarRuleContext = resolved?.context ?? {
     workstreamId: null,
     repoId: null,
     projectId: null
   }
+  const context: AvatarRuleContext =
+    frame.bot === undefined ? baseContext : { ...baseContext, botId: frame.bot.botId }
   const actionRuleId = svc.applyActionRules(frame, context)
   const scope = await svc.turnScope(frame.turn)
-  const releaseItem = openItemCheck(svc, frame, call, resolved, scope)
+  const releaseItem =
+    frame.bot === undefined ? openItemCheck(svc, frame, call, resolved, scope) : null
   const targetState =
     resolved === null ? {} : await readAvatarTargetState(deps.rpc, verb.name, call.params, resolved)
   const rules = deps.stores.rules.listActive()
@@ -325,15 +328,21 @@ export async function planRpcCall(
   if (
     verb.authority === 'scoped' &&
     !AUTHORITY_JUDGED_BY_REASON.has(verb.name) &&
-    !call.stopsWork &&
-    (resolved === null || !(scope !== null && targetInTurnScope(scope, resolved)))
+    (frame.bot === undefined
+      ? !call.stopsWork &&
+        (resolved === null || !(scope !== null && targetInTurnScope(scope, resolved)))
+      : !botMayAct(svc, frame.bot.botId, call, resolved))
   ) {
     reasons.push(svc.agentReadTargets(frame.turn).length > 0 ? 'unsolicited' : 'out-of-scope')
   }
   if (call.uncapped) {
     reasons.push('uncapped-loop')
   }
-  const inboxStartsWork = call.startsWork && (frame.turn?.origin ?? 'inbox') === 'inbox'
+  if (frame.bot?.origin === 'outsider' && !reasons.includes('unsolicited')) {
+    reasons.push('unsolicited')
+  }
+  const inboxStartsWork =
+    frame.bot === undefined && call.startsWork && (frame.turn?.origin ?? 'inbox') === 'inbox'
   if (inboxStartsWork) {
     reasons.push('inbox-starts-work')
   }
@@ -390,6 +399,23 @@ export async function planRpcCall(
     card,
     approval
   }
+}
+
+/**
+ * A bot acts without holding on work it starts against a known target, and on targets it created
+ * itself, stops included. Anything else it touches, such as your chats and loops or another bot's,
+ * is outside its scope and holds for you.
+ */
+function botMayAct(
+  svc: AvatarGateServices,
+  botId: string,
+  call: PreparedAvatarCall,
+  resolved: ResolvedAvatarTarget | null
+): boolean {
+  if (resolved === null) {
+    return false
+  }
+  return call.startsWork || (svc.deps.bots?.ownsTarget(botId, resolved.target) ?? false)
 }
 
 function approvalHolds(call: PreparedAvatarCall, approval: ReadApproval): boolean {

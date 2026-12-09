@@ -4,6 +4,7 @@ import { AvatarDatabase } from './avatar-database'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from './avatar-floor-hold'
 import type { AvatarAgentPort } from './avatar-agent-message'
 import { AvatarGate, type AvatarTurnContext } from './avatar-gate'
+import type { GateBotPort } from './avatar-gate-bots'
 import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
 import { AvatarSettlement, type AvatarSettlementDeps } from './avatar-settle'
@@ -195,6 +196,8 @@ export function createGateHarness(
   options: Pick<AvatarSettlementDeps, 'messageLiaison'> & {
     /** Replaces the fixture's method-name set, so a test can wire the host's real classifier. */
     isDestructive?: (method: string, params: unknown) => boolean
+    /** Builds the bots' gate: its callers are the bot sessions this port lists. */
+    bots?: GateBotPort
   } = {}
 ): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
@@ -209,7 +212,7 @@ export function createGateHarness(
       return { items: itemIds.map((itemId) => ({ itemId, state: null })) }
     })
   }
-  const { isDestructive, ...settlementOptions } = options
+  const { isDestructive, bots, ...settlementOptions } = options
   const settlement = new AvatarSettlement({ stores, rpc, hold, ...settlementOptions })
   const agent: GateHarness['agent'] = {
     presence: { lastPersonInputAt: null, focused: false },
@@ -244,7 +247,8 @@ export function createGateHarness(
       return floor.outcome
     },
     isDestructive: isDestructive ?? ((method) => destructive.has(method)),
-    hostIds: () => [AVATAR_LOCAL_HOST_ID]
+    hostIds: () => [AVATAR_LOCAL_HOST_ID],
+    ...(bots === undefined ? {} : { bots })
   })
   return { gate, stores, rpc, session, floor, releases, destructive, agent }
 }

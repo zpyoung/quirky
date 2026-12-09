@@ -13,8 +13,17 @@ import {
   canonicalPathForArtifactComparison,
   readFileHandleBufferBounded
 } from './artifact-integrity'
-import { isBinaryBuffer } from '../../../../shared/binary-buffer'
-import type { RuntimeFilePreviewResult } from '../../../../shared/runtime-types'
+import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../../shared/binary-buffer'
+import type {
+  RuntimeFilePreviewResult,
+  RuntimeFileReadChunkResult
+} from '../../../../shared/runtime-types'
+import { FONT_FILE_MIME_TYPES } from '../../../../shared/font-file-extensions'
+import {
+  assertFileReadRange,
+  fileRangePage,
+  readFileHandleRange
+} from '../../../ipc/filesystem/local-file-range-read'
 
 const OPEN_NOFOLLOW = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0
 
@@ -26,10 +35,12 @@ export async function readLocalTerminalArtifactFileFromHandle(
   if (fileStat.isDirectory()) {
     throw new Error('Cannot read a directory')
   }
-  if (fileStat.size > MOBILE_FILE_READ_MAX_BYTES) {
-    throw new Error('file_too_large')
-  }
   assertTerminalFileGrantFresh(grant, fileStat)
+  if (fileStat.size > MOBILE_FILE_READ_MAX_BYTES) {
+    // Why: as files.read does, name a binary before its size refuses it, so no reader pages it as text.
+    const probe = await readFileHandleBufferBounded(handle, BINARY_PROBE_BYTES)
+    throw new Error(isBinaryBuffer(probe) ? 'binary_file' : 'file_too_large')
+  }
   const buffer = await readFileHandleBufferBounded(handle, MOBILE_FILE_READ_MAX_BYTES + 1)
   assertTerminalArtifactContentUnchanged(grant, buffer)
   if (isBinaryBuffer(buffer)) {
@@ -48,7 +59,9 @@ export async function readLocalTerminalArtifactPreviewFromHandle(
     throw new Error('Cannot preview a directory')
   }
   assertTerminalFileGrantFresh(grant, fileStats)
-  const mimeType = RUNTIME_PREVIEWABLE_BINARY_MIME_TYPES[extname(grant.absolutePath).toLowerCase()]
+  const extension = extname(grant.absolutePath).toLowerCase()
+  const fontMimeType = FONT_FILE_MIME_TYPES[extension]
+  const mimeType = fontMimeType ?? RUNTIME_PREVIEWABLE_BINARY_MIME_TYPES[extension]
   if (mimeType) {
     const binaryMaxBytes =
       maxContentBytes === undefined
@@ -65,13 +78,38 @@ export async function readLocalTerminalArtifactPreviewFromHandle(
     return {
       content: buffer.toString('base64'),
       isBinary: true,
-      isImage: true,
+      isImage: !fontMimeType,
       mimeType
     }
   }
 
   const content = await readLocalTerminalArtifactFileFromHandle(handle, grant)
   return { content, isBinary: false }
+}
+
+/** A page of a granted file; any type, since a download only moves its bytes. */
+export async function readLocalTerminalArtifactRangeFromHandle(
+  handle: FileHandle,
+  grant: TerminalFileGrant,
+  offset: number,
+  length: number
+): Promise<RuntimeFileReadChunkResult> {
+  const fileStats = await handle.stat()
+  if (!fileStats.isFile()) {
+    throw new Error('Cannot read a directory')
+  }
+  assertTerminalFileGrantFresh(grant, fileStats)
+  if (grant.contentDigest !== null) {
+    // Why: a file small enough to be digested is verified whole, so no page carries unpinned bytes.
+    assertFileReadRange(offset, length)
+    const buffer = await readFileHandleBufferBounded(handle, LOCAL_PREVIEWABLE_BINARY_MAX_BYTES + 1)
+    assertTerminalArtifactContentUnchanged(grant, buffer)
+    return fileRangePage(buffer.subarray(offset, offset + length), offset, buffer.byteLength)
+  }
+  const page = await readFileHandleRange(handle, fileStats.size, offset, length)
+  // Why: a file rewritten during this read must not land a torn page.
+  assertTerminalFileGrantFresh(grant, await handle.stat())
+  return page
 }
 
 export async function assertLocalTerminalArtifactPathStillCanonical(

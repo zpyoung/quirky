@@ -3,6 +3,7 @@ import type { OpenFile } from '@/store/slices/editor'
 import { getConnectionIdForFile, isWorktreeConnectionResolved } from '@/lib/connection-context'
 import { useAppStore } from '@/store'
 import { getRuntimeFileReadScope } from '@/runtime/runtime-file-routing'
+import type { RuntimeFileReadArgs } from '@/runtime/runtime-file-client-types'
 import { readEditorCsvFileContent } from './csv/csv-file-content'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -220,24 +221,22 @@ export function useEditorPanelFileContentLoader({
           // started before the external change landed.
           inFlightFileReads.delete(key)
         }
+        const readArgs: RuntimeFileReadArgs = {
+          target: readTarget,
+          filePath,
+          relativePath: readRelativePath,
+          worktreeId: readWorktreeId,
+          connectionId: readConnectionId,
+          expectedExternalSshTargetId: restoredOpenFile?.externalSshTargetId,
+          includeLocalLogMetadata: isLiveTailLogTab,
+          access,
+          terminalArtifactGrantId: readGrantId,
+          expectedEnvironmentPairingRevision: readGrantPairing,
+          pageOversizedBinary: true
+        }
         let pending = inFlightFileReads.get(key)
         if (!pending) {
-          const promise = readEditorCsvFileContent(
-            {
-              target: readTarget,
-              filePath,
-              relativePath: readRelativePath,
-              worktreeId: readWorktreeId,
-              connectionId: readConnectionId,
-              expectedExternalSshTargetId: restoredOpenFile?.externalSshTargetId,
-              includeLocalLogMetadata: isLiveTailLogTab,
-              access,
-              terminalArtifactGrantId: readGrantId,
-              expectedEnvironmentPairingRevision: readGrantPairing,
-              pageOversizedBinary: true
-            },
-            allowPagedPreview
-          )
+          const promise = readEditorCsvFileContent(readArgs, allowPagedPreview)
           pending = { externalEventGeneration: options?.externalEventGeneration, promise }
           inFlightFileReads.set(key, pending)
           queueMicrotask(() => {
@@ -259,7 +258,8 @@ export function useEditorPanelFileContentLoader({
           useAppStore.getState().setCsvPreviewOnly(id, Boolean(result.csvPreview))
         }
         delete fileLoadRetryAttemptsRef.current[id]
-        setFileContents((prev) => ({ ...prev, [id]: result }))
+        const loaded = result.isBinary ? { ...result, byteSource: readArgs } : result
+        setFileContents((prev) => ({ ...prev, [id]: loaded }))
         stampCleanTabDiskBaseline(id, result)
       } catch (err) {
         if (fileReadGenerationRef.current[id] !== generation) {

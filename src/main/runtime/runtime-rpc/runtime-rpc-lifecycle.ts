@@ -337,6 +337,8 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.runtime.cleanupSubscriptionsForConnection(socket.connectionId)
         this.runtime.cancelMobileDictationForConnection(socket.connectionId)
         askRosterFor(this.runtime)?.forgetConnection(socket.connectionId)
+        // Optional: runtime stand-ins without staged saves must still close cleanly.
+        void this.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
         this.binaryMessageRouter.deleteConnection(socket.connectionId)
         logClientConnection('disconnected', socket)
         if (!hasOtherConnections) {

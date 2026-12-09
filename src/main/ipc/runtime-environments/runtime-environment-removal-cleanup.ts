@@ -1,3 +1,4 @@
+import { revokeRemoteFilePreviewGrants } from '../../media/media-preview-protocol'
 import { clearBrowserRoutePartitionStorageForEnvironment } from '../../browser/browser-route-partition-storage-runtime'
 import { retireBrowserRoutePartitionStorageForEnvironment } from '../../browser/browser-route-partition-storage-retirement'
 import { clearRuntimeEnvironmentCapabilityEvidence } from './runtime-environment-capability-evidence'
@@ -24,6 +25,7 @@ export function retireRemovedRuntimeEnvironment(
   clearRuntimeEnvironmentCapabilityEvidence(environmentId)
   // Its forwards stop listening here before its pairing credential goes away, and never come back.
   void forgetPairedPortForwards(environmentId)
+  revokeRemoteFilePreviewGrants(environmentId)
   // Why: listings enumerate session partitions as known hosts, so a kept one names a dead server.
   store.removeWorkspaceSessionHost(toRuntimeExecutionHostId(environmentId))
   forgetRemoteLayoutSnapshot(store, environmentId)

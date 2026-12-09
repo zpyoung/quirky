@@ -1,13 +1,12 @@
 import { detectLanguage } from '@/lib/language-detect'
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/tab-types'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session-state-types'
+import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import type { AppState } from '../../../types'
+import { strandedDraftFiles, type StrandedEditorDrafts } from '@/lib/stranded-editor-drafts'
 import type { OpenFile } from '../types/open-file'
 import { reconcileEditorBufferMembership } from '../buffers/editor-buffer-record'
-import {
-  EMPTY_EDITOR_BUFFER_VIEW_INDEX,
-  reconcileEditorBufferViewIndex
-} from '../buffers/editor-buffer-views'
+import { buildEditorBufferViewIndex } from '../buffers/editor-buffer-views'
 import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
 import { resolveHydratedEditorFileSelection } from '../file-ids/hydrated-editor-file-selection'
 import { resolveHydratedEditorFrontmatter } from '../file-ids/hydrated-editor-frontmatter'
@@ -23,12 +22,14 @@ export type HydratedEditorSessionState = Pick<
   | 'editorBuffers'
   | 'editorBufferIdOf'
   | 'editorBufferViews'
+  | 'editorBufferDetached'
   | 'editorDrafts'
   | 'markdownFrontmatterVisible'
   | 'activeFileId'
   | 'activeFileIdByWorktree'
   | 'activeTabType'
   | 'activeTabTypeByWorktree'
+  | 'strandedEditorDrafts'
 >
 
 /**
@@ -50,6 +51,7 @@ export function buildHydratedEditorSessionState(
 
   const openFiles: OpenFile[] = []
   const editorDrafts: Record<string, string> = {}
+  const strandedEditorDrafts: StrandedEditorDrafts = {}
   const usedOpenFileIds = new Set<string>()
   const legacyFileIndex = new LegacyHydratedEditorFileIndex()
   const editorFileIdMigrationsByWorktree: Record<string, Map<string, string>> = {}
@@ -64,6 +66,11 @@ export function buildHydratedEditorSessionState(
   }
   for (const [worktreeId, files] of Object.entries(openFilesByWorktree)) {
     if (!validWorktreeIds.has(worktreeId)) {
+      // Why: unsaved text is never dropped automatically; keep it for recovery and later saves.
+      const drafts = strandedDraftFiles(files)
+      if (drafts.length > 0) {
+        strandedEditorDrafts[worktreeId] = drafts
+      }
       continue
     }
     for (const pf of files) {
@@ -113,14 +120,11 @@ export function buildHydratedEditorSessionState(
         externalSshTargetId: pf.externalSshTargetId,
         ...(isReadOnly ? { readOnly: true } : {}),
         ...(isReadOnly && pf.liveTail === true ? { liveTail: true } : {}),
+        // Main-owned layouts get no Keep-name clear, so a stored flag there can be stale.
+        ...(pf.isUntitled === true && !QUIRKY_LAYOUT_OWNER_IS_MAIN
+          ? { isUntitled: true, deleteUntouchedOnClose: pf.deleteUntouchedOnClose }
+          : {}),
         lastKnownDiskSignature: isReadOnly ? undefined : pf.lastKnownDiskSignature,
-        // Why: suspend autosave until the conflict scan verifies disk vs baseline, else a slow remote read clobbers an offline write.
-        pendingDiskBaselineVerification:
-          !isReadOnly &&
-          pf.dirtyDraftContent !== undefined &&
-          pf.lastKnownDiskSignature !== undefined
-            ? true
-            : undefined,
         mode: 'edit'
       })
     }
@@ -161,19 +165,22 @@ export function buildHydratedEditorSessionState(
     editorFileIdMigrationsByWorktree
   )
 
-  const viewIndex = reconcileEditorBufferViewIndex(EMPTY_EDITOR_BUFFER_VIEW_INDEX, openFiles)
+  // Why own records: the record middleware joins restored views once their identities resolve.
+  const viewIndex = buildEditorBufferViewIndex(openFiles, (file) => file.id)
   return {
     state: {
       openFiles,
       // Why fresh: a restored tab's buffer state comes from the session, not a same-id tab it replaces.
       editorBuffers: reconcileEditorBufferMembership({}, openFiles, viewIndex),
       ...viewIndex,
+      editorBufferDetached: {},
       editorDrafts,
       markdownFrontmatterVisible,
       activeFileId: nextActiveFileId,
       activeFileIdByWorktree: filteredActiveFileIdByWorktree,
       activeTabType: nextActiveTabType,
-      activeTabTypeByWorktree: filteredActiveTabTypeByWorktree
+      activeTabTypeByWorktree: filteredActiveTabTypeByWorktree,
+      strandedEditorDrafts
     },
     editorFileIdMigrationsByWorktree
   }
