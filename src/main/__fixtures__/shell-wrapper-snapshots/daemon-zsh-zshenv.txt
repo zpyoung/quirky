@@ -134,7 +134,7 @@ __quirky_deferred_init() {
         export OPENCODE_DB="opencode.db"
       fi
     fi
-    [[ -n "${QUIRKY_MIMOCODE_HOME:-}" ]] && export MIMOCODE_HOME="${QUIRKY_MIMOCODE_HOME}"
+    [[ -n "${QUIRKY_MIMOCODE_CONFIG_DIR:-}" ]] && export MIMOCODE_CONFIG_DIR="${QUIRKY_MIMOCODE_CONFIG_DIR}"
     # Why: OMP does not auto-load Quirky's managed status extension; wrap only
     # interactive launch invocations so subcommands such as `omp config` keep
     # their normal argv shape.

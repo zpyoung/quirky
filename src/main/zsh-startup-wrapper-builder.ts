@@ -78,7 +78,7 @@ const AGENT_TEAMS_PATH_RESTORE_BLOCK = `__quirky_restore_agent_teams_path() {
 __quirky_restore_agent_teams_path`
 
 const OPENCODE_CONFIG_DIR_RESTORE = `[[ -n "\${QUIRKY_OPENCODE_CONFIG_DIR:-}" ]] && export OPENCODE_CONFIG_DIR="\${QUIRKY_OPENCODE_CONFIG_DIR}"`
-const MIMOCODE_HOME_RESTORE = `[[ -n "\${QUIRKY_MIMOCODE_HOME:-}" ]] && export MIMOCODE_HOME="\${QUIRKY_MIMOCODE_HOME}"`
+const MIMOCODE_CONFIG_DIR_RESTORE = `[[ -n "\${QUIRKY_MIMOCODE_CONFIG_DIR:-}" ]] && export MIMOCODE_CONFIG_DIR="\${QUIRKY_MIMOCODE_CONFIG_DIR}"`
 const REMOTE_CLI_BIN_DIR_RESTORE = `[[ -n "\${QUIRKY_REMOTE_CLI_BIN_DIR:-}" ]] && case ":$PATH:" in *:"\${QUIRKY_REMOTE_CLI_BIN_DIR}":*) ;; *) export PATH="\${QUIRKY_REMOTE_CLI_BIN_DIR}:$PATH" ;; esac`
 const CODEX_HOME_RESTORE = `# Why: Codex must keep using Quirky's runtime CODEX_HOME after rc files.
 [[ -n "\${QUIRKY_CODEX_HOME:-}" ]] && export CODEX_HOME="\${QUIRKY_CODEX_HOME}"`
@@ -129,7 +129,7 @@ function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
     spec.restores.agentTeamsPath ? AGENT_TEAMS_PATH_RESTORE_BLOCK : null,
     OPENCODE_CONFIG_DIR_RESTORE,
     MANAGED_DATA_ACCOUNT_POSIX_RESTORE,
-    MIMOCODE_HOME_RESTORE,
+    MIMOCODE_CONFIG_DIR_RESTORE,
     spec.restores.remoteCliBinDir ? REMOTE_CLI_BIN_DIR_RESTORE : null,
     getPosixOmpShellWrapper(),
     spec.restores.codexHome ? CODEX_HOME_RESTORE : null

@@ -22,7 +22,7 @@ import {
   clearPiAgentShadowEnv,
   exposePiManagedExtensionEnv,
   isMimoLaunchCommand,
-  resolveMimocodeSourceHome,
+  resolveMimocodeSourceConfigDir,
   resolvePiAgentSourceDir,
   resolveScopedPiAgentSourceDir
 } from './pi-agent'
@@ -93,25 +93,29 @@ export function buildPtyHostEnv(
       : resolveScopedPiAgentSourceDir(baseEnv, 'prime-agent')
 
   applyOpenCodeStatusPluginEnv(id, baseEnv, openCodeConfig, opts, launchCommandHint)
-  if (opts.agentStatusHooksEnabled) {
-    if (isMimoLaunchCommand(launchCommandHint)) {
-      const preexistingMimocodeHome = resolveMimocodeSourceHome(baseEnv)
-      Object.assign(baseEnv, mimoCodeHookService.buildPtyEnv(id, preexistingMimocodeHome))
-      if (baseEnv.MIMOCODE_HOME) {
-        baseEnv.QUIRKY_MIMOCODE_HOME = baseEnv.MIMOCODE_HOME
-        if (preexistingMimocodeHome) {
-          baseEnv.QUIRKY_MIMOCODE_SOURCE_HOME = preexistingMimocodeHome
-        } else {
-          delete baseEnv.QUIRKY_MIMOCODE_SOURCE_HOME
-        }
+  // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
+  restoreOrStripOverlayEnv(baseEnv, {
+    primary: 'MIMOCODE_HOME',
+    overlay: 'QUIRKY_MIMOCODE_HOME',
+    source: 'QUIRKY_MIMOCODE_SOURCE_HOME'
+  })
+  restoreOrStripOverlayEnv(baseEnv, {
+    primary: 'MIMOCODE_CONFIG_DIR',
+    overlay: 'QUIRKY_MIMOCODE_CONFIG_DIR',
+    source: 'QUIRKY_MIMOCODE_SOURCE_CONFIG_DIR',
+    preserveExplicitPrimary: true
+  })
+  const mimoSourceConfigDir = resolveMimocodeSourceConfigDir(baseEnv)
+  if (opts.agentStatusHooksEnabled && isMimoLaunchCommand(launchCommandHint)) {
+    mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
+    const overlay = mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
+    if (overlay && overlay !== mimoSourceConfigDir) {
+      baseEnv.MIMOCODE_CONFIG_DIR = overlay
+      baseEnv.QUIRKY_MIMOCODE_CONFIG_DIR = overlay
+      if (mimoSourceConfigDir) {
+        baseEnv.QUIRKY_MIMOCODE_SOURCE_CONFIG_DIR = mimoSourceConfigDir
       }
     }
-  } else {
-    restoreOrStripOverlayEnv(baseEnv, {
-      primary: 'MIMOCODE_HOME',
-      overlay: 'QUIRKY_MIMOCODE_HOME',
-      source: 'QUIRKY_MIMOCODE_SOURCE_HOME'
-    })
   }
 
   // Why: strip inherited hook coordinates before injecting this PTY's fresh loopback receiver, so nested-terminal callbacks route to the owning pane.
