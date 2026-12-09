@@ -18,6 +18,7 @@ import { createOrAttachTerminalSession } from './terminal-host-session-create'
 import { TerminalAttachCanceledError } from './daemon-errors'
 import { waitForTerminalAttachOperation } from './terminal-attach-cancellation'
 import { randomUUID } from 'node:crypto'
+import { writeSessionInput } from './session-input-path'
 import { pruneRetiredPtyIncarnations } from '../../shared/retired-pty-incarnations'
 import { inspectTerminalHostProcess } from './terminal-host-process-inspection'
 import {
@@ -150,7 +151,7 @@ export class TerminalHost {
   }
 
   write(sessionId: string, data: string): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).write(data)
+    writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
   }
 
   closeStartupQueryAuthority(sessionId: string): number {
