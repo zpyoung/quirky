@@ -774,12 +774,8 @@
       {
         "id": "sc-changes-loaded.prelude:status-pending",
         "observation": {
-          "sender": [
-            "9410161c9b1e"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["9410161c9b1e"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -790,299 +786,145 @@
       {
         "id": "sc-changes-loaded.prelude:compare-pending",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "fbd755de2afd",
-            "2673423361c6"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c"
-          ],
+          "sender": ["1337ddabb28e", "fbd755de2afd", "2673423361c6"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.normal:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "21b68b754dce",
-            "586549d3cea5",
-            "7ab1473c6d87"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "fbb97a8eabc3"
-          ],
+          "sender": ["1337ddabb28e", "21b68b754dce", "586549d3cea5", "7ab1473c6d87"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "fbb97a8eabc3"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "1d461278a0ae",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.result-absent:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "0b5186d59b4a",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "0b5186d59b4a", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.result-null:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "8c0f2e3c8c82",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "8c0f2e3c8c82", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.inner-ok-missing:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "33ca08e6921d",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "33ca08e6921d", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.inner-false-string-error:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "0adc57fa1fad",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "0adc57fa1fad", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.inner-false-object-error:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "c89ca8eeb5ec",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "c89ca8eeb5ec", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.outer-refused:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "3206cd110eae",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "3206cd110eae", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.outer-refused-no-message:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "3b77293735de",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "3b77293735de", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.method-not-found:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "9752c1935088",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "9752c1935088", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.transport-rejection:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "c8e0f9558a90",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "c8e0f9558a90", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.transport-rejection-no-message:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "a7b6372bcea1",
-            "586549d3cea5",
-            "7f93fced3c08"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "3889c135c3a2"
-          ],
+          "sender": ["1337ddabb28e", "a7b6372bcea1", "586549d3cea5", "7f93fced3c08"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "3889c135c3a2"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       }
     ]

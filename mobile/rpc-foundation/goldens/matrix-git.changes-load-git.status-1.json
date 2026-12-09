@@ -807,12 +807,8 @@
       {
         "id": "sc-changes-loaded.prelude:status-pending",
         "observation": {
-          "sender": [
-            "9410161c9b1e"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["9410161c9b1e"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -823,60 +819,32 @@
       {
         "id": "sc-changes-loaded.normal:compare-pending",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "fbd755de2afd",
-            "2673423361c6"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c"
-          ],
+          "sender": ["1337ddabb28e", "fbd755de2afd", "2673423361c6"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "8fda864c66d6",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.normal:settled",
         "observation": {
-          "sender": [
-            "1337ddabb28e",
-            "21b68b754dce",
-            "586549d3cea5",
-            "7ab1473c6d87"
-          ],
-          "payloads": [
-            "49fa52531e5a",
-            "e9aa1da11c9c",
-            "92bee926780c",
-            "fbb97a8eabc3"
-          ],
+          "sender": ["1337ddabb28e", "21b68b754dce", "586549d3cea5", "7ab1473c6d87"],
+          "payloads": ["49fa52531e5a", "e9aa1da11c9c", "92bee926780c", "fbb97a8eabc3"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
           "state": "1d461278a0ae",
-          "effects": [
-            "995fa685a11d",
-            "02d5719960a0"
-          ]
+          "effects": ["995fa685a11d", "02d5719960a0"]
         }
       },
       {
         "id": "sc-changes-loaded.result-absent:compare-pending",
         "observation": {
-          "sender": [
-            "66f5e1a33430"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["66f5e1a33430"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -887,12 +855,8 @@
       {
         "id": "sc-changes-loaded.result-absent:settled",
         "observation": {
-          "sender": [
-            "66f5e1a33430"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["66f5e1a33430"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -903,12 +867,8 @@
       {
         "id": "sc-changes-loaded.result-null:compare-pending",
         "observation": {
-          "sender": [
-            "271eba0bb2a9"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["271eba0bb2a9"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -919,12 +879,8 @@
       {
         "id": "sc-changes-loaded.result-null:settled",
         "observation": {
-          "sender": [
-            "271eba0bb2a9"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["271eba0bb2a9"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -935,12 +891,8 @@
       {
         "id": "sc-changes-loaded.inner-ok-missing:compare-pending",
         "observation": {
-          "sender": [
-            "b152ba7a6717"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["b152ba7a6717"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -951,12 +903,8 @@
       {
         "id": "sc-changes-loaded.inner-ok-missing:settled",
         "observation": {
-          "sender": [
-            "b152ba7a6717"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["b152ba7a6717"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -967,12 +915,8 @@
       {
         "id": "sc-changes-loaded.inner-false-string-error:compare-pending",
         "observation": {
-          "sender": [
-            "28820d93fc42"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["28820d93fc42"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -983,12 +927,8 @@
       {
         "id": "sc-changes-loaded.inner-false-string-error:settled",
         "observation": {
-          "sender": [
-            "28820d93fc42"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["28820d93fc42"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -999,12 +939,8 @@
       {
         "id": "sc-changes-loaded.inner-false-object-error:compare-pending",
         "observation": {
-          "sender": [
-            "a36c7a17fdfc"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["a36c7a17fdfc"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1015,12 +951,8 @@
       {
         "id": "sc-changes-loaded.inner-false-object-error:settled",
         "observation": {
-          "sender": [
-            "a36c7a17fdfc"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["a36c7a17fdfc"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1031,12 +963,8 @@
       {
         "id": "sc-changes-loaded.outer-refused:compare-pending",
         "observation": {
-          "sender": [
-            "94eb3118a040"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["94eb3118a040"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1047,12 +975,8 @@
       {
         "id": "sc-changes-loaded.outer-refused:settled",
         "observation": {
-          "sender": [
-            "94eb3118a040"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["94eb3118a040"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1063,12 +987,8 @@
       {
         "id": "sc-changes-loaded.outer-refused-no-message:compare-pending",
         "observation": {
-          "sender": [
-            "2870d8879c1a"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["2870d8879c1a"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1079,12 +999,8 @@
       {
         "id": "sc-changes-loaded.outer-refused-no-message:settled",
         "observation": {
-          "sender": [
-            "2870d8879c1a"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["2870d8879c1a"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1095,12 +1011,8 @@
       {
         "id": "sc-changes-loaded.method-not-found:compare-pending",
         "observation": {
-          "sender": [
-            "9dac40d25a34"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["9dac40d25a34"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1111,12 +1023,8 @@
       {
         "id": "sc-changes-loaded.method-not-found:settled",
         "observation": {
-          "sender": [
-            "9dac40d25a34"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["9dac40d25a34"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1127,12 +1035,8 @@
       {
         "id": "sc-changes-loaded.transport-rejection:compare-pending",
         "observation": {
-          "sender": [
-            "2fec7ce1e1d9"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["2fec7ce1e1d9"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1143,12 +1047,8 @@
       {
         "id": "sc-changes-loaded.transport-rejection:settled",
         "observation": {
-          "sender": [
-            "2fec7ce1e1d9"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["2fec7ce1e1d9"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1159,12 +1059,8 @@
       {
         "id": "sc-changes-loaded.transport-rejection-no-message:compare-pending",
         "observation": {
-          "sender": [
-            "b8448630bee3"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["b8448630bee3"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
@@ -1175,12 +1071,8 @@
       {
         "id": "sc-changes-loaded.transport-rejection-no-message:settled",
         "observation": {
-          "sender": [
-            "b8448630bee3"
-          ],
-          "payloads": [
-            "49fa52531e5a"
-          ],
+          "sender": ["b8448630bee3"],
+          "payloads": ["49fa52531e5a"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
