@@ -12350,7 +12350,11 @@
             "stopIncomplete": "Not done: Quirky couldn’t confirm the current server exited, so it did not start the update. Check quirkyd.log in the server’s install folder under ~/.quirky-remote on the host before trying again.",
             "rollbackStopIncomplete": "Not done: Quirky couldn’t confirm the current server exited, so it did not roll back. Check quirkyd.log in the server’s install folder under ~/.quirky-remote on the host before trying again.",
             "failed": "Quirky couldn’t finish this on the server. Try again.",
-            "defaultServer": "Not done: this server is the default host for new projects. Choose another one under New projects open on before stopping it."
+            "defaultServer": "Not done: this server is the default host for new projects. Choose another one under New projects open on before stopping it.",
+            "recoveryRequired": "Not done: an interrupted update or stop holds this host. Use Recover or Cancel stop if Quirky offers it, then try again.",
+            "snapshotSpace": "Not done: this host has no room for the copy Quirky takes before updating. Free space on the host, then try again.",
+            "policyRefused": "Not done: Quirky won’t activate this build on this host. Check the host and update again, or update Quirky first if a newer Quirky last ran it.",
+            "preflightFailed": "Not done: the new Quirky server failed its startup check on this host, so Quirky left the host as it was."
           },
           "reassurance": "Runs on each host, reached over your own SSH connection. Your code and files stay where they are. Only Quirky’s list of projects, tabs and terminals moves to the host."
         },

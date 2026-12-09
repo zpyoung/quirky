@@ -12129,7 +12129,11 @@
             "stopIncomplete": "Non effectué : Quirky n’a pas pu confirmer que le serveur actuel s’est arrêté, la mise à jour n’a donc pas démarré. Consultez quirkyd.log dans le dossier d’installation du serveur, sous ~/.quirky-remote sur l’hôte, avant de réessayer.",
             "rollbackStopIncomplete": "Non effectué : Quirky n’a pas pu confirmer que le serveur actuel s’est arrêté, le retour arrière n’a donc pas été lancé. Consultez quirkyd.log dans le dossier d’installation du serveur, sous ~/.quirky-remote sur l’hôte, avant de réessayer.",
             "failed": "Quirky n'a pas pu terminer cette action sur le serveur. Réessayez.",
-            "defaultServer": "Non effectué : ce serveur est l’hôte par défaut des nouveaux projets. Choisissez-en un autre dans « Les nouveaux projets s’ouvrent sur » avant de l’arrêter."
+            "defaultServer": "Non effectué : ce serveur est l’hôte par défaut des nouveaux projets. Choisissez-en un autre dans « Les nouveaux projets s’ouvrent sur » avant de l’arrêter.",
+            "recoveryRequired": "Non effectué : une mise à jour ou un arrêt interrompu bloque cet hôte. Utilisez « Récupérer » ou « Annuler l’arrêt » si Quirky le propose, puis réessayez.",
+            "snapshotSpace": "Non effectué : cet hôte n’a pas assez d’espace pour la copie que Quirky effectue avant la mise à jour. Libérez de l’espace sur l’hôte, puis réessayez.",
+            "policyRefused": "Non effectué : Quirky n’activera pas cette version sur cet hôte. Vérifiez l’hôte et relancez la mise à jour, ou mettez d’abord Quirky à jour si une version plus récente de Quirky l’a exécuté en dernier.",
+            "preflightFailed": "Non effectué : le nouveau serveur Quirky a échoué à sa vérification de démarrage sur cet hôte, donc Quirky a laissé l’hôte tel quel."
           },
           "reassurance": "S’exécute sur chaque hôte, accessible via votre propre connexion SSH. Votre code et vos fichiers restent où ils sont. Seule la liste des projets, onglets et terminaux d’Quirky passe sur l’hôte."
         },

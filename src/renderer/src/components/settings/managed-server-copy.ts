@@ -129,6 +129,8 @@ const UNVERIFIABLE_CODES = new Set([
   'quirkyd_initial_runtime_unverifiable',
   'quirkyd_update_terminal_census_unavailable',
   'quirkyd_update_daemon_protocol_unverifiable',
+  'quirkyd_incumbent_identity_unverifiable',
+  'quirkyd_candidate_preflight_unanswered',
   'quirkyd_rollback_active_identity_unverifiable',
   'quirkyd_rollback_census_unavailable',
   'quirkyd_rollback_daemon_protocol_unverifiable',
@@ -153,6 +155,31 @@ export function managedServerOutcomeLabel(result: {
     return translate(
       'auto.components.settings.managedServers.outcome.defaultServer',
       'Not done: this server is the default host for new projects. Choose another one under New projects open on before stopping it.'
+    )
+  }
+  // Checked before verdicts: Stop reports a held host as unverifiable.
+  if (code === 'quirkyd_activation_recovery_required') {
+    return translate(
+      'auto.components.settings.managedServers.outcome.recoveryRequired',
+      'Not done: an interrupted update or stop holds this host. Use Recover or Cancel stop if Quirky offers it, then try again.'
+    )
+  }
+  if (code === 'quirkyd_snapshot_space_insufficient') {
+    return translate(
+      'auto.components.settings.managedServers.outcome.snapshotSpace',
+      'Not done: this host has no room for the copy Quirky takes before updating. Free space on the host, then try again.'
+    )
+  }
+  if (code === 'quirkyd_activation_policy_refused') {
+    return translate(
+      'auto.components.settings.managedServers.outcome.policyRefused',
+      'Not done: Quirky won’t activate this build on this host. Check the host and update again, or update Quirky first if a newer Quirky last ran it.'
+    )
+  }
+  if (code === 'quirkyd_candidate_preflight_failed') {
+    return translate(
+      'auto.components.settings.managedServers.outcome.preflightFailed',
+      'Not done: the new Quirky server failed its startup check on this host, so Quirky left the host as it was.'
     )
   }
   if (result.verdict === 'live' || LIVE_TERMINAL_CODES.has(code)) {
