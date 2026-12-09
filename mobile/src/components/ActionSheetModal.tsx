@@ -145,9 +145,10 @@ export function ActionSheetModal({ visible, title, message, actions, onClose, ch
         title={title}
         message={message}
         actions={sequencedActions}
-        children={children}
         onClose={onClose}
-      />
+      >
+        {children}
+      </ActionSheetContent>
     </BottomDrawer>
   )
 }

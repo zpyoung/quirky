@@ -21,6 +21,7 @@ export function useTerminalToolbarModifiers(
   handle: string | null,
   connected: boolean
 ): TerminalToolbarModifiers {
+  const [state, setState] = useState(OFF)
   const latches = useRef(OFF)
   const lastTap = useRef<{ id: Modifier; at: number } | null>(null)
   function update(next: typeof OFF) {
