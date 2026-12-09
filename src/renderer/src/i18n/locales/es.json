@@ -18722,7 +18722,8 @@
         "localOnlyNotice": "Dictado de voz a texto local con modelos en el dispositivo. Estos ajustes se aplican solo a este equipo; {{host}} mantiene los suyos."
       },
       "hostScope": {
-        "fallbackServerName": "este servidor"
+        "fallbackServerName": "este servidor",
+        "loadFailed": "No se pudieron cargar los ajustes de este host."
       },
       "hostOwned": {
         "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",

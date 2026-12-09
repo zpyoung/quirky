@@ -19230,7 +19230,8 @@
         "localOnlyNotice": "Local speech-to-text dictation with on-device models. These settings apply to this computer only; {{host}} keeps its own."
       },
       "hostScope": {
-        "fallbackServerName": "this server"
+        "fallbackServerName": "this server",
+        "loadFailed": "Could not load settings for this host."
       },
       "hostOwned": {
         "updateFailed": "Could not update the setting on {{host}}.",

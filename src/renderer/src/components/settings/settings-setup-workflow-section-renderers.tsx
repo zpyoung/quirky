@@ -42,7 +42,6 @@ export function renderGeneralSettingsSection(context: SettingsRenderContext): Re
         <GeneralPane
           settings={model.settings}
           updateSettings={model.updateSettings}
-          updateSettingsOrThrow={model.updateSettingsOrThrow}
           fontSuggestions={model.terminalFontSuggestions}
           onRequestFontSuggestions={interactions.requestFontSuggestions}
           wslSupportedPlatform={terminal.localWslSupportedPlatform}

@@ -18786,7 +18786,8 @@
         "localOnlyNotice": "オンデバイスモデルによるローカル音声入力です。この設定はこのコンピュータにのみ適用され、{{host}} は独自の設定を保持します。"
       },
       "hostScope": {
-        "fallbackServerName": "このサーバー"
+        "fallbackServerName": "このサーバー",
+        "loadFailed": "このホストの設定を読み込めませんでした。"
       },
       "hostOwned": {
         "updateFailed": "{{host}} で設定を更新できませんでした。",

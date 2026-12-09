@@ -10,21 +10,16 @@ import { GLOBAL_WORKTREE_VISIBILITY_SETTINGS_TARGET_ID } from '@/lib/settings-na
 import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
 import { useSettingsHostScope } from './settings-host-scope-context'
 import { useHostOwnedSettings } from './use-host-owned-settings'
+import { getRuntimeTargetHostId } from '@/runtime/runtime-client-target'
 
 type GeneralWorkspaceSettingsSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  updateSettingsOrThrow?: (updates: Partial<GlobalSettings>) => void | Promise<void>
-  defaultsSupported?: boolean
-  sourceDefaultsSupported?: boolean
 }
 
 export function GeneralWorkspaceSettingsSection({
   settings,
-  updateSettings,
-  updateSettingsOrThrow = updateSettings,
-  defaultsSupported = true,
-  sourceDefaultsSupported = true
+  updateSettings
 }: GeneralWorkspaceSettingsSectionProps): React.JSX.Element {
   const { scope, hostName } = useSettingsHostScope()
   // The host that creates a workspace nests it, so Folder per project follows the Settings host picker.
@@ -80,10 +75,8 @@ export function GeneralWorkspaceSettingsSection({
           ]}
         >
           <GlobalWorktreeVisibilitySourcesSetting
-            settings={settings}
-            defaultsSupported={defaultsSupported}
-            sourceDefaultsSupported={sourceDefaultsSupported}
-            updateSettings={updateSettingsOrThrow}
+            key={getRuntimeTargetHostId(scope.target)}
+            hostScope={scope}
           />
         </SearchableSetting>
       </div>

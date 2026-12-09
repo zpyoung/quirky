@@ -18890,7 +18890,8 @@
         "localOnlyNotice": "Dictée vocale locale avec des modèles sur l’appareil. Ces réglages s’appliquent à cet ordinateur uniquement ; {{host}} garde les siens."
       },
       "hostScope": {
-        "fallbackServerName": "ce serveur"
+        "fallbackServerName": "ce serveur",
+        "loadFailed": "Impossible de charger les réglages de cet hôte."
       },
       "hostOwned": {
         "updateFailed": "Impossible de mettre à jour ce réglage sur {{host}}.",

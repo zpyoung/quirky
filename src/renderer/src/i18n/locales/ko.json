@@ -18786,7 +18786,8 @@
         "localOnlyNotice": "온디바이스 모델을 사용하는 로컬 음성 받아쓰기입니다. 이 설정은 이 컴퓨터에만 적용되며, {{host}}은(는) 자체 설정을 유지합니다."
       },
       "hostScope": {
-        "fallbackServerName": "이 서버"
+        "fallbackServerName": "이 서버",
+        "loadFailed": "이 호스트의 설정을 불러오지 못했습니다."
       },
       "hostOwned": {
         "updateFailed": "{{host}}에서 설정을 업데이트하지 못했습니다.",

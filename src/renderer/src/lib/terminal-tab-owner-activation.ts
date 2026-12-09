@@ -5,6 +5,15 @@ import { isWebRuntimeSessionActive } from '@/runtime/web-runtime-session-environ
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-focus-intent'
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/remote-browser-tab-ownership'
 
+/** The paired server that owns the workspace while this client mirrors it; null when this client runs it itself. */
+function activeOwnerEnvironmentId(
+  state: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string
+): string | null {
+  const environmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
+  return environmentId && isWebRuntimeSessionActive(environmentId) ? environmentId : null
+}
+
 /**
  * Tells the paired server that owns `worktreeId` which tab and pane this client revealed, as a
  * tab-strip click does: the owner stores it as this client's selection and wakes a parked pane,
@@ -18,8 +27,8 @@ export function activateTerminalTabOnOwner(
   leafId: string | null
 ): void {
   const state = useAppStore.getState()
-  const environmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
-  if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
+  const environmentId = activeOwnerEnvironmentId(state, worktreeId)
+  if (!environmentId) {
     return
   }
   void activateWebRuntimeSessionTab({
@@ -38,12 +47,8 @@ export function activateBrowserTabOnOwner(
   browserWorkspaceId: string
 ): void {
   const state = useAppStore.getState()
-  const environmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
-  if (
-    !environmentId ||
-    !isWebRuntimeSessionActive(environmentId) ||
-    !browserWorkspaceHasRemoteOwner(state, browserWorkspaceId, environmentId)
-  ) {
+  const environmentId = activeOwnerEnvironmentId(state, worktreeId)
+  if (!environmentId || !browserWorkspaceHasRemoteOwner(state, browserWorkspaceId, environmentId)) {
     return
   }
   void activateWebRuntimeSessionTab({
