@@ -1,3 +1,4 @@
+import { linearNotConnectedError } from '../linear/linear-not-connected-error'
 import {
   randomUUID,
   LINEAR_WRITE_BODY_CAP,
@@ -224,7 +225,7 @@ export class RuntimeLinearCommentCommands extends RuntimeLinearCreateCommands {
     }
     const workspaces = getConnectedWorkspaces()
     if (workspaces.length === 0) {
-      throw linearError('linear_not_connected', 'Linear is not connected.')
+      throw linearNotConnectedError()
     }
     const selected = resolveWorkspaceSelector(params, workspaces)
     const missing = this.linearCommentNotFound(params.commentId)

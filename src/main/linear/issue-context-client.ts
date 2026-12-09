@@ -1,3 +1,4 @@
+import { linearNotConnectedError } from './linear-not-connected-error'
 import type { LinearSearchResult } from '../../shared/linear/agent-access'
 import { clampLinearSearchLimit } from '../../shared/linear/agent-access'
 import type { LinearWorkspace } from '../../shared/linear/workspace-types'
@@ -49,9 +50,7 @@ export async function searchLinearIssuesForAgents(args: {
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
-    throw linearError('linear_not_connected', 'Linear is not connected.', {
-      nextSteps: ['Connect Linear from Quirky settings, then retry the search.']
-    })
+    throw linearNotConnectedError('search')
   }
 
   const perWorkspace = await readSearchWorkspaces(
@@ -99,9 +98,7 @@ export async function resolveIssue(
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
-    throw linearError('linear_not_connected', 'Linear is not connected.', {
-      nextSteps: ['Connect Linear from Quirky settings, then retry the issue read.']
-    })
+    throw linearNotConnectedError('issue read')
   }
 
   const results = await readIssueWorkspaces(entries, identifier, selection, entryFailures)
@@ -126,7 +123,7 @@ export function getRequiredEntry(
 ): LinearClientForWorkspace {
   const entry = getClients(workspaceId, signal)[0]
   if (!entry) {
-    throw linearError('linear_not_connected', 'Linear is not connected.')
+    throw linearNotConnectedError()
   }
   return entry
 }

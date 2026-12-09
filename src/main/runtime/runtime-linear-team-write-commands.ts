@@ -1,3 +1,4 @@
+import { linearNotConnectedError } from '../linear/linear-not-connected-error'
 import {
   resolve,
   isPathInsideOrEqual,
@@ -150,9 +151,7 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
       throw this.mapLinearReadFailure(error)
     }
     if (teams.length === 0 && (getLinearStatus().workspaces?.length ?? 0) === 0) {
-      throw linearError('linear_not_connected', 'Linear is not connected.', {
-        nextSteps: ['Connect Linear from Quirky settings, then retry the issue create.']
-      })
+      throw linearNotConnectedError('issue create')
     }
     const matches = teams.filter(
       (team) =>

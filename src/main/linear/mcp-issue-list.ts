@@ -1,10 +1,10 @@
+import { linearNotConnectedError } from './linear-not-connected-error'
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
 } from '../../shared/linear/agent-access'
 import { getClients, getStatus, type LinearClientForWorkspace } from './client'
 import { withLinearRead } from './issue-context-client'
-import { linearError } from './issue-context-errors'
 import {
   getFanoutClientEntries,
   workspaceFailure,
@@ -72,9 +72,7 @@ export async function listMcpIssues(
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
-    throw linearError('linear_not_connected', 'Linear is not connected.', {
-      nextSteps: ['Connect Linear from Quirky settings, then retry the issue list.']
-    })
+    throw linearNotConnectedError('issue list')
   }
   const pagedRequest = {
     ...request,
