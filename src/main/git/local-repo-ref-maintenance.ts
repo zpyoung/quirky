@@ -35,6 +35,7 @@ export type RepoMaintenanceActivityProbe = () => boolean
 const REPO_BUSY_PROBE_MAX = 64
 
 let activityProbe: RepoMaintenanceActivityProbe | null = null
+let packIndexActivityProbe: RepoMaintenanceActivityProbe | null = null
 let shared: RepoRefMaintenance | null = null
 // Why keyed here rather than captured in the target: a repo can be armed from
 // the fetch controller or from a user-initiated fetch, and every arming must see
@@ -59,8 +60,12 @@ export function setRepoRefMaintenanceBusyProbe(key: string, probe: () => boolean
  * main entry point because the inputs (live agents, battery, quit) are not
  * visible from the git layer.
  */
-export function setRepoMaintenanceActivityProbe(probe: RepoMaintenanceActivityProbe | null): void {
+export function setRepoMaintenanceActivityProbe(
+  probe: RepoMaintenanceActivityProbe | null,
+  packIndexProbe: RepoMaintenanceActivityProbe | null = probe
+): void {
   activityProbe = probe
+  packIndexActivityProbe = packIndexProbe
 }
 
 /** Support escape hatch: kills the sweep without touching the user's git config. */
@@ -73,6 +78,7 @@ function localMaintenanceOptions(): RepoRefMaintenanceOptions {
     // Fail closed: without the app-level gate installed we cannot see agents,
     // creates, or battery, and running blind is worse than not running.
     isBusy: () => activityProbe?.() ?? true,
+    isPackIndexBusy: () => packIndexActivityProbe?.() ?? true,
     observe: (attempt) =>
       withSpan('repo.ref_maintenance', (span) => attempt(span), {
         attributes: { kind: 'git', 'repo.maintenance_host': 'local' }

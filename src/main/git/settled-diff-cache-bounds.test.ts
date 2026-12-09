@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GitDiffResult } from '../../shared/git-diff-compare-types'
 import {
+  FILE_DIFF_CACHE_LIMITS,
   MAX_SETTLED_DIFF_CACHE_ENTRIES,
   MAX_SETTLED_DIFF_CACHE_RESULT_CHARACTERS,
   MAX_SETTLED_DIFF_CACHE_TOTAL_CHARACTERS,
@@ -10,7 +11,7 @@ import type { WorktreeDiffStamp } from './source-control/worktree-diff-stamp'
 
 function settledStamp(value: string): WorktreeDiffStamp {
   // Old enough that the racy-write margin is satisfied.
-  return { value, newestMtimeMs: Date.now() - 60_000, capturedAtMs: Date.now() }
+  return { value, newestTimestampMs: Date.now() - 60_000, capturedAtMs: Date.now() }
 }
 
 function diffOfSize(characters: number): GitDiffResult {
@@ -25,7 +26,7 @@ function diffOfSize(characters: number): GitDiffResult {
 
 describe('SettledDiffCache bounds', () => {
   it('evicts the least recently used entry past the entry cap', () => {
-    const cache = new SettledDiffCache()
+    const cache = new SettledDiffCache(FILE_DIFF_CACHE_LIMITS)
     for (let index = 0; index <= MAX_SETTLED_DIFF_CACHE_ENTRIES; index += 1) {
       cache.set(`key-${index}`, settledStamp(`stamp-${index}`), diffOfSize(1), cache.beginRead())
     }
@@ -41,7 +42,7 @@ describe('SettledDiffCache bounds', () => {
   })
 
   it('keeps a re-read entry alive by refreshing its LRU position', () => {
-    const cache = new SettledDiffCache()
+    const cache = new SettledDiffCache(FILE_DIFF_CACHE_LIMITS)
     cache.set('hot', settledStamp('hot-stamp'), diffOfSize(1), cache.beginRead())
     for (let index = 0; index < MAX_SETTLED_DIFF_CACHE_ENTRIES; index += 1) {
       cache.get('hot', settledStamp('hot-stamp'))
@@ -53,7 +54,7 @@ describe('SettledDiffCache bounds', () => {
 
   // One entry can legitimately hold megabytes, so an entry count alone bounds nothing.
   it('holds total retained content under the character budget', () => {
-    const cache = new SettledDiffCache()
+    const cache = new SettledDiffCache(FILE_DIFF_CACHE_LIMITS)
     const chunk = MAX_SETTLED_DIFF_CACHE_RESULT_CHARACTERS
     const needed = Math.ceil(MAX_SETTLED_DIFF_CACHE_TOTAL_CHARACTERS / chunk) + 2
 
@@ -72,7 +73,7 @@ describe('SettledDiffCache bounds', () => {
   })
 
   it('declines a single result larger than the per-entry cap', () => {
-    const cache = new SettledDiffCache()
+    const cache = new SettledDiffCache(FILE_DIFF_CACHE_LIMITS)
 
     cache.set(
       'huge',
@@ -86,7 +87,7 @@ describe('SettledDiffCache bounds', () => {
   })
 
   it('releases retained characters when a key is overwritten', () => {
-    const cache = new SettledDiffCache()
+    const cache = new SettledDiffCache(FILE_DIFF_CACHE_LIMITS)
     cache.set('key', settledStamp('first'), diffOfSize(1_000), cache.beginRead())
     cache.set('key', settledStamp('second'), diffOfSize(10), cache.beginRead())
 
@@ -97,7 +98,7 @@ describe('SettledDiffCache bounds', () => {
   })
 
   it('drops everything and refuses in-flight stores after a clear', () => {
-    const cache = new SettledDiffCache()
+    const cache = new SettledDiffCache(FILE_DIFF_CACHE_LIMITS)
     const readGeneration = cache.beginRead()
     cache.clear()
     cache.set('key', settledStamp('stamp'), diffOfSize(1), readGeneration)
@@ -114,20 +115,20 @@ describe('settled diff cache clock skew', () => {
   const result: GitDiffResult = diffOfSize(10)
 
   it('counts a future-dated mtime separately from an ordinary racy write', () => {
-    const cache = new SettledDiffCache()
+    const cache = new SettledDiffCache(FILE_DIFF_CACHE_LIMITS)
     const now = Date.now()
 
     // Honestly fresh: written just now, margin not yet satisfied.
     cache.set(
       'fresh',
-      { value: 'a', newestMtimeMs: now, capturedAtMs: now },
+      { value: 'a', newestTimestampMs: now, capturedAtMs: now },
       result,
       cache.beginRead()
     )
     // Skewed: mtime in this host's future, which no local write can produce.
     cache.set(
       'skewed',
-      { value: 'b', newestMtimeMs: now + 60_000, capturedAtMs: now },
+      { value: 'b', newestTimestampMs: now + 60_000, capturedAtMs: now },
       result,
       cache.beginRead()
     )
@@ -139,12 +140,12 @@ describe('settled diff cache clock skew', () => {
   })
 
   it('does not flag a stamp whose components were all absent', () => {
-    const cache = new SettledDiffCache()
+    const cache = new SettledDiffCache(FILE_DIFF_CACHE_LIMITS)
     const now = Date.now()
 
     cache.set(
       'absent',
-      { value: 'c', newestMtimeMs: Number.NEGATIVE_INFINITY, capturedAtMs: now },
+      { value: 'c', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: now },
       result,
       cache.beginRead()
     )

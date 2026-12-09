@@ -8,9 +8,11 @@ import {
   getOriginGitHubApiRepository,
   githubRepositorySlugArg,
   resolveGitHubRepoExecution,
-  type GitHubApiRepository
+  type GitHubApiRepository,
+  type GitHubRepoExecOptions
 } from '../../github-api-repository'
 import { hostedReviewLocalGitOptionArgs, sameOwnerRepo } from './../github-exec-scope'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 export async function getRepoSlug(
   repoPath: string,
   connectionId?: string | null,
@@ -21,6 +23,63 @@ export async function getRepoSlug(
     connectionId,
     getHostedReviewLocalGitOptions(options)
   )
+}
+
+async function queryGitHubForkParent(
+  origin: GitHubApiRepository,
+  ghOptions: GitHubRepoExecOptions,
+  signal?: AbortSignal
+): Promise<OwnerRepo | null | undefined> {
+  // Why: cap this best-effort lookup so a stalled gh process can't hold up repo creation or fork sync.
+  const timeoutSignal = abortSignalWithTimeout(signal, 10_000)
+  let acquired = false
+  try {
+    await acquire(timeoutSignal)
+    acquired = true
+    // Why: positional slugs bypass the runner's --repo qualifier, so the slug
+    // itself must carry the Enterprise host.
+    const { stdout } = await ghExecFileAsync(
+      ['repo', 'view', githubRepositorySlugArg(origin), '--json', 'isFork,parent'],
+      { ...ghOptions, timeout: 10_000, signal: timeoutSignal }
+    )
+    const data = JSON.parse(stdout) as {
+      isFork?: boolean
+      parent?: { name?: string; owner?: { login?: string } } | null
+    }
+    const owner = data.parent?.owner?.login
+    const repo = data.parent?.name
+    // Why: a fork parent lives on the same server as the fork.
+    return data.isFork && owner && repo
+      ? { owner, repo, ...(origin.host ? { host: origin.host } : {}) }
+      : null
+  } finally {
+    if (acquired) {
+      release()
+    }
+  }
+}
+
+/** Authoritative GitHub parent lookup for origin without trusting the local upstream remote. */
+export async function fetchGitHubForkParent(
+  repoPath: string,
+  connectionId?: string | null,
+  options: HostedReviewExecutionOptions & { signal?: AbortSignal } = {}
+): Promise<OwnerRepo | null> {
+  try {
+    const localGitOptions = hostedReviewLocalGitOptionArgs(options)[0] ?? {}
+    const { ownerRepo: origin, ghOptions } = await resolveGitHubRepoExecution(
+      repoPath,
+      undefined,
+      connectionId,
+      localGitOptions
+    )
+    if (!origin) {
+      return null
+    }
+    return (await queryGitHubForkParent(origin, ghOptions, options.signal)) ?? null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -54,31 +113,9 @@ export async function getRepoUpstream(
   if (upstreamRemote && !sameOwnerRepo(upstreamRemote, origin)) {
     return upstreamRemote
   }
-  await acquire()
   try {
-    // Why: positional slugs bypass the runner's --repo qualifier, so the slug
-    // itself must carry the Enterprise host.
-    const { stdout } = await ghExecFileAsync(
-      ['repo', 'view', githubRepositorySlugArg(origin), '--json', 'isFork,parent'],
-      // Why: cap this best-effort add-time lookup so a stalled gh process can't hold up repo creation.
-      {
-        ...ghOptions,
-        timeout: 10_000
-      }
-    )
-    const data = JSON.parse(stdout) as {
-      isFork?: boolean
-      parent?: { name?: string; owner?: { login?: string } } | null
-    }
-    const owner = data.parent?.owner?.login
-    const repo = data.parent?.name
-    // Why: a fork parent lives on the same server as the fork.
-    return data.isFork && owner && repo
-      ? { owner, repo, ...(origin.host ? { host: origin.host } : {}) }
-      : null
+    return (await queryGitHubForkParent(origin, ghOptions)) ?? null
   } catch {
     return null
-  } finally {
-    release()
   }
 }

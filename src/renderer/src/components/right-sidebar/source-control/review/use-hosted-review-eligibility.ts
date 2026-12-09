@@ -20,6 +20,7 @@ export function useSourceControlHostedReviewEligibility({
   activeRepoPath,
   activeWorktreeId,
   branchName,
+  currentHeadOid,
   effectiveBaseRef,
   fallbackGitHubPRNumber,
   getHostedReviewCreationEligibility,
@@ -44,6 +45,7 @@ export function useSourceControlHostedReviewEligibility({
   activeRepoPath: SourceControlWorktreeContext['activeRepoPath']
   activeWorktreeId: string | null
   branchName: string
+  currentHeadOid: string | null
   effectiveBaseRef: string | null
   fallbackGitHubPRNumber: SourceControlLinkedReviews['fallbackGitHubPRNumber']
   getHostedReviewCreationEligibility: SourceControlStoreActions['getHostedReviewCreationEligibility']
@@ -70,6 +72,9 @@ export function useSourceControlHostedReviewEligibility({
       provisionalHostedReviewProvider
     )
   )
+
+  // Commits already rerun this probe through status/upstream changes; HEAD alone must not add lookups.
+  const readCurrentHeadOid = useEffectEvent(() => currentHeadOid)
 
   useEffect(() => {
     if (
@@ -110,7 +115,8 @@ export function useSourceControlHostedReviewEligibility({
       behind: remoteStatus?.behind,
       linkedGitHubPR,
       fallbackGitHubPR: fallbackGitHubPRNumber,
-      linkedGitLabMR
+      linkedGitLabMR,
+      currentHeadOid: readCurrentHeadOid()
     })
       .then((result) => {
         if (!stale) {

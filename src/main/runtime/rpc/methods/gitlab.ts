@@ -11,6 +11,7 @@ import {
   IssuesList,
   JobTrace,
   MergeMr,
+  MergeRequestsList,
   RepoSelector,
   ResolveMRDiscussion,
   RetryJob,
@@ -27,14 +28,15 @@ export const GITLAB_METHODS = [
   defineMethod({
     name: 'gitlab.listMRs',
     permission: 'workspace',
-    params: WorkItemsList,
+    params: MergeRequestsList,
     handler: async (params, { runtime }) =>
       runtime.listGitLabRepoMRs(
         params.repo,
         params.state,
         params.page,
         params.perPage,
-        params.query
+        params.query,
+        params.involvement
       )
   }),
   defineMethod({
@@ -168,7 +170,13 @@ export const GITLAB_METHODS = [
     permission: 'workspace',
     params: MergeMr,
     handler: async (params, { runtime }) =>
-      runtime.mergeGitLabRepoMR(params.repo, params.iid, params.method, params.projectRef)
+      runtime.mergeGitLabRepoMR(
+        params.repo,
+        params.iid,
+        params.method,
+        params.projectRef,
+        params.expectedHeadSha
+      )
   }),
   defineMethod({
     name: 'gitlab.updateMRState',

@@ -49,6 +49,7 @@ export const ghMutationsAndProjectsApi = {
     enabled: boolean
     method?: 'merge' | 'squash' | 'rebase'
     prRepo?: GitHubOwnerRepo | null
+    expectedHeadSha?: string | null
   }): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gh:setPRAutoMerge', args),
   updatePRState: (args: {

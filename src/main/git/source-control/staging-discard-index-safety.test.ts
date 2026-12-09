@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import { bulkUnstageFiles, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
+import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
 function gitInit(dir: string): void {
   execFileSync('git', ['init'], { cwd: dir, stdio: 'pipe' })
@@ -143,5 +144,91 @@ describe('staging and discard preserve index authority', () => {
       'conflict resolution in progress\n'
     )
     expect(await git(['ls-files', '--unmerged', '-z'])).toBe(before)
+  })
+
+  it.each(modes)('deletes an intent-to-add file on bulk=$bulk discard', async (mode) => {
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'new.txt'), 'new\n')
+    await git(['add', '--intent-to-add', 'new.txt'])
+
+    await mutate(mode, 'discard', ['new.txt'])
+
+    await expect(readFile(path.join(repo, 'new.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it.each(modes)(
+    'keeps a staged deletion when discarding its intent-to-add re-creation on bulk=$bulk',
+    async (mode) => {
+      await writeFile(path.join(repo, 'file.txt'), 'committed\n')
+      gitCommit(repo, 'initial')
+      await git(['rm', '--quiet', 'file.txt'])
+      await writeFile(path.join(repo, 'file.txt'), 'recreated\n')
+      await git(['add', '--intent-to-add', 'file.txt'])
+      expect(await git(['status', '--porcelain'])).toBe('DA file.txt\n')
+
+      await mutate(mode, 'discard', ['file.txt'])
+
+      await expect(readFile(path.join(repo, 'file.txt'), 'utf8')).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
+      expect(await git(['status', '--porcelain'])).toBe('D  file.txt\n')
+    }
+  )
+
+  it('deletes an intent-to-add file when the worktree is a repository subdirectory', async () => {
+    gitCommit(repo, 'initial')
+    const folder = path.join(repo, 'folder')
+    await mkdir(folder)
+    await writeFile(path.join(folder, 'new.txt'), 'new\n')
+    await git(['add', '--intent-to-add', 'folder/new.txt'])
+
+    await bulkDiscardChanges(folder, ['new.txt'])
+
+    await expect(readFile(path.join(folder, 'new.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it('restores tracked empty files while deleting more intent-to-add files than one chunk', async () => {
+    await writeFile(path.join(repo, 'empty.txt'), '')
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'empty.txt'), 'edited\n')
+    const newPaths = Array.from({ length: 101 }, (_, index) => `new-${index}.txt`)
+    for (const newPath of newPaths) {
+      await writeFile(path.join(repo, newPath), 'new\n')
+    }
+    await git(['add', '--intent-to-add', ...newPaths])
+
+    await bulkDiscardChanges(repo, ['empty.txt', ...newPaths])
+
+    expect(await readFile(path.join(repo, 'empty.txt'), 'utf8')).toBe('')
+    expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it('atomically refuses to drop a staged non-empty entry while removing intent-to-add siblings', async () => {
+    gitCommit(repo, 'initial')
+    const specialPath = 'dir with space/quote-é.txt'
+    await mkdir(path.join(repo, 'dir with space'))
+    await writeFile(path.join(repo, 'ita-a.txt'), 'a\n')
+    await writeFile(path.join(repo, 'staged.txt'), 'staged content\n')
+    await writeFile(path.join(repo, 'ita-b.txt'), 'b\n')
+    await writeFile(path.join(repo, specialPath), 'special\n')
+    await git(['add', '--intent-to-add', 'ita-a.txt', 'ita-b.txt', specialPath])
+    await git(['add', 'staged.txt'])
+
+    const removed = await applyEmptyIndexRemovals(repo, [
+      { repoRelativePath: 'ita-a.txt', mode: '100644', filePaths: ['ita-a.txt'] },
+      { repoRelativePath: 'staged.txt', mode: '100644', filePaths: ['staged.txt'] },
+      { repoRelativePath: 'ita-b.txt', mode: '100644', filePaths: ['ita-b.txt'] },
+      { repoRelativePath: specialPath, mode: '100644', filePaths: [specialPath] }
+    ])
+
+    expect(removed).toEqual(['ita-a.txt', 'ita-b.txt', specialPath])
+    expect(await git(['show', ':staged.txt'])).toBe('staged content\n')
+    expect(await git(['diff', '--cached', '--name-only'])).toBe('staged.txt\n')
   })
 })

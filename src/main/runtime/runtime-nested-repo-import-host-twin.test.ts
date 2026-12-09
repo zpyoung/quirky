@@ -7,7 +7,7 @@ const CHILD = '/work/platform/api'
 
 vi.mock('../git/runner', () => ({ awaitWindowsHostGitEnvironmentReady: vi.fn(async () => {}) }))
 vi.mock('../git/repo', () => ({
-  isGitRepoAsync: vi.fn(async () => true),
+  inspectGitRepoAccessAsync: vi.fn(async () => ({ isRepo: true })),
   getRepoName: (path: string) => path.split('/').pop()
 }))
 vi.mock('../project-groups/nested-repo-discovery', () => ({

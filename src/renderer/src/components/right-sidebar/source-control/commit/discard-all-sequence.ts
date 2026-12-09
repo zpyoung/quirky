@@ -1,4 +1,5 @@
 import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
+import { isWorktreeUndiscardableGitlink } from '../../../../../../shared/git-submodule-discard'
 
 export type DiscardAllArea = 'staged' | 'unstaged' | 'untracked'
 
@@ -14,9 +15,11 @@ export function getDiscardAllPaths(
   return entries
     .filter(
       (entry) =>
-        entry.area === area &&
+        (entry.area === area || (area === 'unstaged' && entry.area === 'untracked')) &&
         entry.conflictStatus !== 'unresolved' &&
-        entry.conflictStatus !== 'resolved_locally'
+        entry.conflictStatus !== 'resolved_locally' &&
+        !entry.submoduleRoot &&
+        (area === 'staged' || !isWorktreeUndiscardableGitlink(entry))
     )
     .flatMap((entry) =>
       area === 'staged' && entry.status === 'renamed' && entry.oldPath
