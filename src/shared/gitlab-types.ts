@@ -255,6 +255,9 @@ export type GitLabPipelineJob = {
   webUrl: string
   /** Duration in seconds. null when the job hasn't finished. */
   duration: number | null
+  /** Provider ISO times; absent from older servers and from jobs that haven't started. */
+  startedAt?: string
+  finishedAt?: string
 }
 
 // Why: aggregated detail for GitLabItemDialog; flattens discussions into one comments list (inline positioning is v1.5 work).

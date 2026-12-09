@@ -15,6 +15,8 @@ import type {
 export type JobTraceState = {
   loading: boolean
   trace?: string
+  /** The job's `finishedAt` when the trace was requested. */
+  finishedAt?: string
   error?: string
 }
 
