@@ -44,6 +44,7 @@ import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 
 export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntimeWithRuntimeId {
+  protected abstract alternateScreenGridPreview(ptyId: string | null, preview: string): string
   protected readonly stopRequestedPtyIds = new Set<string>()
 
   protected readonly ptyExitListenersByPtyId = new Map<string, Set<() => void>>()
@@ -139,6 +140,7 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     buildLeafSummary: (leaf, worktrees, livePtyIds) =>
       this.buildTerminalSummary(leaf, worktrees, livePtyIds),
     buildPtySummary: (pty, worktrees) => this.buildPtyTerminalSummary(pty, worktrees),
+    alternateScreenGridPreview: (ptyId, preview) => this.alternateScreenGridPreview(ptyId, preview),
     getSnapshots: () => this.mobileSessionTabsByWorktree,
     getTabTitle: (tabId) => this.tabs.get(tabId)?.title ?? null,
     getTopologyRevision: (worktreeId) => this.getTerminalTopologyRevision(worktreeId),

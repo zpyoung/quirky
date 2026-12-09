@@ -10,6 +10,8 @@ import { serializeWithAbsoluteCursor } from '../../../../shared/terminal-seriali
 import { getUtf8ByteLength, isUtf8ByteLengthWithinLimit } from '../../../../shared/utf8-byte-limits'
 
 const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
+// saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells
+const SAVED_LAYOUT_CURSOR_OPTIONS = { repaintPendingWrap: false }
 
 type ShutdownPane = Pick<ManagedPane, 'id' | 'leafId' | 'terminal' | 'serializeAddon'>
 
@@ -73,9 +75,13 @@ function serializeWithinSessionScrollbackByteLimit(
     if (rows <= fitRows || rows >= overRows) {
       break
     }
-    const attempt = serializeWithAbsoluteCursor(pane.serializeAddon, pane.terminal, {
-      scrollback: rows
-    })
+    const attempt = serializeWithAbsoluteCursor(
+      pane.serializeAddon,
+      pane.terminal,
+      { scrollback: rows },
+      null,
+      SAVED_LAYOUT_CURSOR_OPTIONS
+    )
     if (fitsSessionScrollbackByteLimit(attempt)) {
       best = attempt
       fitRows = rows
@@ -110,9 +116,13 @@ export function captureTerminalShutdownLayout({
         // Why serializeWithAbsoluteCursor: these buffers replay into fresh
         // xterms on session restore, and SerializeAddon's relative cursor
         // restore lands one column short after a wrap-pending final row.
-        let serialized = serializeWithAbsoluteCursor(pane.serializeAddon, pane.terminal, {
-          scrollback
-        })
+        let serialized = serializeWithAbsoluteCursor(
+          pane.serializeAddon,
+          pane.terminal,
+          { scrollback },
+          null,
+          SAVED_LAYOUT_CURSOR_OPTIONS
+        )
         // Why: SSH sleep keeps this string in session JSON; cap by UTF-8
         // bytes so non-ASCII scrollback cannot bypass the intended bound.
         if (!fitsSessionScrollbackByteLimit(serialized) && scrollback > 1) {

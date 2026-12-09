@@ -26,6 +26,7 @@ import type { TerminalCursorContext } from '../../shared/terminal-composer-draft
 import { readTerminalCursorLineContext } from '../../shared/terminal-cursor-line-context'
 import {
   readHeadlessTerminalRows,
+  readHeadlessTerminalBottomLines,
   readHeadlessTerminalLines,
   type HeadlessTerminalRow
 } from './headless-terminal-rows'
@@ -307,6 +308,10 @@ export class HeadlessEmulator {
 
   getVisibleLines(): string[] {
     return readHeadlessTerminalLines(this.terminal)
+  }
+
+  getBottomVisibleLines(maxNonBlank: number, maxRows: number): string[] {
+    return readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
   }
 
   getVisibleRows(): HeadlessTerminalRow[] {
