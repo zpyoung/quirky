@@ -135,7 +135,6 @@ describe('process boundary ground at a cold restore', () => {
     expect(live.getBufferTailLines(24)[1]).toBe('$ X')
   })
 
-  // awin verify-11: a reattach after Wake showed the new prompt beside the dead shell's (`$ $`).
   it("starts the new shell's prompt on its own line, keeping the recovered history", () => {
     const live = seededLive(checkpointOfDeadProcess(''))
     write(live, 'NEW_SHELL_PROMPT')

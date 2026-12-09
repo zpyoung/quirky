@@ -11,7 +11,7 @@ const DAEMON_EXIT_RECORD_TTL_MS = 60_000
 
 /**
  * The daemon can vanish without writing its own log (for example a native abort when fork or thread
- * creation fails at a process limit), so record how this process saw it end (#39166).
+ * creation fails at a process limit), so record how this process saw it end.
  */
 type ExitEmitter = {
   on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown

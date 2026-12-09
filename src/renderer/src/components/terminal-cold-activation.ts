@@ -106,7 +106,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       executionHostId: activeWorktreeDeferralHostId,
       pairedRuntimeParkingEnvironmentIds
     })
-    // Unbound saved tabs have no output to watch, so they wait regardless of parking support (#39166).
+    // Unbound saved tabs have no output to watch, so they wait regardless of parking support.
     const storeState = useAppStore.getState()
     const heldUnboundTabIds = new Set(
       worktreeTabs
