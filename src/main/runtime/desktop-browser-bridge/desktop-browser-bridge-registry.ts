@@ -24,6 +24,7 @@ type Attachment = {
   pairedDeviceId: string
   /** True when the desktop declared it understands `cancel`; older desktops never receive one. */
   acceptsCancel?: boolean
+  enforcesExpectUrl?: boolean
   emit: (event: DesktopBrowserBridgeEvent) => void
 }
 
@@ -55,6 +56,11 @@ export class DesktopBrowserBridgeRegistry {
 
   hasAttachment(): boolean {
     return this.attachments.length > 0
+  }
+
+  /** Commands go to the newest attachment only, so an older one behind it can't help. */
+  newestAttachmentEnforcesExpectUrl(): boolean {
+    return this.attachments.at(-1)?.enforcesExpectUrl === true
   }
 
   forward(
@@ -157,7 +163,7 @@ export class DesktopBrowserBridgeRegistry {
     if (result.ok) {
       pending.resolve(result.result)
     } else {
-      pending.reject(new BrowserError(result.error.code, result.error.message))
+      pending.reject(new BrowserError(result.error.code, result.error.message, result.error.data))
     }
     return true
   }

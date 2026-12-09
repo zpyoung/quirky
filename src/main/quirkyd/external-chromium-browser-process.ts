@@ -20,6 +20,9 @@ import {
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { agentBrowserSnapshotArgs } from '../browser/agent-browser-snapshot-arguments'
 import { Snapshot } from '../../shared/rpc-contract/browser-observation-params'
+import { ExpectedPageUrlGuard } from '../browser/browser-expected-page-url'
+
+const AgentBrowserCurrentUrl = z.object({ url: z.string() })
 const AgentBrowserSnapshot = z.object({
   refs: z
     .record(z.string(), z.object({ name: z.string().optional(), role: z.string().optional() }))
@@ -140,6 +143,42 @@ export class ExternalChromiumBrowserProcess {
 
     const page = await this.tabs.resolveTargetPage(host, params)
     await this.session.selectPage(page.agentPageId)
+    if (typeof params.expectUrl !== 'string') {
+      return this.runOnPage(this.session, page, method, params)
+    }
+    const guard = new ExpectedPageUrlGuard(params.expectUrl, page.publicPageId)
+    return guard.withReceipt(
+      await this.runOnPage(this.pageSessionRechecking(guard, page, method), page, method, params)
+    )
+  }
+
+  private pageSessionRechecking(
+    guard: ExpectedPageUrlGuard,
+    page: PageRecord,
+    method: string
+  ): Pick<ExternalChromiumBrowserSession, 'run'> {
+    const verify = async (): Promise<void> => {
+      const { url } = AgentBrowserCurrentUrl.parse(
+        method === 'browserDialogAccept' || method === 'browserDialogDismiss'
+          ? await this.tabs.describePage(page)
+          : await this.session.run(['get', 'url'])
+      )
+      guard.verifyStep([url])
+    }
+    return {
+      run: async (...args) => {
+        await verify()
+        return this.session.run(...args)
+      }
+    }
+  }
+
+  private async runOnPage(
+    session: Pick<ExternalChromiumBrowserSession, 'run'>,
+    page: PageRecord,
+    method: string,
+    params: Record<string, unknown>
+  ): Promise<unknown> {
     if (method === 'browserSnapshot') {
       return this.snapshot(page, params)
     }
@@ -160,12 +199,12 @@ export class ExternalChromiumBrowserProcess {
           `Unsupported browser URL: ${String(params.url ?? '')}`
         )
       }
-      return this.session.run(['open', url])
+      return session.run(['open', url])
     }
     if (method === 'browserEval') {
       // eval reads a leading -b or --stdin as its own option; base64 never starts with "-".
       const expression = Buffer.from(String(params.expression ?? '')).toString('base64')
-      return this.session.run(['eval', '-b', expression])
+      return session.run(['eval', '-b', expression])
     }
     if (method === 'browserWait') {
       const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
@@ -173,12 +212,12 @@ export class ExternalChromiumBrowserProcess {
       return { waited: true }
     }
     if (method === 'browserSelectAll') {
-      await this.session.run(['focus', String(params.element ?? '')])
-      await this.session.run(['press', 'Control+a'])
+      await session.run(['focus', String(params.element ?? '')])
+      await session.run(['press', 'Meta+a'])
       return { selected: String(params.element ?? '') }
     }
     if (method === 'browserBack' || method === 'browserForward' || method === 'browserReload') {
-      await this.session.run([method.slice('browser'.length).toLowerCase()])
+      await session.run([method.slice('browser'.length).toLowerCase()])
       const tab = await this.tabs.describePage(page)
       return { url: tab.url, title: tab.title }
     }
@@ -194,7 +233,7 @@ export class ExternalChromiumBrowserProcess {
         `${method} is not supported by this browser provider.`
       )
     }
-    const result = await this.session.run(command, { cliArgv: method === 'browserExec' })
+    const result = await session.run(command, { cliArgv: method === 'browserExec' })
     return normalizeExternalChromiumCommandResult(method, params, result)
   }
 

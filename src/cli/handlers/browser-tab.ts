@@ -14,7 +14,8 @@ import {
 } from '../flags'
 import { RuntimeClientError } from '../runtime-client'
 import { isBrowserTabSplitDirection } from '../../shared/browser-tab-split-direction'
-import { getBrowserCommandTarget, getBrowserWorktreeSelector } from '../selectors'
+import { getBrowserWorktreeSelector } from '../selectors'
+import { getBrowserCommandTarget } from './browser-command-target'
 import { withNonBrowserTabTypes } from './tab-all-types'
 
 const BROWSER_ONLY_TAB_HANDLERS: Record<string, CommandHandler> = {

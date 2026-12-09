@@ -243,6 +243,13 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     return true
   }
 
+  /** A same-document or abandoned start stays recorded, so only a loading main frame counts. */
+  getInFlightNavigationUrl(guest: Electron.WebContents): string | null {
+    return guest.isLoadingMainFrame()
+      ? (this.pendingNavigationByGuestId.get(guest.id)?.currentUrl ?? null)
+      : null
+  }
+
   // Why: webContents.getURL() reports the last COMMITTED url, so mid-navigation it names the host
   // the tab is leaving, not the one it is entering. Every UA writer must resolve the host through
   // here or two writers racing the same navigation will pick opposite identities.

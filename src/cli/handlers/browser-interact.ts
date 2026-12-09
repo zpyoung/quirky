@@ -21,7 +21,7 @@ import {
   getRequiredFiniteNumber,
   getRequiredStringFlag
 } from '../flags'
-import { getBrowserCommandTarget } from '../selectors'
+import { getBrowserCommandTarget } from './browser-command-target'
 
 const checkHandler =
   (checked: boolean): CommandHandler =>

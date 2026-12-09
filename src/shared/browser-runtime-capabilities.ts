@@ -23,9 +23,12 @@ export const BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY =
 // Larger stream windows bounded by connection-level credit; the host echoes it on ready to opt in.
 export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY =
   'network.browserTunnel.window.v2' as const
+// Older hosts drop expectUrl and would act unguarded, so the CLI refuses the flag without this.
+export const BROWSER_EXPECT_URL_RUNTIME_CAPABILITY = 'browser.expect-url.v1' as const
 
 // Headless, identity and certificate trust are host-conditional, so getStatus adds them itself.
 export const BROWSER_RUNTIME_CAPABILITIES = [
+  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,

@@ -10,6 +10,7 @@ import {
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
   isDesktopBrowserBridgeMethod
 } from '../../../shared/desktop-browser-bridge-protocol'
+import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser-expected-url'
 import { browserWaitRequestTimeoutMs } from '../../../shared/browser-wait-timeout'
 import type { RpcCallerIdentity } from '../rpc/rpc-caller-identity'
 import { assertClientOpenableUrl } from '../browser/browser-client-page-opening'
@@ -72,6 +73,13 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     params.worktree = `id:${workspaceId}`
   } else {
     delete params.worktree
+  }
+  // After every await: forward picks the newest attachment, which may have changed by now.
+  if (params.expectUrl !== undefined && !options.registry.newestAttachmentEnforcesExpectUrl()) {
+    throw new BrowserError(
+      BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
+      'The Quirky desktop sharing its browser cannot check --expect-url. Update Quirky on that desktop or drop the flag.'
+    )
   }
   const result = await options.registry.forward(
     { method: forwardedMethod, params, ...(workspaceId ? { workspaceId } : {}) },

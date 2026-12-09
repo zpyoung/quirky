@@ -7,6 +7,7 @@ import {
   resolveMobileTouchClickPoint
 } from './agent-browser-bridge-mouse'
 import { acquireElectronDebugger } from './electron-debugger-lease'
+import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { touchEmulationParams } from './guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
@@ -47,6 +48,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
           // Why: the hit test below can activate the element, and access may be revoked meanwhile.
           assertRemoteCliBrowserAccess(target.webContentsId)
+          assertExpectedPageUrlForStep()
           const point =
             cdpButton === 'left'
               ? // Why: DOM activation can't carry Cmd/Ctrl/Alt/Shift, so modifier clicks use the adjusted point and let CDP dispatch the event.
