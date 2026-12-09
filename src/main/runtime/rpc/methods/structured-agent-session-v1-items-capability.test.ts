@@ -7,7 +7,8 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../../shared/agent-session-wire'
 import { AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY } from '../../../../shared/protocol-version'
-import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../../shared/native-chat-review'
+import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/desktop-renderer-runtime-capabilities'
+import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../renderer/src/web/web-runtime-client-capabilities'
 import { STRUCTURED_CLIENT } from './structured-agent-session-rpc.test-fixture'
 import {
   projectV1Item,
@@ -112,16 +113,15 @@ describe('v1 chat item capability at the RPC boundary', () => {
     expect(oldEvent.type === 'batch' && oldEvent.batch.items).toEqual([PLAN_ITEM, placeholder])
     expect(projectV1Item(CURRENT_CLIENT, review)).toEqual(placeholder)
 
-    const supportsCards = {
-      ...CURRENT_CLIENT,
-      clientCapabilities: [
-        ...CURRENT_CLIENT.clientCapabilities,
-        AGENT_SESSION_REVIEW_CARDS_CAPABILITY
-      ]
+    for (const clientCapabilities of [
+      DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+      WEB_RUNTIME_CLIENT_CAPABILITIES
+    ]) {
+      const supportsCards = { clientKind: 'runtime' as const, clientCapabilities }
+      expect(projectV1ItemHistory(supportsCards, reviewHistory)).toBe(reviewHistory)
+      expect(projectV1ItemEvent(supportsCards, reviewBatch)).toBe(reviewBatch)
+      expect(projectV1Item(supportsCards, review)).toBe(review)
     }
-    expect(projectV1ItemHistory(supportsCards, reviewHistory)).toBe(reviewHistory)
-    expect(projectV1ItemEvent(supportsCards, reviewBatch)).toBe(reviewBatch)
-    expect(projectV1Item(supportsCards, review)).toBe(review)
   })
   it('returns the same object when nothing needs downgrading', () => {
     const plain: AgentSessionHistoryResult = { ok: true, page: page([USER_ITEM]) }
