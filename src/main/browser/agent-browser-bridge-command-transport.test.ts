@@ -115,6 +115,7 @@ describe('AgentBrowserBridge', () => {
     )
     expect(snapshotCall![1]).toContain('--cdp')
     const cdpIdx = (snapshotCall![1] as string[]).indexOf('--cdp')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked execFile call carries its argv array at index 1.
     expect((snapshotCall![1] as string[])[cdpIdx + 1]).toBe('ws://127.0.0.1:9222')
 
     await bridge.click('@e1')

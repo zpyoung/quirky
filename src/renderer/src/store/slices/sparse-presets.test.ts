@@ -24,6 +24,7 @@ globalThis.window = { api: mockApi }
 
 function createTestStore() {
   return create<AppState>()(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slice under test is mounted without the rest of the app store.
     (...a) => ({ repos: [], ...createSparsePresetsSlice(...a) }) as unknown as AppState
   )
 }

@@ -4,7 +4,7 @@ const h = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, args: unknown) => unknown>(),
   updateForward: vi.fn(),
   removeForwardAndWait: vi.fn(async () => null),
-  live: [] as { id: string; localPort: number; remoteHost: string; remotePort: number }[],
+  live: new Array<{ id: string; localPort: number; remoteHost: string; remotePort: number }>(),
   persist: vi.fn(),
   broadcast: vi.fn()
 }))

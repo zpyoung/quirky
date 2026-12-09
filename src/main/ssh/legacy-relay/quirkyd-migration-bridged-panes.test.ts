@@ -73,9 +73,9 @@ describe('preserving the relay bridge when skipping saved state', () => {
         isBridgeableLease
       )
     ).toBe(false)
-    expect(preservesQuirkydMigrationBridgedPanes(payload, [], [LEASE.ptyId], isBridgeableLease)).toBe(
-      false
-    )
+    expect(
+      preservesQuirkydMigrationBridgedPanes(payload, [], [LEASE.ptyId], isBridgeableLease)
+    ).toBe(false)
   })
 
   it('does not require the omitted pane of a superseded lease the bridge never serves', () => {

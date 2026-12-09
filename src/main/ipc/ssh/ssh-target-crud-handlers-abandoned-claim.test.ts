@@ -5,7 +5,9 @@ const mocks = vi.hoisted(() => ({
   targets: new Map<string, SshTarget>(),
   savedIds: vi.fn<() => Set<string> | null>(),
   pendingMigrations: vi.fn<() => { sshTargetId: string }[]>(() => []),
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test assigns remove before any handler runs.
   mutations: {} as { remove?: (id: string) => Promise<void> },
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers register themselves into this map at mock time.
   handlers: {} as Record<string, (_event: unknown, args: unknown) => unknown>
 }))
 

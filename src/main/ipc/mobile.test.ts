@@ -47,8 +47,8 @@ function registerWithListener(
   bindHost = '0.0.0.0',
   dependencies?: Parameters<typeof registerMobileHandlers>[1]
 ): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each stub implements every server member its test's handlers call.
   registerMobileHandlers(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each stub implements every server member its test's handlers call.
     { getNetworkExposureBindHost: () => bindHost, ...stub } as never,
     dependencies
   )

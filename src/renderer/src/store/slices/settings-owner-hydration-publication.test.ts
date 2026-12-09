@@ -33,7 +33,7 @@ describe('owner worktree visibility hydration', () => {
       settings,
       runtimeEnvironmentCatalogHydrated: true,
       hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
-      fetchAllWorktrees: vi.fn(async () => []),
+      fetchAllWorktrees: vi.fn(async () => {}),
       worktreeVisibilityDefaultsByHost: {
         'runtime:env-a': defaultsFor('/srv/a-before'),
         'runtime:env-b': defaultsFor('/srv/b-before')

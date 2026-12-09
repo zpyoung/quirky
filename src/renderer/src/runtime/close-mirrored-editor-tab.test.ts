@@ -84,6 +84,7 @@ describe('notifyHostOfMirroredEditorClose', () => {
 
   it('closes only the named view when a file has several host tabs', async () => {
     const state = buildState({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture tabs carry only the fields the close path reads.
       unifiedTabsByWorktree: {
         'wt-1': [
           { id: 'host-tab-1', entityId: 'file-1', contentType: 'editor' },

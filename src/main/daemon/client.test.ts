@@ -267,6 +267,7 @@ describe('DaemonClient', () => {
       const attempt = client.ensureConnected().catch((error: Error) => error.message)
       await streamHelloReceived
 
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test reads the client private control socket to count its listeners.
       const { controlSocket } = client as unknown as { controlSocket: Socket }
       const reset = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })
       expect(() => controlSocket.emit('error', reset)).not.toThrow()
@@ -279,6 +280,7 @@ describe('DaemonClient', () => {
       await startMockDaemon()
       client = new DaemonClient({ socketPath, tokenPath })
       await client.ensureConnected()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test reads the client private control socket to count its listeners.
       const { controlSocket } = client as unknown as { controlSocket: Socket }
       expect(failureListenerCounts(controlSocket)).toEqual({ error: 1, close: 1 })
     })

@@ -109,6 +109,7 @@ describe('terminal stream extraction characterization', () => {
     const frames: { opcode: TerminalStreamOpcode; payload: Uint8Array<ArrayBufferLike> }[] = []
     const emit = vi.fn()
     let readCount = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stream stub implements only the members the extraction reads.
     const stream = {
       streamId: 7,
       terminal: 'terminal',

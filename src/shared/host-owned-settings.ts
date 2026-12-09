@@ -28,7 +28,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
 
 /** The zod shape `settings.update` accepts for host-owned keys, every one optional. */
-export const HostOwnedSettingsUpdateShape = HostOwnedSettingsSchema.partial().shape
+export const HostOwnedSettingsUpdateFields = HostOwnedSettingsSchema.partial().shape
 
 /** A host's value for each key, with the fallback standing in for one it has never saved. */
 export function projectHostOwnedSettings(
@@ -45,6 +45,6 @@ export function projectHostOwnedSettings(
 }
 
 /** Whether a settings.get reply carries every host-owned key; an older host omits them. */
-export function hostReportsAllOwnedSettings(reply: object): boolean {
+export function hostReportsAllOwnedSettings(reply: Record<string, unknown>): boolean {
   return HOST_OWNED_SETTING_KEYS.every((key) => key in reply)
 }

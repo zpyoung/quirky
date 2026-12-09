@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => {
   const state: { target?: SshTarget } = {}
   return {
     handle: vi.fn(),
-    removedIds: [] as string[],
+    removedIds: new Array<string>(),
     remove: vi.fn(async (id: string, prepare?: () => Promise<void>) => {
       await prepare?.()
       mocks.removedIds.push(id)

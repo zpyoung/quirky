@@ -1,8 +1,8 @@
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { access, constants } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { dirname, join } from 'node:path'
 import { spawnProcess } from '@quirky/process-host'
+import type { PipedChildProcess } from '@quirky/process-host/process-spec'
 
 // Bundled next to the app executable; it names the account holding a loopback connection's client end.
 const HELPER_EXECUTABLE = 'quirky-socket-owner'
@@ -22,7 +22,7 @@ type Lookup = {
   reject: (error: Error) => void
 }
 type RunningHelper = {
-  child: ChildProcessWithoutNullStreams
+  child: PipedChildProcess
   /** Written one at a time, so a lookup whose connection closed while queued is never scanned. */
   queued: Lookup[]
   inFlight: Lookup | null

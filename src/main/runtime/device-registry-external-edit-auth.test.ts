@@ -1,4 +1,4 @@
-// An admin's removal on disk must stop authentication within a second, not at orcad's next save.
+// An admin's removal on disk must stop authentication within a second, not at quirkyd's next save.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

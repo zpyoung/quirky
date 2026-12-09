@@ -13,7 +13,7 @@ import { WorktreeVisibilityDefaultsUpdate } from './worktree-visibility-defaults
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-chat-permission-mode'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 import { tierCandidateInputSchema } from '../fork-workstreams/workstream-pipeline-schema'
-import { HostOwnedSettingsUpdateShape } from '../host-owned-settings'
+import { HostOwnedSettingsUpdateFields } from '../host-owned-settings'
 import { DEBATE_ROUNDS_MAX, DEBATE_ROUNDS_MIN } from '../consult/consult-limits'
 
 export const TaskProviderParam = z.custom<TaskProvider>(isTaskProvider, {
@@ -90,7 +90,7 @@ export const GitHubProjectSettings = z
 
 export const SettingsUpdate = z
   .object({
-    ...HostOwnedSettingsUpdateShape,
+    ...HostOwnedSettingsUpdateFields,
     machineName: z.string().trim().max(MACHINE_NAME_MAX_LENGTH).optional(),
     worktreeVisibilityDefaults: WorktreeVisibilityDefaultsUpdate.optional(),
     defaultTuiAgent: z

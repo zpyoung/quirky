@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process'
 import { childProcessHasExited } from '@quirky/process-host/process-tree-termination'
 import {
   captureDescendantSnapshot,
@@ -10,6 +9,8 @@ import {
   type ProcessTableRow
 } from '../../pty-descendant-termination'
 import { killProcess } from './system-ssh-operation-lifecycle'
+
+type ChildProcess = Parameters<typeof killProcess>[0]
 
 const awaitingSnapshot = new Set<ChildProcess>()
 let exitHookInstalled = false

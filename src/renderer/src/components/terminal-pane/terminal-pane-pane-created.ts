@@ -1,7 +1,6 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import type { PaneSpawnHints } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '@/store'
-import { syncPaneOutputCadences } from './terminal-pane-lifecycle-primitives'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import { createOsc52OscHandler } from './osc52-clipboard'
 import {
@@ -26,7 +25,8 @@ import { completePaneSpawnPlacement } from './terminal-pane-spawn-placement'
 import {
   createQueuedStartupConsumer,
   resolvePaneSeedCwd,
-  clearQueuedInitialCwdAfterFirstPane
+  clearQueuedInitialCwdAfterFirstPane,
+  syncPaneOutputCadences
 } from './terminal-pane-lifecycle-primitives'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { installTerminalPaneInputHandling } from './terminal-pane-pane-input'

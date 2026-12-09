@@ -246,8 +246,9 @@ describe('the managed tunnel forward check', () => {
       checkOptions: { signal: AbortSignal }
     ) => Promise<ForwardChannelVerdict>
   ) {
-    const bridgeStart = vi.fn(async (_conn: SshConnection, bridgeOptions: PortForwardStartOptions) =>
-      startedFor(bridgeOptions)
+    const bridgeStart = vi.fn(
+      async (_conn: SshConnection, bridgeOptions: PortForwardStartOptions) =>
+        startedFor(bridgeOptions)
     )
     const tunnel = new QuirkydManagedTunnelTransportProvider({
       forwards: [{ canHandle: () => true, start: forwardStart }],

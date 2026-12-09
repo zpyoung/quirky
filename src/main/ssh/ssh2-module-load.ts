@@ -6,6 +6,7 @@ let cached: typeof Ssh2 | null = null
 
 /** Loads ssh2 on first use; requiring it at startup delays the main process before any window. */
 export function loadSsh2(): typeof Ssh2 {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: requireFromMain returns unknown; ssh2 is the module being required.
   cached ??= requireFromMain('ssh2') as typeof Ssh2
   return cached
 }
