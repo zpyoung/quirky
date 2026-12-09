@@ -68,6 +68,7 @@ describe('SshConnection', () => {
       expect.objectContaining({ gssapiAuthentication: true }),
       'echo QUIRKY-SYSTEM-SSH-OK',
       {
+        closeStdin: true,
         gssapiOnly: true,
         wrapCommand: false
       }
@@ -121,6 +122,7 @@ describe('SshConnection', () => {
       expect.objectContaining({ gssapiAuthentication: true }),
       'echo QUIRKY-SYSTEM-SSH-OK',
       {
+        closeStdin: true,
         gssapiOnly: true,
         wrapCommand: false
       }
