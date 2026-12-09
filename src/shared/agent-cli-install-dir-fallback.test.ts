@@ -144,7 +144,8 @@ describe('agent CLI install-dir fallback', () => {
       '/nix/var/nix/profiles/default/bin',
       join(home, '.nix-profile', 'bin'),
       join(home, '.opencode', 'bin'),
-      join(home, '.vite-plus', 'bin')
+      join(home, '.vite-plus', 'bin'),
+      join(home, '.grok', 'bin')
     ]
     stage(...dirs.map((dir) => join(dir, 'opencode')))
     for (const expected of dirs) {
@@ -211,7 +212,8 @@ describe('agent CLI install-dir fallback', () => {
         '/nix/var/nix/profiles/default/bin',
         join(home, '.nix-profile', 'bin'),
         join(home, '.opencode', 'bin'),
-        join(home, '.vite-plus', 'bin')
+        join(home, '.vite-plus', 'bin'),
+        join(home, '.grok', 'bin')
       ]) {
         expect(seeded).not.toContain(directory)
       }
@@ -260,7 +262,8 @@ describe('agent CLI install-dir fallback', () => {
       '"/nix/var/nix/profiles/default/bin"',
       '"$HOME/.nix-profile/bin"',
       '"$HOME/.opencode/bin"',
-      '"$HOME/.vite-plus/bin"'
+      '"$HOME/.vite-plus/bin"',
+      '"$HOME/.grok/bin"'
     ]
     const offsets = systemDirs.map((dir) => prelude.indexOf(dir))
     expect(offsets.every((offset) => offset >= 0)).toBe(true)

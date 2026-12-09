@@ -4,21 +4,20 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/runtime-typ
 
 type RevealArgs = Parameters<typeof revealCreatedTerminal>[0]
 
-function revealArgs(
-  overrides: Pick<RevealArgs, 'notifier' | 'presentation'> & Partial<RevealArgs>
-): RevealArgs {
+function revealArgs(overrides: Partial<RevealArgs> & Pick<RevealArgs, 'notifier'>): RevealArgs {
   return {
-    workspace: { id: 'repo::/w', path: '/w' },
+    workspace: { id: 'wt-1', path: '/repo' },
     ptyId: 'pty-1',
-    handle: 'term_1',
-    cwd: '/w',
-    launchOpts: {},
-    effectiveLaunchConfig: undefined,
-    launchToken: undefined,
+    handle: 'handle-1',
+    cwd: '/repo',
+    launchOpts: { launchAgent: 'claude' },
+    effectiveLaunchConfig: { agentArgs: '--model haiku', agentEnv: {} },
+    launchToken: 'token-1',
+    adoptedStablePane: false,
+    presentation: 'background',
     opts: {},
     tabId: 'tab-1',
     leafId: 'leaf-1',
-    adoptedStablePane: false,
     ...overrides
   }
 }
@@ -52,7 +51,7 @@ describe('revealCreatedTerminal for a background create', () => {
     const minted = revealBackground()
     expect(await minted.result).toEqual({ surface: 'visible' })
     expect(minted.reveal).toHaveBeenCalledWith(
-      'repo::/w',
+      'wt-1',
       expect.objectContaining({ activate: false, presentation: 'background' })
     )
 
@@ -63,5 +62,43 @@ describe('revealCreatedTerminal for a background create', () => {
     const adopted = revealBackground({ adoptedStablePane: true })
     expect(await adopted.result).toEqual({ surface: 'background', warning: undefined })
     expect(adopted.reveal).not.toHaveBeenCalled()
+  })
+})
+
+describe('revealCreatedTerminal launch recipe', () => {
+  it('hands a background launch its recipe so a resume replays the flags', () => {
+    const rememberLaunchRecipe = vi.fn()
+    revealCreatedTerminal(revealArgs({ notifier: { rememberLaunchRecipe } }))
+
+    expect(rememberLaunchRecipe).toHaveBeenCalledWith({
+      tabId: 'tab-1',
+      leafId: 'leaf-1',
+      launchConfig: { agentArgs: '--model haiku', agentEnv: {} },
+      launchToken: 'token-1',
+      launchAgent: 'claude'
+    })
+  })
+
+  it('leaves an adopted pane alone', () => {
+    const rememberLaunchRecipe = vi.fn()
+    revealCreatedTerminal(
+      revealArgs({ notifier: { rememberLaunchRecipe }, adoptedStablePane: true })
+    )
+
+    expect(rememberLaunchRecipe).not.toHaveBeenCalled()
+  })
+
+  it('leaves a visible reveal to carry the recipe itself', async () => {
+    const rememberLaunchRecipe = vi.fn()
+    const revealTerminalSession = vi.fn().mockResolvedValue(undefined)
+    await revealCreatedTerminal(
+      revealArgs({
+        notifier: { rememberLaunchRecipe, revealTerminalSession },
+        presentation: 'focused'
+      })
+    )
+
+    expect(revealTerminalSession).toHaveBeenCalledOnce()
+    expect(rememberLaunchRecipe).not.toHaveBeenCalled()
   })
 })

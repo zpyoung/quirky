@@ -22,10 +22,14 @@ export function decodeGrokTranscriptLine(
   if (!record) {
     return null
   }
-  const type = extractString(record.type)
+  // Grok 2.0 agent-host rows have no `type`; they carry `role` and nest content under `message`.
+  const message = record.type === undefined ? asRecord(record.message) : undefined
+  const role = message ? extractString(record.role) : undefined
+  const type = extractString(record.type) ?? (role === 'user' || role === 'assistant' ? role : null)
   if (!type) {
     return null
   }
+  const body = message ?? record
   const timestamp = parseTimestamp(record.timestamp)
   const recordId = extractString(record.id)
   // Why: Grok rows frequently omit timestamps and only some carry ids; prefix
@@ -37,22 +41,22 @@ export function decodeGrokTranscriptLine(
     // belong in the conversation shown to the user.
     if (
       type === 'user' &&
-      (hasNonEmptySyntheticReason(record) || isGrokBootstrapContext(record.content))
+      (hasNonEmptySyntheticReason(record) || isGrokBootstrapContext(body.content))
     ) {
       return null
     }
-    const rawBlocks = claudeContentBlocks(record.content)
+    const rawBlocks = claudeContentBlocks(body.content)
     const blocks = type === 'user' ? rawBlocks.flatMap(normalizeGrokUserQueryBlock) : rawBlocks
     if (blocks.length === 0) {
       // Empty assistant rows often only hold tool_calls — surface those.
-      const toolBlocks = grokToolCallBlocks(record.tool_calls)
+      const toolBlocks = grokToolCallBlocks(body.tool_calls)
       if (toolBlocks.length === 0) {
         return null
       }
       return { id, role: 'assistant', blocks: toolBlocks, timestamp, source: 'transcript' }
     }
     if (type === 'assistant') {
-      const toolBlocks = grokToolCallBlocks(record.tool_calls)
+      const toolBlocks = grokToolCallBlocks(body.tool_calls)
       return {
         id,
         role: 'assistant',

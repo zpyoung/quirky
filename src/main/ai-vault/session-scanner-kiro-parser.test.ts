@@ -115,7 +115,7 @@ describe('Kiro session parser', () => {
     )
     expect(session?.messageCount).toBe(2)
     expect(session?.resumeCommand).toBe(
-      `cd '/tmp/kiro' && kiro-cli chat --tui --resume-id '${SESSION_ID}'`
+      `cd '/tmp/kiro' 2>/dev/null; kiro-cli chat --tui --resume-id '${SESSION_ID}'`
     )
   })
 })

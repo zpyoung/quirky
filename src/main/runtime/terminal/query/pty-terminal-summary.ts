@@ -56,10 +56,10 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
     const pane = parsePaneKey(pty.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
     const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
-    // A restarted host's terminal has no title yet; until it has one, its tab's saved name stands in.
+    // An unshown terminal is named as its saved tab shows it, found by PTY id.
     const title = orphaned
-      ? this.getUnshownPtyTitle(pty, processTitle)
-      : (processTitle ?? this.getSavedTerminalTabCustomTitle(pty.worktreeId, pty.tabId))
+      ? (pty.manualTitle ?? this.getUnshownPtyTitle(pty, processTitle))
+      : (this.getPtyManualTitle(pty, false) ?? processTitle)
     const paneTitle =
       orphaned || !pty.tabId || !pane
         ? null
@@ -95,9 +95,9 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
       ...this.terminalExecutionHostField(pty.ptyId, pty.worktreeId),
       ...this.resolvePaneAgentIdentityField(
-        pty.launchAgent,
+        pty.launchAgent ?? pty.launchCommandAgent,
         pty.foregroundAgent,
-        title,
+        processTitle,
         pty.paneKey ?? null
       )
     }
@@ -123,14 +123,14 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
     )
   }
 
-  protected getSavedTerminalTabCustomTitle(
-    worktreeId: string,
-    tabId: string | null
-  ): string | null {
-    const tab = this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree[worktreeId]?.find(
-      (candidate) => candidate.id === tabId
-    )
-    return tab?.customTitle?.trim() || null
+  /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
+  protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord, orphaned: boolean): string | null {
+    const tab = orphaned
+      ? undefined
+      : this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[pty.worktreeId]?.find(
+          (candidate) => candidate.id === pty.tabId
+        )
+    return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
   }
 
   protected getLiveLeafForHandle(handle: string): {

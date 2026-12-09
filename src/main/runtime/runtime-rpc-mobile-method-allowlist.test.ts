@@ -640,14 +640,14 @@ describe('QuirkyRuntimeRpcServer', () => {
     expect(mocks.abortRuntimeGitRebase).toHaveBeenCalledWith('id:wt-1')
     expect(mocks.bulkUnstageRuntimeGitPaths).toHaveBeenCalledWith('id:wt-1', ['c.ts'])
     expect(mocks.openMobileDiff).toHaveBeenCalledWith('id:wt-1', 'docs/readme.md', true, undefined)
-    // A mobile WebSocket client is transport-capped; a local caller gets undefined here.
-    // The trailing signal is undefined because this dispatch has no socket to abort on.
+    // A mobile WebSocket client is transport-capped; signal and oldPath are unset here.
     expect(mocks.getRuntimeGitDiff).toHaveBeenCalledWith(
       'id:wt-1',
       'docs/readme.md',
       false,
       undefined,
       remoteRpcContentBudget('req_git_diff'),
+      undefined,
       undefined
     )
     expect(mocks.browserTabCreate).toHaveBeenCalledWith(
@@ -764,7 +764,7 @@ describe('QuirkyRuntimeRpcServer', () => {
       prRepo: null
     })
     expect(mocks.requestRepoPRReviewers).toHaveBeenCalledWith('id:repo-1', 456, ['alex'], null)
-    expect(mocks.mergeRepoPR).toHaveBeenCalledWith('id:repo-1', 456, 'squash', null)
+    expect(mocks.mergeRepoPR).toHaveBeenCalledWith('id:repo-1', 456, 'squash', null, undefined)
     expect(mocks.addGitLabRepoIssueComment).toHaveBeenCalledWith(
       'id:repo-1',
       123,
@@ -784,7 +784,13 @@ describe('QuirkyRuntimeRpcServer', () => {
       true,
       undefined
     )
-    expect(mocks.mergeGitLabRepoMR).toHaveBeenCalledWith('id:repo-1', 456, 'merge', undefined)
+    expect(mocks.mergeGitLabRepoMR).toHaveBeenCalledWith(
+      'id:repo-1',
+      456,
+      'merge',
+      undefined,
+      undefined
+    )
     expect(mocks.updateGitHubProjectItemField).toHaveBeenCalledWith({
       projectId: 'project-1',
       itemId: 'item-1',

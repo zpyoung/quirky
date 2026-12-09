@@ -8,6 +8,7 @@ import type { HostedReviewInfo } from '../../../../shared/hosted-review'
 import type { GitHubPRMergeMethod, PRInfo } from '../../../../shared/github/pull-request-types'
 import type { Repo } from '../../../../shared/repo-types'
 import {
+  getGitHubMergeHeadFenceWarning,
   mergeGitHubHostedReview,
   setGitHubHostedReviewAutoMerge,
   updateGitHubHostedReviewState
@@ -23,11 +24,14 @@ export type HostedReviewActionInfo = Pick<
   Partial<
     Pick<
       HostedReviewInfo,
+      | 'checksSummary'
       | 'reviewDecision'
       | 'autoMergeEnabled'
       | 'autoMergeAllowed'
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
+      | 'gitlabProject'
+      | 'headSha'
     >
   >
 
@@ -68,6 +72,7 @@ export function useHostedReviewActions({
   const [actionError, setActionError] = useState<string | null>(null)
   const { readying, handleMarkReadyForReview } = useReadyHostedReviewAction({
     reviewNumber: review.number,
+    gitlabProject: review.gitlabProject,
     githubPR,
     repo,
     isGitLab,
@@ -94,6 +99,25 @@ export function useHostedReviewActions({
           return
         }
       }
+      if (!isGitLab) {
+        const fenceWarning = await getGitHubMergeHeadFenceWarning(repo)
+        if (
+          fenceWarning &&
+          !(await confirm({
+            title: translate(
+              'auto.components.useHostedReviewActions.mergeHeadFenceTitle',
+              'Merge without a head check?'
+            ),
+            description: fenceWarning,
+            confirmLabel: translate(
+              'auto.components.useHostedReviewActions.mergeHeadFenceConfirm',
+              'Merge anyway'
+            )
+          }))
+        ) {
+          return
+        }
+      }
       setMerging(true)
       setActionError(null)
       try {
@@ -105,13 +129,16 @@ export function useHostedReviewActions({
               repoPath: repo.path,
               repoId: repo.id,
               iid: review.number,
-              method
+              projectRef: review.gitlabProject,
+              method,
+              expectedHeadSha: review.headSha ?? null
             })
           : await mergeGitHubHostedReview({
               repo,
               prNumber: review.number,
               method,
-              prRepo: githubPR?.prRepo ?? null
+              prRepo: githubPR?.prRepo ?? null,
+              expectedHeadSha: githubPR?.headSha ?? null
             })
         if (!result.ok) {
           setActionError(result.error)
@@ -126,6 +153,8 @@ export function useHostedReviewActions({
     },
     [
       confirm,
+      githubPR?.headSha,
+      review.headSha,
       githubPR?.prRepo,
       githubPR?.mergeQueueRequired,
       githubPR?.stack,
@@ -133,6 +162,7 @@ export function useHostedReviewActions({
       defaultMergeMethod,
       onRefreshReview,
       repo,
+      review.gitlabProject,
       review.mergeQueueRequired,
       review.number
     ]
@@ -151,10 +181,13 @@ export function useHostedReviewActions({
         prNumber: review.number,
         enabled,
         method: enabled ? defaultMergeMethod : undefined,
-        prRepo: githubPR?.prRepo ?? null
+        prRepo: githubPR?.prRepo ?? null,
+        expectedHeadSha: enabled ? (githubPR?.headSha ?? null) : null
       })
       if (!result.ok) {
         setActionError(result.error)
+        // Refresh stale eligibility without replacing the provider's mutation error.
+        await onRefreshReview().catch(() => {})
       } else {
         await onRefreshReview()
       }
@@ -210,7 +243,8 @@ export function useHostedReviewActions({
               }).closeMR({
                 repoPath: repo.path,
                 repoId: repo.id,
-                iid: review.number
+                iid: review.number,
+                projectRef: review.gitlabProject
               })
             : await gitLabApiFor({
                 repoPath: repo.path,
@@ -218,7 +252,8 @@ export function useHostedReviewActions({
               }).reopenMR({
                 repoPath: repo.path,
                 repoId: repo.id,
-                iid: review.number
+                iid: review.number,
+                projectRef: review.gitlabProject
               })
           : await updateGitHubHostedReviewState({
               repo,
@@ -260,6 +295,7 @@ export function useHostedReviewActions({
       isGitLab,
       onRefreshReview,
       repo,
+      review.gitlabProject,
       review.number,
       reviewLabel,
       shortLabel,

@@ -476,6 +476,7 @@
       "replaceWithPermissionMode": "Replace with {{mode}}",
       "expandAgentSettings": "Expand agent settings",
       "collapseAgentSettings": "Collapse agent settings",
+      "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "approvals": {
         "workspaceDelete": "Workspace deletion",
         "workspaceDeleteDescription": "Removing a workspace and its worktree.",
@@ -1787,6 +1788,7 @@
         "cb55b0390f": "Manage",
         "4f9313984d": "Reviewers",
         "02cbe2de44": "Pipeline",
+        "itemLoadFailed": "Could not load this item. Refresh to try again.",
         "be3d291837": "Files",
         "c996e2962c": "Conversation",
         "b3c156dd51": "Refresh",
@@ -2550,6 +2552,8 @@
         "acef77f7ca": "GitHub",
         "524f095d55": "Needs review",
         "7698af5263": "Mine",
+        "gitlabInvolvementEveryone": "Everyone",
+        "gitlabInvolvementReviewing": "Reviewing",
         "94f0339621": "Assigned to me",
         "c2268a9982": "All",
         "37a82eaaf8": "Merged",
@@ -3228,7 +3232,8 @@
             "1e4b81d892": "Thump",
             "86af8d938c": "Bong",
             "80f7cc95b3": "Two Tone",
-            "017abebfa6": "System Default"
+            "017abebfa6": "System Default",
+            "silent": "Silent"
           }
         }
       },
@@ -5846,6 +5851,7 @@
           "0777de5970": "Primary worktree (original clone directory)",
           "0f33af979b": "Partial checkout. Files outside these paths are not on disk.",
           "4f964d5e8c": "sparse",
+          "notificationsMuted": "Desktop alerts and phone pushes muted",
           "7d517f82e2": "primary",
           "4eba2ea99e": "Auto-name failed. Click to see details.",
           "74522ee457": "rename failed",
@@ -5960,6 +5966,8 @@
           "84cdbb7e30": "Move to Status",
           "56cde9e8e6": "Move Statuses To",
           "f50603c6b2": "Mark Unread",
+          "muteNotifications": "Mute Desktop Alerts and Phone Pushes",
+          "unmuteNotifications": "Unmute Desktop Alerts and Phone Pushes",
           "8dacff1fe0": "Mark Read",
           "3baa7d6507": "Pin",
           "697d0f6e1b": "Unpin",
@@ -7742,7 +7750,7 @@
           "1f32ba27a6": "Custom",
           "a182c5125e": "Git Username",
           "sourceControlGroupOrderTitle": "Source Control Group Order",
-          "sourceControlGroupOrderDescription": "Choose whether Changes, Staged Changes, or Untracked Files appear first in Source Control.",
+          "sourceControlGroupOrderDescription": "Choose whether Staged Changes or Changes appear first in Source Control.",
           "changesFirst": "Changes first",
           "stagedFirst": "Staged first",
           "untrackedFirst": "Untracked first",
@@ -10202,7 +10210,7 @@
             "5ecd91c5ef": "Prefix added to branch names when creating worktrees.",
             "68bd65fdb8": "Branch Prefix",
             "sourceControlGroupOrderTitle": "Source Control Group Order",
-            "sourceControlGroupOrderDescription": "Choose whether Changes, Staged Changes, or Untracked Files appear first in Source Control.",
+            "sourceControlGroupOrderDescription": "Choose whether Staged Changes or Changes appear first in Source Control.",
             "groupOrder": "group order",
             "changesFirst": "changes first",
             "stagedFirst": "staged first",
@@ -11161,7 +11169,8 @@
                   "statusConnected": "Connected",
                   "statusUnavailable": "Unavailable",
                   "statusNotInstalled": "Not installed",
-                  "statusNotAuthenticated": "Not authenticated"
+                  "statusNotAuthenticated": "Not authenticated",
+                  "scopeFollowsWorkspace": "Checked with the CLI on the host that runs the open workspace."
                 }
               }
             }
@@ -13105,10 +13114,10 @@
             "26511c22b4": "Creating...",
             "7a09d7f9d2": "base",
             "383cf92c73": "tree",
-            "d7ae61269b": "Committed on Branch",
+            "d7ae61269b": "Committed",
             "branchFilesChangedVsBaseOne": "1 file changed vs {{ref}}",
             "branchFilesChangedVsBaseOther": "{{count}} files changed vs {{ref}}",
-            "48a003c1b1": "Staged Changes",
+            "48a003c1b1": "Staged",
             "d4ef4bafc5": "Changes",
             "522f44dce5": "Untracked Files",
             "3636d0f686": "ready",
@@ -13147,6 +13156,7 @@
             "hugeRepoIgnorePrompt": "This repository has too many active changes. Add \"{{value0}}\" to .gitignore?",
             "hugeRepoIgnoreAction": "Add to .gitignore",
             "tooManyChanges": "Too many changes detected. Only the first {{value0}} changes are shown.",
+            "statusReadFailed": "Git could not read this workspace. Changes shown may be out of date.",
             "submoduleTruncated": "More submodule changes were omitted",
             "bf5082de46": "{{value0}} copied",
             "c06193ef57": "Failed to copy {{value0}}",
@@ -13300,6 +13310,8 @@
                 "5e52f4ef7f": "failing",
                 "02ca4f9074": "passing",
                 "checksUnresolvedChip": "unresolved",
+                "runStarted": "Started {{time}}",
+                "runFinished": "Finished {{time}}",
                 "checksUnresolvedStripHint": "These checks finished without a pass or fail verdict.",
                 "e15a8b77ef": "No inline details are available for this check.",
                 "dcb3c546fe": "Retry",
@@ -13320,6 +13332,7 @@
                 "df137989b3": "Showing first 20 annotations",
                 "1f2b980522": "Loading check details…",
                 "0c96cd25e5": "Resolve",
+                "5e1b7d90a4": "Failed to update title",
                 "3a71a6ed0b": "Resolve conflicts before checks and merge can complete.",
                 "60186d8498": "Conflicts block this",
                 "c16762ac8c": "Checks and comments below show the current fetched context.",
@@ -13329,6 +13342,7 @@
                 "b45db92d0e": "Fix",
                 "5d4ebf9391": "Inspect details or start an AI fix pass.",
                 "b652f38caf": "failing check",
+                "pipelineFailed": "{{name}} failed",
                 "87cd07c69a": "This branch has conflicts that must be resolved",
                 "0975eeaaef": "Conflicting files",
                 "6fa7f8723f": "commit",
@@ -13891,6 +13905,7 @@
             "prepareSessionResumeFailed": "Could not prepare this session for resume.",
             "sessionDeleted": "Session deleted",
             "sessionDeleteFailed": "Couldn't delete the session",
+            "sessionDeleteCheckingHost": "Checking {{value0}}…",
             "resumeInChatConflict": "Another chat is already holding this conversation.",
             "resumeInChatTranscriptMissing": "This conversation's history could not be loaded, so it cannot be resumed in chat.",
             "resumeInChatFailed": "Could not resume this session in a new chat.",
@@ -14034,6 +14049,7 @@
             "deleteReasonNonLocalHost": "Only sessions on this device can be deleted.",
             "deleteReasonSyntheticPath": "This session can't be deleted from Quirky.",
             "deleteReasonUnsupportedAgent": "{{value0}} sessions can't be deleted from Quirky.",
+            "deleteReasonHostUpdateRequired": "Update {{value0}} to delete its sessions from here.",
             "resumeInNewNativeChat": "Resume in New Chat",
             "resumeInNewCli": "Resume in New Terminal",
             "resumeInNewCliTooltipFork": "Start a new terminal agent session with a copy of this conversation.",
@@ -14042,6 +14058,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "Delete this session?",
             "description": "\"{{value0}}\" will be deleted. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
+            "remoteDescription": "\"{{value0}}\" will be deleted from {{value2}}. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
             "confirm": "Delete"
           },
           "FileExplorerNameFilter": {
@@ -14211,12 +14228,13 @@
             "sourceActionsUnavailable": "The transcript source is unavailable."
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}}: {{settled}} of {{total}} history candidates checked",
             "fileCount_one": "{{value0}} file",
             "fileCount_other": "{{value0}} files",
             "databaseCount_one": "{{value0}} database",
             "databaseCount_other": "{{value0}} databases",
             "scanning": "Scanning {{value0}}",
-            "reading": "Reading {{value0}} files",
+            "checking": "Checking {{value0}}",
             "scanned": "Scanned {{value0}}"
           }
         }
@@ -15373,7 +15391,7 @@
           "481e63ca52": "Files",
           "resizeFileTree": "Resize file tree",
           "d5ac717d65": "uncommitted",
-          "39b6b9e4e4": "Committed on Branch"
+          "39b6b9e4e4": "Committed"
         },
         "CombinedDiffViewer": {
           "35cc27aeb2": "in Source Control",
@@ -16591,7 +16609,8 @@
           "51a470b966": "ssh",
           "b09b2384fd": "Paused",
           "eaa02014f8": "Enabled",
-          "29baf8f4c2": "Source"
+          "29baf8f4c2": "Source",
+          "lastRunFailed": "Last run failed."
         },
         "AutomationEditorDialog": {
           "fb1896a5e7": "Cancel",
@@ -16780,7 +16799,10 @@
           "tableLastRun": "Last run",
           "noListMatches": "No automations match.",
           "destinationProjectUnavailable": "Choose a project owned by the selected automation destination.",
-          "ownerChanged": "This automation changed hosts. Refresh and try again."
+          "ownerChanged": "This automation changed hosts. Refresh and try again.",
+          "runError": "Error:",
+          "fullOutputUnavailable": "Couldn't load the full output.",
+          "retryFullOutput": "Retry"
         },
         "AutomationsPageSkeleton": {
           "55527b7bcf": "Loading automations"
@@ -17060,6 +17082,12 @@
           "useFreshSessions": "Use fresh sessions",
           "helper": "Added to this host's default arguments for each fresh session.",
           "detailLabel": "Extra arguments"
+        },
+        "runIdentity": {
+          "olderRun": "Older run",
+          "newerRun": "Newer run",
+          "scheduledAt": "Scheduled {{time}}",
+          "startedAt": "Started {{time}}"
         }
       },
       "agent": {
@@ -17793,6 +17821,10 @@
           "snap": "snap",
           "position": "position"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "Merge without a head check?",
+        "mergeHeadFenceConfirm": "Merge anyway"
       }
     },
     "i18n": {
@@ -17842,6 +17874,9 @@
       },
       "structuredAgentSessionQueueMoveClient": {
         "notConnected": "The chat is not connected yet."
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "This server can't confirm the PR head hasn't changed since you loaded it."
       }
     },
     "ssh": {
@@ -19266,6 +19301,7 @@
       "install": "Install {{agent}}",
       "installManaged": "Install Quirky's copy",
       "installed": "Installed",
+      "installedByQuirky": "Installed by Quirky · {{version}}",
       "notInstalled": "Not installed.",
       "progress": "{{agent}} download",
       "readFailed": "Could not check {{agent}} on this host. Retrying.",
@@ -20382,8 +20418,12 @@
   },
   "sourceControl": {
     "discard": {
+      "deleteUntrackedFileDescription": "This will permanently delete this untracked file. This cannot be undone.",
+      "deleteUntrackedFilesDescription": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
       "restoreStagedVersionDescription": "This will restore the last staged version and discard the deletion. This cannot be undone.",
-      "unstagedChangesDescription": "This will revert the unstaged changes to this file. This cannot be undone."
+      "unstagedChangesDescription": "This will revert the unstaged changes to this file. This cannot be undone.",
+      "unstagedSelectionIncludingUntrackedDescription": "This will revert unstaged changes and permanently delete any untracked files in this selection. This cannot be undone.",
+      "unstagedFilesIncludingUntrackedDescription": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
     },
     "unlinkedPr": {
       "status": "PR #{{number}} unlinked"

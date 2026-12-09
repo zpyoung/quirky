@@ -235,10 +235,9 @@ export abstract class QuirkyRuntimeWithResolveWorktreeRemovalTarget extends Quir
     const customTitle = title?.trim() || null
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
-      pty.pty.title = customTitle
-      // Why: a manual rename must outrank later agent OSC title updates (which
-      // win by timestamp), so stamp it as the freshest title.
-      pty.pty.titleUpdatedAt = Date.now()
+      // Why: not pty.title, which is the process's own title evidence; a name there reads as the
+      // shell taking the pane back.
+      pty.pty.manualTitle = customTitle
       this.touchMobileSessionSnapshotsForPty(pty.pty.ptyId)
       // Why: without a renderer the rename only lived on the live pty and was
       // lost on restart. Persist customTitle so a headless rebuild keeps it.

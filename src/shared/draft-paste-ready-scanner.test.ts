@@ -492,3 +492,28 @@ describe('resolvePasteReadySignal', () => {
     expect(resolvePasteReadySignal(null, true)).toBe('render-quiet-after-bracketed-paste')
   })
 })
+
+describe('claude-composer-prompt', () => {
+  const PALETTE_REPORTS_ON = '\x1b[?2031h'
+  const PALETTE_REPORTS_OFF = '\x1b[?2031l'
+  const CLAUDE_COMPOSER = '\u276f\u00a0'
+
+  it('fires on the pointer plus NBSP once Claude has enabled palette reports', () => {
+    const scanner = createDraftPasteReadyScanner('claude-composer-prompt')
+    expect(scanner.observe(`${PALETTE_REPORTS_ON}${CLAUDE_COMPOSER}`).ready).toBe(true)
+  })
+
+  it('ignores a startup menu pointer that is followed by a plain space', () => {
+    const scanner = createDraftPasteReadyScanner('claude-composer-prompt')
+    expect(scanner.observe(`${PALETTE_REPORTS_ON}\u276f 1. Yes, I trust this folder`).ready).toBe(
+      false
+    )
+  })
+
+  it('ignores a shell prompt that draws the same glyph outside Claude', () => {
+    const scanner = createDraftPasteReadyScanner('claude-composer-prompt')
+    expect(
+      scanner.observe(`${PALETTE_REPORTS_ON}${PALETTE_REPORTS_OFF}${CLAUDE_COMPOSER}`).ready
+    ).toBe(false)
+  })
+})

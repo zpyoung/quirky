@@ -1,3 +1,4 @@
+import { readAgentEffortLevel } from './agent-effort-level'
 import type { AgentHookSource } from './agent-hook-relay'
 import type { AgentStatusState } from './agent-status-types'
 import type { AgentMainAgentStatus } from './main-agent-status'
@@ -28,7 +29,8 @@ export const RESUMABLE_TUI_AGENTS = [
   'zcode',
   'dsh',
   'jcode',
-  'kiro'
+  'kiro',
+  'hermes'
 ] as const satisfies readonly TuiAgent[]
 
 export type ResumableTuiAgent = (typeof RESUMABLE_TUI_AGENTS)[number]
@@ -45,6 +47,10 @@ export type AgentProviderSessionMetadata = {
    *  `id` alone fails. Claude/Codex still resume by id; Pi uses its reported
    *  `session_file` as the authoritative `--session` resume locator. */
   transcriptPath?: string
+  /** Folder the agent ran in; resume runs there, not the pane's start folder. */
+  cwd?: string
+  /** Claude's live effort level; resume replays it because Claude restores only its saved per-model default. */
+  effort?: string
 }
 
 export type SleepingAgentLaunchConfig = {
@@ -127,7 +133,7 @@ function readSessionId(record: Record<string, unknown>, keys: readonly string[])
 /** The agent hook's authoritative transcript/rollout path, when present. Used by
  *  native chat to read the exact file rather than reconstructing it from the
  *  session id (which recent Claude Code no longer matches to the file name). */
-function readTranscriptPathFromKeys(
+export function readPathFromKeys(
   record: Record<string, unknown>,
   keys: readonly string[]
 ): string | undefined {
@@ -149,7 +155,7 @@ function withTranscriptPath(
   payload: Record<string, unknown>,
   keys: readonly string[] = ['transcript_path', 'transcriptPath']
 ): AgentProviderSessionMetadata {
-  const transcriptPath = readTranscriptPathFromKeys(payload, keys)
+  const transcriptPath = readPathFromKeys(payload, keys)
   return transcriptPath ? { ...metadata, transcriptPath } : metadata
 }
 
@@ -172,8 +178,16 @@ export function normalizeAgentProviderSession(raw: unknown): AgentProviderSessio
   }
   // Why: persisted/relay metadata crosses a trust boundary too; apply the same
   // control-character rejection used for hook-reported transcript paths.
-  const transcriptPath = readTranscriptPathFromKeys(record, ['transcriptPath'])
-  return transcriptPath ? { key, id, transcriptPath } : { key, id }
+  const transcriptPath = readPathFromKeys(record, ['transcriptPath'])
+  const cwd = readPathFromKeys(record, ['cwd'])
+  const effort = readAgentEffortLevel(record.effort)
+  return {
+    key,
+    id,
+    ...(transcriptPath ? { transcriptPath } : {}),
+    ...(cwd ? { cwd } : {}),
+    ...(effort ? { effort } : {})
+  }
 }
 
 /** Compare the provider-owned values that identify the CLI resume target.
@@ -231,6 +245,13 @@ export function extractAgentProviderSession(
     // Why: DSH's hook bridge always sends an empty `transcript_path` (its persistence seam
     // exposes no artifact path), so the session id alone carries the resume target.
     // Why: Kiro's hooks send no transcript path; the id alone feeds `--resume-id`.
+    // Hermes' managed plugin posts the live session_id on every hook; `hermes --resume` takes it.
+    // A delegate_task child's hooks name the child's own session, never the pane's.
+    case 'hermes':
+      if (payload.platform === 'subagent') {
+        return null
+      }
+    // falls through
     case 'kiro':
     case 'dsh': {
       const id = readSessionId(payload, ['session_id'])
@@ -283,7 +304,6 @@ export function extractAgentProviderSession(
     }
     case 'amp':
     case 'command-code':
-    case 'hermes':
       return null
   }
 }

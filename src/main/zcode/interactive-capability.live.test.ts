@@ -16,16 +16,20 @@ beforeEach(() => _resetZCodeInteractiveCapabilityForTests())
 
 describeLive('readZCodeInteractiveCapability against real ZCode builds', () => {
   it("reports missing-tui for the desktop app's bundled runtime", async () => {
-    await expect(readZCodeInteractiveCapability(WITHOUT_TUI)).resolves.toBe('missing-tui')
+    await expect(
+      readZCodeInteractiveCapability({ agentCmdOverrides: { zcode: WITHOUT_TUI } })
+    ).resolves.toBe('missing-tui')
   }, 30_000)
 
   it('reports interactive for a CLI built from source', async () => {
-    await expect(readZCodeInteractiveCapability(WITH_TUI)).resolves.toBe('interactive')
+    await expect(
+      readZCodeInteractiveCapability({ agentCmdOverrides: { zcode: WITH_TUI } })
+    ).resolves.toBe('interactive')
   }, 30_000)
 
   it('fails open when the command does not exist', async () => {
-    await expect(readZCodeInteractiveCapability('/tmp/definitely-not-zcode')).resolves.toBe(
-      'unknown'
-    )
+    await expect(
+      readZCodeInteractiveCapability({ agentCmdOverrides: { zcode: '/tmp/definitely-not-zcode' } })
+    ).resolves.toBe('unknown')
   }, 30_000)
 })

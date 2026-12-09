@@ -29,6 +29,7 @@ import {
   getExternalProviderLabel,
   getExternalTargetKindLabel
 } from './external-automation-display'
+import { formatAutomationNextRun } from './automation-page-parts'
 import { getExternalAutomationScheduleDisplay } from './external-automation-schedule-display'
 import { getExternalAutomationActionDisabledMessage } from './external-automation-source-availability'
 import { AUTOMATIONS_TABLE_GRID_CLASS } from './automations-table-layout'
@@ -86,8 +87,11 @@ export function AutomationListExternalRow({
   const hostLabel = entry.manager.targetLabel || entry.manager.label || 'Local'
   const projectLabel = entry.job.workdir ?? providerLabel
   const nextRunLabel = entry.job.enabled
-    ? formatExternalDate(entry.job.nextRunAt, relativeNow)
+    ? formatExternalDate(entry.job.nextRunAt, relativeNow, formatAutomationNextRun)
     : translate('auto.components.automations.AutomationsPage.paused', 'Paused')
+  const nextRunTitle = entry.job.enabled
+    ? formatExternalDate(entry.job.nextRunAt, relativeNow)
+    : nextRunLabel
   const lastRunSnapshot = getExternalAutomationLastRunSnapshot(entry.job)
 
   return (
@@ -130,7 +134,7 @@ export function AutomationListExternalRow({
           <span className="min-w-0 truncate text-muted-foreground" title={hostLabel}>
             {hostLabel}
           </span>
-          <span className="min-w-0 truncate text-muted-foreground" title={nextRunLabel}>
+          <span className="min-w-0 truncate pr-1 text-muted-foreground" title={nextRunTitle}>
             {nextRunLabel}
           </span>
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />

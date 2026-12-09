@@ -76,11 +76,10 @@ describe('RuntimeGitSyncCommands admission', () => {
     expect(mocks.abortMerge).toHaveBeenCalledWith(worktree.path, options)
     expect(mocks.abortRebase).toHaveBeenCalledWith(worktree.path, options)
     expect(mocks.gitFetch).toHaveBeenCalledWith(worktree.path, pushTarget, options)
-    expect(mocks.gitSyncForkDefaultBranch).toHaveBeenCalledWith(
-      worktree.path,
-      expectedUpstream,
-      options
-    )
+    expect(mocks.gitSyncForkDefaultBranch).toHaveBeenCalledWith(worktree.path, expectedUpstream, {
+      ...options,
+      resolveForkParent: expect.any(Function)
+    })
     expect(mocks.gitPull).toHaveBeenCalledWith(worktree.path, pushTarget, options)
     expect(mocks.gitFastForward).toHaveBeenCalledWith(worktree.path, pushTarget, options)
     expect(mocks.commitChanges).toHaveBeenCalledWith(

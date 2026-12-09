@@ -27,6 +27,8 @@ export type GitExecOptions = {
   captureWslLoginShellOutput?: boolean
   /** Scheduler priority for this child; status is the safe default. */
   admissionTier?: GitAdmissionTier
+  /** File materialization during worktree creation has a separate concurrency budget. */
+  admissionClass?: 'checkout'
   /** Skips general admission; only for a caller that bounds its own concurrency (worktree deletes). */
   admissionExempt?: true
   /** Sees each stderr chunk as it arrives; capture and errors are unchanged. Not

@@ -70,7 +70,7 @@ const CONTRACT_GLOBALS = new Set([
   // Exported only inside the claude function's subshell, for that one Claude process.
   'CLAUDE_CONFIG_DIR',
   'HISTFILE',
-  'MIMOCODE_HOME',
+  'MIMOCODE_CONFIG_DIR',
   'OPENCODE_CONFIG_DIR',
   'OPENCODE_AUTH_CONTENT',
   'OPENCODE_DB',

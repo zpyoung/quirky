@@ -62,6 +62,7 @@ export type GitInspectionApi = {
     filePath: string
     staged: boolean
     compareAgainstHead?: boolean
+    oldPath?: string
     connectionId?: string
     requestToken?: string
   }) => Promise<GitDiffResult>
@@ -120,6 +121,7 @@ export type GitInspectionApi = {
     worktreePath: string
     relativePath: string
     line: number
+    endLine?: number
     connectionId?: string
   }) => Promise<string | null>
   remoteCommitUrl: (args: {

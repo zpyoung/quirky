@@ -2922,7 +2922,8 @@
             "1e4b81d892": "텀프",
             "86af8d938c": "봉 소리",
             "80f7cc95b3": "투톤",
-            "017abebfa6": "시스템 기본값"
+            "017abebfa6": "시스템 기본값",
+            "silent": "무음"
           }
         }
       },
@@ -5459,6 +5460,7 @@
           "0777de5970": "기본 워크트리(원래 복제 디렉터리)",
           "0f33af979b": "부분 체크아웃. 이 경로 외부의 파일은 디스크에 없습니다.",
           "4f964d5e8c": "스파스",
+          "notificationsMuted": "알림 꺼짐",
           "7d517f82e2": "기본",
           "4eba2ea99e": "자동 이름을 지정하지 못했습니다. 자세한 내용을 보려면 클릭하세요.",
           "74522ee457": "이름 바꾸기 실패",
@@ -5573,6 +5575,8 @@
           "84cdbb7e30": "상태로 이동",
           "56cde9e8e6": "상태를 다음으로 이동",
           "f50603c6b2": "읽지 않은 것으로 표시",
+          "muteNotifications": "알림 끄기",
+          "unmuteNotifications": "알림 켜기",
           "8dacff1fe0": "읽음으로 표시",
           "3baa7d6507": "고정",
           "697d0f6e1b": "고정 해제",
@@ -13502,6 +13506,7 @@
             "prepareSessionResumeFailed": "Could not prepare this session for resume.",
             "sessionDeleted": "세션이 삭제되었습니다",
             "sessionDeleteFailed": "세션을 삭제하지 못했습니다",
+            "sessionDeleteCheckingHost": "{{value0}} 확인 중…",
             "resumeInChatConflict": "다른 채팅에서 이미 이 대화를 진행 중입니다.",
             "resumeInChatTranscriptMissing": "이 대화 기록을 로드할 수 없어 채팅에서 재개할 수 없습니다.",
             "resumeInChatFailed": "새 채팅에서 이 세션을 재개할 수 없습니다.",
@@ -13645,6 +13650,7 @@
             "deleteReasonNonLocalHost": "이 기기에 있는 세션만 삭제할 수 있습니다.",
             "deleteReasonSyntheticPath": "이 세션은 Quirky에서 삭제할 수 없습니다.",
             "deleteReasonUnsupportedAgent": "{{value0}} 세션은 Quirky에서 삭제할 수 없습니다.",
+            "deleteReasonHostUpdateRequired": "여기에서 세션을 삭제하려면 {{value0}}을(를) 업데이트하세요.",
             "resumeInNewNativeChat": "새 채팅에서 재개",
             "resumeInNewCli": "새 터미널에서 재개",
             "resumeInNewCliTooltipFork": "이 대화의 복사본으로 새 터미널 에이전트 세션을 시작합니다.",
@@ -13653,6 +13659,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "이 세션을 삭제할까요?",
             "description": "\"{{value0}}\"이(가) 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
+            "remoteDescription": "\"{{value0}}\"이(가) {{value2}}에서 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
             "confirm": "삭제"
           },
           "FileExplorerNameFilter": {
@@ -13821,12 +13828,13 @@
             "sourceActionsUnavailable": "스크립트 소스를 사용할 수 없습니다."
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}}: 기록 후보 {{total}}개 중 {{settled}}개 확인됨",
             "fileCount_one": "파일 {{value0}}개",
             "fileCount_other": "파일 {{value0}}개",
             "databaseCount_one": "데이터베이스 {{value0}}개",
             "databaseCount_other": "데이터베이스 {{value0}}개",
             "scanning": "{{value0}} 스캔 중",
-            "reading": "파일 {{value0}}개 읽는 중",
+            "checking": "확인 중 {{value0}}",
             "scanned": "{{value0}} 스캔함"
           }
         }
@@ -17393,6 +17401,10 @@
           "running": "가져오는 중...",
           "import": "Orca Dev에서 가져오기"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "head 확인 없이 병합할까요?",
+        "mergeHeadFenceConfirm": "그래도 병합"
       }
     },
     "i18n": {
@@ -17438,6 +17450,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "이 리포지토리를 소유한 컴퓨터를 아직 알 수 없습니다. 다시 연결한 후 시도하세요.",
         "thisComputer": "이 컴퓨터"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "이 서버는 불러온 뒤 PR head가 바뀌지 않았는지 확인할 수 없습니다."
       }
     },
     "ssh": {
@@ -18798,6 +18813,7 @@
       "install": "{{agent}} 설치",
       "installManaged": "Quirky 사본 설치",
       "installed": "설치됨",
+      "installedByQuirky": "Quirky에서 설치됨 · {{version}}",
       "notInstalled": "설치되지 않았습니다.",
       "progress": "{{agent}} 다운로드",
       "readFailed": "이 호스트에서 {{agent}}을(를) 확인할 수 없습니다. 다시 시도하는 중입니다.",
@@ -19304,8 +19320,12 @@
       "status": "PR #{{number}} 연결 해제됨"
     },
     "discard": {
+      "deleteUntrackedFileDescription": "이 추적되지 않는 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
+      "deleteUntrackedFilesDescription": "이 {{count}}개의 추적되지 않는 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "restoreStagedVersionDescription": "이렇게 하면 마지막 단계 버전이 복원되고 삭제가 취소됩니다. 이 작업은 취소할 수 없습니다.",
-      "unstagedChangesDescription": "이렇게 하면 단계가 지정되지 않은 변경 사항이 이 파일로 되돌아갑니다. 이 작업은 취소할 수 없습니다."
+      "unstagedChangesDescription": "이렇게 하면 단계가 지정되지 않은 변경 사항이 이 파일로 되돌아갑니다. 이 작업은 취소할 수 없습니다.",
+      "unstagedSelectionIncludingUntrackedDescription": "스테이징되지 않은 변경 사항을 되돌리고 이 선택 항목의 추적되지 않는 파일을 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다.",
+      "unstagedFilesIncludingUntrackedDescription": "스테이징되지 않은 변경 사항을 되돌리고 이 {{count}}개 파일 중 추적되지 않는 파일을 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다."
     }
   },
   "rendererRecovery": {

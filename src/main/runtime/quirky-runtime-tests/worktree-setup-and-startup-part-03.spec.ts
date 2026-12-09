@@ -834,7 +834,7 @@ describe('QuirkyRuntimeService', () => {
     expect(spawn).toHaveBeenCalledWith(
       expect.objectContaining({
         cwd: '/tmp/workspaces/runtime-cli-agent-startup',
-        command: "codex '--dangerously-bypass-approvals-and-sandbox' 'hi'",
+        command: "codex '--dangerously-bypass-approvals-and-sandbox' -- 'hi'",
         worktreeId: result.worktree.id
       })
     )

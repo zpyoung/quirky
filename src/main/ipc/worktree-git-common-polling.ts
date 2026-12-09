@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../lib/worktree-background-fs-semaphore'
 import { forEachWithConcurrency } from '../../shared/map-with-concurrency'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
 import {
@@ -32,7 +33,7 @@ const INDEX_BACKSTOP_TICKS = 15
 // entry-dir gate (see worktree-git-common-entry-snapshot.ts) keeps most ticks
 // down to 1 stat per unchanged entry, real in-flight is now bounded by this
 // limit rather than limit × per-entry stat count.
-const GIT_COMMON_SNAPSHOT_CONCURRENCY = 8
+const GIT_COMMON_SNAPSHOT_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 async function snapshotStatusRefSignatures(
   paths: ReadonlySet<string>

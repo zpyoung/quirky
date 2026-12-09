@@ -36,24 +36,56 @@ describe('canOpenAiVaultSessionLogInQuirky', () => {
   it('allows a local, single-file, non-synthetic path', () => {
     expect(
       canOpenAiVaultSessionLogInQuirky({
+        agent: 'claude',
         filePath: '/home/user/.claude/sessions/log.jsonl',
         executionHostId: 'local'
       })
     ).toBe(true)
   })
 
-  it('withholds blank, remote, and synthetic identities', () => {
-    expect(canOpenAiVaultSessionLogInQuirky({ filePath: '   ', executionHostId: 'local' })).toBe(
-      false
-    )
+  it('opens the conversation file a metadata locator names, and nothing for storage databases', () => {
+    const local = { executionHostId: 'local' as const }
     expect(
       canOpenAiVaultSessionLogInQuirky({
+        ...local,
+        agent: 'grok',
+        filePath: '/home/user/.grok/sessions/s1/summary.json'
+      })
+    ).toBe(true)
+    expect(
+      canOpenAiVaultSessionLogInQuirky({
+        ...local,
+        agent: 'kimi',
+        filePath: '/home/user/.kimi/sessions/s1/state.json'
+      })
+    ).toBe(false)
+    expect(
+      canOpenAiVaultSessionLogInQuirky({
+        ...local,
+        agent: 'opencode',
+        filePath: '/home/user/.local/share/opencode/opencode.db'
+      })
+    ).toBe(false)
+  })
+
+  it('withholds blank, remote, and synthetic identities', () => {
+    expect(
+      canOpenAiVaultSessionLogInQuirky({
+        agent: 'claude',
+        filePath: '   ',
+        executionHostId: 'local'
+      })
+    ).toBe(false)
+    expect(
+      canOpenAiVaultSessionLogInQuirky({
+        agent: 'claude',
         filePath: '/remote/.claude/log.jsonl',
         executionHostId: 'ssh:dev-box'
       })
     ).toBe(false)
     expect(
       canOpenAiVaultSessionLogInQuirky({
+        agent: 'opencode',
         filePath: '/home/user/.opencode/db.sqlite#sess_1',
         executionHostId: 'local'
       })

@@ -10,6 +10,7 @@ import { getDaemonSessionResultMetadata } from './daemon-create-or-attach-result
 import { enumerateDirectoryOnce } from './directory-enumeration-probe'
 import { normalizePtySize } from './daemon-pty-size'
 import { Session } from './session'
+import { recordSessionSpawnPaneKey } from './terminal-host-session-listing'
 import { shellPathSupportsPtyStartupBarrier } from './shell-ready'
 import type { InternalCreateOrAttachOptions } from './terminal-host-agent-session-claim'
 import type { CreateOrAttachResult } from './terminal-host-create-contract'
@@ -207,6 +208,7 @@ async function spawnAndPublishSession(
       ? { shellReadyTimeoutMs: opts.shellReadyTimeoutMs }
       : {})
   })
+  recordSessionSpawnPaneKey(session, opts.env?.QUIRKY_PANE_KEY)
 
   trackSessionInput(session, subprocess, deps.reportReadinessEvent)
 
@@ -266,7 +268,7 @@ async function spawnAndPublishSession(
       }
     }
     // Why: only Quirky-wrapped shells advertise the paste-safe startup barrier.
-    session.write(
+    session.writeStartupCommand(
       buildStartupCommandSubmission(staging.command, {
         bracketedPasteSafe: shellReadySupported
       })

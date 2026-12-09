@@ -215,7 +215,9 @@ describe('refreshLocalBaseRefForWorktreeCreate lock contention', () => {
     )
 
     for (const [, options] of gitExecFileAsyncMock.mock.calls) {
-      expect(options).toEqual({ cwd: expect.any(String), wslDistro: 'Ubuntu' })
+      expect(options).toMatchObject({ cwd: expect.any(String), wslDistro: 'Ubuntu' })
+      expect(options).not.toHaveProperty('signal')
+      expect(options).not.toHaveProperty('timeout')
     }
   })
 })

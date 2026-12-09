@@ -43,16 +43,26 @@ export async function gitPush(
     // Branch-vs-base reporting (the "Committed on Branch" section) is
     // unaffected because it uses branchCompare against an explicit baseRef
     // from worktree config, not the upstream relationship.
-    const target = pushTarget
-      ? explicitPushTarget(pushTarget)
+    const resolution = pushTarget
+      ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
       : await resolveConfiguredGitPushTarget((args) =>
           gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
         )
+    if (resolution.kind === 'rejected') {
+      throw new Error(resolution.message)
+    }
+    const forceWithLeaseArg = options.forceWithLease
+      ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
+        ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
+        : '--force-with-lease'
+      : null
     const args = [
       'push',
-      ...(options.forceWithLease ? ['--force-with-lease'] : []),
+      ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
       '--set-upstream',
-      ...(target ? [target.remote, target.refspec] : ['origin', 'HEAD'])
+      ...(resolution.kind === 'target'
+        ? [resolution.remote, resolution.refspec]
+        : [resolution.remote ?? 'origin', 'HEAD'])
     ]
     await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   } catch (error) {

@@ -4,7 +4,7 @@ import type { TerminalWorkspaceLaunchScope } from '../../runtime-legacy-worker-t
 import type { RuntimeTerminalPresentation } from '../../../../shared/runtime-types'
 
 export function revealCreatedTerminal(args: {
-  notifier: RuntimeNotifier | null
+  notifier: Pick<RuntimeNotifier, 'revealTerminalSession' | 'rememberLaunchRecipe'> | null
   workspace: Pick<TerminalWorkspaceLaunchScope, 'id' | 'path'>
   ptyId: string
   handle: string
@@ -12,6 +12,8 @@ export function revealCreatedTerminal(args: {
   launchOpts: dependencies.TerminalCreateOptions
   effectiveLaunchConfig: dependencies.TerminalCreateOptions['launchConfig']
   launchToken: string | undefined
+  /** An adopted pane already ran; its recipe and spent launch token must not be re-registered. */
+  adoptedStablePane: boolean
   presentation: RuntimeTerminalPresentation | undefined
   opts: dependencies.TerminalCreateOptions
   tabId: string
@@ -29,6 +31,7 @@ export function revealCreatedTerminal(args: {
     launchOpts,
     effectiveLaunchConfig,
     launchToken,
+    adoptedStablePane,
     presentation,
     opts,
     tabId,
@@ -36,6 +39,17 @@ export function revealCreatedTerminal(args: {
     adoptedStablePane
   } = args
   const reveal = notifier?.revealTerminalSession?.bind(notifier)
+  const rememberLaunchRecipe = (): void => {
+    if (effectiveLaunchConfig && !adoptedStablePane) {
+      notifier?.rememberLaunchRecipe?.({
+        tabId,
+        leafId,
+        launchConfig: effectiveLaunchConfig,
+        ...(launchToken ? { launchToken } : {}),
+        ...(launchOpts.launchAgent ? { launchAgent: launchOpts.launchAgent } : {})
+      })
+    }
+  }
   // background skips focus, not the tab; only a pane minted here, not caller-named or adopted, needs one
   const background = presentation === 'background'
   if ((!background || (opts.leafId === undefined && !adoptedStablePane)) && reveal) {
@@ -58,6 +72,7 @@ export function revealCreatedTerminal(args: {
         return { surface: 'visible' as const }
       } catch (err) {
         console.warn(`[terminal-create] failed to create inactive tab for ${ptyId}:`, err)
+        rememberLaunchRecipe()
         return {
           surface: 'background' as const,
           warning: background ? undefined : dependencies.createTerminalRevealWarning(handle, err)
@@ -66,6 +81,7 @@ export function revealCreatedTerminal(args: {
     })()
   }
   // no window reveal ran (a caller-named or adopted background pane, or no notifier); only an explicit focus request goes unmet
+  rememberLaunchRecipe()
   return {
     surface: 'background',
     warning:

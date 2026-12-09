@@ -7,7 +7,9 @@ import { buildRuntimeAgentTeamsLaunchPlan } from './agent-teams-launch-plan'
 import { createIdempotentCallback } from '../../quirky-runtime-report-pty-spawn-commit'
 import { recordPtySurface, spawnSurfaceClaimSequence } from '../../pty-recorded-surface-topology'
 import { agentLaunchTokenFor, withAgentLaunchToken } from '../../../agent-launch/agent-launch-token'
+import { seedPtyLaunchTitle } from './pty-launch-title'
 import { migratedPaneRestoreHint } from '../../migrated-pane-restore-cwd'
+import { resolveLaunchCommandPaneAgent } from '../../runtime-agent-launch-resolution'
 import { paneSize, resolvePtyFirstSize } from '../../../ipc/pty/pty-first-size'
 
 export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithTerminalCreateDeduplication {
@@ -37,6 +39,7 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
       }
       const workspace = await this.resolveTerminalWorkspaceLaunchScope(worktreeSelector, created)
       const launchOpts = await this.resolveAgentTerminalCreateOptions(workspace, opts)
+      const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
       let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
       const session = this.getWorkspaceSessionForWorktree(workspace.id)
       // The window's latest published active group is where its reveal places the tab.
@@ -240,21 +243,16 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
         if (pty) {
           pty.runtimeSessionOwned = true
           if (!adoptedStablePane) {
-            if (launchOpts.title) {
-              const observedAt = this.nextTitleObservationSequence()
-              pty.title = launchOpts.title
-              pty.titleUpdatedAt = observedAt
-              this.setPtyManagementTitleFromObservedTitle(pty, launchOpts.title, observedAt)
-            } else {
-              pty.title = null
-              pty.titleUpdatedAt = null
-            }
+            seedPtyLaunchTitle(pty, launchOpts.title, launchTitleAt, (title, at) =>
+              this.setPtyManagementTitleFromObservedTitle(pty, title, at)
+            )
             pty.launchConfig = effectiveLaunchConfig
               ? dependencies.copySleepingAgentLaunchConfig(effectiveLaunchConfig)
               : null
             pty.launchToken = launchToken ?? null
             pty.launchIncarnationId = launchToken ? pty.incarnationId : null
             pty.launchAgent = launchOpts.launchAgent ?? null
+            pty.launchCommandAgent = resolveLaunchCommandPaneAgent(launchOpts.command)
             pty.launchedAgent = launchOpts.launchAgent ?? null
           }
           recordPtySurface(pty, tabId, paneKey, spawnSurfaceClaimSequence(this.graphSequence))
@@ -280,6 +278,7 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
           launchOpts,
           effectiveLaunchConfig,
           launchToken,
+          adoptedStablePane,
           presentation,
           opts,
           tabId,

@@ -9,7 +9,7 @@ import type {
 } from '../../shared/project-group-types'
 import type { Repo } from '../../shared/repo-types'
 import { getRepoExecutionHostId, getSshTargetIdForExecutionHost } from '../../shared/execution-host'
-import { getRepoName, isGitRepoAsync } from '../git/repo'
+import { getRepoName, inspectGitRepoAccessAsync } from '../git/repo'
 import { scanNestedRepos } from '../project-groups/nested-repo-discovery'
 import {
   createNestedProjectGroupResolver,
@@ -74,7 +74,12 @@ export class RuntimeNestedRepoImport {
     const importTargetResolver = createNestedRepoImportTargetResolver()
     for (const [projectGroupOrder, repoPath] of selection.selectedPaths.entries()) {
       try {
-        if (!(await isGitRepoAsync(repoPath))) {
+        const gitAccess = await inspectGitRepoAccessAsync(repoPath)
+        if (gitAccess.ownershipError) {
+          results.push({ path: repoPath, status: 'failed', error: gitAccess.ownershipError })
+          continue
+        }
+        if (!gitAccess.isRepo) {
           results.push({ path: repoPath, status: 'failed', error: 'Not a valid git repository' })
           continue
         }

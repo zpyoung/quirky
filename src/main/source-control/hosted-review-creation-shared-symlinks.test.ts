@@ -116,7 +116,7 @@ describe('createHostedReview with shared symlinks', () => {
     })
     gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
       if (args[0] === 'rev-parse') {
-        return { stdout: 'feature\n', stderr: '' }
+        return { stdout: `${'1'.repeat(40)}\nfeature\n`, stderr: '' }
       }
       if (args[0] === 'status') {
         return { stdout: statusOutput, stderr: '' }

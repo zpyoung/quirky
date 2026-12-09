@@ -89,7 +89,12 @@ describe('PermissionSource', () => {
 
   it('makes no item for a waiting row that has neither a tool nor a question', () => {
     const { source, state, open, dispose } = setup()
-    state.row = row({ state: 'waiting', toolName: undefined, toolInput: undefined })
+    state.row = row({
+      state: 'waiting',
+      agentType: 'gemini',
+      toolName: undefined,
+      toolInput: undefined
+    })
 
     source.observe(moved('needs-you'))
 
@@ -109,6 +114,38 @@ describe('PermissionSource', () => {
     source.observe(moved('needs-you'))
 
     expect(open()[0]).toMatchObject({ title: 'Which database?' })
+    dispose()
+  })
+
+  it('titles a Codex async question by its title', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({
+      state: 'waiting',
+      agentType: 'codex',
+      toolName: 'request_user_input_async',
+      toolInput: undefined,
+      interactivePrompt: JSON.stringify({ questions: [{ title: 'Pick a region' }] })
+    })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()[0]).toMatchObject({ title: 'Pick a region' })
+    dispose()
+  })
+
+  it('surfaces a Claude wait that names no tool or question, such as an MCP elicitation', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({
+      state: 'waiting',
+      agentType: 'claude',
+      toolName: undefined,
+      toolInput: undefined
+    })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()).toHaveLength(1)
+    expect(open()[0]).toMatchObject({ title: 'Claude needs your input' })
     dispose()
   })
 

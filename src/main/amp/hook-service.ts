@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-types'
+import { filesystemErrorCode } from '../fork-heimdall/filesystem-error-code'
 import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
@@ -21,6 +22,15 @@ import {
   statusFromState
 } from './managed-plugin-install-status'
 
+/** True when the file is absent or ours; a plugin the user saved since the caller's read must not be replaced. */
+function isReplaceable(filePath: string): boolean {
+  try {
+    return isManagedPlugin(readFileSync(filePath, 'utf-8'))
+  } catch (error) {
+    return filesystemErrorCode(error) === 'ENOENT'
+  }
+}
+
 function writeTextFileAtomic(filePath: string, content: string): void {
   const dir = dirname(filePath)
   mkdirSync(dir, { recursive: true })
@@ -37,7 +47,9 @@ function writeTextFileAtomic(filePath: string, content: string): void {
   const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
   try {
     writeFileSync(tmpPath, content, 'utf-8')
-    renameSync(tmpPath, filePath)
+    if (isReplaceable(filePath)) {
+      renameSync(tmpPath, filePath)
+    }
   } finally {
     if (existsSync(tmpPath)) {
       try {

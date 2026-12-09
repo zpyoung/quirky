@@ -71,7 +71,7 @@ describe('tui agent startup plans', () => {
       platform: 'linux'
     })
 
-    expect(plan?.launchCommand).toBe("claude 'fix Bob'\"'\"'s branch'")
+    expect(plan?.launchCommand).toBe("claude -- 'fix Bob'\"'\"'s branch'")
   })
 
   it('uses PowerShell quoting by default when the target shell is Windows', () => {
@@ -82,7 +82,7 @@ describe('tui agent startup plans', () => {
       platform: 'win32'
     })
 
-    expect(plan?.launchCommand).toBe("claude 'fix Bob''s \"quoted\" branch'")
+    expect(plan?.launchCommand).toBe("claude '--' 'fix Bob''s \"quoted\" branch'")
   })
 
   // Why: a typed line break submits early, and PowerShell 5.1 without PSReadLine then hangs at `>>`.
@@ -95,7 +95,7 @@ describe('tui agent startup plans', () => {
     })
 
     expect(plan?.launchCommand).not.toMatch(/[\r\n]/)
-    expect(plan?.launchCommand).toBe('claude "first line`nsecond `$line"')
+    expect(plan?.launchCommand).toBe('claude \'--\' "first line`nsecond `$line"')
   })
 
   it('invokes fully quoted argv commands in PowerShell', () => {
@@ -113,7 +113,7 @@ describe('tui agent startup plans', () => {
       shell: 'cmd'
     })
 
-    expect(plan?.launchCommand).toBe('claude "fix ^"quoted^" ^& ^%PATH^%"')
+    expect(plan?.launchCommand).toBe('claude -- "fix ^"quoted^" ^& ^%PATH^%"')
   })
 
   it('terminates Grok options before a flag-shaped POSIX prompt', () => {
@@ -135,7 +135,7 @@ describe('tui agent startup plans', () => {
       platform: 'win32'
     })
 
-    expect(plan?.launchCommand).toBe("grok -- '-h'")
+    expect(plan?.launchCommand).toBe("grok '--' '-h'")
   })
 
   it('terminates Grok options before a subcommand-shaped cmd prompt', () => {
@@ -159,18 +159,18 @@ describe('tui agent startup plans', () => {
       platform: 'win32'
     })
 
-    expect(plan?.launchCommand).toBe("grok '--always-approve' -- '--version'")
+    expect(plan?.launchCommand).toBe("grok '--always-approve' '--' '--version'")
   })
 
   it('does not add the Grok prompt separator to other argv agents', () => {
     const plan = buildAgentStartupPlan({
-      agent: 'codex',
+      agent: 'openclaude',
       prompt: '--version',
       cmdOverrides: {},
       platform: 'linux'
     })
 
-    expect(plan?.launchCommand).toBe("codex '--version'")
+    expect(plan?.launchCommand).toBe("openclaude '--version'")
   })
 
   it.each([
@@ -190,7 +190,7 @@ describe('tui agent startup plans', () => {
 
     expect(plan?.launchCommand).not.toContain(prompt)
     expect(plan?.followupPrompt).toBeNull()
-    expect(plan?.launchConfig.agentCommand).toBe('hermes --tui')
+    expect(plan?.launchConfig.agentCommand).toMatch(/^hermes --tui .?--yolo.?$/)
     expect(plan?.env?.QUIRKY_HERMES_STARTUP_QUERY).toBe(prompt)
     const script =
       testCase.shell === 'posix'
@@ -237,7 +237,7 @@ describe('tui agent startup plans', () => {
       platform: 'linux'
     })
 
-    expect(plan?.launchCommand).toBe("codex 'fix it'")
+    expect(plan?.launchCommand).toBe("codex -- 'fix it'")
     expect(plan?.startupCommandDelivery).toBe('shell-ready')
   })
 
@@ -267,7 +267,7 @@ describe('tui agent startup plans', () => {
       platform: 'linux'
     })
 
-    expect(plan?.launchCommand).toBe("claude 'fix it'")
+    expect(plan?.launchCommand).toBe("claude -- 'fix it'")
     expect(plan?.launchCommand).not.toContain('--settings')
   })
 
@@ -434,7 +434,7 @@ describe('tui agent startup plans', () => {
       platform: 'linux'
     })
 
-    expect(plan?.launchCommand).toBe("claude --dangerously-skip-permissions 'fix it'")
+    expect(plan?.launchCommand).toBe("claude --dangerously-skip-permissions -- 'fix it'")
   })
 
   it('leaves Codex command overrides untouched', () => {
@@ -445,7 +445,7 @@ describe('tui agent startup plans', () => {
       platform: 'linux'
     })
 
-    expect(plan?.launchCommand).toBe("codex --profile work 'fix it'")
+    expect(plan?.launchCommand).toBe("codex --profile work -- 'fix it'")
   })
 
   it('builds Windows resume plans that PowerShell can invoke', () => {
@@ -550,7 +550,7 @@ describe('tui agent startup plans', () => {
     })
 
     expect(plan?.launchCommand).toBe(
-      "claude '--model' 'sonnet' '--add-dir' 'path with spaces' 'fix it'"
+      "claude '--model' 'sonnet' '--add-dir' 'path with spaces' -- 'fix it'"
     )
   })
 
@@ -563,7 +563,7 @@ describe('tui agent startup plans', () => {
       platform: 'win32'
     })
 
-    expect(plan?.launchCommand).toBe("claude '--model' 'sonnet' '--name' 'Bob''s' 'fix it'")
+    expect(plan?.launchCommand).toBe("claude '--model' 'sonnet' '--name' 'Bob''s' '--' 'fix it'")
   })
 
   it('carries agent launch environment defaults into startup plans', () => {
@@ -764,7 +764,21 @@ describe('tui agent startup plans', () => {
     })
   })
 
-  it('launches Devin with stdin-after-start prompt delivery', () => {
+  it('resumes an agent from the folder it ran in when the pane starts elsewhere', () => {
+    const resume = (cwd: string, launchCwd: string) =>
+      buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: 's1', cwd },
+        cmdOverrides: {},
+        platform: 'darwin',
+        launchCwd
+      })?.launchCommand
+
+    expect(resume('/repo/pkg', '/repo')).toBe("cd '/repo/pkg' 2>/dev/null; claude '--resume' 's1'")
+    expect(resume('/repo/', '/repo')).toBe("claude '--resume' 's1'")
+  })
+
+  it('launches Devin with the prompt on argv behind a -- separator', () => {
     const plan = buildAgentStartupPlan({
       agent: 'devin',
       prompt: 'fix the tests',
@@ -774,9 +788,10 @@ describe('tui agent startup plans', () => {
     })
     expect(plan).toEqual({
       agent: 'devin',
-      launchCommand: "devin '--permission-mode' 'bypass' '--respect-workspace-trust' 'false'",
+      launchCommand:
+        "devin '--permission-mode' 'bypass' '--respect-workspace-trust' 'false' -- 'fix the tests'",
       expectedProcess: 'devin',
-      followupPrompt: 'fix the tests',
+      followupPrompt: null,
       launchConfig: {
         agentCommand: "devin '--permission-mode' 'bypass' '--respect-workspace-trust' 'false'",
         agentArgs: '--permission-mode bypass --respect-workspace-trust false',

@@ -143,7 +143,7 @@ export const HOST_LAUNCH_CASES: HostLaunchCase[] = [
     workspace: repo(POSIX_PATH),
     call: mobileQuickCommand("fix Bob's branch"),
     provider: {
-      command: `${CODEX} 'fix Bob'"'"'s branch'`,
+      command: `${CODEX} -- 'fix Bob'"'"'s branch'`,
       startupCommandDelivery: 'shell-ready',
       ...ZSH
     },

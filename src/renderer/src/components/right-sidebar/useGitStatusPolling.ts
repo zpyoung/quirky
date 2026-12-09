@@ -258,8 +258,14 @@ export function useGitStatusPolling(options: { enabled?: boolean } = {}): void {
     }
     const handleVisibilityChange = (): void => reconcile(isWindowVisible())
     document.addEventListener('visibilitychange', handleVisibilityChange)
+    const stopResume = window.api?.ui?.onSystemResumed?.(() => {
+      if (canFetchActiveWorktreeGitStatus && isWindowVisible()) {
+        statusSchedulerRef.current?.refreshNow()
+      }
+    })
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
+      stopResume?.()
     }
   }, [activeStatusPollScope, canFetchActiveWorktreeGitStatus])
 

@@ -13,7 +13,14 @@ export function getAgentResumeArgv(
     case 'codebuddy':
       return providerSession.key === 'session_id' ? ['codebuddy', '--resume', id] : null
     case 'claude':
-      return providerSession.key === 'session_id' ? ['claude', '--resume', id] : null
+      return providerSession.key === 'session_id'
+        ? [
+            'claude',
+            ...(providerSession.effort ? ['--effort', providerSession.effort] : []),
+            '--resume',
+            id
+          ]
+        : null
     case 'cursor':
       return providerSession.key === 'conversation_id' ? ['cursor-agent', '--resume', id] : null
     case 'codex':
@@ -71,12 +78,17 @@ export function getAgentResumeArgv(
       return providerSession.key === 'session_id' ? ['zcode', '--resume', id] : null
     // Why: `dsh-tui --resume <id>` re-enters the session the launcher recorded for this
     // workspace. DSH keys sessions by workspace path, so callers must keep the cwd.
+    // Pin the backend (dsh-tui 0.14+ boots its remembered one); joined so <0.14 can't read `dsh` as a prompt.
     case 'dsh':
-      return providerSession.key === 'session_id' ? ['dsh-tui', '--resume', id] : null
+      return providerSession.key === 'session_id'
+        ? ['dsh-tui', '--backend=dsh', '--resume', id]
+        : null
     case 'jcode':
       return providerSession.key === 'session_id' ? ['jcode', '--resume', id] : null
     case 'kiro':
       return providerSession.key === 'session_id' ? ['kiro-cli', '--resume-id', id] : null
+    case 'hermes':
+      return providerSession.key === 'session_id' ? ['hermes', '--resume', id] : null
   }
 }
 

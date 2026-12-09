@@ -47,13 +47,14 @@ type Wait = {
   hookless: boolean
 }
 
-type InteractivePrompt = { questions?: { question?: unknown }[] }
+type InteractivePrompt = { questions?: { question?: unknown; title?: unknown }[] }
 
 function firstQuestionOf(interactivePrompt: string): string | null {
   try {
     const parsed: InteractivePrompt = JSON.parse(interactivePrompt)
-    const question = parsed.questions?.[0]?.question
-    return typeof question === 'string' && question.trim() !== '' ? question.trim() : null
+    const first = parsed.questions?.[0]
+    const text = typeof first?.question === 'string' ? first.question : first?.title
+    return typeof text === 'string' && text.trim() !== '' ? text.trim() : null
   } catch {
     return null
   }
@@ -89,6 +90,17 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
       agentLabel,
       title: toolWaitTitle(row.toolName, row.toolInput),
       command: row.toolInput || row.toolName,
+      context,
+      hookless: false
+    }
+  }
+  // claude only reports waiting for a dialog; an MCP elicitation names no tool
+  if (row.agentType === 'claude') {
+    return {
+      startedAt: row.stateStartedAt,
+      agentLabel,
+      title: `${agentLabel} needs your input`,
+      command: null,
       context,
       hookless: false
     }

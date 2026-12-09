@@ -55,6 +55,7 @@ describe('buildGitHubCheckSummary', () => {
       total: 2,
       passed: 1,
       failed: 0,
+      cancelled: 0,
       pending: 0,
       neutral: 1
     })
@@ -108,7 +109,7 @@ const PARITY_CASES: ParityCase[] = [
   {
     name: 'genuine action_required',
     checks: [completed('success'), completed('action_required')],
-    expected: { state: 'failure', passed: 1, failed: 1, pending: 0, neutral: 0 }
+    expected: { state: 'pending', passed: 1, failed: 0, pending: 1, neutral: 0, actionRequired: 1 }
   }
 ]
 
@@ -116,7 +117,8 @@ describe('mobile / desktop check classification parity', () => {
   it.each(PARITY_CASES)('$name matches the shared desktop classifier', ({ checks, expected }) => {
     const summary = { ...expected, total: checks.length }
     expect(buildGitHubCheckSummary(checks)).toEqual(summary)
-    expect(summarizeProviderChecks(checks)).toEqual(summary)
+    // Detail lists never publish cancellation metadata on mobile; the shared summary carries a zero.
+    expect(summarizeProviderChecks(checks)).toEqual({ cancelled: 0, ...summary })
   })
 
   it.each([
@@ -136,6 +138,7 @@ describe('mobile / desktop check classification parity', () => {
     expected: Omit<ProviderCheckSummary, 'total'>
   }[])('$name never reads as failing', ({ statuses, expected }) => {
     expect(buildGitLabCheckSummary(statuses.map((status) => ({ status })))).toEqual({
+      cancelled: 0,
       ...expected,
       total: statuses.length
     })

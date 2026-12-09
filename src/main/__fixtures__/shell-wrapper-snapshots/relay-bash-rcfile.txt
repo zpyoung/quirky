@@ -24,12 +24,18 @@ fi
 [[ $- == *i* ]] && bind 'set enable-bracketed-paste on' 2>/dev/null
 # Why: remote startup files can re-export user defaults after relay spawn.
 [[ -n "${QUIRKY_OPENCODE_CONFIG_DIR:-}" ]] && export OPENCODE_CONFIG_DIR="${QUIRKY_OPENCODE_CONFIG_DIR}"
-[[ -n "${QUIRKY_MIMOCODE_HOME:-}" ]] && export MIMOCODE_HOME="${QUIRKY_MIMOCODE_HOME}"
+[[ -n "${QUIRKY_MIMOCODE_CONFIG_DIR:-}" ]] && export MIMOCODE_CONFIG_DIR="${QUIRKY_MIMOCODE_CONFIG_DIR}"
 [[ -n "${QUIRKY_REMOTE_CLI_BIN_DIR:-}" ]] && case ":$PATH:" in *:"${QUIRKY_REMOTE_CLI_BIN_DIR}":*) ;; *) export PATH="${QUIRKY_REMOTE_CLI_BIN_DIR}:$PATH" ;; esac
 if [ -n "${QUIRKY_CLI_BIN_DIR:-}" ]; then
   case "${PATH:-}" in
     "$QUIRKY_CLI_BIN_DIR"|"$QUIRKY_CLI_BIN_DIR":*) ;;
     *) export PATH="$QUIRKY_CLI_BIN_DIR${PATH:+:$PATH}" ;;
+  esac
+fi
+if [ -n "${QUIRKY_MANAGED_AGENT_PATH:-}" ]; then
+  case ":${PATH:-}:" in
+    *":$QUIRKY_MANAGED_AGENT_PATH:"*) ;;
+    *) export PATH="${PATH:+$PATH:}$QUIRKY_MANAGED_AGENT_PATH" ;;
   esac
 fi
 # Why: OMP does not auto-load Quirky's managed status extension; wrap only

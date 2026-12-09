@@ -372,6 +372,8 @@ export type SessionInfo = {
   shellState: ShellReadyState
   isAlive: boolean
   terminalHandle?: string
+  /** QUIRKY_PANE_KEY the session was spawned with; reattaching from another pane never changes it. */
+  paneKey?: string
   wslDistro?: string | null
   pid: number | null
   cwd: string | null

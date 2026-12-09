@@ -92,7 +92,16 @@ describe('QuirkyRuntimeService', () => {
         { cwd: TEST_WORKTREE_PATH, wslDistro: 'Ubuntu', timeout: 15_000 }
       )
       expect(asyncGitSpy).toHaveBeenCalledWith(
-        ['log', '--no-show-signature', '--no-color', '--format=%s', '-n', '5', 'HEAD..origin/main'],
+        [
+          'log',
+          '--no-show-signature',
+          '--no-color',
+          '--encoding=UTF-8',
+          '--format=%s',
+          '-n',
+          '5',
+          'HEAD..origin/main'
+        ],
         { cwd: TEST_WORKTREE_PATH, wslDistro: 'Ubuntu', timeout: 15_000 }
       )
 

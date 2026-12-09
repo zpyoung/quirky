@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const { browseRuntimeServerDirectory } = vi.hoisted(() => ({
+  browseRuntimeServerDirectory: vi.fn()
+}))
+vi.mock('@/runtime/runtime-server-directory-browser', () => ({ browseRuntimeServerDirectory }))
 import type { AiVaultSession } from '../../../shared/ai-vault-types'
+import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import {
-  dropDeletedSshResumeCwd,
+  dropDeletedRemoteResumeCwd,
   prepareAiVaultSessionForFork,
   prepareAiVaultSessionForResume,
   prepareAiVaultSessionForTerminalResume
@@ -9,6 +15,7 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  browseRuntimeServerDirectory.mockReset()
 })
 
 describe('prepareAiVaultSessionForResume', () => {
@@ -179,14 +186,14 @@ describe('prepareAiVaultSessionForFork', () => {
   })
 })
 
-describe('dropDeletedSshResumeCwd', () => {
+describe('dropDeletedRemoteResumeCwd', () => {
   it('leaves a live SSH session alone, scanner command and all', async () => {
     const pathExists = vi.fn().mockResolvedValue(true)
     vi.stubGlobal('window', { api: { fs: { pathExists } } })
     const remote = session({ executionHostId: 'ssh:server-1', cwd: '/home/ada/wt/feat-x' })
 
     // Why: dropping the cwd here would strand every ordinary remote resume at the workspace root.
-    await expect(dropDeletedSshResumeCwd(remote)).resolves.toBe(remote)
+    await expect(dropDeletedRemoteResumeCwd(remote)).resolves.toBe(remote)
     expect(pathExists).toHaveBeenCalledWith({
       filePath: '/home/ada/wt/feat-x',
       connectionId: 'server-1'
@@ -198,7 +205,7 @@ describe('dropDeletedSshResumeCwd', () => {
     vi.stubGlobal('window', { api: { fs: { pathExists } } })
     const local = session({ cwd: '/repo' })
 
-    await expect(dropDeletedSshResumeCwd(local)).resolves.toBe(local)
+    await expect(dropDeletedRemoteResumeCwd(local)).resolves.toBe(local)
     expect(pathExists).not.toHaveBeenCalled()
   })
 
@@ -208,8 +215,49 @@ describe('dropDeletedSshResumeCwd', () => {
     const remote = session({ executionHostId: 'ssh:server-1', cwd: '/home/ada/wt/feat-x' })
 
     // Why: losing the host is not evidence the folder is gone (ssh-execution-boundary.md).
-    await expect(dropDeletedSshResumeCwd(remote)).resolves.toBe(remote)
+    await expect(dropDeletedRemoteResumeCwd(remote)).resolves.toBe(remote)
     expect(pathExists).toHaveBeenCalled()
+  })
+
+  describe('on a paired or SSH-managed server', () => {
+    const remote = (): AiVaultSession =>
+      session({ executionHostId: 'runtime:env-1', cwd: '/home/ada/wt/gone' })
+    const failure = (message: string): RuntimeRpcCallError =>
+      new RuntimeRpcCallError({
+        ok: false,
+        id: 'req',
+        error: { code: 'runtime_error', message },
+        _meta: { runtimeId: 'r' }
+      })
+
+    it('drops a folder the server reports as missing, with the command that cd-ed into it', async () => {
+      browseRuntimeServerDirectory.mockRejectedValue(failure('ENOENT: no such directory'))
+
+      const dropped = await dropDeletedRemoteResumeCwd(remote())
+
+      expect(dropped.cwd).toBeNull()
+      expect(dropped).not.toHaveProperty('resumeCommand')
+      expect(browseRuntimeServerDirectory).toHaveBeenCalledWith('env-1', '/home/ada/wt/gone')
+    })
+
+    it('keeps the folder when the server lists it, cannot answer, or lacks the RPC', async () => {
+      browseRuntimeServerDirectory.mockResolvedValueOnce({ entries: [] })
+      const live = remote()
+      await expect(dropDeletedRemoteResumeCwd(live)).resolves.toBe(live)
+
+      browseRuntimeServerDirectory.mockRejectedValueOnce(failure('EACCES: permission denied'))
+      await expect(dropDeletedRemoteResumeCwd(live)).resolves.toBe(live)
+
+      browseRuntimeServerDirectory.mockRejectedValueOnce(new Error('CONNECTION_LOST'))
+      await expect(dropDeletedRemoteResumeCwd(live)).resolves.toBe(live)
+    })
+
+    it('never probes a relative or home-relative folder the browser would resolve elsewhere', async () => {
+      const relative = session({ executionHostId: 'runtime:env-1', cwd: '~/wt/x' })
+
+      await expect(dropDeletedRemoteResumeCwd(relative)).resolves.toBe(relative)
+      expect(browseRuntimeServerDirectory).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps the recorded folder for an agent that can only resume there', async () => {
@@ -218,7 +266,7 @@ describe('dropDeletedSshResumeCwd', () => {
     const kimi = session({ agent: 'kimi', executionHostId: 'ssh:server-1', cwd: '/home/ada/wt/x' })
 
     // Why: kimi-cli 1.52 silently opens a new empty session with the same id from any other folder.
-    await expect(dropDeletedSshResumeCwd(kimi)).resolves.toBe(kimi)
+    await expect(dropDeletedRemoteResumeCwd(kimi)).resolves.toBe(kimi)
   })
 })
 
