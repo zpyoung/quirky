@@ -236,7 +236,7 @@ describe('DeleteWorktreeTargetPreview loaded paths', () => {
     expect(screen.queryByText(/No files|clean|0 changes/)).not.toBeInTheDocument()
   })
 
-  it('opens the selected host preview and closes the previous preview', () => {
+  it('expands and collapses the loaded paths independently for same-ID host rows', () => {
     const local = makeWorktree('same', 'collide', 'local')
     const runtime = makeWorktree('same', 'collide', 'runtime:runtime-7')
     const localKey = getWorktreeHostIdentity(local)
@@ -264,13 +264,19 @@ describe('DeleteWorktreeTargetPreview loaded paths', () => {
     })
     const localRow = screen.getByRole('listitem', { name: /Local/ })
     const runtimeRow = screen.getByRole('listitem', { name: /Build Mac/ })
-    fireEvent.click(within(localRow).getByRole('button'))
-    expect(screen.getByText('local.ts')).toBeVisible()
+    const localToggle = within(localRow).getByRole('button')
+    fireEvent.click(localToggle)
+    expect(within(localRow).getByText('local.ts')).toBeVisible()
     expect(within(runtimeRow).queryByText('runtime.ts')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('deleted')).toHaveTextContent('D')
+    expect(within(localRow).getByLabelText('deleted')).toHaveTextContent('D')
+
     fireEvent.click(within(runtimeRow).getByRole('button'))
-    expect(screen.getByText('runtime.ts')).toBeVisible()
-    expect(screen.queryByText('local.ts')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('renamed')).toHaveTextContent('R')
+    expect(within(runtimeRow).getByText('runtime.ts')).toBeVisible()
+    expect(within(runtimeRow).getByLabelText('renamed')).toHaveTextContent('R')
+    expect(within(localRow).getByText('local.ts')).toBeVisible()
+
+    fireEvent.click(localToggle)
+    expect(within(localRow).queryByText('local.ts')).not.toBeInTheDocument()
+    expect(within(runtimeRow).getByText('runtime.ts')).toBeVisible()
   })
 })
