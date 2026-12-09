@@ -23,6 +23,8 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'action *': { excluded: 'gui' },
   'agent *': { excluded: 'local-admin' },
   'agent launch': { verb: 'agent.launch' },
+  'agent send': { verb: 'agent.message' },
+  'agent wait': { excluded: 'liaison-only' },
   'agent-context': { excluded: 'local-admin' },
   'ask *': { excluded: 'user-only' },
   'ask cancel': { verb: 'ask.cancel' },

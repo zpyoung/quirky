@@ -69,6 +69,7 @@ import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 import { ISSUES_METHODS } from './issues'
 import { LEDGER_METHODS } from './ledger'
 import { AGENT_LAUNCH_METHODS } from './agent-launch'
+import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { LOOPS_METHODS } from './fork-loops/loops'
@@ -122,6 +123,7 @@ export const ALL_RPC_METHODS = [
   ...MANAGED_RUNTIME_INSTALL_METHODS,
   ...AGENT_CLI_UPDATE_METHODS,
   ...AGENT_LAUNCH_METHODS,
+  ...AGENT_SEND_WAIT_METHODS,
   ...TERMINAL_METHODS,
   ...TERMINAL_ORPHAN_METHODS,
   ...BROWSER_CORE_METHODS,

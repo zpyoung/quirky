@@ -15,7 +15,7 @@ export type HostOperationOwnership = 'host' | 'credential' | 'client' | 'stream'
 /** By runtime RPC namespace; client effects by their preload API name. */
 export const HOST_OPERATION_OWNERSHIP = {
   accounts: 'host',
-  agent: 'host',
+  agent: 'host', // The agent and its send receipts live on the same host.
   agentCliUpdate: 'host',
   agentHooks: 'host',
   agentMention: 'host',

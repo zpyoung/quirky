@@ -80,7 +80,7 @@ async function createHarness(agent: TuiAgent, busy = false) {
 describe('durable terminal prompt delivery receipts', () => {
   afterEach(() => vi.useRealTimers())
 
-  it.each(['claude', 'codex'] as const)(
+  it.each(['claude', 'codex', 'omp'] as const)(
     'reports a proven %s turn start with additive stages',
     async (agent) => {
       vi.useFakeTimers()
@@ -89,7 +89,7 @@ describe('durable terminal prompt delivery receipts', () => {
         spawn: vi.fn().mockResolvedValue({ id: 'unused' }),
         write: (_ptyId, data) => {
           harness.writes.push(data)
-          if (data === '\r') {
+          if (data.endsWith('\r')) {
             harness.runtime.onPtyData(
               'pty-prompt',
               `\x1b]9999;{"state":"working","agentType":"${agent}"}\x07`,

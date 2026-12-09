@@ -107,6 +107,7 @@ import {
   AgentMentionRenameParams,
   AgentMentionSendParams
 } from './agent-mention-params'
+import { AgentSendParams, AgentWaitParams } from './agent-send-wait-params'
 import {
   AttachmentReadParams,
   AttachmentUploadAppendParams,
@@ -851,6 +852,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
+  'agent.send': AgentSendParams,
+  'agent.wait': AgentWaitParams,
   'agentCliUpdate.check': null,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentMention.list': AgentMentionListParams,

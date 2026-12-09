@@ -99,7 +99,11 @@ export const SESSION_CALLER_ONLY_METHODS: ReadonlySet<string> = new Set([
  * that asked. A claim refused here leaves the request unattributed, so the method falls back to
  * its other identity claims instead of failing.
  */
-export const SESSION_ATTRIBUTED_METHODS: ReadonlySet<string> = new Set(['ask.register'])
+export const SESSION_ATTRIBUTED_METHODS: ReadonlySet<string> = new Set([
+  'ask.register',
+  'agent.send',
+  'agent.wait'
+])
 
 export type OrchestrationRequestRoute = {
   /** Set only by the paired WebSocket route: the request came from another host's client. */
