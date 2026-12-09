@@ -254,6 +254,48 @@ describe('host rewind across harness segments', () => {
     expect(store.getRecord(HOST_TEST_SESSION)).toEqual(before)
   })
 
+  it('rewinds a single-harness chat by starting fresh with only the retained history', async () => {
+    await openChat('codex', false)
+    codexTurn('turn-1', 'user')
+    codexTurn('turn-1-reply', 'assistant')
+    codexTurn('turn-2', 'user')
+    codexTurn('turn-2-reply', 'assistant')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    const request = await params(codexKey('turn-2'))
+    const outcome = await host.rewind(caller, request)
+    expect(outcome).toMatchObject({ ok: true })
+    expect(await texts()).toEqual(['turn-1', 'turn-1-reply'])
+    const record = store.getRecord(HOST_TEST_SESSION)!
+    expect(record.providerHandleChain).toEqual([])
+    expect(record.pendingHandoff).toMatchObject({
+      kind: 'full',
+      untilItemId: codexKey('turn-1-reply')
+    })
+    expect(rewind).not.toHaveBeenCalled()
+    expect(await host.rewind(caller, request)).toMatchObject({ ok: true, replayed: true })
+  })
+
+  it('retains the original handle and transcript when the portable cut cannot commit', async () => {
+    await openChat('codex', false)
+    codexTurn('turn-1', 'user')
+    codexTurn('turn-2', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    const previous = store.getRecord(HOST_TEST_SESSION)!.providerHandleChain
+    const db = openTestJournalHostDatabase(directory).db
+    db.exec(`CREATE TRIGGER reject_portable_cut BEFORE INSERT ON journal_rows
+              WHEN json_extract(NEW.row_json, '$.reason') = 'handle_forked'
+              BEGIN SELECT RAISE(ABORT, 'journal unavailable'); END`)
+    try {
+      await expect(host.rewind(caller, await params(codexKey('turn-2')))).rejects.toThrow(
+        'journal unavailable'
+      )
+    } finally {
+      db.exec('DROP TRIGGER reject_portable_cut')
+    }
+    expect(await texts()).toEqual(['turn-1', 'turn-2'])
+    expect(store.getRecord(HOST_TEST_SESSION)!.providerHandleChain).toEqual(previous)
+  })
+
   it('starts a harness without native rewind fresh, owed the history up to the turn', async () => {
     await openChat('codex', false)
     codexTurn('turn-1', 'user')

@@ -51,6 +51,7 @@ import {
   settleStructuredRewindProvider
 } from './structured-rewind-files'
 import type { AgentSessionTurnContext } from './structured-agent-session-turns'
+import { rewindPortableStructuredAgentSession } from './structured-rewind-portable'
 
 export async function rewindStructuredAgentSession(
   context: StructuredAgentSessionMutationContext,
@@ -98,11 +99,13 @@ async function rewindOnLiveSegment(
     deps: { store }
   } = context
   const operation = rewindOperation(params)
-  // A fork can be saved without a running agent; other rewinds require the provider itself.
-  const agent = store.getRecord(sessionId)?.provider
-  const rewindsByFork =
-    agent !== undefined &&
-    context.deps.agents.registration(agent)?.adapter.forkForRewind !== undefined
+  const initial = store.getRecord(sessionId)
+  const portable = initial !== null && context.deps.agents.supportsPortableRewind(initial)
+  // A rewind by fork or fresh start can be committed without starting the old agent.
+  const rewindsWithoutChild =
+    portable ||
+    (initial !== null &&
+      context.deps.agents.registration(initial.provider)?.adapter.forkForRewind !== undefined)
   const run = async (selection: ReadyOperationSelection) => {
     let completionReceipt: JournalOperationReceipt | undefined
     const result = await admitAndRunAgentSessionMutation<AgentSessionRewindResult>({
@@ -113,7 +116,7 @@ async function rewindOnLiveSegment(
       callerKey: caller.callerKey,
       envelope: params.envelope,
       // A provider's own rewind needs it running, so an agent at rest is started first.
-      prepareSession: rewindsByFork
+      prepareSession: rewindsWithoutChild
         ? sendPreparation(context, params.envelope, { refusesInRun: true }, selection)
         : openWithReadyStructuredAgentSessionChild(context, params.envelope, selection),
       journal: () => context.sessions.get(sessionId)?.journal,
@@ -124,7 +127,7 @@ async function rewindOnLiveSegment(
       plan: {
         ...operation,
         // A fork is written to the conversation, not the agent, so whoever owns the agent does not matter.
-        ...(rewindsByFork ? { conversationWrite: true } : {}),
+        ...(rewindsWithoutChild ? { conversationWrite: true } : {}),
         recoverUnknownFromDurableState: true,
         settlesWithWrite: true,
         ...rewindOutcomes(context, caller, params),
@@ -136,7 +139,7 @@ async function rewindOnLiveSegment(
           await attachContext.runtimeState.flushEventSink(sessionId)
           const record = store.getRecord(sessionId)!
           const support = ctx.adapter.rewindSupport?.(sessionId, ctx.agent)
-          if (!support?.supported) {
+          if (!portable && !support?.supported) {
             return rewindRefusal(support?.reason ?? 'unsupported')
           }
           if (rewindInDoubt(record)) {
@@ -151,6 +154,20 @@ async function rewindOnLiveSegment(
           }
           if (!isStructuredRewindTarget(ctx.journal, params.itemId)) {
             return rewindRefusal('invalid-target')
+          }
+          if (portable) {
+            return rewindPortableStructuredAgentSession({
+              context,
+              attachContext,
+              ctx,
+              record,
+              params,
+              callerKey: caller.callerKey,
+              writeReceipt: (receipt) => {
+                completionReceipt = receipt
+                return ctx.operationReceipt!
+              }
+            })
           }
           // The head belongs to the record's provider: the record store refuses any other.
           const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
@@ -259,7 +276,7 @@ async function rewindOnLiveSegment(
     operation,
     run,
     {
-      needsAgent: () => !rewindsByFork,
+      needsAgent: () => !rewindsWithoutChild,
       beforeAgent: () => rewindRefusalBehindClear(context.sessions.get(sessionId)?.journal, params)
     }
   )

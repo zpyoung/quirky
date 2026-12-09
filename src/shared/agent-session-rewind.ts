@@ -28,7 +28,7 @@ export const AGENT_SESSION_REWIND_REASONS = [
 ] as const
 export type AgentSessionRewindReason = (typeof AGENT_SESSION_REWIND_REASONS)[number]
 export type AgentSessionRewindSupport =
-  | { supported: true }
+  | { supported: true; portable?: true }
   | { supported: false; reason: AgentSessionRewindReason }
 export type AgentSessionRewindCheckpointUnavailableReason =
   | 'no-checkpoint'

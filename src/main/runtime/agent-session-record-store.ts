@@ -258,6 +258,23 @@ export class AgentSessionRecordStore {
   ): Promise<AgentSessionRecord> =>
     this.mutate(sessionId, (record) => switchAgentSessionLiveSegment(record, plan))
 
+  /** Publish a fresh same-harness segment only if the retained transcript commits with it. */
+  portableRewindReceipt(
+    sessionId: string,
+    plan: AgentSessionSegmentSwitchPlan,
+    operation: Parameters<typeof settleAgentSessionOperationInto>[1]
+  ): JournalOperationReceipt {
+    return this.transactions.receipt((draft) => {
+      const record = draft.records.get(sessionId)!
+      const next = switchAgentSessionLiveSegment(record, plan)
+      draft.records.set(sessionId, {
+        ...next,
+        ...(record.launchArgs ? { launchArgs: record.launchArgs } : {})
+      })
+      settleAgentSessionOperationInto(draft, operation)
+    })
+  }
+
   /** Clears the handoff a send delivered, in the transaction of the journal row that says so. */
   handoffSentReceipt = (sessionId: string, switchItemId: string): JournalOperationReceipt =>
     this.transactions.receipt((draft) =>
