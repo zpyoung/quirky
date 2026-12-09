@@ -1,3 +1,4 @@
+import type { MobileTerminalHostSettings, TerminalFontStyle } from './terminal-display-options'
 import type { RuntimeMobileTerminalTheme } from '../../../src/shared/runtime-types'
 import type { TerminalOscLinkRange } from '../../../src/shared/terminal-osc-link-ranges'
 import type { StyleProp, ViewStyle } from 'react-native'
@@ -98,6 +99,8 @@ export type TerminalSelectionEvents = {
 export type TerminalWebViewProps = {
   style?: StyleProp<ViewStyle>
   terminalTheme?: MobileTerminalTheme
+  terminalHostSettings?: MobileTerminalHostSettings
+  terminalFontStyle?: TerminalFontStyle
   // Why: baseline zoom multiplier applied on top of fit-to-width scale; raw
   // xterm fontSize alone cannot drive apparent size because fitting cancels it.
   textScale?: number
@@ -125,6 +128,7 @@ export type TerminalWebViewHandle = {
   // state; foreground recovery must wait for the document to answer before replay.
   prepareForForegroundRecovery: () => void
   write: (data: string) => void
+  writeWithParseAck?: (data: string, onParsed: () => void) => void
   init: (init: TerminalInit) => void
   resize: (cols: number, rows: number, frame: TerminalFrame | null) => void
   // Why: reflow the local xterm buffer (scrollback included) to a new width

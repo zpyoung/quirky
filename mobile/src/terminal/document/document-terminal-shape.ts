@@ -75,6 +75,12 @@ export type TerminalDocumentTerminalOptions = {
   theme: TerminalDocumentTheme
   minimumContrastRatio: number
   fontSize: number
+  fontFamily?: string
+  fontWeight?: 300 | 400 | 500 | 600
+  fontWeightBold?: 500 | 600 | 700
+  lineHeight?: number
+  scrollback?: number
+  wordSeparator?: string
 }
 
 export type TerminalDocumentTerminal = {

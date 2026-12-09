@@ -14,7 +14,7 @@ type SubscribeOptions = {
   envelope?: RpcEnvelopeFields
 }
 
-type StreamingListener = (result: unknown) => void
+export type RpcStreamListener = (result: unknown, deferAck?: () => () => void) => void
 
 // Still structurally carries the raw sender, so holding a client is still holding the port —
 // which is why the boundary is inventoried rather than merely declared.
@@ -22,7 +22,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   subscribe: (
     method: string,
     params: unknown,
-    onData: StreamingListener,
+    onData: RpcStreamListener,
     options?: SubscribeOptions
   ) => () => void
   updateTerminalSubscriptionViewport: (

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored } from './mirrored-storage-keys'
-import { TERMINAL_TEXT_SCALES } from '../terminal/terminal-text-scales'
+import { snapTerminalTextScale } from '../terminal/terminal-text-scales'
 import { HOST_SIDEBAR_MIN_WIDTH } from '../layout/responsive-layout-metrics'
 
 const PINS_PREFIX = 'quirky:pins:'
@@ -73,9 +73,6 @@ export async function saveRemotePushHostRegistrations(
 
 const TEXT_SCALE_KEY = 'quirky:terminalTextScale'
 
-// Declared beside the terminal that applies them, because the document is bundled for the WebView
-// and must not reach this module's storage import; re-exported here for the settings screen.
-export { TERMINAL_TEXT_SCALES } from '../terminal/terminal-text-scales'
 const DEFAULT_TEXT_SCALE = 1
 
 export async function loadTerminalTextScale(): Promise<number> {
@@ -85,9 +82,7 @@ export async function loadTerminalTextScale(): Promise<number> {
       return DEFAULT_TEXT_SCALE
     }
     const parsed = Number(raw)
-    return (TERMINAL_TEXT_SCALES as readonly number[]).includes(parsed)
-      ? parsed
-      : DEFAULT_TEXT_SCALE
+    return Number.isFinite(parsed) && parsed > 0 ? snapTerminalTextScale(parsed) : DEFAULT_TEXT_SCALE
   } catch {
     return DEFAULT_TEXT_SCALE
   }

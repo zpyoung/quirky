@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AppState, StyleSheet, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { TerminalWebView } from '../terminal/TerminalWebView'
+import type { MobileTerminalHostSettings, TerminalFontStyle } from '../terminal/terminal-display-options'
 import type {
   MobileTerminalTheme,
   TerminalKeyboardAvoidanceMetrics,
@@ -15,6 +16,8 @@ type TerminalPaneViewProps = {
   active: boolean
   keyboardLift: number
   terminalTheme?: MobileTerminalTheme
+  terminalHostSettings?: MobileTerminalHostSettings
+  terminalFontStyle?: TerminalFontStyle
   textScale: number
   onRef: (handle: string, ref: TerminalWebViewHandle | null) => void
   onWebReady: (handle: string) => void
@@ -39,6 +42,8 @@ export function TerminalPaneView({
   active,
   keyboardLift,
   terminalTheme,
+  terminalHostSettings,
+  terminalFontStyle,
   textScale,
   onRef,
   onWebReady,
@@ -101,6 +106,8 @@ export function TerminalPaneView({
         textScale={textScale}
         shownAtMount={active}
         interactionActive={active && appActive && routeFocused}
+        terminalHostSettings={terminalHostSettings}
+        terminalFontStyle={terminalFontStyle}
         onWebReady={() => onWebReady(handle)}
         onSelectionMode={(a) => onSelectionMode(handle, a)}
         onSelectionCopy={(t) => onSelectionCopy(handle, t)}

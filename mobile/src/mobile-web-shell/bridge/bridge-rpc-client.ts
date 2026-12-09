@@ -373,7 +373,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   function subscribe(
     method: string,
     params: unknown,
-    onData: (result: unknown) => void,
+    onData: Parameters<RpcClient['subscribe']>[2],
     subscribeOptions?: Parameters<RpcClient['subscribe']>[3]
   ): () => void {
     requireSession()

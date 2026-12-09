@@ -1,17 +1,18 @@
 import { getLineText } from './cell-geometry'
 import type { TerminalDocumentScope, TerminalDocumentSelection } from './document-scope'
 import type { TerminalDocumentLine } from './document-terminal-shape'
-import { isTerminalWordSeparator } from '../../../../src/shared/terminal-word-separator'
+import { TERMINAL_DEFAULT_WORD_SEPARATOR, isTerminalWordSeparator } from '../../../../src/shared/terminal-word-separator'
 
 // Match xterm double-click: a space grows over spaces, anything else over non-separators.
-function joinsPressedWord(pressed: string, text: string) {
-  return pressed === ' ' ? text === ' ' : !isTerminalWordSeparator(text)
+function joinsPressedWord(pressed: string, text: string, separator: string) {
+  return pressed === ' ' ? text === ' ' : !isTerminalWordSeparator(text, separator)
 }
 
 type SelectionUnit = { text: string; start: number; end: number }
 
 function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit[] | null {
   const cells: SelectionUnit[] = []
+  let lastWritten = 0
   for (let col = 0; col < Math.min(cols, line.length);) {
     const cell = line.getCell?.(col)
     if (!cell?.getChars || !cell.getWidth) {
@@ -22,9 +23,14 @@ function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit
       col++
       continue
     }
-    cells.push({ text: cell.getChars() || ' ', start: col, end: col + width - 1 })
+    const text = cell.getChars()
+    cells.push({ text: text || ' ', start: col, end: col + width - 1 })
+    if (text) {
+      lastWritten = cells.length
+    }
     col += width
   }
+  cells.length = lastWritten
   if (typeof Intl.Segmenter !== 'function') {
     return cells
   }
@@ -41,7 +47,7 @@ function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit
   )
 }
 
-function wordCellRange(line: TerminalDocumentLine | undefined, col: number, cols: number) {
+function wordCellRange(line: TerminalDocumentLine | undefined, col: number, cols: number, separator: string) {
   const units = line && selectionUnits(line, cols)
   const index = units?.findIndex((unit) => unit.start <= col && col <= unit.end) ?? -1
   if (!units || index < 0) {
@@ -50,10 +56,10 @@ function wordCellRange(line: TerminalDocumentLine | undefined, col: number, cols
   const pressed = units[index].text
   let start = index
   let end = index
-  while (start > 0 && joinsPressedWord(pressed, units[start - 1].text)) {
+  while (start > 0 && joinsPressedWord(pressed, units[start - 1].text, separator)) {
     start--
   }
-  while (end + 1 < units.length && joinsPressedWord(pressed, units[end + 1].text)) {
+  while (end + 1 < units.length && joinsPressedWord(pressed, units[end + 1].text, separator)) {
     end++
   }
   return { start: units[start].start, end: units[end].end }
@@ -66,7 +72,8 @@ export type TerminalSelectionRange = {
 }
 
 export function seedWordSelection(scope: TerminalDocumentScope, col: number, absRow: number) {
-  const cells = wordCellRange(scope.term?.buffer.active.getLine(absRow), col, scope.term?.cols ?? 0)
+  const separator = scope.term?.options.wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR
+  const cells = wordCellRange(scope.term?.buffer.active.getLine(absRow), col, scope.term?.cols ?? 0, separator)
   if (cells) {
     scope.sel = {
       anchor: { col: cells.start, row: absRow },
@@ -90,10 +97,10 @@ export function seedWordSelection(scope: TerminalDocumentScope, col: number, abs
   let s = col
   let e = col
   if (col >= 0 && col < line.length) {
-    while (s > 0 && joinsPressedWord(line[col], line[s - 1])) {
+    while (s > 0 && joinsPressedWord(line[col], line[s - 1], separator)) {
       s--
     }
-    while (e < line.length - 1 && joinsPressedWord(line[col], line[e + 1])) {
+    while (e < line.length - 1 && joinsPressedWord(line[col], line[e + 1], separator)) {
       e++
     }
   }

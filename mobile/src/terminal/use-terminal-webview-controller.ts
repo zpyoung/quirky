@@ -34,6 +34,7 @@ import { isTerminalGestureInput } from './terminal-gesture-input'
 export type TerminalWebViewTransport = {
   /** Hands one command, with its id already assigned, to the document. */
   post: (command: TerminalWebViewCommand & { id: number }) => void
+  supportsParseAck?: boolean
   /**
    * Whether returning to the foreground has to re-prove the document is alive.
    *
@@ -54,6 +55,8 @@ export function useTerminalWebViewController(
 ) {
   const {
     terminalTheme,
+    terminalHostSettings,
+    terminalFontStyle,
     interactionActive = true,
     textScale = 1,
     onWebReady,
@@ -73,7 +76,7 @@ export function useTerminalWebViewController(
     onTextScaleChange,
     onCellBoxChange
   } = props
-  const { pingsOnForegroundRecovery, post } = transport
+  const { pingsOnForegroundRecovery, post, supportsParseAck } = transport
   const isWebReadyRef = useRef(false)
   const pendingMessages = useMemo(() => createTerminalWebViewPendingMessages(), [])
   const messageIdRef = useRef(0)
@@ -123,12 +126,20 @@ export function useTerminalWebViewController(
     () => createTerminalWriteCoalescer((data) => postMessage({ type: 'write', data })),
     [postMessage]
   )
-
-  useEffect(() => {
-    return () => {
-      writeCoalescer.clear()
+  const unparsedWrites = useMemo(
+    () => supportsParseAck ? new Set<() => void>() : null,
+    [supportsParseAck]
+  )
+  const discardWrites = useCallback(() => {
+    writeCoalescer.clear()
+    if (unparsedWrites) {
+      for (const settle of unparsedWrites) {
+        settle()
+      }
     }
-  }, [writeCoalescer])
+  }, [unparsedWrites, writeCoalescer])
+
+  useEffect(() => discardWrites, [discardWrites])
 
   const confirmWebReady = useCallback(
     (notifyParent: boolean) => {
@@ -136,6 +147,13 @@ export function useTerminalWebViewController(
       isWebReadyRef.current = true
       clearWebReadyWatchdog()
       clearEngineError()
+      if (terminalHostSettings || terminalFontStyle) {
+        sendToDocument({
+          type: 'set-terminal-display-options',
+          host: terminalHostSettings,
+          font: terminalFontStyle
+        })
+      }
       if (notifyParent) {
         onWebReady?.()
       }
@@ -152,7 +170,9 @@ export function useTerminalWebViewController(
       flushPendingMessages,
       onWebReady,
       sendToDocument,
-      terminalTheme
+      terminalTheme,
+      terminalHostSettings,
+      terminalFontStyle
     ]
   )
 
@@ -246,14 +266,24 @@ export function useTerminalWebViewController(
     isWebReadyRef.current = false
     pendingPingIdRef.current = null
     pendingMessages.clear()
-    writeCoalescer.clear()
+    discardWrites()
     cellBoxRef.current = null
     armWebReadyWatchdog()
-  }, [armWebReadyWatchdog, pendingMessages, writeCoalescer])
+  }, [armWebReadyWatchdog, discardWrites, pendingMessages])
 
   useEffect(() => {
     postMessage({ type: 'set-theme', terminalTheme })
   }, [postMessage, terminalThemeKey, terminalTheme])
+
+  useEffect(() => {
+    if (terminalHostSettings || terminalFontStyle) {
+      postMessage({
+        type: 'set-terminal-display-options',
+        host: terminalHostSettings,
+        font: terminalFontStyle
+      })
+    }
+  }, [postMessage, terminalHostSettings, terminalFontStyle])
 
   // Why: live-apply text-size changes to an already-mounted terminal (the pane
   // stays alive while the user visits Settings), so no terminal reload is needed.
@@ -287,13 +317,35 @@ export function useTerminalWebViewController(
       write(data: string) {
         writeCoalescer.write(data)
       },
+      ...(unparsedWrites ? {
+        writeWithParseAck(data: string, onParsed: () => void) {
+          if (!isWebReadyRef.current) {
+            writeCoalescer.write(data)
+            onParsed()
+            return
+          }
+          writeCoalescer.flushNow()
+          const settle = () => {
+            if (unparsedWrites.delete(settle)) {
+              onParsed()
+            }
+          }
+          unparsedWrites.add(settle)
+          try {
+            postMessage({ type: 'write', data, onParsed: settle })
+          } catch (error) {
+            settle()
+            throw error
+          }
+        }
+      } : {}),
       init({ cols, rows, initialData, preserveScroll, oscLinks, kittyFlags, frame }: TerminalInit) {
         // Why: arm a fresh ready promise BEFORE posting init. The document resolves it via the
         // 'ready' notify at the end of its rAF chain.
         promises.armReady()
         // Why: pending chunks are pre-snapshot data; the init snapshot supersedes
         // them, and writing them after init would corrupt the fresh buffer.
-        writeCoalescer.clear()
+        discardWrites()
         postMessage({
           type: 'init',
           cols,
@@ -317,7 +369,7 @@ export function useTerminalWebViewController(
         postMessage({ type: 'reflow', cols, rows, frame })
       },
       clear() {
-        writeCoalescer.clear()
+        discardWrites()
         postMessage({ type: 'clear' })
       },
       fitDimensions,
@@ -336,6 +388,8 @@ export function useTerminalWebViewController(
     }),
     [
       armWebReadyWatchdog,
+      discardWrites,
+      unparsedWrites,
       fitDimensions,
       pingsOnForegroundRecovery,
       postMessage,

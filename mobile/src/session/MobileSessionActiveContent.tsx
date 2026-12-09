@@ -14,6 +14,7 @@ import { useReportAgentFocus } from './use-report-agent-focus'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { FileReader } from './MobileSessionFileReader'
 import { MarkdownReader } from './MobileSessionMarkdownReader'
+import { useTerminalFontStyle } from '../terminal/use-terminal-font-style'
 
 export function MobileSessionActiveContent({
   controller
@@ -95,9 +96,15 @@ export function MobileSessionActiveContent({
   } = controller
   const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
   const activeTab = controller.activeSessionTab
+  const { terminalHostSettings } = controller
+  const { style: terminalFontStyle } = useTerminalFontStyle()
   const [visitedTerminals, setVisitedTerminals] = useState<readonly string[]>([])
   let mountedTerminals = visitedTerminals
-  if (activeHandle && visitedTerminals[0] !== activeHandle) {
+  const terminalFrameShown = !showLoadingState && !showEmptyState && !activeMarkdownTab &&
+    !activeFileTab && !activeBrowserTab && !activePendingTerminalTab
+  if (!terminalFrameShown && visitedTerminals.length > 0) {
+    setVisitedTerminals([])
+  } else if (terminalFrameShown && activeHandle && visitedTerminals[0] !== activeHandle) {
     mountedTerminals = [
       activeHandle,
       ...visitedTerminals.filter((handle) => handle !== activeHandle &&
@@ -251,6 +258,8 @@ export function MobileSessionActiveContent({
           active={terminal.handle === activeHandle}
           keyboardLift={terminal.handle === activeHandle ? activeTerminalKeyboardLift : 0}
           terminalTheme={terminal.terminalTheme}
+          terminalHostSettings={terminalHostSettings}
+          terminalFontStyle={terminalFontStyle}
           textScale={terminalTextScale}
           onTextScaleChange={(scale) => {
             // Why: pinch-to-zoom reports a new preset; persist it so the size sticks across panes and launches.

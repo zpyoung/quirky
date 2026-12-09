@@ -8,6 +8,7 @@ import { ESC } from './escape-introducers'
 import { notify } from './host-notify'
 import { reportLaidOutCellBox } from './laid-out-cell-box'
 import { fontPxForScale } from './text-scaling'
+import { terminalTypographyOptions } from './terminal-typography'
 import type { TerminalDocumentScope, TerminalDocumentTerminal } from './document-scope'
 import { scheduleDocumentFrame } from './document-frame-registry'
 import { applyFitScale } from './fit-scale'
@@ -30,7 +31,6 @@ import { attachTermObservers } from './term-observers'
 import { applyTerminalTheme } from './terminal-theme'
 import { attachWebglAddon, cancelWebglContextRecovery } from './webgl-recovery'
 import { afterWritesDrained, enqueueWrite, pumpWrites, resetWriteQueue } from './write-queue'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../src/shared/terminal-scrollback-policy'
 import { activateQuirkyTerminalUnicodeProvider } from '../../../../src/shared/terminal-unicode-provider'
 
 /** Builds and opens a terminal on the current surface, with the renderer and addons attached. */
@@ -40,11 +40,9 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
     rows: rows,
     theme: scope.terminalTheme,
     minimumContrastRatio: scope.terminalMinimumContrastRatio,
-    fontFamily: scope.terminalFontFamily,
+    ...terminalTypographyOptions(scope),
     fontSize: fontPxForScale(scope.currentTextScale),
-    fontWeight: '300',
-    fontWeightBold: '500',
-    scrollback: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
+    ...scope.terminalHostSettings,
     // Why: xterm suppresses parser-generated query replies when disableStdin
     // is true. Native accepts only validated reply grammars from onData.
     disableStdin: false,
@@ -174,6 +172,7 @@ export function init(
     scope.term = reused
     reused.reset()
     reused.options.fontSize = fontPxForScale(scope.currentTextScale)
+    Object.assign(reused.options, terminalTypographyOptions(scope), scope.terminalHostSettings)
     reused.resize(cols || 80, rows || 24)
     // Why: its box was laid out at 80x24; the first report at this grid must read as the box
     // changing at a kept grid, which the DOM renderer's cols-dependent box then refits once.

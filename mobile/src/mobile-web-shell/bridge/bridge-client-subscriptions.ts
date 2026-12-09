@@ -1,5 +1,6 @@
 import type { BrowserScreencastFrame } from '../../transport/browser-screencast-protocol'
 import type { RpcEnvelopeFields } from '../../transport/rpc-envelope-fields'
+import type { RpcStreamListener } from '../../transport/rpc-client'
 import {
   BRIDGE_PROTOCOL_VERSION,
   type BridgeClientMessage,
@@ -22,6 +23,7 @@ export type BridgeStreamEndReason = Extract<BridgeHostMessage, { type: 'end' }>[
  * the ratio against the shell's own numbers.
  */
 export const BRIDGE_ACK_INTERVAL_FRAMES = 64
+const TERMINAL_ACK_DELAY_MS = 250
 export const BRIDGE_ACK_INTERVAL_BYTES = 1024 * 1024
 
 /**
@@ -36,12 +38,16 @@ export function bridgeStreamError(message: string, error?: unknown): BridgeStrea
   return error === undefined ? { type: 'error', message } : { type: 'error', message, error }
 }
 
+type OutputReceipt = { seq: number; bytes: number; settled: boolean }
+
 type OpenStream = {
-  onData: (result: unknown) => void
+  onData: RpcStreamListener
   onBinaryFrame?: (frame: BrowserScreencastFrame) => void
   lastSeq: number
   unackedFrames: number
   unackedBytes: number
+  terminalReceipts?: OutputReceipt[]
+  terminalAckTimer?: ReturnType<typeof setTimeout>
 }
 
 type SubscriptionsOptions = {
@@ -72,11 +78,14 @@ export class BridgeClientSubscriptions {
     id: string,
     method: string,
     params: unknown,
-    onData: (result: unknown) => void,
+    onData: RpcStreamListener,
     onBinaryFrame?: (frame: BrowserScreencastFrame) => void,
     envelope?: RpcEnvelopeFields
   ): boolean {
-    this.streams.set(id, { onData, onBinaryFrame, lastSeq: 0, unackedFrames: 0, unackedBytes: 0 })
+    this.streams.set(id, {
+      onData, onBinaryFrame, lastSeq: 0, unackedFrames: 0, unackedBytes: 0,
+      ...(method === 'terminal.subscribe' ? { terminalReceipts: [] } : {})
+    })
     const sent = this.options.send({
       v: BRIDGE_PROTOCOL_VERSION,
       type: 'subscribe',
@@ -102,6 +111,35 @@ export class BridgeClientSubscriptions {
     if (stream === undefined) {
       return
     }
+    if (stream.terminalReceipts && 'payload' in message) {
+      const payload = message.payload
+      if (payload && typeof payload === 'object' && 'type' in payload && payload.type === 'data') {
+        const receipt = { seq: message.seq, bytes, settled: false }
+        stream.terminalReceipts.push(receipt)
+        const settle = () => {
+          receipt.settled = true
+          this.ackTerminalReceipts(message.id, stream)
+        }
+        let deferred = false
+        let returned = false
+        try {
+          stream.onData(payload, () => {
+            deferred = true
+            return settle
+          })
+          returned = true
+        } finally {
+          if (!deferred || !returned) {
+            settle()
+          }
+        }
+      } else {
+        stream.terminalReceipts.push({ seq: message.seq, bytes, settled: true })
+        this.ackTerminalReceipts(message.id, stream)
+        stream.onData(payload)
+      }
+      return
+    }
     stream.lastSeq = message.seq
     stream.unackedFrames += 1
     stream.unackedBytes += bytes
@@ -124,6 +162,7 @@ export class BridgeClientSubscriptions {
       return
     }
     this.streams.delete(id)
+    this.clearTerminalAckTimer(stream)
     stream.onData(bridgeStreamError(message, error))
   }
 
@@ -146,9 +185,11 @@ export class BridgeClientSubscriptions {
 
   /** The page is done with the stream. Idempotent: a second dispose posts nothing. */
   cancel(id: string): void {
-    if (!this.streams.delete(id)) {
+    const stream = this.streams.get(id)
+    if (!stream || !this.streams.delete(id)) {
       return
     }
+    this.clearTerminalAckTimer(stream)
     this.options.send({
       v: BRIDGE_PROTOCOL_VERSION,
       type: 'cancel',
@@ -160,6 +201,9 @@ export class BridgeClientSubscriptions {
   /** For `close`, which is the shell's authority to tear down both sides: a cancel per stream
    *  ahead of it would say the same thing twice. Silent, because the page asked for this one. */
   closeAll(): void {
+    for (const stream of this.streams.values()) {
+      this.clearTerminalAckTimer(stream)
+    }
     this.streams.clear()
   }
 
@@ -171,6 +215,7 @@ export class BridgeClientSubscriptions {
     const ended = this.streams
     this.streams = new Map()
     for (const stream of ended.values()) {
+      this.clearTerminalAckTimer(stream)
       stream.onData(bridgeStreamError(message))
     }
   }
@@ -187,6 +232,66 @@ export class BridgeClientSubscriptions {
       return
     }
     onBinaryFrame(frame)
+  }
+
+  private ackTerminalReceipts(id: string, stream: OpenStream): void {
+    const receipts = stream.terminalReceipts
+    if (!receipts || this.streams.get(id) !== stream) {
+      return
+    }
+    let ready = 0
+    for (const receipt of receipts) {
+      if (!receipt.settled) {
+        break
+      }
+      stream.lastSeq = receipt.seq
+      stream.unackedFrames++
+      stream.unackedBytes += receipt.bytes
+      ready++
+    }
+    if (ready > 0) {
+      receipts.splice(0, ready)
+      if (
+        stream.unackedFrames >= BRIDGE_ACK_INTERVAL_FRAMES ||
+        stream.unackedBytes >= BRIDGE_ACK_INTERVAL_BYTES
+      ) {
+        this.flushTerminalAck(id, stream)
+      } else {
+        this.scheduleTerminalAck(id, stream)
+      }
+    }
+  }
+
+  private clearTerminalAckTimer(stream: OpenStream): void {
+    if (stream.terminalAckTimer !== undefined) {
+      clearTimeout(stream.terminalAckTimer)
+      stream.terminalAckTimer = undefined
+    }
+  }
+
+  private scheduleTerminalAck(id: string, stream: OpenStream): void {
+    if (stream.terminalAckTimer === undefined) {
+      stream.terminalAckTimer = setTimeout(
+        () => this.flushTerminalAck(id, stream),
+        TERMINAL_ACK_DELAY_MS
+      )
+    }
+  }
+
+  private flushTerminalAck(id: string, stream: OpenStream): void {
+    this.clearTerminalAckTimer(stream)
+    if (this.streams.get(id) !== stream || stream.unackedFrames === 0) {
+      return
+    }
+    const frames = stream.unackedFrames
+    const bytes = stream.unackedBytes
+    stream.unackedFrames = 0
+    stream.unackedBytes = 0
+    if (!this.options.send({ v: BRIDGE_PROTOCOL_VERSION, type: 'ack', id, seq: stream.lastSeq })) {
+      stream.unackedFrames += frames
+      stream.unackedBytes += bytes
+      this.scheduleTerminalAck(id, stream)
+    }
   }
 
   private ackIfDue(id: string, stream: OpenStream): void {

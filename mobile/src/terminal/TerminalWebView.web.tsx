@@ -46,6 +46,7 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
 
     const controller = useTerminalWebViewController(props, {
       post,
+      supportsParseAck: true,
       // No second content process to lose: the document is this page's own modules, and if they
       // were gone so was the component holding this handle.
       pingsOnForegroundRecovery: () => false

@@ -12,7 +12,9 @@ import { resetEvictionCounter } from './selection-state-and-eviction'
 import { applyTerminalTheme } from './terminal-theme'
 import { init, resize, write } from './terminal-init'
 import { applyTextScale } from './text-scaling'
-import { resetWriteQueue } from './write-queue'
+import { enqueueWriteBoundary, pumpWrites, resetWriteQueue } from './write-queue'
+import type { MobileTerminalHostSettings, TerminalFontStyle } from '../terminal-display-options'
+import { applyTerminalDisplayOptions } from './terminal-typography'
 
 /** One message from the host. Every field is optional because the router reads them by type. */
 export type TerminalHostMessage = {
@@ -28,7 +30,10 @@ export type TerminalHostMessage = {
   oscLinks?: unknown
   kittyKeyboardFlags?: unknown
   data?: string
+  host?: MobileTerminalHostSettings
+  font?: TerminalFontStyle
   frame?: { width: number; height: number } | null
+  onParsed?: () => void
 }
 
 /** The frame React Native laid out, sent with every grid; null when absent or without a size. */
@@ -70,6 +75,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       msg.oscLinks,
       msg.kittyKeyboardFlags
     )
+  } else if (msg.type === 'set-terminal-display-options') {
+    applyTerminalDisplayOptions(scope, msg.host, msg.font)
   } else if (msg.type === 'set-font-scale') {
     // Why: ignore RN echoing back the value a pinch just set (msg.fontScale ===
     // currentTextScale) so the post-pinch state isn't reset; only apply changes.
@@ -91,6 +98,10 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     reflow(scope, msg.cols!, msg.rows!)
   } else if (msg.type === 'write') {
     write(scope, msg.data!)
+    if (typeof msg.onParsed === 'function') {
+      enqueueWriteBoundary(scope, msg.onParsed)
+      pumpWrites(scope, scope.terminalGeneration)
+    }
   } else if (msg.type === 'clear') {
     scope.pendingReplayScrollAnchorRows = null
     scope.terminalGeneration++

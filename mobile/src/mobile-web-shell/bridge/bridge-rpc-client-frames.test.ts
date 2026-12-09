@@ -9,7 +9,8 @@ import {
 import { BRIDGE_MAX_UNACKED_BYTES, BRIDGE_MAX_UNACKED_FRAMES } from '../bridge-host-subscriptions'
 import {
   BRIDGE_ACK_INTERVAL_BYTES,
-  BRIDGE_ACK_INTERVAL_FRAMES
+  BRIDGE_ACK_INTERVAL_FRAMES,
+  BridgeClientSubscriptions
 } from './bridge-client-subscriptions'
 import { BRIDGE_PROTOCOL_VERSION, type BridgeHostMessage } from './bridge-envelope'
 import {
@@ -528,6 +529,34 @@ describe('bridge client caps', () => {
 })
 
 describe('bridge client acks', () => {
+  it('does not acknowledge later terminal frames ahead of an unparsed write', () => {
+    const send = vi.fn(() => true)
+    const subscriptions = new BridgeClientSubscriptions({
+      send,
+      onDroppedBinaryFrame: () => {}
+    })
+    const id = 'terminal-parser'
+    let parsed: (() => void) | undefined
+    subscriptions.open(id, 'terminal.subscribe', {}, (_payload, deferAck) => {
+      if (deferAck) {
+        parsed = deferAck()
+      }
+    })
+    send.mockClear()
+    subscriptions.deliver({
+      v: BRIDGE_PROTOCOL_VERSION, type: 'event', id, seq: 1, payload: { type: 'data', chunk: 'text' }
+    }, BRIDGE_ACK_INTERVAL_BYTES)
+    subscriptions.deliver({
+      v: BRIDGE_PROTOCOL_VERSION, type: 'event', id, seq: 2, payload: { type: 'metadata' }
+    }, 100)
+    expect(send).not.toHaveBeenCalled()
+    expect(parsed).toBeTypeOf('function')
+    parsed?.()
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      v: BRIDGE_PROTOCOL_VERSION, type: 'ack', id, seq: 2
+    })
+  })
+
   it('stays well inside the window the shell ends a stream at', () => {
     // The shell's own numbers, not a copy of them: a window narrowed there has to fail here.
     expect(BRIDGE_ACK_INTERVAL_FRAMES * 4).toBeLessThanOrEqual(BRIDGE_MAX_UNACKED_FRAMES)

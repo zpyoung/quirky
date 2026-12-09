@@ -21,6 +21,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     pendingSelectionRef,
     activeSessionTab,
     unsubscribeTerminal,
+    unsubscribeTerminalRef,
     subscribeToTerminal,
     nativeChatStream,
     readMarkdownTab,
@@ -36,10 +37,14 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       terminalRefs.current.set(handle, ref)
     } else {
       terminalRefs.current.delete(handle)
-      webReadyHandlesRef.current.delete(handle)
-      if (!leaseOnlyHandlesRef.current.has(handle)) {
-        unsubscribeTerminal(handle)
-      }
+      queueMicrotask(() => {
+        if (!terminalRefs.current.has(handle)) {
+          webReadyHandlesRef.current.delete(handle)
+          if (terminalUnsubsRef.current.has(handle) && !leaseOnlyHandlesRef.current.has(handle)) {
+            unsubscribeTerminalRef.current(handle)
+          }
+        }
+      })
       terminalGestureInputBucketsRef.current.delete(handle)
       const queued = terminalGestureInputQueuesRef.current.get(handle)
       if (queued?.timer) {
@@ -48,7 +53,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       terminalGestureInputQueuesRef.current.delete(handle)
       terminalGestureInputInFlightRef.current.delete(handle)
     }
-  }, [unsubscribeTerminal])
+  }, [])
 
   const handleTerminalWebReady = useCallback(
     (handle: string) => {

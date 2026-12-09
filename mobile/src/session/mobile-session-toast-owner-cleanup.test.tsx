@@ -49,8 +49,8 @@ vi.mock('../platform/haptics', () => ({
   triggerSelection: vi.fn(),
   triggerEdgeBump: vi.fn()
 }))
-vi.mock('../terminal/terminal-copy-gutter-preference', () => ({
-  useTerminalCopyTrimsGutter: () => ({ current: false })
+vi.mock('../terminal/terminal-host-display-settings', () => ({
+  useTerminalHostDisplaySettings: () => ({ trimsGutterRef: { current: false } })
 }))
 vi.mock('./mobile-session-styles', () => ({ styles: { container: {}, kavInner: {} } }))
 vi.mock('./MobileSessionHeader', () => ({ MobileSessionHeader: () => null }))
