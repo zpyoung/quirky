@@ -369,6 +369,6 @@ Each of these mocked elements has no component in the repo yet. The tech spec de
 
 ## Status & amendments
 
-**Status:** Draft, awaiting owner sign-off.
+**Status:** Approved by the owner on 2026-12-09.
 
 **Amendments:** none.
