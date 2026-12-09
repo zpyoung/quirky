@@ -76,7 +76,7 @@ function open(surface: 'http' | 'html'): Promise<BrowserOpenOutcome> {
 
 describe.each(['repo', 'worktree'] as const)('%s browser profile isolation', (scope) => {
   it.each(['http', 'html'] as const)(
-    'opens %s links in the managed profile and only reuses pages in that profile',
+    'opens %s links in the managed profile and reuses only document previews',
     async (surface) => {
       const profile: BrowserSessionProfile = {
         id: 'managed',
@@ -107,21 +107,28 @@ describe.each(['repo', 'worktree'] as const)('%s browser profile isolation', (sc
           }
         )
 
+      const profileIdentity = { sessionProfileId: profile.id, sessionPartition: profile.partition }
       const opened = await open(surface)
-      expect(opened.status).toBe('opened')
       if (opened.status !== 'opened') {
         throw new Error('Expected scoped browser page')
       }
-      expect(opened.result.browserWorkspaceId).not.toBe(shared.id)
-      expect(
-        store
-          .getState()
-          .browserTabsByWorktree[WORKSPACE]?.find(
-            (workspace) => workspace.id === opened.result.browserWorkspaceId
-          )
-      ).toMatchObject({ sessionProfileId: profile.id, sessionPartition: profile.partition })
-      expect(await open(surface)).toEqual(opened)
-      expect(store.getState().browserTabsByWorktree[WORKSPACE]).toHaveLength(2)
+      const reopened = await open(surface)
+      if (reopened.status !== 'opened') {
+        throw new Error('Expected repeated link to open')
+      }
+      if (surface === 'http') {
+        expect(reopened.result.browserWorkspaceId).not.toBe(opened.result.browserWorkspaceId)
+      } else {
+        expect(reopened).toEqual(opened)
+      }
+      const workspaces = store.getState().browserTabsByWorktree[WORKSPACE]
+      for (const { browserWorkspaceId } of [opened.result, reopened.result]) {
+        expect(browserWorkspaceId).not.toBe(shared.id)
+        expect(workspaces?.find((workspace) => workspace.id === browserWorkspaceId)).toMatchObject(
+          profileIdentity
+        )
+      }
+      expect(workspaces).toHaveLength(surface === 'http' ? 3 : 2)
     }
   )
 })
