@@ -73,6 +73,15 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   } else {
     delete params.worktree
   }
+  if (
+    forwardedMethod === 'browser.tabAnnotations' &&
+    !options.registry.newestAttachmentReadsTabAnnotations()
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Quirky desktop sharing its browser cannot read tab notes. Update Quirky on that desktop.'
+    )
+  }
   const result = await options.registry.forward(
     { method: forwardedMethod, params, ...(workspaceId ? { workspaceId } : {}) },
     { timeoutMs: forwardTimeoutMs(forwardedMethod, params), signal: options.signal }

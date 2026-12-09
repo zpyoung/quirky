@@ -37,6 +37,7 @@ export function BrowserGuestAnnotateOverlays({
   grabAnnotations,
   containerRef,
   markupPortalContainer,
+  markupControlsContainer,
   webviewRef,
   browserOverlayViewport,
   worktreeId,
@@ -48,6 +49,7 @@ export function BrowserGuestAnnotateOverlays({
   grabAnnotations: ReturnType<typeof useBrowserPageGrabAnnotations>
   containerRef: RefObject<HTMLDivElement | null>
   markupPortalContainer?: HTMLDivElement | null
+  markupControlsContainer?: HTMLDivElement | null
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   browserOverlayViewport: BrowserOverlayViewport
   worktreeId: string
@@ -73,6 +75,8 @@ export function BrowserGuestAnnotateOverlays({
     handleAnnotationTraySendOpenChange,
     activeGroupId,
     browserAnnotationsPrompt,
+    includePageDetails,
+    handleIncludePageDetailsChange,
     handleBrowserAnnotationsSentToAgent,
     handleBrowserAnnotationsHandedOff,
     handleCopyBrowserAnnotations,
@@ -91,6 +95,7 @@ export function BrowserGuestAnnotateOverlays({
               busy={markup.state === 'composing'}
               onComplete={(input) => void markup.complete(input)}
               onCancel={markup.cancel}
+              controlsContainer={markupControlsContainer}
             />,
             markupTarget
           )
@@ -98,6 +103,7 @@ export function BrowserGuestAnnotateOverlays({
       {pendingAnnotationPayload ? (
         <PendingBrowserAnnotationCard
           payload={pendingAnnotationPayload}
+          worktreeId={worktreeId}
           resolveAnchor={(cardHeight) =>
             getBrowserOverlayAnchor(
               pendingAnnotationPayload,
@@ -121,6 +127,8 @@ export function BrowserGuestAnnotateOverlays({
           worktreeId={worktreeId}
           activeGroupId={activeGroupId}
           browserAnnotationsPrompt={browserAnnotationsPrompt}
+          includePageDetails={includePageDetails}
+          handleIncludePageDetailsChange={handleIncludePageDetailsChange}
           handleBrowserAnnotationsSentToAgent={handleBrowserAnnotationsSentToAgent}
           handleBrowserAnnotationsHandedOff={handleBrowserAnnotationsHandedOff}
           handleCopyBrowserAnnotations={handleCopyBrowserAnnotations}

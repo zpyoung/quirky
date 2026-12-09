@@ -25,12 +25,9 @@ export const AWAIT_CLICK_SCRIPT = `(async function() {
       }
     }
 
-    function onClick(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      grab.host.removeEventListener('click', onClick, true);
-      grab.host.removeEventListener('contextmenu', onContext, true);
+    // The overlay blocks the press and hands it here; a later await replaces this one.
+    grab.onPick = function(e) {
+      grab.onPick = null;
       var el = grab.getCurrentElement();
       if (!el) {
         grab.cleanup();
@@ -43,38 +40,12 @@ export const AWAIT_CLICK_SCRIPT = `(async function() {
       // which element was selected while the copy menu is shown. Teardown
       // happens later when the renderer calls setGrabMode(false) or re-arms.
       grab.freezeHighlight(payload.page.capturedAt);
-      resolve(payload);
-    }
-
-    function onContext(e) {
-      // Why: right-click resolves with the payload wrapped in a context-menu
-      // marker so the renderer can show the full action dropdown instead of
-      // auto-copying. This gives users a deliberate path to screenshot and
-      // other secondary actions while keeping left-click as the fast copy path.
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      grab.host.removeEventListener('click', onClick, true);
-      grab.host.removeEventListener('contextmenu', onContext, true);
-      var el = grab.getCurrentElement();
-      if (!el) {
-        grab.cleanup();
-        reject(new Error('cancelled'));
-        return;
-      }
-      var payload = extractSelectedPayload(el);
-      if (!payload) return;
-      grab.freezeHighlight(payload.page.capturedAt);
-      resolve({ __quirkyContextMenu: true, payload: payload });
-    }
-
-    grab.host.addEventListener('click', onClick, true);
-    grab.host.addEventListener('contextmenu', onContext, true);
+      // The marker opens the action menu instead of auto-copying.
+      resolve(e.type === 'contextmenu' ? { __quirkyContextMenu: true, payload: payload } : payload);
+    };
 
     // Store cancel hook so teardown can settle the Promise
     grab.cancelAwait = function() {
-      grab.host.removeEventListener('click', onClick, true);
-      grab.host.removeEventListener('contextmenu', onContext, true);
       grab.cleanup();
       // Why: teardown cancellation is a normal user flow; resolving a marker
       // avoids a noisy guest-console Error while main still treats it as cancel.

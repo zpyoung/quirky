@@ -57,15 +57,25 @@ describe('cookie-import Google disclosure footer', () => {
           browserPageId="page-1"
           menuOpen
           onMenuOpenChange={vi.fn()}
-          allProfiles={[]}
-          effectiveProfileId="default"
-          onSwitchProfile={vi.fn()}
-          onNewProfile={vi.fn()}
-          detectedBrowsers={DETECTED_BROWSERS}
-          onFetchDetectedBrowsers={vi.fn()}
-          browserSessionImportState={null}
-          onImportFromBrowser={vi.fn()}
-          onImportFromFile={vi.fn()}
+          profile={{
+            browserPageId: 'page-1',
+            allProfiles: [],
+            effectiveProfileId: 'default',
+            onSwitchProfile: vi.fn(),
+            onNewProfile: vi.fn(),
+            detectedBrowsers: DETECTED_BROWSERS,
+            onFetchDetectedBrowsers: vi.fn(),
+            browserSessionImportState: null,
+            onImportFromBrowser: vi.fn(),
+            onImportFromFile: vi.fn(),
+            forceOpen: false
+          }}
+          pageActions={{
+            onFind: vi.fn(),
+            onHardReload: vi.fn(),
+            onOpenDevTools: vi.fn(),
+            onOpenExternal: null
+          }}
           viewportPresetId={null}
           onApplyViewportPreset={vi.fn()}
           siteDisplay={null}
@@ -73,7 +83,6 @@ describe('cookie-import Google disclosure footer', () => {
           onSetSiteColorScheme={vi.fn()}
           overflow={{
             triggerRef: createRef<HTMLButtonElement>(),
-            tools: [],
             deferUntilClose: vi.fn(),
             onMenuCloseAutoFocus: vi.fn()
           }}

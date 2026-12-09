@@ -50,6 +50,8 @@ type BrowserAddressBarProps = {
   editSession?: BrowserAddressBarEditSessionBinding | null
   /** Replaces the leading globe (e.g. the SSH egress indicator). */
   leadingIcon?: React.ReactNode
+  /** Page-state chips at the field's end; hidden while suggestions are open so typing gets the room. */
+  trailing?: React.ReactNode
   loading?: boolean
   loadFailed?: boolean
 }
@@ -67,6 +69,7 @@ export default function BrowserAddressBar({
   dismissSuggestionsRef,
   editSession,
   leadingIcon,
+  trailing,
   loading = false,
   loadFailed = false
 }: BrowserAddressBarProps): React.ReactElement {
@@ -342,12 +345,10 @@ export default function BrowserAddressBar({
             ref={setAddressBarFormRef}
             data-quirky-browser-address-bar-overlay={overlay ? 'true' : undefined}
             className={cn(
-              'flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-1 shadow-sm',
-              // Why: the toolbar row is the positioned ancestor, so the overlay
-              // spans it edge to edge (matching its px-3) instead of the few
-              // pixels the squeezed slot has left.
+              'flex items-center gap-2 rounded-lg bg-muted px-2.5 transition-colors focus-within:bg-background focus-within:ring-[3px] focus-within:ring-ring/50',
+              // Position against the toolbar row so the overlay spans it, not the squeezed slot.
               overlay
-                ? 'absolute inset-x-3 top-1/2 z-30 -translate-y-1/2 shadow-[0_10px_24px_rgba(0,0,0,0.18)]'
+                ? 'absolute inset-x-2 top-1/2 z-30 h-8 -translate-y-1/2 bg-background shadow-[0_10px_24px_rgba(0,0,0,0.18)]'
                 : 'relative min-w-0 flex-1'
             )}
             // Why: a press on padding or the leading icon must move focus off a focused guest at once.
@@ -379,7 +380,7 @@ export default function BrowserAddressBar({
               onKeyDown={handleKeyDown}
               onSelect={acceptOnCaretMove}
               data-quirky-browser-address-bar="true"
-              className="h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
+              className="h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
               spellCheck={false}
               autoCapitalize="none"
               autoCorrect="off"
@@ -406,6 +407,15 @@ export default function BrowserAddressBar({
               aria-controls="browser-history-listbox"
               aria-autocomplete="list"
             />
+            {trailing && !open ? (
+              // Why: the form focuses its input (and toggles suggestions) on any click inside it.
+              <span
+                className="flex shrink-0 items-center gap-0.5"
+                onClick={(event) => event.stopPropagation()}
+              >
+                {trailing}
+              </span>
+            ) : null}
             <BrowserLoadProgress loading={loading} failed={loadFailed} />
           </form>
         </PopoverAnchor>

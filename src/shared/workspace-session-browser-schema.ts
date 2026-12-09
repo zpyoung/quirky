@@ -9,6 +9,7 @@ import { normalizeBrowserHistoryEntries } from './workspace-session-browser-hist
 import { normalizeWorkspaceDocHistoryEntries } from './workspace-doc-history'
 import { isDocPreviewUrl } from './doc-preview-scheme'
 import { salvagingArray } from './zod-salvage'
+import { browserPageAnnotationSchema } from './browser-page-annotation-schema'
 
 const browserLoadErrorSchema = z.object({
   code: z.number(),
@@ -114,7 +115,9 @@ export const browserPageSchema = z
     // same prefix fence every other url sink applies stands at this door too, so a session file
     // carrying the preview scheme sheds the provenance rather than handing it back to history.
     convertedFrom: browserPageConversionOriginSchema,
-    convertedTo: browserPageConversionOriginSchema
+    convertedTo: browserPageConversionOriginSchema,
+    // Unsent notes ride with their page so a reload or restart keeps them.
+    annotations: salvagingArray(browserPageAnnotationSchema).optional()
   })
   .transform(redactBrowserMetadata)
 

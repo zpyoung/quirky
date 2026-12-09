@@ -1,6 +1,7 @@
 import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   DesktopBrowserBridgeAttachParams,
   DesktopBrowserBridgeResultParams
 } from '../../../../shared/desktop-browser-bridge-protocol'
@@ -38,9 +39,13 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
       const { runtime, signal } = context
       const acceptsCancel =
         context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY) ?? false
+      const readsTabAnnotations =
+        context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY) ??
+        false
       const handle = getDesktopBrowserBridgeRegistry(runtime).attach({
         ...caller,
         acceptsCancel,
+        readsTabAnnotations,
         emit
       })
       let release = (): void => {}

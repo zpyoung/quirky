@@ -69,6 +69,7 @@ export type {
   BrowserSelectResult,
   BrowserSnapshotRef,
   BrowserSnapshotResult,
+  BrowserTabAnnotationsResult,
   BrowserTabCreateResult,
   BrowserTabCurrentResult,
   BrowserTabInfo,

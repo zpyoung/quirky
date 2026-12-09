@@ -80,9 +80,6 @@ export function DocPreviewToolbar({
           onHardReload={onHardReload}
         />
       }
-      // Cookie import is a browsing-session action; a preview reads workspace disk over a grant
-      // and has no session for cookies to land in.
-      importControl={null}
       elementTools={elementTools}
       markup={{
         active: markupActive,
@@ -93,26 +90,12 @@ export function DocPreviewToolbar({
         // be the one who spends it.
         canShowDiscoveryHint: false
       }}
-      viewSource={{
-        onSelect: onOpenSource,
-        label: translate(
-          'auto.components.editor.HtmlDocPreview.openSourceControl',
-          'Open source file'
-        ),
-        alreadyInOverflowMenu: true
-      }}
-      openExternal={{
-        onSelect: onOpenExternally,
-        label: translate(
-          'auto.components.editor.HtmlDocPreview.openExternallyControl',
-          'Open with default app'
-        )
-      }}
       overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
           onReload={onReload}
           onHardReload={onHardReload}
           onOpenSource={onOpenSource}
+          onOpenExternally={onOpenExternally}
           onCopyPath={onCopyPath}
           onCopyRelativePath={onCopyRelativePath}
           overflow={overflow}

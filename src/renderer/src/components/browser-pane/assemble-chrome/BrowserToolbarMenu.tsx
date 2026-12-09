@@ -10,15 +10,18 @@ import type {
   BrowserSiteColorScheme
 } from '../../../../../shared/browser-site-display'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser-page-zoom'
-import { addBrowserPageZoomEventListener } from '../host-guest/browser-page-zoom'
 import {
-  browserViewportPresetToOverride,
-  getBrowserViewportPreset
-} from '../../../../../shared/browser-viewport-presets'
-import { BrowserToolbarMenuDropdown } from './browser-toolbar-menu-dropdown'
+  addBrowserPageSiteDisplayListener,
+  publishBrowserPageSiteDisplay
+} from '../host-guest/browser-page-zoom'
+import {
+  BrowserToolbarMenuDropdown,
+  type BrowserToolbarPageActions
+} from './browser-toolbar-menu-dropdown'
 import { BrowserToolbarProfileDialogs } from './browser-toolbar-profile-dialogs'
 import { translate } from '@/i18n/i18n'
-import type { BrowserChromeOverflowMenuProps } from './browser-chrome-folded-tools'
+import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
+import { applyBrowserViewportPreset } from './browser-viewport-preset-apply'
 
 type BrowserToolbarMenuProps = {
   currentProfileId: string | null
@@ -27,8 +30,9 @@ type BrowserToolbarMenuProps = {
   viewportPresetId: BrowserViewportPresetId | null
   onDestroyWebview: () => void
   isActive: boolean
-  /** Set only on a local HTML page whose file the editor can open. */
-  onOpenSourceFile?: (() => void) | null
+  /** A blank tab shows the import hint on its new tab page, so the tour points there instead. */
+  isBlankTab: boolean
+  pageActions: BrowserToolbarPageActions
   overflow: BrowserChromeOverflowMenuProps
 }
 
@@ -39,7 +43,8 @@ export function BrowserToolbarMenu({
   viewportPresetId,
   onDestroyWebview,
   isActive,
-  onOpenSourceFile,
+  isBlankTab,
+  pageActions,
   overflow
 }: BrowserToolbarMenuProps): React.JSX.Element {
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
@@ -50,26 +55,15 @@ export function BrowserToolbarMenu({
   const importCookiesToProfile = useAppStore((s) => s.importCookiesToProfile)
   const fetchDetectedBrowsers = useAppStore((s) => s.fetchDetectedBrowsers)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
-  const setBrowserPageViewportPreset = useAppStore((s) => s.setBrowserPageViewportPreset)
   const browserCookieTourStepActive = useAppStore(
-    (s) => s.activeContextualTourId === 'browser' && s.activeContextualTourStepIndex === 2
+    (s) => s.activeContextualTourId === 'browser' && s.activeContextualTourStepIndex === 1
   )
   const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  // The tour prefers the always-visible Import button; only force this overflow
-  // menu open to expose Import Cookies once that hint button is dismissed.
-  const importHintVisible = shouldShowBrowserImportHint({
-    persistedUIReady,
-    browserImportHintHidden
-  })
-  const shouldForceMenuOpen = browserCookieTourStepActive && isActive && !importHintVisible
-
-  const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void => {
-    setBrowserPageViewportPreset(browserPageId, nextId)
-    const preset = getBrowserViewportPreset(nextId)
-    const override = preset ? browserViewportPresetToOverride(preset) : null
-    void window.api.browser.setViewportOverride({ browserPageId, override })
-  }
+  // Force the menu open for the tour unless a new tab page is already showing the Import hint.
+  const importHintOnPage =
+    isBlankTab && shouldShowBrowserImportHint({ persistedUIReady, browserImportHintHidden })
+  const shouldForceMenuOpen = browserCookieTourStepActive && isActive && !importHintOnPage
 
   const [newProfileDialogOpen, setNewProfileDialogOpen] = useState(false)
   const [newProfileName, setNewProfileName] = useState('')
@@ -83,6 +77,8 @@ export function BrowserToolbarMenu({
 
   const showSiteDisplay = (request: Promise<BrowserPageSiteDisplay | null>): void => {
     void request.then((display) => {
+      // Tell the address field's zoom chip too; main has no push event for site display.
+      publishBrowserPageSiteDisplay({ browserPageId, display })
       if (mountedRef.current) {
         setSiteDisplay(display)
       }
@@ -97,15 +93,9 @@ export function BrowserToolbarMenu({
     if (!menuOpen) {
       return
     }
-    // Why: Cmd/Ctrl +/-/0 pressed inside the open menu zoom the page through the pane, so read
-    // the result back; main answers invokes in order, so this read sees that zoom.
-    return addBrowserPageZoomEventListener((command) => {
-      if (command.browserPageId === browserPageId) {
-        void window.api.browser.getPageSiteDisplay({ browserPageId }).then((display) => {
-          if (mountedRef.current) {
-            setSiteDisplay(display)
-          }
-        })
+    return addBrowserPageSiteDisplayListener(browserPageId, (display) => {
+      if (mountedRef.current) {
+        setSiteDisplay(display)
       }
     })
   }, [browserPageId, menuOpen, mountedRef])
@@ -275,23 +265,26 @@ export function BrowserToolbarMenu({
         browserPageId={browserPageId}
         menuOpen={menuOpen}
         onMenuOpenChange={handleMenuOpenChange}
-        allProfiles={allProfiles}
-        effectiveProfileId={effectiveProfileId}
-        onSwitchProfile={handleSwitchProfile}
-        onNewProfile={() => setNewProfileDialogOpen(true)}
-        detectedBrowsers={detectedBrowsers}
-        onFetchDetectedBrowsers={() => void fetchDetectedBrowsers()}
-        browserSessionImportState={browserSessionImportState}
-        onImportFromBrowser={(browserFamily, browserProfile) =>
-          void handleImportFromBrowser(browserFamily, browserProfile)
-        }
-        onImportFromFile={() => void handleImportFromFile()}
+        profile={{
+          browserPageId,
+          allProfiles,
+          effectiveProfileId,
+          onSwitchProfile: handleSwitchProfile,
+          onNewProfile: () => setNewProfileDialogOpen(true),
+          detectedBrowsers,
+          onFetchDetectedBrowsers: () => void fetchDetectedBrowsers(),
+          browserSessionImportState,
+          onImportFromBrowser: (browserFamily, browserProfile) =>
+            void handleImportFromBrowser(browserFamily, browserProfile),
+          onImportFromFile: () => void handleImportFromFile(),
+          forceOpen: shouldForceMenuOpen
+        }}
+        pageActions={pageActions}
         viewportPresetId={viewportPresetId}
-        onApplyViewportPreset={applyViewportPreset}
+        onApplyViewportPreset={(nextId) => applyBrowserViewportPreset(browserPageId, nextId)}
         siteDisplay={siteDisplay}
         onZoomPage={zoomPage}
         onSetSiteColorScheme={setSiteColorScheme}
-        onOpenSourceFile={onOpenSourceFile}
         overflow={overflow}
       />
 
