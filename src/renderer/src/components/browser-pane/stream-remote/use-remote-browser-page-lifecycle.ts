@@ -10,6 +10,7 @@ import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
 import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser-screencast-protocol'
+import type { BrowserScreencastDriverResult } from '../../../../../shared/runtime-browser-contracts'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import { browserPageExists } from '../describe-page/browser-page-load-error'
 import {
@@ -47,6 +48,7 @@ export function useRemoteBrowserPageLifecycle({
 }) {
   const [frameUrl, setFrameUrl] = useState<string | null>(null)
   const [frameMetadata, setFrameMetadata] = useState<BrowserScreencastFrameMetadata | null>(null)
+  const [pageDriver, setPageDriver] = useState<BrowserScreencastDriverResult | null>(null)
   const setFrameUrlRef = useRef(setFrameUrl)
   const setFrameMetadataRef = useRef(setFrameMetadata)
   // The single source for what the stream is doing. busy, the notice, and whether the reconnect
@@ -107,8 +109,12 @@ export function useRemoteBrowserPageLifecycle({
           .removeRemoteBrowserPageHandle(currentBrowserTabIdRef.current, remotePageId)
       },
       getDeviceScaleFactor: getRemoteBrowserDeviceScaleFactor,
+      setPageDriver,
       setStatus: (status) => {
         setStreamStatus(status)
+        if (status.kind !== 'live') {
+          setPageDriver(null)
+        }
         // Why every status change clears the pane's notice, not just the recovering ones: a pane
         // notice describes the situation the PREVIOUS status described, so any transition makes it
         // stale. Clearing only on live/opening left a 'direct' notice — which outranks the stream's
@@ -277,6 +283,7 @@ export function useRemoteBrowserPageLifecycle({
   return {
     lifecycle,
     streamStatus,
+    pageDriver,
     frameUrl,
     frameMetadata,
     runtimeWorktree,

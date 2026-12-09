@@ -6,7 +6,14 @@ import type {
   BrowserSessionProfile,
   BrowserSessionProfileSource
 } from './browser-workspace-types'
-import type { BROWSER_UNAVAILABLE_ERROR_CODE } from './runtime-session-contracts'
+import type {
+  RuntimeBrowserDriverState,
+  BROWSER_UNAVAILABLE_ERROR_CODE
+} from './runtime-session-contracts'
+import type {
+  BrowserDownloadFinishedEvent,
+  BrowserDownloadRequestedEvent
+} from './browser-guest-events'
 
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
@@ -86,11 +93,20 @@ export type BrowserScreencastReadyResult = {
   browserPageId: string
   format: 'jpeg' | 'png'
   tab: BrowserTabInfo
+  driver?: RuntimeBrowserDriverState
 }
 
 export type BrowserScreencastEndResult = { type: 'end'; subscriptionId: string }
 export type BrowserScreencastDialogResult = { type: 'dialog'; dialogType: string; message: string }
 export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
+export type BrowserScreencastDownloadResult =
+  | { type: 'downloadRequested'; download: BrowserDownloadRequestedEvent }
+  | { type: 'downloadFinished'; download: BrowserDownloadFinishedEvent }
+export type BrowserScreencastDriverResult = {
+  type: 'driver'
+  subscriptionId: string
+  driver: RuntimeBrowserDriverState
+}
 export type BrowserScreencastErrorResult = { type: 'error'; message: string }
 
 export type BrowserScreencastResult =
@@ -98,6 +114,8 @@ export type BrowserScreencastResult =
   | BrowserScreencastEndResult
   | BrowserScreencastDialogResult
   | BrowserScreencastDialogClosedResult
+  | BrowserScreencastDownloadResult
+  | BrowserScreencastDriverResult
   | BrowserScreencastErrorResult
 
 export type BrowserEvalResult = { result: string; origin: string }

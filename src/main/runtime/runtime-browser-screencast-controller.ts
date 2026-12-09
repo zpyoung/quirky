@@ -39,6 +39,25 @@ export class RuntimeBrowserScreencastController {
     }
   }
 
+  publishDriver(browserPageId: string, driver: RuntimeBrowserDriverState): void {
+    for (const subscription of this.activeByPage.get(browserPageId) ?? []) {
+      subscription.viewer?.emitDriver(driver)
+    }
+  }
+
+  reclaimForViewer(browserPageId: string, subscriptionId: string, pairedDeviceId: string): boolean {
+    for (const { viewer } of this.activeByPage.get(browserPageId) ?? []) {
+      if (viewer?.subscriptionId === subscriptionId && viewer.pairedDeviceId === pairedDeviceId) {
+        if (this.deps.getDriver(browserPageId).kind === 'mobile') {
+          this.deps.setDriver(browserPageId, { kind: 'desktop' })
+          this.cancelMobilePage(browserPageId, true)
+        }
+        return true
+      }
+    }
+    return false
+  }
+
   getRemoteViewerPages(): string[] {
     return Array.from(this.remoteViewerPages)
   }
@@ -138,6 +157,18 @@ export class RuntimeBrowserScreencastController {
       }
       activeBrowserPageId = screencast.ready.browserPageId
       activePageStream = { cancel, done: activeDone, connectionKey, drivesAsMobile }
+      if (params.driverEvents === 1 && options.clientKind === 'runtime' && options.pairedDeviceId) {
+        const { subscriptionId } = screencast
+        activePageStream.viewer = {
+          pairedDeviceId: options.pairedDeviceId,
+          subscriptionId,
+          emitDriver: (driver) => {
+            if (readyEmitted && !ended) {
+              options.emit({ type: 'driver', subscriptionId, driver })
+            }
+          }
+        }
+      }
       const pageStreams =
         this.activeByPage.get(activeBrowserPageId) ?? new Set<BrowserScreencastSubscriber>()
       pageStreams.add(activePageStream)
@@ -152,7 +183,11 @@ export class RuntimeBrowserScreencastController {
         options.connectionId
       )
       registeredSubscriptionId = screencast.subscriptionId
-      options.emit(screencast.ready)
+      options.emit(
+        activePageStream.viewer
+          ? { ...screencast.ready, driver: this.deps.getDriver(activeBrowserPageId) }
+          : screencast.ready
+      )
       readyEmitted = true
       screencast.flushPendingFrame()
       await screencast.session.done

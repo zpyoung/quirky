@@ -19,6 +19,8 @@ export type BrowserScreencastParams = {
   mobile?: boolean
   everyNthFrame?: number
   minFrameIntervalMs?: number
+  downloads?: 1
+  driverEvents?: 1
 } & BrowserCommandTargetParams
 
 export type BrowserScreencastStartResult = {
@@ -44,6 +46,7 @@ export type ActiveBrowserScreencastSubscriber = {
   // socket never reuses the old id, so a reconnecting device would stack a second subscription.
   pairedDeviceId?: string
   delivery: ScreencastSubscriberDeliveryState
+  stopObservingDownloads?: () => void
 }
 
 export type ActiveBrowserScreencastPage = {

@@ -1,3 +1,4 @@
+import type { BrowserScreencastDriverResult } from '../../../../../shared/runtime-browser-contracts'
 import type { RemoteBrowserJavaScriptDialogAsk } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserPageSessionDeps } from './remote-browser-page-session'
 import type { RemoteBrowserScreencastSubscribe } from './remote-browser-screencast-subscription'
@@ -25,4 +26,5 @@ export type RemoteBrowserStreamLifecycleDeps = Omit<RemoteBrowserPageSessionDeps
   clearFrame: () => void
   handleFrameBytes: (token: RemoteBrowserStreamToken, bytes: Uint8Array<ArrayBufferLike>) => void
   askJavaScriptDialog: RemoteBrowserJavaScriptDialogAsk
+  setPageDriver?: (event: BrowserScreencastDriverResult) => void
 }

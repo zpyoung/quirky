@@ -1,13 +1,25 @@
+import { EventEmitter } from 'node:events'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
 import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent
 } from '../../shared/browser-guest-events'
+import type { BrowserScreencastDownloadResult } from '../../shared/runtime-browser-contracts'
 import type { ActiveDownload } from './browser-manager-types'
 import { BrowserManagerDownloadCreation } from './browser-manager-download-creation'
 
 export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDownloadCreation {
+  private readonly downloadViewers = new EventEmitter().setMaxListeners(0)
+
+  watchDownloads(
+    browserPageId: string,
+    emit: (event: BrowserScreencastDownloadResult) => void
+  ): () => void {
+    this.downloadViewers.on(browserPageId, emit)
+    return () => this.downloadViewers.off(browserPageId, emit)
+  }
+
   protected bindDownloadToTab(downloadId: string, browserTabId: string): void {
     const download = this.downloadsById.get(downloadId)
     if (!download) {
@@ -20,6 +32,21 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
       filename: download.filename,
       origin: download.origin
     })
+    if (!download.clientRoute && this.downloadViewers.listenerCount(browserTabId) > 0) {
+      this.downloadViewers.emit(browserTabId, {
+        type: 'downloadRequested',
+        download: {
+          browserPageId: browserTabId,
+          downloadId: download.downloadId,
+          origin: download.origin,
+          filename: download.filename,
+          totalBytes: download.totalBytes,
+          mimeType: download.mimeType,
+          savePath: download.savePath,
+          status: 'downloading'
+        }
+      } satisfies BrowserScreencastDownloadResult)
+    }
   }
 
   protected flushPendingDownloadRequests(browserTabId: string, guestWebContentsId: number): void {
@@ -107,6 +134,9 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
   ): void {
     if (!browserTabId) {
       return
+    }
+    if (this.downloadViewers.listenerCount(browserTabId) > 0) {
+      this.downloadViewers.emit(browserTabId, { type: 'downloadFinished', download: payload })
     }
     const renderer = this.resolveRendererForBrowserTab(browserTabId)
     if (!renderer) {

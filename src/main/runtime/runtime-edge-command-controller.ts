@@ -1,4 +1,4 @@
-import type { BrowserScreencastResult } from '../../shared/runtime-types'
+import type { BrowserScreencastResult, RuntimeBrowserDriverState } from '../../shared/runtime-types'
 import { runWithRequestedPageUrl } from '../browser/browser-expected-page-url'
 import type { RuntimeBrowserCommandHost } from './browser/browser-command-contracts'
 import type { RuntimeBrowserCommands } from './browser/browser-commands'
@@ -21,6 +21,11 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       emit: (result: BrowserScreencastResult) => void
     }
   ): Promise<void>
+  browserReclaimScreencast(
+    browserPageId: string,
+    subscriptionId: string,
+    pairedDeviceId: string
+  ): boolean
 }
 
 export type RuntimeEdgeCommandSurface = BrowserSurface &
@@ -184,12 +189,17 @@ export class RuntimeEdgeCommandController {
       ...bindPrefixedMethods(this.jira, 'jira'),
       ...bindBrowserMethods(this.browser, BROWSER_COMMAND_NAMES),
       ...bindPrefixedMethods(this.emulator, 'emulator'),
-      browserScreencast: (params, options) => this.screencasts.start(params, options)
+      browserScreencast: (params, options) => this.screencasts.start(params, options),
+      browserReclaimScreencast: this.screencasts.reclaimForViewer.bind(this.screencasts)
     } as RuntimeEdgeCommandSurface
   }
 
   cancelScreencast(browserPageId: string): void {
     this.screencasts.cancelMobilePage(browserPageId, true)
+  }
+
+  publishBrowserDriver(browserPageId: string, driver: RuntimeBrowserDriverState): void {
+    this.screencasts.publishDriver(browserPageId, driver)
   }
 
   getBrowserRemoteViewerPages(): string[] {

@@ -176,6 +176,7 @@ export class RuntimeBrowserScreencasts {
           }
           for (const subscriber of pendingRecord.subscribers.values()) {
             cancelScreencastSubscriberFrameRetry(subscriber)
+            subscriber.stopObservingDownloads?.()
             subscriber.resolveDone()
           }
           pendingRecord.subscribers.clear()
@@ -192,6 +193,10 @@ export class RuntimeBrowserScreencasts {
       pendingFrame: null,
       pendingFrameRetry: null,
       pairedDeviceId: stream.pairedDeviceId,
+      stopObservingDownloads:
+        params.downloads === 1 && stream.emit
+          ? browserManager.watchDownloads(browserPageId, stream.emit)
+          : undefined,
       delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY
     })
     // Why: normalizeScreencastViewport keeps undefined dimensions, so a sizeless
@@ -203,6 +208,7 @@ export class RuntimeBrowserScreencasts {
     try {
       session = await active.started
     } catch (error) {
+      active.subscribers.get(subscriptionId)?.stopObservingDownloads?.()
       active.subscribers.delete(subscriptionId)
       resolveSubscriberDone()
       throw error
@@ -274,6 +280,7 @@ export class RuntimeBrowserScreencasts {
     }
     active.subscribers.delete(subscriptionId)
     cancelScreencastSubscriberFrameRetry(subscriber)
+    subscriber.stopObservingDownloads?.()
     subscriber.resolveDone()
     if (active.viewportOwnerSubscriptionId === subscriptionId) {
       const fallback = Array.from(active.subscribers.entries()).findLast(([, candidate]) =>

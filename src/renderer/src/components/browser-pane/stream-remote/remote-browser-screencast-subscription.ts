@@ -11,6 +11,8 @@ import type {
   RemoteBrowserJavaScriptDialog
 } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
+import { showRemoteBrowserDownloadNotice } from './remote-browser-download-notice'
+import type { BrowserScreencastDriverResult } from '../../../../../shared/runtime-browser-contracts'
 
 export type RemoteBrowserScreencastSubscribe = (
   args: { selector: string; method: string; params?: unknown; timeoutMs?: number },
@@ -52,6 +54,7 @@ function recordE2eScreencastSubscribe(): void {
 export type RemoteBrowserScreencastEvents = {
   isCurrent: () => boolean
   onReady: (event: BrowserScreencastReadyResult) => void
+  onDriver?: (event: BrowserScreencastDriverResult) => void
   onEnded: () => void
   onFailed: (message: string) => void
   // Why: a transport-level error reports without closing the stream, which the runtime still owns.
@@ -93,6 +96,8 @@ export async function openRemoteBrowserScreencastStream(
         deviceScaleFactor:
           request.viewportSize?.device?.deviceScaleFactor ?? request.deviceScaleFactor,
         mobile: request.viewportSize?.device?.mobile === true,
+        downloads: 1,
+        driverEvents: 1,
         // Pace by time, not by skipping frames: a skipped frame on a static page (one hover repaint) never arrives, while the host holds the newest paced frame.
         everyNthFrame: 1,
         minFrameIntervalMs: 33
@@ -148,12 +153,26 @@ function dispatchScreencastResponse(
   const event = response.result as BrowserScreencastResult
   if (event.type === 'ready') {
     events.onReady(event)
+    if (event.driver) {
+      events.onDriver?.({
+        type: 'driver',
+        subscriptionId: event.subscriptionId,
+        driver: event.driver
+      })
+    }
   } else if (event.type === 'end') {
     events.onEnded()
   } else if (event.type === 'dialog') {
     events.javaScriptDialog.show(event, dialogPage)
   } else if (event.type === 'dialogClosed') {
     events.javaScriptDialog.close()
+  } else if (event.type === 'driver') {
+    events.onDriver?.(event)
+  } else if (event.type === 'downloadRequested' || event.type === 'downloadFinished') {
+    showRemoteBrowserDownloadNotice(
+      event,
+      dialogPage.target.kind === 'environment' ? dialogPage.target.environmentId : ''
+    )
   } else if (event.type === 'error') {
     events.onFailed(event.message)
   }

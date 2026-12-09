@@ -8,7 +8,7 @@ import {
 } from '../../../../../shared/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import { resolveRemoteFailureExternalUrl } from '../../../../../shared/browser-url'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
+import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
 import { openWorkspaceBrowserTab } from '@/lib/workspace-browser-tab-open'
 import { resolveBrowserSourceUnifiedTab } from '@/lib/browser-workspace-source-resolution'
@@ -45,6 +45,7 @@ import { RemoteBrowserPageViewport } from './remote-browser-page-viewport'
 import { useRemoteBrowserSiteDisplay } from './use-remote-browser-site-display'
 import { useRemoteBrowserPageFind } from './use-remote-browser-page-find'
 import BrowserFind from '../assemble-chrome/BrowserFind'
+import { BrowserMobileDriverOverlay } from '../assemble-chrome/BrowserMobileDriverOverlay'
 import { useRemoteBrowserPageAnnotate } from './use-remote-browser-page-annotate'
 
 export function RemoteBrowserPagePane({
@@ -154,6 +155,7 @@ export function RemoteBrowserPagePane({
   const {
     lifecycle,
     streamStatus,
+    pageDriver,
     frameUrl,
     frameMetadata,
     runtimeWorktree,
@@ -218,6 +220,13 @@ export function RemoteBrowserPagePane({
     : streamStatus.kind === 'stopped'
       ? false
       : paneBusy || isRemoteBrowserStreamBusy(streamStatus)
+  const mobileDriver = pageDriver?.driver?.kind === 'mobile' ? pageDriver : null
+  const inputBlocked = mobileDriver !== null
+  useEffect(() => {
+    if (inputBlocked) {
+      clearPendingRemoteInput()
+    }
+  }, [clearPendingRemoteInput, inputBlocked])
   const streamNotice = remoteBrowserStreamNotice(streamStatus)
   const remoteError =
     paneNotice?.kind === 'direct' ? paneNotice.text : (streamNotice ?? paneNotice?.text ?? null)
@@ -252,19 +261,19 @@ export function RemoteBrowserPagePane({
   // Why: a URL submitted against a staged page was parked rather than sent to a host page that did
   // not exist. This pane keeps the page when the host is headless, so it owns the replay.
   useEffect(() => {
-    if (stagedPage) {
+    if (stagedPage || inputBlocked) {
       return
     }
     const deferredUrl = consumeBrowserPageDeferredNavigation(browserTab.id)
     if (deferredUrl) {
       navigateToUrl(deferredUrl)
     }
-  }, [browserTab.id, navigateToUrl, stagedPage])
+  }, [browserTab.id, inputBlocked, navigateToUrl, stagedPage])
 
   const find = useRemoteBrowserPageFind({
     ...remotePageTarget,
     runtimeEnvironmentId,
-    active: isActive,
+    active: isActive && !inputBlocked,
     url: browserTab.url,
     loading: browserTab.loading,
     remotePageId:
@@ -275,14 +284,18 @@ export function RemoteBrowserPagePane({
   })
 
   useRemoteBrowserPageChromeChords({
-    chromeShortcutScope,
+    chromeShortcutScope: inputBlocked ? 'inactive' : chromeShortcutScope,
     workspaceId,
     supportsHardReload: supportsLoadControls,
     openFind: find.open,
     runRemoteNavigation,
     setPaneNotice
   })
-  useRemoteBrowserPagePointerHistory({ isActive, remoteViewportRef, runRemoteNavigation })
+  useRemoteBrowserPagePointerHistory({
+    isActive: isActive && !inputBlocked,
+    remoteViewportRef,
+    runRemoteNavigation
+  })
 
   // Why: focus given to the pane before the first frame can only land on the viewport, but the
   // screencast <img> is what carries key input — hand it over as soon as there is one.
@@ -326,7 +339,7 @@ export function RemoteBrowserPagePane({
     browserPageId: browserTab.id,
     url: browserTab.url,
     runtimeEnvironmentId,
-    streaming: streamStatus.kind === 'live',
+    streaming: streamStatus.kind === 'live' && !inputBlocked,
     remoteCssViewportSizeRef,
     enqueueRemoteInput,
     setPaneNotice
@@ -346,7 +359,7 @@ export function RemoteBrowserPagePane({
     worktreeId,
     isActive,
     chromeShortcutScope,
-    busy,
+    busy: busy || inputBlocked,
     frameUrl,
     stagedPage,
     grabSupported,
@@ -370,7 +383,7 @@ export function RemoteBrowserPagePane({
     handleRemoteScreenshotPaste
   } = useRemoteBrowserPageInput({
     ...remotePageTarget,
-    busy,
+    busy: busy || inputBlocked,
     pickerAvailable,
     pagePointerOwned,
     inputQueue,
@@ -386,7 +399,7 @@ export function RemoteBrowserPagePane({
 
   useRemoteBrowserPageWheel({
     ...remotePageTarget,
-    busy,
+    busy: busy || inputBlocked,
     imageRef,
     remoteViewportRef,
     frameUrl,
@@ -399,7 +412,7 @@ export function RemoteBrowserPagePane({
 
   const { contextMenu, setContextMenu, handleRemoteContextMenu } = useRemoteBrowserPageContextMenu({
     ...remotePageTarget,
-    busy,
+    busy: busy || inputBlocked,
     pagePointerOwned,
     browserTabUrl: browserTab.url,
     imageRef,
@@ -418,7 +431,7 @@ export function RemoteBrowserPagePane({
       data-browser-page-zoom-unavailable={siteDisplay.zoom === null ? '' : undefined}
       className="relative flex h-full min-h-0 flex-1 flex-col bg-background"
     >
-      {contextMenu ? (
+      {contextMenu && !inputBlocked ? (
         <RemoteBrowserPageContextMenu
           contextMenu={contextMenu}
           onDismiss={() => setContextMenu(null)}
@@ -452,46 +465,72 @@ export function RemoteBrowserPagePane({
           }}
         />
       ) : null}
-      <RemoteBrowserPageToolbar
-        runtimeEnvironmentId={runtimeEnvironmentId}
-        addressBarValue={addressBarValue}
-        onAddressBarChange={setAddressBarValue}
-        onSubmitAddressBar={submitAddressBar}
-        onNavigateToUrl={navigateToUrl}
-        onOpenWorkspaceDoc={(docLocation) =>
-          convertBrowserPageToWorkspaceDoc(browserTab.id, docLocation)
-        }
-        addressBarInputRef={addressBarInputRef}
-        addressBarEditSession={addressBarEditSession}
-        busy={busy}
-        loading={browserTab.loading}
-        loadFailed={browserTab.loadError !== null}
-        pickerAvailable={pickerAvailable}
-        annotateTools={annotateTools}
-        viewportPresetId={browserTab.viewportPresetId ?? null}
-        onApplyViewportPreset={(presetId) =>
-          useAppStore.getState().setBrowserPageViewportPreset(browserTab.id, presetId)
-        }
-        siteDisplay={siteDisplay.display}
-        onZoomPage={siteDisplay.zoom ?? undefined}
-        onSetSiteColorScheme={siteDisplay.setColorScheme ?? undefined}
-        onOpenExternal={externalUrl ? () => void window.api.shell.openUrl(externalUrl) : null}
-        onFind={find.open}
-        canGoBack={!supportsHistoryState || browserTab.canGoBack}
-        canGoForward={!supportsHistoryState || browserTab.canGoForward}
-        onStop={supportsLoadControls ? () => void runRemoteNavigation('browser.stop') : undefined}
-        onHardReload={
-          supportsLoadControls ? () => void runRemoteNavigation('browser.hardReload') : undefined
-        }
-        onBack={() => void runRemoteNavigation('browser.back')}
-        onForward={() => void runRemoteNavigation('browser.forward')}
-        onReload={() => void runRemoteNavigation('browser.reload')}
-      />
+      <div inert={inputBlocked}>
+        <RemoteBrowserPageToolbar
+          runtimeEnvironmentId={runtimeEnvironmentId}
+          addressBarValue={addressBarValue}
+          onAddressBarChange={setAddressBarValue}
+          onSubmitAddressBar={submitAddressBar}
+          onNavigateToUrl={navigateToUrl}
+          onOpenWorkspaceDoc={(docLocation) =>
+            convertBrowserPageToWorkspaceDoc(browserTab.id, docLocation)
+          }
+          addressBarInputRef={addressBarInputRef}
+          addressBarEditSession={addressBarEditSession}
+          busy={busy}
+          loading={browserTab.loading}
+          loadFailed={browserTab.loadError !== null}
+          pickerAvailable={pickerAvailable}
+          annotateTools={annotateTools}
+          viewportPresetId={browserTab.viewportPresetId ?? null}
+          onApplyViewportPreset={(presetId) =>
+            useAppStore.getState().setBrowserPageViewportPreset(browserTab.id, presetId)
+          }
+          siteDisplay={siteDisplay.display}
+          onZoomPage={siteDisplay.zoom ?? undefined}
+          onSetSiteColorScheme={siteDisplay.setColorScheme ?? undefined}
+          onOpenExternal={externalUrl ? () => void window.api.shell.openUrl(externalUrl) : null}
+          onFind={find.open}
+          canGoBack={!supportsHistoryState || browserTab.canGoBack}
+          canGoForward={!supportsHistoryState || browserTab.canGoForward}
+          onStop={supportsLoadControls ? () => void runRemoteNavigation('browser.stop') : undefined}
+          onHardReload={
+            supportsLoadControls ? () => void runRemoteNavigation('browser.hardReload') : undefined
+          }
+          onBack={() => void runRemoteNavigation('browser.back')}
+          onForward={() => void runRemoteNavigation('browser.forward')}
+          onReload={() => void runRemoteNavigation('browser.reload')}
+        />
+      </div>
       {annotateBanner}
       <RemoteBrowserPageViewport
         remoteViewportRef={remoteViewportRef}
         imageRef={imageRef}
         feedbackBadgeRef={siteDisplay.feedbackBadgeRef}
+        inputBlocked={inputBlocked}
+        driverOverlay={
+          mobileDriver ? (
+            <BrowserMobileDriverOverlay
+              driver={mobileDriver.driver}
+              onTakeBack={async () => {
+                const target = runtimeTarget()
+                const browserPageId = lifecycle.tokens.remotePage
+                if (!target || !browserPageId) {
+                  throw new Error('The page is not connected.')
+                }
+                const result = await callRuntimeRpc<{ reclaimed: boolean }>(
+                  target,
+                  'browser.screencast.reclaimForDesktop',
+                  { browserPageId, subscriptionId: mobileDriver.subscriptionId },
+                  { timeoutMs: 15_000, suppressFeatureInteraction: true }
+                )
+                if (!result.reclaimed) {
+                  throw new Error('The host no longer recognizes this viewer.')
+                }
+              }}
+            />
+          ) : null
+        }
         findOverlay={
           <BrowserFind
             browserPageId={browserTab.id}

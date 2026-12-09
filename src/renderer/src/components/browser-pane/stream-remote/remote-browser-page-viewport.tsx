@@ -34,6 +34,8 @@ export function RemoteBrowserPageViewport({
   imageRef,
   feedbackBadgeRef,
   findOverlay,
+  inputBlocked,
+  driverOverlay,
   frameUrl,
   frameMetadata,
   busy,
@@ -64,6 +66,8 @@ export function RemoteBrowserPageViewport({
   imageRef: React.RefObject<HTMLImageElement | null>
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   findOverlay?: React.ReactNode
+  inputBlocked?: boolean
+  driverOverlay?: React.ReactNode
   frameUrl: string | null
   frameMetadata: BrowserScreencastFrameMetadata | null
   busy: boolean
@@ -135,6 +139,7 @@ export function RemoteBrowserPageViewport({
           src={frameUrl}
           alt=""
           tabIndex={0}
+          inert={inputBlocked}
           style={remoteFrameStyle}
           className="absolute top-0 left-0 max-w-none cursor-default bg-white outline-none"
           onPointerDown={handleRemotePointerDown}
@@ -255,6 +260,7 @@ export function RemoteBrowserPageViewport({
           ) : null}
         </div>
       ) : null}
+      {driverOverlay}
     </div>
   )
 }

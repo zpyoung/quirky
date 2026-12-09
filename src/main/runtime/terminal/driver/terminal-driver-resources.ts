@@ -266,8 +266,10 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
   protected browserCommands = this.edgeCommands.getBrowserCommands()
 
   protected readonly browserDrivers = new RuntimeBrowserDriverController({
-    notifyChanged: (browserPageId, next) =>
-      this.notifier?.browserDriverChanged?.(browserPageId, next),
+    notifyChanged: (browserPageId, next) => {
+      this.notifier?.browserDriverChanged?.(browserPageId, next)
+      this.edgeCommands.publishBrowserDriver(browserPageId, next)
+    },
     cancelScreencast: (browserPageId) => this.edgeCommands.cancelScreencast(browserPageId)
   })
 

@@ -59,7 +59,9 @@ export const Screencast = BrowserTarget.extend({
   deviceScaleFactor: OptionalFiniteNumber,
   mobile: OptionalBoolean,
   everyNthFrame: OptionalFiniteNumber,
-  minFrameIntervalMs: OptionalFiniteNumber
+  minFrameIntervalMs: OptionalFiniteNumber,
+  downloads: z.literal(1).optional(),
+  driverEvents: z.literal(1).optional()
 })
 
 export const FullScreenshot = BrowserTarget.extend({
