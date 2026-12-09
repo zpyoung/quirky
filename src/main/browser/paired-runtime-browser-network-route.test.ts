@@ -1,7 +1,8 @@
 import { pairedRuntimeConnectionFromOffer } from '../../shared/paired-runtime-connection'
 import { once } from 'node:events'
 import { connect, type Socket } from 'node:net'
-import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi, type Mock } from 'vitest'
+import { useVouchingSocketOwnerHelper } from './darwin-socket-owner-helper.test-fixture'
 import {
   BrowserNetworkTunnelOpcode,
   decodeBrowserNetworkTunnelFrame,
@@ -42,6 +43,13 @@ const lease = {
   browserHostClientId: 'host-a',
   browserHostGeneration: 3
 }
+
+// The route's SOCKS listener refuses clients its owner helper can't vouch for.
+let restoreOwnerHelper = async (): Promise<void> => {}
+beforeAll(async () => {
+  restoreOwnerHelper = (await useVouchingSocketOwnerHelper()).restore
+})
+afterAll(() => restoreOwnerHelper())
 
 afterEach(() => {
   subscribeRemoteRuntimeRequestMock.mockReset()

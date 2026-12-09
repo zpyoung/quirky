@@ -1,7 +1,11 @@
 import { createServer, type Server, type Socket } from 'node:net'
 import { BROWSER_NETWORK_TUNNEL_MAX_STREAMS } from '../browser/browser-network-tunnel-open-admission'
 import { pipeUpstreamToClient } from '../browser/remote-browser-socks-upstream'
-import { createSocksClientAdmission } from '../browser/remote-browser-socks-client-owner'
+import {
+  assertSocksClientOwnerLookup,
+  createSocksClientAdmission,
+  holdSocksClientOwnerLookup
+} from '../browser/remote-browser-socks-client-owner'
 import { listenForPortForward } from '../ssh/port-forwarding/ssh2-port-forward-provider'
 import type {
   PortForwardStartOptions,
@@ -27,7 +31,8 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
     let closed = false
     const target = { host: options.remoteHost, port: options.remotePort }
 
-    const admitClient = createSocksClientAdmission()
+    // Another account on this Mac may not ride this desktop's pairing; the owner helper checks each connection.
+    const admitClient = createSocksClientAdmission('port forward')
     const forward = (socket: Socket): void => {
       tunnel.open(target).then(
         (upstream) => {
@@ -68,7 +73,15 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
       return server
     }
 
-    const servers = [await listen(options.localHost, options.localPort)]
+    await assertSocksClientOwnerLookup('port forward')
+    // Held before the first connection can arrive, so admission never finds the lookup stopped.
+    const releaseOwnerLookup = holdSocksClientOwnerLookup()
+    const servers = [
+      await listen(options.localHost, options.localPort).catch((error: unknown) => {
+        releaseOwnerLookup()
+        throw error
+      })
+    ]
     const address = servers[0]!.address()
     const localPort = typeof address === 'object' && address ? address.port : options.localPort
     // Browsers try [::1] first for localhost, so the forward holds that address too; a later local
@@ -83,6 +96,7 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
           socket.destroy()
         }
         await new Promise((resolve) => servers[0]!.close(resolve))
+        releaseOwnerLookup()
         throw error
       }
     }
@@ -92,6 +106,7 @@ export class PairedPortForwardProvider implements SshPortForwardProvider<PairedP
         return Promise.resolve()
       }
       closed = true
+      releaseOwnerLookup()
       for (const socket of activeSockets) {
         socket.destroy()
       }
