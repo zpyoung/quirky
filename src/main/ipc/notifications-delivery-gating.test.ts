@@ -41,6 +41,7 @@ describe('registerNotificationHandlers', () => {
 
   it('registers the IPC handler', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -62,6 +63,7 @@ describe('registerNotificationHandlers', () => {
     process.env.QUIRKY_DEV_MACOS_BUNDLE_ID = 'com.zpyoung.quirky.dev.fb5a47066f08'
     try {
       registerNotificationHandlers({
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -93,6 +95,7 @@ describe('registerNotificationHandlers', () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     try {
       registerNotificationHandlers({
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -114,6 +117,7 @@ describe('registerNotificationHandlers', () => {
 
   it('suppresses notifications when disabled in settings', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: false,
@@ -141,6 +145,7 @@ describe('registerNotificationHandlers', () => {
     ])
 
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -166,6 +171,7 @@ describe('registerNotificationHandlers', () => {
 
   it('never alerts for an update, whatever the settings: a finished agent or a terminal bell', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -189,6 +195,7 @@ describe('registerNotificationHandlers', () => {
 
   it('deduplicates repeated notifications for the same worktree', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -219,6 +226,7 @@ describe('registerNotificationHandlers', () => {
   it('bounds notification cooldown keys during unique worktree bursts', async () => {
     notificationIsSupportedMock.mockReturnValue(false)
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -250,6 +258,7 @@ describe('registerNotificationHandlers', () => {
 
   it('deduplicates an agent alert and a pending ask for the same worktree', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -282,6 +291,7 @@ describe('registerNotificationHandlers', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
     try {
       registerNotificationHandlers({
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -308,6 +318,7 @@ describe('registerNotificationHandlers', () => {
 
   it('does not cooldown explicit test notifications', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,

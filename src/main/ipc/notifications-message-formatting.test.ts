@@ -34,6 +34,7 @@ describe('registerNotificationHandlers', () => {
 
   it('delivers a notification when the event is allowed', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -64,6 +65,7 @@ describe('registerNotificationHandlers', () => {
 
   it('formats a blocked agent snapshot as needing input', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -100,6 +102,7 @@ describe('registerNotificationHandlers', () => {
     { agentState: 'waiting', expected: 'feat/notis - Claude needs input' }
   ] as const)('titles agentState $agentState as needing input', async (scenario) => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,

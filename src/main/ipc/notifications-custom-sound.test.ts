@@ -47,6 +47,7 @@ describe('registerNotificationHandlers', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
     try {
       registerNotificationHandlers({
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -74,6 +75,7 @@ describe('registerNotificationHandlers', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
     try {
       registerNotificationHandlers({
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -99,6 +101,7 @@ describe('registerNotificationHandlers', () => {
 
   it('silences the native notification when a custom sound is configured', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -123,6 +126,7 @@ describe('registerNotificationHandlers', () => {
     const soundPath = join(tempDir, 'sound.ogg')
     writeFileSync(soundPath, Buffer.from([1, 2, 3]))
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -146,6 +150,7 @@ describe('registerNotificationHandlers', () => {
     const soundPath = join(tempDir, 'sound.txt')
     writeFileSync(soundPath, 'not audio')
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -168,6 +173,7 @@ describe('registerNotificationHandlers', () => {
     const soundPath = join(tempDir, 'sound.ogg')
     writeFileSync(soundPath, Buffer.from([1, 2, 3]))
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -185,6 +191,7 @@ describe('registerNotificationHandlers', () => {
 
   it('rejects unsupported types from resolveSoundPath without touching the disk', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
