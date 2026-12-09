@@ -61,9 +61,10 @@ export function revealCreatedTerminal(args: {
       }
     })()
   }
+  // connected clients still show the published tab; only an explicit focus request goes unmet
   return {
     surface: 'background',
     warning:
-      presentation !== 'background' ? dependencies.createTerminalRevealWarning(handle) : undefined
+      presentation === 'focused' ? dependencies.createTerminalRevealWarning(handle) : undefined
   }
 }
