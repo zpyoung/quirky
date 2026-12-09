@@ -108,7 +108,6 @@ function installWorkerBindings({ endpoint, token, storage, dnr }: WorkerBoot): v
   const getTab = method('tabs.get')
   const getCurrentTab = method('tabs.getCurrent')
   const getManagedStorage = storage ? method('storage.managed.get') : null
-  const isRegexSupported = dnr ? method('declarativeNetRequest.isRegexSupported') : null
   function expose(root: ApiObject): void {
     const tabs = namespace(root, 'tabs')
     install(tabs, 'query', queryTabs)
@@ -118,8 +117,23 @@ function installWorkerBindings({ endpoint, token, storage, dnr }: WorkerBoot): v
       const managed = namespace(namespace(root, 'storage'), 'managed')
       install(managed, 'get', getManagedStorage)
     }
-    if (isRegexSupported) {
-      install(namespace(root, 'declarativeNetRequest'), 'isRegexSupported', isRegexSupported)
+    if (dnr) {
+      const rules = namespace(root, 'declarativeNetRequest')
+      for (const name of [
+        'isRegexSupported',
+        'getDynamicRules',
+        'updateDynamicRules',
+        'getSessionRules',
+        'updateSessionRules',
+        'getEnabledRulesets',
+        'updateEnabledRulesets',
+        'getDisabledRuleIds',
+        'updateStaticRules',
+        'getAvailableStaticRuleCount',
+        'getMatchedRules'
+      ]) {
+        install(rules, name, method(`declarativeNetRequest.${name}`))
+      }
     }
   }
   expose(chrome)

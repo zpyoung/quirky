@@ -3,6 +3,9 @@ import { CHROME_WEB_STORE_ORIGIN } from '../../../../shared/browser-extensions'
 import { compileExtensionUrlPattern, type ExtensionUrlMatch } from '../api-runtime/chromium-pattern'
 import { DnrEngine, type DnrEvaluateOptions } from './engine'
 import { DnrFrameTracker } from './frame-tracker'
+import { DnrExtensionRules } from './extension-rules'
+import type { DnrRule } from './rule-compilation/rule-types'
+import { DnrMatchHistory } from './matched-rules'
 import {
   applyDnrRequestHeaderActions,
   applyDnrResponseHeaderActions
@@ -10,7 +13,6 @@ import {
 import type { DnrRequestAction } from './matching/ruleset-matcher'
 import type { DnrRequestInfo, DnrResponseHeaders } from './request-context'
 import { createDnrRequestState, type DnrRequestState } from './request-state'
-import { loadEnabledStaticRules } from './static-rulesets'
 
 const MAX_PENDING_REQUESTS = 4096
 const NETWORK = /^(?:https?|wss?):\/\//i
@@ -25,6 +27,7 @@ type ExtensionAccess = {
   path: string
   hosts: readonly ExtensionUrlMatch[]
   alwaysRequireHosts: boolean
+  feedback?: DnrMatchHistory
 }
 type SessionNetwork = {
   webRequest: Pick<Session['webRequest'], 'onHeadersReceived' | 'onCompleted' | 'onErrorOccurred'>
@@ -71,18 +74,27 @@ function allowedNetworkAction(action: DnrRequestAction | undefined): Electron.Ca
   }
 }
 
+type EphemeralRules = { version: string; rules: readonly DnrRule[] }
+const sessionRules = new WeakMap<object, Map<string, EphemeralRules>>()
+
+export function forgetEphemeralRules(session: object, id: string): void {
+  sessionRules.get(session)?.delete(id)
+}
+
 export class ExtensionNetworkSession {
   readonly engine = new DnrEngine()
   readonly frames: DnrFrameTracker
   private readonly access = new Map<string, ExtensionAccess>()
   private readonly pending = new Map<number, DnrRequestState>()
   private listening = false
+  private readonly registeredRules = new Map<string, DnrExtensionRules>()
 
   constructor(
     private readonly session: SessionNetwork,
     private readonly admitted: () => boolean,
     private readonly isGuest: (id: number) => boolean,
-    private readonly onClose?: () => void
+    private readonly onClose?: () => void,
+    private readonly storagePath: string | null = null
   ) {
     this.frames = new DnrFrameTracker((id) => (isGuest(id) ? id : -1))
   }
@@ -93,17 +105,20 @@ export class ExtensionNetworkSession {
     permissions: readonly string[],
     hosts: readonly string[],
     installTime: number
-  ): Promise<void> {
+  ): Promise<DnrExtensionRules | undefined> {
     const current = (): boolean =>
       this.admitted() && this.session.extensions.getExtension(extension.id)?.path === extension.path
-    const rulesets = await loadEnabledStaticRules(extension, source, current)
-    if (!current() || !rulesets.length) {
+    if (!current()) {
       return
     }
     const alwaysRequireHosts = !permissions.includes('declarativeNetRequest')
+    const feedback = permissions.includes('declarativeNetRequestFeedback')
+      ? new DnrMatchHistory()
+      : undefined
     this.access.set(extension.id, {
       path: extension.path,
       alwaysRequireHosts,
+      feedback,
       hosts: hosts.flatMap((pattern) => {
         const matcher = compileExtensionUrlPattern(pattern, 'host')
         return matcher ? [matcher] : []
@@ -113,8 +128,38 @@ export class ExtensionNetworkSession {
       installTime,
       hostPermissionsAlwaysRequired: alwaysRequireHosts
     })
-    for (const { index, source: rulesetSource } of rulesets) {
-      this.engine.setRuleset(extension.id, rulesetSource, index)
+    const ephemeral = sessionRules.get(this.session) ?? new Map<string, EphemeralRules>()
+    sessionRules.set(this.session, ephemeral)
+    const entry = ephemeral.get(extension.id)
+    if (entry?.version !== extension.version) {
+      ephemeral.delete(extension.id)
+    }
+    const rules = new DnrExtensionRules(
+      extension,
+      source,
+      this.storagePath,
+      this.engine,
+      current,
+      () => this.rulesChanged(),
+      (updated) => {
+        if (updated.length) {
+          ephemeral.set(extension.id, { version: extension.version, rules: updated })
+        } else {
+          ephemeral.delete(extension.id)
+        }
+      },
+      feedback ? (filter) => feedback.read(filter, this.isGuest) : undefined
+    )
+    this.registeredRules.set(extension.id, rules)
+    await rules.load(entry?.version === extension.version ? entry.rules : [])
+    return rules
+  }
+
+  private rulesChanged(): void {
+    this.pending.clear()
+    if (!this.engine.hasRules('beforeRequest') && !this.engine.hasRules('headersReceived')) {
+      this.stopListening()
+      return
     }
     if (!this.listening) {
       this.listening = true
@@ -131,12 +176,11 @@ export class ExtensionNetworkSession {
   }
 
   unload(id: string): void {
+    this.registeredRules.get(id)?.close()
+    this.registeredRules.delete(id)
     if (this.access.delete(id)) {
-      this.pending.clear()
       this.engine.removeExtension(id)
-      if (!this.access.size) {
-        this.stopListening()
-      }
+      this.rulesChanged()
     }
   }
 
@@ -163,6 +207,7 @@ export class ExtensionNetworkSession {
       !this.access.size ||
       id === undefined ||
       !this.isGuest(id) ||
+      !this.listening ||
       !visibleNetworkUrl(details.url)
     ) {
       return null
@@ -241,6 +286,16 @@ export class ExtensionNetworkSession {
     const state = createDnrRequestState()
     const { actions } = this.engine.evaluateBeforeRequest(info, state, this.options(details, info))
     const result = allowedNetworkAction(actions[0])
+    const action = actions[0]
+    if (
+      action &&
+      (result.cancel ||
+        result.redirectURL ||
+        action.type === 'allow' ||
+        action.type === 'allowAllRequests')
+    ) {
+      this.recordMatch(action, details.id, info.tabId)
+    }
     if (
       !result.cancel &&
       !result.redirectURL &&
@@ -270,9 +325,12 @@ export class ExtensionNetworkSession {
     const allowed = state.actions.filter(
       (action) => this.hostAccess(action.rule.extensionId, info) === 'allowed'
     )
-    return allowed.length
-      ? applyDnrRequestHeaderActions(details.requestHeaders, allowed).headers
-      : details.requestHeaders
+    if (!allowed.length) {
+      return details.requestHeaders
+    }
+    const result = applyDnrRequestHeaderActions(details.requestHeaders, allowed)
+    this.recordMatches(result.appliedActions, details.id, info.tabId)
+    return result.headers
   }
 
   private headersReceived(
@@ -294,13 +352,17 @@ export class ExtensionNetworkSession {
     }
     const headers = details.responseHeaders ?? {}
     this.noteNavigation(details, info, headers)
-    const { actions } = this.engine.evaluateHeadersReceived(
+    const { actions, reportAllowMatch } = this.engine.evaluateHeadersReceived(
       info,
       headers,
       state,
       this.options(details, info)
     )
     const result = allowedNetworkAction(actions[0])
+    const action = actions[0]
+    if (action && (result.cancel || result.redirectURL || reportAllowMatch)) {
+      this.recordMatch(action, details.id, info.tabId)
+    }
     if (result.cancel) {
       return { cancel: true }
     }
@@ -316,8 +378,25 @@ export class ExtensionNetworkSession {
         action.responseHeaders?.length &&
         this.hostAccess(action.rule.extensionId, info) === 'allowed'
     )
-    return allowed.length
-      ? { responseHeaders: applyDnrResponseHeaderActions(headers, allowed).headers }
-      : {}
+    if (!allowed.length) {
+      return {}
+    }
+    const modified = applyDnrResponseHeaderActions(headers, allowed)
+    this.recordMatches(modified.appliedActions, details.id, info.tabId)
+    return modified.appliedActions.length ? { responseHeaders: modified.headers } : {}
+  }
+
+  private recordMatches(
+    actions: readonly DnrRequestAction[],
+    requestId: number,
+    tabId: number
+  ): void {
+    for (const action of actions) {
+      this.recordMatch(action, requestId, tabId)
+    }
+  }
+
+  private recordMatch(action: DnrRequestAction, requestId: number, tabId: number): void {
+    this.access.get(action.rule.extensionId)?.feedback?.record(action, requestId, tabId)
   }
 }

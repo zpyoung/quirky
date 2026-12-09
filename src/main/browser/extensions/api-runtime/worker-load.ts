@@ -14,6 +14,7 @@ import {
 import { join, posix } from 'node:path'
 import { z } from 'zod'
 import { hasDeclarativeNetRequestPermission } from '../declarative-net-request/dnr-access'
+import type { DnrExtensionRules } from '../declarative-net-request/extension-rules'
 import {
   chromiumUrlPathPattern,
   compileExtensionUrlPattern,
@@ -42,6 +43,7 @@ export type WorkerGrant = {
   token: string
   permissions: ReadonlySet<string>
   hosts: readonly ExtensionUrlMatch[]
+  dnrRules?: Promise<DnrExtensionRules | undefined>
 }
 export type PreparedExtensionLoad = { path: string; temporary: boolean; worker?: WorkerGrant }
 

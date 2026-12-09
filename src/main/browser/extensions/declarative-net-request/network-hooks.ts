@@ -20,10 +20,24 @@ export async function openExtensionNetworkSession(
       if (extensionNetworkSessions.get(session) === instance) {
         extensionNetworkSessions.delete(session)
       }
-    }
+    },
+    session.getStoragePath()
   )
   extensionNetworkSessions.set(session, instance)
   return instance
+}
+
+export async function forgetExtensionNetworkRules(
+  session: object,
+  id: string,
+  storage: string | null
+): Promise<void> {
+  const { forgetEphemeralRules } = await import('./network-session')
+  forgetEphemeralRules(session, id)
+  if (storage) {
+    const { removeExtensionRulesState } = await import('./rules-state-file')
+    await removeExtensionRulesState(storage, id)
+  }
 }
 
 export function trackExtensionNetworkGuest(guest: WebContents): void {

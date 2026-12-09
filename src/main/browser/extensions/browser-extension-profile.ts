@@ -13,6 +13,8 @@ import {
 } from './api-runtime/worker-api-host'
 import { prepareExtensionLoad, type PreparedExtensionLoad } from './api-runtime/worker-load'
 import type { ExtensionNetworkSession } from './declarative-net-request/network-session'
+import type { DnrExtensionRules } from './declarative-net-request/extension-rules'
+import { forgetExtensionNetworkRules } from './declarative-net-request/network-hooks'
 
 const IDLE_TIMEOUT_MS = 60_000
 
@@ -269,6 +271,12 @@ export class BrowserExtensionProfile {
       return
     }
     let prepared: PreparedExtensionLoad | undefined
+    const hasNetworkRules =
+      entry.permissions.includes('declarativeNetRequest') ||
+      entry.permissions.includes('declarativeNetRequestWithHostAccess')
+    const networkReady = hasNetworkRules
+      ? Promise.withResolvers<DnrExtensionRules | undefined>()
+      : undefined
     try {
       if (state.route) {
         await this.catalog.recordRoute(state.route.partition)
@@ -288,6 +296,7 @@ export class BrowserExtensionProfile {
         throw new Error('Browser extension profile was retired during preparation')
       }
       if (prepared.worker) {
+        prepared.worker.dnrRules = networkReady?.promise
         state.api.admit(entry.id, prepared.worker)
       }
       const result = await runtime.extensions.loadExtension(prepared.path, {
@@ -305,19 +314,17 @@ export class BrowserExtensionProfile {
         throw new Error('Browser extension identity changed or profile was retired')
       }
       state.loads.set(entry.id, prepared)
-      if (
-        entry.permissions.includes('declarativeNetRequest') ||
-        entry.permissions.includes('declarativeNetRequestWithHostAccess')
-      ) {
+      if (hasNetworkRules) {
         const admitted = () => this.isCurrentRuntime(runtime, state)
         state.network ??= await state.openNetwork?.(admitted)
-        await state.network?.load(
+        const rules = await state.network?.load(
           result,
           join(this.root, entry.directory),
           entry.permissions,
           entry.hostPermissions,
           this.extensionOrder.get(entry.id) ?? 0
         )
+        networkReady?.resolve(rules)
       }
       this.failures.delete(entry.id)
     } catch {
@@ -329,6 +336,8 @@ export class BrowserExtensionProfile {
       } else if (prepared?.temporary) {
         await rm(prepared.path, { recursive: true, force: true })
       }
+    } finally {
+      networkReady?.resolve(undefined)
     }
   }
 
@@ -364,6 +373,7 @@ export class BrowserExtensionProfile {
     let storageStillOpen = false
     for (const runtime of targets) {
       await runtime.clearStorageData({ origin: `chrome-extension://${entry.id}` })
+      await forgetExtensionNetworkRules(runtime, entry.id, runtime.getStoragePath())
       // Chromium holds open a loaded extension's settings database until restart.
       if (this.loaded.get(runtime)?.has(entry.id)) {
         storageStillOpen = true
