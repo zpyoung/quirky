@@ -120,7 +120,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             await runtime.splitTerminal(params.terminal ?? '', {
               direction: params.direction,
               command: params.command,
-              env: params.env
+              env: params.env,
+              retrySplit: params.retrySplit
             })
     })
   }),
