@@ -84,6 +84,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     pendingEscapeTailAnsi?: string
     kittyKeyboardFlags?: number
     terminalOwner?: 'shell'
+    lastTitle?: string
   }): Promise<void> {
     const restorePtyId = session.transport.getPtyId()
     const restoreGeneration = session.hiddenOutputRestoreGeneration
@@ -173,7 +174,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
               session.writeReplayData(replayChunk)
             }
           }
-          const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal()
+          const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
           // Why the pane-local fallback: every owner-publishing host also fills
           // alternateScreen, but the reattach site falls back to pane state for
           // an absent flag and this site must not drift from it (?1049l on a

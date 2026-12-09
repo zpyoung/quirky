@@ -218,9 +218,11 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   session.reattachReplayPayloadSignalGeneration = 0
   session.rememberReattachPayloadAgentSignal = (
     data: string,
-    opts: { fullScreenReplay: boolean }
+    opts: { fullScreenReplay: boolean; imageTitle?: string }
   ): void => {
     session.reattachReplayPayloadSignalGeneration += 1
+    // post-parse checks for this replay must judge the same title its reset did
+    session.reattachReplayImageTitle = opts.imageTitle
     // Why: ordinary scrollback can mention agent names. Treat replay bytes as
     // a live Cursor Agent signal only when they look like its restored screen.
     const signal = hasCursorAgentReattachPayloadScreenSignal(data)
@@ -234,31 +236,35 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   session.isCursorAgentNativeTitle = (title: string): boolean => {
     return title.trim().toLowerCase() === CURSOR_AGENT_REATTACH_HEADER.toLowerCase()
   }
-  session.hasLiveAgentReattachStatusOrTitleSignal = (): boolean => {
+  session.hasLiveAgentReattachStatusOrTitleSignal = (imageTitle?: string): boolean => {
     // Why: launch ownership (tab.launchAgent) never decays after the agent
     // exits, so it must not count as liveness here — only live status, live
     // titles, and the replayed screen shape do.
     if (useAppStore.getState().agentStatusByPaneKey[session.cacheKey]) {
       return true
     }
-    const title = session.getCurrentTerminalTitle() ?? ''
+    // a replayed image's own title outranks the store's, which arrives on a separate channel
+    const title = imageTitle ?? session.getCurrentTerminalTitle() ?? ''
     // Why: broad token matching (getAgentLabel) fires on titles like
     // "ssh devin@host"; that surface is too loose to gate mode preservation
     // and PTY byte injection, so only exact/status titles count here.
     return detectAgentStatusFromTitle(title) !== null || session.isCursorAgentNativeTitle(title)
   }
-  session.hasLiveAgentReattachSignal = (): boolean => {
+  session.hasLiveAgentReattachSignal = (imageTitle?: string): boolean => {
     return (
-      session.hasLiveAgentReattachStatusOrTitleSignal() ||
+      session.hasLiveAgentReattachStatusOrTitleSignal(imageTitle) ||
       session.reattachReplayPayloadHasCursorAgentSignal
     )
   }
-  session.shouldPreserveAgentReattachModes = (): boolean => {
+  session.shouldPreserveAgentReattachModes = (imageTitle?: string): boolean => {
     // Why: ordinary shells can inherit stale ?25l/?1004h from replay bytes.
     // Preserve those modes only when reattach still looks agent-owned.
-    return session.hasLiveAgentReattachSignal()
+    return session.hasLiveAgentReattachSignal(imageTitle)
   }
-  session.shouldSendFocusedAgentReattachFocusIn = (): boolean => {
-    return terminalOwnsDomFocus(session.pane.terminal) && session.shouldPreserveAgentReattachModes()
+  session.shouldSendFocusedAgentReattachFocusIn = (imageTitle?: string): boolean => {
+    return (
+      terminalOwnsDomFocus(session.pane.terminal) &&
+      session.shouldPreserveAgentReattachModes(imageTitle)
+    )
   }
 }

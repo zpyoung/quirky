@@ -156,7 +156,8 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     payload: string,
     ownerProcessEnded = false,
     isAlternateScreen?: boolean,
-    terminalOwner?: 'shell'
+    terminalOwner?: 'shell',
+    imageTitle?: string
   ): string => {
     // Why a cold restore overrides the agent signal: liveness is read from the
     // pane's status and title, both of which are persisted, so after a cold
@@ -171,7 +172,7 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
         ? POST_REPLAY_DEAD_TUI_RESET
         : POST_REPLAY_REATTACH_RESET
     }
-    if (session.shouldPreserveAgentReattachModes()) {
+    if (session.shouldPreserveAgentReattachModes(imageTitle)) {
       return buildPostReplayLiveAgentReattachReset(payload)
     }
     // Why: an alt-screen pane is a live TUI Quirky just does not recognise as an agent, and the
