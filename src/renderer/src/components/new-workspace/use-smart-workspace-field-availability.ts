@@ -42,6 +42,7 @@ export function useSmartWorkspaceFieldAvailability({
   refreshPreflightStatus,
   linearStatus,
   linearStatusChecked,
+  linearStatusPending,
   checkLinearConnection,
   jiraSourceConnected
 }: {
@@ -57,6 +58,8 @@ export function useSmartWorkspaceFieldAvailability({
   refreshPreflightStatus: () => Promise<void>
   linearStatus: { connected?: boolean }
   linearStatusChecked: boolean
+  /** The searched host's Linear status is still loading. */
+  linearStatusPending: boolean
   checkLinearConnection: () => Promise<void>
   jiraSourceConnected: boolean
 }) {
@@ -113,9 +116,14 @@ export function useSmartWorkspaceFieldAvailability({
     return item.id !== 'text' || props.typedTextEnabled === true
   })
   // Why: an unknown status is not a disconnect; keep a chosen GitLab tab until the glab probe settles.
+  // Why: likewise keep a chosen Linear tab until the searched host's status settles.
   const mode =
     availableModes.some((item) => item.id === storedMode) ||
-    (storedMode === 'gitlab' && !preflightStatusCurrent && !textOnly && !repoBackedSourcesDisabled)
+    (storedMode === 'gitlab' &&
+      !preflightStatusCurrent &&
+      !textOnly &&
+      !repoBackedSourcesDisabled) ||
+    (storedMode === 'linear' && linearStatusPending && !textOnly)
       ? storedMode
       : (availableModes[0]?.id ?? 'text')
   useEffect(() => {
