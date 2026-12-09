@@ -72,7 +72,7 @@ it('delivers split UTF-8 output before an exit received alongside the spawn repl
   host.stdout.write(events.subarray(11))
 
   const pty = await pending
-  const seen: Array<string | number> = []
+  const seen: (string | number)[] = []
   pty.onData((data) => seen.push(data))
   pty.onExit(({ exitCode }) => seen.push(exitCode))
   await Promise.resolve()

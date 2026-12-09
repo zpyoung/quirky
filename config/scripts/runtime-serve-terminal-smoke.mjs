@@ -39,8 +39,9 @@ import { currentTarget } from './server-build-target.mjs'
 
 const projectDir = resolve(import.meta.dirname, '../..')
 const serveEntry = join(projectDir, 'out', 'main', 'index.js')
-const QUIRKYD_DIR = join(projectDir, 'out', 'quirkyd')
-const QUIRKYD_ENTRY = join(QUIRKYD_DIR, QUIRKYD_SERVER_ENTRY_FILENAME)
+function nodeSlot(root = projectDir) {
+  return process.env.QUIRKY_SMOKE_NODE_SLOT ?? join(root, 'out', 'quirkyd')
+}
 const STANDALONE_DIR = resolve(
   process.env.QUIRKY_SMOKE_STANDALONE_DIR ??
     join(projectDir, 'out', 'quirkyd-standalone', currentTarget(), 'quirkyd')
@@ -68,7 +69,7 @@ export function resolveCli(target, root = projectDir) {
     return { command: join(STANDALONE_DIR, QUIRKYD_STANDALONE_CLI), prefix: [] }
   }
   if (target === 'quirkyd') {
-    const directory = join(root, 'out', 'quirkyd')
+    const directory = nodeSlot(root)
     const built = join(directory, QUIRKYD_CLI_ENTRY_FILENAME)
     if (!existsSync(built)) {
       throw new Error(`Missing packaged Quirkyd CLI at ${built}; run pnpm build:quirkyd`)
@@ -84,9 +85,13 @@ export function resolveCli(target, root = projectDir) {
     : { command: 'quirky', prefix: [] }
 }
 
+function resolveSmokeClient() {
+  return resolveCli(process.env.QUIRKY_SMOKE_CLIENT ?? smokeTarget())
+}
+
 /** The `quirky` CLI, driven with an explicit pairing code so it targets this server only. */
 function quirky(pairingCode, args) {
-  const cli = resolveCli(smokeTarget())
+  const cli = resolveSmokeClient()
   const result = spawnSync(
     cli.command,
     [...cli.prefix, ...args, '--pairing-code', pairingCode, '--json'],
@@ -220,10 +225,12 @@ function resolveLaunch(userDataDir) {
     }
   }
   if (target === 'quirkyd') {
+    const directory = nodeSlot()
+    const entry = join(directory, QUIRKYD_SERVER_ENTRY_FILENAME)
     return {
-      label: `quirkyd (${QUIRKYD_ENTRY})`,
-      command: packagedNodeRuntimePath(QUIRKYD_DIR, currentTarget()),
-      args: [QUIRKYD_ENTRY, '--port', String(PORT), '--json'],
+      label: `quirkyd (${entry})`,
+      command: packagedNodeRuntimePath(directory, currentTarget()),
+      args: [entry, '--port', String(PORT), '--json'],
       env: { QUIRKY_USER_DATA: userDataDir }
     }
   }
@@ -418,7 +425,7 @@ async function main() {
   } finally {
     // Why before SIGTERM: worktree removal is a server operation, so it needs the server.
     if (seeded?.worktreeId && pairing) {
-      const cleanupCli = resolveCli(smokeTarget())
+      const cleanupCli = resolveSmokeClient()
       const removed = spawnSync(
         cleanupCli.command,
         [

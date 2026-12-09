@@ -44,7 +44,7 @@ jobs:
           - runner: macos-15-intel
             target: darwin-x64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       QUIRKY_BACKGROUND_LAUNCH: '1'
       QUIRKYD_OMIT_AGENT_BROWSER: '1'
@@ -92,6 +92,28 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
           QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" QUIRKY_SMOKE_PORT_OFFSET=1 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone --standalone-cli-launch
+          echo "QUIRKY_SMOKE_STANDALONE_DIR=$isolated/quirkyd" >> "$GITHUB_ENV"
+      - name: Check out the previous Node client and server
+        if: github.event_name == 'pull_request' && matrix.target == 'darwin-arm64'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .build/standalone-node-base
+          persist-credentials: false
+      - name: Build the previous Node server and its client
+        if: github.event_name == 'pull_request' && matrix.target == 'darwin-arm64'
+        working-directory: .build/standalone-node-base
+        run: |
+          mkdir -p out
+          cp -R "$GITHUB_WORKSPACE/out/mobile-web" out/mobile-web
+          pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
+          pnpm build:quirkyd
+          echo "QUIRKY_SMOKE_NODE_SLOT=$PWD/out/quirkyd" >> "$GITHUB_ENV"
+      - name: Pair across both runtime versions
+        if: github.event_name == 'pull_request' && matrix.target == 'darwin-arm64'
+        run: |
+          QUIRKY_SMOKE_CLIENT=quirkyd QUIRKY_SMOKE_PORT_OFFSET=2 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
+          QUIRKY_SMOKE_CLIENT=quirkyd-standalone QUIRKY_SMOKE_PORT_OFFSET=3 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd
       - uses: actions/upload-artifact@v7
         with:
           name: quirkyd-${{ matrix.target }}

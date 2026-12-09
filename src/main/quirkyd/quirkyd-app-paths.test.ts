@@ -74,6 +74,7 @@ describe('resolveQuirkydPath', () => {
   it('uses the live macOS HOME for paths even if the OS home was resolved earlier', () => {
     setPlatform('darwin')
     vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.4.3' })
+    vi.spyOn(process, 'argv', 'get').mockReturnValue([process.execPath, '/$bunfs/root/quirkyd.js'])
     resolveQuirkydPath('home')
     const home = join(sep, 'srv', 'service-account')
     vi.stubEnv('HOME', home)

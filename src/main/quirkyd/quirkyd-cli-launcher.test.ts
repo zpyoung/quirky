@@ -81,7 +81,14 @@ describe('quirkyd profile CLI launcher', () => {
       ])
       const entry = join(roots.install, ...QUIRKYD_CLI_ENTRY_FILENAME.split('/'))
       await mkdir(dirname(entry), { recursive: true })
-      // Node is the fixture interpreter; passing BUN_BE_BUN exercises the real shell shim.
+      const interpreter = join(roots.install, 'quirkyd')
+      const execPath = process.execPath
+      await writeFile(
+        interpreter,
+        `#!/bin/sh\nset -eu\n[ "$1" = --no-env-file ] && [ "$2" = --config=/dev/null ] || exit 2\nshift 2\nexec ${JSON.stringify(execPath)} "$@"\n`,
+        { mode: 0o755 }
+      )
+      vi.spyOn(process, 'execPath', 'get').mockReturnValue(interpreter)
       await writeFile(
         entry,
         'console.log(JSON.stringify([process.env.BUN_BE_BUN, process.env.QUIRKY_USER_DATA_PATH, process.argv[2]]))'
