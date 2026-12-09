@@ -11,7 +11,7 @@ import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panel-
 import {
   getPortsPanelOwnerKey,
   portsPanelHostForOwnerKey,
-  portsPanelReachesSshHost
+  portsPanelForwardTargetId
 } from '@/components/right-sidebar/ports-panel-host'
 import { hasVisibleOverlay } from '@/lib/visible-overlay'
 import type { VirtualizedScrollAnchor } from '@/hooks/useVirtualizedScrollAnchor'
@@ -44,12 +44,14 @@ export function DesktopRailWorkspace({
   const pluginPage = useAppStore((state) => state.activePluginPage)
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
   const activeRepo = useActiveRepo()
-  const ssh = useAppStore((state) =>
-    portsPanelReachesSshHost(
-      portsPanelHostForOwnerKey(getPortsPanelOwnerKey(state, activeWorktreeId)),
-      state.runtimeEnvironments
+  const ssh = useAppStore((state) => {
+    const host = portsPanelHostForOwnerKey(getPortsPanelOwnerKey(state, activeWorktreeId))
+    return (
+      host.kind === 'direct-ssh' ||
+      host.kind === 'host-scoped' ||
+      portsPanelForwardTargetId(host, state.runtimeEnvironments) !== null
     )
-  )
+  })
   const pluginEnabled = useAppStore((state) => state.settings?.pluginSystemEnabled === true)
   const panels = usePluginPanels()
   const needsYouCount = useNeedsYouCount()
