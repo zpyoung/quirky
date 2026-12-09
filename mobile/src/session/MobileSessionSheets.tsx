@@ -3,6 +3,7 @@ import { useClipboardWriter } from '../platform/clipboard'
 import { Copy, FileText, Globe, RefreshCw, SquareTerminal } from 'lucide-react-native'
 import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreActionsSheet'
 import { MobileNewChatComposer } from './MobileNewChatComposer'
+import { MobileTerminalLaunchPicker } from './MobileTerminalLaunchPicker'
 import { QuickCommandsSheet } from './QuickCommandsSheet'
 import { triggerSuccess, triggerError } from '../platform/haptics'
 import { ActionSheetModal } from '../components/ActionSheetModal'
@@ -34,6 +35,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     setShowCreateTabDrawer,
     newChatComposerStart,
     setNewChatComposerStart,
+    terminalLaunchDraft,
+    setTerminalLaunchDraft,
     showQuickCommands,
     setShowQuickCommands,
     setShowCreateBrowserModal,
@@ -175,6 +178,17 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         onClose={() => setNewChatComposerStart(null)}
         onSend={(engine, chat) => handleCreateTerminal(engine, { chat })}
       />
+      {terminalLaunchDraft &&
+      terminalLaunchDraft.client === client &&
+      terminalLaunchDraft.worktreeId === worktreeId ? (
+        <MobileTerminalLaunchPicker
+          draft={terminalLaunchDraft}
+          onClose={() => setTerminalLaunchDraft(null)}
+          onStart={(terminalSessionOptions) =>
+            handleCreateTerminal(terminalLaunchDraft.option.agent, { terminalSessionOptions })
+          }
+        />
+      ) : null}
       <ActionSheetModal
         visible={pendingDiffNotesDelivery !== null}
         title="Send Review Notes"

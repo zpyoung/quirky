@@ -19,6 +19,9 @@ import type {
   MobileNewTabChatOption
 } from './mobile-new-tab-agent-options'
 import { newChatStartHint, newChatUnavailableMessage } from './mobile-new-chat-launch'
+import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-session-option-launch'
+import { useHostDescriptor } from '../transport/host-descriptor-store'
+import { hostCanPickTerminalLaunchOptions } from './new-tab-agent-host-launch'
 
 export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentationModel) {
   const executionHost = useWorkspaceExecutionHost()
@@ -42,6 +45,8 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     creatingMarkdown,
     setShowCreateTabDrawer,
     setNewChatComposerStart,
+    setTerminalLaunchDraft,
+    client,
     hostCapabilities,
     createTabAgentLoadState,
     createTabAgentOptions,
@@ -50,6 +55,8 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     sendDiffNotesToNewAgent,
     handleCreateTerminal
   } = scope
+  const hostName = useHostDescriptor(hostId)?.machineName ?? 'this host'
+  const canPickTerminalOptions = hostCanPickTerminalLaunchOptions(hostCapabilities)
   const otherRuntimeAgentRow = {
     label: 'Agents on Another Server',
     hint: 'Pair that server directly',
@@ -61,7 +68,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     (option): option is MobileNewTabChatOption => option.kind === 'chat'
   )
   const agentOptions = createTabAgentOptions.flatMap((option): MobileNewTabAgentOption[] =>
-    option.kind === 'agent' ? [{ agent: option.agent, label: option.label }] : []
+    option.kind === 'agent' ? [option] : []
   )
   const unavailableChatReason = chatOption
     ? newChatUnavailableMessage(chatOption, hostCapabilities)
@@ -100,14 +107,26 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
         ? [
             ...chatActions,
             ...(agentOptions.length > 0
-              ? agentOptions.map((option) => ({
-                  label: option.label,
-                  renderIcon: () => <MobileAgentIcon agentId={option.agent} size={16} />,
-                  onPress: () => {
-                    setShowCreateTabDrawer(false)
-                    void handleCreateTerminal(option.agent)
+              ? agentOptions.map((option) => {
+                  const supportsOptions =
+                    !option.ssh && getAgentSessionOptionLaunchCatalog(option.agent) !== null
+                  const opensPicker = supportsOptions && canPickTerminalOptions
+                  return {
+                    label: option.label,
+                    renderIcon: () => <MobileAgentIcon agentId={option.agent} size={16} />,
+                    ...(opensPicker
+                      ? { closeBeforePress: true }
+                      : supportsOptions && { hint: `Update Quirky on ${hostName} to pick models` }),
+                    onPress: () => {
+                      if (opensPicker) {
+                        setTerminalLaunchDraft({ client, worktreeId, option })
+                      } else {
+                        setShowCreateTabDrawer(false)
+                        void handleCreateTerminal(option.agent)
+                      }
+                    }
                   }
-                }))
+                })
               : [noEnabledAgentsRow])
           ]
         : createTabAgentLoadState === 'loaded'

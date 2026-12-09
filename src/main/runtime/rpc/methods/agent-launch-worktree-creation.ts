@@ -57,7 +57,10 @@ export function agentLaunchWorkspaceFactory(
       accountEnv
     }) => {
       const startupLaunchPreferences = toAgentLaunchPreferencesWithOptionValues(options, {
-        includeOptionValues: options?.permissionMode !== undefined
+        includeOptionValues:
+          options?.permissionMode !== undefined ||
+          options?.fastMode !== undefined ||
+          options?.serviceTier !== undefined
       })
       let promptRodeLaunchCommand = false
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`; the executor only removed the reserved agent fields, so the rest of the payload is the parsed shape.

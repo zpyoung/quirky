@@ -1,4 +1,5 @@
 import type { MobileQuickCommandLaunch } from '../terminal/quick-commands'
+import { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch-picker-defaults'
 import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../../src/shared/terminal-quick-command-capabilities'
 import type { MobileSessionTab } from './mobile-session-route-types'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
@@ -43,6 +44,14 @@ export type NewTabChatLaunch = {
 export type NewTabAgentLaunchOptions = MobileQuickCommandLaunch['options'] & {
   onPromptSent?: () => void
   chat?: NewTabChatLaunch
+  terminalSessionOptions?: Readonly<Record<string, string>>
+}
+
+export function hostCanPickTerminalLaunchOptions(caps: readonly string[] | null | undefined) {
+  return (
+    hostReadsAgentLaunchSurface(caps) &&
+    caps?.includes(AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY) === true
+  )
 }
 
 /** Agent launches that `agent.launch` can carry: bare, or with a prompt to submit. A shell command
@@ -92,6 +101,7 @@ export async function launchNewTabAgentThroughHost(args: {
   const prompt = chat?.prompt ?? options?.agentPrompt ?? options?.initialPrompt
   const sessionOptions =
     chat?.sessionOptions ??
+    options?.terminalSessionOptions ??
     (args.hostCapabilities?.includes(TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY)
       ? options?.quickCommandSessionOptions
       : undefined)
@@ -103,7 +113,10 @@ export async function launchNewTabAgentThroughHost(args: {
       : ('terminal' as const)
     : undefined
   // A host that predates `surface` would pick chat or terminal from its own default, so it can't take a chat.
-  if (chat && !surface) {
+  if (
+    (chat && !surface) ||
+    (options?.terminalSessionOptions && !hostCanPickTerminalLaunchOptions(args.hostCapabilities))
+  ) {
     return false
   }
   const reserved = chat?.attempt?.reservation ?? reserveMobileAgentLaunch(args.agent)

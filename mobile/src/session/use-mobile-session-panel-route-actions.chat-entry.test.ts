@@ -6,6 +6,7 @@ import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
+import { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch-picker-defaults'
 import type { MobileNewTabOption } from './mobile-new-tab-agent-options'
 import { NEW_CHAT_HOST_UPDATE_MESSAGE } from './mobile-new-chat-launch'
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
@@ -39,12 +40,15 @@ afterEach(() => {
 async function mountMenu(hostCapabilities: string[], options: MobileNewTabOption[] = OPTIONS) {
   const scope = {
     worktreeName: 'wt',
+    worktreeId: 'wt-1',
+    client: null,
     hostCapabilities,
     createTabAgentLoadState: 'loaded' as const,
     createTabAgentOptions: options,
     pendingDiffNotesDelivery: null,
     setShowCreateTabDrawer: vi.fn(),
     setNewChatComposerStart: vi.fn(),
+    setTerminalLaunchDraft: vi.fn(),
     setSessionContentRowWidth: vi.fn(),
     handleCreateTerminal: vi.fn(async () => undefined)
   }
@@ -79,13 +83,28 @@ describe('the New tab menu on an updated phone', () => {
     expect(scope.handleCreateTerminal).not.toHaveBeenCalled()
   })
 
-  it('starts an agent row as a terminal agent', async () => {
+  it('starts an ordinary terminal and shows the update caption on an older host', async () => {
     const { scope, actions } = await mountMenu(CHAT_HOST)
+    expect(actions()[1]).toMatchObject({ hint: 'Update Quirky on this host to pick models' })
 
     actions()[1]!.onPress()
 
     expect(scope.handleCreateTerminal).toHaveBeenCalledWith('claude')
     expect(scope.setNewChatComposerStart).not.toHaveBeenCalled()
+  })
+
+  it('opens the selected terminal agent’s launch options instead of starting it', async () => {
+    const { scope, actions } = await mountMenu([
+      ...CHAT_HOST,
+      AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
+    ])
+    actions()[1]!.onPress()
+    expect(scope.setTerminalLaunchDraft).toHaveBeenCalledWith({
+      client: null,
+      worktreeId: 'wt-1',
+      option: OPTIONS[1]
+    })
+    expect(scope.handleCreateTerminal).not.toHaveBeenCalled()
   })
 
   it('disables Chat with the reason on a host that cannot start one', async () => {

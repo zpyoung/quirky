@@ -165,7 +165,10 @@ export function agentLaunchSurfaceFactory(
               { includeOptionValues: true }
             )
           : toAgentLaunchPreferencesWithOptionValues(options, {
-              includeOptionValues: options?.permissionMode !== undefined
+              includeOptionValues:
+                options?.permissionMode !== undefined ||
+                options?.fastMode !== undefined ||
+                options?.serviceTier !== undefined
             })
       let promptRodeLaunchCommand = false
       const hasEarlyTab = earlyTab !== null

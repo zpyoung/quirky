@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionModelCatalogResult } from '../../../src/shared/agent-session-wire'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
 import type { RpcClient } from '../transport/rpc-client'
-import { useMobileNewChatOptions } from './use-mobile-new-chat-options'
+import { useMobileAgentLaunchOptions } from './use-mobile-agent-launch-options'
 
 const HOST_LIST: AgentSessionModelCatalogResult = {
   origin: 'probe',
@@ -52,12 +52,12 @@ function choices(descriptor: SessionOptionDescriptor | undefined): string[] {
 }
 
 type Props = { rpc: RpcClient; engine: string | null; startModel?: string }
-type Hook = ReturnType<typeof useMobileNewChatOptions>
+type Hook = ReturnType<typeof useMobileAgentLaunchOptions>
 
 async function mount(initial: Props) {
   const latest: { current: Hook | null } = { current: null }
   function Probe(props: Props): null {
-    latest.current = useMobileNewChatOptions({
+    latest.current = useMobileAgentLaunchOptions({
       client: props.rpc,
       worktreeId: 'wt-1',
       engine: props.engine,

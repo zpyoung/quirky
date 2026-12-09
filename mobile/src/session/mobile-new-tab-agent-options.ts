@@ -1,6 +1,8 @@
 import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
 import { resolveNewChatEngine } from '../../../src/shared/chat-provider'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
+import { normalizeAgentLaunchDefault } from '../../../src/shared/agent-launch-picker-defaults'
+import type { AgentLaunchOptionSelection } from '../../../src/shared/fork-automation-launch-settings/agent-launch-overrides'
 import {
   filterEnabledMobileTuiAgents,
   isMobileTuiAgent,
@@ -13,11 +15,14 @@ export type MobileNewTabAgentSettings = {
   disabledTuiAgents?: unknown
   newChatEngine?: unknown
   nativeChatProviders?: unknown
+  agentLaunchDefaults?: Partial<Record<TuiAgent, unknown>>
 }
 
 export type MobileNewTabAgentOption = {
   agent: TuiAgent
   label: string
+  launchDefault?: AgentLaunchOptionSelection
+  ssh?: true
 }
 
 /** The one Chat entry of the New tab list: the engine and model a new chat starts on, or why none can. */
@@ -160,10 +165,14 @@ export function buildMobileNewTabAgentOptions(
     settings?.defaultTuiAgent,
     detectedAgentIds,
     settings?.disabledTuiAgents
-  ).map((agent) => ({
-    agent,
-    label: MOBILE_TUI_AGENT_LABELS[agent]
-  }))
+  ).map((agent) => {
+    const launchDefault = normalizeAgentLaunchDefault(settings?.agentLaunchDefaults?.[agent])
+    return {
+      agent,
+      label: MOBILE_TUI_AGENT_LABELS[agent],
+      ...(launchDefault ? { launchDefault } : {})
+    }
+  })
 }
 
 /** Chat first, then the agents that open terminals. */
@@ -177,5 +186,12 @@ export function buildMobileNewTabOptions(
     return []
   }
   const agents = buildMobileNewTabAgentOptions(settings, detectedAgentIds)
-  return [chat, ...agents.map((agent) => ({ kind: 'agent' as const, ...agent }))]
+  return [
+    chat,
+    ...agents.map((agent) => ({
+      kind: 'agent' as const,
+      ...agent,
+      ...(options.ssh ? { ssh: true as const } : {})
+    }))
+  ]
 }

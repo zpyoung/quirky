@@ -380,7 +380,7 @@ function captionsOf(descriptor: SessionOptionDescriptor, extra: readonly (string
 }
 
 /** Models, then effort and the agent's other settings, then the agent's own command rows. */
-function ModelDrawerBody({
+export function ModelDrawerBody({
   snapshot,
   model,
   effort,
@@ -399,7 +399,7 @@ function ModelDrawerBody({
   moreOpen: boolean
   onToggleMore: () => void
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
-  onInvokeAction: (descriptor: SessionOptionDescriptor) => void
+  onInvokeAction?: (descriptor: SessionOptionDescriptor) => void
 }): React.JSX.Element {
   const { top, more, current } = pickerModelList(snapshot)
   const extras = sortNativeChatSessionOptions(snapshot).filter(
@@ -470,7 +470,6 @@ function ModelDrawerBody({
                 disabled={locked}
                 grouped
                 onSetOption={(value) => onSetOption(descriptor, value)}
-                onInvokeAction={() => onInvokeAction(descriptor)}
               />
             </View>
             {lines.map((line) => (
@@ -479,7 +478,7 @@ function ModelDrawerBody({
           </View>
         )
       })}
-      {commands.length > 0 ? (
+      {onInvokeAction && commands.length > 0 ? (
         <View style={[styles.group, styles.setting]}>
           {commands.map((descriptor) => (
             <DescriptorRows
