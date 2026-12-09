@@ -27,7 +27,11 @@ export function findBrowserWorkspaceForRemotePage(
     const pages = state.browserPagesByWorkspace[workspace.id] ?? []
     for (const page of pages) {
       const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-      if (handle?.environmentId === environmentId && handle.remotePageId === remotePageId) {
+      const matches = handle
+        ? handle.environmentId === environmentId && handle.remotePageId === remotePageId
+        : page.browserRuntimeEnvironmentId === environmentId &&
+          page.remoteBrowserPageId === remotePageId
+      if (matches) {
         return {
           workspace,
           page,
