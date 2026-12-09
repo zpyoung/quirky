@@ -62,12 +62,37 @@ beforeEach(() => {
   runtime.subscribe.mockReset()
 })
 
+// The explorer's view of the host directory: whatever the last catch-up re-read saw.
+function hostDirectory(): {
+  host: Set<string>
+  shown: Set<string>
+  onCatchUp: () => void
+} {
+  const host = new Set<string>()
+  const shown = new Set<string>()
+  return {
+    host,
+    shown,
+    onCatchUp: () => {
+      shown.clear()
+      host.forEach((name) => shown.add(name))
+    }
+  }
+}
+function streamCallback(call: number, index: 2 | 3): (error?: Error) => void {
+  const callback: unknown = runtime.subscribe.mock.calls[call]?.[index]
+  if (typeof callback !== 'function') {
+    throw new Error(`stream ${call} registered no ${index === 2 ? 'error' : 'ready'} callback`)
+  }
+  return (error) => callback(error)
+}
+
 describe('editor runtime file watch recovery', () => {
   it('routes the initial watch to its owner and leaves ordinary payloads unchanged', async () => {
     const onPayload = vi.fn()
     const stopStream = vi.fn()
     runtime.subscribe.mockResolvedValue(stopStream)
-    const stop = subscribeEditorRuntimeFileWatch(target, onPayload, vi.fn())
+    const stop = subscribeEditorRuntimeFileWatch(target, onPayload, vi.fn(), vi.fn())
     await settle()
     expect(runtime.subscribe).toHaveBeenCalledWith(
       {
@@ -94,7 +119,8 @@ describe('editor runtime file watch recovery', () => {
     runtime.subscribe.mockResolvedValue(vi.fn())
     const folder = { ...target, worktreeId: folderWorkspaceKey('notes'), worktreePath: '/notes' }
     const onPayload = vi.fn()
-    const stop = subscribeEditorRuntimeFileWatch(folder, onPayload, vi.fn())
+    const onCatchUp = vi.fn()
+    const stop = subscribeEditorRuntimeFileWatch(folder, onPayload, vi.fn(), onCatchUp)
     await settle()
     runtime.contact.get('host-a')?.()
     await settle()
@@ -109,11 +135,7 @@ describe('editor runtime file watch recovery', () => {
       expect.any(Function),
       expect.any(Function)
     )
-    expect(onPayload).toHaveBeenCalledWith({
-      worktreePath: '/notes',
-      events: [{ kind: 'overflow', absolutePath: '/notes' }],
-      resync: true
-    })
+    expect(onCatchUp).toHaveBeenCalled()
     stop()
   })
 
@@ -122,9 +144,9 @@ describe('editor runtime file watch recovery', () => {
     const fresh = pendingSubscription()
     const stopOld = vi.fn()
     const stopFresh = vi.fn()
-    const onPayload = vi.fn()
+    const onCatchUp = vi.fn()
     runtime.subscribe.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise)
-    const stop = subscribeEditorRuntimeFileWatch(target, onPayload, vi.fn())
+    const stop = subscribeEditorRuntimeFileWatch(target, vi.fn(), vi.fn(), onCatchUp)
     runtime.contact.get('host-a')?.()
     fresh.resolve(stopFresh)
     await settle()
@@ -132,12 +154,7 @@ describe('editor runtime file watch recovery', () => {
     await settle()
     expect(stopOld).toHaveBeenCalledOnce()
     expect(stopFresh).not.toHaveBeenCalled()
-    expect(onPayload).toHaveBeenCalledOnce()
-    expect(onPayload).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      events: [{ kind: 'overflow', absolutePath: '/repo' }],
-      resync: true
-    })
+    expect(onCatchUp).toHaveBeenCalledOnce()
     stop()
     expect(stopFresh).toHaveBeenCalledOnce()
   })
@@ -150,7 +167,7 @@ describe('editor runtime file watch recovery', () => {
       runtime.errors.push(error)
       return Promise.resolve(vi.fn())
     })
-    const stop = subscribeEditorRuntimeFileWatch(target, onPayload, onError)
+    const stop = subscribeEditorRuntimeFileWatch(target, onPayload, onError, vi.fn())
     await settle()
     runtime.contact.get('host-b')?.()
     expect(runtime.subscribe).toHaveBeenCalledOnce()
@@ -173,7 +190,7 @@ describe('editor runtime file watch recovery', () => {
   it('stops on owner retirement so a same-ID replacement cannot revive old work', async () => {
     const stopStream = vi.fn()
     runtime.subscribe.mockResolvedValue(stopStream)
-    const stop = subscribeEditorRuntimeFileWatch(target, vi.fn(), vi.fn())
+    const stop = subscribeEditorRuntimeFileWatch(target, vi.fn(), vi.fn(), vi.fn())
     await settle()
     for (const retire of runtime.retire) {
       retire(['host-b'])
@@ -187,5 +204,38 @@ describe('editor runtime file watch recovery', () => {
     expect(runtime.subscribe).toHaveBeenCalledOnce()
     stop()
     expect(stopStream).toHaveBeenCalledOnce()
+  })
+
+  it('shows files written before the host watcher was installed', async () => {
+    const dir = hostDirectory()
+    runtime.subscribe.mockResolvedValue(vi.fn())
+    subscribeEditorRuntimeFileWatch(target, vi.fn(), vi.fn(), dir.onCatchUp)
+    await settle()
+    dir.host.add('BEFORE_FIRST_READY.txt')
+    streamCallback(0, 3)()
+    expect([...dir.shown]).toEqual(['BEFORE_FIRST_READY.txt'])
+
+    runtime.contact.get('host-a')?.()
+    dir.host.add('DURING_OUTAGE.txt')
+    await settle()
+    // Install can stay pending on the restarted host, so outage changes must not wait for it.
+    expect(dir.shown.has('DURING_OUTAGE.txt')).toBe(true)
+    dir.host.add('BEFORE_RECOVERED_READY.txt')
+    streamCallback(1, 3)()
+    expect(dir.shown.has('BEFORE_RECOVERED_READY.txt')).toBe(true)
+  })
+
+  it('re-reads once more when the recovered host watcher fails to install', async () => {
+    const dir = hostDirectory()
+    const onError = vi.fn()
+    runtime.subscribe.mockResolvedValue(vi.fn())
+    subscribeEditorRuntimeFileWatch(target, vi.fn(), onError, dir.onCatchUp)
+    runtime.contact.get('host-a')?.()
+    await settle()
+    dir.host.add('BEFORE_INSTALL_FAILED.txt')
+    const failure = new Error('watcher capacity')
+    streamCallback(1, 2)(failure)
+    expect([...dir.shown]).toEqual(['BEFORE_INSTALL_FAILED.txt'])
+    expect(onError).toHaveBeenCalledWith(failure)
   })
 })
