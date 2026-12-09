@@ -25,6 +25,7 @@ import { createBrowserScreencastEmulatedViewport } from './browser-screencast-em
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
+  BrowserScreencastLaneViewers,
   BrowserScreencastOptions,
   BrowserScreencastSession,
   BrowserScreencastViewport
@@ -90,13 +91,13 @@ export async function startBrowserScreencast(
   const createLane = (
     cdpSessionId: string | undefined,
     budget: BrowserScreencastFrameBudget,
-    onFrame: BrowserScreencastOptions['onFrame']
+    viewers: BrowserScreencastLaneViewers
   ): BrowserScreencastLaneController => {
     const lane = createBrowserScreencastLane({
       webContents,
       dbg,
       cdpSessionId,
-      options: { ...options, ...budget, onFrame },
+      options: { ...options, ...budget, ...viewers },
       isStreamClosed: isClosed,
       isStreamStopping: isStopping,
       enqueue,
@@ -132,7 +133,7 @@ export async function startBrowserScreencast(
   }
   const openLane = async (
     budget: BrowserScreencastFrameBudget,
-    onFrame: BrowserScreencastOptions['onFrame']
+    viewers: BrowserScreencastLaneViewers
   ): Promise<BrowserScreencastLane> => {
     return enqueue(async () => {
       if (closed || stopping) {
@@ -148,7 +149,7 @@ export async function startBrowserScreencast(
         await detachQuirkyPageSession(webContents, sendPageCommand, cdpSessionId)
         throw new BrowserError('browser_error', 'Browser stream ended.')
       }
-      const opened = createLane(cdpSessionId, budget, onFrame)
+      const opened = createLane(cdpSessionId, budget, viewers)
       try {
         await opened.start()
       } catch (error) {
@@ -182,7 +183,10 @@ export async function startBrowserScreencast(
       await first
     })
 
-  const firstLane = createLane(undefined, options, options.onFrame)
+  const firstLane = createLane(undefined, options, {
+    onFrame: options.onFrame,
+    isViewerBacklogged: options.isViewerBacklogged
+  })
   const handlePageEvent = createBrowserScreencastPageEventHandler({
     options,
     isClosed,

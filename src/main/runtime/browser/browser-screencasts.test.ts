@@ -159,7 +159,7 @@ describe('screencast ownership', () => {
       let newerLaneFrame: BrowserScreencastOptions['onFrame'] | undefined
       const lane = { stop: () => {}, updateFrameBudget: async () => {} }
       vi.spyOn(session, 'openLane')
-        .mockImplementationOnce((_budget, onFrame) => {
+        .mockImplementationOnce((_budget, { onFrame }) => {
           if (firstReady === 'older') {
             newerLaneFrame = onFrame
           }
@@ -168,7 +168,7 @@ describe('screencast ownership', () => {
             updateStarted()
           })
         })
-        .mockImplementationOnce(async (_budget, onFrame) => {
+        .mockImplementationOnce(async (_budget, { onFrame }) => {
           newerLaneFrame = onFrame
           return lane
         })

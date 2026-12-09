@@ -7,6 +7,7 @@ import type {
 } from '../../browser/browser-screencast-stream-types'
 import type { ScreencastSubscriberDeliveryState } from '../browser-screencast-ghost-subscriber-eviction'
 import type { RpcBinarySender } from '../rpc/rpc-binary-sender'
+import type { BrowserScreencastFrameCredit } from './browser-screencast-frame-credit'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 
 export type BrowserScreencastParams = {
@@ -20,6 +21,7 @@ export type BrowserScreencastParams = {
   mobile?: boolean
   everyNthFrame?: number
   minFrameIntervalMs?: number
+  frameAck?: 1
   downloads?: 1
   driverEvents?: 1
   pointerEvents?: 1
@@ -49,6 +51,8 @@ export type ActiveBrowserScreencastSubscriber = {
   lane: ActiveBrowserScreencastLane
   pendingFrame: Uint8Array<ArrayBufferLike> | null
   pendingFrameRetry: ReturnType<typeof setTimeout> | null
+  frameCredit?: BrowserScreencastFrameCredit
+  stopFrameCredit?: () => void
   // Why: identifies the viewer across reconnects, which the RPC connectionId cannot — a new
   // socket never reuses the old id, so a reconnecting device would stack a second subscription.
   pairedDeviceId?: string

@@ -16,6 +16,7 @@ export type BrowserScreencastOptions = {
   everyNthFrame: number
   minFrameIntervalMs: number
   onFrame: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
+  isViewerBacklogged?: () => boolean
   onEvent?: (event: BrowserScreencastEvent) => void
   onError?: (message: string) => void
   noFrameMessage?: () => string | undefined
@@ -32,6 +33,11 @@ export type BrowserScreencastFrameBudget = Pick<
   'quality' | 'maxWidth' | 'maxHeight' | 'everyNthFrame' | 'minFrameIntervalMs'
 >
 
+export type BrowserScreencastLaneViewers = Pick<
+  BrowserScreencastOptions,
+  'onFrame' | 'isViewerBacklogged'
+>
+
 export type BrowserScreencastLane = {
   stop: () => void
   updateFrameBudget: (budget: BrowserScreencastFrameBudget) => Promise<void>
@@ -44,7 +50,7 @@ export type BrowserScreencastSession = {
   firstLane: BrowserScreencastLane
   openLane: (
     budget: BrowserScreencastFrameBudget,
-    onFrame: BrowserScreencastOptions['onFrame']
+    viewers: BrowserScreencastLaneViewers
   ) => Promise<BrowserScreencastLane>
 }
 

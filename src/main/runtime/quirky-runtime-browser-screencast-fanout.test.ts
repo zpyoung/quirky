@@ -231,12 +231,12 @@ describe('RuntimeBrowserCommands screencast fanout', () => {
         everyNthFrame: 1,
         minFrameIntervalMs: 100
       },
-      expect.any(Function)
+      expect.objectContaining({ onFrame: expect.any(Function) })
     )
     const desktopFrame = new Uint8Array([1, 2, 3])
     const phoneFrame = new Uint8Array([4, 5, 6])
     startBrowserScreencast.mock.calls[0][1].onFrame(desktopFrame)
-    openLane.mock.calls[0]?.[1](phoneFrame)
+    openLane.mock.calls[0]?.[1].onFrame(phoneFrame)
     expect(desktopSend).toHaveBeenCalledExactlyOnceWith(desktopFrame, { dropWhenBacklogged: true })
     expect(phoneSend).toHaveBeenCalledExactlyOnceWith(phoneFrame, { dropWhenBacklogged: true })
 

@@ -100,6 +100,7 @@ export type BrowserScreencastReadyResult = {
   tab: BrowserTabInfo
   driver?: RuntimeBrowserDriverState
   contextMenus?: true
+  frameAck?: true
 }
 
 export type BrowserScreencastEndResult = { type: 'end'; subscriptionId: string }

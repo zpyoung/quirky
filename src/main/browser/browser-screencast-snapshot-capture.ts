@@ -27,6 +27,7 @@ type BrowserScreencastSnapshotCaptureDeps = {
 
 export type BrowserScreencastSnapshotCapture = {
   emitSnapshotFrame: (initialOnly: boolean, generation?: number) => Promise<void>
+  emitStillFrame: () => Promise<void>
   scheduleNavigationFrameCapture: () => void
   clearNavigationCaptureTimer: () => void
   bumpGeneration: () => void
@@ -167,6 +168,7 @@ export function createBrowserScreencastSnapshotCapture(
 
   return {
     emitSnapshotFrame,
+    emitStillFrame: () => emitSnapshotFrame(false, ++snapshotGeneration),
     scheduleNavigationFrameCapture,
     clearNavigationCaptureTimer,
     bumpGeneration: () => {

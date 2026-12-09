@@ -7,6 +7,7 @@ import {
   type NewBrowserTabPopupRequest
 } from './browser-popup-new-tab-intent'
 import { enforceBrowserRouteWebRtcPolicy } from './browser-route-webrtc-policy'
+import { creditBrowserViewerInput } from './browser-page-input-credit'
 import {
   trackBrowserGuestInputGesture,
   type BrowserGuestInputGesture,
@@ -83,15 +84,20 @@ export function createBrowserRouteGuestPopupController(input: {
   const gestures = new Set<BrowserGuestInputGesture>()
   const popupWebContentsIds = new Set<number>()
   const { isAgentCommandShownHere, releaseAgentLead, openNewTabPopup } = input.dependencies
-  const gestureOptions = {
+  const gestureOptions = (guest: WebContents) => ({
     isAgentCommandShownHere,
     onActivatingInput: (byAgent: boolean) => {
-      if (!byAgent && !input.opener.isDestroyed()) {
+      const byViewer = creditBrowserViewerInput(guest)
+      if ((!byAgent || byViewer) && !input.opener.isDestroyed()) {
         releaseAgentLead?.(input.opener.id)
       }
     }
-  }
-  const openerGesture = trackBrowserGuestInputGesture(input.opener, undefined, gestureOptions)
+  })
+  const openerGesture = trackBrowserGuestInputGesture(
+    input.opener,
+    undefined,
+    gestureOptions(input.opener)
+  )
   gestures.add(openerGesture)
   // Why only dispose latches: fencing must be reversible, because a reconnected page regains
   // navigation authority and its OAuth popups have to work again. `isNavigationAllowed` is what
@@ -128,7 +134,7 @@ export function createBrowserRouteGuestPopupController(input: {
     if (!enforceBrowserRouteWebRtcPolicy(contents, () => {})) {
       return false
     }
-    const gesture = trackBrowserGuestInputGesture(contents, undefined, gestureOptions)
+    const gesture = trackBrowserGuestInputGesture(contents, undefined, gestureOptions(contents))
     gestures.add(gesture)
     try {
       // Descendants inherit the same envelope; nothing about being a popup relaxes it.

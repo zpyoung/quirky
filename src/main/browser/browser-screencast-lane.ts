@@ -4,6 +4,7 @@ import type { BrowserScreencastFrameMetadata } from '../../shared/browser-screen
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastFrameHandler } from './browser-screencast-cdp-events'
 import { createBrowserScreencastFramePacer } from './browser-screencast-frame-pacer'
+import { createBrowserScreencastMotionQuality } from './browser-screencast-motion-quality'
 import { createBrowserScreencastSnapshotCapture } from './browser-screencast-snapshot-capture'
 import type {
   BrowserScreencastFrameBudget,
@@ -86,11 +87,31 @@ export function createBrowserScreencastLane(
     applyDeviceMetricsOverride: deps.applyDeviceMetricsOverride,
     enqueue
   })
+  const motionQuality = createBrowserScreencastMotionQuality({
+    options,
+    isBacklogged: () => options.isViewerBacklogged?.() === true,
+    restartScreencast: () => {
+      void enqueue(async () => {
+        if (!isClosed() && !isStopping()) {
+          await startScreencast()
+        }
+      }).catch(() => {})
+    },
+    sendSharpFrame: () => {
+      void enqueue(snapshotCapture.emitStillFrame).catch(() => {})
+    }
+  })
   const handleFrame = createBrowserScreencastFrameHandler({
     options,
     isClosed,
     isStopping,
-    queueFrame: framePacer.queueFrame,
+    queueFrame: (frame) => {
+      const { imageWidth, imageHeight } = frame.metadata
+      motionQuality.noteLiveFrame(
+        imageWidth && imageHeight ? { width: imageWidth, height: imageHeight } : null
+      )
+      framePacer.queueFrame(frame)
+    },
     isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     paceDuplicateAck: framePacer.paceDuplicateAck,
     ackScreencastFrame: framePacer.ackFrame,
@@ -105,6 +126,7 @@ export function createBrowserScreencastLane(
       return
     }
     closed = true
+    motionQuality.dispose()
     snapshotCapture.clearNavigationCaptureTimer()
     framePacer.clearPending()
     deps.onStopped()
@@ -116,7 +138,7 @@ export function createBrowserScreencastLane(
         if (isClosed() || isStopping()) {
           return
         }
-        Object.assign(options, budget)
+        motionQuality.setFullBudget(budget)
         framePacer.invalidateDuplicateCache()
         // Chromium needs a restart for frame caps; the pacer reads its interval live.
         await startScreencast()
@@ -126,6 +148,7 @@ export function createBrowserScreencastLane(
         return
       }
       stopping = true
+      motionQuality.dispose()
       snapshotCapture.bumpGeneration()
       snapshotCapture.clearNavigationCaptureTimer()
       framePacer.clearPending(true)

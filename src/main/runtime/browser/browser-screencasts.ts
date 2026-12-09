@@ -12,15 +12,20 @@ import { rendererPublicationThrottle } from '../../window/renderer-publication-t
 import { mintBrowserScreencastSubscriptionId } from '../browser-screencast-subscription-id'
 import {
   cancelScreencastSubscriberFrameRetry,
-  deliverScreencastSubscriberFrame
+  deliverScreencastSubscriberFrame,
+  flushScreencastSubscriberFrame
 } from '../browser-screencast-subscriber-frame-delivery'
 import { INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY } from '../browser-screencast-ghost-subscriber-eviction'
 import {
   applyScreencastLaneFrameBudget,
   joinScreencastLane,
   leaveScreencastLane,
-  screencastLaneFrameDelivery
+  screencastLaneViewers
 } from './browser-screencast-page-lanes'
+import {
+  createBrowserScreencastFrameCredit,
+  registerBrowserScreencastFrameCredit
+} from './browser-screencast-frame-credit'
 import type { BrowserScreencastSession } from '../../browser/browser-screencast-stream-types'
 import type { RpcBinarySender } from '../rpc/rpc-binary-sender'
 import { getRuntimeDesktopSurface } from '../runtime-desktop-surface'
@@ -134,7 +139,7 @@ export class RuntimeBrowserScreencasts {
         ...budget,
         ...viewport,
         holdPaint: () => browserManager.holdPaintForCapture(guest.id),
-        onFrame: screencastLaneFrameDelivery(pendingRecord, firstFrames, (id, session) =>
+        ...screencastLaneViewers(pendingRecord, firstFrames, (id, session) =>
           this.leaveScreencastSubscriber(pendingRecord, id, session)
         ),
         onEvent: (event) => {
@@ -192,7 +197,7 @@ export class RuntimeBrowserScreencasts {
     }
     const page = active
     const lane = joinScreencastLane(page, budget, (frames) =>
-      screencastLaneFrameDelivery(page, frames, (id, session) =>
+      screencastLaneViewers(page, frames, (id, session) =>
         this.leaveScreencastSubscriber(page, id, session)
       )
     )
@@ -214,6 +219,17 @@ export class RuntimeBrowserScreencasts {
       ...(params.contextMenus === 1 && stream.pairedDeviceId ? { takesContextMenus: true } : {}),
       delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY
     }
+    if (params.frameAck === 1) {
+      const credit = createBrowserScreencastFrameCredit({
+        onCreditAvailable: () => flushScreencastSubscriberFrame(subscriber)
+      })
+      subscriber.frameCredit = credit
+      subscriber.stopFrameCredit = registerBrowserScreencastFrameCredit(
+        subscriptionId,
+        stream.pairedDeviceId,
+        credit
+      )
+    }
     active.subscribers.set(subscriptionId, subscriber)
     lane.frames.subscriptionIds.add(subscriptionId)
     // Why: normalizeScreencastViewport keeps undefined dimensions, so a sizeless
@@ -226,6 +242,7 @@ export class RuntimeBrowserScreencasts {
       session = await active.started
     } catch (error) {
       active.subscribers.get(subscriptionId)?.stopObservingDownloads?.()
+      cancelScreencastSubscriberFrameRetry(subscriber)
       active.subscribers.delete(subscriptionId)
       lane.frames.subscriptionIds.delete(subscriptionId)
       resolveSubscriberDone()
@@ -346,6 +363,7 @@ export class RuntimeBrowserScreencasts {
         browserPageId,
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
+        ...(subscriber.frameCredit ? { frameAck: true } : {}),
         ...(params.contextMenus === 1 && stream.emit && stream.pairedDeviceId
           ? { contextMenus: true }
           : {})

@@ -4,8 +4,10 @@ import { BrowserError } from '../../../browser/browser-error'
 import { respondToStreamedBrowserPagePrompt } from '../../../browser/browser-page-prompts'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/runtime-types'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../../runtime-browser-commands-factory'
+import { acknowledgeBrowserScreencastFrame } from '../../browser/browser-screencast-frame-credit'
 import {
   PagePromptAnswer,
+  ScreencastAck,
   ScreencastReclaimForDesktop,
   ScreencastUnsubscribe
 } from '../../../../shared/rpc-contract/browser-screencast-params'
@@ -30,6 +32,14 @@ export const BROWSER_SCREENCAST_METHODS = [
         signal,
         emit
       })
+  }),
+  defineMethod({
+    name: 'browser.screencast.ack',
+    permission: 'workspace',
+    params: ScreencastAck,
+    handler: (params, { pairedDeviceId }) => ({
+      credited: acknowledgeBrowserScreencastFrame(params.subscriptionId, pairedDeviceId, params.seq)
+    })
   }),
   defineMethod({
     name: 'browser.pagePromptAnswer',

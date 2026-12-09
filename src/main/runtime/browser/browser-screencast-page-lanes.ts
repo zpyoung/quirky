@@ -4,6 +4,7 @@ import {
 } from '../../browser/browser-screencast-frame-budget'
 import type {
   BrowserScreencastFrameBudget,
+  BrowserScreencastLaneViewers,
   BrowserScreencastOptions,
   BrowserScreencastSession
 } from '../../browser/browser-screencast-stream-types'
@@ -20,12 +21,12 @@ const MAX_SCREENCAST_LANES_PER_PAGE = 3
 
 type LanePage = Pick<ActiveBrowserScreencastPage, 'subscribers' | 'lanes'>
 
-export function screencastLaneFrameDelivery(
+export function screencastLaneViewers(
   page: LanePage & Pick<ActiveBrowserScreencastPage, 'session'>,
   frames: ScreencastLaneFrames,
   leave: (subscriptionId: string, session: BrowserScreencastSession) => void
-): BrowserScreencastOptions['onFrame'] {
-  return (bytes) => {
+): BrowserScreencastLaneViewers {
+  const onFrame: BrowserScreencastOptions['onFrame'] = (bytes) => {
     frames.lastFrame = isRemoteRuntimeBinaryFrameWithinLimit(bytes) ? bytes : null
     let ghosts: string[] | undefined
     for (const subscriptionId of frames.subscriptionIds) {
@@ -45,12 +46,23 @@ export function screencastLaneFrameDelivery(
     }
     return true
   }
+  return {
+    onFrame,
+    isViewerBacklogged: () => {
+      for (const id of frames.subscriptionIds) {
+        if (page.subscribers.get(id)?.pendingFrame != null) {
+          return true
+        }
+      }
+      return false
+    }
+  }
 }
 
 export function joinScreencastLane(
   page: LanePage & Pick<ActiveBrowserScreencastPage, 'started'>,
   budget: BrowserScreencastFrameBudget,
-  onFrame: (frames: ScreencastLaneFrames) => BrowserScreencastOptions['onFrame']
+  resolveViewers: (frames: ScreencastLaneFrames) => BrowserScreencastLaneViewers
 ): ActiveBrowserScreencastLane {
   const same = page.lanes.find((lane) =>
     browserScreencastFrameBudgetsEqual(lane.appliedBudget, budget)
@@ -60,7 +72,7 @@ export function joinScreencastLane(
   }
   if (page.lanes.length < MAX_SCREENCAST_LANES_PER_PAGE) {
     const frames: ScreencastLaneFrames = { subscriptionIds: new Set(), lastFrame: null }
-    const opened = page.started.then((session) => session.openLane(budget, onFrame(frames)))
+    const opened = page.started.then((session) => session.openLane(budget, resolveViewers(frames)))
     void opened.catch(() => {})
     const lane = { opened, frames, appliedBudget: budget }
     page.lanes.push(lane)

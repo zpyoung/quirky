@@ -1,8 +1,8 @@
 import type { WebContents } from 'electron'
-import type { RpcCallerIdentity } from '../runtime/rpc/rpc-caller-identity'
+import { isAgentRpcCaller, type RpcCallerIdentity } from '../runtime/rpc/rpc-caller-identity'
 import { BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS } from './browser-guest-input-gesture'
 
-const commandByGuest = new WeakMap<WebContents, string>()
+const commandByGuest = new WeakMap<WebContents, { deviceId?: string }>()
 const creditByGuest = new WeakMap<WebContents, { deviceId: string; time: number }>()
 
 export async function runWithBrowserViewerInput<T>(
@@ -10,24 +10,29 @@ export async function runWithBrowserViewerInput<T>(
   caller: RpcCallerIdentity | undefined,
   run: () => Promise<T>
 ): Promise<T> {
-  if (!guest || caller?.kind !== 'paired-device') {
+  if (!guest || !caller || isAgentRpcCaller(caller)) {
     return run()
   }
-  commandByGuest.set(guest, caller.deviceId)
+  const command = { deviceId: caller.kind === 'paired-device' ? caller.deviceId : undefined }
+  commandByGuest.set(guest, command)
   try {
     return await run()
   } finally {
-    commandByGuest.delete(guest)
+    if (commandByGuest.get(guest) === command) {
+      commandByGuest.delete(guest)
+    }
   }
 }
 
-export function creditBrowserViewerInput(guest: WebContents): void {
-  const deviceId = commandByGuest.get(guest)
+export function creditBrowserViewerInput(guest: WebContents): boolean {
+  const command = commandByGuest.get(guest)
+  const deviceId = command?.deviceId
   if (deviceId) {
     creditByGuest.set(guest, { deviceId, time: Date.now() })
   } else {
     creditByGuest.delete(guest)
   }
+  return command !== undefined
 }
 
 export function takeBrowserViewerInputCredit(guest: WebContents): string | undefined {

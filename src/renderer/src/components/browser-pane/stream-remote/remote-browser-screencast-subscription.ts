@@ -1,4 +1,6 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
+import { readBrowserScreencastFrameSeq } from '../../../../../shared/browser-screencast-protocol'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type {
   BrowserScreencastReadyResult,
   BrowserScreencastResult
@@ -90,6 +92,40 @@ export async function openRemoteBrowserScreencastStream(
     worktree: request.worktree,
     pageId: request.pageId
   }
+  const ackLifetime = new AbortController()
+  let ackSubscriptionId: string | undefined
+  let pendingAck: number | null = null
+  let ackInFlight = false
+  const sendAck = (): void => {
+    if (
+      !ackSubscriptionId ||
+      pendingAck === null ||
+      ackInFlight ||
+      !events.isCurrent() ||
+      ackLifetime.signal.aborted
+    ) {
+      return
+    }
+    const seq = pendingAck
+    pendingAck = null
+    ackInFlight = true
+    void callRuntimeRpc(
+      dialogPage.target,
+      'browser.screencast.ack',
+      { subscriptionId: ackSubscriptionId, seq },
+      {
+        skipCompatibilityCheck: true,
+        suppressFeatureInteraction: true,
+        timeoutMs: 5000,
+        signal: ackLifetime.signal
+      }
+    )
+      .catch(() => {})
+      .finally(() => {
+        ackInFlight = false
+        sendAck()
+      })
+  }
   const subscription = await subscribe(
     {
       selector: request.environmentId,
@@ -110,6 +146,7 @@ export async function openRemoteBrowserScreencastStream(
         downloads: 1,
         driverEvents: 1,
         pointerEvents: 1,
+        frameAck: 1,
         ...(events.pagePrompts ? { pagePrompts: 1 } : {}),
         ...(events.onAgentCursor ? { agentCursor: 1 } : {}),
         ...(events.onContextMenu ? { contextMenus: 1 } : {}),
@@ -121,8 +158,32 @@ export async function openRemoteBrowserScreencastStream(
       timeoutMs: 15_000
     },
     {
-      onResponse: (response) => dispatchScreencastResponse(response, events, dialogPage),
-      onBinary: (bytes) => events.onFrame(bytes),
+      onResponse: (response) => {
+        if (
+          response.ok &&
+          response.result &&
+          typeof response.result === 'object' &&
+          'type' in response.result &&
+          response.result.type === 'ready' &&
+          'frameAck' in response.result &&
+          response.result.frameAck === true &&
+          'subscriptionId' in response.result &&
+          typeof response.result.subscriptionId === 'string'
+        ) {
+          ackSubscriptionId = response.result.subscriptionId
+        }
+        dispatchScreencastResponse(response, events, dialogPage)
+      },
+      onBinary: (bytes) => {
+        if (ackSubscriptionId && events.isCurrent()) {
+          const seq = readBrowserScreencastFrameSeq(bytes)
+          if (seq !== null) {
+            pendingAck = Math.max(pendingAck ?? 0, seq)
+            sendAck()
+          }
+        }
+        events.onFrame(bytes)
+      },
       onError: (error) => {
         if (!events.isCurrent()) {
           return
@@ -134,6 +195,7 @@ export async function openRemoteBrowserScreencastStream(
         events.onTransportError(error.message)
       },
       onClose: () => {
+        ackLifetime.abort()
         events.pagePrompts?.closeAll()
         events.javaScriptDialog.close()
         events.onClosed()
@@ -142,6 +204,7 @@ export async function openRemoteBrowserScreencastStream(
   )
   return {
     unsubscribe: () => {
+      ackLifetime.abort()
       events.javaScriptDialog.close()
       events.pagePrompts?.closeAll()
       subscription.unsubscribe()

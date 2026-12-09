@@ -116,6 +116,18 @@ export function encodeBrowserScreencastFrame(frame: BrowserScreencastFrame): Uin
   return out
 }
 
+export function readBrowserScreencastFrameSeq(bytes: Uint8Array): number | null {
+  if (
+    bytes.byteLength < HEADER_BYTES ||
+    bytes[0] !== BROWSER_SCREENCAST_KIND ||
+    bytes[1] !== BROWSER_SCREENCAST_VERSION ||
+    bytes[2] !== BrowserScreencastOpcode.Frame
+  ) {
+    return null
+  }
+  return new DataView(bytes.buffer, bytes.byteOffset, HEADER_BYTES).getUint32(4, true)
+}
+
 export function decodeBrowserScreencastFrame(bytes: Uint8Array): BrowserScreencastFrame | null {
   if (bytes.byteLength < HEADER_BYTES) {
     return null

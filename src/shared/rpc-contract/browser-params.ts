@@ -61,6 +61,7 @@ export const Screencast = BrowserTarget.extend({
   mobile: OptionalBoolean,
   everyNthFrame: OptionalFiniteNumber,
   minFrameIntervalMs: OptionalFiniteNumber,
+  frameAck: z.literal(1).optional(),
   downloads: z.literal(1).optional(),
   driverEvents: z.literal(1).optional(),
   pointerEvents: z.literal(1).optional(),
