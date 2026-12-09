@@ -60,6 +60,7 @@ describe('media preview protocol', () => {
     sender: {
       id: 24859,
       on: vi.fn().mockImplementation((name, callback) => emitter.on(name, callback)),
+      once: vi.fn().mockImplementation((name, callback) => emitter.once(name, callback)),
       removeListener: vi
         .fn()
         .mockImplementation((name, callback) => emitter.removeListener(name, callback))
@@ -280,7 +281,7 @@ describe('media preview protocol', () => {
 
     it('streams a remote image or PDF to its viewer, refusing a proven-oversized image', async () => {
       vi.mocked(readRemotePreviewRange).mockImplementation(async (address) =>
-        address.relativePath.endsWith('.pdf') ? new TextEncoder().encode('%PDF-1.7') : png(4, 3)
+        address.relativePath?.endsWith('.pdf') ? new TextEncoder().encode('%PDF-1.7') : png(4, 3)
       )
       await expect(
         grantRemoteFilePreview(event, addr('docs/shot.png'), store)
@@ -300,7 +301,7 @@ describe('media preview protocol', () => {
         'Image dimensions exceed the preview safety limit'
       )
       vi.mocked(readRemotePreviewRange).mockImplementation(async (address) =>
-        address.relativePath.endsWith('.pdf') ? new TextEncoder().encode('%PDF-1.7') : png(4, 3)
+        address.relativePath?.endsWith('.pdf') ? new TextEncoder().encode('%PDF-1.7') : png(4, 3)
       )
       vi.mocked(statRemotePreviewFile).mockResolvedValueOnce({ size: 60 * 1024 * 1024, mtime: 1 })
       // An <img> decodes the whole file, so images keep the 50 MB cap; PDFs read by range don't.

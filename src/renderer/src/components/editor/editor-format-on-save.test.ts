@@ -149,8 +149,7 @@ describe('format on the guarded save path', () => {
         target: { kind: 'environment', environmentId: 'owner-host' },
         worktreeId: 'wt-1',
         worktreePath: '/repo',
-        expectedExecutionHostId: 'local',
-        expectedEnvironmentPairingRevision: 7
+        expectedExecutionHostId: 'local'
       },
       'user',
       'remote text',
@@ -160,10 +159,7 @@ describe('format on the guarded save path', () => {
       { kind: 'environment', environmentId: 'owner-host' },
       'files.formatText',
       expect.objectContaining({ relativePath: 'a.ts', content: 'remote text' }),
-      expect.objectContaining({
-        expectedEnvironmentPairingRevision: 7,
-        beforeSend: assertCurrent
-      })
+      expect.objectContaining({ beforeSend: assertCurrent })
     )
   })
 

@@ -17,6 +17,7 @@ const emitter = new EventEmitter()
 const sender = {
   id: 7101,
   on: vi.fn().mockImplementation((name, callback) => emitter.on(name, callback)),
+  once: vi.fn().mockImplementation((name, callback) => emitter.once(name, callback)),
   removeListener: vi
     .fn()
     .mockImplementation((name, callback) => emitter.removeListener(name, callback))

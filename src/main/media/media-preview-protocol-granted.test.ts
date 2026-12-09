@@ -37,6 +37,7 @@ describe('a granted remote preview', () => {
     sender: {
       id: 24860,
       on: vi.fn().mockImplementation((name, callback) => emitter.on(name, callback)),
+      once: vi.fn().mockImplementation((name, callback) => emitter.once(name, callback)),
       removeListener: vi
         .fn()
         .mockImplementation((name, callback) => emitter.removeListener(name, callback))

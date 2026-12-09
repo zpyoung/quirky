@@ -56,6 +56,7 @@ describe('zoomPdfViewerWithWheel', () => {
   function viewerAt(scale: number) {
     return {
       currentScale: scale,
+      currentScaleValue: String(scale),
       container: {
         scrollLeft: 100,
         scrollTop: 400,

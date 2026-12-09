@@ -104,7 +104,7 @@ export function RepositoryFormatterSection({
                 'settings.repositoryFormatter.placeholder',
                 'npx --no-install prettier --stdin-filepath "${file}"'
               )}
-              variant="code"
+              className="font-mono text-xs"
               disabled={saving}
               aria-invalid={Boolean(error)}
             />
@@ -123,7 +123,7 @@ export function RepositoryFormatterSection({
               id={includeId}
               value={include}
               onChange={(event) => setInclude(event.target.value)}
-              variant="code"
+              className="font-mono text-xs"
               rows={2}
               disabled={saving}
             />
