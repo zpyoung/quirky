@@ -65,7 +65,10 @@ async function exercise(
       permissions: metadata.permissions,
       host_permissions: metadata.hostPermissions,
       commands: {
-        toggle: { suggested_key: { mac: 'Option+Shift+Period' }, description: 'Toggle page mode' }
+        toggle: {
+          suggested_key: { default: 'Alt+Shift+Period', mac: 'Option+Shift+Period' },
+          description: 'Toggle page mode'
+        }
       },
       background: {
         service_worker: 'scripts/background.js',
