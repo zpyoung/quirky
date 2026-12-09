@@ -35,7 +35,8 @@ describe('a pane main closed before its tab mounted, in a layout-owner build', (
     expect(hasTerminalPaneSplitMountLease('tab-1')).toBe(false)
     expect(closed).toHaveBeenCalledWith({
       tabId: 'tab-1',
-      leafId: '22222222-2222-4222-8222-222222222222'
+      leafId: '22222222-2222-4222-8222-222222222222',
+      lastPaneCloseReason: 'requested'
     })
   })
 })
