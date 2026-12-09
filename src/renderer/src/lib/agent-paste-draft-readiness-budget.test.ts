@@ -52,9 +52,10 @@ describe('pty-bound agent draft readiness budget', () => {
         })
     )
     testState.inspectProcess.mockReset()
+    // a wrapper shell with a running child, so the exited-agent check lets the paste submit
     testState.inspectProcess.mockResolvedValue({
       foregroundProcess: 'bash',
-      hasChildProcesses: false
+      hasChildProcesses: true
     })
     testState.sendInput.mockReset()
     testState.sendInput.mockResolvedValue(true)
