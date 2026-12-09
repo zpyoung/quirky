@@ -8,10 +8,14 @@ import {
   browserDownloadToastId,
   emitBrowserClientHostedDownloadNotice
 } from '../browser-client-hosted-download-notices'
+import { formatBrowserRemoteDownloadMessage } from '../browser-download-destination-toast'
+import { offerRemoteBrowserDownloadCopy } from './remote-browser-download-copy'
 
 export function showRemoteBrowserDownloadNotice(
   event: BrowserScreencastDownloadResult,
-  environmentId: string
+  environmentId: string,
+  expectedEnvironmentPairingRevision: number | undefined,
+  expectedEnvironmentRuntimeId: string
 ): void {
   const { download } = event
   const hostLabel = selectExecutionHostDisplayLabel(
@@ -32,6 +36,28 @@ export function showRemoteBrowserDownloadNotice(
     return
   }
   const { savePath } = event.download
+  const filename = savePath?.split('/').at(-1) ?? ''
+  if (
+    event.copyId &&
+    event.download.status === 'completed' &&
+    savePath &&
+    filename &&
+    !event.download.remoteDestination &&
+    offerRemoteBrowserDownloadCopy({
+      toastId: browserDownloadToastId(download.downloadId),
+      savedOnServer: formatBrowserRemoteDownloadMessage({
+        workspaceRelativePath: savePath,
+        hostLabel
+      }),
+      environmentId,
+      copyId: event.copyId,
+      filename,
+      expectedEnvironmentPairingRevision,
+      expectedEnvironmentRuntimeId
+    })
+  ) {
+    return
+  }
   emitBrowserClientHostedDownloadNotice(
     {
       ...event.download,
@@ -39,6 +65,6 @@ export function showRemoteBrowserDownloadNotice(
         ? { remoteDestination: { workspaceRelativePath: savePath, hostLabel } }
         : {})
     },
-    savePath?.split('/').at(-1) ?? ''
+    filename
   )
 }

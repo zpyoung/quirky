@@ -17,6 +17,8 @@ import type {
 } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
 import { showRemoteBrowserDownloadNotice } from './remote-browser-download-notice'
+import { supportsRemoteBrowserDownloadCopies } from './remote-browser-download-copy'
+import { saveRemoteBrowserPagePrint } from './remote-browser-page-print'
 import type {
   BrowserScreencastContextMenuResult,
   BrowserScreencastDriverResult,
@@ -27,6 +29,8 @@ import type {
 import type { BrowserAgentPointerPoint } from '../../../../../shared/browser-agent-activity-contract'
 import type { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 import { supportsLocalStreamedBrowserFiles } from './remote-browser-viewer-files'
+import { isWebClientLocation } from '@/lib/web-client-location'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/runtime-environment-revision'
 
 export type RemoteBrowserScreencastSubscribe = (
   args: { selector: string; method: string; params?: unknown; timeoutMs?: number },
@@ -97,6 +101,7 @@ export async function openRemoteBrowserScreencastStream(
   updateViewport: (viewport: BrowserScreencastViewportUpdate) => Promise<boolean> | null
 }> {
   recordE2eScreencastSubscribe()
+  const pairingRevision = captureRuntimeEnvironmentRequestRevision(request.environmentId)
   const dialogPage: RemoteBrowserDialogPage = {
     target: { kind: 'environment', environmentId: request.environmentId },
     worktree: request.worktree,
@@ -121,6 +126,8 @@ export async function openRemoteBrowserScreencastStream(
           request.viewportSize?.device?.deviceScaleFactor ?? request.deviceScaleFactor,
         mobile: request.viewportSize?.device?.mobile === true,
         downloads: 1,
+        ...(supportsRemoteBrowserDownloadCopies() ? { downloadCopyStreams: 1 } : {}),
+        ...(isWebClientLocation() ? {} : { prints: 1 }),
         driverEvents: 1,
         pointerEvents: 1,
         frameAck: 1,
@@ -137,7 +144,7 @@ export async function openRemoteBrowserScreencastStream(
     },
     {
       onResponse: (response) =>
-        dispatchScreencastResponse(response, events, dialogPage, control.onReady),
+        dispatchScreencastResponse(response, events, dialogPage, pairingRevision, control.onReady),
       onBinary: (bytes) => {
         control.noteFrame(bytes)
         events.onFrame(bytes)
@@ -176,6 +183,7 @@ function dispatchScreencastResponse(
   response: RuntimeRpcResponse<unknown>,
   events: RemoteBrowserScreencastEvents,
   dialogPage: RemoteBrowserDialogPage,
+  pairingRevision: number | undefined,
   onReady: (event: BrowserScreencastReadyResult) => void
 ): void {
   if (!events.isCurrent()) {
@@ -230,10 +238,22 @@ function dispatchScreencastResponse(
     events.pagePrompts?.show(event.request, dialogPage, response._meta.runtimeId)
   } else if (event.type === 'pagePromptClosed') {
     events.pagePrompts?.close(event.requestId)
-  } else if (event.type === 'downloadRequested' || event.type === 'downloadFinished') {
+  } else if (
+    (event.type === 'downloadRequested' || event.type === 'downloadFinished') &&
+    dialogPage.target.kind === 'environment'
+  ) {
     showRemoteBrowserDownloadNotice(
       event,
-      dialogPage.target.kind === 'environment' ? dialogPage.target.environmentId : ''
+      dialogPage.target.environmentId,
+      pairingRevision,
+      response._meta.runtimeId
+    )
+  } else if (event.type === 'print' && !isWebClientLocation()) {
+    void saveRemoteBrowserPagePrint(
+      dialogPage.target,
+      event,
+      pairingRevision,
+      response._meta.runtimeId
     )
   } else if (event.type === 'error') {
     events.onFailed(event.message)

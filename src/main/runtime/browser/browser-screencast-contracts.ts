@@ -24,6 +24,8 @@ export type BrowserScreencastParams = {
   frameAck?: 1
   binaryControl?: 1
   downloads?: 1
+  downloadCopyStreams?: 1
+  prints?: 1
   driverEvents?: 1
   pointerEvents?: 1
   pagePrompts?: 1

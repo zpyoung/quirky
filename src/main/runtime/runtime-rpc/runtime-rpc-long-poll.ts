@@ -62,6 +62,7 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   if (
     request.method === 'terminal.wait' ||
     request.method === 'ask.wait' ||
+    request.method === 'browser.downloadCopyStream' ||
     request.method === 'agentSession.consult.wait'
   ) {
     return 'wait'

@@ -110,7 +110,8 @@ export type BrowserScreencastDialogResult = { type: 'dialog'; dialogType: string
 export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
 export type BrowserScreencastDownloadResult =
   | { type: 'downloadRequested'; download: BrowserDownloadRequestedEvent }
-  | { type: 'downloadFinished'; download: BrowserDownloadFinishedEvent }
+  | { type: 'downloadFinished'; download: BrowserDownloadFinishedEvent; copyId?: string }
+export type BrowserScreencastPrintResult = { type: 'print'; printId: string; title: string }
 export type BrowserScreencastPagePrompt =
   | { type: 'pagePrompt'; request: BrowserPagePromptRequest<BrowserStreamedPagePromptKind> }
   | { type: 'pagePromptClosed'; requestId: string }
@@ -153,6 +154,7 @@ export type BrowserScreencastResult =
   | BrowserScreencastDialogResult
   | BrowserScreencastDialogClosedResult
   | BrowserScreencastDownloadResult
+  | BrowserScreencastPrintResult
   | BrowserScreencastDriverResult
   | { type: 'pointer'; pointer: BrowserScreencastPointer }
   | { type: 'agentCursor'; point: BrowserAgentPointerPoint | null }

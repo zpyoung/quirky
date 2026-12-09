@@ -389,7 +389,19 @@
     },
     "serverPage": {
       "download": {
-        "started": "Downloading to {{path}} on {{host}}"
+        "started": "Downloading to {{path}} on {{host}}",
+        "saveHere": "Save to this computer",
+        "copying": "Downloading {{filename}} to this computer…",
+        "cancelCopy": "Cancel",
+        "copied": "Saved to {{path}}",
+        "showInFinder": "Show in Finder",
+        "copyFailed": "Couldn’t save {{filename}} to this computer."
+      },
+      "print": {
+        "failed": "Couldn’t save the page as a PDF",
+        "saved": "Saved PDF to {{path}}",
+        "open": "Open PDF",
+        "openFailed": "Couldn’t open the saved PDF"
       }
     },
     "viewerFiles": {

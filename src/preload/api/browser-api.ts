@@ -1,4 +1,8 @@
 import type {
+  BrowserServerDownloadCopyArgs,
+  BrowserServerDownloadCopyResult
+} from '../../shared/browser-server-download-copy'
+import type {
   BrowserGuestIdleDiscardRequest,
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
@@ -214,6 +218,10 @@ export type BrowserApi = {
     callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
   ) => () => void
   cancelDownload: (args: { downloadId: string }) => Promise<boolean>
+  copyServerDownload?: (
+    args: BrowserServerDownloadCopyArgs
+  ) => Promise<BrowserServerDownloadCopyResult>
+  cancelServerDownloadCopy?: (args: { copyId: string }) => Promise<boolean>
   setGrabMode: (args: BrowserSetGrabModeArgs) => Promise<BrowserSetGrabModeResult>
   awaitGrabSelection: (args: BrowserAwaitGrabSelectionArgs) => Promise<BrowserGrabResult>
   cancelGrab: (args: BrowserCancelGrabArgs) => Promise<boolean>

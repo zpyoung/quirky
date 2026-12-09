@@ -13,6 +13,7 @@ import {
   isOffscreenBrowserGuest
 } from './offscreen-page-viewport-capture-gate'
 import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
+import { creditBrowserViewerPrintInput } from './browser-page-input-credit'
 
 // Why: Chromium resizes the page's view for these without checking the view still exists
 // (WebContentsImpl::SetDeviceEmulationSize). A crashed renderer takes its view with it until the
@@ -96,12 +97,23 @@ export function sendGuestCdpCommand(
       command: string,
       args?: Record<string, unknown>,
       targetSession?: string
-    ): Promise<unknown> =>
-      Promise.resolve(
+    ): Promise<unknown> => {
+      const type = args?.type
+      if (
+        (command === 'Input.dispatchMouseEvent' &&
+          (type === 'mousePressed' || type === 'mouseReleased')) ||
+        (command === 'Input.dispatchKeyEvent' && (type === 'keyDown' || type === 'rawKeyDown')) ||
+        (command === 'Input.dispatchTouchEvent' && (type === 'touchStart' || type === 'touchEnd'))
+      ) {
+        assertRemoteCliPageAccess(guest.id)
+        creditBrowserViewerPrintInput(guest)
+      }
+      return Promise.resolve(
         targetSession === undefined
           ? guest.debugger.sendCommand(command, args)
           : guest.debugger.sendCommand(command, args, targetSession)
       )
+    }
     return trackRemoteCliInput(guest.id, method, params, () =>
       method === 'Input.dispatchMouseEvent' &&
       sessionId === undefined &&
