@@ -8,35 +8,23 @@ import {
   useSyncExternalStore
 } from 'react'
 import { useFocusEffect, useNavigation } from 'expo-router'
-import { isTerminalLeafId, makePaneKey } from '../../../src/shared/stable-pane-id'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../src/shared/structured-agent-session-projection'
 import { translate } from '../i18n/mobile-i18n'
-import {
-  useWorkspaceExecutionHost,
-  workspaceRouteHref
-} from '../navigation/workspace-execution-host'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useClipboardWriter } from '../platform/clipboard'
 import { triggerError } from '../platform/haptics'
 import { dictationAnnounceCopy } from '../dictation/mobile-dictation-announce-copy'
-import type { MobileDictationAwayTarget } from '../dictation/mobile-dictation-away-insert'
 import {
   readChatComposerDictationTarget,
   type MobileNativeChatDictationPreview
 } from '../dictation/mobile-dictation-composer-context'
-import { useMobileDictationHost } from '../dictation/mobile-dictation-host'
+import { useMobileDictationHost } from '../dictation/mobile-dictation-host-context'
 import { useMobileDictationLeaveHold } from '../dictation/mobile-dictation-leave-hold'
 import {
   dictationFailureMessage,
   isDictationSetupRequiredError
 } from '../dictation/mobile-dictation-setup'
 import { mobileDictationShownOnScreen } from '../dictation/mobile-dictation-shown'
-import {
-  insertDictationText,
-  type MobileDictationAnchor
-} from '../dictation/mobile-dictation-text-insertion'
+import { insertDictationText } from '../dictation/mobile-dictation-text-insertion'
 import { nativeChatDictationCopy } from '../dictation/mobile-session-native-chat-dictation-copy'
 import {
   useDictationComputerName,
@@ -46,7 +34,10 @@ import { useMobileSessionDictationSetup } from '../dictation/use-mobile-session-
 import { routeDictationTranscript } from '../terminal/terminal-live-dictation-routing'
 import { editMobileNativeChatDraft } from './mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
-import type { MobileSessionTab } from './mobile-session-route-types'
+import {
+  mobileSessionDictationDestination,
+  type MobileDictationCapturedTarget
+} from './mobile-session-dictation-destination'
 import { notificationPaneTab } from './notification-pane-tab'
 import { useMobileNativeChatController } from './use-mobile-native-chat-controller'
 import { useMobileNativeChatInputLease } from './use-mobile-native-chat-input-lease'
@@ -56,29 +47,6 @@ import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
 
 const SESSION_ROUTE_NAME = '[hostId]/session/[worktreeId]'
-
-type DictationCapturedTarget =
-  | {
-      readonly field: 'chat'
-      readonly scope: string | null
-      readonly anchor: MobileDictationAnchor | null
-    }
-  | { readonly field: 'live'; readonly handle: string }
-  | { readonly field: 'buffered'; readonly handle: string | null }
-  | null
-
-function sessionTabPaneKey(tab: MobileSessionTab | null): string | undefined {
-  if (!tab) {
-    return undefined
-  }
-  if (tab.type === 'terminal' && tab.leafId && isTerminalLeafId(tab.leafId)) {
-    return makePaneKey(tab.parentTabId ?? tab.id, tab.leafId)
-  }
-  if (tab.type === 'agent-session') {
-    return structuredAgentSessionPaneKey(structuredAgentSessionTabId(tab.sessionId), tab.sessionId)
-  }
-  return undefined
-}
 
 export function useMobileSessionNativeChatDictation(
   scope: MobileSessionFeedbackCapabilitiesModel,
@@ -191,8 +159,8 @@ export function useMobileSessionNativeChatDictation(
   )
   const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
 
-  const [capturedTarget, setCapturedTarget] = useState<DictationCapturedTarget>(null)
-  const capturedTargetRef = useRef<DictationCapturedTarget>(null)
+  const [capturedTarget, setCapturedTarget] = useState<MobileDictationCapturedTarget | null>(null)
+  const capturedTargetRef = useRef<MobileDictationCapturedTarget | null>(null)
 
   const reportDictationFailure = useCallback(
     (err: unknown) => {
@@ -384,7 +352,7 @@ export function useMobileSessionNativeChatDictation(
       : null
     dictationRouteContextRef.current = routeContext
 
-    const nextTarget: DictationCapturedTarget = showNativeChat
+    const nextTarget: MobileDictationCapturedTarget = showNativeChat
       ? {
           field: 'chat',
           scope: nativeChatScopeKey,
@@ -396,41 +364,20 @@ export function useMobileSessionNativeChatDictation(
     capturedTargetRef.current = nextTarget
     setCapturedTarget(nextTarget)
 
-    const awayTarget: MobileDictationAwayTarget =
-      nextTarget.field === 'chat'
-        ? nextTarget.scope === null
-          ? null
-          : { field: 'chat', scope: nextTarget.scope }
-        : nextTarget.field === 'live'
-          ? { field: 'live', handle: nextTarget.handle }
-          : nextTarget.handle
-            ? { field: 'live', handle: nextTarget.handle }
-            : null
-
-    const paneKey = sessionTabPaneKey(activeSessionTab)
-    const title = activeSessionTab?.title || worktreeName || 'Session'
-    const query = new URLSearchParams()
-    if (worktreeName) {
-      query.set('name', worktreeName)
-    }
-    if (paneKey) {
-      query.set('paneKey', paneKey)
-    }
-    const qs = query.toString()
-    const href = workspaceRouteHref(
-      `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${qs ? `?${qs}` : ''}`,
-      executionHost
-    )
+    const destination = mobileSessionDictationDestination(nextTarget, {
+      hostId,
+      worktreeId,
+      worktreeName,
+      executionHost,
+      activeSessionTab
+    })
 
     void startHost({
       instance,
       sessionKey,
       client,
       hostId,
-      target: awayTarget,
-      title,
-      paneKey,
-      href,
+      ...destination,
       dictationMode,
       silenceSeconds,
       removeFillerWords,

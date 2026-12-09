@@ -24,8 +24,6 @@ import {
 } from './use-mobile-dictation-announcements'
 import { useMobileDictationSilenceStop } from './use-mobile-dictation-silence-stop'
 
-export { useMobileDictationHost } from './mobile-dictation-host-context'
-
 // The owner's screen; startingOnly asks only for the screen that started it.
 function screenFor(
   screens: ReadonlySet<MobileDictationScreen>,
