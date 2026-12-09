@@ -93,9 +93,13 @@ async function claudeLaunchFile(servers: readonly DeliveredServer[]): Promise<st
   return path
 }
 
+const isTomlControl = (code: number): boolean => (code < 0x20 && code !== 0x09) || code === 0x7f
+
 /** `value` as a TOML literal string, or null when it holds a quote or control character. */
 function tomlLiteral(value: string): string | null {
-  return /['\u0000-\u0008\u000a-\u001f\u007f]/.test(value) ? null : `'${value}'`
+  return value.includes("'") || [...value].some((char) => isTomlControl(char.charCodeAt(0)))
+    ? null
+    : `'${value}'`
 }
 
 const TOML_BARE_KEY = /^[A-Za-z0-9_-]+$/
