@@ -66,7 +66,13 @@ vi.mock('../browser/browser-cookie-import', () => ({
   selectBrowserProfile: vi.fn()
 }))
 
-import { registerBrowserHandlers } from './browser'
+vi.mock('./ssh/ssh', () => ({ getSshConnectionStore: () => null }))
+vi.mock(import('../browser/client-route-cookie-import-source-store'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  recordClientRouteCookieImportSource: vi.fn()
+}))
+
+import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
 import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
 
 describe('browser session profile IPC', () => {
@@ -99,7 +105,7 @@ describe('browser session profile IPC', () => {
     event: { sender: Electron.WebContents },
     mode: unknown
   ) => Promise<unknown> {
-    registerBrowserHandlers()
+    registerBrowserSessionProfileHandlers()
     return handleMock.mock.calls.find(([channel]) => channel === 'browser:identity:set')?.[1]
   }
 
@@ -126,7 +132,7 @@ describe('browser session profile IPC', () => {
     event: { sender: Electron.WebContents },
     args: { environmentId: string }
   ) => unknown {
-    registerBrowserHandlers()
+    registerBrowserSessionProfileHandlers()
     return handleMock.mock.calls.find(
       ([channel]) => channel === 'browser:session:detectBrowsersForClientHost'
     )?.[1]
@@ -179,7 +185,8 @@ describe('browser session profile IPC', () => {
       source: null
     }
     createProfileMock.mockReturnValue(profile)
-    registerBrowserHandlers()
+    setTrustedBrowserRendererWebContentsId(91)
+    registerBrowserSessionProfileHandlers()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registered test handler is selected by its exact channel and called with its declared boundary shape.
     const createHandler = handleMock.mock.calls.find(
       ([channel]) => channel === 'browser:session:createProfile'
@@ -204,7 +211,7 @@ describe('browser session profile IPC', () => {
     event: { sender: Electron.WebContents },
     args: { profileId: string; sshTargetId?: string }
   ) => Promise<{ ok: boolean; reason?: string }> {
-    registerBrowserHandlers()
+    registerBrowserSessionProfileHandlers()
     return handleMock.mock.calls.find(
       ([channel]) => channel === 'browser:session:importCookies'
     )?.[1]

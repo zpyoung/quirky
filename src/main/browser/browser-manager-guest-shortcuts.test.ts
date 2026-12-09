@@ -150,17 +150,7 @@ describe('browserManager', () => {
         alt: false,
         shift: false
       },
-      // Why: Quirky binds these to sidebar and workspace-list actions, but in a page they are bold
-      // and select-to-start, so only tab chords cross over.
-      {
-        type: 'keyDown',
-        code: 'KeyB',
-        key: 'b',
-        meta: process.platform === 'darwin',
-        control: process.platform !== 'darwin',
-        alt: false,
-        shift: false
-      },
+      // Why: Mod+Shift+Up belongs to the page's select-to-start, not the workspace list.
       {
         type: 'keyDown',
         code: 'ArrowUp',
@@ -330,6 +320,15 @@ describe('browserManager', () => {
         control: !isDarwin,
         alt: false,
         shift: false
+      },
+      {
+        type: 'keyDown',
+        code: 'KeyB',
+        key: 'b',
+        meta: isDarwin,
+        control: !isDarwin,
+        alt: false,
+        shift: false
       }
     ]
 
@@ -363,9 +362,10 @@ describe('browserManager', () => {
     expect(rendererSendMock).toHaveBeenNthCalledWith(11, 'ui:hardReloadBrowserPage', {
       browserPageId: 'browser-1'
     })
-    expect(rendererSendMock).toHaveBeenNthCalledWith(11, 'ui:showBrowserHistory', {
+    expect(rendererSendMock).toHaveBeenNthCalledWith(12, 'ui:showBrowserHistory', {
       browserPageId: 'browser-1'
     })
+    expect(rendererSendMock).toHaveBeenNthCalledWith(13, 'ui:toggleLeftSidebar')
   })
 
   it('uses customized keybindings when forwarding browser guest shortcuts', () => {

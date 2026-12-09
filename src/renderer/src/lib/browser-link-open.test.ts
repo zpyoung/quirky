@@ -44,14 +44,22 @@ function context(explicit = false) {
   }
 }
 
-function open(linkContext = context()) {
+function open(
+  linkContext = context(),
+  resource: { kind: 'website' | 'local-file'; url: string } = {
+    kind: 'website',
+    url: URL_TO_OPEN
+  }
+) {
   return openLocalBrowserLink({
-    destination: browserLinkTestDestination(),
+    destination: browserLinkTestDestination({ resource }),
     context: linkContext,
-    url: URL_TO_OPEN,
+    url: resource.url,
     ownsRoute: () => true
   })
 }
+
+const localHtml = { kind: 'local-file', url: 'file:///repo/existing.html' } as const
 
 function browser(groupId: string, url = URL_TO_OPEN) {
   return store.getState().createBrowserTab(WORKSPACE, url, {
@@ -64,29 +72,21 @@ function browser(groupId: string, url = URL_TO_OPEN) {
 }
 
 describe('browser link placement and exact page activation', () => {
-  it('opens a new website tab when the same URL is already open', async () => {
-    const existing = browser('b')
-    const result = await open(context(true))
-    expect(result.status).toBe('opened')
-    if (result.status !== 'opened') {
-      throw new Error('Expected opened link')
+  it.each(['a', 'b'])(
+    'opens a new website tab when the URL is already open in %s',
+    async (group) => {
+      const existing = browser(group)
+      const result = await open(context(true))
+      expect(result.status).toBe('opened')
+      if (result.status !== 'opened') {
+        throw new Error('Expected opened link')
+      }
+      expect(result.result.browserWorkspaceId).not.toBe(existing.id)
+      expect(result.result.groupId).toBe('a')
+      expect(store.getState().browserTabsByWorktree[WORKSPACE]).toHaveLength(2)
+      expect(store.getState().browserPagesByWorkspace[existing.id]?.[0]?.url).toBe(URL_TO_OPEN)
     }
-    expect(result.result.browserWorkspaceId).not.toBe(existing.id)
-    expect(result.result.groupId).toBe('a')
-    expect(store.getState().browserTabsByWorktree[WORKSPACE]).toHaveLength(2)
-    expect(store.getState().browserPagesByWorkspace[existing.id]?.[0]?.url).toBe(URL_TO_OPEN)
-  })
-
-  it('reuses an exact match in the source group without creating another page', async () => {
-    const existing = browser('a')
-    const result = await open()
-    expect(result).toMatchObject({ status: 'opened', result: { groupId: 'a' } })
-    if (result.status !== 'opened') {
-      throw new Error('Expected open')
-    }
-    expect(result.result.browserPageId).toBe(existing.activePageId)
-    expect(store.getState().browserPagesByWorkspace[existing.id]?.[0]?.url).toBe(URL_TO_OPEN)
-  })
+  )
 
   it('removes a newly created tab after an activation error while preserving existing tabs', async () => {
     const existing = browser('c', 'https://unrelated.example/')
@@ -132,10 +132,10 @@ describe('browser link placement and exact page activation', () => {
     expect(state.activeGroupIdByWorktree[WORKSPACE]).toBe('c')
   })
 
-  it('uses the selected matching wrapper, then active page, instead of recency', async () => {
-    browser('b')
-    const selected = browser('b')
-    const second = store.getState().createBrowserPage(selected.id, URL_TO_OPEN, {
+  it('reuses the selected HTML preview wrapper and active page instead of recency', async () => {
+    browser('b', localHtml.url)
+    const selected = browser('b', localHtml.url)
+    const second = store.getState().createBrowserPage(selected.id, localHtml.url, {
       activate: true,
       browserRuntimeEnvironmentId: null
     })
@@ -146,7 +146,7 @@ describe('browser link placement and exact page activation', () => {
       throw new Error('Missing fixture')
     }
     store.getState().activateTab(wrapper.id, { worktreeId: WORKSPACE })
-    expect(await open()).toMatchObject({
+    expect(await open(context(), localHtml)).toMatchObject({
       status: 'opened',
       result: { unifiedTabId: wrapper.id, browserPageId: second.id }
     })
@@ -251,13 +251,13 @@ describe('browser link placement and exact page activation', () => {
     ).toBe(false)
   })
 
-  it('reuses in one group and does not create a split', async () => {
+  it('reuses an HTML preview in a single group without creating a split', async () => {
     store.setState({
       groupsByWorktree: { [WORKSPACE]: [store.getState().groupsByWorktree[WORKSPACE]![0]!] },
       layoutByWorktree: { [WORKSPACE]: { type: 'leaf', groupId: 'a' } }
     })
-    const existing = browser('a')
-    expect(await open()).toMatchObject({
+    const existing = browser('a', localHtml.url)
+    expect(await open(context(), localHtml)).toMatchObject({
       status: 'opened',
       result: { browserWorkspaceId: existing.id, groupId: 'a' }
     })

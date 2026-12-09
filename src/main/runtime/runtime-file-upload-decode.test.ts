@@ -9,6 +9,10 @@ const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
   requireStore: vi.fn(),
   mkdir: vi.fn(),
+  open: vi.fn(),
+  writeHandle: vi.fn(),
+  closeHandle: vi.fn(),
+  removePartial: vi.fn(),
   writeFile: vi.fn(),
   writeBuffer: vi.fn()
 }))
@@ -24,7 +28,12 @@ vi.mock('../ipc/filesystem-auth', () => ({ resolveAuthorizedPath: mocks.authoriz
 vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal()),
   mkdir: mocks.mkdir,
+  open: mocks.open,
   writeFile: mocks.writeFile
+}))
+vi.mock(import('../asar-transparent-fs'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  rm: mocks.removePartial
 }))
 
 import { RuntimeFileMutations } from './files/file-mutations'
@@ -56,6 +65,10 @@ beforeEach(() => {
   mocks.authorize.mockResolvedValue(destination)
   mocks.requireStore.mockReturnValue({})
   mocks.mkdir.mockResolvedValue(undefined)
+  mocks.open.mockResolvedValue({ writeFile: mocks.writeHandle, close: mocks.closeHandle })
+  mocks.writeHandle.mockResolvedValue(undefined)
+  mocks.closeHandle.mockResolvedValue(undefined)
+  mocks.removePartial.mockResolvedValue(undefined)
   mocks.writeFile.mockResolvedValue(undefined)
   mocks.writeBuffer.mockResolvedValue(undefined)
 })
@@ -119,9 +132,15 @@ describe.each(['whole', 'first', 'append'] as const)('runtime %s base64 write', 
         mocks.requireStore.mock.results[0].value
       )
       expect(mocks.mkdir).toHaveBeenCalledWith(dirname(destination), { recursive: true })
-      expect(mocks.writeFile).toHaveBeenCalledWith(destination, expected, {
-        flag: mode === 'append' ? 'a' : 'wx'
-      })
+      if (mode === 'append') {
+        expect(mocks.writeFile).toHaveBeenCalledWith(destination, expected, { flag: 'a' })
+        expect(mocks.open).not.toHaveBeenCalled()
+      } else {
+        expect(mocks.open).toHaveBeenCalledWith(destination, 'wx')
+        expect(mocks.writeHandle).toHaveBeenCalledWith(expected)
+        expect(mocks.closeHandle).toHaveBeenCalledTimes(1)
+        expect(mocks.removePartial).not.toHaveBeenCalled()
+      }
       expect(mocks.writeBuffer).not.toHaveBeenCalled()
       expect(mocks.expectation.mock.invocationCallOrder[0]).toBeLessThan(
         mocks.provider.mock.invocationCallOrder[0]
@@ -151,6 +170,7 @@ describe.each(['whole', 'first', 'append'] as const)('runtime %s base64 write', 
       await expect(write('AA==')).rejects.toBe(failure)
       expect(decode).not.toHaveBeenCalled()
       expect(mocks.authorize).not.toHaveBeenCalled()
+      expect(mocks.open).not.toHaveBeenCalled()
       expect(mocks.writeFile).not.toHaveBeenCalled()
       expect(mocks.writeBuffer).not.toHaveBeenCalled()
       if (stage === 'resolve') {
@@ -162,16 +182,24 @@ describe.each(['whole', 'first', 'append'] as const)('runtime %s base64 write', 
     }
   )
 
-  it.each(['authorize', 'mkdir', 'writeFile'] as const)(
-    'preserves local %s failure without a remote fallback',
-    async (stage) => {
-      const failure = new Error(stage)
-      mocks[stage].mockRejectedValue(failure)
-      await expect(write('AA==')).rejects.toBe(failure)
-      expect(mocks.writeBuffer).not.toHaveBeenCalled()
-      if (stage !== 'writeFile') {
-        expect(mocks.writeFile).not.toHaveBeenCalled()
-      }
+  it.each(
+    mode === 'append'
+      ? (['authorize', 'mkdir', 'writeFile'] as const)
+      : (['authorize', 'mkdir', 'open', 'writeFile'] as const)
+  )('preserves local %s failure without a remote fallback', async (stage) => {
+    const failure = new Error(stage)
+    const operation = stage === 'writeFile' && mode !== 'append' ? 'writeHandle' : stage
+    mocks[operation].mockRejectedValue(failure)
+    await expect(write('AA==')).rejects.toBe(failure)
+    expect(mocks.writeBuffer).not.toHaveBeenCalled()
+    if (stage !== 'writeFile') {
+      expect(mocks.writeFile).not.toHaveBeenCalled()
     }
-  )
+    if (operation === 'writeHandle') {
+      expect(mocks.closeHandle).toHaveBeenCalledTimes(1)
+      expect(mocks.removePartial).toHaveBeenCalledWith(destination, { force: true })
+    } else {
+      expect(mocks.removePartial).not.toHaveBeenCalled()
+    }
+  })
 })
