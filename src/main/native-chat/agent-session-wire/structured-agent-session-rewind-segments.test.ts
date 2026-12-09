@@ -275,6 +275,43 @@ describe('host rewind across harness segments', () => {
     expect(await host.rewind(caller, request)).toMatchObject({ ok: true, replayed: true })
   })
 
+  it('undoes a portable rewind exactly once and rehydrates the full original chat', async () => {
+    await openChat('codex', false)
+    codexTurn('turn-1', 'user')
+    codexTurn('turn-1-reply', 'assistant')
+    codexTurn('turn-2', 'user')
+    codexTurn('turn-2-reply', 'assistant')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    const request = await params(codexKey('turn-2'))
+    expect(await host.rewind(caller, request)).toMatchObject({ ok: true })
+    expect(await texts()).toEqual(['turn-1', 'turn-1-reply'])
+
+    const sessionId = HOST_TEST_SESSION
+    const operationId = request.envelope.clientOperationId
+    expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
+      ok: true,
+      operationId
+    })
+    expect(
+      await host.undoRewind({ sessionId, action: 'restore', operationId: 'different-rewind' })
+    ).toEqual({
+      ok: false,
+      reason: 'stale-epoch'
+    })
+    expect(await host.undoRewind({ sessionId, action: 'restore', operationId })).toEqual({
+      ok: true,
+      operationId
+    })
+    expect(await texts()).toEqual(['turn-1', 'turn-1-reply', 'turn-2', 'turn-2-reply'])
+    expect(store.getRecord(sessionId)?.pendingHandoff).toMatchObject({
+      untilItemId: codexKey('turn-2-reply')
+    })
+    expect(await host.undoRewind({ sessionId, action: 'restore', operationId })).toEqual({
+      ok: false,
+      reason: 'undo-unavailable'
+    })
+  })
+
   it('retains the original handle and transcript when the portable cut cannot commit', async () => {
     await openChat('codex', false)
     codexTurn('turn-1', 'user')

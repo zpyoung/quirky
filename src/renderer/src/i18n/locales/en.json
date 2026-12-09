@@ -20494,6 +20494,8 @@
         "cacheClock": "Cache {{clock}}",
         "forkWhenTurnEnds": "Available when the turn ends",
         "forkThisChat": "Fork this chat",
+        "undoRewind": "Undo chat rewind",
+        "undoRewindFailed": "Could not undo the chat rewind.",
         "fork": "Fork",
         "handleInvalid": "A handle is 2 to 24 lowercase letters, digits or single hyphens, starting with a letter.",
         "handleReserved": "@@{{handle}} is reserved or a saved peer's name. Pick another handle.",

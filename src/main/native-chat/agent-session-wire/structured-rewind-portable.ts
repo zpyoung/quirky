@@ -35,6 +35,7 @@ export async function rewindPortableStructuredAgentSession(input: {
   attachContext: StructuredAgentSessionAttachContext
   ctx: AgentSessionTurnContext
   record: AgentSessionRecord
+  original: AgentSessionRecord
   params: AgentSessionRewindParams
   callerKey: string
   writeReceipt: (receipt: JournalOperationReceipt) => JournalOperationReceipt
@@ -88,6 +89,7 @@ export async function rewindPortableStructuredAgentSession(input: {
   if (handoff) {
     switchRow.body.handoff = { state: 'pending' }
   }
+  await journal.stageRewindUndo(input.original, clientOperationId)
   const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
   if (!restored.ok) {
     return rewindRefusal(restored.reason)
@@ -95,40 +97,44 @@ export async function rewindPortableStructuredAgentSession(input: {
   const fence = store.getRecord(sessionId)!.lease.runtimeFence
   const cursor = await journal
     .replaceEpochItems('handle_forked', fence, retained, (next) =>
-      writeReceipt(
-        store.portableRewindReceipt(
-          sessionId,
-          {
-            outgoingSegmentId: segmentId,
-            endedAfterItemId: null,
-            discardOutgoing: true,
-            target: {
-              kind: 'fresh',
-              segmentId,
-              provider: record.provider,
-              accountHome: record.accountHome,
-              ...(record.options ? { options: record.options } : {}),
-              ...(record.permissionMode === undefined
-                ? {}
-                : { permissionMode: record.permissionMode }),
-              contextOperationId: clientOperationId
+      journal.confirmRewindUndo(
+        clientOperationId,
+        next,
+        writeReceipt(
+          store.portableRewindReceipt(
+            sessionId,
+            {
+              outgoingSegmentId: segmentId,
+              endedAfterItemId: null,
+              discardOutgoing: true,
+              target: {
+                kind: 'fresh',
+                segmentId,
+                provider: record.provider,
+                accountHome: record.accountHome,
+                ...(record.options ? { options: record.options } : {}),
+                ...(record.permissionMode === undefined
+                  ? {}
+                  : { permissionMode: record.permissionMode }),
+                contextOperationId: clientOperationId
+              },
+              pendingHandoff: handoff,
+              now: context.now()
             },
-            pendingHandoff: handoff,
-            now: context.now()
-          },
-          {
-            callerKey,
-            operationId: clientOperationId,
-            outcome: {
-              status: 'succeeded',
-              sessionId,
-              rewind: {
-                itemId: params.itemId,
-                epoch: next.epoch,
-                ...restored.files
+            {
+              callerKey,
+              operationId: clientOperationId,
+              outcome: {
+                status: 'succeeded',
+                sessionId,
+                rewind: {
+                  itemId: params.itemId,
+                  epoch: next.epoch,
+                  ...restored.files
+                }
               }
             }
-          }
+          )
         )
       )
     )

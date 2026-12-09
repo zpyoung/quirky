@@ -275,6 +275,23 @@ export class AgentSessionRecordStore {
     })
   }
 
+  /** The archived provider past cannot safely be resumed, but its segment ownership is restored. */
+  restoreRewindUndoReceipt(
+    sessionId: string,
+    original: AgentSessionRecord,
+    plan: AgentSessionSegmentSwitchPlan
+  ): JournalOperationReceipt {
+    return this.transactions.receipt((draft) => {
+      const { rewind: _rewind, ...current } = draft.records.get(sessionId)!
+      const next = switchAgentSessionLiveSegment(current, plan)
+      draft.records.set(sessionId, {
+        ...next,
+        dormantSegments: original.dormantSegments ?? [],
+        ...(original.launchArgs ? { launchArgs: original.launchArgs } : {})
+      })
+    })
+  }
+
   /** Clears the handoff a send delivered, in the transaction of the journal row that says so. */
   handoffSentReceipt = (sessionId: string, switchItemId: string): JournalOperationReceipt =>
     this.transactions.receipt((draft) =>

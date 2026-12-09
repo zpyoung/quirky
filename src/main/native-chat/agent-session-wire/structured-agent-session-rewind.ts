@@ -1,4 +1,5 @@
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session-provider-handle'
+import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import {
   agentSessionRewindFields,
@@ -60,6 +61,7 @@ export async function rewindStructuredAgentSession(
   params: AgentSessionRewindParams
 ): Promise<AgentSessionMutationResult<AgentSessionRewindResult>> {
   const { sessionId } = params.envelope
+  const original = context.deps.store.getRecord(sessionId)
   const entered = await enterRewindTargetSegment(context, attachContext, caller, params)
   if (entered.kind === 'refused') {
     return entered.refusal
@@ -74,8 +76,8 @@ export async function rewindStructuredAgentSession(
   try {
     result =
       entered.kind === 'fresh'
-        ? await rewindIntoFreshSegment(context, caller, params, entered.switchRow)
-        : await rewindOnLiveSegment(context, attachContext, caller, params)
+        ? await rewindIntoFreshSegment(context, caller, params, entered.switchRow, original)
+        : await rewindOnLiveSegment(context, attachContext, caller, params, original)
   } catch (error) {
     await undoEntry()
     throw error
@@ -90,7 +92,8 @@ async function rewindOnLiveSegment(
   context: StructuredAgentSessionMutationContext,
   attachContext: StructuredAgentSessionAttachContext,
   caller: StructuredAgentSessionCaller,
-  params: AgentSessionRewindParams
+  params: AgentSessionRewindParams,
+  original: AgentSessionRecord | null
 ): Promise<AgentSessionMutationResult<AgentSessionRewindResult>> {
   const { sessionId, clientOperationId } = params.envelope
   const {
@@ -161,6 +164,7 @@ async function rewindOnLiveSegment(
               attachContext,
               ctx,
               record,
+              original: original ?? record,
               params,
               callerKey: caller.callerKey,
               writeReceipt: (receipt) => {
@@ -181,6 +185,7 @@ async function rewindOnLiveSegment(
           if (!cut) {
             return rewindRefusal('invalid-target')
           }
+          await ctx.journal.stageRewindUndo(original ?? record, clientOperationId)
           const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
           if (!restored.ok) {
             return rewindRefusal(restored.reason)
@@ -465,7 +470,8 @@ async function rewindIntoFreshSegment(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: AgentSessionRewindParams,
-  switchRow: RewindSwitchRow
+  switchRow: RewindSwitchRow,
+  original: AgentSessionRecord | null
 ): Promise<AgentSessionMutationResult<AgentSessionRewindResult>> {
   const { sessionId, clientOperationId } = params.envelope
   const { store } = context.deps
@@ -511,6 +517,10 @@ async function rewindIntoFreshSegment(
           if (!kept) {
             return rewindRefusal('invalid-target')
           }
+          await ctx.journal.stageRewindUndo(
+            original ?? store.getRecord(sessionId)!,
+            clientOperationId
+          )
           const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
           if (!restored.ok) {
             return rewindRefusal(restored.reason)
@@ -527,7 +537,11 @@ async function rewindIntoFreshSegment(
                   rewind: { itemId: params.itemId, epoch: replaced.epoch, ...files }
                 }
               })
-              return ctx.operationReceipt!
+              return ctx.journal.confirmRewindUndo(
+                clientOperationId,
+                replaced,
+                ctx.operationReceipt!
+              )
             })
             .catch(async (error: unknown) => {
               await restored.undo()

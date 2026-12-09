@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentSessionRewindParams } from '../../../shared/agent-session-rewind'
+import type {
+  AgentSessionRewindParams,
+  AgentSessionRewindUndoParams
+} from '../../../shared/agent-session-rewind'
 import type {
   AgentSessionSwitchHarnessParams,
   AgentSessionSwitchHarnessResult
@@ -9,6 +12,7 @@ import {
   type HarnessSwitchPorts
 } from '../harness-switch/harness-switch-operation'
 import { rewindStructuredAgentSession } from './structured-agent-session-rewind'
+import { undoStructuredAgentSessionRewind } from './structured-rewind-undo'
 import { createStructuredAgentSessionRewindCheckpoints } from '../checkpoints/rewind-checkpoint-host'
 import { StructuredConversationCommandController } from './structured-conversation-command-controller'
 // Structured agent-session host: where the lease, journal, and provider adapter meet.
@@ -463,6 +467,9 @@ export class StructuredAgentSessionHost {
     rewindWithConsults(this.consultLifecycle, params, () =>
       rewindStructuredAgentSession(this.mutationContext(), this.attachContext(), caller, params)
     )
+
+  undoRewind = (params: AgentSessionRewindUndoParams) =>
+    undoStructuredAgentSessionRewind(this.mutationContext(), this.attachContext(), params)
 
   private readonly switchAnswers = new Map<string, AgentSessionSwitchHarnessResult>()
 
