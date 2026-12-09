@@ -34,6 +34,7 @@ import type { AutomationAuthorityChangeReason } from './automation-host-invalida
 import type { AutomationSaveContext } from './automation-save-context'
 import { automationAuthorityCatalogKey } from './automation-host-catalog-types'
 import { createBrowserUuid } from '@/lib/browser-uuid'
+import { withoutIgnoredRruleParts } from '../../../../shared/automation-schedule-parsing'
 
 export type AutomationMoveOperationContext = {
   automationDispatchContext: AutomationDispatchContext
@@ -171,7 +172,8 @@ export async function moveAutomationToDestination(
   const created = toDispatchResult(
     await createAutomationAtDestination(
       target.authority,
-      { ...input, creationKey },
+      // Why: the destination refuses parts this host dropped; send the cadence that actually runs.
+      { ...input, rrule: withoutIgnoredRruleParts(input.rrule), creationKey },
       target.destination
     )
   )

@@ -27,6 +27,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
     'no-parent'
   ],
   repeatableFlags: ['tag', 'untag'],
+  booleanFlags: ['no-parent'],
   notes: [
     'Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id.',
     'Tags are created on first use. Tag names match case-insensitively; manage colors with quirky tag.',

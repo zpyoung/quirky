@@ -14,7 +14,13 @@ import {
   TUI_AGENT_CONFIG
 } from '../../shared/tui-agent-config'
 import { launchHeadlessAutomationAgent, runOwnHandle } from './headless-automation-agent-launch'
-import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
+import {
+  AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
+  createRuntimeAutomationRunTerminalObserver
+} from './runtime-terminal-run-observer'
+import { closeEarlierHookReviewRunTerminals } from './hook-review-blocked-run-terminals'
+import { automationSystemSettled } from './automation-wake-settle'
+import { runPaneKeepsRunPty } from './run-terminal-workspace-session'
 
 const MAX_REMEMBERED_LAUNCHES = 256
 
@@ -25,6 +31,7 @@ export function createRuntimeAutomationService(input: {
   codexUsage?: CodexUsageStore
   /** A server process: it executes remote_host_service-owned schedules and dispatches headlessly. */
   headless: boolean
+  isHostQuitting?: () => boolean
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
   // The handle each headless launch returned, so its watcher never depends on a pane-key lookup.
@@ -44,9 +51,24 @@ export function createRuntimeAutomationService(input: {
       // This host's own launch handle first: it names the run's terminal without a lookup.
       resolveRunTerminal: (run) =>
         (run.terminalPaneKey ? launchedHandles.get(run.terminalPaneKey) : undefined) ??
-        observer.resolveRunTerminal(run)
+        observer.resolveRunTerminal(run),
+      observeCompletion: async (handle, options) => {
+        const observation = await observer.observeCompletion(handle, options)
+        if (options.run && observation.error === AGENT_HOOKS_REVIEW_BLOCKED_ERROR) {
+          const markDispatchResult = service.markDispatchResult.bind(service)
+          void closeEarlierHookReviewRunTerminals(
+            { store, runtime, markDispatchResult },
+            options.run
+          ).catch((error: unknown) => {
+            console.warn('[automations] hook-review tab cleanup failed:', error)
+          })
+        }
+        return observation
+      }
     },
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
+    isHostQuitting: input.isHostQuitting,
+    wakeSettled: () => automationSystemSettled(),
     allowRemoteHostScheduling: input.headless,
     headlessDispatcher: input.headless
       ? async (request) => {
@@ -83,6 +105,7 @@ function bindHeadlessRunTerminalRetention(
     terminalClientUse: (run) =>
       run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown',
     runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
+    runPaneKept: (run) => runPaneKeepsRunPty(store, run),
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
         ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
@@ -129,7 +152,7 @@ function bindHeadlessRunTerminalRetention(
     },
     inAutomationLane: (automationId, operation) =>
       service.runInAutomationLane(automationId, operation),
-    forgetRunTerminal: async (run) => {
+    forgetRunTerminal: async (run, keepPane) => {
       // A run still dispatched had its agent exit without a result, proven by its idle shell.
       const unfinished = run.status === 'dispatched'
       await service.markDispatchResult({
@@ -138,8 +161,7 @@ function bindHeadlessRunTerminalRetention(
         error: unfinished
           ? (run.error ?? 'The agent exited without reporting completion.')
           : run.error,
-        terminalSessionId: null,
-        terminalPaneKey: null,
+        ...(keepPane ? {} : { terminalSessionId: null, terminalPaneKey: null }),
         terminalPtyId: null
       })
     }

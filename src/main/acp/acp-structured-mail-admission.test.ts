@@ -42,7 +42,8 @@ it('holds mail without interrupting an answerable ACP question', async () => {
       dispatchId: null,
       operationId,
       expectedRuntimeFence,
-      body
+      body,
+      holdWhileWorking: false
     })
   ).toEqual({ kind: 'held' })
   expect((await host.journalSnapshot(SESSION)).submissions).toHaveLength(1)

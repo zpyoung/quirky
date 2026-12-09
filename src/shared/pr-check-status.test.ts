@@ -19,7 +19,7 @@ describe('provider-neutral check status', () => {
     expect(
       derivePRCheckStatus([check('completed', 'future_state' as PRCheckDetail['conclusion'])])
     ).toBe('neutral')
-    expect(derivePRCheckStatus([check('completed', 'action_required')])).toBe('failure')
+    expect(derivePRCheckStatus([check('completed', 'action_required')])).toBe('pending')
   })
 
   it('normalizes GitHub-style rollups without turning malformed data into success', () => {

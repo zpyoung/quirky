@@ -40,6 +40,15 @@ describe('workspace attachments', () => {
     expect(removed.linkedPR).toBeNull()
   })
 
+  it('keeps the review history when the whole active review selection is cleared', () => {
+    const cleared = normalizeWorkspaceAttachmentUpdate(
+      { linkedPR: 8, linkedItems: [pr(7), pr(8)] },
+      { linkedPR: null, linkedGitLabMR: null }
+    )
+    expect(cleared.linkedItems).toEqual([pr(7), pr(8)])
+    expect(cleared.linkedPR).toBeNull()
+  })
+
   it('uses explicit arrays as authoritative and selects a remaining review after removal', () => {
     const updated = normalizeWorkspaceAttachmentUpdate(
       { linkedPR: 7, linkedItems: [pr(7), pr(8)] },

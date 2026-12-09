@@ -6,7 +6,8 @@ import {
   MERGE_RECONCILIATION_PULL_ARGS,
   normalizeGitErrorMessage,
   pullArgsSpecifyReconciliation,
-  runPullWithDivergenceFallback
+  runPullWithDivergenceFallback,
+  stripCredentialsFromMessage
 } from './git-remote-error'
 
 afterEach(() => {
@@ -275,5 +276,82 @@ describe('runPullWithDivergenceFallback', () => {
 
     await expect(runPullWithDivergenceFallback([], runPull)).rejects.toBe(otherError)
     expect(runPull).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('stripCredentialsFromMessage', () => {
+  it.each([
+    ['https://user:secret@host/repo', 'https://host/repo'],
+    ['custom+git.1://user:sec:ret@host/repo', 'custom+git.1://host/repo'],
+    ['HTTPS://token@host/repo', 'HTTPS://host/repo'],
+    ['ssh://git@host/repo', 'ssh://git@host/repo'],
+    ['git@host:repo', 'git@host:repo'],
+    ['123://user:secret@host', '123://user:secret@host'],
+    ['https://user:secret/path@host', 'https://user:secret/path@host'],
+    ['https://user:pa@ss:word@host/path@other', 'https://host/path@other'],
+    ['https://user:pa@ss:word@host?query=@other', 'https://host?query=@other']
+  ])('preserves URL structure when redacting %s', (input, expected) => {
+    expect(stripCredentialsFromMessage(input)).toBe(expected)
+  })
+})
+
+describe('push and auth error normalization', () => {
+  it.each(['push', 'pull', 'fetch', 'upstream'] as const)(
+    'classifies noninteractive credential refusal for %s',
+    (operation) => {
+      for (const stderr of [
+        'fatal: unable to get password from user',
+        "fatal: could not read Password for 'https://user@example.com': terminal prompts disabled"
+      ]) {
+        expect(normalizeGitErrorMessage(new Error(stderr), operation)).toBe(
+          'Authentication failed. Check your remote credentials.'
+        )
+      }
+    }
+  )
+
+  it.each([
+    ' ! [rejected] main -> main (stale info)',
+    '\t!\t[rejected] main -> main (stale info)\t',
+    ' \x1b[31m! [rejected] main -> main (stale info)\x1b[m'
+  ])('preserves stale lease rejection details: %s', (rejection) => {
+    const output = [
+      'Command failed: git push https://user:secret@example.com/repo.git',
+      rejection,
+      "error: failed to push some refs to 'https://token@example.com/repo.git'"
+    ].join('\n')
+
+    expect(normalizeGitErrorMessage(new Error(output), 'push')).toBe(
+      output
+        .replace('user:secret@', '')
+        .replace('token@', '')
+        .replaceAll('\x1b[31m', '')
+        .replaceAll('\x1b[m', '')
+    )
+  })
+
+  it('does not classify unrelated output as a lease rejection', () => {
+    const tail = "error: failed to push some refs to 'origin'"
+    const error = new Error(`Command failed: git push\nremote: stale info\n${tail}`)
+
+    expect(normalizeGitErrorMessage(error, 'push')).toBe(tail)
+  })
+
+  it('redacts ANSI-bearing URL userinfo in stale lease diagnostics', () => {
+    const error = new Error(
+      [
+        'Command failed: git push https://user:sec\x1b[1 qret@example.com/repo.git',
+        ' ! [rejected] main -> main (stale\x1b[31m info\x1b[m)',
+        "error: failed to push some refs to 'origin'"
+      ].join('\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'push')).toBe(
+      [
+        'Command failed: git push https://example.com/repo.git',
+        ' ! [rejected] main -> main (stale info)',
+        "error: failed to push some refs to 'origin'"
+      ].join('\n')
+    )
   })
 })

@@ -11,6 +11,7 @@ query($owner: String!, $repo: String!, $pr: Int!) {
           startLine
           originalLine
           originalStartLine
+          diffSide
           comments(first: 100) {
             nodes {
               id

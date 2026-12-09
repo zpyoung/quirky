@@ -97,7 +97,8 @@ it('keeps a retained cursor listener on the current file ID after same-path owne
     gutterMenu: {
       setGutterMenuOpen: vi.fn(),
       setGutterMenuPoint: vi.fn(),
-      setGutterMenuLine: vi.fn()
+      setGutterMenuLine: vi.fn(),
+      setGutterMenuSelection: vi.fn()
     }
   }
   let emitCursor:

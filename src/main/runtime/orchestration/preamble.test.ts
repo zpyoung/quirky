@@ -11,6 +11,7 @@ function baseParams(overrides: Partial<Parameters<typeof buildDispatchPreamble>[
     taskSpec: 'Implement the login form',
     coordinatorHandle: 'term_coord',
     workerHandle: 'term_worker',
+    heartbeatIntervalMinutes: 5,
     ...overrides
   }
 }
@@ -58,7 +59,7 @@ describe('buildDispatchPreamble', () => {
       .split('\n')
       .filter((line) => line.trimStart().startsWith('quirky orchestration'))
 
-    expect(commandLines).toHaveLength(5)
+    expect(commandLines).toHaveLength(6)
     expect(result).not.toContain('\\\n')
     expect(commandLines.filter((line) => line.includes('--type worker_done'))).toHaveLength(1)
     expect(commandLines.filter((line) => line.includes('--type heartbeat'))).toHaveLength(1)
@@ -86,8 +87,8 @@ describe('buildDispatchPreamble', () => {
     expect(headings).toHaveLength(0)
     expect(codeBlocks).toHaveLength(2)
     expect(codeBlocks[1]).toMatchObject({ lang: 'sh' })
-    expect(codeBlocks[1].value).toContain('orchestration worker-start --task <task_id>')
-    expect(result).toContain('able to dispatch further.\n\n---')
+    expect(codeBlocks[1].value).toContain('orchestration worker-start --from')
+    expect(result).toContain('helpers of their own.\n\n---')
     expect(result).toContain('before starting.\n\n---')
   })
 
@@ -160,6 +161,7 @@ describe('buildDispatchPreamble', () => {
       taskSpec: 'do stuff',
       coordinatorHandle: 'term_c',
       workerHandle: 'term_w',
+      heartbeatIntervalMinutes: 5,
       baseDrift: {
         base: 'origin/main',
         behind: 7,
@@ -183,6 +185,7 @@ describe('buildDispatchPreamble', () => {
       taskSpec: 'do stuff',
       coordinatorHandle: 'term_c',
       workerHandle: 'term_w',
+      heartbeatIntervalMinutes: 5,
       baseDrift: {
         base: 'origin/main',
         behind: 0,
@@ -201,6 +204,7 @@ describe('buildDispatchPreamble', () => {
       taskSpec: 'do stuff',
       coordinatorHandle: 'term_c',
       workerHandle: 'term_w',
+      heartbeatIntervalMinutes: 5,
       baseDrift: {
         base: 'origin/main',
         behind: 3,
@@ -224,7 +228,8 @@ describe('buildDispatchPreamble', () => {
       dispatchId: 'ctx_SNAP',
       taskSpec: 'TASK_BODY',
       coordinatorHandle: 'term_COORD',
-      workerHandle: 'term_WORKER'
+      workerHandle: 'term_WORKER',
+      heartbeatIntervalMinutes: 5
     })
     expect(result).toMatchSnapshot()
   })
@@ -235,9 +240,23 @@ describe('buildDispatchPreamble', () => {
       dispatchId: 'ctx_SNAP',
       taskSpec: 'TASK_BODY',
       coordinatorHandle: 'quirky_session_id:COORD',
-      workerHandle: 'quirky_session_id:WORKER'
+      workerHandle: 'quirky_session_id:WORKER',
+      heartbeatIntervalMinutes: 5
     })
     expect(result).toMatchSnapshot()
+  })
+})
+
+describe('heartbeat section', () => {
+  it('never mentions heartbeats when the user turned them off', () => {
+    const result = buildDispatchPreamble(baseParams({ heartbeatIntervalMinutes: null }))
+    expect(result).not.toMatch(/heartbeat/i)
+    expect(cliFence(result)).toContain('orchestration ask')
+  })
+
+  it('tells the worker the heartbeat interval the user chose', () => {
+    const result = buildDispatchPreamble(baseParams({ heartbeatIntervalMinutes: 15 }))
+    expect(result).toContain('# Send a heartbeat every 15 minutes')
   })
 })
 
@@ -247,7 +266,8 @@ describe('sub-dispatch section', () => {
     dispatchId: 'ctx_1',
     taskSpec: 'do the thing',
     coordinatorHandle: 'term_coord',
-    workerHandle: 'term_worker'
+    workerHandle: 'term_worker',
+    heartbeatIntervalMinutes: 5
   }
 
   it('is omitted explicitly when nesting is disallowed', () => {
@@ -256,11 +276,11 @@ describe('sub-dispatch section', () => {
     )
   })
 
-  it('appears with the run-create sequence when budget remains', () => {
+  it('starts helpers on this Dispatch, without a Run of their own, when budget remains', () => {
     const preamble = buildDispatchPreamble({ ...base, canDispatchSubWorkers: true })
     expect(preamble).toContain('=== SUB-DISPATCH ===')
-    expect(preamble).toContain('orchestration run-create')
-    expect(preamble).toContain('orchestration worker-start')
+    expect(preamble).toContain('orchestration worker-start --from term_worker --spec')
+    expect(preamble).not.toContain('orchestration run-create')
   })
 
   it('keeps the task block last so the spec is not buried', () => {

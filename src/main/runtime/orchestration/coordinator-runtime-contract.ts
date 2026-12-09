@@ -34,6 +34,8 @@ export type CoordinatorRuntime = {
   getTerminalPaneKey?(handle: string): string | null
   // Why optional: lightweight fakes omit it and get the fail-closed default.
   getNestedWorkerMaxDepth?(): number
+  // Omitted by lightweight fakes; absence keeps the default heartbeat interval.
+  getOrchestrationHeartbeatMinutes?(): number | null
   // Why: automatic dispatch persists the same authenticated pane/process tuple as manual dispatch.
   getOrchestrationDispatchAuthority?(handle: string): {
     paneKey: string | null

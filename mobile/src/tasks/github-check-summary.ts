@@ -11,5 +11,8 @@ export type GitHubCheckSummary = ProviderCheckSummary
 // Why: reuse the desktop classifier verbatim — a second copy is what let mobile call `skipped`
 // unresolved while desktop called the same PR green.
 export function buildGitHubCheckSummary(checks: GitHubCheckLike[]): GitHubCheckSummary {
-  return summarizeProviderChecks(checks)
+  const summary = summarizeProviderChecks(checks)
+  // Detail lists do not prove completeness; only whole-PR reads publish cancellation metadata.
+  delete summary.cancelled
+  return summary
 }

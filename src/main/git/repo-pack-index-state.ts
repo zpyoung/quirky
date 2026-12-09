@@ -6,7 +6,7 @@ import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
 const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024
 // blobless partial clones accumulate 3-4 files per pack (.pack, .idx, .promisor, .rev)
 export const PACK_INDEX_PROBE_ENTRY_LIMIT = 524_288
-export const PACK_INDEX_PROBE_TIMEOUT_MS = 1_000
+export const PACK_INDEX_PROBE_TIMEOUT_MS = 5_000
 
 export function isMissingPackIndexPath(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
@@ -66,35 +66,32 @@ export async function probeRepoPackIndexDirectory(
   directory: string,
   packThreshold: number,
   signal: AbortSignal
-): Promise<{ packCountFloor: number; protected: boolean }> {
-  if (signal.aborted) {
-    return { packCountFloor: 0, protected: true }
-  }
-  const startedAt = Date.now()
+): Promise<{ packCountFloor: number; protected: boolean; timedOut: boolean }> {
   const entries = await opendir(directory, { bufferSize: PACK_INDEX_PROBE_BUFFER_SIZE })
+  const startedAt = Date.now()
   let visited = 0
   let packCountFloor = 0
   for await (const entry of entries) {
     if (signal.aborted) {
-      return { packCountFloor, protected: true }
+      return { packCountFloor, protected: false, timedOut: true }
     }
     if (
       entry.name === 'multi-pack-index.d' ||
       (entry.name.startsWith('multi-pack-index') && entry.name.endsWith('.bitmap')) ||
       (entry.name === 'multi-pack-index' && !entry.isFile())
     ) {
-      return { packCountFloor, protected: true }
+      return { packCountFloor, protected: true, timedOut: false }
     }
     if (entry.name.endsWith('.pack') && (entry.isFile() || entry.isSymbolicLink())) {
       packCountFloor = Math.min(packThreshold, packCountFloor + 1)
     }
     visited += 1
-    if (
-      visited >= PACK_INDEX_PROBE_ENTRY_LIMIT ||
-      Date.now() - startedAt >= PACK_INDEX_PROBE_TIMEOUT_MS
-    ) {
-      return { packCountFloor, protected: true }
+    if (visited >= PACK_INDEX_PROBE_ENTRY_LIMIT) {
+      return { packCountFloor, protected: true, timedOut: false }
+    }
+    if (Date.now() - startedAt >= PACK_INDEX_PROBE_TIMEOUT_MS) {
+      return { packCountFloor, protected: false, timedOut: true }
     }
   }
-  return { packCountFloor, protected: await hasUnsupportedPackIndex(directory) }
+  return { packCountFloor, protected: await hasUnsupportedPackIndex(directory), timedOut: false }
 }

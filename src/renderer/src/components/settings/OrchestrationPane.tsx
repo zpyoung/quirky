@@ -20,15 +20,21 @@ import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
 import { SkillUsageExamplesSection } from './SkillUsageExamplesSection'
 import { OrchestrationSkillPromptDialog } from './OrchestrationSkillPromptDialog'
+import { OrchestrationHeartbeatSetting } from './OrchestrationHeartbeatSetting'
 import { translate } from '@/i18n/i18n'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { resolveNestedWorkerMaxDepth } from '../../../../shared/nested-worker-depth'
 import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
-import { NumberField } from './SettingsFormControls'
+import { NumberField, SettingsSwitchRow } from './SettingsFormControls'
 import {
   getNestedWorkerDepthDescription,
   getNestedWorkerDepthTitle
 } from './nested-worker-depth-copy'
+import {
+  getOrchestrationRunRetentionDescription,
+  getOrchestrationRunRetentionTitle
+} from './orchestration-run-retention-copy'
+import { isOrchestrationRunRetentionEnabled } from '../../../../shared/orchestration-run-retention'
 
 const EXAMPLE_ICONS = {
   handoff: ArrowRightLeft,
@@ -52,9 +58,9 @@ export function OrchestrationPane({
   updateSettings
 }: OrchestrationPaneProps): React.JSX.Element {
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const showNestedWorkerDepth = !isPairedWebClientWindow()
+  const showLocalRuntimeSettings = !isPairedWebClientWindow()
   const searchEntries = getOrchestrationPaneSearchEntries({
-    includeNestedWorkerDepth: showNestedWorkerDepth
+    includeLocalRuntimeSettings: showLocalRuntimeSettings
   })
   const showOrchestration = matchesSettingsSearch(searchQuery, searchEntries)
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
@@ -156,7 +162,7 @@ export function OrchestrationPane({
         }
       />
 
-      {showNestedWorkerDepth ? (
+      {showLocalRuntimeSettings ? (
         <NumberField
           label={getNestedWorkerDepthTitle()}
           description={getNestedWorkerDepthDescription()}
@@ -165,6 +171,24 @@ export function OrchestrationPane({
           integer
           onChange={(nestedWorkerMaxDepth) => {
             void updateSettings({ nestedWorkerMaxDepth })
+          }}
+        />
+      ) : null}
+
+      {showLocalRuntimeSettings ? (
+        <OrchestrationHeartbeatSetting settings={settings} updateSettings={updateSettings} />
+      ) : null}
+
+      {showLocalRuntimeSettings ? (
+        <SettingsSwitchRow
+          label={getOrchestrationRunRetentionTitle()}
+          description={getOrchestrationRunRetentionDescription()}
+          checked={isOrchestrationRunRetentionEnabled(settings)}
+          ariaLabel={getOrchestrationRunRetentionTitle()}
+          onChange={() => {
+            void updateSettings({
+              orchestrationRunRetentionEnabled: !isOrchestrationRunRetentionEnabled(settings)
+            })
           }}
         />
       ) : null}

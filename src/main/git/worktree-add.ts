@@ -5,6 +5,7 @@ import type {
 } from '../../shared/worktree/base-ref-drift-types'
 import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
 import { withRepoRefMaintenancePaused } from './local-repo-ref-maintenance'
+import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from './runner'
 import { runWithGitReadCacheInvalidation } from './status'
 import { invalidateWslLinkedWorktreeGitRouting } from './wsl-linked-worktree-git-routing'
@@ -242,6 +243,8 @@ async function performAddWorktree(
   // Why: enable long paths for this Windows checkout without changing user Git config.
   const args = [...windowsLongPathGitArgs(repoPath), 'worktree', 'add']
   let effectiveBase: string | undefined
+  // Overlaps base resolution; never rejects.
+  const checkoutWorkersArgs = noCheckout ? [] : checkoutWorkersGitArgs(repoPath, options)
   if (noCheckout) {
     args.push('--no-checkout')
   }
@@ -276,8 +279,9 @@ async function performAddWorktree(
       worktreePath,
       branch,
       effectiveBase,
-      addArgs: args,
+      addArgs: [...(await checkoutWorkersArgs), ...args],
       options,
+      ...(!noCheckout ? { admissionClass: 'checkout' as const } : {}),
       ...(checkoutProgress ? { onStderr: checkoutProgress.read } : {})
     })
   } catch (error) {

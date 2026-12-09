@@ -3,6 +3,11 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { WorktreeHeadIdentity } from '../../shared/worktree/types'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../lib/worktree-background-fs-semaphore'
+import {
   FULL_HEAD_IDENTITY_SCOPE,
   headIdentityEntryKey,
   type WorktreeHeadIdentityScope
@@ -13,10 +18,9 @@ import {
 // spawn pressure that stalled terminal input. Keep it spawn-free.
 
 const MAX_SYMREF_DEPTH = 5
-// Head identity refreshes run on every git-common poll. Keep metadata reads
-// bounded while avoiding a serial round trip per linked worktree (especially
-// noticeable on WSL/UNC and network-backed worktrees).
-const HEAD_IDENTITY_READ_CONCURRENCY = 8
+// Head identity refreshes run on every git-common poll. Share the global background FS semaphore so
+// bulk rebaselines cannot saturate Node's 4-thread libuv pool.
+const HEAD_IDENTITY_READ_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 /** Per-common-dir memo so a scoped refresh re-reads only the entries a watcher
  *  burst could have moved. Misses are never cached: an unresolvable read may be
@@ -346,7 +350,10 @@ export async function readGitCommonHeadIdentities(
   // Bounded fan-out so a burst cannot flood the libuv threadpool; publication
   // order comes from `entryNames` below, not from completion order.
   const reads = await mapWithConcurrency(staleNames, HEAD_IDENTITY_READ_CONCURRENCY, (name) =>
-    readLinkedEntryIdentity(commonDirPath, name, packedRefs, resolved)
+    withBackgroundWorktreeFsSlot(
+      () => readLinkedEntryIdentity(commonDirPath, name, packedRefs, resolved),
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
+    )
   )
   staleNames.forEach((name, index) => {
     const identity = reads[index]

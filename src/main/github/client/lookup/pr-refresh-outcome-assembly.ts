@@ -1,12 +1,14 @@
+import { summarizePRCheckRollup } from '../../../../shared/pr-check-status'
 import type { PRRefreshOutcome } from '../../../../shared/github/pull-request-refresh-types'
 import type {
   PRConflictSummary,
   PRMergeableState,
   GitHubPRStack
 } from '../../../../shared/github/pull-request-types'
-import { deriveCheckStatus, mapPRState } from '../../mappers'
+import { mapPRState } from '../../mappers'
 import type { OwnerRepo } from '../../gh-utils'
 import type { PullRequestLookupData } from './pull-request-lookup-data'
+import type { GitHubRepositoryMergeMetadata } from './../detect/repository-merge-metadata-cache'
 
 export function assemblePRRefreshFoundOutcome(args: {
   data: PullRequestLookupData
@@ -14,7 +16,7 @@ export function assemblePRRefreshFoundOutcome(args: {
   dataHeadRepo: OwnerRepo | null
   stack: GitHubPRStack | undefined
   mergeable: PRMergeableState
-  stackMergeQueueRequired: boolean | null | undefined
+  stackMergeMetadata: GitHubRepositoryMergeMetadata | undefined
   confirmedContainedHeadOid: string | null
   headDivergedFromMergedPRAtOid: string | null
   conflictSummary: PRConflictSummary | undefined
@@ -25,11 +27,13 @@ export function assemblePRRefreshFoundOutcome(args: {
     dataHeadRepo,
     stack,
     mergeable,
-    stackMergeQueueRequired,
+    stackMergeMetadata,
     confirmedContainedHeadOid,
     headDivergedFromMergedPRAtOid,
     conflictSummary
   } = args
+  const mergeMethodSettings = stackMergeMetadata?.mergeMethodSettings ?? data.mergeMethodSettings
+  const checksSummary = summarizePRCheckRollup(data.statusCheckRollup)
   return {
     kind: 'found',
     fetchedAt: Date.now(),
@@ -38,23 +42,21 @@ export function assemblePRRefreshFoundOutcome(args: {
       title: data.title,
       state: mapPRState(data.state, data.isDraft),
       url: data.url,
-      checksStatus: deriveCheckStatus(data.statusCheckRollup),
+      checksStatus: checksSummary.state === 'none' ? 'neutral' : checksSummary.state,
+      ...(data.checksUnavailable === false ? { checksSummary } : {}),
       updatedAt: data.updatedAt,
       mergeable,
       ...(data.reviewDecision !== undefined ? { reviewDecision: data.reviewDecision } : {}),
       ...(data.autoMergeEnabled !== undefined ? { autoMergeEnabled: data.autoMergeEnabled } : {}),
       ...(data.autoMergeAllowed !== undefined ? { autoMergeAllowed: data.autoMergeAllowed } : {}),
-      ...(stackMergeQueueRequired !== undefined || data.mergeQueueRequired !== undefined
+      ...(stackMergeMetadata || data.mergeQueueRequired !== undefined
         ? {
-            mergeQueueRequired:
-              stackMergeQueueRequired !== undefined
-                ? stackMergeQueueRequired
-                : data.mergeQueueRequired
+            mergeQueueRequired: stackMergeMetadata
+              ? stackMergeMetadata.mergeQueueRequired
+              : data.mergeQueueRequired
           }
         : {}),
-      ...(data.mergeMethodSettings !== undefined
-        ? { mergeMethodSettings: data.mergeMethodSettings }
-        : {}),
+      ...(mergeMethodSettings ? { mergeMethodSettings } : {}),
       ...(data.mergeStateStatus !== undefined ? { mergeStateStatus: data.mergeStateStatus } : {}),
       ...(stack ? { stack } : {}),
       headSha: data.headRefOid,

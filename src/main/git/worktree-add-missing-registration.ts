@@ -159,6 +159,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   effectiveBase: string | undefined
   addArgs: string[]
   options: AddWorktreeOptions
+  admissionClass?: 'checkout'
   onStderr?: (stderrChunk: string) => void
 }): Promise<void> {
   const { repoPath, worktreePath, branch, addArgs, options } = args
@@ -169,6 +170,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   const runGitWorktreeAdd = async (): Promise<void> => {
     await gitExecFileAsync(addArgs, {
       ...gitExecOptions(repoPath, options),
+      ...(args.admissionClass ? { admissionClass: args.admissionClass } : {}),
       // resolved per call so a later override takes effect
       timeout: resolveWorktreeAddTimeoutMs(),
       ...(args.onStderr ? { onStderr: args.onStderr } : {})

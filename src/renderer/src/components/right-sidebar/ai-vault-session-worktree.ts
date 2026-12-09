@@ -17,6 +17,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspace-worktree'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { matchAiVaultSessionCwdCandidates } from '../../../../shared/ai-vault-session-cwd-candidates'
 import { aiVaultWorktreeCompactPath } from './ai-vault-session-worktree-affordances'
 
 export {
@@ -50,6 +51,7 @@ type WorktreeCandidate = {
   // Precomputed so a 500-session scan doesn't re-normalize ~500 roots per session.
   ownsNormalizedCwd: (normalizedCwd: string) => boolean
   normalizedPathLength: number
+  normalizedPath: string
 }
 
 /**
@@ -115,11 +117,12 @@ function resolveWorktreeInfoFromCandidates(
   }
 
   const sessionHostId = normalizeExecutionHostId(session.executionHostId)
-  const normalizedCwd = normalizeRuntimePathForComparison(session.cwd)
-  const matched = candidates
-    .filter((candidate) => candidate.ownsNormalizedCwd(normalizedCwd))
-    .filter((candidate) => !sessionHostId || candidate.hostId === sessionHostId)
-    .sort(compareWorktreeCandidates)
+  const matched = matchAiVaultSessionCwdCandidates(
+    session,
+    session.cwd,
+    candidates.filter((candidate) => !sessionHostId || candidate.hostId === sessionHostId),
+    compareWorktreeCandidates
+  )
 
   const best = matched[0]
   if (!best) {
@@ -271,6 +274,7 @@ function makeWorktreeCandidate(
     source,
     ownsNormalizedCwd: (normalizedCwd) =>
       ownsCwd(normalizedCwd) || (ownsCwdViaWslAlias?.(normalizedCwd) ?? false),
+    normalizedPath: normalizeRuntimePathForComparison(path),
     normalizedPathLength: normalizeRuntimePathForComparison(path).length
   }
 }

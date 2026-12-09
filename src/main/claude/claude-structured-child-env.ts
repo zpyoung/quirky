@@ -4,6 +4,7 @@
 import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
 import { applyClaudeEnvPatch } from '../claude-accounts/environment'
 import { resolveClaudeCommand } from '../codex-cli/command'
+import { managedClaudeLaunchEnv } from '../managed-agent-cli/managed-agent-cli-registry'
 import { resolveAgainAfterRefreshOnMissingProgram } from '../native-chat/structured-agent-command-resolution'
 import { withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
 
@@ -74,7 +75,8 @@ export function claudeChildEnv(
 ): Record<string, string> {
   const env = decorateEnv({
     ...withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform),
-    ...sources.overlay
+    ...sources.overlay,
+    ...managedClaudeLaunchEnv(sources.command)
   })
   return runtimeOnPath
     ? withCliRuntimeOnPath(sources.command, env, { platform: process.platform })

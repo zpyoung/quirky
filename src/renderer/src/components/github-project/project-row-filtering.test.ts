@@ -103,6 +103,27 @@ describe('filterProjectTableRowsByOpenRepos', () => {
 })
 
 describe('filterProjectTableRowsBySelectedRepos', () => {
+  it('keeps draft and restricted items while scoping repository-backed ones', () => {
+    const draft: GitHubProjectRow = { ...row('draft', null), itemType: 'DRAFT_ISSUE' }
+    const restricted: GitHubProjectRow = { ...row('restricted', null), itemType: 'REDACTED' }
+    const selected = row('selected', 'acme/quirky')
+    const filtered = filterProjectTableRowsBySelectedRepos(
+      table([
+        draft,
+        restricted,
+        selected,
+        row('unselected', 'acme/other'),
+        // an older host sends inaccessible Issue/PR content as a blank Issue row
+        row('old-host-blank-issue', null)
+      ]),
+      (slug) => originOnly([repo(slug === 'acme/quirky' ? 'selected' : 'other')]),
+      true,
+      new Set(['selected'])
+    )
+
+    expect(filtered.rows.map((r) => r.id)).toEqual(['draft', 'restricted', 'selected'])
+  })
+
   it('keeps a row when at least one slug match is selected', () => {
     const rows = [row('visible', 'acme/quirky'), row('hidden', 'acme/tool')]
     const filtered = filterProjectTableRowsBySelectedRepos(

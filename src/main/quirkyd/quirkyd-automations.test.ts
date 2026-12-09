@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, makeRepo, testState } from '../persistence-test-harness'
 import type { AutomationService } from '../automations/service'
 import { quirkydAutomationsKeepHostBusy, startQuirkydAutomations } from './quirkyd-automations'
+import { runNowSettled } from '../automations/automation-run-now-settled.test-fixture'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
@@ -55,7 +56,7 @@ describe('quirkyd automations', () => {
     startQuirkydAutomations(runtime as never, store, (cleanup) => cleanups.push(cleanup))
     try {
       expect(runtime.setAutomationService).toHaveBeenCalledOnce()
-      const run = await service()!.runNow(automation.id)
+      const run = await runNowSettled(service()!, store, automation.id)
       expect(runtime.createManagedWorktree).toHaveBeenCalledOnce()
       expect(run.status).toBe('dispatched')
       expect(quirkydAutomationsKeepHostBusy(store)).toBe(true)

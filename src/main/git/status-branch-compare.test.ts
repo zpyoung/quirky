@@ -89,7 +89,7 @@ describe('getBranchCompare', () => {
       if (args[0] === 'branch') {
         return reply(responses.branch, 'branch --show-current')
       }
-      if (args[0] === 'rev-parse' && args.includes('--quiet')) {
+      if (args[0] === 'rev-parse' && args.some((arg) => arg.endsWith('^{commit}'))) {
         const probed = args.find((arg) => arg.endsWith('^{commit}')) ?? ''
         return reply(responses.probe?.[probed], `probe ${probed}`)
       }
@@ -266,7 +266,7 @@ describe('getBranchCompare', () => {
       branch: 'main\n',
       // Why the probe fails here: a proven base ref would resolve, giving 'ready'.
       probe: { 'refs/remotes/origin/main^{commit}': new Error('missing base') },
-      headOid: new Error('unborn'),
+      headOid: Object.assign(new Error('unborn'), { code: 1 }),
       baseOid: new Error('missing base')
     })
 
@@ -281,7 +281,7 @@ describe('getBranchCompare', () => {
     mockBranchCompareGit({
       branch: 'feature\n',
       probe: { 'refs/remotes/origin/main^{commit}': 'base-oid\n' },
-      headOid: new Error('unborn'),
+      headOid: Object.assign(new Error('unborn'), { code: 1 }),
       baseOid: 'base-oid\n'
     })
 
@@ -445,7 +445,7 @@ describe('getBranchCompare', () => {
       { cwd: '/repo' }
     )
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['rev-parse', '--verify', '--end-of-options', 'refs/remotes/origin/main'],
+      ['rev-parse', '--verify', '--quiet', '--end-of-options', 'refs/remotes/origin/main'],
       { cwd: '/repo' }
     )
   })

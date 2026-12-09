@@ -13153,7 +13153,7 @@
           "complete": "github.prFileContents#1",
           "params": {
             "baseSha": "base-sha",
-            "headSha": "head-sha",
+            "headSha": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
             "oldPath": {
               "$undefined": true
             },
@@ -13188,7 +13188,7 @@
           "complete": "github.addPRReviewComment#1",
           "params": {
             "body": "a review comment",
-            "commitId": "head-sha",
+            "commitId": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
             "line": 12,
             "path": "src/index.ts",
             "prNumber": 2,
@@ -13224,6 +13224,7 @@
         {
           "complete": "github.mergePR#1",
           "params": {
+            "expectedHeadSha": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
             "method": "squash",
             "prNumber": 2,
             "prRepo": {

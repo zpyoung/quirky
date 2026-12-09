@@ -235,6 +235,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
         filePath: string
         staged: boolean
         compareAgainstHead?: boolean
+        oldPath?: string
         connectionId?: string
         requestToken?: string
       }
@@ -252,7 +253,10 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
         return await getDiff(worktreePath, filePath, args.staged, args.compareAgainstHead, {
           ...gitOptions,
           admissionTier: 'interactive',
-          ...(controller ? { signal: controller.signal } : {})
+          ...(controller ? { signal: controller.signal } : {}),
+          ...(args.oldPath
+            ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
+            : {})
         })
       } finally {
         gitDiffCancellations.finish(event, args.requestToken, controller)

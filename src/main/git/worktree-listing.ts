@@ -24,8 +24,10 @@ import {
 } from './worktree-operation-options'
 import { areWorktreePathsEqual } from './worktree-path-comparison'
 import { detectSparseCheckoutCached } from './worktree-sparse-checkout-cache'
+import { isRepoSparseCheckoutDisabled } from './worktree-sparse-state'
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../lib/worktree-background-fs-semaphore'
 
-const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = 8
+const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 export async function listWorktreeGraph(
   repoPath: string,
@@ -69,7 +71,7 @@ export async function listWorktreesUnshared(
  * The two failures where an empty listing is the repo's true answer, not a broken scan: the repo
  * path is gone, or it is not a Git repo. Every other failure means the scan could not read Git.
  */
-async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown): Promise<boolean> {
+export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown): Promise<boolean> {
   if (getErrorCode(err) === 'ENOENT') {
     try {
       await stat(repoPath)
@@ -123,6 +125,20 @@ export async function annotateSparseCheckoutStatus(
   worktrees: GitWorktreeInfo[],
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
+  throwIfSignalAborted(options.signal)
+  if (worktrees.length === 0) {
+    return []
+  }
+  if (
+    worktrees.length > 1 &&
+    (await waitForPromiseWithSignal(
+      isRepoSparseCheckoutDisabled(repoPath, options),
+      options.signal
+    ))
+  ) {
+    throwIfSignalAborted(options.signal)
+    return [...worktrees]
+  }
   const annotated = [...worktrees]
   let nextIndex = 0
 

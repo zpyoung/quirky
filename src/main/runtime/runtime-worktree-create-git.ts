@@ -5,6 +5,7 @@ import { getPRForBranch } from '../github/client'
 import type { GitAdmissionTier } from '../../shared/rpc-contract/git-admission-tier-params'
 import { gitExecFileAsync } from '../git/runner'
 import { listWorktrees } from '../git/worktree'
+import { foldGitRefNameCase } from '../git/repo-branch-conflict'
 import { computeValidatedBranchName } from '../ipc/worktree-branch-name'
 import { getHostedReviewForBranch } from '../source-control/hosted-review'
 import {
@@ -73,7 +74,29 @@ export async function canCheckoutExistingLocalBranch(
     }
   }
   const worktrees = await listWorktrees(repoPath, gitOptions)
-  return !worktrees.some((worktree) => normalizeLocalBranchName(worktree.branch) === branchName)
+  if (worktrees.some((worktree) => normalizeLocalBranchName(worktree.branch) === branchName)) {
+    return false
+  }
+  // Why: macOS Git resolves case and NFC/NFD aliases to one stored ref; a filesystem that keeps
+  // both spellings as distinct refs makes the alias a separate, free branch.
+  const hasExactBranchRef = async (name: string): Promise<boolean> => {
+    const ref = `refs/heads/${name}`
+    const { stdout } = await gitExecFileAsync(['for-each-ref', '--format=%(refname)', ref], {
+      cwd: repoPath,
+      ...gitOptions
+    })
+    return stdout.split(/\r?\n/).includes(ref)
+  }
+  for (const worktree of worktrees) {
+    const checkedOutBranch = normalizeLocalBranchName(worktree.branch)
+    if (
+      foldGitRefNameCase(checkedOutBranch) === foldGitRefNameCase(branchName) &&
+      (!(await hasExactBranchRef(branchName)) || !(await hasExactBranchRef(checkedOutBranch)))
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
 export function getLocalGitHubPrForBranch(

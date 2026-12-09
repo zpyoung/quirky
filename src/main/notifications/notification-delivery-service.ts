@@ -31,6 +31,8 @@ export type NotificationDeliveryDependencies = {
     'authorized' | 'denied' | 'not-determined' | 'unknown' | null
   >
   recordDeliveryOutcome: (outcome: 'delivered' | 'failed') => void
+  /** The user muted this workspace's notifications; unread state still updates. */
+  isWorkspaceMutedByUser?: (worktreeId: string) => boolean
   deliverNative: (
     request: NotificationDispatchRequest,
     options: ReturnType<typeof buildNotificationOptions>,
@@ -141,6 +143,13 @@ export function createNotificationDeliveryService(
         return { delivered: false, reason: 'held-by-avatar' }
       }
       if (isQuietAgentAlert(request)) {
+        return { delivered: false, reason: 'host-muted' }
+      }
+      if (
+        request.source !== 'test' &&
+        request.worktreeId !== undefined &&
+        deps.isWorkspaceMutedByUser?.(request.worktreeId)
+      ) {
         return { delivered: false, reason: 'host-muted' }
       }
 

@@ -32,13 +32,15 @@ export function formatAutomationRelativeTime(
   const hourMs = 60 * minuteMs
   const dayMs = 24 * hourMs
   const format = (amount: number, unit: string): string => `${amount}${unit}`
+  const minutes = Math.round(absMs / minuteMs)
+  const hours = Math.round(absMs / hourMs)
   let text: string
   if (absMs < minuteMs) {
     text = 'now'
-  } else if (absMs < hourMs) {
-    text = format(Math.round(absMs / minuteMs), 'm')
-  } else if (absMs < dayMs) {
-    text = format(Math.round(absMs / hourMs), 'h')
+  } else if (minutes < 60) {
+    text = format(minutes, 'm')
+  } else if (hours < 24) {
+    text = format(hours, 'h')
   } else {
     text = format(Math.round(absMs / dayMs), 'd')
   }
@@ -46,6 +48,14 @@ export function formatAutomationRelativeTime(
     return text
   }
   return diffMs >= 0 ? `in ${text}` : `${text} ago`
+}
+
+/** Compact list form: relative when known, else the date; the full date belongs in a tooltip. */
+export function formatAutomationNextRun(
+  value: number | null | undefined,
+  now = Date.now()
+): string {
+  return formatAutomationRelativeTime(value, now) ?? formatAutomationDateTime(value)
 }
 
 export function formatAutomationDateTimeWithRelative(
@@ -113,6 +123,28 @@ export function Field({
     <div className={cn('min-w-0 space-y-1.5', className)}>
       <div className={cn('text-xs text-muted-foreground', labelClassName)}>{label}</div>
       {children}
+    </div>
+  )
+}
+
+export function AutomationRunErrorNotice({
+  label,
+  error,
+  className
+}: {
+  label: string
+  error: string
+  className?: string
+}): React.JSX.Element {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        'rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive',
+        className
+      )}
+    >
+      <span className="font-medium">{label}</span> {error}
     </div>
   )
 }

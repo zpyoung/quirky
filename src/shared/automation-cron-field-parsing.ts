@@ -7,9 +7,10 @@
 //   minutes is one value at :00, never "every 90 minutes" (#15895).
 export type CronParseOptions = {
   /** Input-time gate: reject a step wider than the field's domain instead of silently
-   *  degenerating to a single value. Off for persisted rows, which must keep running the
-   *  cadence they were saved with rather than start throwing mid-tick. */
-  rejectOversizedStep?: boolean
+   *  degenerating to a single value, and numbers that are not plain decimal digits (`0x10`,
+   *  `1e1`). Off for persisted rows, which must keep running the cadence they were saved
+   *  with rather than start throwing mid-tick. */
+  strictInput?: boolean
 }
 
 export const MONTH_NAMES: Record<string, number> = {
@@ -44,14 +45,20 @@ export const DAY_NAMES: Record<string, number> = {
   SAT: 6
 }
 
+// Cron numbers are decimal digits; stored rows keep Number()'s wider reading (`0x10` fires at :16).
+function parseCronInteger(value: string, strictInput: boolean): number {
+  return strictInput && !/^\d+$/.test(value) ? Number.NaN : Number(value)
+}
+
 function parseCronNumber(
   value: string,
   names: Record<string, number> | null,
-  field: string
+  field: string,
+  strictInput: boolean
 ): number {
   const normalized = value.toUpperCase()
   const named = names?.[normalized]
-  const parsed = named ?? Number(normalized)
+  const parsed = named ?? parseCronInteger(normalized, strictInput)
   if (!Number.isInteger(parsed)) {
     throw new Error(`Invalid cron ${field}.`)
   }
@@ -68,8 +75,9 @@ export function parseCronField(args: {
   // Distinct values the field holds, when `normalize` aliases some away — day of week
   // spans 0-7 but holds seven days, so `*/8` is oversized even though 8 <= 7-0+1.
   distinctValueCount?: number
-  rejectOversizedStep?: boolean
+  strictInput: boolean
 }): Set<number> {
+  const { strictInput } = args
   const result = new Set<number>()
   for (const rawPart of args.value.split(',')) {
     const part = rawPart.trim()
@@ -84,12 +92,12 @@ export function parseCronField(args: {
     if (!rangePart) {
       throw new Error(`Invalid cron ${args.field}.`)
     }
-    const step = stepPart === undefined ? 1 : Number(stepPart)
+    const step = stepPart === undefined ? 1 : parseCronInteger(stepPart, strictInput)
     if (!Number.isInteger(step) || step < 1) {
       throw new Error(`Invalid cron ${args.field}.`)
     }
     const domainSize = args.distinctValueCount ?? args.max - args.min + 1
-    if (args.rejectOversizedStep && step > domainSize) {
+    if (strictInput && step > domainSize) {
       throw new Error(`Cron ${args.field} step must be between 1 and ${domainSize}.`)
     }
 
@@ -104,10 +112,10 @@ export function parseCronField(args: {
         throw new Error(`Invalid cron ${args.field}.`)
       }
       const [startPart, endPart] = rangeParts
-      start = parseCronNumber(startPart, args.names ?? null, args.field)
-      end = parseCronNumber(endPart, args.names ?? null, args.field)
+      start = parseCronNumber(startPart, args.names ?? null, args.field, strictInput)
+      end = parseCronNumber(endPart, args.names ?? null, args.field, strictInput)
     } else {
-      start = parseCronNumber(rangePart, args.names ?? null, args.field)
+      start = parseCronNumber(rangePart, args.names ?? null, args.field, strictInput)
       // `N/step` is the open-ended `N-max/step` sequence; a bare `N` is only itself.
       end = stepPart === undefined ? start : args.max
     }
@@ -142,6 +150,6 @@ export function parseCronField(args: {
 // literal-`*` test, but vixie's own entry.c sets DOM_STAR/DOW_STAR off the field's leading
 // character, so `*/2` is a star there too; we follow the implementations over the prose,
 // because reading `*/2` as restricted flips its day rule to OR and fires it ~8x more.
-export function isCronDayFieldRestricted(field: string): boolean {
+export function isCronFieldRestricted(field: string): boolean {
   return !field.split(',').some((term) => term.split('/')[0].trim() === '*')
 }
