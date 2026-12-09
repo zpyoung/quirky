@@ -20,7 +20,8 @@ vi.mock('lucide-react-native', () => ({
 }))
 vi.mock('./AgentStateDot', () => ({ AgentStateDot: () => null }))
 vi.mock('./MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
-vi.mock('../hooks/use-now', () => ({ useSharedNow: () => 120_100 }))
+const { useSharedNow } = vi.hoisted(() => ({ useSharedNow: vi.fn(() => 120_100) }))
+vi.mock('../hooks/use-now', () => ({ useSharedNow }))
 
 async function pressByLabel(renderer: ReactTestRenderer, label: string) {
   const toggle = renderer.root
@@ -53,6 +54,7 @@ describe('WorktreeAgentList', () => {
   afterEach(() => {
     act(() => renderer?.unmount())
     renderer = null
+    useSharedNow.mockReset()
   })
 
   it.each([
@@ -178,6 +180,7 @@ describe('WorktreeAgentList', () => {
 
   it('folds two or more idle children behind one row once the parent is expanded', async () => {
     const now = 24 * 60 * 60_000
+    useSharedNow.mockReturnValue(now)
     const fresh = (paneKey: string, parent?: string) => ({
       ...agent(paneKey, parent),
       updatedAt: now
@@ -188,7 +191,6 @@ describe('WorktreeAgentList', () => {
       renderer = create(
         createElement(WorktreeAgentList, {
           agents: [fresh('parent'), fresh('busy', 'parent'), idle('idle-1'), idle('idle-2')],
-          now,
           unvisited: false
         })
       )
@@ -210,7 +212,6 @@ describe('WorktreeAgentList', () => {
       renderer = create(
         createElement(WorktreeAgentList, {
           agents: [fresh('parent'), fresh('busy', 'parent'), idle('idle-1'), idle('idle-2')],
-          now,
           unvisited: false
         })
       )

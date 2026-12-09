@@ -476,7 +476,7 @@ describe('the Phase C budget', () => {
     }
     // The merged session route is the largest measured increment.
     expect(Math.min(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(1)
-    expect(Math.max(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(34)
+    expect(Math.max(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(33)
   })
 
   it('sits exactly one margin over the swept tree and grants the worst route beyond it', () => {
@@ -547,13 +547,13 @@ describe('the Phase C budget', () => {
   it('fails the build when the derived ceiling passes what the phone will accept', async () => {
     // At the measured 56 images, the 19th route is the first past the shell limit.
     expect(await readMobileWebBundleMaxAssets()).toBe(MOBILE_WEB_BUNDLE_MAX_ASSETS)
-    expect(assertAssetCeilingFitsShell(17, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(204)
-    expect(assertAssetCeilingFitsShell(18, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(238)
+    expect(assertAssetCeilingFitsShell(17, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(202)
+    expect(assertAssetCeilingFitsShell(18, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(235)
     expect(() => assertAssetCeilingFitsShell(19, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
-      /272 .*256/
+      /268 .*256/
     )
     expect(() => assertAssetCeilingFitsShell(20, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
-      /306 .*256/
+      /301 .*256/
     )
   })
 })

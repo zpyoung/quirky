@@ -13,25 +13,33 @@
  */
 
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
-import type { MessageRow, OrchestrationDb } from './db'
+import type { OrchestrationDb } from './db'
 import { formatMessagePointer } from './formatter'
 import type { OrchestrationCliCommand } from './cli-command'
 import {
   selectOrchestrationPointerBatch,
-  type OrchestrationMessageWaiter
+  shouldReleaseOrchestrationPointer,
+  type OrchestrationMessageWaiter,
+  type OrchestrationPointerBatch
 } from './mailbox-pointer-eligibility'
-import {
-  resolveStructuredPointerOperation,
-  type StructuredPointerSubmission
-} from './structured-pointer-operation-id'
+import { resolveStructuredPointerOperation } from './structured-pointer-operation-id'
+import type {
+  StructuredMailboxPointerHost,
+  StructuredPointerSessionFacts
+} from './structured-mailbox-pointer-host-contract'
 import { structuredMailSource } from './structured-mail-source'
 import type { SenderNameResolver } from './agent-message-sender'
 import {
   retainReasonForDispatch,
   structuredDispatchDelivered,
-  type StructuredDispatchState,
   type StructuredPointerRetainReason
 } from './structured-session-pointer-delivery'
+
+export type {
+  StructuredMailboxPointerHost,
+  StructuredPointerSendOutcome,
+  StructuredPointerSessionFacts
+} from './structured-mailbox-pointer-host-contract'
 
 export type StructuredPointerTarget = {
   sessionId: string
@@ -47,39 +55,6 @@ export type StructuredPointerTarget = {
 type ParkedPointerDelivery = {
   sessionId: string
   reservedTypes: ReadonlySet<string> | undefined
-}
-
-export type StructuredPointerSendOutcome =
-  | { kind: 'sent'; state: StructuredDispatchState }
-  | { kind: 'held' }
-  /** The chat's queue took it, as it takes a person's message. */
-  | { kind: 'queued' }
-  | { kind: 'unattached' }
-
-export type StructuredPointerSessionFacts = {
-  /** Current-context sends, oldest first: what the lane's own sends settled as. */
-  submissions: readonly StructuredPointerSubmission[]
-}
-
-export type StructuredMailboxPointerHost = {
-  /** `null` when the session cannot be read. */
-  readSessionFacts: (sessionId: string) => Promise<StructuredPointerSessionFacts | null>
-  hasActionablePromptNow: (sessionId: string) => boolean | null
-  /** The session's agent is running a turn or owes one; a session not held is not working. */
-  isWorking: (sessionId: string) => boolean
-  send: (input: {
-    sessionId: string
-    dispatchId: string | null
-    operationId: string
-    expectedRuntimeFence: number
-    /** Names its senders as `from`. */
-    body: AgentJournalMessageItem
-    /** Hold rather than steer when a turn is running at admission. */
-    holdWhileWorking: boolean
-  }) => Promise<StructuredPointerSendOutcome>
-  /** Current lease fence; `null` when no record backs the session any more. */
-  currentFence: (sessionId: string) => number | null
-  currentContextClearOperationId: (sessionId: string) => string | undefined
 }
 
 type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
@@ -188,16 +163,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         if (!db) {
           return
         }
-        const outstanding = db.getOutstandingMailboxDelivery?.(mailboxHandle) ?? null
-        // The consumer already holds its outstanding batch; only mail outside it is news.
-        const unread = selectOrchestrationPointerBatch({
+        const batch = selectOrchestrationPointerBatch({
           db,
           mailboxHandle,
           waiters: this.deps.getMessageWaiters(mailboxHandle),
-          reservedTypes: currentReservedTypes,
-          excludeIds: outstanding?.messageIds
+          reservedTypes: currentReservedTypes
         })
-        if (unread.length === 0) {
+        if (batch.messages.length === 0) {
           return
         }
         this.parkedUntilJournalEdge.set(mailboxHandle, {
@@ -207,7 +179,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         const session = await this.deps.host.readSessionFacts(current.sessionId)
         // Mid-turn, the consumer's own unacked batch means it is still reading; its idle edge
         // redrives. A session whose turn ended with the batch unacked would otherwise never wake.
-        if (outstanding && this.deps.host.isWorking(current.sessionId)) {
+        if (batch.heldDeliveryId !== undefined && this.deps.host.isWorkingNow(current.sessionId)) {
           return
         }
         const contextClearOperationId = this.deps.host.currentContextClearOperationId(
@@ -222,26 +194,24 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           db,
           mailboxHandle,
           current,
-          unread,
+          batch,
           currentReservedTypes,
           session,
-          contextClearOperationId,
-          outstanding?.id ?? null
+          contextClearOperationId
         )
         while (
           attempt === 'held' &&
           this.deps.host.hasActionablePromptNow(current.sessionId) === false &&
-          !(outstanding && this.deps.host.isWorking(current.sessionId))
+          !(batch.heldDeliveryId !== undefined && this.deps.host.isWorkingNow(current.sessionId))
         ) {
           attempt = await this.attempt(
             db,
             mailboxHandle,
             current,
-            unread,
+            batch,
             currentReservedTypes,
             session,
-            contextClearOperationId,
-            outstanding?.id ?? null
+            contextClearOperationId
           )
         }
         if (attempt === 'held') {
@@ -306,11 +276,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     db: OrchestrationDb,
     mailboxHandle: string,
     target: StructuredPointerTarget,
-    unread: readonly MessageRow[],
+    batch: OrchestrationPointerBatch,
     reservedTypes: ReadonlySet<string> | undefined,
     session: StructuredPointerSessionFacts | null,
-    contextClearOperationId: string | undefined,
-    outstandingDeliveryId: string | null
+    contextClearOperationId: string | undefined
   ): Promise<boolean | 'held'> {
     const sessionId = target.sessionId
     const fence = this.deps.host.currentFence(sessionId)
@@ -325,10 +294,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         {
           type: 'text',
           text: formatMessagePointer(
-            unread.length,
+            batch.messages.length,
             mailboxHandle,
             this.deps.getCliCommand(),
-            outstandingDeliveryId ?? undefined
+            batch.heldDeliveryId
           ).trim()
         }
       ],
@@ -336,11 +305,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         db,
         mailboxHandle,
         dispatchId: target.dispatchId,
-        batch: unread,
+        batch: batch.messages,
         senderName: this.deps.senderName
       })
     }
-    const staged = unread.map((message) => message.id)
+    const staged = batch.messages.map((message) => message.id)
     const operation = resolveStructuredPointerOperation({
       db,
       mailboxHandle,
@@ -368,7 +337,14 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       operationId: operation.operationId,
       expectedRuntimeFence: fence,
       body,
-      holdWhileWorking: outstandingDeliveryId !== null
+      holdWhileWorking: batch.heldDeliveryId !== undefined,
+      stillOwed: () =>
+        !shouldReleaseOrchestrationPointer(
+          this.deps.getDb(),
+          mailboxHandle,
+          batch.messages,
+          this.deps.getMessageWaiters(mailboxHandle)
+        )
     })
     if (outcome.kind === 'held') {
       return 'held'
@@ -383,7 +359,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       this.retain(mailboxHandle, sessionId, retainReasonForDispatch(outcome.state), reservedTypes)
       return false
     }
-    db.markAsDelivered(staged, mailboxHandle)
+    // An obsolete notice ran nothing; reselect whatever mail is still owed.
+    if (outcome.kind !== 'obsolete') {
+      db.markAsDelivered(staged, mailboxHandle)
+    }
     db.deleteStructuredPointerOperation(mailboxHandle)
     this.sentOperationIds.delete(mailboxHandle)
     return true

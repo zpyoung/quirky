@@ -5,14 +5,24 @@ import {
   type OrchestrationFleetWorker
 } from '../../../../../../shared/orchestration-fleet-projection'
 import { resolveFleetWorkerOutcome } from '../../../../../../shared/orchestration-fleet-outcome-resolution'
-import type { WorkerTerminalListState } from '../../../../orchestration/worker-terminal-ownership'
+import {
+  liveWorkerTerminalAutoReleaseAt,
+  type WorkerTerminalListState
+} from '../../../../orchestration/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../../../orchestration/db'
+import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { QuirkySessionId } from '../../../../../../shared/quirky-session-address'
 import {
   chatAssigneeSessionId,
   type ChatAssigneeObservation
 } from '../../../../orchestration/chat-assignee'
-import { refreshFleetWorkerVerdict } from '../federation/federated-fleet-snapshot'
+import {
+  applyFederatedFleetObservations,
+  readFederatedFleetSnapshots,
+  refreshFleetWorkerVerdict
+} from '../federation/federated-fleet-snapshot'
+import { chatAssigneeObserver } from './session-worker-observation'
+import { readWorkerStall } from '../../../../orchestration/worker-stall'
 
 export type WorkerListPageParams = {
   run?: string
@@ -27,6 +37,7 @@ export function projectWorkerFleet(args: {
   statuses: Parameters<typeof projectOrchestrationFleet>[0]['statuses']
   limit: number
   now: number
+  db?: OrchestrationDb
   completeProjection?: boolean
   /** A chat assignee's verdict; no agent-status row names a chat, so its reach stands in. */
   observeChat?: (sessionId: QuirkySessionId) => ChatAssigneeObservation
@@ -51,6 +62,7 @@ export function projectWorkerFleet(args: {
             hostScope: row.resource.host_scope,
             ownershipState: row.resource.ownership_state,
             releaseState: row.resource.release_state,
+            autoReleaseAt: liveWorkerTerminalAutoReleaseAt(row.resource),
             updatedAt: row.resource.updated_at
           }
         : null
@@ -67,7 +79,7 @@ export function projectWorkerFleet(args: {
       }),
       durable
     }
-    applyChatAssigneeLiveness(fleet, args.observeChat, args.now)
+    applyWorkerActivity(fleet, args.observeChat, args.now, args.db)
     return fleet
   }
 
@@ -87,17 +99,22 @@ export function projectWorkerFleet(args: {
     page: { limit: workers.length, total: workers.length, hasMore: false, nextCursor: null },
     durable
   }
-  applyChatAssigneeLiveness(fleet, args.observeChat, args.now)
+  applyWorkerActivity(fleet, args.observeChat, args.now, args.db)
   return fleet
 }
 
-/** Read off the session records, as worker-show and mail read it: at rest is live, closed exited. */
-function applyChatAssigneeLiveness(
+function applyWorkerActivity(
   fleet: { workers: OrchestrationFleetWorker[]; durable: ReadonlyMap<string, FleetDurableWorker> },
   observeChat: ((sessionId: QuirkySessionId) => ChatAssigneeObservation) | undefined,
-  now: number
+  now: number,
+  db: OrchestrationDb | undefined
 ): void {
-  for (const worker of observeChat ? fleet.workers : []) {
+  for (const worker of fleet.workers) {
+    const stall = db ? readWorkerStall(db, worker.dispatchId) : undefined
+    if (stall) {
+      worker.stage.activity = 'stalled'
+      worker.stalledSince = stall.since
+    }
     const chat = chatAssigneeSessionId(fleet.durable.get(worker.dispatchId)?.agentTerminalHandle)
     // A durable death certificate (a stop, a release) outranks a read of the records.
     if (!chat || !observeChat || worker.liveness.verdict === 'exited') {
@@ -114,4 +131,31 @@ function applyChatAssigneeLiveness(
     worker.evidence.lastObservedAt = observed.status === 'live' ? now : null
     refreshFleetWorkerVerdict(worker, fleet.durable)
   }
+}
+
+export async function projectWorkerListFleet(
+  runtime: QuirkyRuntimeService,
+  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>,
+  options: { limit: number; completeProjection?: boolean; includeRemote?: boolean }
+) {
+  const db = runtime.getOrchestrationDb()
+  const now = Date.now()
+  const dispatchIds = rows.map((row) => row.dispatchId)
+  const fleet = projectWorkerFleet({
+    rows,
+    db,
+    attentionFacts: db.getWorkerAttentionFactsForDispatches(dispatchIds, now),
+    statuses: runtime.getOrchestrationFleetAgentStatusSnapshot(),
+    limit: options.limit,
+    now,
+    completeProjection: options.completeProjection,
+    observeChat: await chatAssigneeObserver(runtime, db, rows)
+  })
+  const federated = options.includeRemote
+    ? await readFederatedFleetSnapshots({ runtime, db, dispatchIds })
+    : null
+  if (federated) {
+    applyFederatedFleetObservations(fleet, federated, fleet.durable)
+  }
+  return { ...fleet, hostErrors: federated?.errors ?? [] }
 }

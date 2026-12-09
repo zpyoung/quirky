@@ -5,7 +5,6 @@ import { retireAtRestCommandSettings } from '../../native-chat/agent-session-wir
 import { normalizeDisabledTuiAgents } from '../../../shared/tui-agent-selection'
 import { normalizeNativeChatProviderChoices } from '../../../shared/native-chat-providers'
 import { resolveNestedWorkerMaxDepth } from '../../../shared/nested-worker-depth'
-import { resolveOrchestrationHeartbeatInterval } from '../../../shared/orchestration-heartbeat'
 import { normalizeSavedPeers } from '../../../shared/consult/consult-saved-peer'
 import {
   resolveConsultBudgetPerMessage,
@@ -86,11 +85,6 @@ export function updateSettings(
   if ('nestedWorkerMaxDepth' in updates) {
     sanitizedUpdates.nestedWorkerMaxDepth = resolveNestedWorkerMaxDepth({
       nestedWorkerMaxDepth: updates.nestedWorkerMaxDepth
-    })
-  }
-  if ('orchestrationHeartbeatIntervalMinutes' in updates) {
-    sanitizedUpdates.orchestrationHeartbeatIntervalMinutes = resolveOrchestrationHeartbeatInterval({
-      orchestrationHeartbeatIntervalMinutes: updates.orchestrationHeartbeatIntervalMinutes
     })
   }
   if ('consultPeers' in updates) {

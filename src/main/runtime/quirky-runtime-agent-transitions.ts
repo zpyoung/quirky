@@ -1,4 +1,5 @@
 import { AgentTransitionDetector } from '../agent-hooks/agent-transition-detector'
+import { agentHookServer } from '../agent-hooks/server'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/runtime-session-contracts'
 import { parsePaneKey } from '../../shared/stable-pane-id'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
@@ -6,12 +7,28 @@ import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { QuirkyRuntimeWithIssues as QuirkyRuntimeWithMigrationCatalog } from './quirky-runtime-issues'
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import type { AgentStatusStoreView } from './sidebar-inputs/workspace-activity-facts-producer'
+import { TerminalWorkerTurnStops } from './orchestration/terminal-worker-turn-stops'
+import { TerminalWorkerApprovals } from './orchestration/terminal-worker-approvals'
+import { reportWorkerTurnStop } from './orchestration/worker-turn-stop-report'
+import { activeCreatorDispatch } from './orchestration/dispatch-report-mailbox'
+import { currentRunCoordinatorQuirkySessionId } from './orchestration/db/runs/run-coordinator-quirky-session'
+import { isEquivalentPaneKey } from './orchestration/db/pane-key-match'
+import type { WorkerTerminalResourceRow } from './orchestration/worker-terminal-ownership'
+import { resolveStructuredWorkerIdentity } from './structured-worker-authority'
+import { chatStatusInTurn, terminalPhaseInTurn } from './orchestration/worker-auto-release-activity'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
 } from './terminal-agent-phone-push'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-inputs-switch'
 import { createKeyedTrailingEdgeCoalescer } from './keyed-trailing-edge-coalescer'
+
+function unrefTimer(run: () => void, delayMs: number): { cancel: () => void } {
+  const timer = setTimeout(run, delayMs)
+  timer.unref?.()
+  return { cancel: () => clearTimeout(timer) }
+}
 
 /**
  * Owns the runtime's agent transition detector, and the phone push it drives while no window
@@ -44,18 +61,93 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     translate: (key, fallback) =>
       getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback,
     dispatch: (event) => this.mobileNotifications.dispatch(event),
-    setTimer: (run, delayMs) => {
-      // A pending finish must never hold the process open at quit.
-      const timer = setTimeout(run, delayMs)
-      timer.unref?.()
-      return { cancel: () => clearTimeout(timer) }
-    },
+    setTimer: unrefTimer,
     now: Date.now
+  })
+  readonly terminalWorkerApprovals = new TerminalWorkerApprovals({
+    getDb: () => this._orchestrationDb,
+    getHandle: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+    getAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle),
+    isEnabled: () => this.coordinatorWorkerApprovalsEnabled(),
+    hasCoordinator: (db, dispatch) => {
+      const parent = activeCreatorDispatch(db, dispatch)
+      const run = db.getRun(dispatch.run_id)
+      const sessionId = parent
+        ? parent.assignee_quirky_session_id
+        : run && currentRunCoordinatorQuirkySessionId(run)
+      if (sessionId && getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)) {
+        return true
+      }
+      const handle = parent ? parent.assignee_handle : run?.coordinator_handle
+      const expectedPane = parent ? parent.assignee_pane_key : run?.coordinator_pane_key
+      const authority = handle ? this.getOrchestrationDispatchAuthority(handle) : null
+      return !!(
+        authority?.hostScope.kind === 'local' &&
+        authority.launchTokenHash &&
+        authority.processIncarnation &&
+        authority.paneKey &&
+        expectedPane &&
+        isEquivalentPaneKey(expectedPane, authority.paneKey) &&
+        (!parent || parent.process_incarnation === authority.processIncarnation)
+      )
+    },
+    readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 20 }),
+    onApproval: (db, dispatch, approval, handle) =>
+      reportWorkerTurnStop(
+        db,
+        { kind: 'local', dispatch },
+        {
+          from: handle,
+          stopKey: approval.id,
+          reason: 'needs-input',
+          lastOutput: approval.detail,
+          approval
+        },
+        this.workerTurnStopReportDeps
+      )
+  })
+
+  // The execution host observes its own panes, so local, SSH and paired-server workers are all seen.
+  private readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
+    ...this.workerTurnStopReportDeps,
+    readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    setTimer: unrefTimer,
+    getHandle: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+    getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
+    readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
+    hasApproval: (paneKey, dispatchId) =>
+      this.terminalWorkerApprovals.hasOpenForPane(paneKey, dispatchId),
+    isStallBlocked: (paneKey, dispatchId) =>
+      this.terminalWorkerApprovals.hasHeldForPane(paneKey, dispatchId) ||
+      agentHookServer.readWorkerTerminalHookBlock(paneKey) !== null,
+    readAgentStatus: (handle) =>
+      this.getTerminalAgentStatus(handle).then((reading) => reading.status)
   })
 
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithMigrationCatalog>) {
     super(...args)
     this.agentTransitions.subscribe((change) => this.terminalAgentPhonePush.observe(change))
+    this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
+    this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
+  }
+
+  /** Whether a worker's agent is in a turn now, working or waiting on the user; an automatic close never takes one. */
+  isWorkerAgentInTurn(
+    resource: Pick<WorkerTerminalResourceRow, 'pane_key' | 'terminal_handle'>
+  ): boolean {
+    const structured = resolveStructuredWorkerIdentity(
+      resource.terminal_handle,
+      this._orchestrationDb
+    )
+    if (structured) {
+      return chatStatusInTurn(
+        getStructuredAgentSessionHost()?.readStatusSummary(structured.sessionId)?.status
+      )
+    }
+    return (
+      resource.pane_key !== null &&
+      terminalPhaseInTurn(this.agentTransitions.phaseOf(resource.pane_key))
+    )
   }
 
   /** Attaches the detector; layers above subscribe their readers first. */
@@ -64,7 +156,14 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     const detachRows = this.worktreeRowNotices
       ? store.subscribeStatusRowMutations(() => this.onTitleAgentStatusChanged())
       : undefined
+    const usesHookServer = store === agentHookServer
+    if (usesHookServer) {
+      agentHookServer.setClaudePermissionHolds(this.terminalWorkerApprovals)
+    }
     return () => {
+      if (usesHookServer) {
+        agentHookServer.setClaudePermissionHolds(null)
+      }
       detachRows?.()
       detachTransitions()
     }

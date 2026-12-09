@@ -2,9 +2,12 @@ import { defineMethod } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { CheckParams } from '../schemas'
 import { parseMessageTypes } from '../routing'
+import { withRunCheckNext } from '../receipt-next'
 import { checkRunMailbox } from './check-run'
 import { checkWorkerMailbox } from './check-worker'
 import { checkDirectMailbox } from './check-direct'
+import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
+import { handsOverBatch } from './mailbox-message-receipt'
 import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration-rpc-contract'
 import { hasRunBindingKey } from '../../../../orchestration/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -43,8 +46,26 @@ export const ORCHESTRATION_CHECK_METHODS = [
       })
       const paneKey = caller.paneKey ?? undefined
       const boundRun = hasRunBindingKey(caller) ? db.getCurrentRunForCoordinator(caller) : undefined
+      const acknowledgeOnly =
+        !!params.ack &&
+        (params.ackOnly ??
+          // Older CLIs expect a bare ack to perform another read.
+          (!params.compatibilityCliCommand &&
+            params.unread === undefined &&
+            !params.peek &&
+            !params.all &&
+            !params.wait))
+      const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
+      if (!orchestrationCaller && (consumingCheck || params.ack)) {
+        assertLifecycleCallerIsNotAnotherParty(runtime, {
+          from: handle,
+          fromPaneKey: paneKey,
+          evidence: orchestrationCompatibilityEvidence,
+          checkingMail: true
+        })
+      }
       if (params.run || boundRun) {
-        return checkRunMailbox({
+        const result = await checkRunMailbox({
           params,
           runtime,
           db,
@@ -56,8 +77,15 @@ export const ORCHESTRATION_CHECK_METHODS = [
           legacyCoordinatorRunId,
           revalidateLegacyCoordinator,
           orchestrationCompatibilityEvidence,
-          recordMutationReceipt
+          recordMutationReceipt,
+          acknowledgeOnly
         })
+        return consumingCheck &&
+          !acknowledgeOnly &&
+          (!typeFilter || handsOverBatch(result)) &&
+          !(result && typeof result === 'object' && 'dispatchId' in result)
+          ? withRunCheckNext(runtime, result)
+          : result
       }
 
       const activeDispatch = db.getActiveDispatchForIdentity(handle, paneKey)
@@ -91,10 +119,10 @@ export const ORCHESTRATION_CHECK_METHODS = [
           signal,
           activeDispatch,
           remoteAttachment,
-          recordMutationReceipt
+          recordMutationReceipt,
+          acknowledgeOnly
         })
       }
-      const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
       // Why: an empty consuming check is the worker contract's "checkpoint, not a failure", so a
       // caller whose Attempt moved on has to be told rather than handed an empty direct mailbox.
       // This outranks the pane guard: a paneless loser cannot run-use anyway, it has to stop.

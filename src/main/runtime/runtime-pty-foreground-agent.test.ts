@@ -60,4 +60,23 @@ describe('RuntimePtyForegroundAgent', () => {
     expect(read).toHaveBeenCalledTimes(2)
     expect(pty.foregroundAgent).toBeNull()
   })
+
+  it('does not lend a completed native process scan to a disconnected PTY', async () => {
+    const scanned = deferred<string | null>()
+    const started = deferred<void>()
+    const { pty, foreground } = pane({
+      foregroundNames: ['2.1.330'],
+      scan: () => {
+        started.resolve(undefined)
+        return scanned.promise
+      }
+    })
+
+    const identified = foreground.identifyForeground('pty-1')
+    await started.promise
+    pty.connected = false
+    scanned.resolve('claude')
+
+    await expect(identified).resolves.toBeNull()
+  })
 })

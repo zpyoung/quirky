@@ -38,8 +38,8 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * The combined phone and voice bundle uses 9,252,468 of 9,437,184 budgeted bytes,
- * leaving 184,716 under the ceiling.
+ * The merged bundle uses 9,261,464 of 9,437,184 budgeted bytes,
+ * leaving 175,720 under the ceiling.
  */
 export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024
 
@@ -92,7 +92,7 @@ export function mobileWebAppBundleBudgetAssetCount(manifest) {
  *
  * A chunk is emitted per distinct set of importers, not per route, so a route's marginal cost is
  * what it fails to share rather than what it weighs. The measured prefixes were built with
- * `routes.slice(0, n)` after merging dictation; the full tree emitted 143 scripts.
+ * `routes.slice(0, n)` after merging the workspace updates; the full tree emitted 141 scripts.
  */
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./_layout.tsx', 5],
@@ -106,12 +106,12 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/index.tsx', 55],
   ['./h/[hostId]/pr/[worktreeId].tsx', 56],
   ['./h/[hostId]/review/[worktreeId].tsx', 65],
-  ['./h/[hostId]/session/[worktreeId].tsx', 99],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 101],
-  ['./h/[hostId]/tasks.tsx', 115],
-  ['./h/[hostId]/workstream-docs/[workstreamId].tsx', 124],
-  ['./h/[hostId]/workstream/[workstreamId].tsx', 139],
-  ['./h/_layout.tsx', 143]
+  ['./h/[hostId]/session/[worktreeId].tsx', 98],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 100],
+  ['./h/[hostId]/tasks.tsx', 114],
+  ['./h/[hostId]/workstream-docs/[worktreeId].tsx', 123],
+  ['./h/[hostId]/workstream/[worktreeId].tsx', 137],
+  ['./h/_layout.tsx', 141]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)

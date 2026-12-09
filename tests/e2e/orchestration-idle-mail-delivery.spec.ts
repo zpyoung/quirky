@@ -81,10 +81,6 @@ type WaitingCheck = RuntimeRpcSuccess<{
   messages: { subject: string }[]
 }>
 
-type WaitingCheckOutcome =
-  | { response: WaitingCheck; error?: never }
-  | { response?: never; error: unknown }
-
 /**
  * Why retry: Electron can recreate the evaluated main-world context during
  * startup, which surfaces as a one-off 'Execution context was destroyed' rather
@@ -234,11 +230,6 @@ async function expectSubmitted(pane: AgentPane): Promise<void> {
     .toBe(true)
 }
 
-/** Inverse of expectSubmitted, for the panes whose submit stays user-owned. */
-function expectNotSubmitted(pane: AgentPane): void {
-  expect(pane.agent.readStdin()).not.toContain('\r')
-}
-
 function countOccurrences(value: string, needle: string): number {
   return value.split(needle).length - 1
 }
@@ -381,7 +372,7 @@ test.describe('orchestration push-on-idle mail delivery', () => {
     expect(pane.agent.readStdin()).toBe(stdinBeforeScan)
   })
 
-  test('leaves the mail to a live waiter instead of pushing it into the pane', async ({
+  test('hands one consumed batch to both live waiters without pushing it into the pane', async ({
     quirkyPage,
     electronApp
   }) => {
@@ -391,44 +382,28 @@ test.describe('orchestration push-on-idle mail delivery', () => {
     await driveToLiveIdle(client, pane)
     const mailbox = await createRunMailbox(client, pane, 'Live waiter')
 
-    // A supervised agent is parked in a long-poll. Pushing as well would deliver
-    // the same row twice — check consumes by `read` and push stamps
-    // `delivered_at`, so neither marker hides the row from the other.
-    const waitForMail = (): Promise<WaitingCheckOutcome> =>
-      client
-        .call<WaitingCheck['result']>('orchestration.check', {
-          terminal: pane.handle,
-          wait: true,
-          timeoutMs: 30_000
-        })
-        .then(
-          (response) => ({ response }),
-          (error: unknown) => ({ error })
-        )
+    const waitForMail = () =>
+      client.call<WaitingCheck['result']>('orchestration.check', {
+        terminal: pane.handle,
+        wait: true,
+        timeoutMs: 15_000
+      })
     const waiters = [waitForMail(), waitForMail()]
-    const registrationBarrier = await Promise.race(waiters)
-    expect(registrationBarrier).toEqual({
-      error: expect.objectContaining({ code: 'waiter_exists' })
-    })
+    await quirkyPage.waitForTimeout(1_000)
 
     const subject = 'Waiter claims it'
     const messageId = await sendMail(client, mailbox, { subject })
 
-    const outcomes = await Promise.all(waiters)
-    const pulled = outcomes.find((outcome) => outcome.response)?.response
-    expect(outcomes.filter((outcome) => outcome.error)).toHaveLength(1)
-    expect(pulled).toBeDefined()
-    if (!pulled) {
-      throw new Error('registered waiter did not receive the message')
-    }
-    expect(pulled.result.messages.map((message) => message.subject)).toContain(subject)
-    expect(pulled.result.deliveryId).toEqual(expect.any(String))
-    expect(pane.agent.readStdin()).not.toContain(POINTER_COMMAND)
-    expect(mailDisposition(readMailRow(userDataDir, messageId))).toBe('pending')
-    await client.call('orchestration.check', {
-      terminal: pane.handle,
-      ack: pulled.result.deliveryId
+    const [first, second] = await Promise.all(waiters)
+    expect(first.result).toMatchObject({
+      deliveryId: expect.any(String),
+      messages: [{ subject }]
     })
+    expect(second.result).toMatchObject({
+      deliveryId: first.result.deliveryId,
+      messages: [{ subject }]
+    })
+    expect(pane.agent.readStdin()).not.toContain(POINTER_COMMAND)
     expect(mailDisposition(readMailRow(userDataDir, messageId))).toBe('pulled')
   })
 
@@ -549,7 +524,7 @@ test.describe('orchestration push-on-idle mail delivery', () => {
     ])
   })
 
-  test('never points direct Run A mail after the pane binds Run B', async ({
+  test('points mail at its owning Run while reading the current Run by default', async ({
     quirkyPage,
     electronApp
   }) => {
@@ -601,12 +576,13 @@ test.describe('orchestration push-on-idle mail delivery', () => {
       messages: [],
       count: 0
     })
-    expect(pane.agent.readStdin()).not.toContain(POINTER_COMMAND)
-    expectNotSubmitted(pane)
+    await expectPointed(pane)
+    expect(pane.agent.readStdin()).toContain(`${POINTER_COMMAND} --run ${runA.result.run.id}`)
+    await expectSubmitted(pane)
     expect(readMailRow(userDataDir, messageId)).toMatchObject({
       to_handle: `run:${runA.result.run.id}`,
       read: 0,
-      delivered_at: null
+      delivered_at: expect.any(String)
     })
   })
 
@@ -627,25 +603,21 @@ test.describe('orchestration push-on-idle mail delivery', () => {
     await expectSubmitted(pane)
   })
 
-  test('writes the pointer but never Enter for a Cursor agent pane', async ({
+  test('submits a mailbox pointer for a live Cursor agent pane', async ({
     quirkyPage,
     electronApp
   }) => {
     test.setTimeout(180_000)
     const { client, openAgentPane } = await setUpMailFixture(quirkyPage, electronApp)
     const pane = await openAgentPane()
-    // Cursor treats injected PTY text as editable prompt content, so submitting
-    // has to stay under user control there too.
     pane.agent.setTitle(CURSOR_IDLE_TITLE)
     await waitForObservedTitle(client, pane.handle, CURSOR_IDLE_TITLE)
-    const mailbox = await createRunMailbox(client, pane, 'Cursor no-submit')
+    const mailbox = await createRunMailbox(client, pane, 'Cursor pointer submit')
 
-    const subject = 'Cursor no-submit'
-    await sendMail(client, mailbox, { subject })
+    await sendMail(client, mailbox, { subject: 'Cursor pointer submit' })
 
     await expectPointed(pane)
-    await quirkyPage.waitForTimeout(2_000)
-    expectNotSubmitted(pane)
+    await expectSubmitted(pane)
   })
 })
 
