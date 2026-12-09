@@ -58,17 +58,19 @@ function posixReadinessWaitCommand(
     `probe_error=$(LC_ALL=C kill -0 "$pid" 2>&1) || { case "$probe_error" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 0;; esac; return 1; };`,
     'case "$(ps -o stat= -p "$pid" 2>/dev/null)" in Z*) return 0;; esac; return 1; };',
     // Fractional sleep is not POSIX; probe it once so polling stays fine-grained where it can.
-    'if sleep 0.25 2>/dev/null; then quirkyd_readiness_wait_step=0.25;',
-    'else quirkyd_readiness_wait_step=1; fi;',
+    'if sleep 0.05 2>/dev/null; then quirkyd_readiness_wait_step=0.05; quirkyd_readiness_full_every=5;',
+    'else quirkyd_readiness_wait_step=1; quirkyd_readiness_full_every=1; fi;',
     // Why a wall-clock deadline, not a step count: on a loaded host each step's reads take far
     // longer than its sleep, a counted loop overran the client's exec timeout, and the launch
     // was failed while the candidate was still starting (BUG-17).
-    `quirkyd_readiness_wait_end=$(($(date +%s) + ${waitSeconds}));`,
-    'while [ "$(date +%s)" -lt "$quirkyd_readiness_wait_end" ]; do',
+    `quirkyd_readiness_wait_end=$(($(date +%s) + ${waitSeconds})); quirkyd_readiness_polls=0;`,
+    // Between full checks (every 0.25 s) only a builtin test watches for the file, so polling spawns nothing.
+    `while :; do if [ -s ${file} ] || [ $((quirkyd_readiness_polls % quirkyd_readiness_full_every)) -eq 0 ]; then`,
+    '[ "$(date +%s)" -lt "$quirkyd_readiness_wait_end" ] || break;',
     `[ "$(${read} | wc -l)" -gt 0 ] && break;`,
     `[ "$(${read} | wc -c)" -gt ${QUIRKYD_READINESS_MAX_BYTES} ] && break;`,
     `quirkyd_launch_exited && { echo ${QUIRKYD_LAUNCH_EXITED_MARKER}; break; };`,
-    'sleep "$quirkyd_readiness_wait_step"; done;',
+    'fi; quirkyd_readiness_polls=$((quirkyd_readiness_polls + 1)); sleep "$quirkyd_readiness_wait_step"; done;',
     `${read} || true`
   ].join(' ')
 }
