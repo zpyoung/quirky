@@ -220,7 +220,7 @@ const composedName = '노트.md'
 const decomposedName = composedName.normalize('NFD')
 
 function nfdFile(overrides: Partial<OpenFile> & Pick<OpenFile, 'id'>): OpenFile {
-  return {
+  return file({
     filePath: `${nfcRoot}/${composedName}`,
     relativePath: composedName,
     worktreeId: 'wt',
@@ -228,7 +228,7 @@ function nfdFile(overrides: Partial<OpenFile> & Pick<OpenFile, 'id'>): OpenFile 
     isDirty: false,
     mode: 'edit',
     ...overrides
-  } as OpenFile
+  })
 }
 
 function matchingIds(files: OpenFile[], changedName: string, worktreePath = nfcRoot): string[] {

@@ -25,6 +25,7 @@ function nativePromises(): FsPromises {
     // Why require and not an import: `original-fs` only exists inside Electron, so vitest, the
     // `quirky` CLI and the plain-node entrypoints must resolve `node:fs/promises` instead — and there
     // the shim does not exist either, so plain `fs` is already asar-transparent.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: original-fs mirrors the fs module's promises surface.
     const originalFs = createRequire(__filename)('original-fs') as { promises?: FsPromises }
     resolvedPromises =
       typeof originalFs.promises?.rm === 'function' ? originalFs.promises : nodeFsPromises

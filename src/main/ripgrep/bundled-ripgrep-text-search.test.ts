@@ -38,7 +38,7 @@ it('runs the bundled binary, bounds results and releases process ownership once'
 
 // Real rg must serialize over 64 MiB before the later ordinary match reaches the executor.
 it('skips an oversized record and keeps a later ordinary match', async () => {
-  const rootPath = await mkdtemp(join(tmpdir(), 'orca-search-record-continuation-'))
+  const rootPath = await mkdtemp(join(tmpdir(), 'quirky-search-record-continuation-'))
   const release = vi.fn()
   try {
     await writeFile(join(rootPath, 'later-hit.txt'), `${'x '.repeat(1_300_000)}\nordinary x\n`)
