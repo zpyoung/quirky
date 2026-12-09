@@ -255,7 +255,7 @@ async function spawnAndPublishSession(
       }
     }
     // Why: only Quirky-wrapped shells advertise the paste-safe startup barrier.
-    session.write(
+    session.writeStartupCommand(
       buildStartupCommandSubmission(staging.command, {
         bracketedPasteSafe: shellReadySupported
       })
