@@ -1,3 +1,5 @@
+import { GHOSTTY_BARE_TRUE_KEYS } from './mapper'
+
 function stripInlineComment(value: string): string {
   let inSingle = false
   let inDouble = false
@@ -25,12 +27,12 @@ export function parseGhosttyConfig(content: string): Record<string, string | str
     }
 
     const eqIndex = line.indexOf('=')
-    if (eqIndex === -1) {
+    if (eqIndex === -1 && !GHOSTTY_BARE_TRUE_KEYS.has(line)) {
       continue
     }
 
-    const key = line.slice(0, eqIndex).trim()
-    let value = line.slice(eqIndex + 1).trim()
+    const key = eqIndex === -1 ? line : line.slice(0, eqIndex).trim()
+    let value = eqIndex === -1 ? 'true' : line.slice(eqIndex + 1).trim()
 
     // Strip inline comments — Ghostty allows # after value unless it's inside quotes.
     // A # is treated as a comment only when preceded by whitespace, so hex values
