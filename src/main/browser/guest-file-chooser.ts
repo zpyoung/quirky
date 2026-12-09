@@ -51,28 +51,30 @@ export async function interceptFileChooser(
   const dbg = wc.debugger
   dbg.on('message', onMessage)
   const release = async (): Promise<void> => {
-    dbg.removeListener('message', onMessage)
-    if (wc.isDestroyed()) {
-      return
-    }
-    // Desktop-owned cleanup: a revoked host scope must not leave the user's pickers intercepted.
-    await runOutsideRemoteCliBrowserScope(() =>
-      Promise.all(
-        sessionIds.map((sessionId) =>
-          // Best-effort: a page that never answers keeps its queue moving.
-          withTimeout(
-            sendGuestCdpCommand(
-              wc,
-              'Page.setInterceptFileChooserDialog',
-              { enabled: false },
-              sessionId
-            ),
-            PAGE_REPLY_TIMEOUT_MS,
-            undefined
+    try {
+      if (wc.isDestroyed()) {
+        return
+      }
+      // A revoked host must not leave the desktop's pickers intercepted.
+      await runOutsideRemoteCliBrowserScope(() =>
+        Promise.all(
+          sessionIds.map((sessionId) =>
+            withTimeout(
+              sendGuestCdpCommand(
+                wc,
+                'Page.setInterceptFileChooserDialog',
+                { enabled: false },
+                sessionId
+              ),
+              PAGE_REPLY_TIMEOUT_MS,
+              undefined
+            )
           )
         )
       )
-    )
+    } finally {
+      dbg.removeListener('message', onMessage)
+    }
   }
   try {
     // Both wait on the renderer. Release follows any sent enable in order; abandon stops later ones.

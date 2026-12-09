@@ -10,5 +10,6 @@ export const MouseModifiers = z
 
 export const MouseClick = MouseXY.merge(MouseButton).extend({
   radius: OptionalFiniteNumber,
+  fileChooserRefusal: z.literal(1).optional(),
   modifiers: MouseModifiers
 })

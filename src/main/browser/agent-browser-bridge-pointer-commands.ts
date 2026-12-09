@@ -16,6 +16,8 @@ import { AgentBrowserBridgeInputCommands } from './agent-browser-bridge-input-co
 import { isEmbeddedGuest } from './guest-direct-key-input'
 import { enablePageFocusEmulation } from './agent-input-focus-guard'
 import { waitForGuestFirstPaint } from './guest-first-paint'
+import { getActiveRpcCaller } from '../runtime/rpc/rpc-active-caller'
+import { isAgentRpcCaller } from '../runtime/rpc/rpc-caller-identity'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -54,7 +56,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
         `Browser page ${target.browserPageId} is no longer available`
       )
     }
-    const state = cdpPointerStateFor(wc)
+    const caller = getActiveRpcCaller()
+    const state = cdpPointerStateFor(wc, !caller || isAgentRpcCaller(caller) ? 'agent' : 'viewer')
     // Why: build() mutates the tracked state before the event is on the wire; a rejected
     // dispatch changed nothing in the page, so the pre-dispatch state is what is real —
     // keeping the mutation would leave a phantom held button on every later event.

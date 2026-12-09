@@ -26,11 +26,14 @@ export type CdpPointerState = {
   lastClick: LastPointerClick | null
 }
 
-// Why: keyed by the WebContents so per-tab pointer state can never leak across tabs and
-// dies with the tab instead of needing teardown hooks.
-const pointerStates = new WeakMap<WebContents, CdpPointerState>()
+const agentPointerStates = new WeakMap<WebContents, CdpPointerState>()
+const viewerPointerStates = new WeakMap<WebContents, CdpPointerState>()
 
-export function cdpPointerStateFor(webContents: WebContents): CdpPointerState {
+export function cdpPointerStateFor(
+  webContents: WebContents,
+  owner: 'agent' | 'viewer'
+): CdpPointerState {
+  const pointerStates = owner === 'agent' ? agentPointerStates : viewerPointerStates
   let state = pointerStates.get(webContents)
   if (!state) {
     state = {

@@ -119,29 +119,33 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         return
       }
       try {
-        browserPointerClick.interpret(
-          await browserPointerClick.request(
-            client,
-            {
-              ...base,
-              x: point.x,
-              y: point.y,
-              button,
-              modifiers: pointerModifiers,
-              ...(button === 'left'
-                ? {
-                    radius: computeBrowserTouchClickRadiusCss(
-                      layoutRef.current,
-                      frameMetadataRef.current,
-                      zoomRef.current,
-                      TOUCH_CLICK_RADIUS_DIP
-                    )
-                  }
-                : {})
-            },
-            { timeoutMs: 5_000 }
-          )
+        const response = await browserPointerClick.request(
+          client,
+          {
+            ...base,
+            x: point.x,
+            y: point.y,
+            button,
+            modifiers: pointerModifiers,
+            fileChooserRefusal: 1,
+            ...(button === 'left'
+              ? {
+                  radius: computeBrowserTouchClickRadiusCss(
+                    layoutRef.current,
+                    frameMetadataRef.current,
+                    zoomRef.current,
+                    TOUCH_CLICK_RADIUS_DIP
+                  )
+                }
+              : {})
+          },
+          { timeoutMs: 5_000 }
         )
+        if (!response.ok && response.error.code === 'browser_file_chooser_opened') {
+          onToast(response.error.message, 3000)
+          return
+        }
+        browserPointerClick.interpret(response)
         setError(null)
         return
       } catch (error) {
@@ -160,6 +164,10 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         const downReply = await browserPointerDown.request(client, { ...base, button })
         browserPointerDown.interpret(downReply)
         const upReply = await browserPointerUp.request(client, { ...base, button })
+        if (!upReply.ok && upReply.error.code === 'browser_file_chooser_opened') {
+          onToast(upReply.error.message, 3000)
+          return
+        }
         browserPointerUp.interpret(upReply)
         setError(null)
       } catch {
@@ -167,7 +175,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         // actionable failures still surface through navigation/stream errors.
       }
     },
-    [client, pageParams, pointerModifiers]
+    [client, onToast, pageParams, pointerModifiers]
   )
 
   const togglePointerModifier = useCallback((modifier: BrowserPointerModifier) => {
@@ -238,12 +246,17 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   const sendKeypress = useCallback(
     async (key: string) => {
       await sendBrowserRequest(
-        async (rpc, page, options) =>
-          browserKeypress.interpret(await browserKeypress.request(rpc, { ...page, key }, options)),
+        async (rpc, page, options) => {
+          const response = await browserKeypress.request(rpc, { ...page, key }, options)
+          if (!response.ok && response.error.code === 'browser_file_chooser_opened') {
+            onToast(response.error.message, 3000)
+          }
+          return browserKeypress.interpret(response)
+        },
         { suppressError: true }
       )
     },
-    [sendBrowserRequest]
+    [onToast, sendBrowserRequest]
   )
 
   // The card is the page's block, not an overlay of the pane's: the host's `dialogClosed` is what

@@ -232,7 +232,7 @@ export async function releaseHeldPageInput(
       return await send(release.method, release.params)
     }
     const button = normalizeCdpPointerButton(String(release.params.button))
-    const state = cdpPointerStateFor(webContents)
+    const state = cdpPointerStateFor(webContents, 'agent')
     const remaining = { ...state }
     releaseCdpPointerButton(remaining, button)
     // Why the live mask: another caller's button may still be down; reporting none would drop it.
