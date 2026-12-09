@@ -1,0 +1,212 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { BotDefinition } from '../../shared/bots/bot-types'
+import { BotDatabase } from './bot-database'
+import { BotRuntime } from './bot-runtime'
+import { BotStore } from './bot-store'
+import type { BotChannelDelivery } from './bot-trigger-queue'
+import { BotVerbRunner } from './bot-verb-runner'
+
+const bot: BotDefinition = {
+  id: 'bot-shepherd',
+  name: 'Shepherd',
+  instructions: 'Track release chores.',
+  channels: ['home'],
+  schedule: null,
+  template: null,
+  model: null,
+  paused: false,
+  createdAt: 1,
+  updatedAt: 1,
+  deletedAt: null
+}
+const message: BotChannelDelivery = {
+  botId: bot.id,
+  kind: 'slack',
+  bindingId: 'eng-binding',
+  threadId: 'thread1',
+  eventId: 'event1',
+  title: 'Slack thread',
+  sender: 'U_DEV',
+  text: ' release branches are cut on Thursdays  ',
+  owner: false
+}
+
+let path: string
+let database: BotDatabase
+let store: BotStore
+let runtime: BotRuntime
+let prompts: string[]
+let sent: string[]
+let closed: string[]
+let refuseLaunch: boolean
+
+beforeEach(async () => {
+  path = await mkdtemp(join(tmpdir(), 'quirky-bot-channel-'))
+  database = new BotDatabase(':memory:')
+  store = new BotStore(database)
+  store.saveBot(bot)
+  prompts = []
+  sent = []
+  closed = []
+  refuseLaunch = false
+  let session = 0
+  runtime = new BotRuntime({
+    store,
+    launcher: {
+      ensureHome: async () => ({
+        folderWorkspaceId: 'home',
+        workspaceKey: 'folder:home',
+        folderPath: path
+      }),
+      mintSessionId: () => `session-${++session}`,
+      launch: async ({ prompt }) => {
+        if (refuseLaunch) {
+          throw new Error('Claude is unavailable')
+        }
+        prompts.push(prompt)
+        return { tabId: null }
+      },
+      send: async (id, text) => {
+        if (Number(id.split('-')[1]) > prompts.length) {
+          return false
+        }
+        sent.push(text)
+        return true
+      },
+      close: async (id) => {
+        closed.push(id)
+      },
+      lastReply: async () => null
+    },
+    avatar: {
+      logUpdate: () => {},
+      raise: async () => {},
+      orphaned: () => {},
+      isLive: async () => false,
+      cancelAsks: () => {}
+    },
+    toolProfile: () => {
+      throw new Error('unexpected profile request')
+    },
+    toolFreeProfile: () => {
+      throw new Error('unexpected profile request')
+    },
+    isBotHomeLocation: () => false
+  })
+})
+
+afterEach(async () => {
+  database.close()
+  await rm(path, { recursive: true, force: true })
+})
+
+const thread = () => store.chatByChannelThread(bot.id, message.bindingId, message.threadId)
+
+async function startOutsider() {
+  runtime.enqueueChannel(message)
+  await runtime.flushSome(bot.id, 1)
+  const sessionId = thread()?.sessionId
+  const role = sessionId ? runtime.roleOf(sessionId) : null
+  if (!sessionId || role?.origin !== 'outsider') {
+    throw new Error('expected an outsider chat')
+  }
+  return { ...role, sessionId }
+}
+
+describe('channel bot chats', () => {
+  it('dedupes while paused and keeps subsequent owner messages in the outsider thread', async () => {
+    runtime.setPaused(bot.id, true)
+    expect(runtime.enqueueChannel(message)).toBe('queued')
+    expect(runtime.enqueueChannel(message)).toBe('duplicate')
+    expect(await runtime.flushSome(bot.id, 4)).toBe(0)
+    expect(thread()).toBeNull()
+    runtime.setPaused(bot.id, false)
+    expect(await runtime.flushSome(bot.id, 4)).toBe(1)
+    const before = thread()
+    if (!before?.sessionId) {
+      throw new Error('chat did not start')
+    }
+    runtime.enqueueChannel({ ...message, eventId: 'event2', owner: true, text: 'Please proceed.' })
+    await runtime.flushSome(bot.id, 1)
+    expect(thread()?.id).toBe(before.id)
+    expect(thread()?.sessionId).toBe(before.sessionId)
+    expect(runtime.roleOf(before.sessionId)).toMatchObject({
+      origin: 'outsider',
+      outsider: { sender: message.sender, text: message.text }
+    })
+    expect(prompts).toHaveLength(1)
+    expect(sent).toEqual([expect.stringContaining('Please proceed.')])
+  })
+
+  it('revokes the owner session before an outsider can see its private transcript', async () => {
+    await writeFile(join(path, 'MEMORY.md'), '- confidential release code\n')
+    runtime.enqueueChannel({ ...message, owner: true })
+    await runtime.flushSome(bot.id, 1)
+    const before = thread()
+    if (!before?.sessionId) {
+      throw new Error('chat did not start')
+    }
+    expect(runtime.roleOf(before.sessionId)?.origin).toBe('owner')
+    expect(prompts[0]).toContain('confidential release code')
+    runtime.enqueueChannel({ ...message, eventId: 'event2' })
+    await runtime.flushSome(bot.id, 1)
+    expect(thread()?.id).toBe(before.id)
+    expect(thread()?.sessionId).not.toBe(before.sessionId)
+    expect(runtime.roleOf(before.sessionId)).toBeNull()
+    expect(runtime.isBotSession(before.sessionId)).toBe(true)
+    expect(closed).toEqual([before.sessionId])
+    expect(prompts[1]).not.toContain('confidential release code')
+  })
+
+  it('keeps a failed delivery at the head of the durable queue', async () => {
+    runtime.enqueueChannel(message)
+    runtime.enqueueChannel({
+      ...message,
+      threadId: 'thread2',
+      eventId: 'event2',
+      text: 'second request'
+    })
+    refuseLaunch = true
+    await expect(runtime.flushSome(bot.id, 2)).rejects.toThrow('Claude is unavailable')
+    expect(runtime.queuedCount(bot.id)).toBe(2)
+    refuseLaunch = false
+    expect(await runtime.flushSome(bot.id, 2)).toBe(2)
+    expect(prompts[0]).toContain('release branches are cut on Thursdays')
+    expect(prompts[1]).toContain('second request')
+  })
+
+  it('only writes an outsider fact to memory when the owner accepts that proposal', async () => {
+    const role = await startOutsider()
+    const runner = new BotVerbRunner(
+      runtime,
+      {
+        ask: async () => {
+          throw new Error('unexpected ask')
+        },
+        openAsks: () => []
+      },
+      () => {}
+    )
+    const port = runner.gatePort()
+    const fact = 'release branches are cut on Thursdays'
+    await port.run('bot_remember', { fact }, role)
+    await port.run('bot_remember', { fact: 'release branches are cut on Fridays' }, role)
+    const proposals = store.listMemoryProposals(bot.id)
+    const accept = proposals.find((proposal) => proposal.fact === fact)
+    const decline = proposals.find((proposal) => proposal.fact.includes('Fridays'))
+    if (!accept || !decline) {
+      throw new Error('proposal missing')
+    }
+    expect(accept.source).toBe(message.sender)
+    const files = await runtime.filesFor(bot)
+    expect(await files.readMemory()).not.toContain(fact)
+    expect(await runtime.reviewMemoryProposal(bot.id, decline.id, false)).toBe(true)
+    expect(await runtime.reviewMemoryProposal(bot.id, accept.id, true)).toBe(true)
+    expect(await files.readMemory()).toContain(`${fact} · from: ${message.sender}`)
+    expect(await files.readMemory()).not.toContain('Fridays')
+    expect(await runtime.reviewMemoryProposal(bot.id, accept.id, true)).toBe(false)
+  })
+})

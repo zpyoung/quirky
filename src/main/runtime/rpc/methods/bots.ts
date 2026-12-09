@@ -9,6 +9,7 @@ import {
   BotsItemParams,
   BotsItemResumeParams,
   BotsListParams,
+  BotsMemoryReviewParams,
   BotsMemoryUndoParams,
   BotsScheduleParams,
   BotsSetAllPausedParams,
@@ -145,6 +146,7 @@ export const BOT_METHODS = [
           summary,
           undone
         })),
+        memoryProposals: store.listMemoryProposals(bot.id),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
         homeChatId: bound.runtime.homeChat(bot.id)?.id ?? null
@@ -162,7 +164,13 @@ export const BOT_METHODS = [
       if (item === null) {
         throw notFound('That item')
       }
-      return { item, activity: store.listActivity(item.id), waits: store.listItemWaits(item.id) }
+      const outsider = item.chatId === null ? null : store.getChat(item.chatId)?.channel?.outsider
+      return {
+        item,
+        activity: store.listActivity(item.id),
+        waits: store.listItemWaits(item.id),
+        ...(outsider == null ? {} : { outsider })
+      }
     }
   }),
   defineMethod({
@@ -293,6 +301,17 @@ export const BOT_METHODS = [
     handler: async (params, context): Promise<BotsOkResult> => {
       assertBotOwner(context)
       return { ok: (await requireBots(context).runtime.resumeAndWake(params.itemId)) !== null }
+    }
+  }),
+  defineMethod({
+    name: 'bots.memoryReview',
+    permission: 'workspace',
+    params: BotsMemoryReviewParams,
+    handler: async ({ botId, proposalId, accept }, context): Promise<BotsOkResult> => {
+      assertBotOwner(context)
+      return {
+        ok: await requireBots(context).runtime.reviewMemoryProposal(botId, proposalId, accept)
+      }
     }
   }),
   defineMethod({

@@ -3,6 +3,7 @@ import {
   type BotDefinition,
   type BotItem
 } from '../../shared/bots/bot-types'
+import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotChats, PAUSE_ALL_KEY, errorText, type BotTrigger } from './bot-chats'
 
@@ -131,6 +132,30 @@ export class BotRuntime extends BotChats {
       summary: `Undid: ${row.summary}`
     })
     return true
+  }
+
+  reviewMemoryProposal(botId: string, proposalId: string, accept: boolean): Promise<boolean> {
+    return this.serialized(async () => {
+      const bot = this.store.getBot(botId)
+      const proposal = this.store.listMemoryProposals(botId).find(({ id }) => id === proposalId)
+      if (bot === null || bot.deletedAt !== null || proposal === undefined) {
+        return false
+      }
+      if (accept) {
+        if (looksSecret(proposal.fact)) {
+          return false
+        }
+        const line = memoryLine(proposal.fact, this.now(), proposal.source)
+        const change = await (
+          await this.filesFor(bot)
+        ).changeMemory((current) => withMemoryLine(current, line))
+        if (change !== null) {
+          this.store.addMemoryHistory({ botId, kind: 'owner', ...change, summary: line })
+        }
+      }
+      this.store.removeMemoryProposal(botId, proposalId)
+      return true
+    })
   }
 
   /** Starts the schedule you confirmed; its next run is computed on the next scheduler pass. */

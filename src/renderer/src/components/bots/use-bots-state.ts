@@ -176,6 +176,14 @@ export function resumeBotItem(itemId: string): Promise<unknown> {
   return mutate('bots.itemResume', { itemId })
 }
 
+export function reviewBotMemory(
+  botId: string,
+  proposalId: string,
+  accept: boolean
+): Promise<unknown> {
+  return mutate('bots.memoryReview', { botId, proposalId, accept })
+}
+
 export function undoBotMemory(botId: string, rowId: string): Promise<unknown> {
   return mutate('bots.memoryUndo', { botId, rowId })
 }

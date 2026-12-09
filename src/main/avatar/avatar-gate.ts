@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
-import { actionRuleVerdict, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
+import {
+  actionRuleVerdict,
+  effectiveActionRule,
+  ruleAddsIrreversible,
+  type AvatarRuleContext
+} from '../../shared/avatar/avatar-rules'
 import {
   avatarTargetKey,
   type AvatarTarget,
@@ -68,6 +73,16 @@ const VERBS_FIND_ARGS = z.object({ need: z.string(), limit: z.number().optional(
 const AVATAR_BOT_VERB_NAMES: ReadonlySet<string> = new Set(
   AVATAR_BOT_VERBS.map((verb) => verb.name)
 )
+const OUTSIDER_RULE_VERBS: Readonly<Partial<Record<string, true>>> = {
+  bot_item_open: true,
+  bot_item_update: true,
+  bot_item_close: true,
+  bot_ask: true,
+  bot_wait: true,
+  bot_remind: true,
+  bot_wait_cancel: true,
+  bot_report: true
+}
 const NO_RULE_CONTEXT: AvatarRuleContext = { workstreamId: null, repoId: null, projectId: null }
 
 /**
@@ -170,15 +185,36 @@ export class AvatarGate implements AvatarGateServices {
     }
     const args = parseLocalInHostArgs(this, frame, rawArgs)
     if (frame.verb.effect === 'mutate') {
-      this.applyActionRules(frame, { ...NO_RULE_CONTEXT, botId: role.botId })
-      if (role.origin === 'outsider') {
-        await this.floor(frame, ['unsolicited'], {
+      const context = { ...NO_RULE_CONTEXT, botId: role.botId }
+      this.applyActionRules(frame, context)
+      const rules = this.deps.stores.rules.listActive()
+      const rule = effectiveActionRule(rules, frame.verb.name, context)
+      const outsiderException =
+        frame.verb.name === 'bot_remember' ||
+        (Object.hasOwn(OUTSIDER_RULE_VERBS, frame.verb.name) &&
+          rule?.scope.kind === 'bot' &&
+          rule.action?.effect === 'allow')
+      const reasons: AvatarFloorReason[] = []
+      if (role.origin === 'outsider' && frame.verb.name === 'bot_forget') {
+        throw this.refuse(frame, 'avatar_verb_refused', 'An outsider chat cannot erase memory.')
+      }
+      if (role.origin === 'outsider' && !outsiderException) {
+        reasons.push('outsider')
+      }
+      if (ruleAddsIrreversible(rules, frame.verb.name, context)) {
+        reasons.push('irreversible')
+      }
+      if (reasons.length > 0) {
+        await this.floor(frame, reasons, {
           summary: this.summarize(frame),
           commands: [],
+          actionDetails: [frame.verb.name, JSON.stringify(args, null, 2)],
           worktreeId: null
         })
+        this.applyActionRules(frame, context)
       }
     }
+    this.assertBotStillAuthorized(frame)
     const result = await bots.run(frame.verb.name, args, { ...role, sessionId: frame.sessionId })
     if (frame.verb.effect === 'mutate') {
       this.deps.stores.log.append({
@@ -188,6 +224,27 @@ export class AvatarGate implements AvatarGateServices {
       })
     }
     return { result }
+  }
+
+  private assertBotStillAuthorized(frame: CallFrame): void {
+    const role = frame.bot
+    if (role === undefined) {
+      return
+    }
+    const bots = this.deps.bots
+    const live = bots?.roleOf(frame.sessionId)
+    if (
+      live?.botId !== role.botId ||
+      live.chatId !== role.chatId ||
+      live.origin !== role.origin ||
+      !bots?.isRunnable(role.botId)
+    ) {
+      throw this.refuse(
+        frame,
+        'avatar_state_changed',
+        'This bot session can no longer run this action.'
+      )
+    }
   }
 
   /** Drops the cached scope of a finished turn. */
@@ -221,6 +278,7 @@ export class AvatarGate implements AvatarGateServices {
       await this.floor(frame, planned.reasons, planned.card)
       plan = await recheckAfterApproval(this, frame, verb, rawArgs, planned)
     }
+    this.assertBotStillAuthorized(frame)
     const result = await dispatchPlan(this, frame, plan)
     this.recordMutation(frame, verb, plan, result)
     if (plan.releaseItem !== null) {
@@ -401,7 +459,10 @@ export class AvatarGate implements AvatarGateServices {
       summary: card.summary,
       commands: card.commands,
       prompts: card.prompts ?? [],
-      originalText: this.originalTextFor(frame),
+      originalText:
+        frame.bot?.origin === 'outsider' ? frame.bot.outsider.text : this.originalTextFor(frame),
+      ...(frame.bot?.origin === 'outsider' ? { outsiderSender: frame.bot.outsider.sender } : {}),
+      ...(card.actionDetails === undefined ? {} : { actionDetails: card.actionDetails }),
       worktreeId: card.worktreeId,
       ...(card.verified === undefined ? {} : { verified: card.verified }),
       ...(frame.bot === undefined

@@ -7,6 +7,8 @@ import {
   type BotDraft,
   type BotItem,
   type BotItemActivity,
+  type BotMemoryProposal,
+  type BotOutsider,
   type BotUsage,
   type BotWait
 } from '../bots/bot-types'
@@ -46,13 +48,19 @@ export type BotsGetResult = {
   memory: string
   journal: string[]
   history: BotMemoryHistoryEntry[]
+  memoryProposals?: BotMemoryProposal[]
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
   homeChatId: string | null
 }
 
 export const BotsItemParams = z.object({ itemId: NonEmpty }).strict()
-export type BotsItemResult = { item: BotItem; activity: BotItemActivity[]; waits: BotWait[] }
+export type BotsItemResult = {
+  item: BotItem
+  activity: BotItemActivity[]
+  waits: BotWait[]
+  outsider?: BotOutsider
+}
 
 /** Creating a bot sends exactly the words you were shown; a draft id marks the avatar's draft created. */
 export const BotsCreateParams = z
@@ -85,6 +93,7 @@ export const BotsDeleteParams = BotId
 export const BotsScheduleParams = BotId
 export const BotsItemResumeParams = z.object({ itemId: NonEmpty }).strict()
 export const BotsMemoryUndoParams = z.object({ botId: NonEmpty, rowId: NonEmpty }).strict()
+export const BotsMemoryReviewParams = BotId.extend({ proposalId: NonEmpty, accept: z.boolean() })
 export const BotsTidyNowParams = BotId
 export const BotsHomeChatParams = BotId
 export type BotsHomeChatResult = { sessionId: string; tabId: string | null; worktreeId: string }

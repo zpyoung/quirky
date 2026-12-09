@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import {
+  HostedReviewMerge,
+  HostedReviewMergeExpectation
+} from '../../shared/rpc-contract/hosted-review-verb-params'
+import { defaultRequestDigest } from '../../shared/avatar/avatar-verb-definition'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
 import { LIFTABLE } from '../../shared/avatar/avatar-floor-lifting'
 import {
@@ -73,6 +78,11 @@ const HEIMDALL_APPROVAL = z.looseObject({
   decision: z.enum(['approve', 'deny'])
 })
 const COMMAND_KIND = z.looseObject({ command: z.looseObject({ kind: z.string() }) })
+
+const MERGE_PREVIEW = z.object({
+  status: z.literal('needs_confirmation'),
+  preview: HostedReviewMergeExpectation
+})
 
 /** The request an `approval.respond` call would answer, as the host read it just now. */
 export type ReadApproval =
@@ -271,7 +281,7 @@ export async function planRpcCall(
   if (!prepared.ok) {
     throw svc.refuse(frame, 'invalid_args', prepared.error.message)
   }
-  const { call } = prepared
+  let { call } = prepared
   frame.target = call.target
   if (call.refusal !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', call.refusal)
@@ -338,8 +348,8 @@ export async function planRpcCall(
   if (call.uncapped) {
     reasons.push('uncapped-loop')
   }
-  if (frame.bot?.origin === 'outsider' && !reasons.includes('unsolicited')) {
-    reasons.push('unsolicited')
+  if (frame.bot?.origin === 'outsider') {
+    reasons.push('outsider')
   }
   const inboxStartsWork =
     frame.bot === undefined && call.startsWork && (frame.turn?.origin ?? 'inbox') === 'inbox'
@@ -374,13 +384,45 @@ export async function planRpcCall(
     reasons
   })
 
+  let exactAction: string[] | undefined
+  if (frame.bot?.origin === 'outsider') {
+    if (call.method === 'hostedReview.merge') {
+      const { worktree, method } = HostedReviewMerge.parse(call.params)
+      const preview = MERGE_PREVIEW.safeParse(
+        await deps.rpc.call(frame.hostId, call.method, {
+          worktree,
+          ...(method === undefined ? {} : { method }),
+          confirm: false
+        })
+      )
+      if (!preview.success) {
+        throw svc.refuse(frame, 'avatar_state_changed', 'No mergeable review could be pinned.')
+      }
+      const expected = preview.data.preview
+      const pinned = { worktree, method, expected }
+      // A different RPC name makes older peers fail closed rather than strip the pin.
+      call = {
+        ...call,
+        method: 'hostedReview.mergePinned',
+        params: pinned,
+        requestDigest: defaultRequestDigest('hostedReview.mergePinned', pinned)
+      }
+      exactAction = [
+        `${expected.action === 'enqueue' ? 'Enqueue' : 'Merge'} ${expected.url} at commit ${expected.headSha}`,
+        ...(expected.mergeMethod === null ? [] : [`Merge method: ${expected.mergeMethod}`])
+      ]
+    } else {
+      exactAction = [call.method, JSON.stringify(call.params, null, 2)]
+    }
+  }
   const card: AvatarHoldCard = {
     summary: svc.summarize(frame),
     commands: call.shellCommands.map((command) => ({
       command,
       repo: resolved?.context.repoId ?? null
     })),
-    prompts: inboxStartsWork ? call.prompts : [],
+    prompts: inboxStartsWork || frame.bot?.origin === 'outsider' ? call.prompts : [],
+    ...(exactAction === undefined ? {} : { actionDetails: exactAction }),
     worktreeId: resolved?.worktreeId ?? null
   }
   if (reasons.length > 0 && needsVerifiedHold(verb.name, call)) {
@@ -390,7 +432,6 @@ export async function planRpcCall(
   }
   return {
     call,
-    resolved,
     reasons,
     liftedRuleId: lift?.ruleId ?? null,
     liftedReasons: lift?.reasons ?? [],

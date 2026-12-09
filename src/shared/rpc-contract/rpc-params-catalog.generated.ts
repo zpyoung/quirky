@@ -191,6 +191,7 @@ import {
   BotsItemParams,
   BotsItemResumeParams,
   BotsListParams,
+  BotsMemoryReviewParams,
   BotsMemoryUndoParams,
   BotsSetAllPausedParams,
   BotsSetPausedParams,
@@ -475,7 +476,8 @@ import {
 import {
   HostedReviewChecks,
   HostedReviewFailures,
-  HostedReviewMerge
+  HostedReviewMerge,
+  HostedReviewMergePinned
 } from './hosted-review-verb-params'
 import {
   DecisionCreateInputSchema,
@@ -1036,6 +1038,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.item': BotsItemParams,
   'bots.itemResume': BotsItemResumeParams,
   'bots.list': BotsListParams,
+  'bots.memoryReview': BotsMemoryReviewParams,
   'bots.memoryUndo': BotsMemoryUndoParams,
   'bots.scheduleClear': BotsDeleteParams,
   'bots.scheduleConfirm': BotsDeleteParams,
@@ -1354,6 +1357,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'hostedReview.merge': HostedReviewMerge,
+  'hostedReview.mergePinned': HostedReviewMergePinned,
   'hostedReview.show': HostedReviewChecks,
   'issues.claim': IssueClaimInputSchema,
   'issues.comment': IssueCommentInputSchema,
