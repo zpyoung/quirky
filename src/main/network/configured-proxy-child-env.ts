@@ -8,6 +8,15 @@ import { readNetworkProxySettings } from '../browser/browser-network-proxy-setti
 const GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS = new Set(['socks:', 'socks4:'])
 const PROXY_URL_KEYS = new Set(PROXY_ENV_KEYS.map((key) => key.toLowerCase()))
 
+// Why: a malformed saved proxy must not break every gh/glab call; never echo the URL, it can carry credentials.
+function proxyProtocol(proxyUrl: string): string | null {
+  try {
+    return new URL(proxyUrl).protocol
+  } catch {
+    return null
+  }
+}
+
 // For Go-based CLIs such as glab: unlike buildConfiguredProxyEnv's shared policy, an inherited
 // proxy env wins and NO_PROXY is unioned so no working setup regresses.
 export function withConfiguredProxyEnv(
@@ -15,7 +24,8 @@ export function withConfiguredProxyEnv(
 ): NodeJS.ProcessEnv | undefined {
   const proxyEnv = buildConfiguredProxyEnv(readNetworkProxySettings())
   const proxyUrl = proxyEnv.HTTPS_PROXY
-  if (!proxyUrl || GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS.has(new URL(proxyUrl).protocol)) {
+  const protocol = proxyUrl ? proxyProtocol(proxyUrl) : null
+  if (!protocol || GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS.has(protocol)) {
     return env
   }
   const baseEnv = env ?? process.env

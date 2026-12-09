@@ -16,6 +16,16 @@ describe('withConfiguredProxyEnv', () => {
     }))
   }
 
+  it('leaves the env unchanged instead of throwing for a malformed Settings proxy', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: 'http://user:secret@[bad host',
+      httpProxyBypassRules: ''
+    }))
+    const callerEnv = { PATH: '/usr/bin' }
+
+    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
+  })
+
   it('keeps an inherited HTTPS_PROXY and does not add the Settings proxy', () => {
     configureSettingsProxy()
     const callerEnv = { PATH: '/usr/bin', HTTPS_PROXY: 'http://inherited:1234', NO_PROXY: '*' }
