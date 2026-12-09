@@ -29,6 +29,7 @@ import { SKILL_COMMAND_SPECS } from './skills'
 import { ISSUE_COMMAND_SPECS } from './issue'
 import { LEDGER_COMMAND_SPECS } from './ledger'
 import { PORTS_COMMAND_SPECS } from './ports'
+import { AGENT_SESSION_COMMAND_SPECS } from './agent-sessions'
 import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
@@ -65,6 +66,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...COMPUTER_COMMAND_SPECS,
   ...AGENT_HOOK_COMMAND_SPECS,
   ...AGENT_LAUNCH_COMMAND_SPECS,
+  ...AGENT_SESSION_COMMAND_SPECS,
   ...DIAGNOSTICS_COMMAND_SPECS,
   ...SPEECH_COMMAND_SPECS,
   ...TERMINAL_DAEMON_COMMAND_SPECS,

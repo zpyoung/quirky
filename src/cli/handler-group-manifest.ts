@@ -337,6 +337,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./handlers/agent-launch.js')).AGENT_LAUNCH_HANDLERS
   },
   {
+    name: 'agent-sessions',
+    keys: ['agent list', 'agent show', 'agent read', 'agent send'],
+    load: async () => (await import('./handlers/agent-session-commands.js')).AGENT_SESSION_HANDLERS
+  },
+  {
     name: 'agent-installed',
     keys: ['agent installed'],
     load: async () => (await import('./handlers/agent-installed.js')).AGENT_INSTALLED_HANDLERS
