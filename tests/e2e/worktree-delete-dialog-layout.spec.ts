@@ -1,7 +1,12 @@
 import { expect, test } from './helpers/quirky-app'
+import {
+  addRepoWithWorkspaces,
+  linkWorkspaces,
+  writeWorkspaceMeta
+} from './helpers/repo-with-workspaces'
 import { waitForSessionReady } from './helpers/store'
 
-test.use({ minimumSeededWorktreeCount: 1 })
+test.use({ seedTestRepo: false })
 
 for (const scenario of ['single', 'children', 'batch', 'known-dirty'] as const) {
   test(`keeps deletion geometry stable while checking ${scenario} workspaces`, async ({
@@ -12,98 +17,91 @@ for (const scenario of ['single', 'children', 'batch', 'known-dirty'] as const) 
     if (scenario === 'batch') {
       await page.emulateMedia({ reducedMotion: 'reduce' })
     }
+    const { ids } = await addRepoWithWorkspaces(
+      page,
+      testInfo,
+      scenario === 'children' ? 32 : scenario === 'batch' ? 4 : 1
+    )
+    const [parentId, ...childIds] = ids
+    if (!parentId) {
+      throw new Error('Missing parent workspace fixture')
+    }
+    await writeWorkspaceMeta(
+      page,
+      ids.map((worktreeId, index) => ({
+        worktreeId,
+        updates: {
+          displayName: index === 0 ? 'workspace-with-pending-work' : `child-workspace-${index - 1}`
+        }
+      }))
+    )
+    if (scenario === 'children') {
+      await linkWorkspaces(
+        page,
+        childIds.map((childId) => ({ childId, parentId }))
+      )
+    }
     await electronApp.evaluate(({ ipcMain }, knownDirty) => {
       ipcMain.removeHandler('git:status')
       ipcMain.handle('git:status', async (_event, args: { worktreePath: string }) => {
-        const childIndex = Number(args.worktreePath.match(/child-(\d+)$/)?.[1] ?? 0)
-        await new Promise((resolve) => setTimeout(resolve, 1800 + (childIndex % 3) * 180))
-        if (
-          args.worktreePath.endsWith('child-2') ||
-          (knownDirty && args.worktreePath.endsWith('delete-layout-parent'))
-        ) {
+        const workspaceIndex = Number(args.worktreePath.match(/workspace-(\d+)$/)?.[1] ?? 0)
+        const delay = Promise.withResolvers<void>()
+        setTimeout(delay.resolve, 1800 + (workspaceIndex % 3) * 180)
+        await delay.promise
+        if (workspaceIndex === 3 || (knownDirty && workspaceIndex === 0)) {
           throw new Error('Simulated disconnected execution host')
         }
         return {
-          entries: args.worktreePath.endsWith('child-1')
-            ? []
-            : [{ path: 'src/pending-work.ts', status: 'modified', area: 'unstaged' }],
+          entries:
+            workspaceIndex === 2
+              ? []
+              : [{ path: 'src/pending-work.ts', status: 'modified', area: 'unstaged' }],
           conflictOperation: 'unknown'
         }
       })
     }, scenario === 'known-dirty')
-    await page.evaluate((mode) => {
-      const store = window.__store
-      const state = store?.getState()
-      const repo = state?.repos[0]
-      const source = repo && state?.worktreesByRepo[repo.id]?.[0]
-      if (!store || !state || !repo || !source) {
-        throw new Error('Missing seeded workspace')
-      }
-      const parent = {
-        ...source,
-        id: 'delete-layout-parent',
-        instanceId: 'delete-layout-parent-instance',
-        displayName: 'workspace-with-pending-work',
-        path: `${repo.path}/delete-layout-parent`,
-        hostId: 'local' as const,
-        isMainWorktree: false,
-        lineage: null
-      }
-      const children = Array.from(
-        { length: mode === 'children' ? 31 : mode === 'batch' ? 3 : 0 },
-        (_, index) => ({
-          ...parent,
-          id: `delete-layout-child-${index}`,
-          instanceId: `delete-layout-child-instance-${index}`,
-          displayName: `child-workspace-${index}`,
-          path: `${repo.path}/delete-layout-child-${index}`,
-          lineage:
-            mode === 'children'
-              ? {
-                  worktreeId: `delete-layout-child-${index}`,
-                  worktreeInstanceId: `delete-layout-child-instance-${index}`,
-                  parentWorktreeId: parent.id,
-                  parentWorktreeInstanceId: parent.instanceId,
-                  origin: 'manual' as const,
-                  capture: { source: 'manual-action' as const, confidence: 'explicit' as const },
-                  createdAt: 1
-                }
-              : null
-        })
-      )
-      store.setState({
-        ...(state.settings
-          ? {
-              settings: { ...state.settings, theme: mode === 'children' ? 'dark' : 'light' }
-            }
-          : {}),
-        worktreesByRepo: {
-          ...state.worktreesByRepo,
-          [repo.id]: [...state.worktreesByRepo[repo.id], parent, ...children]
-        },
-        gitStatusByWorktree: {},
-        ...(mode === 'known-dirty'
-          ? {
-              deleteStateByWorktreeId: {
-                [parent.id]: {
-                  isDeleting: false,
-                  error: null,
-                  canForceDelete: true,
-                  forceDeleteReason: 'dirty',
-                  executionHostId: parent.hostId
+    await page.evaluate(
+      ({ mode, parentId, childIds }) => {
+        const store = window.__store
+        const state = store?.getState()
+        const parent = state?.getKnownWorktreeById(parentId)
+        if (!store || !state || !parent) {
+          throw new Error('Missing registered parent workspace')
+        }
+        store.setState({
+          ...(state.settings
+            ? {
+                settings: { ...state.settings, theme: mode === 'children' ? 'dark' : 'light' }
+              }
+            : {}),
+          gitStatusByWorktree: {},
+          ...(mode === 'known-dirty'
+            ? {
+                deleteStateByWorktreeId: {
+                  [parentId]: {
+                    isDeleting: false,
+                    error: null,
+                    canForceDelete: true,
+                    forceDeleteReason: 'dirty',
+                    executionHostId: parent.hostId
+                  }
                 }
               }
-            }
-          : {})
-      })
-      state.openModal(
-        'delete-worktree',
-        mode === 'batch'
-          ? { worktreeIds: children.map((child) => child.id), allowSkipConfirm: false }
-          : { worktreeId: parent.id, allowSkipConfirm: false }
-      )
-    }, scenario)
-    const dialog = page.getByRole('dialog', { name: /^Delete Workspace/ })
+            : {})
+        })
+        state.openModal(
+          'delete-worktree',
+          mode === 'batch'
+            ? { worktreeIds: childIds, allowSkipConfirm: false }
+            : { worktreeId: parentId, allowSkipConfirm: false }
+        )
+      },
+      { mode: scenario, parentId, childIds }
+    )
+    const dialog = page.getByRole('dialog', {
+      name: scenario === 'batch' ? 'Delete 3 workspaces?' : 'Delete workspace-with-pending-work?',
+      exact: true
+    })
     await expect(dialog).toBeVisible()
     await page.waitForTimeout(250)
     await expect(
