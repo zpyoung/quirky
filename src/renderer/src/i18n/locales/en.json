@@ -500,6 +500,75 @@
     "followSymlinkedDirectoriesDescription": "Search linked folders in Quick Open and expand local linked folders in File Explorer.",
     "accounts": {
       "claudeRemoveFolder": "Quirky deletes this account's Claude folder and its sign-in from this computer. Chat history shared with System default stays. If it is selected, the next Claude you start uses System default."
+    },
+    "uninstall": {
+      "summary": {
+        "hooksIn": "hooks in {{targets}}",
+        "cliCommand": "the {{name}} CLI",
+        "service": "the quirky serve server",
+        "hookScripts": "hook scripts",
+        "nothing": "Nothing outside the app to remove.",
+        "loading": "Checking what Quirky installed…",
+        "stillInUse": "Some Quirky files are still in use, so they stay for now.",
+        "done": "Removed. Delete the app to finish.",
+        "problems_one": "1 item needs you before you delete the app.",
+        "problems_other": "{{count}} items need you before you delete the app."
+      },
+      "loadFailed": "Quirky could not check what it installed.",
+      "title": "Uninstall Quirky",
+      "retry": "Retry",
+      "host": {
+        "ssh": "SSH",
+        "connected": "Connected",
+        "notConnectedRetry": "Not connected. Connect this host, then Retry.",
+        "notConnected": "Not connected."
+      },
+      "hookTargets": {
+        "agents_one": "1 agent",
+        "agents_other": "{{count}} agents",
+        "sshHosts_one": "1 SSH host",
+        "sshHosts_other": "{{count}} SSH hosts"
+      },
+      "rows": {
+        "hooksIn": "Hooks in {{targets}}",
+        "hookScripts": "Hook scripts",
+        "cliCommandSuffix": "CLI on your PATH",
+        "serviceSuffix": "server"
+      },
+      "path": {
+        "codexAccount": "Quirky-managed Codex account",
+        "appData": "Quirky app data"
+      },
+      "stepFailed": "Quirky could not finish this step.",
+      "finishFailed": "Quirky could not do that.",
+      "next": {
+        "macApp": "Quit Quirky, then drag it from Applications to the Trash.",
+        "unknown": "Quit Quirky, then delete the app."
+      },
+      "quit": "Quit Quirky",
+      "agentStatusOff": "Agent status is off. Quirky won't add hooks again unless you turn it on in Settings → Agents.",
+      "tryAgain": "Try again",
+      "keeps": "Projects, worktrees and Quirky settings stay.",
+      "keepsShared": "{{name}} is also installed, so hooks it shares stay too.",
+      "removing": "Removing…",
+      "button": "Uninstall",
+      "uninstalling": "Uninstalling…",
+      "status": {
+        "running": "Removing",
+        "done": "Done",
+        "problem": "Needs attention",
+        "kept": "Kept"
+      },
+      "searchDescription": "Remove agent hooks, the quirky command, the quirky serve server and hooks on SSH hosts.",
+      "keywords": {
+        "uninstall": "uninstall",
+        "remove": "remove",
+        "delete": "delete",
+        "cleanup": "cleanup",
+        "hooks": "hooks"
+      },
+      "groupTitle": "Uninstall",
+      "groupDescription": "Remove what Quirky installed outside its own folder before you delete the app."
     }
   },
   "menu": {
