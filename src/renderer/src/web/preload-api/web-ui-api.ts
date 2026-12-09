@@ -227,6 +227,8 @@ export function createWebUiApi(): NonNullable<Partial<PreloadApi>['ui']> {
     onJumpToWorktreeIndex: () => noopUnsubscribe,
     onJumpToTabIndex: () => noopUnsubscribe,
     onWorktreeHistoryNavigate: () => noopUnsubscribe,
+    onHistorySwipe: () => noopUnsubscribe,
+    setHistorySwipeAvailability: () => {},
     onRequestTabCreate: () => noopUnsubscribe,
     replyTabCreate: () => {},
     onRequestRemoteCliBrowserScope: () => noopUnsubscribe,
