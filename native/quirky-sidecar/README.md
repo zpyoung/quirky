@@ -4,6 +4,8 @@ Native Rust filesystem watcher sidecar (`quirky-sidecar watch`) that streams coa
 
 Quirky uses the sidecar by default when it finds an executable in the app bundle or dev build. Set `QUIRKY_USE_RUST_WATCHER=0` to use the Parcel watcher, or `QUIRKY_SIDECAR_BIN` to an absolute path to test a different sidecar.
 
+The first stdout frame is `{"op":"hello","version":1}`. The host can send `{"op":"ping","id":1}` at any time, even without subscriptions. The sidecar echoes the positive safe-integer ID in `{"op":"pong","id":1}` on the control queue.
+
 ## What It Does
 
 - **Watching**: FSEvents via `notify`, with a FIFO ring cache (`SeenCreatedCache`) that suppresses sticky `kFSEventStreamEventFlagItemCreated` flags so edits don't trigger re-crawls. `shallow` mode uses a kqueue backend (`src/macos_shallow_kqueue.rs`).
