@@ -57,10 +57,7 @@ export function forwardGuestShortcutInput(
     return true
   }
   if (input.isAutoRepeat) {
-    if (
-      forwardsDictation ||
-      action?.type === 'deleteCurrentWorkspace'
-    ) {
+    if (forwardsDictation || action?.type === 'deleteCurrentWorkspace') {
       event.preventDefault()
       return true
     }

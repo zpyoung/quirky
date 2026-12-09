@@ -36,7 +36,6 @@ export const DictationStart = z.object({
   worktreeId: OptionalString
 })
 
-
 export const DictationChunk = z.object({
   dictationId: requiredString('Missing dictation ID'),
   audioBase64: requiredString('Missing audio chunk')
@@ -52,11 +51,9 @@ export const DictationChunk = z.object({
   seq: z.number().int().nonnegative().optional()
 })
 
-
 export const DictationHandle = z.object({
   dictationId: requiredString('Missing dictation ID')
 })
-
 
 // Nullable: older phones send null.
 export const SpeechSetupRead = z
@@ -67,17 +64,14 @@ export const SpeechSetupRead = z
   })
   .nullable()
 
-
 export const SpeechModelDelete = z.object({
   modelId: requiredString('Missing model ID'),
   locale: OptionalString
 })
 
-
 export const SpeechModelAction = z.object({
   modelId: requiredString('Missing model ID')
 })
-
 
 export const DictationSetup = z.object({
   enabled: z.boolean().optional(),
@@ -87,11 +81,9 @@ export const DictationSetup = z.object({
   locale: OptionalString
 })
 
-
 /** Why the cap: an OpenAI key is ~200 characters; anything far longer is a paste mistake. */
 export const OPENAI_SPEECH_KEY_MAX_LENGTH = 1024
 
 export const OpenAiSpeechKeySet = z.object({
   apiKey: z.string().trim().min(1).max(OPENAI_SPEECH_KEY_MAX_LENGTH)
 })
-

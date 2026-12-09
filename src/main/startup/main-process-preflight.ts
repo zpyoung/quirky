@@ -323,7 +323,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   setMainHttpClient(electronHttpClient)
   // Only Electron supplies streaming speech services, loaded on first use; other hosts reject speech calls.
   setSpeechServiceFactoriesLoader(() =>
-    import('../host/electron-speech-services').then((module) => module.electronSpeechServiceFactories)
+    import('../host/electron-speech-services').then(
+      (module) => module.electronSpeechServiceFactories
+    )
   )
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   // Why: couple to dev-parent only for electron-vite desktop runs; `quirky serve`'s parent (CLI shim/background shell) isn't the intended server lifetime.

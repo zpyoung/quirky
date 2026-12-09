@@ -81,9 +81,7 @@ export async function cleanUpDictatedText(
       return { status: outcome }
     }
     if (!outcome.success) {
-      return outcome.canceled
-        ? { status: 'canceled' }
-        : { status: 'failed', reason: outcome.error }
+      return outcome.canceled ? { status: 'canceled' } : { status: 'failed', reason: outcome.error }
     }
     return {
       status: 'cleaned',
