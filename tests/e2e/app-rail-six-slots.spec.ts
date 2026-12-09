@@ -28,6 +28,7 @@ function more(page: Page) {
 async function reset(page: Page): Promise<void> {
   await more(page).click()
   await page.getByRole('menuitem', { name: 'Reset layout', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Reset layout', exact: true })).not.toBeVisible()
 }
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {

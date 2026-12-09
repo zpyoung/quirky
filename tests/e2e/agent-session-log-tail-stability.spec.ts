@@ -52,9 +52,9 @@ test.describe('Agent Session History live log', () => {
       .poll(() => readProbeOrNull(quirkyPage), { timeout: 120_000 })
       .toMatchObject({ filePath: fixture.filePath, valueLength: fixture.initialLength })
     await quirkyPage.setViewportSize({ width: 900, height: 720 })
+    await quirkyPage.locator('[data-rail-tool="agent-sessions"]').click()
     await quirkyPage.evaluate(async () => {
       const state = window.__store?.getState()
-      state?.setRightSidebarOpen(false)
       state?.setEditorFontZoomLevel(0)
       await state?.updateSettings({ terminalFontSize: 13 })
     })

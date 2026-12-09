@@ -49,7 +49,7 @@ export const DOCK_DIMENSIONS = {
   rightWidth: { initial: 280, min: 220, max: 2000 },
   leftSplit: { initial: 50, min: 20, max: 80 },
   rightSplit: { initial: 50, min: 20, max: 80 },
-  bottomHeight: { initial: 200, min: 104, max: 2000 },
+  bottomHeight: { initial: 272, min: 104, max: 2000 },
   bottomSplit: { initial: 50, min: 20, max: 80 }
 }
 

@@ -18,7 +18,7 @@ import {
   canGoForwardWorktreeHistory
 } from '@/store/slices/worktree-nav-history'
 import { translate } from '@/i18n/i18n'
-import { hasMacTrafficLights, hasCustomTitleBar } from '../app-window-chrome'
+import { hasMacTrafficLights } from '../app-window-chrome'
 import { WindowWorkspacePickers } from './WindowWorkspacePickers'
 import type { ReactNode } from 'react'
 
@@ -64,7 +64,9 @@ function LaunchAgentButton({ returnToWorkspace }: { returnToWorkspace: () => voi
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="xs" disabled={!worktreeId || !groupId}>
           <Sparkles />
-          {translate('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
+          <span className="@max-[40rem]/rail-window:sr-only">
+            {translate('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
+          </span>
         </Button>
       </DropdownMenuTrigger>
       {worktreeId && groupId ? (
@@ -107,7 +109,7 @@ export function RailWindowBar({
   const canGoBack = useAppStore(canGoBackWorktreeHistory)
   const canGoForward = useAppStore(canGoForwardWorktreeHistory)
   return (
-    <div className="titlebar gap-1 bg-sidebar pr-2" data-rail-window-bar="">
+    <div className="titlebar @container/rail-window gap-1 bg-sidebar pr-2" data-rail-window-bar="">
       {hasMacTrafficLights && !fullScreen ? <div className="titlebar-traffic-light-pad" /> : null}
       <div className="flex min-w-0 items-center gap-1 [-webkit-app-region:no-drag]">
         <WindowWorkspacePickers />
@@ -158,7 +160,7 @@ export function RailWindowBar({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {hasCustomTitleBar ? <div className="window-controls-titlebar-spacer" /> : null}
+      <div className="window-controls-titlebar-spacer" aria-hidden="true" />
     </div>
   )
 }

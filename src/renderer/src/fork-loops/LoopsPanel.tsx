@@ -111,7 +111,7 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
       {loops.length === 0 && hostReportsLoops && !waitingOnHost && !noHostList ? (
         <div className="flex min-h-full items-center justify-center gap-2 px-3 text-xs text-muted-foreground">
           <Repeat className="size-4 shrink-0" />
-          {translate('appRail.loops.empty', 'No loops running')}
+          <span>{translate('appRail.loops.empty', 'No loops running')}</span>
           {start}
         </div>
       ) : (

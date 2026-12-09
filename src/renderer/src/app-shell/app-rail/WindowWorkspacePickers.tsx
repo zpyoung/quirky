@@ -40,7 +40,9 @@ function WindowPicker({
       <PopoverTrigger asChild>
         <Button variant="outline" size="xs" className="min-w-0 shrink" aria-label={label}>
           {icon}
-          <span className="max-w-36 truncate">{value ?? label}</span>
+          <span className="max-w-36 truncate @max-[40rem]/rail-window:sr-only">
+            {value ?? label}
+          </span>
           <ChevronsUpDown className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
@@ -181,8 +183,18 @@ function Workspaces({ onClose }: { onClose: () => void }) {
 }
 
 export function WindowWorkspacePickers() {
-  const repo = useActiveRepo()
+  const activeRepo = useActiveRepo()
   const worktree = useActiveWorktree()
+  const workspaceRepo = useAppStore((state) => {
+    if (!activeRepo && worktree) {
+      const hostId = state.activeWorkspaceExecutionHostId ?? worktree.hostId
+      return state.repos.find(
+        (repo) =>
+          repo.id === worktree.repoId && (!hostId || hostId === getRepoExecutionHostId(repo))
+      )
+    }
+    return undefined
+  })
   const activeFolderName = useAppStore((state) => {
     const active = parseWorkspaceKey(state.activeWorktreeId ?? '')
     return active?.type === 'folder'
@@ -193,7 +205,7 @@ export function WindowWorkspacePickers() {
     <>
       <WindowPicker
         label={translate('appRail.chooseProject', 'Switch project')}
-        value={repo?.displayName}
+        value={(activeRepo ?? workspaceRepo)?.displayName}
         icon={<Folder />}
       >
         {(close) => <Projects onClose={close} />}
