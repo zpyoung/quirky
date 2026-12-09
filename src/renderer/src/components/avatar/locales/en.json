@@ -292,6 +292,7 @@
           "revoke": "Revoke",
           "save": "Confirm",
           "senders": "Who may ask (email addresses, separated by commas)",
+          "sendersNote": "Quirky checks that the sender’s domain authorized the message. This doesn’t prove who owns the mailbox.",
           "setup": "Choose a Google OAuth desktop client JSON file, then authorize the Gmail mailbox in your browser. Quirky keeps the credentials on this Mac.",
           "subject": "Subject contains",
           "to": "To",

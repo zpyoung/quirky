@@ -28,6 +28,7 @@ import {
   gmailProfile,
   gmailProfileResponse,
   refreshGmailToken,
+  revokeGmailToken,
   type GmailCredentials,
   type GmailProfile
 } from './gmail-oauth'
@@ -124,6 +125,12 @@ export class GmailClient {
 
   async listLabels(signal?: AbortSignal): Promise<GmailLabel[]> {
     return (await this.#request('labels', labelList, { signal })).labels
+  }
+
+  async revoke(): Promise<void> {
+    // A refresh already in flight may have rotated the token we need to revoke.
+    await this.#refreshing?.catch(() => {})
+    await revokeGmailToken(this.#fetch, this.#credentials.refreshToken)
   }
 
   /** Null starts now; a failed callback leaves the previous cursor usable for replay. */

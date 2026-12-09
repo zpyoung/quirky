@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -43,6 +43,7 @@ export function BotGmailSettings({
     subject: binding?.filter.subject ?? ''
   })
   const [senders, setSenders] = useState(binding?.allowedSenders.join(', ') ?? '')
+  const sendersNoteId = useId()
   const [recipient, setRecipient] = useState('')
   const [pending, setPending] = useState<Change | null>(null)
   const [busy, setBusy] = useState(false)
@@ -146,8 +147,18 @@ export function BotGmailSettings({
               'components.avatar.bots.gmail.senders',
               'Who may ask (email addresses, separated by commas)'
             )}
-            <Input value={senders} onChange={({ target }) => setSenders(target.value)} />
+            <Input
+              aria-describedby={sendersNoteId}
+              value={senders}
+              onChange={({ target }) => setSenders(target.value)}
+            />
           </label>
+          <p id={sendersNoteId} className="text-muted-foreground">
+            {translate(
+              'components.avatar.bots.gmail.sendersNote',
+              'Quirky checks that the sender’s domain authorized the message. This doesn’t prove who owns the mailbox.'
+            )}
+          </p>
           <div className="flex flex-wrap gap-1">
             <Button size="xs" disabled={busy} onClick={reviewBinding}>
               {translate('components.avatar.bots.gmail.review', 'Review Gmail access')}

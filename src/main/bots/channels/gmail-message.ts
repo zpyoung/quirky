@@ -150,6 +150,7 @@ export type GmailMessage = {
 
 const IGNORED_LABELS = ['DRAFT', 'SPAM', 'TRASH', 'CHAT']
 export const BOT_REPLY_HEADER = 'X-Quirky-Bot-Reply'
+const MAX_INBOUND_TEXT_BYTES = 32 * 1024
 
 export function uniqueHeader(part: Part, name: string): string | undefined {
   let value: string | undefined
@@ -234,6 +235,18 @@ export async function messageText(
     text.push(selected === html ? htmlText(decoded) : decoded)
   }
   return text.join('\n')
+}
+
+export function boundedInboundText(text: string): string {
+  if (
+    text.length <= MAX_INBOUND_TEXT_BYTES &&
+    Buffer.byteLength(text, 'utf8') <= MAX_INBOUND_TEXT_BYTES
+  ) {
+    return text
+  }
+  const buffer = Buffer.allocUnsafe(MAX_INBOUND_TEXT_BYTES)
+  const bytes = buffer.write(text, 'utf8')
+  return buffer.toString('utf8', 0, bytes)
 }
 
 const entities: Record<string, string> = {

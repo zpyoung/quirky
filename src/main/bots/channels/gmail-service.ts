@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import {
   BotGmailBindingSchema,
   type BotGmailBinding,
@@ -19,41 +18,17 @@ import {
   type GmailFetch,
   type GmailMessage
 } from './gmail'
-import { gmailId } from './gmail-api'
-import { bareMailbox } from './gmail-message'
+import { bareMailbox, boundedInboundText } from './gmail-message'
+import {
+  gmailBindingsForAccount,
+  gmailCredentialsSetting,
+  gmailCursorSetting,
+  gmailDraftSetting,
+  gmailRouteSetting,
+  gmailSendingRules,
+  purgeGmailSettings
+} from './gmail-settings'
 
-const credentialSchema = z.object({
-  clientId: z.string(),
-  clientSecret: z.string(),
-  refreshToken: z.string(),
-  accountEmail: z.string()
-})
-const cursorSchema = z.object({
-  accountEmail: z.string(),
-  historyId: z.string(),
-  checkedAt: z.number()
-})
-const routeSchema = z.object({
-  botId: z.string(),
-  bindingId: z.string(),
-  replyTo: z.object({ messageId: gmailId, recipient: z.string() }).nullable()
-})
-const draftSchema = z.object({
-  botId: z.string(),
-  chatId: z.string(),
-  sessionId: z.string(),
-  bindingId: z.string(),
-  draftId: gmailId,
-  reply: z.object({
-    accountEmail: z.string(),
-    threadId: gmailId,
-    recipient: z.string(),
-    subject: z.string(),
-    text: z.string(),
-    inReplyTo: z.string(),
-    digest: z.string()
-  })
-})
 const POLL_INTERVAL = 60_000
 
 type GmailRole = BotSessionRole & { sessionId: string }
@@ -61,6 +36,9 @@ type GmailRole = BotSessionRole & { sessionId: string }
 export class BotGmailService {
   private client: GmailClient | undefined
   private connecting: AbortController | undefined
+  private disconnecting = false
+  private configuring = new AbortController()
+  private readonly removingBots = new Set<string>()
   private polling: AbortController | undefined
   private timer: ReturnType<typeof setInterval> | undefined
   private generation = 0
@@ -82,21 +60,14 @@ export class BotGmailService {
     return {
       accountEmail: this.account(),
       binding: this.binding(botId),
-      sendingRules: this.rules
-        .listActive()
-        .flatMap((rule) =>
-          rule.scope.kind === 'bot' &&
-          rule.scope.id === botId &&
-          rule.action?.verb === 'bot_gmail_send' &&
-          rule.action.effect === 'allow' &&
-          rule.action.recipient !== undefined
-            ? [{ id: rule.id, recipient: rule.action.recipient }]
-            : []
-        )
+      sendingRules: gmailSendingRules(this.rules, botId)
     }
   }
 
   async connect(document: string, openExternal: (url: string) => Promise<void>): Promise<string> {
+    if (this.disconnecting) {
+      throw new Error('Gmail is disconnecting. Try again when it finishes.')
+    }
     if (this.connecting !== undefined) {
       throw new Error('Gmail sign-in is already in progress.')
     }
@@ -123,23 +94,76 @@ export class BotGmailService {
     }
   }
 
-  disconnect(accountEmail: string): void {
+  async disconnect(accountEmail: string): Promise<void> {
+    if (this.disconnecting) {
+      throw new Error('Gmail is already disconnecting.')
+    }
     if (this.account() !== accountEmail) {
       throw new Error(
         'The connected account changed. Review your Gmail connection before disconnecting.'
       )
     }
+    this.disconnecting = true
     this.connecting?.abort()
     this.polling?.abort()
-    this.vault.remove('gmail', accountEmail)
-    this.generation++
-    this.client = undefined
-    for (const bot of this.runtime.store.listBots()) {
-      const binding = this.binding(bot.id)
-      if (binding?.accountEmail === accountEmail) {
-        this.abortBinding(binding.id)
-        this.runtime.store.setSetting(`gmail-binding:${bot.id}`, null)
+    this.configuring.abort()
+    for (const controller of this.boundRequests.values()) {
+      controller.abort()
+    }
+    this.boundRequests.clear()
+    try {
+      // Keep the binding and protected credentials until Google confirms revocation.
+      await this.getClient(accountEmail).revoke()
+      this.generation++
+      this.client = undefined
+      const bindings = gmailBindingsForAccount(this.runtime.store, accountEmail)
+      for (const { key } of bindings) {
+        this.runtime.store.deleteSetting(key)
       }
+      purgeGmailSettings(this.runtime.store, {
+        accountEmail,
+        bindingIds: bindings.map(({ bindingId }) => bindingId)
+      })
+      this.vault.remove('gmail', accountEmail)
+      await Promise.all(
+        bindings.map(({ botId, bindingId }) => this.runtime.purgeChannelBinding(botId, bindingId))
+      )
+    } finally {
+      this.configuring = new AbortController()
+      this.disconnecting = false
+    }
+  }
+
+  async removeBot(botId: string): Promise<void> {
+    if (this.disconnecting || this.removingBots.has(botId)) {
+      throw new Error('Gmail access is already changing. Try again when it finishes.')
+    }
+    this.removingBots.add(botId)
+    try {
+      const binding = this.binding(botId)
+      const accountEmail = this.account()
+      if (
+        accountEmail !== null &&
+        binding?.accountEmail === accountEmail &&
+        !this.runtime.store
+          .listBots()
+          .some((bot) => bot.id !== botId && this.binding(bot.id)?.accountEmail === accountEmail)
+      ) {
+        await this.disconnect(accountEmail)
+        purgeGmailSettings(this.runtime.store, { botId })
+        return
+      }
+      this.runtime.store.deleteSetting(`gmail-binding:${botId}`)
+      this.abortBinding(binding?.id ?? null)
+      purgeGmailSettings(this.runtime.store, {
+        botId,
+        ...(binding === null ? {} : { bindingId: binding.id })
+      })
+      if (binding !== null) {
+        await this.runtime.purgeChannelBinding(botId, binding.id)
+      }
+    } finally {
+      this.removingBots.delete(botId)
     }
   }
 
@@ -148,15 +172,19 @@ export class BotGmailService {
     expectedBindingId: string | null,
     input: BotGmailBindingInput | null
   ): Promise<BotGmailBinding | null> {
-    if ((this.binding(botId)?.id ?? null) !== expectedBindingId) {
+    const current = this.binding(botId)
+    if (
+      this.disconnecting ||
+      this.removingBots.has(botId) ||
+      (current?.id ?? null) !== expectedBindingId
+    ) {
       throw new Error('The Gmail binding changed. Review the current settings before saving.')
     }
     if (input === null) {
-      this.abortBinding(expectedBindingId)
-      this.runtime.store.setSetting(`gmail-binding:${botId}`, null)
+      this.runtime.store.deleteSetting(`gmail-binding:${botId}`)
+      await this.purgeBinding(botId, current)
       return null
     }
-    const current = this.binding(botId)
     const allowedSenders = [
       ...new Set(
         input.allowedSenders.map((value) => {
@@ -181,14 +209,19 @@ export class BotGmailService {
     }
     const client = this.getClient(input.accountEmail)
     const generation = this.generation
-    const cursor = await client.poll({ cursor: null, onMessage: async () => {} })
+    const signal = this.configuring.signal
+    const cursor = await client.poll({ cursor: null, signal, onMessage: async () => {} })
     if (input.filter.label !== undefined) {
       const label = input.filter.label
-      if (!(await client.listLabels()).some(({ id, name }) => id === label || name === label)) {
+      if (
+        !(await client.listLabels(signal)).some(({ id, name }) => id === label || name === label)
+      ) {
         throw new Error('The configured Gmail label was not found.')
       }
     }
     if (
+      signal.aborted ||
+      this.removingBots.has(botId) ||
       generation !== this.generation ||
       (this.binding(botId)?.id ?? null) !== expectedBindingId ||
       this.runtime.store.getBot(botId)?.deletedAt !== null
@@ -196,9 +229,9 @@ export class BotGmailService {
       throw new Error('Gmail access changed. Review the current settings before saving.')
     }
     const next = { ...input, id: randomUUID(), allowedSenders }
-    this.runtime.store.setSetting(`gmail-cursor:${next.id}`, cursor)
-    this.abortBinding(expectedBindingId)
+    this.runtime.store.setSetting(`gmail-cursor:${next.id}`, { ...cursor, botId })
     this.runtime.store.setSetting(`gmail-binding:${botId}`, next)
+    await this.purgeBinding(botId, current)
     if (this.timer !== undefined) {
       void this.tick()
     }
@@ -215,7 +248,7 @@ export class BotGmailService {
     if (email === null) {
       throw new Error('Enter an exact Gmail recipient address.')
     }
-    const existing = this.settings(botId).sendingRules.find((rule) => rule.recipient === email)
+    const existing = gmailSendingRules(this.rules, botId).find((rule) => rule.recipient === email)
     if (existing !== undefined) {
       return existing.id
     }
@@ -261,7 +294,7 @@ export class BotGmailService {
   prepareSend(role: GmailRole, id: string): BotGmailSendPlan {
     const { binding, thread } = this.replyTarget(role)
     const key = `gmail-draft:${id}`
-    const parsed = draftSchema.safeParse(this.runtime.store.getSetting(key))
+    const parsed = gmailDraftSetting.safeParse(this.runtime.store.getSetting(key))
     if (
       !parsed.success ||
       parsed.data.botId !== role.botId ||
@@ -285,7 +318,7 @@ export class BotGmailService {
       ],
       send: async () => {
         this.replyTarget(role)
-        if (this.sending.has(id) || this.runtime.store.getSetting(key) === null) {
+        if (this.sending.has(id) || this.runtime.store.getSetting(key) == null) {
           throw new Error('This draft is already sending or was sent.')
         }
         this.sending.add(id)
@@ -299,7 +332,7 @@ export class BotGmailService {
             },
             this.requestSignal(binding.id)
           )
-          this.runtime.store.setSetting(key, null)
+          this.runtime.store.deleteSetting(key)
           return { sent: true, messageId: sent.id }
         } finally {
           this.sending.delete(id)
@@ -322,6 +355,7 @@ export class BotGmailService {
     this.timer = undefined
     this.polling?.abort()
     this.connecting?.abort()
+    this.configuring.abort()
     for (const controller of this.boundRequests.values()) {
       controller.abort()
     }
@@ -329,7 +363,7 @@ export class BotGmailService {
   }
 
   async tick(): Promise<void> {
-    if (this.polling !== undefined) {
+    if (this.disconnecting || this.polling !== undefined) {
       return
     }
     const account = this.account()
@@ -350,7 +384,7 @@ export class BotGmailService {
         }
         try {
           const key = `gmail-cursor:${binding.id}`
-          const cursor = cursorSchema.parse(this.runtime.store.getSetting(key))
+          const cursor = gmailCursorSetting.parse(this.runtime.store.getSetting(key))
           const next: GmailCursor = await client.poll({
             cursor,
             filter: binding.filter,
@@ -359,7 +393,7 @@ export class BotGmailService {
             onMessage: async (message) => this.admit(bot.id, binding, message, controller.signal)
           })
           if (!controller.signal.aborted && this.binding(bot.id)?.id === binding.id) {
-            this.runtime.store.setSetting(key, next)
+            this.runtime.store.setSetting(key, { ...next, botId: bot.id })
           }
         } catch {
           if (!controller.signal.aborted) {
@@ -393,7 +427,7 @@ export class BotGmailService {
       return
     }
     const key = `gmail-route:${binding.accountEmail}:${message.threadId}`
-    const parsed = routeSchema.safeParse(this.runtime.store.getSetting(key))
+    const parsed = gmailRouteSetting.safeParse(this.runtime.store.getSetting(key))
     const current =
       parsed.success &&
       this.binding(parsed.data.botId)?.id === parsed.data.bindingId &&
@@ -429,7 +463,7 @@ export class BotGmailService {
       title: message.subject || 'Gmail',
       sender: message.from,
       owner: message.isOwner,
-      text: message.text,
+      text: boundedInboundText(message.text),
       ...(replyTo === null ? {} : { gmailReplyTo: replyTo })
     })
     if (result === 'full') {
@@ -440,6 +474,14 @@ export class BotGmailService {
       (result === 'queued' || result === 'duplicate')
     ) {
       this.runtime.store.setSetting(key, { botId, bindingId: binding.id, replyTo })
+    }
+  }
+
+  private async purgeBinding(botId: string, binding: BotGmailBinding | null): Promise<void> {
+    if (binding !== null) {
+      this.abortBinding(binding.id)
+      purgeGmailSettings(this.runtime.store, { botId, onlyBindingId: binding.id })
+      await this.runtime.purgeChannelBinding(botId, binding.id)
     }
   }
 
@@ -464,6 +506,8 @@ export class BotGmailService {
     const chat = this.runtime.store.getChat(role.chatId)
     const binding = this.binding(role.botId)
     if (
+      this.disconnecting ||
+      this.removingBots.has(role.botId) ||
       session?.chatId !== role.chatId ||
       session.botId !== role.botId ||
       chat?.channel?.kind !== 'gmail' ||
@@ -496,7 +540,9 @@ export class BotGmailService {
   }
 
   private getClient(email: string): GmailClient {
-    this.client ??= this.createClient(credentialSchema.parse(this.vault.read('gmail', email)))
+    this.client ??= this.createClient(
+      gmailCredentialsSetting.parse(this.vault.read('gmail', email))
+    )
     return this.client
   }
 }

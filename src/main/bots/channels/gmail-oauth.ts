@@ -15,6 +15,7 @@ const LOOPBACK = '127.0.0.1'
 const CALLBACK = '/oauth/gmail'
 const AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
+const REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 const SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.compose'
@@ -215,6 +216,27 @@ export async function refreshGmailToken(fetch: GmailFetch, credentials: GmailCre
     grant_type: 'refresh_token',
     refresh_token: credentials.refreshToken
   })
+}
+
+export async function revokeGmailToken(fetch: GmailFetch, refreshToken: string): Promise<void> {
+  const response = await gmailFetch(fetch, REVOKE_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token: refreshToken })
+  })
+  if (response.ok) {
+    await response.body?.cancel().catch(() => {})
+    return
+  }
+  if (response.status === 400) {
+    const result = await response.json().catch(() => null)
+    if (z.object({ error: z.literal('invalid_token') }).safeParse(result).success) {
+      return
+    }
+  } else {
+    await response.body?.cancel().catch(() => {})
+  }
+  throw new Error(`Google could not revoke Gmail access (HTTP ${response.status}). Try again.`)
 }
 
 async function exchangeToken(
