@@ -23,7 +23,7 @@ import { useBrowserPageResourceNotices } from './use-browser-page-resource-notic
 
 afterEach(cleanup)
 
-it('names only the successful summary domains in the import notice', () => {
+it('reports the imported cookie count for the one-line import banner', () => {
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
@@ -36,8 +36,6 @@ it('names only the successful summary domains in the import notice', () => {
 
   const { result } = renderHook(() => useBrowserPageResourceNotices('browser-1'))
 
-  expect(result.current.resourceNotice).toBe(
-    'Imported 1 cookies for good.example. Reload the page to use them.'
-  )
+  expect(result.current.resourceNotice).toEqual({ kind: 'cookies-imported', count: 1 })
   expect(state.clearBrowserSessionImportState).toHaveBeenCalledOnce()
 })
