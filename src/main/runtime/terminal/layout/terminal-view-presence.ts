@@ -78,6 +78,11 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
     return this.terminalViewSubscribers.hasRaw(ptyId)
   }
 
+  /** A pane or remote view uses this PTY; main's own ingestion stream does not count. */
+  hasTerminalViewer(ptyId: string): boolean {
+    return this.getLeavesForPty(ptyId).length > 0 || this.hasRawTerminalViewSubscriber(ptyId)
+  }
+
   hasRemoteTerminalViewSubscriber(ptyId: string): boolean {
     return this.terminalViewSubscribers.hasRemote(ptyId)
   }
