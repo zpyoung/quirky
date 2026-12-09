@@ -46,7 +46,11 @@ export function registerBrowserDataImportHandlers(
   ipcMain.handle(
     'browser:session:detectDataSources',
     async (event, environmentId: unknown): Promise<BrowserDataImportBrowser[] | null> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        !event.senderFrame ||
+        event.senderFrame !== event.sender.mainFrame
+      ) {
         return null
       }
       if (
@@ -63,7 +67,11 @@ export function registerBrowserDataImportHandlers(
   ipcMain.handle(
     'browser:session:importDataFromBrowser',
     async (event, request: unknown): Promise<BrowserDataImportResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        !event.senderFrame ||
+        event.senderFrame !== event.sender.mainFrame
+      ) {
         return { ok: false, reason: 'Not authorized.' }
       }
       const parsed = requestSchema.safeParse(request)
