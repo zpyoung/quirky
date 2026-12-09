@@ -21,14 +21,16 @@ import {
 import { captureTerminalShutdownLayout } from './terminal-shutdown-layout-capture'
 import { resolveLeafScrollbackBuffers } from './leaf-scrollback-resolution'
 import { shouldPreserveTerminalScrollbackBuffers } from '../../../../shared/workspace-session-terminal-buffers'
-import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
+import { resolveTerminalMountScrollback } from './terminal-mount-scrollback'
 
-export function useTerminalPaneTitleEffects(controller: TerminalPaneCloseController): void {
+export function useTerminalPaneTitleEffects(controller: TerminalPaneMountedController): void {
   const {
     clearedScrollbackLeafIdsRef,
     containerRef,
     expandedPaneId,
     isolatedPaneKey,
+    initialLayoutRef,
     isVisible,
     managerRef,
     paneCount,
@@ -45,23 +47,25 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneCloseControl
     setTabLocalOnlyScrollback,
     shouldMeasureHiddenStartup,
     tabId,
+    terminalManager,
     worktreeId
   } = controller
 
   const applyTerminalPaneAttention = useCallback(() => {
-    const manager = managerRef.current
-    if (manager) {
-      applyTerminalPaneAttentionToManager(manager, tabId)
+    if (terminalManager) {
+      applyTerminalPaneAttentionToManager(terminalManager, tabId)
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-  }, [tabId])
+  }, [tabId, terminalManager])
   useLayoutEffect(() => {
+    if (!terminalManager) {
+      return
+    }
     applyTerminalPaneAttention()
     return subscribeTerminalPaneAttention(tabId, applyTerminalPaneAttention)
-  }, [tabId, paneCount, applyTerminalPaneAttention])
+  }, [tabId, paneCount, applyTerminalPaneAttention, terminalManager])
 
   useLayoutEffect(() => {
-    const manager = managerRef.current
+    const manager = terminalManager
     if (!manager) {
       return
     }
@@ -82,11 +86,12 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneCloseControl
     renamingPaneId,
     sessionRestoredBannerPaneIds,
     isVisible,
-    shouldMeasureHiddenStartup
+    shouldMeasureHiddenStartup,
+    terminalManager
   ])
 
   const syncPaneTitleOverlayRects = useCallback((): void => {
-    const manager = managerRef.current
+    const manager = terminalManager
     const container = containerRef.current
     if (!manager || !container) {
       setPaneTitleOverlayRects(clearPaneTitleOverlayRects)
@@ -108,11 +113,10 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneCloseControl
     setPaneTitleOverlayRects((previous) =>
       arePaneTitleOverlayRectsEqual(previous, nextRects) ? previous : nextRects
     )
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-  }, [])
+  }, [containerRef, setPaneTitleOverlayRects, terminalManager])
 
   useLayoutEffect(() => {
-    const manager = managerRef.current
+    const manager = terminalManager
     const container = containerRef.current
     if (!manager || !container) {
       setPaneTitleOverlayRects(clearPaneTitleOverlayRects)
@@ -155,11 +159,12 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneCloseControl
     renamingPaneId,
     sessionRestoredBannerPaneIds,
     shouldMeasureHiddenStartup,
-    syncPaneTitleOverlayRects
+    syncPaneTitleOverlayRects,
+    terminalManager
   ])
 
   useEffect(() => {
-    const manager = managerRef.current
+    const manager = terminalManager
     if (!manager) {
       return
     }
@@ -168,7 +173,7 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneCloseControl
       return next === previous ? previous : next
     })
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-  }, [paneCount])
+  }, [paneCount, terminalManager])
 
   useEffect(() => {
     const captureBuffers = (options?: ShutdownBufferCaptureOptions): void => {
@@ -187,16 +192,18 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneCloseControl
       const shouldCaptureScrollbackBuffers = includeLocalBuffers
         ? true
         : shouldPreserveTerminalScrollbackBuffers(worktreeId, state.repos)
+      const localOnly = state.localOnlyScrollbackByTabId[tabId]
+      const shared = resolveTerminalMountScrollback(
+        { layout: existing, localOnly },
+        initialLayoutRef.current,
+        undefined
+      )
       const layout = captureTerminalShutdownLayout({
         manager,
         paneTransports: paneTransportsRef.current,
         existingLayout: existing,
-        // Why resolved: a pane that serializes empty mid-replay must fall back to whichever home
-        // holds its last good copy, not only the shared one.
-        priorBuffersByLeafId: resolveLeafScrollbackBuffers({
-          shared: existing,
-          localOnly: state.localOnlyScrollbackByTabId[tabId]
-        }),
+        // A pane that serializes empty mid-replay still has its last good copy.
+        priorBuffersByLeafId: resolveLeafScrollbackBuffers({ shared, localOnly }),
         captureBuffers: shouldCaptureScrollbackBuffers,
         clearedScrollbackLeafIds: clearedScrollbackLeafIdsRef.current
       })

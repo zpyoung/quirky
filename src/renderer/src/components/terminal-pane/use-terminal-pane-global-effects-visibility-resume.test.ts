@@ -183,6 +183,7 @@ describe('useTerminalPaneGlobalEffects', () => {
       isSyncFitEnabled: true,
       paneCount: 2,
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef,
@@ -246,6 +247,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -339,6 +341,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     useTerminalPaneGlobalEffects({
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -387,6 +390,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -454,6 +458,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -509,6 +514,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -602,6 +608,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
