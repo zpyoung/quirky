@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronLeft, Hand, X } from 'lucide-react-native'
+import { ChevronLeft, ClipboardList, Hand, X } from 'lucide-react-native'
 import { ActionSheetModal } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
@@ -44,6 +44,7 @@ import {
 } from './mobile-native-chat-harness-switch'
 import { sortNativeChatSessionOptions } from '../../../src/shared/native-chat-session-option-snapshot'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../src/shared/agent-chat-permission-mode'
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../../src/shared/agent-session-interaction-mode'
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
 
 export type MobileNativeChatPickerPresentation = { page: string | null; refocus: boolean }
@@ -107,6 +108,10 @@ export function MobileNativeChatSessionOptionPickers({
   const permission = snapshot.find(
     (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
   )
+  const interaction = snapshot.find(
+    (descriptor) => descriptor.id === AGENT_SESSION_INTERACTION_MODE_OPTION_ID
+  )
+  const planning = interaction?.kind.type === 'select' && interaction.kind.currentValue === 'plan'
   const effort = snapshot.find((descriptor) => descriptor.id === 'effort')
   const modelCurrent = currentSelectValue(snapshot, 'model')
 
@@ -135,7 +140,7 @@ export function MobileNativeChatSessionOptionPickers({
     permission.kind.choices.some((choice) => choice.value === PICKER_PLAN_MODE_VALUE)
   const modeRows = pickerModeRows(snapshot, planModeAvailable)
   const modelOptionsLabel = modelChipLabel(snapshot)
-  if (modelOptionsLabel === null && modeRows.length === 0 && !harnessSwitch) {
+  if (modelOptionsLabel === null && modeRows.length === 0 && !interaction && !harnessSwitch) {
     return null
   }
   const modelLabel =
@@ -148,7 +153,8 @@ export function MobileNativeChatSessionOptionPickers({
         : modelOptionsLabel
   const modeChip = modeChipLabel(snapshot)
   const optionsPageId =
-    model?.id ?? snapshot.find((descriptor) => descriptor.id !== permission?.id)?.id
+    model?.id ??
+    snapshot.find((descriptor) => descriptor !== permission && descriptor !== interaction)?.id
   const modelPageId = optionsPageId ?? (harness ? MOBILE_HARNESS_PAGE : undefined)
   const requested = snapshot.find((descriptor) => descriptor.id === presentation?.page)
   const drawer = harnessView
@@ -270,6 +276,18 @@ export function MobileNativeChatSessionOptionPickers({
             onDrawerOpen(permission.id)
             Keyboard.dismiss()
           }}
+        />
+      ) : null}
+      {interaction ? (
+        <ComposerPill
+          label={interaction.description ? 'Plan (update host)' : planning ? 'Plan' : 'Build'}
+          accessibleName={
+            interaction.description ??
+            (planning ? 'Plan mode, switch to Build' : 'Build mode, switch to Plan')
+          }
+          icon={ClipboardList}
+          disabled={busy || !interaction.settable}
+          onPress={() => void controller.setOption(interaction.id, planning ? 'default' : 'plan')}
         />
       ) : null}
       <BottomDrawer

@@ -260,6 +260,41 @@ describe('Composer picker commands', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('takes /plan locally without changing permissions and uses the chip to exit', async () => {
+    const session = pickerSession([
+      ...pickerSnapshot('ask'),
+      select('interactionMode', 'Interaction mode', 'default', [
+        ['default', 'Build'],
+        ['plan', 'Plan']
+      ])
+    ])
+    const { onSubmit, content } = setup({ settings: session.settings }, '/plan')
+    await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    const chip = screen.getByRole('button', { name: 'Plan mode', pressed: true })
+    await act(async () => fireEvent.click(chip))
+    expect(screen.getByRole('button', { name: 'Plan mode', pressed: false })).toBeTruthy()
+    expect(session.setOption.mock.calls).toEqual([
+      ['interactionMode', 'plan'],
+      ['interactionMode', 'default']
+    ])
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('holds /plan and explains why when a paired host lacks the option', async () => {
+    const mode = select('interactionMode', 'Interaction mode', 'default', [
+      ['default', 'Build'],
+      ['plan', 'Plan']
+    ])
+    const session = pickerSession([{ ...mode, settable: false, description: 'Update the host' }])
+    const { onSubmit, content } = setup({ settings: session.settings }, '/plan')
+    await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Update the host')
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/plan')
+    expect(session.setOption).not.toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('opens the mode chip on a bare /mode', async () => {
     const { onSubmit } = await submitCommand('/mode')
     expect(onSubmit).not.toHaveBeenCalled()

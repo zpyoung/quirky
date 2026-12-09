@@ -1,4 +1,5 @@
 import { providerDiagnostic, withProviderDiagnostic } from '../../shared/agent-session-failure'
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../shared/agent-session-interaction-mode'
 import type { AgentSessionExecutionOptions } from '../../shared/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../native-chat/agent-session-wire/structured-agent-session-option-error'
 import { isConsultPeerSession } from '../native-chat/consult-peer-session-gate'
@@ -11,7 +12,10 @@ export async function applyAcpMessageOptions(
     spec: Pick<AcpStructuredSession['spec'], 'dialect'>
   },
   options: AgentSessionExecutionOptions | undefined,
-  setOption: (key: 'model' | 'effort', value: string) => Promise<unknown>,
+  setOption: (
+    key: 'model' | 'effort' | typeof AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+    value: string
+  ) => Promise<unknown>,
   isCurrent: () => boolean,
   signal?: AbortSignal
 ): Promise<boolean> {
@@ -24,8 +28,27 @@ export async function applyAcpMessageOptions(
     model === initial.model
       ? initial.effort
       : session.options.read().models.find((entry) => entry.id === model)?.defaultEffort
-  for (const key of ['model', 'effort'] as const) {
-    const value = options?.[key] ?? (key === 'model' ? initial.model : defaultEffort)
+  for (const key of ['model', 'effort', AGENT_SESSION_INTERACTION_MODE_OPTION_ID] as const) {
+    const value =
+      options[key] ??
+      (key === 'model'
+        ? initial.model
+        : key === 'effort'
+          ? defaultEffort
+          : session.spec.dialect.interactionModes
+            ? 'default'
+            : undefined)
+    if (key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID) {
+      if (
+        value === undefined ||
+        (value === 'default' &&
+          !session.options.write(key, value) &&
+          !session.options.interactionModeConfirmed('plan')) ||
+        (session.options.currentProof.has(key) && session.options.interactionModeConfirmed(value))
+      ) {
+        continue
+      }
+    }
     if (value === undefined) {
       // a peer named no effort: it runs at whatever its harness resolves for the model
       const harnessResolves = key === 'effort' && isConsultPeerSession(session.sessionId)

@@ -1,4 +1,10 @@
 import { translate } from '@/i18n/i18n'
+import { ClipboardList } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+  type AgentSessionInteractionMode
+} from '../../../../../shared/agent-session-interaction-mode'
 import {
   matchPickerCommandArgument,
   nextCycledMode
@@ -11,7 +17,8 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
-  useState
+  useState,
+  useSyncExternalStore
 } from 'react'
 import { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
@@ -40,6 +47,7 @@ import { ModeChip } from './ModeChip'
 import { ModelChip } from './ModelChip'
 import { usePickerNotices } from './picker-notice'
 import { skillMenuNotes } from './skill-menu-notes'
+import { skillPicksIn } from './composer-skill-picks'
 import { agentsMatchingMention } from './composer-agent-mentions'
 import {
   agentMentionSuggestions,
@@ -57,6 +65,7 @@ import { usePeerSuggestions } from './use-peer-suggestions'
 import './composer.css'
 
 const NO_COMMANDS: readonly ComposerCommand[] = []
+const noSettingsSubscription = () => () => {}
 const NO_WORKSPACE = { terminalTabId: '' } as const
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -247,11 +256,75 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }
 
+  const interaction = useSyncExternalStore(
+    settings?.surface.subscribe ?? noSettingsSubscription,
+    () =>
+      settings?.surface
+        .getSnapshot()
+        .find((option) => option.id === AGENT_SESSION_INTERACTION_MODE_OPTION_ID)
+  )
+  const planning = interaction?.kind.type === 'select' && interaction.kind.currentValue === 'plan'
+  const interactionAvailable = chat && interaction?.settable === true && !disabled && !quarantined
+  const pickInteractionMode = async (value: AgentSessionInteractionMode): Promise<boolean> => {
+    if (!interactionAvailable || !settings) {
+      setNotice(
+        interaction?.description
+          ? translate(
+              'components.chat.composer.interactionModeUpdateHost',
+              'Update the host to change Build or Plan mode.'
+            )
+          : translate(
+              'components.chat.composer.interactionModeUnavailable',
+              'Build and Plan mode cannot be changed right now.'
+            )
+      )
+      return false
+    }
+    try {
+      const accepted =
+        (value === 'plan') === planning ||
+        (await settings.setOption(AGENT_SESSION_INTERACTION_MODE_OPTION_ID, value))
+      if (accepted) {
+        setNotice(null)
+      }
+      return accepted
+    } catch (error) {
+      setNotice(messageOf(error))
+      return false
+    }
+  }
+
   const submit = async (kind: 'send' | 'steer') => {
     if (disabled || quarantined || submitting.current) {
       return
     }
     const value = editor.current?.getValue() ?? ''
+    const exact = value.trimEnd()
+    const interactionCommand =
+      exact === '/plan'
+        ? 'plan'
+        : exact === '/default' && workspace?.agent === 'codex'
+          ? 'default'
+          : null
+    if (
+      chat &&
+      interaction &&
+      interactionCommand &&
+      images.length === 0 &&
+      skillPicksIn(value, commands).length === 0
+    ) {
+      const typed = readNativeChatComposerDraft(draftScopeKey)
+      submitting.current = true
+      try {
+        if (await pickInteractionMode(interactionCommand)) {
+          clearNativeChatComposerDraftIfUnchanged(draftScopeKey, typed)
+          setTrigger(null)
+        }
+      } finally {
+        submitting.current = false
+      }
+      return
+    }
     const pickerCommand = chat && settings ? parsePickerCommand(value) : null
     if (pickerCommand) {
       const typed = readNativeChatComposerDraft(draftScopeKey)
@@ -309,6 +382,12 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     if (chat && settings) {
       available.add('model').add('effort').add('mode')
     }
+    if (interactionAvailable) {
+      available.add('plan')
+      if (workspace?.agent === 'codex') {
+        available.add('default')
+      }
+    }
     if (chat && working && canStop && onStop) {
       available.add('stop')
     }
@@ -316,7 +395,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       available.add('switch')
     }
     return available
-  }, [canStop, chat, harness, onStop, settings, working])
+  }, [canStop, chat, harness, interactionAvailable, onStop, settings, working, workspace?.agent])
   const slashCommands = useMemo(
     () => commands.filter((command) => command.kind !== 'host' || onRunCommand !== undefined),
     [commands, onRunCommand]
@@ -416,17 +495,32 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       editor.current?.focus()
       return
     }
-    dropTrigger()
-    if (item.source === 'switch') {
-      harness?.switchTo(item.agent)
-    } else if (item.source === 'host') {
-      onRunCommand?.(item.command)
-    } else if (item.command === 'switch') {
-      openPicker('harness')
-    } else if (item.command === 'stop') {
-      stop()
+    if (item.source === 'local') {
+      const { command } = item
+      if (command === 'plan' || command === 'default') {
+        const typed = readNativeChatComposerDraft(draftScopeKey)
+        void pickInteractionMode(command).then((accepted) => {
+          if (accepted && readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
+            dropTrigger()
+          }
+        })
+      } else {
+        dropTrigger()
+        if (command === 'switch') {
+          openPicker('harness')
+        } else if (command === 'stop') {
+          stop()
+        } else {
+          runPickerCommand(command, null)
+        }
+      }
     } else {
-      runPickerCommand(item.command, null)
+      dropTrigger()
+      if (item.source === 'switch') {
+        harness?.switchTo(item.agent)
+      } else {
+        onRunCommand?.(item.command)
+      }
     }
     editor.current?.focus()
   }
@@ -609,6 +703,35 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                   onPickMode={(value) => void picks.pickMode(value)}
                 />
               </>
+            ) : null}
+            {chat && interaction ? (
+              <Button
+                type="button"
+                variant={planning ? 'secondary' : 'ghost'}
+                size="xs"
+                className="shrink-0"
+                aria-label={translate('components.chat.composer.planMode', 'Plan mode')}
+                aria-pressed={planning}
+                title={
+                  interaction.description
+                    ? translate(
+                        'components.chat.composer.interactionModeUpdateHost',
+                        'Update the host to change Build or Plan mode.'
+                      )
+                    : undefined
+                }
+                disabled={!interactionAvailable}
+                onClick={() => void pickInteractionMode(planning ? 'default' : 'plan')}
+              >
+                <ClipboardList className="size-3.5" />
+                <span className="hidden @md/toolbar:inline">
+                  {interaction.description
+                    ? translate('components.chat.composer.buildPlanUpdate', 'Plan (update host)')
+                    : planning
+                      ? translate('components.chat.composer.plan', 'Plan')
+                      : translate('components.chat.composer.build', 'Build')}
+                </span>
+              </Button>
             ) : null}
             {chat && debate ? <DebateButton disabled={disabled} onOpen={debate.open} /> : null}
             <span className="flex-1" />

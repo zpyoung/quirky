@@ -159,9 +159,16 @@ export function slashSuggestions(
       source: 'local',
       command: command.name
     }))
-  const localNames = new Set<string>(localCommands().map((command) => command.name))
+  const localNames = new Set<string>(
+    localCommands()
+      .filter(({ name }) => (name !== 'plan' && name !== 'default') || available.has(name))
+      .map(({ name }) => name)
+  )
   const offered = commands.filter(
-    (command) => matches(command.name) && !localNames.has(command.name)
+    (command) =>
+      matches(command.name) &&
+      (!localNames.has(command.name) ||
+        ((command.name === 'plan' || command.name === 'default') && isCatalogSkill(command)))
   )
   const host = offered
     .filter((command) => command.kind === 'host')

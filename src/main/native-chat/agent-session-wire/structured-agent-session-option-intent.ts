@@ -2,6 +2,10 @@
 
 import { refuse, type AgentSessionOptionResult } from '../../../shared/agent-session-wire'
 import {
+  AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+  isAgentSessionInteractionMode
+} from '../../../shared/agent-session-interaction-mode'
+import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   agentChatPermissionModes
 } from '../../../shared/agent-chat-permission-mode'
@@ -24,6 +28,11 @@ function acceptsOptionPick(
   value: string
 ): boolean {
   const definition = agents.definition(provider)
+  if (key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID) {
+    return (
+      isAgentSessionInteractionMode(value) && definition?.restingOptions.acceptsKey(key) === true
+    )
+  }
   return key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
     ? definition !== null &&
         agentChatPermissionModes(provider)?.modes.some((mode) => mode === value) === true
@@ -73,7 +82,11 @@ export async function recordStructuredAgentSessionOptionIntent(
       )
     }
   }
-  if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID && isConsultPeerRecord(record.peerOf)) {
+  if (
+    (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ||
+      input.key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID) &&
+    isConsultPeerRecord(record.peerOf)
+  ) {
     return {
       ok: false,
       refusal: refuse(

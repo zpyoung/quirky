@@ -1,3 +1,4 @@
+import type { AgentSessionInteractionMode } from './agent-session-interaction-mode'
 import type { AgentJournalCursor } from './agent-session-journal-types'
 import type { AgentSessionConversationCommand } from './agent-session-conversation-command'
 import type { AgentSessionContextUsage } from './agent-session-context-usage'
@@ -19,6 +20,8 @@ export type AgentSessionOptionsResult = {
   contextUsage?: { current: AgentSessionContextUsage; contextFloor?: AgentJournalCursor }
   /** This session takes image attachments. Absent = unknown (an older host). */
   acceptsImages?: boolean
+  /** A running provider can narrow the host’s at-rest mode support. */
+  offersInteractionMode?: boolean
   models: AgentSessionModelOption[]
   /** The `models` ids the agent's own finished listing names, excluding host-added rows and
    *  unverified launch-only rows. Absent: nothing verified, as from an older host. */
@@ -37,6 +40,7 @@ export type AgentSessionOptionsResult = {
     serviceTier?: string
     /** The permission mode a start runs now; absent from a host or agent with no picker. */
     permissionMode?: string
+    interactionMode?: AgentSessionInteractionMode
     /** Provider-reported effective routing, distinct from the next-turn preference. */
     fastModeState?: AgentSessionFastModeState
     /**

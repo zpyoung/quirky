@@ -8,6 +8,7 @@ import type { AgentType } from '../../../../shared/agent-status-types'
 import { structuredAgentSessionSeedCatalog } from '../../../../shared/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat-session-options'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-chat-permission-mode'
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../../../shared/agent-session-interaction-mode'
 import {
   canSetStructuredAgentSessionOption,
   commitStructuredAgentSessionOptionValues,
@@ -138,7 +139,9 @@ export function useStructuredAgentSessionOptions(args: {
         sameRecord() && optionMutationGeneration.current === mutationGeneration
       const currentPick = (): boolean => isCurrent() || pendingOptionsRef.current[id] === encoded
       // Record-only: shown at once, so the picker stays usable while the write waits behind a start.
-      const shownAtOnce = providerStarting || id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+      const shownAtOnce =
+        (providerStarting && id !== AGENT_SESSION_INTERACTION_MODE_OPTION_ID) ||
+        id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
       if (shownAtOnce) {
         updateOptionState((current) =>
           commitStructuredAgentSessionOptionValues(current, { [id]: encoded })
@@ -238,7 +241,11 @@ export function useStructuredAgentSessionOptions(args: {
       const view = optionView(optionStateRef.current, launchSeedOptions, held)
       const pickState = {
         ...view,
-        pendingId: providerStarting || pendingOptionsRef.current[id] === undefined ? null : id
+        pendingId:
+          (providerStarting && id !== AGENT_SESSION_INTERACTION_MODE_OPTION_ID) ||
+          pendingOptionsRef.current[id] === undefined
+            ? null
+            : id
       }
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
       if (

@@ -17,6 +17,7 @@ import {
   AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY,
   AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY,
   AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
@@ -51,6 +52,15 @@ async function structuredAgentSessionHostSupports(
   } catch {
     return false
   }
+}
+
+export function supportsStructuredAgentSessionInteractionMode(
+  target: RuntimeClientTarget
+): Promise<boolean> {
+  return structuredAgentSessionHostSupports(
+    target,
+    AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY
+  )
 }
 
 export function supportsStructuredAgentSessionPromptCancel(

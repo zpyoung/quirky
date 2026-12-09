@@ -1,3 +1,4 @@
+import { isAgentSessionInteractionMode } from '../../shared/agent-session-interaction-mode'
 import { pickedSkillsInText } from '../../shared/structured-agent-session-send-mutation'
 import type { CodexSkillReport } from './codex-structured-skill-report'
 import type { AgentSessionAccountKind } from '../../shared/agent-session-availability'
@@ -189,7 +190,19 @@ export async function startCodexTurn(
   }
   host.appliedTurnOptions = input.turnOptions ?? Object.fromEntries(host.options)
   // host.options now holds this message's choices; an unoffered tier runs as standard.
-  const requested = codexTurnRequestOptions(host)
+  const { interactionMode, ...requested } = codexTurnRequestOptions(host)
+  const mode =
+    interactionMode ?? (previousApplied?.interactionMode === 'plan' ? 'default' : undefined)
+  const collaborationMode = isAgentSessionInteractionMode(mode)
+    ? {
+        mode,
+        settings: {
+          model: requested.model ?? host.reportedOptions?.model,
+          reasoning_effort: requested.effort ?? host.reportedOptions?.effort ?? null,
+          developer_instructions: null
+        }
+      }
+    : undefined
   let answer: unknown
   try {
     answer = await host.connection.request(
@@ -198,7 +211,8 @@ export async function startCodexTurn(
         threadId: host.threadId,
         clientUserMessageId: input.clientMessageId,
         input: turnInputFor(host, input.body),
-        ...requested
+        ...requested,
+        ...(collaborationMode ? { collaborationMode } : {})
       },
       { timeoutMs: input.timeoutMs, onReply: input.onReply }
     )

@@ -2,6 +2,10 @@
 // effort), the older model list, and its `/` commands — as Quirky's option and command surfaces.
 // Kept as the agent last reported it; nothing here is guessed or listed by Quirky itself.
 
+import {
+  AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+  isAgentSessionInteractionMode
+} from '../../shared/agent-session-interaction-mode'
 import { abortSignalReason } from '../../shared/abort-signal-reason'
 
 import type {
@@ -57,7 +61,10 @@ function isSelect(option: SessionConfigOption): option is SelectOption {
 
 export class AcpStructuredOptions {
   constructor(
-    private readonly dialect: Pick<AcpDialect, 'modelEfforts' | 'withheldCommands'> = {}
+    private readonly dialect: Pick<
+      AcpDialect,
+      'modelEfforts' | 'withheldCommands' | 'interactionModes'
+    > = {}
   ) {}
 
   private configOptions: SessionConfigOption[] = []
@@ -136,7 +143,28 @@ export class AcpStructuredOptions {
       const option = this.select('thought_level')
       return option ? { method: 'config', configId: option.id, value } : null
     }
+    if (key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID && isAgentSessionInteractionMode(value)) {
+      const option = this.select('mode')
+      const native = this.dialect.interactionModes?.[value]
+      return native && option && selectChoices(option).some((choice) => choice.value === native)
+        ? { method: 'config', configId: option.id, value: native }
+        : null
+    }
     return null
+  }
+
+  offersInteractionMode(): boolean {
+    return (
+      this.write(AGENT_SESSION_INTERACTION_MODE_OPTION_ID, 'plan') !== null &&
+      this.write(AGENT_SESSION_INTERACTION_MODE_OPTION_ID, 'default') !== null
+    )
+  }
+
+  interactionModeConfirmed(value: string): boolean {
+    const native = isAgentSessionInteractionMode(value)
+      ? this.dialect.interactionModes?.[value]
+      : undefined
+    return native !== undefined && this.select('mode')?.currentValue === native
   }
 
   /**
@@ -245,7 +273,11 @@ export async function readAcpLiveOptions(
 ) {
   const acceptsImages = await acpSessionAcceptsImages(session)
   // Only the start says what the config resolved: the session may have moved since.
-  return { ...withLiveCatalogListing(session.options.read()), acceptsImages }
+  return {
+    ...withLiveCatalogListing(session.options.read()),
+    acceptsImages,
+    offersInteractionMode: session.options.offersInteractionMode()
+  }
 }
 
 /** Only the current, still-awaited write may establish reusable option proof. */
@@ -273,9 +305,19 @@ export function writeAcpSessionOption(
   }
   const applied =
     write.method === 'config'
-      ? connection
-          .setConfigOption(write.configId, write.value)
-          .then((result) => adopt(() => options.adoptConfigOptions(result.configOptions)))
+      ? connection.setConfigOption(write.configId, write.value).then((result) =>
+          adopt(() => {
+            options.adoptConfigOptions(result.configOptions)
+            if (
+              bound.key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID &&
+              !result.configOptions?.some(
+                (option) => option.id === write.configId && option.currentValue === write.value
+              )
+            ) {
+              throw new Error('The agent did not confirm its requested mode')
+            }
+          })
+        )
       : connection
           .setModel(write.modelId)
           .then(() => adopt(() => options.adoptModel(write.modelId)))

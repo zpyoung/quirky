@@ -11,6 +11,7 @@ import type {
 import { structuredAgentSessionProviderSessionMetadata } from './structured-agent-session-history-result'
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session-record-launch-directory'
 import { isAgentChatPermissionMode } from '../../../shared/agent-chat-permission-mode'
+import { isAgentSessionInteractionMode } from '../../../shared/agent-session-interaction-mode'
 import type { StructuredAgentSessionStatusFeedDeps } from './structured-agent-session-status-feed-deps'
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 
@@ -104,6 +105,7 @@ export function renamedStructuredStatusSummary(
     namingError: _error,
     sleptAt: _sleptAt,
     peerRetiredAt: _peerRetiredAt,
+    interactionMode: _interactionMode,
     ...rest
   } = previous
   const summary = {
@@ -116,9 +118,11 @@ export function renamedStructuredStatusSummary(
 
 function structuredSummaryRecordMarks(
   record: AgentSessionRecord | null
-): Pick<AgentSessionStatusSummary, 'sleptAt' | 'peerRetiredAt'> {
+): Pick<AgentSessionStatusSummary, 'sleptAt' | 'peerRetiredAt' | 'interactionMode'> {
   const peerRetiredAt = record?.peerOf?.retiredAt
+  const interactionMode = record?.options?.interactionMode
   return {
+    ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(typeof peerRetiredAt === 'number' ? { peerRetiredAt } : {})
   }

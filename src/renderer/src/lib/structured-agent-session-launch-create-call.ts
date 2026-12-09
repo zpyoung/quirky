@@ -140,7 +140,7 @@ export async function launchStructuredAgentSession(
     }
     if (!intent.createPrepared) {
       intent.createMessageSupport = supported
-      intent.prepareCreate?.()
+      await intent.prepareCreate?.()
       intent.createPrepared = true
     }
   }

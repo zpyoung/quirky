@@ -19,7 +19,7 @@ export function useMobileStructuredSessionOptionStamp(args: {
   )
   const readStamp = (): string => {
     const summary = feed && sessionId ? feed.getSnapshot().get(sessionId) : undefined
-    return `${summary?.model ?? ''}|${summary?.permissionMode ?? ''}|${summary?.peerRetiredAt ?? ''}`
+    return `${summary?.model ?? ''}|${summary?.permissionMode ?? ''}|${summary?.interactionMode ?? ''}|${summary?.peerRetiredAt ?? ''}`
   }
   return useSyncExternalStore(subscribe, readStamp, readStamp)
 }

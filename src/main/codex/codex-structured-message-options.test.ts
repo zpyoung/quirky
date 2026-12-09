@@ -105,6 +105,32 @@ describe('Codex captured message choices', () => {
     })
   })
 
+  it('sends collaboration mode for fresh turns without putting it on a steer', async () => {
+    const request = vi.fn(async (_method: string, _params?: Record<string, unknown>) => ({
+      turn: { id: 'turn-1' }
+    }))
+    const session = optionSession(request)
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'go' }]
+    }
+    const plan = await resolvedCodexMessageOptions(session, { interactionMode: 'plan' })
+    await startCodexTurn(session, { clientMessageId: 'plan', body, turnOptions: plan })
+    expect(request.mock.calls[0]?.[1]).toMatchObject({
+      collaborationMode: { mode: 'plan', settings: { model: 'gpt-live' } }
+    })
+    expect(request.mock.calls[0]?.[1]).not.toHaveProperty('interactionMode')
+    const build = await resolvedCodexMessageOptions(session, { interactionMode: 'default' })
+    session.activeTurnIds = new Set(['turn-1'])
+    await startCodexTurn(session, { clientMessageId: 'steer', body, turnOptions: build })
+    expect(request.mock.calls[1]?.[0]).toBe('turn/steer')
+    expect(request.mock.calls[1]?.[1]).not.toHaveProperty('collaborationMode')
+    session.activeTurnIds = new Set()
+    await startCodexTurn(session, { clientMessageId: 'build', body, turnOptions: build })
+    expect(request.mock.calls[2]?.[1]).toMatchObject({ collaborationMode: { mode: 'default' } })
+  })
+
   it('resets an explicit empty choice after a thread launch and earlier turn override', async () => {
     const request = vi.fn(async (method: string, _params?: Record<string, unknown>) =>
       method === 'turn/start'
