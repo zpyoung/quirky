@@ -29,7 +29,9 @@ import type { DesktopActivationRequest } from './serve-desktop-activation'
 
 // The window module injects this callback to avoid a cycle between actions and lifecycle code.
 let openWindow: (options?: MainWindowOpenOptions) => BrowserWindow
-export function setMainWindowOpener(opener: (options?: MainWindowOpenOptions) => BrowserWindow): void {
+export function setMainWindowOpener(
+  opener: (options?: MainWindowOpenOptions) => BrowserWindow
+): void {
   openWindow = opener
 }
 

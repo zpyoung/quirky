@@ -44,7 +44,6 @@ const MACOS_RULES: PlatformKeyRules = {
   ]
 }
 
-
 // Why: strip control and format characters (linear pass) so invisible/non-ASCII padding cannot hide blocked combos.
 const BLOCKED_COMBO_CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/gu
 
