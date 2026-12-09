@@ -2,15 +2,22 @@ import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
+import {
+  activateGoldenWorktree,
+  cleanupGoldenWorktree,
+  createGoldenWorktree
+} from './helpers/golden-source-control'
 import { getActiveWorktreeContext } from './helpers/markdown-editor-fixture'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { waitForSessionReady } from './helpers/store'
 
 test('editor blame shows the committed author after undo and opens the commit diff', async ({
-  quirkyPage
+  quirkyPage,
+  testRepoPath,
+  registerPostElectronShutdownCleanup
 }) => {
-  await waitForSessionReady(quirkyPage)
-  await waitForActiveWorktree(quirkyPage)
-  const { rootPath, worktreeId } = await getActiveWorktreeContext(quirkyPage)
+  const fixture = createGoldenWorktree(testRepoPath, 'git-blame')
+  registerPostElectronShutdownCleanup(async () => cleanupGoldenWorktree(testRepoPath, fixture))
+  const rootPath = fixture.worktreePath
   const relativePath = 'editor-blame-fixture.txt'
   const filePath = path.join(rootPath, relativePath)
   await writeFile(filePath, 'authored line')
@@ -32,6 +39,9 @@ test('editor blame shows the committed author after undo and opens the commit di
     ],
     { cwd: rootPath }
   )
+  await waitForSessionReady(quirkyPage)
+  await activateGoldenWorktree(quirkyPage, testRepoPath, rootPath)
+  const { worktreeId } = await getActiveWorktreeContext(quirkyPage)
 
   await quirkyPage.evaluate(
     ({ filePath, relativePath, worktreeId }) => {
@@ -56,6 +66,6 @@ test('editor blame shows the committed author after undo and opens the commit di
   await expect(blame).toBeVisible()
   await blame.click()
   await expect(
-    quirkyPage.getByText('Add tracked blame fixture', { exact: true }).first()
+    quirkyPage.locator('[data-tab-id]').filter({ hasText: 'Add tracked blame fixture' }).first()
   ).toBeVisible()
 })

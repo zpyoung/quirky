@@ -24,6 +24,9 @@ export function GitBlameStatusSegment({
       state.activeTabType === 'editor' &&
       state.activeFileId === blame?.fileId
   )
+  const worktreeId = useAppStore((state) =>
+    state.activeWorktreeId === blame?.git?.worktreeId ? state.activeWorktreeId : null
+  )
   if (!visible || !blame?.line) {
     return null
   }
@@ -31,7 +34,6 @@ export function GitBlameStatusSegment({
   const summary = formatLineBlameSummary(line)
   const commit = line.kind === 'commit' ? line.commit : null
   const details = commit && formatBlameCommitDetails(commit)
-  const worktreeId = git?.worktreeId
   const openCommit =
     commit && git && worktreeId
       ? async (): Promise<void> => {
