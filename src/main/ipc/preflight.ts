@@ -35,7 +35,7 @@ export function registerPreflightHandlers(store?: Pick<Store, 'getSettings'>): v
   // Why here: this is the one place that already answers "what can the installed agent CLIs
   // do", and the probe is cached, so a repeat launch costs nothing.
   ipcMain.handle('preflight:zcodeInteractiveCapability', async () =>
-    readZCodeInteractiveCapability()
+    readZCodeInteractiveCapability(store?.getSettings())
   )
 
   ipcMain.handle('preflight:refreshAgents', async (_event, args?: PreflightRuntimeContext) => {
