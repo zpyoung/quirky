@@ -17,11 +17,13 @@ import {
 import {
   getEnvironmentStorePath,
   MAX_RUNTIME_ENVIRONMENT_STORE_FILE_BYTES,
+  backUpBlankEnvironmentStore,
   EnvironmentStoreConflictError,
   readEnvironmentStoreRecords,
   RuntimeEnvironmentStoreError,
   warnUnreadableEnvironmentState,
-  type EnvironmentStoreRecords
+  type EnvironmentStoreRecords,
+  type EnvironmentStoreRecordsReadOptions
 } from './runtime-environment-store-records'
 
 export {
@@ -55,7 +57,7 @@ export function retryOnEnvironmentStoreConflict<T>(command: () => T): T {
  */
 export function readPersistedEnvironmentStore(
   userDataPath: string,
-  options: { requireStoreFile?: boolean } = {}
+  options: EnvironmentStoreRecordsReadOptions = {}
 ): RuntimeEnvironmentStore {
   const records = readEnvironmentStoreRecords(userDataPath, options)
   const { environments, unreadable } = records
@@ -74,7 +76,7 @@ export function readPersistedEnvironmentStore(
 /** Persisted environments with their sidecar state overlaid; stale sidecar entries are ignored. */
 export function readEnvironmentStore(
   userDataPath: string,
-  options: { requireStoreFile?: boolean } = {}
+  options: EnvironmentStoreRecordsReadOptions = {}
 ): {
   version: 1
   environments: KnownRuntimeEnvironment[]
@@ -117,7 +119,10 @@ export function writeEnvironmentStore(userDataPath: string, store: RuntimeEnviro
   const path = getEnvironmentStorePath(userDataPath)
   const environments = RuntimeEnvironmentStoreSchema.parse(store).environments
   // the command's own read is the baseline; reading again here would hide a save made since
-  const onDisk = observedRecordsByPath.get(path) ?? readEnvironmentStoreRecords(userDataPath)
+  // a blank file is replaced in one atomic write, so no reader sees it emptied early
+  const onDisk =
+    observedRecordsByPath.get(path) ??
+    readEnvironmentStoreRecords(userDataPath, { recoverBlankStore: true })
   observedRecordsByPath.delete(path)
   const readableIds = new Set(onDisk.environments.map((environment) => environment.id))
   const unreadableIds = new Set(onDisk.unreadable.map((record) => record.id))
@@ -140,8 +145,16 @@ export function writeEnvironmentStore(userDataPath: string, store: RuntimeEnviro
         MAX_RUNTIME_ENVIRONMENT_STORE_FILE_BYTES
       ).serialized,
       {
+        // without fsync before the rename, a crash can publish the name over NUL-filled data
+        durable: true,
         shouldPublish: () => {
-          unchanged = isDeepStrictEqual(readEnvironmentStoreRecords(userDataPath), onDisk)
+          unchanged = isDeepStrictEqual(
+            readEnvironmentStoreRecords(userDataPath, { recoverBlankStore: true }),
+            onDisk
+          )
+          if (unchanged && onDisk.blankFile) {
+            backUpBlankEnvironmentStore(userDataPath)
+          }
           return unchanged
         }
       }
