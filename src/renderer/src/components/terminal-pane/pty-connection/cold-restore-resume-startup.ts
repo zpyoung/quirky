@@ -71,16 +71,14 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
     ) {
       return null
     }
-    const matchingSleepingLaunchConfig =
-      sleepingRecord?.launchConfig &&
-      (!useLiveEntry ||
-        (sleepingRecord.agent === agent &&
-          agentProviderSessionsEqual(agent, sleepingRecord.providerSession, providerSession)))
-        ? sleepingRecord.launchConfig
+    const matchingSleepingRecord =
+      sleepingRecord?.agent === agent &&
+      agentProviderSessionsEqual(agent, sleepingRecord.providerSession, providerSession)
+        ? sleepingRecord
         : undefined
     const launchConfig =
       (useLiveEntry && entry ? state.getAgentLaunchConfigForStatusEntry(entry) : undefined) ??
-      matchingSleepingLaunchConfig
+      matchingSleepingRecord?.launchConfig
     // Why: the resume line is typed into this pane's live shell, so its quoting must
     // follow the tab's effective Windows shell, not the win32 PowerShell default.
     const resumeTarget = resolveAgentResumeLaunchTarget({
@@ -120,6 +118,10 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
       },
       launchConfig: startupPlan.launchConfig,
       resumeProviderSession: providerSession,
+      connectionId:
+        entry?.connectionId !== undefined
+          ? entry.connectionId
+          : matchingSleepingRecord?.connectionId,
       launchToken: coldRestoreLaunchToken,
       useLiveEntry: Boolean(useLiveEntry),
       hasSleepingRecord: Boolean(sleepingRecord),
