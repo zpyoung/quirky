@@ -241,8 +241,10 @@ function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: stri
   // Pi clears its name with an empty session_info, falling back to the first prompt.
   const piNameCleared =
     accumulator.agent === 'pi' && record.type === 'session_info' && !extractString(record.name)
-  // Pi names a session only through session_info; OMP's title records belong to OMP.
-  const foldsTitle = accumulator.agent !== 'pi' || record.type === 'session_info'
+  // OMP's title records never rename a Pi session; the header still folds, since it comes before
+  // the record that shows a shared-folder transcript is OMP's.
+  const foldsTitle =
+    accumulator.agent !== 'pi' || (record.type !== 'title_change' && record.type !== 'title')
   state.persistedTitle = piNameCleared
     ? null
     : foldsTitle
