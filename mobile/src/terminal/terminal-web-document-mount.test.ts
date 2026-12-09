@@ -521,7 +521,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     // The app's refit for the new width sends its grid with the frame.
     send({ type: 'resize', cols: 55, rows: 40, frame: { width: 280, height: 600 } })
     await framesUntil(() => scales.at(-1) === 280 / (7.5 * 55))
-    // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under MIN_FIT_COLS, so no resize.
+    // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under TERMINAL_VIEWPORT_MIN_COLS, so no resize.
     send({ type: 'set-font-scale', fontScale: 2 })
     await framesUntil(() => scales.at(-1) === 280 / (15 * 55))
     expect(grid().cols).toBe(55)
@@ -535,7 +535,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     send({ type: 'resize', cols: 55, rows: 40, frame: { width: 280, height: 600 } })
     await framesUntil(() => scales.at(-1) === 280 / (7.5 * 55))
     layOut(0, 0)
-    // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under MIN_FIT_COLS, so no resize.
+    // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under TERMINAL_VIEWPORT_MIN_COLS, so no resize.
     send({ type: 'set-font-scale', fontScale: 2 })
     await nextFrame()
     await nextFrame()

@@ -1,3 +1,6 @@
+import type { IUnicodeHandling } from '@xterm/xterm'
+import type { XtermUnicodeServiceCore } from '../../../../src/shared/terminal-unicode-provider'
+
 /**
  * The shape of xterm, as the document uses it.
  *
@@ -88,7 +91,7 @@ export type TerminalDocumentTerminal = {
   getSelection?: () => string
   select: (col: number, row: number, length: number) => void
   clearSelection: () => void
-  readonly unicode: { activeVersion: string }
+  readonly unicode: IUnicodeHandling
   attachCustomKeyEventHandler: (handler: () => boolean) => void
   onData: (listener: (data: string) => void) => TerminalDocumentDisposable
   readonly parser?: {

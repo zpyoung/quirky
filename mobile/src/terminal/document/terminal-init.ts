@@ -30,6 +30,8 @@ import { attachTermObservers } from './term-observers'
 import { applyTerminalTheme } from './terminal-theme'
 import { attachWebglAddon, cancelWebglContextRecovery } from './webgl-recovery'
 import { afterWritesDrained, enqueueWrite, pumpWrites, resetWriteQueue } from './write-queue'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../src/shared/terminal-scrollback-policy'
+import { activateQuirkyTerminalUnicodeProvider } from '../../../../src/shared/terminal-unicode-provider'
 
 /** Builds and opens a terminal on the current surface, with the renderer and addons attached. */
 function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) {
@@ -42,7 +44,7 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
     fontSize: fontPxForScale(scope.currentTextScale),
     fontWeight: '300',
     fontWeightBold: '500',
-    scrollback: 5000,
+    scrollback: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
     // Why: xterm suppresses parser-generated query replies when disableStdin
     // is true. Native accepts only validated reply grammars from onData.
     disableStdin: false,
@@ -64,7 +66,7 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
     const unicodeAddon = scope.createUnicode11Addon()
     if (unicodeAddon) {
       term.loadAddon(unicodeAddon)
-      term.unicode.activeVersion = '11'
+      activateQuirkyTerminalUnicodeProvider(term)
     }
   } catch {}
   return term

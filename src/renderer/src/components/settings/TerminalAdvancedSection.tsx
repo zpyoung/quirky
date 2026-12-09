@@ -12,6 +12,7 @@ import { SCROLLBACK_PRESETS_ROWS } from './SettingsConstants'
 import { SearchableSetting } from './SearchableSetting'
 import { TerminalMacKeyboardSection } from './TerminalMacKeyboardSection'
 import { translate } from '@/i18n/i18n'
+import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal-word-separator'
 
 type TerminalAdvancedSectionProps = {
   settings: GlobalSettings
@@ -181,7 +182,7 @@ export function TerminalAdvancedSection({
                   const value = e.target.value
                   updateSettings({ terminalWordSeparator: value || undefined })
                 }}
-                placeholder={` ()[]{},'"\``}
+                placeholder={TERMINAL_DEFAULT_WORD_SEPARATOR}
                 className="w-56 font-mono text-xs"
               />
             }

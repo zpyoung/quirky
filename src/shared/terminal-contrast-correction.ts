@@ -1,11 +1,11 @@
-import { isTerminalBackgroundLight } from '@/lib/terminal-title-contrast'
-import { normalizeTerminalMinimumContrastRatio } from '../../../shared/terminal-minimum-contrast-settings'
+import { isTerminalBackgroundLight } from './terminal-title-contrast'
+import { normalizeTerminalMinimumContrastRatio } from './terminal-minimum-contrast-settings'
 
 export {
   MAX_TERMINAL_CONTRAST_RATIO,
   MIN_TERMINAL_CONTRAST_RATIO,
   normalizeTerminalMinimumContrastRatio
-} from '../../../shared/terminal-minimum-contrast-settings'
+} from './terminal-minimum-contrast-settings'
 
 // xterm minimumContrastRatio tuning (#7934, #9599, #10104). Light backgrounds keep WCAG-AA correction so
 // invisible white/bright-white ANSI body text stays readable. Dark backgrounds use a mild floor of 3
@@ -25,7 +25,7 @@ export const DARK_BG_MIN_CONTRAST = 3
 export function resolveTerminalMinimumContrastRatio(
   background: string | undefined,
   appSurface: 'dark' | 'light',
-  override?: number
+  override?: unknown
 ): number {
   const configured = normalizeTerminalMinimumContrastRatio(override)
   if (configured !== undefined) {
