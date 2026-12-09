@@ -307,8 +307,8 @@ jobs:
           retention-days: 7
 
   standalone-quirkyd:
-    needs: build-mac
-    if: ${{ !cancelled() && github.repository == 'zpyoung/quirky' && ((inputs.qualification_only && inputs.standalone_only) || needs.build-mac.result == 'success') }}
+    # Run alongside desktop notarization; a slow optional server cannot serialize the two submissions.
+    if: ${{ github.repository == 'zpyoung/quirky' && (!inputs.standalone_only || inputs.qualification_only) }}
     runs-on: macos-15
     continue-on-error: ${{ !inputs.qualification_only }}
     timeout-minutes: 100
