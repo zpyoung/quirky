@@ -25,6 +25,11 @@ import {
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
 import { shortWorkspaceCleanupBranchName } from './ipc/workspace-cleanup-candidate'
+import {
+  folderGroupOf,
+  folderSiblingsByWorktree,
+  summaryIdentity
+} from './workspace-cleanup-folder-membership'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
 
@@ -38,6 +43,10 @@ export type WorkspaceCleanupWorkspace = {
   input: WorkspaceCleanupEvaluationInput
   paneAgentStates: WorkspaceCleanupPaneAgentStates
   removing: boolean
+  /** Its host identity; every workspace here is this host's. */
+  identity: string
+  /** The host identities of the other worktrees its folder workspace lists, on any host. */
+  folderSiblings: string[]
 }
 
 async function scanTargets(
@@ -73,6 +82,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   globalRules: WorkspaceCleanupRules
   now: number
   worktreeId?: string
+  withFolderSiblings?: boolean
   signal?: AbortSignal
 }): Promise<WorkspaceCleanupWorkspace[]> {
   const { store, runtime, globalRules, now, worktreeId, signal } = args
@@ -88,11 +98,14 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   if (ps.truncated) {
     throw new Error('Could not list every workspace on this host.')
   }
-  const summaries = ps.worktrees.filter(
-    (summary) =>
-      isOwnedCleanupSummary(summary, repos) &&
-      (worktreeId === undefined || summary.worktreeId === worktreeId)
-  )
+  const folderSiblingsOf = folderSiblingsByWorktree(store, ps.worktrees)
+  const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
+  const summaries =
+    worktreeId === undefined
+      ? owned
+      : args.withFolderSiblings
+        ? folderGroupOf(owned, worktreeId, folderSiblingsOf)
+        : owned.filter((summary) => summary.worktreeId === worktreeId)
   const gitTargets = summaries
     .filter((summary) => needsCleanupGitEvidence(summary, policies.get(summary.repoId)!.rules, now))
     .map((summary) => summary.worktreeId)
@@ -130,7 +143,9 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       policy: policies.get(summary.repoId)!,
       input,
       paneAgentStates,
-      removing: summary.removing === true
+      removing: summary.removing === true,
+      identity: summaryIdentity(summary),
+      folderSiblings: folderSiblingsOf(summary)
     }
   })
 }

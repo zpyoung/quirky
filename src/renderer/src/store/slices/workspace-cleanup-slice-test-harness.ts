@@ -59,6 +59,8 @@ export function makeState(overrides: Partial<AppState> = {}): AppState {
     lastVisitedAtByWorktreeId: {},
     workspaceCleanupDismissals: {},
     workspaceCleanupViewedCandidates: {},
+    repos: [],
+    runtimeEnvironments: [],
     ...overrides
   } as AppState
 }
@@ -77,6 +79,8 @@ export function createCleanupTestStore(removeWorktree: ReturnType<typeof vi.fn> 
         agentStatusByPaneKey: {},
         runtimePaneTitlesByTabId: {},
         lastVisitedAtByWorktreeId: {},
+        repos: [],
+        runtimeEnvironments: [],
         removeWorktree,
         ...createWorkspaceCleanupSlice(...a)
       }) as unknown as AppState
@@ -91,6 +95,7 @@ export function installWorkspaceCleanupApi(
     api: {
       workspaceCleanup: {
         scan,
+        cancelScan: vi.fn().mockResolvedValue(true),
         getCachedScan,
         dismiss: vi.fn().mockResolvedValue(undefined),
         clearDismissals: vi.fn().mockResolvedValue(undefined)
