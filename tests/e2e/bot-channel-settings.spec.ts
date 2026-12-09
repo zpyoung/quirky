@@ -33,4 +33,11 @@ test('bot channel setup offers file import without token fields', async ({
     body: await gmail.screenshot(),
     contentType: 'image/png'
   })
+  const botSettings = quirkyPage.getByTestId('bot-settings')
+  await botSettings.getByRole('button', { name: 'Delete bot', exact: true }).click()
+  await expect(botSettings.getByText(/Outsider channel chats are removed/)).toBeVisible()
+  await testInfo.attach('bot-delete-confirmation', {
+    body: await botSettings.screenshot(),
+    contentType: 'image/png'
+  })
 })
