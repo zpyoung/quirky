@@ -31,11 +31,11 @@ export function removeOverriddenAgentSessionArgs(
 ): string[] {
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
   const modelId = typeof values?.model === 'string' ? values.model : null
-  if (!catalog || !values || !modelId) {
+  if (!catalog || !values) {
     return [...tokens]
   }
-  let result = catalog.modelApply.removeAgentArgs?.(tokens) ?? [...tokens]
-  const model = findCatalogModel(catalog, modelId)
+  let result = (modelId && catalog.modelApply.removeAgentArgs?.(tokens)) || [...tokens]
+  const model = modelId ? findCatalogModel(catalog, modelId) : undefined
   const modelOptions = model?.options ?? catalog.unknownModelOptions ?? []
   for (const option of modelOptions) {
     if (values[option.id] !== undefined && option.apply.removeAgentArgs) {
@@ -53,11 +53,11 @@ export function resolveAgentSessionOptionLaunch(
 ): ResolvedSessionOptionLaunch {
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
   const modelId = typeof values?.model === 'string' ? values.model : null
-  if (!catalog || !values || !modelId) {
+  if (!catalog || !values) {
     return { args: [], appliedValues: {} }
   }
 
-  const model = findCatalogModel(catalog, modelId)
+  const model = modelId ? findCatalogModel(catalog, modelId) : undefined
   const appliedValues: Record<string, SessionOptionValue> = {}
   const args: string[] = []
   const modelOptions = model?.options ?? catalog.unknownModelOptions ?? []
@@ -77,14 +77,15 @@ export function resolveAgentSessionOptionLaunch(
       return model && includeCatalogDefaults ? [[option.id, option.kind.defaultValue]] : []
     })
   )
-  const composedModelId = catalog.composeModelValue
-    ? catalog.composeModelValue(modelId, modelValues)
-    : modelId
-  const modelOverridden = isOverriddenByAgentArgs(catalog.modelApply, trailingAgentArgs)
+  const modelOverridden = Boolean(
+    modelId && isOverriddenByAgentArgs(catalog.modelApply, trailingAgentArgs)
+  )
 
   // Why: a repeated model flag can prevent the CLI from starting.
-  if (catalog.modelApply.launchArgs && !modelOverridden) {
-    args.push(...catalog.modelApply.launchArgs(composedModelId))
+  if (modelId && catalog.modelApply.launchArgs && !modelOverridden) {
+    args.push(
+      ...catalog.modelApply.launchArgs(catalog.composeModelValue?.(modelId, modelValues) ?? modelId)
+    )
     appliedValues.model = modelId
   }
   for (const option of modelOptions) {
@@ -93,7 +94,7 @@ export function resolveAgentSessionOptionLaunch(
       continue
     }
     if (option.apply.composedIntoModel) {
-      if (catalog.modelApply.launchArgs && !modelOverridden) {
+      if (modelId && catalog.modelApply.launchArgs && !modelOverridden) {
         appliedValues[option.id] = value
       }
       continue
