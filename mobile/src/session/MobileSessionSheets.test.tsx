@@ -10,6 +10,9 @@ const sheets = vi.hoisted(() => ({ labelsByTitle: new Map<string, string[]>() })
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
+  View: 'View',
+  Text: 'Text',
+  Pressable: 'Pressable',
   StyleSheet: { create: (styles: unknown) => styles }
 }))
 vi.mock('lucide-react-native', () => ({

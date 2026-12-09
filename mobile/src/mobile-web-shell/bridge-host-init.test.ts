@@ -62,6 +62,7 @@ describe('init and state', () => {
           'native.audio.read',
           'native.audio.stop',
           'native.storage.read',
+          'native.store.row',
           'native.pdf.view'
         ]
       },

@@ -71,6 +71,7 @@ vi.mock('@quirky/expo-two-way-audio', mocks['@quirky/expo-two-way-audio'])
 vi.mock('expo-keep-awake', mocks['expo-keep-awake'])
 vi.mock('expo-image-picker', mocks['expo-image-picker'])
 vi.mock('expo-file-system', mocks['expo-file-system'])
+vi.mock('../device-store/device-store', mocks['../device-store/device-store'])
 vi.mock('lucide-react-native', mocks['lucide-react-native'])
 vi.mock('react-native-safe-area-context', mocks['react-native-safe-area-context'])
 vi.mock(

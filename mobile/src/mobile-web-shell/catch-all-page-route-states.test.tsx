@@ -35,6 +35,7 @@ const dependencies = vi.hoisted((): Dependencies => {
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
   Keyboard: { addListener: () => ({ remove: () => {} }) },
   Linking: { openURL: vi.fn() },
@@ -76,6 +77,7 @@ vi.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: () => Promise.resolve({ canceled: true }),
   requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: false })
 }))
+vi.mock('../device-store/device-store', () => ({ processDeviceStore: vi.fn() }))
 vi.mock('expo-file-system', () => ({
   File: class {
     readonly size = 0

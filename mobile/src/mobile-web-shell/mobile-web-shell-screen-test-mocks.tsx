@@ -88,6 +88,7 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
       requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: false }),
       UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }
     }),
+    '../device-store/device-store': () => ({ processDeviceStore: vi.fn() }),
     'expo-file-system': () => ({
       File: class {
         readonly size = 0

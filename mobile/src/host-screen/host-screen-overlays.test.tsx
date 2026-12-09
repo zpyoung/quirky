@@ -16,6 +16,7 @@ vi.mock('lucide-react-native', () => ({
   Archive: 'Archive',
   ArchiveRestore: 'ArchiveRestore',
   Moon: 'Moon',
+  Pencil: 'Pencil',
   Pin: 'Pin',
   PinOff: 'PinOff'
 }))
@@ -25,6 +26,7 @@ vi.mock('../agent-history/worktree-navigation-actions', () => ({
 vi.mock('../components/ActionSheetModal', () => ({ ActionSheetContent: 'ActionSheetContent' }))
 vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: 'BottomDrawer' }))
 vi.mock('../components/ConfirmModal', () => ({ ConfirmModal: 'ConfirmModal' }))
+vi.mock('../components/TextInputModal', () => ({ TextInputModal: 'TextInputModal' }))
 vi.mock('../components/NewWorktreeModalController', () => ({
   NewWorktreeModalController: 'NewWorktreeModalController'
 }))
