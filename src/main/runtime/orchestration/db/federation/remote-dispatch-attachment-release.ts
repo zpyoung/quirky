@@ -87,6 +87,7 @@ export function requestRemoteAttachmentTerminalRelease(
     this.db.exec('COMMIT')
     return {
       disposition: 'requested',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the locked transaction read and updated this resource without deleting it.
       resource: this.getWorkerTerminalResource(resource.id) as WorkerTerminalResourceRow
     }
   } catch (error) {

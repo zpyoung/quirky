@@ -36,6 +36,7 @@
         "teamKeepOpen": "開いたままにする",
         "teamAllowClose": "自動で閉じることを許可",
         "teamKeepOpenFailed": "このワーカーを開いたままにする設定を変更できませんでした。",
+        "teamClosesIn": "あと{{time}}で閉じます",
         "deliveryTitle": "デリバリー",
         "deliveryEmpty": "リポジトリはまだありません。",
         "deliveryNoPr": "PR なし",

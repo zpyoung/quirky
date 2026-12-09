@@ -83,6 +83,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
 
   'automation.delete': legacyDestructive('automations', 'workspace-delete'),
   'orchestration.reset': legacyDestructive('orchestration', 'workspace-delete'),
+  'orchestration.approvalAnswer': legacyDestructive('orchestration', 'permission-answers'),
   'skills.delete': legacyDestructive('skills', 'file-overwrite-delete'),
   'projectHostSetup.delete': legacyDestructive('project', 'workspace-delete'),
 

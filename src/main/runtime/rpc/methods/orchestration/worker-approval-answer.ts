@@ -16,6 +16,8 @@ import { isEquivalentPaneKey } from '../../../orchestration/db/pane-key-match'
 import { CLAUDE_TERMINAL_APPROVAL_PREFIX } from '../../../orchestration/terminal-worker-approvals'
 import { orchestrationCallerIdentity } from './runs/run-scope'
 
+const DELIVERY_OUTCOME = 'delivered_not_confirmed_executed'
+
 export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
   defineMethod({
     name: 'orchestration.approvalAnswer',
@@ -111,7 +113,12 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
             'The terminal worker no longer holds that approval.'
           )
         }
-        return { dispatchId: dispatch.id, approvalId: params.prompt, decision: params.decision }
+        return {
+          dispatchId: dispatch.id,
+          approvalId: params.prompt,
+          decision: params.decision,
+          outcome: DELIVERY_OUTCOME
+        }
       }
       const worker = resolveStructuredWorkerAuthority(handle, db)
       const address = chatAssigneeSessionId(handle)
@@ -193,6 +200,7 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
         dispatchId: dispatch.id,
         approvalId: params.prompt,
         decision: params.decision,
+        outcome: DELIVERY_OUTCOME,
         option: option.label
       }
     }

@@ -36,6 +36,7 @@
         "teamKeepOpen": "열린 상태 유지",
         "teamAllowClose": "자동 닫기 허용",
         "teamKeepOpenFailed": "이 워커를 열린 상태로 유지할지 변경할 수 없습니다.",
+        "teamClosesIn": "{{time}} 후 닫힘",
         "deliveryTitle": "전달",
         "deliveryEmpty": "아직 저장소가 없습니다.",
         "deliveryNoPr": "아직 PR 없음",

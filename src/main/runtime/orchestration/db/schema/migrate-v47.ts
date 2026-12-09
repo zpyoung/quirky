@@ -13,6 +13,7 @@ export function migrateV47(this: OrchestrationDb, current: number): void {
   this.db.exec(`
     DROP TRIGGER IF EXISTS trg_dispatches_delete_heartbeat_interval;
     DROP TABLE IF EXISTS dispatch_heartbeat_intervals;
+    UPDATE messages SET read = 1 WHERE type = 'heartbeat' AND read = 0;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_dispatch_follow_up_of
       ON dispatch_contexts(follow_up_of) WHERE follow_up_of IS NOT NULL;
   `)

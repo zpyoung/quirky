@@ -36,6 +36,7 @@
         "teamKeepOpen": "Garder ouvert",
         "teamAllowClose": "Autoriser la fermeture automatique",
         "teamKeepOpenFailed": "Impossible de changer si ce travailleur reste ouvert.",
+        "teamClosesIn": "Se ferme dans {{time}}",
         "deliveryTitle": "Livraison",
         "deliveryEmpty": "Aucun dépôt pour l’instant.",
         "deliveryNoPr": "pas encore de PR",

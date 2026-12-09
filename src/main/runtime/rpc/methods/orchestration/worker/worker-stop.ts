@@ -82,6 +82,7 @@ async function stopSingleWorker(
       return settledReceipt(params.dispatch, begun.worker.state)
     }
     try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get returns RuntimeStatus across supported protocol versions.
       const status = (await runtime.callOrchestrationWorkerServer(
         server.environmentId,
         'status.get',
@@ -100,6 +101,7 @@ async function stopSingleWorker(
           'none'
         )
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only peers advertising the stop-verdict contract reach this typed receipt.
       const remote = (await runtime.callOrchestrationWorkerServer(
         server.environmentId,
         'orchestration.federationStop',

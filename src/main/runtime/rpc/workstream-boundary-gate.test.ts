@@ -254,6 +254,27 @@ describe('workstream boundary gate', () => {
     vi.useRealTimers()
   })
 
+  it('applies permission policy to worker answers without client opt-in', async () => {
+    const world = createWorld()
+    const method = 'orchestration.approvalAnswer'
+    await expect(gate(world, method, {}, undefined)).rejects.toMatchObject({
+      code: 'needs_confirmation',
+      reason: 'preview'
+    })
+    expect(world.requireSpy).not.toHaveBeenCalled()
+
+    world.policyForSpy.mockReturnValue('ask')
+    const gated = gate(world, method, { confirm: true }, undefined)
+    const refused = expect(gated).rejects.toMatchObject({
+      code: 'needs_confirmation',
+      reason: 'declined'
+    })
+    await flush()
+    expect(world.requireSpy.mock.calls[0][0]).toBe('permission-answers')
+    world.answer(false)
+    await refused
+  })
+
   describe('an orchestrator changing a workspace outside its workstream', () => {
     it.each(CATEGORY_METHODS)(
       'forces approval for %s even when the policy says agent',

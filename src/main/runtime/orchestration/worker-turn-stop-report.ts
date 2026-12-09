@@ -65,7 +65,7 @@ function describeStop(stop: WorkerTurnStop, task: string, dispatchId: string): s
       ? [
           `Approval: ${replaceDispatchCapabilities(stop.approval.title).value}`,
           `Prompt ID: ${stop.approval.id}`,
-          'If the user enabled coordinator approvals, answer only this prompt with `quirky orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason <reason>`. Otherwise ask the user to open the worker.'
+          'If the user enabled coordinator approvals and authorized this exact decision, answer it with `quirky orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason <reason> --yes`. Otherwise ask the user to open the worker.'
         ]
       : []),
     ...(output

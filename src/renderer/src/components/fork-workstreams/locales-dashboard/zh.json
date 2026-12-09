@@ -36,6 +36,7 @@
         "teamKeepOpen": "保持打开",
         "teamAllowClose": "允许自动关闭",
         "teamKeepOpenFailed": "无法更改此工作者是否保持打开。",
+        "teamClosesIn": "{{time}} 后关闭",
         "deliveryTitle": "交付",
         "deliveryEmpty": "暂无仓库。",
         "deliveryNoPr": "暂无 PR",

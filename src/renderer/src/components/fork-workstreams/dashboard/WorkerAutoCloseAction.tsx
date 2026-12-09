@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useNow } from '@/hooks/use-now'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import { parseExecutionHostId } from '../../../../../shared/execution-host'
 import {
+  formatWorkerAutoCloseCountdown,
   pollWorkerAutoClose,
   readWorkerAutoCloseReply,
   type WorkerAutoCloseState
@@ -46,6 +48,9 @@ export function WorkerAutoCloseAction({
     )
   }, [target, subject, saving])
 
+  const closesAt = state?.kept === false ? state.closesAt : null
+  const now = useNow(1_000, closesAt !== null)
+
   if (!state) {
     return null
   }
@@ -54,32 +59,41 @@ export function WorkerAutoCloseAction({
     ? translate('components.fork-workstreams.dashboard.teamKeepOpen', 'Keep open')
     : translate('components.fork-workstreams.dashboard.teamAllowClose', 'Allow auto-close')
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      disabled={saving}
-      onClick={async () => {
-        setSaving(true)
-        try {
-          setState(
-            readWorkerAutoCloseReply(
-              await callRuntimeRpc(target, 'orchestration.workerKeepOpen', { ...subject, keep })
+    <div className="flex shrink-0 items-center gap-1">
+      {closesAt ? (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {translate('components.fork-workstreams.dashboard.teamClosesIn', 'Closes in {{time}}', {
+            time: formatWorkerAutoCloseCountdown(closesAt, now)
+          })}
+        </span>
+      ) : null}
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        disabled={saving}
+        onClick={async () => {
+          setSaving(true)
+          try {
+            setState(
+              readWorkerAutoCloseReply(
+                await callRuntimeRpc(target, 'orchestration.workerKeepOpen', { ...subject, keep })
+              )
             )
-          )
-        } catch {
-          toast.error(
-            translate(
-              'components.fork-workstreams.dashboard.teamKeepOpenFailed',
-              'Could not change whether this worker stays open.'
+          } catch {
+            toast.error(
+              translate(
+                'components.fork-workstreams.dashboard.teamKeepOpenFailed',
+                'Could not change whether this worker stays open.'
+              )
             )
-          )
-        } finally {
-          setSaving(false)
-        }
-      }}
-    >
-      {label}
-    </Button>
+          } finally {
+            setSaving(false)
+          }
+        }}
+      >
+        {label}
+      </Button>
+    </div>
   )
 }

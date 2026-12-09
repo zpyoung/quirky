@@ -110,6 +110,7 @@ export function commitWorkerTerminalArchiveForRelease(
         )
         .run(params.archiveSource, params.archiveStatus, params.resourceId, params.dispatchId)
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row was found under this transaction's write lock and only updated.
     const updated = this.getWorkerTerminalResource(params.resourceId) as WorkerTerminalResourceRow
     this.db.exec('COMMIT')
     return updated
@@ -123,9 +124,12 @@ export function getWorkerTerminalArchive(
   this: OrchestrationDb,
   dispatchId: string
 ): WorkerTerminalArchiveRow | undefined {
-  return this.db
-    .prepare('SELECT * FROM worker_terminal_archives WHERE dispatch_id = ?')
-    .get(dispatchId) as WorkerTerminalArchiveRow | undefined
+  return (
+    this.db
+      .prepare('SELECT * FROM worker_terminal_archives WHERE dispatch_id = ?')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query returns the archive table's row or undefined.
+      .get(dispatchId) as WorkerTerminalArchiveRow | undefined
+  )
 }
 
 export function settleWorkerTerminalRelease(
@@ -141,6 +145,7 @@ export function settleWorkerTerminalRelease(
        WHERE id = ? AND release_state IN ('requested', 'releasing', 'unknown')`
     )
     .run(resourceId)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release settlement only updates the resource admitted by the caller.
   return this.getWorkerTerminalResource(resourceId) as WorkerTerminalResourceRow
 }
 
@@ -156,6 +161,7 @@ export function markWorkerTerminalReleaseUnknown(
        WHERE id = ? AND release_state IN ('requested', 'releasing')`
     )
     .run(reason, resourceId)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the caller passes a known resource; the update does not remove it.
   return this.getWorkerTerminalResource(resourceId) as WorkerTerminalResourceRow
 }
 
@@ -171,6 +177,7 @@ export function revertWorkerTerminalReleaseToRetained(
        WHERE id = ? AND release_state IN ('requested', 'releasing')`
     )
     .run(reason, resourceId)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the caller passes the same resource as the failed release, which only updates it.
   return this.getWorkerTerminalResource(resourceId) as WorkerTerminalResourceRow
 }
 

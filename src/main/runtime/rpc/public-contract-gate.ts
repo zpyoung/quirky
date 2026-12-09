@@ -150,10 +150,14 @@ export function approvalCategoryFor(
   )
 }
 
+function usesApprovalContract(request: RpcRequest): boolean {
+  return request.publicContract === 1 || request.method === 'orchestration.approvalAnswer'
+}
+
 /** Whether an opted-in call is destructive and unconfirmed, so it returns its preview and asks nothing. */
 function returnsPreview(request: RpcRequest): boolean {
   return (
-    request.publicContract === 1 &&
+    usesApprovalContract(request) &&
     request.confirm !== true &&
     destructiveSpecFor(request.method, request.params) !== undefined
   )
@@ -180,7 +184,7 @@ export function mayAwaitApproval(request: RpcRequest): boolean {
   if (mayNeedBoundaryApproval(request)) {
     return true
   }
-  if (request.publicContract !== 1) {
+  if (!usesApprovalContract(request)) {
     return false
   }
   const destructive = destructiveSpecFor(request.method, request.params)
@@ -275,7 +279,7 @@ export function gatePublicContract<M extends RpcMethod | RpcStreamingMethod>(
   input: PublicContractInput<M>
 ): Promise<M> | null {
   const { request } = input
-  const optedIn = request.publicContract === 1
+  const optedIn = usesApprovalContract(request)
   const recordsMutation = publicSpecForMethod(request.method)?.effect === 'mutate'
   const boundary = workstreamBoundaryFor(input.orchestrationCaller, request.method, input.params)
   if (!optedIn && !recordsMutation && !boundary) {

@@ -36,6 +36,7 @@
         "teamKeepOpen": "Keep open",
         "teamAllowClose": "Allow auto-close",
         "teamKeepOpenFailed": "Could not change whether this worker stays open.",
+        "teamClosesIn": "Closes in {{time}}",
         "deliveryTitle": "Delivery",
         "deliveryEmpty": "No repositories yet.",
         "deliveryNoPr": "no PR yet",

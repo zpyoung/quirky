@@ -51,6 +51,14 @@ async function installMockSkillDiscovery(
       }
       return latest
     })
+    electron.ipcMain.removeHandler('skills:freshnessInventory')
+    electron.ipcMain.handle('skills:freshnessInventory', () => ({
+      schemaVersion: 1,
+      installations: [],
+      eligibleUpdateNames: [],
+      scanIssues: [],
+      scannedAt: Date.now()
+    }))
   }, result)
 }
 
@@ -106,6 +114,7 @@ test.describe('Settings skill detection', () => {
     await section.getByRole('button', { name: 'Re-check' }).click()
 
     await expect(section.getByText('Not installed', { exact: true })).toBeVisible()
+    await expect(section.getByLabel('Automatically release finished workers')).toBeChecked()
     await expect(
       section.getByText('Enables agents to hand off context and coordinate work through Quirky.')
     ).toBeVisible()
