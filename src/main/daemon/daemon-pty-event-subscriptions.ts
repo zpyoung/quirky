@@ -50,6 +50,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   dispose(): void {
+    this.staleBundleRecheck.cancel()
     this.respawnAdoptionClosed = true
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
@@ -184,6 +185,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   // but still write a final checkpoint so a daemon crash while Quirky is closed has recovery data.
   async disconnectOnly(): Promise<void> {
     if (!this.disconnectOnlyPromise) {
+      this.staleBundleRecheck.cancel()
       this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false
