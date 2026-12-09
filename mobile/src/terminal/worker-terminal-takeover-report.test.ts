@@ -29,7 +29,9 @@ it('gates per owning client and sends the handle-addressed report', () => {
 
 it('treats an rpc refusal as a failed report and retries it once', async () => {
   const client = {
-    sendRequest: vi.fn().mockResolvedValue({ id: 'report', ok: false, error: { message: 'refused' } })
+    sendRequest: vi
+      .fn()
+      .mockResolvedValue({ id: 'report', ok: false, error: { message: 'refused' } })
   }
   reportWorkerTerminalUserInput(client, 'term-1')
   await vi.advanceTimersByTimeAsync(250)

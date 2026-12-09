@@ -108,8 +108,9 @@ export const sessionWorktreeRecordSchema = z
   .transform(
     (
       reply
-    ): (WorktreeDisplayNameSource & { branch?: string | null; diffComments?: unknown }) | undefined =>
-      reply.worktree
+    ):
+      | (WorktreeDisplayNameSource & { branch?: string | null; diffComments?: unknown })
+      | undefined => reply.worktree
   )
 
 /**

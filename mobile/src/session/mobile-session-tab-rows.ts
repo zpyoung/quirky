@@ -7,7 +7,10 @@ import {
   agentStateLabel,
   type AgentDotState
 } from '../worktree/agent-row-display'
-import { getMobileSessionTabTitle, resolveMobileTerminalTabAgentId } from './mobile-terminal-tab-agent'
+import {
+  getMobileSessionTabTitle,
+  resolveMobileTerminalTabAgentId
+} from './mobile-terminal-tab-agent'
 import type { MobileSessionTab } from './mobile-session-route-types'
 
 export type MobileSessionTabGroup = 'needs-you' | 'working' | 'other'

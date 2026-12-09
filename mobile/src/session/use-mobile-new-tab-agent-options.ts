@@ -27,8 +27,16 @@ export function useMobileNewTabAgentOptions(args: {
   setLoadState: (state: MobileNewTabAgentLoadState) => void
   setOptions: (options: MobileNewTabOption[]) => void
 }): void {
-  const { client, connState, hostId, hostCapabilities, worktreeId, open, setLoadState, setOptions } =
-    args
+  const {
+    client,
+    connState,
+    hostId,
+    hostCapabilities,
+    worktreeId,
+    open,
+    setLoadState,
+    setOptions
+  } = args
   const hostRefusesOtherRuntime = hostRefusesOtherRuntimeWorkspace(hostCapabilities)
   // Why the execution host: servers relayed by one paired desktop can share a workspace id.
   const workspaceKey = composeWorktreeHostIdentity(useWorkspaceExecutionHost(), worktreeId)
