@@ -35,7 +35,9 @@ const delta = (value) => {
 function waitForGate(name, proceed) {
   const path = join(directory, name)
   watchFile(path, { interval: 25 }, (stat) => {
-    if (!stat.size) return
+    if (!stat.size) {
+      return
+    }
     unwatchFile(path)
     proceed()
   })
@@ -44,7 +46,9 @@ record('spawn')
 const input = createInterface({ input: process.stdin })
 input.on('line', (line) => {
   const request = JSON.parse(line)
-  if (request.id === undefined) return
+  if (request.id === undefined) {
+    return
+  }
   const reply = (result) => send({ id: request.id, result })
   switch (request.method) {
     case 'initialize':

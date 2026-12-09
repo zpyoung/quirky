@@ -148,7 +148,7 @@ export async function readKeptCodexThread(
   if (!isProviderRecord(page) || !Array.isArray(page.data)) {
     throw new Error('codex app-server did not return the kept thread turns')
   }
-  return { ...opened, thread: { ...opened.thread, turns: page.data.reverse() } }
+  return { ...opened, thread: { ...opened.thread, turns: page.data.toReversed() } }
 }
 
 function readOpenedCodexThread(

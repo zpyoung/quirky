@@ -72,7 +72,9 @@ test('the same Codex turn keeps writing while the application is closed', async 
     await chatSendButton(chat).click()
     await expect(chat.getByText('Before restart.')).toBeVisible({ timeout: 30_000 })
     const active = providerEvents(dir).find((entry) => entry.event === 'turn-start')
-    if (!active) throw new Error('No Codex process accepted the turn')
+    if (!active) {
+      throw new Error('No Codex process accepted the turn')
+    }
 
     await restart.close(first.app)
     app = undefined

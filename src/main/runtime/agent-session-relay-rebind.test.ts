@@ -11,7 +11,9 @@ it('reattaches only to the proved daemon start and keeps the live turn on its fe
   const lease = agentSessionLeaseFixture({ unreconciled: true })
   const relay = { protocolVersion: 52, daemonInstance: 'owner-start', relayId: 'relay-1' }
   const process = lease.ownerProcess
-  if (!process) throw new Error('Fixture must hold a live process')
+  if (!process) {
+    throw new Error('Fixture must hold a live process')
+  }
   const before = agentSessionRecordFixture({ ...lease, ownerProcess: { ...process, relay } })
   const probe = { outcome: 'identity-matched', matchedOn: ['provider-relay'], relay } as const
   const recovering = applyAgentSessionRestartAdjudication({ record: before, probe, now: 10_000 })
