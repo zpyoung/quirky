@@ -12,11 +12,11 @@ const { lstatMock, mkdirMock, openMock, readdirMock, rmMock, unlinkMock } = vi.h
   unlinkMock: vi.fn()
 }))
 
-vi.mock('node:fs/promises', () => ({
+vi.mock('node:fs/promises', () => ({ mkdir: mkdirMock }))
+vi.mock('../asar-transparent-fs', () => ({
   lstat: lstatMock,
-  mkdir: mkdirMock,
   open: openMock,
-  readdir: readdirMock,
+  readdirWithFileTypes: readdirMock,
   rm: rmMock,
   unlink: unlinkMock
 }))
