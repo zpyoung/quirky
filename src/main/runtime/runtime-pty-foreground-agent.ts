@@ -30,7 +30,7 @@ export class RuntimePtyForegroundAgent {
     string,
     { foregroundName: string; agent: TerminalAgent }
   >()
-  // replaced when a read or forget() supersedes the PTY's foreground, so an older scan cannot write
+  // A refresh or forget() can supersede a scan; a dialog query cannot cancel a running refresh.
   private readonly foregroundEpochs = new Map<string, object>()
 
   constructor(private readonly deps: Dependencies) {}
@@ -169,7 +169,7 @@ export class RuntimePtyForegroundAgent {
     if (!result || result.controller !== this.deps.getController() || !result.available) {
       return false
     }
-    const { agent, superseded } = await this.agentOfRead(ptyId, result)
+    const { agent, superseded } = await this.agentOfRead(ptyId, result, { supersedesScan: true })
     // the confirm scan awaits: a launch, disconnect or newer read in the meantime owns the pane instead
     if (
       superseded ||
@@ -186,10 +186,11 @@ export class RuntimePtyForegroundAgent {
     return true
   }
 
-  /** The agent a foreground read names; a version-named native Claude is confirmed by one scan. `superseded`: a newer read or forget() overtook it. */
+  /** The agent a foreground read names; a version-named native Claude is confirmed by one scan. */
   private async agentOfRead(
     ptyId: string,
-    result: PtyForegroundProcessRead
+    result: PtyForegroundProcessRead,
+    { supersedesScan }: { supersedesScan: boolean }
   ): Promise<{ agent: TerminalAgent | null; superseded: boolean }> {
     const foregroundName = result.process
     const agent = recognizeAgentProcess(foregroundName)?.agent ?? null
@@ -198,7 +199,9 @@ export class RuntimePtyForegroundAgent {
       // the tracker names claude for a second after a scan; that agrees with the scan, not replaces it
       if (!agent || agent !== confirmed?.agent) {
         this.confirmedByPtyId.delete(ptyId)
-        this.foregroundEpochs.delete(ptyId)
+        if (supersedesScan) {
+          this.foregroundEpochs.delete(ptyId)
+        }
       }
       return { agent, superseded: false }
     }
@@ -230,27 +233,7 @@ export class RuntimePtyForegroundAgent {
     if (!result || result.controller !== this.deps.getController() || !result.available) {
       return null
     }
-    const foregroundName = result.process
-    const agent = recognizeAgentProcess(foregroundName)?.agent ?? null
-    // Native Claude's p_comm is its versions/<semver> binary; only a process-table scan reads its argv.
-    if (agent || !foregroundName || !NATIVE_CLAUDE_VERSION_NAME.test(foregroundName)) {
-      this.confirmedByPtyId.delete(ptyId)
-      return agent
-    }
-    const confirmed = this.confirmedByPtyId.get(ptyId)
-    if (confirmed?.foregroundName === foregroundName) {
-      return confirmed.agent
-    }
-    const confirmedAgent =
-      recognizeAgentProcess(await this.confirm(result.controller, ptyId))?.agent ?? null
-    if (result.controller !== this.deps.getController()) {
-      return null
-    }
-    // Only a recognized agent is kept, so a "not an agent" verdict is rescanned on the next dialog.
-    if (confirmedAgent) {
-      this.confirmedByPtyId.set(ptyId, { foregroundName, agent: confirmedAgent })
-    }
-    return confirmedAgent
+    return (await this.agentOfRead(ptyId, result, { supersedesScan: false })).agent
   }
 
   private async confirm(controller: RuntimePtyController, ptyId: string): Promise<string | null> {
