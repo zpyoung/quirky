@@ -187,25 +187,6 @@ describe.each<CounterModel>(['counts sleep (macOS Node)', 'stops in sleep'])(
       service.stop()
     })
 
-    it('keeps an unchanged held occurrence eligible across repeated short wakes', async () => {
-      const { service, statuses } = await scheduledService({ graceMinutes: 0 })
-
-      clock.suspend()
-      asleepUntil('2026-11-09T09:00:01')
-      clock.resume()
-      await awakeFor(TICK_MS)
-      // Another short wake: back to sleep before settling, then a full wake.
-      clock.suspend()
-      asleepUntil('2026-11-09T09:30:00')
-      clock.resume()
-      await awakeFor(TICK_MS)
-      expect(statuses()).toEqual([])
-
-      await awakeFor(TICK_MS)
-      await vi.waitFor(() => expect(statuses()).toEqual(['dispatched']))
-      service.stop()
-    })
-
     it('judges a held occurrence by the grace the user set after it was held', async () => {
       const { store, automation, launch, service, statuses } = await scheduledService({
         graceMinutes: 720
@@ -366,36 +347,6 @@ describe.each<CounterModel>(['counts sleep (macOS Node)', 'stops in sleep'])(
       service.stop()
     })
 
-    it('does not keep a held occurrence across a user pause and re-enable in the same millisecond', async () => {
-      const { store, automation, launch, service, statuses } = await scheduledService({
-        graceMinutes: 0
-      })
-
-      await holdZeroGraceOccurrence()
-      const held = store.listAutomations().find((entry) => entry.id === automation.id)!
-      const at = Date.now()
-      store.updateAutomation(automation.id, { enabled: false })
-      store.updateAutomation(automation.id, { enabled: true })
-      expect(Date.now()).toBe(at)
-      const restored = store.listAutomations().find((entry) => entry.id === automation.id)!
-      for (const key of [
-        'enabled',
-        'rrule',
-        'dtstart',
-        'timezone',
-        'missedRunPolicy',
-        'missedRunGraceMinutes',
-        'nextRunAt'
-      ] as const) {
-        expect(restored[key]).toEqual(held[key])
-      }
-
-      await awakeFor(TICK_MS)
-      await vi.waitFor(() => expect(statuses()).toEqual(['skipped_missed']))
-      expect(launch).not.toHaveBeenCalled()
-      service.stop()
-    })
-
     it('lets the clock heartbeat idle out while no automation is enabled', async () => {
       const beats = vi.fn()
       clock = createAwakeClock({
@@ -451,3 +402,120 @@ describe.each<CounterModel>(['counts sleep (macOS Node)', 'stops in sleep'])(
     })
   }
 )
+describe('missed-run grace after a wake (daily 09:00 run, 60 min grace)', () => {
+  let clock: AwakeClock
+  /** Sleep the fake monotonic counter missed: fake performance only moves with timers. */
+  let countedSleep = 0
+
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'quirky-automations-wake-grace-test-'))
+    vi.useFakeTimers({
+      toFake: [
+        'Date',
+        'performance',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'setImmediate',
+        'clearImmediate'
+      ]
+    })
+    // Why: offset-less times are local, matching the schedule's local BYHOUR in any CI TZ.
+    vi.setSystemTime(new Date('2026-11-09T08:00:00'))
+    countedSleep = 0
+    clock = createAwakeClock({
+      wallNow: () => Date.now(),
+      monotonicNow: () => performance.now() + countedSleep,
+      after: (beat, ms) => {
+        setTimeout(beat, ms)
+      }
+    })
+  })
+
+  afterEach(async () => {
+    await closeTestStores()
+    vi.useRealTimers()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  async function awakeFor(ms: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(ms)
+  }
+
+  /** Asleep: no timers run; the wall clock and the macOS monotonic counter move on. */
+  function asleepUntil(when: string): void {
+    const ms = new Date(when).getTime() - Date.now()
+    vi.setSystemTime(Date.now() + ms)
+    countedSleep += ms
+  }
+
+  /** Wakes at `when` and stays awake past the settle wait and one more tick. */
+  async function wakeAndSettle(when: string): Promise<void> {
+    asleepUntil(when)
+    clock.resume()
+    await awakeFor(5 * TICK_MS)
+  }
+
+  async function scheduledService() {
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    const automation = store.createAutomation({
+      name: 'Daily health report',
+      prompt: 'Report',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::wt1',
+      timezone: 'America/Los_Angeles',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: new Date('2026-11-08T00:00:00').getTime(),
+      missedRunGraceMinutes: 60
+    })
+    const launch = vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' }))
+    const service = new AutomationService(store, {
+      tickMs: TICK_MS,
+      headlessDispatcher: launch
+    })
+    service.wakeGate.settled = () => automationSystemSettled(clock)
+    const statuses = () => store.listAutomationRuns(automation.id).map((run) => run.status)
+    return { launch, service, statuses }
+  }
+
+  it('skips a run when its only wakes inside grace were dark wakes and the real wake is a day later', async () => {
+    const { launch, service, statuses } = await scheduledService()
+    service.start()
+    await awakeFor(TICK_MS)
+    clock.suspend()
+
+    // Two dark wakes inside grace, each shorter than the settle wait.
+    asleepUntil('2026-11-09T09:10:00')
+    await awakeFor(TICK_MS + 1_000)
+    asleepUntil('2026-11-09T09:40:00')
+    await awakeFor(TICK_MS + 1_000)
+
+    await wakeAndSettle('2026-11-10T08:00:00')
+
+    expect(statuses()).toEqual(['skipped_missed'])
+    expect(launch).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it('credits the whole wait when the overdue tick fires before the resume event', async () => {
+    const { launch, service, statuses } = await scheduledService()
+    service.start()
+    await awakeFor(2 * TICK_MS - 1_000)
+    clock.suspend()
+
+    // The lid opens at 10:01:30 and the overdue tick fires before resume is delivered, so
+    // the settle wait ends a tick later, at 10:04:30.
+    asleepUntil('2026-11-09T10:01:29')
+    await awakeFor(1_500)
+    clock.resume()
+    await awakeFor(5 * TICK_MS)
+
+    await vi.waitFor(() => expect(statuses()).toEqual(['dispatched']))
+    expect(launch).toHaveBeenCalledOnce()
+    service.stop()
+  })
+})

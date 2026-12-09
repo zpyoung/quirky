@@ -162,13 +162,16 @@ export function missedBeyondGrace(input: {
   automation: Automation
   scheduledFor: number
   now: number
-  tickMs: number
+  /** The wait the wake gate imposed before this pass; it never counts against grace. */
+  wakeGateDelayMs: number
 }): boolean {
   const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
-  // Two intervals: one for the tick that should have caught it, one for ordinary jitter.
-  const jitterMs = input.tickMs * 2
-  return input.now - input.scheduledFor > graceMs + jitterMs
+  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor
+  return lateMs > graceMs + LATE_START_TOLERANCE_MS
 }
+
+/** How late past grace a run may start: one 60 s tick to reach it and one for jitter. */
+const LATE_START_TOLERANCE_MS = 2 * 60 * 1000
 
 export async function recordMissedRun(input: {
   runs: AutomationRunWriter

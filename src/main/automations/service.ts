@@ -32,6 +32,7 @@ import { createAutomationRunWriter, type AutomationRunWriter } from './automatio
 import { reportAutomationScheduleDrift } from './schedule-drift-report'
 import {
   describeScheduledRefusal,
+  missedBeyondGrace,
   recordMissedRun,
   recordRefusedAutomationRun,
   recordUnevaluableAutomation,
@@ -70,7 +71,7 @@ export class AutomationService {
    *  runtime servers. Quirky's own automation traffic parks queued external
    *  probes behind this lease, whichever transport carried it. */
   externalProbePriority: (<T>(run: () => T) => T) | null = null
-  readonly wakeGate = new AutomationWakeGate(() => this.store)
+  readonly wakeGate = new AutomationWakeGate()
 
   constructor(
     store: Store,
@@ -249,13 +250,14 @@ export class AutomationService {
 
   private async evaluateDueRuns(): Promise<void> {
     // A run started in a dark wake is cut off by the next sleep.
-    if (this.evaluating || this.stopped || !this.wakeGate.admits(this.store, this.tickMs)) {
+    if (this.evaluating || this.stopped || !this.wakeGate.admits(this.store)) {
       return
     }
     this.evaluating = true
     const generation = this.dispatchGeneration
     try {
       const now = Date.now()
+      const wakeGateDelayMs = this.wakeGate.takeDelayMs(now, this.tickMs)
       for (const automation of this.store.listAutomations()) {
         if (this.stopped || generation !== this.dispatchGeneration) {
           break
@@ -266,7 +268,7 @@ export class AutomationService {
         // Isolated per record (#16303): an unreadable schedule throws out of the
         // occurrence math, and an uncaught throw here skipped every later due row.
         try {
-          await this.evaluateAutomation(automation, now)
+          await this.evaluateAutomation(automation, now, wakeGateDelayMs)
         } catch (error) {
           if (
             !(error instanceof AutomationDispatchCancelledError) &&
@@ -280,11 +282,14 @@ export class AutomationService {
       }
     } finally {
       this.evaluating = false
-      this.wakeGate.clear()
     }
   }
 
-  private async evaluateAutomation(listed: Automation, now: number): Promise<void> {
+  private async evaluateAutomation(
+    listed: Automation,
+    now: number,
+    wakeGateDelayMs: number
+  ): Promise<void> {
     const generation = this.dispatchGeneration
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const scheduledFor = this.store.getLatestAutomationOccurrence(automation, now)
@@ -292,7 +297,7 @@ export class AutomationService {
       await this.runs.advanceNextRun(automation.id, now)
       return
     }
-    if (this.wakeGate.missedBeyondGrace({ automation, scheduledFor, now, tickMs: this.tickMs })) {
+    if (missedBeyondGrace({ automation, scheduledFor, now, wakeGateDelayMs })) {
       await recordMissedRun({ runs: this.runs, automation, scheduledFor })
       await this.runs.advanceNextRun(automation.id, now)
       return
