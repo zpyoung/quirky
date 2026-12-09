@@ -1,6 +1,10 @@
 import { useAppStore } from '@/store'
 import { persistAgentLaunchTabOrder } from '@/lib/launch-agent-tab-order'
-import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
+import {
+  getExecutionHostIdForWorktree,
+  runtimeEnvironmentIdWithLegacyFallbackUnlessTwin
+} from '@/lib/worktree-runtime-owner'
+import { readTerminalSessionName, terminalSessionNameKey } from '@/lib/terminal-session-names'
 import { createWebRuntimeSessionTerminal } from '@/runtime/web-runtime-terminal-creation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-runtime-session-environment'
 import type { AiVaultAgent } from '../../../shared/ai-vault-types'
@@ -90,6 +94,19 @@ export function launchAiVaultSessionInNewTab(args: {
       }
     }
   })
+  // a resumed session reopens under the name its last tab had
+  const savedName = args.providerSession
+    ? readTerminalSessionName(
+        terminalSessionNameKey(
+          getExecutionHostIdForWorktree(store, args.worktreeId),
+          args.agent,
+          args.providerSession.id
+        )
+      )
+    : undefined
+  if (savedName) {
+    store.setTabCustomTitle(tab.id, savedName, { recordInteraction: false })
+  }
   store.setActiveTabType('terminal', args.worktreeId)
 
   persistAgentLaunchTabOrder(args.worktreeId, tab.id)
