@@ -224,6 +224,8 @@ export class StructuredAgentSessionHost {
       resolveRecovery: (sessionId) => this.runtimeState.resolveRecovery(sessionId),
       serialize: (sessionId, task) => this.serialize(sessionId, task),
       hasSession: this.hasSession,
+      reattachRelay: (id) =>
+        agentStart.reattachStructuredAgentSessionRelay(this.attachContext(), id),
       // The restorer returns on `hasSession` in this same step, so this never overwrites a live entry.
       onReadable: this.conversationDelivery.adoptOpened,
       onUnopened: (sessionId) => this.tabs.markUnopened(sessionId)
@@ -258,7 +260,9 @@ export class StructuredAgentSessionHost {
       deliveryActive: (id) =>
         this.conversationDelivery.loop.isRunning(id) || this.runtimeState.startFlights.has(id),
       closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
-      childWorkOpen: this.clientDelivery.childWorkOpen
+      childWorkOpen: this.clientDelivery.childWorkOpen,
+      reconcileLeases: (id) => this.reconcileLeases(id),
+      forgetSubscribers: (id) => this.subscribers.forgetSession(id)
     })
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
@@ -341,6 +345,9 @@ export class StructuredAgentSessionHost {
   close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause, admit) =>
     endClosedChatTabSession(this, sessionId, cause, this.lifetime.close, admit)
 
+  purgeConversation = (...args: Parameters<typeof this.lifetime.purgeConversation>) =>
+    this.lifetime.purgeConversation(...args)
+
   /** One bounded host-owned snapshot; a tab need not be visible for its child to be stopped. */
   sleepWorkspace = (workspaceId: string, markAsleep?: boolean) =>
     sleepStructuredAgentSessionWorkspace(
@@ -385,7 +392,9 @@ export class StructuredAgentSessionHost {
 
   /** Make one persisted session addressable again; see `structured-agent-session-reveal`. */
   revealSession = (sessionId: string): Promise<HostTypes.StructuredAgentSessionReveal> =>
-    reveal.revealStructuredAgentSession(this.deps, sessionId, this.lifetime.conversation)
+    reveal.revealStructuredAgentSession(this.deps, sessionId, this.lifetime.conversation, (id) =>
+      agentStart.reattachStructuredAgentSessionRelay(this.attachContext(), id)
+    )
 
   private serialize = this.tasks.serialize.bind(this.tasks)
 

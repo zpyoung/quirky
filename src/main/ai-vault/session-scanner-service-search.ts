@@ -15,7 +15,14 @@ import type {
 
 type SearchOperation = Extract<
   AiVaultServiceRequest,
-  { operation: 'searchSessions' | 'searchStatus' | 'searchReconcile' | 'searchClear' }
+  {
+    operation:
+      | 'searchSessions'
+      | 'searchStatus'
+      | 'searchReconcile'
+      | 'searchClear'
+      | 'purgeClaudeSearch'
+  }
 >
 
 /**
@@ -62,7 +69,8 @@ export class SessionScannerServiceSearch {
       request.operation === 'searchSessions' ||
       request.operation === 'searchStatus' ||
       request.operation === 'searchReconcile' ||
-      request.operation === 'searchClear'
+      request.operation === 'searchClear' ||
+      request.operation === 'purgeClaudeSearch'
     )
   }
 
@@ -84,6 +92,13 @@ export class SessionScannerServiceSearch {
       }
       instance.clear()
       return { operation: 'searchClear', value: null }
+    }
+    if (request.operation === 'purgeClaudeSearch') {
+      if (!instance) {
+        throw new Error('The session search store is unavailable for purge.')
+      }
+      instance.purgeClaudeTranscripts(request.sessionIds, request.paths)
+      return { operation: 'purgeClaudeSearch', value: null }
     }
     return {
       operation: 'searchSessions',

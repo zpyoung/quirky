@@ -31,8 +31,7 @@ export type UseTerminalPaneLifecycleDeps = {
   worktreeId: string
   cwd?: string
   startup?: TerminalPaneStartup | null
-  /** Split pane runs the repo's issue-automation command with the issue number interpolated. */
-  issueCommandSplit?: TerminalPaneIssueCommandSplit | null
+  consumeTabIssueCommandSplit: (tabId: string) => TerminalPaneIssueCommandSplit | null
   isActive: boolean
   isVisible: boolean
   systemPrefersDark: boolean
@@ -44,6 +43,8 @@ export type UseTerminalPaneLifecycleDeps = {
   effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt
   effectiveMacOptionAsAltRef: React.RefObject<EffectiveMacOptionAsAlt>
   initialLayoutRef: React.RefObject<TerminalLayoutSnapshot>
+  failedScrollbackRefs: React.RefObject<ReadonlySet<string> | undefined>
+  forgetPaneScrollback: (leafId: string) => void
   managerRef: React.RefObject<PaneManager | null>
   getTabWideAgentHintLeafId: () => string | null
   containerRef: React.RefObject<HTMLDivElement | null>

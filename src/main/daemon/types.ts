@@ -233,6 +233,8 @@ export type ShutdownRequest = {
   type: 'shutdown'
   payload: {
     killSessions: boolean
+    /** Only an explicit restart may discard chat agents or retained output. */
+    killChatRelays?: true
   }
 }
 

@@ -1,27 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const { handlers } = vi.hoisted(() => ({
-  handlers: new Map<string, (event: { returnValue?: unknown }, ...args: unknown[]) => unknown>()
+  handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
 }))
 
 vi.mock('electron', () => ({
   ipcMain: {
-    handle: vi.fn(
-      (
-        channel: string,
-        handler: (event: { returnValue?: unknown }, ...args: unknown[]) => unknown
-      ) => {
-        handlers.set(channel, handler)
-      }
-    ),
-    on: vi.fn(
-      (
-        channel: string,
-        handler: (event: { returnValue?: unknown }, ...args: unknown[]) => unknown
-      ) => {
-        handlers.set(channel, handler)
-      }
-    )
+    handle: vi.fn((channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => {
+      handlers.set(channel, handler)
+    })
   }
 }))
 
