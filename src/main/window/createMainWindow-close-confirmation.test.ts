@@ -13,6 +13,9 @@ vi.mock('../app-icon', async () => (await import('./createMainWindow-test-harnes
 vi.mock('../browser/browser-manager', async () =>
   (await import('./createMainWindow-test-harness')).browserManagerMock()
 )
+vi.mock('../browser/browser-main-window-readiness', () => ({
+  watchBrowserMainWindowReadiness: vi.fn()
+}))
 vi.mock('../browser/browser-route-session-runtime', async () => {
   const harness = await import('./createMainWindow-test-harness')
   return {

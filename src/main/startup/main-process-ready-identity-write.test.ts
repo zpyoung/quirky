@@ -128,6 +128,7 @@ vi.mock('../browser/browser-manager', () => ({
     removeCertificateRequestGuard: vi.fn(),
     notifyPermissionDenied: vi.fn(),
     handleGuestWillDownload: vi.fn(),
+    setAgentLeadListener: vi.fn(),
     setSiteDisplayController: vi.fn()
   }
 }))
