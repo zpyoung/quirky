@@ -366,4 +366,9 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     this.notifier?.automationsChanged?.(payload)
     this.emitClientEvent({ type: 'automationsChanged', ...payload })
   }
+
+  notifyMcpServersChanged(): void {
+    this.notifier?.mcpServersChanged?.()
+    this.emitClientEvent({ type: 'mcpServersChanged' })
+  }
 }

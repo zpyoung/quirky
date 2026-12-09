@@ -84,6 +84,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'automation.delete': legacyDestructive('automations', 'workspace-delete'),
   'orchestration.reset': legacyDestructive('orchestration', 'workspace-delete'),
   'skills.delete': legacyDestructive('skills', 'file-overwrite-delete'),
+  'mcpServers.remove': legacyDestructive('mcp', 'workspace-delete'),
   'projectHostSetup.delete': legacyDestructive('project', 'workspace-delete'),
 
   'accounts.removeClaude': legacyDestructive('account', 'workspace-delete'),
@@ -160,6 +161,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'linear.': legacy('linear'),
   'loops:': legacy('loop'),
   'managedServer.': legacy('environment'),
+  'mcpServers.': legacy('mcp'),
   'orchestration.': legacy('orchestration'),
   'project.': legacy('project'),
   'projectHostSetup.': legacy('project'),

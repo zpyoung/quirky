@@ -4,6 +4,7 @@ import { JIRA_HANDLER_GROUP } from './jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from './linear-handler-group'
 import { REFERENCE_HANDLER_GROUP } from './reference-handler-group'
 import { TAG_HANDLER_GROUP } from './tag-handler-group'
+import { MCP_HANDLER_GROUP } from './mcp-handler-group'
 import { REVIEW_HANDLER_GROUP } from './review-handler-group'
 import { AVATAR_HANDLER_GROUP } from './avatar-handler-group'
 import { ADMIN_HANDLER_GROUPS } from './handlers/admin-group'
@@ -25,6 +26,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
   TAG_HANDLER_GROUP,
+  MCP_HANDLER_GROUP,
   REVIEW_HANDLER_GROUP,
   AVATAR_HANDLER_GROUP,
   {

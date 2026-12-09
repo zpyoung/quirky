@@ -82,6 +82,7 @@ import type { UiWindowApi } from './api/ui-window-api'
 import type { UpdaterApi } from './api/updater-api'
 import type { LedgerApi } from './api/ledger-api'
 import type { IssuesApi } from './api/issues-bridge'
+import type { McpServersApi } from './api/mcp-servers-bridge'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspace-cleanup-api'
 import type { LocalhostWorktreeLabelsApi, WorkspacePortsApi } from './api/workspace-port-api'
 import type { WorkspaceSessionApi } from './api/workspace-session-api'
@@ -102,6 +103,7 @@ export type PreloadApi = {
   forkSessionInfo: ForkSessionInfoApi
   ledger: LedgerApi
   issues: IssuesApi
+  mcpServers: McpServersApi
   app: AppApi
   quirkyProfiles: QuirkyProfileApi
   platform: PlatformApi

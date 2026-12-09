@@ -53,6 +53,7 @@ import {
   SESSION_TABS_RUNTIME_CAPABILITIES
 } from './session-tabs-runtime-capabilities'
 import { SKILL_RUNTIME_CAPABILITIES } from './skill-install-capability'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from './mcp-servers/mcp-servers-capability'
 import { SOURCE_CONTROL_RUNTIME_CAPABILITIES } from './source-control-runtime-capabilities'
 import { TASK_SOURCE_RUNTIME_CAPABILITIES } from './task-source-runtime-capabilities'
 import { TERMINAL_RUNTIME_CAPABILITIES } from './terminal-runtime-capabilities'
@@ -193,6 +194,7 @@ export const RUNTIME_CAPABILITIES = [
   ...TASK_SOURCE_RUNTIME_CAPABILITIES,
   'ledger.v1',
   'issues.v1',
+  MCP_SERVERS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY,
   HEIMDALL_COMMANDS_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_DELETE_RUNTIME_CAPABILITY,

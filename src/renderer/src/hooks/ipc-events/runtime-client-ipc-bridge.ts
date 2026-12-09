@@ -1,3 +1,4 @@
+import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { applyHostWorktreeTerminalSleepState } from '@/components/terminal-pane/pty-shutdown-exit-deferral'
 import { dispatchTerminalSideEffectBatch } from '@/components/terminal-pane/terminal-side-effect-facts-handler'
 import { emitAutomationsChangedWindowEvent } from '@/lib/automations-changed-window-event'
@@ -169,6 +170,10 @@ export function registerRuntimeClientIpcBridge(
     }
     // This window builds its sidebar from its own store, never from a host's phone feed.
     if (event.type === 'sidebarInputsChanged') {
+      return
+    }
+    if (event.type === 'mcpServersChanged') {
+      emitMcpServersChangedWindowEvent({ environmentId })
       return
     }
     if (event.type === 'issuesChanged') {

@@ -36,6 +36,7 @@ export type RuntimeNotifier = {
     reason?: 'definition' | 'run' | 'usage'
   }): void
   issuesChanged?(payload: IssuesChangedPayload): void
+  mcpServersChanged?(): void
   worktreesChanged(
     repoId: string,
     renamed?: { oldWorktreeId: string; newWorktreeId: string },

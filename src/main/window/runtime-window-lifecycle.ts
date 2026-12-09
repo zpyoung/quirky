@@ -5,6 +5,7 @@ import type { BrowserWindow } from 'electron'
 import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../shared/worktree/launch-types'
 import { ISSUES_CHANGED_IPC_CHANNEL } from '../../shared/rpc-contract/issues-params'
+import { MCP_SERVERS_CHANGED_IPC_CHANNEL } from '../../shared/rpc-contract/mcp-servers-params'
 import type { RuntimeMobileSessionTabMove } from '../../shared/runtime-types'
 import type { TerminalTabCreateReply } from '../../shared/terminal-reveal-identity'
 import { runWorktreeChangeInvalidators } from '../ipc/worktree-change-invalidators'
@@ -47,6 +48,7 @@ export function registerRuntimeWindowLifecycle(
     reposChanged: () => send('repos:changed'),
     automationsChanged: (payload) => send('automations:changed', payload),
     issuesChanged: (payload) => send(ISSUES_CHANGED_IPC_CHANNEL, payload),
+    mcpServersChanged: () => send(MCP_SERVERS_CHANGED_IPC_CHANNEL),
     activateWorktree: (
       repoId,
       worktreeId,

@@ -46,6 +46,7 @@ export type RuntimeClientEvent =
       selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
       reason?: 'definition' | 'run' | 'usage'
     }
+  | { type: 'mcpServersChanged' }
   | {
       type: 'linearLinkedIssueUpdated'
       worktreeId: string

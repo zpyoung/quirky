@@ -543,6 +543,16 @@ import {
   ManagedServerSelector,
   ManagedServerUpdate
 } from './managed-server-params'
+import {
+  McpServerAdd,
+  McpServerConnect,
+  McpServerCopy,
+  McpServerPreviewPaste,
+  McpServerSetAgentEnabled,
+  McpServerSetWorkspaces,
+  McpServerTarget,
+  McpServerUpdate
+} from './mcp-servers-params'
 import { NativeChatSession, NativeChatUnsubscribe } from './native-chat-params'
 import {
   NeedsYouAnswerParams,
@@ -1391,6 +1401,17 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedServer.update': ManagedServerUpdate,
   'markdown.readTab': ActivateTab,
   'markdown.saveTab': SaveMarkdownTab,
+  'mcpServers.add': McpServerAdd,
+  'mcpServers.connect': McpServerConnect,
+  'mcpServers.copy': McpServerCopy,
+  'mcpServers.details': McpServerTarget,
+  'mcpServers.discover': null,
+  'mcpServers.list': null,
+  'mcpServers.previewPaste': McpServerPreviewPaste,
+  'mcpServers.remove': McpServerTarget,
+  'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
+  'mcpServers.setWorkspaces': McpServerSetWorkspaces,
+  'mcpServers.update': McpServerUpdate,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,
