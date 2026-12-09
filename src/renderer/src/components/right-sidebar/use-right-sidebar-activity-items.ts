@@ -1,5 +1,13 @@
 import { useCallback, useMemo } from 'react'
-import { CircleDot, Plug, Files, GitBranch, ListChecks, Workflow } from 'lucide-react'
+import {
+  CircleDot,
+  Plug,
+  Files,
+  GitBranch,
+  ListChecks,
+  MessagesSquare,
+  Workflow
+} from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/selectors'
 import { isFolderRepo } from '../../../../shared/repo-kind'
@@ -26,6 +34,7 @@ import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
 import { useWorkstreamActivityItems } from '../fork-workstreams/workstream-activity-item'
 import { useAvatarActivityItems } from '../avatar/avatar-activity-item'
+import { useBotsAvailable } from '../bots/use-bots-state'
 import { useNeedsYouActivityItems } from '../needs-you/needs-you-activity-item'
 import { canShowRightSidebarForView } from '@/lib/right-sidebar-visibility'
 import type { ActivityBarItem } from './activity-bar-buttons'
@@ -107,12 +116,28 @@ export function useRightSidebarActivityItems({
   const workstreamActivityItems = useWorkstreamActivityItems()
   const avatarActivityItems = useAvatarActivityItems()
   const needsYouActivityItems = useNeedsYouActivityItems()
+  const botsAvailable = useBotsAvailable()
+  const botsActivityItems = useMemo<ActivityBarItem[]>(
+    () =>
+      botsAvailable
+        ? [
+            {
+              id: 'bots',
+              icon: MessagesSquare,
+              title: translate('components.avatar.bots.title', 'Bots'),
+              shortcut: ''
+            }
+          ]
+        : [],
+    [botsAvailable]
+  )
   const sidebarViewAllowed = useAppStore((s) => canShowRightSidebarForView(s.activeView))
 
   const activityItems = useMemo<ActivityBarItem[]>(
     () => [
       ...needsYouActivityItems,
       ...avatarActivityItems,
+      ...botsActivityItems,
       {
         id: 'explorer',
         icon: Files,
@@ -179,6 +204,7 @@ export function useRightSidebarActivityItems({
     ],
     [
       avatarActivityItems,
+      botsActivityItems,
       checksShortcut,
       explorerShortcut,
       issuesTriageCount,
@@ -193,10 +219,10 @@ export function useRightSidebarActivityItems({
     ]
   )
 
-  // views that hide the sidebar still show it on the Needs you and avatar tabs, and only those
+  // These panels are global, even when the active view hides workspace tools.
   const alwaysOnItems = useMemo(
-    () => [...needsYouActivityItems, ...avatarActivityItems],
-    [needsYouActivityItems, avatarActivityItems]
+    () => [...needsYouActivityItems, ...avatarActivityItems, ...botsActivityItems],
+    [needsYouActivityItems, avatarActivityItems, botsActivityItems]
   )
   const visibleItems = useMemo(
     () =>

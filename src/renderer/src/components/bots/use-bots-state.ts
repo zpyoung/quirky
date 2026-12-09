@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { z } from 'zod'
 import { BOTS_CAPABILITY } from '../../../../shared/bots/bot-capability'
+import type { BotSlackBindingInput } from '../../../../shared/bots/bot-slack-config'
 import type {
   BotsCreateParams,
   BotsGetResult,
@@ -111,10 +112,14 @@ function retain(): () => void {
   }
 }
 
+export function useBotsAvailable(): boolean {
+  useEffect(retain, [])
+  return useBotsStore((s) => s.available)
+}
+
 /** Bots on this machine's host, polled while any caller is mounted. */
 export function useBots(): BotsDesktopData {
-  useEffect(() => retain(), [])
-  const available = useBotsStore((s) => s.available)
+  const available = useBotsAvailable()
   const list = useBotsStore((s) => s.list)
   const selectedBotId = useBotsStore((s) => s.selectedBotId)
   const detail = useBotsStore((s) => s.detail)
@@ -176,8 +181,32 @@ export function resumeBotItem(itemId: string): Promise<unknown> {
   return mutate('bots.itemResume', { itemId })
 }
 
+export function reviewBotMemory(
+  botId: string,
+  proposalId: string,
+  accept: boolean
+): Promise<unknown> {
+  return mutate('bots.memoryReview', { botId, proposalId, accept })
+}
+
 export function undoBotMemory(botId: string, rowId: string): Promise<unknown> {
   return mutate('bots.memoryUndo', { botId, rowId })
+}
+
+export function connectBotSlack(): Promise<unknown> {
+  return mutate('bots.slackConnect', {})
+}
+
+export function configureBotSlack(
+  botId: string,
+  expectedBindingId: string | null,
+  binding: BotSlackBindingInput | null
+): Promise<unknown> {
+  return mutate('bots.slackConfigure', { botId, expectedBindingId, binding })
+}
+
+export function disconnectBotSlack(workspaceId: string): Promise<unknown> {
+  return mutate('bots.slackDisconnect', { workspaceId })
 }
 
 export function tidyBotNow(botId: string): Promise<{ ok: boolean; result?: string }> {
