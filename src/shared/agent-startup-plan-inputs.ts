@@ -109,6 +109,7 @@ export function resolveAgentStartupPlanInputs(args: {
     ...(useConfigured ? { includeSessionOptionCatalogDefaults: false as const } : {}),
     // Why: session options are an explicit per-launch pick, so they outrank configured args —
     // without this the two spellings of the same flag both reach argv and the last one wins.
-    sessionOptionsOverrideAgentArgs: typeof explicit?.model === 'string'
+    sessionOptionsOverrideAgentArgs:
+      typeof explicit?.model === 'string' || typeof explicit?.effort === 'string'
   }
 }

@@ -67,12 +67,23 @@ describe('a terminal launch into an existing workspace', () => {
     expect(terminalOptions(runtime)).not.toHaveProperty('launchPreferences')
   })
 
-  it('drops options that are not launch preferences', async () => {
+  it('keeps an explicit Plan launch when the host opens a terminal', async () => {
     const runtime = runtimeStub()
-
     await launch({ ...EXISTING_LAUNCH, sessionOptions: { permissionMode: 'plan' } }, runtime)
+    expect(terminalOptions(runtime)).toMatchObject({
+      launchPreferences: { optionValues: { permissionMode: 'plan' } }
+    })
+  })
 
-    expect(terminalOptions(runtime)).not.toHaveProperty('launchPreferences')
+  it('refuses paired Full access before allocating a workspace or terminal', async () => {
+    const runtime = runtimeStub()
+    await expect(
+      launch({ ...CREATE_LAUNCH, sessionOptions: { permissionMode: 'full-access' } }, runtime, {
+        caller: { kind: 'paired-device', deviceId: 'phone-1' }
+      })
+    ).rejects.toThrow('Paired clients cannot launch an agent with Full access.')
+    expect(runtime.createManagedWorktree).not.toHaveBeenCalled()
+    expect(runtime.createTerminal).not.toHaveBeenCalled()
   })
 })
 
