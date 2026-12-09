@@ -118,7 +118,9 @@ export function sessionScreenTabMountAdapters(
         actions = useClose(
           mountFixture<Parameters<typeof useClose>[0]>({
             worktreeId: WORKSPACE,
+            hostId: 'host-1',
             client,
+            connState: 'connected',
             terminals,
             terminalsRef,
             setTerminals: (update) => {
