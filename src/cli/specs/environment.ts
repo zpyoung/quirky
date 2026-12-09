@@ -31,6 +31,22 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['quirky host list', 'quirky host list --json']
   },
   {
+    path: ['host', 'rm'],
+    destructive: true,
+    summary: 'Remove one saved SSH target from this Quirky host',
+    usage: 'quirky host rm --host ssh:<target-id> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'host'],
+    notes: [
+      'Removes the target the same way Settings does: its connection closes, and the passive ~/.ssh/config import does not add the alias back. Restore removed hosts in Settings brings it back.',
+      'Takes only the --host ssh:<target-id> form that `quirky host list` prints. This machine and paired Quirky servers are refused; remove a paired server with `quirky environment rm`.',
+      '--environment and --pairing-code are rejected rather than ignored: SSH targets are removed from this machine\u2019s own Quirky runtime.'
+    ],
+    examples: [
+      'quirky host rm --host ssh:ssh-1783599077486-fyasux',
+      'quirky host rm --host ssh:ssh-1783599077486-fyasux --json'
+    ]
+  },
+  {
     path: ['environment', 'add'],
     summary: 'Save a remote Quirky runtime environment from a pairing code',
     usage: 'quirky environment add --name <name> --pairing-code <code> [--json]',

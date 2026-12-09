@@ -77,6 +77,7 @@ import {
 } from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
+import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { pluginConsentRequestSchema } from '../plugins/plugin-consent-request'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
 import { EventsSubscribeParams, EventsUnsubscribeParams } from '../public-rpc/public-methods/events'
@@ -1455,6 +1456,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerStart': WorkerStartParams,
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
   'orchestration.workerTerminalUserInput': OrchestrationWorkerTerminalUserInputParams,
+  'pairing.createOffer': PairingCreateOfferParamsSchema,
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pipeline.create': pipelineCreateParams,

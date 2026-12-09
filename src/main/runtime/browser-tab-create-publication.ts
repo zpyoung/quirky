@@ -1,5 +1,6 @@
 import type { AgentBrowserBridge } from '../browser/agent-browser-bridge'
 import {
+  navigationTargetsClients,
   navigationTargetsHost,
   resolveRuntimeNavigationTarget,
   type RuntimeNavigationTarget
@@ -43,7 +44,7 @@ export type BrowserSessionTabSelectionOptions = {
    * local create. The two travel together because neither means anything alone — separately, the
    * runtime had to default a navigation target that could never actually be missing.
    */
-  caller?: { clientNavigationId: string; navigation: RuntimeNavigationTarget }
+  caller?: { clientNavigationId?: string; navigation: RuntimeNavigationTarget }
 }
 
 export type BrowserTabCreatePublication = {
@@ -209,10 +210,9 @@ export function publishSwitchedBrowserSessionTab(
     host.notifyHeadlessBrowserSessionTabsChanged?.(publication.worktreeId)
   }
   if (rules.marksSessionTabFocus && browserTabSwitchTakesFocus(publication.focus)) {
-    // Why unconditionally host-facing: an explicit switch carries no navigation target yet, so it
-    // keeps steering every screen exactly as it did before create learned to stay local.
     host.markHeadlessBrowserSessionTabActive?.(publication.worktreeId, publication.browserPageId, {
-      focusesHost: true
+      focusesHost: true,
+      caller: { navigation: 'all' }
     })
   }
 }
@@ -249,7 +249,9 @@ export function publishCreatedBrowserSessionTab(
               navigation: publication.focus.navigation
             }
           }
-        : {})
+        : navigationTargetsClients(publication.focus.navigation)
+          ? { caller: { navigation: publication.focus.navigation } }
+          : {})
     })
   }
 }

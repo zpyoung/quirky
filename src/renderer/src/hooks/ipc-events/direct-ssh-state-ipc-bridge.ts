@@ -74,6 +74,14 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
     })
   )
 
+  if (window.api.ssh.onTargetRemoved) {
+    unsubs.push(
+      window.api.ssh.onTargetRemoved(({ targetId }) => {
+        useAppStore.getState().clearRemovedSshTargetState(targetId)
+      })
+    )
+  }
+
   unsubs.push(
     window.api.ssh.onPortForwardsChanged(({ targetId, forwards }) => {
       const pendingPortHydration = pendingPortHydrationByTargetId.get(targetId)

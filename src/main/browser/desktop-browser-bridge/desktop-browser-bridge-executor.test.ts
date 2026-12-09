@@ -253,7 +253,8 @@ describe('executeDesktopBrowserBridgeRequest', () => {
 
     expect(dispatched[0]?.params).toEqual({
       url: 'https://example.com',
-      worktree: `id:${HOST_WORKSPACE}`
+      worktree: `id:${HOST_WORKSPACE}`,
+      activate: true
     })
   })
 

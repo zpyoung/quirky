@@ -35,6 +35,11 @@ export function resolveQuirkydBindHost(raw?: string): string {
   if (value === 'localhost') {
     return QUIRKYD_LOOPBACK_BIND_HOST
   }
+  if (value.includes('%')) {
+    throw new QuirkydBindAddressError(
+      `--bind does not support scoped IPv6 addresses (got '${value}'). Use an unscoped literal IPv6 address.`
+    )
+  }
   if (isIP(value) === 0) {
     throw new QuirkydBindAddressError(
       `--bind expects a literal IP address (got '${value}'). Hostnames are refused because ` +

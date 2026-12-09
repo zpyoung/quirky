@@ -78,6 +78,7 @@ vi.mock('../browser/browser-identity-mode-store', () => ({
 const showWindowWithoutStealingFocus = vi.hoisted(() => vi.fn())
 vi.mock('../window/foreground-activation-policy', () => ({
   isBackgroundLaunch: () => true,
+  isQuirkydSidecarLaunch: () => false,
   isWindowlessLaunch: () => false,
   showWindowWithoutStealingFocus
 }))

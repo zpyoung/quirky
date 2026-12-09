@@ -1,11 +1,12 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import {
   findTransport,
   getRuntimeMetadataPath,
   type RuntimeMetadata
 } from '../../shared/runtime-bootstrap'
+import { runtimeAccessDeniedError } from './runtime-access-denied'
 import { RuntimeClientError } from './types'
 
 export function readMetadata(userDataPath: string): RuntimeMetadata {
@@ -23,19 +24,46 @@ export function readMetadata(userDataPath: string): RuntimeMetadata {
     if (error instanceof RuntimeClientError) {
       throw error
     }
-    throw new RuntimeClientError(
-      'runtime_unavailable',
-      `Could not read Quirky runtime metadata at ${metadataPath}. Start the Quirky app first.`
+    const denied = error instanceof Error ? runtimeAccessDeniedError(error, metadataPath) : null
+    throw (
+      denied ??
+      new RuntimeClientError(
+        'runtime_unavailable',
+        `Could not read Quirky runtime metadata at ${metadataPath}. Start the Quirky app first.`
+      )
     )
   }
 }
 
-export function tryReadMetadata(userDataPath: string): RuntimeMetadata | null {
+export function tryReadMetadata(
+  userDataPath: string,
+  { throwOnAccessDenied = false }: { throwOnAccessDenied?: boolean } = {}
+): RuntimeMetadata | null {
   const metadataPath = getRuntimeMetadataPath(userDataPath)
   try {
     return JSON.parse(readFileSync(metadataPath, 'utf8')) as RuntimeMetadata | null
-  } catch {
+  } catch (error) {
+    const denied =
+      throwOnAccessDenied && error instanceof Error
+        ? runtimeAccessDeniedError(error, metadataPath)
+        : null
+    if (denied && shouldReportDenial(metadataPath)) {
+      throw denied
+    }
     return null
+  }
+}
+
+function shouldReportDenial(path: string): boolean {
+  const uid = process.getuid?.()
+  if (uid === undefined) {
+    return false
+  }
+  try {
+    // Another user's file (e.g. left by sudo) is stale for us; a launch replaces it.
+    return statSync(path).uid === uid
+  } catch {
+    return true
   }
 }
 

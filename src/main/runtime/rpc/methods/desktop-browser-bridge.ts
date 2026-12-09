@@ -41,6 +41,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
       const handle = getDesktopBrowserBridgeRegistry(runtime).attach({
         ...caller,
         acceptsCancel,
+        capabilities: context.clientCapabilities,
         emit
       })
       let release = (): void => {}

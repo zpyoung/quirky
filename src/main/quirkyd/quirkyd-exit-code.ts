@@ -1,4 +1,4 @@
-import { QuirkydBindAddressError } from './quirkyd-bind-address'
+import { QuirkydBindAddressError } from '../../shared/quirkyd-bind-address'
 import { QuirkydBundledRuntimeError } from './quirkyd-bundled-runtime'
 import { QuirkydInstanceLockError } from './quirkyd-data-root-privacy'
 import { ProfileStateAccessError } from '../persistence/profile-state/profile-state-access'

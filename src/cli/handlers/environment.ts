@@ -7,10 +7,18 @@ import {
   printResult,
   type HostNameResult
 } from '../format'
-import { listSshTargets, LOCAL_HOST_LIST_NAME } from '../host-selector-alternatives'
+import { parseHostFlag } from '../execution-host-flag'
+import {
+  fetchSshTargetSummaries,
+  listSshTargets,
+  LOCAL_HOST_LIST_NAME,
+  normalizeTypedName,
+  type SshTargetSummary
+} from '../host-selector-alternatives'
 import { getDefaultUserDataPath, RuntimeClientError } from '../runtime-client'
 import type { RuntimeClient, RuntimeRpcSuccess } from '../runtime-client'
 import { rejectRemoteSelectionFlags } from '../remote-selection-flag-rejection'
+import { refuseReservedEnvironmentName } from '../local-environment-selector'
 import { redactRuntimeEnvironment } from '../../shared/runtime-environments'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import {
@@ -47,6 +55,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   },
   'environment add': async ({ flags, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
+    refuseReservedEnvironmentName(name)
     const pairingCode = getRequiredStringFlag(flags, 'pairing-code')
     const environment = redactRuntimeEnvironment(
       addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
@@ -101,6 +110,34 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       ...environments
     ]
     printResult(localSuccess({ hosts }), json, formatHostList)
+  },
+  'host rm': async ({ client, flags, json }) => {
+    rejectLocalPairingStoreRetargeting(
+      flags,
+      '`quirky host rm`. It removes an SSH target from this machine\u2019s own Quirky runtime, the same one `quirky host list` reads.',
+      'Run `quirky host rm` on that machine to remove an SSH target registered there.'
+    )
+    const targetId = requireSshHostFlag(flags)
+    const { targets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+    const target = targets.find((candidate) => candidate.id === targetId)
+    if (!target) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Unknown SSH target in --host ssh:${targetId}: this Quirky host has no SSH target with that id.`,
+        {
+          knownSshTargets: targets,
+          nextSteps: ['Run `quirky host list` to see each SSH target and its --host ssh:<id> flag.']
+        }
+      )
+    }
+    const response = await client.call('ssh.removeTarget', { targetId })
+    const removed = { kind: 'ssh' as const, name: target.label, id: target.id }
+    printResult(
+      { ...response, result: { removed } },
+      json,
+      (result: { removed: typeof removed }) =>
+        `Removed SSH target ${result.removed.name} (${result.removed.id}).`
+    )
   },
   'environment list': async ({ flags, json }) => {
     rejectLocalPairingStoreRetargeting(
@@ -163,6 +200,28 @@ function rejectLocalPairingStoreRetargeting(
   rejectRemoteSelectionFlags(flags, suffix, {
     nextSteps: [crossHostNextStep, 'Drop the flag to answer for this machine.']
   })
+}
+
+function requireSshHostFlag(flags: Map<string, string | boolean>): string {
+  const host = parseHostFlag(flags)
+  if (host?.kind === 'ssh') {
+    return host.targetId
+  }
+  if (!host) {
+    throw new RuntimeClientError('invalid_argument', 'Missing required --host ssh:<target-id>')
+  }
+  const named = host.kind === 'alias' ? host.alias : host.id
+  const nextStep =
+    host.kind === 'runtime'
+      ? 'A paired Quirky server is removed with `quirky environment rm --environment <name>`.'
+      : host.kind === 'local' || normalizeTypedName(named) === LOCAL_HOST_LIST_NAME
+        ? 'This machine is always listed and cannot be removed.'
+        : 'Pass the SSH target id as --host ssh:<target-id>; `quirky host list` prints it.'
+  throw new RuntimeClientError(
+    'invalid_argument',
+    `\`quirky host rm\` removes saved SSH targets only, and --host ${named} is not one.`,
+    { nextSteps: [nextStep, 'Run `quirky host list` to see each SSH target and its --host flag.'] }
+  )
 }
 
 function getRequiredStringFlag(flags: Map<string, string | boolean>, name: string): string {

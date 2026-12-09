@@ -24,6 +24,23 @@ export function readHeadlessTerminalLines(terminal: Terminal, limit?: number): s
   return lines
 }
 
+export function readHeadlessTerminalBottomLines(
+  terminal: Terminal,
+  maxNonBlank: number,
+  maxRows: number
+): string[] {
+  const { buffer, start, end } = terminalRowRange(terminal)
+  const lowest = Math.max(start, end - maxRows)
+  const lines: string[] = []
+  let nonBlank = 0
+  for (let row = end - 1; row >= lowest && nonBlank < maxNonBlank; row -= 1) {
+    const text = buffer.getLine(row)?.translateToString(true) ?? ''
+    nonBlank += text.trim().length > 0 ? 1 : 0
+    lines.push(text)
+  }
+  return lines.toReversed()
+}
+
 export function readHeadlessTerminalRows(
   terminal: Terminal,
   limit?: number

@@ -6,6 +6,7 @@
 import { BrowserError } from '../../browser/browser-error'
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+  DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
   isDesktopBrowserBridgeMethod
@@ -62,6 +63,17 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     )
   }
   const params: Record<string, unknown> = isRecord(options.params) ? { ...options.params } : {}
+  // Refused, not dropped: an older desktop would open the tab behind the visible one.
+  if (
+    forwardedMethod === 'browser.tabCreate' &&
+    params.activate === true &&
+    !options.registry.newestAttachmentDeclares(DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Quirky desktop sharing its browser is too old to bring a new tab to the front. Update Quirky on that desktop or drop --focus.'
+    )
+  }
   if (method === 'browser.openUrl') {
     assertClientOpenableUrl(String(params.url))
   }

@@ -214,9 +214,12 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     path: ['tab', 'create'],
     summary: 'Create a new browser tab in the current worktree',
     usage:
-      'quirky tab create [--url <url>] [--type <browser>] [--worktree <selector>] [--profile <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'type'],
-    notes: TAB_TYPE_NOTES
+      'quirky tab create [--url <url>] [--type <browser>] [--worktree <selector>] [--profile <id>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'type', 'focus'],
+    notes: [
+      'The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees.',
+      ...TAB_TYPE_NOTES
+    ]
   },
   {
     path: ['tab', 'profile', 'list'],

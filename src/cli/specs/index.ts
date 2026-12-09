@@ -44,6 +44,7 @@ import { buildGeneratedCommands } from '../public-cli/generated-commands'
 import { PUBLIC_METHOD_SPECS } from '../../shared/public-rpc/public-methods'
 import { VIEW_COMMAND_SPECS } from './view'
 import { BRAINSTORM_COMMAND_SPECS } from './brainstorm'
+import { PAIR_COMMAND_SPECS } from './pair'
 
 const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
@@ -88,7 +89,8 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...PUBLIC_CLI_COMMAND_SPECS,
   ...EVENTS_COMMAND_SPECS,
   ...CHAT_COMMAND_SPECS,
-  ...ADMIN_COMMAND_SPECS
+  ...ADMIN_COMMAND_SPECS,
+  ...PAIR_COMMAND_SPECS
 ]
 
 const HAND_WRITTEN_PATHS: ReadonlySet<string> = new Set(
