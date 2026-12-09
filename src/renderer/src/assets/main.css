@@ -51,6 +51,10 @@
   --text-2xs--line-height: calc(1 / 0.6875);
   --text-3xs: 0.625rem;
   --text-3xs--line-height: calc(0.875 / 0.625);
+  --text-settings-detail: 0.78125rem;
+  --text-settings-detail--line-height: 1.35;
+  --text-settings-heading: 0.9375rem;
+  --text-settings-heading--line-height: 1.4;
   --text-chat-code: 0.75rem;
   --text-chat-code--line-height: calc(1 / 0.75);
 }
@@ -2005,6 +2009,71 @@ html.native-shell .app-layout {
 
 .settings-view-shell {
   animation: settings-shell-enter 180ms ease-out;
+}
+
+.settings-target-highlight {
+  --settings-target-tint: color-mix(in srgb, var(--foreground) 8%, transparent);
+  box-shadow:
+    inset 0 0 0 100vmax var(--settings-target-tint),
+    calc(-1 * var(--settings-target-bleed-left, 0px)) 0 0 var(--settings-target-tint),
+    var(--settings-target-bleed-right, 0px) 0 0 var(--settings-target-tint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-target-highlight {
+    animation: settings-target-highlight-fade 3s ease-out forwards;
+  }
+}
+
+@keyframes settings-target-highlight-fade {
+  60% {
+    box-shadow:
+      inset 0 0 0 100vmax var(--settings-target-tint),
+      calc(-1 * var(--settings-target-bleed-left, 0px)) 0 0 var(--settings-target-tint),
+      var(--settings-target-bleed-right, 0px) 0 0 var(--settings-target-tint);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 100vmax transparent,
+      calc(-1 * var(--settings-target-bleed-left, 0px)) 0 0 transparent,
+      var(--settings-target-bleed-right, 0px) 0 0 transparent;
+  }
+}
+
+.settings-view-shell > :not(aside) [data-slot='label'],
+.settings-view-shell > :not(aside) [data-source-title] {
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.settings-view-shell > :not(aside) p.text-xs,
+.settings-view-shell > :not(aside) p.text-2xs,
+.settings-view-shell > :not(aside) p[class~='text-[10px]'],
+.settings-view-shell > :not(aside) p[class~='text-[11px]'],
+.settings-view-shell > :not(aside) p[class~='text-[12px]'],
+.settings-view-shell > :not(aside) p[class~='text-[13px]'],
+.settings-view-shell > :not(aside) [data-source-path] {
+  font-size: var(--text-settings-detail);
+  line-height: 1.35;
+}
+
+.settings-view-shell > :not(aside) [data-slot='select-trigger'],
+.settings-view-shell > :not(aside) button[role='combobox'] {
+  min-height: 28px;
+  height: 28px;
+}
+
+.settings-view-shell > :not(aside) [data-settings-row]:not(:has([data-settings-row])) {
+  padding-block: 9px;
+  min-height: 44px;
+}
+
+.settings-view-shell > :not(aside) [data-settings-group-heading] {
+  font-size: var(--text-settings-heading);
+}
+
+.settings-view-shell > :not(aside) [data-settings-group-description] {
+  font-size: var(--text-settings-detail);
 }
 
 .repo-icon-emoji-picker .EmojiPickerReact {

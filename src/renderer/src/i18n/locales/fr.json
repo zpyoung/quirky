@@ -349,6 +349,49 @@
     "followSymlinkedDirectoriesDescription": "Recherchez les dossiers liés dans Quick Open et développez les dossiers liés locaux dans l'Explorateur de fichiers.",
     "accounts": {
       "claudeRemoveFolder": "Quirky supprime le dossier Claude de ce compte et sa connexion de cet ordinateur. L'historique de chat partagé avec Système par défaut est conservé. S'il est sélectionné, le prochain Claude que vous démarrez utilise Système par défaut."
+    },
+    "breadcrumb": {
+      "label": "Settings breadcrumb",
+      "settings": "Settings",
+      "close": "Close settings"
+    },
+    "search": {
+      "clear": "Clear search",
+      "results": "Settings search results",
+      "moreResults": "{{value0}} more · keep typing to narrow",
+      "noResults": "No settings match “{{value0}}”"
+    },
+    "general": {
+      "pages": {
+        "folder": "Workspace folder",
+        "worktrees": "Worktrees from other tools",
+        "openIn": "Open in",
+        "editor": "Editor and diffs"
+      },
+      "confirmations": {
+        "title": "Confirmations"
+      },
+      "workspaces": {
+        "title": "Workspaces"
+      },
+      "folder": {
+        "perProject": "Folder per project",
+        "oneFolder": "One folder"
+      },
+      "worktrees": {
+        "description": "Claude Code, GSD and other locations"
+      },
+      "openIn": {
+        "description": "Apps in a workspace’s Open in menu",
+        "none": "No apps added"
+      },
+      "editor": {
+        "description": "Saving, editor, diff and Markdown options",
+        "sideBySide": "Side-by-side diffs",
+        "inline": "Inline diffs",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -12392,6 +12435,21 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "Réseau local · {{address}}",
           "loopback": "Cet ordinateur · {{address}}"
+        },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
         }
       },
       "right": {

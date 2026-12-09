@@ -2155,6 +2155,14 @@
           "keywordWsl": "wsl",
           "title": "WSL distros as hosts",
           "toggleLabel": "Toggle WSL distros as hosts"
+        },
+        "RepositoryRemoveProjectSection": {
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed."
         }
       },
       "shared": {

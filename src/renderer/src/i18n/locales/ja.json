@@ -245,6 +245,49 @@
     "followSymlinkedDirectoriesDescription": "クイックオープンでリンクされたフォルダーを検索し、ファイルエクスプローラーでローカルのリンクされたフォルダーを展開します。",
     "accounts": {
       "claudeRemoveFolder": "Quirky はこのアカウントの Claude フォルダーとサインイン情報をこのコンピュータから削除します。システムのデフォルトと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude はシステムのデフォルトを使用します。"
+    },
+    "breadcrumb": {
+      "label": "設定のパンくずリスト",
+      "settings": "設定",
+      "close": "設定を閉じる"
+    },
+    "search": {
+      "clear": "検索をクリア",
+      "results": "設定の検索結果",
+      "moreResults": "ほか {{value0}} 件 · 入力を続けて絞り込めます",
+      "noResults": "「{{value0}}」に一致する設定はありません"
+    },
+    "general": {
+      "pages": {
+        "folder": "ワークスペースフォルダー",
+        "worktrees": "他のツールのワークツリー",
+        "openIn": "アプリで開く",
+        "editor": "エディターと差分"
+      },
+      "confirmations": {
+        "title": "確認"
+      },
+      "workspaces": {
+        "title": "ワークスペース"
+      },
+      "folder": {
+        "perProject": "プロジェクトごとのフォルダー",
+        "oneFolder": "1 つのフォルダー"
+      },
+      "worktrees": {
+        "description": "Claude Code、GSD などの場所"
+      },
+      "openIn": {
+        "description": "ワークスペースの「アプリで開く」メニューに表示するアプリ",
+        "none": "追加されたアプリはありません"
+      },
+      "editor": {
+        "description": "保存、エディター、差分、Markdown のオプション",
+        "sideBySide": "左右に並べた差分",
+        "inline": "インライン差分",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -12284,6 +12327,21 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "ローカルネットワーク · {{address}}",
           "loopback": "このコンピューター · {{address}}"
+        },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
         }
       },
       "right": {
