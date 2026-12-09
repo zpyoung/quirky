@@ -90,7 +90,12 @@ export type HostedReviewBranchCacheOptions = {
   /** Set by surfaces that only ever render the selected worktree. */
   active?: boolean
   force?: boolean
+  /** Creation preflight: a failed refresh must not serve an expired "no review" as proof of absence. */
+  requireFreshAbsence?: boolean
 }
+
+// Lookups that fell back to an expired "no review"; the failure that caused it, for callers that refuse that answer.
+const staleAbsenceFailures = new WeakMap<Promise<HostedReviewInfo | null>, unknown>()
 
 export function hostedReviewBranchCacheKey(identity: HostedReviewBranchCacheIdentity): string {
   return [
@@ -242,18 +247,20 @@ function startLookup(
     // process-wide until it settles — that count is what stops a wedged host
     // from stranding a lookup on every branch it serves.
     noteDetachedLookup()
+    const timeoutError = new Error(
+      `Hosted review lookup timed out after ${Math.round(
+        HOSTED_REVIEW_LOOKUP_DEADLINE_MS / 1000
+      )}s. It will be retried on a later poll.`
+    )
     const stale = entries.get(key)
     if (stale) {
+      if (stale.review === null) {
+        staleAbsenceFailures.set(promise, timeoutError)
+      }
       release(stale.review)
       return
     }
-    fail(
-      new Error(
-        `Hosted review lookup timed out after ${Math.round(
-          HOSTED_REVIEW_LOOKUP_DEADLINE_MS / 1000
-        )}s. It will be retried on a later poll.`
-      )
-    )
+    fail(timeoutError)
   }
 
   // Why: the branch's slot is taken from the moment the lookup starts. Counting
@@ -304,6 +311,9 @@ function startLookup(
       // An invalidation drops the entry, so this cannot revive a retired answer.
       const stale = entries.get(key)
       if (stale) {
+        if (stale.review === null) {
+          staleAbsenceFailures.set(promise, error)
+        }
         release(stale.review)
         return
       }
@@ -353,25 +363,37 @@ export async function withHostedReviewBranchCache(
     return cached.review
   }
 
+  // Stale reviews still block duplicates; stale absence cannot authorize creation.
+  const settleForCaller = async (
+    promise: Promise<HostedReviewInfo | null>
+  ): Promise<HostedReviewInfo | null> => {
+    const review = await promise
+    if (options.requireFreshAbsence === true && staleAbsenceFailures.has(promise)) {
+      throw staleAbsenceFailures.get(promise)
+    }
+    return review
+  }
   const pending = getInflightLookup(key)
   if (pending) {
-    return pending.promise
+    return settleForCaller(pending.promise)
   }
 
   const unavailable = lookupUnavailableReason(key)
   if (unavailable !== null) {
     // Why: a stale answer beats an error card, but with nothing cached the
     // caller must hear the failure rather than read it as "no review".
-    if (cached) {
+    if (cached && !(options.requireFreshAbsence === true && cached.review === null)) {
       return cached.review
     }
     throw new Error(unavailable)
   }
 
-  return startLookup(
-    key,
-    hostedReviewRepoScope(identity.repoPath, identity.executionHostId),
-    headOid,
-    lookup
+  return settleForCaller(
+    startLookup(
+      key,
+      hostedReviewRepoScope(identity.repoPath, identity.executionHostId),
+      headOid,
+      lookup
+    )
   )
 }

@@ -140,6 +140,7 @@ export async function getHostedReviewCreationEligibility(
       // on, so it earns the fast tier. Without it a review opened outside Quirky
       // in the last no-review interval would leave Create enabled (#11532).
       active: true,
+      requireFreshAbsence: true,
       ...hostedReviewExecutionContext(args)
     })
   } catch (error) {
