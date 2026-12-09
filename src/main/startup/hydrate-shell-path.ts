@@ -42,6 +42,7 @@ export type HydrationResult =
     }
 
 let cached: Promise<HydrationResult> | null = null
+let cachedPending = false
 let probeQueue = Promise.resolve()
 // Why: patchPackagedProcessPath seeds a version-manager install dir ahead of
 // PATH. nvm's startup `use` honors whatever node is already on PATH over the
@@ -72,6 +73,7 @@ const windowsPathOwnership = new WindowsShellPathOwnership()
 /** @internal - tests need a clean hydration cache between cases. */
 export function _resetHydrateShellPathCache(): void {
   cached = null
+  cachedPending = false
   probeQueue = Promise.resolve()
   launchPathOverride = null
   configuredWindowsShell = 'powershell.exe'
@@ -262,7 +264,8 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
 }
 
 type HydrateOptions = {
-  force?: boolean
+  /** 'if-idle' lets an automatic refresh join a probe already in progress. */
+  force?: boolean | 'if-idle'
   /** Override for tests — defaults to running `spawn` against the real shell. */
   spawner?: (shell: string) => Promise<HydrationResult>
   /** Override for tests — defaults to `pickShell()`. */
@@ -276,7 +279,7 @@ type HydrateOptions = {
  * when the user asks to re-probe (e.g. after installing a new CLI).
  */
 export function hydrateShellPath(options: HydrateOptions = {}): Promise<HydrationResult> {
-  if (cached && !options.force) {
+  if (cached && (!options.force || (options.force === 'if-idle' && cachedPending))) {
     return cached
   }
   const platform = process.platform
@@ -315,12 +318,21 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
     return result
   })
   cached = hydration
-  // Why: a cached rejection would fail every later caller without re-probing.
-  hydration.catch(() => {
-    if (cached === hydration) {
-      cached = null
+  cachedPending = true
+  void hydration.then(
+    () => {
+      if (cached === hydration) {
+        cachedPending = false
+      }
+    },
+    () => {
+      // Why: a cached rejection would fail every later caller without re-probing.
+      if (cached === hydration) {
+        cached = null
+        cachedPending = false
+      }
     }
-  })
+  )
   return hydration
 }
 
