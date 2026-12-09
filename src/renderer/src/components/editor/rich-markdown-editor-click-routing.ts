@@ -220,7 +220,8 @@ function openShiftModifiedMarkdownLink({
       state.settings,
       sourceOwner,
       canOpenOwnedBrowser,
-      classified.url
+      classified.url,
+      worktreeId
     )
     openRoutedHttpLink(classified.url, {
       worktreeId,

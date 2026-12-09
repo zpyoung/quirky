@@ -1,9 +1,8 @@
 import type { SshConnection } from '../connection/ssh-connection'
-import { Ssh2PortForwardProvider } from './ssh2-port-forward-provider'
-import { SystemSshPortForwardProvider } from './system-ssh-port-forward-provider'
 import type { PortForwardEntry } from '../../../shared/ssh-types'
 import type {
   PortForwardCloseReason,
+  PortForwardConnection,
   SshPortForwardProvider,
   StartedPortForward
 } from './ssh-port-forward-provider'
@@ -18,7 +17,7 @@ const TEARDOWN_START_WAIT_MS = 3_000
 /** A start the connection's teardown overtook; it holds nothing, so an edit must not roll back. */
 export class PortForwardTornDownError extends Error {
   constructor() {
-    super('The SSH session closed while this port forward was starting.')
+    super('The connection closed while this port forward was starting.')
     this.name = 'PortForwardTornDownError'
   }
 }
@@ -38,19 +37,17 @@ type SshPortForwardManagerCallbacks = {
   onForwardClosed?: (entry: PortForwardEntry, reason: PortForwardCloseReason) => void
 }
 
-export class SshPortForwardManager {
-  private forwards = new Map<string, StartedPortForward>()
+/** Owns forwards' listeners for any connection kind; each provider bridges one kind. */
+export class SshPortForwardManager<TConnection extends PortForwardConnection = SshConnection> {
+  private forwards = new Map<string, StartedPortForward<TConnection>>()
   private inTransit = new Set<ForwardInTransit>()
   private nextId = 1
-  private providers: SshPortForwardProvider[]
+  private providers: SshPortForwardProvider<TConnection>[]
   private callbacks: SshPortForwardManagerCallbacks
 
   constructor(
-    callbacks: SshPortForwardManagerCallbacks = {},
-    providers: SshPortForwardProvider[] = [
-      new Ssh2PortForwardProvider(),
-      new SystemSshPortForwardProvider()
-    ]
+    callbacks: SshPortForwardManagerCallbacks,
+    providers: SshPortForwardProvider<TConnection>[]
   ) {
     this.callbacks = callbacks
     this.providers = providers
@@ -62,7 +59,7 @@ export class SshPortForwardManager {
 
   async addForward(
     connectionId: string,
-    conn: SshConnection,
+    conn: TConnection,
     localPort: number,
     remoteHost: string,
     remotePort: number,
@@ -82,7 +79,7 @@ export class SshPortForwardManager {
   private async addForwardWithId(
     id: string,
     connectionId: string,
-    conn: SshConnection,
+    conn: TConnection,
     localPort: number,
     remoteHost: string,
     remotePort: number,
@@ -98,14 +95,14 @@ export class SshPortForwardManager {
       throw new Error('SSH connection is not established')
     }
 
-    let forward: StartedPortForward | null = null
+    let forward: StartedPortForward<TConnection> | null = null
     const starting: ForwardInTransit = {
       kind: 'starting',
       connectionId,
       closed: false,
       settled: Promise.resolve()
     }
-    const settled = (async (): Promise<StartedPortForward> => {
+    const settled = (async (): Promise<StartedPortForward<TConnection>> => {
       const started = await provider.start(conn, {
         id,
         connectionId,
@@ -143,7 +140,7 @@ export class SshPortForwardManager {
 
   async updateForward(
     id: string,
-    conn: SshConnection,
+    conn: TConnection,
     localPort: number,
     remoteHost: string,
     remotePort: number,
@@ -240,7 +237,7 @@ export class SshPortForwardManager {
   }
 
   /** Closes this connection's forwards that tunnel through a transport `conn` replaced. */
-  async closeStaleForwards(connectionId: string, conn: SshConnection): Promise<void> {
+  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<void> {
     const stale = [...this.forwards.entries()]
       .filter(([, forward]) => forward.entry.connectionId === connectionId)
       .filter(([, forward]) => forward.isLive?.(conn) === false)

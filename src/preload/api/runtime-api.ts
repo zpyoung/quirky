@@ -1,4 +1,5 @@
 import type { ManagedQuirkydPreloadApi } from './managed-quirkyd-api'
+import type { RuntimePortForwardsPreloadApi } from './runtime-port-forwards-api'
 import type { RuntimeHostStatusSnapshot } from '../../shared/runtime-host-status'
 import type {
   RuntimeBrowserDriverState,
@@ -153,6 +154,8 @@ export type RuntimeApi = {
     ) => Promise<RuntimeEnvironmentSubscriptionHandle>
     // Why optional: only the desktop preload deploys servers over SSH.
     managedQuirkyd?: ManagedQuirkydPreloadApi
+    // Only desktop clients listen on their own loopback for a server's ports.
+    portForwards?: RuntimePortForwardsPreloadApi
   }
   pwsh: {
     isAvailable: () => Promise<boolean>

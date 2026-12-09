@@ -78,6 +78,7 @@ import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { pluginConsentRequestSchema } from '../plugins/plugin-consent-request'
+import { NetworkPortForwardAttachParams } from '../port-forward-loopback-host'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
 import { EventsSubscribeParams, EventsUnsubscribeParams } from '../public-rpc/public-methods/events'
 import { UiListActionsParams, UiRunActionParams } from '../public-rpc/public-methods/ui'
@@ -1402,6 +1403,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'needsYou.snapshot': NeedsYouRecentParams,
   'needsYou.subscribe': NeedsYouSubscribeParams,
   'network.browserTunnel': BrowserNetworkTunnelAttachParams,
+  'network.portForward': NetworkPortForwardAttachParams,
   'notifications.dismiss': NotificationDismissParams,
   'notifications.getMissedSince': NotificationGetMissedSinceParams,
   'notifications.registerPush': NotificationRegisterPushParams,

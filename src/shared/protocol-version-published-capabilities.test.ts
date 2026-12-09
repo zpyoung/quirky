@@ -110,6 +110,7 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'mobile.tasks.v1',
   'network.browserTunnel.executionHosts.v1',
   'network.browserTunnel.v1',
+  'network.portForward.v1',
   'notifications.remote-push.v1',
   'quirkyd.migration-catalog.v1',
   'quirkyd.terminal-census.v1',

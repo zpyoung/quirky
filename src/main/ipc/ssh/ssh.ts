@@ -4,6 +4,8 @@ import { SshConnectionStore } from '../../ssh/connection/ssh-connection-store'
 import { awaitSignInForCredentialHosts } from './ssh-sign-in-requirement'
 import { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
+import { Ssh2PortForwardProvider } from '../../ssh/port-forwarding/ssh2-port-forward-provider'
+import { SystemSshPortForwardProvider } from '../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import { quitTeardownStartGate } from '../../quit-teardown-start-gate'
 import {
   getSshTargetRegistryStore,
@@ -124,7 +126,13 @@ export function registerSshHandlers(
     // Why only here: a window re-registration must not re-gate a host the user already signed in to.
     awaitSignInForCredentialHosts(getSshTargetRegistryStore()!)
   }
-  setPortForwardManager(portForwardManager ?? new SshPortForwardManager())
+  setPortForwardManager(
+    portForwardManager ??
+      new SshPortForwardManager({}, [
+        new Ssh2PortForwardProvider(),
+        new SystemSshPortForwardProvider()
+      ])
+  )
   portForwardManager!.setCallbacks({
     onForwardClosed: (entry, reason) => {
       if (reason.kind === 'unexpected-exit') {
@@ -164,7 +172,6 @@ export function registerSshHandlers(
         connect: (id) => connectTarget(id, { quiet: true })
       })
   )
-
 
   if (runtime) {
     installDesktopBrowserBridge({

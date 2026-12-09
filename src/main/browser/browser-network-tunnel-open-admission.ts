@@ -11,7 +11,7 @@ import {
   type BrowserNetworkTunnelStream
 } from './browser-network-tunnel-stream-state'
 
-const BROWSER_NETWORK_TUNNEL_MAX_STREAMS = 128
+export const BROWSER_NETWORK_TUNNEL_MAX_STREAMS = 128
 
 type BrowserNetworkTunnelOpenAdmissionContext = {
   openedStreamIds: Set<number>

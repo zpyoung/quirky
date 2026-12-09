@@ -15,6 +15,7 @@ import {
 } from '../runtime-environment-subscriptions'
 import type { PreloadApi } from '../api-types'
 import { managedQuirkydApi } from './managed-quirkyd-api'
+import { runtimePortForwardsApi } from './runtime-port-forwards-api'
 
 export const runtimeEnvironmentsApi = {
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
@@ -116,5 +117,6 @@ export const runtimeEnvironmentsApi = {
     }
   ): Promise<RuntimeEnvironmentSubscriptionHandle> =>
     subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks),
-  managedQuirkyd: managedQuirkydApi
+  managedQuirkyd: managedQuirkydApi,
+  portForwards: runtimePortForwardsApi
 } satisfies PreloadApi['runtimeEnvironments']

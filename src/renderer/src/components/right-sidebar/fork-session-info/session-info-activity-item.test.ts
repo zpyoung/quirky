@@ -4,9 +4,9 @@ import { getSessionInfoActivityItem } from './session-info-activity-item'
 
 describe('Session Info activity item', () => {
   it.each([
-    { isFolder: false, isFolderWorkspace: false, hasSshHost: false },
-    { isFolder: true, isFolderWorkspace: true, hasSshHost: false },
-    { isFolder: false, isFolderWorkspace: false, hasSshHost: true }
+    { isFolder: false, isFolderWorkspace: false, hasRemoteHost: false },
+    { isFolder: true, isFolderWorkspace: true, hasRemoteHost: false },
+    { isFolder: false, isFolderWorkspace: false, hasRemoteHost: true }
   ])('stays visible for every workspace kind', (visibility) => {
     expect(
       getVisibleRightSidebarActivityItems([getSessionInfoActivityItem()], visibility)

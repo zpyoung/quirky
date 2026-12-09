@@ -23,8 +23,8 @@ export type ActivityBarItem = {
   gitOnly?: boolean
   /** When true, shown only for folder workspaces. */
   folderOnly?: boolean
-  /** When true, shown only for workspaces on an SSH host. */
-  sshOnly?: boolean
+  /** When true, shown only for workspaces on an SSH host or a paired server. */
+  remoteHostOnly?: boolean
   /** Host-owned health indicator; plugin content cannot style this chrome. */
   statusIndicator?: CheckStatus
   /** Count pill drawn on the tab; nothing shows at zero. */

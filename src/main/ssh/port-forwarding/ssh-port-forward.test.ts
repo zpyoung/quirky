@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events'
 import { createServer } from 'node:net'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { PortForwardTornDownError, SshPortForwardManager } from './ssh-port-forward'
+import { Ssh2PortForwardProvider } from './ssh2-port-forward-provider'
+import { SystemSshPortForwardProvider } from './system-ssh-port-forward-provider'
 
 const { startSystemSshPortForwardProcessMock } = vi.hoisted(() => ({
   startSystemSshPortForwardProcessMock: vi.fn()
@@ -121,7 +123,10 @@ describe('SshPortForwardManager', () => {
   let manager: SshPortForwardManager
 
   beforeEach(() => {
-    manager = new SshPortForwardManager()
+    manager = new SshPortForwardManager({}, [
+      new Ssh2PortForwardProvider(),
+      new SystemSshPortForwardProvider()
+    ])
     startSystemSshPortForwardProcessMock.mockReset()
   })
 

@@ -1,0 +1,119 @@
+import { createServer, type Server, type Socket } from 'node:net'
+import { BROWSER_NETWORK_TUNNEL_MAX_STREAMS } from '../browser/browser-network-tunnel-open-admission'
+import { pipeUpstreamToClient } from '../browser/remote-browser-socks-upstream'
+import { createSocksClientAdmission } from '../browser/remote-browser-socks-client-owner'
+import { listenForPortForward } from '../ssh/port-forwarding/ssh2-port-forward-provider'
+import type {
+  PortForwardStartOptions,
+  SshPortForwardProvider,
+  StartedPortForward
+} from '../ssh/port-forwarding/ssh-port-forward-provider'
+import type { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
+
+// A desktop without IPv6 loopback can't hold [::1], and nothing local can listen there either.
+const IPV6_UNAVAILABLE = /EADDRNOTAVAIL|EAFNOSUPPORT|EPROTONOSUPPORT/
+
+/** A loopback listener whose connections each open one stream on the server's forward tunnel. */
+export class PairedPortForwardProvider implements SshPortForwardProvider<PairedPortForwardTunnel> {
+  canHandle(tunnel: PairedPortForwardTunnel): boolean {
+    return !tunnel.isDisposed()
+  }
+
+  async start(
+    tunnel: PairedPortForwardTunnel,
+    options: PortForwardStartOptions
+  ): Promise<StartedPortForward<PairedPortForwardTunnel>> {
+    const activeSockets = new Set<Socket>()
+    let closed = false
+    const target = { host: options.remoteHost, port: options.remotePort }
+
+    const admitClient = createSocksClientAdmission()
+    const forward = (socket: Socket): void => {
+      tunnel.open(target).then(
+        (upstream) => {
+          if (closed || socket.destroyed) {
+            upstream.destroy()
+            socket.destroy()
+            return
+          }
+          upstream.once('error', () => socket.destroy())
+          // After a clean end the socket still flushes the response; only an abrupt close cuts it.
+          upstream.once('close', () => {
+            if (!socket.writableEnded) {
+              socket.destroy()
+            }
+          })
+          socket.once('close', () => upstream.destroy())
+          socket.pipe(upstream)
+          pipeUpstreamToClient(upstream, socket)
+          socket.resume()
+        },
+        () => socket.destroy()
+      )
+    }
+    const accept = (socket: Socket): void => {
+      activeSockets.add(socket)
+      socket.on('close', () => activeSockets.delete(socket))
+      socket.on('error', () => socket.destroy())
+      admitClient(socket, () => forward(socket))
+    }
+    const listen = async (host: string, port: number): Promise<Server> => {
+      // Half-open keeps a response flowing after a client shuts down its request side.
+      const server = createServer(
+        { noDelay: true, pauseOnConnect: true, allowHalfOpen: true },
+        accept
+      )
+      server.maxConnections = BROWSER_NETWORK_TUNNEL_MAX_STREAMS
+      await listenForPortForward(server, host, port)
+      return server
+    }
+
+    const servers = [await listen(options.localHost, options.localPort)]
+    const address = servers[0]!.address()
+    const localPort = typeof address === 'object' && address ? address.port : options.localPort
+    // Browsers try [::1] first for localhost, so the forward holds that address too; a later local
+    // server there could otherwise answer the forwarded link.
+    try {
+      servers.push(await listen('::1', localPort))
+    } catch (error) {
+      if (!IPV6_UNAVAILABLE.test(error instanceof Error ? error.message : String(error))) {
+        // A client may already hold the IPv4 half; close() would wait on it forever.
+        closed = true
+        for (const socket of activeSockets) {
+          socket.destroy()
+        }
+        await new Promise((resolve) => servers[0]!.close(resolve))
+        throw error
+      }
+    }
+
+    const close = (): Promise<void> => {
+      if (closed) {
+        return Promise.resolve()
+      }
+      closed = true
+      for (const socket of activeSockets) {
+        socket.destroy()
+      }
+      return Promise.all(
+        servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve())))
+      ).then(() => {})
+    }
+
+    return {
+      entry: {
+        id: options.id,
+        connectionId: options.connectionId,
+        localPort,
+        remoteHost: options.remoteHost,
+        remotePort: options.remotePort,
+        label: options.label
+      },
+      close,
+      dispose: () => {
+        void close()
+      },
+      isLive: (current) => !closed && current === tunnel && !tunnel.isDisposed()
+    }
+  }
+}

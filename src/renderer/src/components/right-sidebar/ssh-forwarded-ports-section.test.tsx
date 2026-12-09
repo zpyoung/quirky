@@ -21,16 +21,16 @@ const forward: PortForwardEntry = {
 }
 const remapped: PortForwardEntry = { ...forward, id: 'fwd-2', localPort: 13000, label: 'remapped' }
 
-function SectionWithDialog(): React.JSX.Element {
+function SectionWithDialog({ canAdd }: { canAdd: boolean }): React.JSX.Element {
   const [state, setState] = useState<PortForwardDialogState>({ mode: 'closed' })
   return (
     <>
-      <SshForwardedPortsSection connectionId="box" onOpenDialog={setState} />
-      <SshPortForwardDialog
-        state={state}
-        activeConnectionId="box"
-        onClose={() => setState({ mode: 'closed' })}
+      <SshForwardedPortsSection
+        owner={{ kind: 'ssh', targetId: 'box' }}
+        canAdd={canAdd}
+        onOpenDialog={setState}
       />
+      <SshPortForwardDialog state={state} onClose={() => setState({ mode: 'closed' })} />
     </>
   )
 }
@@ -44,7 +44,7 @@ function renderSection(status: 'connected' | 'disconnected', forwards: PortForwa
   })
   return render(
     <TooltipProvider>
-      <SectionWithDialog />
+      <SectionWithDialog canAdd={status === 'connected'} />
     </TooltipProvider>
   )
 }

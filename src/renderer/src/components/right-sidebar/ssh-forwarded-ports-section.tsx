@@ -8,20 +8,23 @@ import { translate } from '@/i18n/i18n'
 import { SshForwardedPortRow } from './ssh-forwarded-port-row'
 import type { PortForwardDialogState } from './ssh-port-forward-dialog'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-port-urls'
+import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
 
 const NO_FORWARDS: readonly PortForwardEntry[] = []
 
-/** This client's forwards through an SSH host whose ports another endpoint scans. */
+/** This client's forwards of a host whose ports another endpoint scans: through an SSH host, or a paired server's own connection. */
 export function SshForwardedPortsSection({
-  connectionId,
+  owner,
+  canAdd,
   onOpenDialog
 }: {
-  connectionId: string
+  owner: PortForwardOwner
+  /** The owner's connection can start a forward now. */
+  canAdd: boolean
   onOpenDialog: (state: PortForwardDialogState) => void
 }): React.JSX.Element {
-  const forwards = useAppStore((s) => s.portForwardsByConnection[connectionId] ?? NO_FORWARDS)
-  const connected = useAppStore(
-    (s) => s.sshConnectionStates.get(connectionId)?.status === 'connected'
+  const forwards = useAppStore(
+    (s) => s.portForwardsByConnection[portForwardOwnerKey(owner)] ?? NO_FORWARDS
   )
   const [collapsed, setCollapsed] = useState(false)
 
@@ -49,8 +52,8 @@ export function SshForwardedPortsSection({
           type="button"
           variant="ghost"
           size="xs"
-          disabled={!connected}
-          onClick={() => onOpenDialog({ mode: 'add', defaults: { targetId: connectionId } })}
+          disabled={!canAdd}
+          onClick={() => onOpenDialog({ mode: 'add', owner, defaults: {} })}
         >
           <Plus />
           {translate('auto.components.right.sidebar.PortsPanel.a103dae837', 'Add')}
@@ -61,8 +64,9 @@ export function SshForwardedPortsSection({
           forwards.map((entry) => (
             <SshForwardedPortRow
               key={entry.id}
+              owner={owner}
               entry={entry}
-              onEdit={() => onOpenDialog({ mode: 'edit', entry })}
+              onEdit={() => onOpenDialog({ mode: 'edit', owner, entry })}
               // Why the system browser: the forward listens on this machine, while the workspace's
               // Quirky browser may be the server's or routed through the SSH host.
               onOpenInBrowser={() =>

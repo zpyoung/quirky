@@ -40,7 +40,8 @@ export function resolveNativeChatHttpLinkRouting(
       state.settings,
       sourceOwner,
       canNativeChatOpenOwnedBrowser(state, worktreeId, sourceOwner),
-      url
+      url,
+      worktreeId
     )
   }
 }

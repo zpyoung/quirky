@@ -9,7 +9,7 @@ import type { WorkspacePort, WorkspacePortScanResult } from '../../../shared/wor
 import { toast } from 'sonner'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { reselectWorkspaceKeepingHost } from './active-workspace-host'
-import { isRemoteLoopbackHttpLink } from './http-link-localhost-route'
+import { isRemoteLoopbackHttpLink, openOwnedSystemHttpLink } from './http-link-localhost-route'
 
 export type OpenHttpLinkOptions = {
   worktreeId?: string | null
@@ -140,7 +140,7 @@ export function openHttpLink(url: string, opts: OpenHttpLinkOptions = {}): void 
   // Why: a remote loopback URL only resolves in its owner's Quirky browser; a desktop fallback tab would load this machine.
   const prefersQuirky =
     openLinksInApp ||
-    (allowRemoteInApp === true && isRemoteLoopbackHttpLink(url, effectiveSourceOwner))
+    (allowRemoteInApp === true && isRemoteLoopbackHttpLink(url, effectiveSourceOwner, worktreeId))
   const modifier = resolveModifierRouting(
     Boolean(modifierHeld),
     prefersQuirky,
@@ -204,12 +204,17 @@ export function openHttpLink(url: string, opts: OpenHttpLinkOptions = {}): void 
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
   if (!localhostRoute) {
-    void window.api.shell.openUrl(url)
+    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
     return
   }
   void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
     void window.api.shell.openUrl(labeledUrl)
   })
+}
+
+/** The one renderer route to the system browser for an address already resolved for it. */
+export async function openSystemHttpLink(url: string): Promise<void> {
+  await window.api.shell.openUrl(url)
 }
 
 function localhostLabelRouteForHttpLink(

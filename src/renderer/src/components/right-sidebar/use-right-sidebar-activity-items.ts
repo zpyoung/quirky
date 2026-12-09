@@ -9,7 +9,7 @@ import { getPluginPanelActivityItems } from './plugin-panel-activity-items'
 import {
   getPortsPanelOwnerKey,
   portsPanelHostForOwnerKey,
-  portsPanelReachesSshHost
+  portsPanelReachesRemoteHost
 } from './ports-panel-host'
 import {
   collectInstalledPluginTabKeys,
@@ -60,10 +60,9 @@ export function useRightSidebarActivityItems({
   const isFolderWorkspace = activeWorkspaceScope?.type === 'folder'
   const isFolder = isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) : false)
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
-  const hasSshHost = useAppStore((s) =>
-    portsPanelReachesSshHost(
-      portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, activeWorktreeId)),
-      s.runtimeEnvironments
+  const hasRemoteHost = useAppStore((s) =>
+    portsPanelReachesRemoteHost(
+      portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, activeWorktreeId))
     )
   )
   const pluginSystemEnabled = useAppStore((s) => s.settings?.pluginSystemEnabled === true)
@@ -165,7 +164,7 @@ export function useRightSidebarActivityItems({
         icon: Plug,
         title: translate('auto.components.right.sidebar.index.441733b630', 'Ports'),
         shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
-        sshOnly: true
+        remoteHostOnly: true
       },
       {
         id: 'issues',
@@ -205,9 +204,9 @@ export function useRightSidebarActivityItems({
         : getVisibleRightSidebarActivityItems(activityItems, {
             isFolder,
             isFolderWorkspace,
-            hasSshHost
+            hasRemoteHost
           }),
-    [activityItems, alwaysOnItems, isFolder, isFolderWorkspace, hasSshHost, sidebarViewAllowed]
+    [activityItems, alwaysOnItems, isFolder, isFolderWorkspace, hasRemoteHost, sidebarViewAllowed]
   )
 
   const activeFolderWorkspaceKey = isFolderWorkspace ? (activeWorktreeId ?? null) : null
