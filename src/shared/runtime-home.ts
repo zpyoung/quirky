@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { isAbsolute } from 'node:path'
 import { isBunCompiledExecutable } from './bun-compiled-executable'
 
 export function resolveRuntimeHome(): string {
@@ -6,5 +7,6 @@ export function resolveRuntimeHome(): string {
   const usesEmbeddedBun =
     process.platform === 'darwin' &&
     (isBunCompiledExecutable() || (process.versions.bun && process.env.BUN_BE_BUN === '1'))
-  return (usesEmbeddedBun && process.env.HOME) || homedir()
+  const home = process.env.HOME
+  return usesEmbeddedBun && home && isAbsolute(home) ? home : homedir()
 }

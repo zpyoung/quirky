@@ -8,7 +8,7 @@
  * file rather than a missing implementation.
  */
 import { realpathSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import type { AppPathName } from '../../shared/app-environment'
@@ -37,9 +37,9 @@ function resolveAppDataPath(): string {
     return join(resolveRuntimeHome(), 'Library', 'Application Support')
   }
   if (process.platform === 'win32') {
-    return env('APPDATA') ?? join(homedir(), 'AppData', 'Roaming')
+    return env('APPDATA') ?? join(resolveRuntimeHome(), 'AppData', 'Roaming')
   }
-  return env('XDG_CONFIG_HOME') ?? join(homedir(), '.config')
+  return env('XDG_CONFIG_HOME') ?? join(resolveRuntimeHome(), '.config')
 }
 
 /**

@@ -108,7 +108,7 @@ export function serveWithQuirkyd(
     program: selection.runtime,
     args: [
       ...(selection.entry ? [selection.entry] : []),
-      ...quirkydServeArgs(args, webClientRoot, selection.entry ? undefined : '127.0.0.1')
+      ...quirkydServeArgs(args, webClientRoot, selection.entry ? undefined : null)
     ],
     detached: args.recipeJson === true,
     cwd: dirname(selection.entry || selection.runtime),

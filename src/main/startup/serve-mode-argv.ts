@@ -29,6 +29,8 @@ const CLI_TO_SERVE_VALUE_FLAG = new Map([
  */
 export const VALUE_TAKING_FLAGS = new Set([
   ...CLI_TO_SERVE_VALUE_FLAG.keys(),
+  '--bind',
+  '--serve-bind',
   '--serve-port',
   '--serve-pairing-address',
   '--serve-project-root',

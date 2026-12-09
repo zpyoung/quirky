@@ -46,6 +46,11 @@ describe('serveQuirkyApp: Electron serve preflight', () => {
     delete process.env.QUIRKY_USER_DATA_PATH
   })
 
+  it('does not start Electron when an explicit bind address cannot be honored', () => {
+    expect(() => serveQuirkyApp({ bind: '127.0.0.1' })).toThrow('--bind requires quirkyd')
+    expect(spawnMock).not.toHaveBeenCalled()
+  })
+
   it('never execs a second Electron main once the preflight refuses', async () => {
     preflightMock.mockReturnValue(Promise.resolve(3))
 
