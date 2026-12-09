@@ -130,7 +130,6 @@ async function readPRChecks(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<PRCheckDetail[]> {
-  void headSha
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -202,7 +201,10 @@ async function readPRChecks(
       try {
         const checks = mapGraphQLPRChecksResponse(
           ownerRepo,
-          await readGraphQLPRChecks(ownerRepo, prNumber, ghOptions)
+          await readGraphQLPRChecks(ownerRepo, prNumber, ghOptions, {
+            headSha,
+            noCache: options?.noCache
+          })
         )
         if (checks !== null) {
           return checks

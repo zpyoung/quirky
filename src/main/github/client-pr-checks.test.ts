@@ -86,7 +86,10 @@ vi.mock('./rate-limit', () => ({
 
 import { getPRChecks } from './client/check/get-pr-checks'
 import { rerunPRChecks } from './client/check/rerun-pr-checks'
-import { _resetWorkflowRunFallbackForTests } from './client/check/pr-check-graphql-read'
+import {
+  _resetChecksReadCacheForTests,
+  _resetWorkflowRunFallbackForTests
+} from './client/check/pr-check-graphql-read'
 import { _resetOwnerRepoCache } from './gh-utils'
 
 import { _resetOriginGitHubApiRepositoryCache } from './github-api-repository'
@@ -95,6 +98,7 @@ import { _resetOriginGitHubApiRepositoryCache } from './github-api-repository'
 // resolved by one test cannot leak into the next.
 beforeEach(() => {
   _resetWorkflowRunFallbackForTests()
+  _resetChecksReadCacheForTests()
   _resetOriginGitHubApiRepositoryCache()
 })
 
@@ -415,6 +419,49 @@ describe('getPRChecks', () => {
     expect(ghExecFileAsyncMock.mock.calls[1]?.[0]).toEqual(
       expect.arrayContaining(['-f', 'checksCursor=cursor-1'])
     )
+  })
+
+  it('restarts the read once when the head moves between pages', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    const pagedFirst = (headRefOid: string, name: string): { stdout: string } => {
+      const parsed = JSON.parse(
+        graphQLChecksResponse({ contexts: [graphQLCheckRun({ databaseId: 1, name })], headRefOid })
+          .stdout
+      )
+      parsed.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo =
+        { hasNextPage: true, endCursor: 'cursor-1' }
+      return { stdout: JSON.stringify(parsed) }
+    }
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce(pagedFirst('old-head', 'old'))
+      .mockResolvedValueOnce(
+        graphQLChecksResponse({
+          contexts: [graphQLCheckRun({ databaseId: 2, name: 'mixed' })],
+          headRefOid: 'new-head'
+        })
+      )
+      .mockResolvedValueOnce(
+        graphQLChecksResponse({
+          contexts: [graphQLCheckRun({ databaseId: 3, name: 'fresh' })],
+          headRefOid: 'new-head'
+        })
+      )
+
+    const checks = await getPRChecks('/repo-root', 42, 'new-head')
+
+    expect(checks.map(({ name }) => name)).toEqual(['fresh'])
+  })
+
+  it('reuses a recent read for the same head', async () => {
+    getOwnerRepoMock.mockResolvedValue({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock.mockResolvedValue(graphQLChecksResponse())
+
+    await getPRChecks('/repo-root', 42, 'head-oid')
+    await getPRChecks('/repo-root', 42, 'head-oid')
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
+
+    await getPRChecks('/repo-root', 42, 'other-head')
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(2)
   })
 
   it('retries without workflow run details when the host schema rejects them', async () => {

@@ -157,11 +157,13 @@ async function readPage(
   return payload as GraphQLPRChecksResponse
 }
 
-/**
- * Reads every page of the PR head's check contexts and check suites and returns them as one
- * response, so a PR with more than 100 checks no longer reads as the first page only.
- */
-export async function readGraphQLPRChecks(
+class PRHeadMovedError extends Error {}
+
+function headOf(response: GraphQLPRChecksResponse): string | null | undefined {
+  return response.data?.repository?.pullRequest?.headRefOid
+}
+
+async function readAllPagesOnce(
   ownerRepo: GitHubApiRepository,
   prNumber: number,
   ghOptions: GhExecOptions
@@ -171,6 +173,7 @@ export async function readGraphQLPRChecks(
   if (!commit) {
     return response
   }
+  const head = headOf(response)
   const contexts: GraphQLStatusCheckContext[] = [
     ...(commit.statusCheckRollup?.contexts?.nodes ?? [])
   ]
@@ -190,7 +193,12 @@ export async function readGraphQLPRChecks(
       info?.hasNextPage && info.endCursor && page < MAX_PAGES_PER_CONNECTION;
       page++
     ) {
-      const next = firstCommit(await readPage(ownerRepo, prNumber, ghOptions, kind, info.endCursor))
+      const nextResponse = await readPage(ownerRepo, prNumber, ghOptions, kind, info.endCursor)
+      const nextHead = headOf(nextResponse)
+      if (head && nextHead && head !== nextHead) {
+        throw new PRHeadMovedError()
+      }
+      const next = firstCommit(nextResponse)
       const connection = next ? nodesOf(next) : null
       into.push(...(connection?.nodes ?? []))
       info = connection?.pageInfo
@@ -223,4 +231,67 @@ export async function readGraphQLPRChecks(
       }
     }
   }
+}
+
+// Why: a poll that lands right after another costs up to 41 GraphQL calls; a few seconds of reuse
+// absorbs back-to-back polls without hiding a check that just finished.
+const CHECKS_READ_CACHE_TTL_MS = 5_000
+const CHECKS_READ_CACHE_MAX = 64
+const recentChecksReads = new Map<string, { at: number; response: GraphQLPRChecksResponse }>()
+
+export function _resetChecksReadCacheForTests(): void {
+  recentChecksReads.clear()
+}
+
+/**
+ * Reads every page of the PR head's check contexts and check suites and returns them as one
+ * response that belongs to a single head commit. A push between pages restarts the read once;
+ * a second move throws so the caller falls back. With a known `headSha`, a read is reused for a
+ * few seconds; without one the read is never cached because the key could not pin the head.
+ */
+export async function readGraphQLPRChecks(
+  ownerRepo: GitHubApiRepository,
+  prNumber: number,
+  ghOptions: GhExecOptions,
+  options: { headSha?: string; noCache?: boolean } = {}
+): Promise<GraphQLPRChecksResponse> {
+  const cacheKey =
+    options.headSha && !options.noCache
+      ? JSON.stringify([
+          githubRepositoryWebHost(ownerRepo),
+          ownerRepo.owner,
+          ownerRepo.repo,
+          prNumber,
+          options.headSha,
+          credentialScope(ghOptions)
+        ])
+      : null
+  if (cacheKey) {
+    const hit = recentChecksReads.get(cacheKey)
+    if (hit && Date.now() - hit.at < CHECKS_READ_CACHE_TTL_MS) {
+      return hit.response
+    }
+  }
+  let response: GraphQLPRChecksResponse
+  try {
+    response = await readAllPagesOnce(ownerRepo, prNumber, ghOptions)
+  } catch (error) {
+    if (!(error instanceof PRHeadMovedError)) {
+      throw error
+    }
+    try {
+      response = await readAllPagesOnce(ownerRepo, prNumber, ghOptions)
+    } catch (retryError) {
+      throw retryError instanceof PRHeadMovedError
+        ? new Error('PR head moved while reading checks')
+        : retryError
+    }
+  }
+  if (cacheKey && headOf(response) === options.headSha) {
+    if (recentChecksReads.size >= CHECKS_READ_CACHE_MAX) {
+      recentChecksReads.clear()
+    }
+    recentChecksReads.set(cacheKey, { at: Date.now(), response })
+  }
+  return response
 }
