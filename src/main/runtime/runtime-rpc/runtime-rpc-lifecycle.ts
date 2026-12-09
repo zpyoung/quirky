@@ -31,6 +31,7 @@ import { loadHostDescriptor, publishHostDescriptor } from '../host-descriptor'
 import { askRosterFor } from '../../fork-ask-question-tool/ask-attached-surface-roster'
 import { recordChatProviderIdentity } from '../device-registry-chat-provider-identity'
 import { createServeNetworkSourceGuard } from '../rpc/serve-network-source-policy'
+import { logClientConnection } from './runtime-rpc-client-connection-log'
 
 export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
   async start(): Promise<void> {
@@ -267,6 +268,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.handleWebSocketBinaryMessage(bytes, socket.ws)
       },
       onReady: (socket) => {
+        logClientConnection('connected', socket)
         this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
         // Why: first authenticated mobile/remote client starts path-candidate tracking.
         // Activation is a local-host concern: candidate buffers live on the
@@ -307,6 +309,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.runtime.cancelMobileDictationForConnection(socket.connectionId)
         askRosterFor(this.runtime)?.forgetConnection(socket.connectionId)
         this.binaryMessageRouter.deleteConnection(socket.connectionId)
+        logClientConnection('disconnected', socket)
         if (!hasOtherConnections) {
           this.runtime.onClientDisconnected(socket.device.clientId)
         }
