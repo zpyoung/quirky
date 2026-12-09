@@ -4,6 +4,7 @@ import { toSecureCertificateEndpoint } from '../../shared/browser-url'
 import { getProxySessionApplicationReadiness } from '../network/proxy-settings'
 import { MAX_CERTIFICATE_GRANTS, type CertificateTrustGrant } from './browser-certificate-challenge'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
+import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
 
 type CertificateIdentity = Pick<
   CertificateTrustGrant,
@@ -51,7 +52,11 @@ export class BrowserCertificateRequestGuard {
       reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
       const readiness = getProxySessionApplicationReadiness(session)
       const answer = (ready: boolean): void => {
-        callback(!ready || this.shouldBlockRequest(session, details) ? { cancel: true } : {})
+        if (!ready || this.shouldBlockRequest(session, details)) {
+          callback({ cancel: true })
+          return
+        }
+        callback(extensionNetworkSessions.get(session)?.beforeRequest(details) ?? {})
       }
       if (typeof readiness === 'boolean') {
         answer(readiness)

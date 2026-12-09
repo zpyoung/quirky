@@ -7,6 +7,10 @@ import { browserSessionRegistry } from '../browser-session-registry'
 import { isBrowserRoutePartition } from '../browser-route-identity'
 import { BrowserExtensionProfile } from './browser-extension-profile'
 import { snapshotExtensionTabs } from './api-runtime/browser-tabs'
+import {
+  openExtensionNetworkSession,
+  trackExtensionNetworkGuest
+} from './declarative-net-request/network-hooks'
 
 const FIRST_LOAD_WAIT_MS = 3_000
 
@@ -109,7 +113,8 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
   const ready = owner.prepare(
     browserSession,
     () => snapshotExtensionTabs(browserSession),
-    route ? { partition, admitted: isCurrent } : undefined
+    route ? { partition, admitted: isCurrent } : undefined,
+    (admitted) => openExtensionNetworkSession(browserSession, admitted)
   )
   const deadline = Promise.withResolvers<void>()
   const timer = setTimeout(deadline.resolve, FIRST_LOAD_WAIT_MS)
@@ -138,6 +143,7 @@ export function retainBrowserExtensionGuest(guest: WebContents): void {
   if (!binding) {
     return
   }
+  trackExtensionNetworkGuest(guest)
   const retain = (): void => {
     if (!guest.isDestroyed() && binding.isCurrent()) {
       const release = binding.profile.retain(guest.session)

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
+import { hasDeclarativeNetRequestPermission } from '../declarative-net-request/dnr-access'
+import { isDnrRegexSupported } from '../declarative-net-request/regex/regex-filter'
 import {
   extensionTabId,
   extensionTabQuery,
@@ -32,6 +34,16 @@ const invocation = z.discriminatedUnion('method', [
   z.strictObject({ method: z.literal('tabs.query'), args: z.tuple([extensionTabQuery]) }),
   z.strictObject({ method: z.literal('tabs.get'), args: z.tuple([extensionTabId]) }),
   z.strictObject({ method: z.literal('tabs.getCurrent'), args: z.tuple([]) }),
+  z.strictObject({
+    method: z.literal('declarativeNetRequest.isRegexSupported'),
+    args: z.tuple([
+      z.object({
+        regex: z.string(),
+        isCaseSensitive: z.boolean().optional(),
+        requireCapturing: z.boolean().optional()
+      })
+    ])
+  }),
   z.strictObject({
     method: z.literal('storage.managed.get'),
     args: z.union([z.tuple([]), z.tuple([managedKeys])])
@@ -97,6 +109,10 @@ function dispatch(
     case 'tabs.getCurrent':
       // A background worker never belongs to a browser tab, even if a tab is active.
       return { ok: true, value: undefined }
+    case 'declarativeNetRequest.isRegexSupported':
+      return hasDeclarativeNetRequestPermission(grant.permissions)
+        ? { ok: true, value: isDnrRegexSupported(args[0]) }
+        : { ok: false, error: 'The declarativeNetRequest permission is required' }
     case 'storage.managed.get': {
       if (!grant.permissions.has('storage')) {
         return { ok: false, error: 'The storage permission is required' }

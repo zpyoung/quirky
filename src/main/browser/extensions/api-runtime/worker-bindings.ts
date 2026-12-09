@@ -1,7 +1,7 @@
-type WorkerBoot = { endpoint: string; token: string; storage: boolean }
+type WorkerBoot = { endpoint: string; token: string; storage: boolean; dnr?: boolean }
 
 // Serialized into a standalone classic script or module. No imports or free variables.
-function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
+function installWorkerBindings({ endpoint, token, storage, dnr }: WorkerBoot): void {
   type ApiObject = Record<string, unknown>
   const object = (value: unknown): value is ApiObject => typeof value === 'object' && value !== null
   const callable = (value: unknown): value is (...args: unknown[]) => unknown =>
@@ -108,6 +108,7 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
   const getTab = method('tabs.get')
   const getCurrentTab = method('tabs.getCurrent')
   const getManagedStorage = storage ? method('storage.managed.get') : null
+  const isRegexSupported = dnr ? method('declarativeNetRequest.isRegexSupported') : null
   function expose(root: ApiObject): void {
     const tabs = namespace(root, 'tabs')
     install(tabs, 'query', queryTabs)
@@ -116,6 +117,9 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
     if (getManagedStorage) {
       const managed = namespace(namespace(root, 'storage'), 'managed')
       install(managed, 'get', getManagedStorage)
+    }
+    if (isRegexSupported) {
+      install(namespace(root, 'declarativeNetRequest'), 'isRegexSupported', isRegexSupported)
     }
   }
   expose(chrome)

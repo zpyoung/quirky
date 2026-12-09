@@ -137,6 +137,23 @@ describe('extension worker protocol', () => {
     expect((await a.call('tabs.query', [{}])).status).toBe(403)
   })
 
+  it('returns Chrome-regex support only to an extension with declarative network access', async () => {
+    const fixture = sessionFixture()
+    const call = (regex: string) =>
+      fixture.call('declarativeNetRequest.isRegexSupported', [{ regex }])
+    fixture.load(grant())
+    expect(await json(call('^(secure|static)\\.example$'))).toMatchObject({ ok: false })
+    fixture.load(grant('/profile/one', firstToken, ['declarativeNetRequestWithHostAccess']))
+    expect(await json(call('^(secure|static)\\.example$'))).toEqual({
+      ok: true,
+      value: { isSupported: true }
+    })
+    expect(await json(call('(a)\\1'))).toEqual({
+      ok: true,
+      value: { isSupported: false, reason: 'syntaxError' }
+    })
+  })
+
   it('rechecks admission when a request body completes across unload or retirement', async () => {
     const fixture = sessionFixture()
     fixture.load(grant())

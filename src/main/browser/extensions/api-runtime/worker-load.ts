@@ -13,6 +13,7 @@ import {
 } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { z } from 'zod'
+import { hasDeclarativeNetRequestPermission } from '../declarative-net-request/dnr-access'
 import {
   chromiumUrlPathPattern,
   compileExtensionUrlPattern,
@@ -228,7 +229,8 @@ export async function prepareExtensionLoad(
       browserExtensionWorkerSource({
         endpoint: EXTENSION_WORKER_CALL,
         token,
-        storage: permissions.has('storage')
+        storage: permissions.has('storage'),
+        dnr: hasDeclarativeNetRequestPermission(permissions)
       }),
       { flag: 'wx', mode: 0o600 }
     )
