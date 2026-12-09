@@ -97,7 +97,7 @@ export function createAutomationRun(
     trigger,
     workspaceId: automation.workspaceId,
     workspaceDisplayName: operations.getWorkspaceDisplayName(automation.workspaceId),
-    sessionKind: 'terminal',
+    sessionKind: automation.launchSurface === 'chat' ? 'chat' : 'terminal',
     chatSessionId: null,
     terminalSessionId: null,
     terminalPaneKey: null,
@@ -185,6 +185,8 @@ export function updateAutomationRun(
       workspaceDisplayName ??
       normalizeAutomationRunWorkspaceDisplayName(current.workspaceDisplayName ?? null) ??
       operations.getWorkspaceDisplayName(workspaceId),
+    ...(result.chatSessionId ? { sessionKind: 'chat', chatSessionId: result.chatSessionId } : {}),
+    ...(result.chatMessageId ? { chatMessageId: result.chatMessageId } : {}),
     terminalSessionId: Object.hasOwn(result, 'terminalSessionId')
       ? (result.terminalSessionId ?? null)
       : current.terminalSessionId,

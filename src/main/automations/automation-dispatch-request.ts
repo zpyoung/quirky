@@ -109,7 +109,9 @@ export async function requestAutomationDispatch(
   let target = resolveCurrentTarget()
   const refusal = describeScheduledRefusal({
     target,
-    canDispatch: Boolean(ctx.getRenderer() || ctx.headlessDispatcher)
+    canDispatch: Boolean(
+      (automation.launchSurface !== 'chat' && ctx.getRenderer()) || ctx.headlessDispatcher
+    )
   })
   if (refusal || !target.ok) {
     return refuse(refusal ?? NO_DISPATCH_HOST)
@@ -132,7 +134,7 @@ export async function requestAutomationDispatch(
     return refuse(lateRefusal ?? NO_DISPATCH_HOST)
   }
   const renderer = ctx.getRenderer()
-  if (renderer) {
+  if (renderer && automation.launchSurface !== 'chat') {
     return sendRendererDispatch(
       renderer,
       {

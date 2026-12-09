@@ -20,6 +20,7 @@ export function buildAutomationEditDraft(automation: Automation): AutomationDraf
     name: automation.name,
     prompt: automation.prompt,
     agentId: automation.agentId,
+    ...(automation.launchSurface === 'chat' ? { launchSurface: automation.launchSurface } : {}),
     extraAgentArgs: migrateLegacyAutomationLaunchArgs(automation).extraAgentArgs ?? '',
     launchOverrides: normalizeAutomationLaunchOverrides(automation.launchOverrides) ?? {},
     projectId: getAutomationRunRepoId(automation),

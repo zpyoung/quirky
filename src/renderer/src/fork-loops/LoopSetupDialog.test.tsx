@@ -90,21 +90,22 @@ vi.mock('@/components/automations/AutomationEditorPromptEditor', () => ({
   )
 }))
 
-// The cmdk popover only lists agents once opened; a native select keeps them queryable.
-vi.mock('@/components/agent/AgentCombobox', () => ({
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
   default: ({
-    agents,
     value,
     onValueChange
   }: {
-    agents: { id: string; label: string }[]
-    value: string | null
-    onValueChange: (value: string) => void
+    value: { agent: string | null }
+    onValueChange: (pick: { agent: string }) => void
   }) => (
-    <select value={value ?? ''} onChange={(event) => onValueChange(event.currentTarget.value)}>
-      {agents.map((agent) => (
-        <option key={agent.id} value={agent.id}>
-          {agent.label}
+    <select
+      aria-label="Agent"
+      value={value.agent ?? ''}
+      onChange={(event) => onValueChange({ agent: event.currentTarget.value })}
+    >
+      {mocks.detectedIds.map((agent) => (
+        <option key={agent} value={agent}>
+          {agent}
         </option>
       ))}
     </select>

@@ -130,6 +130,7 @@ function buildLoopCreateInput(
     worktreeId,
     name: autoName(draft),
     agent,
+    ...(draft.launchOverrides ? { launchOverrides: draft.launchOverrides } : {}),
     preset: draft.preset,
     config,
     ...(draft.preset === 'queue'
@@ -176,6 +177,7 @@ function detectionTargetForHost(
 function useSelectableAgents(worktreeId: string): {
   agents: AgentCatalogEntry[]
   isLocalHost: boolean
+  target: AgentDetectionTarget | undefined
 } {
   // routes by the worktree's own host; the shared hook falls back to the Active Server setting
   const hostId = useAppStore((s) => getResolvedExecutionHostIdForWorktree(s, worktreeId))
@@ -190,7 +192,7 @@ function useSelectableAgents(worktreeId: string): {
   const agents = getAgentCatalog()
     .filter((entry) => enabled.includes(entry.id))
     .sort((a, b) => isDefault(a.id) - isDefault(b.id))
-  return { agents, isLocalHost: target?.kind === 'local' }
+  return { agents, isLocalHost: target?.kind === 'local', target }
 }
 
 function LoopSetupForm({
@@ -202,7 +204,7 @@ function LoopSetupForm({
 }): React.JSX.Element {
   const [draft, setDraft] = useState<LoopSetupDraft>(INITIAL_DRAFT)
   const [submitting, setSubmitting] = useState(false)
-  const { agents, isLocalHost } = useSelectableAgents(worktreeId)
+  const { agents, isLocalHost, target } = useSelectableAgents(worktreeId)
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
   const loops = useAppStore((s) => selectLoopsForWorktree(s, worktreeId))
   const applyLoopSnapshot = useAppStore((s) => s.applyLoopSnapshot)
@@ -262,12 +264,12 @@ function LoopSetupForm({
           draft={draft}
           errors={errors}
           update={update}
-          agents={agents}
+          target={target}
           agent={agent}
           defaultAgent={defaultAgent}
           showCost={showCost}
           showCheckpointCommits={!isFolderWorkspace}
-          onAgentChange={(next) => update({ agent: next })}
+          onAgentChange={(agent, launchOverrides) => update({ agent, launchOverrides })}
         />
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-border/50 px-5 py-3">

@@ -65,7 +65,14 @@ export function useAutomationsPageController() {
     destination,
     destinationForm
   })
-  const launchOverridesGate = useAutomationLaunchOverridesGateState({ store, local, destination })
+  const { launchTarget, launchOverridesGate } = useAutomationLaunchOverridesGateState({
+    open: local.createOpen,
+    resolution:
+      local.editingAutomationId === null
+        ? destination.createDestination.control.resolution
+        : destinationForm.editHostResolution,
+    fallbackTarget: destinationForm.automationDialogTarget
+  })
   const saveAutomation = createAutomationSaveAction({
     store,
     local,
@@ -106,6 +113,7 @@ export function useAutomationsPageController() {
     draftEffects,
     editorActions,
     launchOverridesGate,
+    launchTarget,
     saveAutomation,
     managementActions,
     runActions,

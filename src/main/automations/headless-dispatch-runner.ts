@@ -66,6 +66,8 @@ export async function runHeadlessAutomationDispatch(
     workspaceId: launch.workspaceId,
     workspaceDisplayName: launch.workspaceDisplayName ?? null,
     terminalSessionId: launch.terminalSessionId,
+    ...(launch.chatSessionId ? { chatSessionId: launch.chatSessionId } : {}),
+    ...(launch.chatMessageId ? { chatMessageId: launch.chatMessageId } : {}),
     terminalPaneKey: launch.terminalPaneKey ?? null,
     terminalPtyId: launch.terminalPtyId ?? null,
     ...(launch.launchSettings ? { launchSettings: launch.launchSettings } : {})

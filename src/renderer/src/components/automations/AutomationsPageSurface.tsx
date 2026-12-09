@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react'
 import { translate } from '@/i18n/i18n'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { AUTOMATION_CHAT_LAUNCH_CAPABILITY } from '../../../../shared/automation-runtime-capabilities'
+import { lastVerifiedRuntimeStatus } from '../../../../shared/runtime-host-status'
 import { AutomationEditorDialog } from './AutomationEditorDialog'
 import { AutomationsDetailPane } from './AutomationsDetailPane'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
@@ -32,12 +34,22 @@ export function AutomationsPageSurface({
     draftEffects,
     editorActions,
     launchOverridesGate,
+    launchTarget,
     saveAutomation,
     managementActions,
     runActions,
     externalActions,
     openRunWorkspace
   } = controller
+  const editorEnvironment = launchTarget.kind === 'environment' ? launchTarget.environmentId : null
+  const editorSupportsChat =
+    editorEnvironment === null ||
+    lastVerifiedRuntimeStatus(
+      store.runtimeStatusByEnvironmentId.get(editorEnvironment)
+    )?.capabilities?.includes(AUTOMATION_CHAT_LAUNCH_CAPABILITY) === true
+  const editorSshConnection = destinationForm.dialogRepos.find(
+    (repo) => repo.id === local.draft.projectId
+  )?.connectionId
   const {
     projectHostSetups,
     repoMap,
@@ -158,6 +170,18 @@ export function AutomationsPageSurface({
         isSaving={isSaving}
         canSave={presentation.canSaveDraft}
         launchOverridesGate={launchOverridesGate}
+        agentTarget={
+          editorEnvironment
+            ? {
+                kind: 'runtime',
+                environmentId: editorEnvironment,
+                worktreeId: draft.workspaceId || undefined
+              }
+            : editorSshConnection
+              ? { kind: 'ssh', connectionId: editorSshConnection }
+              : { kind: 'local', worktreeId: draft.workspaceId || undefined }
+        }
+        allowChat={editorSupportsChat && (!editorSshConnection || editorEnvironment !== null)}
         createDestination={destination.createDestination.control}
         editDestination={destinationForm.editDestinationControl}
         notice={editorNotice}

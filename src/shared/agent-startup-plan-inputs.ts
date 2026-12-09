@@ -1,4 +1,8 @@
 import type { GlobalSettings } from './global-settings-types'
+import {
+  agentLaunchOverridesToSessionOptionValues,
+  inheritAgentLaunchOptions
+} from './fork-automation-launch-settings/agent-launch-overrides'
 import type { SessionOptionValue } from './native-chat-session-options'
 import type { TuiAgent } from './tui-agent'
 import { resolveTuiAgentLaunchArgs, resolveTuiAgentLaunchEnv } from './tui-agent-launch-defaults'
@@ -10,7 +14,11 @@ import { resolveLocalWindowsAgentStartupShell } from './windows-terminal-shell'
 export type AgentStartupSettings = Partial<
   Pick<
     GlobalSettings,
-    'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'terminalWindowsShell'
+    | 'agentCmdOverrides'
+    | 'agentDefaultArgs'
+    | 'agentDefaultEnv'
+    | 'terminalWindowsShell'
+    | 'agentLaunchDefaults'
   >
 >
 
@@ -51,7 +59,20 @@ export function resolveAgentStartupPlanInputs(args: {
   shell: AgentStartupShell | undefined
   sessionOptions?: Record<string, SessionOptionValue> | undefined
 }): AgentStartupPlanInputs {
-  const { agent, settings, platform, isRemote, sessionOptions } = args
+  const { agent, settings, platform, isRemote } = args
+  const defaults = settings.agentLaunchDefaults?.[agent]
+  let sessionOptions = args.sessionOptions
+  if (defaults) {
+    const { model, ...optionValues } = sessionOptions ?? {}
+    sessionOptions = agentLaunchOverridesToSessionOptionValues(
+      inheritAgentLaunchOptions(
+        sessionOptions
+          ? { model: typeof model === 'string' ? model : undefined, optionValues }
+          : undefined,
+        defaults
+      )
+    )
+  }
   // A per-launch override wins over the Settings default; `null` is "no arguments", so this
   // tests for absence rather than falsiness.
   let agentArgs =
