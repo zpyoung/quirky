@@ -6,6 +6,7 @@ import {
 } from '../terminal/quick-commands'
 import { MOBILE_AI_VAULT_CAPABILITY } from '../agent-history/agent-history-capability'
 import { TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
+import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../src/shared/program-status/protocol'
 import { structuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accepted-effects'
 import type { SessionTabsStreamSource } from './mobile-session-tabs-stream-health'
@@ -149,6 +150,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
   }, [connState])
 
   const hostQueryReplyInputSupportedRef = useRef(false)
+  const hostProgramStatusSupportedRef = useRef(false)
 
   useEffect(() => {
     if (!client || connState !== 'connected') {
@@ -159,6 +161,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       setQuickCommandAgentPromptMaxLength(null)
       setShowQuickCommands(false)
       hostQueryReplyInputSupportedRef.current = false
+      hostProgramStatusSupportedRef.current = false
       return
     }
     // Why: a client swap can keep the route connected while moving to an older
@@ -170,6 +173,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     setQuickCommandAgentPromptMaxLength(null)
     setShowQuickCommands(false)
     hostQueryReplyInputSupportedRef.current = false
+    hostProgramStatusSupportedRef.current = false
     // Why: the probe retries — a relay→direct cutover or request timeout rejects
     // status.get without changing connState, which used to latch these hidden.
     return startRuntimeCapabilityProbe(client, (capabilities) => {
@@ -182,6 +186,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       // so a forwarded xterm reply would become floor-stealing shell input.
       hostQueryReplyInputSupportedRef.current = capabilities.includes(
         TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY
+      )
+      hostProgramStatusSupportedRef.current = capabilities.includes(
+        PROGRAM_STATUS_RUNTIME_CAPABILITY
       )
     })
   }, [client, connState])
@@ -197,7 +204,8 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     requestTerminalInventoryRecovery,
     pendingTerminalRecoveryContextKey,
     parkedPendingTerminalContext,
-    hostQueryReplyInputSupportedRef
+    hostQueryReplyInputSupportedRef,
+    hostProgramStatusSupportedRef
   }
 }
 

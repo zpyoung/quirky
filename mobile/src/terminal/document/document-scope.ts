@@ -1,3 +1,4 @@
+import { TerminalKittyKeyboardModeTracker } from '../../../../src/shared/terminal-kitty-keyboard-mode-tracker'
 import type { TerminalLaidOutCellBox } from '../terminal-cell-box'
 import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
 import {
@@ -88,6 +89,8 @@ export type TerminalDocumentState = {
   sgrMouseMode: boolean
   /** `mouse-mode-decset-scan`: whether the TUI asked for SGR pixel (1016) mouse reports. */
   sgrMousePixelsMode: boolean
+  /** `terminal-init`, `mode-mirroring`: the host's keyboard modes, tracked as desktop's panes track them. */
+  keyboardModes: TerminalKittyKeyboardModeTracker
   /** `text-scaling`: the scroll indicator's hide timer. */
   scrollIndicatorHideTimer: ReturnType<typeof setTimeout> | null
   /** `viewport-transform`: host message ids already handled, to drop repeats. */
@@ -232,6 +235,9 @@ export type TerminalDocumentModes = {
   mouseTrackingMode: string
   sgrMouseMode: boolean
   sgrMousePixelsMode: boolean
+  applicationCursorKeysMode: boolean
+  kittyKeyboardFlags: number
+  modifyOtherKeys: number
 }
 
 /** One entry of the write queue: a chunk, a boundary callback, or a consumed slot. */
@@ -265,7 +271,10 @@ function createTerminalDocumentState(): TerminalDocumentState {
       altScreen: false,
       mouseTrackingMode: 'none',
       sgrMouseMode: false,
-      sgrMousePixelsMode: false
+      sgrMousePixelsMode: false,
+      applicationCursorKeysMode: false,
+      kittyKeyboardFlags: 0,
+      modifyOtherKeys: 0
     },
     everReady: false,
     mouseEncodingKnown: false,
@@ -273,6 +282,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     trackedMouseTrackingMode: 'none',
     sgrMouseMode: false,
     sgrMousePixelsMode: false,
+    keyboardModes: new TerminalKittyKeyboardModeTracker(),
     scrollIndicatorHideTimer: null,
     handledMessageIds: [],
     currentTextScale: 1,

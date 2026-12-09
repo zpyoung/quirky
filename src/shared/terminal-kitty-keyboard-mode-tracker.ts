@@ -139,6 +139,21 @@ export class TerminalKittyKeyboardModeTracker {
   }
 
   /**
+   * Scan snapshot screen selection before owner-proven flags. A constructor-fresh mirror's zero
+   * proves nothing about a reattached PTY, so it demotes first; a mirror already grounded in the
+   * PTY's stream keeps its state unless the owner supplies evidence.
+   */
+  adoptSnapshot(snapshotData: string, provenFlags: number | undefined): void {
+    if (provenFlags !== undefined || !this.baselineProven) {
+      this.resetForSnapshot()
+    }
+    this.scanReplay(snapshotData)
+    if (provenFlags !== undefined) {
+      this.restoreSnapshotFlags(provenFlags)
+    }
+  }
+
+  /**
    * Adopt the effective flags the snapshot owner proved at the snapshot's own
    * sequence boundary. Only the ACTIVE screen becomes known — the inactive
    * screen's slot and both push stacks stay unproven because current snapshot

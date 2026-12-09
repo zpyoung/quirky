@@ -316,7 +316,8 @@ describe('the bundled native document', () => {
     // both shared with the app. 52: `cell-metrics` and `selection-mode` split out to break cycles.
     // 53: the bottom row backdrop extends a uniform row into the fractional gap.
     // 55: OSC 52 copies reach the device through desktop's own parser, `src/shared/osc52-clipboard`.
-    expect(inputs).toHaveLength(55)
+    // 61: desktop's Kitty keyboard tracker and the OSC 7501 responder, so the phone answers and encodes keys like a pane.
+    expect(inputs).toHaveLength(61)
     expect(script).not.toContain('__commonJS')
     // `__esm` wrappers are esbuild's answer to a cycle, and a cycle would make a module's top level
     // run at first import rather than where the bundle places it.

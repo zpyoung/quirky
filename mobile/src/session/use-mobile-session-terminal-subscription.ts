@@ -11,7 +11,6 @@ import {
   runTerminalViewportFitPass
 } from './mobile-terminal-viewport-resubscribe'
 import { updateTerminalCwdFromStreamEvent } from './mobile-session-route-helpers'
-import type { MobileDisplayMode } from './mobile-session-route-types'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
 
 /** Derived from constants, so it is read once rather than on every subscribe. */
@@ -125,6 +124,16 @@ export function useMobileSessionTerminalSubscription(
         }
       })
 
+      const adoptDisplayMode = (displayMode: unknown) => {
+        if (displayMode !== 'auto' && displayMode !== 'phone' && displayMode !== 'desktop') {
+          return
+        }
+        // Reuse mode Map on no-op frames so every stream pass cannot rerender the route.
+        setTerminalModes((prev) =>
+          prev.get(handle) === displayMode ? prev : new Map(prev).set(handle, displayMode)
+        )
+      }
+
       // Why: viewport is embedded in the subscribe params so the server auto-fits before serializing scrollback (no focus→safeFit race).
       const stopStream = subscribeMobileTerminalSafely(
         client,
@@ -205,15 +214,10 @@ export function useMobileSessionTerminalSubscription(
               return
             }
             const frame = terminalFrameRef.current
-            ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, frame })
+            const kittyFlags = data.kittyKeyboardFlags
+            ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, kittyFlags, frame })
             initializedHandlesRef.current.add(handle)
-            if (data.displayMode) {
-              const displayMode = data.displayMode as MobileDisplayMode
-              // Why: same-mode frames must keep the Map identity, or every stream pass re-renders the whole route.
-              setTerminalModes((prev) =>
-                prev.get(handle) === displayMode ? prev : new Map(prev).set(handle, displayMode)
-              )
-            }
+            adoptDisplayMode(data.displayMode)
             // Why: cold-start refit — init()'s fit can run against a transient scrollWidth, so re-fire against a settled DOM.
             lifetime.scheduleSettledFit(ref)
             // Why: a subscribe without a viewport (no reported cell box) measures after init and
@@ -279,18 +283,13 @@ export function useMobileSessionTerminalSubscription(
                 initialData: serialized,
                 preserveScroll: true,
                 oscLinks,
+                kittyFlags: data.kittyKeyboardFlags,
                 frame: terminalFrameRef.current
               })
             } else {
               getTerminalRef(handle)?.resize(cols, rows, terminalFrameRef.current)
             }
-            if (data.displayMode) {
-              const displayMode = data.displayMode as MobileDisplayMode
-              // Why: same-mode frames must keep the Map identity, or every stream pass re-renders the whole route.
-              setTerminalModes((prev) =>
-                prev.get(handle) === displayMode ? prev : new Map(prev).set(handle, displayMode)
-              )
-            }
+            adoptDisplayMode(data.displayMode)
             lifetime.scheduleSettledFit(getTerminalRef(handle))
           }
         },

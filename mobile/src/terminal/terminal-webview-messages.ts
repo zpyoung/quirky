@@ -14,6 +14,7 @@ export type TerminalWebViewCommand =
       rows: number
       initialData?: string
       oscLinks?: TerminalOscLinkRange[]
+      kittyKeyboardFlags?: number
       terminalTheme?: RuntimeMobileTerminalTheme
       fontScale?: number
       // Why: width-reflow re-streams replay the same content rewrapped at new

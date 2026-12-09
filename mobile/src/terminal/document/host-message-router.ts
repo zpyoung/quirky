@@ -24,6 +24,7 @@ export type TerminalHostMessage = {
   fontScale?: number
   preserveScroll?: boolean
   oscLinks?: unknown
+  kittyKeyboardFlags?: unknown
   data?: string
   frame?: { width: number; height: number } | null
 }
@@ -64,7 +65,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       msg.terminalTheme,
       msg.fontScale,
       msg.preserveScroll!,
-      msg.oscLinks
+      msg.oscLinks,
+      msg.kittyKeyboardFlags
     )
   } else if (msg.type === 'set-font-scale') {
     // Why: ignore RN echoing back the value a pinch just set (msg.fontScale ===

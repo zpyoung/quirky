@@ -6,6 +6,11 @@ import {
   type KeybindingOverrides,
   type TerminalShortcutPolicy
 } from '../../../../shared/keybindings'
+import {
+  encodeModifyOtherKeysEnter,
+  encodeTerminalShiftEnter,
+  TERMINAL_CTRL_BACKSPACE_INPUT
+} from '../../../../shared/terminal-modified-enter-encoding'
 import type { WindowsShiftEnterEncoding } from './terminal-windows-shift-enter'
 import {
   resolveTerminalOptionShortcutAction,
@@ -67,19 +72,6 @@ export type TerminalShortcutAction =
     }
   | { type: 'trackNativeOptionDeadKey' }
   | { type: 'switchInputSource' }
-
-/**
- * `ESC CR` is both Quirky's legacy Shift+Enter and xterm's Alt+Enter, and pi reads it as
- * one or the other depending on whether ITS kitty query was answered, which the pane
- * cannot observe (STA-7701, pi-0-74-*-esc-cr fixtures). An app that armed
- * modifyOtherKeys decodes xterm's `CSI 27 ; mod ; 13 ~` the same way in both states.
- */
-function encodeModifyOtherKeysEnter(
-  getModifyOtherKeys: (() => number) | undefined,
-  modifier: 2 | 3
-): string | null {
-  return (getModifyOtherKeys?.() ?? 0) > 0 ? `\x1b[27;${modifier};13~` : null
-}
 
 /**
  * Resolves terminal keyboard events before xterm receives them, centralizing
@@ -189,12 +181,12 @@ export function resolveTerminalShortcutAction(
     const hasTrustedWindowsCsiU = windowsHost && getWindowsShiftEnterEncoding?.() === 'csi-u'
     // Why: CSI-u is application input, not universal; without trusted Windows evidence, require active KKP negotiation.
     const canSendCsiU = hasTrustedWindowsCsiU || (getKittyKeyboardFlagsActivePane?.() ?? 0) > 0
-    if (canSendCsiU) {
-      return { type: 'sendInput', data: '\x1b[13;2u' }
-    }
     return {
       type: 'sendInput',
-      data: encodeModifyOtherKeysEnter(getModifyOtherKeysActivePane, 2) ?? '\x1b\r'
+      data: encodeTerminalShiftEnter({
+        canSendCsiU,
+        modifyOtherKeys: getModifyOtherKeysActivePane?.() ?? 0
+      })
     }
   }
 
@@ -207,7 +199,7 @@ export function resolveTerminalShortcutAction(
     (getKittyKeyboardFlagsActivePane?.() ?? 0) === 0
   ) {
     // Why: without modifyOtherKeys, xterm's own `ESC CR` stays the Alt+Enter encoding.
-    const data = encodeModifyOtherKeysEnter(getModifyOtherKeysActivePane, 3)
+    const data = encodeModifyOtherKeysEnter(getModifyOtherKeysActivePane?.() ?? 0, 3)
     if (data) {
       return { type: 'sendInput', data }
     }
@@ -239,7 +231,7 @@ export function resolveTerminalShortcutAction(
     !event.shiftKey &&
     event.key === 'Backspace'
   ) {
-    return { type: 'sendInput', data: '\x17' }
+    return { type: 'sendInput', data: TERMINAL_CTRL_BACKSPACE_INPUT }
   }
 
   if (isMac && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
