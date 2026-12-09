@@ -118,6 +118,7 @@ export type RuntimeStore = {
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     nestedWorkerMaxDepth?: GlobalSettings['nestedWorkerMaxDepth']
     orchestrationWorkerAutoReleaseEnabled?: GlobalSettings['orchestrationWorkerAutoReleaseEnabled']
+    orchestrationCoordinatorWorkerApprovals?: GlobalSettings['orchestrationCoordinatorWorkerApprovals']
     orchestrationRunRetentionEnabled?: GlobalSettings['orchestrationRunRetentionEnabled']
     consultPeers?: GlobalSettings['consultPeers']
     consultBudgetPerMessage?: GlobalSettings['consultBudgetPerMessage']

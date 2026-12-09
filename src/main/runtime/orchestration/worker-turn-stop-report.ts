@@ -19,6 +19,7 @@ export type WorkerTurnStop = {
   lastOutput: string | undefined
   /** Why the process ended, for an `exited` stop. */
   exitCause?: string
+  approval?: { id: string; title: string }
 }
 
 export type WorkerTurnStopDispatch =
@@ -60,6 +61,13 @@ function describeStop(stop: WorkerTurnStop, task: string, dispatchId: string): s
     stop.reason === 'exited'
       ? 'The Dispatch is still open. Stop the worker, then retry it or tell the user.'
       : `The Dispatch is still open. Answer it with \`quirky orchestration send --to dispatch:${dispatchId}\`, retry it, or stop the worker.`,
+    ...(stop.approval
+      ? [
+          `Approval: ${replaceDispatchCapabilities(stop.approval.title).value}`,
+          `Prompt ID: ${stop.approval.id}`,
+          'If the user enabled coordinator approvals, answer only this prompt with `quirky orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason <reason>`. Otherwise ask the user to open the worker.'
+        ]
+      : []),
     ...(output
       ? [
           'Last output:',

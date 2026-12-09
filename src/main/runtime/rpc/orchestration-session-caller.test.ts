@@ -60,7 +60,13 @@ const NAMES_NO_RESOLVED_PARTY: Readonly<Record<string, string>> = {
   'orchestration.federationAttachStart terminal': 'names the remote worker terminal',
   'orchestration.workerTerminalUserInput terminal': 'names the worker terminal',
   'orchestration.workerTerminalUserInput sessionId':
-    'names the worker session, as its terminal does'
+    'names the worker session, as its terminal does',
+  'orchestration.workerAutoClose terminal': 'names the worker terminal',
+  'orchestration.workerAutoClose sessionId': 'names the worker session',
+  'orchestration.workerKeepOpen terminal': 'names the worker terminal',
+  'orchestration.workerKeepOpen sessionId': 'names the worker session',
+  'orchestration.workerChatTouch terminal': 'names the worker terminal',
+  'orchestration.workerChatTouch sessionId': 'names the worker session'
 }
 
 /** One request per identity-consulting method, valid enough to reach the dispatcher entry. */
@@ -72,6 +78,7 @@ const MINIMAL_PARAMS: Readonly<Record<string, Record<string, unknown>>> = {
   'orchestration.send': { subject: 's', to: 'term_worker' },
   'orchestration.reply': { id: 'msg_missing', body: 'b' },
   'orchestration.ask': { question: 'q', to: 'term_worker' },
+  'orchestration.approvalAnswer': { dispatch: 'ctx_missing', prompt: 'prompt', decision: 'deny' },
   'orchestration.dispatch': { task: 'task_missing', to: 'term_worker' },
   'orchestration.gateCreate': { task: 'task_missing', question: 'q' },
   'orchestration.gateResolve': { id: 'gate_missing', resolution: 'r' },

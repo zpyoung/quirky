@@ -544,6 +544,18 @@ export class StructuredAgentSessionHost {
       : null
   }
 
+  /** A prompt from the currently owned child; historical or timed-out prompts cannot be answered. */
+  readCurrentApproval = (sessionId: string, itemId: string) => {
+    const item = this.sessions.get(sessionId)?.journal.item(itemId)
+    const fence = this.deps.store.getRecord(sessionId)?.lease.runtimeFence
+    return item?.body.kind === 'approval' &&
+      item.body.resolution.state === 'pending' &&
+      fence !== undefined &&
+      this.currentWork(sessionId)?.isCurrentItem(itemId)
+      ? { body: item.body, revision: item.revision, fence }
+      : null
+  }
+
   /** Whether the chat's own agent is working (a running turn or a send it owes); a closed chat
    *  is opened to read it. */
   isWorking = async (sessionId: string): Promise<boolean> => {

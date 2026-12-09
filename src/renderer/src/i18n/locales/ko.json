@@ -7653,6 +7653,8 @@
           "nestedWorkerDepthDescription": "하위 에이전트를 몇 단계까지 생성할 수 있는지 설정합니다. 1이면 조율 에이전트만 하위 에이전트를 생성할 수 있고, 생성된 하위 에이전트는 자신의 하위 에이전트를 생성할 수 없습니다.",
           "workerAutoReleaseTitle": "작업을 마친 워커 자동 해제",
           "workerAutoReleaseDescription": "워커가 완료를 보고하면 Quirky가 출력을 저장하고, 열린 상태로 유지하도록 선택하지 않은 경우 유예 기간 후 워커를 닫습니다.",
+          "coordinatorApprovalsTitle": "조율 에이전트가 워커의 권한 요청에 응답하도록 허용",
+          "coordinatorApprovalsDescription": "조율 에이전트는 워커의 채팅에서 권한 요청을 한 번에 하나씩 허용하거나 거부할 수 있습니다. 허용되면 다시 묻지 않고 명령을 실행하거나 파일을 변경할 수 있습니다.",
           "runRetentionTitle": "완료된 오케스트레이션 기록 지우기",
           "runRetentionDescription": "완료된 Run을 메시지 및 워커 기록과 함께 마지막 활동 하루 후에 삭제하여 오케스트레이션 데이터베이스를 작게 유지합니다. 워크스트림이 소유한 Run과 열린 터미널이 아직 사용하는 Run은 유지됩니다. 모든 Run을 보관하려면 끄세요.",
           "runRetentionKeywordHistory": "기록",

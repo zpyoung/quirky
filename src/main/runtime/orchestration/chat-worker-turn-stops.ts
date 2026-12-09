@@ -1,3 +1,4 @@
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type {
   AgentSessionStatusSummary,
   AgentSessionTurnCompletionEvent
@@ -73,9 +74,16 @@ export function chatWorkerTurnStopReporter(deps: WorkerTurnStopReportDeps) {
       const db = stop ? deps.getDb() : null
       const status = stop ? readStatus(stop.sessionId) : undefined
       // A queued follow-up already started the next turn.
-      if (!stop || !db || status?.status === 'working') {
+      if (!stop || !db || (event.type !== 'prompt' && status?.status === 'working')) {
         return
       }
+      const approval =
+        event.type === 'prompt'
+          ? getStructuredAgentSessionHost()?.readCurrentApproval(
+              stop.sessionId,
+              event.prompt.promptId
+            )
+          : null
       for (const { dispatch, from } of chatWorkerDispatches(stop.sessionId, db)) {
         reportWorkerTurnStop(
           db,
@@ -84,7 +92,12 @@ export function chatWorkerTurnStopReporter(deps: WorkerTurnStopReportDeps) {
             from,
             stopKey: stop.stopKey,
             reason: stop.reason,
-            lastOutput: status?.lastAssistantMessage
+            lastOutput: approval?.body.detail ?? status?.lastAssistantMessage,
+            ...(approval && event.type === 'prompt'
+              ? {
+                  approval: { id: event.prompt.promptId, title: approval.body.title }
+                }
+              : {})
           },
           deps
         )

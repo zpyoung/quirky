@@ -3,6 +3,7 @@ import type { RuntimeAiVaultCommands } from './runtime-ai-vault-commands'
 import type { RuntimeBrowserDriverController } from './runtime-browser-driver-controller'
 import type { RuntimeClientEventBus } from './runtime-client-event-bus'
 import type { RuntimeMessageWaiters } from './runtime-message-waiters'
+import { questionAnswerWaitPrefix } from './orchestration/question-answer-delivery'
 import type { RuntimeMobileDictationController } from './runtime-mobile-dictation-controller'
 import type { RuntimeMobileNotificationController } from './runtime-mobile-notification-controller'
 import type { RuntimeMobileSpeechCatalog } from './runtime-mobile-speech-catalog'
@@ -195,6 +196,11 @@ export function installRuntimeServiceCommandSurface(
     reclaimBrowserForDesktop: browsers.reclaimForDesktop.bind(browsers),
     waitForMessage: waiters.wait.bind(waiters),
     notifyMessageWaiters: waiters.notify.bind(waiters),
-    cancelMessageWaiters: waiters.cancel.bind(waiters)
+    cancelMessageWaiters: (handle: string) => {
+      waiters.cancel(handle)
+      if (handle.startsWith('dispatch:')) {
+        waiters.notifyPrefix(questionAnswerWaitPrefix(handle.slice('dispatch:'.length)))
+      }
+    }
   })
 }

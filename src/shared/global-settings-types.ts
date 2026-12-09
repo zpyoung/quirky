@@ -298,6 +298,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nestedWorkerMaxDepth?: number
   /** Release a settled worker after its grace period unless kept open. */
   orchestrationWorkerAutoReleaseEnabled?: boolean
+  /** User opt-in for an attested coordinator to answer scoped worker approvals. */
+  orchestrationCoordinatorWorkerApprovals?: boolean
   /** Settings > Peers. Renderer-writable only, like `nestedWorkerMaxDepth`, so an agent cannot
    *  add a peer through `quirky settings update`. */
   consultPeers?: SavedPeer[]

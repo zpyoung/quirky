@@ -1,6 +1,7 @@
 import { settledWriteStub } from '../../providers/settled-pty-write-stub'
 import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService, OrchestrationDb } from '../quirky-runtime-test-mocks.spec'
+import { MessageWake } from '../runtime-message-waiters'
 import {
   InMemoryOrchestrationMessages,
   bindSinglePtyRun,
@@ -155,7 +156,7 @@ describe('QuirkyRuntimeService', () => {
       })
       runtime.notifyMessageArrived('run:run_stale_waiter', 'worker_done')
 
-      await expect(staleWait).resolves.toBe('notified')
+      await expect(staleWait).resolves.toBeInstanceOf(MessageWake)
       expect(write).not.toHaveBeenCalled()
 
       db.insertMessage({

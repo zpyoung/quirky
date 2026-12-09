@@ -7690,6 +7690,8 @@
           "nestedWorkerDepthDescription": "起動されたワーカーが、さらに自分のワーカーを起動できる世代数です。1 にすると Agent ツリーはフラットになります。コーディネーターがワーカーを起動し、そのワーカーはワーカーを起動しません。",
           "workerAutoReleaseTitle": "完了したワーカーを自動で解放",
           "workerAutoReleaseDescription": "ワーカーが完了を報告すると、Quirky は出力を保存します。開いたままにする設定をしなければ、猶予期間の経過後にワーカーを閉じます。",
+          "coordinatorApprovalsTitle": "コーディネーターにワーカーの承認要求への回答を許可",
+          "coordinatorApprovalsDescription": "コーディネーターはワーカーのチャットで許可要求を 1 件ずつ承認または拒否できます。承認すると、再確認なしにコマンドの実行やファイルの変更が行われることがあります。",
           "runRetentionTitle": "完了したオーケストレーション履歴を消去",
           "runRetentionDescription": "完了した Run を、そのメッセージやワーカー記録とともに、最後の活動から 1 日後に削除し、オーケストレーションのデータベースを小さく保ちます。ワークストリームが所有する Run と、開いているターミナルがまだ使用している Run は保持されます。すべての Run を残すにはオフにしてください。",
           "runRetentionKeywordHistory": "履歴",

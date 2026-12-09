@@ -195,6 +195,26 @@ export function OrchestrationPane({
 
       {showLocalRuntimeSettings ? (
         <SettingsSwitchRow
+          label={translate(
+            'auto.components.settings.OrchestrationPane.coordinatorApprovalsTitle',
+            'Let coordinators answer worker approvals'
+          )}
+          description={translate(
+            'auto.components.settings.OrchestrationPane.coordinatorApprovalsDescription',
+            'A coordinator can allow or deny one permission request at a time in its chat workers. Allowed requests can run commands or change files without asking you again.'
+          )}
+          checked={settings.orchestrationCoordinatorWorkerApprovals === true}
+          onChange={() => {
+            void updateSettings({
+              orchestrationCoordinatorWorkerApprovals:
+                settings.orchestrationCoordinatorWorkerApprovals !== true
+            })
+          }}
+        />
+      ) : null}
+
+      {showLocalRuntimeSettings ? (
+        <SettingsSwitchRow
           label={getOrchestrationRunRetentionTitle()}
           description={getOrchestrationRunRetentionDescription()}
           checked={isOrchestrationRunRetentionEnabled(settings)}

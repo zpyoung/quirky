@@ -5,7 +5,7 @@ import type {
 } from '../../shared/runtime-terminal-contracts'
 import { RuntimeMachineName } from './runtime-machine-name'
 import { QuirkyRuntimeService } from './quirky-runtime'
-import { makeTuiIdleLeaf, makeTuiIdlePty } from './tui-idle-wait-test-harness'
+import { makeTuiIdlePty } from './tui-idle-wait-test-harness'
 import { readFileSync } from 'node:fs'
 import { makeAgentStatusStoreWiring } from './agent-status-store-wiring.test-fixture'
 import { join } from 'node:path'
@@ -573,37 +573,53 @@ describe('terminal wait ownership', () => {
     expect(await second).toBeNull()
   })
 
-  it('rechecks current leaf evidence before delivery and coalesces repeated refusals', async () => {
-    let leaf = makeTuiIdleLeaf({ lastOutputAt: Date.now(), lastAgentStatus: 'working' })
+  it('rechecks current PTY evidence before delivery and coalesces repeated refusals', async () => {
+    const pty = makeTuiIdlePty({ lastOutputAt: Date.now(), lastAgentStatus: 'working' })
     const deliver = vi.fn()
     const runtime = new QuirkyRuntimeService()
-    const key = runtime['getLeafKey'](leaf.tabId, leaf.leafId)
-    runtime['leaves'].set(key, leaf)
-    runtime['deliverPendingMessagesForLeaf'] = deliver
-    expect(runtime['checkDeliverySettledAndArmRecheck'](leaf)).toBe(false)
-    expect(runtime['checkDeliverySettledAndArmRecheck'](leaf)).toBe(false)
+    runtime['ptysById'].set(pty.ptyId, pty)
+    runtime['getOrchestrationMailboxTerminal'] = () => ({
+      ptyId: pty.ptyId,
+      handle: 'term-worker',
+      paneKeys: [],
+      lastAgentStatus: 'working',
+      lastAgentStatusObservedLive: true
+    })
+    vi.spyOn(runtime['orchestrationMailboxNotifications'], 'hasDeliverableMail').mockReturnValue(
+      true
+    )
+    runtime['deliverPendingMessagesForPty'] = deliver
+    expect(runtime['checkDeliverySettledAndArmRecheck'](pty.ptyId)).toBe(false)
+    expect(runtime['checkDeliverySettledAndArmRecheck'](pty.ptyId)).toBe(false)
     expect(vi.getTimerCount()).toBe(1)
-    leaf = makeTuiIdleLeaf({ lastOutputAt: Date.now(), lastAgentStatus: 'idle' })
-    runtime['leaves'].set(key, leaf)
+    runtime['ptysById'].set(pty.ptyId, makeTuiIdlePty({ lastAgentStatus: 'idle' }))
     await vi.advanceTimersByTimeAsync(3050)
-    expect(deliver).toHaveBeenCalledOnce()
-    expect(deliver).toHaveBeenCalledWith(leaf)
+    expect(deliver).toHaveBeenCalledExactlyOnceWith(pty.ptyId)
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('cancels only the delivery recheck belonging to its runtime', async () => {
-    const leaf = makeTuiIdleLeaf({ lastOutputAt: Date.now(), lastAgentStatus: 'working' })
+  it('cancels only the delivery recheck belonging to its runtime', () => {
+    const pty = makeTuiIdlePty({ lastAgentStatus: 'working' })
     const first = new QuirkyRuntimeService()
     const second = new QuirkyRuntimeService()
-    const key = first['getLeafKey'](leaf.tabId, leaf.leafId)
-    first['leaves'].set(key, leaf)
-    second['leaves'].set(key, leaf)
-    first['checkDeliverySettledAndArmRecheck'](leaf)
-    second['checkDeliverySettledAndArmRecheck'](leaf)
+    for (const runtime of [first, second]) {
+      runtime['ptysById'].set(pty.ptyId, pty)
+      runtime['getOrchestrationMailboxTerminal'] = () => ({
+        ptyId: pty.ptyId,
+        handle: 'term-worker',
+        paneKeys: [],
+        lastAgentStatus: 'working',
+        lastAgentStatusObservedLive: true
+      })
+      vi.spyOn(runtime['orchestrationMailboxNotifications'], 'hasDeliverableMail').mockReturnValue(
+        true
+      )
+      runtime['checkDeliverySettledAndArmRecheck'](pty.ptyId)
+    }
     expect(vi.getTimerCount()).toBe(2)
-    first['clearDeliveryRecheck'](key)
+    first['clearDeliveryRecheck'](pty.ptyId)
     expect(vi.getTimerCount()).toBe(1)
-    second['clearDeliveryRecheck'](key)
+    second['clearDeliveryRecheck'](pty.ptyId)
     expect(vi.getTimerCount()).toBe(0)
   })
 

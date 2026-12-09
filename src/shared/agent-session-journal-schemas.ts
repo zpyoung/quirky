@@ -148,7 +148,8 @@ const Block = openDiscriminatedUnion(
 const PromptOption = z.object({
   id: z.string(),
   label: z.string(),
-  description: z.string().optional()
+  description: z.string().optional(),
+  intent: z.enum(['allow_once', 'reject_once']).optional()
 })
 
 const FreeTextInput = z.object({

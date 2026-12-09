@@ -7808,6 +7808,8 @@
           "nestedWorkerDepthDescription": "Combien de générations de travailleurs détachés peuvent engendrer leurs propres travailleurs. 1 maintient l'arborescence des agents à plat : un coordinateur répartit les travailleurs, et ces travailleurs ne répartissent pas.",
           "workerAutoReleaseTitle": "Libérer automatiquement les travailleurs qui ont terminé",
           "workerAutoReleaseDescription": "Quand un travailleur signale la fin de sa tâche, Quirky enregistre sa sortie et le ferme après un délai, sauf si vous le gardez ouvert.",
+          "coordinatorApprovalsTitle": "Autoriser les coordinateurs à répondre aux demandes des travailleurs",
+          "coordinatorApprovalsDescription": "Un coordinateur peut accepter ou refuser une demande d'autorisation à la fois dans les chats de ses travailleurs. Une demande acceptée peut exécuter des commandes ou modifier des fichiers sans vous consulter à nouveau.",
           "runRetentionTitle": "Effacer l'historique d'orchestration terminé",
           "runRetentionDescription": "Supprime une exécution terminée, avec ses messages et ses enregistrements de workers, un jour après sa dernière activité, pour que la base de données d'orchestration reste petite. Les exécutions d'un flux de travail et celles qu'un terminal ouvert utilise encore sont conservées. Désactivez cette option pour tout conserver.",
           "runRetentionKeywordHistory": "historique",

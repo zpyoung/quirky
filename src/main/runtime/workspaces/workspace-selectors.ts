@@ -144,6 +144,10 @@ export abstract class RuntimeWorkspaceSelectors extends QuirkyRuntimeWithResolve
     })
   }
 
+  coordinatorWorkerApprovalsEnabled(): boolean {
+    return this.store?.getSettings?.().orchestrationCoordinatorWorkerApprovals === true
+  }
+
   hydrateInferredWorktreeLineage(): Promise<void> {
     return this.worktreeLineage.hydrate()
   }

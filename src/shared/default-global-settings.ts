@@ -170,6 +170,7 @@ export function buildDefaultSettings(args: {
     artifactsEnabled: true,
     nestedWorkerMaxDepth: 1,
     orchestrationWorkerAutoReleaseEnabled: true,
+    orchestrationCoordinatorWorkerApprovals: false,
     orchestrationRunRetentionEnabled: true,
     consultPeers: [],
     consultBudgetPerMessage: CONSULT_BUDGET_PER_MESSAGE_DEFAULT,

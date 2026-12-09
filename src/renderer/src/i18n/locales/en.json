@@ -8057,6 +8057,8 @@
           "nestedWorkerDepthDescription": "How many generations of dispatched workers may spawn their own workers. 1 keeps the agent tree flat: a coordinator dispatches workers, and those workers do not dispatch.",
           "workerAutoReleaseTitle": "Automatically release finished workers",
           "workerAutoReleaseDescription": "After a worker reports completion, Quirky saves its output and closes the worker after a grace period unless you keep it open.",
+          "coordinatorApprovalsTitle": "Let coordinators answer worker approvals",
+          "coordinatorApprovalsDescription": "A coordinator can allow or deny one permission request at a time in its chat workers. Allowed requests can run commands or change files without asking you again.",
           "runRetentionTitle": "Clear finished orchestration history",
           "runRetentionDescription": "Deletes a finished Run, with its messages and worker records, a day after its last activity, so the orchestration database stays small. Runs a workstream owns and Runs an open terminal still uses are kept. Turn this off to keep every Run.",
           "runRetentionKeywordHistory": "history",
