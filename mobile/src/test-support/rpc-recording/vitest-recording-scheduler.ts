@@ -46,6 +46,15 @@ export function vitestRecordingScheduler(): RecordingScheduler {
         ]
       })
       vi.setSystemTime(RECORDING_EPOCH)
+      // Device locale is a recorded RPC input, not a property of the machine replaying it.
+      const resolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions
+      vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (
+        this: Intl.DateTimeFormat
+      ) {
+        const options = resolvedOptions.call(this)
+        options.locale = 'en-US'
+        return options
+      })
       let seed = 1
       const random = () => {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0

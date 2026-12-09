@@ -137,6 +137,7 @@ export function createStableLogicalRpcClient(
       return () => stateListeners.delete(listener)
     },
     notifyForeground: (reason) => activeSession.notifyForeground(reason),
+    probeLivenessNow: () => activeSession.probeLivenessNow?.(),
     close() {
       if (closed) {
         return

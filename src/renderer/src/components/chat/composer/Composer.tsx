@@ -21,6 +21,7 @@ import {
   updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
 import { AttachButton, DebateButton, SendButton, StopButton } from './controls'
+import { useComposerDictation } from './use-composer-dictation'
 import { ComposerEditor } from './editor/ComposerEditor'
 import type { ComposerEditorHandle, NavKey, Trigger } from './editor/types'
 import { useComposerDraftText } from './composer-draft'
@@ -47,6 +48,7 @@ import {
   pickableIndex,
   slashSuggestions,
   SuggestionList,
+  suggestionListLabel,
   switchArgumentSuggestions,
   type Suggestion
 } from './SuggestionList'
@@ -300,6 +302,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }
 
+  const dictation = useComposerDictation({ editor, draftScopeKey, disabled, submit })
+
   const localCommands = useMemo(() => {
     const available = new Set<LocalCommandName>()
     if (chat && settings) {
@@ -486,15 +490,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           <SuggestionList
             items={items}
             active={activeRow}
-            label={
-              trigger?.kind === '@@'
-                ? mentions
-                  ? translate('components.chat.composer.suggestionsAgents', 'Agents')
-                  : translate('components.chat.composer.suggestionsPeers', 'Peers')
-                : trigger?.kind === '@'
-                  ? translate('components.chat.composer.suggestionsFiles', 'Files')
-                  : translate('components.chat.composer.suggestionsCommands', 'Commands')
-            }
+            label={suggestionListLabel(trigger?.kind, Boolean(mentions))}
             empty={
               trigger?.kind === '@@'
                 ? mentions
@@ -515,6 +511,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           <QueuedList queue={queue} working={working} {...(queueMove ? { move: queueMove } : {})} />
         ) : null}
         <div
+          ref={dictation.rootRef}
           className={cn(
             'flex min-w-0 flex-col gap-1.5 border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs',
             attached ? 'rounded-b-xl rounded-t-none' : 'rounded-xl',
@@ -556,7 +553,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               disabled={disabled}
               sendKey={sendKey}
               ime={ime}
-              onSubmit={(kind) => void submit(kind)}
+              onSubmit={dictation.sendAfterDictation}
               onTrigger={trackTrigger}
               onKeyNav={navigate}
               {...(working && canStop ? { onEscape: stop } : {})}
@@ -615,9 +612,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
             ) : null}
             {chat && debate ? <DebateButton disabled={disabled} onOpen={debate.open} /> : null}
             <span className="flex-1" />
+            {dictation.button}
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}
             <SendButton
-              disabled={sendHeld || !canSend}
+              disabled={sendHeld || (!canSend && !dictation.isDictating)}
               title={
                 quarantined
                   ? quarantineReason
@@ -625,7 +623,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                     ? translate('components.chat.composer.queueEnterTitle', 'Queue (Enter)')
                     : translate('components.chat.composer.sendEnterTitle', 'Send (Enter)')
               }
-              onSend={() => void submit('send')}
+              onSend={() => dictation.sendAfterDictation('send')}
             />
           </div>
         </div>

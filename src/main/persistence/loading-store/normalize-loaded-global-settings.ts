@@ -1,5 +1,8 @@
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat-appearance-settings'
 import { getDefaultVoiceSettings } from '../../../shared/constants'
+import { replaceRetiredSpeechModelId } from '../../speech/model-catalog'
+import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import { dictationShortcutModeSettings } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import { normalizePRBotAuthorOverrides } from '../../../shared/pr-bot-author-overrides'
 import { normalizeTerminalQuickCommands } from '../../../shared/terminal-quick-commands'
 import { normalizeOpenInApplications } from '../../../shared/open-in-applications'
@@ -88,6 +91,11 @@ export function normalizeLoadedGlobalSettings(
     normalizedNotifications,
     normalizedSourceControlGroupOrder
   } = profile
+  const voice = {
+    ...getDefaultVoiceSettings(),
+    ...parsed.settings?.voice,
+    ...migrateDictationShortcutMode(parsed.settings)
+  }
 
   return {
     ...defaults.settings,
@@ -206,9 +214,23 @@ export function normalizeLoadedGlobalSettings(
       migratedSourceControlAi,
       parsed.settings?.commitMessageAi ?? defaults.settings.commitMessageAi
     ),
-    voice: {
-      ...getDefaultVoiceSettings(),
-      ...parsed.settings?.voice
-    }
+    voice: { ...voice, sttModel: replaceRetiredSpeechModelId(voice.sttModel) },
+    voiceDictationModeDefaultedToAuto: true
   }
+}
+
+function migrateDictationShortcutMode(
+  settings: PersistedState['settings'] | undefined
+): Pick<VoiceSettings, 'dictationMode' | 'dictationHoldToRecord'> {
+  const stored: { dictationMode?: unknown; dictationHoldToRecord?: unknown } = settings?.voice ?? {}
+  if (stored.dictationMode === 'hold') {
+    return dictationShortcutModeSettings('hold')
+  }
+  // Builds that stored Auto wrote 'auto'. A 'toggle' saved before the marker was everyone's old default.
+  const dictationHoldToRecord =
+    stored.dictationMode === 'auto' ||
+    (typeof stored.dictationHoldToRecord === 'boolean'
+      ? stored.dictationHoldToRecord
+      : settings?.voiceDictationModeDefaultedToAuto !== true)
+  return dictationShortcutModeSettings(dictationHoldToRecord ? 'auto' : 'toggle')
 }

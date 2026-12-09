@@ -7775,23 +7775,23 @@
           "d3756cf5bc": "desactivado"
         },
         "OpenAiTranscriptionKeyDialog": {
-          "fa83512e48": "Guardar clave",
-          "07b26f2742": "Borrar clave",
           "d246b2bdb3": "Las claves del runtime local se almacenan en ~/.quirky mediante el almacenamiento cifrado de Electron cuando está disponible.",
           "c3380e4ca5": "sk-...",
           "2f797018f0": "Clave API configurada",
-          "16015322f9": "Clave API",
           "07ed3e512e": "El audio se envía a OpenAI solo cuando se selecciona un modelo de voz de OpenAI.",
-          "439e91879e": "Transcripción OpenAI"
+          "bce1b6d18a": "Guardar clave",
+          "be6c3f2eba": "Borrar clave",
+          "bf1ff9c891": "Transcripción OpenAI",
+          "c3dfb3840e": "Clave API"
         },
         "OpenAiTranscriptionSettingsRow": {
           "85c589cd61": "Agregar clave API",
           "ae2df8f511": "Desconectar la clave API de OpenAI",
           "a622bc3b37": "Reemplazar clave",
           "3b0ab3fc0b": "Conectado",
-          "27e0cb656d": "Transcripción OpenAI",
           "893790e13b": "Agrega una clave API de OpenAI antes de seleccionar modelos de conversión de voz a texto en la nube.",
-          "b59b9b2b51": "Clave API configurada para modelos de conversión de voz a texto en la nube."
+          "b59b9b2b51": "Clave API configurada para modelos de conversión de voz a texto en la nube.",
+          "ff28e99b54": "Transcripción OpenAI"
         },
         "OpenInMenuSetting": {
           "03b00b1f64": "Aplicación personalizada",
@@ -8957,33 +8957,25 @@
         },
         "VoicePane": {
           "68de13f72c": "No se pudo eliminar el modelo.",
-          "1ba81c0ff0": "recomendado",
           "cfde55c7b0": "No se pudo descargar el modelo.",
-          "43fd4f454b": "Modelo de voz",
           "ba4a900d1d": "Modo de dictado",
-          "0121960365": "Habilitar dictado de voz",
           "62d2a84d31": "No se pudo borrar la clave API de OpenAI",
           "37aba8bb63": "Clave API de OpenAI borrada",
           "8572bbb537": "No se pudo guardar la clave API de OpenAI",
           "506df81ba6": "Clave API de OpenAI guardada",
           "91980ce124": "{{value0}} MB",
           "61a16c8141": "Extrayendo...",
-          "b6536a1d12": "extrayendo",
-          "8f4d2a51d7": "sin conexión",
-          "d504ab05f0": "streaming",
-          "fbe5990716": "Seleccionar modelo",
-          "e24f7d43d2": "Selecciona un modelo de voz. Los modelos locales funcionan sin conexión; los modelos en la nube requieren una clave API.",
           "174da92062": "Mantener",
           "118b3c2dee": "Alternar",
-          "901985625d": "alternar",
           "ad5d036ecc": "No se pudo solicitar permiso para el micrófono. El dictado de voz no se habilitó.",
           "f9a9cf6928": "Se requiere permiso del micrófono antes de habilitar el dictado de voz.",
           "1eac933202": "Se abrió Privacidad y seguridad de macOS. Vuelve a habilitar el dictado después de otorgar acceso.",
           "cd9fe37556": "Permiso de micrófono concedido",
           "6fa734ed95": "Eliminar {{value0}}",
           "openAiKeyName": "Su clave de transcripción OpenAI",
-          "dictationShortcutDescription": "Pulsa {{shortcut}} para dictar texto en cualquier panel con foco.",
-          "dictationModesDescription": "Alternar: pulsa {{shortcut}} una vez para empezar y otra para parar. Mantener: dicta mientras {{shortcut}} se mantiene presionado."
+          "c5ea32143e": "Modelo de voz",
+          "dictationModeAuto": "Automático",
+          "speechGpuLabel": "Usar GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "Quitar {{value0}}",
@@ -10807,26 +10799,49 @@
               "080202facb": "modelo",
               "7640ed9848": "voz",
               "56defcd6c3": "Selecciona un modelo de voz a texto local o en la nube para usarlo en el dictado.",
-              "7e62cd7c41": "Modelo de voz",
               "931b1a9e53": "pulsar para hablar",
               "064a9bd94a": "mantener pulsado",
               "6fa48bcd41": "alternar",
               "d86f5600da": "modo",
               "089d31a45b": "dictado",
               "748b33e531": "Alterna el dictado o mantén pulsado para hablar.",
-              "6a3abb4338": "Modo de dictado",
               "e360027a65": "micrófono",
               "698376a38d": "Interruptor principal para las funciones de dictado por voz.",
-              "20574cbc72": "Habilitar dictado de voz",
               "322d457a0d": "transcripción",
               "dcc7846641": "Configure la clave API de OpenAI utilizada para los modelos de voz a texto en la nube.",
-              "ebfd0b32e5": "Transcripción OpenAI",
               "microphoneTitle": "Micrófono",
               "microphoneDescription": "Elija qué dispositivo de entrada utiliza el dictado de voz.",
               "micInput": "aporte",
               "micDevice": "dispositivo",
               "micAirpods": "airpods",
-              "micDefault": "valor predeterminado del sistema"
+              "micDefault": "valor predeterminado del sistema",
+              "7f5a2416a6": "Modelo de voz",
+              "9d83747eae": "Idioma de dictado",
+              "c7a7eaa0da": "Quitar muletillas",
+              "cleanupDescription": "Usa tu agente para corregir la puntuación, los números y las rectificaciones al hablar antes de insertar el texto.",
+              "cleanupKeyword": "palabra de corrección",
+              "cleanupScratchKeyword": "borra eso",
+              "d0c230c061": "Modo de dictado",
+              "dictationLanguageDescription": "Indica al modelo de voz qué idioma hablas.",
+              "dictationLanguageKeyword": "idioma",
+              "dictationTitle": "Dictado",
+              "ffaa3efe7c": "Transcripción OpenAI",
+              "fillerWordsDescription": "Quita «ehm», «em» y sonidos parecidos del texto dictado.",
+              "fillerWordsKeyword": "muletillas",
+              "gpuKeyword": "tarjeta gráfica",
+              "keepLoadedTitle": "Mantener el modelo cargado",
+              "modelMemoryKeyword": "memoria",
+              "modelUnloadDescription": "Elige cuándo se libera de la memoria el modelo de voz local.",
+              "modelUnloadKeyword": "liberar memoria",
+              "shortcutDescription": "La tecla que inicia el dictado.",
+              "shortcutKeyword": "teclado",
+              "shortcutTitle": "Atajo",
+              "silenceStopDescription": "Elige cuánto sigue escuchando el dictado cuando dejas de hablar.",
+              "silenceStopKeyword": "silencio",
+              "silenceStopTitle": "Detener tras silencio",
+              "vocabularyDescription": "Nombres y términos de código que el dictado escribe a tu manera, para ti o para un repo.",
+              "vocabularyKeyword": "diccionario",
+              "vocabularyTitle": "Vocabulario"
             }
           }
         },
@@ -11980,7 +11995,6 @@
           "label": "Micrófono",
           "systemDefault": "Valor predeterminado del sistema",
           "unavailable": "indisponible",
-          "description": "Dispositivo de entrada utilizado para dictado de voz. La configuración predeterminada del sistema sigue la configuración del micrófono del sistema operativo.",
           "accessHint": "Permitir el acceso al micrófono para enumerar los dispositivos de entrada.",
           "allowAccess": "Permitir acceso",
           "noMicrophoneFound": "No se encontró ningún micrófono. Conecte uno y vuelva a intentarlo.",
@@ -12439,6 +12453,10 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "Red local · {{address}}",
           "loopback": "Este equipo · {{address}}"
+        },
+        "SettingsSearchableSelect": {
+          "noMatches": "Sin resultados.",
+          "searchLanguages": "Buscar idiomas…"
         }
       },
       "right": {
@@ -15875,21 +15893,41 @@
       "dictation": {
         "DictationController": {
           "de136f1199": "Error de voz: {{value0}}",
-          "7afff43472": "El dictado finalizó, pero no se centró ningún campo de texto.",
           "55127a3706": "Dictado fallido: {{value0}}",
           "bb7f599ee7": "Abrir configuración",
           "2d5b9fabf9": "Acceso al micrófono denegado. Conceda acceso en la configuración del sistema, luego reinicie Quirky.",
           "5d2c3e7ae3": "No se detectó ninguna voz.",
           "micFallback": "Micrófono seleccionado no disponible. Se usará el predeterminado del sistema.",
-          "micDisconnected": "Micrófono desconectado. Dictado detenido."
+          "micDisconnected": "Micrófono desconectado. Dictado detenido.",
+          "cloudLimitReached": "Dictado detenido al llegar al límite de 10 minutos en la nube.",
+          "disabled": "El dictado por voz está desactivado. Actívelo en Configuración > Voz.",
+          "modelNeedsUpdate": "Su modelo de voz necesita una actualización para seguir funcionando. Actualícelo a la versión más rápida en Configuración > Voz.",
+          "noModel": "No hay ningún modelo de voz seleccionado. Descargue uno en Configuración > Voz.",
+          "notReady": "El modelo de voz no está listo. Descárguelo en Configuración > Voz.",
+          "retryUnmatched": "Al reintentar no se pudo saber qué palabras ya estaban escritas, así que se insertaron todas.",
+          "unknownModel": "El modelo seleccionado ya no está disponible. Elija otro en Configuración > Voz."
         },
         "DictationIndicator": {
-          "335e1bc6cb": "Detener dictado",
-          "7f3660a7ba": "Iniciando micrófono…",
-          "f082d0cb9d": "Procesando…",
-          "3de5a129e7": "Escuchando",
           "4977162383": "Volumen demasiado alto",
-          "25f2b7a6a5": "Hablando"
+          "cancel": "Cancelar",
+          "entersWhenLanded": "Pulsará Enter cuando llegue el texto",
+          "finish": "Terminar",
+          "finishing": "Terminando…",
+          "listening": "Escuchando…",
+          "oneMinuteLeft": "Queda un minuto.",
+          "sendsWhenLanded": "Se enviará cuando llegue el texto"
+        },
+        "DictationPillFailure": {
+          "discard": "Descartar grabación",
+          "modelFailed": "No se pudo cargar el modelo de voz.",
+          "openSettings": "Configuración",
+          "retry": "Reintentar",
+          "transcribeFailed": "No se pudo transcribir. Grabación conservada."
+        },
+        "dictation-transcript-delivery": {
+          "copiedAfterFailedInsert": "No se pudo insertar el dictado, así que se copió al portapapeles.",
+          "copiedWithoutTarget": "No había ningún campo de texto enfocado, así que el dictado se copió al portapapeles.",
+          "lost": "No se pudo insertar ni copiar el dictado."
         }
       },
       "dashboard": {
@@ -18793,6 +18831,211 @@
         "navTitle": "Pares",
         "navDescription": "Modelos con nombre con los que un chat puede consultar o debatir.",
         "namePlaceholder": "revisor"
+      },
+      "notifications": {
+        "server": {
+          "fallbackHost": "este servidor"
+        }
+      },
+      "voice": {
+        "advanced": {
+          "title": "Avanzado"
+        },
+        "cleanup": {
+          "agent": "Agente y modelo",
+          "agentDescription": "Se ejecuta en este equipo. Un modelo pequeño y rápido reduce la espera.",
+          "anAgent": "un agente de IA",
+          "consent": {
+            "cancel": "Cancelar",
+            "confirm": "Activar",
+            "description": "Después de cada dictado, Quirky envía el texto a {{agent}} para corregirlo antes de insertarlo.",
+            "goesToAgent": "Al destino al que {{agent}} esté configurado para enviar instrucciones en este equipo.",
+            "goesToKnown": "A {{company}}, a través de {{agent}} en este equipo. Se contabiliza en tu plan {{plan}}.",
+            "goesToLabel": "Destino",
+            "history": "El agente puede conservar la transcripción en su propio historial.",
+            "notSent": "Audio, archivos o lo que aparece en pantalla.",
+            "notSentLabel": "No se envía",
+            "sent": "El texto dictado, tu vocabulario y tus instrucciones.",
+            "sentLabel": "Se envía",
+            "title": "¿Activar la corrección con IA?",
+            "wait": "El texto se inserta unos segundos después.",
+            "waitLabel": "Espera"
+          },
+          "correctionWord": "Palabra de corrección",
+          "correctionWordDescription": "Dila para rectificar lo que acabas de decir: «a las cuatro, {{word}}, a las cinco».",
+          "correctionWordOff": "Ninguna",
+          "description": "Corrige la puntuación, los números y las rectificaciones al hablar antes de insertar el texto. Envía el texto a {{agent}}, nunca el audio.",
+          "instructions": {
+            "builtIn": "Integradas: corrige la puntuación, los números y las rectificaciones. Conserva mis palabras.",
+            "cancel": "Cancelar",
+            "custom": "Tus propias instrucciones.",
+            "edit": "Editar",
+            "emptyHint": "Deja el campo vacío para usar las integradas.",
+            "label": "Instrucciones",
+            "reset": "Restablecer",
+            "save": "Guardar"
+          },
+          "label": "Corrección con IA",
+          "noAgent": "Ningún agente puede ejecutar la corrección con IA. Elige uno a continuación.",
+          "saveFailed": "No se pudo guardar la corrección con IA.",
+          "title": "Corrección",
+          "recipeDescription": "Corrige la puntuación, los números y las correcciones habladas en el texto dictado."
+        },
+        "dictation": {
+          "downloading": "Funcionará cuando termine de descargarse {{model}}.",
+          "label": "Dictado",
+          "needsUpdate": "Actualiza {{model}} abajo para seguir dictando.",
+          "noModel": "Descarga abajo un modelo de voz para empezar. Funciona en este equipo, así que tu audio se queda aquí.",
+          "off": "Actívalo para dictar con {{shortcut}} en cualquier panel.",
+          "ready": "Pulsa {{shortcut}} en cualquier panel."
+        },
+        "dictationLanguage": {
+          "alwaysUses": "El idioma que hablas. {{model}} siempre usa {{language}}.",
+          "auto": "Detectar automáticamente",
+          "detectsItself": "El idioma que hablas. {{model}} lo detecta solo.",
+          "rated": "El idioma que hablas. La calidad se valora para él.",
+          "unsupported": "{{model}} no admite {{language}}, así que detecta el idioma por sí mismo."
+        },
+        "fillerWords": {
+          "0134406785": "Quitar muletillas",
+          "short": "Quita «ehm» y «em»."
+        },
+        "gpu": {
+          "description": "Desactívalo si el dictado congela tu equipo."
+        },
+        "input": {
+          "changeShortcut": "Cambiar",
+          "description": "Sigue la configuración del sistema salvo que elijas uno.",
+          "missing": "{{microphone}} no está conectado. Se usa el predeterminado del sistema hasta que vuelva.",
+          "shortcut": "Atajo",
+          "title": "Entrada"
+        },
+        "keepLoaded": {
+          "always": "Siempre",
+          "description": "El dictado empieza al instante mientras está cargado.",
+          "label": "Mantener el modelo cargado",
+          "never": "Nunca"
+        },
+        "language": {
+          "title": "Idioma"
+        },
+        "localOnlyNotice": "Habla en lugar de escribir en cualquier panel. Estos ajustes solo se aplican a este equipo; {{host}} conserva los suyos.",
+        "micTest": {
+          "afterCleanup": "Tras la corrección · {{agent}}, {{model}} · {{seconds}} s",
+          "cleaningUp": "Corrigiendo…",
+          "cleanupFailed": "Error de corrección: {{reason}}",
+          "cleanupOff": "La corrección con IA está desactivada.",
+          "cleanupTimedOut": "La corrección tardó demasiado.",
+          "heardFailed": "{{model}} no pudo transcribir la grabación.",
+          "heardLabel": "{{model}} entendió",
+          "heardNothing": "Ninguna palabra. Prueba a hablar más alto.",
+          "hint": "Di una frase como cuando dictas normalmente.",
+          "levelGood": "El nivel es bueno",
+          "levelQuiet": "Muy bajo. Revisa el micrófono o acércate.",
+          "listening": "{{model}} también está escuchando…",
+          "playAgain": "Reproducir de nuevo",
+          "playing": "Reproduciendo {{elapsed}}",
+          "recording": "Grabando {{elapsed}} de {{limit}}",
+          "skip": "Omitir",
+          "stop": "Detener",
+          "test": "Probar",
+          "testAgain": "Probar de nuevo",
+          "tryCleanup": "Probar corrección"
+        },
+        "mode": {
+          "auto": "Toca {{shortcut}} para empezar y parar, o mantenlo pulsado mientras hablas.",
+          "hold": "Habla mientras mantienes pulsado {{shortcut}}.",
+          "label": "Modo",
+          "toggle": "Pulsa {{shortcut}} para empezar y otra vez para parar."
+        },
+        "modelUnload": {
+          "cloud": "Los modelos en la nube se ejecutan en los servidores del proveedor, así que aquí no queda nada cargado."
+        },
+        "models": {
+          "about": {
+            "nemotron": "{{languages}} idiomas, entre ellos árabe, hindi y japonés.",
+            "parakeetUnifiedEn": "Solo inglés. Las palabras aparecen mientras hablas.",
+            "parakeetV2": "Rápido. Solo inglés, y el más preciso en él.",
+            "parakeetV3": "Rápido. {{languages}} idiomas europeos.",
+            "senseVoice": "Rápido. Para chino, japonés y coreano.",
+            "whisperTiny": "La descarga más pequeña. Bueno para probar el dictado.",
+            "whisperTurbo": "La mayoría de idiomas, unos 100. Lento sin GPU."
+          },
+          "cloud": "Nube",
+          "columnModel": "Modelo",
+          "columnQuality": "Calidad",
+          "columnSize": "Tamaño",
+          "delete": "Borrar",
+          "download": "Descargar",
+          "downloadingProgress": "Descargando, {{done}} de {{total}} MB ({{percent}} %)",
+          "inUse": "En uso",
+          "local": "En este equipo",
+          "needsUpdate": "Necesita una descarga única para el motor más rápido.",
+          "recommended": "Recomendado",
+          "retired": "Ya no se ofrece. Bórralo para liberar espacio.",
+          "sendsToCompatible": "Envía tu audio al servicio que configuraste.",
+          "sendsToOpenAi": "Envía tu audio a OpenAI.",
+          "setUpCloud": "Configurar",
+          "use": "Usar",
+          "where": "Dónde se ejecutan los modelos"
+        },
+        "openAiCompatible": {
+          "apiKey": "Clave de API",
+          "baseUrl": "URL base",
+          "baseUrlPlaceholder": "https://api.groq.com/openai/v1",
+          "description": "El audio va a este servicio solo mientras está seleccionado el modelo compatible con OpenAI. Funciona con Groq, Mistral, OpenAI y servidores locales.",
+          "edit": "Editar",
+          "keyOptional": "Opcional para servidores locales",
+          "keySaved": "Se conserva la clave guardada",
+          "model": "Modelo",
+          "modelPlaceholder": "whisper-large-v3-turbo",
+          "removeLabel": "Quitar el proveedor compatible con OpenAI",
+          "rowConfigured": "URL base y modelo guardados para el modelo compatible con OpenAI.",
+          "rowMissing": "Agrega una URL base y un modelo antes de seleccionar el modelo compatible con OpenAI.",
+          "save": "Guardar",
+          "setUp": "Configurar",
+          "title": "Proveedor compatible con OpenAI",
+          "updateFailed": "No se pudo actualizar el proveedor"
+        },
+        "pageDescription": "Habla en lugar de escribir en cualquier panel.",
+        "quality": {
+          "excellent": "Excelente",
+          "fair": "Regular",
+          "good": "Buena",
+          "poor": "Mala",
+          "unmeasured": "Sin medir",
+          "unsupported": "No admite tu idioma",
+          "veryGood": "Muy buena"
+        },
+        "setup": {
+          "savedMicrophone": "Tu micrófono"
+        },
+        "silenceStop": {
+          "label": "Parar tras silencio",
+          "off": "Desactivado",
+          "short": "Termina el dictado cuando dejas de hablar."
+        },
+        "vocabulary": {
+          "add": "Añadir",
+          "description": "Nombres y términos de código que se escriben a tu manera. Añade cómo lo oye mal el modelo si se equivoca una y otra vez.",
+          "heardAs": "Se oye como (opcional)",
+          "heardAsChip": "← {{heardAs}}",
+          "heardAsLabel": "Se oye como",
+          "personal": "Personal · {{total}}",
+          "personalScope": "Se usa en todos los repos.",
+          "remove": "Quitar {{term}}",
+          "repo": "{{repo}} · {{total}}",
+          "repoNameHint": "Usar el nombre del repo como pista",
+          "repoNameHintDescription": "Ayuda a reconocer el nombre del repo.",
+          "repoSaveFailed": "No se pudieron guardar los términos del repo. Puede que el host de este repo necesite actualizar Quirky.",
+          "repoScope": "Solo se usa al dictar en {{repo}}.",
+          "scope": "Términos para",
+          "term": "Palabra o frase",
+          "title": "Vocabulario"
+        },
+        "words": {
+          "title": "Palabras"
+        }
       }
     },
     "onboarding": {
@@ -19066,6 +19309,18 @@
         "peerWaiting": "{{agent}} está esperando a 1 par",
         "peersWaiting": "{{agent}} está esperando a {{n}} pares"
       }
+    },
+    "dictation": {
+      "DictationIndicator": {
+        "cleaningUp": "Corrigiendo…",
+        "skipCleanup": "Omitir la corrección"
+      },
+      "cleanupNotice": {
+        "dismiss": "Descartar",
+        "failed": "La corrección falló. Se insertó el texto tal como se oyó.",
+        "timedOut": "La corrección tardó demasiado. Se insertó el texto tal como se oyó."
+      },
+      "stoppedAfterSilenceSeconds": "Detenido tras {{seconds}} segundos de silencio"
     }
   },
   "dashboardPopout": {
@@ -19362,16 +19617,17 @@
       "startSearching": "Empezar a buscar"
     },
     "voice": {
-      "demoPrompt": "Revisa este diff en busca de casos límite y agrega pruebas para lo que encuentres.",
-      "startDictation": "Iniciar dictado",
-      "agentPromptTitle": "Prompt del agente",
-      "listening": "Escuchando...",
       "focusPaneInstruction": "Enfoca un terminal, editor o prompt del agente, luego presiona",
       "startInstruction": "para iniciar el dictado por voz. Presiona",
       "stopInstruction": "de nuevo para detener.",
       "unassignedInstruction": "Asigna un atajo de dictado antes de iniciar el dictado por voz en un panel enfocado.",
       "settingsInstruction": "Cambia el modelo, el modo de dictado o el atajo en cualquier momento en",
-      "settingsLink": "Ajustes → Voz"
+      "settingsLink": "Ajustes → Voz",
+      "demoFirstPhrase": "El botón de pago tapa el pie en pantallas pequeñas.",
+      "demoReply": "Añadí logos de pago al pie del checkout.",
+      "demoSecondPhrase": "¿Añades un test?",
+      "demoTabTitle": "Pie del checkout",
+      "demoUserPrompt": "Añade logos de pago"
     }
   },
   "fileExplorer": {
@@ -20153,5 +20409,25 @@
   },
   "chatProvider": {
     "tabTitle": "Chat"
+  },
+  "speechModelUpdate": {
+    "cancel": "Cancelar",
+    "pill": {
+      "cancelDownload": "Cancelar descarga",
+      "deleteFailed": "No se pudo eliminar {{model}}.",
+      "deleteOld": "Eliminar modelo anterior",
+      "dismiss": "Descartar",
+      "downloading": "Configurando el dictado",
+      "downloadingTooltip": "{{done}} de {{size}} MB",
+      "failed": "La descarga se detuvo. Revisa tu conexión.",
+      "install": "Instalar",
+      "installTooltip": "Descarga única · {{size}} MB",
+      "ready": "El dictado está listo. Pulsa <kbd></kbd>",
+      "readyNoShortcut": "El dictado está listo.",
+      "retiredNotice": "El dictado ahora usa un modelo de voz más rápido",
+      "tryAgain": "Reintentar",
+      "updateNotice": "El dictado más rápido está listo para instalarse"
+    },
+    "update": "Actualizar"
   }
 }
