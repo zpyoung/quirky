@@ -107,6 +107,35 @@ describe('durable Claude rewind transcripts', () => {
     expect(await readFile(path, 'utf8')).toBe(original)
   })
 
+  it('starts fresh when only metadata precedes the first message', async () => {
+    // real transcripts open with hook and system entries the first prompt chains from
+    const note = randomUUID()
+    const lines = original
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    lines[0].parentUuid = note
+    const metadata = {
+      type: 'system',
+      subtype: 'informational',
+      uuid: note,
+      parentUuid: null,
+      content: 'SessionStart hook ran',
+      sessionId: source,
+      timestamp: '2026-10-20T00:00:00.000Z',
+      isSidechain: false
+    }
+    await writeFile(
+      path,
+      `${[metadata, ...lines].map((line) => JSON.stringify(line)).join('\n')}\n`
+    )
+    const fork = await forkBefore(firstPrompt)
+    expect(fork).toMatchObject({ materialized: true, sourceSessionId: source })
+    expect(fork?.resumeCursor).toBeUndefined()
+    expect(fork?.throughEntryId).toBeUndefined()
+    expect(await readdir(project)).toEqual([`${source}.jsonl`])
+  })
+
   it('skips a torn transcript line instead of failing the rewind', async () => {
     const damaged = `{broken-json}\n${original}{"type":`
     await writeFile(path, damaged)

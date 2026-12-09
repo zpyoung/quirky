@@ -67,6 +67,10 @@ export async function* listCodexSessionJsonlFilesIncrementally(
   )
 }
 
+export function isCodexSessionRolloutFileName(fileName: string): boolean {
+  return fileName.endsWith('.jsonl') || fileName.endsWith('.jsonl.zst')
+}
+
 /** Yields both physical representations that current Codex can resume. */
 export async function* listCodexSessionRolloutFilesIncrementally(
   rootPath: string,
@@ -76,7 +80,7 @@ export async function* listCodexSessionRolloutFilesIncrementally(
   yield* listCodexSessionFilesIncrementally(
     rootPath,
     options,
-    (fileName) => fileName.endsWith('.jsonl') || fileName.endsWith('.jsonl.zst'),
+    isCodexSessionRolloutFileName,
     onDirectoryError
   )
 }

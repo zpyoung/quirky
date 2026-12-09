@@ -3,7 +3,12 @@ import { resolveAgentStatusIdentity } from './agent-status-identity'
 import { sameAgentStatusTerminalOwner } from './agent-status-terminal-owner'
 import { normalizeAgentStatusPayload, type AgentMainAgentStatus } from './agent-status-types'
 import type { AgentHookSource } from './agent-hook-relay'
-import { extractAgentProviderSession } from './agent-session-resume'
+import {
+  readHookStatusAdmissionSession,
+  readPaneProviderSession
+} from './agent-hook-listener/pane-provider-session'
+import { readClaudeBatchSettledRequests } from './agent-hook-listener/claude-settled-permission-requests'
+import { withClaudeToolRequestId } from './agent-hook-listener/claude-tool-request-identity'
 import {
   canAcceptClaudeCompactCompletion,
   isClaudeCompactCompletionConsumed,
@@ -76,11 +81,14 @@ export function normalizeHookPayload(
     // verbatim through the shared transport rather than re-stated as a form field.
     // Scoped so another provider's unrelated `event` key cannot become an event name.
     (source === 'jcode' ? hookPayloadRecord.event : undefined)
-  // Codex child hooks expose the child's session_id on the parent's pane.
-  const providerSession =
-    source === 'codex' && readString(hookPayloadRecord, 'agent_id')
-      ? null
-      : extractAgentProviderSession(source, hookPayloadRecord)
+  const providerSession = readPaneProviderSession(
+    state,
+    source,
+    stampedPaneKey,
+    hookPayloadRecord,
+    eventName
+  )
+  const statusAdmissionSession = readHookStatusAdmissionSession(source, hookPayloadRecord)
   if (source === 'opencode' && record.opencodeTui === 1 && !providerSession) {
     return null
   }
@@ -177,6 +185,7 @@ export function normalizeHookPayload(
         agentPresence: previousStatus.providerSessionOnly ? undefined : previousStatus.agentPresence
       },
       incoming: source,
+      incomingSession: statusAdmissionSession ?? providerSession?.id,
       now: Date.now()
     }).inheritedFromActivePane
   ) {
@@ -259,13 +268,18 @@ export function normalizeHookPayload(
   }
 
   const promptText = extractedPrompt.text
+  // Name a Claude PermissionRequest's request once, so the listener and every receiver settle the same one.
+  const providerHookPayload =
+    source === 'claude'
+      ? withClaudeToolRequestId(state, paneKey, eventName, hookPayloadRecord)
+      : hookPayloadRecord
   const dispatched = normalizeProviderEvent({
     state,
     source,
     eventName,
     promptText,
     paneKey,
-    hookPayload: hookPayloadRecord,
+    hookPayload: providerHookPayload,
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent
@@ -286,6 +300,10 @@ export function normalizeHookPayload(
     return null
   }
   const grokActiveTurn = source === 'grok' ? state.grokActiveTurnByPaneKey.get(paneKey) : undefined
+  const claudeBatchSettledRequests =
+    source === 'claude' && eventName === 'PostToolBatch'
+      ? readClaudeBatchSettledRequests(hookPayloadRecord)
+      : undefined
 
   return {
     paneKey,
@@ -315,7 +333,7 @@ export function normalizeHookPayload(
       source === 'grok' ? (grokActiveTurn?.promptId ?? providerPromptId) : providerPromptId,
     grokPromptBoundary: grokActiveTurn ? true : undefined,
     compactTrigger,
-    toolUseId: readFirstString(hookPayloadRecord, ['tool_use_id', 'toolUseId']),
+    toolUseId: readFirstString(providerHookPayload, ['tool_use_id', 'toolUseId']),
     toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
     teammateName:
       source === 'claude' && eventName === 'TeammateIdle'
@@ -327,7 +345,9 @@ export function normalizeHookPayload(
           claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(state, paneKey)
         }
       : {}),
+    ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
     ...(providerSession ? { providerSession } : {}),
+    ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
     ...(providerSessionOnly ? { providerSessionOnly: true } : {}),
     ...dispatched.hostTurnSignals,
     payload: transportPayload

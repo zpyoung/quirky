@@ -1,3 +1,4 @@
+import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { StructuredAgentSessionChildWorkProducer } from '../native-chat/agent-session-wire/structured-agent-session-subagent-rows'
 import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { AgentJournalDispatchRejection } from '../../shared/agent-session-failure-words'
@@ -184,6 +185,8 @@ export type ClaudeSession = {
   appliedInputOptions: Map<string, string>
   /** The model the child was launched with, as `--model`; null when it runs the CLI's own. */
   launchedModel: string | null
+  /** The approval mode the child's first init reported; what an approved plan returns it to. */
+  launchPermissionMode?: PermissionMode
   /** A launched model the CLI answered `model_not_found` for; reported until a new pick. */
   retiredModel?: string
   /** Fast was omitted from launch settings and needs confirmation at message input. */

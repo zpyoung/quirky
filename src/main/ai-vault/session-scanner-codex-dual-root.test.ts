@@ -101,7 +101,8 @@ describe('scanAiVaultSessions codex dual-root dedup', () => {
     expect(backfilled).toMatchObject({
       codexHome: null,
       filePath: join(realSessionsDir, '2026', '07', '01', rolloutName),
-      resumeCommand: "cd '/repo/app' && codex resume '019f0000-1111-7222-8333-444444444444'"
+      resumeCommand:
+        "cd '/repo/app' 2>/dev/null; codex resume '019f0000-1111-7222-8333-444444444444'"
     })
     expect(backfilled?.resumeCommand).not.toContain('CODEX_HOME')
 
@@ -110,7 +111,7 @@ describe('scanAiVaultSessions codex dual-root dedup', () => {
     )
     expect(managedOnly).toMatchObject({
       codexHome: managedHome,
-      resumeCommand: `cd '/repo/app' && CODEX_HOME='${managedHome}' codex resume '029f0000-1111-7222-8333-555555555555'`
+      resumeCommand: `cd '/repo/app' 2>/dev/null; CODEX_HOME='${managedHome}' codex resume '029f0000-1111-7222-8333-555555555555'`
     })
   })
 

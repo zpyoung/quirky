@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { activateTabAndFocusPane } from '@/lib/activate-tab-and-focus-pane'
 import { useAppStore } from '@/store'
 import type { SessionInfoIdentity } from '../../../../../shared/fork-session-info/session-info-types'
+import { isAiVaultAgent } from '../../../../../shared/ai-vault-types'
 import { openAiVaultSessionLogInQuirky } from '../ai-vault-session-log-open'
 import type { FocusedSessionSelection } from './focused-session-info'
 import { formatTimestamp } from './session-info-format'
@@ -186,12 +187,15 @@ export function SessionInfoIdentitySection({
             <ActionButton
               icon={FileJson}
               label={translate('fork.sessionInfo.openTranscript', 'Open transcript')}
-              onClick={() =>
-                void openAiVaultSessionLogInQuirky({
-                  filePath: localTranscript,
-                  executionHostId: 'local'
-                })
-              }
+              onClick={() => {
+                if (isAiVaultAgent(identity.agent)) {
+                  void openAiVaultSessionLogInQuirky({
+                    agent: identity.agent,
+                    filePath: localTranscript,
+                    executionHostId: 'local'
+                  })
+                }
+              }}
             />
             <ActionButton
               icon={FolderOpen}

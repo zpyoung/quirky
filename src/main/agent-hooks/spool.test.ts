@@ -10,6 +10,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { getManagedScript as getClaudeManagedScript } from '../claude/hook-script'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -245,6 +246,37 @@ describe('agent hook spool', () => {
     expect(readFileSync(join(endpointDir, 'spool', spoolFiles[0]!), 'utf8')).toContain(
       'SubagentStop'
     )
+  })
+
+  it('never spools a Claude tool batch while the receiver is down, compact or spaced', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'quirky-spool-batch-'))
+    const endpointDir = join(dir, 'agent-hooks')
+    mkdirSync(endpointDir, { recursive: true })
+    const endpoint = join(endpointDir, 'endpoint.env')
+    writeFileSync(endpoint, 'QUIRKY_AGENT_HOOK_PORT=9\nQUIRKY_AGENT_HOOK_TOKEN=stale\n')
+    const script = join(dir, 'claude-hook.sh')
+    writeFileSync(script, getClaudeManagedScript('posix'))
+    const run = (input: string) =>
+      execFileSync('/bin/sh', [script], {
+        input,
+        env: {
+          ...process.env,
+          QUIRKY_AGENT_HOOK_ENDPOINT: endpoint,
+          QUIRKY_PANE_KEY: 'tab-batch:0',
+          QUIRKY_AGENT_LAUNCH_TOKEN: 'generation-token',
+          CLAUDE_JOB_DIR: ''
+        },
+        timeout: 5000
+      })
+    run('{"hook_event_name":"PostToolBatch","tool_calls":[{"tool_use_id":"toolu-a"}]}\n')
+    run('{"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_use_id": "toolu-b"}]}\n')
+    run('{"hook_event_name":"Stop","session_id":"claude-session"}\n')
+    const spoolDir = join(endpointDir, 'spool')
+    const records = readdirSync(spoolDir).flatMap((file) =>
+      readFileSync(join(spoolDir, file), 'utf8').trim().split('\n')
+    )
+    expect(records).toHaveLength(1)
+    expect(records[0]).toContain('"Stop"')
   })
 
   it('does not mark a non-terminal downtime replay as runtime-observed', async () => {

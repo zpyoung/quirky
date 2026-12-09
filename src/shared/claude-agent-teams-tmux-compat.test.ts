@@ -47,7 +47,12 @@ describe('claude agent teams tmux compat primitives', () => {
 
   it('maps send-keys tokens using practical tmux semantics', () => {
     expect(tmuxSendKeysText(['hello', 'Space', 'world', 'Enter'], false)).toBe('hello world\r')
-    expect(tmuxSendKeysText(['hello', 'Space', 'world'], true)).toBe('hello Space world')
+    expect(tmuxSendKeysText(['hello', 'Space', 'world'], true)).toBe('helloSpaceworld')
+  })
+
+  it('sends consecutive key arguments without inserting spaces', () => {
+    expect(tmuxSendKeysText(['hello', ' world', 'Enter'], false)).toBe('hello world\r')
+    expect(tmuxSendKeysText(['a', 'b', 'Enter'], true)).toBe('abEnter')
   })
 
   it('only rewrites direct Claude launch commands', () => {

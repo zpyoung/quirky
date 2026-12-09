@@ -38,6 +38,7 @@ import {
   pipelineRunGateCheckParams,
   pipelineSaveDefinitionParams,
   pipelineSaveYamlParams,
+  pipelineStageSkillsParams,
   workstreamAttachFileParams,
   workstreamAttachMemberParams,
   workstreamCloseCommitParams,
@@ -136,6 +137,7 @@ import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-sess
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
 import {
+  AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
   AiVaultPrepareSessionResumeParams,
   AiVaultSessionTitlesParams
@@ -423,6 +425,7 @@ import {
   IssuesList as IssuesListOfGitlabParams,
   JobTrace,
   MergeMr,
+  MergeRequestsList,
   RepoSelector as RepoSelectorOfGitlabParams,
   ResolveMRDiscussion,
   RetryJob,
@@ -713,12 +716,14 @@ import {
   RespondToQuestionParams,
   RestartResumableParams,
   RestartResumeParams,
+  RewindCheckpointParams,
   RewindParams,
   SendParams,
   SetOptionParams,
   SleepWorkspaceParams,
   SubscribeParams,
   SubscribeTurnCompletionsParams,
+  UndoRewindFilesParams,
   UnsubscribeParams
 } from './structured-agent-session-params'
 import {
@@ -917,6 +922,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.restartResume': RestartResumeParams,
   'agentSession.reveal': OptionsParams,
   'agentSession.rewind': RewindParams,
+  'agentSession.rewindCheckpoint': RewindCheckpointParams,
   'agentSession.send': SendParams,
   'agentSession.setOption': SetOptionParams,
   'agentSession.sleepWorkspace': SleepWorkspaceParams,
@@ -926,6 +932,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.switchHarness': AgentSessionSwitchHarnessParams,
   'agentSession.turnDiff': AgentSessionTurnDiffParams,
+  'agentSession.undoRewindFiles': UndoRewindFilesParams,
   'agentSession.unsubscribe': UnsubscribeParams,
   'agentSession.view.close': AgentSessionViewCloseParams,
   'agentSession.view.get': AgentSessionViewGetParams,
@@ -939,6 +946,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSessionAttachment.uploadStart': AttachmentUploadStartParams,
   'agentTeams.prepareLaunch': AgentTeamsPrepareLaunch,
   'agentTeams.tmuxCompat': AgentTeamsTmuxCompat,
+  'aiVault.deleteSession': AiVaultDeleteSessionParams,
   'aiVault.listSessions': AiVaultListSessionsParams,
   'aiVault.prepareSessionResume': AiVaultPrepareSessionResumeParams,
   'aiVault.resolveSessionTitles': AiVaultSessionTitlesParams,
@@ -1242,7 +1250,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.listAssignableUsers': RepoSelectorOfGitlabParams,
   'gitlab.listIssues': IssuesListOfGitlabParams,
   'gitlab.listLabels': RepoSelectorOfGitlabParams,
-  'gitlab.listMRs': WorkItemsListOfGitlabParams,
+  'gitlab.listMRs': MergeRequestsList,
   'gitlab.listWorkItems': WorkItemsListOfGitlabParams,
   'gitlab.mergeMR': MergeMr,
   'gitlab.rateLimit': GitLabRateLimit,
@@ -1458,6 +1466,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'pipeline.runGateCheck': pipelineRunGateCheckParams,
   'pipeline.saveDefinition': pipelineSaveDefinitionParams,
   'pipeline.saveYaml': pipelineSaveYamlParams,
+  'pipeline.stageSkills': pipelineStageSkillsParams,
   'plugins.consent': pluginConsentRequestSchema,
   'plugins.invokeCommand': PluginInvokeCommandParams,
   'plugins.list': null,

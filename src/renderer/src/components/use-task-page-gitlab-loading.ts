@@ -18,6 +18,16 @@ import {
 // foreground concurrency (8) leaves headroom for other callers on the same selector, such as the sidebar.
 export const GITLAB_TASK_FETCH_CONCURRENCY = 6
 
+// rows and errors belong to the query that loaded them, so a changed filter never shows the previous filter's rows
+export function gitLabListQueryKey(
+  view: string,
+  filter: string,
+  involvement: string | null,
+  reposKey: string
+): string {
+  return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey])
+}
+
 function gitLabTaskRepoSelector(repo: Repo): GitLabDialogRepoSelector {
   return {
     repoPath: repo.path,
@@ -41,6 +51,13 @@ type GitLabLoadingInput = Pick<
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
   | 'activeGitlabFilter'
+  | 'gitlabMRInvolvement'
+  | 'gitlabItems'
+  | 'gitlabError'
+  | 'gitlabLoading'
+  | 'displayedGitLabItems'
+  | 'gitlabListQueryKey'
+  | 'setGitlabListQueryKey'
 >
 
 export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model: Model): Model {
@@ -56,8 +73,17 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     gitlabView,
     setGitlabTodos,
     setGitlabTodosLoading,
-    activeGitlabFilter
+    activeGitlabFilter,
+    gitlabMRInvolvement,
+    gitlabListQueryKey: loadedListQueryKey,
+    setGitlabListQueryKey
   } = model
+  const currentListQueryKey = gitLabListQueryKey(
+    gitlabView,
+    activeGitlabFilter,
+    gitlabMRInvolvement,
+    selectedReposKey
+  )
   // Why: fetch GitLab Issues and MRs separately so errors stay isolated per tab (mirrors GitHub's split endpoints).
   useEffect(() => {
     if (taskSource !== 'gitlab') {
@@ -80,6 +106,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     const eligibleRepos = selectedRepos
     if (eligibleRepos.length === 0) {
       setGitlabItems([])
+      setGitlabListQueryKey(currentListQueryKey)
       setGitlabLoading(false)
       setGitlabError(null)
       return
@@ -122,6 +149,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
               .listMRs({
                 ...selector,
                 state: activeMRFilter ?? 'opened',
+                ...(gitlabMRInvolvement ? { involvement: gitlabMRInvolvement } : {}),
                 page: 1,
                 perPage: 50
               })
@@ -177,6 +205,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
         }
         merged.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
         setGitlabItems(merged)
+        setGitlabListQueryKey(currentListQueryKey)
         // Why: only banner when every eligible repo failed; a partial one would hide working rows in a mixed (non-GitLab) selection.
         if (errs.length > 0 && merged.length === 0) {
           setGitlabError(errs[0])
@@ -191,7 +220,14 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       stale = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedReposKey covers every selectedRepos field read above (see its GitHub-scoped-context note); keying off the array ref would re-run on every parent render.
-  }, [taskSource, gitlabView, activeGitlabFilter, gitlabRefreshNonce, selectedReposKey])
+  }, [
+    taskSource,
+    gitlabView,
+    activeGitlabFilter,
+    gitlabMRInvolvement,
+    gitlabRefreshNonce,
+    selectedReposKey
+  ])
 
   // Why: Todos fetch has its own effect — different trigger (no chip filter) and data path (gl.todos is user-scoped, not repo-scoped).
   useEffect(() => {
@@ -234,6 +270,12 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     setGitlabTodosLoading,
     setGitlabTodos
   ])
+  if (gitlabView !== 'todos' && loadedListQueryKey !== currentListQueryKey) {
+    model.gitlabItems = []
+    model.displayedGitLabItems = []
+    model.gitlabError = null
+    model.gitlabLoading = true
+  }
   return model
 }
 export type TaskPageGitLabLoadingModel = TaskPageProviderMetadataModel

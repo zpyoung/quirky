@@ -124,6 +124,8 @@ function mockGitLabProvider(): void {
   getRepoSlugMock.mockResolvedValue(null)
 }
 
+const HEAD_OID = '1'.repeat(40)
+
 describe('createHostedReview', () => {
   beforeEach(() => {
     resetMocks()
@@ -140,7 +142,7 @@ describe('createHostedReview', () => {
     })
     gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
       if (args[0] === 'rev-parse') {
-        return { stdout: 'feature\n', stderr: '' }
+        return { stdout: `${HEAD_OID}\nfeature\n`, stderr: '' }
       }
       if (args[0] === 'status') {
         return { stdout: '', stderr: '' }
@@ -201,7 +203,7 @@ describe('createHostedReview', () => {
   it('rejects creation when the selected head is no longer checked out', async () => {
     gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
       if (args[0] === 'rev-parse') {
-        return { stdout: 'other-branch\n', stderr: '' }
+        return { stdout: `${HEAD_OID}\nother-branch\n`, stderr: '' }
       }
       return { stdout: '', stderr: '' }
     })
@@ -229,7 +231,7 @@ describe('createHostedReview', () => {
     // A bulk show-ref probe exits 1 when none of its requested refs exist.
     gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
       if (args[0] === 'rev-parse') {
-        return { stdout: 'feature\n', stderr: '' }
+        return { stdout: `${HEAD_OID}\nfeature\n`, stderr: '' }
       }
       if (args[0] === 'show-ref') {
         throw Object.assign(new Error('missing ref'), { code: 1 })
@@ -296,10 +298,13 @@ describe('createHostedReview', () => {
       url: 'https://github.com/acme/quirky/pull/12'
     })
 
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['rev-parse', '--abbrev-ref', 'HEAD'], {
-      cwd: '/repo',
-      wslDistro: 'Ubuntu'
-    })
+    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
+      ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'],
+      {
+        cwd: '/repo',
+        wslDistro: 'Ubuntu'
+      }
+    )
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
       ['status', '--porcelain', '-z'],
       expect.objectContaining({ cwd: '/repo', wslDistro: 'Ubuntu' })

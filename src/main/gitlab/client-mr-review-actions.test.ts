@@ -136,7 +136,7 @@ describe('gitlab client — MR operations', () => {
 
     await closeMR('/repo', 12, undefined, null, undefined, localGitOptions)
     await reopenMR('/repo', 12, undefined, null, undefined, localGitOptions)
-    await mergeMR('/repo', 12, 'squash', undefined, null, undefined, localGitOptions)
+    await mergeMR('/repo', 12, 'squash', undefined, null, undefined, null, localGitOptions)
     await addMRComment('/repo', 12, 'Comment', undefined, null, undefined, localGitOptions)
     await addMRInlineComment(
       '/repo',
@@ -503,6 +503,24 @@ describe('gitlab client — MR operations', () => {
       const [args, options] = glabExecFileAsyncMock.mock.calls[0]
       expect(args).toEqual(['mr', 'merge', '6', '-R', 'g/p', '--yes'])
       expect(options.env?.GITLAB_HOST).toBe('gitlab.example.internal')
+    })
+  })
+
+  describe('glab state-change refusals', () => {
+    const projectRef = { host: 'gitlab.com', path: 'g/p' }
+    const mutations = { close: closeMR, reopen: reopenMR }
+
+    it.each([
+      ['close', 'this merge request has been closed', true],
+      ['reopen', 'this merge request is already open.', true],
+      ['close', 'this merge request has already been merged', false],
+      ['reopen', 'this merge request has already been merged', false]
+    ] as const)('%s refused with "%s" reports ok=%s', async (action, message, ok) => {
+      glabExecFileAsyncMock.mockRejectedValueOnce(new Error(message))
+
+      await expect(mutations[action]('/repo', 6, undefined, null, projectRef)).resolves.toEqual(
+        ok ? { ok: true } : { ok: false, error: message }
+      )
     })
   })
 })

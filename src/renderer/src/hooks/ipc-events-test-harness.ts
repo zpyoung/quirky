@@ -169,6 +169,7 @@ export async function loadIpcEventsHarness(
           replyTabClose: vi.fn(),
           replyTabSetProfile: vi.fn(),
           replyTerminalCreate,
+          onLaunchRecipe: () => () => {},
           onCreateTerminal: (listener: (request: CreateTerminalRequest) => void) => {
             createTerminalListener = listener
             return () => {}

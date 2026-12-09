@@ -70,7 +70,7 @@ describe('prepareMobileAiVaultSessionResume', () => {
       'terminal.send',
       {
         terminal: 'pty-1',
-        text: `cd '/Users/ada/repo' && CODEX_HOME='${LEGACY_CODEX_HOME}' codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'legacy-1'`,
+        text: `cd '/Users/ada/repo' 2>/dev/null; CODEX_HOME='${LEGACY_CODEX_HOME}' codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'legacy-1'`,
         enter: true
       },
       { timeoutMs: RESUME_RPC_TIMEOUT_MS }
@@ -99,7 +99,7 @@ describe('prepareMobileAiVaultSessionResume', () => {
     )
     expect(prepared).toEqual({ ...legacy, codexHome: null })
     expect(launch.command).toBe(
-      "cd '/Users/ada/repo' && codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'legacy-1'"
+      "cd '/Users/ada/repo' 2>/dev/null; codex '--dangerously-bypass-approvals-and-sandbox' 'resume' 'legacy-1'"
     )
     expect(launch.envToDelete).toEqual(['CODEX_HOME', 'QUIRKY_CODEX_HOME'])
   })

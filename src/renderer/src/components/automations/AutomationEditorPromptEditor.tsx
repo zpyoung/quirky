@@ -142,7 +142,7 @@ export function AutomationEditorPromptEditor({
     <div
       data-slot={AUTOMATION_PROMPT_EDITOR_SLOT}
       className={cn(
-        'relative min-h-0 w-full flex-1 overflow-hidden rounded-lg border border-border/70 bg-editor-surface',
+        'relative min-h-0 w-full flex-1 overflow-hidden rounded-lg border border-border/70 bg-editor-surface @max-[35rem]:min-h-[max(12rem,40vh)]',
         'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
         // Why: Monaco's built-in placeholder uses this token; mix muted
         // foreground so it reads as ghost text, not typed prompt content.

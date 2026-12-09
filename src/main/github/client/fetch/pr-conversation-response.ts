@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { PRComment } from '../../../../shared/github/comment-types'
 import { mapGraphQLReactionGroups } from '../../comment-reactions'
+import { hasVisibleReviewBody } from './review-body-visibility'
 
 const commentSchema = z.object({
   id: z.string(),
@@ -33,6 +34,7 @@ const threadConnection = z.object({
         startLine: z.number().nullable(),
         originalLine: z.number().nullable(),
         originalStartLine: z.number().nullable(),
+        diffSide: z.string().nullish(),
         comments: z.object({
           nodes: z.array(commentSchema.extend({ path: z.string() }).nullable())
         })
@@ -109,7 +111,7 @@ export function parsePRConversationResponse(stdout: string): {
       reviews.success && !failed('reviews')
         ? reviews.data.nodes
             .filter(hasDatabaseId)
-            .filter((c) => c.body?.trim())
+            .filter((c) => hasVisibleReviewBody(c.body))
             .map(mapGraphQLComment)
         : undefined,
     reviewComments: threads.success
@@ -121,6 +123,7 @@ export function parsePRConversationResponse(stdout: string): {
                 threadId: thread.id,
                 isResolved: thread.isResolved,
                 isOutdated: thread.line == null,
+                side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
                 line: thread.line ?? thread.originalLine ?? undefined,
                 startLine: thread.startLine ?? thread.originalStartLine ?? undefined
               }))
@@ -145,7 +148,7 @@ export function parseRestPRComments(stdout: string, reviews: boolean): PRComment
   return z
     .array(restCommentSchema)
     .parse(JSON.parse(stdout))
-    .filter((c) => !reviews || c.body?.trim())
+    .filter((c) => !reviews || hasVisibleReviewBody(c.body))
     .map((c) => ({
       id: c.id,
       author: c.user?.login ?? 'ghost',

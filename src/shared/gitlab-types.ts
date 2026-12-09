@@ -55,6 +55,8 @@ export type MRInfo = {
   /** Target branch name for review-created worktree compare-base repair. */
   baseRefName?: string
   conflictSummary?: PRConflictSummary
+  /** Project the merge request was read from. */
+  projectRef?: GitLabProjectRef
 }
 
 // Why: GitLab emoji awards are open-ended, so we carry the raw award name and let the renderer decide.
@@ -260,6 +262,17 @@ export type GitLabPipelineJob = {
   finishedAt?: string
 }
 
+// The MR's own pipeline; its status is the pipeline verdict even when its job list is partial or empty.
+export type GitLabPipeline = {
+  id: number
+  status: string
+  /** Pipeline-level verdict, derived by the host from the same reply as the MR status. */
+  checkStatus?: CheckStatus
+  webUrl?: string | null
+  startedAt?: string
+  finishedAt?: string
+}
+
 // Why: aggregated detail for GitLabItemDialog; flattens discussions into one comments list (inline positioning is v1.5 work).
 export type GitLabWorkItemDetails = {
   /** repoId is stamped by the renderer's caller — the main process doesn't know Quirky's Repo.id. */
@@ -271,6 +284,7 @@ export type GitLabWorkItemDetails = {
   baseSha?: string
   startSha?: string
   files?: GitLabMRFile[]
+  pipeline?: GitLabPipeline
   /** MR-only — populated when the MR's head_pipeline exists. */
   pipelineJobs?: GitLabPipelineJob[]
   /** MR-only reviewers and approval status. */
@@ -302,6 +316,9 @@ export type GitLabMRUpdate = {
 
 // Why: GitLab-native MR list filter replacing GitHub's search-DSL; 'all' maps to no state filter.
 export type MRListState = 'opened' | 'merged' | 'closed' | 'all'
+
+/** Narrows an MR list to the signed-in user's part in each MR; absent means everyone's. */
+export type GitLabMRInvolvement = 'authored' | 'reviewing'
 
 // Why: totalCount / totalPages come from X-Total / X-Total-Pages headers via `glab api -i`.
 export type GitLabPagedResult<T> = {

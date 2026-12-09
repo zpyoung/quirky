@@ -17,6 +17,9 @@ export type PRCheckDetail = {
     | 'action_required'
     | null
   url: string | null
+  // Provider ISO times for when this check ran; absent when the host or read path has none.
+  startedAt?: string
+  completedAt?: string
   checkRunId?: number
   workflowRunId?: number
   // Why: the GitLab job trace API is addressed by numeric job id only, so the

@@ -129,8 +129,8 @@ describe('createPtySubprocess', () => {
         rows: 24,
         env: {
           SHELL: '/bin/zsh',
-          MIMOCODE_HOME: '/tmp/quirky-mimocode-overlay',
-          QUIRKY_MIMOCODE_HOME: '/tmp/quirky-mimocode-overlay'
+          MIMOCODE_CONFIG_DIR: '/tmp/quirky-mimocode-overlay',
+          QUIRKY_MIMOCODE_CONFIG_DIR: '/tmp/quirky-mimocode-overlay'
         }
       })
     } finally {

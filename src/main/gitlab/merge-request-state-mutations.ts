@@ -10,6 +10,15 @@ import {
 } from './gl-utils'
 import { withProjectRef } from './merge-request-project-resolution'
 
+// glab refuses a no-op close/reopen with these fixed texts; every other failure, including
+// "has already been merged", must surface
+const GLAB_MR_ALREADY_CLOSED = 'this merge request has been closed'
+const GLAB_MR_ALREADY_OPEN = 'this merge request is already open'
+// GitLab answers 409 when the `sha` fence no longer matches the source branch head
+const MR_HEAD_MOVED_MERGE_ERROR =
+  'This merge request changed since you loaded it. Refresh and review the latest commits before merging.'
+const GLAB_MR_HEAD_MISMATCH = /\b409\b|sha does not match/i
+
 export async function closeMR(
   repoPath: string,
   iid: number,
@@ -33,8 +42,7 @@ export async function closeMR(
         return { ok: true }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        // Why: glab exits non-zero when the MR is already closed — treat as success.
-        if (msg.toLowerCase().includes('already')) {
+        if (msg.toLowerCase().includes(GLAB_MR_ALREADY_CLOSED)) {
           return { ok: true }
         }
         return { ok: false, error: msg }
@@ -70,7 +78,7 @@ export async function reopenMR(
         return { ok: true }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        if (msg.toLowerCase().includes('already')) {
+        if (msg.toLowerCase().includes(GLAB_MR_ALREADY_OPEN)) {
           return { ok: true }
         }
         return { ok: false, error: msg }
@@ -90,6 +98,7 @@ export async function mergeMR(
   preference?: IssueSourcePreference,
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
+  expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   return withProjectRef<{ ok: true } | { ok: false; error: string }>(
@@ -103,8 +112,9 @@ export async function mergeMR(
         // Why: omitting both --squash and --rebase yields a regular merge commit.
         const methodFlag =
           method === 'squash' ? ['--squash'] : method === 'rebase' ? ['--rebase'] : []
+        const shaFlag = expectedHeadSha ? ['--sha', expectedHeadSha] : []
         await glabExecFileAsync(
-          ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag],
+          ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag, ...shaFlag],
           {
             ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
             ...glabHostEnvOptions(projectRef)
@@ -112,7 +122,11 @@ export async function mergeMR(
         )
         return { ok: true }
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+        const msg = err instanceof Error ? err.message : String(err)
+        if (expectedHeadSha && GLAB_MR_HEAD_MISMATCH.test(msg)) {
+          return { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR }
+        }
+        return { ok: false, error: msg }
       } finally {
         release()
       }

@@ -5,7 +5,7 @@ import {
   scopeGitHubTaskSearch,
   getDefaultPresetForGitHubTaskKind
 } from '@/components/task-page-github-task-kind'
-import { patchGitHubTaskQuery } from '@/components/task-page-github-filter-query'
+import { matchGitHubPRPreset, patchGitHubTaskQuery } from './task-page/github/task-page-pr-chips'
 import type { TaskViewPresetId } from '../../../shared/ui-chrome-types'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -38,25 +38,32 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
   } = model
   const applyPRFilterChange = useCallback(
     (change: PRFilterChange): void => {
-      // Why: patch the applied query, not the draft, so removing a filter keeps the terms the list is showing.
       const applied = scopeGitHubTaskSearch(appliedTaskSearch, activeGithubTaskKind)
       const next = patchGitHubTaskQuery(applied, change)
+      // Why: a query equal to a saved PR preset is applied as that preset, or restore and prefetch keys see an unknown string.
+      const preset = activeGithubTaskKind === 'prs' ? matchGitHubPRPreset(next) : null
+      const query = preset ? getTaskPresetQuery(preset) : next
       // Carry the filter change into a pending draft so its idle submit keeps the filter and the edits.
       const draft = taskSearchInput.trim()
         ? scopeGitHubTaskSearch(taskSearchInput, activeGithubTaskKind)
         : applied
-      const draftQuery = draft === applied ? next : patchGitHubTaskQuery(draft, change)
+      const patchedDraft = draft === applied ? query : patchGitHubTaskQuery(draft, change)
+      const draftPreset =
+        activeGithubTaskKind !== 'prs' || patchedDraft === query
+          ? preset
+          : matchGitHubPRPreset(patchedDraft)
+      const draftQuery = draftPreset ? getTaskPresetQuery(draftPreset) : patchedDraft
       // A filter click used to commit the draft immediately, so resume that click if we leave before idle.
       filteredDraftResumeRef.current =
-        draftQuery === next
+        draftQuery === query
           ? null
-          : { appliedQuery: next, githubItemsPreset: null, githubItemsQuery: draftQuery }
+          : { appliedQuery: query, githubItemsPreset: draftPreset, githubItemsQuery: draftQuery }
       setTaskSearchInput(draftQuery)
-      setAppliedTaskSearch(next)
-      setActiveTaskPreset(null)
+      setAppliedTaskSearch(query)
+      setActiveTaskPreset(preset)
       setTaskResumeState({
-        githubItemsPreset: null,
-        githubItemsQuery: next
+        githubItemsPreset: preset,
+        githubItemsQuery: query
       })
       // Why: a filter change replaces every row's meaning; show the load skeleton so stale rows don't read as if the filter did nothing.
       setTasksFiltering(true)

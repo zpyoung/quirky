@@ -4,7 +4,7 @@ import type { GitRuntimeOptions } from '../git-runtime-options'
 import { gitRuntimeOptionsKey } from './git-runtime-options-cache-key'
 import { gitDiffReadDedupe } from './git-read-cache-invalidation'
 import { buildDiffResult } from './diff-result'
-import { readGitBlobAtOidPath } from './git-blob-read'
+import { blobConversion, readComparedBlobAtOidPath } from './git-blob-read'
 
 export async function getBranchDiff(
   worktreePath: string,
@@ -40,29 +40,22 @@ async function loadBranchDiff(
   },
   options: GitRuntimeOptions
 ): Promise<GitDiffResult> {
-  try {
-    const leftPath = args.oldPath ?? args.filePath
-    // Why concurrent: the two sides are independent `git show` spawns, so awaiting
-    // them in series doubles the latency of every diff the review panel opens.
-    const [leftBlob, rightBlob] = await Promise.all([
-      readGitBlobAtOidPath(worktreePath, args.mergeBase, leftPath, options),
-      readGitBlobAtOidPath(worktreePath, args.headOid, args.filePath, options)
-    ])
+  const leftPath = args.oldPath ?? args.filePath
+  const conversion = blobConversion(worktreePath, args.filePath, options)
+  const leftConversion =
+    leftPath === args.filePath ? conversion : blobConversion(worktreePath, leftPath, options)
+  // Why concurrent: the two sides are independent `git show` spawns, so awaiting
+  // them in series doubles the latency of every diff the review panel opens.
+  const [leftBlob, rightBlob] = await Promise.all([
+    readComparedBlobAtOidPath(worktreePath, args.mergeBase, leftPath, options, leftConversion),
+    readComparedBlobAtOidPath(worktreePath, args.headOid, args.filePath, options, conversion)
+  ])
 
-    return buildDiffResult(
-      leftBlob.content,
-      rightBlob.content,
-      leftBlob.isBinary,
-      rightBlob.isBinary,
-      args.filePath
-    )
-  } catch {
-    return {
-      kind: 'text',
-      originalContent: '',
-      modifiedContent: '',
-      originalIsBinary: false,
-      modifiedIsBinary: false
-    }
-  }
+  return buildDiffResult(
+    leftBlob.content,
+    rightBlob.content,
+    leftBlob.isBinary,
+    rightBlob.isBinary,
+    args.filePath
+  )
 }

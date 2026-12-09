@@ -73,7 +73,7 @@ export async function getMergeRequest(
     }
     // Why: older GitLab instances expose `pipeline` instead of `head_pipeline`; try both.
     const pipelineStatus = derivePipelineStatus(data.head_pipeline ?? data.pipeline ?? null)
-    return mapMRInfo(data, pipelineStatus)
+    return { ...mapMRInfo(data, pipelineStatus), ...(projectRef ? { projectRef } : {}) }
   } catch {
     return null
   } finally {
@@ -119,7 +119,7 @@ export async function getMergeRequestForBranch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the single-MR endpoint returns the MR fields and its optional pipeline.
       const raw = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0]
       const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
-      return mapMRInfo(raw, pipelineStatus)
+      return { ...mapMRInfo(raw, pipelineStatus), projectRef }
     }
     if (typeof linkedMRIid === 'number') {
       return await fetchByIid(linkedMRIid)

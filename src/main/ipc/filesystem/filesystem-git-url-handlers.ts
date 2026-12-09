@@ -12,12 +12,18 @@ export function registerFilesystemGitUrlHandlers(context: FilesystemHandlerConte
     'git:remoteFileUrl',
     async (
       _event,
-      args: { worktreePath: string; relativePath: string; line: number; connectionId?: string }
+      args: {
+        worktreePath: string
+        relativePath: string
+        line: number
+        endLine?: number
+        connectionId?: string
+      }
     ): Promise<string | null> => {
       // Why: remote repos can't read relay-side .git/config locally; delegate URL construction to the SSH provider.
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      return getRemoteFileUrl(worktreePath, args.relativePath, args.line)
+      return getRemoteFileUrl(worktreePath, args.relativePath, args.line, args.endLine)
     }
   )
 

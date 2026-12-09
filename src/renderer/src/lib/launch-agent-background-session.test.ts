@@ -130,7 +130,7 @@ describe('launchAgentBackgroundSession', () => {
     expect(mockSpawn).toHaveBeenCalledWith(
       expect.objectContaining({
         cwd: '/repo/worktree',
-        command: "claude '--dangerously-skip-permissions' 'run the automation'",
+        command: "claude '--dangerously-skip-permissions' -- 'run the automation'",
         env: expect.objectContaining({
           QUIRKY_TAB_ID: tabId,
           QUIRKY_WORKTREE_ID: 'wt-1'
@@ -284,7 +284,7 @@ describe('launchAgentBackgroundSession', () => {
       expect.objectContaining({
         cwd: folderPath,
         shellOverride: 'wsl.exe',
-        command: "claude '--dangerously-skip-permissions' 'run the automation'"
+        command: "claude '--dangerously-skip-permissions' -- 'run the automation'"
       })
     )
   })
@@ -346,7 +346,7 @@ describe('launchAgentBackgroundSession', () => {
     expect(mockSpawn).toHaveBeenCalledWith(
       expect.objectContaining({
         cwd: 'C:\\Users\\jinwo\\repo\\feature',
-        command: `claude '--dangerously-skip-permissions' 'don'"'"'t use powershell quoting'`,
+        command: `claude '--dangerously-skip-permissions' -- 'don'"'"'t use powershell quoting'`,
         connectionId: null,
         worktreeId: 'wt-1',
         tabId: expect.stringMatching(UUID_RE)

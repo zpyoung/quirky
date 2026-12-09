@@ -90,6 +90,19 @@ export function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, b
   return out
 }
 
+export function sanitizeNotificationsMutedByWorktree(value: unknown): Record<string, boolean> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return {}
+  }
+  const out: Record<string, boolean> = {}
+  for (const [worktreeId, muted] of Object.entries(value)) {
+    if (worktreeId && isSafePersistedRecordKey(worktreeId) && muted === true) {
+      out[worktreeId] = true
+    }
+  }
+  return out
+}
+
 export function sanitizePersistedSidebarWidth(
   width: unknown,
   fallback: number,
@@ -124,12 +137,20 @@ export function sanitizePaneKeyTimestampRecord(
 
 export const sanitizeAcknowledgedAgentsByPaneKey = sanitizePaneKeyTimestampRecord
 
-/** Cleared-at cutoffs must outlive any persisted status entry they guard: main prunes entries
- *  at AGENT_STATUS_HYDRATE_MAX_AGE_MS from receivedAt, and cutoff values trail receipt time, so pruning them
- *  on the same clock can resurrect a cleared entry. Double the TTL keeps the guard alive past
- *  every entry it can still shadow. */
+// Structured chat rows hydrate at any age, so cutoffs are never age-pruned; the newest clears bound growth instead.
+const ACTIVITY_CLEARED_AT_MAX_ENTRIES = 500
+
 export function sanitizeActivityClearedAtByPaneKey(value: unknown): Record<string, number> {
-  return sanitizePaneKeyTimestampRecord(value, 2 * AGENT_STATUS_HYDRATE_MAX_AGE_MS)
+  const valid = sanitizePaneKeyTimestampRecord(value, Number.POSITIVE_INFINITY)
+  const entries = Object.entries(valid)
+  if (entries.length <= ACTIVITY_CLEARED_AT_MAX_ENTRIES) {
+    return valid
+  }
+  return Object.fromEntries(
+    entries
+      .toSorted(([, left], [, right]) => right - left)
+      .slice(0, ACTIVITY_CLEARED_AT_MAX_ENTRIES)
+  )
 }
 
 export function sanitizeWorkspaceCleanupDismissals(
@@ -216,11 +237,17 @@ export function migrateStatusBarItems(items: readonly string[] | undefined): Sta
 /** Normalizes persisted explorer records before hydration, including malformed or absent legacy values. */
 export function sanitizeExplorerPreferences(
   ui: PersistedUIState
-): Pick<AppState, 'explorerDisplayRootByWorktree' | 'showDotfilesByWorktree'> {
+): Pick<
+  AppState,
+  'explorerDisplayRootByWorktree' | 'showDotfilesByWorktree' | 'notificationsMutedByWorktree'
+> {
   return {
     explorerDisplayRootByWorktree: normalizeExplorerDisplayRootByWorktree(
       ui.explorerDisplayRootByWorktree
     ),
-    showDotfilesByWorktree: sanitizeShowDotfilesByWorktree(ui.showDotfilesByWorktree)
+    showDotfilesByWorktree: sanitizeShowDotfilesByWorktree(ui.showDotfilesByWorktree),
+    notificationsMutedByWorktree: sanitizeNotificationsMutedByWorktree(
+      ui.notificationsMutedByWorktree
+    )
   }
 }

@@ -442,8 +442,8 @@ describe('quirky cli worktree awareness', () => {
     [['--read', 'yes'], '--read takes no value'],
     [['--read=false'], '--read takes no value'],
     [['--read='], '--read takes no value'],
-    [['--unread=false'], '--unread takes no value'],
-    [['--unread='], '--unread takes no value']
+    [['--unread=false'], '--unread does not take a value'],
+    [['--unread='], '--unread does not take a value']
   ])('rejects %j on worktree.set before resolving selectors', async (flags, message) => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -509,8 +509,8 @@ describe('quirky cli worktree awareness', () => {
 
   it.each([
     [['--archive', '--unarchive'], 'Choose either --archive or --unarchive'],
-    [['--archive=yes'], '--archive takes no value'],
-    [['--unarchive=false'], '--unarchive takes no value']
+    [['--archive=yes'], '--archive does not take a value'],
+    [['--unarchive=false'], '--unarchive does not take a value']
   ])('rejects %j on worktree.set before resolving selectors', async (flags, message) => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})

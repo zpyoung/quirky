@@ -1,5 +1,4 @@
 import { lstat, realpath } from 'node:fs/promises'
-import { shell } from 'electron'
 import type {
   AiVaultDeleteSessionResult,
   AiVaultSessionDeleteRemoval
@@ -11,12 +10,16 @@ import {
 } from './session-delete-target'
 import { isENOENT } from '../ipc/filesystem-path-containment'
 
-// Trashes a validated session's paths, companions first so a part-way failure
+/** Desktop moves to Trash; a plain-Node host has none, so it removes permanently after the user confirmed. */
+export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) => Promise<void>
+
+// Removes a validated session's paths, companions first so a part-way failure
 // leaves the row on screen to retry from instead of stranding the rest on disk.
 // Never throws: IPC payloads are untyped at runtime, so a bad input and an fs
 // error both resolve to a discriminated result the handler can render.
 export async function deleteAiVaultSessionFile(
-  args: ValidateAiVaultSessionDeleteTargetArgs & { sessionId?: string }
+  args: ValidateAiVaultSessionDeleteTargetArgs & { sessionId?: string },
+  removePath: AiVaultSessionPathRemover
 ): Promise<AiVaultDeleteSessionResult> {
   const validation = validateAiVaultSessionDeleteTarget(args)
   if (!validation.allowed) {
@@ -26,7 +29,7 @@ export async function deleteAiVaultSessionFile(
 
   try {
     for (const removal of removals) {
-      const rejection = await removeOne(removal)
+      const rejection = await removeOne(removal, removePath)
       if (rejection) {
         return { outcome: 'rejected', agent, reason: rejection }
       }
@@ -45,7 +48,8 @@ export async function deleteAiVaultSessionFile(
 // missing path is success everywhere: companions are optional (no subagents dir
 // if none ever ran) and an externally-deleted transcript must stay idempotent.
 async function removeOne(
-  removal: AiVaultSessionDeleteRemoval
+  removal: AiVaultSessionDeleteRemoval,
+  removePath: AiVaultSessionPathRemover
 ): Promise<'unexpected-target-kind' | 'path-outside-known-roots' | null> {
   let stats
   try {
@@ -85,7 +89,7 @@ async function removeOne(
   }
 
   try {
-    await shell.trashItem(removal.path)
+    await removePath(removal)
   } catch (error) {
     if (isENOENT(error)) {
       return null

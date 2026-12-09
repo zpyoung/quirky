@@ -50,6 +50,7 @@ function registerWithMainWindow(): ReturnType<typeof vi.fn> {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only getSettings().notifications, which this stub provides.
   registerNotificationHandlers({
+    getUI: () => ({}),
     getSettings: () => ({
       notifications: {
         enabled: true,

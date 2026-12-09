@@ -295,10 +295,10 @@ describe('GitHub PR local runtime routing', () => {
       removePRReviewers('/repo-root', 7, ['octo'], null, prRepo, localGitOptions)
     ).resolves.toEqual({ ok: true })
     await expect(
-      setPRAutoMerge('/repo-root', 7, true, 'squash', null, prRepo, localGitOptions)
+      setPRAutoMerge('/repo-root', 7, true, 'squash', null, prRepo, null, localGitOptions)
     ).resolves.toEqual({ ok: true })
     await expect(
-      mergePR('/repo-root', 7, 'squash', null, prRepo, localGitOptions)
+      mergePR('/repo-root', 7, 'squash', null, prRepo, null, localGitOptions)
     ).resolves.toEqual({ ok: true })
 
     expect(getOwnerRepoMock).toHaveBeenCalledWith('/repo-root', null, localGitOptions)

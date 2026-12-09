@@ -44,6 +44,8 @@ export type SessionSearchFileRow = {
 }
 
 /** How many rows are in each state, sessions per agent, and the indexed message total; the whole of the indexer's progress report. */
+export type SessionSearchResumableCursor = { byteOffset: number; prefixHash: string }
+
 export type SessionSearchStateCounts = {
   current: number
   due: number
@@ -204,6 +206,39 @@ export class SessionSearchStore {
   }
 
   /** Null when this read cannot extend the index, or when the store refuses writes. */
+  /** A current cursor with bytes past it, and the hash a replacement read must reproduce to append there. */
+  resumableCursor(candidate: SessionFileCandidate): SessionSearchResumableCursor | null {
+    const file = candidate.file
+    if (this.closed || typeof file.sizeBytes !== 'number') {
+      return null
+    }
+    const identity = fileIdentity(file)
+    try {
+      const row = asRecord(
+        this.db
+          .prepare(
+            `SELECT byte_offset AS byteOffset, prefix_hash AS prefixHash FROM files
+             WHERE path = ? AND state = 'current' AND prefix_hash IS NOT NULL
+             AND byte_offset > 0 AND byte_offset < ?
+             AND (? IS NULL OR (CAST(dev AS REAL) = ? AND CAST(ino AS REAL) = ?))`
+          )
+          .get(
+            file.path,
+            file.sizeBytes,
+            identity?.dev ?? null,
+            identity?.dev ?? null,
+            identity?.ino ?? null
+          )
+      )
+      return typeof row?.byteOffset === 'number' && typeof row.prefixHash === 'string'
+        ? { byteOffset: row.byteOffset, prefixHash: row.prefixHash }
+        : null
+    } catch (error) {
+      this.onError(error)
+      return null
+    }
+  }
+
   beginWrite(
     candidate: SessionFileCandidate,
     mode: 'replace' | 'append',

@@ -1,3 +1,4 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
@@ -46,6 +47,7 @@ export class AutomationRunCompletionWatcher {
   private readonly readRun: (automationId: string, runId: string) => AutomationRun | null
   private readonly markDispatchResult: (result: AutomationDispatchResult) => Promise<unknown>
   private readonly watching = new Map<string, AbortController>()
+  private readonly isHostQuitting: () => boolean
   private readonly reconciler: RetainedRunReconciler
   private disposed = false
 
@@ -53,10 +55,13 @@ export class AutomationRunCompletionWatcher {
     observer: AutomationRunTerminalObserver
     readRun: (automationId: string, runId: string) => AutomationRun | null
     markDispatchResult: (result: AutomationDispatchResult) => Promise<unknown>
+    /** True once a quit or update restart is under way, before will-quit disposes us. */
+    isHostQuitting?: () => boolean
   }) {
     this.observer = opts.observer
     this.readRun = opts.readRun
     this.markDispatchResult = opts.markDispatchResult
+    this.isHostQuitting = opts.isHostQuitting ?? (() => false)
     this.reconciler = new RetainedRunReconciler({
       attach: (run) => this.attachRetainedRun(run),
       stillRetained: (run) => {
@@ -123,7 +128,9 @@ export class AutomationRunCompletionWatcher {
         run
       })
     } catch (error) {
-      if (controller.signal.aborted) {
+      // Electron emits the last window's 'closed', then window-all-closed -> before-quit in the same task; yield so that quit lands, then leave the run to startup.
+      await yieldToEventLoop()
+      if (controller.signal.aborted || this.isHostQuitting()) {
         return
       }
       observation = { status: 'dispatch_failed', error: describeObservationError(error) }

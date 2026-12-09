@@ -2,6 +2,7 @@ import type { TaskPageJiraSummaryGenerationModel } from './use-task-page-jira-su
 import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/visible-overlay'
+import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
 
 function hasOpenOverlayLayer(): boolean {
   return (
@@ -30,6 +31,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     linearStatusContextKey,
     checkLinearConnection,
     refreshPreflightStatus,
+    preflightStatusLoading,
     expectedPreflightContextKey,
     jiraStatusContextKey,
     checkJiraConnection,
@@ -128,6 +130,13 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     linearStatusReady,
     providerRuntimeContextKey
   ])
+  useTaskPagePreflightRetry(
+    model.taskSourceHostAvailability,
+    model.runtimeTaskSourceHostIds,
+    preflightStatusLoading,
+    refreshPreflightStatus,
+    model.retryRuntimePreflight
+  )
 
   // Why: debounce the Linear search input so we don't fire a request per keystroke (300ms, matching GitHub search).
   const nextModel = model as typeof model & {

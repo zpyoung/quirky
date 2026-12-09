@@ -80,7 +80,6 @@ export function useSourceControlFileListing({
     fileFilterState,
     normalizedFilter,
     isGitHistoryVisible,
-    filteredGrouped,
     displaySections,
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
@@ -114,6 +113,15 @@ export function useSourceControlFileListing({
     worktreeMap
   })
 
+  const visibleBranchRowKeys = useMemo(() => {
+    if (collapsedSections.has('branch')) {
+      return []
+    }
+    return sourceControlViewMode === 'tree'
+      ? visibleBranchTreeRows.filter((node) => node.type === 'file').map((node) => node.key)
+      : filteredBranchEntries.map((entry) => `branch::${entry.path}`)
+  }, [collapsedSections, sourceControlViewMode, visibleBranchTreeRows, filteredBranchEntries])
+
   // Why: modifier-click keeps the current pane intact by opening the file in a fresh split to the right.
   const { resolveSplitTargetGroupId, activeOpenRowKeys, handleOpenDiff, openCommittedDiff } =
     useSourceControlRowOpening({
@@ -121,6 +129,7 @@ export function useSourceControlFileListing({
       activeWorktreeId,
       worktreePath,
       visibleSelectionEntries,
+      visibleBranchRowKeys,
       branchSummary
     })
 
@@ -205,7 +214,6 @@ export function useSourceControlFileListing({
     expandedSubmoduleKeys,
     fileFilterState,
     filteredBranchEntries,
-    filteredGrouped,
     flatEntriesByKey,
     gitHistoryState,
     grouped,

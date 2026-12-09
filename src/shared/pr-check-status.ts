@@ -1,6 +1,6 @@
 import { summarizeProviderChecks } from './provider-check-summary'
 import type { PRCheckDetail } from './github/check-types'
-import type { CheckStatus } from './github/pull-request-types'
+import type { CheckStatus, ProviderCheckSummary } from './github/pull-request-types'
 
 /** Derives the review status from the normalized check contract. */
 export function derivePRCheckStatus(checks: readonly PRCheckDetail[]): CheckStatus {
@@ -41,14 +41,20 @@ function normalizeRollupCheck(raw: RawCheckRollup, index: number): PRCheckDetail
   }
 }
 
-/** Derives status from provider rollups while retaining status/conclusion semantics. */
-export function derivePRCheckStatusFromRollup(rollup: unknown): CheckStatus {
+/** Summarizes a provider rollup while retaining status/conclusion semantics. */
+export function summarizePRCheckRollup(rollup: unknown): ProviderCheckSummary {
   if (!Array.isArray(rollup) || rollup.length === 0) {
-    return 'neutral'
+    return summarizeProviderChecks([])
   }
-  return derivePRCheckStatus(
+  return summarizeProviderChecks(
     rollup.map((raw, index) =>
       normalizeRollupCheck(raw && typeof raw === 'object' ? (raw as RawCheckRollup) : {}, index)
     )
   )
+}
+
+/** Derives status from provider rollups while retaining status/conclusion semantics. */
+export function derivePRCheckStatusFromRollup(rollup: unknown): CheckStatus {
+  const { state } = summarizePRCheckRollup(rollup)
+  return state === 'none' ? 'neutral' : state
 }

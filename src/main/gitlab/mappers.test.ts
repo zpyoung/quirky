@@ -349,8 +349,11 @@ describe('derivePipelineStatus', () => {
 
   it('failure beats pending in the rollup', () => {
     expect(derivePipelineStatus([{ status: 'failed' }, { status: 'running' }])).toBe('failure')
+  })
+
+  it('reads an action_required gate as waiting, not failed', () => {
     expect(derivePipelineStatus([{ status: 'action_required' }, { status: 'success' }])).toBe(
-      'failure'
+      'pending'
     )
   })
 

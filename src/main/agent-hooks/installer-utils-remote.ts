@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import type { SFTPWrapper, FileEntryWithStats } from 'ssh2'
 
 import type { HooksConfig } from './installer-utils'
-import { parseHooksJsonText } from './hooks-json-read'
+import { parseHooksJsonText, type HooksJsonSnapshot } from './hooks-json-read'
 
 const DEFAULT_REMOTE_CONFIG_MODE = 0o600
 const REMOTE_SFTP_OPERATION_TIMEOUT_MS = 10_000
@@ -24,20 +24,27 @@ const REMOTE_SFTP_OPERATION_TIMEOUT_MS = 10_000
  *  failures (permission denied, EIO, channel closed) so the caller can
  *  distinguish transient SFTP errors from a malformed-JSON case rather
  *  than collapsing both into a misleading "could not parse" diagnostic. */
+export async function readHooksJsonRemoteWithRaw(
+  sftp: SFTPWrapper,
+  remotePath: string
+): Promise<HooksJsonSnapshot> {
+  let raw: string
+  try {
+    raw = await readFile(sftp, remotePath)
+  } catch (err) {
+    if (isNoEntryError(err)) {
+      return { raw: null, config: {} }
+    }
+    throw err
+  }
+  return { raw, config: parseHooksJsonText(raw) }
+}
+
 export async function readHooksJsonRemote(
   sftp: SFTPWrapper,
   remotePath: string
 ): Promise<HooksConfig | null> {
-  let body: string
-  try {
-    body = await readFile(sftp, remotePath)
-  } catch (err) {
-    if (isNoEntryError(err)) {
-      return {}
-    }
-    throw err
-  }
-  return parseHooksJsonText(body)
+  return (await readHooksJsonRemoteWithRaw(sftp, remotePath)).config
 }
 
 /** Atomically write a JSON config to the remote — write to a tmp path then
@@ -51,37 +58,17 @@ export async function writeHooksJsonRemote(
   // Why: mirrors the local writer — the config is only the fallback serialization source.
   config: Record<string, unknown>,
   // Why: mirrors the local writer — a JSONC config supplies text edited in place.
-  options?: { serialized?: string }
-): Promise<void> {
-  const dir = dirnamePosix(remotePath)
-  await mkdirpRemote(sftp, dir)
+  options?: { serialized?: string; computedFrom?: string | null }
+): Promise<boolean> {
   const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
-  // Why: skip the write when on-disk content is identical so repeated
-  // install() calls do not bump the file's mtime / inode unnecessarily.
-  try {
-    const existing = await readFile(sftp, remotePath)
-    if (existing === serialized) {
-      return
-    }
-  } catch {
-    // ENOENT or read error — fall through to the write below.
-  }
-  // Why: tmp + rename so a partial network drop mid-write does not leave a
-  // truncated settings.json that the agent CLI would refuse to load.
-  const tmp = `${dir}/.${Date.now()}-${randomUUID()}.tmp`
-  try {
-    const mode = await getRemoteFileModeOrDefault(sftp, remotePath, DEFAULT_REMOTE_CONFIG_MODE)
-    await writeFile(sftp, tmp, serialized, mode)
-    await chmod(sftp, tmp, mode)
-    await rename(sftp, tmp, remotePath)
-  } finally {
-    // Best-effort cleanup if rename failed.
-    try {
-      await unlink(sftp, tmp)
-    } catch {
-      // already gone or never created
-    }
-  }
+  return await writeTextFileRemoteAtomic(
+    sftp,
+    remotePath,
+    serialized,
+    options && options.computedFrom !== undefined
+      ? { computedFrom: options.computedFrom }
+      : undefined
+  )
 }
 
 /** Write the managed hook script to the remote and chmod 0o755. POSIX-only:
@@ -150,17 +137,23 @@ export async function listRemoteDirectory(
   }
 }
 
+/**
+ * With `computedFrom` (the bytes the edit was made from, null for absent), returns false without
+ * publishing when the file changed since, so the caller redoes its edit instead of clobbering a save.
+ */
 export async function writeTextFileRemoteAtomic(
   sftp: SFTPWrapper,
   remotePath: string,
-  content: string
-): Promise<void> {
+  content: string,
+  options?: { computedFrom: string | null }
+): Promise<boolean> {
   const dir = dirnamePosix(remotePath)
   await mkdirpRemote(sftp, dir)
+  // Why: skip the write when on-disk content is identical so repeated installs keep mtime and inode.
   try {
     const existing = await readFile(sftp, remotePath)
     if (existing === content) {
-      return
+      return true
     }
   } catch {
     // ENOENT or read error — fall through to the atomic write below.
@@ -171,7 +164,23 @@ export async function writeTextFileRemoteAtomic(
     const mode = await getRemoteFileModeOrDefault(sftp, remotePath, DEFAULT_REMOTE_CONFIG_MODE)
     await writeFile(sftp, tmp, content, mode)
     await chmod(sftp, tmp, mode)
+    // Last check before publish; only this round trip is left for a save to slip through.
+    if (options && (await readTextFileRemote(sftp, remotePath)) !== options.computedFrom) {
+      return false
+    }
+    if (options?.computedFrom === null) {
+      try {
+        await publishNewFileExclusive(sftp, tmp, remotePath)
+        return true
+      } catch (err) {
+        if (isCreateConflictError(err) && (await readTextFileRemote(sftp, remotePath)) !== null) {
+          return false
+        }
+        throw err
+      }
+    }
     await rename(sftp, tmp, remotePath)
+    return true
   } finally {
     try {
       await unlink(sftp, tmp)
@@ -284,6 +293,23 @@ async function rename(sftp: SFTPWrapper, src: string, dst: string): Promise<void
   await renamePlain(sftp, src, dst)
 }
 
+/** Publishes a staged file only when `dst` does not exist yet (hardlink@openssh.com, else SFTP v3 rename). */
+async function publishNewFileExclusive(sftp: SFTPWrapper, src: string, dst: string): Promise<void> {
+  if (typeof sftp.ext_openssh_hardlink === 'function') {
+    try {
+      await sftpOperation<void>(`openssh_hardlink ${src}`, (callback) => {
+        sftp.ext_openssh_hardlink(src, dst, callback)
+      })
+      return
+    } catch (err) {
+      if (!isUnsupportedExtensionError(err)) {
+        throw err
+      }
+    }
+  }
+  await renamePlain(sftp, src, dst)
+}
+
 async function renamePlain(sftp: SFTPWrapper, src: string, dst: string): Promise<void> {
   await sftpOperation<void>(`rename ${src}`, (callback) => {
     sftp.rename(src, dst, callback)
@@ -372,6 +398,13 @@ function isAlreadyExistsError(err: unknown): boolean {
   // mkdir failures; we accept the ambiguity and let the next readdir prove
   // success.
   return (err as { code?: unknown }).code === 4
+}
+
+function isCreateConflictError(err: unknown): boolean {
+  if (!err || typeof err !== 'object' || !('code' in err)) {
+    return false
+  }
+  return err.code === 4 || err.code === 'EEXIST'
 }
 
 function isUnsupportedExtensionError(err: unknown): boolean {

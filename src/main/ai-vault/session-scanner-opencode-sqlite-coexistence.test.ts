@@ -149,7 +149,7 @@ describe('scanAiVaultSessions — OpenCode SQLite + legacy file coexistence', ()
     expect(session!.agent).toBe('opencode')
     expect(session!.title).toBe('Custom SQLite session')
     expect(session!.filePath).toBe(dbPath)
-    expect(session!.totalTokens).toBe(42)
+    expect(session!.totalTokens).toBe(76)
   })
 
   it('surfaces SQLite sessions alongside legacy file sessions and dedups by sessionId', async () => {
@@ -232,9 +232,9 @@ describe('scanAiVaultSessions — OpenCode SQLite + legacy file coexistence', ()
     expect(legacyEntry!.title).toBe('SQLite session')
     expect(legacyEntry!.cwd).toBe('/tmp/sqlite')
     expect(legacyEntry!.filePath).toBe(dbPath)
-    expect(legacyEntry!.totalTokens).toBe(150)
+    expect(legacyEntry!.totalTokens).toBe(155)
     expect(legacyEntry!.resumeCommand).toBe(
-      "cd '/tmp/sqlite' && opencode --session 'legacy-session'"
+      "cd '/tmp/sqlite' 2>/dev/null; opencode --session 'legacy-session'"
     )
   })
 })

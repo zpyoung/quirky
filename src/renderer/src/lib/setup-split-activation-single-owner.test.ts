@@ -146,6 +146,7 @@ function stubHost(
       runtime: { call: runtimeCall },
       pty: { listSessions },
       ui: {
+        onLaunchRecipe: () => () => {},
         onCreateTerminal: (next: CreateTerminalListener) => {
           listener = next
           return () => {}

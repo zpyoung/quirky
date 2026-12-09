@@ -31,10 +31,11 @@ export async function forkClaudeTranscript(input: {
   sourcePath: string
   sourceSessionId: string
   upToMessageId?: string
-}): Promise<{ sessionId: string; filePath: string; resumeCursor: string }> {
+}): Promise<{ sessionId: string; filePath: string; resumeCursor: string } | null> {
   const { sourcePath } = input
   const { forkSession } = await loadClaudeAgentSdk()
   let written: { filePath: string; resumeCursor: string } | undefined
+  let metadataOnly = false
   const result = await forkSession(input.sourceSessionId, {
     ...(input.upToMessageId ? { upToMessageId: input.upToMessageId } : {}),
     // A store pins both reads and writes to the resolved account, without changing process.env.
@@ -58,7 +59,8 @@ export async function forkClaudeTranscript(input: {
           (entry) => entry.type === 'assistant' || entry.type === 'user'
         )?.uuid
         if (!resumeCursor) {
-          throw new Error('claude fork is missing its resume point')
+          metadataOnly = true
+          return
         }
         const destination = join(dirname(sourcePath), `${key.sessionId}.jsonl`)
         const temporary = durableWriteTempPath(destination)
@@ -77,6 +79,9 @@ export async function forkClaudeTranscript(input: {
     }
   })
   if (!written) {
+    if (metadataOnly) {
+      return null
+    }
     throw new Error('claude fork wrote no transcript')
   }
   return { sessionId: result.sessionId, ...written }
@@ -90,10 +95,24 @@ export async function materializeClaudeRewindTranscript(
   if (!fork.throughEntryId) {
     return { ...fork, materialized: true }
   }
-  const { sessionId, resumeCursor } = await forkClaudeTranscript({
+  const forked = await forkClaudeTranscript({
     sourcePath,
     sourceSessionId: fork.sourceSessionId,
     upToMessageId: fork.throughEntryId
   })
-  return { ...fork, sessionId, resumeCursor, materialized: true }
+  if (!forked) {
+    // metadata alone (hooks, system notes) launches fresh, as a rewind to the first message does
+    return {
+      sessionId: fork.sessionId,
+      sourceSessionId: fork.sourceSessionId,
+      replacesSessionId: fork.replacesSessionId,
+      materialized: true
+    }
+  }
+  return {
+    ...fork,
+    sessionId: forked.sessionId,
+    resumeCursor: forked.resumeCursor,
+    materialized: true
+  }
 }

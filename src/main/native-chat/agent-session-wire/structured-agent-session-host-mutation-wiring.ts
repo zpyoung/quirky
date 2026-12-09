@@ -9,6 +9,7 @@ import type { StructuredAgentSessionMutationContext } from './structured-agent-s
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { wireStructuredAgentSessionQueuedMessages } from './structured-agent-session-queued-wiring'
 
+import type { StructuredAgentSessionRewindCheckpoints } from '../checkpoints/rewind-checkpoint-host'
 type Inputs = {
   deps: StructuredAgentSessionHostDeps
   sessions: StructuredAgentSessionConversations
@@ -21,6 +22,7 @@ type Inputs = {
   attachContext: () => StructuredAgentSessionAttachContext
   serialize: StructuredAgentSessionMutationContext['serialize']
   now: () => number
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 export function createStructuredAgentSessionHostMutationContext(
@@ -49,6 +51,7 @@ export function createStructuredAgentSessionHostMutationContext(
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
     acquireAborts: input.runtimeState.acquireAborts,
-    now: input.now
+    now: input.now,
+    ...(input.rewindCheckpoints ? { rewindCheckpoints: input.rewindCheckpoints } : {})
   }
 }

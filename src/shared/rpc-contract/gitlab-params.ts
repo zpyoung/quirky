@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FullGitObjectId } from './git-params'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
 
 export const RepoSelector = z.object({
@@ -29,6 +30,10 @@ export const WorkItemsList = RepoSelector.extend({
   page: OptionalFiniteNumber,
   perPage: OptionalFiniteNumber,
   query: OptionalString
+})
+
+export const MergeRequestsList = WorkItemsList.extend({
+  involvement: z.enum(['authored', 'reviewing']).optional()
 })
 
 export const IssuesList = RepoSelector.extend({
@@ -86,7 +91,10 @@ export const UpdateMrReviewers = RepoSelector.extend({
 export const MergeMr = RepoSelector.extend({
   iid: z.number().int().positive(),
   method: z.enum(['merge', 'squash', 'rebase']).optional(),
-  projectRef: GitLabProjectRef
+  projectRef: GitLabProjectRef,
+  expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
+    .nullable()
+    .optional()
 })
 
 export const AddIssueComment = RepoSelector.extend({

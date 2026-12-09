@@ -1,3 +1,5 @@
+import { normalizeGitLabRemoteHost } from '../../shared/git-remote-host-alias'
+
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Quirky used.
 // Why: source links only need GitHub/GitLab remote parsing and file
 // URL construction, so we keep that small surface local and tested.
@@ -20,7 +22,7 @@ const shorthandHosts: Record<string, { host: string; provider: HostedRemoteProvi
 }
 
 function providerForHost(host: string): HostedRemoteHost | null {
-  const normalized = host.toLowerCase()
+  const normalized = normalizeGitLabRemoteHost(host)
   if (normalized === 'github.com' || normalized === 'ssh.github.com') {
     // Why: GitHub documents ssh.github.com:443 as the SSH-over-HTTPS host,
     // but browser links and account identity still belong to github.com.
@@ -96,7 +98,8 @@ export function buildHostedRemoteFileUrl(
   remoteUrl: string,
   relativePath: string,
   branch: string,
-  line: number
+  line: number,
+  endLine?: number
 ): string | null {
   const remote = parseHostedRemote(remoteUrl)
   if (!remote) {
@@ -109,10 +112,14 @@ export function buildHostedRemoteFileUrl(
   const filePathSuffix = encodedFilePath ? `/${encodedFilePath}` : ''
   const baseUrl = `https://${remote.host}/${encodedRepoPath}`
 
+  const rangeEnd = endLine !== undefined && endLine > line ? endLine : undefined
+
   if (remote.provider === 'github') {
-    return `${baseUrl}/blob/${encodedBranch}${filePathSuffix}#L${line}`
+    const rangeSuffix = rangeEnd === undefined ? '' : `-L${rangeEnd}`
+    return `${baseUrl}/blob/${encodedBranch}${filePathSuffix}#L${line}${rangeSuffix}`
   }
-  return `${baseUrl}/-/blob/${encodedBranch}${filePathSuffix}#L${line}`
+  const rangeSuffix = rangeEnd === undefined ? '' : `-${rangeEnd}`
+  return `${baseUrl}/-/blob/${encodedBranch}${filePathSuffix}#L${line}${rangeSuffix}`
 }
 
 export function buildHostedRemoteCommitUrl(remoteUrl: string, sha: string): string | null {

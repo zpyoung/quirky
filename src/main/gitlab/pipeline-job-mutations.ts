@@ -16,6 +16,7 @@ import {
   type LocalGitExecOptions,
   type ProjectRef
 } from './gl-utils'
+import { gitLabRunTimes } from './gitlab-run-times'
 import { encodedProject } from './project-path-encoding'
 import { withProjectRef } from './merge-request-project-resolution'
 
@@ -31,6 +32,8 @@ function mapRetriedPipelineJob(
     status?: string
     web_url?: string
     duration?: number | null
+    started_at?: string | null
+    finished_at?: string | null
   },
   fallbackJobId: number,
   projectRef: ProjectRef
@@ -43,7 +46,8 @@ function mapRetriedPipelineJob(
     stage: data.stage ?? '',
     status: data.status ?? '',
     webUrl: data.web_url ?? '',
-    duration: typeof data.duration === 'number' ? data.duration : null
+    duration: typeof data.duration === 'number' ? data.duration : null,
+    ...gitLabRunTimes(data)
   }
 }
 

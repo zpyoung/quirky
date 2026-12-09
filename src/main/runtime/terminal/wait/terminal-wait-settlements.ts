@@ -19,8 +19,12 @@ import {
 } from '../../tui-idle-evidence'
 import { leafTuiIdleEvidence, ptyTuiIdleEvidence } from '../../tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../quirky-runtime-postlude'
+import { USER_INPUT_HOLD_CAP_MS } from '../../claude-open-dialog-hold'
+import { detectTerminalComposerDraft } from '../../../../shared/terminal-composer-draft'
 
 import type { QuirkyRuntimeWithResolveWaiter } from '../../quirky-runtime-resolve-waiter'
+
+const DIALOG_HOLD_RECHECK_MS = 2000
 
 export abstract class QuirkyRuntimeWithResolveExitWaiters extends QuirkyRuntimeWithBindPtyIncarnationHandle {
   protected abstract resolveWaiter(
@@ -172,15 +176,19 @@ export abstract class QuirkyRuntimeWithResolveExitWaiters extends QuirkyRuntimeW
     if (this.deliveryRecheckTimersByLeafKey.has(leafKey)) {
       return
     }
-    const live = this.leaves.get(leafKey)
+    const live = this.leaves.get(leafKey) ?? this.getPtyLaneMailboxTarget(leafKey)?.pty
     // Why this delay: the only refusal that time alone can lift is tier 3 waiting on the
     // stream to go quiet, so wake just after the window could have elapsed. A pane that is
     // still producing output re-arms from its own fresher timestamp rather than spinning.
     const elapsed = live?.lastOutputAt ? Date.now() - live.lastOutputAt : 0
-    const delay = Math.max(TUI_IDLE_QUIESCENCE_MS - elapsed, 0) + 50
+    // A dialog or draft lifts only when the user acts, so poll it slowly rather than at 20 Hz.
+    const delay =
+      live?.ptyId && this.isPtyHoldingDelivery(live.ptyId)
+        ? DIALOG_HOLD_RECHECK_MS
+        : Math.max(TUI_IDLE_QUIESCENCE_MS - elapsed, 0) + 50
     const timer = setTimeout(() => {
       this.deliveryRecheckTimersByLeafKey.delete(leafKey)
-      const current = this.leaves.get(leafKey)
+      const current = this.leaves.get(leafKey) ?? this.getPtyLaneMailboxTarget(leafKey)?.leaf
       if (!current) {
         return
       }
@@ -205,17 +213,42 @@ export abstract class QuirkyRuntimeWithResolveExitWaiters extends QuirkyRuntimeW
    * keep their own `lastAgentStatusObservedLive` checks.
    */
   protected isAgentSettledForDelivery(leaf: { tabId: string; leafId: string }): boolean {
-    const live = this.leaves.get(this.getLeafKey(leaf.tabId, leaf.leafId))
-    if (!live) {
+    const leafKey = this.getLeafKey(leaf.tabId, leaf.leafId)
+    const live = this.leaves.get(leafKey)
+    // A pane no window publishes (headless serve) carries its evidence on its PTY record.
+    const lanePty = live ? null : this.getPtyLaneMailboxTarget(leafKey)?.pty
+    const evidence = live
+      ? leafTuiIdleEvidence(this.tuiIdleEvidenceSource, live, () =>
+          buildTerminalWaitText(live.tailBuffer, live.tailPartialLine, live.preview)
+        )
+      : lanePty
+        ? ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, lanePty, () =>
+            buildTerminalWaitText(lanePty.tailBuffer, lanePty.tailPartialLine, lanePty.preview)
+          )
+        : null
+    const ptyId = live ? live.ptyId : lanePty?.ptyId
+    if (!evidence || (ptyId && this.isPtyHoldingDelivery(ptyId))) {
       return false
     }
-    const evidence = leafTuiIdleEvidence(this.tuiIdleEvidenceSource, live, () =>
-      buildTerminalWaitText(live.tailBuffer, live.tailPartialLine, live.preview)
-    )
     // Why no blocked reader: a refusal here re-arms a recheck that a lingering tail prompt
     // would spin, so delivery keeps its own, blocked-blind, reading of the same ranking.
     return isTuiIdleReadyVerdict(
       evaluateTuiIdle({ ...evidence, readTailBlockedReason: () => null })
+    )
+  }
+
+  /** An unsent draft would be submitted with the injected text; the cap bounds an abandoned or misread one. */
+  private isPtyHoldingDelivery(ptyId: string): boolean {
+    if (this.isPtyAwaitingUserInput(ptyId)) {
+      return true
+    }
+    const lastInputAt = this.terminalRunFacts.readLastDrivingInputAt(ptyId)
+    const state = this.readWholeScreenModel(ptyId)
+    return (
+      lastInputAt !== null &&
+      Date.now() - lastInputAt <= USER_INPUT_HOLD_CAP_MS &&
+      !!state &&
+      detectTerminalComposerDraft(state.emulator.getCursorLineContext()) !== null
     )
   }
 

@@ -10,6 +10,8 @@ import {
   type GitStageWorktreeScopeReceipt
 } from '../../../shared/git-stage-worktree-scope'
 import { findExistingWorktreeSymlinkPaths } from '../worktree-symlink-detection'
+import { checkIgnoredPaths } from '../check-ignored-paths'
+import { withoutPathsInsideSubmodules } from './submodule-paths'
 import { redoWriteForDriveCheckoutSuspects } from './drive-checkout-suspect-writes'
 
 const STAGE_WRITE = ['add', '--update'] as const
@@ -89,12 +91,20 @@ export async function stageWorktreeChanges(
     const gitOptions = gitOptionsForWorktree(worktreePath, options)
     // Why: Git cannot ignore Quirky's shared symlinks under a directory-only rule (`node_modules/`),
     // so `add --all` would commit a machine-specific link the listing hides (see status-read).
-    const excludedUntrackedPaths =
+    // Excluding a path the ignore rules already hide makes add exit 1, and a link inside a
+    // submodule is the submodule's to stage (Git rejects it as a pathspec here).
+    const sharedLinks =
       scope === 'all' && options.sharedLinkPaths && options.sharedLinkPaths.length > 0
-        ? await findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths, {
-            wslDistro: options.wslDistro
-          })
+        ? await withoutPathsInsideSubmodules(
+            worktreePath,
+            await findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths, {
+              wslDistro: options.wslDistro
+            }),
+            options
+          )
         : []
+    const ignoredLinks = new Set(await checkIgnoredPaths(worktreePath, sharedLinks, options))
+    const excludedUntrackedPaths = sharedLinks.filter((link) => !ignoredLinks.has(link))
     const receipt = await stageGitWorktreeScope(
       scope,
       (args, stdin) =>

@@ -15,7 +15,10 @@ import {
 import type { StructuredAgentSessionClientDelivery } from './structured-agent-session-client-delivery'
 import type { StructuredAgentSessionSharedSkills } from './structured-agent-session-shared-skills'
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
-import { StructuredAgentSessionDeliveryLoop } from './structured-agent-session-delivery-loop'
+import {
+  StructuredAgentSessionDeliveryLoop,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop'
 import { structuredAgentSessionCommandRunning } from './structured-agent-session-command-turn'
 import type { StructuredAgentSessionStartClaim } from './structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartReadiness } from './structured-agent-session-startup-attempt'
@@ -85,6 +88,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   >
   /** What the unified skill catalog translates sends against; absent, bodies go as written. */
   sharedSkills?: Pick<StructuredAgentSessionSharedSkills, 'engineFor' | 'launchFor' | 'ledger'>
+  captureTurnBaseline?: StructuredAgentSessionDeliveryLoopDeps['captureTurnBaseline']
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions } = input
   const loop = new StructuredAgentSessionDeliveryLoop({
@@ -160,6 +164,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
           }
         }
       : {}),
+    ...(input.captureTurnBaseline ? { captureTurnBaseline: input.captureTurnBaseline } : {}),
     harnessHandoff: {
       stateDirectory: getProfileUserDataPath,
       handoffSentReceipt: (sessionId, switchItemId) =>

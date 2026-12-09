@@ -20,11 +20,14 @@ export async function copyClaudeConversation(input: {
       claudeProjectsDir: join(claudeConfigDir, 'projects')
     })
     if (sourcePath) {
-      const { sessionId, filePath } = await forkClaudeTranscript({
+      const forked = await forkClaudeTranscript({
         sourcePath,
         sourceSessionId: input.providerSessionId
       })
-      return { sessionId, filePath }
+      if (!forked) {
+        throw new Error('This Claude conversation has no messages to copy.')
+      }
+      return { sessionId: forked.sessionId, filePath: forked.filePath }
     }
   }
   throw new Error('No Claude home holds this conversation.')
