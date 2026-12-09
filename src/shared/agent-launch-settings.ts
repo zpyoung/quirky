@@ -25,6 +25,8 @@ import {
   resolveNonAutoAgentPermissionMode,
   type AgentPermissionMode
 } from './tui-agent-permissions'
+import { normalizeAgentLaunchDefault } from './agent-launch-picker-defaults'
+import type { AgentLaunchOptionSelection } from './fork-automation-launch-settings/agent-launch-overrides'
 
 export type AgentLaunchSettingsSource = Partial<
   Pick<
@@ -34,6 +36,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'disabledTuiAgents'
     | 'agentCmdOverrides'
     | 'agentDefaultArgs'
+    | 'agentLaunchDefaults'
     | 'agentDefaultEnv'
     | 'nativeChatPermissionMode'
     | 'agentNativeChatPermissionModes'
@@ -46,6 +49,7 @@ export type AgentLaunchSettings = {
   disabledTuiAgents: TuiAgent[]
   agentCmdOverrides: NonNullable<GlobalSettings['agentCmdOverrides']>
   agentDefaultArgs: NonNullable<GlobalSettings['agentDefaultArgs']>
+  agentLaunchDefaults?: GlobalSettings['agentLaunchDefaults']
   environmentNames: Partial<Record<TuiAgent, string[]>>
   permissionMode: Exclude<AgentPermissionMode, 'auto'>
   autoPermissionMode?: true
@@ -55,6 +59,7 @@ export type AgentLaunchSettings = {
 
 export type AgentLaunchSettingsMutation =
   | { type: 'default'; agent: GlobalSettings['defaultTuiAgent']; setupOnly?: boolean }
+  | { type: 'model-default'; agent: TuiAgent; value: AgentLaunchOptionSelection | null }
   | { type: 'availability'; agent: TuiAgent; enabled: boolean }
   | {
       type: 'permissions'
@@ -79,6 +84,7 @@ export function projectAgentLaunchSettings(
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     agentDefaultArgs: normalizeTuiAgentArgsRecord(settings.agentDefaultArgs),
+    ...(settings.agentLaunchDefaults ? { agentLaunchDefaults: settings.agentLaunchDefaults } : {}),
     environmentNames: Object.fromEntries(
       Object.entries(settings.agentDefaultEnv ?? {}).map(([agent, env]) => [
         agent,
@@ -211,6 +217,16 @@ export function agentLaunchSettingsMutationUpdates(
         delete commands[mutation.agent]
       }
       return { agentCmdOverrides: commands }
+    }
+    case 'model-default': {
+      const agentLaunchDefaults = { ...settings.agentLaunchDefaults }
+      const selection = normalizeAgentLaunchDefault(mutation.value)
+      if (selection) {
+        agentLaunchDefaults[mutation.agent] = selection
+      } else {
+        delete agentLaunchDefaults[mutation.agent]
+      }
+      return { agentLaunchDefaults }
     }
     case 'arguments':
       return {

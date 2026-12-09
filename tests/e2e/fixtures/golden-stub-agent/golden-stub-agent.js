@@ -12,6 +12,8 @@ if (process.argv[2] === 'app-server') {
 const ESC = '\x1b'
 const keyboardProtocolMode = process.argv.includes('--keyboard-protocol')
 const keyboardProtocolAgent = process.argv.includes('--grok') ? 'Grok' : 'Codex'
+const modelFlag = process.argv.indexOf('-m', 2)
+const effortFlag = process.argv.find((arg) => arg.startsWith('model_reasoning_effort='))
 // Both match the bytes after ESC, so the control character stays out of the
 // pattern: a CSI/SS3 introducer still missing its final byte, and a complete
 // CSI/SS3 sequence. Shift+Enter is matched before either is consulted.
@@ -30,6 +32,8 @@ function render() {
     `${keyboardProtocolMode ? `\x1b]0;\u280b ${keyboardProtocolAgent} is thinking\x07\x1b[>1u` : '\x1b]0;Golden Stub Agent\x07'}${[
       '\x1b[H\x1b[2JGolden Stub Agent',
       `[${READY_MARKER}]`,
+      ...(modelFlag === -1 ? [] : [`[GOLDEN_STUB_MODEL] ${process.argv[modelFlag + 1]}`]),
+      ...(effortFlag ? [`[GOLDEN_STUB_EFFORT] ${effortFlag.split('=')[1]}`] : []),
       '',
       ...renderedComposer,
       '',
