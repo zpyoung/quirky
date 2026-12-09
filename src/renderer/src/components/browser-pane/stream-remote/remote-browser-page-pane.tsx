@@ -409,6 +409,10 @@ export function RemoteBrowserPagePane({
     remoteCssViewportSizeRef,
     remoteViewportSizeRef,
     frameMetadata,
+    readPageUrl: () =>
+      useAppStore
+        .getState()
+        .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserTab.id)?.url,
     enqueueRemoteInput,
     scheduleRemoteTabInfoRefresh,
     setPaneNotice

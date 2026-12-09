@@ -40,7 +40,8 @@ function StreamedFrame({
       isCurrentRemoteOperationToken: () => true,
       closeMissingRemotePage: vi.fn(),
       scheduleRemoteTabInfoRefresh: vi.fn(),
-      setPaneNotice: vi.fn()
+      setPaneNotice: vi.fn(),
+      readSelectAfterKey: vi.fn(async () => {})
     })
   return (
     <RemoteBrowserKeyboardProxy

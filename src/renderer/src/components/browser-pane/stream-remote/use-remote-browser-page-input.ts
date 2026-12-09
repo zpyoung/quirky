@@ -81,6 +81,7 @@ export function useRemoteBrowserPageInput({
   remoteCssViewportSizeRef,
   remoteViewportSizeRef,
   frameMetadata,
+  readPageUrl,
   runtimeTarget,
   lifecycle,
   runtimeWorktree,
@@ -103,6 +104,7 @@ export function useRemoteBrowserPageInput({
   remoteCssViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
   remoteViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
   frameMetadata: BrowserScreencastFrameMetadata | null
+  readPageUrl: () => string | undefined
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
@@ -147,6 +149,8 @@ export function useRemoteBrowserPageInput({
   const {
     checkAfterDown,
     readAfterUp,
+    readAfterKey,
+    forgetSelectFocus,
     closeForPageInput,
     element: selectPopup
   } = useRemoteBrowserSelectPopup({
@@ -154,6 +158,7 @@ export function useRemoteBrowserPageInput({
     imageRef,
     keyboardProxyRef,
     readCssViewport,
+    readPageUrl,
     runtimeWorktree,
     isCurrentRemoteOperationToken,
     enqueueRemoteInput,
@@ -227,6 +232,7 @@ export function useRemoteBrowserPageInput({
         return
       }
       closeForPageInput()
+      forgetSelectFocus()
       try {
         const params = { worktree: runtimeWorktree, page: pageId }
         if (additive) {
@@ -363,7 +369,8 @@ export function useRemoteBrowserPageInput({
     closeMissingRemotePage,
     scheduleRemoteTabInfoRefresh,
     setPaneNotice,
-    closeForPageInput
+    closeForPageInput,
+    readSelectAfterKey: readAfterKey
   })
 
   const hoverRef = useRef<LatestRemoteBrowserInput<RemoteBrowserHoverMove> | null>(null)

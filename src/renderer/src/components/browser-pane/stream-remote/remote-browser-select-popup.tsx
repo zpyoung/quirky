@@ -9,6 +9,7 @@ import {
   groupRemoteSelectPopupOptions,
   readRemoteSelectListOpenedResult,
   readRemoteSelectPopupResult,
+  type RemoteSelectListState,
   type RemoteSelectPopup
 } from './remote-browser-select-popup-model'
 import type {
@@ -32,12 +33,22 @@ type Popup = {
   anchor: { left: number; top: number; width: number; height: number }
 }
 const RPC_OPTIONS = { timeoutMs: 3_000, suppressFeatureInteraction: true }
+const SELECT_OPENING_KEYS = [
+  'Space',
+  'Enter',
+  'ArrowDown',
+  'ArrowUp',
+  'Alt+ArrowDown',
+  'Alt+ArrowUp'
+]
+const NON_SELECT_TRUST_MS = 2_000
 
 export function useRemoteBrowserSelectPopup({
   busy,
   imageRef,
   keyboardProxyRef,
   readCssViewport,
+  readPageUrl,
   runtimeWorktree,
   isCurrentRemoteOperationToken,
   enqueueRemoteInput,
@@ -48,6 +59,7 @@ export function useRemoteBrowserSelectPopup({
   imageRef: React.RefObject<HTMLImageElement | null>
   keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
   readCssViewport: () => RemoteBrowserViewportSize | null
+  readPageUrl: () => string | undefined
   runtimeWorktree: string
   isCurrentRemoteOperationToken: (token: RemoteBrowserOperationToken) => boolean
   enqueueRemoteInput: (operation: () => Promise<void>) => Promise<void>
@@ -56,15 +68,23 @@ export function useRemoteBrowserSelectPopup({
 }) {
   const [popup, setPopup] = useState<Popup | null>(null)
   const requestSequence = useRef(0)
+  const recentNonSelect = useRef<{
+    operationToken: RemoteBrowserOperationToken
+    url: string | undefined
+    expiresAt: number
+  } | null>(null)
   const pendingPress = useRef<{
     press: SelectPress
-    check: Promise<boolean>
+    check: Promise<RemoteSelectListState | null>
     sequence: number
   } | null>(null)
   const closeForPageInput = useCallback(() => {
     requestSequence.current++
     setPopup(null)
   }, [])
+  const forgetSelectFocus = (): void => {
+    recentNonSelect.current = null
+  }
   if (popup && busy) {
     setPopup(null)
   }
@@ -76,15 +96,35 @@ export function useRemoteBrowserSelectPopup({
       { worktree: runtimeWorktree, page: press.pageId, expression },
       RPC_OPTIONS
     )
-  const checkOpen = (press: SelectPress): Promise<boolean> =>
+  const checkOpen = (press: SelectPress): Promise<RemoteSelectListState | null> =>
     evalOnPage(press, REMOTE_SELECT_LIST_OPENED_EXPRESSION).then(
       readRemoteSelectListOpenedResult,
-      () => false
+      () => null
     )
   const checkAfterDown = (press: SelectPress): void => {
     pendingPress.current = { press, check: checkOpen(press), sequence: requestSequence.current }
   }
 
+  const noteFocus = (
+    press: SelectPress,
+    sequence: number,
+    url: string | undefined,
+    selectFocused: boolean
+  ): void => {
+    if (
+      sequence === requestSequence.current &&
+      url === readPageUrl() &&
+      isCurrentRemoteOperationToken(press.operationToken)
+    ) {
+      recentNonSelect.current = selectFocused
+        ? null
+        : {
+            operationToken: press.operationToken,
+            url,
+            expiresAt: performance.now() + NON_SELECT_TRUST_MS
+          }
+    }
+  }
   const showOpen = async (press: SelectPress, sequence: number): Promise<void> => {
     if (
       sequence !== requestSequence.current ||
@@ -93,9 +133,15 @@ export function useRemoteBrowserSelectPopup({
       return
     }
     try {
-      const model = readRemoteSelectPopupResult(
+      const url = readPageUrl()
+      const result = readRemoteSelectPopupResult(
         await evalOnPage(press, REMOTE_OPEN_SELECT_POPUP_EXPRESSION)
       )
+      if (!result || url !== readPageUrl()) {
+        return
+      }
+      noteFocus(press, sequence, url, result.selectFocused)
+      const model = result.popup
       const image = imageRef.current
       const css = readCssViewport()
       if (
@@ -133,15 +179,40 @@ export function useRemoteBrowserSelectPopup({
       return
     }
     const { press, check, sequence } = pending
-    if (await check) {
+    if ((await check)?.open) {
       await showOpen(press, sequence)
     } else {
-      void checkOpen(press).then((opened) => {
-        if (opened && sequence === requestSequence.current) {
+      const url = readPageUrl()
+      void checkOpen(press).then((afterClick) => {
+        if (afterClick) {
+          noteFocus(press, sequence, url, afterClick.selectFocused)
+        }
+        if (afterClick?.open && sequence === requestSequence.current && url === readPageUrl()) {
           void enqueueRemoteInput(() => showOpen(press, sequence))
         }
       })
     }
+  }
+
+  const readAfterKey = async (press: SelectPress, key: string): Promise<void> => {
+    const base = key.replace('Shift+', '')
+    if (base === 'Tab' || base === 'Escape') {
+      forgetSelectFocus()
+      return
+    }
+    if (!SELECT_OPENING_KEYS.includes(base)) {
+      return
+    }
+    const known = recentNonSelect.current
+    if (
+      known &&
+      known.expiresAt > performance.now() &&
+      isCurrentRemoteOperationToken(known.operationToken) &&
+      known.url === readPageUrl()
+    ) {
+      return
+    }
+    await showOpen(press, requestSequence.current)
   }
 
   const choose = (current: Popup, index: number): void => {
@@ -230,5 +301,12 @@ export function useRemoteBrowserSelectPopup({
         </SelectContent>
       </Select>
     ) : null
-  return { checkAfterDown, readAfterUp, closeForPageInput, element }
+  return {
+    checkAfterDown,
+    readAfterUp,
+    readAfterKey,
+    closeForPageInput,
+    forgetSelectFocus,
+    element
+  }
 }
