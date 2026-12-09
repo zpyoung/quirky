@@ -1,4 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import {
+  readNativeChatReply,
+  withNativeChatReply,
+  type NativeChatReply
+} from '../../../src/shared/native-chat-reply'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
@@ -170,6 +175,15 @@ export function MobileNativeChatOverlay({
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
+  const { chatComposerText, setChatComposerText } = controller
+  const putReplyInComposer = useCallback(
+    (reply: NativeChatReply): void => {
+      setChatComposerText(
+        withNativeChatReply(readNativeChatReply(chatComposerText)?.text ?? chatComposerText, reply)
+      )
+    },
+    [chatComposerText, setChatComposerText]
+  )
   const itemSource = controller.nativeChatItemSource
   const detailSource = useMemo(
     () => (itemSource ? { ...itemSource, messageDetail: fullContent.detail } : null),
@@ -198,7 +212,17 @@ export function MobileNativeChatOverlay({
     return null
   }
   return (
-    <MobileNativeChatRowOverlaysHost conversation={{ surfaceId: sendSurfaceId, sessionId }}>
+    <MobileNativeChatRowOverlaysHost
+      conversation={{ surfaceId: sendSurfaceId, sessionId }}
+      {...(controller.nativeChatStructured &&
+      !controller.nativeChatConsult?.peerSession &&
+      !controller.nativeChatAsk &&
+      !controller.nativeChatQuestion &&
+      !controller.nativeChatPermission &&
+      inputLockReason === null
+        ? { onReply: putReplyInComposer, replyAgent: tuiAgentDisplayName(agent) ?? agent }
+        : {})}
+    >
       <View style={styles.overlay}>
         <MobileNativeChatVisualContext.Provider value={visuals}>
           <MobileNativeChatSkillFileSheetContext.Provider value={renderSkillFileSheet}>
