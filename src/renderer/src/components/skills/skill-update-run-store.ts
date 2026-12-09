@@ -102,7 +102,9 @@ export async function startSkillUpdateRun(
 ): Promise<void> {
   ensureSubscribed()
   try {
-    await window.api.skills.startUpdateRun([...names], options)
+    await (options
+      ? window.api.skills.startUpdateRun([...names], options)
+      : window.api.skills.startUpdateRun([...names]))
   } catch (error) {
     console.error('Failed to start skill update run', error)
   }
