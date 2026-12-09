@@ -28,6 +28,19 @@ export function normalizeKimiEvent(
     return null
   }
 
+  if (eventName === 'SessionStart') {
+    // Why: a resumed session's only pre-prompt signal, so its id stays resumable at the next quit;
+    // `startup` fires mid-submit of the first message, so it is not an idle boundary.
+    return hookPayload['source'] === 'resume'
+      ? normalizeAgentStatusPayload({
+          state: 'done',
+          prompt: '',
+          agentType: 'kimi',
+          sessionBoundary: true
+        })
+      : null
+  }
+
   const toolName = readString(hookPayload, 'tool_name')
   const isUserInputTool = isKimiUserInputTool(toolName)
 
