@@ -40,6 +40,7 @@ import {
   isTransientError,
   isAuthError,
   isAgentFallbackError,
+  isSsh2AlgorithmNegotiationError,
   isSystemSshFallbackError,
   isGssapiSystemSshFallbackCandidate,
   isPassphraseError,
@@ -192,6 +193,8 @@ export class SshConnection {
     generation: number
     sources: Promise<HostKeyTrustSources>
   } | null = null
+  /** Generation whose ssh2 attempt found a Quirky-stored key for this endpoint. */
+  private quirkyStorePinnedGeneration: number | null = null
   private systemSshControlMasterDisabledForSession = false
   private systemSshGssapiOnlyForSession = false
   private useSystemSshTransport = false
@@ -708,6 +711,23 @@ export class SshConnection {
         }
       }
 
+      // a pinned host that suddenly shares no algorithm could be an impostor steering Quirky off its
+      // pin, and system OpenSSH never reads Quirky's own host key store
+      if (
+        isSsh2AlgorithmNegotiationError(err) &&
+        this.quirkyStorePinnedGeneration !== connectGeneration
+      ) {
+        this.killProxyIfCurrent(connectGeneration)
+        try {
+          await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
+          return
+        } catch (probeErr) {
+          this.resetSystemTransportIfCurrent(connectGeneration)
+          // ssh2 can never reach this host, so the system SSH failure is the one the user can act on
+          throw probeErr
+        }
+      }
+
       let authError = err
       let passphrasePromptHandled = false
       let credentialRetryConfig = config
@@ -1203,13 +1223,21 @@ export class SshConnection {
     const knownHostsEntries = knownHostsEvidence.entries
     // Null means ssh2's own list was unreadable, so there is nothing safe to reorder against and
     // ssh2 keeps proposing whatever it supports.
+    const storedKeyTypes = storedKeyTypesForEndpoint(
+      trustedHostKeys,
+      hostKeyLookupHost,
+      config.port ?? 22
+    )
+    if (storedKeyTypes.length > 0 && this.isCurrentConnectAttempt(connectGeneration)) {
+      this.quirkyStorePinnedGeneration = connectGeneration
+    }
     const serverHostKeyOrder = DEFAULT_SERVER_HOST_KEY_ALGORITHMS
       ? orderServerHostKeyAlgorithms(
           knownHostsEntries,
           hostKeyLookupHost,
           config.port ?? 22,
           DEFAULT_SERVER_HOST_KEY_ALGORITHMS,
-          storedKeyTypesForEndpoint(trustedHostKeys, hostKeyLookupHost, config.port ?? 22),
+          storedKeyTypes,
           isHostKeyAlias
         )
       : undefined

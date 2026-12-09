@@ -70,6 +70,11 @@ export function isSystemSshFallbackError(err: Error): boolean {
   return err.message.includes('EHOSTUNREACH') || err.message.includes('ENETUNREACH')
 }
 
+/** ssh2 supports fewer algorithms than OpenSSH (no host certificates, for one), so no shared algorithm is a client gap. */
+export function isSsh2AlgorithmNegotiationError(err: Error): boolean {
+  return err.message.startsWith('Handshake failed: no matching ')
+}
+
 // Why: ssh2 has no gssapi-with-mic support. When the effective OpenSSH config
 // enables GSSAPIAuthentication (often a distro-wide /etc/ssh default), a
 // Kerberos ticket can still authenticate through the system ssh binary after
