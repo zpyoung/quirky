@@ -232,7 +232,8 @@ function isRefusal(result: unknown): boolean {
 function bindPublicCall(
   method: RpcMethod | RpcStreamingMethod,
   publicCaller: AttributedCaller,
-  onSettled: ((result: unknown) => void) | null
+  onSettled: ((result: unknown) => void) | null,
+  approvedAgentSendWorktree?: string
 ): RpcMethod | RpcStreamingMethod {
   const settle = (result: unknown): void => {
     try {
@@ -253,7 +254,11 @@ function bindPublicCall(
   return {
     ...method,
     handler: async (params, ctx) => {
-      const result = await method.handler(params, { ...ctx, publicCaller })
+      const result = await method.handler(params, {
+        ...ctx,
+        publicCaller,
+        approvedAgentSendWorktree
+      })
       settle(result)
       return result
     }
@@ -335,6 +340,8 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   const boundaryTarget = boundary
     ? await resolveBoundaryTarget(runtime, request.method, params)
     : undefined
+  const approvedAgentSendWorktree =
+    request.method === 'agent.send' ? boundaryTarget?.worktreeId : undefined
   // a target on another host has no local workspace to show
   const resolvedTarget = boundary
     ? boundaryTarget?.hostId === LOCAL_EXECUTION_HOST_ID
@@ -394,9 +401,9 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
         })
       }
     : null
-  if (!optedIn && !onSettled) {
+  if (!optedIn && !onSettled && approvedAgentSendWorktree === undefined) {
     return method
   }
   // SAFETY: bindPublicCall keeps the unary or streaming shape of the method it is given.
-  return bindPublicCall(method, publicCaller, onSettled) as M
+  return bindPublicCall(method, publicCaller, onSettled, approvedAgentSendWorktree) as M
 }

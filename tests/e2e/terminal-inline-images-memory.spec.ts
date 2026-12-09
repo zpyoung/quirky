@@ -28,6 +28,58 @@ async function activateTab(page: Page, tabId: string): Promise<void> {
   await waitForActiveTerminalManager(page, 30_000)
 }
 
+test('keeps inline image pixels after a mounted tab receives hidden output', async ({
+  quirkyPage
+}, testInfo) => {
+  test.setTimeout(120_000)
+  await waitForSessionReady(quirkyPage)
+  const worktreeId = await waitForActiveWorktree(quirkyPage)
+  await ensureTerminalVisible(quirkyPage)
+  await quirkyPage.evaluate(async () => {
+    await window.__store!.getState().updateSettings({ terminalHiddenViewParking: false })
+  })
+  await enableInlineImages(quirkyPage)
+  const { tabId, panes } = await waitForPaneIdentitySnapshot(quirkyPage, 1)
+  const ptyId = panes[0]?.ptyId
+  if (!ptyId) {
+    throw new Error('Image terminal did not bind its PTY')
+  }
+  const producerPath = testInfo.outputPath('hidden-image-producer.cjs')
+  writeFileSync(producerPath, inlineImageProducer())
+  await execInTerminal(quirkyPage, ptyId, nodeTerminalCommand([producerPath, 'HIDE']))
+  await waitForTerminalOutput(quirkyPage, 'IMAGE_PROOF_HIDE', 30_000)
+  await assertInlineImagePixels(quirkyPage, testInfo.outputPath('before-hide.png'))
+
+  const coverTabId = await quirkyPage.evaluate((worktree) => {
+    const state = window.__store!.getState()
+    return state.createTab(worktree, undefined, undefined, { activate: true }).id
+  }, worktreeId)
+  try {
+    await activateTab(quirkyPage, coverTabId)
+    await execInTerminal(
+      quirkyPage,
+      ptyId,
+      nodeTerminalCommand(['-e', "console.log('HIDDEN_IMAGE_' + 'OUTPUT')"])
+    )
+    await expect
+      .poll(
+        () =>
+          quirkyPage.evaluate(
+            (id) =>
+              window.__paneManagers?.get(id)?.getActivePane()?.serializeAddon?.serialize() ?? '',
+            tabId
+          ),
+        { timeout: 30_000 }
+      )
+      .toContain('HIDDEN_IMAGE_OUTPUT')
+
+    await activateTab(quirkyPage, tabId)
+    await assertInlineImagePixels(quirkyPage, testInfo.outputPath('after-reveal.png'))
+  } finally {
+    await quirkyPage.evaluate((id) => window.__store!.getState().closeTab(id), coverTabId)
+  }
+})
+
 test('twelve image terminals release decoder and image storage across reset and close cycles', async ({
   quirkyPage
 }, testInfo) => {

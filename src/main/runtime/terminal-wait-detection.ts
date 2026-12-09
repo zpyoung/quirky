@@ -3,6 +3,7 @@ import { memoizeTitleClassification } from '../../shared/terminal-title-classifi
 import { detectAgentStatusFromTitle, type AgentStatus } from '../../shared/agent-detection'
 import type { RuntimeTerminalWaitBlockedReason } from '../../shared/runtime-types'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { TerminalCursorContext } from '../../shared/terminal-composer-draft'
 import {
   evaluateAgentStateRules,
   hasQuietReadyRules,
@@ -72,10 +73,11 @@ export function isKnownReadyPromptBody(
   waitText: string,
   agent: TuiAgent | null,
   readScreenLines: () => readonly string[] | null,
-  hasOutputClock: boolean
+  hasOutputClock: boolean,
+  readCursor?: (rowsAroundCursor: number) => TerminalCursorContext | null
 ): boolean {
   if (agent === 'qoder' || agent === 'qoder-cn') {
-    return isQoderComposerReady(readScreenLines())
+    return isQoderComposerReady(readScreenLines(), readCursor)
   }
   // Why before the rules: such an agent settles only on the quiet lane while it has a clock.
   if (hasOutputClock && holdsReadyTextToQuiet(agent)) {

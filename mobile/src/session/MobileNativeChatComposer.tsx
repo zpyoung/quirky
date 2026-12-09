@@ -1,7 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, type TextInput, View } from 'react-native'
-import { ArrowUp, Mic, Plus, Square } from 'lucide-react-native'
+import { ArrowUp, Plus } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useKeyboardPersistingTaps } from '../platform/keyboard-persisting-taps'
+import { dictationControlsCopy } from '../dictation/mobile-dictation-controls-copy'
+import { useMobileNativeChatComposerDictation } from '../dictation/mobile-dictation-composer-context'
+import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import {
+  MobileDictationMicIcon,
+  MobileDictationRetryButton
+} from '../dictation/MobileDictationLiveControls'
+import { MobileNativeChatDictationLeading } from '../dictation/MobileNativeChatDictationLeading'
+import { readMobileDictationAnchor } from '../dictation/mobile-dictation-text-insertion'
+import { useMobileDictationCancelDrop } from '../dictation/use-mobile-dictation-cancel-drop'
 import { MobileNativeChatComposerMenu } from './MobileNativeChatComposerMenu'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField'
 import { MobileNativeChatComposerAttachments } from './MobileNativeChatComposerAttachments'
@@ -70,6 +82,8 @@ type Props = {
   isAttaching?: boolean
   onMicPress?: () => void
   micActive?: boolean
+  micStarting?: boolean
+  micProcessing?: boolean
   /** Dictation trigger style — 'hold' uses press-in/out, 'toggle' uses tap. */
   dictationMode?: string
   onMicPressIn?: () => void
@@ -101,6 +115,8 @@ export function MobileNativeChatComposer({
   isAttaching = false,
   onMicPress,
   micActive = false,
+  micStarting = false,
+  micProcessing = false,
   dictationMode = 'toggle',
   onMicPressIn,
   onMicPressOut,
@@ -113,6 +129,11 @@ export function MobileNativeChatComposer({
 }: Props): React.JSX.Element {
   const fallbackInputRef = useRef<TextInput>(null)
   const fieldRef = inputRef ?? fallbackInputRef
+  const cancelRef = useRef<View>(null)
+  const t = useMobileTranslation()
+  const dictationLive = useContext(MobileDictationLiveContext)
+  const keepsField = useKeyboardPersistingTaps('always')
+  const releaseMic = useMobileDictationCancelDrop(cancelRef, dictationLive?.cancel, onMicPressOut)
   const [focused, setFocused] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
   const [picker, setPicker] = useState<MobileNativeChatPickerPresentation | null>(null)
@@ -134,6 +155,13 @@ export function MobileNativeChatComposer({
     peers: structured?.peers,
     focusField: () => fieldRef.current?.focus()
   })
+  const composerDictation = useMobileNativeChatComposerDictation({
+    scope: sendSurfaceId,
+    value,
+    placeCaret: menu.placeCaret
+  })
+  const micLive = micActive || micStarting
+  const dictationFailed = dictationLive?.failureReason != null
   const sendingRef = useRef(false)
   const mountedRef = useRef(true)
   const sendSurfaceIdRef = useRef(sendSurfaceId)
@@ -161,7 +189,7 @@ export function MobileNativeChatComposer({
     canStop: stop !== null,
     sendBlocked: sendDisabled,
     canSend,
-    editing: isAttaching || filesUploading || micActive,
+    editing: isAttaching || filesUploading || micLive || micProcessing,
     draft: value,
     attachmentCount
   })
@@ -226,12 +254,16 @@ export function MobileNativeChatComposer({
             ref={fieldRef}
             value={value}
             skillToken={menu.skillToken}
+            dictationPreview={composerDictation.preview}
             onChangeText={menu.onFieldChange}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             // Controlled only transiently right after an autocomplete insert.
             selection={menu.pendingSelection ?? undefined}
-            onSelectionChange={(e) => menu.onSelectionChange(e.nativeEvent.selection)}
+            onSelectionChange={(e) => {
+              composerDictation.readSelection(readMobileDictationAnchor(e, value))
+              menu.onSelectionChange(e.nativeEvent.selection)
+            }}
             placeholder={placeholder}
             placeholderTextColor={colors.textMuted}
             selectionColor={colors.accent}
@@ -242,88 +274,103 @@ export function MobileNativeChatComposer({
             textAlignVertical="top"
           />
           <View style={styles.actionRow} testID="native-chat-composer-actions">
-            {attachPress ? (
-              <Pressable
-                accessibilityLabel={attachLabel}
-                style={({ pressed }) => [styles.controlButton, pressed && styles.pressed]}
-                onPress={attachPress}
-                disabled={isAttaching || disabled}
-              >
-                {isAttaching ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                ) : (
-                  <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
-                )}
-              </Pressable>
-            ) : null}
-            {sessionOptions ? (
-              <MobileNativeChatSessionOptionPickers
-                key={sendSurfaceId}
-                {...sessionOptions}
-                sendInFlight={sending || isAttaching}
-                presentation={picker}
-                onNavigate={(page) => setPicker((current) => current && { ...current, page })}
-                onDrawerOpen={(page) => setPicker({ page, refocus: focused })}
-                onDrawerAfterClose={() => {
-                  if (picker?.refocus) {
-                    fieldRef.current?.focus()
-                  }
-                  setPicker(null)
-                }}
-              />
-            ) : null}
-            <View style={styles.actionSpacer} />
-            {onMicPress ? (
-              <Pressable
-                accessibilityLabel={micActive ? 'Stop dictation' : 'Dictate'}
-                style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}
-                // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
-                onPress={dictationMode === 'hold' ? undefined : onMicPress}
-                onPressIn={dictationMode === 'hold' ? onMicPressIn : undefined}
-                onPressOut={dictationMode === 'hold' ? onMicPressOut : undefined}
-                onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
-                disabled={disabled && !micActive}
-              >
-                {/* The icon swaps on press; as the page's touch target, its removal would send
-                    touchend to a detached node and lose the release. */}
-                {micActive ? (
-                  <Square
-                    pointerEvents="none"
-                    size={16}
-                    color={colors.statusRed}
-                    strokeWidth={2.4}
-                    fill={colors.statusRed}
-                  />
-                ) : (
-                  <Mic
-                    pointerEvents="none"
-                    size={19}
-                    color={colors.textSecondary}
-                    strokeWidth={2}
-                  />
-                )}
-              </Pressable>
-            ) : null}
-            {showsStop && stop ? (
-              // Only this phone's own request holds Stop: a repeat is how a stuck stop escalates.
-              <MobileNativeChatStopButton onStop={stop.onStop} held={stop.held} />
-            ) : (
-              <Pressable
-                accessibilityLabel="Send message"
-                style={({ pressed }) => [
-                  styles.sendButton,
-                  !canSend && styles.sendButtonDisabled,
-                  pressed && canSend && styles.pressed
-                ]}
-                onPress={handleSend}
-                disabled={!canSend}
-              >
-                <ArrowUp
-                  size={19}
-                  color={canSend ? colors.bgBase : colors.textMuted}
-                  strokeWidth={2.4}
+            <MobileNativeChatDictationLeading
+              micActive={micLive}
+              micStarting={micStarting}
+              micProcessing={micProcessing}
+              cancelRef={cancelRef}
+            >
+              {attachPress ? (
+                <Pressable
+                  accessibilityLabel={attachLabel}
+                  style={({ pressed }) => [styles.controlButton, pressed && styles.pressed]}
+                  onPress={attachPress}
+                  disabled={isAttaching || disabled}
+                >
+                  {isAttaching ? (
+                    <ActivityIndicator size="small" color={colors.textSecondary} />
+                  ) : (
+                    <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
+                  )}
+                </Pressable>
+              ) : null}
+              {sessionOptions ? (
+                <MobileNativeChatSessionOptionPickers
+                  key={sendSurfaceId}
+                  {...sessionOptions}
+                  sendInFlight={sending || isAttaching}
+                  presentation={picker}
+                  onNavigate={(page) => setPicker((current) => current && { ...current, page })}
+                  onDrawerOpen={(page) => setPicker({ page, refocus: focused })}
+                  onDrawerAfterClose={() => {
+                    if (picker?.refocus) {
+                      fieldRef.current?.focus()
+                    }
+                    setPicker(null)
+                  }}
                 />
-              </Pressable>
+              ) : null}
+            </MobileNativeChatDictationLeading>
+            <View style={styles.actionSpacer} />
+            {dictationFailed && dictationLive ? (
+              <MobileDictationRetryButton onRetry={dictationLive.retry} labelled />
+            ) : (
+              <>
+                {onMicPress ? (
+                  <Pressable
+                    ref={keepsField}
+                    accessibilityRole="button"
+                    aria-busy={micStarting || micProcessing}
+                    accessibilityLabel={dictationControlsCopy.mic(
+                      { starting: micStarting, active: micLive, processing: micProcessing },
+                      t
+                    )}
+                    style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}
+                    // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
+                    onPress={dictationMode === 'hold' ? undefined : onMicPress}
+                    onPressIn={dictationMode === 'hold' ? onMicPressIn : undefined}
+                    onPressOut={
+                      dictationMode === 'hold'
+                        ? dictationLive?.cancel
+                          ? releaseMic
+                          : onMicPressOut
+                        : undefined
+                    }
+                    onLongPress={
+                      dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined
+                    }
+                    disabled={disabled && !micLive && !micProcessing}
+                  >
+                    <MobileDictationMicIcon
+                      active={micLive}
+                      processing={micProcessing}
+                      micSize={19}
+                      micStroke={2}
+                    />
+                  </Pressable>
+                ) : null}
+                {showsStop && stop ? (
+                  // Only this phone's own request holds Stop: a repeat is how a stuck stop escalates.
+                  <MobileNativeChatStopButton onStop={stop.onStop} held={stop.held} />
+                ) : (
+                  <Pressable
+                    accessibilityLabel="Send message"
+                    style={({ pressed }) => [
+                      styles.sendButton,
+                      !canSend && styles.sendButtonDisabled,
+                      pressed && canSend && styles.pressed
+                    ]}
+                    onPress={handleSend}
+                    disabled={!canSend}
+                  >
+                    <ArrowUp
+                      size={19}
+                      color={canSend ? colors.bgBase : colors.textMuted}
+                      strokeWidth={2.4}
+                    />
+                  </Pressable>
+                )}
+              </>
             )}
           </View>
         </View>

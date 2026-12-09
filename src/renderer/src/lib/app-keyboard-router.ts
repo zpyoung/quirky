@@ -55,8 +55,7 @@ export function installAppKeyboardRouter(target: Window = window): void {
   installedOn = target
 }
 
-/** Window-capture key listener for app shortcut owners; terminal panes keep their own.
- * `first` runs the owner ahead of every other one, for a key that must win wherever focus is. */
+/** `first` runs the owner ahead of every other one, for a key that must win wherever focus is. */
 export function addAppKeyListener(
   type: AppKeyEventType,
   listener: AppKeyListener,

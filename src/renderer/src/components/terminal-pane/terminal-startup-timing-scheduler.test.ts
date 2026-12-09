@@ -3,7 +3,7 @@ import {
   createTerminal,
   loadScheduler
 } from '@/lib/pane-manager/pane-terminal-output-scheduler-test-harness'
-import { createTerminalStartupTiming } from './terminal-startup-timing'
+import { createTerminalStartupTiming, TERMINAL_STARTUP_TIMING_KEY } from './terminal-startup-timing'
 
 const record = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/crash-breadcrumb-recorder', () => ({ recordRendererCrashBreadcrumb: record }))
@@ -12,7 +12,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   vi.stubGlobal('window', globalThis)
   vi.stubGlobal('document', { visibilityState: 'hidden' })
-  vi.stubGlobal('localStorage', { getItem: () => '1' })
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => (key === TERMINAL_STARTUP_TIMING_KEY ? '1' : null)
+  })
   record.mockClear()
 })
 

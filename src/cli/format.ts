@@ -10,7 +10,6 @@ export {
   formatScreenshot,
   formatSnapshot,
   formatTabList,
-  formatTabListWithProfiles,
   formatTabProfileClone,
   formatTabProfileShow,
   formatTabShow

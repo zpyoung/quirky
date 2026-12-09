@@ -17,6 +17,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 export function registerPtyConnectionHiddenSnapshotResizeSignalsTests(): void {
   let mockStoreState: StoreState
@@ -142,7 +143,7 @@ export function registerPtyConnectionHiddenSnapshotResizeSignalsTests(): void {
 
       expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
       expect(pane.terminal.write).toHaveBeenCalledWith(
-        'snapshot-before-hidden-again\r\n',
+        `${CURSOR_SHOW_SEQUENCE}snapshot-before-hidden-again\r\n`,
         expect.any(Function)
       )
       expect(pane.terminal.write).not.toHaveBeenCalledWith(hiddenAgain, expect.any(Function))
@@ -155,7 +156,7 @@ export function registerPtyConnectionHiddenSnapshotResizeSignalsTests(): void {
 
       expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
       expect(pane.terminal.write).toHaveBeenCalledWith(
-        'snapshot-after-hidden-again\r\n',
+        `${CURSOR_SHOW_SEQUENCE}snapshot-after-hidden-again\r\n`,
         expect.any(Function)
       )
       disposable.dispose()
@@ -205,7 +206,10 @@ export function registerPtyConnectionHiddenSnapshotResizeSignalsTests(): void {
       })
       await flushAsyncTicks(20)
 
-      expect(pane.terminal.write).toHaveBeenCalledWith('snapshot-state\r\n', expect.any(Function))
+      expect(pane.terminal.write).toHaveBeenCalledWith(
+        `${CURSOR_SHOW_SEQUENCE}snapshot-state\r\n`,
+        expect.any(Function)
+      )
       expect(transport.resize).not.toHaveBeenCalledWith(120, 40)
       expect(signalPty).not.toHaveBeenCalledWith('pty-id', 'SIGWINCH')
       disposable.dispose()
@@ -282,7 +286,7 @@ export function registerPtyConnectionHiddenSnapshotResizeSignalsTests(): void {
       capturedDataCallback.current?.('', { seq: 100, rawLength: 0, droppedOutput: true })
       await settleWrites()
       expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
-      expect(writes).toContain('restored-frame')
+      expect(writes).toContain(`${CURSOR_SHOW_SEQUENCE}restored-frame`)
       transport.resize.mockClear()
       signalPty.mockClear()
 

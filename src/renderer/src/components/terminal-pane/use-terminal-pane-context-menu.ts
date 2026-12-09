@@ -11,7 +11,7 @@ import type { PreparedAgentSessionFork } from './terminal-agent-session-fork'
 import type { AgentSessionContinuationRequest } from '@/lib/agent-session-continuation'
 import { pasteTerminalPaneMenuClipboard } from './terminal-pane-menu-paste'
 import {
-  copyTerminalPaneMenuAgentSessionId,
+  copyTerminalPaneAgentSessionId,
   copyTerminalPaneMenuPaneId,
   copyTerminalPaneMenuSelection,
   copyTerminalPaneMenuTerminalId
@@ -23,9 +23,6 @@ import {
 } from './terminal-pane-menu-agent-session-actions'
 import { useTerminalPaneSplitActions } from './use-terminal-pane-split-actions'
 import { useTerminalContextMenuTrigger } from './use-terminal-context-menu-trigger'
-import { useAppStore } from '@/store'
-import { makePaneKey } from '../../../../shared/stable-pane-id'
-import { resolvePaneAgentSessionId } from './pane-agent-session-id'
 import { resetTerminalInputModes } from './terminal-input-mode-reset'
 import { equalizeTerminalPanes } from './terminal-pane-layout-owner-commands'
 
@@ -111,8 +108,7 @@ export function useTerminalPaneContextMenu({
     }
     const panes = manager.getPanes()
     if (contextPaneIdRef.current !== null) {
-      const clickedPane = panes.find((pane) => pane.id === contextPaneIdRef.current) ?? null
-      return clickedPane
+      return panes.find((pane) => pane.id === contextPaneIdRef.current) ?? null
     }
     return manager.getActivePane() ?? panes[0] ?? null
   }, [managerRef])
@@ -126,6 +122,7 @@ export function useTerminalPaneContextMenu({
         paneTransportsRef,
         tabId,
         worktreeId,
+        cwd: fallbackCwd,
         forceBracketedMultilineTextPaste,
         onPasteError
       },
@@ -189,13 +186,8 @@ export function useTerminalPaneContextMenu({
     return copyTerminalPaneMenuTerminalId(pane, tabId, ptyId)
   }
 
-  const onCopyAgentSessionId = async (): Promise<void> => {
-    const pane = resolveMenuPane()
-    const sessionId = pane
-      ? resolvePaneAgentSessionId(useAppStore.getState(), makePaneKey(tabId, pane.leafId))
-      : null
-    return copyTerminalPaneMenuAgentSessionId(pane, sessionId)
-  }
+  const onCopyAgentSessionId = async (): Promise<void> =>
+    copyTerminalPaneAgentSessionId(resolveMenuPane(), tabId)
 
   const onPaste = async (): Promise<void> => pasteResolvedPane('context-menu')
 

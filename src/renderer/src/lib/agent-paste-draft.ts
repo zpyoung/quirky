@@ -16,6 +16,7 @@ import { waitForAgentReady } from './agent-ready-wait'
 import { sendAgentDraftPasteContentNow } from './agent-draft-paste-content'
 import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill'
 import { waitForAgentDraftInputReady } from './agent-draft-readiness'
+import { shellReplacedAgentInPty } from './agent-exited-shell-check'
 import { isExpectedAgentProcess } from '../../../shared/agent-process-recognition'
 export {
   AGENT_DRAFT_PASTE_CHUNK_MAX_BYTES,
@@ -40,6 +41,8 @@ export const POST_PASTE_SUBMIT_DELAY_MS = AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_M
 // composer budget on top would only delay that verdict. Keeping them distinct
 // also stops one slow step from spending the other's budget (STA-3367).
 const PTY_SPAWN_TIMEOUT_MS = 8000
+// a slower foreground read proves nothing, and waiting on it would hold the prompt while the user types
+const EXITED_AGENT_CHECK_TIMEOUT_MS = 500
 
 /**
  * Wait until the agent on `tabId` has rendered its input-accepting TUI,
@@ -65,6 +68,8 @@ export async function pasteDraftWhenAgentReady(args: {
   forcePaste?: boolean
   timeoutMs?: number
   onTimeout?: () => void
+  /** A shell replaced the agent before submit; the prompt was not pasted. */
+  onAgentExited?: () => void
   onUnconfirmedDelivery?: () => void
   /** The launch pane's PTY once its spawn says the agent started there; null when it didn't. */
   launchPty?: Promise<string | null>
@@ -121,6 +126,13 @@ export async function pasteDraftWhenAgentReady(args: {
     // budget expired mid-startup, #22479). Callers must be able to tell this blind write apart
     // from a real delivery.
     onUnconfirmedDelivery?.()
+  } else if (
+    submit === true &&
+    (await withDeadline(shellReplacedAgentInPty(ptyId), EXITED_AGENT_CHECK_TIMEOUT_MS))
+  ) {
+    // composer bytes can outlive the CLI; Enter must not reach the shell that replaced it
+    args.onAgentExited?.()
+    return false
   }
 
   return await sendBracketedPasteToAgent({

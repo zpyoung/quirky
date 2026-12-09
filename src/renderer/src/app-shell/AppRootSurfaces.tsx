@@ -23,6 +23,7 @@ import {
 import type { FloatingWorkspacePanelState } from './use-floating-workspace-panel'
 import type { OnboardingGate } from './use-onboarding-and-feature-tips'
 import { useImportOfferStatus } from '../components/import-from-orca/import-from-orca-offer-state'
+import { AgentCliUpdateChecks } from './AgentCliUpdateChecks'
 
 const QuickOpen = lazy(() => import('../components/QuickOpen'))
 const WorkspaceCleanupDialog = lazy(
@@ -158,6 +159,7 @@ export function AppRootSurfaces(props: {
 
   return (
     <>
+      <AgentCliUpdateChecks />
       {floatingWorkspace.shouldMountPanel ? (
         <Suspense fallback={null}>
           <OverlayBoundary

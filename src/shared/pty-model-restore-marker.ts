@@ -13,10 +13,20 @@ export type PtyModelRestoreReason = 'hidden-drop' | 'unhide' | 'pending-cap' | '
 export type PtyModelRestoreNeededEvent = {
   id: string
   reason: PtyModelRestoreReason
-  /** Main's PTY output sequence at emit time — everything at or before this
-   *  point is only recoverable from the model snapshot. */
+  /** Main's PTY output sequence when the marker was sent. */
   markerSeq?: number
   /** Hidden-delivery drop episode this marker reports (gate markers only). A
    *  repeat for an episode the renderer already disclosed as lost is the same gap. */
   hiddenDropEpisode?: number
+  /** On unhide only: a bounded, contiguous replacement for a full snapshot. */
+  hiddenTail?: PtyHiddenOutputTail
+}
+
+/** Raw PTY output at escape boundaries, captured on the given grid. */
+export type PtyHiddenOutputTail = {
+  data: string
+  startSeq: number
+  endSeq: number
+  cols: number
+  rows: number
 }

@@ -7,6 +7,7 @@ import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { RuntimeTerminalRead, RuntimeTerminalSummary } from '../../../../shared/runtime-types'
 import { getLatestPtyTitle } from '../../runtime-worktree-status-projection'
+import { resolveTerminalTabTitle } from '../../../../shared/tab-title-resolution'
 import { makePaneKey, parsePaneKey } from '../../../../shared/stable-pane-id'
 import {
   ptyHoldsRecordedSurface,
@@ -22,6 +23,7 @@ import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/runtime-types'
 import type { OrchestrationMailboxLeaf } from '../../orchestration/mailbox-owner'
 import { ptyMailboxLeaf } from '../../orchestration/pty-mailbox-leaf'
+import { terminalAgentSessionId } from '../identity/terminal-agent-session-id'
 
 export type PtyLaneMailboxTarget = {
   leaf: OrchestrationMailboxLeaf
@@ -55,7 +57,10 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
     const pane = parsePaneKey(pty.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
     const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
-    const title = this.getPtyManualTitle(pty, orphaned) ?? processTitle
+    // An unshown terminal is named as its saved tab shows it, found by PTY id.
+    const title = orphaned
+      ? (pty.manualTitle ?? this.getUnshownPtyTitle(pty, processTitle))
+      : (this.getPtyManualTitle(pty, false) ?? processTitle)
     const paneTitle =
       orphaned || !pty.tabId || !pane
         ? null
@@ -72,6 +77,7 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
       handle: this.issuePtyHandle(pty),
       ptyId: pty.ptyId,
       incarnationId: pty.incarnationId,
+      quirkySessionId: terminalAgentSessionId(pty),
       orphaned,
       ...(orphaned && pane && pane.tabId === pty.tabId && pty.paneKey
         ? { recordedPaneKey: pty.paneKey }
@@ -97,6 +103,26 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
         pty.paneKey ?? null
       )
     }
+  }
+
+  /** An unshown terminal's name as the tab bar shows it, from the saved tab that holds its PTY. */
+  private getUnshownPtyTitle(
+    pty: RuntimePtyWorktreeRecord,
+    processTitle: string | null
+  ): string | null {
+    const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[
+      pty.worktreeId
+    ]?.find((saved) => saved.ptyId === pty.ptyId)
+    if (!tab) {
+      return processTitle
+    }
+    const generatedTitlesEnabled = this.store?.getSettings?.()?.tabAutoGenerateTitle === true
+    return (
+      resolveTerminalTabTitle(
+        { ...tab, title: processTitle ?? tab.title },
+        generatedTitlesEnabled
+      ) || null
+    )
   }
 
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */

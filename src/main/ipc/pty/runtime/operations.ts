@@ -1,6 +1,9 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import type { IPtyProvider } from '../../../providers/pty-provider-contract'
+import type {
+  IPtyProvider,
+  PtyProviderBufferSnapshotOptions
+} from '../../../providers/pty-provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty-provider'
 import { ptyOwnership } from '../provider/ownership-state'
 import { ptySizes } from '../delivery/visibility-state'
@@ -202,6 +205,7 @@ export async function clearBufferFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string
 ): Promise<void> {
+  deps.invalidateHiddenRendererPtyTail?.(ptyId)
   // Why: desktop xterm and daemon/SSH providers hold separate buffers; clear both so mobile resubscribe can't resurrect cleared history.
   if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
     deps.mainWindow.webContents.send('pty:clearBuffer:request', { ptyId })
@@ -217,6 +221,7 @@ export async function resetInputModesFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string
 ): Promise<void> {
+  deps.invalidateHiddenRendererPtyTail?.(ptyId)
   // Why: a remote client's reset must also ground this host window's view of the pane.
   if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
     deps.mainWindow.webContents.send('pty:resetInputModes:request', { ptyId })
@@ -262,10 +267,19 @@ export function hasPtyFromRuntimeController(
   }
 }
 
-export function resizePtyFromRuntimeController(ptyId: string, cols: number, rows: number): boolean {
+export function resizePtyFromRuntimeController(
+  deps: Pick<PtyRuntimeControllerDeps, 'invalidateHiddenRendererPtyTail'>,
+  ptyId: string,
+  cols: number,
+  rows: number
+): boolean {
   try {
+    const previousSize = ptySizes.get(ptyId)
     getProviderForPty(ptyId).resize(ptyId, cols, rows)
     ptySizes.set(ptyId, { cols, rows })
+    if (previousSize && (previousSize.cols !== cols || previousSize.rows !== rows)) {
+      deps.invalidateHiddenRendererPtyTail?.(ptyId)
+    }
     return true
   } catch {
     return false
@@ -294,9 +308,17 @@ export function getSizeFromRuntimeController(ptyId: string) {
   return ptySizes.get(ptyId) ?? null
 }
 
+export function supportsVisibleProjectionSnapshotFromRuntimeController(ptyId: string): boolean {
+  try {
+    return getProviderForPty(ptyId).supportsVisibleProjectionSnapshot?.(ptyId) === true
+  } catch {
+    return false
+  }
+}
+
 export async function serializeProviderBufferFromRuntimeController(
   ptyId: string,
-  opts?: { scrollbackRows?: number }
+  opts?: PtyProviderBufferSnapshotOptions
 ) {
   try {
     // Why: restored daemon PTYs can be live while their desktop pane is unmounted; query the provider model so phone-local navigation works.

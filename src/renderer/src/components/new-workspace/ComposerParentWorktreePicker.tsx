@@ -4,6 +4,7 @@ import { Check, ChevronsUpDown, GitBranch } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { isCommandInputCaretKey } from '@/lib/command-input-caret-keys'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
@@ -305,6 +306,9 @@ function ParentWorktreeCandidateList({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (isCommandInputCaretKey(event)) {
+        return
+      }
       // Why: cmdk's root handler only knows the mounted virtual window, so own navigation here.
       const navigate = (nextIndex: number): void => {
         event.preventDefault()

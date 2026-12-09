@@ -210,7 +210,7 @@ describe('Session terminal control', () => {
       expect(subprocess.pauseCalls).toBe(1)
       session.attachClient(client)
       session.pauseProducer('stream')
-      session.kill()
+      session.beginTermination()
       expect(subprocess.resumeCalls).toBe(2)
       session.pauseProducer('stream')
       expect(subprocess.pauseCalls).toBe(2)
@@ -252,12 +252,11 @@ describe('Session terminal control', () => {
       expect(subprocess.resumeCalls).toBe(1)
     })
 
-    it('resumes a paused producer before kill signals the child', () => {
+    it('resumes a paused producer when termination begins', () => {
       createSession()
       session.pauseProducer()
-      session.kill()
+      session.beginTermination()
       expect(subprocess.resumeCalls).toBe(1)
-      expect(subprocess.killed).toBe(true)
     })
 
     it('dispose resumes a paused producer and clears the failsafe', () => {

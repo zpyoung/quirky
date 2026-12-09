@@ -13305,7 +13305,7 @@
         },
         {
           "complete": "speech.models.list#1",
-          "params": null,
+          "params": { "locale": "en-US" },
           "reply": {
             "ok": true,
             "result": {
@@ -13344,7 +13344,8 @@
         {
           "complete": "speech.models.delete#1",
           "params": {
-            "modelId": "whisper-small"
+            "modelId": "whisper-small",
+            "locale": "en-US"
           },
           "reply": {
             "ok": true,
@@ -13363,7 +13364,8 @@
           "complete": "speech.dictation.setup#1",
           "params": {
             "enabled": true,
-            "modelId": "whisper-small"
+            "modelId": "whisper-small",
+            "locale": "en-US"
           },
           "reply": {
             "ok": true,
@@ -13398,7 +13400,7 @@
         },
         {
           "complete": "speech.models.list#1",
-          "params": null,
+          "params": { "locale": "en-US" },
           "reply": {
             "ok": true,
             "result": {
@@ -13446,7 +13448,7 @@
         },
         {
           "complete": "speech.models.list#1",
-          "params": null,
+          "params": { "locale": "en-US" },
           "reply": {
             "ok": false,
             "error": {
@@ -13473,7 +13475,7 @@
         },
         {
           "complete": "speech.models.list#1",
-          "params": null,
+          "params": { "locale": "en-US" },
           "reply": {
             "ok": false,
             "error": {
@@ -13568,10 +13570,7 @@
       "steps": [
         {
           "action": "start",
-          "id": "start",
-          "args": {
-            "recording": false
-          }
+          "id": "start"
         },
         {
           "complete": "speech.dictation.start#1",
@@ -13579,9 +13578,10 @@
             "dictationId": "dictation-1"
           },
           "reply": {
-            "ok": true,
-            "result": {
-              "started": true
+            "ok": false,
+            "error": {
+              "code": "voice_dictation_disabled",
+              "message": "voice_dictation_disabled"
             }
           }
         },
@@ -13618,7 +13618,8 @@
           "params": {
             "audioBase64": "ACVKb5S53gM=",
             "dictationId": "dictation-1",
-            "sampleRate": 16000
+            "sampleRate": 16000,
+            "seq": 0
           },
           "reply": {
             "ok": true,

@@ -9,6 +9,8 @@ import {
 } from './terminal-ime-deferred-chord'
 import { XTERM_COMPOSITION_SESSION_END_EVENT } from './terminal-ime-composition-route'
 
+const chord = { code: 'ArrowLeft', timeStamp: 100 }
+
 describe('createTerminalImeDeferredChordSender', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -22,7 +24,7 @@ describe('createTerminalImeDeferredChordSender', () => {
     const send = vi.fn()
     const sender = createTerminalImeDeferredChordSender()
 
-    sender.defer(el, send)
+    sender.defer(chord, el, send)
     expect(send).not.toHaveBeenCalled()
 
     el.dispatchEvent(new Event('compositionend'))
@@ -37,8 +39,8 @@ describe('createTerminalImeDeferredChordSender', () => {
     const second = vi.fn()
     const sender = createTerminalImeDeferredChordSender()
 
-    sender.defer(el, first)
-    sender.defer(el, second)
+    sender.defer(chord, el, first)
+    sender.defer(chord, el, second)
     sender.cancelPending()
 
     expect(removeEventListener).toHaveBeenCalledTimes(4)
@@ -55,7 +57,7 @@ describe('createTerminalImeDeferredChordSender', () => {
     const send = vi.fn()
     const sender = createTerminalImeDeferredChordSender()
 
-    sender.defer(el, send)
+    sender.defer(chord, el, send)
     vi.advanceTimersByTime(TERMINAL_IME_DEFERRED_CHORD_ABANDON_MS - 1)
     expect(send).not.toHaveBeenCalled()
 
@@ -70,12 +72,22 @@ describe('createTerminalImeDeferredChordSender', () => {
     const send = vi.fn()
     const sender = createTerminalImeDeferredChordSender()
 
-    sender.defer(el, send)
+    sender.defer(chord, el, send)
     el.dispatchEvent(new Event('compositionend'))
     vi.advanceTimersByTime(0)
     sender.cancelPending()
     vi.runAllTimers()
 
     expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('absorbs exactly one replay of the deferred chord', () => {
+    const sender = createTerminalImeDeferredChordSender()
+    sender.defer(chord, document.createElement('div'), vi.fn())
+
+    expect(sender.absorbReplay({ code: 'ArrowLeft', timeStamp: 101 })).toBe(false)
+    sender.defer(chord, document.createElement('div'), vi.fn())
+    expect(sender.absorbReplay({ ...chord })).toBe(true)
+    expect(sender.absorbReplay({ ...chord })).toBe(false)
   })
 })
