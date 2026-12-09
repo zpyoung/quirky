@@ -59,6 +59,7 @@ function api(
     rollback: unused,
     recover: unused,
     restart: unused,
+    reclaimStaleLock: unused,
     stop: unused,
     cancelStop: unused,
     forget: unused,

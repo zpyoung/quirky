@@ -11,7 +11,7 @@ import * as sharedControlProtocol from './remote-runtime-shared-control-protocol
 import { SharedControlReconnectScheduler } from './remote-runtime-shared-control-reconnect'
 import { requestSharedControl } from './remote-runtime-shared-control-requests'
 import { SharedControlRetiredRequestIds } from './remote-runtime-shared-control-retired-request-ids'
-import { SharedControlReadyStableResetTimer } from './remote-runtime-shared-control-stability'
+import { SharedControlReadinessTimer } from './remote-runtime-shared-control-stability'
 import * as sharedControlState from './remote-runtime-shared-control-state'
 import { closeSharedControlSocket } from './remote-runtime-shared-control-socket-close'
 import { startSharedControlSubscription } from './remote-runtime-shared-control-subscription-start'
@@ -19,7 +19,8 @@ import { SharedControlSocketGeneration } from './remote-runtime-shared-control-s
 import { refreshRemoteRuntimeSharedControl } from './remote-runtime-shared-control-refresh'
 import { SharedControlDiagnosticsTracker } from './remote-runtime-shared-control-diagnostics'
 import { ensureSharedControlReady } from './remote-runtime-shared-control-ready-wait'
-import { handleRuntimeControlTextFrame } from './remote-runtime-shared-control-connection-frame'
+import { handleRuntimeControlFrame } from './remote-runtime-shared-control-connection-frame'
+import type { RemoteRuntimeSealedFrame } from './remote-runtime-sealed-frame'
 import * as sharedControlActions from './remote-runtime-shared-control-connection-actions'
 import type * as SharedControlTypes from './remote-runtime-shared-control-types'
 type PendingRequest = SharedControlTypes.SharedControlPendingRequest<unknown>
@@ -31,7 +32,7 @@ export class RemoteRuntimeSharedControlConnection {
   private handshake: PairedE2EEClientHandshake | null = null
   private socketCleanup: (() => void) | null = null
   private readonly reconnect = new SharedControlReconnectScheduler()
-  private readonly readyStableReset: SharedControlReadyStableResetTimer
+  private readonly readiness: SharedControlReadinessTimer
   private intentionallyClosed = false
   private readonly diagnostics: SharedControlDiagnosticsTracker
   private readonly pendingRequests = new Map<string, PendingRequest>()
@@ -47,9 +48,14 @@ export class RemoteRuntimeSharedControlConnection {
     private readonly options: SharedControlTypes.RemoteRuntimeSharedControlConnectionOptions = {}
   ) {
     this.diagnostics = new SharedControlDiagnosticsTracker(options)
-    this.readyStableReset = new SharedControlReadyStableResetTimer(
-      options.reconnectStableResetMs ?? 30_000
-    )
+    this.readiness = new SharedControlReadinessTimer(options, {
+      getState: () => this.state,
+      getSocket: () => this.ws,
+      resetAttempt: () => this.reconnect.resetAttempt(),
+      retire: (error, generation) => this.handleSocketClosed(error, generation),
+      probe: (timeoutMs) => this.request('status.get', { probe: true }, timeoutMs),
+      onHealthChanged: () => this.publishDiagnostics()
+    })
   }
   request<TResult>(
     method: string,
@@ -139,7 +145,8 @@ export class RemoteRuntimeSharedControlConnection {
       reconnecting: this.reconnect.isScheduled,
       pendingRequestCount: this.pendingRequests.size,
       subscriptionCount: this.subscriptions.size,
-      reconnectAttempt: this.reconnect.attemptCount
+      reconnectAttempt: this.reconnect.attemptCount,
+      unresponsiveSince: this.readiness.unresponsiveSince
     }
   }
   reconnectNow(): void {
@@ -186,7 +193,8 @@ export class RemoteRuntimeSharedControlConnection {
         this.handleSocketClosed(error, socketGeneration)
       },
       onError: (error) => this.handleSocketClosed(error, socketGeneration),
-      onTextFrame: (frame) => this.handleTextFrame(frame, socketGeneration),
+      onOpened: () => this.readiness.armReadyDeadline(socketGeneration),
+      onFrame: (frame) => this.handleFrame(frame, socketGeneration),
       onActivity: this.options.onAnswered,
       liveness: {
         options: this.options.liveness,
@@ -204,8 +212,9 @@ export class RemoteRuntimeSharedControlConnection {
     this.publishDiagnostics()
   }
 
-  private handleTextFrame(frame: string, socketGeneration: number): void {
-    handleRuntimeControlTextFrame({
+  private handleFrame(frame: RemoteRuntimeSealedFrame, socketGeneration: number): void {
+    this.readiness.noteAnswer()
+    handleRuntimeControlFrame({
       frame,
       socketGeneration,
       isCurrent: (generation) => this.socketGeneration.isCurrent(generation),
@@ -229,11 +238,7 @@ export class RemoteRuntimeSharedControlConnection {
         // Why cleared here: these describe the attempt that just succeeded's predecessor.
         // Left set, a recovered host reads "Connected" next to a stale failure forever.
         this.publishDiagnostics()
-        this.readyStableReset.schedule({
-          getState: () => this.state,
-          getSocket: () => this.ws,
-          reset: () => this.reconnect.resetAttempt()
-        })
+        this.readiness.scheduleStableReset(socketGeneration)
       },
       replaySubscriptions: () => this.replaySubscriptions(),
       publishDiagnostics: () => this.publishDiagnostics()
@@ -303,7 +308,7 @@ export class RemoteRuntimeSharedControlConnection {
       ws: this.ws,
       error,
       preserveReadyWaitersAndPendingRequests,
-      clearReadyStableTimer: () => this.readyStableReset.clear()
+      clearReadinessTimer: () => this.readiness.clear()
     })
     this.ws = this.handshake = null
     this.socketCleanup = null

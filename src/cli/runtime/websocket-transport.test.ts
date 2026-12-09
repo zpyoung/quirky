@@ -1,3 +1,4 @@
+import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../shared/paired-e2ee-compressed-frame'
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../shared/skill-install-capability'
 import { createServer, type Server } from 'node:http'
 import { mkdtempSync } from 'node:fs'
@@ -15,6 +16,7 @@ import {
   publicKeyToBase64
 } from '../../shared/e2ee-crypto'
 import { HEIMDALL_REMOTE_CLIENT_CAPABILITIES } from '../../shared/fork-heimdall/capability'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../shared/runtime-rpc-staged-reply'
 import { RuntimeClient } from './client'
 import { launchQuirkyApp } from './launch'
 import { addEnvironmentFromPairingCode } from './environments'
@@ -116,8 +118,10 @@ describe('CLI remote WebSocket transport', () => {
           TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
           TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
           ...HEIMDALL_REMOTE_CLIENT_CAPABILITIES,
+          COMPRESSED_FRAMES_CLIENT_CAPABILITY,
           STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
-          AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
+          AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
+          RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
         ])
       })
     )
@@ -358,7 +362,6 @@ async function startTestRuntime(
   let connectionCount = 0
 
   wss.on('connection', (ws) => {
-    connectionCount += 1
     let sharedKey: Uint8Array | null = null
     let authenticated = false
 
@@ -369,7 +372,13 @@ async function startTestRuntime(
           type?: string
           publicKeyB64?: string
         }
-        const clientPublicKey = Buffer.from(hello.publicKeyB64 ?? '', 'base64')
+        if (!hello.publicKeyB64) {
+          // Legacy-only host: refuses a v2 hello the way hosts before v2 do.
+          ws.close(4001, 'Invalid e2ee_hello')
+          return
+        }
+        connectionCount += 1
+        const clientPublicKey = Buffer.from(hello.publicKeyB64, 'base64')
         sharedKey = deriveSharedKey(serverKeyPair.secretKey, clientPublicKey)
         ws.send(JSON.stringify({ type: 'e2ee_ready' }))
         return

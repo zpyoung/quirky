@@ -16,6 +16,8 @@ export type PanePtyBinding = IDisposable & {
    *  icon follows the active leaf, and a shell-marked entry on a still-running
    *  agent pane has no OSC boundary left to correct it. */
   sampleForegroundAgentOnFocus: () => void
+  /** Pane focus or tab activity changed; remote panes retune the host's output cadence. */
+  syncOutputCadence: () => void
   /** Reconfirm after direct shortcut input, which bypasses PTY onData. */
   requestWindowsShiftEnterReconfirmation: () => void
   /** Refresh interactive redraw scheduling after captured shortcut input. */

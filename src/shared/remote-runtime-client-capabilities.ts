@@ -31,6 +31,10 @@ import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from './agent-se
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from './skill-install-capability'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from './sidebar-inputs-switch'
 import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from './workspace-unread-raise-capability'
+import {
+  COMPRESSED_FRAMES_CLIENT_CAPABILITY,
+  compressedFramesDisabled
+} from './paired-e2ee-compressed-frame'
 
 // Keep every remote request transport on the same mixed-version capability contract.
 export function remoteRuntimeClientCapabilities(
@@ -65,6 +69,8 @@ export function remoteRuntimeClientCapabilities(
       // Switch point: every desktop socket, browser hosting's included, leaves the unread flag to
       // a host that raises it.
       ...(QUIRKY_SIDEBAR_INPUTS_IS_MAIN ? [WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY] : []),
+      // Every client sending this list inflates (desktop/CLI: remote-runtime-sealed-frame; mobile: its channel).
+      ...(compressedFramesDisabled() ? [] : [COMPRESSED_FRAMES_CLIENT_CAPABILITY]),
       ...additionalCapabilities
     ])
   )

@@ -26,7 +26,7 @@ const items: ActivityBarItem[] = [
     shortcut: '',
     gitOnly: true
   },
-  { id: 'ports', icon: Files, title: 'Ports', shortcut: '', sshOnly: true },
+  { id: 'ports', icon: Files, title: 'Ports', shortcut: '', remoteHostOnly: true },
   // Plugin panels carry no visibility flags, so they show in every context.
   {
     id: 'plugin:quirky-samples.my-plugin/dashboard',
@@ -42,7 +42,7 @@ describe('getVisibleRightSidebarActivityItems', () => {
       getVisibleRightSidebarActivityItems(items, {
         isFolder: false,
         isFolderWorkspace: false,
-        hasSshHost: false
+        hasRemoteHost: false
       }).map((item) => item.id)
     ).toEqual(['explorer', 'source-control', 'plugin:quirky-samples.my-plugin/dashboard'])
 
@@ -50,7 +50,7 @@ describe('getVisibleRightSidebarActivityItems', () => {
       getVisibleRightSidebarActivityItems(items, {
         isFolder: false,
         isFolderWorkspace: false,
-        hasSshHost: true
+        hasRemoteHost: true
       }).map((item) => item.id)
     ).toEqual(['explorer', 'source-control', 'ports', 'plugin:quirky-samples.my-plugin/dashboard'])
   })
@@ -60,7 +60,7 @@ describe('getVisibleRightSidebarActivityItems', () => {
       getVisibleRightSidebarActivityItems(items, {
         isFolder: true,
         isFolderWorkspace: true,
-        hasSshHost: true
+        hasRemoteHost: true
       }).map((item) => item.id)
     ).toEqual([
       'explorer',
@@ -74,7 +74,7 @@ describe('getVisibleRightSidebarActivityItems', () => {
       getVisibleRightSidebarActivityItems(items, {
         isFolder: true,
         isFolderWorkspace: false,
-        hasSshHost: true
+        hasRemoteHost: true
       }).map((item) => item.id)
     ).toEqual(['explorer', 'ports', 'plugin:quirky-samples.my-plugin/dashboard'])
   })

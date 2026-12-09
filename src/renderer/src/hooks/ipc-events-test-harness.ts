@@ -157,6 +157,10 @@ export async function loadIpcEventsHarness(
     api: new Proxy<Record<string, unknown>>(
       {
         runtimeEnvironments: createApiNamespaceStub({
+          portForwards: createApiNamespaceStub({
+            list: () => Promise.resolve([]),
+            takeRestoredMoves: () => Promise.resolve([])
+          }),
           getStatusSnapshots: () => Promise.resolve([]),
           subscribe: async () => ({ unsubscribe: () => {} })
         }),
@@ -230,7 +234,8 @@ export async function loadIpcEventsHarness(
           onCredentialRequest: () => () => {},
           onCredentialResolved: () => () => {},
           onPortForwardsChanged: () => () => {},
-          onDetectedPortsChanged: () => () => {}
+          onDetectedPortsChanged: () => () => {},
+          onTargetRemoved: () => () => {}
         },
         updater: {
           getStatus: () => Promise.resolve({ state: 'idle' }),
@@ -252,7 +257,8 @@ export async function loadIpcEventsHarness(
           }
         }),
         mobile: createApiNamespaceStub({
-          consumePendingUnpairedDeviceAuthFailure: () => Promise.resolve(false)
+          consumePendingUnpairedDeviceAuthFailure: () => Promise.resolve(false),
+          consumePendingPairingNotifications: () => Promise.resolve([])
         })
       },
       { get: (target, prop: string) => target[prop] ?? createApiNamespaceStub() }

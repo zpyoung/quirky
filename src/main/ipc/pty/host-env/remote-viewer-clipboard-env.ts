@@ -1,7 +1,8 @@
 import type { TuiAgent } from '../../../../shared/tui-agent'
-
-/** Codex v0.162.1 emits OSC 52 under SSH/TMUX; a valid SSH_CONNECTION avoids tmux subprocess/passthrough and SSH_TTY device semantics. */
-export const CODEX_REMOTE_VIEWER_SSH_CONNECTION = '127.0.0.1 0 127.0.0.1 0'
+import {
+  CODEX_REMOTE_VIEWER_SSH_CONNECTION,
+  REMOTE_VIEWER_CLIPBOARD_ENV
+} from '../../../../shared/remote-viewer-clipboard-env'
 
 /** Pi's own opt-in to emit OSC 52 alongside its host clipboard write; inert for every other program. */
 export const PI_CLIPBOARD_OSC52_ENV = 'PI_CLIPBOARD_OSC52'
@@ -25,6 +26,8 @@ export function applyRemoteViewerClipboardEnv(
   if (!isSet(PI_CLIPBOARD_OSC52_ENV)) {
     env[PI_CLIPBOARD_OSC52_ENV] = '1'
   }
+  // Why every shell: the Codex wrapper reads this marker for Codex started by hand.
+  env[REMOTE_VIEWER_CLIPBOARD_ENV] = '1'
   // Why Codex only: a fake SSH session would change bare-shell prompts and tooling.
   if (options.launchAgent === 'codex' && !isSet('SSH_CONNECTION') && !isSet('SSH_TTY')) {
     env.SSH_CONNECTION = CODEX_REMOTE_VIEWER_SSH_CONNECTION

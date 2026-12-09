@@ -48,6 +48,7 @@ vi.mock('./ssh-connection', () => ({
 }))
 
 import { SshConnectionManager } from './ssh-connection-manager'
+import { isSshSessionStartFailure } from '../ssh-session-start-failure'
 import {
   clearSshCredentialDeclined,
   recordSshCredentialDeclined,
@@ -67,6 +68,14 @@ const target = {
 } as SshTarget
 
 describe('SshConnectionManager', () => {
+  it('marks a dial that never reached the host, so setup reports SSH’s reason', async () => {
+    const refused = new Error('connect ECONNREFUSED 10.0.0.1:22')
+    mockState.connectResults.push(Promise.reject(refused))
+    const manager = new SshConnectionManager({ onStateChange: vi.fn() })
+    await expect(manager.connect(target)).rejects.toBe(refused)
+    expect(isSshSessionStartFailure(new Error('Deploy failed', { cause: refused }))).toBe(true)
+  })
+
   it('rejects an invalidated pending attempt after disconnect removes the registration', async () => {
     let reject!: (error: Error) => void
     mockState.connectResults.push(

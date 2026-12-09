@@ -38,15 +38,16 @@ export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   const targetWorkspaceId = args.resumeState.usesSessionWorktree
     ? args.resumeState.worktreeId
     : (args.resumeState.worktreeId ?? args.activeWorkspaceId)
-  const targetWorkspacePath = targetWorkspaceId
-    ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId)
-    : null
   const state = useAppStore.getState()
   // The conversation lives on the host that recorded it, so only a chat on that same host can
   // resume it, the rule the terminal resume follows; that host also answers for the capability.
   const targetOwner = targetWorkspaceId
     ? resolveStructuredAgentSessionOwner(state, targetWorkspaceId)
     : null
+  const targetWorkspacePath =
+    targetWorkspaceId && targetOwner
+      ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId, targetOwner)
+      : null
   const aliasDependent =
     args.session.agent !== 'pi' &&
     aiVaultSessionResumeInChatWorkspaceMatters(args.session.agent) &&

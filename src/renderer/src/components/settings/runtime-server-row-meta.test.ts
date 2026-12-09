@@ -4,6 +4,7 @@ import { getRuntimeServerProblemLine } from './runtime-server-row-meta'
 
 const quietRow = {
   accessRevoked: false,
+  serverReplaced: false,
   problem: 'Timed out waiting for the remote Quirky runtime.',
   probeFailed: true,
   compatibilityBlocked: false
@@ -63,5 +64,21 @@ describe('network address label', () => {
     expect(describeNetworkAddress('utun6', '100.108.226.109')).toBe('Tailscale · 100.108.226.109')
     expect(describeNetworkAddress('en0', '192.168.1.20')).toBe('Local network · 192.168.1.20')
     expect(describeNetworkAddress('eth0', '203.0.113.5')).toBe('eth0 · 203.0.113.5')
+  })
+})
+
+describe('a replaced server', () => {
+  it('shows its recovery even when its status probe failed', () => {
+    const problem = 'Forget this server, then connect the SSH host.'
+    expect(
+      getRuntimeServerProblemLine({
+        environment: { lastUsedAt: 1 },
+        row: { ...quietRow, serverReplaced: true, problem },
+        remoteUpdate: undefined,
+        managedStatusError: 'status probe failed',
+        managedSummary: null,
+        address: '127.0.0.1:6768'
+      })
+    ).toEqual({ text: problem, destructive: true })
   })
 })

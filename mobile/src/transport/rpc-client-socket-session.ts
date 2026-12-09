@@ -1,6 +1,7 @@
 import type { PairedE2EEFraming } from '../../../src/shared/paired-e2ee-client-handshake'
 import type { PairedE2EEFramingPolicy } from '../../../src/shared/paired-e2ee-framing-policy'
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
+import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import { isRpcResponse } from './rpc-response-shape'
 import { isStaleRpcSocketEvent, logRpcSocketClose } from './rpc-socket-close-evidence'
 import { describeSocketEvent, redactSocketEndpoint } from './socket-event-debug'
@@ -200,7 +201,7 @@ export class RpcClientSocketSession {
         onAuthRejected: () => {
           if (isCurrent()) {
             this.clearHandshakeTimer()
-            this.options.onAuthRejected('Unauthorized — pairing may be revoked')
+            this.options.onAuthRejected(AUTH_REJECTED)
           }
         },
         onProtocolError: (error) => {
