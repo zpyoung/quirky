@@ -124,13 +124,15 @@ async function startBrowserWindowCloseServer(): Promise<{
       <html>
         <head><title>Window close repro</title></head>
         <body>
-          <p id="s">Attempting close…</p>
+          <button id="attempt-close">Close this page</button>
+          <p id="s">Waiting to close</p>
           <script>
-            window.close()
-            setTimeout(() => {
-              document.getElementById('s').textContent =
-                'window.close() was blocked (expected).'
-            }, 200)
+            document.getElementById('attempt-close').addEventListener('click', () => {
+              window.close()
+              setTimeout(() => {
+                document.getElementById('s').textContent = 'window.close() was blocked.'
+              }, 200)
+            })
           </script>
         </body>
       </html>
@@ -644,7 +646,7 @@ test.describe('Browser Tab', () => {
     }
   })
 
-  test('blocked window.close in a link-created tab does not break tab switching', async ({
+  test('a page-opened browser tab can close itself without breaking tab switching', async ({
     quirkyPage
   }) => {
     const closeServer = await startBrowserWindowCloseServer()
@@ -674,22 +676,23 @@ test.describe('Browser Tab', () => {
           return closeTabId
         })
         .not.toBeNull()
+      await clickBrowserLink(quirkyPage, closeTabId!, '#attempt-close')
+      await expect
+        .poll(async () =>
+          (await getBrowserTabs(quirkyPage, worktreeId)).some((tab) => tab.id === closeTabId)
+        )
+        .toBe(false)
 
       await quirkyPage.locator(`[data-tab-id="${neighboringTab!.id}"]`).click()
       await expect
         .poll(async () => getActiveTabType(quirkyPage), { timeout: 5_000 })
         .toBe('browser')
-      await expect
-        .poll(() => readBrowserWindowCloseStatus(quirkyPage, closeTabId!), { timeout: 5_000 })
-        .toContain('window.close() was blocked')
     } finally {
       await closeServer.close()
     }
   })
 
-  test('directly created browser tabs block window.close and remain usable', async ({
-    quirkyPage
-  }) => {
+  test('a pinned browser tab blocks window.close and remains usable', async ({ quirkyPage }) => {
     const closeServer = await startBrowserWindowCloseServer()
     try {
       const worktreeId = (await getActiveWorktreeId(quirkyPage))!
@@ -700,6 +703,10 @@ test.describe('Browser Tab', () => {
         'Direct close tab'
       )
       expect(directTab?.id).toBeTruthy()
+      const tab = quirkyPage.locator(`[data-tab-id="${directTab!.id}"]`)
+      await tab.click({ button: 'right' })
+      await quirkyPage.getByRole('menuitem', { name: 'Pin Tab', exact: true }).click()
+      await clickBrowserLink(quirkyPage, directTab!.id, '#attempt-close')
 
       await expect
         .poll(() => readBrowserWindowCloseStatus(quirkyPage, directTab!.id), { timeout: 5_000 })

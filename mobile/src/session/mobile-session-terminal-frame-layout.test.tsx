@@ -35,6 +35,9 @@ vi.mock('react-native', () => ({
 }))
 vi.mock('../storage/preferences', () => ({ saveTerminalTextScale: () => Promise.resolve() }))
 vi.mock('../browser/MobileBrowserPane', () => ({ MobileBrowserPane: () => null }))
+vi.mock('../browser/MobileBrowserClientHostNotice', () => ({
+  MobileBrowserClientHostNotice: () => null
+}))
 vi.mock('./TerminalPaneView', () => ({ TerminalPaneView: () => null }))
 vi.mock('./MobileNativeChatOverlay', () => ({ MobileNativeChatOverlay: () => null }))
 vi.mock('./MobileSessionFileReader', () => ({ FileReader: () => null }))

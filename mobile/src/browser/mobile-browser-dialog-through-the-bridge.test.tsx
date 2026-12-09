@@ -189,10 +189,10 @@ describe('the pane keeps its dialog card until the page is unblocked', () => {
     pressButton(pane.renderer, 'Allow')
     await pane.flush()
     const request = pane.rpc.requests.at(-1)
-    expect(request).toMatchObject({
-      method: 'browser.pagePromptAnswer',
-      params: { requestId, answer: 'allow' }
-    })
+    expect(request?.args.slice(0, 2)).toEqual([
+      'browser.pagePromptAnswer',
+      { requestId, answer: 'allow' }
+    ])
     await act(async () => {
       request?.resolve(rpcSuccess('req-1', { result: 'answered' }))
       await pane.flush()

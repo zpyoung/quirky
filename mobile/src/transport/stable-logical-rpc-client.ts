@@ -183,8 +183,11 @@ export function createStableLogicalRpcClient(
         throw new Error('Client closed')
       }
       try {
-        await nextSession.setClientHostedBrowserRows?.(clientHostedBrowserRows)
-        await waitForAuthenticated(nextSession, timeoutMs)
+        const authenticated = waitForAuthenticated(nextSession, timeoutMs)
+        await Promise.all([
+          authenticated,
+          nextSession.setClientHostedBrowserRows?.(clientHostedBrowserRows)
+        ])
         await nextSession.setClientHostedBrowserRows?.(clientHostedBrowserRows)
         if (closed) {
           throw new Error('Client closed')
