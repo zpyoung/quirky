@@ -294,11 +294,7 @@ export function useFileExplorerTree(
       if (!worktreePath) {
         return
       }
-      const depth =
-        dirPath === worktreePath
-          ? -1
-          : splitPathSegments(dirPath.slice(worktreePath.length + 1)).length - 1
-      await loadDir(dirPath, depth, { force: true })
+      await loadDir(dirPath, fileExplorerDirDepth(worktreePath, dirPath), { force: true })
     },
     [worktreePath, loadDir]
   )

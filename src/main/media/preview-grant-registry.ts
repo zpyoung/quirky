@@ -39,7 +39,7 @@ const REMOTE_STAT_REUSE_MS = 1_000
 export const grants = new Map<string, PreviewGrant>()
 const senders = new Map<number, Map<string, string>>()
 
-export type PreviewSender = Pick<WebContents, 'id' | 'on' | 'removeListener'>
+export type PreviewSender = Pick<WebContents, 'id' | 'on' | 'once' | 'removeListener'>
 
 export function mintPreviewUrl(
   sender: PreviewSender,

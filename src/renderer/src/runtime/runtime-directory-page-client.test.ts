@@ -83,9 +83,9 @@ describe('readRuntimeDirectoryPage', () => {
     const local = { target: { kind: 'local' as const }, worktreeId: 'wt-1', worktreePath: '/w' }
 
     await expect(
-      readRuntimeDirectoryPage(local, '/w', { limit: 1 }, { wakeWslDistro: true })
+      readRuntimeDirectoryPage(local, '/w', { limit: 1 })
     ).resolves.toEqual({ entries: [entry('a')], total: 1, hasMore: false })
-    expect(readRuntimeDirectory).toHaveBeenCalledWith(local, '/w', { wakeWslDistro: true })
+    expect(readRuntimeDirectory).toHaveBeenCalledWith(local, '/w', {})
   })
 
   it('reports paging only for a remote folder whose host advertises it', () => {

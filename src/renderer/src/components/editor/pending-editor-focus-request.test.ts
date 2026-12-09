@@ -6,6 +6,7 @@ const request: PendingEditorFocusRequest = {
   fileId: 'file-1',
   worktreeId: 'worktree-1',
   viewStateId: 'view-1',
+  focusedAtOpen: null,
   expiresAt: 0,
   token: 3
 }

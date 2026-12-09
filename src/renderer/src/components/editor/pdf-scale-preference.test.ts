@@ -68,7 +68,7 @@ describe('zoomPdfViewerWithWheel', () => {
   it('leaves plain wheel scrolling alone', () => {
     const viewer = viewerAt(1)
     const event = wheel(-30, false)
-    expect(zoomPdfViewerWithWheel(viewer, event, BOUNDS)).toBeNull()
+    expect(zoomPdfViewerWithWheel(viewer, event, BOUNDS, () => null)).toBeNull()
     expect(event.preventDefault).not.toHaveBeenCalled()
     expect(viewer.currentScale).toBe(1)
   })
@@ -76,7 +76,7 @@ describe('zoomPdfViewerWithWheel', () => {
   it('keeps the content under the pointer in place', () => {
     const viewer = viewerAt(1)
     const event = wheel(-30)
-    expect(zoomPdfViewerWithWheel(viewer, event, BOUNDS)).toBe(viewer.currentScale)
+    expect(zoomPdfViewerWithWheel(viewer, event, BOUNDS, () => null)).toBe(viewer.currentScale)
     expect(event.preventDefault).toHaveBeenCalled()
     const growth = viewer.currentScale - 1
     expect(growth).toBeGreaterThan(0)
@@ -90,7 +90,7 @@ describe('zoomPdfViewerWithWheel', () => {
   it('accumulates slow trackpad pinches instead of rounding them away', () => {
     const viewer = viewerAt(0.5)
     for (let i = 0; i < 30; i++) {
-      zoomPdfViewerWithWheel(viewer, wheel(-1), BOUNDS)
+      zoomPdfViewerWithWheel(viewer, wheel(-1), BOUNDS, () => null)
     }
     expect(viewer.currentScale).toBeCloseTo(0.5 * getPinchZoomFactor(-1, 0) ** 30)
   })
@@ -98,7 +98,7 @@ describe('zoomPdfViewerWithWheel', () => {
   it('claims the gesture but stops at the scale bounds', () => {
     const viewer = viewerAt(BOUNDS.max)
     const event = wheel(-30)
-    expect(zoomPdfViewerWithWheel(viewer, event, BOUNDS)).toBeNull()
+    expect(zoomPdfViewerWithWheel(viewer, event, BOUNDS, () => null)).toBeNull()
     expect(event.preventDefault).toHaveBeenCalled()
     expect(viewer.container.scrollLeft).toBe(100)
     expect(viewer.update).not.toHaveBeenCalled()

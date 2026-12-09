@@ -112,6 +112,7 @@ describe('restored editor owner reparent', () => {
         fileId: oldId,
         worktreeId: SOURCE,
         viewStateId: 'view-1',
+        focusedAtOpen: null,
         expiresAt: Date.now() + 1_000,
         token: 1
       },
