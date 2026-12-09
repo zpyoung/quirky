@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { getActiveOptionId, type ActiveOption } from './tab-create-entry-active-option'
 import { isUnambiguousSearchQuery } from './tab-create-entry-file-matches'
+import { classifyExplicitUrl } from './tab-create-entry-url-classification'
 
 type NetworkSelectionArgs = {
   activeOptions: ActiveOption[]
@@ -35,10 +36,11 @@ export function useNetworkSafeTabEntrySelection({
     rankedOption?.kind === 'entry' ? rankedOption.option.classification : null
   // A history row navigates away too, so it waits on the same scan: while the
   // index is still loading "readme" has no file rows yet, and Enter must not
-  // quietly leave for readme.io.
+  // quietly leave for readme.io. Explicit URLs cannot match workspace files.
   const rankedNetworkAction =
     !forcedSearch &&
-    (rankedOption?.kind === 'history' ||
+    ((rankedOption?.kind === 'history' &&
+      classifyExplicitUrl(query.trim())?.kind !== 'explicit-url') ||
       rankedClassification?.kind === 'search' ||
       rankedClassification?.kind === 'host-url')
   // Why: a still-scanning index can promote a file match later, so hold Enter

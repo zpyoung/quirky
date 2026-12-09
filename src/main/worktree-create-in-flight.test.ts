@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   holdInFlightWorktreeCreate,
+  openWorktreeCreatePathClaim,
   withoutInFlightWorktreeCreates
 } from './worktree-create-in-flight'
 
@@ -53,4 +54,20 @@ describe('withoutInFlightWorktreeCreates', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+})
+
+it('lets a racing create claim the next path before either checkout exists', () => {
+  const first = openWorktreeCreatePathClaim()
+  const second = openWorktreeCreatePathClaim()
+  try {
+    expect(first.claim('/ws/new')).toBe(true)
+    expect(second.claim('/ws/new/')).toBe(false)
+    expect(second.claim('/ws/new-2')).toBe(true)
+    first.release()
+    expect(first.claim('/ws/new-2')).toBe(false)
+    expect(first.claim('/ws/new')).toBe(true)
+  } finally {
+    first.release()
+    second.release()
+  }
 })

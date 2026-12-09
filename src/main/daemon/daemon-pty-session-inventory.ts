@@ -12,7 +12,7 @@ import { isMissingWindowsNamedPipeError } from './daemon-endpoint-errors'
 import { DaemonPtyProcessInspection } from './daemon-pty-process-inspection'
 import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
 import { parsePtySessionId } from '../../shared/pty-session-id-format'
-import type { ListSessionsResult, SessionInfo } from './types'
+import { countLiveDaemonSessions, type ListSessionsResult, type SessionInfo } from './types'
 import { PtyProcessListAdmission } from '../providers/pty-process-list-admission'
 import type { PtyProcessInfo } from '../providers/pty-provider-contract'
 
@@ -123,14 +123,23 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
   // the IPtyProvider contract. Keep both in parallel rather than widening
   // the provider surface.
   async listSessions(): Promise<SessionInfo[]> {
-    await this.ensureConnected()
-    const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
-    return result.sessions
+    const { sessions } = await this.readSessionInventory()
+    return sessions
       .filter((s) => s.isAlive)
       .map((session) => ({
         ...session,
         ...this.validatedAgentSessionOwners(session.agentSessionOwners)
       }))
+  }
+
+  /** Work that must survive daemon retirement, including relays with uncollected output. */
+  async countLiveSessions(): Promise<number> {
+    return countLiveDaemonSessions(await this.readSessionInventory())
+  }
+
+  private async readSessionInventory(): Promise<ListSessionsResult> {
+    await this.ensureConnected()
+    return this.client.request<ListSessionsResult>('listSessions', undefined)
   }
 
   getActiveSessionIds(): string[] {

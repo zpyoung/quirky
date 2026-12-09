@@ -12,6 +12,7 @@
 
 import type { AgentSessionWireRefusal } from '../../../shared/agent-session-wire'
 import { agentSessionRefusalError } from '../../../shared/agent-session-wire-refusals'
+import { restorableAgentSessionRelay } from '../../../shared/agent-session-record'
 import { journalOpenRefusal } from '../agent-session-journal/journal-open-failure'
 import { StructuredAgentSessionReadableRestorer } from './structured-agent-session-readable-restorer'
 import { StructuredAgentSessionRestartRestoreGate } from './structured-agent-session-restart-restore-gate'
@@ -28,7 +29,8 @@ import type {
 export async function revealStructuredAgentSession(
   deps: { store: Pick<StructuredAgentSessionHostDeps['store'], 'getRecord'> },
   sessionId: string,
-  openConversation: (sessionId: string) => Promise<unknown>
+  openConversation: (sessionId: string) => Promise<unknown>,
+  reattachRelay?: (sessionId: string) => Promise<void>
 ): Promise<StructuredAgentSessionReveal> {
   const record = deps.store.getRecord(sessionId)
   if (!record) {
@@ -41,6 +43,9 @@ export async function revealStructuredAgentSession(
     () => null,
     (error: unknown) => journalOpenRefusal(error)
   )
+  if (!openRefusal && restorableAgentSessionRelay(record)) {
+    await reattachRelay?.(sessionId)
+  }
   return {
     sessionId,
     // From the record, never from a caller: a client that knows only a session id must not be able

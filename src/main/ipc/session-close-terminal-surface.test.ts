@@ -11,8 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   ipcMain: {
     handle: (name: string, callback: (...args: unknown[]) => unknown) =>
-      mocks.handlers.set(name, callback),
-    on: vi.fn()
+      mocks.handlers.set(name, callback)
   }
 }))
 import { registerSessionHandlers } from './session'

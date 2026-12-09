@@ -6,6 +6,8 @@ import {
   BrowserClientPageMetadataTransport,
   registerBrowserClientPageMetadataTransport
 } from './browser-client-page-metadata-transport'
+import { registerBrowserClientPageCookieJars } from './browser-client-page-cookie-jars'
+import type { BrowserClientPageCookieJar } from './browser-client-page-retained-state'
 
 export type BrowserClientHostEnvironmentRoutes = {
   pageMetadata: BrowserClientPageMetadataTransport
@@ -23,12 +25,14 @@ export type BrowserClientHostEnvironmentRoutes = {
 export function registerBrowserClientHostEnvironmentRoutes(
   environmentId: string,
   downloadRouter: BrowserClientDownloadRouter,
+  pageCookieJar: (browserPageId: string) => BrowserClientPageCookieJar | null,
   observeCurrentUrl?: (params: unknown) => void
 ): BrowserClientHostEnvironmentRoutes {
   const pageMetadata = new BrowserClientPageMetadataTransport(observeCurrentUrl)
   const releases = [
     registerBrowserClientDownloadRouter(environmentId, downloadRouter),
-    registerBrowserClientPageMetadataTransport(environmentId, pageMetadata)
+    registerBrowserClientPageMetadataTransport(environmentId, pageMetadata),
+    registerBrowserClientPageCookieJars(environmentId, pageCookieJar)
   ]
   return {
     pageMetadata,

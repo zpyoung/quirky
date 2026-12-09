@@ -143,15 +143,19 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
     expect(getMacDaemonTccAttributionHealthMock).not.toHaveBeenCalled()
   })
 
-  it('preserves a packaged daemon that predates the current app bundle when it owns live sessions', async () => {
+  it.each([
+    { work: 'a live PTY', inventory: { sessions: [{ sessionId: 'wt-1@@live', isAlive: true }] } },
+    {
+      work: 'uncollected relay output',
+      inventory: { sessions: [], liveRelays: 1, runningRelays: 0 }
+    }
+  ])('preserves a stale packaged daemon when it owns $work', async ({ inventory }) => {
     const mod = await importFresh()
     await mod.initDaemonPtyProvider()
 
     const requestMock = vi.fn(async (method: string) => {
       if (method === 'listSessions') {
-        return {
-          sessions: [{ sessionId: 'wt-1@@live', isAlive: true }]
-        }
+        return inventory
       }
       return {}
     })

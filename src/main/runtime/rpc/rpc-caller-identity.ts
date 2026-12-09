@@ -22,6 +22,11 @@ export type RpcCallerIdentity =
 
 export const DESKTOP_RPC_CALLER: RpcCallerIdentity = { kind: 'desktop' }
 
+/** True for CLI and in-process agent callers, never for the desktop app or a paired device. */
+export function isAgentRpcCaller(caller: RpcCallerIdentity | undefined): boolean {
+  return caller?.kind === 'local-cli' || caller?.kind === 'avatar'
+}
+
 /**
  * A transport that names its caller is believed; one that declares no client at all is the
  * in-process runtime socket, trusted as it always was; one that declares a client it cannot name has

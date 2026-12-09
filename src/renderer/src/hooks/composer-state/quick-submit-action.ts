@@ -11,6 +11,7 @@ import {
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace-create-error-format'
 import { toast } from 'sonner'
+import { scheduleComposerCreateHandoff } from '@/lib/composer-create-handoff'
 
 import type { ComposerModel } from './composer-model'
 
@@ -22,22 +23,22 @@ type QuickSubmitActionInput = Pick<
   | 'isProjectGroupTarget'
   | 'isSubmissionCancelled'
   | 'linkedPR'
+  | 'linkedWorkItem'
   | 'name'
   | 'onCreated'
   | 'parsedLinkedIssueNumber'
   | 'repoId'
-  | 'requiresExplicitSetupChoice'
   | 'resolvePendingSmartGitHubSubmit'
   | 'selectedRepo'
   | 'selectedRepoRequiresConnection'
   | 'selectedWorkspaceTarget'
   | 'setCreateError'
   | 'setCreating'
-  | 'setupDecision'
   | 'showProjectRequiredError'
   | 'sourceIntentBlocksCreate'
   | 'sparseError'
   | 'submitFolderTarget'
+  | 'taskSourceContext'
 >
 
 export function useQuickSubmitAction(input: QuickSubmitActionInput) {
@@ -48,22 +49,22 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     isProjectGroupTarget,
     isSubmissionCancelled,
     linkedPR,
+    linkedWorkItem,
     name,
     onCreated,
     parsedLinkedIssueNumber,
     repoId,
-    requiresExplicitSetupChoice,
     resolvePendingSmartGitHubSubmit,
     selectedRepo,
     selectedRepoRequiresConnection,
     selectedWorkspaceTarget,
     setCreateError,
     setCreating,
-    setupDecision,
     showProjectRequiredError,
     sourceIntentBlocksCreate,
     sparseError,
-    submitFolderTarget
+    submitFolderTarget,
+    taskSourceContext
   } = input
 
   const submitQuick = useCallback(
@@ -90,7 +91,6 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         !workspaceNameSeed ||
         sourceIntentBlocksCreate ||
         selectedRepoRequiresConnection ||
-        (requiresExplicitSetupChoice && !setupDecision) ||
         sparseError !== null
       ) {
         return
@@ -131,10 +131,35 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       setCreateError(null)
 
       setCreating(true)
+      const handoff = scheduleComposerCreateHandoff({
+        request: {
+          name: workspaceNameSeed,
+          repoId,
+          workspaceRunContext,
+          agent: requestedAgent,
+          setupDecision: 'inherit',
+          pendingFirstAgentMessageRename: false,
+          note: '',
+          startupPlan: null,
+          quickPrompt: '',
+          quickTelemetry: null,
+          ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
+          ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {})
+        },
+        close: onCreated,
+        isCancelled: isSubmissionCancelled,
+        reopen: () =>
+          useAppStore.getState().openModal('new-workspace-composer', {
+            prefilledName: name,
+            initialRepoId: repoId,
+            linkedWorkItem,
+            taskSourceContext
+          })
+      })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(
           resolvePendingSmartGitHubSubmit(),
-          isSubmissionCancelled
+          handoff.isCancelled
         )
         if (smartGitHubSettlement.status === 'cancelled') {
           return
@@ -145,16 +170,21 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           workspaceNameSeed,
           workspaceRunContext,
           repoId,
-          options
+          options,
+          handoff
         )
       } catch (error) {
+        const formattedError = formatWorkspaceCreateError(error)
+        if (handoff.fail(getWorkspaceCreateErrorToastMessage(formattedError))) {
+          return
+        }
         if (isSubmissionCancelled()) {
           return
         }
-        const formattedError = formatWorkspaceCreateError(error)
         setCreateError(formattedError)
         toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
+        handoff.dispose()
         setCreating(false)
       }
     },
@@ -165,22 +195,22 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       isProjectGroupTarget,
       isSubmissionCancelled,
       linkedPR,
+      linkedWorkItem,
       name,
       onCreated,
       parsedLinkedIssueNumber,
       repoId,
-      requiresExplicitSetupChoice,
       resolvePendingSmartGitHubSubmit,
       selectedRepo,
       selectedRepoRequiresConnection,
       selectedWorkspaceTarget,
       setCreateError,
       setCreating,
-      setupDecision,
       showProjectRequiredError,
       sourceIntentBlocksCreate,
       sparseError,
-      submitFolderTarget
+      submitFolderTarget,
+      taskSourceContext
     ]
   )
 

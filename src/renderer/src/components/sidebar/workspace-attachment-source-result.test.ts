@@ -165,8 +165,8 @@ describe('attachment source conversion', () => {
       type: 'issue',
       number: 0,
       jiraIdentifier: 'APP-1',
-      // Board URLs carry no provable issue identity, so source context decides.
-      url: 'https://acme.atlassian.net/jira/software/projects/APP/boards/1?selectedIssue=APP-1',
+      // Board URLs without a selected issue carry no provable issue identity, so source context decides.
+      url: 'https://acme.atlassian.net/jira/software/projects/APP/boards/1',
       taskSourceContext:
         normalizeTaskSourceContext({
           provider: 'jira',

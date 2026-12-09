@@ -1,12 +1,12 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { build as buildVite } from 'vite'
+import {
+  buildBrowserCookieFixture,
+  runBrowserCookieFixture
+} from './browser-cookie-electron-fixture'
 
-const electronBinary = createRequire(import.meta.url)('electron') as string
 const fixtureRoots: string[] = []
 
 afterAll(() => {
@@ -39,6 +39,7 @@ type FixtureResult = {
   afterHostChips: CdpCookie[]
   afterPlain: CdpCookie[]
   afterUnreadable: CdpCookie[]
+  afterScope: { name: string; value: string; domain: string }[]
 }
 
 const EXPECTED_PARTITION_KEY = {
@@ -50,6 +51,16 @@ const EXPECTED_PARTITION_KEY = {
 // one. These four cookies are the failure-mode table's validated-path row: ordinary, host-prefixed,
 // partitioned, and a partition the exporter described incompletely.
 const SOURCE_COOKIES = [
+  { domain: 'scope.example', name: 'host-only', value: 'imported', path: '/', secure: true },
+  { domain: '.scope.example', name: 'domain', value: 'imported', path: '/', secure: true },
+  {
+    domain: 'reject.example',
+    name: 'sid',
+    value: 'bad',
+    path: '/',
+    secure: false,
+    sameSite: 'None'
+  },
   {
     domain: '.app.acme-chips.test',
     name: 'chips-auth',
@@ -91,7 +102,6 @@ function buildFixtureMain(bundlePath: string, resultPath: string, cookieFilePath
   return `
 const { app, BrowserWindow, session } = require('electron')
 const { writeFileSync } = require('node:fs')
-const { importCookiesFromFile } = require(${JSON.stringify(bundlePath)})
 const resultPath = ${JSON.stringify(resultPath)}
 let currentStep = 'starting'
 const mark = (step) => {
@@ -104,8 +114,10 @@ async function run() {
     writeFileSync(resultPath, JSON.stringify({ step: 'timed out after ' + currentStep }))
     app.exit(1)
   }, 30000)
+  mark('starting')
   await app.whenReady()
   mark('ready')
+  const { importCookiesFromFile } = require(${JSON.stringify(bundlePath)})
   const partition = 'persist:validated-partition-cookie-test'
   const window = new BrowserWindow({ show: false, webPreferences: { partition } })
   mark('window created')
@@ -115,8 +127,10 @@ async function run() {
   debug.attach('1.3')
   mark('debugger attached')
 
-  // Why: only CDP can observe partitionKey; an empty jar first means every cookie read
-  // afterwards can only have come from the import.
+  const cookies = session.fromPartition(partition).cookies
+  await cookies.set({url: 'https://scope.example/', name: 'host-only', value: 'old', path: '/', secure: true})
+  await cookies.set({url: 'http://reject.example/', name: 'sid', value: 'working', path: '/'})
+  await cookies.set({url: 'https://scope.example/', name: 'site-set', value: 'rotated', path: '/auth', secure: true})
   const beforeCookies = (await debug.sendCommand('Network.getAllCookies')).cookies
   mark('jar read before import')
 
@@ -139,7 +153,9 @@ async function run() {
     afterChips: project('chips-auth'),
     afterHostChips: project('__Host-chips-session'),
     afterPlain: project('plain'),
-    afterUnreadable: project('partial-chips')
+    afterUnreadable: project('partial-chips'),
+    afterScope: afterCookies.filter((cookie) => ['host-only', 'domain', 'sid', 'site-set'].includes(cookie.name))
+      .map(({name, value, domain}) => ({name, value, domain})).sort((a, b) => a.name.localeCompare(b.name))
   }))
   debug.detach()
   window.destroy()
@@ -157,52 +173,25 @@ async function runFixture(): Promise<FixtureResult> {
   const root = mkdtempSync(join(tmpdir(), 'quirky-validated-partition-'))
   fixtureRoots.push(root)
   const bundlePath = join(root, 'cookie-import-validated.cjs')
-  const bundleEntryPath = join(root, 'cookie-import-validated.ts')
   const resultPath = join(root, 'result.json')
   const fixturePath = join(root, 'main.cjs')
   const cookieFilePath = join(root, 'cookies.json')
   writeFileSync(cookieFilePath, JSON.stringify(SOURCE_COOKIES))
-  writeFileSync(
-    bundleEntryPath,
-    `export { importCookiesFromFile } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-cookie-import.ts'))}`
-  )
-  await buildVite({
-    configFile: false,
-    logLevel: 'silent',
-    build: {
-      emptyOutDir: false,
-      lib: {
-        entry: bundleEntryPath,
-        formats: ['cjs'],
-        fileName: () => 'cookie-import-validated.cjs'
-      },
-      outDir: root,
-      target: 'node20',
-      rollupOptions: { external: ['electron', /^node:/] }
-    }
-  })
+  await buildBrowserCookieFixture(bundlePath)
   writeFileSync(fixturePath, buildFixtureMain(bundlePath, resultPath, cookieFilePath))
-  const { ELECTRON_RUN_AS_NODE: _electronRunAsNode, ...env } = process.env
-  const electronArgs = [fixturePath, `--user-data-dir=${join(root, 'profile')}`]
-  const executable = process.platform === 'linux' ? 'xvfb-run' : electronBinary
-  const args =
-    process.platform === 'linux'
-      ? ['--auto-servernum', electronBinary, ...electronArgs, '--no-sandbox']
-      : electronArgs
-  const run = spawnSync(executable, args, { encoding: 'utf8', env, timeout: 90_000 })
-  const fixtureResult = existsSync(resultPath) ? readFileSync(resultPath, 'utf8') : 'no result'
-  expect(run.error).toBeUndefined()
-  expect(run.status, `${fixtureResult}\n${run.stdout}\n${run.stderr}`).toBe(0)
+  const fixtureResult = await runBrowserCookieFixture(fixturePath, resultPath, {
+    timeoutMs: 90_000
+  })
   return JSON.parse(fixtureResult) as FixtureResult
 }
 
-describe('STA-4300: partitioned cookies on the validated (file/paste) import success path', () => {
-  it('stores CHIPS and __Host- CHIPS partitioned, and skips an unreadable partition', async () => {
+describe('merge-only file import cookie fidelity', () => {
+  it('preserves working sessions on rejection, source host scope, and CHIPS identity', async () => {
     const result = await runFixture()
 
-    // Non-vacuity breadcrumbs: the fixture reached the import and the jar was empty before it.
+    // The live jar contained working cookies before the merge.
     expect(result.step).toBe('import finished')
-    expect(result.beforeCookieCount).toBe(0)
+    expect(result.beforeCookieCount).toBe(3)
     expect(result.importResult.ok).toBe(true)
 
     // Ordinary cookie: unchanged behavior, no partition invented for it.
@@ -225,7 +214,14 @@ describe('STA-4300: partitioned cookies on the validated (file/paste) import suc
     // The incompletely-described partition was skipped, not downgraded to an unpartitioned cookie.
     expect(result.afterUnreadable).toEqual([])
     expect(result.importResult.summary?.partitionSkippedCookies).toBe(1)
-    expect(result.importResult.summary?.importedCookies).toBe(3)
+    expect(result.importResult.summary?.importedCookies).toBe(5)
+    expect(result.importResult.summary?.skippedCookies).toBe(2)
+    expect(result.afterScope).toEqual([
+      { name: 'domain', value: 'imported', domain: '.scope.example' },
+      { name: 'host-only', value: 'imported', domain: 'scope.example' },
+      { name: 'sid', value: 'working', domain: 'reject.example' },
+      { name: 'site-set', value: 'rotated', domain: 'scope.example' }
+    ])
     expect(result.importResult.summary?.domains).not.toContain('partial.example')
   }, 120_000)
 })

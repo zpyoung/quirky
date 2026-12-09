@@ -493,26 +493,20 @@ describe.each(['live', 'at-rest'] as const)(
       expect(sealedChildEnv(SUCCESSOR).QUIRKY_TERMINAL_HANDLE).toBe(identity.handle)
     })
 
-    it("records the user's takeover when they type into the successor", () => {
-      const identity = registerWorker()
-      expect(new RuntimeProbe().withDb(db).getStructuredWorkerPaneKeyForSession(SUCCESSOR)).toBe(
-        identity.paneKey
-      )
-    })
-
     it("keeps the successor running for the worker's open Dispatch", () => {
       startWorkerDispatch(db, registerWorker())
       const successorRecord = records.get(SUCCESSOR)
       expect(successorRecord && structuredWorkerOwesWork(db, successorRecord)).toBe(true)
     })
 
-    it('finds the worker from its durable row after a restart', () => {
+    it('can keep the worker open from its successor after a restart', async () => {
       const identity = registerWorker()
-      startWorkerDispatch(db, identity)
+      const dispatchId = startWorkerDispatch(db, identity)
       structuredWorkerIdentities.clear()
-      expect(new RuntimeProbe().withDb(db).getStructuredWorkerPaneKeyForSession(SUCCESSOR)).toBe(
-        identity.paneKey
-      )
+      await expect(
+        rpcRuntime(db).call('orchestration.workerKeepOpen', { sessionId: SUCCESSOR, keep: true })
+      ).resolves.toEqual({ autoClose: { kept: true } })
+      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.retained_reason).toBe('user_kept')
       structuredWorkerIdentities.clear()
       expect(resolveStructuredWorkerAuthority(identity.handle, db)?.running.sessionId).toBe(
         SUCCESSOR
@@ -521,31 +515,48 @@ describe.each(['live', 'at-rest'] as const)(
   }
 )
 
-describe("a /clear typed into the worker's chat", () => {
-  it('is a user takeover: the report names the pre-clear session and reaches the worker', async () => {
+describe('Keep open on a cleared worker chat', () => {
+  it('accepts the original session address after the clear', async () => {
     installClearedWorker('at-rest')
     const identity = registerWorker()
     const dispatchId = startWorkerDispatch(db, identity)
     const { call } = rpcRuntime(db)
-    // The composer reports every accepted send, a handled /clear included, by the session it sent to.
     await expect(
-      call('orchestration.workerTerminalUserInput', { sessionId: MINTED })
-    ).resolves.toEqual({ changed: 1 })
+      call('orchestration.workerKeepOpen', { sessionId: MINTED, keep: true })
+    ).resolves.toEqual({ autoClose: { kept: true } })
     expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
-      ownership_state: 'user_owned'
+      ownership_state: 'owned',
+      retained_reason: 'user_kept'
     })
   })
 
-  it('and so is typing after the clear, reported by the successor session', async () => {
+  it('does not keep a worker open when asked about a different chat', async () => {
+    installClearedWorker('live')
+    const plainSessionId = 'da7d6d1a-0f90-4793-8b13-86a0364b8c63'
+    records.set(plainSessionId, liveRecord(plainSessionId))
+    const identity = registerWorker()
+    const dispatchId = startWorkerDispatch(db, identity)
+    const { call } = rpcRuntime(db)
+    await expect(
+      call('orchestration.workerKeepOpen', { sessionId: plainSessionId, keep: true })
+    ).resolves.toEqual({ autoClose: null })
+    await expect(
+      call('orchestration.workerAutoClose', { sessionId: SUCCESSOR })
+    ).resolves.not.toEqual({ autoClose: { kept: true } })
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.retained_reason).not.toBe('user_kept')
+  })
+
+  it('does not keep the worker open when a legacy client reports typing in the successor', async () => {
     installClearedWorker('live')
     const identity = registerWorker()
     const dispatchId = startWorkerDispatch(db, identity)
     const { call } = rpcRuntime(db)
     await expect(
       call('orchestration.workerTerminalUserInput', { sessionId: SUCCESSOR })
-    ).resolves.toEqual({ changed: 1 })
+    ).resolves.toEqual({ changed: 0 })
     expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
-      ownership_state: 'user_owned'
+      ownership_state: 'owned',
+      release_state: 'not_requested'
     })
   })
 })

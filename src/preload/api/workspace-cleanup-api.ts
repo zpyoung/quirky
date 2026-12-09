@@ -12,6 +12,7 @@ import type {
   WorkspaceSpaceScanProgress
 } from '../../shared/workspace-space-types'
 import type { ExecutionHostId } from '../../shared/execution-host'
+import type { WorkspaceCleanupRunFinishedEvent } from '../../shared/workspace-cleanup-run'
 import type { WorkspaceSpaceChange } from '../../shared/workspace-space-change'
 
 export type WorkspaceCleanupApi = {
@@ -27,6 +28,8 @@ export type WorkspaceCleanupApi = {
   beginRemovalSnapshotPruneBatch?: (args: WorkspaceCleanupSnapshotPruneBatchArgs) => Promise<void>
   recordRemovalSnapshotPrune?: (args: WorkspaceCleanupSnapshotPruneRecordArgs) => Promise<void>
   finishRemovalSnapshotPruneBatch?: (args: WorkspaceCleanupSnapshotPruneBatchArgs) => Promise<void>
+  /** This app's own cleanup runner finished a run. */
+  onRunFinished?: (callback: (run: WorkspaceCleanupRunFinishedEvent['run']) => void) => () => void
 }
 
 export type WorkspaceSpaceApi = {
@@ -56,6 +59,10 @@ export type WorkspaceSpaceApi = {
   ) => () => void
   requestWorktreeRefresh?: () => Promise<void>
   onWorktreeRefreshRequested?: (callback: () => void) => () => void
+  requestIssueRefresh?: (worktreeId: string, executionHostId?: ExecutionHostId) => Promise<void>
+  onIssueRefreshRequested?: (
+    callback: (worktreeId: string, executionHostId?: ExecutionHostId) => void
+  ) => () => void
   publishWindowAnalysis?: (analysis: WorkspaceSpaceAnalysis) => Promise<void>
   onWindowAnalysis?: (callback: (analysis: WorkspaceSpaceAnalysis) => void) => () => void
 }

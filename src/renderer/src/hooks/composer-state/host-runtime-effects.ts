@@ -19,7 +19,6 @@ type HostRuntimeEffectsInput = Pick<
   | 'selectedRepoConnectionIdRef'
   | 'selectedRepoExecutionHostId'
   | 'selectedRepoHookContextKey'
-  | 'selectedRepoIsGit'
   | 'selectedRepoSshStatus'
   | 'setTuiAgent'
   | 'settings'
@@ -59,7 +58,6 @@ export function useHostRuntimeEffects(input: HostRuntimeEffectsInput) {
     selectedRepoConnectionIdRef,
     selectedRepoExecutionHostId,
     selectedRepoHookContextKey,
-    selectedRepoIsGit,
     selectedRepoSshStatus,
     setTuiAgent,
     settings,
@@ -108,7 +106,7 @@ export function useHostRuntimeEffects(input: HostRuntimeEffectsInput) {
 
   // Per-repo: load yaml hooks.
   useEffect(() => {
-    if (!repoId || !selectedRepoIsGit || !selectedRepoHookContextKey) {
+    if (!repoId || !selectedRepoHookContextKey) {
       return
     }
 
@@ -134,7 +132,6 @@ export function useHostRuntimeEffects(input: HostRuntimeEffectsInput) {
     loadHookCheckForRepo,
     repoId,
     selectedRepoHookContextKey,
-    selectedRepoIsGit,
     runtimeEnvironmentId
   ])
 

@@ -8,7 +8,7 @@ import { getDaemonLogFilePath } from '../observability/logs-directory'
 import { DaemonClient } from './client'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
-import { PROTOCOL_VERSION, type ListSessionsResult } from './types'
+import { countLiveDaemonSessions, PROTOCOL_VERSION, type ListSessionsResult } from './types'
 
 export function getDaemonRuntimeDir(): string {
   const dir = join(getAppEnvironment().getPath('userData'), 'daemon')
@@ -118,7 +118,7 @@ export async function getAliveDaemonSessionCount(
       undefined,
       remainingDaemonRequestTimeoutMs(probeDeadlineMs)
     )
-    return result.sessions.filter((session) => session.isAlive).length
+    return countLiveDaemonSessions(result)
   } catch {
     return null
   } finally {

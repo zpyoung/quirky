@@ -43,6 +43,9 @@ export async function drainHeimdallMailbox(input: {
       run: input.run.id,
       ...(input.cursor.previousDeliveryId ? { ack: input.cursor.previousDeliveryId } : {})
     },
+    acknowledgeOnly: false,
+    // The watcher persists this batch in a separate ledger before it can acknowledge it.
+    holdDeliveryUntilAcknowledged: true,
     runtime: input.runtime,
     db,
     handle: identity.handle,

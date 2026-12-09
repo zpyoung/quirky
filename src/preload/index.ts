@@ -1,4 +1,4 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { buildForkSessionHandoffApi } from './fork-session-handoff/session-handoff-preload-api'
 import { buildForkSessionInfoApi } from './fork-session-info/session-info-preload-api'
 import { buildForkAskApi } from './fork-ask-question-tool/ask-preload-api'
@@ -7,6 +7,7 @@ import { buildForkLoopsApi } from './fork-loops/loops-preload-api'
 import { buildHostedReviewAgentApi } from './fork-hosted-review-sitter/hosted-review-agent-preload-api'
 import type { PreloadApi } from './api-types'
 import { installBrowserFindListener } from './preload-runtime-support'
+import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { appApi } from './api/app-bridge'
 import { ledgerApi } from './api/ledger-bridge'
 import { workstreamsApi } from './api/workstreams-bridge'
@@ -191,4 +192,11 @@ if (process.contextIsolated) {
   }
 } else {
   window.api = api
+}
+
+if (process.platform === 'darwin') {
+  installHistorySwipeWheel({
+    send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+    on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+  })
 }

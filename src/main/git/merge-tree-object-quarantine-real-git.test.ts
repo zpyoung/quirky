@@ -117,8 +117,13 @@ describe('merge-tree runs against a scratch object store (real Git)', () => {
 
     expect(fixture.looseObjectCount()).toBe(before)
     expect(fixture.scratchDirectories()).toEqual([])
-    expect(extra).toEqual({ preservedBranch: { branchName: 'feature-extra', head: extraHead } })
-    expect(squashed).toEqual({})
+    expect(extra).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature-extra', head: extraHead }
+    })
+    expect(squashed).toEqual({ branchDeleted: true, branchDeleteOutcome: 'deleted' })
+    expect(fixture.git(cwd, 'branch', '--list', 'feature-squashed')).toBe('')
     // Same verdicts as an unquarantined merge-tree, which does write objects.
     const mainTree = fixture.git(cwd, 'rev-parse', 'main^{tree}').trim()
     const mergeTree = (branch: string): string =>
@@ -268,9 +273,11 @@ describe('merge-tree quarantine keeps the object stores Git would otherwise see 
 
     expect(summary?.files).toEqual(['shared.txt'])
     expect(extra).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
       preservedBranch: { branchName: 'feature-extra', head: fixtureHead('feature-extra') }
     })
-    expect(squashed).toEqual({})
+    expect(squashed).toEqual({ branchDeleted: true, branchDeleteOutcome: 'deleted' })
     expect(fixture.git(repo, 'branch', '--list', 'feature-squashed')).toBe('')
   }
 

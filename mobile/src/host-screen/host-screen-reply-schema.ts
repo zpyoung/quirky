@@ -87,6 +87,7 @@ export const hostRepoCatalogSchema = z
         path: salvagedOptional('path', z.string()),
         badgeColor: salvagedOptional('badgeColor', z.string()),
         repoIcon: salvagedOptional('repoIcon', mobileRepoIconSchema),
+        hiddenAt: salvagedOptional('hiddenAt', z.number().finite()),
         connectionId: salvagedOptional('connectionId', z.string().nullable()),
         executionHostId: salvagedOptional('executionHostId', z.string().nullable())
       })

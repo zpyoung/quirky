@@ -3,7 +3,10 @@ import type { RuntimeConstructionBindings as HostBindings } from './runtime-cons
 
 import type { RuntimeRepositoryCommandSurface } from '../runtime-repository-command-surface'
 
-import type { LegacyWorkerRecoveryCandidate } from '../runtime-legacy-worker-terminal-recovery-types'
+import type {
+  LegacyWorkerRecoveryCandidate,
+  TerminalWorkspaceLaunchScope
+} from '../runtime-legacy-worker-terminal-recovery-types'
 
 import type { LegacyWorkerTerminalRecoveryPlan } from '../orchestration/orchestration-legacy-worker-terminal-recovery'
 
@@ -47,9 +50,14 @@ import { RuntimeWorkspaceSessionController } from '../runtime-workspace-session-
 import { RuntimeAiVaultCommands } from '../runtime-ai-vault-commands'
 import { ClaudeAgentTeamsService } from '../claude-agent-teams-service'
 import { teardownFolderWorkspacePtys } from '../folder-workspace-pty-teardown'
+import type { WorktreeTerminalProvisioningArgs } from '../runtime-worktree-terminal-provisioning'
 import { countRepoTerminalsNotKnownExited } from '../project-removal-impact'
 
 export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRuntimeWithTerminalDrivers {
+  abstract provisionManagedWorktreeTerminals(
+    args: WorktreeTerminalProvisioningArgs
+  ): Promise<{ setupSpawned: boolean; setupTerminalHandle: string | null }>
+
   declare addRepo: RuntimeRepositoryCommandSurface['addRepo']
   declare cloneRepo: RuntimeRepositoryCommandSurface['cloneRepo']
   abstract sleepManagedWorktree(worktreeSelector: string): Promise<{ worktreeId: string }>
@@ -72,6 +80,10 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
   protected abstract revealLegacyWorkerTerminal(
     candidate: LegacyWorkerRecoveryCandidate
   ): Promise<boolean | null>
+  protected abstract resumeLostOrchestrationWorker(
+    candidate: LegacyWorkerRecoveryCandidate,
+    scope: TerminalWorkspaceLaunchScope
+  ): Promise<boolean>
   abstract onPtyExit(...args: Calls.OnPtyExitArgs): Calls.OnPtyExitResult
   protected abstract rollbackLegacyWorkerTerminalSurface(
     candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]
@@ -255,8 +267,11 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
     onPtyExit: (candidate) => this.onPtyExit(candidate.ptyId, 0, candidate.incarnationId),
     persist: (resolutions) => this.legacyWorkerRecoveryPersistence.persist(resolutions),
     rollback: (candidate) => this.rollbackLegacyWorkerTerminalSurface(candidate),
+    resumeMissing: (candidate, scope) => this.resumeLostOrchestrationWorker(candidate, scope),
     reconcileMissing: (candidate) =>
-      this.legacyWorkerRecoveryPersistence.reconcileMissing(candidate),
+      this.legacyWorkerRecoveryPersistence.reconcileMissing(candidate, (to, type) =>
+        this.notifyMessageArrived(to, type)
+      ),
     notifyResolution: (candidate, resolution) =>
       this.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
     canRecoverPersistentLocalPtys: () => this.canRecoverPersistentLocalPtysFn(),
@@ -308,6 +323,7 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
     withCatalogRemoval: (removal, expectedLedgers, mutate) =>
       this.withLedgerCatalogRemoval(removal, expectedLedgers, mutate),
     resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
+    provisionFolderSetup: (args) => this.provisionManagedWorktreeTerminals(args),
     teardownFolderWorkspacePtys: (worktreeId, connectionId) =>
       teardownFolderWorkspacePtys(
         {

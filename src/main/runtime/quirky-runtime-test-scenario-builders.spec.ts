@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { withDurableRuntimeStore } from './runtime-durable-store-fixture'
 import * as mocks from './quirky-runtime-test-mocks.spec'
 import type { Mock } from 'vitest'
@@ -40,6 +41,15 @@ type MobileCreateTestNotifier = {
   sleepWorktree: TestMock
   terminalFitOverrideChanged: TestMock
   terminalDriverChanged: TestMock
+}
+
+export function mockWorktreeSetupHook(setup: string, worktreePath?: string): string {
+  const hooks = { scripts: { setup } }
+  vi.mocked(mocks.loadHooks).mockImplementation((path) =>
+    worktreePath === undefined || path === worktreePath ? hooks : null
+  )
+  vi.mocked(mocks.getEffectiveHooksFromConfig).mockImplementation((_repo, yaml) => yaml)
+  return createHash('sha256').update(setup.trim()).digest('hex')
 }
 
 function attachClientBrowserHost(runtime: RuntimeService) {
@@ -220,6 +230,8 @@ function makePostRevealWorkerRecoveryHarness(
   runtime.setOrchestrationDb({
     reconcileMissingWorkerTerminal: vi.fn(),
     getActiveDispatchForTerminal: () => undefined,
+    findActiveRemoteAttachmentForPane: () => undefined,
+    getDispatchContextById: () => undefined,
     listLegacyWorkerTerminalRecoveryRows: () => [
       {
         dispatch_id: 'dispatch-post-reveal',

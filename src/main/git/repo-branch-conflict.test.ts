@@ -414,8 +414,13 @@ describe('portable branch-name conflicts', () => {
     ])
   })
 
-  it('does not confuse descendants or similarly named branches with aliases', async () => {
-    const exec = executor('refs/heads/feature/child\nrefs/heads/feature-other\n')
+  it('treats a case-folded descendant as a ref namespace conflict', async () => {
+    const exec = executor('refs/heads/feature/child\n')
+    await expect(getBranchConflictKindViaExec(exec, 'Feature')).resolves.toBe('local')
+  })
+
+  it('permits a similarly named branch outside the candidate namespace', async () => {
+    const exec = executor('refs/heads/feature-other\n')
     await expect(getBranchConflictKindViaExec(exec, 'Feature')).resolves.toBeNull()
   })
 

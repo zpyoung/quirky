@@ -11,6 +11,7 @@ import type {
   TrackerRef,
   Workstream,
   WorkstreamRollup,
+  WorkstreamStalledWorker,
   WorkstreamSummary
 } from '../../shared/fork-workstreams/workstream-types'
 import type { AttachFileDestination } from './workstream-attach-file'
@@ -21,16 +22,6 @@ import type { WorkstreamStore } from './workstream-store'
 
 /** Which of a workstream's two agent sessions a launch is for. */
 export type WorkstreamAgentRole = 'orchestrator' | 'liaison'
-
-/** One terminal worker of a Run and whether it is waiting on a person. */
-/** A worker on the workstream's Run that has neither reported done nor sent a heartbeat lately. */
-export type QuietWorker = {
-  dispatchId: string
-  /** The worker's handle, for the orchestrator to look it up; null when the row has none. */
-  handle: string | null
-  /** How long it has been quiet at least, in the heartbeat intervals it was briefed with. */
-  quietMinutes: number
-}
 
 export type TerminalWorkerWait = {
   dispatchId: string
@@ -96,10 +87,8 @@ export type WorkstreamPorts = {
   liveWorkerCount(runId: string): number
   /** Dispatches of the Run whose terminal worker is parked on a prompt that needs a human. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
-  /** Dispatched workers on the Run that missed `missedHeartbeats` of the heartbeats they were briefed to send. */
-  quietWorkers?(runId: string, missedHeartbeats: number): QuietWorker[]
-  /** Minutes between the heartbeats dispatched workers are told to send, or null when they are off. */
-  heartbeatIntervalMinutes?(): number | null
+  /** Workers whose active turn has stalled, based on provider activity. */
+  quietWorkers?(runId: string): WorkstreamStalledWorker[]
   rollup?(workstream: Workstream): WorkstreamRollup
 }
 
@@ -214,10 +203,8 @@ export type WorkstreamSupervisorDeps = {
   workerExitReported(args: { runId: string; sessionId: string; exitedAt: number }): boolean
   /** Terminal workers of a Run and whether each waits on a person; absent when none can be observed. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
-  /** Dispatched workers on the Run that missed `missedHeartbeats` of the heartbeats they were briefed to send. */
-  quietWorkers?(runId: string, missedHeartbeats: number): QuietWorker[]
-  /** Minutes between the heartbeats dispatched workers are told to send, or null when they are off. */
-  heartbeatIntervalMinutes?(): number | null
+  /** Workers whose active turn has stalled, based on provider activity. */
+  quietWorkers?(runId: string): WorkstreamStalledWorker[]
   /** Whether a member's workspace is still on its host; `'unverified'` when the host could not say. */
   memberExists?(member: Member): Promise<boolean | 'unverified'>
   isShuttingDown(): boolean

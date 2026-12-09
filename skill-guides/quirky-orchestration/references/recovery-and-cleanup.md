@@ -135,7 +135,7 @@ QUIRKY orchestration worker-abandon --dispatch <dispatch_id> --json
 deletes the worktree, setup terminal, configured tabs, or unrelated processes.
 `worker-abandon` fences orchestration while accepting that resources may remain
 live; it performs no remote, process, or filesystem action. When it settles a
-worker, it retains an owned terminal by the same rule as `worker-retain`, so Quirky
+worker, it retains an owned terminal, so Quirky
 stops owing its release; a release already committed (`releasing`,
 `release_unknown`) is left as it is. An already-settled worker is left untouched.
 
@@ -147,16 +147,17 @@ until a `--retry-of` replacement completes it:
 QUIRKY orchestration task-update --id <task_id> --status failed --result cancelled --json
 ```
 
-## Retain and release
+## Keep open and release
 
 ```text
-QUIRKY orchestration worker-retain --dispatch <dispatch_id> --json
+QUIRKY orchestration worker-keep-open --dispatch <dispatch_id> --json
 QUIRKY orchestration worker-release --dispatch <dispatch_id> --json
 ```
 
-Retain only when the user explicitly wants the settled terminal kept live.
-Release works after succeeded and failed reports, archives readable output, and
-closes only the exact terminal owned by that settled Dispatch. Replays may call
+Use `worker-keep-open` when the user wants a worker to stay live. New workers
+can be started with `--keep-open`. Settled worker terminals normally close
+after their turn and leave an archive. Manual release works after success or failure
+and closes only the exact terminal owned by that settled Dispatch. Replays may call
 release again safely. Reused, pre-existing, setup, coordinator, active,
 user-taken-over, and unproven terminals are retained.
 
@@ -166,7 +167,7 @@ row as `reclaimable`; release it there rather than closing the terminal by hand.
 A `--retry-of` replacement for a `failed` worker releases the terminal that
 worker still owns the same way.
 
-Never release because of timeout, TUI idle, heartbeat, status, question,
+Never release because of timeout, TUI idle, status, question,
 escalation, or stale/rejected completion. If the receipt says `release_pending`
 or `release_unknown`, follow its exact recovery action. Never substitute
 `terminal close`.

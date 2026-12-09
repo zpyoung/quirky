@@ -3,6 +3,7 @@ import {
   AVATAR_DELIVERY_DEADLINE_MS,
   AVATAR_ITEM_KIND_VALUES,
   AVATAR_ORIGINAL_TEXT_MAX,
+  INBOX_ITEM_STATE_VALUES,
   type HoldReleaseOutcome,
   type InboxItem,
   type InboxItemInput,
@@ -38,6 +39,7 @@ export type AvatarHoldPersistence = {
     from: readonly InboxItemState[],
     change: (item: InboxItem) => InboxItem
   ): InboxItem[]
+  deleteItems(ids: readonly string[]): void
   lease(): AvatarPresenceLease | null
   saveLease(lease: AvatarPresenceLease | null): void
 }
@@ -71,6 +73,7 @@ export type AvatarHoldDeps = {
 }
 
 export type AvatarHoldListener = (item: InboxItem) => void
+type AvatarHoldPurgeListener = (matches: (item: InboxItem) => boolean, removed: boolean) => void
 
 const JUDGMENT_KINDS: ReadonlySet<InboxItemKind> = new Set(
   AVATAR_ITEM_KIND_VALUES.filter((kind) => kind !== 'reopened')
@@ -108,6 +111,7 @@ function defaultSetTimer(run: () => void, delayMs: number): () => void {
  */
 export class AvatarHold implements AvatarHoldPort {
   private readonly listeners = new Set<AvatarHoldListener>()
+  private readonly purgeListeners = new Set<AvatarHoldPurgeListener>()
   private readonly now: () => number
   private readonly setTimer: (run: () => void, delayMs: number) => () => void
   private cancelDeadline: (() => void) | null = null
@@ -147,6 +151,7 @@ export class AvatarHold implements AvatarHoldPort {
     this.cancelLease?.()
     this.cancelRetry?.()
     this.listeners.clear()
+    this.purgeListeners.clear()
   }
 
   /**
@@ -279,6 +284,17 @@ export class AvatarHold implements AvatarHoldPort {
     }
   }
 
+  /** Whether an open item of this host is about this worktree, so the avatar still needs it. */
+  holdsWorktree(worktreeId: string): boolean {
+    return this.deps.persistence
+      .listByState(OPEN_STATES)
+      .some(
+        (item) =>
+          item.hostId === this.deps.hostId &&
+          (item.source.worktreeId === worktreeId || item.origin?.worktreeId === worktreeId)
+      )
+  }
+
   /** Resolves every open item of this host whose hold key `matches`, for a source that is gone. */
   resolveHoldKeysWhere(matches: (holdKey: string) => boolean): void {
     const items = this.deps.persistence
@@ -290,6 +306,33 @@ export class AvatarHold implements AvatarHoldPort {
     if (items.length > 0) {
       this.scheduleDeadline()
     }
+  }
+
+  /** Erases this host's matching open and retained items and their in-process projections. */
+  purgeItems(matches: (item: InboxItem) => boolean): void {
+    const items = this.items(INBOX_ITEM_STATE_VALUES)
+    const ids = new Set(items.filter(matches).map((item) => item.id))
+    // Older reopened cards carry only the original inbox id, not its source.
+    const matchesOwn = (item: InboxItem): boolean =>
+      item.hostId === this.deps.hostId &&
+      (matches(item) || (item.source.kind === 'reopened' && ids.has(item.source.id)))
+    for (const item of items) {
+      if (item.source.kind === 'reopened' && ids.has(item.source.id)) {
+        ids.add(item.id)
+      }
+    }
+    if (ids.size > 0) {
+      this.deps.persistence.deleteItems([...ids])
+      this.scheduleDeadline()
+    }
+    for (const listener of this.purgeListeners) {
+      listener(matchesOwn, ids.size > 0)
+    }
+  }
+
+  onPurge(listener: AvatarHoldPurgeListener): () => void {
+    this.purgeListeners.add(listener)
+    return () => this.purgeListeners.delete(listener)
   }
 
   /**

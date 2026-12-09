@@ -191,14 +191,14 @@ describe('current orchestration authority precedence', () => {
         runId,
         dispatchId,
         deliveryId: expect.any(String),
+        deliveryAcknowledged: true,
         messages: [{ id: message.id }],
         count: 1
       }
     })
-    expect(harness.db.getMessageById(message.id)?.read).toBe(0)
+    expect(harness.db.getMessageById(message.id)?.read).toBe(1)
 
-    const deliveryId = (response as { result: { deliveryId: string } }).result.deliveryId
-    const replayed = await harness.dispatcher.dispatch(
+    const checkedAgain = await harness.dispatcher.dispatch(
       request(
         'orchestration.check',
         { terminal: CURRENT_WORKER_HANDLE },
@@ -207,26 +207,10 @@ describe('current orchestration authority precedence', () => {
       )
     )
 
-    expect(replayed).toMatchObject({
+    expect(checkedAgain).toMatchObject({
       ok: true,
-      result: { deliveryId, replayed: true, messages: [{ id: message.id }], count: 1 }
+      result: { dispatchId, deliveryId: null, replayed: false, messages: [], count: 0 }
     })
-    expect(harness.db.getMessageById(message.id)?.read).toBe(0)
-
-    const acknowledged = await harness.dispatcher.dispatch(
-      request(
-        'orchestration.check',
-        { terminal: CURRENT_WORKER_HANDLE, ack: deliveryId },
-        currentEvidence('worker'),
-        'current-worker-check-ack'
-      )
-    )
-
-    expect(acknowledged).toMatchObject({
-      ok: true,
-      result: { acknowledged: deliveryId, count: 0 }
-    })
-    expect(harness.db.getMessageById(message.id)?.read).toBe(1)
   })
 
   it.each(['dispatch', 'websocket'] as const)(

@@ -5,6 +5,7 @@ import {
   type ContextOnlyDispatchReleaseResult
 } from '../../context-only-dispatch-release'
 import { isEquivalentPaneKey } from '../pane-key-match'
+import { refuseStopWhileKeptOpen } from '../worker-terminal/worker-terminal-user-keep'
 import type { OrchestrationDb } from '../orchestration-db'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import {
@@ -40,6 +41,13 @@ export function isStopStrandedByAnotherRuntime(
   return worker.state === 'stopping' && worker.runtime_epoch !== runtimeEpoch
 }
 
+export function listHelperDispatchIds(this: OrchestrationDb, dispatchId: string): string[] {
+  return this.db
+    .prepare('SELECT id FROM dispatch_contexts WHERE creator_dispatch_id = ? ORDER BY rowid')
+    .all(dispatchId)
+    .map((row) => String(row.id))
+}
+
 export function beginWorkerStop(
   this: OrchestrationDb,
   dispatchId: string,
@@ -67,6 +75,7 @@ export function beginWorkerStop(
       this.db.exec('COMMIT')
       return { disposition: 'already_settled', worker, dispatch }
     }
+    refuseStopWhileKeptOpen(this, dispatchId)
     // Why `stopping` under a DIFFERENT epoch is accepted: a stop whose runtime died mid-flight
     // leaves the row here forever, and refusing the re-issue was the only operator escape
     // (#16904). Re-running the stop earns the honest outcome — settled, or `stop_unknown`, from
@@ -78,7 +87,7 @@ export function beginWorkerStop(
     // (failActiveDispatchOnExit), so it would then read the operator's stop as a crash and
     // escalate it. Same predicate as that reader, so both agree on whose stop this is.
     if (
-      !['ready', 'start_unknown'].includes(worker.state) &&
+      !['ready', 'start_unknown', 'stop_unknown'].includes(worker.state) &&
       !isStopStrandedByAnotherRuntime(worker, runtimeEpoch)
     ) {
       throw new OrchestrationError(
@@ -280,6 +289,7 @@ export function markWorkerStopUnknown(
 
 export type WorkerDispatchStopMethods = {
   isDispatchProcessCurrent: typeof isDispatchProcessCurrent
+  listHelperDispatchIds: typeof listHelperDispatchIds
   beginWorkerStop: typeof beginWorkerStop
   settleWorkerStop: typeof settleWorkerStop
   reconcileFederatedWorkerStop: typeof reconcileFederatedWorkerStop
@@ -290,6 +300,7 @@ export type WorkerDispatchStopMethods = {
 export function attachWorkerDispatchStop(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     isDispatchProcessCurrent,
+    listHelperDispatchIds,
     beginWorkerStop,
     settleWorkerStop,
     reconcileFederatedWorkerStop,

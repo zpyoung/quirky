@@ -1,4 +1,5 @@
 /* eslint-disable no-control-regex -- Terminal control-sequence parsing intentionally matches raw control bytes. */
+import { ESCAPE_SEQUENCE_PATTERN } from '../../shared/ansi-escape-sequences'
 import { ownRetainedString } from '../../shared/own-retained-string'
 import type {
   AdvertisedUrl,
@@ -20,7 +21,6 @@ const OSC_PATTERN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 const CURSOR_MOVE_PATTERN = /\x1b\[[0-?]*[ -/]*[CDGHf]/g
 const CURSOR_MOVE_URL_GUARD = '['
 const CSI_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]/g
-const SINGLE_ESC_PATTERN = /\x1b[@-_]/g
 const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g
 
 // Permissive matcher (real validation is `new URL()` below); stops at non-URL chars so terminal punctuation isn't absorbed.
@@ -94,7 +94,7 @@ export function stripTerminalControls(text: string): string {
     .replace(OSC_PATTERN, '')
     .replace(CURSOR_MOVE_PATTERN, CURSOR_MOVE_URL_GUARD)
     .replace(CSI_PATTERN, '')
-    .replace(SINGLE_ESC_PATTERN, '')
+    .replace(ESCAPE_SEQUENCE_PATTERN, '')
     .replace(CONTROL_PATTERN, '')
 }
 
@@ -109,7 +109,9 @@ export function extractUrlCandidates(cleaned: string): URL[] {
     while (candidate.length > 0 && /[.,;:!?)\]}>'"`]/.test(candidate.slice(-1))) {
       candidate = candidate.slice(0, -1)
     }
-    const url = parseUrl(candidate)
+    // A trimmed ] that makes the URL valid again closed an IPv6 host such as http://[::1].
+    const url =
+      parseUrl(candidate) ?? (match[0][candidate.length] === ']' ? parseUrl(`${candidate}]`) : null)
     if (url) {
       results.push(url)
     }

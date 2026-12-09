@@ -18,6 +18,23 @@ afterEach(() => {
 })
 
 describe('inspectSetupScriptImportCandidates', () => {
+  it('honors blank local Conductor keys without reviving a shared or legacy script', async () => {
+    const shared = {
+      '.conductor/settings.toml': '[scripts]\nsetup = "pnpm install"\narchive = "pnpm clean"',
+      'conductor.json': '{"scripts":{"setup":"npm ci"}}'
+    }
+    await expect(
+      inspectSetupScriptImportCandidates(
+        makeReader({ ...shared, '.conductor/settings.local.toml': '[scripts]\nsetup = ""' })
+      )
+    ).resolves.toEqual([])
+    await expect(
+      inspectSetupScriptImportCandidates(
+        makeReader({ ...shared, '.conductor/settings.local.toml': '[scripts]\narchive = ""' })
+      )
+    ).resolves.toMatchObject([{ provider: 'conductor', setup: 'pnpm install', archive: undefined }])
+  })
+
   it('parses the exact input boundary and rejects +1 before JSON parsing', async () => {
     const parse = vi.spyOn(JSON, 'parse')
     const suffix = '{"setup":"pnpm install"}'

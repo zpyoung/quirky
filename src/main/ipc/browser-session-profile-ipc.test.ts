@@ -6,14 +6,22 @@ const {
   createProfileMock,
   routeIdentityMock,
   detectBrowsersMock,
-  setBrowserIdentityModeMock
+  setBrowserIdentityModeMock,
+  getProfileMock,
+  sshPartitionMock,
+  importCookieFileMock,
+  pickCookieFileMock
 } = vi.hoisted(() => ({
   handleMock: vi.fn(),
   removeHandlerMock: vi.fn(),
   createProfileMock: vi.fn(),
   routeIdentityMock: vi.fn(),
   detectBrowsersMock: vi.fn(() => []),
-  setBrowserIdentityModeMock: vi.fn(async () => ({ ok: true }))
+  setBrowserIdentityModeMock: vi.fn(async () => ({ ok: true })),
+  getProfileMock: vi.fn(),
+  sshPartitionMock: vi.fn(),
+  importCookieFileMock: vi.fn(),
+  pickCookieFileMock: vi.fn()
 }))
 
 vi.mock('../browser/browser-identity-mode-store', () => ({
@@ -36,8 +44,14 @@ vi.mock('../browser/browser-manager', () => ({
 
 vi.mock('../browser/browser-session-registry', () => ({
   browserSessionRegistry: {
-    createProfile: createProfileMock
+    createProfile: createProfileMock,
+    getProfile: getProfileMock,
+    updateProfileSource: vi.fn()
   }
+}))
+
+vi.mock('../browser/local-ssh-browser-partitions', () => ({
+  preparedLocalSshBrowserPartition: sshPartitionMock
 }))
 
 vi.mock('../browser/paired-runtime-browser-client-host-runtime', () => ({
@@ -47,12 +61,18 @@ vi.mock('../browser/paired-runtime-browser-client-host-runtime', () => ({
 vi.mock('../browser/browser-cookie-import', () => ({
   detectInstalledBrowsers: detectBrowsersMock,
   importCookiesFromBrowser: vi.fn(),
-  importCookiesFromFile: vi.fn(),
-  pickCookieFile: vi.fn(),
+  importCookiesFromFile: importCookieFileMock,
+  pickCookieFile: pickCookieFileMock,
   selectBrowserProfile: vi.fn()
 }))
 
-import { registerBrowserHandlers } from './browser'
+vi.mock('./ssh/ssh', () => ({ getSshConnectionStore: () => null }))
+vi.mock(import('../browser/client-route-cookie-import-source-store'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  recordClientRouteCookieImportSource: vi.fn()
+}))
+
+import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
 import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
 
 describe('browser session profile IPC', () => {
@@ -65,6 +85,10 @@ describe('browser session profile IPC', () => {
     detectBrowsersMock.mockReturnValue([])
     setBrowserIdentityModeMock.mockReset()
     setBrowserIdentityModeMock.mockResolvedValue({ ok: true })
+    getProfileMock.mockReset()
+    sshPartitionMock.mockReset()
+    importCookieFileMock.mockReset()
+    pickCookieFileMock.mockReset()
     setTrustedBrowserRendererWebContentsId(null)
   })
 
@@ -81,7 +105,7 @@ describe('browser session profile IPC', () => {
     event: { sender: Electron.WebContents },
     mode: unknown
   ) => Promise<unknown> {
-    registerBrowserHandlers()
+    registerBrowserSessionProfileHandlers()
     return handleMock.mock.calls.find(([channel]) => channel === 'browser:identity:set')?.[1]
   }
 
@@ -108,7 +132,7 @@ describe('browser session profile IPC', () => {
     event: { sender: Electron.WebContents },
     args: { environmentId: string }
   ) => unknown {
-    registerBrowserHandlers()
+    registerBrowserSessionProfileHandlers()
     return handleMock.mock.calls.find(
       ([channel]) => channel === 'browser:session:detectBrowsersForClientHost'
     )?.[1]
@@ -116,7 +140,7 @@ describe('browser session profile IPC', () => {
 
   // Why: the import runs wherever the pages are hosted, so the picker must be sourced from the same
   // machine — a remote-sourced list is either empty (headless) or names profiles this desktop lacks.
-  it('detects this desktop’s browsers only while the environment is client-hosted', () => {
+  it('detects this desktop’s browsers only while the environment is client-hosted', async () => {
     detectBrowsersMock.mockReturnValue([
       {
         family: 'chrome',
@@ -132,7 +156,7 @@ describe('browser session profile IPC', () => {
 
     const handler = clientHostDetectHandler()
 
-    expect(handler({ sender: trustedSender() }, { environmentId: 'env-1' })).toEqual([
+    expect(await handler({ sender: trustedSender() }, { environmentId: 'env-1' })).toEqual([
       {
         family: 'chrome',
         label: 'Google Chrome',
@@ -143,12 +167,12 @@ describe('browser session profile IPC', () => {
     expect(routeIdentityMock).toHaveBeenCalledWith('env-1')
   })
 
-  it('returns null so detection falls back to the server when nothing is client-hosted', () => {
+  it('returns null so detection falls back to the server when nothing is client-hosted', async () => {
     routeIdentityMock.mockReturnValue(null)
 
     const handler = clientHostDetectHandler()
 
-    expect(handler({ sender: trustedSender() }, { environmentId: 'env-1' })).toBeNull()
+    expect(await handler({ sender: trustedSender() }, { environmentId: 'env-1' })).toBeNull()
     expect(detectBrowsersMock).not.toHaveBeenCalled()
   })
 
@@ -161,7 +185,8 @@ describe('browser session profile IPC', () => {
       source: null
     }
     createProfileMock.mockReturnValue(profile)
-    registerBrowserHandlers()
+    setTrustedBrowserRendererWebContentsId(91)
+    registerBrowserSessionProfileHandlers()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registered test handler is selected by its exact channel and called with its declared boundary shape.
     const createHandler = handleMock.mock.calls.find(
       ([channel]) => channel === 'browser:session:createProfile'
@@ -180,5 +205,64 @@ describe('browser session profile IPC', () => {
       createHandler({ sender }, { scope: 'isolated', label: 'Google' })
     ).resolves.toEqual(profile)
     expect(createProfileMock).toHaveBeenCalledWith('isolated', 'Google')
+  })
+
+  function importCookieFileHandler(): (
+    event: { sender: Electron.WebContents },
+    args: { profileId: string; sshTargetId?: string }
+  ) => Promise<{ ok: boolean; reason?: string }> {
+    registerBrowserSessionProfileHandlers()
+    return handleMock.mock.calls.find(
+      ([channel]) => channel === 'browser:session:importCookies'
+    )?.[1]
+  }
+
+  // An SSH page browses on its host's jar; importing into the profile's own jar left it signed out.
+  it('imports an SSH page’s cookies into that host’s jar, not the profile’s', async () => {
+    setTrustedBrowserRendererWebContentsId(91)
+    getProfileMock.mockReturnValue({
+      id: 'default',
+      label: 'Default',
+      partition: 'persist:quirky-browser'
+    })
+    sshPartitionMock.mockReturnValue('persist:quirky-browser-v1-ssh-jar')
+    pickCookieFileMock.mockResolvedValue('/tmp/cookies.json')
+    importCookieFileMock.mockResolvedValue({ ok: true, profileId: 'default', summary: {} })
+
+    const result = await importCookieFileHandler()(
+      { sender: trustedSender() },
+      { profileId: 'default', sshTargetId: 'ssh-1' }
+    )
+
+    expect(result.ok).toBe(true)
+    expect(sshPartitionMock).toHaveBeenCalledWith('ssh-1', 'default')
+    expect(importCookieFileMock).toHaveBeenCalledWith(
+      '/tmp/cookies.json',
+      'persist:quirky-browser-v1-ssh-jar'
+    )
+  })
+
+  it('refuses when the SSH route goes away during the import', async () => {
+    setTrustedBrowserRendererWebContentsId(91)
+    getProfileMock.mockReturnValue({
+      id: 'default',
+      label: 'Default',
+      partition: 'persist:quirky-browser'
+    })
+    sshPartitionMock.mockReturnValue('persist:quirky-browser-v1-ssh-jar')
+    pickCookieFileMock.mockResolvedValue('/tmp/cookies.json')
+    importCookieFileMock.mockImplementation(async () => {
+      // The host disconnects while the cookies are being written.
+      sshPartitionMock.mockReturnValue(null)
+      return { ok: true, profileId: 'default', summary: {} }
+    })
+
+    const result = await importCookieFileHandler()(
+      { sender: trustedSender() },
+      { profileId: 'default', sshTargetId: 'ssh-1' }
+    )
+
+    expect(result.ok).toBe(false)
+    expect(result.reason).toMatch(/SSH host/)
   })
 })

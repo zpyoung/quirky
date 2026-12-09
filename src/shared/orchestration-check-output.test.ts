@@ -57,7 +57,21 @@ describe('formatted delivery acknowledgment', () => {
         'term_coord'
       )
     ).toBe(
-      'Delivery delivery_one (once handled, pass --ack delivery_one to your next check; until then it replays and newer mail waits)\nMessage body'
+      'Delivery delivery_one (older runtime: after handling the whole batch, run check --ack delivery_one)\nMessage body'
     )
+  })
+
+  it('shows the body of consumed mail even without --format and never asks for another ack', () => {
+    const output = formatOrchestrationCheckText(
+      {
+        messages: [{ id: 'msg_one', from_handle: 'worker', body: 'The result is in README.md.' }],
+        count: 1,
+        deliveryId: 'delivery_one',
+        deliveryAcknowledged: true
+      },
+      'term_coord'
+    )
+    expect(output).toContain('The result is in README.md.')
+    expect(output).not.toContain('--ack')
   })
 })

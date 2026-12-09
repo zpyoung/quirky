@@ -7,14 +7,17 @@
 
 import {
   AgentSessionRefusalError,
-  agentSessionRefusalError
+  agentSessionRefusalError,
+  type AgentSessionWireRefusal
 } from '../../../shared/agent-session-wire-refusals'
+import { agentSessionLeaseIsReleased } from '../../../shared/agent-session-lease-adjudication'
 import { createJournalOpenReadRefusals } from '../agent-session-journal/journal-open-failure'
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import { releaseLeaseOfEndedStructuredAgentSessionChild } from './structured-agent-session-child-close'
 import {
   holdClosedStructuredAgentSessionSends,
   closeStructuredAgentSessionConversationUnderSerialize,
+  parkRelayAdoptionUnderSerialize,
   stopStructuredAgentSessionAgentUnderSerialize,
   type StructuredAgentSessionCloseCause,
   type StructuredAgentSessionLifetimeContext,
@@ -41,6 +44,8 @@ import {
 } from './structured-agent-session-failure-text'
 import { recordStructuredAgentSessionStartFailure } from './structured-agent-session-start-failure-row'
 import { structuredAgentSessionFailureWordsContext } from './structured-agent-session-send-preparation'
+import { AgentSessionRelayAdoptionError } from './structured-agent-session-acquisition-errors'
+import { restorableAgentSessionRelay } from '../../../shared/agent-session-record'
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<
   typeof createStructuredAgentSessionConversationLifetime
@@ -58,6 +63,8 @@ export function createStructuredAgentSessionConversationLifetime(host: {
   closeStatus: (sessionId: string, options: { listed: boolean }) => void
   /** Child work the provider reported running and not over, recorded or not. */
   childWorkOpen: (sessionId: string) => boolean
+  reconcileLeases: (sessionId: string) => Promise<AgentSessionWireRefusal | null>
+  forgetSubscribers: (sessionId: string) => void
 }) {
   let disposed = false
   const { sessions, serialize } = host
@@ -67,6 +74,16 @@ export function createStructuredAgentSessionConversationLifetime(host: {
   )
   const stopAgent = (sessionId: string, ending: StructuredAgentSessionStopEnding) =>
     stopStructuredAgentSessionAgentUnderSerialize(host.context(), sessionId, ending)
+
+  const holdQueuedOnClose = async (sessionId: string) => {
+    const session = sessions.get(sessionId)
+    if (session) {
+      // Nothing that was queued by the child may send while it winds down.
+      await holdClosedStructuredAgentSessionSends(deps(), sessionId, session.journal, {
+        mark: 'always'
+      })
+    }
+  }
 
   const closeConversation = async (sessionId: string, atRest = false): Promise<boolean> => {
     // The handle carries the proof that releases a lease its child's wind-down could not.
@@ -99,14 +116,7 @@ export function createStructuredAgentSessionConversationLifetime(host: {
     stop: () => Promise<T>,
     onCloseError?: (error: unknown) => void
   ): Promise<T> => {
-    const session = sessions.get(sessionId)
-    if (session) {
-      // Settled and marked before the stop, so no start delivers it, and nothing it closed with
-      // sends by itself, even if the handle stays open.
-      await holdClosedStructuredAgentSessionSends(deps(), sessionId, session.journal, {
-        mark: 'always'
-      })
-    }
+    await holdQueuedOnClose(sessionId)
     const result = await stop()
     try {
       await closeConversation(sessionId)
@@ -211,8 +221,24 @@ export function createStructuredAgentSessionConversationLifetime(host: {
     expired: StructuredAgentSessionProviderChildIdentity | null
   ): void => {
     void serialize(sessionId, async () => {
-      const child = sessions.get(sessionId)?.child
-      if (!expired || !child || child.phase !== 'starting' || !sameProviderChild(child, expired)) {
+      const session = sessions.get(sessionId)
+      const child = session?.child
+      if (
+        !expired ||
+        !session ||
+        !child ||
+        child.phase !== 'starting' ||
+        !sameProviderChild(child, expired)
+      ) {
+        return
+      }
+      const record = deps().store.getRecord(sessionId)
+      if (
+        record &&
+        restorableAgentSessionRelay(record) &&
+        (await deps().adapter.detachForRestart?.(sessionId, child.fence)) === true
+      ) {
+        await parkRelayAdoptionUnderSerialize(host.context(), sessionId, session, child)
         return
       }
       await stopStructuredAgentSessionAgentUnderSerialize(host.context(), sessionId, {
@@ -246,6 +272,12 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         const session = sessions.get(sessionId)
         const child = session?.child
         if (!session || !child || child.close || !sameProviderChild(child, failed)) {
+          return
+        }
+        if (
+          error instanceof AgentSessionRelayAdoptionError &&
+          (await parkRelayAdoptionUnderSerialize(host.context(), sessionId, session, child))
+        ) {
           return
         }
         const failure = providerStartupFailureFact(error)
@@ -326,14 +358,59 @@ export function createStructuredAgentSessionConversationLifetime(host: {
       })
     },
     /** Ends a chat's resources, not the chat: its record and journal stay on disk, and what is
-     *  still queued waits for the chat's next turn; a person's unsent message stays as a card. */
-    close: (sessionId: string, cause: StructuredAgentSessionCloseCause): Promise<void> => {
-      // Outside the queue: a start the provider never answers must not hold the close behind it.
-      host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
+     *  still queued waits for the chat's next turn; a person's unsent message stays as a card.
+     *  `admit` decides in the session lane, after any send admitted first; false throws. */
+    close: (
+      sessionId: string,
+      cause: StructuredAgentSessionCloseCause,
+      admit?: () => boolean
+    ): Promise<void> => {
+      if (!admit) {
+        // Outside the queue: a start the provider never answers must not hold the close behind it.
+        host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
+      }
       return serialize(sessionId, async () => {
+        if (admit && !admit()) {
+          throw new Error('The user kept this chat open.')
+        }
         readRefusals.forget(sessionId)
         host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         await holdStopClose(sessionId, () => stopAgent(sessionId, { cause }))
+      })
+    },
+    purgeConversation: (sessionId: string, clean: () => Promise<void>): Promise<void> => {
+      const { runtimeState } = host.context()
+      runtimeState.acquireAborts.abort(sessionId, 'purged while starting')
+      return serialize(sessionId, async () => {
+        runtimeState.acquireAborts.abort(sessionId, 'purged while starting')
+        readRefusals.forget(sessionId)
+        await holdQueuedOnClose(sessionId)
+        await stopAgent(sessionId, { cause: 'evict' })
+        await releaseLeaseOfEndedStructuredAgentSessionChild(host.context(), sessionId)
+        const reconcileRefusal = await host.reconcileLeases(sessionId)
+        const recovery = await runtimeState.resolveRecovery(sessionId)
+        const { store, adapter } = deps()
+        const record = store.getRecord(sessionId)
+        if (
+          reconcileRefusal !== null ||
+          recovery === 'unresolved' ||
+          store.readOnly ||
+          store.isSessionUnreadable(sessionId) ||
+          adapter.hasOwnedAcquisition?.(sessionId) === true ||
+          (record && !agentSessionLeaseIsReleased(record.lease))
+        ) {
+          throw new Error('Cannot prove the chat has stopped before purge.')
+        }
+        const session = sessions.get(sessionId)
+        if (session) {
+          sessions.delete(sessionId)
+          await session.journal.close()
+        }
+        // Keep the record as the exact provider locator until external cleanup succeeds.
+        await clean()
+        await store.purgeConversation(sessionId)
+        host.closeStatus(sessionId, { listed: false })
+        host.forgetSubscribers(sessionId)
       })
     }
   }

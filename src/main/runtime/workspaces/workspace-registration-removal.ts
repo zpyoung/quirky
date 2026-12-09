@@ -12,8 +12,10 @@ import { getRuntimeFolderWorkspaceRootId } from '../runtime-folder-workspace'
 import { killAllProcessesForWorktree } from '../worktree-teardown'
 import { teardownFolderWorkspacePtys } from '../folder-workspace-pty-teardown'
 import { teardownStops } from '../owned-session-teardown-policy'
+import { removeFolderWorkspaceSetupRunner } from '../../folder-workspace-hooks'
 import { runApprovedFolderArchiveHook } from '../../folder-archive-hook'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import { resolveWorktreeRemovalMetadata } from '../../worktree-removal-repo-owner'
 
 type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
   Pick<
@@ -46,7 +48,7 @@ export async function removeOrphanOrFolderWorktree({
   removalHostId?: ExecutionHostId
   repo?: Repo
   approvedFolderArchiveHash?: string
-  allowFailedArchiveHook?: boolean
+  allowFailedArchiveHook: boolean
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (!repo) {
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
@@ -118,11 +120,20 @@ export async function removeOrphanOrFolderWorktree({
   // target is addressable only inside that environment, never from this client's SSH table.
   const folderHost = parseExecutionHostId(removalHostId)
   const folderConnectionId = folderHost?.kind === 'ssh' ? folderHost.targetId : null
-  const archiveHookOverride = await runApprovedFolderArchiveHook(
+  const meta = removalHostId
+    ? resolveWorktreeRemovalMetadata(store, repo.id, removalTarget.id, removalHostId)
+    : undefined
+  const archive = await runApprovedFolderArchiveHook({
     repo,
-    approvedFolderArchiveHash,
-    allowFailedArchiveHook === true
-  )
+    workspace: {
+      id: removalTarget.id,
+      name: meta?.displayName ?? repo.displayName,
+      path: repo.path,
+      portBlock: meta?.portBlock
+    },
+    approvedHash: approvedFolderArchiveHash,
+    allowFailure: allowFailedArchiveHook
+  })
   await teardownFolderWorkspacePtys(
     {
       runtime,
@@ -132,9 +143,10 @@ export async function removeOrphanOrFolderWorktree({
     removalTarget.id,
     folderConnectionId
   )
+  await removeFolderWorkspaceSetupRunner(removalTarget.id)
   runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
   runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
   runtime.invalidateResolvedWorktreeCache()
   runtime.notifyWorktreesChanged(repo.id)
-  return archiveHookOverride ? { archiveHookOverride } : {}
+  return archive
 }

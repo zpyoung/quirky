@@ -3,6 +3,7 @@ import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupCandidate
 } from '../../../../shared/workspace-cleanup'
+import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree-at-risk-local-files'
 
 type ContextDetailKind = 'terminal' | 'editor' | 'browser' | 'diff' | 'agent'
 
@@ -55,6 +56,26 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
         'auto.components.workspace.cleanup.candidateRow.liveAgentBlocker',
         'Active agent'
       )
+    case 'workstream-member':
+      return translate(
+        'auto.components.workspace.cleanup.candidateRow.workstreamMemberBlocker',
+        'In an open workstream'
+      )
+    case 'avatar-held':
+      return translate(
+        'auto.components.workspace.cleanup.candidateRow.avatarHeldBlocker',
+        'Held by the avatar'
+      )
+    case 'open-pr':
+      return translate(
+        'auto.components.workspace.cleanup.candidateRow.openPrBlocker',
+        'Open pull request'
+      )
+    case 'ignored-files':
+      return translate(
+        'auto.components.workspace.cleanup.candidateRow.ignoredFilesBlocker',
+        'Ignored local files'
+      )
     case 'ssh-disconnected':
       return translate(
         'auto.components.workspace.cleanup.candidateRow.sshDisconnectedBlocker',
@@ -80,6 +101,28 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
     case 'dismissed':
       return translate('auto.components.workspace.cleanup.candidateRow.dismissedBlocker', 'Ignored')
   }
+}
+
+/** Names the at-risk ignored files (`.env` first) so the user can weigh them before deleting. */
+export function formatWorkspaceCleanupIgnoredFilesLabel(
+  files: WorktreeAtRiskLocalFiles | null | undefined
+): string {
+  if (files && files.samplePaths.length > 0) {
+    const extra = files.count - files.samplePaths.length
+    const names = files.samplePaths.join(', ') + (extra > 0 ? ` +${extra}` : '')
+    return translate(
+      'auto.components.workspace.cleanup.candidateRow.ignoredFilesNamed',
+      'Ignored files: {{value0}}',
+      { value0: names }
+    )
+  }
+  if (files && !files.complete) {
+    return translate(
+      'auto.components.workspace.cleanup.candidateRow.ignoredFilesUnchecked',
+      'Ignored files not fully checked'
+    )
+  }
+  return getWorkspaceCleanupBlockerLabel('ignored-files')
 }
 
 export function formatWorkspaceCleanupGitStatusLabel(label: string): string {
@@ -199,6 +242,30 @@ export function getWorkspaceCleanupReasonSentence(
     return translate(
       'auto.components.workspace.cleanup.reasonSentence.uncommitted',
       'Has uncommitted changes'
+    )
+  }
+  if (candidate.reasons.includes('merged')) {
+    return translate(
+      'auto.components.workspace.cleanup.reasonSentence.merged',
+      'Merged into the base branch'
+    )
+  }
+  if (candidate.reasons.includes('orchestration-worker')) {
+    return translate(
+      'auto.components.workspace.cleanup.reasonSentence.orchestrationWorker',
+      'Worker released, its work has landed'
+    )
+  }
+  if (candidate.reasons.includes('automation-run')) {
+    return translate(
+      'auto.components.workspace.cleanup.reasonSentence.automationRun',
+      'Automation run finished'
+    )
+  }
+  if (candidate.reasons.includes('unchanged')) {
+    return translate(
+      'auto.components.workspace.cleanup.reasonSentence.unchanged',
+      'No changes beyond the base branch'
     )
   }
   const days = Math.max(0, Math.floor((now - candidate.lastActivityAt) / DAY_MS))

@@ -193,9 +193,14 @@ export type FederatedDispatchRow = {
   remote_terminal_handle: string | null
   to_home_imported_sequence: number
   to_home_acknowledged_sequence: number
+  home_auto_release_at: string | null
+  home_auto_release_state: FederatedHomeAutoReleaseState | null
   created_at: string
   updated_at: string
 }
+
+/** The home's own deadline for a host that cannot release settled workers by itself. */
+export type FederatedHomeAutoReleaseState = 'armed' | 'ended'
 
 export type RemoteDispatchAttachmentRow = {
   home_run_id: string
@@ -296,6 +301,7 @@ export type DispatchContextRow = {
   capability_revoked_at: string | null
   /** Dispatch ID is the Attempt identity; retries point to the prior Attempt. */
   retry_of_dispatch_id: string | null
+  follow_up_of: string | null
   creator_dispatch_id: string | null
   /** Creator identity; equal to the assignee means a self-dispatch, which adds no nesting depth. */
   creator_handle: string | null

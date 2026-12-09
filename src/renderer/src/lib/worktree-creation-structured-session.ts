@@ -132,6 +132,7 @@ export async function launchStructuredWorktreeSession(
         if (args.shouldActivateOnCompletion && !activation) {
           try {
             activation = activateAndRevealWorktree(args.worktreeId, {
+              worktreeCreationId: args.creationId,
               providesInitialSurface: true
             })
           } catch (error) {

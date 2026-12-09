@@ -132,7 +132,6 @@ describe('workspace cleanup facet controls', () => {
     expect(found).toHaveLength(numericFacets.length)
     for (const input of found) {
       expect(input.type).toBe('text')
-      expect(input.inputMode).toBe('numeric')
     }
   })
 

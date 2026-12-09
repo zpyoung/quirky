@@ -19,6 +19,14 @@ export function isNewBrowserTabPopupIntent(details: {
   )
 }
 
+// Preload reports trusted Shift+Cmd+click; main still requires its own desktop mouse gesture.
+export function isSystemBrowserChordPopupRequest(
+  details: { disposition: string; postBody?: Electron.PostBody | null },
+  systemBrowserChord: boolean
+): boolean {
+  return !details.postBody && systemBrowserChord && details.disposition === 'foreground-tab'
+}
+
 /** A GET Chrome would open as a tab; Quirky can only reopen its URL, which drops any opener. */
 export function isBrowserTabPopupRequest(details: {
   frameName: string

@@ -25,7 +25,9 @@ import { BrowserClientPageNavigationFence } from './browser-client-page-navigati
 import { executeBrowserClientPageReconciliationCommand } from './browser-client-page-reconciliation'
 import {
   findBrowserClientPageByWebContentsId,
+  retainedBrowserClientPageCookieJar,
   retireBrowserClientRetainedPage,
+  type BrowserClientPageCookieJar,
   type BrowserClientRetainedPage
 } from './browser-client-page-retained-state'
 import {
@@ -163,6 +165,10 @@ export class BrowserClientPageCommandExecutor {
 
   hostsPage(browserPageId: string): boolean {
     return !this.closed && this.pages.has(browserPageId)
+  }
+
+  pageCookieJar(browserPageId: string): BrowserClientPageCookieJar | null {
+    return this.closed ? null : retainedBrowserClientPageCookieJar(this.pages.get(browserPageId))
   }
 
   hasUnresolvedPage(browserPageId: string, pageHostGeneration: number): boolean {

@@ -14,6 +14,16 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     this.options.onTabsChanged?.(worktreeId)
   }
 
+  /** Page-less commands route to this page now; freeing it would retarget them to another page. */
+  isRoutedPage(browserPageId: string): boolean {
+    const webContentsId = this.browserManager.getGuestWebContentsId(browserPageId)
+    return (
+      webContentsId !== null &&
+      (this.activeWebContentsId === webContentsId ||
+        [...this.activeWebContentsPerWorktree.values()].includes(webContentsId))
+    )
+  }
+
   protected selectFallbackActiveWebContents(
     worktreeId: string,
     excludedWebContentsId?: number
@@ -106,6 +116,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
       const certificateFailure = this.browserManager.getBrowserPageCertificateFailure(tabId)
       result.push({
         browserPageId: tabId,
+        profileId: this.browserManager.getSessionProfileIdForTab(tabId) ?? 'default',
         index: index++,
         // Why: failed WebContents report chrome-error://, not the address the user asked to load.
         url: loadError?.validatedUrl ?? wc.getURL() ?? '',
@@ -123,6 +134,9 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
       }
     }
     return { tabs: result }
+  }
+  getRemoteTabFaviconUrl(browserPageId: string): string | null {
+    return this.browserManager.getBrowserPageRemoteTabFaviconUrl(browserPageId)
   }
   getActivePageId(worktreeId?: string, browserPageId?: string): string | null {
     try {

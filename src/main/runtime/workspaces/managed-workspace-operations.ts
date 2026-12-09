@@ -136,7 +136,7 @@ export abstract class QuirkyRuntimeWithListManagedWorktrees extends QuirkyRuntim
   }
 
   async showManagedWorktree(worktreeSelector: string) {
-    const worktree = await this.resolveWorktreeSelector(worktreeSelector)
+    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     return { ...worktree, linkedItems: getWorkspaceAttachments(worktree) }
   }
 
@@ -219,7 +219,7 @@ export abstract class QuirkyRuntimeWithListManagedWorktrees extends QuirkyRuntim
   ): Promise<RuntimeWorktreeTerminalSleepResult>
 
   async sleepManagedWorktree(worktreeSelector: string): Promise<{ worktreeId: string }> {
-    const worktree = await this.resolveWorktreeSelector(worktreeSelector)
+    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     // Why: sleep is renderer-initiated on desktop (it tears down tab state
     // before killing PTYs). The notifier tells the renderer to run its own
     // sleep flow so all cleanup happens in the correct order.

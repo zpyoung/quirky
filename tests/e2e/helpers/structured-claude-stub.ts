@@ -86,23 +86,23 @@ export const test = base.extend<{ claudeStub: ClaudeStub }>({
   }
 })
 
-/** Creates a chat the way the CLI or a paired phone does: on the host, not in the window. */
-export async function createChatOnHost(page: Page, worktreeId: string): Promise<string> {
-  const sessionId = createStructuredAgentSessionId('claude', randomUUID)
+/** Creates a chat on the execution host, like the CLI or a paired phone. */
+export async function createChatOnHost(
+  page: Page,
+  worktreeId: string,
+  agent: 'claude' | 'codex' = 'claude'
+): Promise<string> {
+  const sessionId = createStructuredAgentSessionId(agent, randomUUID)
   const worktree = `id:${worktreeId}`
   const params = {
     envelope: {
       sessionId,
       clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
       expectedRuntimeFence: null,
-      payloadFingerprint: structuredAgentSessionCreateFingerprint({
-        sessionId,
-        worktree,
-        agent: 'claude'
-      })
+      payloadFingerprint: structuredAgentSessionCreateFingerprint({ sessionId, worktree, agent })
     },
     worktree,
-    agent: 'claude'
+    agent
   }
   const reply = await page.evaluate(
     (p) => window.api.runtime.call({ method: 'agentSession.create', params: p }),

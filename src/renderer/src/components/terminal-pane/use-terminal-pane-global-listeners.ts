@@ -19,9 +19,9 @@ import {
   isTextEntryElement,
   refreshTerminalImeInputContext
 } from './terminal-ime-input-context-refresh'
-import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
-export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseController): void {
+export function useTerminalPaneGlobalListeners(controller: TerminalPaneMountedController): void {
   const {
     clearPaneScrollback,
     containerRef,
@@ -57,16 +57,19 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseCont
     settings,
     settingsRef,
     shouldMeasureHiddenStartup,
+    warmRendererWhileHidden,
     tabId,
+    terminalManager,
     toggleExpandPane,
     worktreeId
   } = controller
 
-  useTerminalFontZoom({ isActive, containerRef, managerRef, settingsRef })
+  const terminalIsActive = Boolean(terminalManager) && isActive
+  useTerminalFontZoom({ isActive: terminalIsActive, containerRef, managerRef, settingsRef })
   useTerminalKeyboardShortcuts({
     tabId,
     worktreeId,
-    isActive,
+    isActive: terminalIsActive,
     keyboardScopeRef: containerRef,
     managerRef,
     paneTransportsRef,
@@ -101,8 +104,10 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseCont
     isChatViewMode: effectiveChatViewMode,
     isWorktreeActive,
     isSyncFitEnabled: isRendererVisible || shouldMeasureHiddenStartup,
+    warmRendererWhileHidden: warmRendererWhileHidden === true,
     paneCount,
     managerRef,
+    terminalManager,
     containerRef,
     paneTransportsRef,
     panePtyBindingsRef,
@@ -115,17 +120,14 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseCont
     if (
       !(globalThis as { __QUIRKY_WEB_CLIENT__?: boolean }).__QUIRKY_WEB_CLIENT__ ||
       !isVisible ||
-      !isActive
+      !isActive ||
+      !terminalManager
     ) {
       return
     }
     const cleanupCallbacks: (() => void)[] = []
     const fitAndForward = (): void => {
-      const manager = managerRef.current
-      if (!manager) {
-        return
-      }
-      for (const pane of manager.getPanes()) {
+      for (const pane of terminalManager.getPanes()) {
         safeFitAndThen(pane, 'web-client-pty-resize', () => {
           const transport = paneTransportsRef.current.get(pane.id)
           if (!transport?.isConnected()) {
@@ -161,7 +163,7 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseCont
       }
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-  }, [isActive, isVisible])
+  }, [isActive, isVisible, terminalManager])
 
   useEffect(() => {
     const container = containerRef.current
