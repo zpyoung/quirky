@@ -2,7 +2,10 @@ import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import type { CodexRateLimitAccountsState } from '../../../../shared/managed-account-types'
 import { translate } from '@/i18n/i18n'
 import { getCodexAccountDisplayDetail } from '@/lib/codex-account-display-label'
-import { selectCodexProviderAccount } from '@/runtime/runtime-provider-accounts-client'
+import {
+  selectCodexProviderAccount,
+  updateProviderAccountPresentation
+} from '@/runtime/runtime-provider-accounts-client'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { getCodexAccountAuthWarning } from './codex-account-auth-warning'
@@ -12,13 +15,18 @@ import {
 } from './provider-account-visibility'
 import { formatAccountTimestamp, getCodexAccountRuntimeLabel } from './accounts-pane-runtime'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
+import { AccountPresentationMenu } from './AccountPresentationMenu'
+import { SavedAccountUsage } from './SavedAccountUsage'
 
 export function renderCodexAccountRow(
   account: CodexRateLimitAccountsState['accounts'][number],
-  model: AccountsPaneSectionModel
+  model: AccountsPaneSectionModel,
+  index: number
 ): React.JSX.Element {
   const {
     accountRuntime,
+    accountUsage,
+    canEditPresentation,
     accountRuntimeUnavailable,
     accountVisibilityOptions,
     activeCodexAccountId,
@@ -53,6 +61,7 @@ export function renderCodexAccountRow(
   const isReauthing = codexAction === `reauth:${account.id}`
   const isRemoving = codexAction === `remove:${account.id}`
   const isBusy = codexAction !== 'idle' || accountRuntimeUnavailable
+  const accountRuntimeView = getProviderAccountRuntime(account)
 
   return (
     <div
@@ -69,7 +78,6 @@ export function renderCodexAccountRow(
         <button
           type="button"
           onClick={() => {
-            const accountRuntimeView = getProviderAccountRuntime(account)
             void runCodexAccountAction(
               `select:${account.id}`,
               () =>
@@ -84,7 +92,9 @@ export function renderCodexAccountRow(
           className="flex min-w-0 flex-1 flex-col gap-0.5 text-left disabled:cursor-default"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-medium">{account.email}</span>
+            <span className="truncate text-sm font-medium">
+              {account.displayName ?? account.email}
+            </span>
             <Badge
               variant="outline"
               className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/70"
@@ -113,6 +123,7 @@ export function renderCodexAccountRow(
               needsReauthentication ? 'text-destructive' : 'text-muted-foreground'
             }`}
           >
+            {account.displayName ? <span className="truncate">{account.email}</span> : null}
             {accountDetail ? (
               <>
                 <span className="min-w-0 break-words">{accountDetail}</span>
@@ -130,6 +141,13 @@ export function renderCodexAccountRow(
             {needsReauthentication ? <span className="shrink-0 opacity-50">•</span> : null}
             <span className="shrink-0">{formatAccountTimestamp(account.lastAuthenticatedAt)}</span>
           </div>
+          <SavedAccountUsage
+            state={accountUsage}
+            provider="codex"
+            accountId={account.id}
+            accountRuntime={accountRuntimeView}
+            active={isActive}
+          />
         </button>
 
         <div className="flex shrink-0 items-center justify-end gap-1 max-md:w-full max-md:flex-wrap">
@@ -180,6 +198,19 @@ export function renderCodexAccountRow(
             )}
             {translate('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
           </Button>
+          {canEditPresentation ? (
+            <AccountPresentationMenu
+              account={account}
+              first={index === 0}
+              last={index === model.visibleCodexAccounts.length - 1}
+              disabled={isBusy}
+              onEdit={(edit) =>
+                void runCodexAccountAction(`presentation:${account.id}`, () =>
+                  updateProviderAccountPresentation(accountOwner, 'codex', edit)
+                )
+              }
+            />
+          ) : null}
         </div>
       </div>
     </div>

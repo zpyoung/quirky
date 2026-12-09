@@ -1,7 +1,8 @@
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
-  ClaudeSignInRequest
+  ClaudeSignInRequest,
+  ProviderAccountPresentationEdit
 } from '../../shared/managed-account-types'
 import { ClaudeAccountRegistration } from './claude-account-registration'
 import {
@@ -41,6 +42,10 @@ export class ClaudeAccountService {
 
   listAccounts(): ClaudeRateLimitAccountsState {
     return this.selection.list()
+  }
+
+  editPresentation(edit: ProviderAccountPresentationEdit): Promise<void> {
+    return this.serializeMutation(() => this.selection.editPresentation(edit))
   }
 
   /** A hidden `claude auth login` opens the browser and writes into the new account's folder. */
@@ -151,7 +156,7 @@ export class ClaudeAccountService {
     }
   }
 
-  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+  private serializeMutation<T>(operation: () => T | Promise<T>): Promise<T> {
     const next = this.mutationQueue.then(operation, operation)
     this.mutationQueue = next.catch(() => {})
     return next

@@ -12,7 +12,8 @@ import {
   ListAccountsParams,
   RemoveAccountParams,
   SelectAccountParams,
-  SelectCodexAccountForTargetParams
+  SelectCodexAccountForTargetParams,
+  UpdateAccountPresentationParams
 } from '../../../../shared/rpc-contract/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../shared/host-account-launch-env'
 
@@ -156,6 +157,13 @@ export const ACCOUNT_METHODS = [
     permission: 'accounts-admin',
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
+  }),
+  defineMethod({
+    name: 'accounts.updatePresentation',
+    permission: 'accounts-admin',
+    params: UpdateAccountPresentationParams,
+    handler: async (params, { runtime }) =>
+      runtime.updateAccountPresentation(params.provider, params)
   }),
   defineMethod({
     name: 'accounts.addClaudeFromConfigDir',

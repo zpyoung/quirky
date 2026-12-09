@@ -4,7 +4,8 @@ import type {
   CodexManagedAccount,
   CodexManagedAccountSummary,
   CodexRateLimitAccountsState,
-  CodexSystemDefaultIdentity
+  CodexSystemDefaultIdentity,
+  ProviderAccountPresentationEdit
 } from '../../shared/managed-account-types'
 import type { CodexRateLimitResetResult } from '../../shared/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../shared/codex-reset-credit-scope'
@@ -146,7 +147,7 @@ export class CodexAccountService {
     return this.runtimeHome
   }
 
-  private serializeMutation<T>(fn: () => Promise<T>): Promise<T> {
+  private serializeMutation<T>(fn: () => T | Promise<T>): Promise<T> {
     const next = this.mutationQueue.then(fn, fn)
     this.mutationQueue = next.catch(() => {})
     return next
@@ -154,6 +155,10 @@ export class CodexAccountService {
 
   listAccounts(): CodexRateLimitAccountsState {
     return this.selection.list()
+  }
+
+  editPresentation(edit: ProviderAccountPresentationEdit): Promise<void> {
+    return this.serializeMutation(() => this.selection.editPresentation(edit))
   }
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {

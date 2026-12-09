@@ -279,7 +279,9 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
                   )}
             </div>
           ) : (
-            visibleCodexAccounts.map((account) => renderCodexAccountRow(account, model))
+            visibleCodexAccounts.map((account, index) =>
+              renderCodexAccountRow(account, model, index)
+            )
           )}
         </div>
       </SearchableSetting>

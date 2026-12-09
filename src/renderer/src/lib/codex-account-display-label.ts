@@ -1,6 +1,7 @@
 export type CodexDisplayAccount = {
   id: string
   email: string
+  displayName?: string
   workspaceLabel?: string | null
 }
 
@@ -42,6 +43,9 @@ export function getCodexAccountDisplayLabel(
   account: CodexDisplayAccount,
   accounts: readonly CodexDisplayAccount[]
 ): string {
+  if (account.displayName) {
+    return account.displayName
+  }
   const detail = getCodexAccountDisplayDetail(account, accounts)
   return detail ? `${account.email} (${detail})` : account.email
 }

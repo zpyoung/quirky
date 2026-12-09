@@ -20979,6 +20979,13 @@
     "removePath": "Remove {{name}}"
   },
   "accounts": {
+    "presentation": {
+      "actions": "Actions for {{account}}",
+      "name": "Account name",
+      "rename": "Rename",
+      "up": "Move up",
+      "down": "Move down"
+    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Quirky in WSL is updated."

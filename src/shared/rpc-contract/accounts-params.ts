@@ -45,6 +45,24 @@ export const RemoveAccountParams = z.object({
   accountId: z.string().min(1, 'Missing accountId')
 })
 
+const AccountPresentationTarget = RemoveAccountParams.extend({
+  provider: z.enum(['claude', 'codex'])
+})
+export const UpdateAccountPresentationParams = z.discriminatedUnion('type', [
+  AccountPresentationTarget.extend({
+    type: z.literal('rename'),
+    displayName: z
+      .string()
+      .trim()
+      .max(100)
+      .regex(/^[^\p{Cc}]*$/u)
+  }).strict(),
+  AccountPresentationTarget.extend({
+    type: z.literal('move'),
+    direction: z.enum(['up', 'down'])
+  }).strict()
+])
+
 export const CodexResetExpectedScope = z
   .object({
     target: CodexResetTarget,

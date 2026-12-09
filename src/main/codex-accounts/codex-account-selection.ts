@@ -1,9 +1,14 @@
 import type {
   CodexManagedAccount,
   CodexRateLimitAccountsState,
-  CodexSystemDefaultIdentity
+  CodexSystemDefaultIdentity,
+  ProviderAccountPresentationEdit
 } from '../../shared/managed-account-types'
 import type { Store } from '../persistence'
+import {
+  applyAccountPresentationEdit,
+  compareSavedAccounts
+} from '../provider-account-presentation'
 import type { RateLimitService } from '../rate-limits/service'
 import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { CodexConfigMirror } from './codex-config-mirror'
@@ -43,8 +48,9 @@ export class CodexAccountSelection {
     const settings = this.dependencies.store.getSettings()
     return {
       accounts: settings.codexManagedAccounts
-        .map(toCodexManagedAccountSummary)
-        .sort((a, b) => b.updatedAt - a.updatedAt),
+        .slice()
+        .sort(compareSavedAccounts)
+        .map(toCodexManagedAccountSummary),
       activeAccountId: normalizeCodexRuntimeSelection(settings).host,
       activeAccountIdsByRuntime: normalizeCodexRuntimeSelection(settings),
       systemDefault: this.dependencies.resolveSystemDefault()
@@ -59,6 +65,14 @@ export class CodexAccountSelection {
       throw new Error('That Codex rate limit account no longer exists.')
     }
     return account
+  }
+
+  editPresentation(edit: ProviderAccountPresentationEdit): void {
+    const { store } = this.dependencies
+    const accounts = applyAccountPresentationEdit(store.getSettings().codexManagedAccounts, edit)
+    if (accounts) {
+      store.updateSettings({ codexManagedAccounts: accounts })
+    }
   }
 
   async remove(accountId: string): Promise<CodexRateLimitAccountsState> {

@@ -1,6 +1,9 @@
 import { Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { selectClaudeProviderAccount } from '@/runtime/runtime-provider-accounts-client'
+import {
+  selectClaudeProviderAccount,
+  updateProviderAccountPresentation
+} from '@/runtime/runtime-provider-accounts-client'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { ButtonGroup } from '../ui/button-group'
@@ -19,10 +22,14 @@ import {
   ClaudeSignInLinkMenu,
   withCopiedClaudeLink
 } from './claude-sign-in-link-menu'
+import { AccountPresentationMenu } from './AccountPresentationMenu'
+import { SavedAccountUsage } from './SavedAccountUsage'
 
 export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): React.JSX.Element {
   const {
     accountRuntime,
+    accountUsage,
+    canEditPresentation,
     accountRuntimeSentenceLabel,
     accountRuntimeUnavailable,
     accountVisibilityOptions,
@@ -236,7 +243,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                   )}
             </div>
           ) : (
-            visibleClaudeAccounts.map((account) => {
+            visibleClaudeAccounts.map((account, index) => {
               const isActive = providerAccountIsActiveInView(
                 account,
                 claudeAccounts,
@@ -284,7 +291,9 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                       className="flex min-w-0 flex-1 flex-col gap-0.5 text-left disabled:cursor-default"
                     >
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-sm font-medium">{account.email}</span>
+                        <span className="truncate text-sm font-medium">
+                          {account.displayName ?? account.email}
+                        </span>
                         <Badge
                           variant="outline"
                           className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/70"
@@ -304,6 +313,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                         ) : null}
                       </div>
                       <span className="truncate text-[11px] text-muted-foreground">
+                        {account.displayName ? `${account.email} · ` : null}
                         {account.needsSignIn
                           ? translate(
                               'accounts.claude.signInRequired',
@@ -313,6 +323,13 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                             ? `${account.organizationName} · ${formatAccountTimestamp(account.lastAuthenticatedAt)}`
                             : formatAccountTimestamp(account.lastAuthenticatedAt)}
                       </span>
+                      <SavedAccountUsage
+                        state={accountUsage}
+                        provider="claude"
+                        accountId={account.id}
+                        accountRuntime={accountRuntimeView}
+                        active={isActive}
+                      />
                     </button>
                     <div className="flex shrink-0 items-center justify-end gap-1 max-md:w-full max-md:flex-wrap">
                       <ButtonGroup>
@@ -357,6 +374,19 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                         <Trash2 className="size-3" />
                         {translate('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
                       </Button>
+                      {canEditPresentation ? (
+                        <AccountPresentationMenu
+                          account={account}
+                          first={index === 0}
+                          last={index === visibleClaudeAccounts.length - 1}
+                          disabled={isBusy}
+                          onEdit={(edit) =>
+                            void runClaudeAccountAction(`presentation:${account.id}`, () =>
+                              updateProviderAccountPresentation(accountOwner, 'claude', edit)
+                            )
+                          }
+                        />
+                      ) : null}
                     </div>
                   </div>
                 </div>
