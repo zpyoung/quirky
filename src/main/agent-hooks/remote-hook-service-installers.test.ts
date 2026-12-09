@@ -49,6 +49,9 @@ const EXPECTED_CURSOR_HOOK_RESPONSES = {
   afterAgentResponse: '{}'
 } satisfies Record<CursorEvent, string>
 
+// Managed commands skip the script outside Quirky panes, except Command Code, which scrubs the pane env.
+const MANAGED_COMMAND_START = /^if \[ (-n "[^"]*" \] && \[ )?-f /
+
 function createFakeSftp(initialFiles: Record<string, string> = {}): {
   sftp: SFTPWrapper
   fs: FakeFs
@@ -254,7 +257,7 @@ describe('remote hook service installers', () => {
     ]) {
       const command = hooks.hooks[eventName]?.[0]?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/codex-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     expect(fs.files.get('/home/dev/.quirky/agent-hooks/codex-hook.sh')).toContain('#!/bin/sh')
     expect(fs.modes.get('/home/dev/.quirky/agent-hooks/codex-hook.sh')).toBe(0o755)
@@ -346,7 +349,7 @@ describe('remote hook service installers', () => {
     for (const eventName of ['BeforeAgent', 'AfterAgent', 'AfterTool', 'BeforeTool']) {
       const command = geminiConfig.hooks[eventName]?.[0]?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/gemini-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     expect(geminiConfig.hooks.PreToolUse).toBeUndefined()
 
@@ -420,7 +423,7 @@ describe('remote hook service installers', () => {
       const definition = commandCodeConfig.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/command-code-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     expect(commandCodeConfig.hooks.PreToolUse?.[0]?.matcher).toBe('.*')
     expect(commandCodeConfig.hooks.PostToolUse?.[0]?.matcher).toBe('.*')
@@ -446,7 +449,8 @@ describe('remote hook service installers', () => {
       const definition = grokConfig.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/grok-hook.sh')
-      expect(command).toMatch(/^if \[ -n "\$\{QUIRKY_PANE_KEY-\}" \] && /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
+      expect(command).toContain('QUIRKY_PANE_KEY')
     }
     // Why: Grok tool matchers are real regexes; bare `*` is invalid match-all.
     expect(grokConfig.hooks.PreToolUse?.[0]?.matcher).toBe('.*')
@@ -472,14 +476,14 @@ describe('remote hook service installers', () => {
       const definition = devinConfig.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/devin-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     for (const eventName of ['PreToolUse', 'PostToolUse', 'PermissionRequest']) {
       const definition = devinConfig.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(definition?.matcher).toBeUndefined()
       expect(command).toContain('/home/dev/.quirky/agent-hooks/devin-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     expect(devin.fs.files.get('/home/dev/.quirky/agent-hooks/devin-hook.sh')).toContain(
       '/hook/devin'
@@ -539,7 +543,7 @@ describe('remote hook service installers', () => {
     }
     // The command points at the POSIX managed script via the regular-file guard.
     expect(config).toContain('/home/dev/.quirky/agent-hooks/kimi-hook.sh')
-    expect(config).toMatch(/command = "if \[ -f /)
+    expect(config).toMatch(/command = "if \[ (-n \\"[^"]*\\" \] && \[ )?-f /)
     expect(fs.files.get('/home/dev/.quirky/agent-hooks/kimi-hook.sh')).toContain('/hook/kimi')
   })
 
@@ -819,7 +823,7 @@ describe('remote hook service installers', () => {
       const definition = config.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/droid-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     // Tool/permission events carry a `*` matcher; lifecycle events do not.
     expect(config.hooks.PreToolUse?.[0]?.matcher).toBe('*')
