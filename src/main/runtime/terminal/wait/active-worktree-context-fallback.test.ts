@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
 import {
   activeSessionWorkspaceId,
   resolveStoredWorkspaceContext,
   type StoredWorkspaceContextStore
 } from './active-worktree-context-fallback'
 
-const REMOTE = 'runtime:server-1'
+const REMOTE = toRuntimeExecutionHostId('server-1')
 const repo = { id: 'repo-1', displayName: 'App', executionHostId: REMOTE }
 const store: StoredWorkspaceContextStore = {
   getRepos: () => [repo],

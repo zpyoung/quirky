@@ -53,7 +53,12 @@ export const WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY = 'worktree-port-blocks.v1'
 // Why: rows from older hosts carry no `unreadSource`, so a reader cannot tell a bell from agent news.
 export const WORKSPACE_UNREAD_SOURCE_RUNTIME_CAPABILITY = 'workspace-unread-source.v1' as const
 
+// settings.get reports and settings.update accepts the host-owned settings (host-owned-settings.ts),
+// and the host applies its own copies of the create settings to every workspace it creates.
+export const HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY = 'settings.host-owned.v1' as const
+
 export const WORKTREE_RUNTIME_CAPABILITIES = [
+  HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY,

@@ -19231,6 +19231,13 @@
       },
       "hostScope": {
         "fallbackServerName": "this server"
+      },
+      "hostOwned": {
+        "updateFailed": "Could not update the setting on {{host}}.",
+        "unsupported": "Update Quirky on {{host}} to change this setting here.",
+        "loadFailed": "Could not load this setting from {{host}}.",
+        "loading": "Loading from {{host}}…",
+        "gitUsernamePrefix": "Uses the Git username configured on {{host}}."
       }
     },
     "agentChildRow": {

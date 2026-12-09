@@ -20,11 +20,16 @@ import {
 } from '../../../../../../shared/new-workspace/worktree-create-retry-policy'
 import {
   assertRuntimeEnvironmentCapability,
-  callRuntimeRpc
+  callRuntimeRpc,
+  runtimeEnvironmentSupportsCapability
 } from '../../../../runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import { runtimeTargetForRepoOwner } from '@/lib/repo-runtime-owner'
-import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/protocol-version'
+import {
+  HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY,
+  WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
+} from '../../../../../../shared/protocol-version'
+import { dropHostOwnedCreateSettings } from './client-worktree-create-settings'
 import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/local-base-ref-suggestion-toast'
 import { requestWorktreeBaseFallbackNotice } from '@/components/worktree-base-fallback-notice'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
@@ -86,8 +91,14 @@ async function runCreateAttempt(
             'worktree.create',
             {
               ...buildRuntimeWorktreeCreateParams(request, { ...attempt, parentWorkspace }),
-              // Why: the host's own store defaults would otherwise override the user's choices.
-              ...clientCreateSettings
+              // Why: the host's own store defaults would otherwise override the user's choices,
+              // except for settings the host owns, which Settings edits on that host.
+              ...((await runtimeEnvironmentSupportsCapability(
+                target.environmentId,
+                HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
+              ))
+                ? dropHostOwnedCreateSettings(clientCreateSettings)
+                : clientCreateSettings)
             },
             { timeoutMs: 10 * 60_000 }
           )

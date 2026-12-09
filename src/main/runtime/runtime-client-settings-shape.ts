@@ -1,6 +1,7 @@
 // What a paired client reads and may write of this host's settings.
 
 import type { GlobalSettings } from '../../shared/global-settings-types'
+import type { HostOwnedSettings } from '../../shared/host-owned-settings'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { SourceControlAiActionDefaults } from '../../shared/source-control-ai-actions'
 
@@ -37,14 +38,15 @@ export type RuntimeClientSettings = Pick<
   | 'consultPeers'
   | 'consultBudgetPerMessage'
   | 'debateDefaultRounds'
-> & {
-  /** Older clients still read these; none is persisted or accepted as an update. */
-  experimentalNativeChat?: boolean
-  openAgentTabsInChatByDefault?: boolean
-  experimentalStructuredNativeChat?: boolean
-  hostSettingOverrides: RuntimeHostDisplayLabelOverrides
-  sourceControlAi: RuntimeClientSourceControlAi
-}
+> &
+  HostOwnedSettings & {
+    /** Older clients still read these; none is persisted or accepted as an update. */
+    experimentalNativeChat?: boolean
+    openAgentTabsInChatByDefault?: boolean
+    experimentalStructuredNativeChat?: boolean
+    hostSettingOverrides: RuntimeHostDisplayLabelOverrides
+    sourceControlAi: RuntimeClientSourceControlAi
+  }
 
 /** The saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
 export type RuntimeClientSourceControlAi = { actions: SourceControlAiActionDefaults }
@@ -80,7 +82,8 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'nativeChatUnsharedSkills'
   | 'defaultAgentOpensChat'
   | 'debateDefaultRounds'
-> & {
-  /** `null` clears it, so the host picks the first runnable engine. */
-  newChatEngine?: GlobalSettings['newChatEngine'] | null
-}
+> &
+  Partial<HostOwnedSettings> & {
+    /** `null` clears it, so the host picks the first runnable engine. */
+    newChatEngine?: GlobalSettings['newChatEngine'] | null
+  }

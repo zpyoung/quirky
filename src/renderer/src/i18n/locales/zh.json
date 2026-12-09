@@ -18787,6 +18787,13 @@
       },
       "hostScope": {
         "fallbackServerName": "此服务器"
+      },
+      "hostOwned": {
+        "updateFailed": "无法在 {{host}} 上更新此设置。",
+        "unsupported": "请更新 {{host}} 上的 Quirky，以便在此处更改此设置。",
+        "loadFailed": "无法从 {{host}} 加载此设置。",
+        "loading": "正在从 {{host}} 加载…",
+        "gitUsernamePrefix": "使用 {{host}} 上配置的 Git 用户名。"
       }
     },
     "agentChildRow": {

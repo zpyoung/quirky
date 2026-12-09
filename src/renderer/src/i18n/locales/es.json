@@ -18723,6 +18723,13 @@
       },
       "hostScope": {
         "fallbackServerName": "este servidor"
+      },
+      "hostOwned": {
+        "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",
+        "unsupported": "Actualiza Quirky en {{host}} para cambiar este ajuste desde aquí.",
+        "loadFailed": "No se pudo cargar este ajuste desde {{host}}.",
+        "loading": "Cargando desde {{host}}…",
+        "gitUsernamePrefix": "Usa el nombre de usuario de Git configurado en {{host}}."
       }
     },
     "onboarding": {

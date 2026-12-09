@@ -7,6 +7,9 @@ import { WorkspaceDirectorySetting } from './WorkspaceDirectorySetting'
 import { translate } from '@/i18n/i18n'
 import { GlobalWorktreeVisibilitySourcesSetting } from './GlobalWorktreeVisibilitySourcesSetting'
 import { GLOBAL_WORKTREE_VISIBILITY_SETTINGS_TARGET_ID } from '@/lib/settings-navigation-types'
+import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
+import { useSettingsHostScope } from './settings-host-scope-context'
+import { useHostOwnedSettings } from './use-host-owned-settings'
 
 type GeneralWorkspaceSettingsSectionProps = {
   settings: GlobalSettings
@@ -23,6 +26,15 @@ export function GeneralWorkspaceSettingsSection({
   defaultsSupported = true,
   sourceDefaultsSupported = true
 }: GeneralWorkspaceSettingsSectionProps): React.JSX.Element {
+  const { scope, hostName } = useSettingsHostScope()
+  // The host that creates a workspace nests it, so Folder per project follows the Settings host picker.
+  const host = useHostOwnedSettings({
+    target: scope.target,
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    hostName
+  })
+  const hostValues = host.settings.state === 'ready' ? host.settings.values : null
   return (
     <section key="workspace" className="space-y-4">
       <SettingsSubsectionHeader
@@ -87,18 +99,22 @@ export function GeneralWorkspaceSettingsSection({
         )}
         keywords={['nested', 'subfolder', 'directory']}
       >
-        <SettingsSwitchRow
-          label={translate(
-            'auto.components.settings.GeneralWorkspaceSettingsSection.ba3480642f',
-            'Nest Workspaces'
-          )}
-          description={translate(
-            'auto.components.settings.GeneralWorkspaceSettingsSection.4fbf910ded',
-            'Create workspaces inside a repo-named subfolder.'
-          )}
-          checked={settings.nestWorkspaces}
-          onChange={() => updateSettings({ nestWorkspaces: !settings.nestWorkspaces })}
-        />
+        {hostValues !== null ? (
+          <SettingsSwitchRow
+            label={translate(
+              'auto.components.settings.GeneralWorkspaceSettingsSection.ba3480642f',
+              'Nest Workspaces'
+            )}
+            description={translate(
+              'auto.components.settings.GeneralWorkspaceSettingsSection.4fbf910ded',
+              'Create workspaces inside a repo-named subfolder.'
+            )}
+            checked={hostValues.nestWorkspaces}
+            onChange={() => void host.update({ nestWorkspaces: !hostValues.nestWorkspaces })}
+          />
+        ) : (
+          <HostOwnedSettingsNotice state={host.settings.state} hostName={hostName} />
+        )}
       </SearchableSetting>
 
       {/* Why: the "Don't ask again" toast in the delete-worktree dialog
