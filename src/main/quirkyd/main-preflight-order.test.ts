@@ -160,13 +160,13 @@ describe('quirkyd entry', () => {
     await vi.waitFor(() => expect(order).toContain('discard-qualification'))
   })
 
-  it('qualifies the standalone terminal host instead of the Node addon before serving', async () => {
+  it('runs the standalone terminal host preflight and records qualification after readiness', async () => {
     vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.3.0' })
     vi.spyOn(process, 'argv', 'get').mockReturnValue([process.execPath, '/$bunfs/root/quirkyd.js'])
     await import('./main')
-    await vi.waitFor(() => expect(order).toContain('main'))
+    await vi.waitFor(() => expect(order).toContain('qualified'))
 
-    expect(order).toEqual(['profile-admission', 'rust-pty-preflight', 'main'])
+    expect(order).toEqual(['profile-admission', 'rust-pty-preflight', 'main', 'qualified'])
   })
 
   it.each([QUIRKYD_COMPLETE_MANAGED_STOP_FLAG, QUIRKYD_CANCEL_MANAGED_STOP_FLAG])(
