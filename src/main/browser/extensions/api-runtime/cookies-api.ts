@@ -55,7 +55,7 @@ function chromeCookie(cookie: StoredCookie) {
   }
 }
 
-function cookieKey(cookie: StoredCookie): string {
+export function cookieKey(cookie: StoredCookie): string {
   return JSON.stringify([
     cookie.name,
     cookie.domain,
@@ -140,6 +140,17 @@ function allowedScope(grant: WorkerGrant, host: string, secure: boolean, url?: U
 function visible(grant: WorkerGrant, cookie: StoredCookie, url?: URL): boolean {
   const host = cookieHost(cookie.domain)
   return host !== null && allowedScope(grant, host, cookie.secure, url)
+}
+
+export function projectCookieForWorker(grant: WorkerGrant, cookie: StoredCookie) {
+  const host = cookieHost(cookie.domain)
+  const url = host ? URL.parse(`${cookie.secure ? 'https' : 'http'}://${host}/`) : null
+  if (url && cookie.sourcePort > 0) {
+    url.port = String(cookie.sourcePort)
+  }
+  return url && grant.permissions.has('cookies') && allowed(grant, url)
+    ? chromeCookie(cookie)
+    : null
 }
 
 function defaultPath(url: URL): string {

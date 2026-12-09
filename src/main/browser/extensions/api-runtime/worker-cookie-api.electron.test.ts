@@ -23,6 +23,7 @@ it('runs cookies in the worker’s Electron session without reading or removing 
     )
     expect(result).toEqual({
       worker: {
+        changeEvents: true,
         httpRoundTrip: true,
         creationOrder: true,
         root: true,

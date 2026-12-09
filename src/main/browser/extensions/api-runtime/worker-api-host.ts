@@ -8,7 +8,8 @@ import {
   type ContextMenuTarget,
   type VisibleExtensionMenu
 } from './context-menus'
-import { dispatchCookieCall } from './cookies-api'
+import { CookieChangeMonitor, type CookieChangeSource } from './cookie-change-monitor'
+import { dispatchCookieCall, projectCookieForWorker } from './cookies-api'
 import { dispatchManagement, managementCalls, type ManagementOwner } from './management-api'
 import {
   dispatchTabOperation,
@@ -51,6 +52,7 @@ export type ExtensionProtocolSession = {
     Partial<Pick<Electron.Extensions, 'on' | 'off'>>
   serviceWorkers?: ServiceWorkers
   webRequest?: ExtensionWebRequestNative
+  cookies?: CookieChangeSource
 }
 
 const MAX_REQUEST_BYTES = 64 * 1024
@@ -172,6 +174,7 @@ export class ExtensionWorkerApiHost {
   private readonly events = new Map<string, ExtensionWorkerEvents>()
   private attached = false
   private stopWebRequests?: () => void
+  private cookieChanges?: CookieChangeMonitor
 
   constructor(
     private readonly session: ExtensionProtocolSession,
@@ -336,6 +339,9 @@ export class ExtensionWorkerApiHost {
     forgetExtensionAction(this.session, extensionId)
     this.events.get(extensionId)?.close()
     this.events.delete(extensionId)
+    if (![...this.events.values()].some((worker) => worker.listens('cookies.onChanged'))) {
+      this.cookieChanges?.stop()
+    }
     if (
       this.stopWebRequests &&
       ![...this.grants.values()].some((grant) => grant.permissions.has('webRequest'))
@@ -343,6 +349,33 @@ export class ExtensionWorkerApiHost {
       this.stopWebRequests()
       this.stopWebRequests = undefined
     }
+  }
+
+  private refreshCookieChanges(): Promise<void> | undefined {
+    if (!this.session.cookies || !this.cookies) {
+      return
+    }
+    if (![...this.events.values()].some((worker) => worker.listens('cookies.onChanged'))) {
+      this.cookieChanges?.stop()
+      return
+    }
+    this.cookieChanges ??= new CookieChangeMonitor(
+      this.session.cookies,
+      this.cookies,
+      this.admitted,
+      (change) => {
+        for (const [id, worker] of this.events) {
+          const grant = this.grants.get(id)
+          if (grant && worker.listens('cookies.onChanged')) {
+            const cookie = projectCookieForWorker(grant, change.cookie)
+            if (cookie) {
+              worker.emit('cookies.onChanged', [{ ...change, cookie }])
+            }
+          }
+        }
+      }
+    )
+    return this.cookieChanges.start()
   }
 
   close(): void {
@@ -485,10 +518,14 @@ export class ExtensionWorkerApiHost {
     try {
       if (method === 'events.open') {
         const subscription = z.tuple([workerEventSubscription]).safeParse(args)
-        return subscription.success
-          ? (this.events.get(id)?.open(subscription.data[0], headers) ??
-              new Response(null, { status: 403, headers }))
-          : new Response(null, { status: 400, headers })
+        if (!subscription.success) {
+          return new Response(null, { status: 400, headers })
+        }
+        const response = this.events.get(id)?.open(subscription.data[0], headers)
+        if (response?.ok) {
+          await this.refreshCookieChanges()
+        }
+        return response && current() ? response : new Response(null, { status: 403, headers })
       }
       const call = { method, args }
       let response: Response

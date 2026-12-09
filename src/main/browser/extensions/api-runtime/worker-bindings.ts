@@ -37,6 +37,7 @@ function installWorkerNamespaces(
   const onInstalled = bindEvent('runtime.onInstalled')
   const onMenuClicked = boot.contextMenus ? bindEvent('contextMenus.onClicked') : null
   const onActionClicked = boot.action ? bindEvent('action.onClicked') : null
+  const onCookieChanged = boot.cookies ? bindEvent('cookies.onChanged') : null
   const getAllCommands = method('commands.getAll')
   const updateMenu = method('contextMenus.update')
   const removeMenu = method('contextMenus.remove')
@@ -110,6 +111,9 @@ function installWorkerNamespaces(
     ? requestEvents.map((name) => [name.slice('webRequest.'.length), bindEvent(name)] as const)
     : []
   for (const root of roots) {
+    if (onCookieChanged) {
+      install(namespace(root, 'cookies'), 'onChanged', onCookieChanged)
+    }
     if (boot.dnr) {
       const dnr = namespace(root, 'declarativeNetRequest')
       for (const name of [

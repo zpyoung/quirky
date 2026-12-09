@@ -23,6 +23,7 @@ const event = z.enum([
   'commands.onCommand',
   'action.onClicked',
   'runtime.onInstalled',
+  'cookies.onChanged',
   ...WEB_REQUEST_EVENTS,
   ...navigationEvents.map((name) => `webNavigation.${name}` as const)
 ])
@@ -152,6 +153,7 @@ export class ExtensionWorkerEvents {
         (name) =>
           (name === 'contextMenus.onClicked' && !this.grant.permissions.has('contextMenus')) ||
           (name === 'action.onClicked' && !this.grant.action) ||
+          (name === 'cookies.onChanged' && !this.grant.permissions.has('cookies')) ||
           (name.startsWith('webRequest.') && !this.grant.permissions.has('webRequest')) ||
           (name.startsWith('webNavigation.') && !this.grant.permissions.has('webNavigation'))
       )
@@ -250,6 +252,10 @@ export class ExtensionWorkerEvents {
         console.warn('[browser-extensions] Could not record worker installation')
       }
     }
+  }
+
+  listens(event: WorkerEvent): boolean {
+    return this.current() && this.listeners.has(event)
   }
 
   observes(event: ExtensionWebRequestEvent): boolean {

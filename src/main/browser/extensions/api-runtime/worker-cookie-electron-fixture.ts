@@ -72,7 +72,17 @@ async function run() {
       const url = ${JSON.stringify(url)};
       const expiry = Math.floor(Date.now() / 1000) + 3600;
       const report = (result) => console.log(${JSON.stringify(prefix)} + JSON.stringify(result));
+      const added = Promise.withResolvers();
+      const removedEvent = Promise.withResolvers();
+      const observed = [];
+      cookies.onChanged.addListener(({ cookie, removed, cause }) => {
+        observed.push(cookie.value);
+        if (cookie.name === 'scope' && cookie.path === '/' && cookie.value === 'root') {
+          (removed ? removedEvent : added).resolve(cause);
+        }
+      });
       const root = await cookies.set({ url, name: 'scope', value: 'root', secure: true, httpOnly: true, sameSite: 'strict', expirationDate: expiry });
+      const addedCause = await added.promise;
       const nested = await cookies.set({ url: url + 'nested/page', name: 'scope', value: 'nested', sameSite: 'lax' });
       const domain = await cookies.set({ url, domain: 'app.example.test', name: 'domain', value: 'domain', sameSite: 'no_restriction', secure: true });
       const names = (await cookies.getAll({})).map((cookie) => cookie.name).sort();
@@ -87,6 +97,7 @@ async function run() {
       const denied = await refused.promise;
       const partitionRefused = await cookies.remove({ url, name: 'scope', partitionKey: { topLevelSite: 'https://example.test' } }).then(() => false, () => true);
       const removed = await cookies.remove({ url: 'https://APP.EXAMPLE.TEST', name: 'scope', storeId: '0' });
+      const removedCause = await removedEvent.promise;
       const stores = await cookies.getAllCookieStores();
       const http = 'http://app.example.test/';
       const plain = await cookies.set({ url: http, name: 'plain', value: 'plain' });
@@ -102,6 +113,7 @@ async function run() {
         creationOrder: ties.length === 2 && ties[0].name === 'scope' && ties[1].name === 'domain',
         longest: longest?.value === 'nested', denied, partitionRefused,
         httpRoundTrip,
+        changeEvents: addedCause === 'explicit' && removedCause === 'explicit' && !observed.includes('partitioned'),
         canonical: removed?.url === url && removed.name === 'scope' && removed.storeId === '0',
         removed: (await cookies.get({ url, name: 'scope' })) === null,
         survivingPath: (await cookies.get({ url: url + 'nested/page', name: 'scope' }))?.value === 'nested',
