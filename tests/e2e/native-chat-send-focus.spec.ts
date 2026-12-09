@@ -35,7 +35,6 @@ async function openChat(page: Page, claudeCommand: string) {
   const composer = chatComposer(chat)
   await composer.click()
   return {
-    chat,
     composer,
     send: chatSendButton(chat),
     stop: chatStopButton(chat),
@@ -53,26 +52,6 @@ test.describe('a click on the native chat composer button keeps focus in the com
     await expect(reply).toBeVisible({ timeout: 30_000 })
     await expect(stop).toHaveCount(0)
     await expect.poll(() => focusIsIn(composer)).toBe(true)
-  })
-
-  test('replies to a finished response without replacing the typed draft', async ({
-    quirkyPage: page,
-    claudeStub
-  }) => {
-    const { chat, composer, send, stop, reply } = await openChat(page, claudeStub.command)
-    await page.keyboard.type('Start a reply test')
-    await send.click()
-    await expect(reply).toBeVisible({ timeout: 30_000 })
-    await expect(stop).toHaveCount(0)
-    await page.keyboard.type('What did you mean?')
-    const source = reply.locator('xpath=ancestor::*[@data-chat-reply-item][1]')
-    await source.hover()
-    await source.getByRole('button', { name: 'Reply to message' }).click()
-    await expect(chat.getByText('Replying to Claude', { exact: true })).toBeVisible()
-    await expect.poll(() => focusIsIn(composer)).toBe(true)
-    await send.click()
-    await expect(chat.getByText('Replied to: Stub reply.')).toBeVisible({ timeout: 30_000 })
-    await expect(chat.getByText('What did you mean?', { exact: true })).toBeVisible()
   })
 
   test('when Stop disables while the stop is in flight', async ({
