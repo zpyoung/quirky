@@ -1,8 +1,8 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import { avatarTargetSchema } from '../../shared/avatar/avatar-schema'
 import { avatarTargetKey, type AvatarTarget } from '../../shared/avatar/avatar-types'
 import { botDraftSchema } from '../../shared/bots/bot-schema'
-import type { BotDraft, BotUsage } from '../../shared/bots/bot-types'
+import type { BotDraft, BotMemoryProposal, BotUsage } from '../../shared/bots/bot-types'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { BotDatabase } from './bot-database'
 
@@ -40,6 +40,16 @@ export type BotMemoryHistoryRow = {
   /** Lines a tidy-up filed into topic files or the archive, by topic, so Undo can take them out. */
   filed?: Record<string, string[]>
 }
+
+const memoryProposalSchema = z.object({
+  id: z.string(),
+  chatId: z.string(),
+  at: z.number(),
+  fact: z.string(),
+  source: z.string()
+})
+
+const MAX_MEMORY_PROPOSALS = 100
 
 /**
  * The records around a bot's work in `bots.db`: targets it started, usage, drafts, memory
@@ -180,6 +190,49 @@ export class BotSideStore {
         typeof row === 'object' && row !== null ? parseJson(Reflect.get(row, 'row_json')) : null
       return isHistoryRow(parsed) ? [parsed] : []
     })
+  }
+
+  proposeMemory(
+    botId: string,
+    proposal: Pick<BotMemoryProposal, 'chatId' | 'fact' | 'source'>
+  ): BotMemoryProposal | null {
+    return this.database.write((db) => {
+      if (
+        db
+          .prepare('SELECT 1 FROM bot_memory_proposals WHERE bot_id = ? LIMIT 1 OFFSET ?')
+          .get(botId, MAX_MEMORY_PROPOSALS - 1) !== undefined
+      ) {
+        return null
+      }
+      const at = this.now()
+      const row = { ...proposal, at, id: createTimeOrderedId('bmemprop_', at) }
+      db.prepare('INSERT INTO bot_memory_proposals VALUES (?, ?, ?, ?)').run(
+        row.id,
+        botId,
+        at,
+        JSON.stringify(row)
+      )
+      return row
+    })
+  }
+
+  listMemoryProposals(botId: string): BotMemoryProposal[] {
+    return rowsOf(
+      memoryProposalSchema,
+      this.database
+        .connection()
+        .prepare(
+          'SELECT row_json FROM bot_memory_proposals WHERE bot_id = ? ORDER BY at_ms DESC, id DESC'
+        )
+        .all(botId),
+      'row_json'
+    )
+  }
+
+  removeMemoryProposal(botId: string, id: string): void {
+    this.database.write((db) =>
+      db.prepare('DELETE FROM bot_memory_proposals WHERE bot_id = ? AND id = ?').run(botId, id)
+    )
   }
 
   // settings: pause all, tidy-up state

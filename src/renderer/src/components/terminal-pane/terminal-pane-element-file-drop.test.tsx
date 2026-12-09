@@ -136,6 +136,7 @@ function mountSurface(
     activePane: active,
     managedPanes: panes,
     managerRef: { current: manager },
+    terminalManager: manager,
     paneTransportsRef: { current: transports },
     tabId: 'tab-1',
     worktreeId: options.worktreeId ?? 'wt-1',

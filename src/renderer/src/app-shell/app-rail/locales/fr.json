@@ -1,0 +1,60 @@
+{
+  "appRail": {
+    "tools": {
+      "worktrees": "Arbres de travail",
+      "needsYou": "À traiter",
+      "issues": "Tickets",
+      "heimdall": "Heimdall",
+      "workstreams": "Flux de travail",
+      "bots": "Bots",
+      "avatar": "Avatar",
+      "files": "Fichiers",
+      "sourceControl": "Contrôle de version",
+      "checks": "Vérifications",
+      "agentSessions": "Sessions des agents",
+      "loops": "Boucles",
+      "sessionInfo": "Informations de session",
+      "ports": "Ports"
+    },
+    "pages": {
+      "tasks": "Tâches",
+      "automations": "Automatisations",
+      "artifacts": "Artefacts",
+      "skills": "Compétences",
+      "plugins": "Extensions",
+      "mobile": "Mobile"
+    },
+    "slots": {
+      "leftTop": "En haut à gauche",
+      "leftBottom": "En bas à gauche",
+      "rightTop": "En haut à droite",
+      "rightBottom": "En bas à droite",
+      "bottomLeft": "Rangée inférieure à gauche",
+      "bottomRight": "Rangée inférieure à droite"
+    },
+    "resize": {
+      "leftWidth": "Redimensionner la colonne de gauche",
+      "rightWidth": "Redimensionner la colonne de droite",
+      "leftSplit": "Ajuster la séparation de la colonne de gauche",
+      "rightSplit": "Ajuster la séparation de la colonne de droite",
+      "bottomHeight": "Redimensionner la rangée inférieure",
+      "bottomSplit": "Ajuster la séparation de la rangée inférieure"
+    },
+    "moveTool": "Déplacer l’outil",
+    "openAsPage": "Ouvrir en tant que page",
+    "hideTool": "Masquer l’outil",
+    "closeSlot": "Fermer le panneau",
+    "loadingTool": "Chargement de l’outil",
+    "more": "Plus",
+    "folded": "Repliés (fenêtre trop basse)",
+    "hidden": "Masqués",
+    "showTools": "Afficher les outils",
+    "showPages": "Afficher les pages",
+    "reset": "Réinitialiser la disposition",
+    "moveTo": "Déplacer vers",
+    "hideFromStripe": "Masquer de la barre",
+    "shortcut": "Raccourci…",
+    "leftStripe": "Barre de gauche",
+    "rightStripe": "Barre de droite"
+  }
+}

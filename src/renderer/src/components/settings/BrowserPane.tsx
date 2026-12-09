@@ -351,6 +351,13 @@ export function BrowserPane({
         />
       ) : null}
 
+      {showBrowserExtensions && extensionRequest ? (
+        <BrowserExtensionsSetting
+          profiles={localBrowserProfiles ?? []}
+          request={extensionRequest}
+        />
+      ) : null}
+
       <BrowserNewProfileDialog open={newProfileDialogOpen} onOpenChange={setNewProfileDialogOpen} />
     </div>
   )
