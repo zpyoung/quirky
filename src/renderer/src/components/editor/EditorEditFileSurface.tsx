@@ -156,6 +156,7 @@ export function EditorEditFileSurface({
           mimeType={fileContent.mimeType}
           preferenceKey={pdfPreferenceKey}
           scrollCacheKey={pdfViewStateKey}
+          focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
         />
       )
     }

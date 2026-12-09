@@ -2,6 +2,7 @@ import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucid
 import { type JSX, type SyntheticEvent, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import PdfViewer from './PdfViewer'
+import type { ViewerFocusPane } from './use-viewer-pending-focus'
 import { IMAGE_VIEWER_ZOOM_STEP } from './image-viewer-zoom'
 import type { PanZoomSize } from './pan-zoom-view'
 import { PanZoomImageDialog } from './PanZoomImageDialog'
@@ -31,6 +32,7 @@ type ImageViewerProps = {
   preferenceKey?: string | null
   // Omission disables PDF scroll memory because diff/conflict surfaces can share a path.
   scrollCacheKey?: string | null
+  focusPane?: ViewerFocusPane | null
 }
 
 function formatByteSize(bytes: number): string {
@@ -52,7 +54,8 @@ export default function ImageViewer({
   mimeType = FALLBACK_IMAGE_MIME_TYPE,
   layout = 'fill',
   preferenceKey,
-  scrollCacheKey = null
+  scrollCacheKey = null,
+  focusPane = null
 }: ImageViewerProps): JSX.Element {
   const [loaded, setLoaded] = useState<{ key: string | null; size: PanZoomSize } | null>(null)
   const [failedPreviewSrc, setFailedPreviewSrc] = useState<string | null>(null)
@@ -101,6 +104,7 @@ export default function ImageViewer({
         filePath={filePath}
         preferenceKey={preferenceKey}
         scrollCacheKey={scrollCacheKey}
+        focusPane={focusPane}
       />
     )
   }
