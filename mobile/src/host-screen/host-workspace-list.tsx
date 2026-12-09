@@ -152,6 +152,13 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
         />
       )}
 
+      {connState !== 'connected' && connState !== 'auth-failed' && state.lastKnownWorktrees?.length > 0 ? (
+        <HostRouteNoticeBanner
+          message="Desktop offline · Showing last known workspaces"
+          onRetry={hostId && forceReconnectHost ? () => { void forceReconnectHost(hostId) } : undefined}
+        />
+      ) : null}
+
       {connState !== 'connected' && reconnectAttempts >= 3 && hostId ? (
         <HostDiagnosticsLink
           onPress={() =>

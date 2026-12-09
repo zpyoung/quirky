@@ -16,6 +16,7 @@ type Props = {
   placeholder?: string
   submitLabel?: string
   selectTextOnFocus?: boolean
+  submitDisabled?: boolean
   allowEmpty?: boolean
   keyboardType?: KeyboardTypeOptions
   onSubmit: (value: string) => void
@@ -34,6 +35,7 @@ export function TextInputModal({
   placeholder,
   submitLabel = 'Save',
   selectTextOnFocus = false,
+  submitDisabled = false,
   allowEmpty = false,
   keyboardType,
   onSubmit,
@@ -59,12 +61,12 @@ export function TextInputModal({
 
   function handleSubmit() {
     const trimmed = value.trim()
-    if (trimmed || allowEmpty) {
+    if (!submitDisabled && (trimmed || allowEmpty)) {
       onSubmit(trimmed)
     }
   }
 
-  const canSubmit = allowEmpty || value.trim().length > 0
+  const canSubmit = !submitDisabled && (allowEmpty || value.trim().length > 0)
 
   return (
     <BottomDrawer visible={visible} onClose={onCancel} onAfterClose={onAfterClose}>
