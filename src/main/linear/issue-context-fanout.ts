@@ -1,12 +1,7 @@
 import type { LinearErrorCode, LinearWorkspaceCandidate } from '../../shared/linear/agent-access'
 import type { LinearWorkspace } from '../../shared/linear/workspace-types'
 import { getClients, getStatus, type LinearClientForWorkspace } from './client'
-import {
-  LinearAgentAccessError,
-  classifyLinearError,
-  linearError,
-  linearMessage
-} from './issue-context-errors'
+import { toLinearAccessError, type LinearAgentAccessError } from './issue-context-errors'
 
 export type WorkspaceReadFailure = {
   workspace: LinearWorkspaceCandidate
@@ -54,11 +49,4 @@ export function workspaceFailure(
     message: error.message,
     error
   }
-}
-
-function toLinearAccessError(error: unknown): LinearAgentAccessError {
-  if (error instanceof LinearAgentAccessError) {
-    return error
-  }
-  return linearError(classifyLinearError(error), linearMessage(error))
 }

@@ -88,7 +88,8 @@ export {
   classifyLinearError,
   linearError,
   linearMessage,
-  sanitizeLinearErrorMessage
+  sanitizeLinearErrorMessage,
+  toLinearAccessError
 } from '../linear/issue-context-errors'
 export { listMcpIssues } from '../linear/mcp-issue-list'
 export { writeIssueRelation } from '../linear/issue-relation-write'

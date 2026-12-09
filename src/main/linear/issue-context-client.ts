@@ -17,12 +17,7 @@ import {
   pickSearchIssue,
   type RawIssueResponse
 } from './issue-context-raw'
-import {
-  LinearAgentAccessError,
-  classifyLinearError,
-  linearError,
-  linearMessage
-} from './issue-context-errors'
+import { LinearAgentAccessError, linearError, toLinearAccessError } from './issue-context-errors'
 import {
   getFanoutClientEntries,
   workspaceFailure,
@@ -144,7 +139,7 @@ function getExplicitClientEntries(workspaceId?: string): {
     if (error instanceof LinearAgentAccessError) {
       throw error
     }
-    throw linearError(classifyLinearError(error), linearMessage(error))
+    throw toLinearAccessError(error)
   }
 }
 
@@ -190,7 +185,7 @@ export async function withLinearRead<T>(
         nextSteps: ['Reconnect Linear from Quirky settings.']
       })
     }
-    throw linearError(classifyLinearError(error), linearMessage(error))
+    throw toLinearAccessError(error)
   } finally {
     release()
   }

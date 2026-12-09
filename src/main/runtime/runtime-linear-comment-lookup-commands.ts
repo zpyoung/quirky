@@ -3,10 +3,9 @@ import {
   getLinearIssueCommentThreadRoot,
   LinearWriteFailure,
   LinearAgentAccessError,
-  classifyLinearError,
   linearError,
-  linearMessage,
-  sanitizeLinearErrorMessage
+  sanitizeLinearErrorMessage,
+  toLinearAccessError
 } from './runtime-linear-command-dependencies'
 import { RuntimeLinearWriteResultCommands } from './runtime-linear-write-result-commands'
 
@@ -101,6 +100,6 @@ export class RuntimeLinearCommentLookupCommands extends RuntimeLinearWriteResult
         nextSteps: ['Reconnect Linear from Quirky settings.']
       })
     }
-    return linearError(classifyLinearError(error), linearMessage(error))
+    return toLinearAccessError(error)
   }
 }
