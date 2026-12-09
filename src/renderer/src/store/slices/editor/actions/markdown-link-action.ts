@@ -76,14 +76,13 @@ export function createMarkdownLinkAction(
       }
       if (target.kind === 'external') {
         // loaded on demand: its browser-tab helpers import the store, which builds this slice
-        void import('@/components/editor/markdown-external-url-open').then(
-          ({ openMarkdownExternalUrl }) =>
-            openMarkdownExternalUrl(target.url, {
-              state: initialState,
-              worktreeId: ctx.worktreeId,
-              sourceOwner
-            })
-        )
+        const { openMarkdownExternalUrl } =
+          await import('@/components/editor/markdown-external-url-open')
+        openMarkdownExternalUrl(target.url, {
+          state: initialState,
+          worktreeId: ctx.worktreeId,
+          sourceOwner
+        })
         return
       }
       if (target.kind === 'file') {

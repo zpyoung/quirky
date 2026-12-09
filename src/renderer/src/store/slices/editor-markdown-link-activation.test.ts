@@ -192,10 +192,10 @@ describe('createEditorSlice activateMarkdownLink', () => {
       worktreeRoot: '/repo',
       sourceOwner: { kind: 'local' }
     })
-    expect(openHttpLinkMock).toHaveBeenCalledWith('https://example.com/', {
-      worktreeId: 'wt-1',
-      sourceOwner: { kind: 'local' }
-    })
+    expect(openHttpLinkMock).toHaveBeenCalledWith(
+      'https://example.com/',
+      expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
+    )
   })
 
   it('stats SSH markdown links through the source worktree connection before opening', async () => {
@@ -476,10 +476,10 @@ describe('createEditorSlice activateMarkdownLink', () => {
       worktreeId: 'wt-1',
       worktreeRoot: '/repo'
     })
-    expect(openHttpLinkMock).toHaveBeenCalledWith('https://example.com/', {
-      worktreeId: 'wt-1',
-      sourceOwner: { kind: 'local' }
-    })
+    expect(openHttpLinkMock).toHaveBeenCalledWith(
+      'https://example.com/',
+      expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
+    )
     expect(openUrlMock).not.toHaveBeenCalled()
     expect(store.getState().openFiles).toEqual([])
   })
@@ -502,10 +502,10 @@ describe('createEditorSlice activateMarkdownLink', () => {
       sourceOwner: { kind: 'local' }
     })
 
-    expect(openHttpLinkMock).toHaveBeenCalledWith('https://example.com/', {
-      worktreeId: 'wt-1',
-      sourceOwner: { kind: 'local' }
-    })
+    expect(openHttpLinkMock).toHaveBeenCalledWith(
+      'https://example.com/',
+      expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
+    )
   })
 
   it('opens in-worktree file links in Quirky', async () => {

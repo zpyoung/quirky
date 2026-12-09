@@ -24,7 +24,9 @@ function createHarness(
   const applyEdits = vi.fn()
   const model = {
     getValue,
+    getLineCount: () => getValue().split(/\r\n|\r|\n/).length,
     getEOL: () => eol,
+    setEOL: vi.fn(),
     getFullModelRange,
     pushEditOperations,
     applyEdits

@@ -37,11 +37,15 @@ vi.mock('@/lib/doc-preview-grants', () => ({
     root: '/repo/docs',
     entryRelativePath: ENTRY_RELATIVE_PATH
   }),
-  ensureDocPreviewGrant: () => {
+  ensureDocPreviewGrant: (_previewId: string, location: unknown) => {
     grantRuntime.mints += 1
     // Why a fresh id per mint: a re-mint after a reconnect must bind the guest to the new grant.
     const grantId = grantRuntime.mints === 1 ? GRANT_ID : REMINTED_GRANT_ID
-    return Promise.resolve({ grantId, url: `quirky-preview://${grantId}/${ENTRY_RELATIVE_PATH}` })
+    return Promise.resolve({
+      grantId,
+      url: `quirky-preview://${grantId}/${ENTRY_RELATIVE_PATH}`,
+      location
+    })
   },
   releaseDocPreviewGrant: (previewId: string) => {
     grantRuntime.released.push(previewId)
