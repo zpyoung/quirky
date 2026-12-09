@@ -176,6 +176,8 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:session:clearGoogleCookies', target),
   sessionClearDefaultCookies: (): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:clearDefaultCookies'),
+  sessionClearDefaultCookiesForClientHost: (args: { environmentId: string }) =>
+    ipcRenderer.invoke('browser:session:clearDefaultCookiesForClientHost', args),
   notifyActiveTabChanged: (args: { browserPageId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:activeTabChanged', args)
 } satisfies Partial<PreloadApi['browser']>

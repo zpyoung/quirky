@@ -99,6 +99,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     sessionGoogleCookieClearTarget: () => Promise.resolve(null),
     sessionClearGoogleCookies: () => Promise.resolve('unverified' as const),
     sessionClearDefaultCookies: () => Promise.resolve(false),
+    sessionClearDefaultCookiesForClientHost: () => Promise.resolve(null),
     notifyActiveTabChanged: () => Promise.resolve(false)
   } as unknown as NonNullable<Partial<PreloadApi>['browser']>
 }

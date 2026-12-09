@@ -75,10 +75,8 @@ async function importIntoClientRoutePartition(
   if (!imported.ok) {
     return imported
   }
-  // Why: per-environment, not the local registry — the badge must describe the jar
-  // that received the cookies (this desktop's route partition for THIS server),
-  // never the local profile jar the import deliberately bypassed.
-  recordClientRouteCookieImportSource({
+  // Badge this desktop’s server-route jar, rather than the local profile jar.
+  await recordClientRouteCookieImportSource({
     environmentId: target.environmentId,
     profileId: target.browserProfileId,
     source: { ...imported.source.badge, importedAt: Date.now() }
