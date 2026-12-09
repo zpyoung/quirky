@@ -16,15 +16,18 @@ export function canUseParentPrChecksHostedReviewCacheEntry(
   if (review.provider === 'github' && isGitHubPRSuppressed(worktree, review.number)) {
     return false
   }
-  // Why: only GitHub proves merged-head containment; other providers follow the child card's rule.
+  const linkedReviewNumber = getLinkedReviewNumberForProvider(worktree, review.provider)
+  // Why: only GitHub proves merged-head containment, so a linked merged non-GitHub review stays visible
+  // after HEAD moves (#44568), while an unlinked merged cache entry still rejects stale heads.
+  const isLinkedNonGitHubReview =
+    review.provider !== 'github' && linkedReviewNumber === review.number
   if (
-    review.provider === 'github' &&
     review.state === 'merged' &&
+    !isLinkedNonGitHubReview &&
     !mergedReviewMatchesHead(review, worktree)
   ) {
     return false
   }
-  const linkedReviewNumber = getLinkedReviewNumberForProvider(worktree, review.provider)
   if (hasLinkedReview(worktree)) {
     return linkedReviewNumber === review.number
   }
