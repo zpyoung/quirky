@@ -6,6 +6,7 @@ import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-d
 import { browserSessionRegistry } from '../browser-session-registry'
 import { isBrowserRoutePartition } from '../browser-route-identity'
 import { BrowserExtensionProfile } from './browser-extension-profile'
+import { snapshotExtensionTabs } from './api-runtime/browser-tabs'
 
 const FIRST_LOAD_WAIT_MS = 3_000
 
@@ -73,7 +74,12 @@ export function unbindBrowserExtensionRoutePartition(partition: string): void {
     return
   }
   const runtime = session.fromPartition(partition)
-  sessionOwners.get(runtime)?.profile.detach(runtime)
+  void sessionOwners
+    .get(runtime)
+    ?.profile.detach(runtime)
+    .catch(() => {
+      console.warn('[browser-extensions] Could not release routed extension runtime')
+    })
   sessionOwners.delete(runtime)
 }
 
@@ -102,6 +108,7 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
   const owner = partitionOwner(profile)
   const ready = owner.prepare(
     browserSession,
+    () => snapshotExtensionTabs(browserSession),
     route ? { partition, admitted: isCurrent } : undefined
   )
   const deadline = Promise.withResolvers<void>()

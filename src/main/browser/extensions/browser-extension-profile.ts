@@ -25,10 +25,10 @@ type RuntimeState = {
   idle?: NodeJS.Timeout
   api: ExtensionWorkerApiHost
   loads: Map<string, PreparedExtensionLoad>
+  route?: RouteAdmission
 }
 
 type RouteAdmission = { partition: string; admitted: () => boolean }
-type RuntimeState = { guests: number; idle?: NodeJS.Timeout; route?: RouteAdmission }
 
 export class BrowserExtensionProfile {
   private readonly catalog: BrowserExtensionCatalog
@@ -59,7 +59,11 @@ export class BrowserExtensionProfile {
     )
   }
 
-  prepare(runtime: Runtime, route?: RouteAdmission): Promise<void> {
+  prepare(
+    runtime: Runtime,
+    readTabs: () => ExtensionTabSnapshot,
+    route?: RouteAdmission
+  ): Promise<void> {
     return this.enqueue(async () => {
       const prepared = this.runtimes.get(runtime)
       if (prepared && prepared.route?.admitted() !== false) {
@@ -69,14 +73,24 @@ export class BrowserExtensionProfile {
         return
       }
       if (prepared) {
-        this.detach(runtime)
+        await this.detach(runtime)
       }
       const entries = await this.catalog.read()
       this.assertCurrent()
       if (route && !route.admitted()) {
         return
       }
-      this.runtimes.set(runtime, { guests: 0, route })
+      const state: RuntimeState = {
+        guests: 0,
+        route,
+        loads: new Map(),
+        api: new ExtensionWorkerApiHost(
+          runtime,
+          () => this.isCurrentRuntime(runtime, state),
+          readTabs
+        )
+      }
+      this.runtimes.set(runtime, state)
       this.scheduleIdle(runtime)
       for (const entry of entries) {
         if (entry.removed) {
@@ -88,18 +102,15 @@ export class BrowserExtensionProfile {
     })
   }
 
-  detach(runtime: Runtime): void {
+  async detach(runtime: Runtime): Promise<void> {
     const state = this.runtimes.get(runtime)
     if (!state) {
       return
     }
     clearTimeout(state.idle)
     this.runtimes.delete(runtime)
-    for (const id of this.loaded.get(runtime) ?? []) {
-      if (runtime.extensions.getExtension(id)) {
-        runtime.extensions.removeExtension(id)
-      }
-    }
+    state.api.close()
+    await Promise.all(Array.from(state.loads.keys(), (id) => this.unloadFrom(runtime, state, id)))
   }
 
   retain(runtime: Runtime): (() => void) | null {
@@ -168,7 +179,7 @@ export class BrowserExtensionProfile {
       let reloaded = 0
       let failed = 0
       if (entry?.enabled) {
-        this.unload(id)
+        await this.unload(id)
         for (const [runtime, state] of this.runtimes) {
           if (state.route?.admitted() === false) {
             continue
@@ -204,7 +215,7 @@ export class BrowserExtensionProfile {
     this.retired = true
     await this.tail.catch(() => {})
     for (const runtime of this.runtimes.keys()) {
-      this.detach(runtime)
+      await this.detach(runtime)
     }
     this.loaded.clear()
     await rm(this.root, { recursive: true, force: true })
@@ -227,20 +238,34 @@ export class BrowserExtensionProfile {
     return result
   }
 
+  private isCurrentRuntime(runtime: Runtime, state: RuntimeState): boolean {
+    return (
+      this.runtimes.get(runtime) === state &&
+      !this.retired &&
+      this.stillOwnsProfile() &&
+      state.route?.admitted() !== false
+    )
+  }
+
   private async load(runtime: Runtime, entry: StoredBrowserExtension): Promise<void> {
     this.assertCurrent()
-    const owner = this.runtimes.get(runtime)
-    if (!owner || owner.route?.admitted() === false || runtime.extensions.getExtension(entry.id)) {
+    const state = this.runtimes.get(runtime)
+    if (
+      !state ||
+      !this.isCurrentRuntime(runtime, state) ||
+      runtime.extensions.getExtension(entry.id)
+    ) {
       return
     }
-    if (owner.route) {
-      await this.catalog.recordRoute(owner.route.partition)
-      if (!owner.route.admitted() || this.runtimes.get(runtime) !== owner) {
-        return
-      }
-    }
+    let prepared: PreparedExtensionLoad | undefined
     try {
-      const root = join(this.root, '.runtime')
+      if (state.route) {
+        await this.catalog.recordRoute(state.route.partition)
+        if (!this.isCurrentRuntime(runtime, state)) {
+          return
+        }
+      }
+      const root = join(this.root, '.runtime', String(process.pid))
       if (!this.runtimeRootReady) {
         // A crash can leave load copies behind. Never reuse their worker credentials.
         await rm(root, { recursive: true, force: true })
@@ -248,7 +273,9 @@ export class BrowserExtensionProfile {
         this.runtimeRootReady = true
       }
       prepared = await prepareExtensionLoad(join(this.root, entry.directory), root)
-      this.assertCurrent()
+      if (!this.isCurrentRuntime(runtime, state)) {
+        throw new Error('Browser extension profile was retired during preparation')
+      }
       if (prepared.worker) {
         state.api.admit(entry.id, prepared.worker)
       }
@@ -260,10 +287,8 @@ export class BrowserExtensionProfile {
       this.loaded.set(runtime, loaded)
       if (
         result.id !== entry.id ||
-        this.retired ||
-        !this.stillOwnsProfile() ||
-        this.runtimes.get(runtime) !== owner ||
-        owner.route?.admitted() === false
+        result.path !== prepared.path ||
+        !this.isCurrentRuntime(runtime, state)
       ) {
         runtime.extensions.removeExtension(result.id)
         throw new Error('Browser extension identity changed or profile was retired')
@@ -297,13 +322,6 @@ export class BrowserExtensionProfile {
     state.loads.delete(id)
     if (load.temporary) {
       await rm(load.path, { recursive: true, force: true })
-    }
-  }
-
-  private async closeRuntime(runtime: Runtime, state: RuntimeState): Promise<void> {
-    state.api.close()
-    for (const id of state.loads.keys()) {
-      await this.unloadFrom(runtime, state, id)
     }
   }
 
@@ -343,11 +361,9 @@ export class BrowserExtensionProfile {
       return
     }
     const idle = setTimeout(() => {
-      void this.enqueue(() => {
-        if (state.idle === idle) {
-          this.detach(runtime)
-        }
-      }).catch(() => {})
+      void this.enqueue(() => (state.idle === idle ? this.detach(runtime) : undefined)).catch(
+        () => {}
+      )
     }, IDLE_TIMEOUT_MS)
     state.idle = idle
     idle.unref()

@@ -142,10 +142,10 @@ describe('browser extension profile lifecycle', () => {
       () => route
     )
     await owner.install(id, source, metadata)
-    await owner.prepare(route, { partition, admitted: () => admitted })
+    await owner.prepare(route, readTabs, { partition, admitted: () => admitted })
     expect(route.extensions.getExtension(id)).toBeNull()
     admitted = true
-    await owner.prepare(route, { partition, admitted: () => admitted })
+    await owner.prepare(route, readTabs, { partition, admitted: () => admitted })
     expect(route.extensions.getExtension(id)?.id).toBe(id)
     expect(local.extensions.getExtension(id)).toBeNull()
     const beforeReload = route.extensions.getExtension(id)
@@ -158,7 +158,7 @@ describe('browser extension profile lifecycle', () => {
     const savedSettings = join(settingsDir, 'settings')
     await writeFile(savedSettings, 'route-only data')
     admitted = false
-    owner.detach(route)
+    await owner.detach(route)
     expect(route.extensions.getExtension(id)).toBeNull()
     await owner.remove(id)
     expect(await readFile(savedSettings, 'utf8')).toBe('route-only data')
