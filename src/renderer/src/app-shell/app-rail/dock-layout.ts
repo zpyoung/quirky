@@ -91,10 +91,6 @@ export function isDockTool(value: unknown): value is DockToolId {
   )
 }
 
-function isDockSlot(value: unknown): value is DockSlot {
-  return DOCK_SLOTS.some((slot) => slot === value)
-}
-
 function isRailPage(value: unknown): value is RailPage {
   return RAIL_PAGES.some((page) => page === value)
 }
