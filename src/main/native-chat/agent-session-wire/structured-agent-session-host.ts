@@ -339,6 +339,14 @@ export class StructuredAgentSessionHost {
   close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause, admit) =>
     endClosedChatTabSession(this, sessionId, cause, this.lifetime.close, admit)
 
+  purgeConversation = (sessionId: string, clean: () => Promise<void>) =>
+    this.lifetime
+      .purgeConversation(sessionId, clean, async () => {
+        await this.reconcileLeases(sessionId)
+        await this.runtimeState.resolveRecovery(sessionId)
+      })
+      .then(() => this.subscribers.forgetSession(sessionId))
+
   /** One bounded host-owned snapshot; a tab need not be visible for its child to be stopped. */
   sleepWorkspace = (workspaceId: string, markAsleep?: boolean) =>
     sleepStructuredAgentSessionWorkspace(

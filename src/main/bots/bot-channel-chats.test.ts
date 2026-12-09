@@ -258,8 +258,9 @@ it.each([
       () => {}
     )
     const port = runner.gatePort()
-    await port.run('bot_remember', { fact: 'Private proposal' }, role)
-    await port.run('bot_item_open', { title: 'private channel item' }, role)
+    const caller = { ...role, sessionId: outsiderChat.sessionId }
+    await port.run('bot_remember', { fact: 'Private proposal' }, caller)
+    await port.run('bot_item_open', { title: 'private channel item' }, caller)
     const [item] = store.listOpenItems(bot.id)
     if (item === undefined) {
       throw new Error('missing channel item')

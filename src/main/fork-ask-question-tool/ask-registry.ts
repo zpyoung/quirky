@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AskDb, AskRow } from './ask-db'
+import type { AskDb, AskPurgeScope, AskRow } from './ask-db'
 import { AskPaneQueue } from './ask-registry-pane-queue'
 import { buildTimeoutResult } from './ask-registry-timeout-answers'
 import { sanitizeAskPartial } from './ask-partial-draft-sanitizer'
@@ -256,6 +256,43 @@ export class AskRegistry {
         this.commitUnavailable(live, 'the pane that asked was closed')
       }
     }
+  }
+
+  /** Withdraws the selected asks without retaining their questions, drafts, or answers. */
+  purgeAsks(scope: AskPurgeScope): Set<string> {
+    const rows = this.db.purgeAsks(scope)
+    const ids = new Set<string>()
+    for (const { ask_id: askId, pane_key: paneKey } of rows) {
+      ids.add(askId)
+      const live = this.live.get(askId)
+      if (live) {
+        this.clearTimers(live)
+        this.live.delete(askId)
+        const envelope = this.unknownAskEnvelope(askId)
+        for (const release of live.waiters) {
+          release(envelope)
+        }
+      }
+      if (paneKey !== null) {
+        this.paneQueue.remove(paneKey, askId)
+      }
+    }
+    for (const row of rows) {
+      if (row.redacted !== 0) {
+        continue
+      }
+      this.emit({
+        seq: row.seq,
+        epoch: this.epoch,
+        askId: row.ask_id,
+        paneKey: row.pane_key,
+        status: 'unavailable',
+        worktreeId: row.worktree_id,
+        createdAt: row.created_at,
+        origin: row.origin
+      })
+    }
+    return ids
   }
 
   /** Drops the in-memory entry of a hand-off ask whose terminal status was committed outside the registry. */
