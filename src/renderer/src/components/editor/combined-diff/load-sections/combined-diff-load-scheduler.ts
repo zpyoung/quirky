@@ -12,9 +12,7 @@ export function createCombinedDiffLoadScheduler({
   getRenderedIndices,
   isSectionExpanded = () => true,
   schedule = (callback) => queueMicrotask(callback),
-  // Why: a settled section usually mounts a Monaco DiffEditor. Serializing by
-  // default keeps large lockfile-style diffs from stacking render work.
-  maxConcurrent = 1
+  maxConcurrent = 3
 }: {
   loadSection: (index: number) => Promise<void>
   getRenderedIndices?: () => ReadonlySet<number>

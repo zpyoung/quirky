@@ -21,6 +21,7 @@ describe('combined diff load scheduler', () => {
     let rendered = new Set([0, 2, 3])
     const scheduler = createCombinedDiffLoadScheduler({
       getRenderedIndices: () => rendered,
+      maxConcurrent: 1,
       schedule: (callback) => callback(),
       loadSection: async (index) => {
         started.push(index)
@@ -41,8 +42,8 @@ describe('combined diff load scheduler', () => {
     scheduler.dispose()
   })
 
-  it('defaults to serial section loads', async () => {
-    const blockers = [deferred(), deferred()]
+  it('defaults to three concurrent section loads', async () => {
+    const blockers = [deferred(), deferred(), deferred(), deferred()]
     const started: number[] = []
     const scheduler = createCombinedDiffLoadScheduler({
       schedule: (callback) => callback(),
@@ -52,15 +53,16 @@ describe('combined diff load scheduler', () => {
       }
     })
 
-    scheduler.request(1)
-    scheduler.request(2)
-    expect(started).toEqual([1])
+    for (const index of [1, 2, 3, 4]) {
+      scheduler.request(index)
+    }
+    expect(started).toEqual([1, 2, 3])
 
     blockers[0]!.resolve()
     await flushMicrotasks()
-    expect(started).toEqual([1, 2])
+    expect(started).toEqual([1, 2, 3, 4])
 
-    blockers[1]!.resolve()
+    blockers.forEach((blocker) => blocker.resolve())
     await flushMicrotasks()
   })
 
