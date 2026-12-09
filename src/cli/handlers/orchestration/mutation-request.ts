@@ -13,7 +13,7 @@ export async function callOrchestrationMutation<TResult>(
   options?: {
     timeoutMs?: number
     orchestrationCapability?: string
-    publicContract?: boolean
+    publicContract?: true
     confirm?: boolean
   },
   unavailableRetryMs = 0
