@@ -12,6 +12,7 @@ export function createSshIpcMocks(): SshIpcMocks {
     powerMonitorOnMock: vi.fn(),
     mockSshStore: {
       listTargets: vi.fn().mockReturnValue([]),
+      getQuirkydRuntimeClaims: () => ({ listTargets: state.mockSshStore.listTargets }),
       listSuppressedSshConfigAliases: vi.fn().mockReturnValue([]),
       getTarget: vi.fn(),
       addTarget: vi.fn(),
