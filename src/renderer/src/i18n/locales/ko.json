@@ -18926,6 +18926,10 @@
         "peerWaiting": "{{agent}}이(가) 피어 1명을 기다리는 중",
         "peersWaiting": "{{agent}}이(가) 피어 {{n}}명을 기다리는 중"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "입력 필요",
+      "failed": "실패"
     }
   },
   "dashboardPopout": {

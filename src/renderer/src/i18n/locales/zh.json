@@ -18926,6 +18926,10 @@
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",
         "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "需要输入",
+      "failed": "失败"
     }
   },
   "dashboardPopout": {

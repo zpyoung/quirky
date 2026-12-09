@@ -18926,6 +18926,10 @@
         "peerWaiting": "{{agent}} は 1 件のピアを待っています",
         "peersWaiting": "{{agent}} は {{n}} 件のピアを待っています"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "入力待ち",
+      "failed": "失敗"
     }
   },
   "dashboardPopout": {

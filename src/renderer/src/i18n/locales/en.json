@@ -19918,6 +19918,10 @@
         "newBrainstormTitle": "Turn an idea into a signed-off spec with {{agent}}",
         "newBrainstorm": "New brainstorm · {{agent}}"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "Needs input",
+      "failed": "Failed"
     }
   },
   "dashboardPopout": {

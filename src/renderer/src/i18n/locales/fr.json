@@ -19030,6 +19030,10 @@
         "peerWaiting": "{{agent}} attend 1 pair",
         "peersWaiting": "{{agent}} attend {{n}} pairs"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "Action requise",
+      "failed": "Échec"
     }
   },
   "dashboardPopout": {

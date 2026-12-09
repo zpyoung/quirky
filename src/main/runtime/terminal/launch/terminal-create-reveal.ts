@@ -16,6 +16,7 @@ export function revealCreatedTerminal(args: {
   opts: dependencies.TerminalCreateOptions
   tabId: string
   leafId: string
+  adoptedStablePane: boolean
 }):
   | Pick<dependencies.RuntimeTerminalCreate, 'surface' | 'warning'>
   | Promise<Pick<dependencies.RuntimeTerminalCreate, 'surface' | 'warning'>> {
@@ -31,10 +32,13 @@ export function revealCreatedTerminal(args: {
     presentation,
     opts,
     tabId,
-    leafId
+    leafId,
+    adoptedStablePane
   } = args
   const reveal = notifier?.revealTerminalSession?.bind(notifier)
-  if (presentation !== 'background' && reveal) {
+  // background skips focus, not the tab; only a pane minted here, not caller-named or adopted, needs one
+  const background = presentation === 'background'
+  if ((!background || (opts.leafId === undefined && !adoptedStablePane)) && reveal) {
     return (async () => {
       try {
         await reveal(workspace.id, {
@@ -56,12 +60,12 @@ export function revealCreatedTerminal(args: {
         console.warn(`[terminal-create] failed to create inactive tab for ${ptyId}:`, err)
         return {
           surface: 'background' as const,
-          warning: dependencies.createTerminalRevealWarning(handle, err)
+          warning: background ? undefined : dependencies.createTerminalRevealWarning(handle, err)
         }
       }
     })()
   }
-  // connected clients still show the published tab; only an explicit focus request goes unmet
+  // no window reveal ran (a caller-named or adopted background pane, or no notifier); only an explicit focus request goes unmet
   return {
     surface: 'background',
     warning:

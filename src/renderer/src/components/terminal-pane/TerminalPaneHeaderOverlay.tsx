@@ -10,6 +10,7 @@ import type { PtyTransport } from './pty-transport-types'
 import { TerminalPaneHeaderDropSurface } from './TerminalPaneHeaderDropSurface'
 import { TerminalPaneResumeInChatButton } from './TerminalPaneResumeInChatButton'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
+import { PaneHeaderAttentionPill, PaneHeaderLead } from './PaneHeaderStatus'
 
 export type PaneTitleOverlayRect = {
   left: number
@@ -195,6 +196,14 @@ export default function TerminalPaneHeaderOverlay({
                     }}
                   />
                 )}
+                {title && paneCount > 1 ? (
+                  <PaneHeaderLead
+                    tabId={tabId}
+                    worktreeId={worktreeId}
+                    leafId={pane.leafId}
+                    isActivePane={isActivePane}
+                  />
+                ) : null}
                 {title ? (
                   <button
                     type="button"
@@ -208,6 +217,13 @@ export default function TerminalPaneHeaderOverlay({
                   >
                     {title}
                   </button>
+                ) : null}
+                {paneCount > 1 && !isActivePane ? (
+                  <PaneHeaderAttentionPill
+                    tabId={tabId}
+                    worktreeId={worktreeId}
+                    leafId={pane.leafId}
+                  />
                 ) : null}
                 <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
                   {canContinueAgentSessionInNewSession && isActivePane ? (

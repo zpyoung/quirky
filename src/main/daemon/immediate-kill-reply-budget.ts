@@ -9,7 +9,7 @@ export const SESSION_FORCE_KILL_RETRY_MS = 250
 export const IMMEDIATE_KILL_CAPTURE_TIMEOUT_MS = 1_000
 
 /** Longest the daemon takes to answer an immediate kill: descendant capture, the shutdown
- *  verification window, the lone-shell command read and its two overrunning table reads, one failed force-kill's retry wait,
+ *  verification window, the login-shell command read and its two overrunning table reads, one failed force-kill's retry wait,
  *  then the root's physical-exit wait. */
 export const IMMEDIATE_KILL_REPLY_BUDGET_MS =
   IMMEDIATE_KILL_CAPTURE_TIMEOUT_MS +

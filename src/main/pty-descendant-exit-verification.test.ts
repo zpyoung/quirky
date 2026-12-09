@@ -156,6 +156,37 @@ describe('descendant exit verification across partial process-table reads', () =
     ])
   })
 
+  it('hangs up the login shell only after a fresh read shows its children gone', async () => {
+    const shell = row(20)
+    const child = row(30, 20)
+    const snapshot = collectDescendantRows(10, [row(10, 1), shell, child], CAPTURED_AT)
+    let reads = 0
+    const signals: string[] = []
+    const pending = terminateDescendantSnapshotWithVerdict(snapshot, {
+      sendSignal: (pid, signal) => {
+        signals.push(`${pid} ${signal} after read ${reads}`)
+      },
+      readTable: async () => {
+        reads += 1
+        return capture(reads <= 2 ? [shell, child] : reads <= 4 ? [shell] : [])
+      },
+      verifyMs: 5_000,
+      keepAlive: true,
+      requireIdentityBeforeSignal: true,
+      shellPid: shell.pid
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    await expect(pending).resolves.toBe('exited')
+    // the shell forwards SIGHUP to its jobs, so the child keeps its SIGTERM grace until it leaves the table
+    expect(signals.filter((signal) => signal.includes('SIGHUP'))).toEqual([
+      '20 SIGHUP after read 3'
+    ])
+    expect(signals.indexOf('30 SIGTERM after read 1')).toBeLessThan(
+      signals.findIndex((signal) => signal.includes('SIGHUP'))
+    )
+  })
+
   it('escalates a survivor omitted at the first force-kill read when it reappears', async () => {
     const first = row(20)
     const later = row(30)

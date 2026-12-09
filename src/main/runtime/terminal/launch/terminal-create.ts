@@ -283,7 +283,8 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
           presentation,
           opts,
           tabId,
-          leafId
+          leafId,
+          adoptedStablePane: Boolean(adoptedStablePane)
         })
         const { surface, warning } = reveal instanceof Promise ? await reveal : reveal
         const agentSessionDisposition = result.agentSessionEnsure?.disposition

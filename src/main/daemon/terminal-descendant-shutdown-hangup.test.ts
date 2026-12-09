@@ -67,10 +67,14 @@ describe('shutdown descendant hang-up gating', () => {
     await expect(shellPidFor(snapshotOf(row(20, 10)))).resolves.toBeUndefined()
   })
 
-  it('keeps the SIGTERM grace when the shell has other descendants', async () => {
+  it('picks the login shell even when it has running children', async () => {
     psOutput('-zsh\n')
 
-    await expect(shellPidFor(snapshotOf(row(20, 10), row(30, 20)))).resolves.toBeUndefined()
+    await expect(shellPidFor(snapshotOf(row(20, 10), row(30, 20)))).resolves.toBe(20)
+  })
+
+  it('keeps the SIGTERM grace when login(1) has several children', async () => {
+    await expect(shellPidFor(snapshotOf(row(20, 10), row(30, 10)))).resolves.toBeUndefined()
     expect(runProcess).not.toHaveBeenCalled()
   })
 

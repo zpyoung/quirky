@@ -18914,6 +18914,10 @@
         "peerWaiting": "{{agent}} está esperando a 1 par",
         "peersWaiting": "{{agent}} está esperando a {{n}} pares"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "Requiere acción",
+      "failed": "Falló"
     }
   },
   "dashboardPopout": {
