@@ -46,6 +46,7 @@ import {
 } from './runtime-environment-port-forward-handlers'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './runtime-environment-capability-evidence'
 import { watchRuntimeEnvironmentPreference } from './runtime-environment-preference'
+import { publishRuntimeEnvironmentCatalogChanged } from './runtime-environment-catalog-broadcast'
 import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge-reconcile'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
@@ -121,9 +122,11 @@ let stopPreferenceWatch: (() => void) | undefined
 
 export function registerRuntimeEnvironmentHandlers(store: Store): void {
   stopPreferenceWatch?.()
-  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), () =>
+  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), () => {
     forgetPortForwardsOfRemovedEnvironments(readSavedRuntimeEnvironmentIds(getUserDataPath()))
-  )
+    // Renderers cache the catalog; CLI edits reach them only through this watch.
+    publishRuntimeEnvironmentCatalogChanged()
+  })
   for (const pending of pendingSubscriptions.values()) {
     pending.close()
   }
