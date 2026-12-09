@@ -31,9 +31,13 @@ export function toMirroredPaneKey(
   return makePaneKey(toWebTerminalSurfaceTabId(surface.parentTabId), leafId)
 }
 
-/** Normalises and mirrors agent status updates from the host payload, preserving ownership metadata. */
+/** Normalises and mirrors agent status updates from the host payload, preserving ownership metadata.
+ *  `frameWorktreeId` is the worktree the frame publishes: older hosts omit it on agents restored
+ *  after a restart, and clients judge a row's ownership (and retraction) by worktree, so every
+ *  reader must see the same owner. */
 export function remapHostAgentStatus(
   surface: TerminalSurface,
+  frameWorktreeId: string,
   retainedSurface?: TerminalSurface
 ): AgentStatusEntry | null {
   if (!surface.agentStatus) {
@@ -47,10 +51,16 @@ export function remapHostAgentStatus(
     launchAgent: retainedSurface?.launchAgent ?? surface.launchAgent,
     hookAgent: surface.agentStatus.agentType
   })
-  return {
-    ...normalizeCompatibleAgentStatusEntryForOwner(surface.agentStatus, ownerRecord?.agent, {
+  const entry = normalizeCompatibleAgentStatusEntryForOwner(
+    surface.agentStatus,
+    ownerRecord?.agent,
+    {
       ownerIsLaunch: ownerRecord?.ownerIsLaunch === true
-    }),
+    }
+  )
+  return {
+    ...entry,
+    worktreeId: entry.worktreeId || frameWorktreeId,
     paneKey,
     tabId: toWebTerminalSurfaceTabId(surface.parentTabId)
   }
