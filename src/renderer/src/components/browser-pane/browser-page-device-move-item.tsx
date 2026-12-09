@@ -48,6 +48,10 @@ export function BrowserPageDeviceMoveItem({ target }: { target: BrowserPageDevic
     )
   return (
     <DropdownMenuItem
+      title={translate(
+        'browser.deviceMove.tooltip',
+        'Opens this address on the other device. You may need to sign in again.'
+      )}
       onSelect={() => {
         void moveBrowserPageAcrossDevices(target).then((outcome) => {
           if (outcome === 'failed') {

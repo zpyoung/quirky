@@ -305,6 +305,7 @@
     "deviceMove": {
       "toDesktop": "Open on this computer",
       "toServer": "Open on {{host}}",
+      "tooltip": "Opens this address on the other device. You may need to sign in again.",
       "failed": "Could not open the page on the other device.",
       "keptSource": "Opened the page there and kept the original tab."
     },

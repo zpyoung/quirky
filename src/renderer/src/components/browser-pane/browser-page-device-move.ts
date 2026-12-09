@@ -158,6 +158,7 @@ export async function moveBrowserPageAcrossDevices({
       const live = useAppStore.getState()
       const liveTab = resolveBrowserSourceUnifiedTab(live, browserPageId, worktreeId)
       const liveHandle = live.remoteBrowserPageHandlesByPageId[browserPageId]
+      const replacement = live.remoteBrowserPageHandlesByPageId[nextPageId]
       return (
         !changed &&
         isCurrent() &&
@@ -165,7 +166,12 @@ export async function moveBrowserPageAcrossDevices({
         !liveTab.isPinned &&
         liveHandle?.environmentId === environmentId &&
         liveHandle.remotePageId === handle.remotePageId &&
-        optionalRuntimeBrowserPlacementsEqual(liveHandle.placement, handle.placement)
+        optionalRuntimeBrowserPlacementsEqual(liveHandle.placement, handle.placement) &&
+        replacement?.environmentId === environmentId &&
+        replacement.remotePageId === createdRemoteId &&
+        !replacement.staged &&
+        optionalRuntimeBrowserPlacementsEqual(replacement.placement, destinationHandle.placement) &&
+        resolveBrowserSourceUnifiedTab(live, nextPageId, worktreeId) !== undefined
       )
     }
     if (!mayClose()) {
