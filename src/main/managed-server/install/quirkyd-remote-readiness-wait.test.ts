@@ -40,7 +40,11 @@ describe.skipIf(process.platform === 'win32')('the host-side readiness wait', ()
     expect(Date.now() - startedAt).toBeLessThan(4_500)
   })
 
-  async function waitAfter(gone: boolean, machine: 'here' | 'elsewhere' | 'unrecorded') {
+  async function waitAfter(
+    gone: boolean,
+    machine: 'here' | 'elsewhere' | 'unrecorded',
+    killPrefix = ''
+  ) {
     const root = mkdtempSync(join(tmpdir(), 'quirkyd-readiness-wait-'))
     roots.push(root)
     const slot = join(root, 'slot')
@@ -49,6 +53,7 @@ describe.skipIf(process.platform === 'win32')('the host-side readiness wait', ()
     const machineFile = quotePosixShell(join(slot, '.quirkyd-pid-machine'))
     const command = quirkydReadinessWaitCommand(getRemoteHostPlatform('linux-x64'), slot, 2)
     const prefix = [
+      killPrefix,
       gone
         ? `sh -c 'echo $$ > "$1"' quirkyd-test ${pidFile};`
         : `echo ${process.pid} > ${pidFile};`,
@@ -71,6 +76,14 @@ describe.skipIf(process.platform === 'win32')('the host-side readiness wait', ()
     'ends at once when the launched PID is gone here',
     async () => {
       expect(await waitAfter(true, 'here')).toBe(true)
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'ends at once when kill reports the gone PID like zsh',
+    async () => {
+      const zshKill = 'kill() { echo "zsh:kill:1: kill 1 failed: no such process" >&2; return 1; };'
+      expect(await waitAfter(true, 'here', zshKill)).toBe(true)
     }
   )
 

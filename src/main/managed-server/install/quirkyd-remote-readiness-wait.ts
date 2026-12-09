@@ -17,7 +17,8 @@ import {
   QUIRKYD_PID_FILENAME,
   QUIRKYD_PID_MACHINE_FILENAME,
   QUIRKYD_READINESS_FILENAME,
-  QUIRKYD_READINESS_MAX_BYTES
+  QUIRKYD_READINESS_MAX_BYTES,
+  POSIX_NO_SUCH_PROCESS_CASE
 } from './quirkyd-remote-host-support'
 import {
   parseQuirkydReadinessOutput,
@@ -54,7 +55,7 @@ function posixReadinessWaitCommand(
     // only on the machine that launched it; a shared home may put this exec on another one.
     `quirkyd_launch_here() { quirkyd_recorded=$(cat ${pidMachine} 2>/dev/null) && [ -n "$quirkyd_recorded" ] && [ "$quirkyd_recorded" = "$(${QUIRKYD_LAUNCH_MACHINE_COMMAND} 2>/dev/null)" ]; };`,
     `quirkyd_launch_exited() { quirkyd_launch_here || return 1; pid=$(cat ${pidFile} 2>/dev/null); case "$pid" in "" | *[!0-9]*) return 1;; esac;`,
-    'probe_error=$(LC_ALL=C kill -0 "$pid" 2>&1) || { case "$probe_error" in *"No such process"*) return 0;; esac; return 1; };',
+    `probe_error=$(LC_ALL=C kill -0 "$pid" 2>&1) || { case "$probe_error" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 0;; esac; return 1; };`,
     'case "$(ps -o stat= -p "$pid" 2>/dev/null)" in Z*) return 0;; esac; return 1; };',
     // Fractional sleep is not POSIX; probe it once so polling stays fine-grained where it can.
     'if sleep 0.25 2>/dev/null; then quirkyd_readiness_wait_step=0.25;',
