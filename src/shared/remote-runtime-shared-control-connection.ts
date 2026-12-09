@@ -51,7 +51,9 @@ export class RemoteRuntimeSharedControlConnection {
       getState: () => this.state,
       getSocket: () => this.ws,
       resetAttempt: () => this.reconnect.resetAttempt(),
-      retire: (error, generation) => this.handleSocketClosed(error, generation)
+      retire: (error, generation) => this.handleSocketClosed(error, generation),
+      probe: (timeoutMs) => this.request('status.get', { probe: true }, timeoutMs),
+      onHealthChanged: () => this.publishDiagnostics()
     })
   }
   request<TResult>(
@@ -142,7 +144,8 @@ export class RemoteRuntimeSharedControlConnection {
       reconnecting: this.reconnect.isScheduled,
       pendingRequestCount: this.pendingRequests.size,
       subscriptionCount: this.subscriptions.size,
-      reconnectAttempt: this.reconnect.attemptCount
+      reconnectAttempt: this.reconnect.attemptCount,
+      unresponsiveSince: this.readiness.unresponsiveSince
     }
   }
   reconnectNow(): void {
@@ -209,6 +212,7 @@ export class RemoteRuntimeSharedControlConnection {
   }
 
   private handleTextFrame(frame: string, socketGeneration: number): void {
+    this.readiness.noteAnswer()
     handleRuntimeControlTextFrame({
       frame,
       socketGeneration,
@@ -233,7 +237,7 @@ export class RemoteRuntimeSharedControlConnection {
         // Why cleared here: these describe the attempt that just succeeded's predecessor.
         // Left set, a recovered host reads "Connected" next to a stale failure forever.
         this.publishDiagnostics()
-        this.readiness.scheduleStableReset()
+        this.readiness.scheduleStableReset(socketGeneration)
       },
       replaySubscriptions: () => this.replaySubscriptions(),
       publishDiagnostics: () => this.publishDiagnostics()

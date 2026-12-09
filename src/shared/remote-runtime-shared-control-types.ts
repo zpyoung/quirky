@@ -3,6 +3,7 @@ import type { RemoteRuntimeClientError } from './remote-runtime-client-error'
 import type { RemoteRuntimePreparedRequest } from './remote-runtime-prepared-request-admission'
 import type { RuntimeCapability } from './protocol-version'
 import type { RemoteRuntimeSocketLivenessOptions } from './remote-runtime-socket-liveness'
+import type { SharedControlAppHeartbeatOptions } from './remote-runtime-shared-control-app-heartbeat'
 
 export type SharedControlConnectionState =
   | 'closed'
@@ -71,6 +72,8 @@ export type RemoteRuntimeSharedConnectionDiagnostics = {
   lastConnectedAt: number | null
   lastClose: { code: number; reason: string } | null
   lastError: string | null
+  /** When the runtime first missed an app-level heartbeat; kept across reconnects until it answers again. */
+  unresponsiveSince?: number
 }
 export type RemoteRuntimeSharedControlConnectionOptions = {
   environmentId?: string
@@ -85,6 +88,8 @@ export type RemoteRuntimeSharedControlConnectionOptions = {
   /** OPEN-to-ready bound before the socket is retired; defaults to 30s. */
   readyDeadlineMs?: number
   liveness?: RemoteRuntimeSocketLivenessOptions
+  /** Opt-in app-level heartbeat on ready sockets; absent keeps transport-only liveness. */
+  appHeartbeat?: SharedControlAppHeartbeatOptions
   /**
    * The server refused this socket's token. Null leaves the usual reconnect; a promise means the
    * caller owns recovery and says whether this connection should then retry or stay closed.

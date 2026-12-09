@@ -47,6 +47,8 @@ import { installQuirkydProcessErrorGuards } from './quirkyd-process-error-guards
 import { quirkydWsPortOptions } from './quirkyd-ws-port-policy'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoption/unshown-live-terminal-placement'
+import { QUIRKY_SERVE_SUPERVISED_ENV } from '../../shared/serve-supervised-terminal-durability'
+import { startQuirkydEventLoopWatchdog } from './quirkyd-event-loop-watchdog'
 
 export { parseArgs }
 
@@ -97,6 +99,11 @@ async function startQuirkydRuntime(
   options: QuirkydOptions,
   registerCleanup: (cleanup: QuirkydRuntimeCleanup) => void
 ): Promise<Pick<QuirkydHandle, 'readiness'>> {
+  // Read before startQuirkydDaemon consumes the supervised flag; only a supervised server exits on a long stall.
+  const eventLoopWatchdog = startQuirkydEventLoopWatchdog({
+    supervised: process.env[QUIRKY_SERVE_SUPERVISED_ENV] === '1'
+  })
+  registerCleanup(() => eventLoopWatchdog?.stop())
   // Started first so the login-shell probe overlaps the imports and store startup below.
   const loginEnvironment = adoptWslHostLoginEnvironmentLogged()
   const { startQuirkydDaemon, stopQuirkydDaemon } = await import('./quirkyd-daemon-supervision')
