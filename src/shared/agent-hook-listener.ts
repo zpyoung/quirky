@@ -3,7 +3,11 @@ import { resolveAgentStatusIdentity } from './agent-status-identity'
 import { sameAgentStatusTerminalOwner } from './agent-status-terminal-owner'
 import { normalizeAgentStatusPayload, type AgentMainAgentStatus } from './agent-status-types'
 import type { AgentHookSource } from './agent-hook-relay'
-import { extractAgentProviderSession } from './agent-session-resume'
+import {
+  extractAgentProviderSession,
+  readPathFromKeys,
+  type AgentProviderSessionMetadata
+} from './agent-session-resume'
 import { readClaudeBatchSettledRequests } from './agent-hook-listener/claude-settled-permission-requests'
 import { withClaudeToolRequestId } from './agent-hook-listener/claude-tool-request-identity'
 import { isGrokSubagentEvent } from './agent-hook-listener/providers/grok-tool-fields'
@@ -343,11 +347,40 @@ export function normalizeHookPayload(
         }
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
-    ...(providerSession ? { providerSession } : {}),
+    ...(providerSession
+      ? {
+          providerSession: withAgentCwd(providerSession, source, previousStatus, hookPayloadRecord)
+        }
+      : {}),
     ...(providerSessionOnly ? { providerSessionOnly: true } : {}),
     ...dispatched.hostTurnSignals,
     payload: transportPayload
   }
+}
+
+/**
+ * The folder the pane's agent started in. Only Claude/Codex hooks are known to report it
+ * (Cursor's cwd is a shell command's).
+ */
+function withAgentCwd(
+  providerSession: AgentProviderSessionMetadata,
+  source: AgentHookSource,
+  previous: AgentHookEventPayload | undefined,
+  hookPayload: Record<string, unknown>
+): AgentProviderSessionMetadata {
+  if (source !== 'claude' && source !== 'codex') {
+    return providerSession
+  }
+  const previousCwd = previous?.source === source ? previous.providerSession?.cwd : undefined
+  // Claude's hook cwd follows its Bash tool's `cd`; /clear and compact restart in the same process.
+  const keepsPreviousFolder =
+    previous?.providerSession?.id === providerSession.id ||
+    (source === 'claude' &&
+      hookPayload.hook_event_name === 'SessionStart' &&
+      (hookPayload.source === 'clear' || hookPayload.source === 'compact'))
+  const cwd =
+    previousCwd && keepsPreviousFolder ? previousCwd : readPathFromKeys(hookPayload, ['cwd'])
+  return cwd ? { ...providerSession, cwd } : providerSession
 }
 
 /** A Grok child's session id is its own; the only child row it emits restates the pane's session. */

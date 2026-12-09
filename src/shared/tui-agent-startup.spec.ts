@@ -764,6 +764,20 @@ describe('tui agent startup plans', () => {
     })
   })
 
+  it('resumes an agent from the folder it ran in when the pane starts elsewhere', () => {
+    const resume = (cwd: string, launchCwd: string) =>
+      buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: 's1', cwd },
+        cmdOverrides: {},
+        platform: 'darwin',
+        launchCwd
+      })?.launchCommand
+
+    expect(resume('/repo/pkg', '/repo')).toBe("cd '/repo/pkg' && claude '--resume' 's1'")
+    expect(resume('/repo/', '/repo')).toBe("claude '--resume' 's1'")
+  })
+
   it('launches Devin with the prompt on argv behind a -- separator', () => {
     const plan = buildAgentStartupPlan({
       agent: 'devin',

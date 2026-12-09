@@ -509,4 +509,37 @@ describe('the main agent verdict from an inferred interrupt', () => {
       mainAgent: { state: 'done', outcome: 'cancellation', stateStartedAt: settledAt }
     })
   })
+
+  it('records the folder a Claude session started in, not the one its Bash tool moved to', () => {
+    const sessionId = '55555555-5555-4555-8555-555555555555'
+    normalizeAndAccept(state, 'claude', {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: sessionId,
+      prompt: 'go',
+      cwd: '/repo/pkg'
+    })
+    // Claude's hook cwd follows `cd` inside its Bash tool.
+    const afterCd = normalizeAndAccept(state, 'claude', {
+      hook_event_name: 'PostToolUse',
+      session_id: sessionId,
+      tool_name: 'Bash',
+      cwd: '/repo/pkg/sub'
+    })
+    const cleared = normalizeAndAccept(state, 'claude', {
+      hook_event_name: 'SessionStart',
+      source: 'clear',
+      session_id: '66666666-6666-4666-8666-666666666666',
+      cwd: '/repo/pkg'
+    })
+    const resumedElsewhere = normalizeAndAccept(state, 'claude', {
+      hook_event_name: 'SessionStart',
+      source: 'resume',
+      session_id: '77777777-7777-4777-8777-777777777777',
+      cwd: '/elsewhere'
+    })
+
+    expect(afterCd?.providerSession).toMatchObject({ id: sessionId, cwd: '/repo/pkg' })
+    expect(cleared?.providerSession?.cwd).toBe('/repo/pkg')
+    expect(resumedElsewhere?.providerSession?.cwd).toBe('/elsewhere')
+  })
 })

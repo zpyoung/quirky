@@ -45,6 +45,8 @@ export type AgentProviderSessionMetadata = {
    *  `id` alone fails. Claude/Codex still resume by id; Pi uses its reported
    *  `session_file` as the authoritative `--session` resume locator. */
   transcriptPath?: string
+  /** Folder the agent ran in; resume runs there, not the pane's start folder. */
+  cwd?: string
 }
 
 export type SleepingAgentLaunchConfig = {
@@ -127,7 +129,7 @@ function readSessionId(record: Record<string, unknown>, keys: readonly string[])
 /** The agent hook's authoritative transcript/rollout path, when present. Used by
  *  native chat to read the exact file rather than reconstructing it from the
  *  session id (which recent Claude Code no longer matches to the file name). */
-function readTranscriptPathFromKeys(
+export function readPathFromKeys(
   record: Record<string, unknown>,
   keys: readonly string[]
 ): string | undefined {
@@ -149,7 +151,7 @@ function withTranscriptPath(
   payload: Record<string, unknown>,
   keys: readonly string[] = ['transcript_path', 'transcriptPath']
 ): AgentProviderSessionMetadata {
-  const transcriptPath = readTranscriptPathFromKeys(payload, keys)
+  const transcriptPath = readPathFromKeys(payload, keys)
   return transcriptPath ? { ...metadata, transcriptPath } : metadata
 }
 
@@ -172,8 +174,22 @@ export function normalizeAgentProviderSession(raw: unknown): AgentProviderSessio
   }
   // Why: persisted/relay metadata crosses a trust boundary too; apply the same
   // control-character rejection used for hook-reported transcript paths.
-  const transcriptPath = readTranscriptPathFromKeys(record, ['transcriptPath'])
-  return transcriptPath ? { key, id, transcriptPath } : { key, id }
+  const transcriptPath = readPathFromKeys(record, ['transcriptPath'])
+  const cwd = readPathFromKeys(record, ['cwd'])
+  return {
+    key,
+    id,
+    ...(transcriptPath ? { transcriptPath } : {}),
+    ...(cwd ? { cwd } : {})
+  }
+}
+
+/** Older hosts' strict ensureAgentSession schema rejects the newer `cwd` field. */
+export function agentProviderSessionForEnsure(
+  providerSession: AgentProviderSessionMetadata
+): AgentProviderSessionMetadata {
+  const { cwd: _cwd, ...identity } = providerSession
+  return identity
 }
 
 /** Compare the provider-owned values that identify the CLI resume target.
