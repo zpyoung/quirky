@@ -101,12 +101,22 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
 
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
   protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord, orphaned: boolean): string | null {
-    const tab = orphaned
-      ? undefined
-      : this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[pty.worktreeId]?.find(
-          (candidate) => candidate.id === pty.tabId
-        )
+    const tab = orphaned ? undefined : this.findSavedTerminalTab(pty.worktreeId, pty.tabId)
     return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
+  }
+
+  /** A saved tab's manual name, for rows built before a PTY record exists. */
+  protected getSavedTerminalTabCustomTitle(
+    worktreeId: string,
+    tabId: string | null
+  ): string | null {
+    return this.findSavedTerminalTab(worktreeId, tabId)?.customTitle?.trim() || null
+  }
+
+  private findSavedTerminalTab(worktreeId: string, tabId: string | null) {
+    return this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree[worktreeId]?.find(
+      (candidate) => candidate.id === tabId
+    )
   }
 
   protected getLiveLeafForHandle(handle: string): {

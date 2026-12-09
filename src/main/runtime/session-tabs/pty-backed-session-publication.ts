@@ -3,7 +3,6 @@ import { QuirkyRuntimeWithHasLiveOrPersistedServeOrSshOwnedPtyBinding } from '..
 import type { RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
 import { normalizeCompatibleAgentTitleForOwner } from '../../../shared/agent-title-owner'
 import { getLatestPtyTitle } from '../runtime-worktree-status-projection'
-import type { QuirkyRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../terminal/query/pty-terminal-summary'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeMobileSessionTerminalTab
@@ -21,8 +20,9 @@ import {
 export abstract class QuirkyRuntimeWithPublishPtyBackedMobileSessionTerminal extends QuirkyRuntimeWithHasLiveOrPersistedServeOrSshOwnedPtyBinding {
   protected abstract markPaneLiveTitlesDirty(): void
   protected abstract getSavedTerminalTabCustomTitle(
-    ...args: Parameters<PtyTerminalSummaryMethods['getSavedTerminalTabCustomTitle']>
-  ): ReturnType<PtyTerminalSummaryMethods['getSavedTerminalTabCustomTitle']>
+    worktreeId: string,
+    tabId: string | null
+  ): string | null
   protected abstract isMobileSessionSurfaceMembershipAllowed(
     ...args: Parameters<
       TouchMobileSessionTabsForWorktreeMethods['isMobileSessionSurfaceMembershipAllowed']

@@ -19,7 +19,6 @@ import { deriveRemoteRuntimeTerminalCreateHandle } from '../../remote-runtime-te
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import { placeCreatedSessionTab } from '../../../../shared/session-tab-placement'
 import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-order'
-import type { QuirkyRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
 import {
   buildHeadlessMobileSessionTabGroups,
   buildMaterializedHeadlessParentLayout,
@@ -53,8 +52,9 @@ export type OwnedMobileTerminalCreateOptions = {
 
 export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends QuirkyRuntimeWithResolveMobileSessionTerminalCommand {
   protected abstract getSavedTerminalTabCustomTitle(
-    ...args: Parameters<PtyTerminalSummaryMethods['getSavedTerminalTabCustomTitle']>
-  ): ReturnType<PtyTerminalSummaryMethods['getSavedTerminalTabCustomTitle']>
+    worktreeId: string,
+    tabId: string | null
+  ): string | null
 
   private readonly ownedMobileDispatchRecipes = new Map<
     string,
