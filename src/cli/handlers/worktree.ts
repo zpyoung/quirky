@@ -29,6 +29,8 @@ import {
   resolveCurrentWorktreeSelector
 } from '../selectors'
 import type { HostScopedWorktreeSelection } from '../caller-host-worktree-selection'
+import { resolveLiveCallerWorkspace } from '../caller-workspace'
+import { worktreeIdsEqual } from '../../shared/worktree/id'
 import { parseCliAgent, readCliAgentLaunch, type CliAgentChoice } from '../agent-launch-request'
 import { createWorktreeWithAgent } from './worktree-create-agent-launch'
 import { printLineageSummary } from './worktree-lineage-summary'
@@ -183,15 +185,25 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         // Why: agent shells can lose QUIRKY_TERMINAL_HANDLE while still running
         // inside an Quirky worktree. Cwd keeps CLI-created children nestable and
         // lets create infer the repo for the common current-workspace case.
-        cwdParentWorktree = await resolveCurrentWorktreeSelection(cwd, client)
-      } catch {
-        cwdParentWorktree = undefined
+        cwdParentWorktree = await resolveCurrentWorktreeSelection(cwd, client, {
+          inferRepo: needsCwdRepoInference,
+          callerWorktreeId: process.env.QUIRKY_WORKTREE_ID
+        })
+      } catch (error) {
+        if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
+          throw error
+        }
       }
     }
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue')
     const activate = flags.get('activate') === true || flags.get('run-hooks') === true
     const name = getRequiredStringFlag(flags, 'name')
-    const repoTarget = await getCreateRepoTarget(flags, cwdParentWorktree, client)
+    const repoTarget = {
+      ...(await getCreateRepoTarget(flags, cwdParentWorktree, client)),
+      ...(needsCwdRepoInference && cwdParentWorktree?.hostId && cwdParentWorktree.hostId !== 'local'
+        ? { repoHostId: cwdParentWorktree.hostId }
+        : {})
+    }
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
     const linkedItems = referenceInputs
       ? await resolveReferenceInputs(context, referenceInputs)
@@ -218,7 +230,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       parentWorktree: explicitParentWorktree,
       ...(explicitParentWorkspace ? { parentWorkspace: explicitParentWorkspace } : {}),
       ...(envParentWorkspace ? { envParentWorkspace } : {}),
-      ...(cwdParentWorktree ? { cwdParentWorktree: cwdParentWorktree.selector } : {}),
+      ...(cwdParentWorktree && !cwdParentWorktree.parentAmbiguous
+        ? { cwdParentWorktree: cwdParentWorktree.selector }
+        : {}),
       noParent,
       callerTerminalHandle,
       // Why: marks the workspace as CLI-created so the sidebar can badge and
@@ -290,6 +304,19 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError(
         'invalid_argument',
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
+      )
+    }
+    const caller = await resolveLiveCallerWorkspace(client)
+    if (
+      caller?.hostId === hostId &&
+      worktreeIdsEqual(caller.worktreeId, resolved.result.worktree.id)
+    ) {
+      throw new RuntimeClientError(
+        caller.kind === 'terminal'
+          ? 'caller_terminal_in_target_workspace'
+          : 'caller_session_in_target_workspace',
+        `quirky worktree rm would stop the ${caller.kind} running it (${caller.handle}). Nothing was removed.`,
+        { nextSteps: ['Run the same command from another workspace.'] }
       )
     }
     const result = await client.call<RuntimeWorktreeRemoveResult>('worktree.rm', {
