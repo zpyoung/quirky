@@ -35,7 +35,6 @@ export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
     if (
       session.disposed ||
       !ptyId ||
-      !isRemoteRuntimePtyId(ptyId) ||
       session.remoteProgramRedrawRestore !== null ||
       // Why: a claim sent while the stream is recovering is only deferred, and recovery replays
       // just the last grid, so the short one would never reach the program.
@@ -98,6 +97,10 @@ export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
     if (!session.transport.resize(cols, nudgeRows, { claim: true })) {
       finish()
       return
+    }
+    if (!isRemoteRuntimePtyId(ptyId)) {
+      // Why: local main never confirms a desktop fit; IPC order alone keeps the two sizes distinct.
+      scheduleRestore()
     }
     recordTerminalFreezeBreadcrumb('remote-program-redraw', {
       id: redactPtyIdForDiagnostics(ptyId),
