@@ -7,20 +7,16 @@ export function detectCsvDelimiter(filePath: string, content: string): string {
   if (filePath.toLowerCase().endsWith('.tsv')) {
     return '\t'
   }
-  // Include semicolon spreadsheet exports without adding general importer heuristics.
-  // Why: strip a leading UTF-8 BOM so it doesn't get counted as part of the
-  // first cell's characters (and so BOM-prefixed TSVs still sniff correctly).
+  // Strip the UTF-8 BOM before sniffing so it cannot affect first-cell classification.
   let text = content
   if (text.charCodeAt(0) === 0xfeff) {
     text = text.slice(1)
   }
-  // Why: skip leading blank/whitespace-only lines before sniffing. A file that
-  // starts with one or more empty lines would otherwise be classified as comma
-  // (0 tabs vs 0 commas, tie goes to comma), misdetecting blank-leading TSVs.
-  const firstLine = findFirstNonEmptyCsvSniffLine(text)
-  const tabs = countDelimiterOutsideQuotes(firstLine, '\t')
-  const semicolons = countDelimiterOutsideQuotes(firstLine, ';')
-  const commas = countDelimiterOutsideQuotes(firstLine, ',')
+  // Skip blank leading lines and keep quoted header cells within the first logical record.
+  const firstRecord = findFirstNonEmptyCsvSniffRecord(text)
+  const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
+  const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
+  const commas = countDelimiterOutsideQuotes(firstRecord, ',')
   // Keep the existing comma/tab choice unless semicolon strictly wins.
   const existingDelimiter = tabs > commas ? '\t' : ','
   if (semicolons > commas && semicolons > tabs) {
@@ -99,18 +95,23 @@ function hasConsistentExistingCsvColumns(text: string, delimiter: string): boole
   )
 }
 
-function findFirstNonEmptyCsvSniffLine(text: string): string {
-  // Why: delimiter sniffing only needs one representative line; splitting a
-  // pasted or dropped CSV can allocate one array entry per row before render.
+function findFirstNonEmptyCsvSniffRecord(text: string): string {
+  // Scan a representative record without allocating an array entry per pasted/dropped row.
   const scanLength = Math.min(text.length, CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS)
-  let lineStart = 0
-  let lineHasContent = false
+  let recordStart = 0
+  let recordHasContent = false
+  let inQuotes = false
+  let fieldIsEmpty = true
+  let quoteStartedAtFieldStart = false
 
   for (let index = 0; index < scanLength; index += 1) {
     const codeUnit = text.charCodeAt(index)
-    if (codeUnit === LINE_FEED_CODE_UNIT || codeUnit === CARRIAGE_RETURN_CODE_UNIT) {
-      if (lineHasContent) {
-        return text.slice(lineStart, index)
+    if (
+      (codeUnit === LINE_FEED_CODE_UNIT || codeUnit === CARRIAGE_RETURN_CODE_UNIT) &&
+      !(inQuotes && quoteStartedAtFieldStart)
+    ) {
+      if (recordHasContent) {
+        return text.slice(recordStart, index)
       }
       if (
         codeUnit === CARRIAGE_RETURN_CODE_UNIT &&
@@ -119,16 +120,30 @@ function findFirstNonEmptyCsvSniffLine(text: string): string {
       ) {
         index += 1
       }
-      lineStart = index + 1
-      lineHasContent = false
+      recordStart = index + 1
+      fieldIsEmpty = true
       continue
     }
-    if (!lineHasContent && !isCsvSniffWhitespace(codeUnit)) {
-      lineHasContent = true
+    // Mid-cell quotes shield delimiters, but only field-leading quotes extend the record.
+    if (codeUnit === 0x22) {
+      if (inQuotes && index + 1 < scanLength && text.charCodeAt(index + 1) === 0x22) {
+        index += 1
+      } else {
+        if (!inQuotes) {
+          quoteStartedAtFieldStart = fieldIsEmpty
+        }
+        inQuotes = !inQuotes
+      }
+      fieldIsEmpty = false
+    } else if (!inQuotes) {
+      fieldIsEmpty = codeUnit === 0x2c || codeUnit === 0x3b || codeUnit === 0x09
+    }
+    if (!recordHasContent && !isCsvSniffWhitespace(codeUnit)) {
+      recordHasContent = true
     }
   }
 
-  return lineHasContent ? text.slice(lineStart, scanLength) : ''
+  return recordHasContent ? text.slice(recordStart, scanLength) : ''
 }
 
 function isCsvSniffWhitespace(codeUnit: number): boolean {
