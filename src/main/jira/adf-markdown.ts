@@ -34,22 +34,6 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
-function textNode(text: string): JiraAdfRecord {
-  return text ? { type: 'text', text } : { type: 'hardBreak' }
-}
-
-export function textToAdf(text: string): JiraAdfRecord {
-  const lines = text.split(/\r?\n/)
-  return {
-    type: 'doc',
-    version: 1,
-    content: lines.map((line) => ({
-      type: 'paragraph',
-      content: line ? [textNode(line)] : []
-    }))
-  }
-}
-
 function positiveInteger(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : fallback
 }
@@ -262,6 +246,42 @@ function renderCodeBlock(record: JiraAdfRecord, options?: AdfToMarkdownOptions):
   return { kind: 'block', text: ['```', text, '```'].join('\n') }
 }
 
+// Merged or multi-block cells have no pipe-table form, so the caller falls back to plain blocks.
+function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): string | null {
+  const rows: string[][] = []
+  for (const rawRow of asArray(record.content)) {
+    const cells: string[] = []
+    for (const rawCell of asArray(asRecord(rawRow).content)) {
+      const cell = asRecord(rawCell)
+      const attrs = asRecord(cell.attrs)
+      const blocks = asArray(cell.content)
+      if (
+        positiveInteger(attrs.colspan, 1) !== 1 ||
+        positiveInteger(attrs.rowspan, 1) !== 1 ||
+        blocks.length !== 1 ||
+        asRecord(blocks[0]).type !== 'paragraph'
+      ) {
+        return null
+      }
+      cells.push(
+        renderInline(asRecord(blocks[0]).content, options)
+          .replace(/\|/g, '\\|')
+          .replace(/\n/g, '<br>')
+      )
+    }
+    if (cells.length) {
+      rows.push(cells)
+    }
+  }
+  if (rows.length === 0) {
+    return ''
+  }
+  const width = Math.max(...rows.map((row) => row.length))
+  const line = (row: string[]): string =>
+    `| ${Array.from({ length: width }, (_, index) => row[index] ?? '').join(' | ')} |`
+  return [line(rows[0]), line(Array(width).fill('---')), ...rows.slice(1).map(line)].join('\n')
+}
+
 function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {
   const text = joinBlocks(renderBlocks(record.content, options))
   return {
@@ -309,6 +329,12 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
   }
   if (type === 'listItem') {
     return { kind: 'list', text: renderListItem(record, '- ', options) }
+  }
+  if (type === 'table') {
+    const table = renderTable(record, options)
+    if (table !== null) {
+      return { kind: 'block', text: table }
+    }
   }
   if (type === 'taskList') {
     return { kind: 'list', text: renderTaskList(record, options) }
