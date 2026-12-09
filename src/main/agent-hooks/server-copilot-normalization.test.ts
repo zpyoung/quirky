@@ -62,6 +62,20 @@ describe('Copilot hook normalization', () => {
     expect(result?.providerSession).toEqual({ key: 'session_id', id: 'copilot-camel' })
   })
 
+  it("does not take a Copilot helper's own session as the pane's resume identity", () => {
+    const result = _internals.normalizeHookPayload(
+      'copilot',
+      buildBody({
+        hook_event_name: 'PreToolUse',
+        session_id: 'helper-session',
+        agent_id: 'helper-agent',
+        tool_name: 'bash'
+      }),
+      'production'
+    )
+    expect(result?.providerSession).toBeUndefined()
+  })
+
   it('infers Copilot user prompt payloads that omit hook_event_name', () => {
     const result = _internals.normalizeHookPayload(
       'copilot',

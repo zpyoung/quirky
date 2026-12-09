@@ -359,6 +359,8 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     wakeFolderRepoGitUpgradeWatch()
     this.notifier?.reposChanged()
     this.emitClientEvent({ type: 'reposChanged' })
+    // Why: automation owners are projected from projects, so open lists must re-read them.
+    this.notifyAutomationsChanged({ reason: 'definition' })
   }
 
   // Why: automation writes land in the automation service and IPC handlers, so

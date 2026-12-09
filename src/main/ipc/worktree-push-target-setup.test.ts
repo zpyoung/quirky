@@ -25,15 +25,15 @@ export function renderRemoteVerbose(remotes: Record<string, string>): string {
 
 // A stateful fake git: `remotes` maps name -> url. `remote add` mutates it so
 // later lookups see the new remote, matching real git behavior. Defaults
-// `symbolic-ref --short HEAD` to a real branch name, since a worktree's HEAD
+// `symbolic-ref HEAD` to a real branch ref, since a worktree's HEAD
 // always resolves to one (mirrors real git, unlike an empty-stdout stub).
 function makeRepoExec(
   remotes: Record<string, string>,
   checkedOutBranch = 'local-branch'
 ): ExecMock {
   return vi.fn<GitRemoteExec>(async (args: string[]) => {
-    if (args[0] === 'symbolic-ref' && args[1] === '--short' && args[2] === 'HEAD') {
-      return { stdout: `${checkedOutBranch}\n`, stderr: '' }
+    if (args[0] === 'symbolic-ref' && args.includes('HEAD')) {
+      return { stdout: `refs/heads/${checkedOutBranch}\n`, stderr: '' }
     }
     if (args[0] === 'remote' && args.length === 1) {
       return { stdout: Object.keys(remotes).join('\n'), stderr: '' }

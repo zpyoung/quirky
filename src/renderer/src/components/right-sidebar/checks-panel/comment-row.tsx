@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
+import { reviewCommentMarkdown } from './review-comment-markdown'
 import { CommentReactions } from '@/components/github/CommentReactions'
 import { isBotPRComment } from '../../../../../shared/pr-comment-audience'
 import type { GitHubReactionContent, PRComment } from '../../../../../shared/github/comment-types'
@@ -11,13 +12,13 @@ import { formatPrCommentRelativeTime } from '../../../../../shared/pr-comment-ti
 import { translate } from '@/i18n/i18n'
 import {
   buildCopyText,
+  CommentLocationLabel,
   CommentMoreMenu,
   CopyButton,
   isMutablePRConversationComment,
   PRCommentActionBadge,
   QueueForAgentButton,
-  ResolveButton,
-  formatLineRange
+  ResolveButton
 } from './comment-controls'
 
 /** A single comment row — used for both root and reply comments. */
@@ -39,7 +40,8 @@ export function CommentRow({
   onEditComment,
   onDeleteComment,
   onSetReaction,
-  onQueueForAgent
+  onQueueForAgent,
+  onOpenLocation
 }: {
   comment: PRComment
   botAuthorOverrides: ReadonlySet<string>
@@ -63,6 +65,7 @@ export function CommentRow({
     reacted: boolean
   ) => Promise<boolean>
   onQueueForAgent?: () => void
+  onOpenLocation?: (path: string, line: number) => void
 }): React.JSX.Element {
   const automated = isBotPRComment(comment, botAuthorOverrides)
   const canMutateComment = isMutablePRConversationComment(comment)
@@ -199,12 +202,11 @@ export function CommentRow({
             {translate('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
           </span>
         ) : null}
-        {comment.path ? (
-          <span className={presentation.pathBadge} title={comment.path}>
-            {comment.path.split('/').pop()}
-            {formatLineRange(comment) && `:${formatLineRange(comment)}`}
-          </span>
-        ) : null}
+        <CommentLocationLabel
+          comment={comment}
+          className={presentation.pathBadge}
+          onOpenLocation={onOpenLocation}
+        />
         <PRCommentActionBadge
           actionState={actionState}
           isQueued={isQueued}
@@ -245,11 +247,12 @@ export function CommentRow({
             {translate('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
           </span>
         )}
-        {!isReply && comment.path && (
-          <span className={presentation.pathBadge}>
-            {comment.path.split('/').pop()}
-            {formatLineRange(comment) && `:${formatLineRange(comment)}`}
-          </span>
+        {!isReply && (
+          <CommentLocationLabel
+            comment={comment}
+            className={presentation.pathBadge}
+            onOpenLocation={onOpenLocation}
+          />
         )}
         {!isReply ? (
           <PRCommentActionBadge
@@ -321,7 +324,11 @@ export function CommentRow({
           </div>
         ) : (
           <div className={isReply ? presentation.commentBodyReply : presentation.commentBody}>
-            <CommentMarkdown content={comment.body} className={presentation.commentBodyMarkdown} />
+            <CommentMarkdown
+              content={comment.body}
+              className={presentation.commentBodyMarkdown}
+              extension={reviewCommentMarkdown}
+            />
             <CommentReactions
               reactions={comment.reactions}
               onReactionChange={

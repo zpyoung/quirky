@@ -88,7 +88,7 @@ export function gitRepoModuleMock(actual: typeof RepoModule): Record<string, unk
     ...actual,
     // Stub only the functions that spawn git / touch the filesystem.
     isGitRepo,
-    isGitRepoAsync: isGitRepo,
+    inspectGitRepoAccessAsync: vi.fn((path: string) => ({ isRepo: isGitRepo(path) })),
     getGitRepoRoot,
     getGitRepoRootAsync: getGitRepoRoot,
     inspectGitRepoForRegistrationAsync: vi.fn((path: string) => ({

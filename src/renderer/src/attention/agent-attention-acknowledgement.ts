@@ -3,23 +3,39 @@ import {
   type ReadableAgentAttentionUnread
 } from './agent-attention-contract'
 
+export type AgentAttentionTurn = {
+  stateStartedAt: number
+  state?: string
+  sessionBoundary?: boolean
+  stateHistory?: readonly { startedAt: number }[]
+}
+
 /** Subject-keyed turn bookkeeping the acknowledgement policy reads; no surface shape here. */
 export type AgentAttentionTurnRecords = {
-  liveTurns: Record<string, { stateStartedAt: number }>
+  liveTurns: Record<string, AgentAttentionTurn>
   /** Turns kept after their session ended, so a finished agent can still be acknowledged. */
-  retainedTurns: Record<string, { entry: { stateStartedAt: number } }>
+  retainedTurns: Record<string, { entry: AgentAttentionTurn }>
   acknowledgedTurnStartedAt: Record<string, number>
+}
+
+/** A session-boundary idle restates the turn it displaced, so it keeps that turn's identity instead of its arrival time. */
+export function agentAttentionTurnAt(entry: AgentAttentionTurn): number {
+  if (entry.state !== 'done' || entry.sessionBoundary !== true) {
+    return entry.stateStartedAt
+  }
+  return entry.stateHistory?.at(-1)?.startedAt ?? 0
 }
 
 export function readAgentAttentionTurnStartedAt(
   records: Pick<AgentAttentionTurnRecords, 'liveTurns' | 'retainedTurns'>,
   subjectKey: string
 ): number | null {
-  return (
-    records.liveTurns[subjectKey]?.stateStartedAt ??
-    records.retainedTurns[subjectKey]?.entry.stateStartedAt ??
-    null
-  )
+  const live = records.liveTurns[subjectKey]
+  if (live) {
+    return agentAttentionTurnAt(live)
+  }
+  const retained = records.retainedTurns[subjectKey]
+  return retained ? agentAttentionTurnAt(retained.entry) : null
 }
 
 /** A turn is unread until acknowledged at or after its start; with no turn there is nothing to read. */
@@ -56,13 +72,15 @@ export function computeAgentAcknowledgementTargets(
   }
   const targets: string[] = []
   const acknowledgedAt = records.acknowledgedTurnStartedAt[subjectKey] ?? 0
-  if (isAgentTurnUnacknowledged(acknowledgedAt, records.liveTurns[subjectKey]?.stateStartedAt)) {
+  const live = records.liveTurns[subjectKey]
+  if (isAgentTurnUnacknowledged(acknowledgedAt, live ? agentAttentionTurnAt(live) : undefined)) {
     targets.push(subjectKey)
   }
+  const retained = records.retainedTurns[subjectKey]
   if (
     isAgentTurnUnacknowledged(
       acknowledgedAt,
-      records.retainedTurns[subjectKey]?.entry.stateStartedAt
+      retained ? agentAttentionTurnAt(retained.entry) : undefined
     )
   ) {
     targets.push(subjectKey)

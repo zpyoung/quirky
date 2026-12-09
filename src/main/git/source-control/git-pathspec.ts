@@ -23,6 +23,11 @@ export function literalPathspec(filePath: string, options: GitRuntimeOptions): s
   return `:(literal)${runtimePath}`
 }
 
+/** The path as Git prints it in status output. */
+export function gitReportedPath(filePath: string, options: GitRuntimeOptions): string {
+  return options.wslDistro ? filePath.replace(/\\/g, '/') : filePath
+}
+
 /**
  * Length of the line the OS will actually be handed, wrapper included.
  *
@@ -67,7 +72,8 @@ export function bulkPathspecCommands(
   leadingArgs: readonly string[],
   filePaths: readonly string[],
   worktreePath: string,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  toPathspec: (filePath: string) => string = (filePath) => literalPathspec(filePath, options)
 ): string[][] {
   // Budget belongs to the host that spawns; the overhead measured above belongs to the transport.
   const budget = process.platform === 'win32' ? MAX_COMMAND_LINE_CHARS : POSIX_COMMAND_LINE_BUDGET
@@ -76,7 +82,7 @@ export function bulkPathspecCommands(
   let pathspecs: string[] = []
   let length = baseLength
   for (const filePath of filePaths) {
-    const pathspec = literalPathspec(filePath, options)
+    const pathspec = toPathspec(filePath)
     const cost =
       finishedCommandLineLength([...leadingArgs, pathspec], worktreePath, options) - baseLength
     if (pathspecs.length > 0 && (pathspecs.length >= BULK_CHUNK_SIZE || length + cost > budget)) {

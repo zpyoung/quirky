@@ -202,12 +202,13 @@ describe('git RPC methods', () => {
       })
     )
 
-    // A local dispatch sets no clientKind and no signal, so both trailing arguments stay undefined.
+    // A local dispatch sets no clientKind, signal, or oldPath, so trailing arguments stay undefined.
     expect(runtime.getRuntimeGitDiff).toHaveBeenCalledWith(
       'id:wt-1',
       'src/index.ts',
       false,
       true,
+      undefined,
       undefined,
       undefined
     )
@@ -233,7 +234,8 @@ describe('git RPC methods', () => {
       false,
       true,
       undefined,
-      controller.signal
+      controller.signal,
+      undefined
     )
   })
 

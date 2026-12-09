@@ -73,6 +73,7 @@ describe('registerNotificationHandlers', () => {
     getAllWindowsMock.mockReturnValue([popoutWindow, mainWindow] as never)
     getTrustedUIRendererWindowMock.mockReturnValue(mainWindow)
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -130,6 +131,7 @@ describe('registerNotificationHandlers', () => {
     }
     getTrustedUIRendererWindowMock.mockReturnValue(mainWindow)
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -182,6 +184,7 @@ describe('registerNotificationHandlers', () => {
       webContents: { send: webContentsSend }
     })
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -214,6 +217,7 @@ describe('registerNotificationHandlers', () => {
 
   it('clears the retained notification fallback timer when the native notification closes', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -241,6 +245,7 @@ describe('registerNotificationHandlers', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       registerNotificationHandlers({
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -272,6 +277,7 @@ describe('registerNotificationHandlers', () => {
 
   it('closes the previous native notification when replacing the same id', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -303,6 +309,7 @@ describe('registerNotificationHandlers', () => {
 
   it('confirms explicit test notifications after the native show event', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -331,6 +338,7 @@ describe('registerNotificationHandlers', () => {
 
   it('reports not-displayed when explicit test notifications never show', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,

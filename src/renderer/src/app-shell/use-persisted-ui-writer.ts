@@ -171,6 +171,7 @@ export function usePersistedUIWriter(): void {
       alwaysShowDefaultBranchWorkspace: s.alwaysShowDefaultBranchWorkspace,
       explorerDisplayRootByWorktree: s.explorerDisplayRootByWorktree,
       showDotfilesByWorktree: s.showDotfilesByWorktree,
+      notificationsMutedByWorktree: s.notificationsMutedByWorktree,
       filterRepoIds: s.filterRepoIds,
       savedWorkspaceViews: s.savedWorkspaceViews,
       workspaceTagFilter: s.workspaceTagFilter,

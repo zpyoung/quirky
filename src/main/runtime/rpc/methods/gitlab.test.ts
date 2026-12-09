@@ -69,7 +69,8 @@ describe('gitlab RPC methods', () => {
         state: 'opened',
         page: 1,
         perPage: 25,
-        query: 'bug'
+        query: 'bug',
+        involvement: 'reviewing'
       })
     )
     await dispatcher.dispatch(
@@ -217,7 +218,14 @@ describe('gitlab RPC methods', () => {
       force: true,
       host: 'gitlab.example.com'
     })
-    expect(runtime.listGitLabRepoMRs).toHaveBeenCalledWith('id:repo-1', 'opened', 1, 25, 'bug')
+    expect(runtime.listGitLabRepoMRs).toHaveBeenCalledWith(
+      'id:repo-1',
+      'opened',
+      1,
+      25,
+      'bug',
+      'reviewing'
+    )
     expect(runtime.listGitLabRepoWorkItems).toHaveBeenCalledWith(
       'id:repo-1',
       'opened',
@@ -266,7 +274,13 @@ describe('gitlab RPC methods', () => {
     )
     expect(runtime.getGitLabRepoJobTrace).toHaveBeenCalledWith('id:repo-1', 99, projectRef)
     expect(runtime.retryGitLabRepoJob).toHaveBeenCalledWith('id:repo-1', 99, projectRef)
-    expect(runtime.mergeGitLabRepoMR).toHaveBeenCalledWith('id:repo-1', 8, 'squash', projectRef)
+    expect(runtime.mergeGitLabRepoMR).toHaveBeenCalledWith(
+      'id:repo-1',
+      8,
+      'squash',
+      projectRef,
+      undefined
+    )
     expect(runtime.updateGitLabRepoMRState).toHaveBeenCalledWith(
       'id:repo-1',
       8,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY,
   WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY,
   WORKTREE_TAGS_RUNTIME_CAPABILITY
 } from '../../../../../shared/worktree-runtime-capabilities'
@@ -27,19 +28,27 @@ async function uiUpdateForPairedHost(update: UiUpdate): Promise<UiUpdate> {
   if (!environment) {
     return update
   }
-  const [supportsTags, supportsViewActivityFilters, supportsBots] = await Promise.all([
-    runtimeEnvironmentSupportsCapability(environment.id, WORKTREE_TAGS_RUNTIME_CAPABILITY).catch(
-      () => false
-    ),
-    probeHostSupportsViewActivityFilters(environment.id),
-    update.rightSidebarTab === 'bots'
-      ? runtimeEnvironmentSupportsCapability(environment.id, BOTS_CAPABILITY).catch(() => false)
-      : Promise.resolve(true)
-  ])
+  const [supportsTags, supportsViewActivityFilters, supportsNotificationsMute, supportsBots] =
+    await Promise.all([
+      runtimeEnvironmentSupportsCapability(environment.id, WORKTREE_TAGS_RUNTIME_CAPABILITY).catch(
+        () => false
+      ),
+      probeHostSupportsViewActivityFilters(environment.id),
+      'notificationsMutedByWorktree' in update
+        ? runtimeEnvironmentSupportsCapability(
+            environment.id,
+            UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY
+          ).catch(() => false)
+        : Promise.resolve(true),
+      update.rightSidebarTab === 'bots'
+        ? runtimeEnvironmentSupportsCapability(environment.id, BOTS_CAPABILITY).catch(() => false)
+        : Promise.resolve(true)
+    ])
   const trimmed = omitUiFieldsUnsupportedByOlderHost(
     update,
     supportsTags,
-    supportsViewActivityFilters
+    supportsViewActivityFilters,
+    supportsNotificationsMute
   )
   // a host without bots rejects the whole write over an unknown tab
   return supportsBots ? trimmed : { ...trimmed, rightSidebarTab: 'avatar' }

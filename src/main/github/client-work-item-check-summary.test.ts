@@ -96,6 +96,7 @@ describe('work item checksSummary', () => {
       total: 3,
       passed: 2,
       failed: 0,
+      cancelled: 0,
       pending: 0,
       neutral: 1
     })
@@ -121,6 +122,7 @@ describe('work item checksSummary', () => {
       total: 2,
       passed: 1,
       failed: 0,
+      cancelled: 0,
       pending: 1,
       neutral: 0
     })

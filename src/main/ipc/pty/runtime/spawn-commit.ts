@@ -89,7 +89,7 @@ async function commitReservedRuntimePtySpawn(ctx: RuntimePtySpawnState) {
     }
     // Why here: an adoption returns before the commit site below.
     ctx.deps.runtime?.noteTerminalSpawnCommit?.(
-      ctx.result,
+      { ...ctx.result, spawnRequestedAt: ctx.spawnRequestedAt },
       ctx.hostSessionBinding?.expectedSourceBinding
     )
     ctx.deps.runtime?.registerPreAllocatedHandleForPty(ctx.result.id, owner.surface.terminalHandle)
@@ -196,7 +196,7 @@ async function commitReservedRuntimePtySpawn(ctx: RuntimePtySpawnState) {
   // Why after registration: a spawn discarded for a failed save or rejected for exiting during
   // start must not record facts or end a stop.
   ctx.deps.runtime?.noteTerminalSpawnCommit?.(
-    ctx.result,
+    { ...ctx.result, spawnRequestedAt: ctx.spawnRequestedAt },
     ctx.hostSessionBinding?.expectedSourceBinding
   )
   if (args.preAllocatedHandle && !ctx.stablePaneOwner?.handle) {

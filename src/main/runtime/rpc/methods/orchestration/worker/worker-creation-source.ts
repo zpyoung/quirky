@@ -36,7 +36,22 @@ export async function resolveWorkerCreationSource(args: {
     }
     return { repoSelector: repo, parentWorktreeId: undefined }
   }
-  const coordinator = await args.runtime.showManagedWorktree(`id:${coordinatorWorkspaceId}`)
+  // an explicit repo is all a top-level worktree needs, so a caller Quirky does not manage can still use it
+  if (args.requestedWorktree === 'new-top-level' && repo) {
+    return { repoSelector: repo, parentWorktreeId: undefined }
+  }
+  const coordinator = await args.runtime
+    .showManagedWorktree(`id:${coordinatorWorkspaceId}`)
+    .catch((error: unknown) => {
+      if (error instanceof Error && error.message === 'selector_not_found') {
+        throw new OrchestrationError(
+          'invalid_argument',
+          `The dispatching terminal's workspace could not be resolved to a git worktree Quirky manages, which --worktree ${args.requestedWorktree} needs; run from one, or pass --worktree new-top-level --repo <selector>. No effects were applied.`,
+          { effectsApplied: false }
+        )
+      }
+      throw error
+    })
   return {
     repoSelector: repo ?? coordinator.repoId,
     parentWorktreeId: args.requestedWorktree === 'new-child' ? coordinator.id : undefined

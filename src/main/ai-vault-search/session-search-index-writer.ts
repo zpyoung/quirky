@@ -292,7 +292,7 @@ export class SessionSearchIndexWriter {
           // — including this read's own committed chunks — goes with it.
           this.dropSession(session)
           session = null
-          this.records.upsertFile(candidate, outcome.byteOffset, null)
+          this.records.upsertFile(candidate, outcome.byteOffset, null, outcome.prefixHash)
         } else {
           if (replaced) {
             session ??= this.records.createSessionRow(candidate)
@@ -315,12 +315,13 @@ export class SessionSearchIndexWriter {
             // session they hang off is written with whatever the parser has
             // decoded rather than left empty until a read that may never end.
             // `add` refuses to chunk without this, so it is never absent here.
-            this.records.updateProvisionalSession(session, named)
+            this.records.updateProvisionalSession(session, named, candidate)
           }
           this.records.upsertFile(
             candidate,
             outcome ? outcome.byteOffset : PARTIAL_FILE_CURSOR,
-            session
+            session,
+            outcome?.prefixHash
           )
         }
         db.exec('COMMIT')

@@ -3,12 +3,15 @@
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repo-types'
+import type { GitLabMRInvolvement } from '../../../shared/gitlab-types'
 
 const rpc = vi.hoisted(() => ({ call: vi.fn() }))
 
+const supportsCapability = vi.hoisted(() => vi.fn())
+
 vi.mock('@/runtime/runtime-rpc-client', () => ({
   callRuntimeRpc: rpc.call,
-  runtimeEnvironmentSupportsCapability: vi.fn()
+  runtimeEnvironmentSupportsCapability: supportsCapability
 }))
 
 import {
@@ -28,6 +31,7 @@ const glListIssues = vi.fn()
 
 beforeEach(() => {
   rpc.call.mockReset().mockResolvedValue({ items: [{ id: 'i1', updatedAt: '2026-10-01' }] })
+  supportsCapability.mockReset().mockResolvedValue(true)
   glListIssues.mockReset().mockRejectedValue(new Error('Access denied: unknown repository path'))
   Object.assign(window, { api: { gl: { listIssues: glListIssues } } })
 })
@@ -51,7 +55,14 @@ describe('useTaskPageGitLabLoading', () => {
         gitlabView: 'issues',
         setGitlabTodos: vi.fn(),
         setGitlabTodosLoading: vi.fn(),
-        activeGitlabFilter: 'opened'
+        activeGitlabFilter: 'opened',
+        gitlabMRInvolvement: null,
+        gitlabItems: [],
+        gitlabError: null,
+        gitlabLoading: false,
+        displayedGitLabItems: [],
+        gitlabListQueryKey: null,
+        setGitlabListQueryKey: vi.fn()
       })
     )
 
@@ -92,7 +103,14 @@ describe('useTaskPageGitLabLoading', () => {
         gitlabView: 'issues',
         setGitlabTodos: vi.fn(),
         setGitlabTodosLoading: vi.fn(),
-        activeGitlabFilter: 'opened'
+        activeGitlabFilter: 'opened',
+        gitlabMRInvolvement: null,
+        gitlabItems: [],
+        gitlabError: null,
+        gitlabLoading: false,
+        displayedGitLabItems: [],
+        gitlabListQueryKey: null,
+        setGitlabListQueryKey: vi.fn()
       })
     )
   }
@@ -169,5 +187,64 @@ describe('useTaskPageGitLabLoading', () => {
 
     expect(rpc.call).toHaveBeenCalledTimes(GITLAB_TASK_FETCH_CONCURRENCY)
     expect(setGitlabItems).not.toHaveBeenCalled()
+  })
+
+  function renderMergeRequestsHook(
+    involvement: GitLabMRInvolvement | null,
+    setGitlabError = vi.fn()
+  ) {
+    return renderHook(() =>
+      useTaskPageGitLabLoading({
+        selectedRepos: [serverRepo],
+        selectedReposKey: 'server-repo',
+        primaryRepo: serverRepo,
+        taskSource: 'gitlab',
+        setGitlabItems: vi.fn(),
+        setGitlabLoading: vi.fn(),
+        setGitlabError,
+        gitlabRefreshNonce: 0,
+        gitlabView: 'mrs',
+        setGitlabTodos: vi.fn(),
+        setGitlabTodosLoading: vi.fn(),
+        activeGitlabFilter: 'opened',
+        gitlabMRInvolvement: involvement,
+        gitlabItems: [],
+        gitlabError: null,
+        gitlabLoading: false,
+        displayedGitLabItems: [],
+        gitlabListQueryKey: null,
+        setGitlabListQueryKey: vi.fn()
+      })
+    )
+  }
+
+  it("asks the server for the signed-in user's merge requests when a who chip is lit", async () => {
+    renderMergeRequestsHook('reviewing')
+
+    await waitFor(() =>
+      expect(rpc.call).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'build-box' },
+        'gitlab.listMRs',
+        expect.objectContaining({ involvement: 'reviewing' }),
+        expect.anything()
+      )
+    )
+  })
+
+  it('refuses a who filter on a server that would drop it instead of listing everyone', async () => {
+    supportsCapability.mockResolvedValue(false)
+    const setGitlabError = vi.fn()
+
+    renderMergeRequestsHook('authored', setGitlabError)
+
+    await waitFor(() =>
+      expect(setGitlabError).toHaveBeenCalledWith(expect.stringContaining('newer Quirky server'))
+    )
+    expect(rpc.call).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'gitlab.listMRs',
+      expect.anything(),
+      expect.anything()
+    )
   })
 })

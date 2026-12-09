@@ -69,7 +69,7 @@ export async function getMergeRequest(
     }
     // Why: older GitLab instances expose `pipeline` instead of `head_pipeline`; try both.
     const pipelineStatus = derivePipelineStatus(data.head_pipeline ?? data.pipeline ?? null)
-    return mapMRInfo(data, pipelineStatus)
+    return { ...mapMRInfo(data, pipelineStatus), ...(projectRef ? { projectRef } : {}) }
   } catch {
     return null
   } finally {
@@ -117,7 +117,7 @@ export async function getMergeRequestForBranch(
         pipeline?: { status?: string } | null
       }
       const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
-      return mapMRInfo(raw, pipelineStatus)
+      return { ...mapMRInfo(raw, pipelineStatus), projectRef }
     }
     if (branchName) {
       const { stdout } = await glabExecFileAsync(
@@ -140,7 +140,7 @@ export async function getMergeRequestForBranch(
         const raw = data[0]
         // Why: older GitLab list payloads expose `pipeline` instead of `head_pipeline`.
         const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
-        const info = mapMRInfo(raw, pipelineStatus)
+        const info = { ...mapMRInfo(raw, pipelineStatus), projectRef }
         // Why (#9171): discard a non-open implicit branch match on the repo default branch.
         const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
           state: info.state,

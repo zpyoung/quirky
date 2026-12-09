@@ -18,7 +18,7 @@ import type { CodexApprovalsReviewer } from './codex-subagent-reviewer'
 import {
   finishCodexSubagent,
   setCodexSubagentModel,
-  upsertCodexSubagent,
+  upsertCodexSubagentFromParentActivity,
   type CodexSubagentRoster
 } from './codex-subagent-roster'
 
@@ -109,6 +109,7 @@ function readActivity(recordValue: JsonRecord):
       description?: string
       kind: 'started' | 'interacted' | 'interrupted'
       startedAt: number
+      occurredAt?: number
     }
   | undefined {
   if (recordValue.type !== 'event_msg') {
@@ -126,15 +127,17 @@ function readActivity(recordValue: JsonRecord):
   ) {
     return undefined
   }
+  const occurredAt =
+    typeof payload.occurred_at_ms === 'number' && Number.isFinite(payload.occurred_at_ms)
+      ? payload.occurred_at_ms
+      : undefined
   return {
     id,
     description:
       typeof payload.agent_path === 'string' ? payload.agent_path.trim() || undefined : undefined,
     kind: rawKind,
-    startedAt:
-      typeof payload.occurred_at_ms === 'number' && Number.isFinite(payload.occurred_at_ms)
-        ? payload.occurred_at_ms
-        : Date.now()
+    startedAt: occurredAt ?? Date.now(),
+    ...(occurredAt === undefined ? {} : { occurredAt })
   }
 }
 
@@ -251,6 +254,12 @@ export function reconcileCodexSubagentTranscript(
     parentRecords === undefined
       ? undefined
       : (readApprovalsReviewer(parentRecords) ?? state.approvalsReviewer)
+  // Hook-only and restored children may predate the bounded parent transcript read.
+  for (const [id, child] of roster) {
+    if (!state.subagents.has(id)) {
+      state.subagents.set(id, { offset: 0, carry: '', startedAt: child.startedAt })
+    }
+  }
   for (const recordValue of parentRecords ?? []) {
     const turnEnd = readTurnEnd(recordValue)
     if (turnEnd) {
@@ -278,10 +287,10 @@ export function reconcileCodexSubagentTranscript(
     }
     tracked.description = activity.description ?? tracked.description
     state.subagents.set(activity.id, tracked)
-    upsertCodexSubagent(
+    upsertCodexSubagentFromParentActivity(
       roster,
       activity.id,
-      { description: tracked.description, state: 'working' },
+      { description: tracked.description, occurredAt: activity.occurredAt },
       tracked.startedAt
     )
   }

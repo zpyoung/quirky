@@ -95,7 +95,6 @@ function inspect(result: RuntimeTerminalProcessInspection, roundTripMs = 20): Pr
       getExpectedIncarnationId: () => INCARNATION
     } as unknown as AgentCompletionCoordinatorOptions,
     state,
-    identityScope: {} as never,
     clearAgentRunEvidence: vi.fn(),
     hasPendingHookDone: () => false,
     scheduleNextPoll: vi.fn(),

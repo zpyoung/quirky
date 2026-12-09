@@ -36,6 +36,8 @@ import {
   resolveCodexPaneStatus,
   setCodexMainAgentTurnState
 } from './codex-state'
+import { isForeignEphemeralCodexThread } from './codex-ephemeral-threads'
+import { pendingCodexAsyncQuestion, trackCodexAsyncQuestions } from './codex-async-questions'
 
 export function buildCodexStatusPayload(
   state: HookListenerState,
@@ -51,6 +53,11 @@ export function buildCodexStatusPayload(
       })
     : (state.lastToolByPaneKey.get(paneKey) ?? {})
   const lead = state.codexLeadStateByPaneKey.get(paneKey)
+  // An approval or blocking question on screen wins; otherwise a waiting row shows the open async question.
+  const asyncQuestion =
+    options.stateName === 'waiting' && !snapshot.interactivePrompt
+      ? pendingCodexAsyncQuestion(state, paneKey)
+      : undefined
 
   return normalizeAgentStatusPayload({
     state: options.stateName,
@@ -60,9 +67,9 @@ export function buildCodexStatusPayload(
     }),
     agentType: 'codex',
     model: lead?.model,
-    toolName: snapshot.toolName,
+    toolName: asyncQuestion?.toolName ?? snapshot.toolName,
     toolInput: snapshot.toolInput,
-    interactivePrompt: snapshot.interactivePrompt,
+    interactivePrompt: asyncQuestion?.prompt ?? snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     interrupted: mainAgentTurnInterrupted(lead),
@@ -103,12 +110,24 @@ export function normalizeCodexSubagentLifecycleEvent(
       {
         agentType: readString(hookPayload, 'agent_type'),
         model: readString(hookPayload, 'model'),
-        state: 'working'
+        state: 'working',
+        fromHook: true
       },
       Date.now()
     )
+    const parentPath =
+      state.codexSubagentTranscriptByPaneKey.get(paneKey)?.parent.filePath ??
+      state.lastStatusByPaneKey.get(paneKey)?.providerSession?.transcriptPath
+    if (parentPath) {
+      reconcileCodexSubagentTranscript(
+        getOrCreateCodexSubagentTranscriptState(state, paneKey),
+        roster,
+        parentPath
+      )
+    }
   } else {
     finishCodexSubagent(roster, agentId)
+    state.codexSubagentTranscriptByPaneKey.get(paneKey)?.subagents.delete(agentId)
   }
   return buildCodexChildDrivenStatusPayload(state, eventName, paneKey, hookPayload)
 }
@@ -153,17 +172,8 @@ export function normalizeCodexEvent(
     return normalizeCodexSubagentLifecycleEvent(state, eventName, paneKey, hookPayload)
   }
 
-  const sessionId = readString(hookPayload, 'session_id')
-  const currentSessionId = state.lastStatusByPaneKey.get(paneKey)?.providerSession?.id
   // Ephemeral side chats share the pane but must not replace its recorded main turn.
-  if (
-    hookPayload.transcript_path === null &&
-    !readString(hookPayload, 'agent_id') &&
-    state.codexSubagentTranscriptByPaneKey.get(paneKey)?.parent.filePath &&
-    sessionId &&
-    currentSessionId &&
-    sessionId !== currentSessionId
-  ) {
+  if (isForeignEphemeralCodexThread(state, paneKey, eventName, hookPayload)) {
     return null
   }
 
@@ -233,7 +243,8 @@ export function normalizeCodexEvent(
       {
         agentType: readString(hookPayload, 'agent_type'),
         model: readString(hookPayload, 'model'),
-        state: childState === 'waiting' ? 'waiting' : 'working'
+        state: childState === 'waiting' ? 'waiting' : 'working',
+        fromHook: true
       },
       Date.now()
     )
@@ -254,6 +265,11 @@ export function normalizeCodexEvent(
     transcriptPath,
     stateName
   )
+  // An open async question needs the user even while Codex keeps working.
+  const leadState =
+    trackCodexAsyncQuestions(state, paneKey, eventName, hookPayload) && ownedState === 'working'
+      ? 'waiting'
+      : ownedState
   const previousLead = state.codexLeadStateByPaneKey.get(paneKey)
   const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
   const turnId = readString(hookPayload, 'turn_id')
@@ -272,10 +288,10 @@ export function normalizeCodexEvent(
         !previousLead?.turnId ||
         codexTranscriptTurnEnd(transcript, previousLead.turnId) !== undefined))
   const record = setCodexMainAgentTurnState(state, paneKey, {
-    state: ownedState,
+    state: leadState,
     ...(failedTurn
       ? { outcome: 'failure' as const }
-      : codexLeadOutcomeForEvent(eventName, previousLead, ownedState)),
+      : codexLeadOutcomeForEvent(eventName, previousLead, leadState)),
     model:
       normalizeOptionalField(hookPayload['model'], AGENT_MODEL_MAX_LENGTH) ??
       (eventName === 'SessionStart' ? undefined : previousLead?.model),

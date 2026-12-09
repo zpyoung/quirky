@@ -1,4 +1,5 @@
 import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
+import { isWorktreeUndiscardableGitlink } from '../../../../../../shared/git-submodule-discard'
 import { isStageableStatusEntry } from '../commit/discard-all-sequence'
 
 /**
@@ -22,6 +23,7 @@ export function canDiscardStatusEntry(entry: GitStatusEntry): boolean {
     entry.conflictStatus !== 'unresolved' &&
     entry.conflictStatus !== 'resolved_locally' &&
     !entry.submoduleRoot &&
+    !isWorktreeUndiscardableGitlink(entry) &&
     (entry.area === 'unstaged' || entry.area === 'untracked')
   )
 }

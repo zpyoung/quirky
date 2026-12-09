@@ -29,6 +29,8 @@ export type HeadlessRunTerminalRetentionDeps = {
   terminalClientUse: (run: AutomationRun) => 'used' | 'unused' | 'unknown'
   /** Whether the run's pane still holds the run's own PTY; a dead or replaced one is forgotten. */
   runTerminalAlive: (run: AutomationRun) => boolean
+  /** True while the workspace layout still binds the run's pane to its PTY, as a sleep does to resume. */
+  runPaneKept: (run: AutomationRun) => boolean
   /** Fresh proof that only the shell runs in the run's PTY, at its prompt; false when unproven. */
   shellAloneAtPrompt: (run: AutomationRun) => Promise<boolean>
   /**
@@ -44,7 +46,8 @@ export type HeadlessRunTerminalRetentionDeps = {
    */
   sleepRunWorkspace: (run: AutomationRun) => Promise<boolean>
   /** Drops the closed terminal from the run, keeping its status, error and output. */
-  forgetRunTerminal: (run: AutomationRun) => Promise<void>
+  /** keepPane clears only the PTY, leaving the pane keys that reopen a slept terminal. */
+  forgetRunTerminal: (run: AutomationRun, keepPane?: boolean) => Promise<void>
   /** The automation's dispatch lane; a sweep reads and closes its runs' terminals inside it. */
   inAutomationLane: <T>(automationId: string, operation: () => Promise<T>) => Promise<T>
   now?: () => number
@@ -66,8 +69,8 @@ export function createHeadlessRunTerminalRetention(deps: HeadlessRunTerminalRete
   let timer: ReturnType<typeof setInterval> | null = null
   let sweeping: Promise<void> | null = null
 
-  const forget = async (run: AutomationRun): Promise<void> => {
-    await deps.forgetRunTerminal(run)
+  const forget = async (run: AutomationRun, keepPane = false): Promise<void> => {
+    await deps.forgetRunTerminal(run, keepPane)
     firstSeenAt.delete(run.id)
   }
 
@@ -108,7 +111,7 @@ export function createHeadlessRunTerminalRetention(deps: HeadlessRunTerminalRete
         // A terminal already gone holds no keep slot; only live ones stay viewable.
         if (!deps.runTerminalAlive(run)) {
           if (isFinalAutomationRunStatus(run.status)) {
-            await forget(run)
+            await forget(run, deps.runPaneKept(run))
           }
           continue
         }

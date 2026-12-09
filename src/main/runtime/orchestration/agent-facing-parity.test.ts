@@ -74,12 +74,16 @@ function installApp(isPackaged: boolean): void {
 function runtime(prompts: string[]): QuirkyRuntimeService {
   const fake: Pick<
     QuirkyRuntimeService,
-    'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliCommand' | 'sendTerminalAgentPrompt'
+    | 'getNestedWorkerMaxDepth'
+    | 'getOrchestrationHeartbeatMinutes'
+    | 'getTerminalOrchestrationCliCommand'
+    | 'sendTerminalAgentPrompt'
   > & {
     orchestrationSenderNames: Pick<QuirkyRuntimeService['orchestrationSenderNames'], 'nameOf'>
   } = {
     orchestrationSenderNames: { nameOf: () => null },
     getNestedWorkerMaxDepth: () => 2,
+    getOrchestrationHeartbeatMinutes: () => 5,
     getTerminalOrchestrationCliCommand: () => 'quirky',
     sendTerminalAgentPrompt: async (handle, text) => {
       prompts.push(text)
@@ -229,7 +233,8 @@ describe('agent-read text about an Quirky session ID', () => {
               dispatchId: 'ctx_1',
               taskSpec: 'do it',
               coordinatorHandle,
-              workerHandle
+              workerHandle,
+              heartbeatIntervalMinutes: 5
             })
           )
         )
