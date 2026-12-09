@@ -32,7 +32,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   pi: true,
   omp: true,
   'prime-agent': true,
-  droid: true,
+  droid: false, // A .settings.json sidecar supplies model and tokens.
   cline: false, // A .messages.json sidecar supplies messages.
   devin: false, // sessions.db supplies metadata.
   kimi: false, // agents/main/wire.jsonl supplies messages.
