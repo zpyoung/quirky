@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { translate } from '@/i18n/i18n'
+import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import {
   nativeChatSubagentPreview,
   type NativeChatSubagentDetails
@@ -77,6 +78,13 @@ export function ChatSubagentSheet({
       message.blocks.some((block) => isTextBlock(block) && block.text.trim())
   )
   const main = translate('components.chat.subagents.mainAgent', 'Main agent')
+  const backOrClose = () => {
+    if (parent) {
+      onSelect(parent.id)
+    } else {
+      onClose()
+    }
+  }
   return (
     <Sheet
       modal={false}
@@ -96,7 +104,14 @@ export function ChatSubagentSheet({
         data-chat-subagent-sheet=""
         aria-describedby={undefined}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' || /^[1-9]$/.test(event.key)) {
+          if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+            return
+          }
+          if (event.key === 'Escape' && !isImeOwnedKeyboardEvent(event.nativeEvent)) {
+            event.preventDefault()
+            event.stopPropagation()
+            backOrClose()
+          } else if (/^[1-9]$/.test(event.key)) {
             event.stopPropagation()
           }
         }}
@@ -110,12 +125,7 @@ export function ChatSubagentSheet({
           onRestoreFocus()
         }}
         onInteractOutside={(event) => event.preventDefault()}
-        onEscapeKeyDown={(event) => {
-          if (parent) {
-            event.preventDefault()
-            onSelect(parent.id)
-          }
-        }}
+        onEscapeKeyDown={(event) => event.preventDefault()}
       >
         {entry && (
           <>
@@ -127,7 +137,7 @@ export function ChatSubagentSheet({
                   variant="ghost"
                   size="xs"
                   className="max-w-full"
-                  onClick={parent ? () => onSelect(parent.id) : onClose}
+                  onClick={backOrClose}
                 >
                   <ArrowLeft aria-hidden />
                   <span className="truncate">

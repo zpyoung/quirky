@@ -39,6 +39,7 @@ test('opens a subagent reply in the chat pane and restores focus on Escape', asy
   await trigger.click()
   const sheet = chat.locator('[data-chat-subagent-sheet]')
   await expect(sheet.getByText('Subagent inspected the changelog.', { exact: true })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Main agent', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(sheet).toBeHidden()
   await expect(trigger).toBeFocused()
