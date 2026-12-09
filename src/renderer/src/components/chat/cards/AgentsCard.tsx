@@ -1,87 +1,85 @@
-import { useEffect, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
-import { normalizeSubagentState } from '../../../../../shared/native-chat-subagent-summary'
-import type {
-  NativeChatSubagentEntry,
-  NativeChatSubagentState
-} from '../../../../../shared/native-chat-types'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { Bot, ChevronRight } from 'lucide-react'
+import {
+  nativeChatSubagentGroupHeader,
+  NATIVE_CHAT_SUBAGENT_GROUP_COPY,
+  type NativeChatSubagentGroupSay
+} from '../../../../../shared/native-chat-subagent-group-header'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/structured-agent-session-subagent-roster'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
-import { FOLD_AT } from '../chat-turns'
 import type { AgentsCardWatch } from '../turn/use-agents-cards-on-screen'
-import { Card } from './Card'
+import { ChatSubagentDetailsContext } from '../panels/chat-subagent-details-context'
+import { SubagentElapsed, SubagentRow } from './SubagentRow'
 
-function stateWord(state: NativeChatSubagentState): string {
-  switch (state) {
-    case 'working':
-      return translate('components.chat.cards.agentStateWorking', 'working')
-    case 'idle':
-      return translate('components.chat.cards.agentStateIdle', 'idle')
-    case 'completed':
-      return translate('components.chat.cards.agentStateCompleted', 'completed')
-    case 'failed':
-      return translate('components.chat.cards.agentStateFailed', 'failed')
-    case 'stopped':
-      return translate('components.chat.cards.agentStateStopped', 'stopped')
-    case 'unverifiable':
-      return translate('components.chat.cards.agentStateLostContact', 'lost contact')
+const NONE: readonly string[] = []
+
+const say: NativeChatSubagentGroupSay = (id, values) => {
+  const copy = NATIVE_CHAT_SUBAGENT_GROUP_COPY
+  switch (id) {
+    case 'startedOne':
+      return translate('components.native-chat.subagents.startedOne', copy.startedOne)
+    case 'startedN':
+      return translate('components.native-chat.subagents.startedN', copy.startedN, values)
+    case 'ranOne':
+      return translate('components.native-chat.subagents.ranOne', copy.ranOne)
+    case 'ranN':
+      return translate('components.native-chat.subagents.ranN', copy.ranN, values)
+    case 'tokens':
+      return translate('components.native-chat.subagents.tokens', copy.tokens, values)
+    case 'stateCompleted':
+      return translate('components.native-chat.subagents.state.completed', copy.stateCompleted)
+    case 'stateWorking':
+      return translate('components.native-chat.subagents.state.working', copy.stateWorking)
+    case 'stateWorkingCount':
+      return translate(
+        'components.native-chat.subagents.state.workingCount',
+        copy.stateWorkingCount,
+        values
+      )
+    case 'stateIdle':
+      return translate('components.native-chat.subagents.state.idle', copy.stateIdle)
+    case 'stateIdleCount':
+      return translate(
+        'components.native-chat.subagents.state.idleCount',
+        copy.stateIdleCount,
+        values
+      )
+    case 'stateFailed':
+      return translate('components.native-chat.subagents.state.failed', copy.stateFailed)
+    case 'stateFailedCount':
+      return translate(
+        'components.native-chat.subagents.state.failedCount',
+        copy.stateFailedCount,
+        values
+      )
+    case 'stateStopped':
+      return translate('components.native-chat.subagents.state.stopped', copy.stateStopped)
+    case 'stateStoppedCount':
+      return translate(
+        'components.native-chat.subagents.state.stoppedCount',
+        copy.stateStoppedCount,
+        values
+      )
+    case 'stateUnverifiable':
+      return translate(
+        'components.native-chat.subagents.state.unverifiable',
+        copy.stateUnverifiable
+      )
+    case 'stateUnverifiableCount':
+      return translate(
+        'components.native-chat.subagents.state.unverifiableCount',
+        copy.stateUnverifiableCount,
+        values
+      )
   }
-}
-
-function agentNoun(count: number): string {
-  return count === 1
-    ? translate('components.chat.cards.agentSingular', 'agent')
-    : translate('components.chat.cards.agentPlural', 'agents')
-}
-
-function entryFor(roster: StructuredAgentSubagentRoster, id: string): NativeChatSubagentEntry {
-  return roster.get(id)?.entry ?? { id, label: id, state: 'idle' }
-}
-
-function countsLine(entries: readonly NativeChatSubagentEntry[]): string {
-  const counts = new Map<string, number>()
-  for (const entry of entries) {
-    const word = stateWord(normalizeSubagentState(entry.state))
-    counts.set(word, (counts.get(word) ?? 0) + 1)
-  }
-  return [...counts].map(([word, count]) => `${count} ${word}`).join(' · ')
-}
-
-function AgentRow({ entry }: { entry: NativeChatSubagentEntry }): React.JSX.Element {
-  const state = normalizeSubagentState(entry.state)
-  return (
-    <li className="flex min-w-0 items-center gap-2 py-0.5" data-agent-state={state}>
-      <span
-        className={cn(
-          'size-1.5 shrink-0 rounded-full',
-          state === 'working' && 'animate-pulse bg-chat-warning motion-reduce:animate-none',
-          (state === 'completed' || state === 'idle') && 'bg-chat-foreground-faint',
-          (state === 'failed' || state === 'stopped' || state === 'unverifiable') &&
-            'bg-destructive'
-        )}
-        aria-hidden="true"
-      />
-      <span className="min-w-0 truncate font-medium" title={entry.label}>
-        {entry.label}
-      </span>
-      <span className="shrink-0 text-xs text-muted-foreground">{stateWord(state)}</span>
-      {entry.tokens !== undefined && (
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {translate('components.chat.cards.agentTokens', '{{tokens}} tokens', {
-            tokens: new Intl.NumberFormat('en', { notation: 'compact' }).format(entry.tokens)
-          })}
-        </span>
-      )}
-    </li>
-  )
 }
 
 function useWatchedCard(
   watch: AgentsCardWatch | undefined,
   agentIds: readonly string[]
-): React.RefObject<HTMLElement | null> {
-  const card = useRef<HTMLElement | null>(null)
+): React.RefObject<HTMLDivElement | null> {
+  const card = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const element = card.current
     if (watch && element) {
@@ -98,10 +96,7 @@ function useWatchedCard(
   return card
 }
 
-/**
- * The subagents a turn started. Past `FOLD_AT` of them the card shows one counts line that opens to
- * the list. With `watch` it reports when it is on screen, so the agent dock can step aside.
- */
+/** The entire turn is one disclosure; a lone subagent is its own row. */
 export function AgentsCard({
   agentIds,
   roster,
@@ -110,46 +105,62 @@ export function AgentsCard({
   agentIds: readonly string[]
   roster: StructuredAgentSubagentRoster
   watch?: AgentsCardWatch
-}): React.JSX.Element {
-  const cardRef = useWatchedCard(watch, agentIds)
-  const entries = agentIds.map((id) => entryFor(roster, id))
-  const folded = entries.length >= FOLD_AT
-  const [open, setOpen] = useState(!folded)
-  const noun = agentNoun(entries.length)
+}): React.JSX.Element | null {
+  const [open, setOpen] = useState(false)
+  const listId = useId()
+  const folded = agentIds.length > 1
+  const showsRows = !folded || open
+  const cardRef = useWatchedCard(watch, showsRows ? agentIds : NONE)
+  const context = useContext(ChatSubagentDetailsContext)
+  if (agentIds.length === 0) {
+    return null
+  }
+  const entries = agentIds.map(
+    (id) =>
+      roster.get(id)?.entry ??
+      context?.details.get(id)?.entry ?? { id, label: id, state: 'idle' as const }
+  )
+  const summary = folded ? nativeChatSubagentGroupHeader(entries, say) : null
   return (
-    <Card
-      ref={cardRef}
-      label={translate('components.chat.cards.agentsLabel', 'Agents')}
-      ariaLabel={`${entries.length} ${noun}`}
-      header={
-        folded ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen((shown) => !shown)}
-            className="flex min-w-0 items-center gap-1.5 rounded-md text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ChevronRight
-              className={cn(
-                'size-3.5 transition-transform motion-reduce:transition-none',
-                open && 'rotate-90'
+    <div ref={cardRef}>
+      {summary && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => setOpen(!open)}
+          className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-chat-foreground hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <Bot className="size-3.5 shrink-0 text-chat-foreground-faint" aria-hidden />
+          <span className="min-w-0 flex-1">
+            {summary.headline}
+            <span className="text-xs tabular-nums text-chat-foreground-faint">
+              {` · ${summary.verdict}${summary.alert ? ` +${summary.alert}` : ''}`}
+              {summary.clockStartedAt !== null && (
+                <>
+                  {' '}
+                  · <SubagentElapsed start={summary.clockStartedAt} end={summary.settledAt} />
+                </>
               )}
-              aria-hidden="true"
-            />
-            {`${entries.length} ${noun} · ${countsLine(entries)}`}
-          </button>
-        ) : (
-          <span className="text-xs text-muted-foreground">{countsLine(entries)}</span>
-        )
-      }
-    >
-      {open ? (
-        <ul className="flex flex-col">
+              {summary.tokens && ` · ${summary.tokens}`}
+            </span>
+          </span>
+          <ChevronRight
+            className={cn(
+              'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
+              open && 'rotate-90'
+            )}
+            aria-hidden
+          />
+        </button>
+      )}
+      {showsRows && (
+        <ul id={listId} className={folded ? 'pl-4' : undefined}>
           {entries.map((entry) => (
-            <AgentRow key={entry.id} entry={entry} />
+            <SubagentRow key={entry.id} entry={entry} />
           ))}
         </ul>
-      ) : undefined}
-    </Card>
+      )}
+    </div>
   )
 }

@@ -6,6 +6,7 @@ import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
 import { browserManager } from '../browser/browser-manager'
 import { trackBrowserGuestNativeTheme } from '../browser/browser-guest-native-theme'
 import { browserSessionRegistry } from '../browser/browser-session-registry'
+import { retainBrowserExtensionGuest } from '../browser/extensions/browser-extension-sessions'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
   isLocalSshBrowserPartition
@@ -134,5 +135,6 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     browserRouteWebContentsRegistry.attachGuest(guest)
     // Why: the session proxy cannot stop WebRTC UDP; only the per-contents policy does.
     enforceLocalSshWebRtcPolicyForGuest(guest)
+    retainBrowserExtensionGuest(guest)
   })
 }
