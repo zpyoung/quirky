@@ -19,7 +19,9 @@ export function redactMcpUrl(url: string): string {
     return url
   }
   let changed = false
-  for (const [name, value] of [...parsed.searchParams]) {
+  // Copied first: setting a parameter while iterating the live list would skip entries.
+  const params = Array.from(parsed.searchParams.entries())
+  for (const [name, value] of params) {
     if (value && (sensitiveName(name) || SENSITIVE_ENV_VALUE_PATTERN.test(value))) {
       parsed.searchParams.set(name, MCP_REDACTED_VALUE)
       changed = true

@@ -13,7 +13,7 @@ import {
   type AgentMcpConfigDialect,
   type McpServerConfig
 } from '../../shared/mcp-servers/mcp-server-config'
-import { type DiscoveredMcpServer } from '../../shared/mcp-servers/mcp-servers'
+import type { DiscoveredMcpServer } from '../../shared/mcp-servers/mcp-servers'
 import { redactedMcpServerDetail } from '../../shared/mcp-servers/mcp-server-redaction'
 import { resolveClaudeGlobalConfigFile } from '../claude/claude-folder-trust-file'
 import { readUserClaudeConfigDir } from '../claude-accounts/claude-profile-paths'
