@@ -1,0 +1,53 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import { expect, it } from 'vitest'
+import { runBrowserCookieFixture } from '../../browser-cookie-electron-fixture'
+
+it('runs classic and module workers at their original URLs with real Chromium authority checks', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'quirky-worker-api-'))
+  try {
+    const main = join(root, 'fixture.cjs')
+    await build({
+      entryPoints: [fileURLToPath(new URL('./worker-api-electron-fixture.ts', import.meta.url))],
+      outfile: main,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      external: ['electron']
+    })
+    const result = JSON.parse(
+      await runBrowserCookieFixture(main, join(root, 'result.json'), { timeoutMs: 20_000 })
+    )
+    expect(result.defaultHandler).toBe(false)
+    for (const [type, tabId] of [
+      ['classic', 17],
+      ['module', 18]
+    ] as const) {
+      expect(result[type]).toMatchObject({
+        hidden: true,
+        extensionCanReadShim: true,
+        externalCanReadPublic: true,
+        externalCanReadShim: false,
+        opaque: { origin: 'null', result: 'refused' },
+        result: {
+          workerUrl: `chrome-extension://${result.id}/scripts/background.js`,
+          workerManifestPath: 'scripts/background.js',
+          nativePermission: false,
+          callback: { nested: [41] },
+          promise: { nested: [41] },
+          tabs: [{ id: tabId, url: `https://example.test/${type}`, title: type }],
+          current: null,
+          invalid: 'No tab with id: 999.',
+          lastErrorCleared: true,
+          shellPreload: 'undefined',
+          node: 'undefined'
+        }
+      })
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}, 25_000)

@@ -85,6 +85,7 @@ import { initCodexUsagePath } from '../codex-usage/store'
 import { initOpenCodeUsagePath } from '../opencode-usage/store'
 import { initMuseUsagePath } from '../muse-usage/store'
 import { registerDocPreviewSchemePrivileges } from '../browser/doc-preview-protocol'
+import { EXTENSION_WORKER_CUSTOM_SCHEME } from '../browser/extensions/api-runtime/worker-protocol'
 import { MEDIA_PREVIEW_CUSTOM_SCHEME } from '../media/media-preview-protocol'
 import { JIRA_IMAGE_CUSTOM_SCHEME } from '../jira/attachment-image-protocol'
 import { startCrashpadCapture } from '../crash-reporting/crashpad-capture'
@@ -362,9 +363,12 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   initCodexUsagePath()
   initOpenCodeUsagePath()
   initMuseUsagePath()
-  // Why: Electron freezes the privileged scheme table at ready, so the doc-preview
-  // scheme must be declared here or its webview loses fetch/secure-origin privileges.
-  registerDocPreviewSchemePrivileges([MEDIA_PREVIEW_CUSTOM_SCHEME, JIRA_IMAGE_CUSTOM_SCHEME])
+  // Electron freezes the privileged scheme table at ready.
+  registerDocPreviewSchemePrivileges([
+    MEDIA_PREVIEW_CUSTOM_SCHEME,
+    JIRA_IMAGE_CUSTOM_SCHEME,
+    EXTENSION_WORKER_CUSTOM_SCHEME
+  ])
   // Why: must precede app.whenReady() so Crashpad is installed before the
   // first renderer spawns; a CHECK before this point is still exit-code-only.
   startCrashpadCapture()

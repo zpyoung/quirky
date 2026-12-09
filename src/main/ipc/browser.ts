@@ -16,6 +16,7 @@ import {
 } from './browser-grab-ipc'
 import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
 import { registerBrowserExtensionHandlers } from './browser-extension-ipc'
+import { recordExtensionTabActivation } from '../browser/extensions/api-runtime/browser-tabs'
 import { registerBrowserExtensionSurfaceHandlers } from './browser-extension-surface-ipc'
 import type { BrowserCertificateProceedResult } from '../../shared/browser-workspace-types'
 import {
@@ -240,9 +241,10 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
   // Without this, a user switching tabs in the UI would leave the agent operating
   // on the previous tab, which is confusing.
   ipcMain.handle('browser:activeTabChanged', (event, args: { browserPageId: string }) => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
+    if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {
       return false
     }
+    recordExtensionTabActivation(event.sender, args.browserPageId)
     if (!agentBrowserBridgeRef) {
       return false
     }

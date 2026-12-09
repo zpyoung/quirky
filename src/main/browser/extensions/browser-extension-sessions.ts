@@ -4,6 +4,7 @@ import { session, type Session, type WebContents } from 'electron'
 import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { browserSessionRegistry } from '../browser-session-registry'
+import { snapshotExtensionTabs } from './api-runtime/browser-tabs'
 import { BrowserExtensionProfile } from './browser-extension-profile'
 
 const profiles = new Map<string, BrowserExtensionProfile>()
@@ -60,7 +61,7 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
     return
   }
   const owner = partitionOwner(profile)
-  await owner.prepare(browserSession)
+  await owner.prepare(browserSession, () => snapshotExtensionTabs(browserSession))
   if (isCurrentProfile(profile)) {
     sessionOwners.set(browserSession, { profile: owner, partition, profileLabel: profile.label })
   }
