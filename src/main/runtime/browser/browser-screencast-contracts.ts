@@ -22,6 +22,7 @@ export type BrowserScreencastParams = {
   downloads?: 1
   driverEvents?: 1
   pointerEvents?: 1
+  pagePrompts?: 1
 } & BrowserCommandTargetParams
 
 export type BrowserScreencastStartResult = {
@@ -32,6 +33,7 @@ export type BrowserScreencastStartResult = {
   // Why: callers gate frames until they have emitted `ready`, and the snapshot captured
   // for a joining subscriber lands inside that window. This replays it once the gate opens.
   flushPendingFrame: () => void
+  startPagePrompts?: () => void
 }
 
 export type ActiveBrowserScreencastSubscriber = {
@@ -49,6 +51,7 @@ export type ActiveBrowserScreencastSubscriber = {
   delivery: ScreencastSubscriberDeliveryState
   stopObservingDownloads?: () => void
   stopWatchingPointer?: () => void
+  stopPagePrompts?: () => void
 }
 
 export type ActiveBrowserScreencastPage = {

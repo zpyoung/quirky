@@ -86,6 +86,11 @@ async function launchExternalApp(url: string): Promise<'failed' | undefined> {
   }
 }
 
+export async function openStreamedExternalAppLink(rawUrl: string): Promise<boolean> {
+  const url = toBrowserExternalAppUrl(rawUrl)
+  return url ? (await launchExternalApp(url.href)) !== 'failed' : false
+}
+
 /**
  * Asks the window showing the page whether to open the link in its app; Quirky launches it only on
  * a yes. Returns false when refused without asking: a web scheme, or no window on this machine (a
@@ -104,6 +109,7 @@ export function requestBrowserExternalAppLaunch(args: {
   if (!url || !target || requester.isDestroyed()) {
     return false
   }
+  const streamed = typeof target === 'object' && 'streamGuestId' in target
   const requestingUrl = args.requestingUrl()
   const origin = browserPagePromptOrigin(requestingUrl)
   const site =
@@ -119,7 +125,7 @@ export function requestBrowserExternalAppLaunch(args: {
         (origin.startsWith('http:') && isEligibleLocalCertificateHost(new URL(origin).hostname)))
     )
   const memory =
-    target !== 'awaiting-registration' && canRemember
+    !streamed && target !== 'awaiting-registration' && canRemember
       ? browserPermissionMemory(requester.session)
       : undefined
   const rememberSite = memory ? site : null
@@ -131,14 +137,15 @@ export function requestBrowserExternalAppLaunch(args: {
       requester,
       target,
       details: () => ({
-        appName: externalAppName(url.href),
+        appName: streamed ? null : externalAppName(url.href),
         scheme,
         origin,
-        ...(rememberSite ? { rememberSite } : {})
+        ...(rememberSite ? { rememberSite } : {}),
+        ...(streamed ? { url: url.href } : {})
       }),
       parseAnswer: (value) => (value === true || value === 'always' ? value : undefined),
       settle: (answer) => {
-        if (!answer) {
+        if (!answer || streamed) {
           return undefined
         }
         if (answer === 'always' && rememberSite) {

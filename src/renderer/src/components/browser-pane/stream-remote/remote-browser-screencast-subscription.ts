@@ -16,6 +16,7 @@ import type {
   BrowserScreencastDriverResult,
   BrowserScreencastPointer
 } from '../../../../../shared/runtime-browser-contracts'
+import type { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 
 export type RemoteBrowserScreencastSubscribe = (
   args: { selector: string; method: string; params?: unknown; timeoutMs?: number },
@@ -68,6 +69,7 @@ export type RemoteBrowserScreencastEvents = {
   onClosed: () => void
   /** This stream's page dialog; a stopped stream's host dismisses it, so it closes with the stream. */
   javaScriptDialog: RemoteBrowserJavaScriptDialog
+  pagePrompts?: RemoteBrowserPagePrompts
 }
 
 // Translates one runtime screencast subscription's raw RPC envelope traffic into the semantic
@@ -103,6 +105,7 @@ export async function openRemoteBrowserScreencastStream(
         downloads: 1,
         driverEvents: 1,
         pointerEvents: 1,
+        ...(events.pagePrompts ? { pagePrompts: 1 } : {}),
         // Pace by time, not by skipping frames: a skipped frame on a static page (one hover repaint) never arrives, while the host holds the newest paced frame.
         everyNthFrame: 1,
         minFrameIntervalMs: 33
@@ -123,6 +126,7 @@ export async function openRemoteBrowserScreencastStream(
         events.onTransportError(error.message)
       },
       onClose: () => {
+        events.pagePrompts?.closeAll()
         events.javaScriptDialog.close()
         events.onClosed()
       }
@@ -131,6 +135,7 @@ export async function openRemoteBrowserScreencastStream(
   return {
     unsubscribe: () => {
       events.javaScriptDialog.close()
+      events.pagePrompts?.closeAll()
       subscription.unsubscribe()
     }
   }
@@ -166,6 +171,7 @@ function dispatchScreencastResponse(
       })
     }
   } else if (event.type === 'end') {
+    events.pagePrompts?.closeAll()
     events.onEnded()
   } else if (event.type === 'dialog') {
     events.javaScriptDialog.show(event, dialogPage)
@@ -175,6 +181,10 @@ function dispatchScreencastResponse(
     events.onDriver?.(event)
   } else if (event.type === 'pointer') {
     events.onPointer?.(event.pointer)
+  } else if (event.type === 'pagePrompt') {
+    events.pagePrompts?.show(event.request, dialogPage)
+  } else if (event.type === 'pagePromptClosed') {
+    events.pagePrompts?.close(event.requestId)
   } else if (event.type === 'downloadRequested' || event.type === 'downloadFinished') {
     showRemoteBrowserDownloadNotice(
       event,

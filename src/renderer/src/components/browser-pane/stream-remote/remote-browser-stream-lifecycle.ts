@@ -2,6 +2,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-t
 import type { RuntimeStatus } from '../../../../../shared/runtime-types'
 import { RemoteBrowserPageSession } from './remote-browser-page-session'
 import { RemoteBrowserJavaScriptDialog } from './remote-browser-javascript-dialog'
+import { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 import { openRemoteBrowserScreencastStream } from './remote-browser-screencast-subscription'
 import { RemoteBrowserStreamRestartScheduler } from './remote-browser-stream-restart-scheduler'
 import { RemoteBrowserStreamLiveness } from './remote-browser-stream-liveness'
@@ -310,7 +311,10 @@ export class RemoteBrowserStreamLifecycle {
           onPageMissing: () => deps.closeMissingRemotePage(pageId),
           onFrame: (bytes) => deps.handleFrameBytes(token, bytes),
           onClosed: () => this.handleStreamClosed(token, true),
-          javaScriptDialog: new RemoteBrowserJavaScriptDialog(deps)
+          javaScriptDialog: new RemoteBrowserJavaScriptDialog(deps),
+          pagePrompts: deps.pagePromptAsks
+            ? new RemoteBrowserPagePrompts(deps.pagePromptAsks, deps.callRpc)
+            : undefined
         }
       )
       return { token, unsubscribe: subscription.unsubscribe }

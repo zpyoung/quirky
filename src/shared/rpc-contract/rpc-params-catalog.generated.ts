@@ -257,7 +257,11 @@ import {
   Viewport,
   Wait
 } from './browser-params'
-import { ScreencastReclaimForDesktop, ScreencastUnsubscribe } from './browser-screencast-params'
+import {
+  PagePromptAnswer,
+  ScreencastReclaimForDesktop,
+  ScreencastUnsubscribe
+} from './browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser-tab-create-params'
 import { ClientEventsSubscribeParams, ClientEventsUnsubscribeParams } from './client-events-params'
 import {
@@ -1065,6 +1069,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.mouseWheel': MouseWheel,
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
+  'browser.pagePromptAnswer': PagePromptAnswer,
   'browser.pdf': BrowserTarget,
   'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,

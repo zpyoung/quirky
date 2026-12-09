@@ -3,6 +3,7 @@ import { BrowserError } from '../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { startBrowserScreencast } from '../../browser/browser-screencast-stream'
 import { watchGuestPointer } from '../../browser/browser-guest-pointer-watch'
+import { askScreencastViewerPagePrompts } from './browser-screencast-page-prompts'
 import { browserManager } from '../../browser/browser-manager'
 import { rendererPublicationThrottle } from '../../window/renderer-publication-throttle'
 import { mintBrowserScreencastSubscriptionId } from '../browser-screencast-subscription-id'
@@ -179,6 +180,7 @@ export class RuntimeBrowserScreencasts {
             cancelScreencastSubscriberFrameRetry(subscriber)
             subscriber.stopObservingDownloads?.()
             subscriber.stopWatchingPointer?.()
+            subscriber.stopPagePrompts?.()
             subscriber.resolveDone()
           }
           pendingRecord.subscribers.clear()
@@ -246,6 +248,14 @@ export class RuntimeBrowserScreencasts {
     }
     return {
       subscriptionId,
+      startPagePrompts: () => {
+        const subscriber = active.subscribers.get(subscriptionId)
+        if (!subscriber || subscriber.stopPagePrompts) {
+          return
+        }
+        subscriber.stopPagePrompts =
+          askScreencastViewerPagePrompts(guest.id, params.pagePrompts, stream) ?? undefined
+      },
       // Why: the frame the pre-ready gate refused goes out with ready, not a retry tick later.
       flushPendingFrame: () => {
         const subscriber = active.subscribers.get(subscriptionId)
@@ -289,6 +299,7 @@ export class RuntimeBrowserScreencasts {
     cancelScreencastSubscriberFrameRetry(subscriber)
     subscriber.stopObservingDownloads?.()
     subscriber.stopWatchingPointer?.()
+    subscriber.stopPagePrompts?.()
     subscriber.resolveDone()
     if (active.viewportOwnerSubscriptionId === subscriptionId) {
       const fallback = Array.from(active.subscribers.entries()).findLast(([, candidate]) =>

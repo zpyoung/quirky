@@ -9,6 +9,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings'
 import type { BrowserLoadError } from '../../shared/browser-workspace-types'
 import { resolveBrowserRouteGuestPopupOpener } from './browser-route-guest-popup-ownership'
 import type { BrowserPagePromptTarget } from './browser-page-prompts'
+import { browserPagePromptStreamTarget } from './browser-page-prompt-viewers'
 import type {
   ActiveDownload,
   CdpUserAgentOverrideState,
@@ -311,7 +312,12 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
       !this.popupOwnerContextByGuestId.has(guest.id) &&
       !this.offscreenGuestIds.has(guest.id) &&
       guest.getType() === 'webview'
-    return awaitingRegistration ? 'awaiting-registration' : null
+    if (awaitingRegistration) {
+      return 'awaiting-registration'
+    }
+    const streamGuestId =
+      this.resolvePopupOwnerContext(guest.id)?.rootGuestWebContentsId ?? guest.id
+    return browserPagePromptStreamTarget(streamGuestId) ? { streamGuestId } : null
   }
 
   protected resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId: number): string | null {

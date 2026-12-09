@@ -3,6 +3,7 @@ import type {
   BrowserScreencastPointer
 } from '../../../../../shared/runtime-browser-contracts'
 import type { RemoteBrowserJavaScriptDialogAsk } from './remote-browser-javascript-dialog'
+import type { RemoteBrowserPagePromptAsks } from './remote-browser-page-prompts'
 import type { RemoteBrowserPageSessionDeps } from './remote-browser-page-session'
 import type { RemoteBrowserScreencastSubscribe } from './remote-browser-screencast-subscription'
 import type { RemoteBrowserStreamStatus } from './remote-browser-stream-status'
@@ -29,6 +30,7 @@ export type RemoteBrowserStreamLifecycleDeps = Omit<RemoteBrowserPageSessionDeps
   clearFrame: () => void
   handleFrameBytes: (token: RemoteBrowserStreamToken, bytes: Uint8Array<ArrayBufferLike>) => void
   askJavaScriptDialog: RemoteBrowserJavaScriptDialogAsk
+  pagePromptAsks?: RemoteBrowserPagePromptAsks
   setPageDriver?: (event: BrowserScreencastDriverResult) => void
   setPagePointer?: (pointer: BrowserScreencastPointer) => void
 }

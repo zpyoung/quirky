@@ -62,7 +62,8 @@ export const Screencast = BrowserTarget.extend({
   minFrameIntervalMs: OptionalFiniteNumber,
   downloads: z.literal(1).optional(),
   driverEvents: z.literal(1).optional(),
-  pointerEvents: z.literal(1).optional()
+  pointerEvents: z.literal(1).optional(),
+  pagePrompts: z.literal(1).optional()
 })
 
 export const FullScreenshot = BrowserTarget.extend({

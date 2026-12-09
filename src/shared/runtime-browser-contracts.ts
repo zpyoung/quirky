@@ -14,6 +14,7 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadRequestedEvent
 } from './browser-guest-events'
+import type { BrowserPagePromptRequest, BrowserStreamedPagePromptKind } from './browser-page-prompt'
 
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
@@ -102,6 +103,10 @@ export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
 export type BrowserScreencastDownloadResult =
   | { type: 'downloadRequested'; download: BrowserDownloadRequestedEvent }
   | { type: 'downloadFinished'; download: BrowserDownloadFinishedEvent }
+export type BrowserScreencastPagePrompt =
+  | { type: 'pagePrompt'; request: BrowserPagePromptRequest<BrowserStreamedPagePromptKind> }
+  | { type: 'pagePromptClosed'; requestId: string }
+
 export type BrowserScreencastPointer = { cursor: string; targetUrl: string }
 
 export type BrowserScreencastDriverResult = {
@@ -119,6 +124,7 @@ export type BrowserScreencastResult =
   | BrowserScreencastDownloadResult
   | BrowserScreencastDriverResult
   | { type: 'pointer'; pointer: BrowserScreencastPointer }
+  | BrowserScreencastPagePrompt
   | BrowserScreencastErrorResult
 
 export type BrowserEvalResult = { result: string; origin: string }

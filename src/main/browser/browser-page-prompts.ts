@@ -5,9 +5,16 @@ import type {
   BrowserPagePromptDetails,
   BrowserPagePromptKind,
   BrowserPagePromptResponse,
-  BrowserPagePromptResult
+  BrowserPagePromptResult,
+  BrowserPagePromptRequest,
+  BrowserStreamedPagePromptKind
 } from '../../shared/browser-page-prompt'
 import { isBrowserPagePromptQuiet, quietBrowserPagePrompts } from './browser-page-prompt-quiet'
+import {
+  closeStreamedBrowserPagePrompt,
+  mayAnswerStreamedBrowserPagePrompt,
+  showStreamedBrowserPagePrompt
+} from './browser-page-prompt-viewers'
 
 export const BROWSER_PAGE_PROMPT_TIMEOUT_MS = 120_000
 
@@ -19,6 +26,7 @@ export const BROWSER_PAGE_PROMPT_TIMEOUT_MS = 120_000
 export type BrowserPagePromptTarget =
   | { browserPageId: string; renderer: Electron.WebContents }
   | 'awaiting-registration'
+  | { streamGuestId: number }
 
 /** Runs once per request: with the user's answer, or null when declined, expired or the page left. */
 type SettlePrompt<A> = (answer: A | null) => void | 'failed' | Promise<void | 'failed'>
@@ -30,6 +38,7 @@ type PendingPrompt = {
   /** Null while a new tab's window has not registered it yet; the prompt shows once it does. */
   browserPageId: string | null
   renderer: Electron.WebContents | null
+  streamGuestId: number | undefined
   details: () => unknown
   /** Undefined when the window's reply is not a valid answer for this kind. */
   parseAnswer: (value: unknown) => unknown
@@ -71,6 +80,9 @@ function takePending(requestId: string): PendingPrompt | null {
     unwatch()
   }
   pendingPrompts.delete(requestId)
+  if (pending.streamGuestId !== undefined) {
+    closeStreamedBrowserPagePrompt(requestId)
+  }
   return pending
 }
 
@@ -177,11 +189,19 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
   settle: SettlePrompt<BrowserPagePromptAnswer<K>>
 }): BrowserPagePromptOpening {
   const { requester, target } = args
-  if (!target || requester.isDestroyed()) {
+  const streamGuestId =
+    target && typeof target === 'object' && 'streamGuestId' in target
+      ? target.streamGuestId
+      : undefined
+  if (
+    !target ||
+    (streamGuestId !== undefined && args.kind === 'javascript-dialog') ||
+    requester.isDestroyed()
+  ) {
     return 'no-window'
   }
   // Why: a new tab starts loading before its window registers it; hold the question until it does.
-  const context = target === 'awaiting-registration' ? null : target
+  const context = typeof target === 'object' && 'renderer' in target ? target : null
   if (context?.renderer.isDestroyed()) {
     return 'no-window'
   }
@@ -192,7 +212,8 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     for (const pending of pendingPrompts.values()) {
       const samePage =
         pending.requester.id === requester.id ||
-        (context !== null && pending.browserPageId === context.browserPageId)
+        (context !== null && pending.browserPageId === context.browserPageId) ||
+        (streamGuestId !== undefined && pending.streamGuestId === streamGuestId)
       if (!samePage) {
         continue
       }
@@ -215,6 +236,7 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     requester,
     browserPageId: null,
     renderer: null,
+    streamGuestId,
     details: args.details,
     parseAnswer: args.parseAnswer,
     settles: [bindSettle(args.parseAnswer, args.settle)],
@@ -225,7 +247,16 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     unwatch: [closeWhenGone(requestId, requester, { orNavigates: true })]
   }
   pendingPrompts.set(requestId, pending)
-  if (context && !showPrompt(requestId, pending, context)) {
+  const shown =
+    streamGuestId !== undefined
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: details is typed by kind, and JavaScript dialogs use their separate stream event.
+        showStreamedBrowserPagePrompt(streamGuestId, {
+          requestId,
+          kind: args.kind,
+          details: args.details()
+        } as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>)
+      : !context || showPrompt(requestId, pending, context)
+  if (!shown) {
     takePending(requestId)
     return 'no-window'
   }
@@ -238,7 +269,11 @@ export function showBrowserPagePromptsAwaitingRegistration(
   context: { browserPageId: string; renderer: Electron.WebContents } | null
 ): void {
   for (const [requestId, pending] of pendingPrompts) {
-    if (pending.renderer || pending.requester.id !== guestWebContentsId) {
+    if (
+      pending.renderer ||
+      pending.streamGuestId !== undefined ||
+      pending.requester.id !== guestWebContentsId
+    ) {
       continue
     }
     if (!context || context.renderer.isDestroyed() || !showPrompt(requestId, pending, context)) {
@@ -258,6 +293,28 @@ export async function respondToBrowserPagePrompt(
   if (!pending || pending.renderer?.id !== sender.id) {
     return 'rejected'
   }
+  return answerPending(response, pending)
+}
+
+export async function respondToStreamedBrowserPagePrompt(
+  pairedDeviceId: string | undefined,
+  response: BrowserPagePromptResponse
+): Promise<BrowserPagePromptResult> {
+  const pending = pendingPrompts.get(response.requestId)
+  if (
+    !pending ||
+    pending.streamGuestId === undefined ||
+    !mayAnswerStreamedBrowserPagePrompt(response.requestId, pairedDeviceId)
+  ) {
+    return 'rejected'
+  }
+  return answerPending(response, pending)
+}
+
+async function answerPending(
+  response: BrowserPagePromptResponse,
+  pending: PendingPrompt
+): Promise<BrowserPagePromptResult> {
   const answer = response.answer === null ? null : pending.parseAnswer(response.answer)
   if (answer === undefined) {
     return 'rejected'

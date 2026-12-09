@@ -8,3 +8,9 @@ export const ScreencastReclaimForDesktop = z.object({
 export const ScreencastUnsubscribe = z.object({
   subscriptionId: z.string().min(1, 'Missing required --subscription-id')
 })
+
+// A `pagePrompt` event's requestId; `answer` is checked by the prompt's own kind, and null declines it.
+export const PagePromptAnswer = z.object({
+  requestId: z.string().min(1),
+  answer: z.unknown()
+})

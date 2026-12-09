@@ -8,6 +8,8 @@ export type BrowserExternalAppPrompt = {
   origin: string | null
   /** The site an "Always allow" answer is saved for; null offers no checkbox. */
   rememberSite?: string | null
+  /** A paired viewer opens this only after answering the host's prompt. */
+  url?: string
 }
 
 /** `always` also lets the site open this scheme without asking next time. */

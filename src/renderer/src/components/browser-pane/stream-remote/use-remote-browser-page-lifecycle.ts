@@ -29,6 +29,7 @@ import {
 import { subscribeRuntimeEnvironment } from '@/runtime/runtime-environment-pairing-refresh'
 import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
 import { javaScriptDialogPrompt } from '../browser-javascript-dialog-prompt'
+import { askBrowserPagePrompt, reportBrowserPagePromptFailed } from '../browser-page-prompts'
 
 export function useRemoteBrowserPageLifecycle({
   browserTab,
@@ -137,7 +138,13 @@ export function useRemoteBrowserPageLifecycle({
       waitForViewportSize: () => streamBridgeRef.current.waitForViewportSize(),
       readViewportSize: () => remoteViewportSizeRef.current,
       syncViewport: (pageId) => streamBridgeRef.current.syncViewport(pageId),
-      askJavaScriptDialog: (dialog, signal) => javaScriptDialogPrompt.ask(confirm, dialog, signal)
+      askJavaScriptDialog: (dialog, signal) => javaScriptDialogPrompt.ask(confirm, dialog, signal),
+      pagePromptAsks: {
+        ask: (request, signal) => askBrowserPagePrompt(confirm, request, signal),
+        reportFailed: reportBrowserPagePromptFailed,
+        openExternal: (url) =>
+          window.api.browser?.openStreamedExternalAppLink?.(url) ?? Promise.resolve(false)
+      }
     })
   }
   const lifecycle = lifecycleRef.current

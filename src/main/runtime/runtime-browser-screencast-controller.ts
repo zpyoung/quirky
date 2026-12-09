@@ -145,11 +145,16 @@ export class RuntimeBrowserScreencastController {
     this.activeByConnection.set(connectionKey, { cancel, done: activeDone, connectionKey })
     options.signal?.addEventListener('abort', abortScreencast, { once: true })
     try {
-      screencast = await this.deps.getCommands().browserScreencast(params, {
-        sendBinary: sendBinaryAfterReady,
-        emit: options.emit,
-        pairedDeviceId: options.pairedDeviceId
-      })
+      screencast = await this.deps
+        .getCommands()
+        .browserScreencast(
+          options.clientKind === 'runtime' ? params : { ...params, pagePrompts: undefined },
+          {
+            sendBinary: sendBinaryAfterReady,
+            emit: options.emit,
+            pairedDeviceId: options.pairedDeviceId
+          }
+        )
       if (cancelledBeforeStart || options.signal?.aborted) {
         end(false)
         await screencast.session.done
@@ -190,6 +195,7 @@ export class RuntimeBrowserScreencastController {
       )
       readyEmitted = true
       screencast.flushPendingFrame()
+      screencast.startPagePrompts?.()
       await screencast.session.done
       end(true)
       this.deps.cleanupSubscription(screencast.subscriptionId)

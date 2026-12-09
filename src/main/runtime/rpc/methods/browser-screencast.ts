@@ -1,9 +1,11 @@
 import { defineMethod, defineStreamingMethod } from '../core'
 import { Screencast } from '../../../../shared/rpc-contract/browser-params'
 import { BrowserError } from '../../../browser/browser-error'
+import { respondToStreamedBrowserPagePrompt } from '../../../browser/browser-page-prompts'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/runtime-types'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../../runtime-browser-commands-factory'
 import {
+  PagePromptAnswer,
   ScreencastReclaimForDesktop,
   ScreencastUnsubscribe
 } from '../../../../shared/rpc-contract/browser-screencast-params'
@@ -27,6 +29,17 @@ export const BROWSER_SCREENCAST_METHODS = [
         signal,
         emit
       })
+  }),
+  defineMethod({
+    name: 'browser.pagePromptAnswer',
+    permission: 'workspace',
+    params: PagePromptAnswer,
+    handler: async (params, { pairedDeviceId, clientKind }) => ({
+      result: await respondToStreamedBrowserPagePrompt(
+        clientKind === 'runtime' ? pairedDeviceId : undefined,
+        params
+      )
+    })
   }),
   defineMethod({
     name: 'browser.screencast.reclaimForDesktop',
