@@ -33,6 +33,7 @@ import {
   queryExtensionTabs,
   type ExtensionTabSnapshot
 } from './tabs-api'
+import { extensionWorkerRequestOrigin, readExtensionWorkerCall } from './worker-api-request'
 import type { WorkerGrant } from './worker-load'
 import { EXTENSION_WORKER_CALL, EXTENSION_WORKER_SCHEME } from './worker-protocol'
 import {
@@ -55,12 +56,6 @@ export type ExtensionProtocolSession = {
   cookies?: CookieChangeSource
 }
 
-const MAX_REQUEST_BYTES = 64 * 1024
-const envelope = z.strictObject({
-  token: z.string().regex(/^[\da-f]{64}$/),
-  method: z.string(),
-  args: z.array(z.unknown()).max(2)
-})
 const managedKeys = z.union([
   z.null(),
   z.string(),
@@ -87,35 +82,6 @@ const invocation = z.discriminatedUnion('method', [
 ])
 
 type Reply = { ok: true; value: unknown } | { ok: false; error: string }
-
-async function readRequest(request: Request): Promise<unknown> {
-  const reader = request.body?.getReader()
-  if (!reader) {
-    return null
-  }
-  const chunks: Uint8Array[] = []
-  let size = 0
-  try {
-    for (;;) {
-      const chunk = await reader.read()
-      if (chunk.done) {
-        return JSON.parse(
-          new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size))
-        )
-      }
-      size += chunk.value.byteLength
-      if (size > MAX_REQUEST_BYTES) {
-        void reader.cancel().catch(() => {})
-        return null
-      }
-      chunks.push(chunk.value)
-    }
-  } catch {
-    return null
-  } finally {
-    reader.releaseLock()
-  }
-}
 
 function dispatchRead(
   id: string,
@@ -491,12 +457,8 @@ export class ExtensionWorkerApiHost {
     if (request.url !== EXTENSION_WORKER_CALL || request.method !== 'POST') {
       return new Response(null, { status: 404 })
     }
-    const origin = 'initiatorOrigin' in request ? request.initiatorOrigin : null
-    if (
-      typeof origin !== 'string' ||
-      extensionDocumentOrigin(origin) !== origin ||
-      !this.admitted()
-    ) {
+    const origin = extensionWorkerRequestOrigin(request)
+    if (!origin || !this.admitted()) {
       return new Response(null, { status: 403 })
     }
     const id = origin.slice('chrome-extension://'.length)
@@ -504,11 +466,11 @@ export class ExtensionWorkerApiHost {
     if (!grant || !this.isLoaded(id, grant)) {
       return new Response(null, { status: 403 })
     }
-    const parsed = envelope.safeParse(await readRequest(request))
-    if (!parsed.success) {
+    const parsed = await readExtensionWorkerCall(request)
+    if (!parsed) {
       return new Response(null, { status: 400 })
     }
-    const { token, method, args } = parsed.data
+    const { token, method, args } = parsed
     const current = () => this.isLoaded(id, grant)
     const extension = this.session.extensions.getExtension(id)
     if (token !== grant.token || !extension || !current()) {
