@@ -20,11 +20,13 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 export function HostRouteNoticeBanner({
   message,
   tone = 'notice',
-  onDismiss
+  onDismiss,
+  action
 }: {
   message: string
   tone?: 'notice' | 'failure'
-  onDismiss: () => void
+  onDismiss?: () => void
+  action?: { label: string; onPress: () => void }
 }) {
   useMobileColorScheme()
   return (
@@ -34,15 +36,22 @@ export function HostRouteNoticeBanner({
       accessibilityLiveRegion={tone === 'failure' ? 'assertive' : 'polite'}
     >
       <Text style={styles.text}>{message}</Text>
-      <Pressable
-        onPress={onDismiss}
-        accessibilityRole="button"
-        accessibilityLabel="Dismiss notice"
-        hitSlop={spacing.sm}
-        style={styles.dismiss}
-      >
-        <X size={16} color={colors.textMuted} />
-      </Pressable>
+      {action ? (
+        <Pressable onPress={action.onPress} accessibilityRole="button" style={styles.dismiss}>
+          <Text style={styles.actionText}>{action.label}</Text>
+        </Pressable>
+      ) : null}
+      {onDismiss ? (
+        <Pressable
+          onPress={onDismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss notice"
+          hitSlop={spacing.sm}
+          style={styles.dismiss}
+        >
+          <X size={16} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
     </View>
   )
 }
@@ -60,5 +69,6 @@ const styles = themedStyleSheet(() => ({
   },
   failure: { borderBottomColor: colors.statusRed },
   text: { flex: 1, color: colors.textSecondary, fontSize: 13 },
+  actionText: { color: colors.accent, fontWeight: '600' },
   dismiss: { padding: spacing.xs }
 }))
