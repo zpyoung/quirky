@@ -1,0 +1,60 @@
+{
+  "appRail": {
+    "tools": {
+      "worktrees": "Árboles de trabajo",
+      "needsYou": "Requiere tu atención",
+      "issues": "Incidencias",
+      "heimdall": "Heimdall",
+      "workstreams": "Flujos de trabajo",
+      "bots": "Bots",
+      "avatar": "Avatar",
+      "files": "Archivos",
+      "sourceControl": "Control de código fuente",
+      "checks": "Comprobaciones",
+      "agentSessions": "Sesiones de agentes",
+      "loops": "Bucles",
+      "sessionInfo": "Información de la sesión",
+      "ports": "Puertos"
+    },
+    "pages": {
+      "tasks": "Tareas",
+      "automations": "Automatizaciones",
+      "artifacts": "Artefactos",
+      "skills": "Habilidades",
+      "plugins": "Complementos",
+      "mobile": "Móvil"
+    },
+    "slots": {
+      "leftTop": "Arriba a la izquierda",
+      "leftBottom": "Abajo a la izquierda",
+      "rightTop": "Arriba a la derecha",
+      "rightBottom": "Abajo a la derecha",
+      "bottomLeft": "Fila inferior izquierda",
+      "bottomRight": "Fila inferior derecha"
+    },
+    "resize": {
+      "leftWidth": "Redimensionar la columna izquierda",
+      "rightWidth": "Redimensionar la columna derecha",
+      "leftSplit": "Ajustar la división de la columna izquierda",
+      "rightSplit": "Ajustar la división de la columna derecha",
+      "bottomHeight": "Redimensionar la fila inferior",
+      "bottomSplit": "Ajustar la división de la fila inferior"
+    },
+    "moveTool": "Mover herramienta",
+    "openAsPage": "Abrir como página",
+    "hideTool": "Ocultar herramienta",
+    "closeSlot": "Cerrar panel",
+    "loadingTool": "Cargando herramienta",
+    "more": "Más",
+    "folded": "Plegados (ventana demasiado baja)",
+    "hidden": "Ocultos",
+    "showTools": "Mostrar herramientas",
+    "showPages": "Mostrar páginas",
+    "reset": "Restablecer el diseño",
+    "moveTo": "Mover a",
+    "hideFromStripe": "Ocultar de la barra",
+    "shortcut": "Atajo…",
+    "leftStripe": "Barra izquierda",
+    "rightStripe": "Barra derecha"
+  }
+}

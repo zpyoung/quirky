@@ -1,6 +1,7 @@
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
 import { activateStructuredAgentSessionById } from '@/lib/structured-agent-session-tab-activation'
+import { structuredAgentSessionTargetForHost } from '@/runtime/structured-agent-session-owner'
 import { parseExecutionHostId } from '../../../../shared/execution-host'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -11,14 +12,12 @@ export function openWorkstreamSession(session: WorkstreamMemberSession): void {
   const host = parseExecutionHostId(session.hostId)
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : session.workspaceKey
   if (session.sessionId !== session.paneKey) {
-    if (activateWorkspaceKey(session.workspaceKey, session.hostId)) {
+    const target = structuredAgentSessionTargetForHost(session.hostId)
+    if (target && activateWorkspaceKey(session.workspaceKey, session.hostId)) {
       activateStructuredAgentSessionById({
         worktreeId,
         sessionId: session.sessionId,
-        target:
-          host?.kind === 'runtime'
-            ? { kind: 'environment', environmentId: host.environmentId }
-            : undefined
+        target
       })
     }
     return
