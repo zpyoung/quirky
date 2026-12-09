@@ -1,0 +1,67 @@
+import { BrowserWindow, webContents, type Session, type WebContents } from 'electron'
+import { browserManager } from '../../browser-manager'
+import type { ExtensionTab, ExtensionTabSnapshot } from './tabs-api'
+
+let activation = 0
+const activePages = new WeakMap<WebContents, { pageId: string; activation: number }>()
+
+export function recordExtensionTabActivation(host: WebContents, pageId: string): void {
+  // The renderer may announce selection before the webview registers. Only the registered
+  // page and its exact native host and Session are consulted when a worker reads it.
+  activePages.set(host, { pageId, activation: ++activation })
+}
+
+export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
+  const tabs: ExtensionTab[] = []
+  const windows = new Map<number, number>()
+  const focused = BrowserWindow.getFocusedWindow()?.id
+  let currentWindowId: number | null = null
+  let lastActivation = -1
+  for (const [pageId, id] of browserManager.getWebContentsIdByTabId()) {
+    const guest = webContents.fromId(id)
+    if (
+      !guest ||
+      guest.isDestroyed() ||
+      guest.session !== session ||
+      guest.getType() !== 'webview'
+    ) {
+      continue
+    }
+    const host = guest.hostWebContents
+    if (!host) {
+      continue
+    }
+    const window = BrowserWindow.fromWebContents(host)
+    if (!window || window.isDestroyed()) {
+      continue
+    }
+    const windowId = window.id
+    const index = windows.get(windowId) ?? 0
+    windows.set(windowId, index + 1)
+    const selected = activePages.get(host)
+    const active = selected?.pageId === pageId
+    // Never fall back to an active tab or a window that has only another profile's tabs.
+    if (windowId === focused) {
+      currentWindowId = windowId
+    } else if (
+      currentWindowId === null ||
+      (currentWindowId !== focused && active && selected.activation > lastActivation)
+    ) {
+      currentWindowId = windowId
+      if (active) {
+        lastActivation = selected.activation
+      }
+    }
+    tabs.push({
+      id,
+      windowId,
+      index,
+      active,
+      status: guest.isLoadingMainFrame() ? 'loading' : 'complete',
+      audible: guest.isCurrentlyAudible(),
+      muted: guest.isAudioMuted(),
+      contents: guest
+    })
+  }
+  return { tabs, currentWindowId }
+}

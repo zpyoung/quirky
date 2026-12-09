@@ -6,12 +6,13 @@ import { BrowserExtensionProfile } from './browser-extension-profile'
 
 const id = 'abcdefghijklmnopabcdefghijklmnop'
 const metadata = { name: 'Fixture', version: '1.0', permissions: [], hostPermissions: [] }
+const readTabs = () => ({ tabs: [], currentWindowId: null })
 
 function fakeSession(storage: string) {
   const active = new Map<string, Electron.Extension>()
   return {
+    protocol: { handle: vi.fn(), unhandle: vi.fn() },
     extensions: {
-      getAllExtensions: () => [...active.values()],
       getExtension: (extensionId: string) => active.get(extensionId) ?? null,
       loadExtension: vi.fn(async (path: string) => {
         const extension = {
@@ -44,6 +45,7 @@ describe('browser extension profile lifecycle', () => {
     source = join(root, 'test-package')
     storage = join(root, 'main-session')
     await mkdir(source)
+    await writeFile(join(source, 'manifest.json'), JSON.stringify({ manifest_version: 3 }))
   })
 
   afterEach(async () => {
@@ -73,8 +75,8 @@ describe('browser extension profile lifecycle', () => {
       () => true,
       () => primarySession
     )
-    await restored.prepare(primarySession)
-    await other.prepare(otherSession)
+    await restored.prepare(primarySession, readTabs)
+    await other.prepare(otherSession, readTabs)
     expect(primarySession.extensions.getExtension(id)?.name).toBe('Fixture')
     expect(primarySession.extensions.loadExtension).toHaveBeenCalledWith(expect.any(String), {
       allowFileAccess: false
@@ -88,7 +90,7 @@ describe('browser extension profile lifecycle', () => {
     release?.()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(primarySession.extensions.getExtension(id)).toBeNull()
-    await restored.prepare(primarySession)
+    await restored.prepare(primarySession, readTabs)
     await restored.setEnabled(id, false)
     await restored.retire()
     await other.retire()
@@ -103,7 +105,7 @@ describe('browser extension profile lifecycle', () => {
       () => native
     )
     await primary.install(id, source, metadata)
-    await primary.prepare(native)
+    await primary.prepare(native, readTabs)
     const settingsDir = join(storage, 'Local Extension Settings', id)
     await mkdir(settingsDir, { recursive: true })
     const savedSettings = join(settingsDir, 'settings')
