@@ -3054,7 +3054,11 @@
           "4e50c7bc03": "assignee",
           "7bf3a6e5ac": "author",
           "66256a73b3": "status",
-          "3ce4d5e96e": "prs"
+          "3ce4d5e96e": "prs",
+          "labelCount_one": "{{count}} label",
+          "labelCount_other": "{{count}} labels",
+          "authorCount_one": "{{count}} author",
+          "authorCount_other": "{{count}} authors"
         },
         "github": {
           "rate": {
