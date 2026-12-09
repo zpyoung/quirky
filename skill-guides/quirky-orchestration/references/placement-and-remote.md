@@ -15,14 +15,15 @@ sharing unsafe.
 QUIRKY orchestration worker-start --task <task_id> --worktree current --agent codex --json
 
 # Stacked child worktree.
-QUIRKY orchestration worker-start --task <task_id> --worktree new-child --agent codex --setup run --json
+QUIRKY orchestration worker-start --task <task_id> --worktree new-child --name <name> --agent codex --setup run --json
 
 # Independent top-level worktree.
-QUIRKY orchestration worker-start --task <task_id> --worktree new-top-level --agent codex --setup run --json
+QUIRKY orchestration worker-start --task <task_id> --worktree new-top-level --name <name> --agent codex --setup run --json
 ```
 
-`--name` is optional: without it Quirky picks a name as it does for an unnamed
-workspace, and the start output names the workspace it created.
+Keep `--name`, because older hosts still require it. A current host accepts a
+start without it, picks a name as it does for an unnamed workspace, and names
+the created workspace in the start output.
 
 Current and exact existing workspaces create a fresh terminal unless
 `--terminal` is explicit. Folder workspaces are first-class; do not invoke Git
