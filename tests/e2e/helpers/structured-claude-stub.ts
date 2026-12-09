@@ -1,4 +1,5 @@
-// The fake Claude CLI fixture for structured chat specs.
+// The fake Claude CLI fixture for structured chat specs, and creating a chat on the host.
+import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -11,8 +12,14 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { test as base } from './quirky-app'
+import type { Page } from '@stablyai/playwright-test'
+import { test as base, expect } from './quirky-app'
 import { resolveCliCommand } from '../../../src/shared/node-cli-command-resolution'
+import { createStructuredAgentSessionId } from '../../../src/shared/structured-agent-session-create'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionCreateFingerprint
+} from '../../../src/shared/structured-agent-session-mutation'
 
 // Why skip Windows: the stub runs through a POSIX sh wrapper, a .cmd variant is unverified, and
 // the full e2e suite runs on Linux CI only.
@@ -78,3 +85,29 @@ export const test = base.extend<{ claudeStub: ClaudeStub }>({
     })
   }
 })
+
+/** Creates a chat on the execution host, like the CLI or a paired phone. */
+export async function createChatOnHost(
+  page: Page,
+  worktreeId: string,
+  agent: 'claude' | 'codex' = 'claude'
+): Promise<string> {
+  const sessionId = createStructuredAgentSessionId(agent, randomUUID)
+  const worktree = `id:${worktreeId}`
+  const params = {
+    envelope: {
+      sessionId,
+      clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+      expectedRuntimeFence: null,
+      payloadFingerprint: structuredAgentSessionCreateFingerprint({ sessionId, worktree, agent })
+    },
+    worktree,
+    agent
+  }
+  const reply = await page.evaluate(
+    (p) => window.api.runtime.call({ method: 'agentSession.create', params: p }),
+    params
+  )
+  expect(reply, JSON.stringify(reply)).toMatchObject({ ok: true })
+  return sessionId
+}

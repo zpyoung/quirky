@@ -5,8 +5,7 @@ import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
-import { createChatOnHost } from './helpers/host-structured-chat'
-import { SUPPORTED, test } from './helpers/structured-claude-stub'
+import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 
 function focusIsIn(composer: Locator): Promise<boolean> {
   return composer.evaluate((element) => element.contains(element.ownerDocument.activeElement))
@@ -21,7 +20,7 @@ async function openChat(page: Page, claudeCommand: string) {
       agentCmdOverrides: { claude: command }
     })
   }, buildFakeAgentCommandOverride(claudeCommand))
-  const sessionId = await createChatOnHost(page, worktreeId, 'claude')
+  const sessionId = await createChatOnHost(page, worktreeId)
   const readTabId = () =>
     page.evaluate(
       ({ worktreeId, sessionId }) =>
