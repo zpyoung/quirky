@@ -31,6 +31,7 @@ export function createRuntimeAutomationService(input: {
   codexUsage?: CodexUsageStore
   /** A server process: it executes remote_host_service-owned schedules and dispatches headlessly. */
   headless: boolean
+  isHostQuitting?: () => boolean
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
   // The handle each headless launch returned, so its watcher never depends on a pane-key lookup.
@@ -66,6 +67,7 @@ export function createRuntimeAutomationService(input: {
       }
     },
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
+    isHostQuitting: input.isHostQuitting,
     allowRemoteHostScheduling: input.headless,
     headlessDispatcher: input.headless
       ? async (request) => {
