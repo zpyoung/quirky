@@ -21,7 +21,9 @@ export function readMobileDictationAnchor(
   const { selection } = event.nativeEvent
   // The page's event carries the field's text; native events only have the selection.
   const text = 'text' in event.nativeEvent ? event.nativeEvent.text : undefined
-  return { ...selection, text: typeof text === 'string' ? text : value }
+  const end = selection.end
+  const start = typeof selection.start === 'number' ? selection.start : end
+  return { start, end, text: typeof text === 'string' ? text : value }
 }
 
 // Dictated text replaces the selection it started on, like typing; a draft changed since, or never focused, gets it at the end.

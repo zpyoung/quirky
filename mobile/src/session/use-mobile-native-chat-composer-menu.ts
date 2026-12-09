@@ -242,6 +242,7 @@ export function useMobileNativeChatComposerMenu(input: {
     openSlashMenu,
     openFileMenu,
     pendingSelection,
+    placeCaret,
     onSelectionChange: (selection: Selection): void => {
       setCursor(selection.end)
       setPendingSelection(null)
