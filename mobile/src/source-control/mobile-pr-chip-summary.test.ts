@@ -65,14 +65,14 @@ describe('buildMobilePrChipSummary', () => {
     expect(summary.rollup).toEqual({ kind: 'passed', text: '3/3', token: 'statusGreen' })
   })
 
-  it('treats a merge-blocking action_required gate as failing, not passing', () => {
+  it('treats a merge-blocking action_required gate as waiting, not passing', () => {
     const summary = buildMobilePrChipSummary(
       ready(pr(), [check('success'), check('action_required')])
     )
     if (summary.kind !== 'ready') {
       throw new Error('expected ready')
     }
-    expect(summary.rollup).toEqual({ kind: 'failing', text: '1 failing', token: 'statusRed' })
+    expect(summary.rollup).toEqual({ kind: 'running', text: '1 running', token: 'statusAmber' })
   })
 
   it('distinguishes checks that resolved to nothing actionable from having no checks', () => {

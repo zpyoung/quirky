@@ -185,12 +185,11 @@ export const BRIDGED_PARITY_BASELINE: Readonly<Record<BridgedParityClass | 'iden
   // identically, and the corpus is a fixed size, so a shuffle between two excluded classes cannot
   // hide one. Two more arrived with Jira: the hydration and workspace-context groups each ask
   // `jira.status`, so each family gained one absent-result partition.
-  'result-absent-settlement': 325,
+  'result-absent-settlement': 337,
   // Four left here and two left `write-ordinal` for the class below, which is the `cancel` a
   // refused stream frame now posts: the run stops at a renamed occurrence before it reaches the
-  // checkpoint or the ordinal that used to be what differed first. Twelve PR and GitLab item reads
-  // sit here too: their optional checks summary makes the loaded checkpoint differ first.
-  'result-absent-observation': 15,
+  // checkpoint or the ordinal that used to be what differed first.
+  'result-absent-observation': 3,
   'result-absent-stream-release': 6,
   'params-undefined': 27,
   'write-ordinal': 8,
@@ -244,19 +243,7 @@ export const BRIDGED_PARITY_MEMBERS: Readonly<
   'result-absent-observation': [
     'matrix-notifications.desktop-stream-notifications.subscribe-1-1',
     'matrix-notifications.desktop-stream-notifications.subscribe-1-2',
-    'matrix-session.native-chat-page-nativechat.subscribe-2-1',
-    'matrix-github.pr-read-github.reposlug-1',
-    'matrix-github.pr-read-hostedreview.forbranch-1',
-    'matrix-github.pr-read-github.prforbranch-1',
-    'matrix-github.pr-read-github.workitemdetails-1',
-    'matrix-github.pr-read-github.prchecks-1',
-    'matrix-github.pr-read-github.prcheckdetails-1',
-    'matrix-github.pr-read-github.listassignableusers-1',
-    'matrix-session.pr-sidebar-hostedreview.forbranch-1',
-    'matrix-session.pr-sidebar-worktree.show-1',
-    'matrix-session.pr-sidebar-github.prforbranch-1',
-    'matrix-session.pr-sidebar-github.prchecks-1',
-    'matrix-tasks.item-detail-gitlab-gitlab.workitemdetails-1'
+    'matrix-session.native-chat-page-nativechat.subscribe-2-1'
   ],
   'result-absent-stream-release': [
     'matrix-live-worktree-name-runtime.clientevents.subscribe-1-1',
