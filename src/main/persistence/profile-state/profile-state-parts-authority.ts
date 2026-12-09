@@ -7,9 +7,10 @@ import {
 } from './profile-state-document-validation'
 import { assertProfileStateDocumentRevision } from './profile-state-revision'
 
-export const PROFILE_STATE_PARTS_TABLE = 'profile_state_document_parts'
-export const PROFILE_STATE_PARTS_META_TABLE = 'profile_state_document_parts_meta'
-const PARTS_SCHEMA_KEY = 'document_parts_schema'
+// Orca imports share the whole-row reader but use a different split format.
+export const PROFILE_STATE_PARTS_TABLE = 'quirky_profile_state_document_parts'
+export const PROFILE_STATE_PARTS_META_TABLE = 'quirky_profile_state_document_parts_meta'
+const PARTS_SCHEMA_KEY = 'quirky_document_parts_schema'
 
 export type ProfileStatePartsAuthority = ProfileStateValidatedDocument & {
   legacyRevision: number
