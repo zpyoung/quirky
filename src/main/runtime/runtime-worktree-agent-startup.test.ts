@@ -201,6 +201,19 @@ describe('buildWorktreeStartupForAgent blank prompt', () => {
 })
 
 describe('buildWorktreeStartupForDraft agent detection', () => {
+  it('carries the selected model and effort into a linked draft launch', async () => {
+    const result = await buildWorktreeStartupForDraft({
+      repo: makeRepo({}),
+      settings,
+      draft: 'review this issue',
+      requestedAgent: 'claude',
+      launchOverrides: { model: 'sonnet', optionValues: { effort: 'low' } },
+      getLaunchRuntime: () => LINUX
+    })
+    expect(result?.startup.command).toContain('--model sonnet --effort low')
+    expect(result?.startup.command).toContain('review this issue')
+  })
+
   it('never probes this client for an SSH host named only by executionHostId', async () => {
     mocks.detectInstalledAgentsWithShellPathHydration.mockResolvedValue(['claude'])
 

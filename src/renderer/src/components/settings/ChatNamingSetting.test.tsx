@@ -109,8 +109,8 @@ describe('Chat names setting', () => {
         actions: { commitMessage: { commandInputTemplate: 'Keep this' } }
       })
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Agent', exact: true }))
-    fireEvent.click(screen.getByRole('button', { name: 'Custom command', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Custom command' }))
     await waitFor(() => {
       expect(settings.sourceControlAi?.actions?.conversationName?.agentId).toBe('custom')
     })

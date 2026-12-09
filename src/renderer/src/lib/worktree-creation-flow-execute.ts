@@ -109,7 +109,10 @@ export async function executeWorktreeCreation(
           !backendStartup &&
           preparedRequest.agent &&
           preparedRequest.launchDraftPrompt
-            ? { startupDraft: preparedRequest.launchDraftPrompt }
+            ? {
+                startupDraft: preparedRequest.launchDraftPrompt,
+                startupLaunchOverrides: preparedRequest.launchOverrides
+              }
             : {}),
           ...(provisionedRoot ? { provisionedRoot } : {}),
           ...(preparedRequest.parentWorktreeId

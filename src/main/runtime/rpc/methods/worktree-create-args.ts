@@ -101,6 +101,9 @@ export function buildManagedWorktreeCreateArgs(
     ...(params.startupPrompt !== undefined ? { startupPrompt: params.startupPrompt } : {}),
     ...(params.launchSource ? { startupLaunchSource: params.launchSource } : {}),
     startupDraft: params.startupDraft,
+    ...(params.startupLaunchOverrides
+      ? { startupLaunchOverrides: params.startupLaunchOverrides }
+      : {}),
     lineage: {
       parentWorkspace: params.parentWorkspace,
       ...(params.parentWorkspaceOrigin ? { parentWorkspaceOrigin: 'manual' as const } : {}),

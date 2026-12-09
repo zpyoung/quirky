@@ -1,3 +1,4 @@
+import { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch-picker-defaults'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
@@ -20,6 +21,7 @@ import {
 } from '../../../../../../shared/new-workspace/worktree-create-retry-policy'
 import {
   assertRuntimeEnvironmentCapability,
+  runtimeEnvironmentSupportsCapability,
   callRuntimeRpc
 } from '../../../../runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
@@ -86,6 +88,14 @@ async function runCreateAttempt(
             'worktree.create',
             {
               ...buildRuntimeWorktreeCreateParams(request, { ...attempt, parentWorkspace }),
+              ...(request.options?.startupDraft &&
+              request.options.startupLaunchOverrides &&
+              (await runtimeEnvironmentSupportsCapability(
+                target.environmentId,
+                AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
+              ))
+                ? { startupLaunchOverrides: request.options.startupLaunchOverrides }
+                : {}),
               // Why: the host's own store defaults would otherwise override the user's choices.
               ...clientCreateSettings
             },

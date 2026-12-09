@@ -142,8 +142,8 @@ it('retains the legacy Git failure contract and composes later queued naming wri
 it('configures the offered Chat custom command without enabling Git or writing on each keystroke', async () => {
   const model = settingsModel()
   render(<ChatPersistenceHarness model={model} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Agent', exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: 'Custom command', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Custom command' }))
   const command = await screen.findByRole('textbox', { name: 'Custom command' })
   expect(persist).toHaveBeenCalledTimes(1)
   fireEvent.change(command, { target: { value: 'name-tool' } })
