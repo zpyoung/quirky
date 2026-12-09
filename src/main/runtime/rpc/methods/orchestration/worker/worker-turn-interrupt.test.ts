@@ -32,7 +32,7 @@ it.each(['none', 'permission-status', 'approval-at-write'] as const)(
     const held = vi
       .spyOn(h.runtime.terminalWorkerApprovals, 'hasHeldForPane')
       .mockReturnValue(false)
-    const written: Array<string | undefined> = []
+    const written: (string | undefined)[] = []
     vi.spyOn(h.runtime, 'sendTerminal').mockImplementation(async (handle, action, options) => {
       await options.beforeWrite?.('pty-worker')
       if (change === 'approval-at-write') {
