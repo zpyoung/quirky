@@ -16,6 +16,7 @@ import { clearRuntimeMetadataIfOwned } from '../runtime/runtime-metadata'
 import { shutdownPairedRuntimeBrowserClientHosts } from '../browser/paired-runtime-browser-client-host-runtime'
 import { disposeDesktopBrowserBridge } from '../ipc/desktop-browser-bridge-wiring'
 import { browserManager } from '../browser/browser-manager'
+import { flushBrowserSessionCookiesOnQuit } from '../browser/browser-session-cookie-persistence'
 import { stopCodexStateDbBackfillRecoveries } from '../codex/codex-state-db-backfill-recovery'
 import { stopCodexAccountSessionBridges } from '../codex/codex-account-session-bridge'
 import { awaitPackedRefsLockRelease } from '../git/local-repo-ref-maintenance'
@@ -185,6 +186,7 @@ function installWillQuitHandler(): void {
           })
         : Promise.resolve()
     const statsFlush = state.stats?.flushAsync() ?? Promise.resolve()
+    const browserSessionCookieFlush = flushBrowserSessionCookiesOnQuit()
     // Why: agent-browser daemon processes would otherwise linger after quit, holding ports and stale session state on disk.
     // Why the barrier below: each session's close is its own agent-browser child taking hundreds of ms,
     // so an unawaited call reaches app.quit() first and every open tab's daemon survives the quit (#16367).
@@ -273,6 +275,7 @@ function installWillQuitHandler(): void {
     settleTeardownWithinDeadline([
       { name: 'daemon', promise: daemonTeardown },
       { name: 'browser', promise: browserShutdown },
+      { name: 'browser-session-cookies', promise: browserSessionCookieFlush },
       { name: 'runtime-rpc', promise: rpcStopAndClear },
       { name: 'watchers', promise: watcherShutdown },
       { name: 'emulator', promise: emulatorShutdown },

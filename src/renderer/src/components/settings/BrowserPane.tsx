@@ -18,6 +18,7 @@ import { BrowserLocalhostWorktreeLabelsSetting } from './BrowserLocalhostWorktre
 import { BrowserClientHostedRemoteSetting } from './BrowserClientHostedRemoteSetting'
 import { BrowserSshWorkspaceRoutingSetting } from './BrowserSshWorkspaceRoutingSetting'
 import { BrowserUserAgentSetting } from './BrowserUserAgentSetting'
+import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
 import { BrowserSitePermissionsSetting } from './BrowserSitePermissionsSetting'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
 import { BrowserSessionCookiesSection } from './BrowserSessionCookiesSection'
@@ -119,6 +120,7 @@ export function BrowserPane({
   const showUserAgent = matchesSettingsSearch(searchQuery, [browserSearchEntries[10]])
   const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[11]])
   const showSitePermissions = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
+  const showMemorySaver = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
   const showBrowserUse = matchesSettingsSearch(searchQuery, getBrowserUsePaneSearchEntries())
   const isMac = isMacUserAgent()
   const linkRoutingDescription = getBrowserLinkRoutingDescription(
@@ -253,6 +255,10 @@ export function BrowserPane({
       {showUserAgent ? <BrowserUserAgentSetting hostId={settingsFocusedHostId} /> : null}
 
       {showSitePermissions ? <BrowserSitePermissionsSetting /> : null}
+
+      {showMemorySaver ? (
+        <BrowserMemorySaverSetting settings={settings} updateSettings={updateSettings} />
+      ) : null}
 
       {showLinkRouting ? (
         <BrowserLinkRoutingSetting

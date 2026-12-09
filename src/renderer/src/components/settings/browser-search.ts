@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
 import { getBrowserUserAgentSearchEntry } from './browser-user-agent-search'
 import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions-search'
+import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
 import {
   getBrowserLinkRoutingDescription,
   getLinkRoutingBackgroundSearchEntry,
@@ -300,6 +301,7 @@ export function getBrowserPaneSearchEntries(
     },
     getBrowserUserAgentSearchEntry(),
     getLinkRoutingBackgroundSearchEntry(),
-    getBrowserSitePermissionsSearchEntry()
+    getBrowserSitePermissionsSearchEntry(),
+    getBrowserMemorySaverSearchEntry()
   ]
 }

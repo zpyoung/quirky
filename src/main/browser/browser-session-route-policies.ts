@@ -5,6 +5,7 @@ import {
   clearBrowserSessionPartitionPolicies,
   installBrowserSessionPartitionPolicies
 } from './browser-session-partition-policies'
+import { restoreBrowserSessionCookiesForPartition } from './browser-session-cookie-persistence'
 
 export function installBrowserRoutePartitionPolicies(
   profile: BrowserSessionProfile,
@@ -14,10 +15,11 @@ export function installBrowserRoutePartitionPolicies(
   if (!isBrowserRoutePartition(partition)) {
     throw new Error('browser_route_partition_profile_unavailable')
   }
+  // Signed-in sites stay signed in on SSH and This-device pages across restarts.
   return installBrowserSessionPartitionPolicies(
     { ...profile, partition },
     { applyAppWideProxy: false, fileSystemAccess: false, sitePermissions }
-  )
+  ).then(() => restoreBrowserSessionCookiesForPartition(partition))
 }
 
 export function clearBrowserRoutePartitionPolicies(partition: string): void {
