@@ -87,6 +87,10 @@ also gets a status copy of each escalation. Answer their questions with `reply`,
 every helper's `worker_done` before sending yours. After you settle, a helper
 still running reports to your coordinator's Run.
 
+In a workstream, helpers count toward its worker cap and can never take the
+last slot, which stays with the orchestrator. A `workstream_worker_cap` refusal
+means do the sub-task yourself or wait for a worker to finish.
+
 ## Escalation
 
 Escalate only before completion and only when the coordinator must intervene:

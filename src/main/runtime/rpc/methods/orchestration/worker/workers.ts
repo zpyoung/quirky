@@ -81,7 +81,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
       if (helperCreator) {
         assertHelperStartScope(db, helperCreator, { task: existingTask, params })
       }
-      assertWorkstreamWorkerCapacity(db, run.id)
+      assertWorkstreamWorkerCapacity(db, run.id, { helper: helperCreator !== undefined })
       await assertWorkerStartTaskSpecWithinPromptBudget(params.spec ?? existingTask!.spec)
       const mode = decideWorkerStartMode({ params })
       if (params.on && params.terminal?.startsWith(QUIRKY_SESSION_ADDRESS_PREFIX)) {

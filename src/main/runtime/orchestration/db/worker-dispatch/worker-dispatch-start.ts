@@ -163,7 +163,7 @@ export function createStartingWorkerDispatch(
         )
     }
     // inside this write transaction, so two concurrent starts cannot both take the last slot
-    assertWorkstreamWorkerCapacity(this, task.run_id)
+    assertWorkstreamWorkerCapacity(this, task.run_id, { helper: creatorDispatchId !== null })
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,
