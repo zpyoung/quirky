@@ -4,6 +4,8 @@ import { resolveRuntimeNavigationTarget } from '../../../../shared/runtime-navig
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { hostQualifiedRepoSelector, type RuntimeRepoSelector } from '../../runtime-repo-selector'
 import type { WorktreeCreate } from '../../../../shared/rpc-contract/worktree-create-params'
+import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
+import type { RpcContext } from '../core'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
 type ManagedWorktreeCreateArgs = Parameters<QuirkyRuntimeService['createManagedWorktree']>[0]
@@ -24,8 +26,15 @@ export function worktreeCreateRepoSelector(
 export function buildManagedWorktreeCreateArgs(
   params: WorktreeCreateParams,
   provenance: CreateProvenance,
-  origin?: Parameters<typeof terminalImageViewerSupported>[0]
+  origin?: Parameters<typeof terminalImageViewerSupported>[0] &
+    Pick<RpcContext, 'caller' | 'pairedDeviceId' | 'clientKind'>
 ): ManagedWorktreeCreateArgs {
+  if (origin) {
+    assertRpcLaunchPermissionMode(
+      origin,
+      params.startupLaunchOverrides?.optionValues?.permissionMode
+    )
+  }
   const viewerSupported = origin && terminalImageViewerSupported(origin)
   return {
     repoSelector: worktreeCreateRepoSelector(params),

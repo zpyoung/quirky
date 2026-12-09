@@ -21,7 +21,6 @@ import {
 } from '../../../../../../shared/new-workspace/worktree-create-retry-policy'
 import {
   assertRuntimeEnvironmentCapability,
-  runtimeEnvironmentSupportsCapability,
   callRuntimeRpc
 } from '../../../../runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
@@ -88,12 +87,7 @@ async function runCreateAttempt(
             'worktree.create',
             {
               ...buildRuntimeWorktreeCreateParams(request, { ...attempt, parentWorkspace }),
-              ...(request.options?.startupDraft &&
-              request.options.startupLaunchOverrides &&
-              (await runtimeEnvironmentSupportsCapability(
-                target.environmentId,
-                AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
-              ))
+              ...(request.options?.startupDraft && request.options.startupLaunchOverrides
                 ? { startupLaunchOverrides: request.options.startupLaunchOverrides }
                 : {}),
               // Why: the host's own store defaults would otherwise override the user's choices.
@@ -213,6 +207,17 @@ export function createCreateWorktree(
       }
       if (parent.staleBeforeCreate) {
         warnParentDroppedOnce()
+      }
+      if (
+        target.kind === 'environment' &&
+        options?.startupDraft &&
+        options.startupLaunchOverrides
+      ) {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY,
+          'Update the remote runtime to use the selected launch options'
+        )
       }
       if (
         target.kind === 'environment' &&
