@@ -24,7 +24,8 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
     path: ['open-url'],
     summary: 'Open a URL on the paired client that hosts this terminal',
     usage: 'quirky open-url --url <url> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree'],
+    notes: ['`quirky <http(s) url>` is shorthand, so headless terminals can use quirky as BROWSER.']
   },
   {
     path: ['snapshot'],
