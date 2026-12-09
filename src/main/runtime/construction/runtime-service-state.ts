@@ -200,6 +200,22 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     now: () => Date.now()
   })
 
+  /** The settled screen when it proves the tail's blocked text a dialog erased in place (#24187). */
+  protected readScreenClearingBlockedTailForPty(ptyId: string): string | null {
+    const lastOutputAt = this.ptysById.get(ptyId)?.lastOutputAt ?? null
+    // a frame caught mid-paint can drop a dialog row the next chunk restores
+    if (lastOutputAt !== null && Date.now() - lastOutputAt < TUI_IDLE_QUIESCENCE_MS) {
+      return null
+    }
+    const screen = this.readCaughtUpRuledScreen(ptyId)
+    if (!screen || !screenClearsBlockedTail(this.getPaneAgentForTuiIdle(ptyId), screen.lines)) {
+      return null
+    }
+    // our own paste echo ends the quiet, and the tail must not re-block on it
+    this.clearWaitBlockedStamp(ptyId)
+    return screen.lines.join('\n')
+  }
+
   protected readonly terminalAgentStatus = new RuntimeTerminalAgentStatusQuery({
     getController: () => this.ptyController,
     getLivePty: (handle) => this.getLivePtyForHandle(handle),
@@ -211,19 +227,7 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     isRunning: (handle) => this.isTerminalRunningAgent(handle),
     getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
     flushPendingBlockedStamp: (ptyId) => this.flushPendingWaitBlockedCheck(ptyId),
-    readScreenClearingBlockedTail: (ptyId, lastOutputAt) => {
-      // a frame caught mid-paint can drop a dialog row the next chunk restores
-      if (lastOutputAt !== null && Date.now() - lastOutputAt < TUI_IDLE_QUIESCENCE_MS) {
-        return null
-      }
-      const screen = this.readCaughtUpRuledScreen(ptyId)
-      if (!screen || !screenClearsBlockedTail(this.getPaneAgentForTuiIdle(ptyId), screen.lines)) {
-        return null
-      }
-      // our own paste echo ends the quiet, and the tail must not re-block on it
-      this.clearWaitBlockedStamp(ptyId)
-      return screen.lines.join('\n')
-    }
+    readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId)
   })
 
   protected _orchestrationDb: OrchestrationDb | null = null
