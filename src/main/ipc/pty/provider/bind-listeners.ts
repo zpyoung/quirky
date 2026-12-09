@@ -13,6 +13,8 @@ import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
+import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
+import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
 
@@ -29,6 +31,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
     localProvider.onWriteUnavailable?.((payload) => {
       // Before the window check: a headless host has no window, only remote streams.
       publishPtyEndpointLoss(payload.id)
+      session.runtime?.notePtyEndpointLoss(payload.id)
       if (
         !session.mainWindow ||
         session.mainWindow.isDestroyed() ||
@@ -55,6 +58,9 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       }
       if (payload.kind === 'dataGap') {
         providerSnapshotRequiredPtys.add(payload.id)
+        // the kept tail may start inside an escape whose head the provider dropped
+        markPtyEscapeBoundaryUnknown(payload.id)
+        discardPendingPtyDataAcrossGap(session, payload.id)
         session.runtime?.notePtyDataGap(payload.id, payload.sequenceChars ?? payload.droppedChars)
         session.sendModelRestoreNeededMarker(
           payload.id,

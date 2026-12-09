@@ -95,6 +95,7 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     // exactly the case that guard exists to damp. The flood path repaints via
     // session.buildMainModelSnapshotReplayWrites, which grounds the pen itself, so
     // nothing is lost by skipping it here.
+    session.streamPosition.invalidate({ grounded: true })
     session.writePtyOutputToXterm(RESET_AFTER_BYTE_GAP, true)
     // Why: a marker during an in-flight restore means that snapshot may predate the drop, so a fresh one must follow; capture BEFORE the mark, which starts a restore synchronously on a visible pane.
     const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null

@@ -13,6 +13,7 @@ import { recordCrashBreadcrumb } from '../../../crash-reporting/crash-breadcrumb
 import { terminalOutputBacklogCapChars } from '../../../../shared/terminal-scrollback-policy'
 import { isHiddenPtyDeliveryGateEnabled } from '../../pty-hidden-delivery-gate'
 import type { PendingPtyData } from '../../pty-pending-data-drain-contract'
+import type { PtyEscapeBoundary } from './pty-escape-boundary'
 import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
 import type { PtyIpcSession } from '../session'
 
@@ -58,6 +59,21 @@ export function getDroppedSynchronizedOutputRendererData(pending: PendingPtyData
   return pending.droppedSynchronizedOutputState?.active === true ? '\x1b[?2026l' : ''
 }
 
+/** The drop sentinel's renderer bytes: salvaged queries, then the DEC 2026 release before a partial mode-2031 CSI so a later ESC cannot abort it. */
+export function makeDroppedOutputPayload(
+  id: string,
+  pending: PendingPtyData
+): { id: string; data: string; droppedOutput: true } {
+  return {
+    id,
+    data:
+      pending.data +
+      getDroppedSynchronizedOutputRendererData(pending) +
+      getDroppedMode2031RendererData(pending),
+    droppedOutput: true
+  }
+}
+
 export function dropOversizedPendingPtyData(
   session: PtyIpcSession,
   id: string,
@@ -85,6 +101,11 @@ export function dropOversizedPendingPtyData(
     session.pendingOverflowMarkedPtys.add(id)
   }
   session.pendingDroppedChars += pending.data.length
+  return toDroppedOutputSentinel(pending)
+}
+
+/** Replace queued output with the drop sentinel: bounded query bytes plus the mode state they leave. */
+export function toDroppedOutputSentinel(pending: PendingPtyData): PendingPtyData {
   const mode2031 = scanDroppedMode2031Data(pending.data, INITIAL_MODE_2031_REPLY_SCAN_STATE)
   const synchronizedOutput = advanceDroppedSynchronizedOutputLatch(
     pending.data,
@@ -109,7 +130,8 @@ export function appendPendingPtyData(
   preservesSeq: boolean,
   containsBackgroundOutput: boolean,
   rawLength = data.length,
-  transformed = false
+  transformed = false,
+  startEscapeBoundary: PtyEscapeBoundary = ''
 ): PendingPtyData {
   // Why stay dropped at O(1): once over the cap the restore sentinel supersedes interim bytes; queries still get carved out (bounded) so replies survive the whole episode.
   if (existing?.droppedOutput === true) {
@@ -142,7 +164,8 @@ export function appendPendingPtyData(
       ...(typeof startSeq === 'number' ? { startSeq } : {}),
       ...(rawLength !== data.length ? { rawLength } : {}),
       ...(transformed ? { transformed: true } : {}),
-      ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {})
+      ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {}),
+      ...(startEscapeBoundary !== '' ? { startEscapeBoundary } : {})
     }
     return dropOversizedPendingPtyData(session, id, pending)
   }
@@ -152,7 +175,11 @@ export function appendPendingPtyData(
     ...(!preservesSeq || existing.transformed || transformed
       ? { rawLength: existingRawLength + rawLength, transformed: true as const }
       : {}),
-    ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {})
+    ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {}),
+    // describes the batch start; gaps discard the batch, so appended bytes continue it
+    ...(existing.startEscapeBoundary !== undefined
+      ? { startEscapeBoundary: existing.startEscapeBoundary }
+      : {})
   }
   if (typeof existing.startSeq === 'number') {
     next.startSeq = existing.startSeq

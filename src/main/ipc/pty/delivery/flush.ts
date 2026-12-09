@@ -10,7 +10,8 @@ import {
   PTY_BATCH_FLUSH_MAX_WRITES,
   PTY_DISPATCHER_READY_WATCHDOG_MS
 } from './constants'
-import { getDroppedMode2031RendererData, getDroppedSynchronizedOutputRendererData } from './pending'
+import { advanceEscapeBoundary } from './pty-escape-boundary'
+import { makeDroppedOutputPayload } from './pending'
 import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal-synchronized-output-scan'
 import { makePtyDataPayload, sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
@@ -129,18 +130,7 @@ export function flushPendingData(session: PtyIpcSession): void {
         session.pendingData.remove(selection)
         session.updateProducerFlowControl(id)
         // Why droppedOutput sentinel: pending-cap drop means the pane must repaint from the snapshot, not continue a gapped stream (data = carved query bytes only).
-        if (
-          !sendPtyDataToRenderer(session, id, {
-            id,
-            // 2026 release before the 2031 data: that payload ends with a retained
-            // partial private-mode sequence an ESC after it would abort.
-            data:
-              pending.data +
-              getDroppedSynchronizedOutputRendererData(pending) +
-              getDroppedMode2031RendererData(pending),
-            droppedOutput: true
-          })
-        ) {
+        if (!sendPtyDataToRenderer(session, id, makeDroppedOutputPayload(id, pending))) {
           sendFailed = true
           break
         }
@@ -165,6 +155,13 @@ export function flushPendingData(session: PtyIpcSession): void {
         if (pending.containsBackgroundOutput === true) {
           nextPending.containsBackgroundOutput = true
         }
+        const remainderEscapeBoundary = advanceEscapeBoundary(
+          pending.startEscapeBoundary === undefined ? '' : pending.startEscapeBoundary,
+          chunk
+        )
+        if (remainderEscapeBoundary !== '') {
+          nextPending.startEscapeBoundary = remainderEscapeBoundary
+        }
         session.pendingData.replaceWithRemainder(selection, nextPending)
       } else {
         session.pendingData.remove(selection)
@@ -180,7 +177,8 @@ export function flushPendingData(session: PtyIpcSession): void {
           pending.startSeq,
           pending.containsBackgroundOutput,
           pending.rawLength,
-          pending.transformed
+          pending.transformed,
+          pending.startEscapeBoundary
         )
       )
       if (!sent) {

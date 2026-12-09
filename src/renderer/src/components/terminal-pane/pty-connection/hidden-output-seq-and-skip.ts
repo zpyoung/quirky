@@ -194,6 +194,8 @@ export function bindHiddenOutputSeqAndSkip(session: ConnectPanePtySession): void
       session.rendererChannelSeqPtyId = null
       session.rendererChannelSeq = null
     }
+    session.streamPosition.reset(exitedPtyId)
+    session.skippedQueryCarry = null
   }
 
   session.observeRendererOrderedSeqRegression = function (meta: PtyDataMeta | undefined): void {

@@ -153,6 +153,7 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
       // Best-effort for rarer queries (DECRQM, DA2, XTVERSION): replay into xterm so its handlers answer when no replay is active.
       session.writePtyOutputToXterm(unansweredQueryData, true, { hiddenStartupRendererQuery: true })
     }
+    return extracted.pending
   }
 
   function splitCsiSequences(queryData: string): string[] {
