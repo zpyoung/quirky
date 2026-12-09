@@ -35,4 +35,19 @@ describe('paired/mobile Codex status while an async question waits', () => {
     )
     expect(out).toMatchObject({ state: 'waiting', interactivePrompt: QUESTION })
   })
+
+  it('lets the question go once the title leaves working and starts a new working stretch', () => {
+    const hookAt = 1_700_000_000_000
+    const out = renewRuntimeMobileAgentStatusFromPtyTitle(
+      waitingOnAsyncQuestion(hookAt),
+      makeTuiIdlePty({
+        lastOscTitle: '⠋ repo',
+        lastOscTitleEpochMs: hookAt + 60_000,
+        lastAgentStatus: 'working',
+        lastAgentStatusStartedAtEpochMs: hookAt + 50_000,
+        lastAgentStatusRichInvalidatedAtEpochMs: hookAt + 50_000
+      })
+    )
+    expect(out).not.toMatchObject({ state: 'waiting', interactivePrompt: QUESTION })
+  })
 })
