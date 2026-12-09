@@ -78,7 +78,9 @@ export async function inspectTerminalHostProcess(args: {
       args.onTier?.('cheap')
       // No evidence member on purpose: a tty-less capture cannot fence anything, and a
       // fabricated fence would be read by remote/restore consumers as an observation.
-      return { foregroundProcess: anchored, hasChildProcesses: true }
+      return anchored.agentName === null
+        ? { foregroundProcess: null, hasChildProcesses: false }
+        : { foregroundProcess: anchored.agentName, hasChildProcesses: true }
     }
   }
   args.onTier?.('full')
@@ -157,13 +159,15 @@ export async function inspectTerminalHostProcess(args: {
 }
 
 /**
- * Cheap tier, gated on an anchor the last full capture established. Start discovery therefore
- * keeps today's exact behaviour: a pane with no anchor never gets here. A recognized agent's
- * exit is a pid vanishing from the subtree, which the fingerprint always sees, so completion
- * detection is unaffected. Any mismatch, unreadable capture, changed node-pty name, or non-POSIX
+ * Cheap tier, gated on an anchor the last full capture established: a recognized agent, or a
+ * shell alone in its pane. A pane with no anchor never gets here. An agent's exit and a command
+ * or agent starting under an idle shell are pids appearing or vanishing in the subtree, which
+ * the fingerprint always sees, so completion and start detection are unaffected. Any mismatch, unreadable capture, changed node-pty name, or non-POSIX
  * host answers null -> full tier.
  */
-async function readAnchoredForeground(session: Session): Promise<string | null> {
+async function readAnchoredForeground(
+  session: Session
+): Promise<{ agentName: string | null } | null> {
   const anchor = getSteadyStateAnchor(session)
   if (process.platform === 'win32' || !anchor) {
     return null
@@ -176,7 +180,9 @@ async function readAnchoredForeground(session: Session): Promise<string | null> 
       await getCheapProcessTableSnapshot(),
       session.pid
     )
-    return observed !== null && observed === anchor.fingerprint ? anchor.agentName : null
+    return observed !== null && observed === anchor.fingerprint
+      ? { agentName: anchor.agentName }
+      : null
   } catch {
     return null
   }
