@@ -35,7 +35,10 @@ import {
   executeBrowserClientPageAutomation,
   retireBrowserClientPageAutomation
 } from './browser-client-page-automation-runtime'
-import { selectBrowserClientPageRenderer } from './browser-client-page-renderer-runtime'
+import {
+  selectBrowserClientPageRenderer,
+  whenBrowserClientPageRendererAvailable
+} from './browser-client-page-renderer-runtime'
 import { PairedRuntimeBrowserClientHostComposition } from './paired-runtime-browser-client-host-composition'
 import { PairedRuntimeBrowserClientHost } from './paired-runtime-browser-client-host'
 import {
@@ -115,7 +118,10 @@ const browserClientHosts =
             uploadStaging,
             claimRelayedDownload: (webContentsId, pairedTransferId) =>
               browserManager.claimNextDownload(webContentsId, { pairedTransferId }),
-            onPageUnavailable
+            onPageUnavailable: (browserPageId, generation) =>
+              whenBrowserClientPageRendererAvailable(() =>
+                onPageUnavailable(browserPageId, generation)
+              )
           })
           return executor
         },
