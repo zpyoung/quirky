@@ -17,6 +17,18 @@ import { diag } from './browser-cookie-import-diagnostics'
 // Firefox import
 // ---------------------------------------------------------------------------
 
+type FirefoxRow = Record<string, unknown> & {
+  name: string
+  value: string
+  host: string
+  path: string
+  expiry: number
+  isSecure: number
+  isHttpOnly: number
+  sameSite: number
+  isPartitionedAttributeSet?: number
+}
+
 export async function importCookiesFromFirefox(
   browser: DetectedBrowser,
   targetPartition: string,
@@ -48,38 +60,36 @@ export async function importCookiesFromFirefox(
   }
 
   try {
-    const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
-    type FirefoxRow = Record<string, unknown> & {
-      name: string
-      value: string
-      host: string
-      path: string
-      expiry: number
-      isSecure: number
-      isHttpOnly: number
-      sameSite: number
-      isPartitionedAttributeSet?: number
+    let firefoxColumns: Set<string>
+    let rows: FirefoxRow[]
+    try {
+      const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
+      try {
+        // Older Firefox schemas lack the server-declared partition column.
+        firefoxColumns = new Set(
+          (db.prepare('PRAGMA table_info(moz_cookies)').all() as { name: string }[]).map(
+            (column) => column.name
+          )
+        )
+        const partitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
+          ? ', isPartitionedAttributeSet'
+          : ''
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the FirefoxRow columns; null name/host/value are guarded below.
+        rows = db
+          .prepare(
+            `SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
+          )
+          .all() as FirefoxRow[]
+      } finally {
+        db.close()
+      }
+    } finally {
+      // Why: the copied snapshot must outlive the open SQLite handle, so delete it only after close.
+      rmSync(tmpDir, { recursive: true, force: true })
     }
-    // Why: selecting a column an older moz_cookies schema lacks fails the whole import. A schema
-    // without the server-declared partition flag predates that cookie identity.
-    const firefoxColumns = new Set(
-      (db.prepare('PRAGMA table_info(moz_cookies)').all() as { name: string }[]).map(
-        (column) => column.name
-      )
-    )
-    const partitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
-      ? ', isPartitionedAttributeSet'
-      : ''
-    const rows = db
-      .prepare(
-        `SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
-      )
-      .all() as FirefoxRow[]
-    db.close()
 
     diag(`  Firefox source has ${rows.length} cookies`)
     if (rows.length === 0) {
-      rmSync(tmpDir, { recursive: true, force: true })
       return { ok: false, reason: 'No cookies found in Firefox.' }
     }
 
@@ -114,8 +124,6 @@ export async function importCookiesFromFirefox(
       })
     }
 
-    rmSync(tmpDir, { recursive: true, force: true })
-
     if (validated.length === 0) {
       return { ok: false, reason: 'No valid cookies found in Firefox.' }
     }
@@ -127,7 +135,6 @@ export async function importCookiesFromFirefox(
       options
     )
   } catch (err) {
-    rmSync(tmpDir, { recursive: true, force: true })
     diag(`  Firefox import failed: ${String(err)}`)
     return {
       ok: false,
