@@ -130,8 +130,8 @@ export class RuntimePtyForegroundAgent {
     )
   }
 
-  getPending(ptyId: string, afterTitle: number): Promise<boolean> | undefined {
-    return this.refreshes.has(ptyId) ? this.refresh(ptyId, afterTitle) : undefined
+  getPending(ptyId: string): Promise<boolean> | undefined {
+    return this.refreshes.get(ptyId)?.promise
   }
 
   getReads(): ReadonlyMap<string, PtyForegroundProcessReadEntry> {

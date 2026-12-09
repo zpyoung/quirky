@@ -210,7 +210,8 @@ function createPane(paneId: number) {
     viewportY: 0,
     baseY: 0,
     cursorY: 0,
-    cursorX: 0
+    cursorX: 0,
+    getLine: () => undefined
   }
   const terminal = {
     cols: 120,
@@ -231,7 +232,9 @@ function createPane(paneId: number) {
         background: '#111111'
       }
     },
-    write: vi.fn<(data: string, callback?: () => void) => void>(function write(...args): void {
+    write: vi.fn<(data: string | Uint8Array, callback?: () => void) => void>(function write(
+      ...args
+    ): void {
       const [data, callback] = args
       if (data.length === 0 || callback?.name === 'runParsedSteps') {
         callback?.()
