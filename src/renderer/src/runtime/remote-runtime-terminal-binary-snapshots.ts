@@ -137,6 +137,9 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         } else if (target === 'initial') {
           stream.callbacks.onSnapshot(data ?? '', pushedMeta)
         } else if (target === 'recovery') {
+          if (info !== null) {
+            stream.callbacks.onOutputGapRecovered?.()
+          }
           // Why: a server-pushed recovery snapshot follows dropped output, so the
           // pane's history ends before this image; clear screen and scrollback
           // rather than splice them with a silent gap (P2-5).

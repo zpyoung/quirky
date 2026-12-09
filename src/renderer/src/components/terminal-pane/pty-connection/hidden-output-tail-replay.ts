@@ -10,6 +10,7 @@ import { runGuardedWriteCompletionStep } from '@/lib/pane-manager/xterm-write-ca
 import { isPaneReplaying } from '../replay-guard'
 import { observeTerminalBracketedPasteModeOutput } from '../terminal-bracketed-paste'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
 import { shouldWritePtyOutputForeground } from './foreground-output-scan'
 
 /** Extends a mounted view in place, or leaves the episode to snapshot recovery. */
@@ -42,6 +43,7 @@ export function replayHiddenOutputTail(
     session.isForegroundRestoreBackpressureContext() ||
     session.hiddenRendererStateDirty ||
     session.hiddenStartupRendererQueryPending ||
+    hasHiddenGraphicsOutputGap(session.transport, ptyId) ||
     session.skippedQueryCarry !== null ||
     session.deferredReattachLiveData !== null ||
     session.pendingReplayData !== null ||

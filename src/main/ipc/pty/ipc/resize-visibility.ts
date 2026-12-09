@@ -247,7 +247,11 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
 
   ipcMain.removeAllListeners('pty:setHiddenRendererPty')
   ipcMain.on('pty:setHiddenRendererPty', (event, args: HiddenRendererPtyClaim) => {
-    if (args.retainTail === true && !isMainWindowPtyIpcEvent(event, mainWindow)) {
+    if (
+      !args ||
+      ((args.retainTail === true || args.retainGraphics === true) &&
+        !isMainWindowPtyIpcEvent(event, mainWindow))
+    ) {
       return
     }
     updateHiddenRendererPtyClaim(session, args)

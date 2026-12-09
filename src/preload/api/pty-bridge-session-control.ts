@@ -166,8 +166,13 @@ export const ptySessionControlApi = {
   setRendererPtyVisible: (id: string, visible: boolean): void => {
     ipcRenderer.send('pty:setRendererPtyVisible', { id, visible })
   },
-  setHiddenRendererPty: (id: string, hidden: boolean, retainTail?: boolean): void => {
-    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden, retainTail })
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainTail?: boolean,
+    retainGraphics?: boolean
+  ): void => {
+    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden, retainTail, retainGraphics })
   },
   setPtyDeliveryInterest: (id: string, interested: boolean): void => {
     ipcRenderer.send('pty:setPtyDeliveryInterest', { id, interested })

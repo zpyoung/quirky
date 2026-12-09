@@ -16,6 +16,9 @@ export type ConnectPanePtySession = {
   streamPosition: TerminalStreamPosition
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */
   skippedQueryCarry: { ptyId: string; endSeq: number | undefined; pending: string } | null
+  syncHiddenRendererPtyDelivery: (relayReplayNeeded?: boolean) => void
+  revokeHiddenGraphicsAfterGap: (ptyId: string) => void
+  markHiddenOutputRestoreAfterGap: (ptyId?: string | null, generation?: number) => boolean
   /** Admit app bytes (a delivered chunk or a suffix of it) at xterm's stream position; null skips them. */
   admitStreamBytes: (
     data: string,

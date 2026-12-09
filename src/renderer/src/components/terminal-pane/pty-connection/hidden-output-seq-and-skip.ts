@@ -21,6 +21,7 @@ import { bindWritePtyOutputToXterm } from './write-pty-output-to-xterm'
 import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
 import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
 import { bindHiddenStartupRendererQueryWrite } from './hidden-startup-renderer-query-write'
+import { hasHiddenGraphicsOutputGap, retainsHiddenGraphics } from './hidden-graphics-delivery'
 
 import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
 
@@ -91,10 +92,33 @@ export function bindHiddenOutputSeqAndSkip(session: ConnectPanePtySession): void
     }
   }
 
+  session.markHiddenOutputRestoreAfterGap = (
+    ptyId = session.transport.getPtyId(),
+    generation = session.transportStreamGeneration
+  ): boolean => {
+    if (
+      session.disposed ||
+      ptyId !== session.transport.getPtyId() ||
+      generation !== session.transportStreamGeneration ||
+      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
+    ) {
+      return false
+    }
+    if (ptyId !== null) {
+      session.revokeHiddenGraphicsAfterGap(ptyId)
+    }
+    const graphicsGap = hasHiddenGraphicsOutputGap(session.transport, ptyId)
+    if (!graphicsGap || ptyId !== session.legacyRelayBridgePtyId) {
+      session.markHiddenOutputRestoreNeeded()
+    }
+    return graphicsGap
+  }
+
   session.shouldSkipHiddenRendererOutput = function (foreground: boolean, data: string): boolean {
     const ptyId = session.transport.getPtyId()
     if (
       foreground ||
+      retainsHiddenGraphics(session.transport, ptyId) ||
       (!session.shouldSnapshotHiddenCodexOutput && session.remoteOutputGatedPtyId !== ptyId) ||
       !session.canUseHiddenOutputSnapshot(ptyId)
     ) {

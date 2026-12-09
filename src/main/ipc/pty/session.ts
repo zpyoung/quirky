@@ -253,7 +253,10 @@ export function createPtyIpcSession(args: {
     (id) => {
       const runnableLane = activeRendererPtys.has(id) ? 'active' : 'background'
       // Why first: hidden bytes are dropped from main's pending queue even when renderer credit is exhausted.
-      if (shouldDropHiddenRendererPtyData(id, session.getSettings?.())) {
+      if (
+        shouldDropHiddenRendererPtyData(id, session.getSettings?.()) &&
+        !session.pendingData.get(id)?.deliverWhileHidden
+      ) {
         return runnableLane
       }
       if (

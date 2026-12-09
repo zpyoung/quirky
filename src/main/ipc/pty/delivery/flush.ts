@@ -104,8 +104,9 @@ export function flushPendingData(session: PtyIpcSession): void {
         break
       }
       const { id, pending } = selection
+      const hiddenQueryDelivery = pending.deliverWhileHidden === true
       // Why drop, never re-queue: the model already ingested hidden-gated bytes; reveal restores from the snapshot+seq machinery.
-      if (shouldDropHiddenRendererPtyData(id, settings)) {
+      if (shouldDropHiddenRendererPtyData(id, settings) && !hiddenQueryDelivery) {
         session.pendingData.remove(selection)
         session.pendingOverflowMarkedPtys.delete(id)
         session.updateProducerFlowControl(id)
@@ -122,7 +123,10 @@ export function flushPendingData(session: PtyIpcSession): void {
         }
         continue
       }
-      if (!session.canSendPtyDataToRenderer(id, { interactive: activeRendererPtys.has(id) })) {
+      if (
+        !session.rendererPtyDispatcherReady ||
+        !session.canSendPtyDataToRenderer(id, { interactive: activeRendererPtys.has(id) })
+      ) {
         session.pendingData.block(selection)
         continue
       }

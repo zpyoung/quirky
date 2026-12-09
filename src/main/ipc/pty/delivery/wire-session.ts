@@ -1,6 +1,6 @@
 import {
   resetHiddenRendererPtyDeliveryDebugCounters,
-  resetRendererHiddenPtyTails
+  resetRendererHiddenPtyRetention
 } from '../../pty-hidden-delivery-gate'
 import {
   setReadPtyRendererDeliveryDebugSnapshot,
@@ -120,7 +120,8 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     seedPtyRendererDeliveryPeaksFromCurrentState(session)
   })
   setResetRendererDeliveryAccountingForLifecycleReset(() => {
-    resetRendererHiddenPtyTails()
+    resetRendererHiddenPtyRetention()
+    session.resyncBackgroundedDeliveriesAfterGateReset()
     // Why lossless: pendingData bytes were bound for the dead page; the replacement repaints from main's authoritative sources, which superset it.
     session.lastLifecycleResetClearedChars = session.rendererInFlightTotalChars
     session.rendererLifecycleResetCount += 1

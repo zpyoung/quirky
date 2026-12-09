@@ -20,6 +20,11 @@ import {
 import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from './hidden-output-restore-limits'
 import { replayHiddenOutputTail } from './hidden-output-tail-replay'
 import {
+  bindHiddenGraphicsDelivery,
+  hasHiddenGraphicsOutputGap,
+  retainsHiddenGraphics
+} from './hidden-graphics-delivery'
+import {
   FOREGROUND_THROUGHPUT_IMMEDIATE_CHARS,
   FOREGROUND_INTERACTIVE_REDRAW_CHARS,
   FOREGROUND_INTERACTIVE_REDRAW_WINDOW_MS,
@@ -65,6 +70,13 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
       return
     }
     const episode = typeof event.hiddenDropEpisode === 'number' ? event.hiddenDropEpisode : null
+    if (
+      event.reason === 'unhide' &&
+      !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current) &&
+      retainsHiddenGraphics(session.transport, ptyId)
+    ) {
+      return
+    }
     const previousDropEpisode = session.hiddenOutputRestoreLatestDropEpisode
     // Why: main's latch stays armed until a restore paints, so a gap it can never serve re-marks
     // on every unhide. A repeat of the disclosed episode is that same gap; any other marker may
@@ -75,6 +87,16 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
       disclosed !== null &&
       disclosed.ptyId === ptyId &&
       disclosed.episode === episode
+    ) {
+      return
+    }
+    if (
+      event.reason !== 'unhide' &&
+      episode === null &&
+      typeof event.markerSeq === 'number' &&
+      session.restoredSnapshotBaselinePtyId === ptyId &&
+      session.restoredSnapshotBaselineSeq !== null &&
+      event.markerSeq <= session.restoredSnapshotBaselineSeq
     ) {
       return
     }
@@ -116,7 +138,11 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     session.writePtyOutputToXterm(RESET_AFTER_BYTE_GAP, true)
     // Why: a marker during an in-flight restore means that snapshot may predate the drop, so a fresh one must follow; capture BEFORE the mark, which starts a restore synchronously on a visible pane.
     const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
-    session.markHiddenOutputRestoreNeeded()
+    if (event.reason === 'unhide') {
+      session.markHiddenOutputRestoreNeeded()
+    } else {
+      session.markHiddenOutputRestoreAfterGap(ptyId)
+    }
     if (restoreWasInFlight) {
       session.hiddenOutputRestoreFreshSnapshotNeeded = true
     }
@@ -182,14 +208,26 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     // Why: the gap invalidates cross-chunk carry, exactly like a local drop marker.
     session.transport.resetCrossChunkParserState?.()
     const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
-    session.markHiddenOutputRestoreNeeded()
+    session.markHiddenOutputRestoreAfterGap(ptyId)
     if (restoreWasInFlight) {
       session.hiddenOutputRestoreFreshSnapshotNeeded = true
     }
   }
 
-  session.syncHiddenRendererPtyDelivery = (): void => {
+  const graphics = bindHiddenGraphicsDelivery(session)
+  let claimRetainsGraphics = false
+  let claimRetainsTail = false
+  session.syncHiddenRendererPtyDelivery = (relayReplayNeeded = false): void => {
     const ptyId = session.transport.getPtyId()
+    const shouldHide =
+      !session.disposed && !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
+    const canSnapshot = session.canUseHiddenOutputSnapshot(ptyId)
+    // COMPAT(legacy-relay-bridge): paused panes recover from the relay screen.
+    const transportGate =
+      (ptyId !== null && ptyId === session.legacyRelayBridgePtyId) ||
+      (isRemoteRuntimePtyId(ptyId) && canSnapshot)
+    const mainGate = !transportGate && canSnapshot && session.isHiddenDeliveryGateManagedPty(ptyId)
+    const retainGraphics = graphics.sync(ptyId, shouldHide, transportGate, mainGate)
     syncModelRestoreNeededSubscription(ptyId)
     if (session.remoteOutputGatedPtyId !== null && session.remoteOutputGatedPtyId !== ptyId) {
       session.remoteOutputGatedPtyId = null
@@ -197,38 +235,39 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
         session.dropSideEffectFactConsumer()
       }
     }
-    // COMPAT(legacy-relay-bridge): main drops a hidden bridged pane's output and re-reads its relay screen on reveal.
-    if (ptyId && ptyId === session.legacyRelayBridgePtyId) {
-      session.transport.setOutputPaused?.(
-        !session.disposed && !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
-      )
-      return
-    }
-    if (isRemoteRuntimePtyId(ptyId) && session.canUseHiddenOutputSnapshot(ptyId)) {
-      session.transport.setOutputPaused?.(
-        !session.disposed && !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
-      )
-      return
-    }
-    if (session.hiddenDeliverySyncedPtyId !== null && session.hiddenDeliverySyncedPtyId !== ptyId) {
+    if (
+      session.hiddenDeliverySyncedPtyId !== null &&
+      (session.hiddenDeliverySyncedPtyId !== ptyId || !mainGate)
+    ) {
       session.releaseHiddenDeliveryClaim?.()
       session.releaseHiddenDeliveryClaim = null
       session.hiddenDeliverySyncedPtyId = null
     }
-    if (
-      !ptyId ||
-      !session.isHiddenDeliveryGateManagedPty(ptyId) ||
-      !session.canUseHiddenOutputSnapshot(ptyId)
-    ) {
+    if (transportGate) {
+      if (relayReplayNeeded) {
+        session.transport.setOutputPaused?.(true, true)
+      } else {
+        session.transport.setOutputPaused?.(shouldHide && !retainGraphics)
+      }
       return
     }
-    const shouldHide =
-      !session.disposed && !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
+    if (!ptyId || !mainGate) {
+      return
+    }
     const isFirstSyncForPty = session.hiddenDeliverySyncedPtyId !== ptyId
     session.hiddenDeliverySyncedPtyId = ptyId
     if (shouldHide) {
-      if (!session.releaseHiddenDeliveryClaim) {
-        session.releaseHiddenDeliveryClaim = acquireHiddenRendererPtyDeliveryClaim(ptyId, true)
+      const previous = session.releaseHiddenDeliveryClaim
+      const retainTail = !hasHiddenGraphicsOutputGap(session.transport, ptyId)
+      if (!previous || claimRetainsGraphics !== retainGraphics || claimRetainsTail !== retainTail) {
+        session.releaseHiddenDeliveryClaim = acquireHiddenRendererPtyDeliveryClaim(
+          ptyId,
+          retainTail,
+          retainGraphics
+        )
+        claimRetainsGraphics = retainGraphics
+        claimRetainsTail = retainTail
+        previous?.()
       }
     } else if (session.releaseHiddenDeliveryClaim) {
       session.releaseHiddenDeliveryClaim()
@@ -239,6 +278,7 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     }
   }
   session.releaseHiddenRendererPtyDelivery = (): void => {
+    graphics.release()
     session.transport.setOutputPaused?.(false)
     if (session.remoteOutputGatedPtyId !== null) {
       session.remoteOutputGatedPtyId = null

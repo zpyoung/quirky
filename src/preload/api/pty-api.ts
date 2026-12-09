@@ -142,7 +142,12 @@ export type PtyApi = {
   setActiveRendererPty: (id: string, active: boolean) => void
   setRendererPtyVisible: (id: string, visible: boolean) => void
   /** Hidden panes may skip renderer bytes; reveal can replay a retained tail or restore a snapshot. */
-  setHiddenRendererPty: (id: string, hidden: boolean, retainTail?: boolean) => void
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainTail?: boolean,
+    retainGraphics?: boolean
+  ) => void
   /** Ref-counted-on-the-renderer delivery-interest signal that suppresses
    *  the hidden-delivery gate while any raw-byte consumer is registered. */
   setPtyDeliveryInterest: (id: string, interested: boolean) => void

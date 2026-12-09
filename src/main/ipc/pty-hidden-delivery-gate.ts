@@ -32,6 +32,7 @@ export type HiddenPtyDeliveryGateSettings = Pick<
 
 const hiddenRendererPtys = new Set<string>()
 const rendererRetainingTailPtys = new Set<string>()
+const rendererRetainingGraphicsPtys = new Set<string>()
 // Why: sidecar consumers (paste-draft pacing, background agent launches,
 // automation observers) need live bytes even while no visible view exists. Any
 // registered interest suppresses the gate for that PTY.
@@ -79,17 +80,30 @@ export function isRendererRetainingHiddenPtyTail(id: string): boolean {
   return rendererRetainingTailPtys.has(id) && !runtimeOwnedHiddenRendererPtys.has(id)
 }
 
+export function isRendererRetainingGraphics(id: string): boolean {
+  return rendererRetainingGraphicsPtys.has(id)
+}
+
 /** Renderer-reported "no visible view needs bytes" bit. Never clears drop
  *  memory: a hidden remount or renderer reload re-marks an already-dropped
  *  PTY, and erasing the latch there would make the eventual reveal skip the
  *  restore. */
-export function markHiddenRendererPty(id: string, retainTail?: boolean): void {
+export function markHiddenRendererPty(
+  id: string,
+  retainTail?: boolean,
+  retainGraphics?: boolean
+): void {
   hiddenRendererPtys.add(id)
   // Spawn-time marks do not speak for an existing renderer claim.
   if (retainTail === true) {
     rendererRetainingTailPtys.add(id)
   } else if (retainTail === false) {
     rendererRetainingTailPtys.delete(id)
+  }
+  if (retainGraphics === true) {
+    rendererRetainingGraphicsPtys.add(id)
+  } else if (retainGraphics === false) {
+    rendererRetainingGraphicsPtys.delete(id)
   }
 }
 
@@ -105,6 +119,7 @@ export function unmarkHiddenRendererPty(id: string): HiddenPtyReveal {
   const canOfferTail = latch?.markerWithheld && isRendererRetainingHiddenPtyTail(id)
   hiddenRendererPtys.delete(id)
   rendererRetainingTailPtys.delete(id)
+  rendererRetainingGraphicsPtys.delete(id)
   runtimeOwnedHiddenRendererPtys.delete(id)
   if (!latch) {
     return { droppedWhileHidden: false }
@@ -176,6 +191,7 @@ export function shouldDropHiddenRendererPtyData(
   return (
     isHiddenPtyDeliveryGateEnabled(settings) &&
     hiddenRendererPtys.has(id) &&
+    !isRendererRetainingGraphics(id) &&
     !deliveryInterestRendererPtys.has(id)
   )
 }
@@ -209,8 +225,9 @@ export function recordHiddenRendererPtyDataDrop(
 }
 
 /** The old xterm is gone. Keep its marker debt for the replacement's snapshot or a preceding exit. */
-export function resetRendererHiddenPtyTails(): void {
+export function resetRendererHiddenPtyRetention(): void {
   rendererRetainingTailPtys.clear()
+  rendererRetainingGraphicsPtys.clear()
   clearHiddenPtyTails()
 }
 
@@ -224,7 +241,7 @@ export function resetRendererHiddenPtyTails(): void {
 export function resetRendererScopedHiddenPtyDeliveryState(): void {
   hiddenRendererPtys.clear()
   deliveryInterestRendererPtys.clear()
-  resetRendererHiddenPtyTails()
+  resetRendererHiddenPtyRetention()
   for (const id of runtimeOwnedHiddenRendererPtys) {
     hiddenRendererPtys.add(id)
   }
@@ -236,6 +253,7 @@ export function clearHiddenRendererPtyDeliveryState(id: string): void {
   hiddenRendererPtys.delete(id)
   runtimeOwnedHiddenRendererPtys.delete(id)
   rendererRetainingTailPtys.delete(id)
+  rendererRetainingGraphicsPtys.delete(id)
   deliveryInterestRendererPtys.delete(id)
   droppedSinceHiddenPtys.delete(id)
   takeHiddenPtyTail(id)
@@ -268,7 +286,7 @@ export function _resetHiddenRendererPtyDeliveryGateForTest(): void {
   hiddenRendererPtys.clear()
   runtimeOwnedHiddenRendererPtys.clear()
   deliveryInterestRendererPtys.clear()
-  resetRendererHiddenPtyTails()
+  resetRendererHiddenPtyRetention()
   droppedSinceHiddenPtys.clear()
   _resetPtyEscapeBoundaryForTest()
   resetHiddenRendererPtyDeliveryDebugCounters()
