@@ -50,9 +50,9 @@ export default function MermaidBlock({
   const idPrefix = `quirky-mermaid-${useId().replace(/[^\w-]/g, '')}`
   const [loadError, setLoadError] = useState<string | null>(null)
   // While disabled (a streaming fence), skip type detection on every growing revision.
-  const renderer = useSyncExternalStore(mermaidRenderer.subscribe, () =>
-    renderEnabled ? mermaidRenderer.read(content) : null
-  )
+  const readRenderer = () => (renderEnabled ? mermaidRenderer.read(content) : null)
+  // the server snapshot lets static markup (comment previews) render the loading state
+  const renderer = useSyncExternalStore(mermaidRenderer.subscribe, readRenderer, readRenderer)
 
   useEffect(() => {
     if (!renderEnabled || renderer) {

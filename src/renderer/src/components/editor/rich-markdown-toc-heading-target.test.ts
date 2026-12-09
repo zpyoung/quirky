@@ -21,8 +21,9 @@ describe('findRichMarkdownTocHeadingTarget', () => {
     const headings = container.querySelectorAll<HTMLElement>('h1')
 
     expect(items.map((item) => ({ id: item.id, title: item.title }))).toEqual([
-      { id: 'setup-guide', title: 'Setup guide' },
-      { id: 'setup-guide-1', title: 'Setup guide' }
+      // GitHub slugs keep one hyphen per space, so the raw headings stay distinct
+      { id: 'setup---guide', title: 'Setup guide' },
+      { id: 'setup--guide', title: 'Setup guide' }
     ])
     expect(findRichMarkdownTocHeadingTarget(container, items, items[0].id)).toBe(headings[0])
     expect(findRichMarkdownTocHeadingTarget(container, items, items[1].id)).toBe(headings[1])

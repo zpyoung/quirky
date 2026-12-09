@@ -73,7 +73,7 @@ describe('DiagramViewerModal', () => {
     expect(screen.getByRole('dialog', { name: 'Diagram' })).toBeInTheDocument()
     sizeCanvas()
     const image = screen.getByRole('img', { name: 'Diagram' })
-    expect(image).toHaveAttribute('src', 'blob:diagram')
+    expect(image.getAttribute('src')).toMatch(/^data:image\/svg\+xml/)
     expect(image.style.width).toBe('400px')
     expect(image.style.transform).toBe('translate(300px, 200px)')
     expect(screen.getByRole('button', { name: 'Fit to screen' })).toBeDisabled()
@@ -81,7 +81,6 @@ describe('DiagramViewerModal', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(opener))
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:diagram')
   })
 
   it('zooms from the toolbar, pans on Alt-drag, and fits again', async () => {
@@ -145,9 +144,10 @@ describe('DiagramViewerModal', () => {
     act(() => useAppStore.getState().openModal('diagram-viewer', { svg: sanitized }))
     sizeCanvas()
 
-    expect(screen.getByRole('img', { name: 'Diagram' }).style.width).toBe('400px')
-    const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0]
-    const xml = blob instanceof Blob ? await blob.text() : ''
+    const image = screen.getByRole('img', { name: 'Diagram' })
+    expect(image.style.width).toBe('400px')
+    const src = image.getAttribute('src') ?? ''
+    const xml = decodeURIComponent(src.slice(src.indexOf(',') + 1))
     expect(xml).toContain('xmlns="http://www.w3.org/2000/svg"')
   })
 

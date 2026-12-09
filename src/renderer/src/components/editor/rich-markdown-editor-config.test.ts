@@ -165,9 +165,16 @@ describe('rich Markdown DOM click routing', () => {
     )
   })
 
+  it('routes a synthetic Cmd click that ProseMirror never saw a mousedown for', () => {
+    const event = new PointerEvent('click', { metaKey: true, cancelable: true })
+    expect(click(event, true)).toBe(true)
+    expect(handleRichMarkdownEditorClick).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ event, pos: 2, view: editor.view })
+    )
+  })
+
   it.each([
     { shiftKey: true },
-    { metaKey: true },
     { ctrlKey: true, shiftKey: true },
     { metaKey: true, shiftKey: true, button: 1 },
     { metaKey: true, shiftKey: true, button: 2 }
