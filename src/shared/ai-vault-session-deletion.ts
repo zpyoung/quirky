@@ -8,8 +8,10 @@ export type AiVaultDeleteSessionArgs = {
   // (path + host + agent validation only; no identity/liveness check).
   sessionId?: string
   filePath: string
-  // The session's host; only a local session may be deleted.
+  // The session's host; a runtime-hosted session is deleted by that host.
   executionHostId?: ExecutionHostId
+  // The pairing the user confirmed against; a same-id re-pair to another machine must not receive it.
+  expectedEnvironmentPairingRevision?: number
 }
 
 export type AiVaultDeleteSessionResult =
@@ -59,21 +61,27 @@ export function isAiVaultSyntheticSessionPath(filePath: string): boolean {
   return filePath.includes('#')
 }
 
-export type AiVaultSessionDeleteRejectionCode =
-  | 'invalid-path'
-  | 'unsupported-agent'
-  | 'non-local-host'
-  | 'synthetic-path'
-  | 'path-outside-known-roots'
+export const AI_VAULT_SESSION_DELETE_REJECTION_CODES = [
+  'invalid-path',
+  'unsupported-agent',
+  'non-local-host',
+  // The owning host predates aiVault.deleteSession.
+  'host-update-required',
+  'synthetic-path',
+  'path-outside-known-roots',
   // The scanner would never have surfaced this path as a session row, so it is
   // not a session to delete (wrong extension, or a pruned subagent transcript).
-  | 'undiscoverable-path'
+  'undiscoverable-path',
   // A directory-shaped agent's file sits directly in the sessions root, so it
   // names no session dir of its own — removing it would trash every session.
-  | 'no-session-directory'
+  'no-session-directory',
   // fs-side guard: lstat disagrees with the removal's declared kind (a symlink,
   // or a file where the plan expects a directory).
-  | 'unexpected-target-kind'
+  'unexpected-target-kind'
+] as const
+
+export type AiVaultSessionDeleteRejectionCode =
+  (typeof AI_VAULT_SESSION_DELETE_REJECTION_CODES)[number]
 
 // One path the executor removes. A `kind` mismatch on disk is a rejection,
 // never a coerced delete. `roots` are what the path's realpath must still

@@ -8,7 +8,7 @@ import {
   type AiVaultSession
 } from '../../shared/ai-vault-types'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
-import { listEnvironments } from '../../shared/runtime-environment-store'
+import { listEnvironments, resolveEnvironment } from '../../shared/runtime-environment-store'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
 import type {
   AiVaultPrepareSessionResumeRequest,
@@ -20,6 +20,14 @@ import type {
 } from '../../shared/ai-vault-session-title'
 import { parseAiVaultListResult } from './session-list-result-validation'
 import { parseAiVaultSessionTitlesResult } from './session-title-result-validation'
+import type {
+  AiVaultDeleteSessionArgs,
+  AiVaultDeleteSessionResult
+} from '../../shared/ai-vault-session-deletion'
+import {
+  readRuntimeAiVaultDeleteSessionResponse,
+  runtimeAiVaultDeleteSessionParams
+} from '../../shared/ai-vault-runtime-session-delete'
 import type { RuntimeAiVaultHostInfo } from '../ipc/ai-vault-runtime-scan'
 
 export type RuntimeAiVaultScanOptions = {
@@ -60,6 +68,8 @@ export async function scanRuntimeAiVaultSessions(
   options: RuntimeAiVaultScanOptions = {}
 ): Promise<AiVaultListResult> {
   const executionHostId = toRuntimeExecutionHostId(environmentId)
+  // Captured before the call: a re-pair mid-scan leaves rows fenced to the older pairing, never the newer.
+  const pairingRevision = savedPairingRevision(userDataPath, environmentId)
   const response = await callRuntimeEnvironment(
     userDataPath,
     environmentId,
@@ -88,7 +98,7 @@ export async function scanRuntimeAiVaultSessions(
         }
         return parsed
       }
-      const result = withRuntimeExecutionHost(parsed, executionHostId)
+      const result = withRuntimeExecutionHost(parsed, executionHostId, pairingRevision)
       if (!args.scopePaths || args.scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
         return result
       }
@@ -173,12 +183,41 @@ export async function prepareRuntimeAiVaultSessionResume(
   return parsed.data
 }
 
+/** The owning host validates and deletes; a host without the RPC asks for an update instead. */
+export async function deleteRuntimeAiVaultSession(
+  userDataPath: string,
+  environmentId: string,
+  args: AiVaultDeleteSessionArgs
+): Promise<AiVaultDeleteSessionResult> {
+  const response = await callRuntimeEnvironment(
+    userDataPath,
+    environmentId,
+    'aiVault.deleteSession',
+    runtimeAiVaultDeleteSessionParams(args),
+    undefined,
+    args.expectedEnvironmentPairingRevision
+  )
+  return readRuntimeAiVaultDeleteSessionResponse(response, args.agent)
+}
+
+function savedPairingRevision(userDataPath: string, environmentId: string): number | undefined {
+  try {
+    const environment = resolveEnvironment(userDataPath, environmentId)
+    return environment.pairingRevision ?? environment.createdAt
+  } catch {
+    return undefined
+  }
+}
+
 function withRuntimeExecutionHost(
   result: AiVaultListResult,
-  executionHostId: `runtime:${string}`
+  executionHostId: `runtime:${string}`,
+  pairingRevision: number | undefined
 ): AiVaultListResult {
   return {
-    sessions: result.sessions.map((session) => retagRuntimeSession(session, executionHostId)),
+    sessions: result.sessions.map((session) =>
+      retagRuntimeSession(session, executionHostId, pairingRevision)
+    ),
     issues: result.issues.map((issue) => ({ ...issue, executionHostId })),
     scannedAt: result.scannedAt,
     ...(result.fingerprint ? { fingerprint: result.fingerprint } : {})
@@ -187,14 +226,17 @@ function withRuntimeExecutionHost(
 
 function retagRuntimeSession(
   session: AiVaultSession,
-  executionHostId: `runtime:${string}`
+  executionHostId: `runtime:${string}`,
+  pairingRevision: number | undefined
 ): AiVaultSession {
   // The paired server is the transport, but the parent owns which concrete
-  // runtime host was scanned; never trust returned host ids across the boundary.
+  // runtime host was scanned; never trust returned host ids or pairings across the boundary.
+  const { hostPairingRevision: _untrusted, ...rest } = session
   return {
-    ...session,
+    ...rest,
     executionHostId,
-    id: `${executionHostId}:${session.agent}:${session.sessionId}:${session.filePath}`
+    id: `${executionHostId}:${session.agent}:${session.sessionId}:${session.filePath}`,
+    ...(pairingRevision !== undefined ? { hostPairingRevision: pairingRevision } : {})
   }
 }
 

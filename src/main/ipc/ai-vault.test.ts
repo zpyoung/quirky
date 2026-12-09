@@ -409,7 +409,8 @@ describe('deleteAiVaultSession', () => {
         sessionId: args.sessionId,
         filePath: args.filePath,
         executionHostId: 'local'
-      })
+      }),
+      expect.any(Function)
     )
     expect(invalidateMultiHostListCache).toHaveBeenCalledTimes(1)
     expect(mocks.invalidateAiVaultSessionListCache).toHaveBeenCalledTimes(1)
@@ -460,9 +461,37 @@ describe('deleteAiVaultSession', () => {
       reason: 'invalid-path'
     })
     expect(mocks.deleteAiVaultSessionFile).toHaveBeenCalledWith(
-      expect.objectContaining({ filePath: '' })
+      expect.objectContaining({ filePath: '' }),
+      expect.any(Function)
     )
     expect(mocks.invalidateAiVaultSessionListCache).not.toHaveBeenCalled()
+  })
+
+  it('routes a server-hosted session to the owning runtime and fences the list caches on success', async () => {
+    const invalidateMultiHostListCache = vi.fn()
+    const deleteRuntimeSession = vi.fn().mockResolvedValue({ outcome: 'deleted' })
+
+    const result = await deleteAiVaultSessionWithDeps(
+      { ...args, executionHostId: 'runtime:remote-server' },
+      { invalidateMultiHostListCache, deleteRuntimeSession }
+    )
+
+    expect(result).toEqual({ outcome: 'deleted' })
+    expect(deleteRuntimeSession).toHaveBeenCalledWith(
+      'remote-server',
+      expect.objectContaining({ filePath: args.filePath })
+    )
+    expect(mocks.deleteAiVaultSessionFile).not.toHaveBeenCalled()
+    expect(invalidateMultiHostListCache).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a server-hosted session when no runtime transport is wired', async () => {
+    const result = await deleteAiVaultSessionWithDeps(
+      { ...args, executionHostId: 'runtime:remote-server' },
+      { invalidateMultiHostListCache: vi.fn() }
+    )
+
+    expect(result).toEqual({ outcome: 'rejected', agent: 'gemini', reason: 'non-local-host' })
   })
 
   it('registers the aiVault:deleteSession IPC channel', () => {
