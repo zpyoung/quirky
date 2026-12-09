@@ -4,6 +4,7 @@ import { sameAgentStatusTerminalOwner } from './agent-status-terminal-owner'
 import { normalizeAgentStatusPayload, type AgentMainAgentStatus } from './agent-status-types'
 import type { AgentHookSource } from './agent-hook-relay'
 import { extractAgentProviderSession } from './agent-session-resume'
+import { isGrokSubagentEvent } from './agent-hook-listener/providers/grok-tool-fields'
 import {
   canAcceptClaudeCompactCompletion,
   isClaudeCompactCompletionConsumed,
@@ -80,7 +81,9 @@ export function normalizeHookPayload(
   const providerSession =
     source === 'codex' && readString(hookPayloadRecord, 'agent_id')
       ? null
-      : extractAgentProviderSession(source, hookPayloadRecord)
+      : source === 'grok' && isGrokSubagentEvent(hookPayloadRecord)
+        ? grokChildProviderSession(state, stampedPaneKey)
+        : extractAgentProviderSession(source, hookPayloadRecord)
   if (source === 'opencode' && record.opencodeTui === 1 && !providerSession) {
     return null
   }
@@ -333,4 +336,10 @@ export function normalizeHookPayload(
     ...dispatched.hostTurnSignals,
     payload: transportPayload
   }
+}
+
+/** A Grok child's session id is its own; the only child row it emits restates the pane's session. */
+function grokChildProviderSession(state: HookListenerState, paneKey: string) {
+  const previous = state.lastStatusByPaneKey.get(paneKey)
+  return previous?.source === 'grok' ? (previous.providerSession ?? null) : null
 }
