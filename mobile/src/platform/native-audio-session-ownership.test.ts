@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createNativeAudioCapture, type NativeAudioEngine } from './native-audio'
+import { createNativeAudioCapture, type NativeAudioEngine } from './audio-capture/native-audio'
 import { audioReadResultSchema } from '../mobile-web-shell/bridge/bridge-audio-verbs'
 
 function gate() {
