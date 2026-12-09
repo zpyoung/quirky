@@ -214,10 +214,13 @@ describe('reconcileEditorTabsAfterOverflow', () => {
     supersedeOverflowProbesForBatch(
       {
         createOrUpdatePaths: new Map(),
+        hasFolderCreates: false,
         changes: [],
         deletedOpenEditors: [{ file: touched, normalizedDeletePath: '/repo/a.ts' }],
+        openEditorsBelowDeletedFolders: [],
         hasCombinedDiffConsumer: false,
         matchesCreateOrUpdate: () => false,
+        isBelowCreatedFolder: () => false,
         matchingOpenFiles: () => []
       },
       [touched]
