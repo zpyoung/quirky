@@ -216,7 +216,7 @@ describe('createManagedQuirkydEnvironment', () => {
     expect(mocks.closeTunnel).not.toHaveBeenCalled()
   })
 
-  it('registers over a server list a crash left NUL-filled (#18766)', async () => {
+  it('registers over a server list a crash left NUL-filled', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     onTestFinished(() => warn.mockRestore())
     writeFileSync(getEnvironmentStorePath(userDataPath), Buffer.alloc(640))

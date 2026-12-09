@@ -1,4 +1,4 @@
-// Removing a paired-server project while that server is unreachable (STA-9705).
+// Removing a paired-server project while that server is unreachable.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { createTestStore, makeWorktree } from './store-test-helpers'

@@ -145,15 +145,15 @@ function inventoryAbsenceCoordinates(args: {
     // snapshot that carried it. Folding the epoch in required both observations to come from one
     // publication — which is the same evidence counted twice — and reset the count whenever the host
     // republished, so a host that re-publishes between inventories could never reach two.
-    fingerprint: [args.surface.handle, args.surface.expectedPtyId ?? ''].join('\0')
+    fingerprint: [args.surface.handle ?? '', args.surface.expectedPtyId ?? ''].join('\0')
   }
 }
 
-/** Returns true after two authoritative inventories omit the same surface identity. */
+/** Returns true after two authoritative inventories (terminal listings, or pane resolutions for unbound panes) omit the same surface identity. */
 export function confirmSurfaceInventoryAbsence(args: {
   environmentId: string
   snapshot: RuntimeMobileSessionTabsResult
-  surface: RecoverySurface
+  surface: RecoverySurface | UnresolvedRecoverySurface
   expectedEnvironmentPairingRevision?: number
 }): boolean {
   const { key, fingerprint } = inventoryAbsenceCoordinates(args)

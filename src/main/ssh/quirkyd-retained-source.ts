@@ -356,7 +356,7 @@ function markChangedRetainedSources(
       writeQuirkydMigrationSourceCutover(userDataPath, kept)
     }
     if (fence.sourceChangedAt) {
-      // Earlier builds also marked removed rows and group edits, which no move can carry (#31523).
+      // Earlier builds also marked removed rows and group edits, which no move can carry.
       if (review?.verdict === 'unchanged') {
         const { sourceChangedAt: _lifted, ...unmarked } = fence
         store.updateSshTarget(target.id, { quirkydFence: unmarked })

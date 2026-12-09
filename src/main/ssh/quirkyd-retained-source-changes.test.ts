@@ -87,7 +87,7 @@ afterEach(async () => {
 })
 
 describe('what makes a moved host changed', () => {
-  it('keeps the host served when its groups are deleted or created (#31523)', () => {
+  it('keeps the host served when its groups are deleted or created', () => {
     movedHost()
     reconcileManagedQuirkydSshTargets(userDataPath, store, now)
     expect(changedAt()).toBeUndefined()

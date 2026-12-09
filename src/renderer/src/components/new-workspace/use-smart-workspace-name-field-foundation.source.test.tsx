@@ -161,7 +161,7 @@ describe('smart workspace explicit source connection', () => {
     expect(result.current.linearStatus.connected).toBe(false)
   })
 
-  it("reads Linear on the selected repo's host, not the focused one (#32924)", async () => {
+  it("reads Linear on the selected repo's host, not the focused one", async () => {
     mocks.state.linearStatus = { ...mocks.state.linearStatus, connected: true }
     mocks.readStatus.mockResolvedValue({ connected: false, viewer: null })
     const serverRepo: Repo = {

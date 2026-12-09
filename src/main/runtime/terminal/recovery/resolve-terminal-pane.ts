@@ -85,7 +85,7 @@ export abstract class QuirkyRuntimeWithResolveTerminalPane extends QuirkyRuntime
     }
     if (parsed && !leaf && pty && !pty.connected && worktreeId) {
       // An exited PTY outlives its tab; once the host closed that tab the pane is gone, and a client
-      // must not read the leftover record as a pane the host still owns (#9194).
+      // must not read the leftover record as a pane the host still owns.
       const session = this.getWorkspaceSessionForWorktree(worktreeId)
       if (
         session?.tabsByWorktree[worktreeId] &&

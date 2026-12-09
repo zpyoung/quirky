@@ -207,7 +207,7 @@ describe('a creation that finishes after the user moved on (#9944)', () => {
     })
   })
 
-  it('names the server a create went to when it activates or seeds the new workspace (L277)', async () => {
+  it('names the server a create went to when it activates or seeds the new workspace', async () => {
     const watching = await submitCreate(
       makeCreateResult(),
       makeRequest({ executionHostId: 'runtime:remote-a' })

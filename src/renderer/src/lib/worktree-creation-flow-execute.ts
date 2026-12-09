@@ -65,7 +65,7 @@ export async function executeWorktreeCreation(
   const structuredLaunch = preparedRequest.agentLaunchRoute === 'structured-native-chat'
   const creationHostId =
     preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId
-  // Named to later steps, so a same-path twin on another host can't blur the owner (L277).
+  // Named to later steps, so a same-path twin on another host can't blur the owner.
   const onCreationHost = creationHostId ? { executionHostId: creationHostId } : {}
   const hostAgentLaunch = hostPlannableAgentLaunch(preparedRequest)
   let result: CreatedWorktreeResult

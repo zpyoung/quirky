@@ -14,9 +14,9 @@ function routeForHost(hostId: string | null | undefined): TerminalWorktreeRoute 
 
 /**
  * Which host a terminal tab's close goes to: the paired runtime the tab's own PTY names (a
- * workspace can mirror terminals from several, #31983), else the worktree catalog's route, else
+ * workspace can mirror terminals from several), else the worktree catalog's route, else
  * the one host the tab's PTY ids name, else the host recorded on its unified tab. Null when nothing
- * names one, e.g. before the catalog hydrates (#11308); per-PTY teardown still fails closed then.
+ * names one, e.g. before the catalog hydrates; per-PTY teardown still fails closed then.
  */
 export function resolveTerminalCloseRoute(
   state: AppState,

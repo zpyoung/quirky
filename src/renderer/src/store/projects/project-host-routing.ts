@@ -67,7 +67,7 @@ export function assertNotSshProjectHost(
 
 /**
  * SSH hosts a paired server owns: the server reaches their runtime over its own tunnel, which this
- * client has no route to (#29593). A web client only ever sees its server's hosts.
+ * client has no route to. A web client only ever sees its server's hosts.
  */
 function isPairedServerSshTarget(
   state: Pick<AppState, 'sshTargetLabels' | 'sshStateByEnvironment'>,

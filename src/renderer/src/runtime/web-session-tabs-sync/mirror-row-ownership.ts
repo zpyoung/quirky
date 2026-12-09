@@ -1,5 +1,5 @@
 // One workspace can hold mirrored rows from several paired runtimes at once — an SSH host's server
-// for its terminals and another desktop's app for a browser tab it hosts there (#31983). A
+// for its terminals and another desktop's app for a browser tab it hosts there. A
 // runtime's frame speaks only for the rows that runtime owns; rows owned by another live runtime
 // are left for that runtime's own frames to keep or retire.
 

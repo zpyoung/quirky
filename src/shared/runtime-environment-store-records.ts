@@ -81,7 +81,7 @@ function parseRecord(raw: unknown): PersistedRuntimeEnvironment | undefined {
 export type EnvironmentStoreRecordsReadOptions = {
   requireStoreFile?: boolean
   /**
-   * A crash can publish the name over zeroed data (#18766), which holds no server; without this
+   * A crash can publish the name over zeroed data, which holds no server; without this
    * no server could ever be saved again. Only save paths, which atomically replace the whole file,
    * may read it as empty: plain reads fail closed, since cleanup treats an empty list as removals.
    */
