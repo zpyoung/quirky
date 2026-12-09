@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { collapsedChildrenSignalState, partitionIdleChildren } from './agent-child-disclosure'
-import type { AgentDotState } from './agent-row-display'
+import {
+  collapsedChildrenSignalState,
+  partitionIdleChildren,
+  type ChildDotState
+} from './agent-child-disclosure'
 
-const children = (...states: AgentDotState[]) => states.map((dotState) => ({ dotState }))
+const children = (...states: ChildDotState[]) => states.map((dotState) => ({ dotState }))
 
 describe('agent child disclosure', () => {
   it('keeps a lone idle child inline and groups two or more', () => {

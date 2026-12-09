@@ -1,4 +1,4 @@
-import { foldLatinAccents } from '../../../../shared/latin-accent-folding'
+import { foldLatinAccents } from '../../../shared/latin-accent-folding'
 import { useCallback, useMemo } from 'react'
 import { Clipboard, ExternalLink, GitBranch } from 'lucide-react'
 import { toast } from 'sonner'

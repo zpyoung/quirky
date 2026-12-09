@@ -137,7 +137,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           repoId,
           workspaceRunContext,
           agent: requestedAgent,
-          setupDecision: setupDecision ?? 'inherit',
+          setupDecision: 'inherit',
           pendingFirstAgentMessageRename: false,
           note: '',
           startupPlan: null,

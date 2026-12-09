@@ -3,7 +3,6 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WorktreeSlice } from '@/store/slices/worktree-helpers'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../../../../shared/repo-types'
 import { makeDetectedResult } from '@/store/slices/worktrees-detected-listing-fixtures'
@@ -73,7 +72,8 @@ describe('RepoScanUnavailableIndicator', () => {
   })
 
   it('shows Git diagnostics and retries only on the retry action', async () => {
-    const fetchWorktrees = vi.fn<WorktreeSlice['fetchWorktrees']>(async () => true)
+    // untyped because the slice type is overloaded; the indicator only awaits it
+    const fetchWorktrees = vi.fn().mockResolvedValue(true)
     useAppStore.setState({
       fetchWorktrees,
       detectedWorktreesByRepo: {

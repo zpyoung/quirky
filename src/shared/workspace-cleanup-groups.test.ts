@@ -11,7 +11,6 @@ function makeCandidate(
       clean: true,
       dirtyFileCount: 0,
       upstreamAhead: 0,
-      merge: { status: 'merged', baseBranch: 'main' },
       checkedAt: 1
     },
     ...overrides

@@ -1,6 +1,7 @@
 import {
   getConnectionExecutionHostId,
-  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host'
@@ -40,7 +41,8 @@ export function resolveSleepScope(
   worktree: { id: string; repoId: string; hostId?: string | null }
 ): WorktreeSleepScope {
   if (projectGroupIdFromRepoId(worktree.repoId)) {
-    const hostId = getWorktreeExecutionHostId(worktree)
+    // a folder workspace key has no repo row; its own host stamp, else local, owns the sleep
+    const hostId = normalizeExecutionHostId(worktree.hostId) ?? LOCAL_EXECUTION_HOST_ID
     const host = parseExecutionHostId(hostId)
     return {
       key: hostSleepKey(hostId, worktree.id),

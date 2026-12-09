@@ -107,7 +107,7 @@ export async function refreshFolderProjectGroup(group: ProjectGroup): Promise<vo
             return true
           }
           visited.add(parentId)
-          parentId = groups.get(parentId)?.parentGroupId
+          parentId = groups.get(parentId)?.parentGroupId ?? null
         }
         return false
       })
