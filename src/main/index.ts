@@ -21,12 +21,15 @@ import {
   profileStateStartupFailureClass
 } from './persistence/profile-state/profile-state-startup-failure'
 import { recordDurableCrashBreadcrumb } from './crash-reporting/durable-crash-breadcrumb'
+import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import {
   chooseProfileStateCopy,
   presentProfileStateStartupRecoveryDialog,
   readProfileStateCopySavedTimes
 } from './persistence/profile-state/profile-state-startup-recovery-dialog'
 import { profileStateDesktopRecoveryArgs } from './startup/profile-state-recovery-preflight'
+
+installFatalSignalListenerGuard()
 
 function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
   return openMainWindowController(options)
