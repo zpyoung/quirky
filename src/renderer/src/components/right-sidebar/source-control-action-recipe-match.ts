@@ -20,7 +20,7 @@ import type { Repo } from '../../../../shared/repo-types'
 type NormalizedSourceControlActionRecipe = {
   agentId: SourceControlActionRecipe['agentId'] | null
   commandInputTemplate: string
-  agentArgs: string
+  agentArgs?: string
   launchOptions: AgentLaunchOptionSelection
 }
 
@@ -41,7 +41,12 @@ function normalizeSourceControlActionRecipeForComparison(
       typeof recipe?.commandInputTemplate === 'string'
         ? recipe.commandInputTemplate.trim()
         : DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES[actionId],
-    agentArgs: typeof recipe?.agentArgs === 'string' ? recipe.agentArgs.trim() : '',
+    agentArgs:
+      typeof recipe?.agentArgs === 'string'
+        ? recipe.agentArgs.trim()
+        : recipe?.agentArgs === null
+          ? ''
+          : undefined,
     launchOptions: normalizeAgentLaunchOverrides(recipe?.launchOptions) ?? {}
   }
 }

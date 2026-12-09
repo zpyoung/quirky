@@ -2,18 +2,17 @@ import { useMemo } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { AgentLaunchOptionSelection } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import type {
   SourceControlAiSettings,
   SourceControlAiSettingsPatch
 } from '../../../../shared/source-control-ai-types'
-import { CUSTOM_AGENT_ID } from '../../../../shared/commit-message-agent-spec'
-import type { CustomAgentId } from '../../../../shared/commit-message-agent-spec'
 import {
   SOURCE_CONTROL_ACTION_IDS,
   setSourceControlActionDefault,
-  type SourceControlActionId
+  type SourceControlActionId,
+  type SourceControlActionRecipe
 } from '../../../../shared/source-control-ai-actions'
 import { Label } from '../ui/label'
 import { useAppStore } from '@/store'
@@ -130,14 +129,9 @@ export function SourceControlAiActionRecipeDefaults({
 
   const onActionAgentChange = async (
     actionId: SourceControlActionId,
-    value: string
+    agentId: SourceControlActionRecipe['agentId'],
+    launchOptions?: AgentLaunchOptionSelection
   ): Promise<void> => {
-    const agentId =
-      value === '__default_agent__'
-        ? null
-        : value === CUSTOM_AGENT_ID
-          ? CUSTOM_AGENT_ID
-          : (value as TuiAgent)
     let previousActions = config.actions
     try {
       await writeConfig((current) => {
@@ -145,11 +139,11 @@ export function SourceControlAiActionRecipeDefaults({
         return {
           actions: setSourceControlActionDefault(current.actions, actionId, {
             agentId,
-            launchOptions: undefined
+            launchOptions
           })
         }
       })
-      resetActionLaunchOptions(actionId)
+      resetActionLaunchOptions(actionId, launchOptions)
     } catch (error) {
       console.error('Failed to save Source Control AI action agent default', error)
       try {
@@ -208,7 +202,7 @@ export function SourceControlAiActionRecipeDefaults({
             <SourceControlActionRecipeRow
               key={actionId}
               actionId={actionId}
-              selectedAgent={selectedAgent as TuiAgent | CustomAgentId | null}
+              selectedAgent={selectedAgent}
               draftValue={actionRecipeDraftState.values[actionId]}
               baseValue={actionRecipeDraftState.baseValues[actionId]}
               defaultTuiAgent={defaultTuiAgent}
@@ -219,7 +213,7 @@ export function SourceControlAiActionRecipeDefaults({
                   onReviewRepo={(repoId) => openRepoSourceControlAiSettings(repoId, actionId)}
                 />
               }
-              onAgentChange={(id, value) => void onActionAgentChange(id, value)}
+              onAgentChange={(id, agent, options) => void onActionAgentChange(id, agent, options)}
               onTemplateChange={onActionTemplateChange}
               onAgentArgsChange={onActionAgentArgsChange}
               onLaunchOptionsChange={onActionLaunchOptionsChange}

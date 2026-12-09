@@ -74,6 +74,7 @@ export type SourceControlAiSettingsInput = Partial<
     | 'commitMessageAi'
     | 'sourceControlAi'
     | 'disabledTuiAgents'
+    | 'agentLaunchDefaults'
   >
 >
 
@@ -216,6 +217,7 @@ export function resolveSourceControlAiForOperation(
     }
   }
   const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
+  const defaults = input.settings.agentLaunchDefaults?.[resolvedAgent]
   const persistedModelId = selectPersistedModelId({
     source,
     legacy,
@@ -223,12 +225,15 @@ export function resolveSourceControlAiForOperation(
     operation: input.operation,
     hostKey,
     agentId: resolvedAgent,
-    defaultModelId: spec.defaultModelId
+    defaultModelId: defaults?.model ?? spec.defaultModelId
   })
   const discoveredModels = getDiscoveredModels(source, legacy, hostKey, resolvedAgent)
   const model =
     spec.models.find((candidate) => candidate.id === persistedModelId) ??
     discoveredModels.find((candidate) => candidate.id === persistedModelId) ??
+    (persistedModelId === defaults?.model
+      ? getCommitMessageModel(resolvedAgent, persistedModelId)
+      : undefined) ??
     getCommitMessageModel(resolvedAgent, spec.defaultModelId)
   if (!model) {
     return { ok: false, error: `No model is available for ${spec.label}.` }
@@ -238,7 +243,12 @@ export function resolveSourceControlAiForOperation(
     source,
     legacy,
     repoOverrides,
-    operation: input.operation
+    operation: input.operation,
+    fallbackThinkingLevel:
+      (!defaults?.model || defaults.model === model.id) &&
+      typeof defaults?.optionValues?.effort === 'string'
+        ? defaults.optionValues.effort
+        : undefined
   })
   const agentCommandOverride = input.settings.agentCmdOverrides?.[resolvedAgent]?.trim()
   return {

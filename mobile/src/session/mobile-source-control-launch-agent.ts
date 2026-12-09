@@ -15,24 +15,36 @@ import {
   readSourceControlLaunchRecipeAgentId
 } from '../../../src/shared/source-control-launch-agent-selection'
 import { filterEnabledTuiAgents } from '../../../src/shared/tui-agent-selection'
+import { resolveSourceControlTerminalArgs } from '../../../src/shared/source-control-terminal-args'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { isMobileTuiAgent } from '../tasks/mobile-tui-agents'
 import type { MobileAgentLaunchContext } from './mobile-new-tab-agent-loader'
 
 export type MobileSourceControlLaunchAgent =
   /** `recipe`: the action's saved recipe, for its prompt template; null with no action. */
-  | { kind: 'agent'; agent: TuiAgent; recipe: SourceControlActionRecipe | null }
+  | {
+      kind: 'agent'
+      agent: TuiAgent
+      recipe: SourceControlActionRecipe | null
+      agentArgs?: string | null
+    }
   | { kind: 'unavailable'; message: string }
 
 type LaunchAgentSettings = Pick<
   GlobalSettings,
-  'sourceControlAi' | 'commitMessageAi' | 'defaultTuiAgent' | 'disabledTuiAgents'
+  | 'sourceControlAi'
+  | 'commitMessageAi'
+  | 'defaultTuiAgent'
+  | 'disabledTuiAgents'
+  | 'agentDefaultArgs'
+  | 'agentLaunchDefaults'
 >
 
 export function resolveMobileSourceControlLaunchAgent(
   context: MobileAgentLaunchContext,
   // Null for a launch with no saved recipe, such as sending review notes.
-  actionId: SourceControlLaunchActionId | null
+  actionId: SourceControlLaunchActionId | null,
+  supportsRecipeChoices = false
 ): MobileSourceControlLaunchAgent {
   const settings = readLaunchAgentSettings(context.settings)
   const detectedAgents = context.detectedAgents.filter(isMobileTuiAgent)
@@ -55,9 +67,23 @@ export function resolveMobileSourceControlLaunchAgent(
     detectedAgents,
     disabledAgents: settings?.disabledTuiAgents
   })
-  return agent
-    ? { kind: 'agent', agent, recipe }
-    : { kind: 'unavailable', message: 'No enabled AI agent was detected on this workspace host.' }
+  if (!agent) {
+    return {
+      kind: 'unavailable',
+      message: 'No enabled AI agent was detected on this workspace host.'
+    }
+  }
+  const agentArgs =
+    supportsRecipeChoices && recipe
+      ? resolveSourceControlTerminalArgs(
+          agent,
+          recipe.agentArgs,
+          recipe.launchOptions,
+          settings,
+          true
+        )
+      : undefined
+  return { kind: 'agent', agent, recipe, ...(agentArgs !== undefined ? { agentArgs } : {}) }
 }
 
 function readLaunchAgentSettings(settings: unknown): LaunchAgentSettings | null {

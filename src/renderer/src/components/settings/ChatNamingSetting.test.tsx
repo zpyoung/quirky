@@ -7,13 +7,18 @@ import type { SourceControlAiSettingsPatch } from '../../../../shared/source-con
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control-ai'
 import { ChatNamingSetting } from './ChatNamingSetting'
 import { toast } from 'sonner'
-import { startTransition, StrictMode, Suspense } from 'react'
+import { createElement, startTransition, StrictMode, Suspense } from 'react'
+import { SourceControlPickerTestTrigger } from './source-control-picker-test-fixture'
 
 const state = vi.hoisted(() => ({ settingsSearchQuery: '' }))
 vi.mock('../../store', () => ({
   useAppStore: (selector: (value: typeof state) => unknown) => selector(state)
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
+  default: (props: Parameters<typeof SourceControlPickerTestTrigger>[0]) =>
+    createElement(SourceControlPickerTestTrigger, props)
+}))
 
 afterEach(() => {
   cleanup()
@@ -104,8 +109,8 @@ describe('Chat names setting', () => {
         actions: { commitMessage: { commandInputTemplate: 'Keep this' } }
       })
     })
-    fireEvent.click(screen.getByRole('combobox'))
-    fireEvent.click(screen.getByRole('option', { name: 'Custom command' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Agent', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Custom command', exact: true }))
     await waitFor(() => {
       expect(settings.sourceControlAi?.actions?.conversationName?.agentId).toBe('custom')
     })
@@ -127,7 +132,6 @@ describe('Chat names setting', () => {
         enabled: false
       })
     })
-    expect(screen.getAllByRole('combobox')).toHaveLength(1)
     expect(screen.getByText('Command template')).toBeTruthy()
     expect(screen.getByRole('button', { name: '{basePrompt}' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '{firstPrompt}' })).toBeTruthy()

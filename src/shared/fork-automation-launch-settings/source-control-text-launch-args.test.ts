@@ -3,6 +3,7 @@ import {
   materializeSourceControlTextGenerationParams,
   resolveSourceControlTextLaunchAgentArgs
 } from './source-control-text-launch-args'
+import { planCommitMessageGeneration } from '../commit-message-plan'
 
 describe('resolveSourceControlTextLaunchAgentArgs', () => {
   it('places structured flags before raw arguments', () => {
@@ -80,7 +81,7 @@ describe('materializeSourceControlTextGenerationParams', () => {
     })
   })
 
-  it('retains option values without applying them until a model is selected', () => {
+  it('applies an effort-only pick to the resolved default model', () => {
     expect(
       materializeSourceControlTextGenerationParams({
         agentId: 'codex',
@@ -91,9 +92,23 @@ describe('materializeSourceControlTextGenerationParams', () => {
     ).toEqual({
       agentId: 'codex',
       model: 'global-model',
-      thinkingLevel: 'medium',
+      thinkingLevel: 'high',
+      agentArgs: "'-m' 'global-model' '-c' 'model_reasoning_effort=high'",
       launchOptions: { optionValues: { effort: 'high' } },
       recipeAgentArgs: ''
+    })
+  })
+
+  it('passes an unlisted saved model from a static catalog to the headless CLI', () => {
+    const params = materializeSourceControlTextGenerationParams({
+      agentId: 'kimi',
+      model: 'default',
+      launchOptions: { model: 'saved-kimi-model' }
+    })
+    const result = planCommitMessageGeneration(params, 'Summarize these changes')
+    expect(result).toMatchObject({
+      ok: true,
+      plan: { args: expect.arrayContaining(['--model', 'saved-kimi-model']) }
     })
   })
 })

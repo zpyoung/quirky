@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { normalizeRepoSourceControlAiOverrides } from '../../../../shared/source-control-ai'
@@ -10,6 +10,8 @@ import {
 import { dropRepoLegacyInstructionForAction } from './repository-source-control-ai-draft'
 import { RepositorySourceControlAiActionRows } from './RepositorySourceControlAiActionRows'
 import { RepositorySourceControlAiEnablement } from './RepositorySourceControlAiEnablement'
+
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({ default: () => null }))
 
 describe('RepositorySourceControlAiEnablement', () => {
   it('describes repo enablement as Source Control AI action visibility', () => {
@@ -75,8 +77,6 @@ describe('RepositorySourceControlAiActionRows', () => {
     expect(markup).toContain('Discard')
     expect(markup).toContain('Save')
     expect(markup).toContain('repo-repo-1-source-control-ai-fixCommitFailure')
-    expect(markup).toContain('repo-repo-1-source-control-action-fixCommitFailure-model')
-    expect(markup).toContain('Advanced')
   })
 })
 
