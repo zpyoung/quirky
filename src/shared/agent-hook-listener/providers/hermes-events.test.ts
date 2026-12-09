@@ -39,4 +39,18 @@ describe('normalizeHermesEvent', () => {
     expect(normalize('subagent_stop')).toBeNull()
     expect(normalize('post_api_request')).toBeNull()
   })
+
+  it('drops delegate_task child lifecycle hooks so a child cannot end or reopen the root turn', () => {
+    for (const eventName of [
+      'on_session_start',
+      'on_session_end',
+      'pre_llm_call',
+      'post_llm_call'
+    ]) {
+      expect(normalize(eventName, { session_id: 'child', platform: 'subagent' })).toBeNull()
+    }
+    expect(normalize('post_llm_call', { session_id: 'root', platform: 'cli' })).toMatchObject({
+      state: 'done'
+    })
+  })
 })

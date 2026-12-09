@@ -1,5 +1,6 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../shared/agent-detection'
+import type { RuntimeTerminalWaitBlockedReason } from '../../shared/runtime-types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import {
@@ -33,6 +34,8 @@ export type TuiIdleEvidenceSource = {
   /** The painted grid on the PTY's own size, which only agents whose rules read the trusted
    *  screen, and screen vetoes, use. Absent, they have no trustworthy screen. */
   readRuledScreen?(ptyId: string | null | undefined): RuledScreen | null
+  /** The settled screen when it proves the tail's blocked text a dialog erased in place; null keeps the tail. */
+  readScreenClearingBlockedTail?(ptyId: string): string | null
   /** When the PTY last observed a title of its own. Absent, no title has an age. */
   getTitleObservedAtEpochMs?(ptyId: string | null | undefined): number | null
 }
@@ -97,17 +100,44 @@ function lazyWaitText(readWaitText: () => string): () => string {
   return () => (waitText ??= readWaitText())
 }
 
+/**
+ * The wait text and tail-blocked read for one terminal. The settled screen may clear a tail block a
+ * dialog left behind (#24187); a clear tail never pays the screen read.
+ */
+function tailBlockEvidence(
+  source: TuiIdleEvidenceSource,
+  ptyId: string | null | undefined,
+  readWaitText: () => string
+): {
+  waitText: () => string
+  readTailBlockedReason: () => RuntimeTerminalWaitBlockedReason | null
+} {
+  const tailText = lazyWaitText(readWaitText)
+  let clearingScreenText: string | null = null
+  return {
+    waitText: () => clearingScreenText ?? tailText(),
+    readTailBlockedReason: () => {
+      const reason = detectTerminalWaitBlockedReason(tailText())
+      if (reason === null || !ptyId) {
+        return reason
+      }
+      clearingScreenText = source.readScreenClearingBlockedTail?.(ptyId) ?? null
+      return clearingScreenText === null ? reason : null
+    }
+  }
+}
+
 export function leafTuiIdleEvidence(
   source: TuiIdleEvidenceSource,
   leaf: RuntimeLeafRecord,
   readWaitText: () => string
 ): TuiIdleEvaluationInput {
-  const waitText = lazyWaitText(readWaitText)
+  const { waitText, readTailBlockedReason } = tailBlockEvidence(source, leaf.ptyId, readWaitText)
   const agent = source.getPaneAgent(leaf.ptyId)
   const readScreen = screenReader(source, agent, leaf.ptyId)
   return {
     record: leaf,
-    readTailBlockedReason: () => detectTerminalWaitBlockedReason(waitText()),
+    readTailBlockedReason,
     rendererTitle: leaf.paneTitle ?? source.getTabTitle(leaf.tabId),
     readPositiveBodyEvidence: () =>
       isKnownReadyPromptBody(waitText(), agent, readScreen, leaf.lastOutputAt !== null),
@@ -127,15 +157,16 @@ export function ptyTuiIdleEvidence(
   pty: RuntimePtyWorktreeRecord,
   readWaitText: () => string
 ): TuiIdleEvaluationInput {
-  const waitText = lazyWaitText(readWaitText)
+  const { waitText, readTailBlockedReason } = tailBlockEvidence(source, pty.ptyId, readWaitText)
   const agent = source.getPaneAgent(pty.ptyId)
   const readScreen = screenReader(source, agent, pty.ptyId)
   return {
     record: pty,
-    readTailBlockedReason: () => detectTerminalWaitBlockedReason(waitText()),
+    readTailBlockedReason,
     readPositiveBodyEvidence: () =>
       (agent !== 'qoder' &&
         agent !== 'qoder-cn' &&
+        agent !== 'hermes' &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
       isKnownReadyPromptBody(waitText(), agent, readScreen, pty.lastOutputAt !== null),
     readQuietReadyBodyEvidence: () => isQuietReadyScreenBody(waitText(), agent, readScreen),

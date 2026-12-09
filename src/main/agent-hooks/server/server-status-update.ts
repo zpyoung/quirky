@@ -1,4 +1,5 @@
 import { deriveCliWriterTopology } from './cli-writer-observation'
+import { hasSeparateHookSessionAdmission } from '../../../shared/agent-hook-listener/pane-provider-session'
 import { transitionHookPresence } from '../../../shared/agent-hook-presence-transition'
 import {
   reconcileRemoteCodexState,
@@ -19,7 +20,7 @@ import {
   shouldKeepClaudePermissionVisible,
   withHeldChildWaitMainAgent
 } from './server-claude-status-rules'
-import { isStaleGrokTurnEnd } from './server-grok-status-rules'
+import { isForeignTurnHook } from './server-foreign-turn-hook'
 import { resolveCancelVerdictLatch } from './server-cancel-verdict-latch'
 import { AgentHookServerStatusApplication } from './server-status-application'
 import { claimsPaneAfterExit } from './agent-exit-evidence'
@@ -53,14 +54,19 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
     mutationBefore?: EnrichedAgentHookEventPayload,
     newRun = false
   ): EnrichedAgentHookEventPayload | undefined {
+    // Older relays can still forward a child's own session as the pane's resume identity.
+    const rootIdentityIncoming =
+      origin === 'hook' && incoming.payload.agentType === 'copilot' && incoming.toolAgentId
+        ? { ...incoming, providerSession: undefined }
+        : incoming
     const transitioned = transitionHookPresence(
-      incoming,
+      rootIdentityIncoming,
       this.state.lastStatusByPaneKey.get(incoming.paneKey)
     )
     if (!transitioned) {
       return undefined
     }
-    const { authorityRestartId, ...payload } = { ...incoming, ...transitioned }
+    const { authorityRestartId, ...payload } = { ...rootIdentityIncoming, ...transitioned }
     if (!this.canWriteLegacyStatusRow(payload)) {
       return undefined
     }
@@ -93,8 +99,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
         : undefined)
     const terminalOwnedPayload =
       terminalHandle === payload.terminalHandle ? payload : { ...payload, terminalHandle }
-    if (previous && isStaleGrokTurnEnd(previous, terminalOwnedPayload)) {
-      // Why: Grok turn-end hooks may arrive after the next prompt, including across relay restart.
+    if (previous && isForeignTurnHook(previous, terminalOwnedPayload)) {
+      // a lagging Grok end or a relayed Codex side thread keeps the row, even across relay restart
       this.commitStatusRowMutation(rowBefore, previous)
       return previous
     }
@@ -120,6 +126,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
             }
           : undefined,
       incoming: terminalOwnedPayload.payload.agentType,
+      incomingSession:
+        terminalOwnedPayload.statusAdmissionSession ?? terminalOwnedPayload.providerSession?.id,
       now
     })
     if (
@@ -178,18 +186,24 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
             )
           }
         : terminalOwnedPayload
-    const previousCodexRoot =
-      stateReconciledPayload.payload.agentType === 'codex' &&
-      stateReconciledPayload.toolAgentId &&
-      previous?.payload.agentType === 'codex'
+    const previousRoot =
+      previous &&
+      previous.payload.agentType === stateReconciledPayload.payload.agentType &&
+      ((stateReconciledPayload.payload.agentType === 'codex' &&
+        stateReconciledPayload.toolAgentId) ||
+        (origin === 'hook' &&
+          (stateReconciledPayload.payload.agentType === 'copilot' ||
+            hasSeparateHookSessionAdmission(stateReconciledPayload.payload.agentType)) &&
+          this.sameTerminalOwner(previous, stateReconciledPayload)))
         ? previous
         : undefined
     const preservedProviderSession = !stateReconciledPayload.providerSession
-      ? previousCodexRoot?.providerSession
+      ? previousRoot?.providerSession
       : undefined
-    const preservedRootModel = !stateReconciledPayload.payload.model
-      ? previousCodexRoot?.payload.model
-      : undefined
+    const preservedRootModel =
+      stateReconciledPayload.payload.agentType === 'codex' && !stateReconciledPayload.payload.model
+        ? previousRoot?.payload.model
+        : undefined
     // Why: an SSH relay restart forgets root-only fields; child hooks must not erase durable resume/model identity.
     const rootContextPreservingPayload =
       preservedProviderSession || preservedRootModel

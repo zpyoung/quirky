@@ -53,7 +53,7 @@ ${QUIRKY_CLI_POSIX_PATH_RESTORE}
 # spawn env; restore the Quirky-managed config dir before the first prompt.
 [[ -n "\${QUIRKY_OPENCODE_CONFIG_DIR:-}" ]] && export OPENCODE_CONFIG_DIR="\${QUIRKY_OPENCODE_CONFIG_DIR}"
 ${MANAGED_DATA_ACCOUNT_POSIX_RESTORE}
-[[ -n "\${QUIRKY_MIMOCODE_HOME:-}" ]] && export MIMOCODE_HOME="\${QUIRKY_MIMOCODE_HOME}"
+[[ -n "\${QUIRKY_MIMOCODE_CONFIG_DIR:-}" ]] && export MIMOCODE_CONFIG_DIR="\${QUIRKY_MIMOCODE_CONFIG_DIR}"
 ${getPosixOmpShellWrapper()}
 # Why: Codex must keep using Quirky's runtime CODEX_HOME after profile scripts.
 [[ -n "\${QUIRKY_CODEX_HOME:-}" ]] && export CODEX_HOME="\${QUIRKY_CODEX_HOME}"

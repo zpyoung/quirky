@@ -251,9 +251,9 @@ describe('orchestration worker launch preferences', () => {
   })
 
   it('rejects model selection for agents without a launch catalog', () => {
-    expect(() =>
-      resolveWorkerLaunchPreferences({ agent: 'grok', model: 'grok-code-fast-1' })
-    ).toThrow('does not support launch-time model selection')
+    expect(() => resolveWorkerLaunchPreferences({ agent: 'zcode', model: 'glm-5' })).toThrow(
+      'does not support launch-time model selection'
+    )
   })
 
   it('does not expose deprecated Gemini model selection to worker-start', () => {

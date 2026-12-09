@@ -1,4 +1,10 @@
 import { runProcess } from '@quirky/process-host'
+import type { GlobalSettings } from '../../shared/global-settings-types'
+import {
+  resolveExecutableCommand,
+  withCliRuntimeOnPath
+} from '../../shared/node-cli-command-resolution'
+import { structuredAgentCommandToken } from '../../shared/tui-agent-launch-command-override'
 import {
   isZCodeMissingTuiOutput,
   type ZCodeInteractiveCapability
@@ -33,19 +39,40 @@ export type { ZCodeInteractiveCapability }
 // means something unexpected, and an unexpected build must not be called broken.
 const PROBE_TIMEOUT_MS = 6_000
 
-let cached: ZCodeInteractiveCapability | undefined
-let inFlight: Promise<ZCodeInteractiveCapability> | undefined
+const cached = new Map<string, ZCodeInteractiveCapability>()
+const inFlight = new Map<string, Promise<ZCodeInteractiveCapability>>()
+
+type ResolveOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>
 
 export function _resetZCodeInteractiveCapabilityForTests(): void {
-  cached = undefined
-  inFlight = undefined
+  cached.clear()
+  inFlight.clear()
 }
 
-async function probe(command: string): Promise<ZCodeInteractiveCapability> {
+function isDirectZCodeExecutable(program: string): boolean {
+  return (program.split('/').pop() ?? '') === 'zcode'
+}
+
+// A launch wrapper or custom flags are the user's own command; an advisory probe must not run them.
+function resolveZCodeProgram(
+  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> | null | undefined,
+  options: ResolveOptions
+): string | null {
+  const override = settings?.agentCmdOverrides?.zcode?.trim()
+  const token = override ? structuredAgentCommandToken(override) : 'zcode'
+  if (!token || (override && !isDirectZCodeExecutable(token))) {
+    return null
+  }
+  return resolveExecutableCommand(token, options)
+}
+
+async function probe(program: string): Promise<ZCodeInteractiveCapability> {
   try {
     const result = await runProcess({
-      program: command,
+      program,
       args: [],
+      // A CLI found in a version-manager dir needs its sibling node, as chats give it.
+      env: withCliRuntimeOnPath(program, process.env),
       // Why an explicit empty stdin: the child gets a pipe at EOF rather than a terminal, so
       // a build that HAS the TUI declines instead of taking the probe interactive.
       input: '',
@@ -64,21 +91,31 @@ async function probe(command: string): Promise<ZCodeInteractiveCapability> {
   }
 }
 
-/** Whether this `zcode` can open a session. Answered once per Quirky run. */
+/** Whether the `zcode` a pane would run can open a session. Definitive answers are cached per resolved command. */
 export function readZCodeInteractiveCapability(
-  command = 'zcode'
+  settings?: Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> | null,
+  options: ResolveOptions = {}
 ): Promise<ZCodeInteractiveCapability> {
-  if (cached !== undefined) {
-    return Promise.resolve(cached)
+  const program = resolveZCodeProgram(settings, options)
+  if (!program) {
+    return Promise.resolve('unknown')
   }
-  inFlight ??= probe(command).then((verdict) => {
-    // Why only remember a definitive answer: 'unknown' is usually transient (a timeout, a
-    // spawn refused under load), and caching it would suppress the notice for the session.
-    if (verdict !== 'unknown') {
-      cached = verdict
-    }
-    inFlight = undefined
-    return verdict
-  })
-  return inFlight
+  const verdict = cached.get(program)
+  if (verdict !== undefined) {
+    return Promise.resolve(verdict)
+  }
+  let pending = inFlight.get(program)
+  if (!pending) {
+    pending = probe(program).then((result) => {
+      // Why only remember a definitive answer: 'unknown' is usually transient (a timeout, a
+      // spawn refused under load), and caching it would suppress the notice for the session.
+      if (result !== 'unknown') {
+        cached.set(program, result)
+      }
+      inFlight.delete(program)
+      return result
+    })
+    inFlight.set(program, pending)
+  }
+  return pending
 }

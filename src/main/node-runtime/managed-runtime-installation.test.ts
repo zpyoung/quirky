@@ -116,7 +116,7 @@ it('publishes an update only once the old releases were reclaimed', async () => 
   expect((await installation.status()).operation).toMatchObject({ downloadedBytes: 0 })
   resume()
   await vi.waitFor(async () => expect(await phase(installation)).toBe('succeeded'))
-  expect((await readdir(root)).sort()).toEqual(['0.9', '1.0'])
+  expect((await readdir(root)).sort()).toEqual(['0.8', '0.9', '1.0'])
 })
 
 it('repairs a damaged copy when Install is clicked again', async () => {

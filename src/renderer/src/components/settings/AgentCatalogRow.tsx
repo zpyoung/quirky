@@ -132,7 +132,6 @@ export function AgentCatalogRow({
       )?.focus()
     })
   }
-  const expandable = isDetected || permission !== undefined
 
   return (
     <div className={cn('py-3', !isDetected && 'opacity-70')}>
@@ -218,33 +217,28 @@ export function AgentCatalogRow({
               <ExternalLink className="size-3.5" />
             </a>
             <div className="flex size-7 items-center justify-center">
-              {expandable && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => setCmdOpen((previous) => !previous)}
-                  aria-label={
-                    cmdOpen
-                      ? translate(
-                          'settings.agents.collapseAgentSettings',
-                          'Collapse agent settings'
-                        )
-                      : translate('settings.agents.expandAgentSettings', 'Expand agent settings')
-                  }
-                  className="size-7 text-muted-foreground hover:text-foreground"
-                >
-                  <ChevronDown
-                    className={cn('size-3.5 transition-transform', cmdOpen && 'rotate-180')}
-                  />
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setCmdOpen((previous) => !previous)}
+                aria-label={
+                  cmdOpen
+                    ? translate('settings.agents.collapseAgentSettings', 'Collapse agent settings')
+                    : translate('settings.agents.expandAgentSettings', 'Expand agent settings')
+                }
+                className="size-7 text-muted-foreground hover:text-foreground"
+              >
+                <ChevronDown
+                  className={cn('size-3.5 transition-transform', cmdOpen && 'rotate-180')}
+                />
+              </Button>
             </div>
           </div>
         </div>
       </div>
 
-      {expandable && cmdOpen && (
+      {cmdOpen && (
         <div className="mt-3 space-y-3 pl-10">
           {permission && (
             <AgentRowPermissionControl
@@ -252,6 +246,23 @@ export function AgentCatalogRow({
               permission={permission}
               controlRef={permissionRef}
             />
+          )}
+          {!isDetected && (
+            <div>
+              <AgentCommandOverrideInput
+                key={cmdOverride ?? defaultCmd}
+                defaultCmd={defaultCmd}
+                cmdOverride={cmdOverride}
+                onSaveOverride={onSaveOverride}
+              />
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                {translate(
+                  'settings.agents.undetectedCommandHint',
+                  'If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.',
+                  { agent: label }
+                )}
+              </p>
+            </div>
           )}
           {isDetected && (
             <div>

@@ -19,6 +19,28 @@ describe('shared agent-hook-listener', () => {
     vi.unstubAllEnvs()
   })
 
+  it('lands a resumed Kimi SessionStart as an idle boundary carrying its session', () => {
+    const sessionStart = (source: string) =>
+      normalizeHookPayload(
+        state,
+        'kimi',
+        {
+          paneKey: PANE_KEY,
+          payload: { hook_event_name: 'SessionStart', session_id: 'session_abc', source }
+        },
+        'production'
+      )
+
+    const resumed = sessionStart('resume')
+    expect(resumed?.payload).toMatchObject({
+      agentType: 'kimi',
+      state: 'done',
+      sessionBoundary: true
+    })
+    expect(resumed?.providerSession).toMatchObject({ key: 'session_id', id: 'session_abc' })
+    expect(sessionStart('startup')).toBeNull()
+  })
+
   it('normalizes Devin documented lifecycle events', () => {
     const started = normalizeHookPayload(
       state,

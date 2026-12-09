@@ -35,6 +35,7 @@ import { WorktreeGroupMenuItems } from './fork-worktree-groups/WorktreeGroupMenu
 import { worktreeSupportsTags } from './worktree-tags/tag-catalog-store'
 import { WorktreeStatusMenuItems } from './WorktreeStatusMenuItems'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
+import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
 import {
   WorkstreamMembershipMenuItems,
   WorkstreamMembershipScope
@@ -244,6 +245,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                         'Mark Unread'
                       )}
                 </DropdownMenuItem>
+                <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
                 <WorktreeGroupMenuItems
                   worktree={worktree}
                   repo={repo}

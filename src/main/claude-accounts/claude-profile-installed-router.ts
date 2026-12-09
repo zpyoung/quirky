@@ -3,6 +3,7 @@ import { join } from 'node:path'
 // Why type-only: scan workers import this module, and the router's setup graph must not load there.
 import type { ClaudeProfileRouter } from './claude-profile-router'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
+import type { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
 
 /** A real directory; a link is false, so a history folder shared by link is not read twice. */
 export function isDirectory(path: string): boolean {
@@ -35,6 +36,16 @@ export function getClaudeProfileRouter(): ClaudeProfileRouter | undefined {
   return installed
 }
 
+let installedObserved: ClaudeObservedConfigDirs | undefined
+
+export function installClaudeObservedConfigDirs(dirs: ClaudeObservedConfigDirs | undefined): void {
+  installedObserved = dirs
+}
+
+export function getClaudeObservedConfigDirs(): ClaudeObservedConfigDirs | undefined {
+  return installedObserved
+}
+
 /** A local or WSL pane's env with the routed account's pointer added. */
 export function withClaudeProfileTerminalEnv<Env extends Record<string, string> | undefined>(
   env: Env,
@@ -44,10 +55,13 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string> 
   return profileEnv ? { ...env, ...profileEnv } : env
 }
 
-/**
- * Account `<surface>` folders the System default readers cannot see. Setup links history into the
- * System default on every platform, so only a folder setup could not link (e.g. across drives) adds any.
- */
+/** The user's CLAUDE_CONFIG_DIR from the login shell, folders Quirky saw Claude use, and account homes. */
 export function claudeProfileHistoryDirs(surface: 'projects' | 'transcripts'): string[] {
-  return (installed?.accountHomes() ?? []).map((home) => join(home, surface)).filter(isDirectory)
+  const homes = [
+    installed?.userConfigDir(),
+    ...(installedObserved?.list() ?? []),
+    ...(installed?.accountHomes() ?? [])
+  ].filter((home): home is string => Boolean(home))
+  const dirs = homes.map((home) => join(home, surface)).filter(isDirectory)
+  return dirs.filter((dir, index) => dirs.indexOf(dir) === index)
 }

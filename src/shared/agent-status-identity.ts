@@ -46,6 +46,7 @@ function isActiveExistingIdentity(
 export function resolveAgentStatusIdentity(args: {
   existing?: ExistingAgentIdentity
   incoming?: AgentType
+  incomingSession?: string
   now: number
   staleAfterMs?: number
 }): AgentIdentityResolution {
@@ -64,6 +65,16 @@ export function resolveAgentStatusIdentity(args: {
       agentType: incomingAgentType,
       inheritedFromActivePane: false
     }
+  }
+  const owner = args.existing.agentPresence
+  if (
+    owner?.session &&
+    !owner.ended &&
+    owner.agent === incomingAgentType &&
+    owner.session === args.incomingSession
+  ) {
+    // a child that posted while the owner idled must not silence the owner's own session
+    return { agentType: incomingAgentType, inheritedFromActivePane: false }
   }
   const canonical = resolveCanonicalPaneAgentIdentity({
     hookAgent: incomingAgentType as TuiAgent,

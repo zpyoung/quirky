@@ -4,6 +4,7 @@ import { getAgentStatusInputRedactionSourceLines } from './agent-status-input-re
 import type { PiAgentKind } from '../../shared/pi-agent-kind'
 import { getOmpSessionOwnerHandlerSourceLines } from './omp-session-status-owner-source'
 import { getPiAgentStatusUiPromptHandlerSourceLines } from './agent-status-ui-prompt-source'
+import { getPiAgentStatusCompactionHandlerSourceLines } from './agent-status-compaction-source'
 import {
   getPiSubagentRosterEventSourceLines,
   getPiSubagentRosterSetupSourceLines
@@ -22,12 +23,14 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           "  onStatus('session_start', (event, ctx) => {",
           '    updateSessionMetadata(ctx)',
           ...(kind === 'pi' ? ['    piUiPromptDepth = 0'] : []),
+          '    syncHeldTurnRepostCheck()',
           '    // Why: /reload re-registers the active session, but it is not a',
           '    // turn boundary and must not clear the visible status or unread state.',
           "    if (event.reason === 'reload') return",
           "    post('session_start')",
           ...(kind === 'pi'
             ? [
+                '    replyFinishedAt = undefined',
                 '    restoreParkedSubagents()',
                 // Why: the host reads session_start as an idle session; children still hold this one.
                 "    if (lifecycleState.waiting) post('agent_start')"
@@ -146,7 +149,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     `  process.env.${ownerEnv} = selfPid`,
     '  resetPostQueue()',
     ...getPiSubagentRosterSetupSourceLines(kind),
-    ...getOmpSessionOwnerHandlerSourceLines(),
+    ...getOmpSessionOwnerHandlerSourceLines(kind),
     ...getAgentStatusSessionBoundaryHandlerSourceLines(kind),
     ...getOmpModelCommandSourceLines(),
     ...sessionStartHandler,
@@ -163,7 +166,9 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '    lifecycleState.runGeneration += 1',
     // Why: a turn cannot begin under a dialog holding input focus, so this is the one
     // boundary that can recover a modal whose close never arrived.
-    ...(kind === 'pi' ? ['    piUiPromptDepth = 0', '    piTurnInFlight = true'] : []),
+    ...(kind === 'pi'
+      ? ['    piUiPromptDepth = 0', '    piTurnInFlight = true', '    replyFinishedAt = undefined']
+      : []),
     "    post('agent_start')",
     '  })',
     '',
@@ -192,6 +197,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '',
     ...approvalHandlers,
     ...getPiAgentStatusUiPromptHandlerSourceLines(kind),
+    ...getPiAgentStatusCompactionHandlerSourceLines(kind),
     ...modelSelectHandler,
     "  // Why: capture the assistant's final text on each completed message",
     '  // so the dashboard preview reflects the most recent reply even before',
@@ -244,7 +250,12 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     // and so starts clean on a pane that has not run a turn yet — that pane is idle, not busy.
     ...(kind === 'pi' ? ['    piTurnInFlight = false'] : []),
     // Why: a run that ends because its session did has not completed; the host records it quietly.
-    "    post('agent_end', final ? { session_boundary: true } : {}, final)",
+    ...(kind === 'pi'
+      ? [
+          '    const replyFields = takeCompletedReplyFields()',
+          "    post('agent_end', final ? { session_boundary: true } : replyFields, final)"
+        ]
+      : ["    post('agent_end', final ? { session_boundary: true } : {}, final)"]),
     '    return true',
     '  }',
     '',
@@ -285,8 +296,10 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '      return',
     '    }',
     '    lifecycleState.endedRunGeneration = lifecycleState.runGeneration',
+    ...(kind === 'pi' ? ['    recordReplyFinish(event)'] : []),
     '    if (isOmpRuntime()) {',
-    '      postAgentEndOnce()',
+    '      const prunedVisible = forgetFinishedOmpSubagents(ctx)',
+    '      if (!postAgentEndOnce() && prunedVisible) postSubagentsUpdate()',
     '      return',
     '    }',
     '    if (agentSettledSupported) return',

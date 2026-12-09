@@ -69,7 +69,7 @@ export function buildAiVaultResumeShellCommand(args: {
   platform: NodeJS.Platform
   codexHome?: string | null
   /** Env names the agent must not inherit. Applied as a prefix on the agent
-   *  itself, never on the whole `cd … && agent` chain — `cd` is a shell builtin
+   *  itself, never on the whole `cd …; agent` chain — `cd` is a shell builtin
    *  that `env` cannot run, and a child `cd` would not move the agent anyway. */
   clearEnvNames?: readonly string[]
   // Why: the QUEUED resume command is typed into the live tab shell, so its
@@ -130,7 +130,12 @@ export function buildAiVaultResumeShellCommand(args: {
     return `cmd /d /s /c ${quoteCmdDoubleQuoted(inner)}`
   }
 
-  return `cd ${quoteResumeArg(cwd, platform, shell)} && ${resumeCommand}`
+  return `${changeDirectoryIfPresent(quoteResumeArg(cwd, platform, shell))}${resumeCommand}`
+}
+
+// a moved or deleted session folder falls back to the pane's own folder instead of blocking the resume
+function changeDirectoryIfPresent(quotedCwd: string): string {
+  return `cd ${quotedCwd} 2>/dev/null; `
 }
 
 function buildResumeShellCommandForShell(args: {
@@ -155,7 +160,7 @@ function buildResumeShellCommandForShell(args: {
         ? withoutEnvCommand(clearNames, args.resumeCommand, shell)
         : args.resumeCommand
     }`
-    return cwd ? `cd ${quoteStartupArg(cwd, shell)} && ${command}` : command
+    return cwd ? `${changeDirectoryIfPresent(quoteStartupArg(cwd, shell))}${command}` : command
   }
 
   const separator = commandSeparator(shell)
@@ -166,7 +171,9 @@ function buildResumeShellCommandForShell(args: {
     segments.push(clearEnvCommand(clearEnvNames, shell))
   }
   if (cwd) {
-    segments.push(`Set-Location -LiteralPath ${quoteStartupArg(cwd, shell)}`)
+    segments.push(
+      `Set-Location -LiteralPath ${quoteStartupArg(cwd, shell)} -ErrorAction SilentlyContinue`
+    )
   }
   if (codexHome) {
     segments.push(`$env:CODEX_HOME=${quoteStartupArg(codexHome, shell)}`)
