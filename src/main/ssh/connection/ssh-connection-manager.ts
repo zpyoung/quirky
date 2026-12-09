@@ -1,3 +1,4 @@
+import { markSshSessionStartFailure } from '../ssh-session-start-failure'
 import type { SshTarget, SshConnectionState } from '../../../shared/ssh-types'
 import { SshConnection, type SshCachedCredentials } from './ssh-connection'
 import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
@@ -40,6 +41,17 @@ export class SshConnectionManager {
 
   /** `probe`: a user's connection test, which a Disconnect does not refuse. */
   async connect(target: SshTarget, options?: { probe?: boolean }): Promise<SshConnection> {
+    try {
+      return await this.openSession(target, options)
+    } catch (error) {
+      throw markSshSessionStartFailure(error)
+    }
+  }
+
+  private async openSession(
+    target: SshTarget,
+    options?: { probe?: boolean }
+  ): Promise<SshConnection> {
     // Why: background dials would revive a host the user disconnected (#30086); before reuse, so
     // none borrows the transport a connection test opened.
     if (!options?.probe && isSshUserDisconnected(target.id)) {
