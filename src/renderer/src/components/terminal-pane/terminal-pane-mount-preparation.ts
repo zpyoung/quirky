@@ -28,11 +28,14 @@ import { fitAndFocusPanes, fitPanes } from './pane-helpers'
 import { registerRuntimeTerminalTab } from '@/runtime/mounted-terminal-tab-registry'
 import { normalizeTerminalLayoutSnapshot } from './layout-serialization'
 import { applyTerminalAppearance } from './terminal-appearance'
+import {
+  resolveTerminalMountScrollback,
+  type TerminalMountScrollbackReads
+} from './terminal-mount-scrollback'
 import { terminalLinkClickBehaviorFor } from './terminal-link-click-behavior'
 import { createTerminalPanePtyDeps } from './terminal-pane-pty-deps'
 import type { DeferredSplitPaneHandoffHandle } from './deferred-split-pane-handoff'
 import {
-  hydrateTerminalScrollbackRefs,
   resolvePaneLinkCwd,
   resolveQueuedInitialCwd,
   resolveTerminalHomePathFromEnv,
@@ -68,7 +71,7 @@ export type TerminalPaneMountPreparation = {
   syncCanExpandState: () => void
   syncPaneCount: () => void
   syncPaneLayoutRevision: () => void
-  initialLayoutHadBuffers: boolean
+  inlineScrollback: Record<string, string> | undefined
   osc7UncHost: string | null
   applyAppearance: (manager: PaneManager) => void
 }
@@ -76,7 +79,10 @@ export type TerminalPaneMountPreparation = {
 export function prepareTerminalPaneMount(
   deps: UseTerminalPaneLifecycleDeps,
   refs: TerminalPaneLifecycleRefs,
-  mountFollowsTerminalPark: boolean
+  mountFollowsTerminalPark: boolean,
+  retained: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current'],
+  localOnly: Record<string, string> | undefined,
+  snapshots: TerminalMountScrollbackReads | undefined
 ): TerminalPaneMountPreparation | null {
   const { containerRef, expandedStyleSnapshotRef, paneTransportsRef, panePtyBindingsRef } = deps
   const container = containerRef.current
@@ -218,11 +224,12 @@ export function prepareTerminalPaneMount(
     deps.initialLayoutRef.current = normalizedInitialLayout.snapshot
     useAppStore.getState().setTabLayout(deps.tabId, normalizedInitialLayout.snapshot)
   }
-  const initialLayoutHadBuffers = Boolean(deps.initialLayoutRef.current.buffersByLeafId)
-  const hydratedInitialScrollback = hydrateTerminalScrollbackRefs(deps.initialLayoutRef.current)
-  if (hydratedInitialScrollback.hydrated) {
-    deps.initialLayoutRef.current = hydratedInitialScrollback.layout
-  }
+  const inlineScrollback = deps.initialLayoutRef.current.buffersByLeafId
+  deps.initialLayoutRef.current = resolveTerminalMountScrollback(
+    { layout: deps.initialLayoutRef.current, localOnly },
+    retained,
+    snapshots
+  )
   // Numeric pane ids are mount-local; the handle itself is keyed by the
   // durable tab/leaf identity so a whole-tab remount can reclaim it.
   const deferredSplitHandoffs = new Map<number, DeferredSplitPaneHandoffHandle>()
@@ -277,7 +284,7 @@ export function prepareTerminalPaneMount(
     syncCanExpandState,
     syncPaneCount,
     syncPaneLayoutRevision,
-    initialLayoutHadBuffers,
+    inlineScrollback,
     osc7UncHost: extractUncHost(startupCwd),
     applyAppearance: (manager) => {
       const currentSettings = deps.settingsRef.current
