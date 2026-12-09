@@ -1,68 +1,71 @@
 # Built-in browser commands
 
-Use a snapshot-interact-re-snapshot loop:
+Pin one page, then use a snapshot-interact-re-snapshot loop on it:
 
 ```text
-QUIRKY goto --url https://example.com --json
-QUIRKY snapshot --json
-QUIRKY click --element @e3 --json
-QUIRKY snapshot --json
+QUIRKY tab current --json
+QUIRKY goto --page <browserPageId> --url https://example.com --json
+QUIRKY snapshot --page <browserPageId> --json
+QUIRKY click --page <browserPageId> --element @e3 --json
+QUIRKY snapshot --page <browserPageId> --json
 ```
 
 Common commands:
 
 ```text
-QUIRKY goto --url <url> --json
-QUIRKY back --json
-QUIRKY reload --json
-QUIRKY snapshot --json
-QUIRKY screenshot --json
-QUIRKY full-screenshot --json
-QUIRKY pdf --json
-QUIRKY click --element <ref> --json
-QUIRKY fill --element <ref> --value <text> --json
-QUIRKY type --input <text> --json
-QUIRKY select --element <ref> --value <value> --json
-QUIRKY check --element <ref> --json
-QUIRKY scroll --direction down --amount 1000 --json
-QUIRKY hover --element <ref> --json
-QUIRKY focus --element <ref> --json
-QUIRKY keypress --key Enter --json
-QUIRKY upload --element <ref> --files <paths> --json
-QUIRKY wait --text <text> --json
-QUIRKY wait --url <substring> --json
-QUIRKY wait --selector <css> --json
-QUIRKY wait --load networkidle --json
-QUIRKY eval --expression <js> --json
-QUIRKY set device --name "iPhone 15" --json
-QUIRKY viewport --width 390 --height 844 --scale 3 --mobile --json
+QUIRKY goto --page <browserPageId> --url <url> --json
+QUIRKY back --page <browserPageId> --json
+QUIRKY reload --page <browserPageId> --json
+QUIRKY snapshot --page <browserPageId> --json
+QUIRKY screenshot --page <browserPageId> --json
+QUIRKY full-screenshot --page <browserPageId> --json
+QUIRKY pdf --page <browserPageId> --json
+QUIRKY click --page <browserPageId> --element <ref> --json
+QUIRKY fill --page <browserPageId> --element <ref> --value <text> --json
+QUIRKY type --page <browserPageId> --input <text> --json
+QUIRKY select --page <browserPageId> --element <ref> --value <value> --json
+QUIRKY check --page <browserPageId> --element <ref> --json
+QUIRKY scroll --page <browserPageId> --direction down --amount 1000 --json
+QUIRKY hover --page <browserPageId> --element <ref> --json
+QUIRKY focus --page <browserPageId> --element <ref> --json
+QUIRKY keypress --page <browserPageId> --key Enter --json
+QUIRKY upload --page <browserPageId> --element <ref> --files <paths> --json
+QUIRKY wait --page <browserPageId> --text <text> --json
+QUIRKY wait --page <browserPageId> --url <substring> --json
+QUIRKY wait --page <browserPageId> --selector <css> --json
+QUIRKY wait --page <browserPageId> --load networkidle --json
+QUIRKY eval --page <browserPageId> --expression <js> --json
+QUIRKY set device --page <browserPageId> --name "iPhone 15" --json
+QUIRKY viewport --page <browserPageId> --width 390 --height 844 --scale 3 --mobile --json
 QUIRKY tab list --json
 QUIRKY tab create --url <url> --json
 QUIRKY tab switch --index <n> --json
 QUIRKY tab close --index <n> --json
-QUIRKY cookie get --json
-QUIRKY capture start --json
-QUIRKY console --limit 50 --json
-QUIRKY network --limit 50 --json
-QUIRKY exec --command "help" --json
+QUIRKY cookie get --page <browserPageId> --json
+QUIRKY capture start --page <browserPageId> --json
+QUIRKY console --page <browserPageId> --limit 50 --json
+QUIRKY network --page <browserPageId> --limit 50 --json
+QUIRKY exec --page <browserPageId> --command "help" --json
 ```
 
 Browser rules:
 
 - Re-snapshot after navigation, tab switches, clicks that change the page, and any `browser_stale_ref`.
 - Refs like `@e1` are assigned by `snapshot`, scoped to one tab, and invalidated by navigation or tab switch.
-- Browser commands default to the current worktree and its active tab. Use `--worktree all` only intentionally.
-- For concurrent browser work, run `QUIRKY tab list --json`, read `tabs[].browserPageId`, and pass `--page <browserPageId>` on later commands.
+- Pass `--page <browserPageId>` on every command that acts on one page; `QUIRKY <command> --help` lists `--page` when it does. `tab list`, `tab current`, `tab create` and `open-url` take no `--page`, and `tab switch`/`tab close` pick a tab by `--index` or `--page`, never both, since `--page` wins. Take the ID from `result.tab.browserPageId` in `QUIRKY tab current --json` or `result.browserPageId` in `QUIRKY tab create --json` and keep it for the task; `tab current` shows the routed tab, not the one you pin. When the user means a specific tab, find it by URL or title in `QUIRKY tab list --json`.
+- Without `--page`, a command goes to the worktree's current tab. That stays the agent's tab while it has had a command in the last 20 seconds or so, even after the user picks another (`tab current` reports it too), then moves to the user's pick.
+- After `QUIRKY tab switch`, pass the new page's `browserPageId`.
+- Browser commands default to the current worktree. `--page` reaches the page in any worktree unless you also pass `--worktree <selector>`. Use `--worktree all` only intentionally.
 - Use typed tab commands (`QUIRKY tab list/create/close/switch`), not `QUIRKY exec --command "tab ..."`, so Quirky keeps UI state synchronized.
 - Use `QUIRKY set device` or `QUIRKY viewport --mobile`, not `QUIRKY exec --command "set device ..."`, so the page also gets touch input and `pointer: coarse`. Each page load (reload, `goto`, link click) resets it, so run it again after navigating.
 - Prefer `wait --text`, `--url`, `--selector`, or `--load` after async page changes instead of bare timeouts.
-- Anything not listed above goes through `QUIRKY exec --command "<agent-browser command>"`.
-- If `fill` or `type` fails on a custom input, try `QUIRKY focus --element @e1 --json` then `QUIRKY inserttext --text "text" --json`.
+- Anything not listed above goes through `QUIRKY exec --page <browserPageId> --command "<agent-browser command>"`.
+- If `fill` or `type` fails on a custom input, try `QUIRKY focus --page <browserPageId> --element @e1 --json` then `QUIRKY inserttext --page <browserPageId> --text "text" --json`.
 - A client-hosted page renders in the paired desktop's browser engine, so every command against it needs that desktop online and returns `browser_host_unavailable` while it is closed, asleep, or disconnected. Server-hosted pages run with no desktop attached; prefer them for long or unattended automation.
 
 Common recoveries:
 
 - `browser_no_tab`: open a tab with `QUIRKY tab create --url <url> --json`.
-- `browser_stale_ref`: run `QUIRKY snapshot --json` and retry with fresh refs.
+- `browser_stale_ref`: run `QUIRKY snapshot --page <browserPageId> --json` and retry on the same page with fresh refs.
 - `browser_tab_not_found`: run `QUIRKY tab list --json` before switching or closing.
 - `browser_host_unavailable`: the desktop hosting the page is offline. Bring it back, or recreate the page with server placement if the work must outlive the desktop session.
