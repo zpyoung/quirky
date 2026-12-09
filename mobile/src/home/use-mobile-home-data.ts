@@ -92,10 +92,6 @@ export function useMobileHomeData() {
         if (catalog.success && !getCachedWorktrees(hostId, { allowStale: true })) {
           setCachedWorktrees(hostId, catalog.data)
         }
-        const oldAccounts = previous?.accountsByHost?.[hostId]
-        if (oldAccounts) {
-          setAccountsByHost((rows) => rows[hostId] ? rows : { ...rows, [hostId]: oldAccounts })
-        }
       })
     }
     return () => { stale = true }

@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { readAccountsSnapshot, saveAccountsSnapshot } from './account-snapshot-cache'
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
@@ -45,23 +46,65 @@ export function MobileAccountsScreen() {
   // Why: shared client per host. See docs/mobile-shared-client-per-host.md.
   const { client, state: connState } = useHostClient(hostId)
   const [hostName, setHostName] = useState<string>('')
-  const [snapshot, setSnapshot] = useState<AccountsSnapshot | null>(null)
+  const [stored, setStored] = useState<{ hostId: string; snapshot: AccountsSnapshot; at: number } | null>(null)
+  const [accepted, setAccepted] = useState<{
+    hostId: string
+    client: typeof client
+    connectedAt: number | null
+    generation: number | undefined
+    snapshot: AccountsSnapshot
+  } | null>(null)
+  const connectedAt = client?.getLastConnectedAt?.() ?? null
+  const generation = client?.getGeneration?.()
+  const scope = useRef({ hostId, client, connectedAt, generation, connState })
+  useLayoutEffect(() => { scope.current = { hostId, client, connectedAt, generation, connState } })
+  const liveSnapshot = connState === 'connected' && accepted && accepted.hostId === hostId &&
+    accepted.client === client && accepted.connectedAt === connectedAt && accepted.generation === generation
+    ? accepted.snapshot : null
+  const live = liveSnapshot !== null
+  const snapshot = connState === 'auth-failed' ? null :
+    liveSnapshot ?? (stored?.hostId === hostId ? stored.snapshot : null)
+  useEffect(() => {
+    if (!hostId || connState === 'auth-failed') {
+      return
+    }
+    let stale = false
+    void readAccountsSnapshot(hostId).then((result) => {
+      if (!stale && result) {
+        setStored((current) => current?.hostId === hostId && current.at >= result.at
+          ? current : { hostId, snapshot: result.data, at: result.at })
+      }
+    })
+    return () => { stale = true }
+  }, [hostId, connState])
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null)
   const [clockEnabled, setClockEnabled] = useState(false)
   const [notice, setNotice] = useState<AccountsNotice | null>(null)
+  useEffect(() => { setRefreshing(false) }, [hostId, client, connState, connectedAt, generation])
 
+  const stillCurrent = useCallback(() => {
+    const current = scope.current
+    return current.hostId === hostId && current.client === client && current.connectedAt === connectedAt &&
+      current.generation === generation && current.connState === 'connected' &&
+      client?.getGeneration?.() === generation && (client?.getLastConnectedAt?.() ?? null) === connectedAt
+  }, [client, connectedAt, generation, hostId])
   const acceptSnapshot = useCallback((nextSnapshot: AccountsSnapshot) => {
-    setSnapshot(nextSnapshot)
+    if (!stillCurrent()) {
+      return
+    }
+    setAccepted({ hostId, client, connectedAt, generation, snapshot: nextSnapshot })
+    setStored({ hostId, snapshot: nextSnapshot, at: Date.now() })
+    saveAccountsSnapshot(hostId, nextSnapshot)
     setError(null)
-  }, [])
+  }, [client, connectedAt, generation, hostId, stillCurrent])
   const rejectInvalidSnapshot = useCallback(() => {
-    // Why: a stale snapshot can expose a finite reset action for the wrong
-    // account; fail closed if a host sends a shape this mobile cannot prove.
-    setSnapshot(null)
-    setError('Invalid accounts snapshot from host')
-  }, [])
+    if (stillCurrent()) {
+      setAccepted(null)
+      setError('Invalid accounts snapshot from host')
+    }
+  }, [stillCurrent])
   const {
     supported: codexResetSupported,
     resetting: resettingCodex,
@@ -73,8 +116,8 @@ export function MobileAccountsScreen() {
     cancelReset: cancelCodexReset
   } = useCodexResetCreditAction({
     client,
-    connected: connState === 'connected',
-    snapshot,
+    connected: live,
+    snapshot: live ? snapshot : null,
     accountMutationBusy: busyAccountId !== null,
     onSnapshot: acceptSnapshot,
     onNotice: setNotice
@@ -135,31 +178,39 @@ export function MobileAccountsScreen() {
   }, [acceptSnapshot, client, connState, rejectInvalidSnapshot])
 
   const refresh = useCallback(async () => {
-    if (!client) {
+    if (!client || !stillCurrent()) {
       return
     }
     setRefreshing(true)
     try {
       const res = await client.sendRequest('accounts.list')
+      if (!stillCurrent()) {
+        return
+      }
       if (res.ok) {
         acceptSnapshot(decodeAccountsSnapshot(res.result))
       } else {
         setError(res.error.message)
       }
     } catch (e) {
+      if (!stillCurrent()) {
+        return
+      }
       if (e instanceof Error && e.message === 'Invalid accounts snapshot from host') {
         rejectInvalidSnapshot()
       } else {
         setError(e instanceof Error ? e.message : String(e))
       }
     } finally {
-      setRefreshing(false)
+      if (stillCurrent()) {
+        setRefreshing(false)
+      }
     }
-  }, [acceptSnapshot, client, rejectInvalidSnapshot])
+  }, [acceptSnapshot, client, rejectInvalidSnapshot, stillCurrent])
 
   const selectAccount = useCallback(
     async (provider: ProviderKey, accountId: string | null) => {
-      if (!client) {
+      if (!client || !live || !stillCurrent()) {
         return
       }
       const codexTarget = provider === 'codex' ? snapshot?.rateLimits.codexTarget : null
@@ -196,7 +247,7 @@ export function MobileAccountsScreen() {
         setBusyAccountId(null)
       }
     },
-    [client, refresh, snapshot]
+    [client, live, refresh, snapshot, stillCurrent]
   )
 
   const renderProviderSection = (provider: ProviderKey, title: string) => {
@@ -208,7 +259,7 @@ export function MobileAccountsScreen() {
       provider === 'codex' && snapshot.codex.activeAccountIdsByRuntime
         ? getActiveCodexAccountIdForRateLimitTarget(snapshot)
         : state.activeAccountId
-    const activeUsage = getActiveProviderRateLimits(snapshot, provider)
+    const activeUsage = live ? getActiveProviderRateLimits(snapshot, provider) : null
     const activeSessionBar = getUsageBarState(activeUsage, 'session')
     const activeWeeklyBar = getUsageBarState(activeUsage, 'weekly')
     const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(activeUsage, now) : null
@@ -224,7 +275,7 @@ export function MobileAccountsScreen() {
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             onPress={() => selectAccount(provider, null)}
-            disabled={busyAccountId !== null || resettingCodex || connState !== 'connected'}
+            disabled={busyAccountId !== null || resettingCodex || !live}
           >
             <View style={styles.rowMain}>
               <Text style={styles.rowTitle}>System default</Text>
@@ -262,7 +313,7 @@ export function MobileAccountsScreen() {
 
           {state.accounts.map((account) => {
             const isActive = activeAccountId === account.id
-            const inactiveEntry = !isActive
+            const inactiveEntry = live && !isActive
               ? getInactiveProviderUsage(snapshot, provider, account.id)
               : null
             const usage = isActive ? activeUsage : (inactiveEntry?.rateLimits ?? null)
@@ -280,7 +331,7 @@ export function MobileAccountsScreen() {
                   disabled={
                     busyAccountId !== null ||
                     resettingCodex ||
-                    connState !== 'connected' ||
+                    !live ||
                     isActive
                   }
                 >
@@ -389,6 +440,11 @@ export function MobileAccountsScreen() {
           </View>
         ) : (
           <>
+            {!live ? (
+              <Text style={styles.placeholderText}>
+                {stored?.hostId === hostId ? `Last saved ${new Date(stored.at).toLocaleString()}` : 'Last saved accounts'}
+              </Text>
+            ) : null}
             {renderProviderSection('claude', 'Claude')}
             {renderProviderSection('codex', 'Codex')}
             <View style={styles.footerHint}>
