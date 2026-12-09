@@ -14,14 +14,6 @@ import {
   type TerminalQuickCommandBodySize
 } from '../../../../shared/terminal-quick-command-prompt-limit'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
-import { AgentIcon } from '@/lib/agent-catalog'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { getTerminalQuickCommandAgentOptions } from './terminal-quick-command-agent-options'
@@ -146,103 +138,54 @@ export function TerminalQuickCommandContentSection({
                 'Agent'
               )}
             </Label>
-            {supportsLaunchOptions ? (
-              <AgentLaunchPicker
-                id={agentFieldId}
-                agents={
-                  disabledAgents?.length
-                    ? ELIGIBLE_AGENTS.filter(
-                        (entry) => !disabledAgents.includes(entry.id) || entry.id === selectedAgent
-                      )
-                    : ELIGIBLE_AGENTS
-                }
-                target={target}
-                value={{
-                  agent: selectedAgent,
-                  overrides: isTerminalAgentQuickCommand(draft) ? draft.launchOverrides : undefined
-                }}
-                onValueChange={({ agent, overrides }) => {
-                  if (supportsTerminalAgentQuickCommand(agent)) {
-                    setDraft((current) =>
-                      isTerminalAgentQuickCommand(current)
-                        ? { ...current, agent, launchOverrides: overrides }
-                        : current
+            <AgentLaunchPicker
+              id={agentFieldId}
+              agents={
+                disabledAgents?.length
+                  ? ELIGIBLE_AGENTS.filter(
+                      (entry) => !disabledAgents.includes(entry.id) || entry.id === selectedAgent
                     )
-                  }
-                }}
-                disabled={disabled || !isAgentAction}
-                triggerClassName="h-9 w-full min-w-0"
-              />
-            ) : (
-              <>
-                <Select
-                  value={selectedAgent}
-                  disabled={disabled || !isAgentAction}
-                  onValueChange={(agent) => {
-                    if (supportsTerminalAgentQuickCommand(agent)) {
-                      setDraft((current) =>
-                        isTerminalAgentQuickCommand(current)
-                          ? { ...current, agent, launchOverrides: undefined }
-                          : current
-                      )
-                    }
-                  }}
-                >
-                  <SelectTrigger id={agentFieldId}>
-                    <SelectValue
-                      placeholder={translate(
-                        'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.346d409ab2',
-                        'Choose agent'
-                      )}
-                    />
-                  </SelectTrigger>
-                  <SelectContent
-                    position="popper"
-                    side="bottom"
-                    align="start"
-                    sideOffset={4}
-                    className="max-h-[min(20rem,var(--radix-select-content-available-height))] w-[--radix-select-trigger-width]"
-                  >
-                    {QUICK_COMMAND_AGENT_OPTIONS.map((entry) => {
-                      const supported = supportsTerminalAgentQuickCommand(entry.id)
-                      return (
-                        <SelectItem
-                          key={entry.id}
-                          value={entry.id}
-                          disabled={disabled || !supported}
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <AgentIcon agent={entry.id} size={16} />
-                            <span className="flex min-w-0 flex-col">
-                              <span className="truncate">{entry.label}</span>
-                              {!supported ? (
-                                <span className="truncate text-xs text-muted-foreground">
-                                  {translate(
-                                    'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.026cfb232a',
-                                    'Does not support prompt commands'
-                                  )}
-                                </span>
-                              ) : null}
-                            </span>
-                          </span>
-                        </SelectItem>
-                      )
-                    })}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {translate(
-                    'components.terminalQuickCommands.launchOptionsHostUpdate',
-                    'Update Quirky on {{host}} to pick models and effort here.',
-                    {
-                      host:
-                        hostLabel ??
-                        translate('components.terminalQuickCommands.thisHost', 'this host')
-                    }
-                  )}
-                </p>
-              </>
-            )}
+                  : ELIGIBLE_AGENTS
+              }
+              target={target}
+              value={{
+                agent: selectedAgent,
+                overrides: isTerminalAgentQuickCommand(draft) ? draft.launchOverrides : undefined
+              }}
+              onValueChange={({ agent, overrides }) => {
+                if (supportsTerminalAgentQuickCommand(agent)) {
+                  setDraft((current) =>
+                    isTerminalAgentQuickCommand(current)
+                      ? {
+                          ...current,
+                          agent,
+                          launchOverrides: supportsLaunchOptions
+                            ? overrides
+                            : current.agent === agent
+                              ? current.launchOverrides
+                              : undefined
+                        }
+                      : current
+                  )
+                }
+              }}
+              optionsDisabled={!supportsLaunchOptions}
+              disabledReason={
+                !supportsLaunchOptions
+                  ? translate(
+                      'components.terminalQuickCommands.launchOptionsHostUpdate',
+                      'Update Quirky on {{host}} to pick models and effort here.',
+                      {
+                        host:
+                          hostLabel ??
+                          translate('components.terminalQuickCommands.thisHost', 'this host')
+                      }
+                    )
+                  : undefined
+              }
+              disabled={disabled || !isAgentAction}
+              triggerClassName="h-9 w-full min-w-0"
+            />
           </div>
         </div>
       </div>
@@ -276,15 +219,6 @@ export function TerminalQuickCommandContentSection({
           aria-describedby={describedBy}
           onChange={(event) => {
             const text = event.target.value
-            draftMemoryRef.current = isAgentAction
-              ? {
-                  ...draftMemoryRef.current,
-                  agentPrompt: text
-                }
-              : {
-                  ...draftMemoryRef.current,
-                  terminalCommand: text
-                }
             setDraft((current) =>
               isTerminalAgentQuickCommand(current)
                 ? { ...current, prompt: text }
