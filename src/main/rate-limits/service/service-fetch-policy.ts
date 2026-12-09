@@ -10,12 +10,37 @@ import {
 } from './service-types'
 import { ClaudeLiveUsageWindow, sameClaudeUsageWindow } from '../claude-live-usage-window'
 import { mapClaudeUsageWindow } from '../claude-usage-window'
+import { claudeOAuthUsageDisabledResult } from '../claude-usage-result'
 import { readUserClaudeConfigDir } from '../../claude-accounts/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/claude-profile-installed-router'
 
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchTargets {
   private readonly liveClaudeSession = new ClaudeLiveUsageWindow()
   private readonly liveClaudeWeekly = new ClaudeLiveUsageWindow()
+  private liveClaudeUsage: ProviderRateLimits | null = null
+  protected claudeOAuthUsageEnabled = true
+  protected claudeOAuthAbort = new AbortController()
+
+  protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
+    return AbortSignal.any([signal, this.claudeOAuthAbort.signal])
+  }
+
+  protected claudeUsageWithoutOAuth(): ProviderRateLimits {
+    const live = this.lastClaudeAuthSnapshot ? this.liveClaudeUsage : null
+    if (live) {
+      const now = Date.now()
+      const session =
+        live.session?.resetsAt != null && live.session.resetsAt <= now ? null : live.session
+      const weekly =
+        live.weekly?.resetsAt != null && live.weekly.resetsAt <= now ? null : live.weekly
+      if (session || weekly) {
+        return session === live.session && weekly === live.weekly
+          ? live
+          : { ...live, session, weekly }
+      }
+    }
+    return claudeOAuthUsageDisabledResult()
+  }
 
   protected getMiniMaxCredentialError(message: string): ProviderRateLimits {
     return {
@@ -107,6 +132,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     ) {
       this.liveClaudeSession.clear()
       this.liveClaudeWeekly.clear()
+      this.liveClaudeUsage = null
     }
     this.lastClaudeAuthSnapshot = { configDir, provenance }
   }
@@ -156,6 +182,34 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       sameClaudeUsageWindow(previous?.weekly ?? null, weekly)
     if (unchanged && ((incomingSession && !freshSession) || (incomingWeekly && !freshWeekly))) {
       return false
+    }
+    const liveSession = freshSession ?? this.liveClaudeUsage?.session ?? null
+    const liveWeekly = freshWeekly ?? this.liveClaudeUsage?.weekly ?? null
+    if (
+      !this.liveClaudeUsage ||
+      !sameClaudeUsageWindow(this.liveClaudeUsage.session, liveSession) ||
+      !sameClaudeUsageWindow(this.liveClaudeUsage.weekly, liveWeekly)
+    ) {
+      this.liveClaudeUsage = {
+        provider: 'claude',
+        session: liveSession,
+        weekly: liveWeekly,
+        updatedAt: now,
+        error: null,
+        status: 'ok',
+        usageMetadata: {
+          source: 'live-session',
+          lastSuccessfulSource: 'live-session',
+          authProvenance: snapshot.provenance
+        }
+      }
+    }
+    if (!this.claudeOAuthUsageEnabled) {
+      const live = this.claudeUsageWithoutOAuth()
+      if (live !== previous) {
+        this.updateState({ ...this.state, claude: live })
+      }
+      return true
     }
     if (
       previous?.status === 'ok' &&

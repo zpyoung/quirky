@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../shared/rate-limit-types'
 import { RateLimitService } from './service'
-import { fetchClaudeRateLimits } from './claude-fetcher'
+import { fetchClaudeRateLimits, fetchManagedAccountUsage } from './claude-fetcher'
 import { fetchCodexRateLimits } from './codex-fetcher'
 import {
   asRateLimitWindow,
@@ -502,6 +502,100 @@ describe('RateLimitService', () => {
     expect(post('idle', 30)).toBe(false)
     post('active', 11)
     expect(service.getState().claude).toMatchObject({ weekly: { usedPercent: 11 }, extraUsage })
+  })
+
+  it('keeps only live windows when polling is disabled and accepts new selected-account posts', async () => {
+    const service = new RateLimitService()
+    mockFreshBackgroundProviderFetches()
+    vi.mocked(fetchClaudeRateLimits).mockResolvedValue({
+      ...okProvider('claude', 15),
+      fableWeekly: {
+        usedPercent: 25,
+        windowMinutes: 10_080,
+        resetsAt: null,
+        resetDescription: null
+      }
+    })
+    service.setInactiveClaudeAccountsResolver(() => [{ id: 'inactive' }])
+    await service.refresh()
+    service.ingestLiveClaudeRateLimits({
+      configDir: null,
+      sessionId: 'current',
+      fiveHour: null,
+      sevenDay: { used_percentage: 40 }
+    })
+
+    await service.setClaudeOAuthUsageEnabled(false)
+    expect(service.getState().claude).toMatchObject({
+      session: null,
+      weekly: { usedPercent: 40 },
+      usageMetadata: { source: 'live-session' }
+    })
+    expect(service.getState().claude?.fableWeekly).toBeUndefined()
+    await service.refresh()
+    await service.fetchInactiveClaudeAccountsOnOpen()
+    expect(fetchClaudeRateLimits).toHaveBeenCalledTimes(1)
+    expect(fetchManagedAccountUsage).not.toHaveBeenCalled()
+    expect(
+      service.ingestLiveClaudeRateLimits({
+        configDir: '/another-account',
+        fiveHour: { used_percentage: 90 },
+        sevenDay: null
+      })
+    ).toBe(false)
+    service.ingestLiveClaudeRateLimits({
+      configDir: null,
+      sessionId: 'current',
+      fiveHour: { used_percentage: 21 },
+      sevenDay: null
+    })
+    expect(service.getState().claude).toMatchObject({
+      session: { usedPercent: 21 },
+      weekly: { usedPercent: 40 }
+    })
+
+    await service.setClaudeOAuthUsageEnabled(true)
+    expect(fetchClaudeRateLimits).toHaveBeenCalledTimes(2)
+    expect(service.getState().claude?.fableWeekly?.usedPercent).toBe(25)
+  })
+
+  it('aborts both active and inactive OAuth reads when polling turns off', async () => {
+    const active = deferred<ProviderRateLimits>()
+    const inactive = deferred<ProviderRateLimits>()
+    const service = new RateLimitService()
+    service.setInactiveClaudeAccountsResolver(() => [{ id: 'inactive' }])
+    mockFreshBackgroundProviderFetches()
+    vi.mocked(fetchClaudeRateLimits).mockReturnValue(active.promise)
+    vi.mocked(fetchManagedAccountUsage).mockReturnValue(inactive.promise)
+    const activeRun = service.refresh()
+    const inactiveRun = service.fetchInactiveClaudeAccountsOnOpen()
+    await vi.waitFor(() => {
+      expect(fetchClaudeRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchManagedAccountUsage).toHaveBeenCalledTimes(1)
+    })
+
+    await service.setClaudeOAuthUsageEnabled(false)
+    expect(vi.mocked(fetchClaudeRateLimits).mock.calls[0]?.[0]?.signal?.aborted).toBe(true)
+    expect(vi.mocked(fetchManagedAccountUsage).mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    active.resolve(okProvider('claude', 99))
+    inactive.resolve(okProvider('claude', 98))
+    await Promise.all([activeRun, inactiveRun])
+    expect(service.getState().claude).toMatchObject({ status: 'unavailable', session: null })
+    expect(service.getState().inactiveClaudeAccounts).toEqual([])
+  })
+
+  it('prepares live attribution without OAuth when polling starts disabled', async () => {
+    const service = new RateLimitService()
+    await service.setClaudeOAuthUsageEnabled(false)
+    expect(
+      service.ingestLiveClaudeRateLimits({
+        configDir: null,
+        fiveHour: { used_percentage: 31 },
+        sevenDay: null
+      })
+    ).toBe(true)
+    expect(service.getState().claude?.session?.usedPercent).toBe(31)
+    expect(fetchClaudeRateLimits).not.toHaveBeenCalled()
   })
 
   it('does not restore the outgoing account auth snapshot when the account switches mid-resolve', async () => {

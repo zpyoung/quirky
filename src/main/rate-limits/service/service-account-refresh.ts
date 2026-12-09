@@ -150,6 +150,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     // Why: snapshot the outgoing account's usage before clearing so the switcher's inline bars can show last-known data immediately.
     if (
+      this.claudeOAuthUsageEnabled &&
       outgoingAccountId &&
       (this.state.claude?.session ||
         this.state.claude?.weekly ||
@@ -170,7 +171,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.lastInactiveClaudeFetchAt = 0
     this.updateState({
       ...this.state,
-      claude: this.withFetchingStatus(null, 'claude')
+      claude: this.claudeOAuthUsageEnabled
+        ? this.withFetchingStatus(null, 'claude')
+        : this.claudeUsageWithoutOAuth()
     })
     await this.fetchClaudeOnly({ force: true })
     return this.getState()
@@ -188,7 +191,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     }
     this.updateState({
       ...this.state,
-      claude: this.withFetchingStatus(targetChanged ? null : this.state.claude, 'claude')
+      claude: this.claudeOAuthUsageEnabled
+        ? this.withFetchingStatus(targetChanged ? null : this.state.claude, 'claude')
+        : this.claudeUsageWithoutOAuth()
     })
     await this.fetchClaudeOnly({ force: true })
     return this.getState()

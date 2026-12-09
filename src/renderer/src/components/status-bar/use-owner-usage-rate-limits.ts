@@ -27,6 +27,7 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 type OwnedUsage = {
   ownerId: string
   rateLimits: RateLimitState | null
+  codexAccounts: ProviderAccountsSnapshot['codex'] | null
   failure: OwnerUsageFailureReason | null
 }
 
@@ -47,6 +48,7 @@ export type OwnerUsageRateLimits = {
   rateLimits: RateLimitState
   /** Null when this device owns the shown usage. */
   remoteOwner: RemoteUsageOwner | null
+  remoteCodexAccounts: ProviderAccountsSnapshot['codex'] | null
   /** Forces the owning host to re-read usage; null when this device owns it. */
   refreshRemote: (() => Promise<void>) | null
 }
@@ -77,6 +79,7 @@ export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLi
       apply({
         ownerId: owner,
         rateLimits: current?.ownerId === owner ? current.rateLimits : null,
+        codexAccounts: current?.ownerId === owner ? current.codexAccounts : null,
         failure
       })
     },
@@ -85,19 +88,22 @@ export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLi
 
   const applySnapshot = useCallback(
     (owner: string, snapshot: ProviderAccountsSnapshot) => {
-      if (snapshot.rateLimits) {
-        apply({ ownerId: owner, rateLimits: snapshot.rateLimits, failure: null })
-      } else {
-        // Why: a host that predates published usage answers without it; say so, never spin.
-        fail(owner, 'usage-not-published')
-      }
+      const current = ownedRef.current
+      apply({
+        ownerId: owner,
+        codexAccounts: snapshot.failedProviders?.includes('codex') ? null : snapshot.codex,
+        rateLimits: snapshot.rateLimits ?? (current?.ownerId === owner ? current.rateLimits : null),
+        failure: snapshot.rateLimits ? null : 'usage-not-published'
+      })
     },
-    [apply, fail]
+    [apply]
   )
 
   const ownerIdRef = useRef(ownerId)
+  const refreshRequest = useRef<AbortController | null>(null)
   useEffect(() => {
     ownerIdRef.current = ownerId
+    return () => refreshRequest.current?.abort()
   }, [ownerId])
   // Why: bumping reopens the stream; each open makes the host refresh stale usage.
   const [streamGeneration, setStreamGeneration] = useState(0)
@@ -143,19 +149,31 @@ export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLi
     if (!ownerId) {
       return
     }
+    refreshRequest.current?.abort()
+    const request = new AbortController()
+    refreshRequest.current = request
+    const beforeRefresh = ownedRef.current
     try {
       const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
         { kind: 'environment', environmentId: ownerId },
         'accounts.list',
         { refreshUsage: true },
-        { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
+        { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS, signal: request.signal }
       )
-      // Why: a refresh that outlives an owner switch must not overwrite the new owner's usage.
-      if (ownerIdRef.current === ownerId) {
+      // A later stream snapshot wins over the same owner's delayed refresh response.
+      if (
+        !request.signal.aborted &&
+        ownerIdRef.current === ownerId &&
+        (ownedRef.current === beforeRefresh || ownedRef.current?.failure === 'unreachable')
+      ) {
         applySnapshot(ownerId, snapshot)
       }
     } catch {
       // Why: a slow forced refresh is not loss of contact; the stream owns reachability.
+    } finally {
+      if (refreshRequest.current === request) {
+        refreshRequest.current = null
+      }
     }
   }, [ownerId, applySnapshot])
 
@@ -199,6 +217,7 @@ export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLi
   return {
     rateLimits,
     remoteOwner,
+    remoteCodexAccounts: ownerId && owned?.ownerId === ownerId ? owned.codexAccounts : null,
     refreshRemote: ownerId ? refreshRemote : null
   }
 }

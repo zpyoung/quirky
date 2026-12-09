@@ -118,6 +118,7 @@ export function StatusBarSurface({
     hasVisibleUsageMeters,
     isEmptyUsageState,
     isRefreshing,
+    ownerUsage,
     overflowing,
     petEnabled,
     remoteOwner,
@@ -293,6 +294,8 @@ export function StatusBarSurface({
                       if (p.provider === 'codex') {
                         return (
                           <CodexSwitcherMenu
+                            key={remoteOwner ? `environment:${remoteOwner.environmentId}` : 'local'}
+                            ownerUsage={ownerUsage}
                             codex={p}
                             compact={compact}
                             iconOnly={false}
