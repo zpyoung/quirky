@@ -438,7 +438,13 @@ describe('a saved browser tab on a host with no window', () => {
       runtime.browserTabList({ worktree: `id:${sshWorkspace}` })
     )
 
-    expect(unscoped.tabs.some((tab) => tab.browserPageId === 'page-ssh')).toBe(false)
+    expect(unscoped.tabs).toContainEqual(
+      expect.objectContaining({
+        browserPageId: 'page-ssh',
+        worktreeId: sshWorkspace,
+        loaded: false
+      })
+    )
     expect(bridged.tabs.map((tab) => [tab.browserPageId, tab.loaded])).toEqual([
       ['page-ssh', false]
     ])

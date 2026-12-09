@@ -125,6 +125,7 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     startBrowserScreencastMock.mockReset()
     waitForTabRegistrationMock.mockReset()
     waitForTabRegistrationMock.mockResolvedValue(undefined)
+    waitForTabFirstLoadMock.mockClear()
     waitForWorktreeTabRegistrationMock.mockReset()
     waitForWorktreeTabRegistrationMock.mockResolvedValue(undefined)
     whenBrowserMainWindowReadyMock.mockReset()

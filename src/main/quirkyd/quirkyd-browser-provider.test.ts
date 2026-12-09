@@ -32,50 +32,53 @@ let root: string
 let screenshotPath: string
 let browserState: BrowserState
 
-function success(data: unknown) {
-  return Promise.resolve({
-    code: 0,
-    signal: null,
-    stdout: JSON.stringify({ success: true, data, error: null }),
-    stderr: '',
-    timedOut: false
-  })
+function agentBrowserResult(command: string[]): unknown {
+  if (command[0] === 'open') {
+    const active = browserState.tabs.find((tab) => tab.tabId === browserState.activeTabId)!
+    active.url = command[1]
+    active.title = command[1] === 'about:blank' ? '' : 'Fixture page'
+    return { url: active.url, title: active.title }
+  }
+  if (command[0] === 'tab' && command.length === 1) {
+    return {
+      tabs: browserState.tabs.map((tab) => ({
+        ...tab,
+        active: tab.tabId === browserState.activeTabId
+      }))
+    }
+  }
+  if (command[0] === 'tab' && command.length === 2) {
+    browserState.activeTabId = command[1]
+    return { tabId: command[1] }
+  }
+  if (command[0] === 'eval') {
+    return { result: 'Fixture page', origin: 'https://fixture.test/' }
+  }
+  if (command[0] === 'screenshot') {
+    return { path: screenshotPath }
+  }
+  if (command.join(' ') === 'snapshot -i --delta') {
+    return { snapshot: { kind: 'unchanged', revision: 2, baseRevision: 1 } }
+  }
+  if (command[0] === 'close') {
+    return { closed: true }
+  }
+  throw new Error(`Unexpected agent-browser command: ${command.join(' ')}`)
 }
 
 function installAgentBrowserMock(): void {
-  runProcessMock.mockImplementation(async (spec) => {
-    const command = agentBrowserCommandOf(spec.args ?? [], spec.input)
-    if (command[0] === 'open') {
-      const active = browserState.tabs.find((tab) => tab.tabId === browserState.activeTabId)!
-      active.url = command[1]
-      active.title = command[1] === 'about:blank' ? '' : 'Fixture page'
-      return success({ url: active.url, title: active.title })
+  runProcessMock.mockImplementation(async ({ args, input }) => {
+    let reply: unknown
+    if (input !== undefined && args?.includes('batch')) {
+      const commands: string[][] = JSON.parse(input)
+      reply = commands.map((command) => ({
+        success: true,
+        result: agentBrowserResult(command)
+      }))
+    } else {
+      reply = { success: true, data: agentBrowserResult(agentBrowserCommandOf(args ?? [], input)) }
     }
-    if (command[0] === 'tab' && command.length === 1) {
-      return success({
-        tabs: browserState.tabs.map((tab) => ({
-          ...tab,
-          active: tab.tabId === browserState.activeTabId
-        }))
-      })
-    }
-    if (command[0] === 'tab' && command.length === 2) {
-      browserState.activeTabId = command[1]
-      return success({ tabId: command[1] })
-    }
-    if (command[0] === 'eval') {
-      return success({ result: 'Fixture page', origin: 'https://fixture.test/' })
-    }
-    if (command[0] === 'screenshot') {
-      return success({ path: screenshotPath })
-    }
-    if (command.join(' ') === 'snapshot -i --delta') {
-      return success({ snapshot: { kind: 'unchanged', revision: 2, baseRevision: 1 } })
-    }
-    if (command[0] === 'close') {
-      return success({ closed: true })
-    }
-    throw new Error(`Unexpected agent-browser command: ${command.join(' ')}`)
+    return { code: 0, signal: null, stdout: JSON.stringify(reply), stderr: '', timedOut: false }
   })
 }
 

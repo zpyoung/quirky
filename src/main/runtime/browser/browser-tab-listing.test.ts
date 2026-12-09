@@ -154,7 +154,10 @@ describe('readBrowserTabBar', () => {
       ])
     ],
     ['wt-2', snapshot('wt-2', [browserRow('c')])],
-    ['server-wt', snapshot('server-wt', [browserRow('mirrored')])]
+    [
+      'server-wt',
+      snapshot('server-wt', [browserRow('mirrored', { hostRuntimeEnvironmentId: 'paired-server' })])
+    ]
   ])
   const ownsWorkspace = (worktreeId: string) => worktreeId !== 'server-wt'
 
