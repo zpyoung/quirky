@@ -177,6 +177,7 @@ describe('Pi child rows', () => {
     expect(posts(harness)).toEqual([
       {
         hook_event_name: 'agent_start',
+        subagent_started: true,
         subagents: [
           { id: 'run-scout', state: 'working', startedAt: expect.any(Number), agentType: 'scout' }
         ]

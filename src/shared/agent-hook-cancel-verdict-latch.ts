@@ -1,3 +1,4 @@
+import { PI_SUBAGENT_START_EVENT } from './agent-hook-listener/providers/pi-subagent-start-event'
 import type { AgentHookEventPayload } from './agent-hook-listener/listener-event'
 import type { AgentMainAgentStatus } from './agent-status-types'
 import { foldMainAgentWithRowChildWork } from './agent-hook-row-child-work-fold'
@@ -142,7 +143,9 @@ export function resolveCancelVerdictLatch(
     incoming.payload.state === 'working' &&
     (incoming.isReplay === true ||
       isToolProgressWorkingAfterInterrupt(incoming) ||
-      (incoming.hasExplicitPrompt !== true && withinWindow))
+      (incoming.hasExplicitPrompt !== true &&
+        incoming.hookEventName !== PI_SUBAGENT_START_EVENT &&
+        withinWindow))
   ) {
     return HOLD
   }
