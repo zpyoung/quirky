@@ -196,6 +196,11 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
     'focus-local to the file explorer; use `quirky file ...`'
   ),
 
+  'fileExplorer.search': uiOnly(
+    'Search file names and contents in the workspace.',
+    'focus-local to the right panel; use `quirky file ...`'
+  ),
+
   'settings.search': uiOnly(
     'Search settings.',
     'focus-local to the Settings page; use `quirky settings ...`'

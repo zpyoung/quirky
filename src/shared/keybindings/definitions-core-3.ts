@@ -222,6 +222,14 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Shift+Period'])
   },
   {
+    id: 'fileExplorer.search',
+    title: 'Search files',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'search', 'find', 'files', 'text'],
+    defaultBindings: platformBindings(['Mod+F'])
+  },
+  {
     id: 'settings.search',
     title: 'Search Settings',
     group: 'Settings',

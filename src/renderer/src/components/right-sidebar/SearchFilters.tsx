@@ -1,7 +1,15 @@
 import React from 'react'
-import { translate } from '@/i18n/i18n'
+import { ImeInput } from '@/lib/ime-text-field'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
+import { translate as t } from '@/i18n/i18n'
+import {
+  EXPLORER_QUERY_FIELD_CLASS,
+  EXPLORER_QUERY_INPUT_CLASS
+} from './explorer-query-field-class'
 
 export type SearchFiltersProps = {
+  open: boolean
+  regionId?: string
   includePattern: string
   excludePattern: string
   onIncludeChange: (value: string) => void
@@ -10,7 +18,10 @@ export type SearchFiltersProps = {
   excludeInputRef?: React.RefObject<HTMLInputElement | null>
 }
 
+/** Include/exclude inputs in the query field's shell; the query field owns the toggle that opens them. */
 export function SearchFilters({
+  open,
+  regionId,
   includePattern,
   excludePattern,
   onIncludeChange,
@@ -18,44 +29,58 @@ export function SearchFilters({
   includeInputRef,
   excludeInputRef
 }: SearchFiltersProps): React.JSX.Element {
+  const activeCount =
+    Number(Boolean(includePattern.trim())) + Number(Boolean(excludePattern.trim()))
+
   return (
-    <div className="flex flex-col gap-1">
-      <label className="flex flex-col gap-0.5">
-        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-          {translate('auto.components.right.sidebar.SearchFilters.a69ee1bd0e', 'Files To Include')}
-        </span>
-        <input
-          ref={includeInputRef}
-          type="text"
-          data-file-search-input="true"
-          className="bg-input/50 border border-border rounded-sm px-2 py-1 text-xs outline-none focus:border-ring text-foreground placeholder:text-muted-foreground/50"
-          placeholder={translate(
-            'auto.components.right.sidebar.SearchFilters.8a77efcbd1',
-            'files to include (e.g. *.ts, src/**)'
-          )}
-          value={includePattern}
-          onChange={(e) => onIncludeChange(e.target.value)}
-          spellCheck={false}
-        />
-      </label>
-      <label className="flex flex-col gap-0.5">
-        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-          {translate('auto.components.right.sidebar.SearchFilters.0a6412a895', 'Files To Exclude')}
-        </span>
-        <input
-          ref={excludeInputRef}
-          type="text"
-          data-file-search-input="true"
-          className="bg-input/50 border border-border rounded-sm px-2 py-1 text-xs outline-none focus:border-ring text-foreground placeholder:text-muted-foreground/50"
-          placeholder={translate(
-            'auto.components.right.sidebar.SearchFilters.01e4671ccf',
-            'files to exclude (e.g. *.min.js, dist/**)'
-          )}
-          value={excludePattern}
-          onChange={(e) => onExcludeChange(e.target.value)}
-          spellCheck={false}
-        />
-      </label>
-    </div>
+    <Collapsible open={open} data-ignore-file-explorer-keys="true">
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {t('fileSearch.filters.active', '{{count}} active', { count: activeCount })}
+      </span>
+      <CollapsibleContent id={regionId} animation="height">
+        <div className="space-y-1.5 pt-1.5">
+          <label className="flex flex-col gap-1">
+            <span className="text-2xs text-muted-foreground">
+              {t('auto.components.right.sidebar.SearchFilters.a69ee1bd0e', 'files to include')}
+            </span>
+            <div className={EXPLORER_QUERY_FIELD_CLASS}>
+              <ImeInput
+                ref={includeInputRef}
+                type="text"
+                data-file-search-input="true"
+                className={EXPLORER_QUERY_INPUT_CLASS}
+                placeholder={t(
+                  'auto.components.right.sidebar.SearchFilters.8a77efcbd1',
+                  'e.g. *.ts, src/**'
+                )}
+                value={includePattern}
+                onChange={(e) => onIncludeChange(e.target.value)}
+                spellCheck={false}
+              />
+            </div>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-2xs text-muted-foreground">
+              {t('auto.components.right.sidebar.SearchFilters.0a6412a895', 'files to exclude')}
+            </span>
+            <div className={EXPLORER_QUERY_FIELD_CLASS}>
+              <ImeInput
+                ref={excludeInputRef}
+                type="text"
+                data-file-search-input="true"
+                className={EXPLORER_QUERY_INPUT_CLASS}
+                placeholder={t(
+                  'auto.components.right.sidebar.SearchFilters.01e4671ccf',
+                  'e.g. *.min.js, dist/**'
+                )}
+                value={excludePattern}
+                onChange={(e) => onExcludeChange(e.target.value)}
+                spellCheck={false}
+              />
+            </div>
+          </label>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

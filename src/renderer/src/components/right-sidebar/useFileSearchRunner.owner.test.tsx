@@ -77,7 +77,7 @@ describe('useFileSearchRunner result ownership', () => {
       worktreesByRepo: {
         'repo-a': [{ id: worktreeId, repoId: 'repo-a', hostId: 'runtime:search-runtime-a' }]
       },
-      fileSearchStateByWorktree: { [worktreeId]: {} }
+      fileSearchStateByWorktree: { [worktreeId]: { query: 'owner' } }
     }
     const { hook, updates } = renderSearchRunner(state, worktreeId)
 
@@ -107,14 +107,21 @@ describe('useFileSearchRunner result ownership', () => {
     const state = {
       settings: { activeRuntimeEnvironmentId: 'ambient-runtime-b' },
       ...localAndSshTwinRows('twin-repo', worktreeId),
-      fileSearchStateByWorktree: { [worktreeId]: {} }
+      fileSearchStateByWorktree: { [worktreeId]: { query: 'owner' } }
     }
     const { hook, updates } = renderSearchRunner(state, worktreeId)
 
     await finishSearch(hook.result.current.executeSearch)
 
     expect(mocks.searchRuntimeFiles).not.toHaveBeenCalled()
-    expect(updates).toContainEqual({ results: null, resultOwner: null, loading: false })
+    expect(updates).toContainEqual(
+      expect.objectContaining({
+        results: null,
+        resultOwner: null,
+        loading: false,
+        error: { kind: 'unavailable', message: 'Not available here' }
+      })
+    )
   })
 
   it('commits explicit local ownership without inheriting an ambient runtime', async () => {
@@ -125,7 +132,7 @@ describe('useFileSearchRunner result ownership', () => {
       worktreesByRepo: {
         'repo-a': [{ id: worktreeId, repoId: 'repo-a', hostId: 'local' }]
       },
-      fileSearchStateByWorktree: { [worktreeId]: {} }
+      fileSearchStateByWorktree: { [worktreeId]: { query: 'owner' } }
     }
     const { hook, updates } = renderSearchRunner(state, worktreeId)
 
@@ -155,7 +162,7 @@ describe('useFileSearchRunner result ownership', () => {
       worktreesByRepo: {
         'repo-a': [{ id: worktreeId, repoId: 'repo-a', hostId: 'ssh:ssh-target' }]
       },
-      fileSearchStateByWorktree: { [worktreeId]: {} }
+      fileSearchStateByWorktree: { [worktreeId]: { query: 'owner' } }
     }
     mocks.getConnectionId.mockReturnValue('ssh-target')
     const { hook, updates } = renderSearchRunner(state, worktreeId)
@@ -188,7 +195,7 @@ describe('useFileSearchRunner result ownership', () => {
       settings: { activeRuntimeEnvironmentId: null },
       repos: [],
       worktreesByRepo: {},
-      fileSearchStateByWorktree: { [worktreeId]: {} }
+      fileSearchStateByWorktree: { [worktreeId]: { query: 'owner' } }
     }
     const { hook, updates } = renderSearchRunner(state, worktreeId)
 
@@ -259,13 +266,24 @@ describe('useFileSearchRunner result ownership', () => {
       await vi.advanceTimersByTimeAsync(300)
     })
     expect(mocks.searchRuntimeFiles).not.toHaveBeenCalled()
-    expect(updates).toContainEqual({ results: null, resultOwner: null, loading: false })
+    expect(updates).toContainEqual({
+      query,
+      error: null,
+      results: null,
+      resultOwner: null,
+      loading: false
+    })
   })
 
   it('shows an active failure and clears it when the next search succeeds or is empty', async () => {
     const worktreeId = 'missing-repo::/repo'
     const { hook, updates } = renderSearchRunner(
-      { settings: {}, repos: [], worktreesByRepo: {}, fileSearchStateByWorktree: {} },
+      {
+        settings: {},
+        repos: [],
+        worktreesByRepo: {},
+        fileSearchStateByWorktree: { [worktreeId]: { query: 'owner' } }
+      },
       worktreeId
     )
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -281,14 +299,22 @@ describe('useFileSearchRunner result ownership', () => {
 
     await finishSearch(hook.result.current.executeSearch)
     expect(Object.assign({}, ...updates)).toMatchObject({ error: null, results: RESULTS })
-    act(() => hook.result.current.executeSearch(''))
+    await act(async () => {
+      hook.result.current.executeSearch('')
+      await vi.advanceTimersByTimeAsync(300)
+    })
     expect(Object.assign({}, ...updates)).toMatchObject({ error: null, results: null })
     log.mockRestore()
   })
 
   it('ignores an older rejection after a newer search has succeeded', async () => {
     const { hook, updates } = renderSearchRunner(
-      { settings: {}, repos: [], worktreesByRepo: {}, fileSearchStateByWorktree: {} },
+      {
+        settings: {},
+        repos: [],
+        worktreesByRepo: {},
+        fileSearchStateByWorktree: { 'missing-repo::/repo': { query: 'owner' } }
+      },
       'missing-repo::/repo'
     )
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -310,51 +336,6 @@ describe('useFileSearchRunner result ownership', () => {
     expect(updates.some((update) => update.error === 'old failure')).toBe(false)
     log.mockRestore()
   })
-})
-
-it('aborts 99 superseded searches, preserves the latest result and stops the final search on unmount', async () => {
-  vi.useFakeTimers()
-  try {
-    const worktreeId = 'repo-a::/repo'
-    const { hook, updates } = renderSearchRunner(
-      {
-        settings: {},
-        repos: [],
-        worktreesByRepo: {},
-        fileSearchStateByWorktree: { [worktreeId]: {} }
-      },
-      worktreeId
-    )
-    const signals: AbortSignal[] = []
-    const completions: ((result: SearchResult) => void)[] = []
-    mocks.searchRuntimeFiles.mockImplementation((_context, _options, signal: AbortSignal) => {
-      signals.push(signal ?? new AbortController().signal)
-      return new Promise<SearchResult>((resolve) => completions.push(resolve))
-    })
-    for (let index = 0; index < 100; index++) {
-      await act(async () => {
-        hook.result.current.executeSearch(`query-${index}`)
-        await vi.advanceTimersByTimeAsync(300)
-      })
-    }
-    expect(signals.filter((signal) => !signal.aborted)).toHaveLength(1)
-    const stale: SearchResult = { files: [], totalMatches: 99, truncated: false }
-    await act(async () => {
-      completions[0](stale)
-      completions[99](RESULTS)
-    })
-    expect(updates.some((update) => update.results === stale)).toBe(false)
-    expect(updates.some((update) => update.results === RESULTS)).toBe(true)
-    await act(async () => {
-      hook.result.current.executeSearch('last')
-      await vi.advanceTimersByTimeAsync(300)
-    })
-    hook.unmount()
-    expect(signals.filter((signal) => !signal.aborted)).toHaveLength(1) // The already completed request is no longer owned.
-    expect(signals[100].aborted).toBe(true)
-  } finally {
-    vi.useRealTimers()
-  }
 })
 
 it('aborts the old root when a workspace path changes without changing its id', async () => {

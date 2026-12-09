@@ -12372,8 +12372,7 @@
           "FileExplorer": {
             "79b1537dd3": "파일을 찾아보려면 워크스페이스를 선택하세요.",
             "4da4d89845": "탐색기로 돌아가기",
-            "6ed5ce817b": "검색",
-            "2f4483d6c4": "이 필터와 일치하는 파일이 없습니다"
+            "6ed5ce817b": "검색"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "새 폴더",
@@ -12421,8 +12420,7 @@
             "31b4c3195d": "추가 탐색기 작업",
             "d95e30fe28": "탐색기 새로 고침",
             "6026b16950": "모두 축소",
-            "693cbeadd0": "검색",
-            "c1f3f3ec70": "파일 내용 검색"
+            "693cbeadd0": "검색"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "이 워크스페이스에는 파일이 없습니다.",
@@ -12540,16 +12538,6 @@
             "1004af16ab": "{{value0}} 복사",
             "153d3a8026": "워크스페이스 호스트를 알 수 없음"
           },
-          "Search": {
-            "1abfb25a66": "파일에서 검색하려면 입력하세요.",
-            "d56d140747": "검색하려면 Enter를 누르세요.",
-            "0b8104eaf2": "파일",
-            "4107975b3a": "~에",
-            "6aeda362ed": "결과",
-            "98c8435e36": "검색할 워크스페이스를 선택하세요",
-            "1ec640c9c7": "일치",
-            "dcc294f28d": "(결과가 잘림)"
-          },
           "SearchFilters": {
             "01e4671ccf": "제외할 파일(예: *.min.js, dist/**)",
             "0a6412a895": "제외할 파일",
@@ -12559,7 +12547,7 @@
           "SearchHeader": {
             "6234a5ef85": "정규식 사용",
             "4567e6e0b6": "전체 단어 일치",
-            "464ae3974f": "대소문자 일치",
+            "464ae3974f": "대소문자 구분",
             "693cbeadd0": "검색"
           },
           "SearchQueryRow": {
@@ -13632,16 +13620,6 @@
             "title": "이 세션을 삭제할까요?",
             "description": "\"{{value0}}\"이(가) 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
             "confirm": "삭제"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "파일 찾기",
-            "4d5a6b2a49": "파일 필터 지우기",
-            "7a9fb1e6aa": "내용"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "이름",
-            "b3c8f1a902": "이름으로 파일 필터링",
-            "f8a2c4d1e0": "탐색기 검색 모드"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "파일 로드 중…",
@@ -17372,6 +17350,9 @@
           "running": "가져오는 중...",
           "import": "Orca Dev에서 가져오기"
         }
+      },
+      "railPage": {
+        "closeSearch": "검색 닫기"
       }
     },
     "i18n": {
@@ -19388,22 +19369,51 @@
       "full": "저장소 루트",
       "viewing": "보기: {{path}}",
       "back": "{{path}}(으)로 돌아가기",
-      "searchScope": "검색 범위: 작업 공간 파일",
       "retry": "다시 시도",
       "omittedFiles": "희소 체크아웃에서 제외된 파일은 검색되지 않습니다.",
       "viewOnly": "희소 체크아웃 · 보기를 바꿔도 체크아웃된 파일은 변경되지 않습니다.",
       "sparseStatus": "스파스 체크아웃",
       "scopeDetails": "스파스 체크아웃 범위 안내",
       "scopeExplanation": "폴더 선택은 표시 범위만 바꾸며 체크아웃된 파일은 바꾸지 않습니다. 저장소 루트에는 루트와 상위 폴더에 체크아웃된 파일도 표시됩니다.",
-      "searchExplanation": "이름 검색은 현재 보고 있는 폴더를 필터링합니다. 내용 검색은 전체 워크스페이스를 검색합니다. 스파스 체크아웃에서 제외된 파일은 검색하지 않습니다.",
-      "findInFolder": "{{path}}에서 찾기",
       "folderLoadError": "이 폴더를 불러오지 못했습니다:",
-      "emptyFolder": "이 폴더에 파일이 없습니다"
+      "emptyFolder": "이 폴더에 파일이 없습니다",
+      "combinedSearchExplanation": "디스크에 있는 파일을 검색합니다."
     },
     "trashFailed": {
       "titleTrash": "'{{name}}'을(를) 휴지통으로 이동하지 못했습니다. 영구적으로 삭제하시겠습니까?",
       "description": "이 작업은 되돌릴 수 없습니다.",
       "confirm": "영구 삭제"
+    },
+    "combinedSearch": {
+      "files": "파일",
+      "filesIn": "{{path}}의 파일",
+      "text": "텍스트",
+      "textInWorkspace": "워크스페이스의 텍스트",
+      "showAll": "{{count}}개 모두 표시",
+      "noResults": "결과 없음",
+      "refine": "일치하는 항목이 너무 많음",
+      "searching": "검색 중…",
+      "noFiles": "파일 없음",
+      "noMatches": "일치 항목 없음",
+      "textMatchCountTruncated": "텍스트 일치 {{count}}+개",
+      "textMatchCount_one": "텍스트 일치 {{count}}개",
+      "textMatchCount_other": "텍스트 일치 {{count}}개",
+      "textMatchCount": "텍스트 일치 {{count}}개",
+      "searchTextFor": "텍스트에서 “{{query}}” 검색",
+      "searchFailed": "검색에 실패했습니다",
+      "fileOptionCollapsed_one": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsed_other": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsed": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsedWithFolder": "{{name}}, {{folder}}, 일치 {{count}}개, 접힘",
+      "fileOptionExpanded_one": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpanded_other": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpanded": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpandedWithFolder": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
+      "matchOption": "{{line}}번째 줄: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -19637,7 +19647,18 @@
     }
   },
   "fileSearch": {
-    "failed": "검색에 실패했습니다. 다시 시도하세요."
+    "failed": "검색에 실패했습니다. 다시 시도하세요.",
+    "filters": {
+      "toggle": "검색 세부 정보 전환",
+      "active": "{{count}}개 활성",
+      "includeSummary": "포함: {{patterns}}",
+      "excludeSummary": "제외: {{patterns}}"
+    },
+    "unavailable": "여기서는 사용할 수 없음",
+    "includePatternTooLong": "포함 패턴이 너무 깁니다",
+    "excludePatternTooLong": "제외 패턴이 너무 깁니다",
+    "textTooLong": "검색 텍스트가 너무 깁니다",
+    "textTimedOut": "검색 시간이 초과되었습니다"
   },
   "csv": {
     "detectingDelimiter": "분리자 감지 중…",

@@ -95,9 +95,23 @@ async function settle(): Promise<void> {
 }
 
 function renderNameFilter(activeWorktreeId: string) {
-  return renderHook(() =>
-    useFileExplorerNameFilter({ isFilesViewActive: true, activeWorktreeId, worktreePath: null })
+  return renderHook(
+    ({ query }: { query: string }) =>
+      useFileExplorerNameFilter({
+        query,
+        activeWorktreeId,
+        worktreePath: '/repo',
+        displayRootPath: '/repo',
+        showDotfiles: true
+      }),
+    { initialProps: { query: '' } }
   )
+}
+
+function matchedPaths(result: {
+  current: ReturnType<typeof useFileExplorerNameFilter>
+}): string[] | null {
+  return result.current.nameMatches?.matches.map((match) => match.relativePath) ?? null
 }
 
 beforeEach(() => {
@@ -117,31 +131,25 @@ describe('useFileExplorerNameFilter over the real runtime listing', () => {
   // #21423 regression: a local workspace has no host-side path search, so the hook returns a
   // complete listing the filter narrows itself. Discarding it left every query empty forever.
   it('projects a settled local listing instead of dropping it', async () => {
-    const { result } = renderNameFilter(LOCAL_KEY)
+    const { result, rerender } = renderNameFilter(LOCAL_KEY)
 
-    await act(async () => {
-      result.current.setNameFilterQuery('package.')
-    })
+    rerender({ query: 'package.' })
     await settle()
 
     expect(listRuntimeFilesMock).toHaveBeenCalledTimes(1)
-    expect(result.current.nameFilterSource?.relativePaths).toEqual(['packages/app/package.json'])
+    expect(matchedPaths(result)).toEqual(['packages/app/package.json'])
   })
 
   it('keeps the local listing across query edits without refetching it', async () => {
-    const { result } = renderNameFilter(LOCAL_KEY)
+    const { result, rerender } = renderNameFilter(LOCAL_KEY)
 
-    await act(async () => {
-      result.current.setNameFilterQuery('pack')
-    })
+    rerender({ query: 'pack' })
     await settle()
-    await act(async () => {
-      result.current.setNameFilterQuery('package.json')
-    })
+    rerender({ query: 'package.json' })
     await settle()
 
     expect(listRuntimeFilesMock).toHaveBeenCalledTimes(1)
-    expect(result.current.nameFilterSource?.relativePaths).toEqual(['packages/app/package.json'])
+    expect(matchedPaths(result)).toEqual(['packages/app/package.json'])
   })
 
   // The host answers one query at a time, so the previous answer must never be shown as the
@@ -152,30 +160,31 @@ describe('useFileExplorerNameFilter over the real runtime listing', () => {
     searchRuntimeFilePathsMock.mockResolvedValue({ files: ['first/hit.ts'], truncated: false })
     const projected: (readonly string[] | null | undefined)[] = []
     try {
-      const { result } = renderHook(() => {
-        const filter = useFileExplorerNameFilter({
-          isFilesViewActive: true,
-          activeWorktreeId: REMOTE_KEY,
-          worktreePath: null
-        })
-        projected.push(filter.nameFilterSource?.relativePaths)
-        return filter
-      })
+      const { result, rerender } = renderHook(
+        ({ query }: { query: string }) => {
+          const filter = useFileExplorerNameFilter({
+            query,
+            activeWorktreeId: REMOTE_KEY,
+            worktreePath: '/repo',
+            displayRootPath: '/repo',
+            showDotfiles: true
+          })
+          projected.push(filter.nameMatches?.matches.map((match) => match.relativePath) ?? null)
+          return filter
+        },
+        { initialProps: { query: '' } }
+      )
 
-      await act(async () => {
-        result.current.setNameFilterQuery('first')
-      })
+      rerender({ query: 'first' })
       await act(async () => {
         await vi.advanceTimersByTimeAsync(120)
       })
       await settle()
-      expect(result.current.nameFilterSource?.relativePaths).toEqual(['first/hit.ts'])
+      expect(matchedPaths(result)).toEqual(['first/hit.ts'])
 
       searchRuntimeFilePathsMock.mockResolvedValue({ files: ['second/hit.ts'], truncated: false })
       const rendersBeforeEdit = projected.length
-      await act(async () => {
-        result.current.setNameFilterQuery('second')
-      })
+      rerender({ query: 'second' })
 
       // Why: the render before the effect restarts the request is the one that can leak.
       expect(projected.length).toBeGreaterThan(rendersBeforeEdit)
@@ -187,7 +196,7 @@ describe('useFileExplorerNameFilter over the real runtime listing', () => {
         await vi.advanceTimersByTimeAsync(120)
       })
       await settle()
-      expect(result.current.nameFilterSource?.relativePaths).toEqual(['second/hit.ts'])
+      expect(matchedPaths(result)).toEqual(['second/hit.ts'])
     } finally {
       vi.useRealTimers()
     }

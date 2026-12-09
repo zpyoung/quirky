@@ -12372,8 +12372,7 @@
           "FileExplorer": {
             "79b1537dd3": "ファイルを参照するワークスペースを選択",
             "4da4d89845": "エクスプローラーに戻る",
-            "6ed5ce817b": "検索",
-            "2f4483d6c4": "このフィルターに一致するファイルはありません"
+            "6ed5ce817b": "検索"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "新規フォルダー",
@@ -12421,8 +12420,7 @@
             "31b4c3195d": "エクスプローラーのその他の操作",
             "d95e30fe28": "エクスプローラーを更新する",
             "6026b16950": "すべて折りたたむ",
-            "693cbeadd0": "検索",
-            "c1f3f3ec70": "ファイル内容を検索"
+            "693cbeadd0": "検索"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "このワークスペースにはファイルがありません",
@@ -12539,16 +12537,6 @@
             "7550998473": "コピー",
             "1004af16ab": "{{value0}}をコピー",
             "153d3a8026": "ワークスペースのホストが不明です"
-          },
-          "Search": {
-            "1abfb25a66": "ファイル内を検索するために入力します",
-            "d56d140747": "Enterを押して検索します",
-            "0b8104eaf2": "ファイル",
-            "4107975b3a": "で",
-            "6aeda362ed": "結果",
-            "98c8435e36": "検索するワークスペースを選択",
-            "1ec640c9c7": "マッチ",
-            "dcc294f28d": "(結果は切り捨てられています)"
           },
           "SearchFilters": {
             "01e4671ccf": "除外するファイル (例: *.min.js、dist/**)",
@@ -13632,16 +13620,6 @@
             "title": "このセッションを削除しますか?",
             "description": "「{{value0}}」を削除します。削除すると、{{value1}} 自体のコマンドラインからも再開できなくなります。",
             "confirm": "削除"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "ファイルを検索",
-            "4d5a6b2a49": "ファイルフィルターをクリア",
-            "7a9fb1e6aa": "内容"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "名前",
-            "b3c8f1a902": "ファイル名でフィルター",
-            "f8a2c4d1e0": "エクスプローラー検索モード"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "ファイルを読み込み中…",
@@ -17372,6 +17350,9 @@
           "running": "インポート中...",
           "import": "Orca Devからインポート"
         }
+      },
+      "railPage": {
+        "closeSearch": "検索を閉じる"
       }
     },
     "i18n": {
@@ -19388,22 +19369,46 @@
       "full": "リポジトリのルート",
       "viewing": "表示中: {{path}}",
       "back": "{{path}} に戻る",
-      "searchScope": "検索範囲: ワークスペースのファイル",
       "retry": "再試行",
       "omittedFiles": "スパースチェックアウトで除外されたファイルは検索されません。",
       "viewOnly": "スパースチェックアウト · 表示を変えてもチェックアウト済みのファイルは変わりません。",
       "sparseStatus": "スパースチェックアウト",
       "scopeDetails": "スパースチェックアウトの範囲について",
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
-      "searchExplanation": "「名前」は表示中のフォルダーを絞り込みます。「内容」はワークスペース全体を検索します。スパースチェックアウトで除外されたファイルは検索されません。",
-      "findInFolder": "{{path}} 内を検索",
       "folderLoadError": "このフォルダーを読み込めませんでした：",
-      "emptyFolder": "このフォルダーにはファイルがありません"
+      "emptyFolder": "このフォルダーにはファイルがありません",
+      "combinedSearchExplanation": "ディスク上にあるファイルが検索対象です。"
     },
     "trashFailed": {
       "titleTrash": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
       "description": "この操作は取り消せません。",
       "confirm": "完全に削除"
+    },
+    "combinedSearch": {
+      "files": "ファイル",
+      "filesIn": "{{path}} 内のファイル",
+      "text": "テキスト",
+      "textInWorkspace": "ワークスペース内のテキスト",
+      "showAll": "すべて表示（{{count}} 件）",
+      "noResults": "結果なし",
+      "refine": "一致が多すぎます",
+      "searching": "検索中…",
+      "noFiles": "ファイルなし",
+      "noMatches": "一致なし",
+      "textMatchCountTruncated": "テキストの一致 {{count}}+ 件",
+      "textMatchCount_other": "テキストの一致 {{count}} 件",
+      "textMatchCount": "テキストの一致 {{count}} 件",
+      "searchTextFor": "テキストで「{{query}}」を検索",
+      "searchFailed": "検索に失敗しました",
+      "fileOptionCollapsed_other": "{{name}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionCollapsed": "{{name}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionCollapsedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionCollapsedWithFolder": "{{name}}、{{folder}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionExpanded_other": "{{name}}、一致 {{count}} 件、展開",
+      "fileOptionExpanded": "{{name}}、一致 {{count}} 件、展開",
+      "fileOptionExpandedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、展開",
+      "fileOptionExpandedWithFolder": "{{name}}、{{folder}}、一致 {{count}} 件、展開",
+      "matchOption": "{{line}} 行目: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -19637,7 +19642,18 @@
     }
   },
   "fileSearch": {
-    "failed": "検索失敗。もう一度お試しください"
+    "failed": "検索失敗。もう一度お試しください",
+    "filters": {
+      "toggle": "検索の詳細を切り替える",
+      "active": "{{count}} 件が有効",
+      "includeSummary": "含める: {{patterns}}",
+      "excludeSummary": "除外: {{patterns}}"
+    },
+    "includePatternTooLong": "含めるパターンが長すぎます",
+    "excludePatternTooLong": "除外するパターンが長すぎます",
+    "textTooLong": "検索テキストが長すぎます",
+    "unavailable": "ここでは利用できません",
+    "textTimedOut": "検索がタイムアウトしました"
   },
   "csv": {
     "detectingDelimiter": "デリミタを検出中…",

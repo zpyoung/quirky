@@ -30,7 +30,8 @@ function params(path = '/repo') {
       refreshTree: vi.fn<() => Promise<unknown>>(),
       resetAndLoad: vi.fn(),
       resetSelection: vi.fn(),
-      setNameFilterQuery: vi.fn()
+      clearNameFilter: vi.fn(),
+      workspaceKey: 'workspace-1'
     }
   }
 }

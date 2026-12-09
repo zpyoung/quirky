@@ -28,7 +28,7 @@ afterEach(cleanup)
 it('reopening stale alias during its older read eventually reloads it', async () => {
   const { useFileExplorerTreeLoadEffects } = await import('./use-file-explorer-tree-load-effects')
   const resetSelection = vi.fn()
-  const setNameFilterQuery = vi.fn()
+  const clearNameFilter = vi.fn()
   readDirectoryMock
     .mockReset()
     .mockImplementation(async (_id, _root, path) =>
@@ -50,7 +50,8 @@ it('reopening stale alias during its older read eventually reloads it', async ()
         refreshTree: tree.refreshTree,
         resetAndLoad: tree.resetAndLoad,
         resetSelection,
-        setNameFilterQuery
+        clearNameFilter,
+        workspaceKey: 'workspace-1'
       })
       return tree
     },

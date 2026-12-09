@@ -1,70 +1,41 @@
 // @vitest-environment happy-dom
-
-import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store'
-import type { RuntimeFileListState } from '@/components/quick-open-file-list'
+import { renderHook } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { useFileExplorerNameFilter } from './use-file-explorer-name-filter'
 
-const useRuntimeFileListForWorktreeMock = vi.hoisted(() => vi.fn())
-
+const listing = vi.hoisted(() => ({ querySkipped: false }))
 vi.mock('@/components/quick-open-file-list', () => ({
-  useRuntimeFileListForWorktree: useRuntimeFileListForWorktreeMock
+  useRuntimeFileListForWorktree: () => ({
+    files: [],
+    loading: false,
+    loadError: null,
+    querySkipped: listing.querySkipped
+  })
 }))
 
-const emptyState: RuntimeFileListState = {
-  files: [],
-  loading: false,
-  loadError: null
+function filter(query: string) {
+  return renderHook(() =>
+    useFileExplorerNameFilter({
+      query,
+      activeWorktreeId: 'wt-1',
+      worktreePath: '/repo',
+      displayRootPath: '/repo',
+      showDotfiles: true
+    })
+  ).result.current
 }
 
-describe('useFileExplorerNameFilter', () => {
-  beforeEach(() => {
-    useRuntimeFileListForWorktreeMock.mockReset().mockReturnValue(emptyState)
-    useAppStore.setState({ activeWorktreeId: 'worktree-1' })
+describe('skipped name queries', () => {
+  it('a local query too large to list is skipped, not an empty result', () => {
+    listing.querySkipped = false
+    expect(filter('cart').nameQuerySkipped).toBe(false)
+    expect(filter('c'.repeat(3000)).nameQuerySkipped).toBe(true)
   })
 
-  afterEach(() => {
-    cleanup()
-  })
-
-  it('passes the active filename query to the runtime path search', () => {
-    const { result } = renderHook(() =>
-      useFileExplorerNameFilter({
-        isFilesViewActive: true,
-        activeWorktreeId: 'worktree-1',
-        worktreePath: null
-      })
-    )
-
-    act(() => result.current.setNameFilterQuery('AppDelegate.swift'))
-
-    expect(useRuntimeFileListForWorktreeMock).toHaveBeenLastCalledWith({
-      enabled: true,
-      worktreeId: 'worktree-1',
-      query: 'AppDelegate.swift',
-      hostFilterWhenCapped: true
-    })
-    expect(result.current.nameFilterSource?.query).toBe('AppDelegate.swift')
-  })
-
-  it('reports an unsettled source while the listing loads', () => {
-    useRuntimeFileListForWorktreeMock.mockReturnValue({
-      files: [],
-      loading: true,
-      loadError: null
-    } satisfies RuntimeFileListState)
-
-    const { result } = renderHook(() =>
-      useFileExplorerNameFilter({
-        isFilesViewActive: true,
-        activeWorktreeId: 'worktree-1',
-        worktreePath: null
-      })
-    )
-
-    act(() => result.current.setNameFilterQuery('package.'))
-
-    expect(result.current.nameFilterSource?.relativePaths).toBeNull()
+  it('a remote host that never listed the query reports it skipped', () => {
+    listing.querySkipped = true
+    const result = filter('c'.repeat(300))
+    expect(result.nameQuerySkipped).toBe(true)
+    expect(result.nameMatches?.total).toBe(0)
   })
 })

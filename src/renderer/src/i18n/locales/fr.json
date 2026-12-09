@@ -12480,8 +12480,7 @@
           "FileExplorer": {
             "79b1537dd3": "Sélectionnez un espace de travail pour parcourir les fichiers",
             "4da4d89845": "Retour à l'explorateur",
-            "6ed5ce817b": "Recherche",
-            "2f4483d6c4": "Aucun fichier ne correspond à ce filtre"
+            "6ed5ce817b": "Recherche"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "Nouveau dossier",
@@ -12529,8 +12528,7 @@
             "31b4c3195d": "Plus d'actions de l'explorateur",
             "d95e30fe28": "Actualiser l'explorateur",
             "6026b16950": "Tout réduire",
-            "693cbeadd0": "Recherche",
-            "c1f3f3ec70": "Rechercher dans le contenu des fichiers"
+            "693cbeadd0": "Recherche"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "Aucun fichier dans cet espace de travail",
@@ -12647,16 +12645,6 @@
             "7550998473": "Copier",
             "1004af16ab": "Copier {{value0}}",
             "153d3a8026": "Hôte de l'espace de travail inconnu"
-          },
-          "Search": {
-            "1abfb25a66": "Saisissez pour rechercher dans les fichiers",
-            "d56d140747": "Appuyez sur Entrée pour rechercher",
-            "0b8104eaf2": "fichier",
-            "4107975b3a": "dans",
-            "6aeda362ed": "résultat",
-            "98c8435e36": "Sélectionnez un espace de travail pour rechercher",
-            "1ec640c9c7": "correspondance",
-            "dcc294f28d": "(résultats tronqués)"
           },
           "SearchFilters": {
             "01e4671ccf": "fichiers à exclure (ex. *.min.js, dist/**)",
@@ -13740,16 +13728,6 @@
             "title": "Supprimer cette session ?",
             "description": "« {{value0}} » sera supprimée. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
             "confirm": "Supprimer"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "Rechercher des fichiers",
-            "4d5a6b2a49": "Effacer le filtre de fichiers",
-            "7a9fb1e6aa": "Contenu"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "Noms",
-            "b3c8f1a902": "Filtrer les fichiers par nom",
-            "f8a2c4d1e0": "Mode de recherche de l'explorateur"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "Chargement des fichiers…",
@@ -17476,6 +17454,9 @@
           "running": "Importation...",
           "import": "Importer depuis Orca Dev"
         }
+      },
+      "railPage": {
+        "closeSearch": "Fermer la recherche"
       }
     },
     "i18n": {
@@ -19388,22 +19369,51 @@
       "full": "Racine du dépôt",
       "viewing": "Vue : {{path}}",
       "back": "Revenir à {{path}}",
-      "searchScope": "Portée : fichiers de l’espace de travail",
       "retry": "Réessayer",
       "omittedFiles": "Les fichiers exclus par le checkout partiel ne sont pas recherchés.",
       "viewOnly": "Checkout partiel · Changer de vue ne modifie pas les fichiers extraits.",
       "sparseStatus": "Extraction partielle",
       "scopeDetails": "À propos de la portée de l’extraction partielle",
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",
-      "searchExplanation": "Noms filtre le dossier affiché. Contenu recherche dans tout l’espace de travail. Les fichiers exclus de l’extraction partielle ne sont pas recherchés.",
-      "findInFolder": "Rechercher dans {{path}}",
       "folderLoadError": "Impossible de charger ce dossier :",
-      "emptyFolder": "Aucun fichier dans ce dossier"
+      "emptyFolder": "Aucun fichier dans ce dossier",
+      "combinedSearchExplanation": "La recherche porte sur les fichiers présents sur le disque."
     },
     "trashFailed": {
       "titleTrash": "Impossible de déplacer « {{name}} » vers la Corbeille. Le supprimer définitivement ?",
       "description": "Cette action est irréversible.",
       "confirm": "Supprimer définitivement"
+    },
+    "combinedSearch": {
+      "files": "Fichiers",
+      "filesIn": "Fichiers dans {{path}}",
+      "text": "Texte",
+      "textInWorkspace": "Texte dans l’espace de travail",
+      "showAll": "Afficher les {{count}}",
+      "noResults": "Aucun résultat",
+      "refine": "Trop de correspondances",
+      "searching": "Recherche…",
+      "noFiles": "Aucun fichier",
+      "noMatches": "Aucune correspondance",
+      "textMatchCountTruncated": "{{count}}+ correspondances de texte",
+      "textMatchCount_one": "{{count}} correspondance de texte",
+      "textMatchCount_other": "{{count}} correspondances de texte",
+      "textMatchCount": "{{count}} correspondances de texte",
+      "searchTextFor": "Rechercher « {{query}} » dans le texte",
+      "searchFailed": "Échec de la recherche",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} correspondance, réduit",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsed": "{{name}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondance, réduit",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsedWithFolder": "{{name}}, {{folder}}, {{count}} correspondances, réduit",
+      "fileOptionExpanded_one": "{{name}}, {{count}} correspondance, développé",
+      "fileOptionExpanded_other": "{{name}}, {{count}} correspondances, développé",
+      "fileOptionExpanded": "{{name}}, {{count}} correspondances, développé",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondance, développé",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, développé",
+      "fileOptionExpandedWithFolder": "{{name}}, {{folder}}, {{count}} correspondances, développé",
+      "matchOption": "Ligne {{line}} : {{preview}}"
     }
   },
   "sparsePreset": {
@@ -19637,7 +19647,18 @@
     }
   },
   "fileSearch": {
-    "failed": "La recherche a échoué. Essayer à nouveau."
+    "failed": "La recherche a échoué. Essayer à nouveau.",
+    "filters": {
+      "toggle": "Afficher ou masquer les détails de la recherche",
+      "active": "{{count}} actifs",
+      "includeSummary": "Inclure : {{patterns}}",
+      "excludeSummary": "Exclure : {{patterns}}"
+    },
+    "includePatternTooLong": "Le motif d’inclusion est trop long",
+    "excludePatternTooLong": "Le motif d’exclusion est trop long",
+    "textTooLong": "Le texte recherché est trop long",
+    "unavailable": "Indisponible ici",
+    "textTimedOut": "Délai de recherche dépassé"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",

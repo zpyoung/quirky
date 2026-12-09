@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { getExplorerTreeView } from '@/store/right-sidebar-route'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
@@ -22,6 +23,11 @@ import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import {
+  tryHandleFileExplorerFindShortcut,
+  tryHandleFileExplorerSearchShortcut,
+  type OpenExplorerSearchOptions
+} from './file-explorer-search-shortcut'
 
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
@@ -52,11 +58,12 @@ export function useFileExplorerKeys(opts: {
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
   scrollToIndex: (index: number) => void
+  onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   activeWorktreeId: string | null
 }): void {
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const rightSidebarExplorerView = useAppStore((s) => s.rightSidebarExplorerView)
+  const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const keybindings = useAppStore((s) => s.keybindings)
 
   const rowProjectionRef = useRef(opts.rowProjection)
@@ -71,6 +78,10 @@ export function useFileExplorerKeys(opts: {
   selectedPathsRef.current = opts.selectedPaths
   const selectedNodeRef = useRef(opts.selectedNode)
   selectedNodeRef.current = opts.selectedNode
+  const onOpenSearchRef = useRef(opts.onOpenSearch)
+  useLayoutEffect(() => {
+    onOpenSearchRef.current = opts.onOpenSearch
+  }, [opts.onOpenSearch])
   const startRenameRef = useRef(opts.startRename)
   startRenameRef.current = opts.startRename
   const requestDeleteRef = useRef(opts.requestDelete)
@@ -140,17 +151,22 @@ export function useFileExplorerKeys(opts: {
     }
 
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
+        return
+      }
+      const platform = getShortcutPlatform()
       if (
-        !rightSidebarOpen ||
-        rightSidebarTab !== 'explorer' ||
-        rightSidebarExplorerView !== 'files'
+        tryHandleFileExplorerFindShortcut({
+          event: e,
+          platform,
+          keybindings,
+          containerRef: opts.containerRef,
+          onOpenSearch: onOpenSearchRef.current
+        })
       ) {
         return
       }
-      if (inlineInputRef.current) {
-        return
-      }
-      if (shouldIgnoreFileExplorerKeyTarget(e.target)) {
+      if (rightSidebarExplorerView !== 'files' || shouldIgnoreFileExplorerKeyTarget(e.target)) {
         return
       }
 
@@ -158,7 +174,6 @@ export function useFileExplorerKeys(opts: {
       // Why: require focus inside the explorer shell (includes the scrollbar, not just
       // the viewport — Radix renders the scrollbar as a sibling of the viewport).
       const inExplorer = focusInExplorer()
-      const platform = getShortcutPlatform()
       if (
         inExplorer &&
         tryHandleFileExplorerDotfilesShortcut({
@@ -214,6 +229,10 @@ export function useFileExplorerKeys(opts: {
             e
           )
         ) {
+          return
+        }
+
+        if (tryHandleFileExplorerSearchShortcut(e, onOpenSearchRef.current)) {
           return
         }
 
