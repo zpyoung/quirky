@@ -3,6 +3,11 @@ import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-run
 import { potentiallyLiveRemoteAttachmentSql } from '../federation/remote-attachment-liveness'
 
 export const RETENTION_AGE = '-24 hours'
+/**
+ * The age a first pass over a database that predates retention keeps instead: its Runs were never
+ * swept, and a coordinator that has not reconnected since the restart still reads as gone.
+ */
+export const FIRST_PASS_RETENTION_AGE = '-7 days'
 
 const recent = (column: string): string => `julianday(${column}) > julianday('now', ?1)`
 const expired = (column: string): string => `julianday(${column}) <= julianday('now', ?1)`
@@ -126,7 +131,8 @@ const EXPIRED_ROW_SWEEP_SQL = [
 export function listRetiredRunCandidates(
   { db }: OrchestrationDb,
   afterRunId: string,
-  limit: number
+  limit: number,
+  retentionAge = RETENTION_AGE
 ): { candidates: string[]; next: string | null } {
   const rows = db
     .prepare(
@@ -134,7 +140,7 @@ export function listRetiredRunCandidates(
          AND ${expired('r.created_at')} AND ${expired('r.updated_at')}) AS candidate
        FROM runs r WHERE r.id > ?2 ORDER BY r.id LIMIT ?3`
     )
-    .all(RETENTION_AGE, afterRunId, limit)
+    .all(retentionAge, afterRunId, limit)
   return {
     candidates: rows.flatMap((row) => (row.candidate ? [String(row.id)] : [])),
     next: rows.length < limit ? null : String(rows.at(-1)!.id)
@@ -151,11 +157,12 @@ export function deleteExpiredOrchestrationRows(
   { db }: OrchestrationDb,
   sweepIndex: number,
   afterRowid: number,
-  limit: number
+  limit: number,
+  retentionAge = RETENTION_AGE
 ): number | null {
   const { page, remove, maxRows } = EXPIRED_ROW_SWEEP_SQL[sweepIndex]!
   const rowsPerStep = Math.min(limit, maxRows)
-  const rows = db.prepare(page).all(RETENTION_AGE, afterRowid, rowsPerStep)
+  const rows = db.prepare(page).all(retentionAge, afterRowid, rowsPerStep)
   const next = rows.length < rowsPerStep ? null : Number(rows.at(-1)!.id)
   const doomedIds = rows.flatMap((row) => (row.doomed ? [Number(row.id)] : []))
   if (doomedIds.length === 0) {
@@ -164,7 +171,7 @@ export function deleteExpiredOrchestrationRows(
   runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
     const deleteRow = db.prepare(remove)
     for (const id of doomedIds) {
-      deleteRow.run(RETENTION_AGE, id)
+      deleteRow.run(retentionAge, id)
     }
   })
   return next

@@ -7668,7 +7668,12 @@
           "heartbeatKeywordInterval": "intervalo",
           "heartbeatIntervalTitle": "Intervalo de latidos",
           "heartbeatIntervalDescription": "Un intervalo más corto le da al coordinador reportes más frecuentes, pero le envía más mensajes. Un intervalo más largo envía menos mensajes, pero deja más tiempo entre reportes. Se aplica a los trabajadores asignados después del cambio.",
-          "heartbeatIntervalSuffix": "minutos"
+          "heartbeatIntervalSuffix": "minutos",
+          "runRetentionTitle": "Borrar el historial de orquestación terminado",
+          "runRetentionDescription": "Elimina una ejecución terminada, con sus mensajes y registros de trabajadores, un día después de su última actividad, para que la base de datos de orquestación siga siendo pequeña. Se conservan las ejecuciones de un flujo de trabajo y las que todavía usa una terminal abierta. Desactívalo para conservar todas las ejecuciones.",
+          "runRetentionKeywordHistory": "historial",
+          "runRetentionKeywordDatabase": "base de datos",
+          "runRetentionKeywordCleanup": "limpieza"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Permite a los agentes transferir contexto y coordinar el trabajo a través de Quirky.",

@@ -13,6 +13,7 @@ import {
   unwatchRetiringRun,
   watchRetiringRun
 } from './run-retirement-write-watch'
+import { RETENTION_AGE } from './settled-run-retention'
 
 const DISPATCH_IDS = 'SELECT id FROM dispatch_contexts WHERE run_id = ?1'
 // Its every role, so the lookup can use the (role, run_id) index instead of scanning.
@@ -110,15 +111,16 @@ function isLiveRunParty(party: string, liveness: RunPartyLiveness): boolean {
 export function* retireSettledRun(
   orchestrationDb: OrchestrationDb,
   runId: string,
-  liveness: RunPartyLiveness
+  liveness: RunPartyLiveness,
+  retentionAge = RETENTION_AGE
 ): Generator<void, boolean> {
   const { db } = orchestrationDb
-  if (!isRunShellRetired(db, runId)) {
+  if (!isRunShellRetired(db, runId, retentionAge)) {
     return false
   }
   watchRetiringRun(orchestrationDb, runId)
   try {
-    const parties = yield* scanRetiredRunParties(orchestrationDb, runId)
+    const parties = yield* scanRetiredRunParties(orchestrationDb, runId, retentionAge)
     if (!parties) {
       return false
     }
@@ -173,7 +175,7 @@ export function* retireSettledRun(
         anyPartyLive() ||
         anyPartySeenLive() ||
         isRetiringRunWritten(orchestrationDb) ||
-        !isRetiredRun(db, runId) ||
+        !isRetiredRun(db, runId, retentionAge) ||
         runParties(orchestrationDb, runId).some((party) => !parties.has(party))
       ) {
         return false
@@ -196,9 +198,10 @@ export function* retireSettledRun(
 export function deleteRetiredRun(
   orchestrationDb: OrchestrationDb,
   runId: string,
-  liveness: RunPartyLiveness
+  liveness: RunPartyLiveness,
+  retentionAge = RETENTION_AGE
 ): boolean {
-  const steps = retireSettledRun(orchestrationDb, runId, liveness)
+  const steps = retireSettledRun(orchestrationDb, runId, liveness, retentionAge)
   for (;;) {
     const step = steps.next()
     if (step.done) {

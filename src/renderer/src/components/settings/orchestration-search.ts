@@ -11,6 +11,11 @@ import {
   getOrchestrationHeartbeatSearchKeywords,
   getOrchestrationHeartbeatTitle
 } from './orchestration-heartbeat-copy'
+import {
+  getOrchestrationRunRetentionDescription,
+  getOrchestrationRunRetentionSearchKeywords,
+  getOrchestrationRunRetentionTitle
+} from './orchestration-run-retention-copy'
 
 type OrchestrationPaneSearchOptions = {
   includeLocalRuntimeSettings?: boolean
@@ -18,10 +23,12 @@ type OrchestrationPaneSearchOptions = {
 
 const NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID = 'nested-worker-depth'
 const HEARTBEAT_SEARCH_ENTRY_ID = 'worker-heartbeats'
-// Both live in the desktop's own settings store, so a paired web client hides them.
+const RUN_RETENTION_SEARCH_ENTRY_ID = 'run-retention'
+// All live in the desktop's own settings store, so a paired web client hides them.
 const LOCAL_RUNTIME_SEARCH_ENTRY_IDS: ReadonlySet<string> = new Set([
   NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID,
-  HEARTBEAT_SEARCH_ENTRY_ID
+  HEARTBEAT_SEARCH_ENTRY_ID,
+  RUN_RETENTION_SEARCH_ENTRY_ID
 ])
 
 const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
@@ -102,6 +109,12 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
     title: getOrchestrationHeartbeatTitle(),
     description: getOrchestrationHeartbeatDescription(),
     keywords: getOrchestrationHeartbeatSearchKeywords()
+  },
+  {
+    id: RUN_RETENTION_SEARCH_ENTRY_ID,
+    title: getOrchestrationRunRetentionTitle(),
+    description: getOrchestrationRunRetentionDescription(),
+    keywords: getOrchestrationRunRetentionSearchKeywords()
   }
 ])
 

@@ -84,19 +84,27 @@ export function runParties({ db }: OrchestrationDb, runId: string): string[] {
   return partyKeys(db.prepare(RUN_PARTIES_SQL).all(runId))
 }
 
-export function isRunShellRetired(db: OrchestrationDb['db'], runId: string): boolean {
+export function isRunShellRetired(
+  db: OrchestrationDb['db'],
+  runId: string,
+  retentionAge = RETENTION_AGE
+): boolean {
   return Boolean(
     db
       .prepare(`SELECT 1 FROM runs r WHERE r.id = ?2 AND ${RETIRED_RUN_SHELL_SQL}`)
-      .get(RETENTION_AGE, runId)
+      .get(retentionAge, runId)
   )
 }
 
-export function isRetiredRun(db: OrchestrationDb['db'], runId: string): boolean {
+export function isRetiredRun(
+  db: OrchestrationDb['db'],
+  runId: string,
+  retentionAge = RETENTION_AGE
+): boolean {
   return Boolean(
     db
       .prepare(`SELECT 1 FROM runs r WHERE r.id = ?2 AND ${RETIRED_RUN_SQL}`)
-      .get(RETENTION_AGE, runId)
+      .get(retentionAge, runId)
   )
 }
 
@@ -106,7 +114,8 @@ export function isRetiredRun(db: OrchestrationDb['db'], runId: string): boolean 
  */
 export function* scanRetiredRunParties(
   orchestrationDb: OrchestrationDb,
-  runId: string
+  runId: string,
+  retentionAge = RETENTION_AGE
 ): Generator<void, Set<string> | null> {
   const { db } = orchestrationDb
   const parties = new Set(partyKeys(db.prepare(RUN_HEADER_PARTIES).all(runId)))
@@ -118,7 +127,7 @@ export function* scanRetiredRunParties(
     }
     const page = db
       .prepare(TASK_RETIREMENT_PAGE)
-      .all(RETENTION_AGE, runId, afterStatus, afterRowid, TASKS_PER_STEP)
+      .all(retentionAge, runId, afterStatus, afterRowid, TASKS_PER_STEP)
     for (const row of page) {
       if (row.blocked) {
         return null
@@ -142,7 +151,7 @@ export function* scanRetiredRunParties(
     }
     const page = db
       .prepare(DISPATCH_RETIREMENT_PAGE)
-      .all(RETENTION_AGE, runId, afterRowid, DISPATCHES_PER_STEP)
+      .all(retentionAge, runId, afterRowid, DISPATCHES_PER_STEP)
     for (const row of page) {
       if (row.blocked) {
         return null
@@ -170,7 +179,7 @@ export function* scanRetiredRunParties(
     }
     const page = db
       .prepare(DELIVERY_RETIREMENT_PAGE)
-      .all(RETENTION_AGE, runId, afterCreatedAt, afterRowid, DELIVERIES_PER_STEP)
+      .all(retentionAge, runId, afterCreatedAt, afterRowid, DELIVERIES_PER_STEP)
     for (const row of page) {
       if (row.blocked) {
         return null
@@ -191,7 +200,7 @@ export function* scanRetiredRunParties(
     }
     const page = db
       .prepare(MESSAGE_RETIREMENT_PAGE)
-      .all(RETENTION_AGE, runId, after, MESSAGES_PER_STEP)
+      .all(retentionAge, runId, after, MESSAGES_PER_STEP)
     for (const row of page) {
       if (row.blocked) {
         return null

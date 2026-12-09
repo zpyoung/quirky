@@ -7695,7 +7695,12 @@
           "heartbeatKeywordInterval": "間隔",
           "heartbeatIntervalTitle": "ハートビートの間隔",
           "heartbeatIntervalDescription": "間隔を短くするとコーディネーターへの定期連絡が増えますが、メッセージも増えます。長くするとメッセージは減りますが、連絡の間隔が空きます。変更後に割り当てられたワーカーに適用されます。",
-          "heartbeatIntervalSuffix": "分"
+          "heartbeatIntervalSuffix": "分",
+          "runRetentionTitle": "完了したオーケストレーション履歴を消去",
+          "runRetentionDescription": "完了した Run を、そのメッセージやワーカー記録とともに、最後の活動から 1 日後に削除し、オーケストレーションのデータベースを小さく保ちます。ワークストリームが所有する Run と、開いているターミナルがまだ使用している Run は保持されます。すべての Run を残すにはオフにしてください。",
+          "runRetentionKeywordHistory": "履歴",
+          "runRetentionKeywordDatabase": "データベース",
+          "runRetentionKeywordCleanup": "クリーンアップ"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Agent がコンテキストを引き継ぎ、Quirky を通じて作業を調整できるようにします。",

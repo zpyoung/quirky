@@ -8062,7 +8062,12 @@
           "heartbeatKeywordInterval": "interval",
           "heartbeatIntervalTitle": "Heartbeat interval",
           "heartbeatIntervalDescription": "Shorter intervals give the coordinator more frequent check-ins but send it more messages. Longer intervals send fewer messages but leave longer gaps between check-ins. Applies to workers dispatched after the change.",
-          "heartbeatIntervalSuffix": "minutes"
+          "heartbeatIntervalSuffix": "minutes",
+          "runRetentionTitle": "Clear finished orchestration history",
+          "runRetentionDescription": "Deletes a finished Run, with its messages and worker records, a day after its last activity, so the orchestration database stays small. Runs a workstream owns and Runs an open terminal still uses are kept. Turn this off to keep every Run.",
+          "runRetentionKeywordHistory": "history",
+          "runRetentionKeywordDatabase": "database",
+          "runRetentionKeywordCleanup": "cleanup"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Enables agents to hand off context and coordinate work through Quirky.",

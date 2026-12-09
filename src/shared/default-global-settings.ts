@@ -171,6 +171,7 @@ export function buildDefaultSettings(args: {
     nestedWorkerMaxDepth: 1,
     orchestrationHeartbeatsEnabled: true,
     orchestrationHeartbeatIntervalMinutes: 5,
+    orchestrationRunRetentionEnabled: true,
     consultPeers: [],
     consultBudgetPerMessage: CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
     debateDefaultRounds: DEBATE_DEFAULT_ROUNDS_DEFAULT,

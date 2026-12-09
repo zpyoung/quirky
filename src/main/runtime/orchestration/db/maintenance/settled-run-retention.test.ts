@@ -6,8 +6,9 @@ import {
   listRetiredRunCandidates
 } from './settled-run-retention'
 import { deleteRetiredRun, retireSettledRun, type RunPartyLiveness } from './settled-run-retirement'
+import { OrchestrationDbMaintenance } from './orchestration-db-maintenance'
 
-const LONG_AGO = '2000-01-01 00:00:00'
+const LONG_AGO = "'2000-01-01 00:00:00'"
 const PANE_LEAF = '11111111-1111-4111-8111-111111111111'
 const nobodyIsLive: RunPartyLiveness = {
   isLiveHandle: () => false,
@@ -27,7 +28,7 @@ describe('settled Run retention', () => {
     return Number(db!.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get(...params)?.n)
   }
 
-  function ageEveryTimestamp(): void {
+  function ageEveryTimestamp(at = LONG_AGO): void {
     const tables = db!.db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
       .all()
@@ -36,7 +37,7 @@ describe('settled Run retention', () => {
       for (const column of db!.db.prepare(`PRAGMA table_info(${table})`).all()) {
         const name = String(column.name)
         if (name.endsWith('_at')) {
-          db!.db.exec(`UPDATE ${table} SET ${name} = '${LONG_AGO}' WHERE ${name} IS NOT NULL`)
+          db!.db.exec(`UPDATE ${table} SET ${name} = ${at} WHERE ${name} IS NOT NULL`)
         }
       }
     }
@@ -115,6 +116,37 @@ describe('settled Run retention', () => {
     expect(db!.getTask(live.task.id)).toBeDefined()
     expect(db!.getWorkerDispatch(live.dispatchId)).toBeDefined()
     expect(count('worker_terminal_resources WHERE owner_dispatch_id = ?', live.dispatchId)).toBe(1)
+  })
+
+  it('keeps a week of history on the first pass over a database, then a day', async () => {
+    const settled = createRunWithWorker('three-days-old')
+    settle(settled.run.id)
+    ageEveryTimestamp("datetime('now', '-3 days')")
+    const maintenance = new OrchestrationDbMaintenance(db!, nobodyIsLive)
+    try {
+      expect(await maintenance.runNow()).toBe(true)
+      expect(db!.getRun(settled.run.id)).toBeDefined()
+
+      expect(await maintenance.runNow()).toBe(true)
+      expect(db!.getRun(settled.run.id)).toBeUndefined()
+    } finally {
+      maintenance.stop()
+    }
+  })
+
+  it("keeps a Run the runtime retains, such as a workstream liaison's", async () => {
+    const liaison = createRunWithWorker('liaison')
+    settle(liaison.run.id)
+    ageEveryTimestamp()
+    const maintenance = new OrchestrationDbMaintenance(db!, nobodyIsLive, {
+      isRetainedRun: (runId) => runId === liaison.run.id
+    })
+    try {
+      expect(await maintenance.runNow()).toBe(true)
+      expect(db!.getRun(liaison.run.id)).toBeDefined()
+    } finally {
+      maintenance.stop()
+    }
   })
 
   it('never retires a Run a workstream owns, however long it has been settled', () => {

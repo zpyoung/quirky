@@ -7813,7 +7813,12 @@
           "heartbeatKeywordInterval": "intervalle",
           "heartbeatIntervalTitle": "Intervalle des signaux de vie",
           "heartbeatIntervalDescription": "Un intervalle plus court donne au coordinateur des nouvelles plus fréquentes, mais lui envoie plus de messages. Un intervalle plus long envoie moins de messages, mais laisse plus de temps entre deux signaux. S'applique aux travailleurs assignés après le changement.",
-          "heartbeatIntervalSuffix": "minutes"
+          "heartbeatIntervalSuffix": "minutes",
+          "runRetentionTitle": "Effacer l'historique d'orchestration terminé",
+          "runRetentionDescription": "Supprime une exécution terminée, avec ses messages et ses enregistrements de workers, un jour après sa dernière activité, pour que la base de données d'orchestration reste petite. Les exécutions d'un flux de travail et celles qu'un terminal ouvert utilise encore sont conservées. Désactivez cette option pour tout conserver.",
+          "runRetentionKeywordHistory": "historique",
+          "runRetentionKeywordDatabase": "base de données",
+          "runRetentionKeywordCleanup": "nettoyage"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Permet aux agents de transmettre le contexte et de coordonner le travail via Quirky.",
