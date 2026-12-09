@@ -76,6 +76,7 @@ describe('registerPtyHandlers hidden-output restore ack', () => {
       onPtyExit: vi.fn(),
       onPtyData: vi.fn(() => 42),
       getPtyOutputSequence: vi.fn(() => 42),
+      readHeadlessTerminalColorState: () => undefined,
       hasRemoteTerminalViewSubscriber: vi.fn(() => false),
       createPreAllocatedTerminalHandle: vi.fn(() => 'terminal-handle-1'),
       registerPreAllocatedHandleForPty: vi.fn(),
@@ -177,7 +178,9 @@ describe('registerPtyHandlers hidden-output restore ack', () => {
 
       // Serving the snapshot proves only that main answered — the asking pane
       // can still die before it paints.
-      await getSnapshot(null, { id })
+      await expect(getSnapshot(null, { id })).resolves.toMatchObject({
+        data: 'retained while hidden'
+      })
       setHidden(null, { id, hidden: false })
       expect(restoreMarkers()).toBe(4)
 
