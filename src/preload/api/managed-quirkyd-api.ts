@@ -13,6 +13,8 @@ import type {
   QuirkydManagedRestartResult,
   QuirkydManagedStaleLockReclaimRequest,
   QuirkydManagedStaleLockReclaimResult,
+  QuirkydManagedStaleLockReclaimRequest,
+  QuirkydManagedStaleLockReclaimResult,
   QuirkydManagedRollbackResult,
   QuirkydManagedRuntimeStatus,
   QuirkydManagedStopResult
@@ -47,6 +49,10 @@ export type ManagedQuirkydPreloadApi = {
   reclaimStaleLock: (
     args: { selector: string } & QuirkydManagedStaleLockReclaimRequest
   ) => Promise<QuirkydManagedStaleLockReclaimResult>
+  /** Without `yes`, only reports whether the host's instance lock may be cleared. */
+  reclaimStaleLock: (
+    args: { selector: string } & QuirkydManagedStaleLockReclaimRequest
+  ) => Promise<QuirkydManagedStaleLockReclaimResult>
   stop: (args: { selector: string }) => Promise<QuirkydManagedStopResult>
   cancelStop: (args: { selector: string }) => Promise<QuirkydManagedCancelStopResult>
   forget: (args: { selector: string }) => Promise<QuirkydManagedForgetResult>
@@ -71,6 +77,8 @@ export const managedQuirkydApi: ManagedQuirkydPreloadApi = {
   rollback: (args) => ipcRenderer.invoke('runtimeEnvironments:rollbackQuirkyd', args),
   recover: (args) => ipcRenderer.invoke('runtimeEnvironments:recoverQuirkyd', args),
   restart: (args) => ipcRenderer.invoke('runtimeEnvironments:restartQuirkyd', args),
+  reclaimStaleLock: (args) =>
+    ipcRenderer.invoke('runtimeEnvironments:reclaimQuirkydStaleLock', args),
   reclaimStaleLock: (args) =>
     ipcRenderer.invoke('runtimeEnvironments:reclaimQuirkydStaleLock', args),
   stop: (args) => ipcRenderer.invoke('runtimeEnvironments:stopQuirkyd', args),

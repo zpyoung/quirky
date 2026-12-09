@@ -32,8 +32,10 @@ import { RUNTIME_SOCKET_NAME_REGEX } from '../runtime/runtime-rpc/runtime-rpc-so
 import {
   QUIRKYD_RECLAIM_STALE_LOCK_FLAG,
   QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG,
+  QUIRKYD_STALE_LOCK_EXPECT_NONCE_FLAG,
   QUIRKYD_STALE_LOCK_RECLAIM_EXIT_CODES,
   type QuirkydReclaimHintRuntime,
+  type QuirkydStaleLockEvidence,
   type QuirkydStaleLockReclaimStatus
 } from '../../shared/quirkyd-stale-lock-reclaim'
 
@@ -54,14 +56,6 @@ export type QuirkydStaleLockReclaimHooks = {
   lockHooks?: QuirkydInstanceLockHooks
 }
 
-export type QuirkydStaleLockEvidence = {
-  pid: number
-  host: string
-  bootId: string
-  currentBootId: string
-  ageMinutes: number
-}
-
 export type QuirkydStaleLockReclaimResult = {
   status: QuirkydStaleLockReclaimStatus
   exitCode: number
@@ -74,6 +68,8 @@ export async function reclaimStaleQuirkydInstanceLock(
   dataRoot: string,
   options: {
     yes: boolean
+    /** Refuse unless the lock still holds this nonce: the record the user approved. */
+    expectNonce?: string
     /** Who to name in a refusal's command: a quirkyd names its own runtime, the CLI `quirky serve`. */
     hintRuntime: QuirkydReclaimHintRuntime | null
   },
@@ -105,6 +101,9 @@ export async function reclaimStaleQuirkydInstanceLock(
   const holder = parseQuirkydInstanceLockRecord(contents)
   if (!holder) {
     return result('refused', `The lock ${lockPath} is not a complete record. Check it by hand.`)
+  }
+  if (options.expectNonce !== undefined && holder.nonce !== options.expectNonce) {
+    return result('refused', 'The lock changed after you checked it. Check it again.')
   }
   const currentBoot = (hooks.bootId ?? currentBootId)()
   const checked = await checkStaleLock(dataRoot, lockPath, holder, currentBoot, hooks)
@@ -181,7 +180,9 @@ async function checkStaleLock(
   const now = (hooks.now ?? Date.now)()
   const writtenMs = Math.max(Date.parse(holder.acquiredAt), statOrNull(lockPath)?.mtimeMs ?? now)
   if (!(now - writtenMs >= QUIRKYD_STALE_LOCK_MIN_AGE_MS)) {
-    return { refusal: `The lock is less than ${QUIRKYD_STALE_LOCK_MIN_AGE_MS / 60_000} minutes old.` }
+    return {
+      refusal: `The lock is less than ${QUIRKYD_STALE_LOCK_MIN_AGE_MS / 60_000} minutes old.`
+    }
   }
   const endpoints = holderEndpoints(dataRoot, holder.pid)
   if (!endpoints) {
@@ -205,7 +206,8 @@ async function checkStaleLock(
       host: holder.host,
       bootId: holder.bootId,
       currentBootId: bootId,
-      ageMinutes: Math.round((now - Date.parse(holder.acquiredAt)) / 60_000)
+      ageMinutes: Math.round((now - Date.parse(holder.acquiredAt)) / 60_000),
+      nonce: holder.nonce
     }
   }
 }
@@ -291,26 +293,34 @@ export function printQuirkydStaleLockReclaimResult(
   ;(result.status === 'reclaimed' ? console.log : console.error)(result.message)
 }
 
-/** `quirkyd --reclaim-stale-lock [--data-root <dir>] [--yes] [--json]`. */
+/** `quirkyd --reclaim-stale-lock [--data-root <dir>] [--expect-nonce <nonce>] [--yes] [--json]`. */
 export async function runQuirkydStaleLockReclaimCommandAndExit(argv: string[]): Promise<never> {
   const args = argv.slice(1)
   const json = args.includes('--json')
-  const dataRootIndex = args.indexOf(QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG)
-  const dataRoot = dataRootIndex === -1 ? resolveUserDataPath() : args[dataRootIndex + 1]
+  const valueFlags = [QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG, QUIRKYD_STALE_LOCK_EXPECT_NONCE_FLAG]
+  const valueIndexes = valueFlags.map((flag) => args.indexOf(flag)).filter((index) => index !== -1)
+  const valueOf = (flag: string): string | undefined => {
+    const index = args.indexOf(flag)
+    return index === -1 ? undefined : (args[index + 1] ?? '')
+  }
+  const dataRoot = valueOf(QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG) ?? resolveUserDataPath()
+  const expectNonce = valueOf(QUIRKYD_STALE_LOCK_EXPECT_NONCE_FLAG)
   const unknown = args.filter(
     (arg, index) =>
-      !['--yes', '--json', QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG].includes(arg) &&
-      (dataRootIndex === -1 || index !== dataRootIndex + 1)
+      !['--yes', '--json', ...valueFlags].includes(arg) && !valueIndexes.includes(index - 1)
   )
-  // A missing value must never fall through to another data root, nor read a flag as a path.
-  if (!dataRoot?.trim() || dataRoot.startsWith('-') || unknown.length) {
+  // A missing value must never fall through to another data root or nonce, nor read a flag as one.
+  const badValue = (value: string | undefined): boolean =>
+    value !== undefined && (!value.trim() || value.startsWith('-'))
+  if (!dataRoot || badValue(dataRoot) || badValue(expectNonce) || unknown.length) {
     console.error(
-      `Usage: quirkyd ${QUIRKYD_RECLAIM_STALE_LOCK_FLAG} [${QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG} <dir>] [--yes] [--json]`
+      `Usage: quirkyd ${QUIRKYD_RECLAIM_STALE_LOCK_FLAG} [${QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG} <dir>] [${QUIRKYD_STALE_LOCK_EXPECT_NONCE_FLAG} <nonce>] [--yes] [--json]`
     )
     process.exit(QUIRKYD_STALE_LOCK_RECLAIM_EXIT_CODES.refused)
   }
   const result = await reclaimStaleQuirkydInstanceLock(dataRoot, {
     yes: args.includes('--yes'),
+    ...(expectNonce !== undefined ? { expectNonce } : {}),
     hintRuntime: { execPath: process.execPath, entry: process.argv[1] }
   })
   printQuirkydStaleLockReclaimResult(result, json)

@@ -80,7 +80,7 @@ function refreshPairing(
 }
 
 /** A launched slot may bind another port than the forward in use, so forward anew. */
-export async function followLaunchedServerPort(
+export export async function followLaunchedServerPort(
   userDataPath: string,
   environmentId: string
 ): Promise<void> {

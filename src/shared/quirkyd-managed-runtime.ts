@@ -5,6 +5,7 @@ import type { QuirkydMigrationSourceCutoverPhase } from './quirkyd-migration/qui
 import type { QuirkydDaemonRetirementVerdict } from './quirkyd-stop-request'
 import type { SshManagedServerLinkedProject } from './ssh-types'
 import type { QuirkydStaleLockEvidence } from './quirkyd-stale-lock-reclaim'
+import type { QuirkydStaleLockEvidence } from './quirkyd-stale-lock-reclaim'
 
 export const QUIRKYD_MANAGED_REMOTE_PORT = 6_768
 
@@ -87,6 +88,40 @@ export type QuirkydManagedRestartResult =
   | { outcome: 'restarted'; environmentId: string }
   | { outcome: 'terminals-running'; liveSessions: number | null }
   | { outcome: 'not-restarted'; reason: string }
+
+/** A dry run, or a confirmation pinned to the lock record that dry run showed. */
+export type QuirkydManagedStaleLockReclaimRequest =
+  | { yes: false }
+  | { yes: true; expectNonce: string }
+
+/** `quirkyd --reclaim-stale-lock` run on a managed host's active slot (#32177). */
+export type QuirkydManagedStaleLockReclaimResult =
+  | {
+      status: 'none' | 'eligible' | 'refused'
+      message: string
+      lockPath: string
+      evidence?: QuirkydStaleLockEvidence
+    }
+  /** `notRestarted` says why the server did not start again once its lock was cleared. */
+  | {
+      status: 'reclaimed'
+      environmentId: string
+      message: string
+      lockPath: string
+      /** The record the reclaim acted on. */
+      evidence?: QuirkydStaleLockEvidence
+      notRestarted?: string
+    }
+  /**
+   * The host can't run the command from here; nothing changed. `reclaimWithoutPin`: its quirkyd has
+   * the reclaim, but not the pin a confirmation from here needs, so the user runs the reclaim
+   * themselves. Otherwise `lockPath` names the lock to delete by hand.
+   */
+  | { status: 'unsupported'; message: string; lockPath?: string; reclaimWithoutPin?: true }
+  /** The slot runs the command but gave no answer this client understands; nothing is known. */
+  | { status: 'no-answer'; message: string }
+  /** Another lifecycle step holds the host; nothing changed. */
+  | { status: 'busy'; message: string }
 
 /** A dry run, or a confirmation pinned to the lock record that dry run showed. */
 export type QuirkydManagedStaleLockReclaimRequest =

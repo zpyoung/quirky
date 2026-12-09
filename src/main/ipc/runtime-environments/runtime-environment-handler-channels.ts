@@ -22,6 +22,7 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:rollbackQuirkyd',
   'runtimeEnvironments:recoverQuirkyd',
   'runtimeEnvironments:restartQuirkyd',
+  'runtimeEnvironments:reclaimQuirkydStaleLock',
   'runtimeEnvironments:stopQuirkyd',
   'runtimeEnvironments:cancelQuirkydStop',
   'runtimeEnvironments:forgetQuirkyd',

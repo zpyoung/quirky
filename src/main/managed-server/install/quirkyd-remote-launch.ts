@@ -30,7 +30,9 @@ import { QUIRKYD_WSL_HOST_ENV } from '../../ipc/wsl-guest-windows-drive-path'
 import {
   assertPosixQuirkydHost as assertPosixHost,
   QUIRKYD_LOG_FILENAME,
+  QUIRKYD_LAUNCH_MACHINE_COMMAND,
   QUIRKYD_PID_FILENAME,
+  QUIRKYD_PID_MACHINE_FILENAME,
   QUIRKYD_READINESS_FILENAME,
   QUIRKYD_READINESS_MAX_BYTES,
   posixProcessAliveShellFunction
@@ -105,7 +107,8 @@ export function quirkydLaunchCommand(
   const readiness = quotePosixShell(QUIRKYD_READINESS_FILENAME)
   const log = quotePosixShell(QUIRKYD_LOG_FILENAME)
   // Absolute: a nohup launch backgrounds the whole list, `cd` included, then writes this outside it.
-  const pidFile = quotePosixShell(joinRemotePath(host, spec.remoteInstallDir, QUIRKYD_PID_FILENAME))
+  // Named once: the path is long, and every byte counts against the sent-command budget.
+  const pidFile = '"$quirkyd_pid"'
   // Absolute: liveness matches the runtime's args against this path.
   const entry = quotePosixShell(
     joinRemotePath(host, spec.remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME)
@@ -124,6 +127,9 @@ export function quirkydLaunchCommand(
     ...quirkydManagedLaunchEnv(spec).map(([name, value]) => `${name}=${quotePosixShell(value)}`)
   ]
   return [
+    `quirkyd_pid=${quotePosixShell(joinRemotePath(host, spec.remoteInstallDir, QUIRKYD_PID_FILENAME))};`,
+    // In the launching shell, so on the launched process's machine; empty where there is no boot id.
+    `{ ${QUIRKYD_LAUNCH_MACHINE_COMMAND};}>"$quirkyd_pid${QUIRKYD_PID_MACHINE_FILENAME.slice(QUIRKYD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureQuirkydLaunchSshSessionCommand()] : []),
     // The daemon gets this back: the git, terminals and agents it spawns create the user's files.
     'quirkyd_login_umask=$(umask);',
