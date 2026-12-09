@@ -1,4 +1,9 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "New browser tab in right split"
+    }
+  },
   "csv": {
     "detectingDelimiter": "Detecting delimiter…",
     "indexProgress": "Indexing CSV… {{percent}}%",
@@ -840,6 +845,7 @@
       "slices": {
         "browser": {
           "d175274b6d": "New Browser Tab",
+          "splitSourceClosed": "The source pane is no longer open.",
           "08fc23631d": "Browser",
           "remoteCookieImportUnavailable": "Manual cookie file import is unavailable while a remote runtime is active."
         },
@@ -16427,11 +16433,16 @@
               "25349b66fc": "New Markdown File",
               "784812ca24": "Open a browser tab in the active workspace.",
               "892bfa9339": "New Browser Tab",
+              "newBrowserTabSplitRight": "New Browser Tab in Right Split",
+              "newBrowserTabSplitRightDescription": "Open a browser tab in a new split to the right.",
               "verbs": {
                 "newBrowser": "new browser",
                 "newBrowserTab": "new browser tab",
                 "openBrowser": "open browser",
                 "browserTab": "browser tab",
+                "browserRight": "browser right",
+                "splitBrowser": "split browser",
+                "browserSplit": "browser split",
                 "newMarkdown": "new markdown",
                 "newMarkdownFile": "new markdown file",
                 "newMark": "new mark",

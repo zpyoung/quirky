@@ -249,6 +249,15 @@ export function useGlobalKeybindings(args: {
       ) {
         return
       }
+      // The workspace keydown handler owns regular creation chords; only this listener sees double-taps.
+      if (
+        input.doubleTapModifier &&
+        !isFloatingWorkspacePanelFocused() &&
+        matchShortcut('tab.newBrowserSplitRight') &&
+        handlers.get('tab.newBrowserSplitRight')?.()
+      ) {
+        return
+      }
       for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
         if (matchShortcut(actionId) && handlers.get(actionId)?.()) {
           return

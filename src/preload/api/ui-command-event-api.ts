@@ -104,6 +104,7 @@ export type UiCommandEventApi = {
   onJumpToTabIndex: (callback: (index: number) => void) => () => void
   onWorktreeHistoryNavigate: (callback: (direction: 'back' | 'forward') => void) => () => void
   onNewBrowserTab: (callback: () => void) => () => void
+  onNewBrowserTabSplitRight?: (callback: (browserPageId: string) => void) => () => void
   onNewMarkdownTab: (callback: () => void) => () => void
   onNewSimulatorTab: (callback: () => void) => () => void
   onRequestTabCreate: (
