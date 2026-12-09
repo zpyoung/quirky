@@ -50,6 +50,7 @@ describe('createMainWindow', () => {
       const browserWindowInstance = {
         webContents,
         on: vi.fn(),
+        once: vi.fn(),
         isDestroyed: vi.fn(() => false),
         isMaximized: vi.fn(() => true),
         isFullScreen: vi.fn(() => false),
@@ -126,6 +127,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -168,6 +170,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -228,6 +231,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -274,6 +278,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -322,6 +327,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -397,6 +403,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -445,6 +452,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -506,6 +514,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),

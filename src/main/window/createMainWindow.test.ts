@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', async () =>
@@ -71,6 +72,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -133,6 +135,7 @@ describe('createMainWindow', () => {
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => false),
@@ -253,7 +256,7 @@ describe('createMainWindow', () => {
     )
     expect(denyInlineHtmlEvent.preventDefault).toHaveBeenCalledTimes(1)
 
-    const guest = { marker: 'guest' }
+    const guest = Object.assign(new EventEmitter(), { marker: 'guest' })
     fire('did-attach-webview', {} as never, guest as never)
     expect(attachGuestPoliciesMock).toHaveBeenCalledWith(guest)
     expect(attachRouteGuestMock).toHaveBeenCalledWith(guest)
@@ -279,10 +282,12 @@ describe('createMainWindow', () => {
     expect(hardenedPrefs.preload).toMatch(/browser-window-close-preload\.js$/)
     expect(hardenedPrefs.preload).not.toContain('untrusted-preload')
 
-    const secondGuest = { marker: 'second-guest' }
+    const secondGuest = Object.assign(new EventEmitter(), { marker: 'second-guest' })
     fire('did-attach-webview', {} as never, secondGuest as never)
     expect(attachGuestPoliciesMock).toHaveBeenLastCalledWith(secondGuest)
     expect(attachRouteGuestMock).toHaveBeenLastCalledWith(secondGuest)
+    guest.emit('destroyed')
+    secondGuest.emit('destroyed')
   })
 
   // Why the renderer is told this at birth rather than asked for it: it needs to know whether a
@@ -313,6 +318,7 @@ describe('createMainWindow', () => {
       return {
         webContents,
         on: vi.fn(),
+        once: vi.fn(),
         isDestroyed: vi.fn(() => false),
         isMaximized: vi.fn(() => true),
         isFullScreen: vi.fn(() => false),
@@ -371,6 +377,7 @@ describe('createMainWindow', () => {
       const browserWindowInstance = {
         webContents,
         on: vi.fn(),
+        once: vi.fn(),
         isDestroyed: vi.fn(() => false),
         isMaximized: vi.fn(() => true),
         isFullScreen: vi.fn(() => false),
@@ -415,6 +422,7 @@ describe('createMainWindow', () => {
       const browserWindowInstance = {
         webContents,
         on: vi.fn(),
+        once: vi.fn(),
         isDestroyed: vi.fn(() => false),
         isMaximized: vi.fn(() => false),
         isFullScreen: vi.fn(() => false),
@@ -470,6 +478,7 @@ describe('createMainWindow', () => {
         handlers.push(handler)
         windowHandlers.set(event, handlers)
       }),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => false),
       isFullScreen: vi.fn(() => false),
@@ -545,6 +554,7 @@ describe('createMainWindow', () => {
         handlers.push(handler)
         windowHandlers.set(event, handlers)
       }),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => false),
       isFullScreen: vi.fn(() => false),
@@ -623,6 +633,7 @@ describe('createMainWindow', () => {
         handlers.push(handler)
         windowHandlers.set(event, handlers)
       }),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => false),
       isFullScreen: vi.fn(() => false),
@@ -671,6 +682,7 @@ describe('createMainWindow', () => {
         handlers.push(handler)
         windowHandlers.set(event, handlers)
       }),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => true),
       isFullScreen: vi.fn(() => true),
@@ -719,6 +731,7 @@ describe('createMainWindow', () => {
         handlers.push(handler)
         windowHandlers.set(event, handlers)
       }),
+      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => false),
       isFullScreen: vi.fn(() => false),
