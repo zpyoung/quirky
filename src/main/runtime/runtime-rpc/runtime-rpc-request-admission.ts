@@ -9,6 +9,18 @@ import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rp
 import { mayAwaitApproval } from '../rpc/public-contract-gate'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../rpc/rpc-caller-scope'
 
+// Why: a caller abort must not interrupt a saved Linear key or workspace mid-write; issue writes keep
+// the signal and report linear_write_unconfirmed when they can't confirm.
+const LINEAR_SETTINGS_METHODS = new Set([
+  'linear.connect',
+  'linear.disconnect',
+  'linear.selectWorkspace'
+])
+
+export function forwardsLinearCallerAbort(method: string): boolean {
+  return method.startsWith('linear.') && !LINEAR_SETTINGS_METHODS.has(method)
+}
+
 // Why: layout.subscribe is an internal method, yet `quirky layout get` reads its stream over the local socket.
 const LOCAL_SOCKET_STREAMING_METHODS: ReadonlySet<string> = new Set(['layout.subscribe'])
 
@@ -68,7 +80,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       }
       return await this.dispatcher.dispatch(request, {
         signal:
-          longPoll || awaitsApproval || request.method.startsWith('linear.')
+          longPoll || awaitsApproval || forwardsLinearCallerAbort(request.method)
             ? context?.signal
             : undefined,
         callerScope
