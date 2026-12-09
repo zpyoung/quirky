@@ -3,6 +3,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RailPageModeProvider } from '@/components/rail-page/rail-page-mode'
 import { AutomationListSearchField } from './AutomationListSearchField'
 
 let container: HTMLDivElement
@@ -35,6 +36,29 @@ describe('AutomationListSearchField', () => {
     const input = container.querySelector('input')
     expect(input).not.toBeNull()
     expect(document.activeElement).toBe(input)
+  })
+
+  it('leaves focus on the triggering control when the rail opens Automations', () => {
+    const trigger = document.createElement('button')
+    document.body.appendChild(trigger)
+    try {
+      trigger.focus()
+      act(() => {
+        root.render(
+          <RailPageModeProvider value>
+            <AutomationListSearchField
+              query=""
+              isTooLarge={false}
+              onQueryChange={() => undefined}
+              onClear={() => undefined}
+            />
+          </RailPageModeProvider>
+        )
+      })
+      expect(document.activeElement).toBe(trigger)
+    } finally {
+      trigger.remove()
+    }
   })
 
   it('routes ArrowDown/ArrowUp into onArrowNavigate and keeps Escape clear working', () => {
