@@ -1,4 +1,3 @@
-import { settleBrowserDialogOnLiveScreencast } from '../browser-dialog-settlement'
 import type { BrowserScreencastResult } from '../../../shared/runtime-types'
 import { BrowserError } from '../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
@@ -265,18 +264,5 @@ export class RuntimeBrowserScreencasts {
     // Why: a departed subscriber's caps would otherwise pin the shared stream for
     // the rest of its life, long after the client that asked for them is gone.
     void applySharedScreencastFrameBudget(active, session).catch(() => {})
-  }
-
-  settleDialog(
-    browserPageId: string | undefined,
-    accept: boolean,
-    promptText?: string
-  ): Promise<boolean> {
-    return settleBrowserDialogOnLiveScreencast(
-      this.activeScreencastsByPageId,
-      browserPageId,
-      accept,
-      promptText
-    )
   }
 }

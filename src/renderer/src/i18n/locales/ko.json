@@ -17273,6 +17273,13 @@
           "externalLinkTitle": "{{host}}에 대한 링크를 여시겠습니까?",
           "externalLinkConfirm": "링크 열기",
           "externalLinkCancel": "취소"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} 내용:",
+          "anonymousTitle": "이 페이지 내용:",
+          "confirm": "확인",
+          "cancel": "취소",
+          "answer": "답변"
         }
       },
       "HostedReviewUnlinkMenuItem": {

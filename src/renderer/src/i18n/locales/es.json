@@ -17275,6 +17275,13 @@
           "externalLinkConfirm": "Abrir enlace",
           "externalLinkCancel": "Cancelar",
           "externalLinkTitle": "¿Abrir el enlace a {{host}}?"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} dice",
+          "anonymousTitle": "Esta página dice",
+          "confirm": "Aceptar",
+          "cancel": "Cancelar",
+          "answer": "Respuesta"
         }
       },
       "linear-issue-attribute-filter-coverage-notice": {

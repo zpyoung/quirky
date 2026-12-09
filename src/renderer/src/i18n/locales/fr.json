@@ -17390,6 +17390,13 @@
           "externalLinkTitle": "Ouvrir le lien vers {{host}} ?",
           "externalLinkConfirm": "Ouvrir le lien",
           "externalLinkCancel": "Annuler"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} indique",
+          "anonymousTitle": "Cette page indique",
+          "confirm": "OK",
+          "cancel": "Annuler",
+          "answer": "Réponse"
         }
       },
       "HostedReviewUnlinkMenuItem": {
