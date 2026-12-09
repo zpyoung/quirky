@@ -16,6 +16,7 @@ import {
 } from './execution-host-flag'
 import { fetchSshTargetSummaries, listSshTargets } from './host-selector-alternatives'
 import { reportCliError } from './cli-error'
+import { RuntimeClientError } from './runtime/types'
 import { exitCodeFor } from './public-cli/exit-codes'
 import { resolveOutputMode } from './public-cli/output-mode'
 import { printHelp } from './help'
@@ -24,6 +25,10 @@ import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './runtime/orchestration-recovery-command'
 import { refuseConflictingSessionCallerFlags } from './session-caller-flags'
 import { ignoresRemoteSelection } from './remote-selection-scope'
+import {
+  isLocalEnvironmentSelector,
+  refuseLocalManagementSelector
+} from './local-environment-selector'
 
 export { COMMAND_SPECS } from './specs'
 export { buildCurrentWorktreeSelector, normalizeWorktreeSelector } from './selectors'
@@ -112,10 +117,19 @@ export async function main(
     validateCommandAndFlags(COMMAND_SPECS, parsed)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
+    await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()
     const ignoreRemoteSelection = ignoresRemoteSelection(parsed.commandPath)
     const pairingCode = ignoreRemoteSelection ? null : parsed.flags.get('pairing-code')
     const environmentSelector = ignoreRemoteSelection ? null : parsed.flags.get('environment')
+    // An explicit local route suppresses ambient QUIRKY_ENVIRONMENT and pairing codes.
+    const explicitLocal = isLocalEnvironmentSelector(environmentSelector)
+    if (explicitLocal && typeof pairingCode === 'string') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use either --pairing-code or --environment, not both.'
+      )
+    }
     // Why: only the explicit flag is asserted eagerly. An ambient QUIRKY_ENVIRONMENT is background
     // config, and failing local-only commands because of a stale one would be a regression; the
     // explicit flag means the caller named that machine, so a bad name should fail immediately
@@ -123,7 +137,7 @@ export async function main(
     const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
       listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
     const storeEnvironmentSelector =
-      typeof environmentSelector === 'string'
+      typeof environmentSelector === 'string' && !explicitLocal
         ? await resolveEnvironmentSelectorForStore(environmentSelector, listSshTargetsForSuggestion)
         : null
     // Why: --host runtime:<id> names a paired server, not a filter over this
@@ -162,7 +176,7 @@ export async function main(
     // so the RuntimeClient default parameter does not re-activate the
     // QUIRKY_PAIRING_CODE / QUIRKY_ENVIRONMENT env-var fallback for commands
     // that must run locally (environment / serve).
-    const suppressed = ignoreRemoteSelection ? null : undefined
+    const suppressed = ignoreRemoteSelection || explicitLocal ? null : undefined
     // An explicit --host runtime:<id> outranks an ambient pairing code or environment.
     const remotePairingCode =
       hostEnvironmentId !== null ? null : typeof pairingCode === 'string' ? pairingCode : suppressed
@@ -196,10 +210,13 @@ export async function main(
       ...(typeof worktreeSelector === 'string' ? { worktreeSelector } : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       remoteServerSelected:
-        parsed.flags.has('environment') ||
-        parsed.flags.has('pairing-code') ||
-        (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
-        Boolean(process.env.QUIRKY_ENVIRONMENT?.trim() || process.env.QUIRKY_PAIRING_CODE?.trim())
+        !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
+        (parsed.flags.has('environment') ||
+          parsed.flags.has('pairing-code') ||
+          (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
+          Boolean(
+            process.env.QUIRKY_ENVIRONMENT?.trim() || process.env.QUIRKY_PAIRING_CODE?.trim()
+          ))
     })
     process.exitCode = exitCodeFor(error)
   }
