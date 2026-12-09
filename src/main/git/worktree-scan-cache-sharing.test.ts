@@ -153,20 +153,29 @@ describe('listWorktrees in-flight sharing', () => {
     expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps graph scans with an AbortSignal isolated from shared callers', async () => {
-    const scanOutput = 'worktree /repo\nHEAD abc123\nbranch refs/heads/main\n'
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: scanOutput })
+  it('shares graph scans with an AbortSignal caller and cancels only that caller', async () => {
+    let resolveScan!: () => void
+    gitExecFileAsyncMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveScan = () =>
+            resolve({ stdout: 'worktree /repo\nHEAD abc123\nbranch refs/heads/main\n' })
+        })
+    )
     const controller = new AbortController()
 
-    await Promise.all([
-      listWorktreeGraph('/repo'),
-      listWorktreeGraph('/repo', { signal: controller.signal })
-    ])
+    const shared = listWorktreeGraph('/repo')
+    const cancelled = listWorktreeGraph('/repo', { signal: controller.signal })
+    const cancelledOutcome = expect(cancelled).rejects.toThrow('caller cancelled')
+    controller.abort(new Error('caller cancelled'))
+    await cancelledOutcome
+    resolveScan()
 
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
+    expect((await shared)[0]?.path).toBe('/repo')
+    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps graph scans with different visibility or timeout contracts separate', async () => {
+  it('shares graph scans across visibility contracts but keeps different timeouts separate', async () => {
     const resolvers: ((value: { stdout: string }) => void)[] = []
     gitExecFileAsyncMock.mockImplementation(
       () =>
@@ -178,14 +187,14 @@ describe('listWorktrees in-flight sharing', () => {
     const defaultScan = listWorktreeGraph('/repo')
     const preparationScan = listWorktreeGraph('/repo', { includeCreatePreparations: true })
     const shorterScan = listWorktreeGraph('/repo', { timeout: 5_000 })
-    expect(resolvers).toHaveLength(3)
+    expect(resolvers).toHaveLength(2)
 
     for (const resolve of resolvers) {
       resolve({ stdout: 'worktree /repo\nHEAD abc123\nbranch refs/heads/main\n' })
     }
     await Promise.all([defaultScan, preparationScan, shorterScan])
 
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(3)
+    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
   })
 
   it('retires a graph scan that overlaps a worktree mutation', async () => {
@@ -387,15 +396,14 @@ describe('listWorktrees in-flight sharing', () => {
     expect(scanResolvers).toHaveLength(1)
 
     await moveWorktree('/repo', '/repo-old', '/repo-new')
-    // Two entries per annotated scan: its own, plus the graph listing it shares with probe-free callers.
-    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 2, generations: 1 })
+    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 1, generations: 1 })
 
     const freshScan = listWorktrees('/repo')
-    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 4, generations: 1 })
+    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 2, generations: 1 })
 
     scanResolvers[1]?.('worktree /repo-new\nHEAD fresh\nbranch refs/heads/main\n')
     expect((await freshScan)[0]?.path).toBe('/repo-new')
-    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 2, generations: 1 })
+    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 1, generations: 1 })
 
     scanResolvers[0]?.('worktree /repo\nHEAD stale\nbranch refs/heads/main\n')
     expect((await staleScan)[0]?.path).toBe('/repo')
@@ -432,7 +440,7 @@ describe('listWorktrees in-flight sharing', () => {
     const newestScan = listWorktrees('/repo')
 
     expect(listCalls).toBe(3)
-    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 6, generations: 1 })
+    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 3, generations: 1 })
 
     scanResolvers[0]?.()
     scanResolvers[2]?.()
@@ -479,18 +487,16 @@ describe('listWorktrees in-flight sharing', () => {
     expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 0, generations: 0 })
   })
 
-  it('does not share scans for callers with an AbortSignal', async () => {
+  it('shares scans with AbortSignal callers while each signal cancels only its own caller', async () => {
     const scanOutput = 'worktree /repo\nHEAD abc123\nbranch refs/heads/main\n'
     gitExecFileAsyncMock.mockResolvedValue({ stdout: scanOutput })
     const controller = new AbortController()
 
-    // Why: an aborted shared scan would reject for every caller, so signal
-    // callers must keep a private scan.
     await Promise.all([
       listWorktrees('/repo'),
       listWorktrees('/repo', { signal: controller.signal })
     ])
 
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
+    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 })

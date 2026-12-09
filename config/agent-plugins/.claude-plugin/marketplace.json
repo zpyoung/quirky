@@ -1,0 +1,12 @@
+{
+  "name": "quirky-agent-plugins",
+  "owner": { "name": "Quirky" },
+  "description": "Repository-local plugins for coding agents working in Quirky",
+  "plugins": [
+    {
+      "name": "quirky-typescript",
+      "source": "./quirky-typescript",
+      "description": "TypeScript 7 diagnostics and code navigation from the repo's own compiler"
+    }
+  ]
+}

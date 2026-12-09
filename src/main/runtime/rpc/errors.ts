@@ -121,6 +121,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'inject_rejected',
   'dispatch_not_found',
   'dispatch_run_mismatch',
+  'task_run_mismatch',
   'terminal_not_found',
   // A handle that names a live agent session with no terminal. Distinct from
   // `terminal_handle_stale`, which claims the handle went dead — nothing went stale here.
@@ -150,6 +151,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'worker_prompt_too_large',
   'terminal_worktree_mismatch',
   'terminal_is_coordinator',
+  'worker_cannot_coordinate_own_run',
+  'worker_cannot_take_over_run',
   'request_mismatch',
   'mutation_ledger_full',
   'legacy_read_only',
@@ -159,7 +162,6 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'question_not_found',
   'answer_conflict',
   'stale_delivery',
-  'waiter_exists',
   'invalid_argument',
   'ledger_ui_proof_invalid',
   HEIMDALL_ENROLLMENT_REFUSAL_ERROR_CODE,

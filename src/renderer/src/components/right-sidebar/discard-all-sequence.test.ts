@@ -25,8 +25,26 @@ describe('getDiscardAllPaths', () => {
       entry({ path: 'c.ts', area: 'untracked', status: 'untracked' })
     ]
     expect(getDiscardAllPaths(entries, 'staged')).toEqual(['a.ts'])
-    expect(getDiscardAllPaths(entries, 'unstaged')).toEqual(['b.ts'])
+    expect(getDiscardAllPaths(entries, 'unstaged')).toEqual(['b.ts', 'c.ts'])
     expect(getDiscardAllPaths(entries, 'untracked')).toEqual(['c.ts'])
+  })
+
+  it('skips present submodule gitlinks that a plain restore leaves untouched', () => {
+    const submodule = { commitChanged: true, trackedChanges: false, untrackedChanges: false }
+    const entries: GitStatusEntry[] = [
+      entry({ path: 'plain.ts' }),
+      entry({ path: 'present-gitlink', submodule }),
+      entry({ path: 'recursing-gitlink', submodule: { ...submodule, restoreRecurses: true } }),
+      entry({ path: 'deleted-gitlink', status: 'deleted', submodule }),
+      entry({ path: 'staged-gitlink', area: 'staged', submodule }),
+      entry({ path: 'inner.ts', submoduleRoot: 'present-gitlink' })
+    ]
+    expect(getDiscardAllPaths(entries, 'unstaged')).toEqual([
+      'plain.ts',
+      'recursing-gitlink',
+      'deleted-gitlink'
+    ])
+    expect(getDiscardAllPaths(entries, 'staged')).toEqual(['staged-gitlink'])
   })
 
   it('skips entries with an unresolved conflict', () => {

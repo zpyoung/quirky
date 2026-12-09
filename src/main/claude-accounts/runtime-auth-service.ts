@@ -1,7 +1,12 @@
+import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
 import type { Store } from '../persistence'
 import { ClaudeProfileRouter } from './claude-profile-router'
-import { installClaudeProfileRouter } from './claude-profile-installed-router'
+import {
+  installClaudeObservedConfigDirs,
+  installClaudeProfileRouter
+} from './claude-profile-installed-router'
+import { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -22,6 +27,11 @@ export class ClaudeRuntimeAuthService {
       dataRoot: this.dataRoot
     })
     installClaudeProfileRouter(this.router)
+    installClaudeObservedConfigDirs(
+      new ClaudeObservedConfigDirs(join(this.dataRoot, 'claude-observed-config-dirs.json'), () =>
+        store.getSettings()
+      )
+    )
     void this.publishAll().catch((error: unknown) => {
       console.warn('[claude-runtime-auth] Failed to publish the Claude account selection:', error)
     })

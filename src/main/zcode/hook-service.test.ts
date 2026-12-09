@@ -12,6 +12,7 @@ vi.mock('node:os', async (importOriginal) => {
 vi.mock('electron', () => ({ app: { getPath: () => hoisted.home } }))
 
 import { zcodeHookService } from './hook-service'
+import { localDiskSftp } from '../agent-hooks/local-disk-sftp.test-fixture'
 import {
   applyZCodeManagedHooks,
   getZCodeConfigPath,
@@ -201,5 +202,47 @@ describe('ZCodeHookService', () => {
     )
     expect(existsSync(scriptPath)).toBe(true)
     expect(readFileSync(scriptPath, 'utf-8')).toContain('/hook/zcode')
+  })
+
+  it('installs into an existing zcode-app-cli setting.json, locally and remotely, without creating one', async () => {
+    const cliDir = join(hoisted.home, '.zcode', 'cli')
+    const configPath = join(cliDir, 'config.json')
+    const settingsPath = join(cliDir, 'setting.json')
+    mkdirSync(cliDir, { recursive: true })
+    const userSettings = JSON.stringify({ mcp: { servers: {} }, hooks: { enabled: false } })
+    const managedEvents = (path: string): string[] =>
+      Object.entries(JSON.parse(readFileSync(path, 'utf-8')).hooks?.events ?? {})
+        .filter(([, definitions]) => JSON.stringify(definitions).includes('zcode-hook.'))
+        .map(([event]) => event)
+        .sort()
+    writeFileSync(configPath, '{"theme":"dark"}\n')
+
+    zcodeHookService.install()
+    await zcodeHookService.installRemote(localDiskSftp(), hoisted.home)
+    expect(existsSync(settingsPath)).toBe(false)
+
+    writeFileSync(settingsPath, userSettings)
+    expect(zcodeHookService.getStatus().state).toBe('partial')
+    expect(zcodeHookService.install()).toMatchObject({
+      state: 'installed',
+      additionalConfigPaths: [settingsPath]
+    })
+    expect(JSON.parse(readFileSync(settingsPath, 'utf-8')).mcp).toEqual({ servers: {} })
+    expect(managedEvents(settingsPath)).toEqual([...ZCODE_HOOK_EVENTS].sort())
+    expect(zcodeHookService.remove().state).toBe('not_installed')
+    expect(managedEvents(settingsPath)).toEqual([])
+
+    writeFileSync(settingsPath, userSettings)
+    expect((await zcodeHookService.installRemote(localDiskSftp(), hoisted.home)).state).toBe(
+      'installed'
+    )
+    expect(managedEvents(settingsPath)).toEqual([...ZCODE_HOOK_EVENTS].sort())
+
+    // A directory stands in for an unreadable setting.json; config.json still installs.
+    rmSync(settingsPath)
+    mkdirSync(settingsPath)
+    rmSync(configPath)
+    expect(zcodeHookService.install()).toMatchObject({ state: 'error', configPath: settingsPath })
+    expect(managedEvents(configPath)).toEqual([...ZCODE_HOOK_EVENTS].sort())
   })
 })

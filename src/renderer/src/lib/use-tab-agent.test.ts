@@ -308,6 +308,32 @@ describe('resolveTabAgentFromSignals', () => {
     ).toBe('claude')
   })
 
+  it('keeps a Claude tab Claude when its task title mentions another agent', () => {
+    for (const title of [
+      '\u280b fix codex false notifications',
+      '\u280b compare Opencode and Gemini'
+    ]) {
+      expect(
+        resolveTabAgentFromSignals({
+          hasObservedAgentSignal: true,
+          isRemote: false,
+          title,
+          hookAgent: null,
+          launchAgent: 'claude'
+        })
+      ).toBe('claude')
+    }
+    expect(
+      resolveTabAgentFromSignals({
+        hasObservedAgentSignal: true,
+        isRemote: false,
+        title: 'Codex: fix cursor offsets',
+        hookAgent: null,
+        launchAgent: 'claude'
+      })
+    ).toBe('codex')
+  })
+
   it('does not let an explicit title override launch identity before any activity is observed', () => {
     expect(
       resolveTabAgentFromSignals({

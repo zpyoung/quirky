@@ -14,7 +14,19 @@ QUIRKY automations runs --id <automationId> --json
 QUIRKY automations remove <automationId> --json
 ```
 
-Schedules accept `hourly`, `daily`, `weekdays`, `weekly`, 5-field cron, or RRULE. Use `--time <HH:MM>` with `daily`/`weekdays`/`weekly`, and `--day <0-6>` only with `weekly` where Sunday is `0`.
+Schedules accept `hourly`, `daily`, `weekdays`, `weekly`, 5-field cron, or an RRULE built from FREQ=HOURLY|DAILY|WEEKLY, BYDAY (weekly only), BYHOUR (daily/weekly) and BYMINUTE. Use `--time <HH:MM>` with `daily`/`weekdays`/`weekly`, and `--day <0-6>` only with `weekly` where Sunday is `0`.
 
 Use `--repo <selector>` for a new worktree per run, or `--workspace <selector>` / `--workspace-mode existing` for an existing Quirky worktree. `--repo` and `--workspace` are mutually exclusive. Use `--reuse-session` only for existing-workspace automations; if the previous terminal is gone, Quirky falls back to a fresh session. Prefer `--disabled` while testing setup.
+
+Use `--precheck <command>` to run a shell command only before scheduled runs. Exit code `0` continues; any other exit, error, or timeout skips the run. Set the time limit with `--precheck-timeout <seconds>` (default `60`). Skips appear in Quirky run history and `QUIRKY automations runs --id <automationId> --json` with status `skipped_precheck`.
+
+**Run now** in Quirky and `QUIRKY automations run <automationId>` intentionally bypass the precheck, so you can test the automation or override its scheduled condition.
+
+On `quirky automations edit`, `--precheck <command>` keeps the saved timeout unless you also pass `--precheck-timeout`, and `--precheck-timeout <seconds>` alone retimes the saved command.
+
+On edit, `--base-branch=` clears the saved base branch so new-per-run automations use the repository default; omit the flag to keep it.
+
+Use `--setup run|skip` on create or edit to choose whether each new-per-run worktree runs the repository's setup script; an explicit choice overrides the repository setup policy. Omitted on create, no choice is saved; omitted on edit, the saved choice is kept. `--setup` is refused for existing-workspace automations, including a create with no target run from inside a Quirky worktree (pass `--workspace-mode new-per-run` or omit `--setup`), and on hosts whose Quirky is too old to keep it. Text output shows the saved choice as `setup: run`, `setup: skip`, or `setup: not set`.
+On a plain folder project, `new_per_run` creates separate Quirky workspace entries pointing to the same folder. Removing the automation leaves these entries available. To remove one, copy its full `id` from `QUIRKY worktree list --json`, then run `QUIRKY worktree rm --worktree "id:<full-instance-id>"`. This removes that entry and stops its sessions without deleting the folder or touching Git. Select by instance ID rather than the shared path; the folder project root cannot be removed with this command.
+
 Use `--extra-agent-args="--model opus --effort high --add-dir docs"` to add arguments after the host's default agent Arguments on every fresh run (always pass it with `=`, since the value starts with `--`). Only model and effort options, plus Claude's `--add-dir`, are accepted, for `claude`, `codex`, `codebuddy`, `cursor`, `grok`, and `omp`. Model or effort in the extras replaces the default's. Extras can't be combined with `--reuse-session`. `--extra-agent-args=` on edit clears them.

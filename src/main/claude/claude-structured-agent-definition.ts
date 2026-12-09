@@ -2,11 +2,13 @@ import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-sessi
 import { CLAUDE_STRUCTURED_HANDLE_NAMESPACE } from '../../shared/agent-session-provider-handle-encoding'
 import { isClaudeStructuredOptionKey } from './claude-structured-options'
 import { claudeFallbackModelOptions } from './claude-structured-session-options'
+import { managedAgentCli } from '../managed-agent-cli/managed-agent-cli-registry'
 
 export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   agent: 'claude',
   handleTransport: CLAUDE_STRUCTURED_HANDLE_NAMESPACE.transport,
   accountHomeVariable: 'CLAUDE_CONFIG_DIR',
+  managedRuntime: () => managedAgentCli('claude').available(),
   capabilities: {
     // By forking the kept conversation; see the adapter's forkForRewind.
     rewind: true,

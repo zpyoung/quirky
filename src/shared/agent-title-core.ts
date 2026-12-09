@@ -62,15 +62,28 @@ export const STRONG_WORKING_KEYWORDS_RE = new RegExp(
 
 export const STRONG_WORKING_KEYWORDS_RE_GLOBAL = new RegExp(STRONG_WORKING_KEYWORDS_RE.source, 'gi')
 
+// Same boundaries so ~/x/permission, permission-check and awaiting are not prompts.
+export const STRONG_PERMISSION_KEYWORDS_RE =
+  /(^|[^\w./\\-])(action required|permission|waiting)(?![\w-])/i
+
 export const CURSOR_NATIVE_TITLE_LOWER = 'cursor agent'
 
-export function hasGeminiStatusGlyph(title: string): boolean {
-  return (
-    title.includes(GEMINI_PERMISSION) ||
-    title.includes(GEMINI_WORKING) ||
-    title.includes(GEMINI_SILENT_WORKING) ||
-    title.includes(GEMINI_IDLE)
-  )
+const GEMINI_GLYPH_CLASS = `[${GEMINI_PERMISSION}${GEMINI_WORKING}${GEMINI_SILENT_WORKING}${GEMINI_IDLE}]`
+// Gemini opens its title with the glyph (or a `<glyph>  ` frame behind a tmux prefix); leftmost anchor wins.
+const GEMINI_STATUS_GLYPH_RE = new RegExp(
+  String.raw`(?:^\s*| \| \s*|["'\s](?=${GEMINI_GLYPH_CLASS}  ))(${GEMINI_GLYPH_CLASS})`
+)
+
+/** The status a Gemini glyph reports, counted only where Gemini puts it, not buried in a shell title. */
+export function leadingGeminiGlyphStatus(title: string): AgentStatus | null {
+  const glyph = GEMINI_STATUS_GLYPH_RE.exec(title)?.[1]
+  if (!glyph) {
+    return null
+  }
+  if (glyph === GEMINI_PERMISSION) {
+    return 'permission'
+  }
+  return glyph === GEMINI_IDLE ? 'idle' : 'working'
 }
 
 function computeIsGeminiTerminalTitle(title: string): boolean {
@@ -82,7 +95,7 @@ function computeIsGeminiTerminalTitle(title: string): boolean {
     return false
   }
   // Why: Gemini OSC glyphs are stronger evidence than any cwd/session text.
-  if (hasGeminiStatusGlyph(title)) {
+  if (leadingGeminiGlyphStatus(title) !== null) {
     return true
   }
   // Why: Pi/OMP titles include cwd/session text; substring matching made
@@ -125,11 +138,6 @@ export function containsAgentName(title: string): boolean {
     DROID_AGENT_NAME_RE.test(title) ||
     HERMES_AGENT_NAME_RE.test(title)
   )
-}
-
-export function containsAny(title: string, words: readonly string[]): boolean {
-  const lower = title.toLowerCase()
-  return words.some((word) => lower.includes(word))
 }
 
 export function isClaudeManagementTitle(title: string): boolean {

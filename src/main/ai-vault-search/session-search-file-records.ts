@@ -51,7 +51,11 @@ export class SessionSearchFileRecords {
    * does not chunk at all. The final commit overwrites all of it from the
    * decoded session; until then the title in particular is provisional.
    */
-  updateProvisionalSession(rowId: number, identity: TranscriptSessionIdentity): void {
+  updateProvisionalSession(
+    rowId: number,
+    identity: TranscriptSessionIdentity,
+    candidate: SessionFileCandidate
+  ): void {
     this.db
       .prepare(
         `UPDATE sessions SET session_id = ?, title = ?, cwd = ?, cwd_key = ?,
@@ -63,7 +67,7 @@ export class SessionSearchFileRecords {
         identity.cwd,
         cwdKey(identity.cwd),
         identity.createdAt,
-        identity.updatedAt,
+        identity.updatedAt ?? (candidate.agent === 'cursor' ? candidate.file.modifiedAt : null),
         rowId
       )
   }
@@ -86,7 +90,7 @@ export class SessionSearchFileRecords {
       cwdKey(session.cwd),
       session.branch,
       session.createdAt,
-      session.updatedAt,
+      session.updatedAt ?? (session.agent === 'cursor' ? session.modifiedAt : null),
       session.messageCount,
       session.resumeCommand,
       contentHash.hash,
@@ -104,14 +108,17 @@ export class SessionSearchFileRecords {
   upsertFile(
     candidate: SessionFileCandidate,
     byteOffset: number,
-    sessionRowId: number | null
+    sessionRowId: number | null,
+    // Absent clears the hash, so a cursor never pairs with another offset's prefix.
+    prefixHash?: string
   ): void {
     const { file } = candidate
     const identity = fileIdentity(file)
     this.db
       .prepare(
-        `INSERT INTO files(path, dev, ino, byte_offset, mtime_ms, size_bytes, session_row_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO files(path, dev, ino, byte_offset, mtime_ms, size_bytes, session_row_id,
+                           prefix_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(path) DO UPDATE SET
            -- Partial observations must never create a pair that no stat proved.
            dev = CASE WHEN excluded.dev IS NOT NULL AND excluded.ino IS NOT NULL
@@ -119,7 +126,8 @@ export class SessionSearchFileRecords {
            ino = CASE WHEN excluded.dev IS NOT NULL AND excluded.ino IS NOT NULL
              THEN excluded.ino ELSE files.ino END,
            byte_offset = excluded.byte_offset, mtime_ms = excluded.mtime_ms,
-           size_bytes = excluded.size_bytes, session_row_id = excluded.session_row_id`
+           size_bytes = excluded.size_bytes, session_row_id = excluded.session_row_id,
+           prefix_hash = excluded.prefix_hash`
       )
       .run(
         file.path,
@@ -128,7 +136,8 @@ export class SessionSearchFileRecords {
         byteOffset,
         file.mtimeMs,
         file.sizeBytes ?? null,
-        sessionRowId
+        sessionRowId,
+        prefixHash ?? null
       )
   }
 }

@@ -21,8 +21,13 @@ function isClaudeResumeSelector(token: string): boolean {
 }
 
 function isClaudeExecutableToken(token: string): boolean {
-  const base = token.split(/[\\/]/).pop() ?? ''
-  return /^claude(\.(exe|cmd|bat|ps1))?$/i.test(base)
+  return isAgentExecutableToken(token, 'claude')
+}
+
+/** An executable token for `name` (a path, or with a Windows launcher extension). */
+export function isAgentExecutableToken(token: string, name: string): boolean {
+  const base = (token.split(/[\\/]/).pop() ?? '').toLowerCase()
+  return base.replace(/\.(exe|cmd|bat|ps1)$/, '') === name
 }
 
 /** Accepts a claude token only in command position — index 0, right after a
@@ -30,11 +35,19 @@ function isClaudeExecutableToken(token: string): boolean {
  * NAME=value assignments — so an argument that merely ends in /claude (an ssh
  * key, a project dir) can never be mistaken for the executable. */
 function findClaudeExecutableIndex(tokens: readonly string[], shell: AgentStartupShell): number {
+  return findAgentExecutableIndex(tokens, shell, isClaudeExecutableToken)
+}
+
+export function findAgentExecutableIndex(
+  tokens: readonly string[],
+  shell: AgentStartupShell,
+  isExecutable: (token: string) => boolean
+): number {
   let commandPosition = true
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i]
     if (commandPosition) {
-      if (isClaudeExecutableToken(token)) {
+      if (isExecutable(token)) {
         return i
       }
       if (

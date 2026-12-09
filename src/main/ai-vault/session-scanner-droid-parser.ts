@@ -21,8 +21,7 @@ import {
   extractPreviewContentText,
   extractString,
   normalizeTitleText,
-  parseJsonObject,
-  tokenTotal
+  parseJsonObject
 } from './session-scanner-values'
 
 type ParserSessionOptions = {
@@ -59,24 +58,13 @@ function consumeDroidRecordLine(accumulator: SessionAccumulator, line: string): 
     accumulator.cwd = extractString(record.cwd) ?? accumulator.cwd
     return
   }
-  if (record.type === 'system') {
-    accumulator.cwd = extractString(record.cwd) ?? accumulator.cwd
-    accumulator.model = extractString(record.model) ?? accumulator.model
-  }
   const streamSessionId = extractString(record.session_id) ?? extractString(record.sessionId)
   if (streamSessionId) {
     accumulator.sessionId = streamSessionId
   }
+  // Model and token usage come from the settings sidecar (session-scanner-droid-settings.ts).
   if (record.type === 'message') {
     consumeDroidMessage(accumulator, record)
-  } else if (record.type === 'completion') {
-    accumulator.messageCount++
-    accumulator.totalTokens += tokenTotal(record.usage)
-    addPreviewMessage(accumulator, {
-      role: 'assistant',
-      text: extractString(record.finalText),
-      timestamp: record.timestamp
-    })
   }
 }
 

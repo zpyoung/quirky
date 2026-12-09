@@ -78,7 +78,30 @@ const CLAUDE_SESSION_END_EVENT = {
   definition: { hooks: [{ type: 'command', command: '' }] }
 } as const
 
-export const CLAUDE_MANAGED_EVENTS = [...CLAUDE_EVENTS, CLAUDE_SESSION_END_EVENT] as const
+// MCP elicitation dialogs block on the person (#25020); matcher is the MCP server name.
+const CLAUDE_ELICITATION_EVENTS = [
+  {
+    eventName: 'Elicitation',
+    definition: { matcher: '*', hooks: [{ type: 'command', command: '' }] }
+  },
+  {
+    eventName: 'ElicitationResult',
+    definition: { matcher: '*', hooks: [{ type: 'command', command: '' }] }
+  }
+] as const
+
+// A batch end releases a permission wait Claude denied itself, which fires no Post* hook.
+const CLAUDE_POST_TOOL_BATCH_EVENT = {
+  eventName: 'PostToolBatch',
+  definition: { hooks: [{ type: 'command', command: '' }] }
+} as const
+
+export const CLAUDE_MANAGED_EVENTS = [
+  ...CLAUDE_EVENTS,
+  ...CLAUDE_ELICITATION_EVENTS,
+  CLAUDE_SESSION_END_EVENT,
+  CLAUDE_POST_TOOL_BATCH_EVENT
+] as const
 
 export type ManagedHookEvent = {
   eventName: string
@@ -119,6 +142,6 @@ export function getClaudeManagedHookPlan(
 // usage feed is Claude-only — OpenClaude data would be misattributed to the Claude provider.
 export const OPENCLAUDE_MANAGED_HOOK_PLAN: ClaudeManagedHookPlan = {
   install: CLAUDE_EVENTS,
-  retire: [CLAUDE_SESSION_END_EVENT],
+  retire: [CLAUDE_SESSION_END_EVENT, CLAUDE_POST_TOOL_BATCH_EVENT],
   statusLine: 'leave'
 }

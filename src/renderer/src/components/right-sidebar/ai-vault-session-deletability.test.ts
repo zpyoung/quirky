@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { aiVaultSessionDeleteBlockedReason } from './ai-vault-session-deletability'
+import {
+  aiVaultSessionDeleteBlockedReason as blockedReasonForHost,
+  type AiVaultSessionDeleteHost
+} from './ai-vault-session-deletability'
+
+const LOCAL_HOST: AiVaultSessionDeleteHost = { label: 'This computer', deleteSupported: true }
+const aiVaultSessionDeleteBlockedReason = (
+  session: Parameters<typeof blockedReasonForHost>[0]
+): string | null => blockedReasonForHost(session, LOCAL_HOST)
 
 // translate() with no loaded catalog returns the English fallback, so these
 // assertions pin the English copy as well as the gate order.
@@ -27,12 +35,23 @@ describe('aiVaultSessionDeleteBlockedReason', () => {
     ).toBeNull()
   })
 
-  it('blocks ssh- and runtime-hosted sessions regardless of agent', () => {
-    for (const executionHostId of ['ssh:dev-box', 'runtime:gpu-box'] as const) {
-      expect(aiVaultSessionDeleteBlockedReason({ ...localGeminiSession, executionHostId })).toBe(
-        NON_LOCAL
-      )
-    }
+  it('blocks ssh-hosted sessions regardless of agent', () => {
+    expect(
+      aiVaultSessionDeleteBlockedReason({ ...localGeminiSession, executionHostId: 'ssh:dev-box' })
+    ).toBe(NON_LOCAL)
+  })
+
+  it('offers Delete on a server-hosted session unless the server predates it', () => {
+    const session = { ...localGeminiSession, executionHostId: 'runtime:gpu-box' as const }
+    const host = (deleteSupported: boolean | null): AiVaultSessionDeleteHost => ({
+      label: 'GPU box',
+      deleteSupported
+    })
+    expect(blockedReasonForHost(session, host(true))).toBeNull()
+    expect(blockedReasonForHost(session, host(null))).toBeNull()
+    expect(blockedReasonForHost(session, host(false))).toBe(
+      'Update GPU box to delete its sessions from here.'
+    )
   })
 
   it('blocks a synthetic OpenCode SQLite row identity', () => {

@@ -67,7 +67,7 @@ describe('quirky cli worktree awareness', () => {
           id: 'run-1',
           automationId: 'auto-1',
           title: 'Paused run 1',
-          status: 'pending',
+          status: 'dispatching',
           trigger: 'manual',
           scheduledFor: 1,
           workspaceId: null,

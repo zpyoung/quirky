@@ -38,6 +38,11 @@ export function userFacingUnsafeWindowsBatchArgs(label: string): string {
   return `${label} runs through a Windows batch script that cannot take the multi-line prompt as an argument. Point Settings at the agent's executable, or use a custom command without {prompt} so Quirky sends the prompt on stdin.`
 }
 
+// Cursor's auto model prints its routing notice on stdout before the answer.
+function stripCursorRoutingNotice(stdout: string): string {
+  return stdout.replace(/^> Auto routed to [^\r\n]+(?:\r?\n|$)/u, '')
+}
+
 export function finalizeFromAgentOutput(args: {
   code: number | null
   stdout: string
@@ -47,7 +52,7 @@ export function finalizeFromAgentOutput(args: {
   includeLocalMacDnsHint?: boolean
   includeStdoutDetail?: boolean
   outputShape?: 'git' | 'prose'
-  outputFormat?: 'opencode-json'
+  outputFormat?: 'cursor-text' | 'opencode-json'
 }): InternalTextGenerationResult {
   const { code, stdout, stderr, label, emptyResultName } = args
   const parsed =
@@ -75,7 +80,14 @@ export function finalizeFromAgentOutput(args: {
       failureOutput: captureFailureOutput(label, code, stdout, stderr)
     }
   }
-  const cleaned = cleanGeneratedText(parsed?.ok ? parsed.text : stdout, args.outputShape ?? 'git')
+  const cleaned = cleanGeneratedText(
+    parsed?.ok
+      ? parsed.text
+      : args.outputFormat === 'cursor-text'
+        ? stripCursorRoutingNotice(stdout)
+        : stdout,
+    args.outputShape ?? 'git'
+  )
   if (cleaned) {
     return { success: true, rawOutput: cleaned, agentLabel: label }
   }

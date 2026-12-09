@@ -1,4 +1,3 @@
-import { isCursorAgentTitle } from '../../../shared/agent-detection'
 import { formatMessagePointer } from './formatter'
 import type {
   OrchestrationMailboxPointerMessage,
@@ -23,6 +22,8 @@ type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   leaf: OrchestrationMailboxLeaf
   mailboxHandle: string
   messages: readonly OrchestrationMailboxPointerMessage[]
+  /** The consumer's unacknowledged batch: the pointer names it and waits for the agent's idle edge. */
+  ackDeliveryId?: string
   newestSequence: number
   enterDelayMs: number
   leafKey: string
@@ -99,7 +100,8 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       formatMessagePointer(
         args.messages.length,
         args.mailboxHandle,
-        args.deps.getCliCommand(expectedTarget.terminalHandle)
+        args.deps.getCliCommand(expectedTarget.terminalHandle),
+        args.ackDeliveryId
       )
     )
     if (isSettledWrite(writeResult)) {
@@ -147,16 +149,6 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
       }
       return
     }
-    if (
-      [args.leaf.lastOscTitle, args.leaf.paneTitle, args.deps.getTabTitle(args.leaf.tabId)].some(
-        isCursorAgentTitle
-      )
-    ) {
-      db.markAsDelivered(flight.stagedMessageIds)
-      args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId)
-      args.redrive(args.mailboxHandle)
-      return
-    }
     const submitEnter = (): void =>
       submitOrchestrationMailboxPointer(
         {
@@ -166,6 +158,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
           getMessageWaiters: args.deps.getMessageWaiters,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
+          isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
           writePty: args.deps.writePty,
           settle: args.settle,
           redrive: args.redrive
@@ -174,6 +167,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           leaf: args.leaf,
           mailboxHandle: args.mailboxHandle,
           messages: args.messages,
+          ackDeliveryId: args.ackDeliveryId,
           newestSequence: args.newestSequence,
           ptyId,
           flight,

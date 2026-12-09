@@ -42,9 +42,15 @@ export type AgentHookInstallStatus = {
   agent: AgentHookTarget
   state: AgentHookInstallState
   configPath: string
+  /** Other files carrying this agent's managed hooks; configPath is the one state and detail describe. */
+  additionalConfigPaths?: string[]
   managedHooksPresent: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
+}
+
+export function getAgentHookConfigPaths(status: AgentHookInstallStatus): string[] {
+  return [status.configPath, ...(status.additionalConfigPaths ?? [])].filter(Boolean)
 }
 
 // Why: bumped whenever the managed script's request shape changes. The

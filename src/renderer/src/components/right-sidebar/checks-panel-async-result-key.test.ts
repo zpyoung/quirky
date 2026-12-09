@@ -57,9 +57,10 @@ describe('checksPanelAsyncResultKey', () => {
         'feature/test',
         'gitlab',
         12,
+        { host: 'gitlab.com', path: 'me/app' },
         'head-a'
       )
-    ).toBe('local::repo-id::feature/test::feature/test::gitlab::12::head-a')
+    ).toBe('local::repo-id::feature/test::feature/test::gitlab::gitlab.com/me/app::12::head-a')
   })
 })
 

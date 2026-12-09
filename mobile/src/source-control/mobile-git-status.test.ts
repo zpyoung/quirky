@@ -11,6 +11,7 @@ import {
   isMobileGitStageableEntry,
   isMobileGitTransientRefreshError,
   isMobileGitUnavailable,
+  readMobileGitStatusReadError,
   type MobileGitStatusEntry,
   type MobileGitStatusResult
 } from './mobile-git-status'
@@ -29,11 +30,7 @@ describe('mobile source control status helpers', () => {
   it('builds sections in the mobile source control order', () => {
     const sections = buildMobileSourceControlSections(entries)
 
-    expect(sections.map((section) => section.title)).toEqual([
-      'Changes',
-      'Untracked Files',
-      'Staged Changes'
-    ])
+    expect(sections.map((section) => section.title)).toEqual(['Changes', 'Staged Changes'])
   })
 
   it('computes actionable path sets', () => {
@@ -131,5 +128,14 @@ describe('mobile source control status helpers', () => {
     expect(isMobileGitTransientRefreshError('runtime_error', 'fatal: not a git repository')).toBe(
       false
     )
+  })
+
+  it('reads a status read failure and treats its absence as a clean read', () => {
+    expect(readMobileGitStatusReadError({ readError: ' fatal: index locked ' })).toBe(
+      'fatal: index locked'
+    )
+    expect(readMobileGitStatusReadError({ readError: '  ' })).toBeNull()
+    expect(readMobileGitStatusReadError({})).toBeNull()
+    expect(readMobileGitStatusReadError(null)).toBeNull()
   })
 })

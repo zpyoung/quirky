@@ -6,6 +6,7 @@ import { nodeRuntimePool } from './scripts/vitest-node-runtime-pool'
 
 const contracts = [
   'src/main/sqlite/sync-database.test.ts',
+  'src/main/runtime/orchestration/run-binding-performance.test.ts',
   'src/main/runtime/orchestration/db/row-column-lists.test.ts',
   'src/shared/native-chat-tool-attribution-allocation.test.ts',
   'src/shared/native-chat-tool-pairing.performance.test.ts',

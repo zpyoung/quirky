@@ -154,6 +154,7 @@ describe('headless reuse-session dispatch', () => {
       showManagedWorktree: vi.fn(async () => ({ displayName: 'repo' })),
       getTerminalHandleForPaneKey: vi.fn(() => 'terminal-1'),
       getTerminalPtyIdForHandle: vi.fn(() => 'pty-1'),
+      getPtyLivenessVerdict: vi.fn(() => null),
       getAgentStatusRowsForPane: vi.fn(() => [
         { state: 'done', agentType: 'claude', receivedAt: 1 }
       ])

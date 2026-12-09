@@ -222,7 +222,7 @@ describe('ZCode AI Vault SQLite worker', () => {
       value: {
         agent: 'zcode',
         title: 'ZCode task',
-        resumeCommand: "cd '/repo' && zcode --resume 'zcode-session'"
+        resumeCommand: "cd '/repo' 2>/dev/null; zcode --resume 'zcode-session'"
       }
     })
 

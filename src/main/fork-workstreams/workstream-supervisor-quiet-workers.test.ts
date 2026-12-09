@@ -10,7 +10,7 @@ describe('WorkstreamSupervisor quiet workers', () => {
 
   // a worker blocked on a question the orchestrator never saw idled for 50 minutes on QRK-6
   it('wakes once per quiet spell for a worker with no heartbeat or worker_done, member or not', async () => {
-    harness.state.quiet = [{ dispatchId: 'disp9', handle: 'term_w' }]
+    harness.state.quiet = [{ dispatchId: 'disp9', handle: 'term_w', quietMinutes: 15 }]
     await harness.supervisor.pollQuietWorkers()
     harness.messages[0].read = true
     await harness.supervisor.pollQuietWorkers()
@@ -24,9 +24,17 @@ describe('WorkstreamSupervisor quiet workers', () => {
 
     harness.state.quiet = []
     await harness.supervisor.pollQuietWorkers()
-    harness.state.quiet = [{ dispatchId: 'disp9', handle: 'term_w' }]
+    harness.state.quiet = [{ dispatchId: 'disp9', handle: 'term_w', quietMinutes: 15 }]
     await harness.supervisor.pollQuietWorkers()
 
     expect(harness.messages).toHaveLength(2)
+  })
+
+  it('asks for workers that missed three heartbeats and says how long each has been quiet', async () => {
+    harness.state.quiet = [{ dispatchId: 'disp9', handle: 'term_w', quietMinutes: 30 }]
+    await harness.supervisor.pollQuietWorkers()
+
+    expect(harness.state.quietMissed).toEqual([3])
+    expect(harness.messages[0].signal.summary).toContain('30 minutes')
   })
 })

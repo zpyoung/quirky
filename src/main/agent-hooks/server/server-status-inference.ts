@@ -25,6 +25,8 @@ import {
   type ClaudeTerminalEvidence
 } from '../../../shared/claude-terminal-interrupt'
 import { startSpan } from '../../observability/tracer'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/codex-async-question-input'
+import { codexRowAfterQuestionSkip } from '../../../shared/agent-hook-listener/providers/codex-question-skip'
 import { waitForClaudeTranscriptInterrupt } from './claude-transcript-interrupt'
 
 function traceClaudeInterrupt(
@@ -259,10 +261,38 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     return null
   }
 
+  /** Codex's skip key drops an async question in its TUI and reports nothing, so the renderer
+   *  forwards the keystroke as a `codexSkip` question inference for a waiting Codex row. */
+  private inferCodexQuestionSkipped(request: AgentQuestionAnsweredInferenceRequest): boolean {
+    const existing = this.state.lastStatusByPaneKey.get(request.paneKey) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    const payload = existing?.payload
+    // Codex keeps emitting hooks behind an open question and a skip may follow a skip, so the
+    // row's clock is no baseline; the prompt still fences a keystroke from a later turn.
+    if (
+      !existing ||
+      existing.providerSessionOnly ||
+      existing.restoredUnconfirmed ||
+      payload?.agentType !== 'codex' ||
+      payload.toolName !== CODEX_ASYNC_QUESTION_TOOL ||
+      payload.state !== 'waiting' ||
+      payload.prompt !== request.baselinePrompt ||
+      Date.now() - existing.receivedAt > AGENT_STATUS_STALE_AFTER_MS
+    ) {
+      return false
+    }
+    const row = codexRowAfterQuestionSkip(this.state, existing)
+    return row !== null && this.applyNormalizedStatus(row) !== undefined
+  }
+
   /** Guarded fallback for the hook Claude omits after answering or dismissing AskUserQuestion. */
   inferQuestionAnswered(request: AgentQuestionAnsweredInferenceRequest): boolean {
     if (!isValidPaneKey(request.paneKey)) {
       return false
+    }
+    if (request.codexSkip) {
+      return this.inferCodexQuestionSkipped(request)
     }
     const existing = this.state.lastStatusByPaneKey.get(request.paneKey) as
       | EnrichedAgentHookEventPayload

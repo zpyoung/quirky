@@ -11,10 +11,12 @@ import {
   isPerAccountManagedCodexHome
 } from '../../../shared/ai-vault-resume-preparation'
 import {
-  getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
+  parseExecutionHostId,
+  parseRoutableExecutionHostId
 } from '../../../shared/execution-host'
+import { browseRuntimeServerDirectory } from '@/runtime/runtime-server-directory-browser'
+import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { readIpcErrorMessage } from './ipc-error'
 import type { AiVaultResumeCommandSession } from './ai-vault-resume-command'
 import { agentForksThroughChat } from '../../../shared/agent-resume-argv'
@@ -201,19 +203,28 @@ export function aiVaultSessionNeedsResumePreparation(
 const RESUMES_ONLY_IN_RECORDED_CWD: ReadonlySet<AiVaultSession['agent']> = new Set(['kimi', 'muse'])
 
 /**
- * Drops an SSH session's recorded folder once its host confirms the folder is gone, so the resume
+ * Drops a remote session's recorded folder once its host confirms the folder is gone, so the resume
  * opens at the target workspace root, as local resumes already do (#17745). Also drops the
  * scanner-built command, whose `cd` into that folder would stop the agent from starting.
  */
-export async function dropDeletedSshResumeCwd(
+export async function dropDeletedRemoteResumeCwd(
   session: AiVaultResumeCommandSession
 ): Promise<AiVaultResumeCommandSession> {
-  const connectionId = getSshTargetIdForExecutionHost(session.executionHostId)
-  if (!connectionId || !session.cwd || RESUMES_ONLY_IN_RECORDED_CWD.has(session.agent)) {
+  const host = parseRoutableExecutionHostId(session.executionHostId)
+  const cwd = session.cwd
+  if (
+    (host?.kind !== 'ssh' && host?.kind !== 'runtime') ||
+    !cwd ||
+    RESUMES_ONLY_IN_RECORDED_CWD.has(session.agent)
+  ) {
     return session
   }
   try {
-    if (await window.api.fs.pathExists({ filePath: session.cwd, connectionId })) {
+    if (host.kind === 'ssh') {
+      if (await window.api.fs.pathExists({ filePath: cwd, connectionId: host.targetId })) {
+        return session
+      }
+    } else if (!(await runtimeServerFolderMissing(host.environmentId, cwd))) {
       return session
     }
   } catch {
@@ -222,4 +233,29 @@ export async function dropDeletedSshResumeCwd(
   }
   const { resumeCommand: _scannerCommand, ...rest } = session
   return { ...rest, cwd: null }
+}
+
+/** True only when the host proves `cwd` is gone. files.stat needs the deleted workspace, so browse instead. */
+async function runtimeServerFolderMissing(environmentId: string, cwd: string): Promise<boolean> {
+  // The browser trims, expands `~` and resolves relative paths, so it would probe another folder; keep those.
+  if (cwd.trim() !== cwd || !cwd.startsWith('/')) {
+    return false
+  }
+  try {
+    await browseRuntimeServerDirectory(environmentId, cwd)
+    return false
+  } catch (error) {
+    if (!isDefiniteMissingPathError(error)) {
+      throw error
+    }
+    return true
+  }
+}
+
+function isDefiniteMissingPathError(error: unknown): boolean {
+  return (
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'runtime_error' &&
+    /^(?:ENOENT|ENOTDIR):/.test(error.message)
+  )
 }

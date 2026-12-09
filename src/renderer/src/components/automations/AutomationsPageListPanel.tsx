@@ -15,7 +15,6 @@ export function AutomationsPageListPanel({
     local,
     list,
     destination,
-    sourceAvailability,
     pageRefresh,
     runActions,
     editorActions,
@@ -93,9 +92,6 @@ export function AutomationsPageListPanel({
       sshConnectionStates={sshConnectionStates}
       runtimeStatusByEnvironmentId={runtimeStatusByEnvironmentId}
       hostTargetFor={destination.automationHostTargetFor}
-      automationSourceHostAvailabilityByRowKey={
-        sourceAvailability.automationSourceHostAvailabilityByRowKey
-      }
       hostLabelById={presentation.hostLabelById}
       isActionEnabled={destination.isAutomationRowActionEnabled}
       externalActionKey={externalActionKey}

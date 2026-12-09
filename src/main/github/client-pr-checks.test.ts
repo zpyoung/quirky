@@ -86,6 +86,10 @@ vi.mock('./rate-limit', () => ({
 
 import { getPRChecks } from './client/check/get-pr-checks'
 import { rerunPRChecks } from './client/check/rerun-pr-checks'
+import {
+  _resetChecksReadCacheForTests,
+  _resetWorkflowRunFallbackForTests
+} from './client/check/pr-check-graphql-read'
 import { _resetOwnerRepoCache } from './gh-utils'
 
 import { _resetOriginGitHubApiRepositoryCache } from './github-api-repository'
@@ -93,6 +97,8 @@ import { _resetOriginGitHubApiRepositoryCache } from './github-api-repository'
 // The origin-repository cache is module-level state; reset it so slugs
 // resolved by one test cannot leak into the next.
 beforeEach(() => {
+  _resetWorkflowRunFallbackForTests()
+  _resetChecksReadCacheForTests()
   _resetOriginGitHubApiRepositoryCache()
 })
 
@@ -138,6 +144,8 @@ function graphQLCheckRun(
     url: string | null
     checkSuiteId: number | null
     workflowRunId: number | null
+    workflowId: number
+    event: string
   }> = {}
 ): Record<string, unknown> {
   const checkSuiteId = overrides.checkSuiteId ?? 1000
@@ -152,7 +160,18 @@ function graphQLCheckRun(
     url: overrides.url ?? 'https://github.com/acme/widgets/runs/88',
     checkSuite: {
       databaseId: checkSuiteId,
-      workflowRun: workflowRunId === null ? null : { databaseId: workflowRunId }
+      workflowRun:
+        workflowRunId === null
+          ? null
+          : {
+              databaseId: workflowRunId,
+              ...(overrides.workflowId !== undefined
+                ? {
+                    workflow: { databaseId: overrides.workflowId },
+                    event: overrides.event ?? 'push'
+                  }
+                : {})
+            }
     }
   }
 }
@@ -193,17 +212,14 @@ function graphQLCheckSuite(
   }
 }
 
-function expectGraphQLRollupCall(callIndex = 1, noCache = false): void {
+function expectGraphQLRollupCall(callIndex = 1): void {
   const args = ghExecFileAsyncMock.mock.calls[callIndex - 1]?.[0] as string[]
   expect(args.slice(0, 2)).toEqual(['api', 'graphql'])
   expect(args).toEqual(
     expect.arrayContaining(['-f', 'owner=acme', '-f', 'repo=widgets', '-F', 'pr=42'])
   )
-  if (noCache) {
-    expect(args).not.toContain('--cache')
-  } else {
-    expect(args).toEqual(expect.arrayContaining(['--cache', '60s']))
-  }
+  // gh's disk cache key ignores the PR head, so it would serve the previous head's checks after a push.
+  expect(args).not.toContain('--cache')
   const queryArg = args.find((arg) => arg.startsWith('query='))
   expect(queryArg).toContain('statusCheckRollup')
   expect(queryArg).toContain('checkSuites')
@@ -327,6 +343,144 @@ describe('getPRChecks', () => {
         url: 'https://jenkins.example.com/job/merge/1'
       }
     ])
+  })
+
+  it('keeps a failing status that shares its name with a passing check run', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      graphQLChecksResponse({
+        contexts: [
+          graphQLCheckRun({ databaseId: 88, name: 'test' }),
+          graphQLStatusContext({ context: 'test', state: 'FAILURE', targetUrl: null }),
+          graphQLStatusContext({ context: 'build', state: 'EXPECTED', targetUrl: null })
+        ]
+      })
+    )
+
+    const checks = await getPRChecks('/repo-root', 42, 'head-oid')
+
+    expect(checks.map(({ name, status, conclusion }) => ({ name, status, conclusion }))).toEqual([
+      { name: 'test', status: 'completed', conclusion: 'success' },
+      { name: 'test', status: 'completed', conclusion: 'failure' },
+      { name: 'build', status: 'queued', conclusion: 'pending' }
+    ])
+  })
+
+  it('ignores a cancelled run superseded by a newer run of the same check', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      graphQLChecksResponse({
+        contexts: [
+          graphQLCheckRun({
+            databaseId: 10,
+            conclusion: 'CANCELLED',
+            checkSuiteId: 500,
+            workflowRunId: 1,
+            workflowId: 7
+          }),
+          graphQLCheckRun({ databaseId: 20, checkSuiteId: 501, workflowRunId: 2, workflowId: 7 })
+        ],
+        checkSuites: [
+          { databaseId: 500, status: 'COMPLETED', conclusion: 'ACTION_REQUIRED' },
+          { databaseId: 501, status: 'COMPLETED', conclusion: 'SUCCESS' }
+        ]
+      })
+    )
+
+    const checks = await getPRChecks('/repo-root', 42, 'head-oid')
+
+    expect(checks.map(({ checkRunId, conclusion }) => ({ checkRunId, conclusion }))).toEqual([
+      { checkRunId: 20, conclusion: 'success' }
+    ])
+  })
+
+  it('reads later pages of check contexts', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    const firstPage = graphQLChecksResponse({
+      contexts: [graphQLCheckRun({ databaseId: 1, name: 'a' })]
+    })
+    const parsed = JSON.parse(firstPage.stdout)
+    parsed.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo =
+      {
+        hasNextPage: true,
+        endCursor: 'cursor-1'
+      }
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce({ stdout: JSON.stringify(parsed) })
+      .mockResolvedValueOnce(
+        graphQLChecksResponse({
+          contexts: [graphQLCheckRun({ databaseId: 2, name: 'b', conclusion: 'FAILURE' })]
+        })
+      )
+
+    const checks = await getPRChecks('/repo-root', 42, 'head-oid')
+
+    expect(checks.map(({ name }) => name)).toEqual(['a', 'b'])
+    expect(ghExecFileAsyncMock.mock.calls[1]?.[0]).toEqual(
+      expect.arrayContaining(['-f', 'checksCursor=cursor-1'])
+    )
+  })
+
+  it('restarts the read once when the head moves between pages', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    const pagedFirst = (headRefOid: string, name: string): { stdout: string } => {
+      const parsed = JSON.parse(
+        graphQLChecksResponse({ contexts: [graphQLCheckRun({ databaseId: 1, name })], headRefOid })
+          .stdout
+      )
+      parsed.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo =
+        { hasNextPage: true, endCursor: 'cursor-1' }
+      return { stdout: JSON.stringify(parsed) }
+    }
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce(pagedFirst('old-head', 'old'))
+      .mockResolvedValueOnce(
+        graphQLChecksResponse({
+          contexts: [graphQLCheckRun({ databaseId: 2, name: 'mixed' })],
+          headRefOid: 'new-head'
+        })
+      )
+      .mockResolvedValueOnce(
+        graphQLChecksResponse({
+          contexts: [graphQLCheckRun({ databaseId: 3, name: 'fresh' })],
+          headRefOid: 'new-head'
+        })
+      )
+
+    const checks = await getPRChecks('/repo-root', 42, 'new-head')
+
+    expect(checks.map(({ name }) => name)).toEqual(['fresh'])
+  })
+
+  it('reuses a recent read for the same head', async () => {
+    getOwnerRepoMock.mockResolvedValue({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock.mockResolvedValue(graphQLChecksResponse())
+
+    await getPRChecks('/repo-root', 42, 'head-oid')
+    await getPRChecks('/repo-root', 42, 'head-oid')
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
+
+    await getPRChecks('/repo-root', 42, 'other-head')
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries without workflow run details when the host schema rejects them', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock
+      .mockRejectedValueOnce({
+        stdout: JSON.stringify({
+          errors: [{ message: "Field 'event' doesn't exist on type 'WorkflowRun'" }]
+        }),
+        message: 'gh exited 1'
+      })
+      .mockResolvedValueOnce(graphQLChecksResponse({ contexts: [graphQLCheckRun()] }))
+
+    const checks = await getPRChecks('/repo-root', 42, 'head-oid')
+
+    expect(checks).toHaveLength(1)
+    const retryArgs: string[] = ghExecFileAsyncMock.mock.calls[1]?.[0] ?? []
+    const retryQuery = retryArgs.find((arg) => arg.startsWith('query='))
+    expect(retryQuery).not.toContain('workflow { databaseId }')
   })
 
   it('surfaces an action_required check suite that has no check run', async () => {
@@ -548,7 +702,15 @@ describe('getPRChecks', () => {
     expectGraphQLRollupCall()
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       3,
-      ['pr', 'checks', '42', '--json', 'name,state,link', '--repo', 'acme/widgets'],
+      [
+        'pr',
+        'checks',
+        '42',
+        '--json',
+        'name,state,link,startedAt,completedAt',
+        '--repo',
+        'acme/widgets'
+      ],
       { cwd: '/repo-root', host: 'github.com' }
     )
     expect(checks).toEqual([
@@ -559,6 +721,26 @@ describe('getPRChecks', () => {
         url: 'https://example.com/lint',
         workflowRunId: undefined
       }
+    ])
+  })
+
+  it('reads ERROR and EXPECTED gh pr checks states as failed and pending', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock
+      .mockRejectedValueOnce(new Error('GraphQL rollup failed'))
+      .mockRejectedValueOnce(new Error('REST details failed'))
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify([
+          { name: 'ci', state: 'ERROR', link: '' },
+          { name: 'required', state: 'EXPECTED', link: '' }
+        ])
+      })
+
+    const checks = await getPRChecks('/repo-root', 42, 'stale-head')
+
+    expect(checks.map(({ name, status, conclusion }) => ({ name, status, conclusion }))).toEqual([
+      { name: 'ci', status: 'completed', conclusion: 'failure' },
+      { name: 'required', status: 'queued', conclusion: 'pending' }
     ])
   })
 
@@ -582,7 +764,7 @@ describe('getPRChecks', () => {
     const result = await rerunPRChecks('/repo-root', 42, { failedOnly: true })
 
     expect(result).toEqual({ ok: true, count: 1 })
-    expectGraphQLRollupCall(1, true)
+    expectGraphQLRollupCall(1)
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       2,
       ['api', '-X', 'POST', 'repos/acme/widgets/actions/runs/77/rerun-failed-jobs'],
@@ -732,7 +914,15 @@ describe('getPRChecks', () => {
     expectGraphQLRollupCall()
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       2,
-      ['pr', 'checks', '42', '--json', 'name,state,link', '--repo', 'acme/widgets'],
+      [
+        'pr',
+        'checks',
+        '42',
+        '--json',
+        'name,state,link,startedAt,completedAt',
+        '--repo',
+        'acme/widgets'
+      ],
       { cwd: '/repo-root', host: 'github.com' }
     )
   })

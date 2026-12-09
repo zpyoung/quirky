@@ -16,6 +16,10 @@ import { formatAutomationPrecheckTimeout } from '../shared/automation-precheck'
 import { formatAutomationSchedule } from '../shared/automation-schedules'
 import { formatAutomationLaunchOverrides } from './fork-automation-launch-settings/automation-launch-format'
 import { quoteCliCommandArgument } from './shell-command-quote'
+import { terminalSafe } from './agent-session-search-format'
+
+/** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
+const columnField = (value: string): string => terminalSafe(value).replaceAll(/\s+/g, ' ').trim()
 
 export type AutomationListPayload = {
   automations: Automation[]
@@ -56,7 +60,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
       const status = automation.enabled ? 'enabled' : 'disabled'
       const item = hosts.get(automation.id)
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
-      return `${automation.id}  ${automation.name}  ${automation.agentId}  ${status}\n${formatAutomationSchedule(automation.rrule)}  next: ${new Date(automation.nextRunAt).toISOString()}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatAutomationSchedule(automation.rrule)}  next: ${new Date(automation.nextRunAt).toISOString()}${host}`
     })
     .join('\n\n')
 }
@@ -94,6 +98,10 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `nextRunAt: ${new Date(automation.nextRunAt).toISOString()}`,
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
+    // The saved choice only: what an unset choice does depends on the host's Quirky version.
+    ...(automation.workspaceMode === 'new_per_run'
+      ? [`setup: ${automation.setupDecision ?? 'not set'}`]
+      : []),
     `workspaceId: ${automation.workspaceId ?? 'null'}`,
     `baseBranch: ${automation.baseBranch ?? 'null'}`,
     `reuseSession: ${automation.reuseSession}`,
@@ -208,7 +216,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${run.title}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
     )
     .join('\n\n')
 }

@@ -24,6 +24,7 @@ import {
   resolveLocalClaudeTrustConfig,
   toClaudeTrustKey
 } from './claude-folder-trust-file'
+import { createClaudeGlobalConfig } from './claude-global-config-creation'
 
 let root: string
 
@@ -148,12 +149,33 @@ describe('grantClaudeFolderTrust', () => {
     expect(statSync(file).mode & 0o777).toBe(0o600)
   })
 
-  it('never creates a missing config file', async () => {
+  it('creates a missing config holding only the trust, unless its folder or a backup says not to', async () => {
     const file = join(root, '.claude.json')
     await expect(grantClaudeFolderTrust({ configFile: file, folderKeys: ['/wt'] })).resolves.toBe(
+      'granted'
+    )
+    expect(readConfig(file)).toEqual({ projects: { '/wt': { hasTrustDialogAccepted: true } } })
+    expect(readdirSync(root)).toEqual(['.claude.json'])
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    // A config Claude wrote after Quirky's probe is never replaced.
+    await expect(createClaudeGlobalConfig(file, {})).resolves.toBe('exists')
+    expect(readConfig(file)).toEqual({ projects: { '/wt': { hasTrustDialogAccepted: true } } })
+    expect(readdirSync(root)).toEqual(['.claude.json'])
+
+    const inMissingFolder = join(root, 'absent', '.claude.json')
+    await expect(
+      grantClaudeFolderTrust({ configFile: inMissingFolder, folderKeys: ['/wt'] })
+    ).resolves.toBe('missing-config')
+    expect(existsSync(join(root, 'absent'))).toBe(false)
+
+    // Claude tells the user how to restore a lost config only while the file is missing.
+    const lost = join(root, 'lost', '.claude.json')
+    mkdirSync(join(root, 'lost', 'backups'), { recursive: true })
+    writeConfig(join(root, 'lost', 'backups', '.claude.json.backup.1796000000000'), {})
+    await expect(grantClaudeFolderTrust({ configFile: lost, folderKeys: ['/wt'] })).resolves.toBe(
       'missing-config'
     )
-    expect(existsSync(file)).toBe(false)
+    expect(existsSync(lost)).toBe(false)
   })
 
   it('leaves a corrupt file byte-for-byte untouched', async () => {

@@ -6,6 +6,7 @@ import {
   userFacingUnsafeWindowsBatchArgs
 } from './source-control-agent-failure'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './source-control-generation-limits'
+import { promptFilePlanAsStdin } from './source-control-prompt-files'
 import type {
   InternalTextGenerationResult,
   RemoteCommitMessageExecResult,
@@ -19,7 +20,9 @@ export async function runRemoteSourceControlPlan(input: {
   emptyResultName: string
   operation: TextGenerationOperation
 }): Promise<InternalTextGenerationResult> {
-  const { plan, target, operation } = input
+  const { target, operation } = input
+  // a remote host has no staged files, so a file-delivered prompt rides stdin there
+  const plan = promptFilePlanAsStdin(input.plan)
   let result: RemoteCommitMessageExecResult
   try {
     result = await target.execute(plan, target.cwd, SOURCE_CONTROL_GENERATION_TIMEOUT_MS, operation)

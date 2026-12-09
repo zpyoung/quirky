@@ -1,26 +1,35 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { gitExecFileAsync } from './runner'
 import { isStableMissingGitRemoteError } from './stable-missing-git-remote-error'
 import type { GitAdmissionTier } from './command-runner/git-exec-options'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../shared/execution-host'
+import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
+import { isRemoteListedAbsent } from './remote-name-listing'
 
-/**
- * The `git remote get-url` probe every forge integration runs to decide whether
- * a repo is theirs (P1-D).
- *
- * Why: it is a local config read, so the only way it outlasts this bound is a
- * wedged host — a dead network mount or stalled WSL interop. Unbounded, the call
- * never returns and every caller above it hangs with it. Passing a timeout is
- * also what arms the runner's kill path; Node's own waits forever on a child
- * that ignores signals.
- */
-export const REMOTE_URL_PROBE_TIMEOUT_MS = 30_000
+export { REMOTE_URL_PROBE_TIMEOUT_MS }
 
 export type RemoteUrlProbeContext = {
   repoPath: string
   connectionId?: string | null
   wslDistro?: string
   admissionTier?: GitAdmissionTier
+}
+
+type SharedRemoteUrlReads = { open: boolean; reads: Map<string, Promise<string>> }
+
+const sharedRemoteUrlReads = new AsyncLocalStorage<SharedRemoteUrlReads>()
+
+/** Reads each remote URL at most once while `work` runs, so a provider-by-provider scan shares one read. */
+export async function withSharedRemoteUrlReads<T>(work: () => Promise<T>): Promise<T> {
+  const scope: SharedRemoteUrlReads = { open: true, reads: new Map() }
+  try {
+    return await sharedRemoteUrlReads.run(scope, work)
+  } finally {
+    // Work scheduled from inside the scope must read fresh Git config later.
+    scope.open = false
+    scope.reads.clear()
+  }
 }
 
 /** Reads a remote URL, or null for an SSH repo, which this process does not serve. */
@@ -31,6 +40,39 @@ export async function readRemoteUrl(
   if (context.connectionId) {
     return null
   }
+  // a fresh listing signed by the unchanged repo config already answered; Git would say the same
+  if (
+    await isRemoteListedAbsent(
+      context.repoPath,
+      remoteName,
+      context.connectionId,
+      context.wslDistro ? { wslDistro: context.wslDistro } : {}
+    )
+  ) {
+    throw new Error(`error: No such remote '${remoteName}'`)
+  }
+  const scope = sharedRemoteUrlReads.getStore()
+  if (!scope?.open) {
+    return readUncachedRemoteUrl(context, remoteName)
+  }
+  const key = [
+    context.wslDistro ?? '',
+    context.admissionTier ?? '',
+    context.repoPath,
+    remoteName
+  ].join('\0')
+  let read = scope.reads.get(key)
+  if (!read) {
+    read = readUncachedRemoteUrl(context, remoteName)
+    scope.reads.set(key, read)
+  }
+  return read
+}
+
+async function readUncachedRemoteUrl(
+  context: RemoteUrlProbeContext,
+  remoteName: string
+): Promise<string> {
   const { stdout } = await gitExecFileAsync(['remote', 'get-url', remoteName], {
     cwd: context.repoPath,
     timeout: REMOTE_URL_PROBE_TIMEOUT_MS,

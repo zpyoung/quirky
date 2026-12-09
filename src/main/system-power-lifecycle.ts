@@ -7,6 +7,7 @@ export type SystemPowerState = 'awake' | 'suspended'
 
 const listeners = new Set<SystemPowerLifecycleListener>()
 let state: SystemPowerState = 'awake'
+let publisher = false
 
 function notifyListener(listener: SystemPowerLifecycleListener, nextState: SystemPowerState): void {
   try {
@@ -18,6 +19,16 @@ function notifyListener(listener: SystemPowerLifecycleListener, nextState: Syste
   } catch (error) {
     console.error('[power] System lifecycle listener failed:', error)
   }
+}
+
+/** Called by the process that forwards real OS suspend and resume events (the desktop). */
+export function declareSystemPowerPublisher(): void {
+  publisher = true
+}
+
+/** Whether suspend and resume here come from real OS power events. */
+export function hasSystemPowerPublisher(): boolean {
+  return publisher
 }
 
 export function getSystemPowerState(): SystemPowerState {

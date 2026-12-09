@@ -153,6 +153,25 @@ function recognizePythonEntrypoint(
   return recognizeAgentProcess(entrypoint) ?? recognizePythonScriptEntrypoint(entrypoint)
 }
 
+// Hermes' installed launcher execs `python -I -c '<bootstrap>'` (hermes_cli/_launchers.py), so argv names no hermes entrypoint.
+function isHermesInlineBootstrap(tokens: readonly string[], firstNormalized: string): boolean {
+  if (!PYTHON_PROCESS_RE.test(firstNormalized)) {
+    return false
+  }
+  let index = 1
+  while (index < tokens.length && tokens[index] !== '-c') {
+    if (tokens[index] === '-X' || tokens[index] === '-W') {
+      index += 2
+    } else if (/^-[bBdEiIOqRsSuvx]+$/.test(tokens[index])) {
+      index += 1
+    } else {
+      return false
+    }
+  }
+  // ps flattens argv, so the -c program runs to the end of the line there.
+  return /\bimport hermes_bootstrap\b/.test(tokens.slice(index + 1).join(' '))
+}
+
 // Why: `muse` execs a versioned `muse-bin-<version>` binary (see above), so the
 // exact-name check never matches and readiness/follow-up delivery would stall.
 // Scoped to muse: a generic `-suffix` rule would misclassify short agent names
@@ -176,6 +195,14 @@ export function isExpectedAgentProcess(
     (normalizedExpected === 'muse' && normalizedProcess.startsWith('muse-bin-'))
   )
 }
+
+/** Agents whose process names (quirky, acli, cn, vibe) also belong to ordinary tools. */
+export const GENERIC_PROCESS_NAME_AGENTS: ReadonlySet<TerminalAgent> = new Set([
+  'claude-agent-teams',
+  'rovo',
+  'continue',
+  'mistral-vibe'
+])
 
 export function recognizeAgentProcess(
   processName: string | null | undefined
@@ -212,6 +239,9 @@ export function recognizeAgentProcessFromCommandLine(
   const directRecognition = keep ? direct : filterHeadlessOneShotAgentCommand(direct, tokens)
   if (directRecognition) {
     return directRecognition
+  }
+  if (isHermesInlineBootstrap(tokens, firstNormalized)) {
+    return recognizedAgentForProcess('hermes')
   }
   const entrypoint = findInterpreterEntrypointToken(tokens, firstNormalized)
   if (!entrypoint) {

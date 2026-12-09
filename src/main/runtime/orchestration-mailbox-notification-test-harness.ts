@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import { expect, vi } from 'vitest'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/protocol-version'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
+import type { TuiAgent } from '../../shared/tui-agent'
 import type Database from '../sqlite/sync-database'
 import { QuirkyRuntimeService } from './quirky-runtime'
+import { publishHeadlessRuntimeGraph } from './headless-runtime-graph'
 import { OrchestrationDb } from './orchestration/db'
 import { RpcDispatcher } from './rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from './rpc/methods/orchestration'
@@ -88,8 +90,11 @@ export function createRuntime(
   options: {
     connectionId?: string
     isWsl?: boolean
+    /** A headless serve: no window, only the empty headless graph. */
+    headless?: boolean
     getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
+    launchAgent?: TuiAgent
   } = {}
 ): MailboxNotificationHarness {
   const runtime = new QuirkyRuntimeService(null, undefined, {
@@ -116,11 +121,18 @@ export function createRuntime(
       tabId: TAB_ID,
       leafId: LEAF_ID,
       incarnationId: 'mailbox-incarnation',
-      agentLaunchAuthority: { launchToken: LAUNCH_TOKEN, launchAgent: 'codex' }
+      agentLaunchAuthority: {
+        launchToken: LAUNCH_TOKEN,
+        launchAgent: options.launchAgent ?? 'codex'
+      }
     },
     options.isWsl
   )
   runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
+  if (options.headless) {
+    publishHeadlessRuntimeGraph(runtime)
+    return { runtime, write }
+  }
   runtime.attachWindow(1)
   runtime.syncWindowGraph(1, {
     tabs: [

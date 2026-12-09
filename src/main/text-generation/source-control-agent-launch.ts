@@ -1,5 +1,9 @@
 import { spawnProcess } from '@quirky/process-host'
-import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
+import {
+  pathEnvRelativeTo,
+  resolveCliCommand,
+  withCliRuntimeOnPath
+} from '../../shared/node-cli-command-resolution'
 import { createProviderSpawnSpec } from '../provider-process/provider-process-supervisor'
 import { guardSupervisedProviderGroup } from '../provider-process/provider-group-orphan-guard'
 import { SOURCE_CONTROL_KILL_SITE } from './source-control-local-process'
@@ -24,13 +28,17 @@ function spawnSupervisedAgent(
   input: SourceControlAgentSpawnInput,
   spawnEnv: NodeJS.ProcessEnv
 ): SpawnedSourceControlAgentProcess {
+  const cwd = input.useCwdForNative ? input.cwd : undefined
+  // match native chats' install discovery from the agent's cwd, not Quirky's
+  const binary = input.binary.includes('/')
+    ? input.binary
+    : resolveCliCommand(input.binary, {
+        pathEnv: pathEnvRelativeTo(spawnEnv.PATH, cwd ?? process.cwd()),
+        homePath: spawnEnv.HOME
+      })
   const spec = createProviderSpawnSpec(
-    {
-      command: input.binary,
-      args: input.args,
-      ...(input.useCwdForNative && input.cwd !== undefined ? { cwd: input.cwd } : {})
-    },
-    withCliRuntimeOnPath(input.binary, spawnEnv),
+    { command: binary, args: input.args, ...(cwd !== undefined ? { cwd } : {}) },
+    withCliRuntimeOnPath(binary, spawnEnv),
     process.platform,
     { lifetime: 'one-shot' }
   )

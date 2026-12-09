@@ -11,6 +11,8 @@ import {
 } from '../../shared/commit-message-plan'
 import type { ResolvedSourceControlAiGenerationParams } from '../../shared/source-control-ai'
 import { openCodeVariantRetryPlan } from '../../shared/opencode-generation-command'
+import type { AgentGenerationFailureOutput } from './agent-failure-output'
+import { cursorUnsupportedTrustRetryPlan } from './cursor-unsupported-trust-retry'
 import { runLocalPlanForAgent } from './source-control-local-generation'
 import { runRemoteSourceControlPlan } from './source-control-remote-generation'
 import type {
@@ -27,6 +29,14 @@ export function commandBackslashMode(
   platform: NodeJS.Platform = process.platform
 ): CommandTemplateBackslash {
   return platform === 'win32' && target.kind === 'local' && !target.wslDistro ? 'literal' : 'escape'
+}
+
+function claudeEffortRefused(failure: AgentGenerationFailureOutput | undefined): boolean {
+  return (
+    typeof failure?.exitCode === 'number' &&
+    failure.exitCode !== 0 &&
+    failure.stderr.includes("unknown option '--effort'")
+  )
 }
 
 export async function runGenerationRequest(input: {
@@ -59,25 +69,45 @@ export async function runGenerationRequest(input: {
           operation: input.operation,
           spawnAgent: input.spawnAgent
         })
-  let result = await runClaudeBackgroundAttempts({
-    agentId: input.params.agentId,
-    run: (strictMcp): Promise<InternalTextGenerationResult> => {
-      if (strictMcp) {
-        return execute(plan)
-      }
-      const retry = planCommitMessageGeneration(params, input.prompt, { strictMcp })
-      return retry.ok
-        ? execute(retry.plan)
-        : Promise.resolve({ success: false, error: retry.error })
-    },
-    failedExit: (outcome) => (outcome.success ? undefined : outcome.failureOutput)
-  })
+  const runClaudeAttempts = (
+    attemptParams: typeof params,
+    firstPlan: CommitMessagePlan | null
+  ): Promise<InternalTextGenerationResult> =>
+    runClaudeBackgroundAttempts({
+      agentId: input.params.agentId,
+      run: (strictMcp): Promise<InternalTextGenerationResult> => {
+        if (strictMcp && firstPlan) {
+          return execute(firstPlan)
+        }
+        const retry = planCommitMessageGeneration(attemptParams, input.prompt, { strictMcp })
+        return retry.ok
+          ? execute(retry.plan)
+          : Promise.resolve({ success: false, error: retry.error })
+      },
+      failedExit: (outcome) => (outcome.success ? undefined : outcome.failureOutput)
+    })
+  let result = await runClaudeAttempts(params, plan)
+  // Why: Claude Code before 2.1.38 has no --effort, so a task carrying a thinking level retries without it.
+  if (
+    !result.success &&
+    input.params.agentId === 'claude' &&
+    params.thinkingLevel &&
+    claudeEffortRefused(result.failureOutput)
+  ) {
+    result = await runClaudeAttempts({ ...params, thinkingLevel: undefined }, null)
+  }
   if (
     input.operation !== 'jira-issue-summary' &&
     !result.success &&
     input.params.agentId === 'opencode'
   ) {
     const retry = openCodeVariantRetryPlan(plan, result.failureOutput?.stderr ?? '')
+    if (retry) {
+      result = await execute(retry)
+    }
+  }
+  if (!result.success && input.params.agentId === 'cursor') {
+    const retry = cursorUnsupportedTrustRetryPlan(plan, result.failureOutput)
     if (retry) {
       result = await execute(retry)
     }

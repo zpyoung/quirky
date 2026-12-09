@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeFileAtomically } from './codex-accounts/fs-utils'
 import { upsertProjectTrustLevel } from './codex/config-toml-trust'
 import { runExclusivelyForCodexTrustConfig } from './codex/codex-trust-config-mutation-queue'
@@ -201,9 +202,34 @@ function canonicalize(p: string): string {
 }
 
 function cursorWorkspaceSlug(absPath: string): string {
-  const stripped = absPath.replace(/^[\\/]+/, '')
-  // Why: Windows absolute paths include characters such as ":" that cannot
-  // be used in the ~/.cursor/projects/<slug> directory name.
-  const slug = stripped.replace(/[\\/:*?"<>|]+/g, '-')
-  return slug
+  // Mirrors cursor-agent's project-directory name; any mismatch leaves the trust menu up.
+  return absPath
+    .replace(/[^a-zA-Z0-9]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/** Kimi Code keeps one exact-folder trust record per cwd. */
+export function markKimiWorkspaceTrusted(workspacePath: string, kimiHome: string): void {
+  const root = canonicalize(workspacePath)
+  const trustFile = join(kimiHome, 'workspace-trust', kimiWorkspaceTrustKey(root))
+  if (existsSync(trustFile)) {
+    return
+  }
+  mkdirSync(dirname(trustFile), { recursive: true, mode: 0o700 })
+  writeFileAtomically(trustFile, JSON.stringify({ root, trustedAt: Date.now() }), { mode: 0o600 })
+}
+
+/** Mirrors Kimi's own trust key: a slug of the folder name plus a hash of the whole path. */
+function kimiWorkspaceTrustKey(root: string): string {
+  const normalized = root.replace(/\/+$/, '')
+  const slug = (normalized.split('/').pop() ?? '')
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9._-]+/g, '-')
+    .replaceAll(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replaceAll(/^-+|-+$/g, '')
+  const name = slug === '' || slug === '.' || slug === '..' ? 'workspace' : slug
+  const hash = createHash('sha256').update(normalized).digest('hex').slice(0, 12)
+  return `wd_${name}_${hash}`
 }
