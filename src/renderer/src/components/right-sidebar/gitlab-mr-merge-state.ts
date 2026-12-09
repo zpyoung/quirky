@@ -57,6 +57,7 @@ function presentUnknownMergeState(
         )
       )
     case 'ci_must_pass':
+    case 'security_policy_pipeline_check':
       return blockedPresentation(
         translate(
           'auto.components.right.sidebar.gitlab.mr.merge.state.bf628700f6',
@@ -97,6 +98,7 @@ function presentUnknownMergeState(
     case 'checking':
     case 'unchecked':
     case 'preparing':
+    case 'approvals_syncing':
       return blockedPresentation(
         translate('auto.components.right.sidebar.gitlab.mr.merge.state.195917574e', 'Checking'),
         translate(
@@ -113,6 +115,10 @@ function presentUnknownMergeState(
     case 'jira_association_missing':
     case 'title_regex':
     case 'not_open':
+    case 'merge_request_blocked':
+    case 'status_checks_must_pass':
+    case 'commits_status':
+    case 'merge_time':
       return blockedPresentation(
         translate('auto.components.right.sidebar.gitlab.mr.merge.state.4ecc0d90ee', 'Blocked'),
         translate(

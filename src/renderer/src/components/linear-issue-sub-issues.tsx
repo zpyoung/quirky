@@ -4,6 +4,7 @@ import { ArrowRight, LoaderCircle, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { getLinearStateMarkerStyle } from '@/components/linear-state-pill-style'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
@@ -43,7 +44,7 @@ export function LinearIssueSubIssues({
   const [submitting, setSubmitting] = useState(false)
   const [openingSubIssueId, setOpeningSubIssueId] = useState<string | null>(null)
   const openRequestIdRef = useRef(0)
-  const createRequestIdRef = useRef(0)
+  const submitInFlightRef = useRef(false)
   const mountedRef = useMountedRef()
   const subIssues = useMemo(
     () => mergeLinearSubIssues(issue.subIssues, createdSubIssues),
@@ -89,10 +90,10 @@ export function LinearIssueSubIssues({
 
   const handleCreate = useCallback(() => {
     const trimmed = title.trim()
-    if (!trimmed) {
+    if (submitInFlightRef.current || !trimmed) {
       return
     }
-    const requestId = ++createRequestIdRef.current
+    submitInFlightRef.current = true
     setSubmitting(true)
     void linearCreateSubIssue(providerSettings, {
       parentIssueId: issue.id,
@@ -102,7 +103,7 @@ export function LinearIssueSubIssues({
       projectId: issue.project?.id ?? null
     })
       .then((result) => {
-        if (!mountedRef.current || requestId !== createRequestIdRef.current) {
+        if (!mountedRef.current) {
           return
         }
         if (result.ok) {
@@ -133,7 +134,7 @@ export function LinearIssueSubIssues({
         }
       })
       .catch((error) => {
-        if (mountedRef.current && requestId === createRequestIdRef.current) {
+        if (mountedRef.current) {
           toast.error(
             error instanceof Error
               ? error.message
@@ -145,7 +146,8 @@ export function LinearIssueSubIssues({
         }
       })
       .finally(() => {
-        if (mountedRef.current && requestId === createRequestIdRef.current) {
+        submitInFlightRef.current = false
+        if (mountedRef.current) {
           setSubmitting(false)
         }
       })
@@ -165,6 +167,15 @@ export function LinearIssueSubIssues({
             >
               <span className="shrink-0 font-mono text-xs">{subIssue.identifier}</span>
               <span className="min-w-0 flex-1 truncate">{subIssue.title}</span>
+              {subIssue.state?.name ? (
+                <span className="flex max-w-[30%] shrink-0 items-center gap-1.5 text-xs">
+                  <span
+                    className="size-1.5 shrink-0 rounded-full"
+                    style={getLinearStateMarkerStyle(subIssue.state.color)}
+                  />
+                  <span className="truncate">{subIssue.state.name}</span>
+                </span>
+              ) : null}
               {openingSubIssueId === subIssue.id ? (
                 <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
               ) : (
@@ -190,6 +201,7 @@ export function LinearIssueSubIssues({
         <PopoverContent className="w-80 p-3" align="start">
           <div className="space-y-3">
             <ImeInput
+              readOnly={submitting}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               onKeyDown={(event) => {

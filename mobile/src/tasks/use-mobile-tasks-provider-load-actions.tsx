@@ -11,6 +11,7 @@ import {
   getTaskPagePerRepoLimit,
   getWorkItemCountedTotalPages,
   isGitHubWorkItemsSshRemoteRequiredError,
+  sortWorkItemsByRecency,
   taskPageToGitHubApiPage,
   useCallback
 } from './mobile-tasks-dependencies'
@@ -206,11 +207,10 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       }
 
       return {
-        // Why: the host pages by issue number, so the merge must order the same way
-        // (desktop's sortWorkItemsByNumber) or rows reshuffle across page boundaries.
-        items: results
-          .flatMap((result) => result.items)
-          .sort((a, b) => b.source.number - a.source.number),
+        items: sortWorkItemsByRecency(
+          results.flatMap((result) => result.items),
+          (item) => item.source
+        ),
         failedCount: results.filter((result) => result.error).length,
         sourcesByRepoId,
         sourceErrors,

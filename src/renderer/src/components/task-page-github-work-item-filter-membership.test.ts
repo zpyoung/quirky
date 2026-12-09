@@ -10,7 +10,7 @@ const baseQuery = (overrides: Partial<ParsedTaskQuery> = {}): ParsedTaskQuery =>
   state: null,
   draft: false,
   assignee: null,
-  author: null,
+  authors: [],
   reviewRequested: null,
   reviewedBy: null,
   labels: [],

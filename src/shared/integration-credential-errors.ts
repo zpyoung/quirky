@@ -13,3 +13,12 @@ export function isIntegrationCredentialDecryptionError(error: unknown): boolean 
     message.includes(credentialDecryptionMessage('Jira'))
   )
 }
+
+export const LINEAR_AUTHENTICATION_ERROR = 'Linear authentication expired for this workspace.'
+
+// Why: provider diagnostics can carry request details; callers show only this stable text.
+export function linearIssueReadFailureMessage(error: unknown): string {
+  return isIntegrationCredentialDecryptionError(error)
+    ? credentialDecryptionMessage('Linear')
+    : 'Unable to load Linear issues. Try again.'
+}

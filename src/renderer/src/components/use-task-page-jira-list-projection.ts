@@ -1,6 +1,6 @@
 import type { TaskPageLinearBoardModel } from './use-task-page-linear-board'
 import { useMemo, useCallback } from 'react'
-import { findTaskPageJiraIssue } from '@/components/task-page-jira-cache-selectors'
+import { resolveTaskPageJiraIssues } from '@/components/task-page-jira-cache-selectors'
 import {
   getSingleJiraProjectScope,
   getTaskPageJiraStatusOrderScopeKey,
@@ -13,6 +13,7 @@ import {
   findJiraIssueWorkspaceAttachmentsInIndex
 } from '@/lib/jira-issue-workspace-attachment'
 import { filterLinkedJiraIssues } from './task-page-jira-linked-issues'
+import { matchesJiraProject } from '../../../shared/jira-project-reference'
 import { sortJiraIssues } from './jira-issue-sorter'
 export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
   const {
@@ -29,8 +30,21 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
     jiraProjectStatusOrder,
     jiraOrderBy,
     jiraOrderDirection,
-    jiraPrioritiesBySite
+    jiraPrioritiesBySite,
+    jiraProjectFilter: pickedJiraProjectFilter,
+    jiraDefaultProjectFilter,
+    availableJiraProjects,
+    jiraProjectsLoading
   } = model
+  // A failed or pending load leaves the list empty, so only a loaded list can rule a pick out.
+  const jiraProjectFilter =
+    pickedJiraProjectFilter &&
+    pickedJiraProjectFilter !== jiraDefaultProjectFilter &&
+    !jiraProjectsLoading &&
+    availableJiraProjects.length > 0 &&
+    !availableJiraProjects.some((project) => matchesJiraProject(project, pickedJiraProjectFilter))
+      ? jiraDefaultProjectFilter
+      : pickedJiraProjectFilter
   const jiraIssueAttachmentIndex = useMemo(
     () => buildJiraIssueWorkspaceAttachmentIndex(linearAttachmentWorkspaces),
     [linearAttachmentWorkspaces]
@@ -57,17 +71,11 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
   const linkedJiraIssueRefsSignature = JSON.stringify(linkedJiraIssueRefs)
   const displayedJiraIssues = useMemo(
     () =>
-      (jiraHasWorkspace ? filterLinkedJiraIssues(jiraIssues, appliedJiraSearch) : jiraIssues).map(
-        (issue) =>
-          findTaskPageJiraIssue(
-            jiraCacheSnapshot.issueCache,
-            jiraCacheSnapshot.searchCache,
-            issue.key,
-            {
-              sourceContext: jiraTaskSourceContext,
-              siteId: issue.siteId
-            }
-          ) ?? issue
+      resolveTaskPageJiraIssues(
+        jiraHasWorkspace ? filterLinkedJiraIssues(jiraIssues, appliedJiraSearch) : jiraIssues,
+        jiraCacheSnapshot.issueCache,
+        jiraCacheSnapshot.searchCache,
+        { sourceContext: jiraTaskSourceContext }
       ),
     [
       jiraIssues,
@@ -102,6 +110,7 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
     )
   }, [displayedJiraIssues, jiraOrderBy, jiraOrderDirection, jiraPrioritiesBySite])
   return Object.assign(model, {
+    jiraProjectFilter,
     displayedJiraIssues,
     displayedJiraProjectScope,
     displayedJiraStatusOrderScopeKey,

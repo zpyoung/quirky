@@ -8,6 +8,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '../../../../shared/execution-host'
+import { getWorktreeGitHubPRUrl } from '../../../../shared/worktree/github-linked-item-url'
 import { isMacAppDataPath } from '@/lib/passive-macos-app-data-access'
 import { getGitHubRepoLookupIndex } from '../slices/github-repo-lookup-index'
 import { prCacheKey } from './cache-identity'
@@ -263,6 +264,7 @@ export function buildPRRefreshCandidate(
     isSelected: state.activeWorktreeId === worktree.id,
     // Why: persisted linked PR metadata is exact; PR cache numbers are only fallback hints after branch-lookup misses.
     linkedPRNumber: worktree.linkedPR ?? null,
+    linkedPRUrl: getWorktreeGitHubPRUrl(worktree, worktree.linkedPR),
     fallbackPRNumber,
     fallbackPRSource,
     isBare: worktree.isBare,

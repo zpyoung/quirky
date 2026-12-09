@@ -2326,7 +2326,7 @@
         "99c2755218": "Busca issues o escribe JQL, p. ej. project = ABC",
         "2ff9fd71fd": "Actualizar issues de Jira",
         "0b65d3fb2c": "Buscar proyectos de Linear...",
-        "eec0c5c079": "Buscar issues de Linear...",
+        "eec0c5c079": "Buscar...",
         "8964184a8b": "Actualizar Linear",
         "3feb524d42": "Nuevo issue de Linear",
         "0cbf7e5cf3": "Modo de tarea Linear",
@@ -2923,7 +2923,11 @@
           "4e50c7bc03": "assignee",
           "7bf3a6e5ac": "autor",
           "66256a73b3": "estado",
-          "3ce4d5e96e": "PRs"
+          "3ce4d5e96e": "PRs",
+          "labelCount_one": "{{count}} etiqueta",
+          "labelCount_other": "{{count}} etiquetas",
+          "authorCount_one": "{{count}} autor",
+          "authorCount_other": "{{count}} autores"
         },
         "github": {
           "rate": {
@@ -19507,7 +19511,8 @@
     "jiraUserPicker": {
       "select": "Seleccione {{value0}}",
       "search": "Buscar usuarios",
-      "empty": "No se encontraron usuarios"
+      "empty": "No se encontraron usuarios",
+      "useKnownId": "Usar el ID de usuario conocido \"{{value0}}\""
     },
     "status": {
       "bar": {
@@ -20887,7 +20892,9 @@
       "chooseTransition": "Elige un cambio de estado:",
       "cancel": "Cancelar",
       "noTransition": "No hay ningún cambio de estado a {{column}} disponible para {{key}}.",
-      "queryTooLong": "La consulta de Jira es demasiado larga. Acorta la consulta o borra los filtros."
+      "queryTooLong": "La consulta de Jira es demasiado larga. Acorta la consulta o borra los filtros.",
+      "reorderColumn": "Reordenar {{column}}",
+      "reorderColumnHint": "Incidencias en esta columna: {{count}}. Usa las flechas izquierda y derecha para moverla."
     },
     "favourites": {
       "activeLabel": "Favoritos de Jira: {{name}}",

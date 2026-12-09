@@ -10,6 +10,7 @@ import {
   listLocalCommandPaths
 } from './command-path-resolver'
 import { buildLocalPreflightEnv } from './preflight-local-env'
+import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 
 const execFileAsync = promisify(execFile)
 export const PREFLIGHT_COMMAND_TIMEOUT_MS = 5000
@@ -56,12 +57,15 @@ export async function execLocalPreflightCommandOrThrow(
     extraEnv?: Record<string, string>
     timeoutMs?: number
     terminationBarrier?: boolean
+    // For probes that call a network API (e.g. `gh`/`glab auth status`), which need the Settings proxy.
+    configuredProxy?: boolean
   } = {}
 ): Promise<PreflightCommandResult> {
   const defaultEnv = options.env ?? buildLocalPreflightEnv()
-  const env = options.extraEnv
+  const baseEnv = options.extraEnv
     ? { ...(defaultEnv ?? process.env), ...options.extraEnv }
     : defaultEnv
+  const env = options.configuredProxy ? withConfiguredProxyEnv(baseEnv) : baseEnv
   const timeoutMs = options.timeoutMs ?? PREFLIGHT_COMMAND_TIMEOUT_MS
   // Node cannot execFile a batch shim; the shared runner handles its argv safely.
   if (

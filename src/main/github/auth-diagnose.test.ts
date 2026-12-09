@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { ghExecFileAsyncMock } = vi.hoisted(() => ({ ghExecFileAsyncMock: vi.fn() }))
 
@@ -156,5 +156,58 @@ ghe.acme.io
     expect(diag.requiredHost).toBeNull()
     expect(diag.requiredHostAuthenticated).toBeNull()
     expect(diag.activeAccount?.user).toBe('alice')
+  })
+})
+
+function login(host: string, user: string, source = 'keyring'): string {
+  return `${host}\n  ✓ Logged in to ${host} account ${user} (${source})\n  - Active account: true\n  - Token scopes: 'project', 'read:org', 'repo'\n`
+}
+
+describe('diagnoseGhAuth without a requested host', () => {
+  beforeEach(() => {
+    ghExecFileAsyncMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    ghExecFileAsyncMock.mockReset()
+  })
+
+  it.each([
+    {
+      name: 'GH_HOST',
+      ghHost: 'GHE.example.com',
+      hosts: ['github.com', 'ghe.example.com'],
+      expected: 'ghe'
+    },
+    { name: 'the only host', ghHost: '', hosts: ['ghe.example.com'], expected: 'ghe' },
+    {
+      name: 'github.com among several hosts',
+      ghHost: '',
+      hosts: ['ghe.example.com', 'github.com'],
+      expected: 'dotcom'
+    },
+    {
+      name: 'the only keyring host beside an env token',
+      ghHost: '',
+      hosts: ['ghe.example.com'],
+      envTokenHost: 'github.com',
+      expected: 'ghe'
+    }
+  ])("diagnoses gh's default host: $name", async ({ ghHost, hosts, envTokenHost, expected }) => {
+    vi.stubEnv('GH_HOST', ghHost)
+    const users: Record<string, string> = { 'github.com': 'dotcom', 'ghe.example.com': 'ghe' }
+    ghExecFileAsyncMock.mockResolvedValue({
+      stdout: '',
+      stderr:
+        (envTokenHost ? login(envTokenHost, 'env', 'GH_TOKEN') : '') +
+        hosts.map((host) => login(host, users[host])).join('')
+    })
+
+    const diag = await diagnoseGhAuth()
+
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
+    expect(diag.activeAccount?.user).toBe(expected)
+    expect(diag.requiredHost).toBeNull()
   })
 })

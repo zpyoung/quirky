@@ -14,25 +14,26 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { GitHubProjectViewError } from '../../../../shared/github/project-result-types'
 import type { GhAuthDiagnostic } from '../../../../shared/github/auth-types'
+import {
+  ghAuthLoginCommand,
+  ghAuthRefreshCommand
+} from '../../../../shared/github/project-gh-auth-commands'
 import { translate } from '@/i18n/i18n'
 
 type AuthErrorKind = 'auth_required' | 'scope_missing'
 
-const REFRESH_CMD = 'gh auth refresh -s project -s read:org -s repo'
-const LOGIN_CMD = 'gh auth login'
-
 // Why: GHES credentials are per-host — a bare `gh auth login` signs into
 // github.com and leaves the Enterprise host exactly as broken as before.
+function enterpriseHost(host: string | null | undefined): string | undefined {
+  return host && host.toLowerCase() !== 'github.com' ? host : undefined
+}
+
 function loginCommandForHost(host: string | null | undefined): string {
-  return host && host.toLowerCase() !== 'github.com'
-    ? `gh auth login --hostname ${host}`
-    : LOGIN_CMD
+  return ghAuthLoginCommand(enterpriseHost(host))
 }
 
 function refreshCommandForHost(host: string | null | undefined): string {
-  return host && host.toLowerCase() !== 'github.com'
-    ? `gh auth refresh --hostname ${host} -s project -s read:org -s repo`
-    : REFRESH_CMD
+  return ghAuthRefreshCommand(enterpriseHost(host))
 }
 
 // AGENTS.md requires platform-specific shell guidance. The env-shadow
