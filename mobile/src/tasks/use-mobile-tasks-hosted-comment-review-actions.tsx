@@ -106,7 +106,7 @@ export function useMobileTasksHostedCommentReviewActions(model: HostedMetadataAc
           createdAt: new Date().toISOString(),
           author: 'You'
         }
-        setItemCommentDraft('')
+        setItemCommentDraft((current) => current === itemCommentDraft ? '' : current)
         setDetailPayload((current) =>
           current &&
           ((item.provider === 'github' && current.provider === 'github') ||
@@ -120,7 +120,7 @@ export function useMobileTasksHostedCommentReviewActions(model: HostedMetadataAc
         setMutatingStatus(false)
       }
     },
-    [client, itemCommentDraft, mutatingStatus]
+    [client, itemCommentDraft, mutatingStatus, setItemCommentDraft]
   )
 
   const copyTaskLink = useCallback(
