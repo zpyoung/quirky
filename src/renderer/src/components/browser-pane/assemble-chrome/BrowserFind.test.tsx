@@ -311,7 +311,7 @@ describe('BrowserFind result ownership', () => {
   })
 
   it('closes Find when Escape is forwarded from the matching guest only', () => {
-    const previousApi = (window as { api?: unknown }).api
+    const previousApi: unknown = Reflect.get(window, 'api')
     let listener: ((args: { browserPageId: string }) => void) | null = null
     const unsubscribe = vi.fn()
     Object.defineProperty(window, 'api', {

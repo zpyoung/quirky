@@ -515,7 +515,7 @@ describe('ClientHostedBrowserPagePane', () => {
 
     expect(onSetUrl).not.toHaveBeenCalled()
     expect(mocks.publishMetadata).not.toHaveBeenCalled()
-    expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>('Address').value).toBe(
       'https://restored.internal/dashboard'
     )
 
@@ -544,7 +544,7 @@ describe('ClientHostedBrowserPagePane', () => {
 
     expect(onSetUrl).not.toHaveBeenCalled()
     expect(mocks.publishMetadata).not.toHaveBeenCalled()
-    expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>('Address').value).toBe(
       'https://restored.internal/dashboard'
     )
 

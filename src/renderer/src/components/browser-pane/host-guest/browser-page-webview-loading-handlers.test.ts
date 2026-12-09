@@ -9,14 +9,15 @@ function createRig(options: {
   savedUrl: string
   loadError?: BrowserLoadError | null
 }) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: loading handlers only read these webview getters and src.
-  const webview = {
+  const stub = {
     getURL: () => options.guestUrl,
     getTitle: () => '',
     canGoBack: () => false,
     canGoForward: () => false,
     src: options.srcUrl
-  } as unknown as Electron.WebviewTag
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: loading handlers only read these webview getters and src.
+  const webview = stub as unknown as Electron.WebviewTag
   const onUpdatePageState = vi.fn()
   const onSetUrl = vi.fn()
   const setAddressBarValue = vi.fn()
