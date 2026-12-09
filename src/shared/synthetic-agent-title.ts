@@ -9,6 +9,8 @@ export type SyntheticAgentTitleProfile = {
   titleIdentityGroup?: string
   synthesizeTerminalTitle?: boolean
   synthesizeWorkingTitle?: boolean
+  /** Still read the spinner-framed working label as this agent after hosts stop painting it. */
+  recognizeWorkingFrame?: boolean
 }
 
 export const SYNTHETIC_AGENT_TITLE_AGENTS = [
@@ -37,7 +39,9 @@ export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleP
     permissionLabel: 'Cursor - action required',
     idleLabel: 'Cursor ready',
     // cursor-agent paints its own chat-name title through a turn; reasserting ours makes the tab flicker.
-    synthesizeWorkingTitle: false
+    synthesizeWorkingTitle: false,
+    // older hosts still paint `⠋ Cursor Agent` frames.
+    recognizeWorkingFrame: true
   },
   opencode: {
     workingLabel: 'OpenCode',
