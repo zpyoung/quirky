@@ -137,11 +137,11 @@ export function SourceControlEntryContextMenu({
             <ContextMenuSeparator />
             <ContextMenuItem onSelect={onKeepFile}>
               <Check className="size-3.5" />
-              Keep file
+              {translate('scmPaused.keepFile', 'Keep file')}
             </ContextMenuItem>
             <ContextMenuItem onSelect={onAcceptDeletion}>
               <Trash2 className="size-3.5" />
-              Accept deletion
+              {translate('scmPaused.acceptDeletion', 'Accept deletion')}
             </ContextMenuItem>
           </>
         )}

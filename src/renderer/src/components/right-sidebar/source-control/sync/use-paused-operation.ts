@@ -1,17 +1,21 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { translate } from '@/i18n/i18n'
 import {
   notifyEditorExternalFileChange,
   requestEditorSaveQuiesce
 } from '@/components/editor/editor-autosave'
 import type { GitConflictOperation } from '../../../../../../shared/git-status-types'
+import { GIT_PAUSED_OPERATION_ERRORS as errors } from '../../../../../../shared/git-paused-operation'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import {
+  confirmAndAbortPausedOperation,
   pausedOperationErrorMessage,
   readPausedOperation,
   updatePausedOperation
 } from './paused-operation-client'
+import { pausedAbortConfirmation } from './paused-operation-copy'
 
 export type ResolveDeleteModify = (path: string, action: 'keep-file' | 'accept-deletion') => void
 
@@ -75,26 +79,25 @@ export function usePausedOperation({
       notifyUpdateListeners()
       let refresh = false
       try {
+        if (operation === 'bisect' || operation === 'sequencer') {
+          return
+        }
+        if (request.action === 'abort') {
+          if (operation !== 'unknown') {
+            refresh = true
+            await confirmAndAbortPausedOperation(target, worktreeId, operation, (legacy) =>
+              confirm(pausedAbortConfirmation(operation, legacy))
+            )
+          }
+          return
+        }
         const live = await readPausedOperation(target, worktreeId)
         if ((live?.kind ?? 'unknown') !== operation) {
           refresh = true
-          throw new Error(
-            'The Git operation changed. Review its current state before trying again.'
-          )
+          throw new Error(errors.changed)
         }
         if (!('path' in request)) {
           if (!live) {
-            return
-          }
-          if (
-            request.action === 'abort' &&
-            !(await confirm({
-              title: `Abort ${operation}?`,
-              description: 'Aborting can discard conflict resolutions made during this operation.',
-              confirmLabel: `Abort ${operation}`,
-              confirmVariant: 'destructive'
-            }))
-          ) {
             return
           }
           refresh = true
@@ -103,9 +106,13 @@ export function usePausedOperation({
           if (
             request.action === 'accept-deletion' &&
             !(await confirm({
-              title: 'Accept deletion?',
-              description: `This removes and stages the deletion of ${request.path}.`,
-              confirmLabel: 'Accept deletion',
+              title: translate('scmPaused.acceptDeletionTitle', 'Accept deletion?'),
+              description: translate(
+                'scmPaused.acceptDeletionWarning',
+                'This deletes {{path}}, stages the deletion, and discards the changes to that file.',
+                { path: request.path }
+              ),
+              confirmLabel: translate('scmPaused.acceptDeletion', 'Accept deletion'),
               confirmVariant: 'destructive'
             }))
           ) {
@@ -127,7 +134,9 @@ export function usePausedOperation({
           }
         }
       } catch (error) {
-        toast.error('Git action failed', { description: pausedOperationErrorMessage(error) })
+        toast.error(translate('scmPaused.actionFailed', 'Git action failed'), {
+          description: pausedOperationErrorMessage(error)
+        })
       } finally {
         if (refresh) {
           await Promise.allSettled([refreshStatus(), refreshCompare(), refreshHistory()])

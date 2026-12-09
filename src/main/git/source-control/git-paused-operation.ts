@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto'
-import { lstat, stat } from 'node:fs/promises'
+import { lstatSync } from 'node:fs'
+import { lstat, readlink, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type {
-  GitPausedOperation,
-  GitPausedOperationAction
+import {
+  GIT_PAUSED_OPERATION_ERRORS as errors,
+  type GitPausedOperation,
+  type GitPausedOperationAction
 } from '../../../shared/git-paused-operation'
+import { runWithGitOperationLock } from '../../../shared/git-operation-lock'
+import type { GitExecOptions } from '../command-runner/git-exec-options'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 import { gitReportedPath, literalPathspec } from './git-pathspec'
@@ -15,10 +19,9 @@ const RUN_MARKERS = [
   ['rebase', 'rebase-merge/orig-head'],
   ['rebase', 'rebase-apply/orig-head'],
   ['merge', 'MERGE_HEAD'],
-  ['cherry-pick', 'CHERRY_PICK_HEAD']
+  ['cherry-pick', 'CHERRY_PICK_HEAD'],
+  ['revert', 'REVERT_HEAD']
 ] as const
-
-const updatesInFlight = new Set<string>()
 
 async function statIfPresent(path: string) {
   try {
@@ -52,16 +55,64 @@ export async function readGitPausedOperation(
   return null
 }
 
+async function readWorkingPath(path: string) {
+  try {
+    return await lstat(path)
+  } catch (error) {
+    if (typeof error === 'object' && error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+}
+
+async function confirmUneditedWorkingFile(
+  filePath: string,
+  stage: { mode: string; oid: string },
+  gitOptions: GitExecOptions
+) {
+  const absolutePath = join(gitOptions.cwd, filePath)
+  const file = await readWorkingPath(absolutePath)
+  if (!file) {
+    return null
+  }
+  let oid: string
+  if (file.isSymbolicLink() && stage.mode === '120000') {
+    const link = await readlink(absolutePath, { encoding: 'buffer' })
+    oid = createHash(stage.oid.length === 64 ? 'sha256' : 'sha1')
+      .update(`blob ${link.length}\0`)
+      .update(link)
+      .digest('hex')
+  } else if (file.isFile() && stage.mode === (file.mode & 0o100 ? '100755' : '100644')) {
+    // Compare raw bytes so clean filters cannot hide edits that deleting this file would lose.
+    oid = (
+      await gitExecFileAsync(['hash-object', '--no-filters', '--', `./${filePath}`], gitOptions)
+    ).stdout.trim()
+  } else {
+    throw new Error(errors.edited)
+  }
+  if (oid !== stage.oid) {
+    throw new Error(errors.edited)
+  }
+  return file
+}
+
 export async function updateGitPausedOperation(
   worktreePath: string,
   request: GitPausedOperationAction,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   const gitDir = await resolveGitDir(worktreePath, options)
-  if (updatesInFlight.has(gitDir)) {
-    throw new Error('A paused Git operation is already being updated.')
-  }
-  updatesInFlight.add(gitDir)
+  return runWithGitOperationLock(gitDir, options.signal, () =>
+    runWithGitReadCacheInvalidation(() => applyPausedOperation(worktreePath, request, options))
+  )
+}
+
+async function applyPausedOperation(
+  worktreePath: string,
+  request: GitPausedOperationAction,
+  options: GitRuntimeOptions
+): Promise<void> {
   const gitOptions = gitOptionsForWorktree(worktreePath, {
     ...options,
     admissionTier: 'interactive'
@@ -69,77 +120,97 @@ export async function updateGitPausedOperation(
   const assertSameRun = async (): Promise<void> => {
     const live = await readGitPausedOperation(worktreePath, options)
     if (request.operation?.runId !== live?.runId || request.operation?.kind !== live?.kind) {
-      throw new Error('The Git operation changed. Review its current state before trying again.')
+      throw new Error(errors.changed)
     }
   }
-  return runWithGitReadCacheInvalidation(async () => {
-    if (!('path' in request)) {
-      if (request.action === 'continue') {
-        const { stdout } = await gitExecFileAsync(
-          ['diff', '--name-only', '--diff-filter=U', '-z'],
-          gitOptions
-        )
-        if (stdout) {
-          throw new Error('Resolve and stage the remaining conflicts before continuing.')
-        }
-      }
-      await assertSameRun()
-      await gitExecFileAsync([request.operation.kind, `--${request.action}`], {
-        ...gitOptions,
-        terminationBarrier: true,
-        env: { ...process.env, GIT_EDITOR: 'true' }
-      })
-      return
-    }
-
-    const pathspec = literalPathspec(request.path, options)
-    const reportedPath = gitReportedPath(request.path, options)
-    const { stdout } = await gitExecFileAsync(
-      ['ls-files', '--unmerged', '-z', '--', pathspec],
-      gitOptions
-    )
-    const records = stdout.split('\0').filter(Boolean)
-    let stage: '2' | '3' | undefined
-    let hasBase = false
-    for (const record of records) {
-      const separator = record.indexOf('\t')
-      if (record.slice(separator + 1) !== reportedPath) {
-        throw new Error('Only a single conflicted file can be resolved.')
-      }
-      const indexStage = record[separator - 1]
-      if (record.startsWith('160000 ')) {
-        throw new Error('Resolve submodule conflicts directly in Git.')
-      }
-      hasBase ||= indexStage === '1'
-      if (indexStage === '2' || indexStage === '3') {
-        if (stage !== undefined) {
-          throw new Error('This file no longer has a delete/modify conflict.')
-        }
-        stage = indexStage
-      }
-    }
-    if (!stage || !hasBase) {
-      throw new Error('This file no longer has a delete/modify conflict.')
-    }
-    await assertSameRun()
-    if (request.action === 'accept-deletion') {
-      await gitExecFileAsync(['rm', '-f', '--', pathspec], gitOptions)
-      return
-    }
-    try {
-      const workingFile = await lstat(join(worktreePath, request.path))
-      if (!workingFile.isFile() && !workingFile.isSymbolicLink()) {
-        throw new Error('The conflicted path has been replaced. Resolve it directly in Git.')
-      }
-    } catch (error) {
-      if (!(typeof error === 'object' && error && 'code' in error && error.code === 'ENOENT')) {
-        throw error
-      }
-      await gitExecFileAsync(
-        ['checkout', stage === '2' ? '--ours' : '--theirs', '--', pathspec],
+  const writeOptions = { ...gitOptions, terminationBarrier: true }
+  if (!('path' in request)) {
+    if (request.action === 'continue') {
+      const { stdout } = await gitExecFileAsync(
+        ['diff', '--name-only', '--diff-filter=U', '-z'],
         gitOptions
       )
+      if (stdout) {
+        throw new Error(errors.unresolved)
+      }
     }
-    await gitExecFileAsync(['add', '--', pathspec], gitOptions)
-  }).finally(() => updatesInFlight.delete(gitDir))
+    await assertSameRun()
+    await gitExecFileAsync([request.operation.kind, `--${request.action}`], {
+      ...writeOptions,
+      env: { ...process.env, GIT_EDITOR: 'true' }
+    })
+    return
+  }
+
+  const pathspec = literalPathspec(request.path, options)
+  const reportedPath = gitReportedPath(request.path, options)
+  const { stdout } = await gitExecFileAsync(
+    ['ls-files', '--unmerged', '-z', '--', pathspec],
+    gitOptions
+  )
+  const records = stdout.split('\0').filter(Boolean)
+  let stage: { index: '2' | '3'; mode: string; oid: string } | undefined
+  let hasBase = false
+  for (const record of records) {
+    const separator = record.indexOf('\t')
+    if (record.slice(separator + 1) !== reportedPath) {
+      throw new Error(errors.multiplePaths)
+    }
+    const [mode, oid, indexStage] = record.slice(0, separator).split(' ')
+    if (!mode || !oid) {
+      throw new Error(errors.notDeleteModify)
+    }
+    if (mode === '160000') {
+      throw new Error(errors.submodule)
+    }
+    hasBase ||= indexStage === '1'
+    if (indexStage === '2' || indexStage === '3') {
+      if (stage !== undefined) {
+        throw new Error(errors.notDeleteModify)
+      }
+      stage = { index: indexStage, mode, oid }
+    }
+  }
+  if (!stage || !hasBase) {
+    throw new Error(errors.notDeleteModify)
+  }
+  if (request.action === 'accept-deletion') {
+    const before = await confirmUneditedWorkingFile(reportedPath, stage, gitOptions)
+    await assertSameRun()
+    const absolutePath = join(worktreePath, reportedPath)
+    await gitExecFileAsync(['rm', '-f', '--', pathspec], {
+      ...writeOptions,
+      canStart: () => {
+        // Git admission can wait; do not delete a file rewritten after we hashed it.
+        const current = lstatSync(absolutePath, { throwIfNoEntry: false })
+        const changed =
+          before === null
+            ? current !== undefined
+            : !current ||
+              current.dev !== before.dev ||
+              current.ino !== before.ino ||
+              current.mode !== before.mode ||
+              current.size !== before.size ||
+              current.mtimeMs !== before.mtimeMs ||
+              current.ctimeMs !== before.ctimeMs
+        if (changed) {
+          throw new Error(errors.edited)
+        }
+        return true
+      }
+    })
+    return
+  }
+  const workingFile = await readWorkingPath(join(worktreePath, reportedPath))
+  if (workingFile && !workingFile.isFile() && !workingFile.isSymbolicLink()) {
+    throw new Error(errors.replaced)
+  }
+  await assertSameRun()
+  if (!workingFile) {
+    await gitExecFileAsync(
+      ['checkout', stage.index === '2' ? '--ours' : '--theirs', '--', pathspec],
+      writeOptions
+    )
+  }
+  await gitExecFileAsync(['add', '--', pathspec], writeOptions)
 }

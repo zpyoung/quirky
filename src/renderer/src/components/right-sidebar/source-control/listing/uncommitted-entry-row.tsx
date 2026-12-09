@@ -230,7 +230,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           {keepFile && (
             <ActionButton
               icon={Check}
-              title="Keep file"
+              title={translate('scmPaused.keepFile', 'Keep file')}
               onClick={(event) => {
                 event.stopPropagation()
                 keepFile()
@@ -240,7 +240,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           {resolveDeleteModify && (
             <ActionButton
               icon={Trash}
-              title="Accept deletion"
+              title={translate('scmPaused.acceptDeletion', 'Accept deletion')}
               onClick={(event) => {
                 event.stopPropagation()
                 resolveDeleteModify(entry.path, 'accept-deletion')

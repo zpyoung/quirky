@@ -197,7 +197,11 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
           handleOpenDiff={handleOpenDiff}
           handleStage={handleStage}
           resolveDeleteModify={
-            pausedOperation?.busy ? undefined : pausedOperation?.resolveDeleteModify
+            pausedOperation?.busy ||
+            conflictOperation === 'bisect' ||
+            conflictOperation === 'sequencer'
+              ? undefined
+              : pausedOperation?.resolveDeleteModify
           }
           handleUnstage={handleUnstage}
           requestDiscardEntry={requestDiscardEntry}

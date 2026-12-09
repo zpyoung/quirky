@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import * as operationLock from '../../../shared/git-operation-lock'
+import { detectConflictOperation } from './git-conflict-operation'
 import { readGitPausedOperation, updateGitPausedOperation } from './git-paused-operation'
 
 async function withDivergedRepo(
@@ -55,6 +57,17 @@ it('continues the same rebase only after the remaining conflicts are staged', as
   })
 })
 
+it('keeps rebase recovery when a replayed merge also has MERGE_HEAD', async () => {
+  await withDivergedRepo(async (repo, git) => {
+    expect(() => git(['rebase', 'incoming'])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    await writeFile(join(repo, '.git', 'MERGE_HEAD'), `${git(['rev-parse', 'incoming'])}\n`)
+
+    expect(await detectConflictOperation(repo)).toBe('rebase')
+    expect(await readGitPausedOperation(repo)).toEqual(operation)
+  })
+})
+
 it('refuses Abort for a replacement rebase even when it has the same original HEAD', async () => {
   await withDivergedRepo(async (repo, git) => {
     expect(() => git(['rebase', 'incoming'])).toThrow()
@@ -99,3 +112,105 @@ it.each(['keep-file', 'accept-deletion'] as const)(
     })
   }
 )
+
+it.each(['continue', 'abort'] as const)('can %s a conflicted revert', async (action) => {
+  await withDivergedRepo(async (repo, git) => {
+    const commitToRevert = git(['rev-parse', 'HEAD'])
+    await writeFile(join(repo, 'file.txt'), 'later change\n')
+    git(['commit', '-qam', 'later change'])
+    const originalHead = git(['rev-parse', 'HEAD'])
+    expect(() => git(['revert', '--no-edit', commitToRevert])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    expect(await detectConflictOperation(repo)).toBe('revert')
+    if (operation?.kind !== 'revert') {
+      throw new Error('Expected a paused revert')
+    }
+    if (action === 'continue') {
+      await writeFile(join(repo, 'file.txt'), 'reverted with resolution\n')
+      git(['add', 'file.txt'])
+    }
+    await updateGitPausedOperation(repo, { action, operation })
+    expect(await detectConflictOperation(repo)).toBe('unknown')
+    expect(git(['ls-files', '-u'])).toBe('')
+    if (action === 'continue') {
+      expect(git(['rev-parse', 'HEAD^'])).toBe(originalHead)
+      expect(git(['show', 'HEAD:file.txt'])).toBe('reverted with resolution')
+    } else {
+      expect(git(['rev-parse', 'HEAD'])).toBe(originalHead)
+      expect(await readFile(join(repo, 'file.txt'), 'utf8')).toBe('later change\n')
+    }
+  })
+})
+
+it('refuses Accept deletion when the user edited the file during a rebase', async () => {
+  await withDivergedRepo(async (repo, git) => {
+    git(['checkout', 'incoming'])
+    git(['rm', 'file.txt'])
+    git(['commit', '-qm', 'delete on base'])
+    git(['checkout', 'topic'])
+    expect(() => git(['rebase', 'incoming'])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    if (operation?.kind !== 'rebase') {
+      throw new Error('Expected a paused rebase')
+    }
+    expect(git(['show', ':3:file.txt'])).toBe('topic')
+    await writeFile(join(repo, 'file.txt'), 'my conflict edits\n')
+    const index = git(['ls-files', '-u'])
+    await expect(
+      updateGitPausedOperation(repo, {
+        action: 'accept-deletion',
+        operation,
+        path: 'file.txt'
+      })
+    ).rejects.toThrow('working file differs')
+    expect(await readFile(join(repo, 'file.txt'), 'utf8')).toBe('my conflict edits\n')
+    expect(git(['ls-files', '-u'])).toBe(index)
+  })
+})
+
+it('checks the run only after a competing checkout releases the Git directory lock', async () => {
+  await withDivergedRepo(async (repo, git) => {
+    expect(() => git(['rebase', 'incoming'])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    if (operation?.kind !== 'rebase') {
+      throw new Error('Expected a paused rebase')
+    }
+    const runWithLock = operationLock.runWithGitOperationLock
+    const { promise: acquired, resolve: markAcquired } = Promise.withResolvers<void>()
+    const { promise: release, resolve: unlock } = Promise.withResolvers<void>()
+    const holder = runWithLock(join(repo, '.git'), undefined, () => {
+      markAcquired()
+      return release
+    })
+    await acquired
+    const { promise: attempted, resolve: markAttempted } = Promise.withResolvers<void>()
+    const spy = vi
+      .spyOn(operationLock, 'runWithGitOperationLock')
+      .mockImplementation((key, signal, run) => {
+        markAttempted()
+        return runWithLock(key, signal, run)
+      })
+    const abort = updateGitPausedOperation(repo, { action: 'abort', operation }).then(
+      () => ({ error: null }),
+      (error: unknown) => ({ error })
+    )
+    try {
+      await Promise.race([
+        attempted,
+        abort.then(() => {
+          throw new Error('Abort did not wait for the checkout lock')
+        })
+      ])
+      git(['rebase', '--abort'])
+      expect(() => git(['rebase', 'incoming'])).toThrow()
+    } finally {
+      unlock()
+      await holder
+      spy.mockRestore()
+    }
+    expect((await abort).error).toMatchObject({
+      message: expect.stringContaining('operation changed')
+    })
+    expect(git(['ls-files', '-u'])).toContain('file.txt')
+  })
+})

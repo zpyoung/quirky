@@ -15,7 +15,7 @@ export const GIT_PAUSED_OPERATION_METHODS = [
     name: 'git.updatePausedOperation',
     permission: 'workspace',
     params: GitUpdatePausedOperation,
-    handler: async ({ worktree, ...request }, { runtime }) =>
-      runtime.updateRuntimeGitPausedOperation(worktree, request)
+    handler: async ({ worktree, ...request }, { runtime, signal }) =>
+      runtime.updateRuntimeGitPausedOperation(worktree, request, signal)
   })
 ]

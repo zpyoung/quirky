@@ -8,13 +8,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
-import type { GitPausedOperationKind } from '../../../../../../shared/git-paused-operation'
-
-const OPERATION_LABELS = {
-  merge: ['Merge paused', 'Complete merge', 'Abort merge'],
-  rebase: ['Rebase paused', 'Continue rebase', 'Abort rebase'],
-  'cherry-pick': ['Cherry-pick paused', 'Continue cherry-pick', 'Abort cherry-pick']
-} satisfies Record<GitPausedOperationKind, [string, string, string]>
+import type { GitConflictOperation } from '../../../../../../shared/git-status-types'
+import { pausedOperationCopy } from '../sync/paused-operation-copy'
 
 export function PausedOperationRow({
   operation,
@@ -26,7 +21,7 @@ export function PausedOperationRow({
   onAbort,
   onResolveWithAi
 }: {
-  operation: GitPausedOperationKind
+  operation: Exclude<GitConflictOperation, 'unknown'>
   unresolvedCount: number
   canContinue: boolean
   busy: boolean
@@ -35,7 +30,24 @@ export function PausedOperationRow({
   onAbort: () => void
   onResolveWithAi?: () => void
 }) {
-  const [label, continueLabel, abortLabel] = OPERATION_LABELS[operation]
+  const copy =
+    operation === 'bisect' || operation === 'sequencer' ? null : pausedOperationCopy(operation)
+  const reviewLabel = translate('scmPaused.reviewConflicts', 'Review conflicts')
+  const menuLabel = translate('scmPaused.actions', 'Paused operation actions')
+  const label =
+    copy?.label ??
+    (operation === 'bisect'
+      ? translate('scmPaused.bisectInProgress', 'Bisect in progress')
+      : translate('scmPaused.sequencerInProgress', 'Git sequence in progress'))
+  const hint =
+    operation === 'bisect'
+      ? translate('scmPaused.bisectHint', 'Run git bisect reset in the terminal to end the bisect.')
+      : operation === 'sequencer'
+        ? translate(
+            'scmPaused.sequencerHint',
+            'Run git status in the terminal for the continue or abort command.'
+          )
+        : null
   return (
     <div className="flex min-w-0 items-center justify-between gap-1 rounded-md border border-status-warning-border bg-status-warning-background px-2 py-1 text-status-warning-foreground">
       <div className="flex min-w-0 items-center gap-1.5" aria-live="polite">
@@ -43,55 +55,51 @@ export function PausedOperationRow({
         <div className="min-w-0 text-xs">
           <div className="truncate font-medium">{label}</div>
           {unresolvedCount > 0 ? (
-            <div className="text-2xs">{unresolvedCount} unresolved</div>
+            <div className="text-2xs">
+              {translate('scmPaused.unresolvedCount', '{{total}} unresolved', {
+                total: unresolvedCount
+              })}
+            </div>
           ) : null}
+          {hint && <div className="text-2xs">{hint}</div>}
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        <Button
-          type="button"
-          size="xs"
-          disabled={busy || (unresolvedCount === 0 && !canContinue)}
-          onClick={unresolvedCount > 0 ? onReview : onContinue}
-        >
-          {unresolvedCount > 0
-            ? translate(
-                'auto.components.right.sidebar.SourceControl.27a50fe970',
-                'Review conflicts'
-              )
-            : continueLabel}
-        </Button>
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Paused operation actions"
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Paused operation actions</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end">
-            {onResolveWithAi && (
-              <DropdownMenuItem disabled={busy} onSelect={onResolveWithAi}>
-                <Sparkles />
-                {translate(
-                  'auto.components.right.sidebar.SourceControl.f6cb48b6fe',
-                  'Resolve with AI'
-                )}
+        {(unresolvedCount > 0 || copy) && (
+          <Button
+            type="button"
+            size="xs"
+            disabled={busy || (unresolvedCount === 0 && !canContinue)}
+            onClick={unresolvedCount > 0 ? onReview : onContinue}
+          >
+            {unresolvedCount > 0 ? reviewLabel : copy?.continueLabel}
+          </Button>
+        )}
+        {copy && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label={menuLabel}>
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>{menuLabel}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              {onResolveWithAi && (
+                <DropdownMenuItem disabled={busy} onSelect={onResolveWithAi}>
+                  <Sparkles />
+                  {translate('scmPaused.resolveWithAi', 'Resolve with AI')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem disabled={busy} onSelect={onAbort}>
+                {copy.abortLabel}
               </DropdownMenuItem>
-            )}
-            <DropdownMenuItem disabled={busy} onSelect={onAbort}>
-              {abortLabel}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </div>
   )

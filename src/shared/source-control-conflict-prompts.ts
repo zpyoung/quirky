@@ -11,29 +11,19 @@ export const CONFLICT_KIND_LABELS: Record<GitConflictKind, string> = {
 }
 
 function getConflictOperationPromptLabel(conflictOperation: GitConflictOperation): string {
-  if (conflictOperation === 'merge') {
-    return 'merge'
-  }
-  if (conflictOperation === 'rebase') {
-    return 'rebase'
-  }
-  if (conflictOperation === 'cherry-pick') {
-    return 'cherry-pick'
-  }
-  return 'git'
+  return conflictOperation === 'unknown' ||
+    conflictOperation === 'bisect' ||
+    conflictOperation === 'sequencer'
+    ? 'git'
+    : conflictOperation
 }
 
 function getConflictOperationContinueCommand(conflictOperation: GitConflictOperation): string {
-  if (conflictOperation === 'merge') {
-    return 'git merge --continue'
-  }
-  if (conflictOperation === 'rebase') {
-    return 'git rebase --continue'
-  }
-  if (conflictOperation === 'cherry-pick') {
-    return 'git cherry-pick --continue'
-  }
-  return 'the appropriate git --continue command for the active operation'
+  return conflictOperation === 'unknown' ||
+    conflictOperation === 'bisect' ||
+    conflictOperation === 'sequencer'
+    ? 'the appropriate git --continue command for the active operation'
+    : `git ${conflictOperation} --continue`
 }
 
 function getConflictOperationSkipCommand(conflictOperation: GitConflictOperation): string | null {
@@ -42,6 +32,9 @@ function getConflictOperationSkipCommand(conflictOperation: GitConflictOperation
   }
   if (conflictOperation === 'cherry-pick') {
     return 'git cherry-pick --skip'
+  }
+  if (conflictOperation === 'revert') {
+    return 'git revert --skip'
   }
   return null
 }
@@ -54,6 +47,9 @@ function getConflictOperationPatchInspectionHint(
   }
   if (conflictOperation === 'cherry-pick') {
     return 'For cherry-pick, inspect the commit being replayed if available, for example git show --stat --patch CHERRY_PICK_HEAD.'
+  }
+  if (conflictOperation === 'revert') {
+    return 'Inspect the commit being reverted, for example git show --stat --patch REVERT_HEAD. Resolve conflicts by undoing that commit while preserving unrelated changes.'
   }
   return null
 }

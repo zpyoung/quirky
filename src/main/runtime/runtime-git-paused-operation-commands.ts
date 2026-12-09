@@ -19,7 +19,11 @@ export class RuntimeGitPausedOperationCommands {
     return readGitPausedOperation(target.worktree.path, localGitOptionsForTarget(target))
   }
 
-  async updateRuntimeGitPausedOperation(worktree: string, request: GitPausedOperationAction) {
+  async updateRuntimeGitPausedOperation(
+    worktree: string,
+    request: GitPausedOperationAction,
+    signal?: AbortSignal
+  ) {
     const target = await this.host.resolveRuntimeGitTarget(worktree)
     requireLocalRuntimeGitRoute(target)
     if ('path' in request) {
@@ -29,6 +33,9 @@ export class RuntimeGitPausedOperationCommands {
       }
       request = { ...request, path }
     }
-    return updateGitPausedOperation(target.worktree.path, request, localGitOptionsForTarget(target))
+    return updateGitPausedOperation(target.worktree.path, request, {
+      ...localGitOptionsForTarget(target),
+      signal
+    })
   }
 }

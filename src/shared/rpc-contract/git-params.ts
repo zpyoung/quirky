@@ -10,7 +10,7 @@ export const WorktreeSelector = z.object({
 })
 
 const PausedOperation = z.object({
-  kind: z.enum(['merge', 'rebase', 'cherry-pick']),
+  kind: z.enum(['merge', 'rebase', 'cherry-pick', 'revert']),
   runId: z.string().regex(/^[0-9a-f]{64}$/)
 })
 
