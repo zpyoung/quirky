@@ -17,6 +17,16 @@ export async function listRunningAdbDevices(
   return parseAdbDevices(result.stdout).filter((device) => device.state === 'device')
 }
 
+/** Every adb state, including emulators still booting ("offline"). Null when adb fails, so a
+ * failed census never reads as every device gone. */
+export async function listConfirmedAdbDevices(
+  runner: AndroidCommandRunner,
+  sdk: AndroidSdkPaths
+): Promise<AndroidAdbDevice[] | null> {
+  const result = await runner(sdk.adb, adbDevicesArgs)
+  return result.code === 0 ? parseAdbDevices(result.stdout) : null
+}
+
 export async function resolveRunningAvdNames(
   runner: AndroidCommandRunner,
   sdk: AndroidSdkPaths,
