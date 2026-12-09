@@ -1,4 +1,7 @@
 import { setCachedWorktrees } from '../cache/worktree-cache'
+import { saveScreenSnapshot } from '../cache/screen-snapshot'
+import { WORKSPACE_SNAPSHOT_KEY } from '../cache/workspace-snapshot'
+import { HOME_WORKTREE_INFO_KEY } from '../cache/home-screen-snapshot'
 import type { RpcClient } from '../transport/rpc-client'
 import { isLogicalClientCutoverError } from '../transport/stable-logical-rpc-client'
 import {
@@ -105,20 +108,20 @@ export function fetchHomeHostWorktreeInfo(
           return
         }
         setCachedWorktrees(hostId, worktrees, { proven: true })
+        saveScreenSnapshot(hostId, WORKSPACE_SNAPSHOT_KEY, worktrees)
         // Count what the list shows: archived rows are hidden, and active is the sleeping filter's rule.
         const listed = worktrees.filter((w) => w.isArchived !== true)
         // Mirror the desktop's focused workspace (see pickResumeWorktree).
         const lastActive = pickResumeWorktree(worktrees)
-        setInfo((prev) => ({
-          ...prev,
-          [hostId]: {
-            hostId,
-            totalWorktrees: listed.length,
-            activeCount: listed.filter(isWorktreeActive).length,
-            lastActiveWorktree: lastActive,
-            countsProvenAt: Date.now()
-          }
-        }))
+        const info: HostWorktreeInfo = {
+          hostId,
+          totalWorktrees: listed.length,
+          activeCount: listed.filter(isWorktreeActive).length,
+          lastActiveWorktree: lastActive,
+          countsProvenAt: Date.now()
+        }
+        saveScreenSnapshot(hostId, HOME_WORKTREE_INFO_KEY, info)
+        setInfo((prev) => ({ ...prev, [hostId]: info }))
       })
       .catch((error: unknown) => {
         if (disposed()) {

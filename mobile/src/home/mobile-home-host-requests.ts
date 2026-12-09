@@ -1,4 +1,6 @@
 import { settingsRead } from '../transport/settings-read-operations'
+import { HOME_STATS_KEY } from '../cache/home-screen-snapshot'
+import { saveScreenSnapshot } from '../cache/screen-snapshot'
 import { decodeAccountsSnapshot, type AccountsSnapshot } from '../components/AccountUsage'
 import type { HomeStatsRow } from '../stats/home-stats-total'
 import { taskLinearStatusRead, taskPreflightRead } from '../tasks/mobile-task-runtime-operations'
@@ -36,7 +38,8 @@ export function fetchMobileHomeStats(
     .requestSingleFlight(client, hostId)
     .then((reply) => {
       const summary = homeHostStatsRead.interpret(reply)
-      if (!disposed() && summary.accepted) {
+      if (!disposed() && summary.accepted && summary.value != null) {
+        saveScreenSnapshot(hostId, HOME_STATS_KEY, summary.value)
         setStats((previous) => ({ ...previous, [hostId]: summary.value }))
       }
     })
