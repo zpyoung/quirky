@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Copy, GitFork, TextSelect, X } from 'lucide-react-native'
+import { Copy, GitFork, Reply, TextSelect, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { ActionSheetContent } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
@@ -19,13 +19,15 @@ type Props = {
   details?: MobileNativeChatMessageDetails
   fork?: MobileChatFork
   onClose: () => void
+  onReply?: () => void
 }
 
 export function MobileNativeChatMessageActionsSheet({
   message,
   details,
   fork,
-  onClose
+  onClose,
+  onReply
 }: Props): React.JSX.Element {
   const clipboard = useClipboardWriter()
   const t = useMobileTranslation()
@@ -49,6 +51,7 @@ export function MobileNativeChatMessageActionsSheet({
           {...(details ? { title: details.title, message: details.message } : {})}
           onClose={closeSheet}
           actions={[
+            ...(onReply ? [{ label: 'Reply to message', icon: Reply, onPress: onReply }] : []),
             {
               label: 'Copy message',
               icon: Copy,

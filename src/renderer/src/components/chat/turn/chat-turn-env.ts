@@ -11,6 +11,7 @@ import type { ChatMarkdownAssets } from '../markdown'
 import type { WorkspaceImage } from '../panels/view-render/view-runtime'
 import type { AgentsCardWatch } from './use-agents-cards-on-screen'
 import type { ChatForkActions } from '../session/use-chat-fork'
+import type { ChatReplyTarget } from './ChatReply'
 
 /** What the blocks of a turn need from the chat around them, supplied once by `ChatView`. */
 export type ChatTurnEnv = {
@@ -46,6 +47,7 @@ export type ChatTurnEnv = {
   harnessCapabilities?: (agent: string) => AgentSessionCapabilities | null
   /** Opens the chat a fork made, on the harness that made the turn it forked from. */
   onForked?: (sessionId: string, agent: string) => void
+  onReply?: ((reply: ChatReplyTarget) => void) | undefined
   /** The chat's consult and debate calls; absent where its host serves none, which leaves peer
    *  cards, rounds and Open markers as history with no actions. */
   consult?: ConsultTurnEnv
