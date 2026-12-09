@@ -314,7 +314,7 @@ describe('TerminalQuickCommandDialog animation structure', () => {
       '[data-agent-launch-picker-trigger]'
     )!
     await act(async () => agentSelect.click())
-    expect(agentSelect.getAttribute('data-state')).toBe('open')
+    expect(agentSelect.getAttribute('aria-expanded')).toBe('true')
     expect(onSave).not.toHaveBeenCalled()
     const picker = document.body.querySelector('[data-agent-launch-picker]')!
     const codex = picker.querySelector<HTMLButtonElement>('button[aria-label="Codex"]')!

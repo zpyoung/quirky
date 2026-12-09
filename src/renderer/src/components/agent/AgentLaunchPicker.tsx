@@ -118,7 +118,7 @@ export default function AgentLaunchPicker({
   ariaLabel,
   onTriggerEnter,
   clearSelection
-}: AgentLaunchPickerProps): React.JSX.Element {
+}: AgentLaunchPickerProps): React.JSX.Element | null {
   const [open, setOpen] = useState(embedded)
   const [draft, setDraft] = useState(value)
   const [query, setQuery] = useState('')
@@ -403,7 +403,7 @@ export default function AgentLaunchPicker({
     />
   ) : null
   if (embedded) {
-    return pane ?? <></>
+    return pane
   }
   const triggerAgent = agentOf(value)
   const triggerModels = triggerAgent
