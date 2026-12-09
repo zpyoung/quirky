@@ -10,9 +10,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { MobileWebBundleRouteSchema } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
-import { MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES } from '../../hooks/mobile-dictation-pending-audio-budget'
+import { MAX_DICTATION_AUDIO_CHUNK_BYTES } from '../../../../src/shared/rpc-contract/speech/speech-params'
 import { BridgeNativeVerbRefusedError } from '../bridge-host-errors'
-import { createNativeAudioCapture, type NativeAudioEngine } from '../../platform/native-audio'
+import {
+  createNativeAudioCapture,
+  type NativeAudioEngine
+} from '../../platform/audio-capture/native-audio'
 import {
   BRIDGE_AUDIO_READ_MAX_BASE64_CHARS,
   BRIDGE_AUDIO_RING_MAX_BYTES,
@@ -60,6 +63,7 @@ function createTestEngine(
         }
       }
     },
+    feedSpeech: () => {},
     onInterruption: (handler) => {
       interruptions.push(handler)
       return {
@@ -146,8 +150,8 @@ describe('what the audio schemas refuse', () => {
     expect(audioStartParamsSchema.safeParse({ sampleRate: 16_000 }).success).toBe(true)
   })
 
-  it("holds a read to the ring, which is the page's own pending-audio budget", () => {
-    expect(BRIDGE_AUDIO_RING_MAX_BYTES).toBe(MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES)
+  it('holds a read to the ring, which is the largest audio chunk the host takes', () => {
+    expect(BRIDGE_AUDIO_RING_MAX_BYTES).toBe(MAX_DICTATION_AUDIO_CHUNK_BYTES)
     expect(audioReadParamsSchema.safeParse({ maxBytes: 0 }).success).toBe(false)
     expect(
       audioReadParamsSchema.safeParse({ maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES + 1 }).success
@@ -412,14 +416,13 @@ describe('the shell capture', () => {
   })
 
   it('does not open a capture for a start that lands after the session ended', async () => {
-    const prompt: { release: () => void } = { release: () => {} }
-    const gate = new Promise<void>((resolve) => {
-      prompt.release = resolve
-    })
+    const prompt = Promise.withResolvers<void>()
+    const requesting = Promise.withResolvers<void>()
     let opened = false
     const { engine, liveListeners, log } = createTestEngine({
       permission: async () => {
-        await gate
+        requesting.resolve()
+        await prompt.promise
         return 'granted'
       },
       open: async (sampleRate) => {
@@ -429,37 +432,48 @@ describe('the shell capture', () => {
     })
     const capture = createNativeAudioCapture(engine)
     const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
+    await requesting.promise
     capture.dispose()
-    prompt.release()
+    prompt.resolve()
     await expect(pending).resolves.toMatchObject({ started: false })
     expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
     expect(opened).toBe(false)
     expect(log).not.toContain('end')
   })
 
-  it('tears the device down for a start that lost the race after opening', async () => {
-    const prompt: { release: () => void } = { release: () => {} }
-    const gate = new Promise<void>((resolve) => {
-      prompt.release = resolve
-    })
-    let entered: () => void = () => {}
-    const opening = new Promise<void>((resolve) => {
-      entered = resolve
-    })
-    // The race lost after the permission, inside the open itself, which is the longer of the two.
+  it('never opens the device for a start queued behind the session ending', async () => {
+    let opens = 0
     const { engine, log, liveListeners } = createTestEngine({
       open: async (sampleRate) => {
-        entered()
-        await gate
+        opens += 1
+        return { opened: true, sampleRate }
+      }
+    })
+    const capture = createNativeAudioCapture(engine)
+    const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
+    capture.dispose()
+    await expect(pending).resolves.toMatchObject({ started: false, sampleRate: 16_000 })
+    expect(opens).toBe(0)
+    expect(log).not.toContain('end')
+    expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
+  })
+
+  it('tears the device down for a start that lost the race after opening', async () => {
+    const prompt = Promise.withResolvers<void>()
+    const opening = Promise.withResolvers<void>()
+    const { engine, log, liveListeners } = createTestEngine({
+      open: async (sampleRate) => {
+        opening.resolve()
+        await prompt.promise
         return { opened: true, sampleRate }
       }
     })
     const capture = createNativeAudioCapture(engine)
     const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
     // starts queue behind the shared device, so dispose only once the open is under way
-    await opening
+    await opening.promise
     capture.dispose()
-    prompt.release()
+    prompt.resolve()
     await expect(pending).resolves.toEqual({
       started: false,
       sampleRate: 16_000,

@@ -93,9 +93,9 @@ export function mobileWebAppBundleBudgetAssetCount(manifest) {
  *
  * A chunk is emitted per distinct set of importers, not per route, so a route's marginal cost is
  * what it fails to share rather than what it weighs. The measured prefixes were built with
- * `routes.slice(0, n)`. CI measured the full 17-route tree at 130; the last row anchors that
- * ceiling before the four-chunk margin. Null prefixes still need a sweep, so they don't
- * contribute to the extrapolated per-route cost.
+ * `routes.slice(0, n)`. The phone-core sweep below anchors the 130-script ceiling (126 + 4).
+ * The merged tree has not been measured. Null prefixes are unmeasured and don't contribute
+ * to the extrapolated per-route cost.
  */
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./_layout.tsx', 3],
@@ -113,7 +113,7 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/source-control/[worktreeId].tsx', 64],
   ['./h/[hostId]/tasks.tsx', 75],
   ['./h/[hostId]/workstream-docs/[workstreamId].tsx', null],
-  ['./h/[hostId]/workstream/[workstreamId].tsx', null],
+  ['./h/[hostId]/workstream/[worktreeId].tsx', null],
   ['./h/_layout.tsx', 126]
 ]
 
@@ -234,8 +234,8 @@ export async function readMobileWebBundleMaxAssets() {
  * The derived ceiling is only a budget while it stays inside the map the phone can hold: the
  * shells return null for a manifest over MOBILE_WEB_BUNDLE_MAX_ASSETS rather than dropping the
  * extra assets, so a route count that pushes the chunk envelope plus images plus the document past
- * it would pass this build and fail on the device with nothing to read. At today's 42 images that
- * is 28 routes, inside what Phase C adds, which is why this is a build failure and not a comment.
+ * it would pass this build and fail on the device with nothing to read. At 42 images, the
+ * retained sweep crosses that limit at 25 routes, which is why this is a build failure.
  * The envelope grants the worst swept route to each one past the sweep, so re-measuring a tree
  * whose routes share more moves that crossing out again.
  */

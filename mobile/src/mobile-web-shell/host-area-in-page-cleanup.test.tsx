@@ -9,6 +9,17 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// the voice code imports the native audio module, which needs Expo's runtime globals
+vi.mock('@quirky/expo-two-way-audio', () => ({
+  addExpoTwoWayAudioEventListener: () => ({ remove: () => {} }),
+  hasNativeSpeech: () => false,
+  speechAvailability: () => Promise.resolve({ status: 'unsupported', locale: null }),
+  speechDownload: () => Promise.resolve(false),
+  speechStart: () => Promise.resolve({ started: false, reason: 'unsupported' }),
+  speechFinish: () => Promise.resolve(''),
+  speechCancel: () => {},
+  speechFeed: () => {}
+}))
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   Platform: { OS: 'ios' }
@@ -30,11 +41,17 @@ vi.mock('../transport/host-client-hooks', () => ({
   useRefreshHostClient: () => () => {}
 }))
 // The page bundle resolves the `.web` sibling; vitest would take the native one.
-vi.mock('../platform/dictation-capture', () => import('../platform/dictation-capture.web'))
+vi.mock(
+  '../platform/audio-capture/dictation-capture',
+  () => import('../platform/audio-capture/dictation-capture.web')
+)
 
 import { RpcClientProvider } from '../transport/client-context.web'
 import { useMobileDictation, type UseMobileDictationResult } from '../hooks/use-mobile-dictation'
-import { createNativeAudioCapture, type NativeAudioEngine } from '../platform/native-audio'
+import {
+  createNativeAudioCapture,
+  type NativeAudioEngine
+} from '../platform/audio-capture/native-audio'
 import { subscribeMobileTerminalSafely } from '../session/mobile-terminal-stream-subscribe'
 import { useMobileSessionTerminalSubscriptionFoundation } from '../session/use-mobile-session-terminal-subscription-foundation'
 import { createFakeRpcClient, type FakeRpcClient } from './bridge-host-test-fakes'
@@ -67,7 +84,8 @@ function hostAreaPair(device: string[]) {
     end: () => device.push('mic-closed'),
     screenLock: { hold: () => device.push('awake'), release: () => device.push('asleep') },
     onMicrophoneData: () => ({ remove: () => {} }),
-    onInterruption: () => ({ remove: () => {} })
+    onInterruption: () => ({ remove: () => {} }),
+    feedSpeech: () => {}
   }
   const audio = createNativeAudioCapture(engine)
   return createFakeBridgePortPair({

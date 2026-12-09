@@ -1,4 +1,5 @@
 import type { SmartTier } from './sidebar-list/sort-stamps'
+import type { DictationTerm } from './speech/dictation/dictation-dictionary'
 import type { AgentStatusState, AgentType, AgentWorkingMode } from './agent-status-types'
 import type { AgentMainAgentStatus } from './main-agent-status'
 import type { ProgramStatusFacet } from './program-status/facet'
@@ -176,6 +177,14 @@ export type RuntimeSpeechSetupState = {
   enabled: boolean
   selectedModelId: string
   dictationMode: 'toggle' | 'hold'
+  /** Toggle plus hold-to-record is Auto. */
+  dictationHoldToRecord: boolean
+  /** Phones that recognize speech themselves clean their own text by this switch. */
+  removeFillerWords: boolean
+  /** Seconds of silence that end a tap-started dictation; null never. Absent from older hosts (60). */
+  stopAfterSilenceSeconds?: number | null
+  /** ...and spell these terms, repo terms first; absent from older hosts. */
+  dictationTerms?: DictationTerm[]
   models: RuntimeSpeechModelSummary[]
 }
 

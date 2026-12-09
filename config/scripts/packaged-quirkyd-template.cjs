@@ -8,20 +8,13 @@
  * reseals after an out-of-band signer (SignPath) rewrote template binaries in `<appDir>`.
  */
 const { createHash } = require('node:crypto')
-const {
-  closeSync,
-  existsSync,
-  openSync,
-  readFileSync,
-  readSync,
-  readdirSync,
-  writeFileSync
-} = require('node:fs')
+const { existsSync, readFileSync, readdirSync, writeFileSync } = require('node:fs')
 const { join, relative, resolve, sep } = require('node:path')
 const {
   QUIRKYD_TEMPLATE_MANIFEST_FILENAME,
   QUIRKYD_TEMPLATE_TARGETS_DIR
 } = require('../../src/shared/quirkyd-artifacts.ts')
+const { isMachO } = require('./is-mac-mach-o.cjs')
 const { verifyPackagedQuirkydTemplate } = require('./verify-packaged-quirkyd-template.cjs')
 const {
   compactPackagedQuirkydRipgrep,
@@ -41,9 +34,6 @@ const quirkydTemplateNodeModulesExtraResource = {
 // Why the whole tree: codesign rejects its ELF/PE payloads, and the darwin ones are signed in
 // afterPack so their new hashes can be resealed into the manifest before the app is sealed.
 const quirkydTemplateMacSignIgnore = ['/quirkyd-template/']
-
-// Mach-O thin (both byte orders, 32/64-bit) and fat headers.
-const MACH_O_MAGICS = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe'])
 
 /** Release packaging sets it; dev and local builds may ship without the template. */
 function isQuirkydTemplateRequired(env = process.env) {
@@ -67,16 +57,6 @@ function assertQuirkydTemplateBuilt(projectDir = join(__dirname, '..', '..'), en
 
 function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
-}
-
-function isMachO(path) {
-  const fd = openSync(path, 'r')
-  try {
-    const header = Buffer.alloc(4)
-    return readSync(fd, header, 0, 4, 0) === 4 && MACH_O_MAGICS.has(header.toString('hex'))
-  } finally {
-    closeSync(fd)
-  }
 }
 
 /** Template-relative paths of the darwin targets' Mach-O files, which macOS signing rewrites. */

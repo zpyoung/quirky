@@ -8,6 +8,8 @@ import { usePageBridgeClient } from '../src/transport/client-context.web'
 import { colors } from '../src/theme/mobile-theme'
 import { themedStyleSheet } from '../src/theme/themed-styles'
 import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
+import { MobileDictationHostProvider } from '../src/dictation/mobile-dictation-host'
+import { MobileDictationPillLayer } from '../src/dictation/MobileDictationPill'
 
 /**
  * The page's root layout, standing where the native `_layout.tsx` does. Without one expo-router
@@ -27,11 +29,14 @@ export default function PageRootLayout() {
   return (
     <SafeAreaFrameContext.Provider value={frame}>
       <SafeAreaInsetsContext.Provider value={insets}>
-        <View style={styles.root}>
-          <SideSafeArea>
-            <Slot />
-          </SideSafeArea>
-        </View>
+        <MobileDictationHostProvider>
+          <View style={styles.root}>
+            <SideSafeArea>
+              <Slot />
+            </SideSafeArea>
+            <MobileDictationPillLayer />
+          </View>
+        </MobileDictationHostProvider>
       </SafeAreaInsetsContext.Provider>
     </SafeAreaFrameContext.Provider>
   )

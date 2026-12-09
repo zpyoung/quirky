@@ -173,8 +173,7 @@ export const MOBILE_WEB_PAGE_ROUTES = [
       'native.audio.read',
       'native.audio.stop'
     ],
-    // `native.media.name` gives a file the composer attaches its real name; an older shell lacks it
-    // and the page names the file from its type, so the attach still works.
-    optionalGrants: ['externalNavigation', 'native.media.name', 'native.pdf.view']
+    // At the route grant ceiling, attachments use type-based names instead of `native.media.name`.
+    optionalGrants: ['externalNavigation', 'native.speech.act', 'native.pdf.view']
   }
 ]

@@ -7,6 +7,7 @@ import {
   audioStopParamsSchema,
   audioStopResultSchema
 } from './bridge-audio-verbs'
+import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import {
   mediaPickParamsSchema,
   mediaPickResultSchema,
@@ -54,6 +55,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.audio.start',
   'native.audio.read',
   'native.audio.stop',
+  BRIDGE_SPEECH_VERB,
   'native.storage.read',
   BRIDGE_DEVICE_ROW_VERB,
   'native.pdf.view'
@@ -163,6 +165,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   'native.audio.read': {
     params: audioReadParamsSchema,
     result: audioReadResultSchema
+  },
+  [BRIDGE_SPEECH_VERB]: {
+    params: speechParamsSchema,
+    result: speechResultSchema
   },
   'native.audio.stop': {
     params: audioStopParamsSchema,

@@ -9,7 +9,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import { triggerError, triggerSuccess } from '../platform/haptics'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
-  CLOUD_MODEL_NEEDS_KEY,
+  cloudModelNeedsKey,
   dictationModelRowAction,
   downloadDictationModel,
   fetchDictationSetup,
@@ -18,6 +18,7 @@ import {
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
+import { translate } from '../i18n/mobile-i18n'
 
 const POLL_INTERVAL_MS = 1500
 
@@ -173,7 +174,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                     </Text>
                   </View>
                   {action === 'needs-api-key' ? (
-                    <Text style={styles.modelStateText}>{CLOUD_MODEL_NEEDS_KEY}</Text>
+                    <Text style={styles.modelStateText}>{cloudModelNeedsKey(translate)}</Text>
                   ) : action === 'in-use' ? (
                     <View style={styles.selectedTag}>
                       <Check size={14} color={colors.statusGreen} strokeWidth={2.4} />

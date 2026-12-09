@@ -19,7 +19,7 @@
       "buildNumber": "1",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Quirky connects to the desktop app on your LAN.",
-        "NSMicrophoneUsageDescription": "Allow Quirky to record voice dictation and transcribe it on your paired desktop.",
+        "NSMicrophoneUsageDescription": "Allow Quirky to use your microphone for voice dictation, transcribed on this phone or on your paired computer.",
         "NSPhotoLibraryUsageDescription": "Allow Quirky to attach photos from your library to a terminal session on your paired desktop.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true,

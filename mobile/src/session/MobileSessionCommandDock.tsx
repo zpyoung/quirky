@@ -1,17 +1,21 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { View, Text, TextInput, Pressable } from 'react-native'
 import { hostOs } from '../platform/host-os'
 import { Keyboard as KeyboardIcon } from 'lucide-react-native'
 import { getTerminalLiveInputKeyboardType } from '../terminal/terminal-keyboard-type'
 import { TextInputModal } from '../components/TextInputModal'
+import { useKeyboardPersistingTaps } from '../platform/keyboard-persisting-taps'
 import { writeTerminalLiveInputText } from '../terminal/terminal-live-input-text-write'
 import { MobileTerminalInputActions } from './MobileTerminalInputActions'
+import { MobileTerminalCommandDictationOverlay } from '../dictation/MobileTerminalCommandDictationOverlay'
 import { MobileTerminalToolbar } from './MobileTerminalToolbar'
 import type { TerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
-import { colors } from '../theme/mobile-theme'
+import { colors, spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
+
+const actionsStyle = { flexDirection: 'row', alignItems: 'center' } as const
 
 // Markdown, file, browser and chat tabs bring their own input; only terminals get the dock and its keys.
 export function sessionCommandDockShown(controller: MobileSessionController): boolean {
@@ -51,6 +55,8 @@ export function MobileSessionCommandDock({
     focusLiveInput,
     dismissSoftwareKeyboard,
     dictation,
+    liveDictationText,
+    bufferedDictationText,
     cancelDictation,
     handleDictationToggle,
     handleDictationPressIn,
@@ -60,18 +66,32 @@ export function MobileSessionCommandDock({
     keyboardHeight,
     keyboardLift
   } = controller
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const dictationCancelRef = useRef<View>(null)
+  const [actionsWidth, setActionsWidth] = useState(0)
   const [draftHandle, setDraftHandle] = useState<string | null>(null)
   if (!sessionCommandDockShown(controller)) {
     return null
   }
+  const showDictation =
+    dictation.isStarting ||
+    dictation.isRecording ||
+    dictation.isProcessing ||
+    dictation.failure != null
+  const toolbarInset = keysInRail ? 0 : spacing.sm + spacing.xs + 1
+  const toolbarVerticalInset = keysInRail ? 0 : spacing.xs + 1
   const trailing = (
-    <>
+    <View
+      style={actionsStyle}
+      onLayout={(event) => setActionsWidth(event.nativeEvent.layout.width)}
+    >
       <MobileTerminalInputActions
         canSend={canSend}
         isAttaching={isAttaching}
         dictation={dictation}
         dictationMode={dictationMode}
         dictationEnabled={dictationEnabled}
+        dictationCancelRef={dictationCancelRef}
         buttonStyle={styles.dictationButton}
         activeButtonStyle={styles.dictationButtonActive}
         disabledButtonStyle={styles.sendButtonDisabled}
@@ -91,10 +111,11 @@ export function MobileSessionCommandDock({
       >
         <KeyboardIcon size={18} color={colors.textPrimary} />
       </Pressable>
-    </>
+    </View>
   )
   return (
     <View
+      ref={keepsKeyboard}
       style={[
         styles.commandDock,
         { paddingBottom: insets.bottom, transform: [{ translateY: -keyboardLift }] }
@@ -110,11 +131,35 @@ export function MobileSessionCommandDock({
           <Text style={styles.accessoryKeyText}>Review staged command</Text>
         </Pressable>
       )}
-      {keysInRail ? (
-        <View style={styles.railTerminalActions}>{trailing}</View>
-      ) : (
-        <MobileTerminalToolbar controller={controller} modifiers={modifiers} trailing={trailing} />
-      )}
+      <View>
+        {keysInRail ? (
+          <View style={styles.railTerminalActions}>{trailing}</View>
+        ) : (
+          <MobileTerminalToolbar
+            controller={controller}
+            modifiers={modifiers}
+            trailing={trailing}
+          />
+        )}
+        {showDictation && actionsWidth > 0 ? (
+          <View
+            style={{
+              position: 'absolute',
+              left: keysInRail ? spacing.sm : toolbarInset,
+              right: actionsWidth + toolbarInset,
+              top: toolbarVerticalInset,
+              bottom: toolbarVerticalInset
+            }}
+          >
+            <MobileTerminalCommandDictationOverlay
+              dictation={dictation}
+              cancelRef={dictationCancelRef}
+              heard={liveDictationText || bufferedDictationText}
+              insetRight={0}
+            />
+          </View>
+        ) : null}
+      </View>
       <View pointerEvents="none" style={styles.liveInputClip}>
         <TextInput
           ref={bindLiveInputField}

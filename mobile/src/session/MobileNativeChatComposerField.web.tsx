@@ -1,18 +1,16 @@
 import { useState } from 'react'
-import { StyleSheet, Text, TextInput, View } from 'react-native'
+import { StyleSheet, TextInput, View } from 'react-native'
 import { colors } from '../theme/mobile-theme'
+import { themedStyles } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { mobileNativeChatInputStyles as inputStyles } from './mobile-native-chat-input-styles'
-import {
-  mobileNativeChatComposerSkillStyles as skillStyles,
-  type MobileNativeChatComposerFieldProps
-} from './mobile-native-chat-composer-field-skill'
+import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
+import { MobileNativeChatComposerFieldCopy } from './MobileNativeChatComposerFieldCopy'
 
-// A textarea cannot style part of its text, so its own text goes clear and a copy laid over it
-// draws the skill. The caret stays visible. Plain object: React Native's types lack `caretColor`.
-function clearText() {
-  return { field: { color: 'transparent', caretColor: colors.textPrimary } }
-}
+// The textarea stays focused and keeps its caret visible while a copy draws the text.
+const textStyles = themedStyles(() => ({
+  clear: { color: 'transparent', caretColor: colors.textPrimary }
+}))
 
 function scrollTopOf(event: unknown): number {
   const target =
@@ -27,36 +25,41 @@ function scrollTopOf(event: unknown): number {
     : 0
 }
 
-/** The composer's text field on the page, where a copy laid over the field draws the skill. */
+/** The composer's text field on the page, where a copy laid over the field draws skills and live dictation. */
 export function MobileNativeChatComposerField({
   value,
   skillToken,
+  dictationPreview = null,
+  placeholder,
   ref,
   ...props
 }: MobileNativeChatComposerFieldProps) {
   useMobileColorScheme()
   const [scrollTop, setScrollTop] = useState(0)
-  // One tree whether or not a skill leads: swapping it would remount the field and drop focus.
+  const [fieldHeight, setFieldHeight] = useState(0)
+  const copied = Boolean(skillToken || dictationPreview)
+  // One tree whether or not a skill or dictation preview leads: swapping it would remount the field and drop focus.
   return (
-    <View style={styles.frame}>
-      {skillToken ? (
-        // Positioned, so it paints over the field: touches pass through to the field below.
-        <View pointerEvents="none" style={styles.copyLayer}>
-          <Text
-            aria-hidden
-            style={[inputStyles.input, styles.copy, { transform: [{ translateY: -scrollTop }] }]}
-          >
-            <Text style={skillStyles.token}>{skillToken}</Text>
-            {value.slice(skillToken.length)}
-          </Text>
-        </View>
+    <View
+      style={styles.frame}
+      onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
+    >
+      {copied ? (
+        <MobileNativeChatComposerFieldCopy
+          value={value}
+          skillToken={skillToken}
+          dictationPreview={dictationPreview}
+          fieldHeight={fieldHeight}
+          scrollTop={scrollTop}
+        />
       ) : null}
       <TextInput
         ref={ref}
         value={value}
-        style={skillToken ? [inputStyles.input, clearText().field] : inputStyles.input}
+        style={copied ? [inputStyles.input, textStyles.clear] : inputStyles.input}
         // Only the copy reads it, and there is a copy only while a skill leads.
         onScroll={skillToken ? (event) => setScrollTop(scrollTopOf(event)) : undefined}
+        placeholder={dictationPreview ? undefined : placeholder}
         {...props}
       />
     </View>
@@ -67,11 +70,5 @@ const styles = StyleSheet.create({
   frame: {
     width: '100%',
     overflow: 'hidden'
-  },
-  copyLayer: {
-    ...StyleSheet.absoluteFillObject
-  },
-  copy: {
-    maxHeight: undefined
   }
 })

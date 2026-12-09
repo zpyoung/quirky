@@ -212,7 +212,7 @@ describe('terminal prompt presentation with the production view, card and compos
       const onMicPressOut = vi.fn()
       await render({ micActive: true, onMicPress, onMicPressOut, dictationMode })
       await render({ permission, micActive: true, onMicPress, onMicPressOut, dictationMode })
-      const stop = tree!.root.findByProps({ accessibilityLabel: 'Stop dictation' })
+      const stop = tree!.root.findByProps({ accessibilityLabel: 'Stop and insert' })
       expect(stop.props.disabled).toBe(false)
       act(() => {
         ;(dictationMode === 'hold' ? stop.props.onPressOut : stop.props.onPress)()

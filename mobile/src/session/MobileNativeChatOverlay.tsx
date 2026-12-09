@@ -50,6 +50,8 @@ type Props = {
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
   micActive: boolean
+  micStarting?: boolean
+  micProcessing?: boolean
   dictationMode: string | undefined
   onMicPressIn: () => void
   onMicPressOut: () => void
@@ -87,6 +89,8 @@ export function MobileNativeChatOverlay({
   structuredComposer = null,
   onMicPress,
   micActive,
+  micStarting = false,
+  micProcessing = false,
   dictationMode,
   onMicPressIn,
   onMicPressOut,
@@ -268,6 +272,8 @@ export function MobileNativeChatOverlay({
                     isAttaching={images.isAttaching}
                     onMicPress={onMicPress}
                     micActive={micActive}
+                    micStarting={micStarting}
+                    micProcessing={micProcessing}
                     dictationMode={dictationMode}
                     onMicPressIn={onMicPressIn}
                     onMicPressOut={onMicPressOut}

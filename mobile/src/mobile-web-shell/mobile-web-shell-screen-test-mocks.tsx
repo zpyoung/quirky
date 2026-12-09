@@ -77,7 +77,14 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
       requestMicrophonePermissionsAsync: () =>
         Promise.resolve({ granted: true, canAskAgain: true, status: 'granted', expires: 'never' }),
       tearDown: () => {},
-      toggleRecording: () => true
+      toggleRecording: () => true,
+      hasNativeSpeech: () => false,
+      speechAvailability: () => Promise.resolve({ status: 'unsupported', locale: null }),
+      speechDownload: () => Promise.resolve(false),
+      speechStart: () => Promise.resolve({ started: false, reason: 'unsupported' }),
+      speechFinish: () => Promise.resolve(''),
+      speechCancel: () => {},
+      speechFeed: () => {}
     }),
     'expo-keep-awake': () => ({
       activateKeepAwakeAsync: () => Promise.resolve(),

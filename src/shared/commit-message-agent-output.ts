@@ -9,6 +9,11 @@ function isJcodeJsonResult(value: unknown): value is JcodeJsonResult {
  *  enclosing fenced code block, lone "Generating…" preamble lines some CLIs
  *  print before the real answer, and a reasoning block the output opens with. */
 export function cleanGeneratedCommitMessage(raw: string): string {
+  return cleanGeneratedText(raw, 'git')
+}
+
+/** `prose` (dictated text) keeps a first line, a fence and list markers that Git text would drop. */
+export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string {
   // Why: agent output can include very large generated bodies; normalize and
   // unwrap by scanning boundaries instead of building newline-sized arrays.
   let text = normalizeGeneratedCommitMessageLineFeeds(raw).trim()
@@ -32,6 +37,10 @@ export function cleanGeneratedCommitMessage(raw: string): string {
   const tokensUsageIndex = text.search(/\n\[Tokens\]\s/)
   if (tokensUsageIndex !== -1) {
     text = text.slice(0, tokensUsageIndex).trimEnd()
+  }
+
+  if (shape === 'prose') {
+    return stripLeadingReasoningBlock(text)
   }
 
   // Why: real commit messages never start with an ellipsis or the word

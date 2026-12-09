@@ -130,6 +130,8 @@ type Props = ComposerTrayProps & {
   isAttaching?: boolean
   onMicPress?: () => void
   micActive?: boolean
+  micStarting?: boolean
+  micProcessing?: boolean
   dictationMode?: string
   onMicPressIn?: () => void
   onMicPressOut?: () => void
@@ -219,6 +221,8 @@ export function MobileNativeChatView({
   isAttaching,
   onMicPress,
   micActive,
+  micStarting,
+  micProcessing,
   dictationMode,
   onMicPressIn,
   onMicPressOut,
@@ -493,6 +497,8 @@ export function MobileNativeChatView({
           isAttaching={isAttaching}
           onMicPress={onMicPress}
           micActive={micActive}
+          micStarting={micStarting}
+          micProcessing={micProcessing}
           dictationMode={dictationMode}
           onMicPressIn={onMicPressIn}
           onMicPressOut={onMicPressOut}
