@@ -21,6 +21,7 @@ import {
 } from './text-search-paths'
 import { ripgrepMatchRanges } from './ripgrep-match-offsets'
 import { decodeRipgrepLine } from './ripgrep-line-decoding'
+import { ripgrepPatternModeArgs } from './ripgrep-pattern-mode-args'
 
 export { MAX_LINE_CONTENT_LENGTH } from './text-search-match-accumulator'
 
@@ -74,9 +75,7 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
   if (opts.wholeWord) {
     args.push('--word-regexp')
   }
-  if (!opts.useRegex) {
-    args.push('--fixed-strings')
-  }
+  args.push(...ripgrepPatternModeArgs(query, opts.useRegex))
   if (opts.includePattern) {
     for (const pat of splitSearchGlobPatterns(opts.includePattern, 'rg')) {
       args.push('--glob', pat)
