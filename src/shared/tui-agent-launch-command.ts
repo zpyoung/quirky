@@ -57,10 +57,13 @@ export function resolveAgentLaunchCommand(args: {
   if (!trailingTokens.ok) {
     return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
   }
+  const optionTokens = args.sessionOptionsOverrideAgentArgs
+    ? removeOverriddenAgentSessionArgs(args.agent, args.sessionOptions, trailingTokens.tokens)
+    : trailingTokens.tokens
   const resolvedOptions = resolveAgentSessionOptionLaunch(
     args.agent,
     args.sessionOptions,
-    args.sessionOptionsOverrideAgentArgs ? [] : trailingTokens.tokens,
+    optionTokens,
     args.includeSessionOptionCatalogDefaults ?? !args.sessionOptionsOverrideAgentArgs
   )
   if (override && args.sessionOptionsOverrideAgentArgs) {
@@ -90,11 +93,7 @@ export function resolveAgentLaunchCommand(args: {
   const commandWithoutSessionOptions = suffix.suffix ? `${command} ${suffix.suffix}` : command
   const commandWithOptions = optionSuffix ? `${command} ${optionSuffix}` : command
   const overrideTokens = args.sessionOptionsOverrideAgentArgs
-    ? insertBeforeTerminator(
-        args.agent,
-        removeOverriddenAgentSessionArgs(args.agent, args.sessionOptions, trailingTokens.tokens),
-        resolvedOptions.args
-      )
+    ? insertBeforeTerminator(args.agent, optionTokens, resolvedOptions.args)
     : []
   const commandWithOverrides = overrideTokens.length
     ? `${command} ${overrideTokens.map((token) => quoteStartupArg(token, args.shell)).join(' ')}`
