@@ -20771,6 +20771,16 @@
     "alwaysForceDeleteBranchesTooltip": "Applies to branches kept after future workspace deletions."
   },
   "worktree": {
+    "setupTrust": {
+      "createdBranchSkipped": "Setup didn't run: this workspace's branch has different quirky.yaml setup commands than the ones you approved.",
+      "changedAgain": "Setup didn't run: this workspace's quirky.yaml changed again since you reviewed it.",
+      "reviewAction": "Review setup",
+      "hostUnsupported": "Approved. Update Quirky on the workspace host to run setup for an existing workspace.",
+      "runFailed": "Could not start setup.",
+      "branchDiffersTitle": "This workspace's branch has different setup commands",
+      "branchDiffersBody": "The workspace was created, but its setup didn't run: its branch's quirky.yaml differs from what you approved. Run these for this workspace only if you trust {{repo}}.",
+      "branchSetupScript": "Branch's setup script"
+    },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
       "review": "Delete with nested worktrees…",

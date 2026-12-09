@@ -27,11 +27,13 @@ import {
   WorktreeRemove,
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
+  WorktreeRunApprovedSetup,
   WorktreeSelector,
   WorktreeSet,
   WorktreeSortOrder,
   WorktreeTeardownMissingTerminalsParams
 } from '../../../../shared/rpc-contract/worktree-params'
+import { runApprovedCreatedWorktreeSetup } from '../../created-worktree-approved-setup'
 import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { readsWorktreeRemovalMarker } from '../worktree-removal-marker-projection'
@@ -48,6 +50,13 @@ export const WORKTREE_METHODS = [
         params.worktreeIds,
         params.connectionId
       )
+  }),
+  defineMethod({
+    name: 'worktree.runApprovedSetup',
+    permission: 'workspace',
+    params: WorktreeRunApprovedSetup,
+    handler: async (params, { runtime }) =>
+      runApprovedCreatedWorktreeSetup(runtime, params.worktree, params.approvedSetupHash)
   }),
   defineMethod({
     name: 'worktree.lineageList',

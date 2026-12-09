@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PendingWorktreeCreation, WorktreeCreationRequest } from './pending-worktree-creation'
 
 const mocks = vi.hoisted(() => ({
-  ensureHooksConfirmed: vi.fn(),
+  ensureHooksApproved: vi.fn(),
   readAndConfirmRuntimeIssueCommand: vi.fn(),
   buildTrustedComposerIssueCommand: vi.fn()
 }))
@@ -51,7 +51,7 @@ beforeEach(() => {
       request
     }
   }
-  mocks.ensureHooksConfirmed.mockResolvedValue('run')
+  mocks.ensureHooksApproved.mockResolvedValue({ decision: 'run' })
 })
 
 describe('worktree script preparation', () => {
@@ -85,7 +85,7 @@ describe('worktree script preparation', () => {
   })
 
   it('does not inspect issue commands when setup trust was refused', async () => {
-    mocks.ensureHooksConfirmed.mockResolvedValue('skip')
+    mocks.ensureHooksApproved.mockResolvedValue({ decision: 'skip' })
     expect(await prepareWorktreeCreationHooks('creation-1', makeRequest())).toMatchObject({
       setupDecision: 'skip'
     })
@@ -104,11 +104,13 @@ describe('worktree script preparation', () => {
   })
 
   it('removes the preparation when the VM recipe is refused', async () => {
-    mocks.ensureHooksConfirmed.mockResolvedValueOnce('run').mockResolvedValueOnce('skip')
+    mocks.ensureHooksApproved
+      .mockResolvedValueOnce({ decision: 'run' })
+      .mockResolvedValueOnce({ decision: 'skip' })
     const request = makeRequest()
     request.hookPreparation = { executionHostId: 'ssh:remote-1', confirmVmRecipe: true }
     expect(await prepareWorktreeCreationHooks('creation-1', request)).toBeNull()
-    expect(mocks.ensureHooksConfirmed).toHaveBeenLastCalledWith(
+    expect(mocks.ensureHooksApproved).toHaveBeenLastCalledWith(
       expect.any(Function),
       'repo-1',
       'vmRecipe',

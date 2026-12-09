@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => {
     resolvePrBase: vi.fn(),
     checkRuntimeHooks: vi.fn(),
     callRuntimeRpc: vi.fn(),
-    ensureHooksConfirmed: vi.fn(),
+    ensureHooksApproved: vi.fn(),
     store
   }
 })
@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.store } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), message: vi.fn() } }))
 vi.mock('@/lib/ensure-hooks-confirmed', () => ({
-  ensureHooksConfirmed: mocks.ensureHooksConfirmed
+  ensureHooksApproved: mocks.ensureHooksApproved
 }))
 vi.mock('@/lib/connection-context', () => ({ getConnectionId: () => null }))
 vi.mock('@/runtime/runtime-hooks-client', () => ({ checkRuntimeHooks: mocks.checkRuntimeHooks }))
@@ -27,7 +27,7 @@ import { launchWorkItemDirect } from './launch-work-item-direct'
 describe('launchWorkItemDirect owner row', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.ensureHooksConfirmed.mockResolvedValue('run')
+    mocks.ensureHooksApproved.mockResolvedValue({ decision: 'run' })
     vi.stubGlobal('window', { api: { worktrees: { resolvePrBase: mocks.resolvePrBase } } })
     mocks.checkRuntimeHooks.mockResolvedValue({
       hasHooks: false,
@@ -75,7 +75,7 @@ describe('launchWorkItemDirect owner row', () => {
     })
 
     expect(mocks.checkRuntimeHooks).toHaveBeenCalledWith('runtime:env-b', 'repo-1')
-    expect(mocks.ensureHooksConfirmed).toHaveBeenCalledWith(
+    expect(mocks.ensureHooksApproved).toHaveBeenCalledWith(
       expect.anything(),
       'repo-1',
       'setup',

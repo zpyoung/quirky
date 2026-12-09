@@ -186,6 +186,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
       defaultTabs,
       warning,
       effectiveDecision,
+      setupTrustMismatch,
       hookFound,
       shouldRunSetup,
       didStartInProcessSetupHook
@@ -290,6 +291,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
           }
         : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
+      ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
       ...(warning ? { warning } : {}),
       ...(portRangeExhausted ? { portBlockWarning: PORT_RANGE_EXHAUSTED_WARNING } : {}),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),

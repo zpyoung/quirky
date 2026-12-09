@@ -15,6 +15,8 @@ export type CreateWorktreeCallOptions = {
   /** Lets the owning runtime launch and prefill a task agent without first creating an idle shell. */
   startupDraft?: string
   setupOnly?: boolean
+  /** SHA-256 of the setup content the user approved; the host runs shared setup only if the created branch's matches. */
+  approvedSetupHash?: string
   /** True only when `name` came from the creature-name generator; gates host-side retirement. */
   nameWasGenerated?: boolean
   displayNameKind?: CreateWorktreeArgs['displayNameKind']
@@ -56,6 +58,9 @@ function sharedCreateFields(
     ...(attempt.branchNameOverride ? { branchNameOverride: attempt.branchNameOverride } : {}),
     setupDecision: request.setupDecision,
     ...(options?.setupOnly !== undefined ? { setupOnly: options.setupOnly } : {}),
+    ...(options?.approvedSetupHash !== undefined
+      ? { approvedSetupHash: options.approvedSetupHash }
+      : {}),
     sparseCheckout: request.sparseCheckout,
     ...(request.displayName ? { displayName: request.displayName } : {}),
     ...((request.displayNameKind ?? options?.displayNameKind)
