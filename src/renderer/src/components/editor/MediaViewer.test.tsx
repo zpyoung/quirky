@@ -24,7 +24,7 @@ describe('MediaViewer', () => {
       root.render(
         <StrictMode>
           <MediaViewer
-            src="orca-media://file/token"
+            src="quirky-media://file/token"
             mimeType="video/mp4"
             filePath="clip.mp4"
             canOpenLocally
