@@ -55,6 +55,7 @@ export const gitApi = {
     filePath: string
     staged: boolean
     compareAgainstHead?: boolean
+    oldPath?: string
     connectionId?: string
     requestToken?: string
   }) => ipcRenderer.invoke('git:diff', args),

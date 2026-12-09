@@ -78,13 +78,11 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     commit: (worktreePath, message) => commitChanges(worktreePath, message, interactive),
     getStagedCommitContext: (worktreePath) => getStagedCommitContext(worktreePath, interactive),
     getDiff: (worktreePath, filePath, staged, compareAgainstHead, diffOptions) =>
-      getDiff(
-        worktreePath,
-        filePath,
-        staged,
-        compareAgainstHead,
-        diffOptions?.signal ? { ...interactive, signal: diffOptions.signal } : interactive
-      ),
+      getDiff(worktreePath, filePath, staged, compareAgainstHead, {
+        ...interactive,
+        ...(diffOptions?.signal ? { signal: diffOptions.signal } : {}),
+        ...(diffOptions?.oldPath ? { oldPath: diffOptions.oldPath } : {})
+      }),
     stageFile: (worktreePath, filePath) => stageFile(worktreePath, filePath, interactive),
     unstageFile: (worktreePath, filePath) => unstageFile(worktreePath, filePath, interactive),
     bulkStageFiles: async (worktreePath, filePaths, scope) => {

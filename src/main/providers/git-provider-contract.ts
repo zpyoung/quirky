@@ -36,7 +36,7 @@ export type IGitProvider = {
     filePath: string,
     staged: boolean,
     compareAgainstHead?: boolean,
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; oldPath?: string }
   ): Promise<GitDiffResult>
   stageFile(worktreePath: string, filePath: string): Promise<void>
   unstageFile(worktreePath: string, filePath: string): Promise<void>
