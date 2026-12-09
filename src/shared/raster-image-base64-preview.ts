@@ -133,10 +133,10 @@ export function decodeBase64Prefix(content: string, maxBytes: number): Uint8Arra
 
 // First probe: past every fixed-offset header (PNG 24, GIF 10, WebP 30, BMP 26) and a JFIF-only
 // JPEG's SOF, so an icon or screenshot is measured from its first bytes instead of its last.
-const RASTER_IMAGE_HEADER_PROBE_BYTES = 64
+export const RASTER_IMAGE_HEADER_PROBE_BYTES = 64
 // Growth per miss. JPEG SOF sits past however much EXIF/ICC/MPF the camera wrote, so the probe
 // widens geometrically: total decoded stays within ~1.07x of the bytes the header actually needed.
-const RASTER_IMAGE_HEADER_PROBE_GROWTH = 16
+export const RASTER_IMAGE_HEADER_PROBE_GROWTH = 16
 
 /**
  * Whether the encoded dimensions are known to exceed the preview limits.

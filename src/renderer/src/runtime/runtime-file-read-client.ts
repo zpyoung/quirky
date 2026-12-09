@@ -64,7 +64,9 @@ export async function readRuntimeFileContent({
       filePath,
       connectionId,
       includeLocalLogMetadata,
-      ...localAccess(connectionId, access)
+      ...localAccess(connectionId, access),
+      // A viewer reads images and PDFs by URL; baseline checks keep base64.
+      ...(pageOversizedBinary && !connectionId ? { rangePreview: true } : {})
     })
   }
   if (terminalArtifactGrantId) {

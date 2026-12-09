@@ -25,7 +25,8 @@ import { recordCrashBreadcrumb } from '../../crash-reporting/crash-breadcrumb-st
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from '../readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
 import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-handler'
-import { grantRemoteFilePreview, readMediaPreview } from '../../media/media-preview-protocol'
+import { grantRemoteFilePreview, readLocalFilePreview } from '../../media/media-preview-protocol'
+import { readPreviewGrantRange } from '../../media/preview-grant-range-read'
 import { parseRemoteFilePreviewAddress } from '../../../shared/remote-file-preview-address'
 import {
   readLocalFileContent,
@@ -84,13 +85,17 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
         connectionId?: string
         includeLocalLogMetadata?: boolean
         access?: LocalFileAccess
+        /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
+        rangePreview?: boolean
       }
     ): Promise<LocalFileContent> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
       const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
-      const media = readMediaPreview(event, args, store)
+      const media = await readLocalFilePreview(event, args, store, {
+        documents: args.rangePreview === true
+      })
       if (media) {
         return media
       }
@@ -98,6 +103,12 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
         ? readLocalLogSnapshot(filePath)
         : readLocalFileContent(filePath)
     }
+  )
+
+  ipcMain.handle(
+    'fs:readPreviewRange',
+    (event, args: { url: string; offset: number; length: number }) =>
+      readPreviewGrantRange(event.sender, String(args?.url), args?.offset, args?.length)
   )
 
   ipcMain.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {

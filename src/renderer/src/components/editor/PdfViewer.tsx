@@ -34,7 +34,12 @@ const SCALE_STEP = 1.25
 const SCALE_BOUNDS = { min: MIN_SCALE, max: MAX_SCALE, step: SCALE_STEP }
 
 type PdfViewerProps = {
+  /** Base64 bytes, for git blobs, diffs and the web client. */
   content: string
+  /** An quirky-media URL pdf.js reads by range; wins over `content`. */
+  src?: string
+  /** The file's size, which pdf.js needs to read `src` by range. */
+  byteSize?: number
   filePath: string
   // Why: callers that do not have an owner identity (for example diff and
   // conflict panes) must not persist a preference under a path-only key.
@@ -55,6 +60,8 @@ export default function PdfViewer(props: PdfViewerProps): JSX.Element {
 
 function PdfDocumentViewer({
   content,
+  src,
+  byteSize,
   filePath,
   preferenceKey = null,
   scrollCacheKey = null
@@ -138,9 +145,9 @@ function PdfDocumentViewer({
   }, [filePath, preferenceKey, recordScalePreference, scrollCacheKey])
 
   useEffect(() => {
-    loaderRef.current?.load(cleanedContent)
+    loaderRef.current?.load(src ? { url: src, length: byteSize } : { base64: cleanedContent })
     // Why: owner changes must load again even when the bytes are identical.
-  }, [cleanedContent, filePath, preferenceKey, scrollCacheKey])
+  }, [byteSize, cleanedContent, filePath, preferenceKey, scrollCacheKey, src])
 
   const closeFindBar = useCallback(() => {
     const eventBus = eventBusRef.current

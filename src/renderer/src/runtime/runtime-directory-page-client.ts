@@ -49,7 +49,7 @@ export async function readRuntimeDirectoryPage(
   context: RuntimeFileOperationArgs,
   dirPath: string,
   page: { after?: DirEntryCursor; limit: number },
-  options: { followSymlinks?: boolean; wakeWslDistro?: boolean } = {}
+  options: { followSymlinks?: boolean } = {}
 ): Promise<DirEntryPage> {
   const remoteArgs = getRemoteFileArgs(context, dirPath)
   if (!remoteArgs || !hostServesDirPages(remoteArgs.target.environmentId)) {
