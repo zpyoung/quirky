@@ -19,6 +19,7 @@ import { isGitObjectId, isUsableRestStackMetadata } from './rest-stack-metadata-
 import { revalidateGitHubRestJson } from '../../github-rest-revalidation'
 import { noteRepositoryRateLimitSpend } from '../../rate-limit'
 import { readPullRequestSidebarQuery } from './pull-request-sidebar-query'
+import { readBatchedPullRequestSidebarQuery } from './pull-request-sidebar-batch'
 export async function getRestPRByNumber(
   ownerRepo: GitHubApiRepository,
   number: number,
@@ -58,12 +59,14 @@ export async function getPRByNumber(
   ghOptions: ReturnType<typeof ghRepoExecOptions>,
   executionScope: string,
   knownPullRequestData?: PullRequestLookupData | null,
-  options: { includeStackSummary?: boolean } = {}
+  options: { includeStackSummary?: boolean; batchSidebar?: boolean } = {}
 ): Promise<PullRequestLookupData | null> {
   try {
     const sidebarData =
       options.includeStackSummary && knownPullRequestData === undefined
-        ? await readPullRequestSidebarQuery(ownerRepo, number, ghOptions)
+        ? options.batchSidebar
+          ? await readBatchedPullRequestSidebarQuery(ownerRepo, number, ghOptions, executionScope)
+          : await readPullRequestSidebarQuery(ownerRepo, number, ghOptions)
         : undefined
     if (sidebarData === null) {
       return null
@@ -133,6 +136,7 @@ export async function lookupPRByNumber(args: {
   ghOptions: ReturnType<typeof ghRepoExecOptions>
   executionScope: string
   policy?: PullRequestLookupPolicy
+  batchSidebar?: boolean
 }): Promise<{ data: PullRequestLookupData | null; dataRepo: OwnerRepo | null }> {
   for (const candidate of args.candidates) {
     if (args.policy?.isRejected(candidate, args.number)) {
@@ -145,7 +149,7 @@ export async function lookupPRByNumber(args: {
         args.ghOptions,
         args.executionScope,
         undefined,
-        { includeStackSummary: true }
+        { includeStackSummary: true, batchSidebar: args.batchSidebar }
       )
       if (!linkedData || (args.policy && !(await args.policy.accepts(linkedData, candidate)))) {
         continue

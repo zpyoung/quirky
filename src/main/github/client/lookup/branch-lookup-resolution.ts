@@ -135,7 +135,8 @@ export async function resolvePRForBranchOutcome(input: {
       candidates,
       number: linkedPRNumber,
       ghOptions,
-      executionScope
+      executionScope,
+      batchSidebar: true
     })
     data = exactLookup.data
     dataRepo = exactLookup.dataRepo
