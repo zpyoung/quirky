@@ -350,6 +350,21 @@ describe('quirky cli browser page targeting', () => {
     )
   })
 
+  it('prints a terminal-safe URL if Quirky cannot open the browser', async () => {
+    queueFixtures(
+      callMock,
+      worktreeListFixture([buildWorktree('/tmp/repo/feature', 'feature/foo')])
+    )
+    callMock.mockRejectedValueOnce(new RuntimeClientError('browser_error', 'No browser host'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await main(['open-url', '--url', 'https://example.com/\x1b[0m\nlogin'], '/tmp/repo/feature')
+
+    expect(error).toHaveBeenCalledWith(
+      'No browser host\nOpen it in a browser yourself: https://example.com/\\x1b[0m\\x0alogin'
+    )
+  })
+
   it('passes tab profile updates through by page id', async () => {
     queueFixtures(
       callMock,
