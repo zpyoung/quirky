@@ -80,7 +80,10 @@ describe('Open in VS Code for a workspace on a server Quirky reaches through an 
     listRuntimeEnvironments: ListRuntimeEnvironments,
     request: { connectionId: string; ownerHostId: string }
   ): Promise<unknown> {
-    registerShellHandlers({ getSshTarget: (id) => targets.get(id) }, listRuntimeEnvironments)
+    registerShellHandlers(
+      { getSshTarget: (id) => targets.get(id), getSettings: () => ({ openInApplications: [] }) },
+      listRuntimeEnvironments
+    )
     const call = handleMock.mock.calls.find((entry) => entry[0] === 'shell:openInExternalEditor')
     return call?.[1]({}, { path: '/home/ada/project', command: 'code', ...request })
   }

@@ -17,6 +17,7 @@ import {
   resolveExternalEditorLaunchSpec,
   resolveVsCodeRemoteSshLaunchSpec
 } from '../external-editor-launch'
+import { resolveOpenInEditorCommand } from '../open-in-editor-command'
 import { resolveVsCodeSshAuthority } from '../ssh/config/vscode-ssh-authority'
 import { toSshExecutionHostId } from '../../shared/execution-host'
 import {
@@ -57,11 +58,19 @@ async function openInFileManager(
   }
 }
 
+type ShellHandlerStore = Pick<Store, 'getSshTarget'> & {
+  getSettings: () => Pick<ReturnType<Store['getSettings']>, 'openInApplications'>
+}
+
 async function openInExternalEditor(
-  store: Pick<Store, 'getSshTarget'>,
+  store: ShellHandlerStore,
   request: ShellOpenExternalEditorRequest,
   listRuntimeEnvironments: ListRuntimeEnvironments
 ): Promise<ShellOpenExternalEditorResult> {
+  const command = resolveOpenInEditorCommand(request, store.getSettings().openInApplications)
+  if (command === null) {
+    return { ok: false, reason: 'launch-failed' }
+  }
   const connectionId = request.connectionId?.trim()
   if (connectionId) {
     const sshTarget = store.getSshTarget(connectionId)
@@ -83,11 +92,7 @@ async function openInExternalEditor(
     if (!authority.ok) {
       return authority
     }
-    const launchSpec = resolveVsCodeRemoteSshLaunchSpec(
-      request.command,
-      request.path,
-      authority.authority
-    )
+    const launchSpec = resolveVsCodeRemoteSshLaunchSpec(command, request.path, authority.authority)
     if (!launchSpec) {
       return { ok: false, reason: 'remote-editor-unsupported' }
     }
@@ -105,7 +110,7 @@ async function openInExternalEditor(
   }
   try {
     // Why the UNC path for a WSL owner: VS Code and Cursor turn it into `--remote wsl+<distro>`.
-    await launchExternalEditor(resolveExternalEditorLaunchSpec(request.command, target.path))
+    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, target.path))
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }
@@ -146,7 +151,7 @@ async function openWithSystemDefault(
 }
 
 export function registerShellHandlers(
-  store: Pick<Store, 'getSshTarget'>,
+  store: ShellHandlerStore,
   listRuntimeEnvironments: ListRuntimeEnvironments = listAppRuntimeEnvironments
 ): void {
   ipcMain.handle(

@@ -164,7 +164,7 @@ describe('WorktreeOpenInMenu', () => {
 
     expect(openInExternalEditorMock).toHaveBeenCalledWith({
       path: '/tmp/workspace',
-      command: undefined,
+      openInApplicationId: undefined,
       connectionId: null,
       ownerHostId: 'local'
     })
@@ -188,7 +188,7 @@ describe('WorktreeOpenInMenu', () => {
     expect(openInFileManagerMock).toHaveBeenCalledWith('/tmp/workspace', 'local')
     expect(openInExternalEditorMock).toHaveBeenCalledWith({
       path: '/tmp/workspace',
-      command: 'cursor',
+      openInApplicationId: undefined,
       connectionId: undefined,
       ownerHostId: 'local'
     })
@@ -228,7 +228,7 @@ describe('WorktreeOpenInMenu', () => {
     })
     expect(openInExternalEditorMock).toHaveBeenCalledWith({
       path: '/tmp/workspace',
-      command: 'cursor',
+      openInApplicationId: undefined,
       connectionId: null,
       ownerHostId: 'local'
     })
@@ -290,7 +290,7 @@ describe('WorktreeOpenInMenu', () => {
 
     expect(openInExternalEditorMock).toHaveBeenCalledWith({
       path: '/home/ada/project',
-      command: 'code',
+      openInApplicationId: undefined,
       connectionId: 'ssh-1',
       ownerHostId: 'ssh:ssh-1'
     })
@@ -445,7 +445,7 @@ describe('WorktreeOpenInMenu', () => {
 
       expect(openInExternalEditorMock).toHaveBeenCalledWith({
         path: '/home/ada/project',
-        command: 'code',
+        openInApplicationId: undefined,
         connectionId: 'ssh-1',
         ownerHostId: 'runtime:managed-owner'
       })
