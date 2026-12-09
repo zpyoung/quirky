@@ -8,6 +8,7 @@ import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type Database from '../sqlite/sync-database'
 import { QuirkyRuntimeService } from './quirky-runtime'
+import { publishHeadlessRuntimeGraph } from './headless-runtime-graph'
 import { OrchestrationDb } from './orchestration/db'
 import { RpcDispatcher } from './rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from './rpc/methods/orchestration'
@@ -89,6 +90,8 @@ export function createRuntime(
   options: {
     connectionId?: string
     isWsl?: boolean
+    /** A headless serve: no window, only the empty headless graph. */
+    headless?: boolean
     getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent
@@ -126,6 +129,10 @@ export function createRuntime(
     options.isWsl
   )
   runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
+  if (options.headless) {
+    publishHeadlessRuntimeGraph(runtime)
+    return { runtime, write }
+  }
   runtime.attachWindow(1)
   runtime.syncWindowGraph(1, {
     tabs: [

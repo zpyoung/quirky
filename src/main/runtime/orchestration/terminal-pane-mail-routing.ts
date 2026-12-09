@@ -1,6 +1,7 @@
 import type { RuntimeTerminalAgentPresenceOptions } from '../runtime-terminal-agent-presence'
 import { QuirkyRuntimeWithPruneMobileSessionTabGroupLayout } from '../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
-import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
+import type { RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
+import type { OrchestrationMailboxLeaf } from './mailbox-owner'
 import { isTerminalLeafId, makePaneKey, parsePaneKey } from '../../../shared/stable-pane-id'
 import {
   detectAgentStatusFromTitle,
@@ -384,7 +385,7 @@ export abstract class QuirkyRuntimeWithGetPtyRecordForPaneKey extends QuirkyRunt
     }
   }
 
-  protected deliverPendingMessagesForLeaf(leaf: RuntimeLeafRecord): void {
+  protected deliverPendingMessagesForLeaf(leaf: OrchestrationMailboxLeaf): void {
     this.orchestrationMailboxNotifications.deliverForLeaf(leaf)
   }
 }
