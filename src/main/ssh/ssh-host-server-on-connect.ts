@@ -52,6 +52,7 @@ export type HostServerOnConnectResult =
       reason: SshManagedServerRelayReason
       /** A blocker the user must act on, or why quirkyd can't run on this host. */
       detail?: string
+      code?: string
       terminals?: number
       terminalsElsewhere?: boolean
       canLeaveBehind?: true
@@ -270,7 +271,10 @@ function deferred(
 ): Promise<HostServerOnConnectResult> {
   console.warn(`[ssh] Managed Quirky server setup deferred (${result.code}):`, result.reason)
   const unavailable = classifyQuirkydHostUnavailable({ code: result.code })
-  return unfinished(target, deps, unavailable, empty, 'deferred', { detail: result.reason })
+  return unfinished(target, deps, unavailable, empty, 'deferred', {
+    detail: result.reason,
+    code: result.code
+  })
 }
 
 /**
@@ -299,6 +303,7 @@ async function unfinished(
       route: 'unserved',
       reason,
       detail: boundedDetail(failure.detail),
+      ...(failure.code ? { code: failure.code } : {}),
       ...(failure.contactLost ? { contactLost: true as const } : {}),
       ...(failure.nodeDownloadBlocked ? { nodeDownloadBlocked: failure.nodeDownloadBlocked } : {}),
       ...(held ? { held: true as const } : {})
