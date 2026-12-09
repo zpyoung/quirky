@@ -5,8 +5,12 @@ import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { readRecord, readString } from './guest-frame-input-sessions'
 import { AgentBrowserBridgeExecution } from './agent-browser-bridge-execution'
+import { isEmbeddedGuest } from './guest-direct-key-input'
+import { enablePageFocusEmulation } from './agent-input-focus-guard'
 
 export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
+
+type ElementFunctionOptions = { args?: unknown[]; userGesture?: boolean; movesFocus?: boolean }
 
 export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeExecution {
   /** Runs a browser-element-functions action on the element the helper resolves, in its own frame. */
@@ -15,7 +19,7 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     element: string,
     action: string,
     functionDeclaration: string,
-    args: unknown[] = []
+    options: ElementFunctionOptions = {}
   ): Promise<unknown> {
     const target = await this.captureElement(sessionName, element)
     return await this.callElementFunction(
@@ -24,9 +28,7 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
       element,
       action,
       functionDeclaration,
-      {
-        args
-      }
+      options
     )
   }
 
@@ -62,21 +64,33 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     element: string,
     action: string,
     functionDeclaration: string,
-    { args = [], userGesture = false }: { args?: unknown[]; userGesture?: boolean } = {}
+    { args = [], userGesture = false, movesFocus = false }: ElementFunctionOptions = {}
   ): Promise<unknown> {
-    const response = await this.sendElementCdpCommand(
-      sessionName,
-      wc,
-      'Runtime.callFunctionOn',
-      {
-        objectId: captured.objectId,
-        functionDeclaration,
-        arguments: args.map((value) => ({ value })),
-        returnByValue: true,
-        ...(userGesture ? { userGesture } : {})
-      },
-      captured.sessionId
-    )
+    const release =
+      movesFocus && isEmbeddedGuest(wc)
+        ? await this.browserManager.guardUserFocusForAgentInput(wc.id)
+        : null
+    let response: unknown
+    try {
+      if (movesFocus) {
+        await enablePageFocusEmulation((method, params) => sendGuestCdpCommand(wc, method, params))
+      }
+      response = await this.sendElementCdpCommand(
+        sessionName,
+        wc,
+        'Runtime.callFunctionOn',
+        {
+          objectId: captured.objectId,
+          functionDeclaration,
+          arguments: args.map((value) => ({ value })),
+          returnByValue: true,
+          ...(userGesture ? { userGesture } : {})
+        },
+        captured.sessionId
+      )
+    } finally {
+      release?.()
+    }
     const exception = readRecord(response, 'exceptionDetails')
     if (exception) {
       const description = readString(readRecord(exception, 'exception'), 'description')
