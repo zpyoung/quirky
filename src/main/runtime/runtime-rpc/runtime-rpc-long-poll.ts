@@ -60,6 +60,8 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
     return 'browser-host'
   }
   if (
+    request.method === 'agent.send' ||
+    request.method === 'agent.wait' ||
     request.method === 'terminal.wait' ||
     request.method === 'ask.wait' ||
     request.method === 'browser.downloadCopyStream' ||

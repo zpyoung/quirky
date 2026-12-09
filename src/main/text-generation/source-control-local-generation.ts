@@ -44,6 +44,7 @@ export function runLocalPlanForAgent(input: {
       emptyResultName: input.emptyResultName,
       operation: input.operation,
       wslDistro: input.target.wslDistro,
+      laneId: input.target.laneId,
       holdHomeLockUntilExit,
       spawnAgent: input.spawnAgent
     })
@@ -59,7 +60,7 @@ function runCodexLocalPlanUnderHomeLock(
   operation: TextGenerationOperation,
   commandEnv?: Record<string, string>
 ): Promise<InternalTextGenerationResult> {
-  const laneKey = localGenerationLaneKey(operation, target.cwd)
+  const laneKey = localGenerationLaneKey(operation, target.cwd, target.laneId)
   let canceledWhileQueued = false
   let publishResult!: (result: InternalTextGenerationResult) => void
   let rejectResult!: (error: unknown) => void

@@ -157,6 +157,7 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:getPageSiteDisplay',
   'browser:zoomPage',
   'browser:setPageSiteColorScheme',
+  'browser:insertDictationText',
   'browser:publishClientPageMetadata',
   'browser:cancelDownload',
   'browser:session:listProfiles',
@@ -388,7 +389,8 @@ describe('doc preview tool authorization', () => {
         browserPageId: preview.browserPageId,
         profileId: preview.browserPageId,
         environmentId: preview.browserPageId,
-        sshTargetId: preview.browserPageId
+        sshTargetId: preview.browserPageId,
+        text: 'dictated text'
       })
     } catch {
       // A malformed-for-this-channel payload may throw; the claim is about which registry was read.

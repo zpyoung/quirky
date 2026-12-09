@@ -16,6 +16,15 @@ export type MutationReplayNudge =
 
 const CALLER_QUIRKY_SESSION_ID_KEY = '__quirkyCallerQuirkySessionId'
 
+export function agentSendCallerFingerprint(
+  transportFingerprint: string,
+  sessionId?: QuirkySessionId
+): string {
+  return sessionId
+    ? hashCanonical(['agent.send', transportFingerprint, sessionId])
+    : transportFingerprint
+}
+
 export function replayStableCallerParams(
   runtime: QuirkyRuntimeService,
   params: unknown,

@@ -181,6 +181,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'worktreeTag.': legacy('worktree'),
 
   // Desktop and mobile plumbing an agent has no reason to call.
+  'agentCliUpdate.': internal('desktop agent CLI maintenance'),
   'agentSessionAttachment.': internal('chat attachment upload for desktop and mobile clients'),
   'avatar.': internal('avatar state for the desktop, phone and quirky avatar commands'),
   'avatarInbox.': internal('avatar inbox mirroring between paired desktops'),

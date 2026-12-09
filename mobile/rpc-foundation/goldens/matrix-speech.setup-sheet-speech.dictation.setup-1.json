@@ -4,7 +4,7 @@
   "family": "speech.setup-sheet",
   "namedDeltas": [],
   "values": {
-    "05fbe06034a1": {
+    "0f9e37a09b1e": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -16,6 +16,7 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -35,46 +36,6 @@
           "ok": true
         }
       }
-    },
-    "0769edb160f1": {
-      "name": "speech.dictation.setup#1",
-      "ordinal": 7,
-      "args": [
-        {
-          "name": "method",
-          "value": "speech.dictation.setup"
-        },
-        {
-          "name": "params",
-          "value": {
-            "enabled": true,
-            "modelId": "whisper-small"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-4",
-          "ok": true,
-          "result": {
-            "$rpc": "null"
-          }
-        }
-      }
-    },
-    "0e61f11d0307": {
-      "name": "speech.models.delete#1",
-      "ordinal": 6,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.delete\",\"params\":{\"modelId\":\"whisper-small\"}}"
     },
     "2d0263e221bc": {
       "status": "rejected",
@@ -96,7 +57,7 @@
         "isRpcDeliveryUnknown": false
       }
     },
-    "38ccf3e1658f": {
+    "3808b26266c9": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -108,6 +69,44 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
+            "modelId": "whisper-small"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
+          "id": "frame-4",
+          "ok": false
+        }
+      }
+    },
+    "3c5a9ef6b251": {
+      "name": "speech.dictation.setup#1",
+      "ordinal": 7,
+      "args": [
+        {
+          "name": "method",
+          "value": "speech.dictation.setup"
+        },
+        {
+          "name": "params",
+          "value": {
+            "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -139,17 +138,7 @@
         }
       }
     },
-    "4f793e38be31": {
-      "name": "speech.models.list#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.list\",\"params\":null}"
-    },
-    "694b34cbeee9": {
-      "name": "speech.models.download#1",
-      "ordinal": 4,
-      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.download\",\"params\":{\"modelId\":\"whisper-small\"}}"
-    },
-    "6ba3d1a9149b": {
+    "53373cb074d6": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -161,6 +150,7 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -185,18 +175,35 @@
         }
       }
     },
-    "6c40f11805ec": {
+    "5a366f7b9473": {
       "name": "speech.models.list#1",
-      "ordinal": 1,
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.list\",\"params\":{\"locale\":\"en-US\"}}"
+    },
+    "5cb97c1dcba7": {
+      "name": "speech.models.delete#1",
+      "ordinal": 6,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.delete\",\"params\":{\"modelId\":\"whisper-small\",\"locale\":\"en-US\"}}"
+    },
+    "694b34cbeee9": {
+      "name": "speech.models.download#1",
+      "ordinal": 4,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.download\",\"params\":{\"modelId\":\"whisper-small\"}}"
+    },
+    "6b38743aa642": {
+      "name": "speech.dictation.setup#1",
+      "ordinal": 7,
       "args": [
         {
           "name": "method",
-          "value": "speech.models.list"
+          "value": "speech.dictation.setup"
         },
         {
           "name": "params",
           "value": {
-            "$rpc": "null"
+            "enabled": true,
+            "locale": "en-US",
+            "modelId": "whisper-small"
           }
         },
         {
@@ -211,23 +218,18 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "id": "frame-1",
+          "id": "frame-4",
           "ok": true,
           "result": {
-            "enabled": true,
-            "models": [
-              {
-                "id": "whisper-small",
-                "name": "Small",
-                "status": "ready"
-              }
-            ],
-            "selectedModelId": "whisper-small"
+            "error": {
+              "message": "inner refused"
+            },
+            "ok": false
           }
         }
       }
     },
-    "7911f62de742": {
+    "7b6fb2fb65fa": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -239,6 +241,7 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -293,7 +296,12 @@
         "selectedModelId": "whisper-small"
       }
     },
-    "91009682699e": {
+    "9e9e6f88aa38": {
+      "name": "speech.dictation.setup#1",
+      "ordinal": 8,
+      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"speech.dictation.setup\",\"params\":{\"enabled\":true,\"modelId\":\"whisper-small\",\"locale\":\"en-US\"}}"
+    },
+    "9ed67ae1af43": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -305,6 +313,7 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -342,7 +351,7 @@
         "selectedModelId": "whisper-small"
       }
     },
-    "a4f025fdf290": {
+    "a5b157b00c91": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -354,6 +363,7 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -372,47 +382,8 @@
           "id": "frame-4",
           "ok": true,
           "result": {
-            "error": {
-              "message": "inner refused"
-            },
-            "ok": false
+            "error": "refused"
           }
-        }
-      }
-    },
-    "a6afe02ecf38": {
-      "name": "speech.dictation.setup#1",
-      "ordinal": 7,
-      "args": [
-        {
-          "name": "method",
-          "value": "speech.dictation.setup"
-        },
-        {
-          "name": "params",
-          "value": {
-            "enabled": true,
-            "modelId": "whisper-small"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": "outer refused"
-          },
-          "id": "frame-4",
-          "ok": false
         }
       }
     },
@@ -460,7 +431,17 @@
         }
       }
     },
-    "b54630107142": {
+    "b948e8307e81": {
+      "status": "rejected",
+      "startedAt": 0,
+      "settledAt": 0,
+      "error": {
+        "category": "Error",
+        "message": "Unknown method",
+        "isRpcDeliveryUnknown": false
+      }
+    },
+    "ba9d4ad6b1e4": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -472,6 +453,7 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -493,51 +475,6 @@
         }
       }
     },
-    "b948e8307e81": {
-      "status": "rejected",
-      "startedAt": 0,
-      "settledAt": 0,
-      "error": {
-        "category": "Error",
-        "message": "Unknown method",
-        "isRpcDeliveryUnknown": false
-      }
-    },
-    "c2b954773835": {
-      "name": "speech.dictation.setup#1",
-      "ordinal": 7,
-      "args": [
-        {
-          "name": "method",
-          "value": "speech.dictation.setup"
-        },
-        {
-          "name": "params",
-          "value": {
-            "enabled": true,
-            "modelId": "whisper-small"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-4",
-          "ok": true,
-          "result": {
-            "error": "refused"
-          }
-        }
-      }
-    },
     "c7584e82c72f": {
       "status": "rejected",
       "startedAt": 0,
@@ -548,7 +485,7 @@
         "isRpcDeliveryUnknown": true
       }
     },
-    "d8c329a93e43": {
+    "c821c61e6c0a": {
       "name": "speech.models.delete#1",
       "ordinal": 5,
       "args": [
@@ -559,6 +496,7 @@
         {
           "name": "params",
           "value": {
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -584,6 +522,48 @@
         }
       }
     },
+    "cdbd82bd2885": {
+      "name": "speech.models.list#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "speech.models.list"
+        },
+        {
+          "name": "params",
+          "value": {
+            "locale": "en-US"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "enabled": true,
+            "models": [
+              {
+                "id": "whisper-small",
+                "name": "Small",
+                "status": "ready"
+              }
+            ],
+            "selectedModelId": "whisper-small"
+          }
+        }
+      }
+    },
     "eb79a9b3682a": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -600,6 +580,42 @@
         "category": "Error",
         "message": "Failed to update dictation settings",
         "isRpcDeliveryUnknown": false
+      }
+    },
+    "ecbea67d50fe": {
+      "name": "speech.dictation.setup#1",
+      "ordinal": 7,
+      "args": [
+        {
+          "name": "method",
+          "value": "speech.dictation.setup"
+        },
+        {
+          "name": "params",
+          "value": {
+            "enabled": true,
+            "locale": "en-US",
+            "modelId": "whisper-small"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-4",
+          "ok": true,
+          "result": {
+            "$rpc": "null"
+          }
+        }
       }
     },
     "efb9a676286c": {
@@ -621,7 +637,7 @@
         "selectedModelId": "whisper-small"
       }
     },
-    "fafb7db38e19": {
+    "f82280a5f701": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -633,6 +649,7 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -649,18 +666,13 @@
         "settledAt": 0,
         "value": {
           "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
+            "code": "refused",
+            "message": "outer refused"
           },
           "id": "frame-4",
           "ok": false
         }
       }
-    },
-    "fba26d61d9d2": {
-      "name": "speech.dictation.setup#1",
-      "ordinal": 8,
-      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"speech.dictation.setup\",\"params\":{\"enabled\":true,\"modelId\":\"whisper-small\"}}"
     },
     "fc5fb77f49bb": {
       "status": "fulfilled",
@@ -679,8 +691,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.normal:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -694,8 +706,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.result-absent:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "05fbe06034a1"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "0f9e37a09b1e"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -709,8 +721,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.result-null:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "0769edb160f1"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "ecbea67d50fe"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -724,8 +736,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.inner-ok-missing:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "c2b954773835"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "a5b157b00c91"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -739,8 +751,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.inner-false-string-error:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "7911f62de742"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "7b6fb2fb65fa"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -754,8 +766,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.inner-false-object-error:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "a4f025fdf290"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "6b38743aa642"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -769,8 +781,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.outer-refused:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "a6afe02ecf38"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "f82280a5f701"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -784,8 +796,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.outer-refused-no-message:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "6ba3d1a9149b"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "53373cb074d6"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -799,8 +811,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.method-not-found:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "fafb7db38e19"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "3808b26266c9"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -814,8 +826,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.transport-rejection:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "91009682699e"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "9ed67ae1af43"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -829,8 +841,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.transport-rejection-no-message:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "b54630107142"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "ba9d4ad6b1e4"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",

@@ -360,8 +360,9 @@
     "zustand": "^5.0.15"
   },
   "optionalDependencies": {
-    "sherpa-onnx-darwin-arm64": "1.12.37",
-    "sherpa-onnx-darwin-x64": "1.12.37"
+    "@transcribe-cpp/darwin-arm64-metal": "0.4.1",
+    "@transcribe-cpp/darwin-x64-cpu": "0.4.1",
+    "transcribe-cpp": "0.4.1"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,mts,cts}": [

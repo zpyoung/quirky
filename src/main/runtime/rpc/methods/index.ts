@@ -47,7 +47,7 @@ import { LINEAR_AGENT_ACCESS_METHODS } from './linear-agent-access'
 import { JIRA_METHODS } from './jira'
 import { SSH_METHODS } from './ssh'
 import { MANAGED_SERVER_METHODS } from './managed-server'
-import { SPEECH_METHODS } from './speech'
+import { SPEECH_METHODS } from './speech/speech'
 import { CLIENT_FOCUS_METHODS } from './client-focus'
 import { CLIENT_UI_METHODS } from './client-ui'
 import { CLIENT_EVENT_METHODS } from './client-events'
@@ -71,9 +71,11 @@ import { STRUCTURED_AGENT_SESSION_VISUAL_METHODS } from './structured-agent-sess
 import { STRUCTURED_AGENT_SESSION_READ_SKILL_FILE_METHODS } from './structured-agent-session-read-skill-file'
 import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from './structured-agent-session-agents'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './managed-runtime-install'
+import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 import { ISSUES_METHODS } from './issues'
 import { LEDGER_METHODS } from './ledger'
 import { AGENT_LAUNCH_METHODS } from './agent-launch'
+import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { LOOPS_METHODS } from './fork-loops/loops'
@@ -128,7 +130,9 @@ export const ALL_RPC_METHODS = [
   ...STRUCTURED_AGENT_SESSION_READ_SKILL_FILE_METHODS,
   ...STRUCTURED_AGENT_SESSION_AGENTS_METHODS,
   ...MANAGED_RUNTIME_INSTALL_METHODS,
+  ...AGENT_CLI_UPDATE_METHODS,
   ...AGENT_LAUNCH_METHODS,
+  ...AGENT_SEND_WAIT_METHODS,
   ...TERMINAL_METHODS,
   ...TERMINAL_ORPHAN_METHODS,
   ...BROWSER_CORE_METHODS,

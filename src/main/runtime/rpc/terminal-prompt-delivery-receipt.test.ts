@@ -1,5 +1,9 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  AGENT_PROMPT_SUBMIT,
+  buildAgentPromptPasteBytes
+} from '../../../shared/agent-prompt-injection'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { createAgentPromptSubmissionRuntime } from '../agent-prompt-submission-runtime-test-fixture'
 import { OrchestrationDb } from '../orchestration/db'
@@ -80,7 +84,7 @@ async function createHarness(agent: TuiAgent, busy = false) {
 describe('durable terminal prompt delivery receipts', () => {
   afterEach(() => vi.useRealTimers())
 
-  it.each(['claude', 'codex'] as const)(
+  it.each(['claude', 'codex', 'omp'] as const)(
     'reports a proven %s turn start with additive stages',
     async (agent) => {
       vi.useFakeTimers()
@@ -89,7 +93,7 @@ describe('durable terminal prompt delivery receipts', () => {
         spawn: vi.fn().mockResolvedValue({ id: 'unused' }),
         write: (_ptyId, data) => {
           harness.writes.push(data)
-          if (data === '\r') {
+          if (data.endsWith('\r')) {
             harness.runtime.onPtyData(
               'pty-prompt',
               `\x1b]9999;{"state":"working","agentType":"${agent}"}\x07`,
@@ -118,7 +122,13 @@ describe('durable terminal prompt delivery receipts', () => {
           }
         }
       })
-      expect(harness.writes.filter((data) => data === '\r')).toHaveLength(1)
+      if (agent === 'omp') {
+        expect(harness.writes).toEqual([
+          `${buildAgentPromptPasteBytes('review this')}${AGENT_PROMPT_SUBMIT}`
+        ])
+      } else {
+        expect(harness.writes.filter((data) => data === AGENT_PROMPT_SUBMIT)).toHaveLength(1)
+      }
       harness.db.close()
     }
   )

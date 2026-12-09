@@ -9,6 +9,7 @@ import {
 } from './browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
 import { registerBrowserGrabHandlers } from './browser-grab-ipc'
+import { registerBrowserDictationHandlers } from './browser-dictation-ipc'
 import {
   disposeGrabModeStateForPage,
   resetGrabModeState
@@ -268,6 +269,7 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
   if (store) {
     syncBrowserMemorySaverPolicy(store)
   }
+  registerBrowserDictationHandlers()
 
   // --- Browser Context Grab IPC ---
 
