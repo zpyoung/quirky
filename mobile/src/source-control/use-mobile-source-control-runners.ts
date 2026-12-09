@@ -277,9 +277,21 @@ export function useMobileSourceControlRunners(params: Params) {
   const checkoutBranch = useCallback(
     async (branch: string) => {
       setShowBranchPicker(false)
-      await runGitAction('checkout', 'git.checkout', { branch })
+      await runGitWorkflow('checkout', async () => {
+        try {
+          await sendGitRequest('git.scm', {
+            target: { worktree: `id:${worktreeId}` },
+            command: { kind: 'switch', branch, mode: 'local' }
+          })
+        } catch (error) {
+          if (error && typeof error === 'object' && 'code' in error && error.code === 'method_not_found') {
+            throw new Error('Update the workspace host to switch branches safely.')
+          }
+          throw error
+        }
+      })
     },
-    [runGitAction, setShowBranchPicker]
+    [runGitWorkflow, sendGitRequest, setShowBranchPicker, worktreeId]
   )
 
   const actionSheetRunners = useMobileSourceControlActionSheetRunners({

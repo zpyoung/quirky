@@ -1,0 +1,219 @@
+import { useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
+import type { GitGraphCommitAction, GitScmReply } from '../../../../../shared/git-graph-types'
+import type { GitHistoryItem } from '../../../../../shared/git-history-types'
+import { formatGitHistoryTimestamp } from '../../right-sidebar/source-control/sync/git-history-format'
+import { ScmDiffPreview, type ScmDiffRequest } from './scm-diff-preview'
+
+type Details = Extract<GitScmReply, { kind: 'details' }>
+const copy: Record<GitGraphCommitAction, { label: string; description: string }> = {
+  detach: {
+    label: 'Check out commit',
+    description: 'This detaches HEAD without moving your branch.'
+  },
+  'cherry-pick': {
+    label: 'Cherry-pick commit',
+    description: 'Apply this commit to the current branch.'
+  },
+  revert: {
+    label: 'Revert commit',
+    description: 'Create a new commit undoing these changes on the current branch.'
+  }
+}
+
+export function GitGraphDetails({
+  client,
+  commit,
+  onChanged
+}: {
+  client: ScmClient
+  commit: GitHistoryItem
+  onChanged: () => void
+}): React.JSX.Element {
+  const [details, setDetails] = useState<Details>()
+  const [error, setError] = useState<string>()
+  const [action, setAction] = useState<GitGraphCommitAction>()
+  const [working, setWorking] = useState(false)
+  const [actionError, setActionError] = useState<string>()
+  const [diff, setDiff] = useState<ScmDiffRequest>()
+  useEffect(() => {
+    const controller = new AbortController()
+    void callScm(client, { kind: 'details', commit: commit.id }, controller.signal)
+      .then((reply) => {
+        if (!controller.signal.aborted && reply.kind === 'details') {
+          setDetails(reply)
+        }
+      })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(failure instanceof Error ? failure.message : String(failure))
+        }
+      })
+    return () => controller.abort()
+  }, [client, commit.id])
+
+  const handleCommitAction = async (): Promise<void> => {
+    if (!action || working) {
+      return
+    }
+    setActionError(undefined)
+    setWorking(true)
+    try {
+      await callScm(client, { kind: 'commit-action', commit: commit.id, action })
+      setAction(undefined)
+      onChanged()
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setWorking(false)
+    }
+  }
+  const timestamp = formatGitHistoryTimestamp(commit.timestamp)
+  const detailError = error ?? details?.compare.summary.errorMessage
+  return (
+    <section
+      className="scrollbar-editor max-h-[45%] min-h-24 overflow-auto border-t border-border px-3 py-2"
+      aria-label="Commit details"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="min-w-0 break-words text-sm font-medium">{commit.subject}</h3>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="xs">
+              Commit actions
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              onSelect={() => {
+                setActionError(undefined)
+                setAction('detach')
+              }}
+            >
+              {copy.detach.label}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={commit.parentIds.length > 1}
+              onSelect={() => {
+                setActionError(undefined)
+                setAction('cherry-pick')
+              }}
+            >
+              {copy['cherry-pick'].label}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={commit.parentIds.length > 1}
+              onSelect={() => {
+                setActionError(undefined)
+                setAction('revert')
+              }}
+            >
+              {copy.revert.label}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+        <code className="break-all" title={commit.id}>
+          {commit.displayId ?? commit.id}
+        </code>
+        {commit.author && <span title={commit.authorEmail}>{commit.author}</span>}
+        {timestamp && <span>{timestamp}</span>}
+      </div>
+      {details?.message && details.message !== commit.subject && (
+        <p className="mt-2 whitespace-pre-wrap break-words text-xs">{details.message}</p>
+      )}
+      {detailError ? (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {detailError}
+        </p>
+      ) : !details ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          Loading changed files…
+        </p>
+      ) : details.compare.entries.length === 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">No changed files.</p>
+      ) : (
+        <ul className="mt-2">
+          {details.compare.entries.map((entry) => (
+            <li key={entry.path}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                onClick={() =>
+                  setDiff({
+                    kind: 'commit-diff',
+                    commit: commit.id,
+                    parent: details.compare.summary.parentOid,
+                    filePath: entry.path,
+                    oldPath: entry.oldPath
+                  })
+                }
+              >
+                <span className="truncate font-mono" title={entry.path}>
+                  {entry.path}
+                </span>
+                <span className="text-muted-foreground">{entry.status}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {diff && (
+        <ScmDiffPreview
+          key={diff.filePath}
+          client={client}
+          request={diff}
+          onClose={() => setDiff(undefined)}
+        />
+      )}
+      {action && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !working) {
+              setAction(undefined)
+            }
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{copy[action].label}?</DialogTitle>
+              <DialogDescription>
+                {copy[action].description} <code>{commit.displayId}</code> {commit.subject}
+              </DialogDescription>
+            </DialogHeader>
+            {actionError && (
+              <p role="alert" className="text-sm text-destructive">
+                {actionError}
+              </p>
+            )}
+            <DialogFooter>
+              <Button variant="ghost" disabled={working} onClick={() => setAction(undefined)}>
+                Cancel
+              </Button>
+              <Button disabled={working} onClick={() => void handleCommitAction()}>
+                {working ? 'Running…' : copy[action].label}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </section>
+  )
+}

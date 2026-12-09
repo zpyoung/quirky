@@ -41,6 +41,7 @@ type SourceControlHeaderToolbarProps = {
   branchSummary: GitBranchCompareSummary | null
   compareBaseRef: string | null
   headDisplay?: WorktreeGitIdentityDisplay | null
+  headControl?: React.ReactNode
   manualReviewUrl?: string | null
   branchLineTotal?: GitBranchLineTotal | null
   scopeMenu?: React.ReactNode
@@ -151,6 +152,7 @@ export function SourceControlHeaderToolbar({
   branchSummary,
   compareBaseRef,
   headDisplay = null,
+  headControl,
   manualReviewUrl,
   branchLineTotal,
   scopeMenu,
@@ -224,6 +226,7 @@ export function SourceControlHeaderToolbar({
           summary={branchSummary}
           compareBaseRef={compareBaseRef}
           headDisplay={headDisplay}
+          headControl={headControl}
           manualReviewUrl={manualReviewUrl}
           branchLineTotal={branchLineTotal}
           headActions={reviewAction}

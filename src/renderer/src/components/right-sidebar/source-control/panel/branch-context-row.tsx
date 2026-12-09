@@ -212,6 +212,7 @@ function BaseLine({
 // without truncating both sides of a single-line head→base pair.
 function StackedCompareFlow({
   headDisplay,
+  headControl,
   baseRef,
   baseLabel,
   onChangeBaseRef,
@@ -221,6 +222,7 @@ function StackedCompareFlow({
   headTrailing
 }: {
   headDisplay: WorktreeGitIdentityDisplay | null
+  headControl?: React.ReactNode
   baseRef: string
   baseLabel: string
   onChangeBaseRef: () => void
@@ -258,7 +260,7 @@ function StackedCompareFlow({
           counts reads as part of the branch name. */}
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex min-w-0 flex-1 items-center">
-          <HeadIdentity display={headDisplay} />
+          {headControl ?? <HeadIdentity display={headDisplay} />}
         </span>
         {headTrailing}
       </div>
@@ -280,6 +282,7 @@ export function SourceControlBranchContextRow({
   summary,
   compareBaseRef,
   headDisplay = null,
+  headControl,
   manualReviewUrl,
   branchLineTotal,
   onChangeBaseRef,
@@ -290,6 +293,7 @@ export function SourceControlBranchContextRow({
   summary: GitBranchCompareSummary | null
   compareBaseRef: string | null
   headDisplay?: WorktreeGitIdentityDisplay | null
+  headControl?: React.ReactNode
   manualReviewUrl?: string | null
   branchLineTotal?: GitBranchLineTotal | null
   onChangeBaseRef: () => void
@@ -307,7 +311,7 @@ export function SourceControlBranchContextRow({
     }
     return (
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        {headDisplay && <HeadIdentity display={headDisplay} />}
+        {headControl ?? (headDisplay && <HeadIdentity display={headDisplay} />)}
         {headActions}
       </div>
     )
@@ -337,6 +341,7 @@ export function SourceControlBranchContextRow({
       >
         <StackedCompareFlow
           headDisplay={headDisplay}
+          headControl={headControl}
           baseRef={displayedBaseRef}
           baseLabel={baseLabel}
           onChangeBaseRef={onChangeBaseRef}
@@ -360,6 +365,7 @@ export function SourceControlBranchContextRow({
       >
         <StackedCompareFlow
           headDisplay={headDisplay}
+          headControl={headControl}
           baseRef={displayedBaseRef}
           baseLabel={baseLabel}
           onChangeBaseRef={onChangeBaseRef}
@@ -399,6 +405,7 @@ export function SourceControlBranchContextRow({
     <CompareFlowGroup flowLabel={flowLabel} className="min-w-0 text-[11px] text-muted-foreground">
       <StackedCompareFlow
         headDisplay={headDisplay}
+        headControl={headControl}
         baseRef={displayedBaseRef}
         baseLabel={baseLabel}
         onChangeBaseRef={onChangeBaseRef}

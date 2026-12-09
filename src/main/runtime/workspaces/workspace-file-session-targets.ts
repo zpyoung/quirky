@@ -27,6 +27,11 @@ import {
 } from '../markdown-tab-disk-documents'
 import { createMarkdownTabDiskHost } from '../markdown-tab-disk-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
+import type { GitScmOperation, GitScmReply, GitScmTarget } from '../../../shared/git-graph-types'
+import { createLocalGitProvider } from '../../providers/local-git-provider'
+import { localGitOptionsForTarget, requireRuntimeGitProvider } from '../runtime-git-command-target'
+import { listFolderScmRepositories, resolveFolderScmRepository } from '../runtime-folder-scm-target'
+import { runRuntimeScmOperation } from '../runtime-scm-commands'
 
 export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends RuntimeHeadlessTabGroups {
   protected abstract getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo>
@@ -252,6 +257,49 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
       environmentPairingRevision: (environmentId) =>
         this.resolveOrchestrationWorkerServer(environmentId).pairingRevision
     })
+  }
+
+  async runRuntimeScm(
+    scope: GitScmTarget,
+    command: GitScmOperation,
+    signal?: AbortSignal,
+    maxContentBytes?: number
+  ): Promise<GitScmReply> {
+    if ('worktree' in scope) {
+      if (command.kind === 'repositories') {
+        throw new Error('Select a folder workspace to list its repositories.')
+      }
+      const target = await this.resolveRuntimeGitTarget(scope.worktree)
+      return runRuntimeScmOperation(
+        target.worktree.path,
+        requireRuntimeGitProvider(target),
+        command,
+        { ...localGitOptionsForTarget(target), signal },
+        maxContentBytes
+      )
+    }
+    const store = this.requireStore()
+    if (command.kind === 'repositories') {
+      return {
+        kind: 'repositories',
+        paths: await listFolderScmRepositories(store, scope.folderWorkspaceId)
+      }
+    }
+    if (!scope.repositoryPath) {
+      throw new Error('Select a repository in this folder workspace.')
+    }
+    const path = await resolveFolderScmRepository(
+      store,
+      scope.folderWorkspaceId,
+      scope.repositoryPath
+    )
+    return runRuntimeScmOperation(
+      path,
+      createLocalGitProvider({ signal }),
+      command,
+      { signal },
+      maxContentBytes
+    )
   }
 
   // Why: `getRepo(id)` is host-blind and never read `worktree.hostId`, which outranks every repo

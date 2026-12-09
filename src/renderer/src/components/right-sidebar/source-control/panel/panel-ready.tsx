@@ -7,6 +7,7 @@ import type { SourceControlPanelReadyProps } from './panel-props'
 import { ChangeScopeMenu } from './change-scope-menu'
 import { PausedOperationRow } from './paused-operation-row'
 import { openGitGraph } from '@/components/editor/git-graph/open-git-graph'
+import { WorktreeScmBranchPicker } from '../../scm-branches/scm-branch-picker'
 
 /** The panel chrome: toolbar, notes shelf, the scrolling file surface, bulk bar and dialog layer. */
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
@@ -128,6 +129,18 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           branchLineTotal={branchLineTotal}
           compareBaseRef={compareBaseRef}
           headDisplay={gitIdentityDisplay}
+          headControl={
+            gitIdentityDisplay && (
+              <WorktreeScmBranchPicker
+                worktree={activeWorktree}
+                label={
+                  gitIdentityDisplay.kind === 'branch'
+                    ? gitIdentityDisplay.branchName
+                    : gitIdentityDisplay.sourceControlLabel
+                }
+              />
+            )
+          }
           manualReviewUrl={manualReviewUrl}
           onOpenGitGraph={() => openGitGraph(activeWorktree)}
           onRebaseFromBase={
