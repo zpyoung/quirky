@@ -2,7 +2,8 @@ export const AGENT_STATUS_RUNS_RUNTIME_CAPABILITY = 'agent-status.runs.v1' as co
 
 export const AGENT_STATUS_CAPABILITIES = [AGENT_STATUS_RUNS_RUNTIME_CAPABILITY] as const
 export type AgentStatusCapability = (typeof AGENT_STATUS_CAPABILITIES)[number]
-const MAX_CAPABILITIES = 256
+// A paired host can send its full runtime inventory, not just the agent-status entries.
+const MAX_CAPABILITIES = 512
 const MAX_CAPABILITY_LENGTH = 128
 
 /** Encode the status capabilities independently from advertising them on any transport. */

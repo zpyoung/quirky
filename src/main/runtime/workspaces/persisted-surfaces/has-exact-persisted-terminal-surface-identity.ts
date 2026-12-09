@@ -36,7 +36,8 @@ export abstract class QuirkyRuntimeWithHasExactPersistedTerminalSurfaceIdentity 
   protected abstract adoptTerminalOrphansFromInventoryUnderMutation(
     request: RuntimeTerminalOrphanAdoptionRequest,
     workspace: TerminalWorkspaceLaunchScope,
-    inventory: PtyControllerInventory
+    inventory: PtyControllerInventory,
+    claimant?: 'client' | 'host'
   ): Promise<RuntimeTerminalOrphanAdoptionResult>
 
   /** The host's saved session, when it still lists `tabId` under this worktree. */

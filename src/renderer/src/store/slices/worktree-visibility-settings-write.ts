@@ -1,11 +1,53 @@
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { getRuntimeTargetHostId } from '@/runtime/runtime-client-target'
 import { defaultScopeHost } from '@/lib/default-creation-host'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type {
+  GlobalSettings,
+  WorktreeVisibilityDefaults
+} from '../../../../shared/global-settings-types'
 import type { AppState } from '../types'
+import type { SettingsStateSetter } from './settings-owner-hydration-publication'
+
+function writeRuntimeWorktreeVisibilityDefaults(
+  target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
+  worktreeVisibilityDefaults: WorktreeVisibilityDefaults | undefined
+) {
+  return callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+    target,
+    'settings.update',
+    { worktreeVisibilityDefaults },
+    { timeoutMs: 15_000 }
+  )
+}
+
+export function saveWorktreeVisibilityDefaults(set: SettingsStateSetter, get: () => AppState) {
+  return async (
+    owner: RuntimeClientTarget,
+    defaults: WorktreeVisibilityDefaults
+  ): Promise<void> => {
+    const ownerHostId = getRuntimeTargetHostId(owner)
+    const settings =
+      owner.kind === 'environment'
+        ? (await writeRuntimeWorktreeVisibilityDefaults(owner, defaults)).settings
+        : await window.api.settings.set({ worktreeVisibilityDefaults: defaults })
+    const saved = settings.worktreeVisibilityDefaults
+    if (!saved) {
+      throw new Error('Host did not save worktree visibility defaults.')
+    }
+    set((state) => ({
+      worktreeVisibilityDefaultsByHost: {
+        ...state.worktreeVisibilityDefaultsByHost,
+        [ownerHostId]: saved
+      }
+    }))
+    await get().fetchAllWorktrees({ visibilityOwnerHostId: ownerHostId })
+  }
+}
 
 export async function persistVisibilityAwareSettings(args: {
   normalizedUpdates: Partial<GlobalSettings>
@@ -46,12 +88,7 @@ export async function persistVisibilityAwareSettings(args: {
     if (target.environmentId === supportedRuntimeEnvironmentId) {
       let result: { settings: Partial<GlobalSettings> }
       try {
-        result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
-          target,
-          'settings.update',
-          { worktreeVisibilityDefaults },
-          { timeoutMs: 15_000 }
-        )
+        result = await writeRuntimeWorktreeVisibilityDefaults(target, worktreeVisibilityDefaults)
       } catch (error) {
         if (localSettings && shouldPublish()) {
           set((state) => {

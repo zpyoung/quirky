@@ -17,6 +17,38 @@ import type { SshConnectionState } from '../../../../shared/ssh-types'
 const LOCAL_HOST_LABEL = getExecutionHostLabel('local')
 
 describe('sidebar host options', () => {
+  it('says why an SSH host failed, as Settings does', () => {
+    const failed = (state: Pick<SshConnectionState, 'status'> & Partial<SshConnectionState>) =>
+      buildSidebarHostOptions({
+        repos: [],
+        sshTargetLabels: new Map([['ssh-1', 'Builder']]),
+        sshConnectionStates: new Map([
+          ['ssh-1', { targetId: 'ssh-1', error: null, reconnectAttempt: 0, ...state }]
+        ]),
+        settings: { activeRuntimeEnvironmentId: null }
+      }).find((host) => host.id === 'ssh:ssh-1')
+
+    expect(
+      failed({ status: 'auth-failed', error: 'All configured authentication methods failed' })
+    ).toMatchObject({
+      health: 'error',
+      detail: 'SSH',
+      failureReason: 'All configured authentication methods failed'
+    })
+    expect(
+      failed({
+        status: 'error',
+        error: 'raw',
+        managedServer: {
+          kind: 'relay',
+          reason: 'refused',
+          detail: 'This SSH host cannot move yet: automations (1).'
+        }
+      })?.failureReason
+    ).toContain('automations (1)')
+    expect(failed({ status: 'connected' })).not.toHaveProperty('failureReason')
+  })
+
   it('hides host controls for local-only workspaces', () => {
     const hosts = buildSidebarHostOptions({
       repos: [{ connectionId: null }],

@@ -19,6 +19,7 @@ import type {
 } from '../../runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
+import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session-terminal-tab-close'
 import {
   buildVisibleSnapshotReadFallback,
   labelTerminalReadSource,
@@ -81,6 +82,17 @@ export abstract class QuirkyRuntimeWithResolveTerminalPane extends QuirkyRuntime
     ) {
       // Why: pane coordinates restored by a paired client must not cross workspace ownership.
       throw new Error('terminal_not_found')
+    }
+    if (parsed && !leaf && pty && !pty.connected && worktreeId) {
+      // An exited PTY outlives its tab; once the host closed that tab the pane is gone, and a client
+      // must not read the leftover record as a pane the host still owns.
+      const session = this.getWorkspaceSessionForWorktree(worktreeId)
+      if (
+        session?.tabsByWorktree[worktreeId] &&
+        !workspaceSessionListsTerminalTab(session, worktreeId, parsed.tabId)
+      ) {
+        throw new Error('terminal_not_found')
+      }
     }
     return {
       handle,

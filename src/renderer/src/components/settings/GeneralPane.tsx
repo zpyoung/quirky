@@ -21,7 +21,6 @@ import { matchesSettingsSearch } from './settings-search'
 import { SearchableSetting } from './SearchableSetting'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
-import { defaultScopeHost } from '@/lib/default-creation-host'
 
 export {
   createAutoSaveDelayDraftState,
@@ -60,7 +59,6 @@ export function getTabOrderControlSearchKeywords(
 type GeneralPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  updateSettingsOrThrow?: (updates: Partial<GlobalSettings>) => void | Promise<void>
   fontSuggestions: string[]
   onRequestFontSuggestions?: () => void
   wslSupportedPlatform?: boolean
@@ -72,7 +70,6 @@ type GeneralPaneProps = {
 export function GeneralPane({
   settings,
   updateSettings,
-  updateSettingsOrThrow,
   fontSuggestions,
   onRequestFontSuggestions,
   wslSupportedPlatform,
@@ -80,21 +77,6 @@ export function GeneralPane({
   wslCapabilitiesLoading
 }: GeneralPaneProps): React.JSX.Element {
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const sourceDefaultsSupportedRuntimeEnvironmentId = useAppStore(
-    (s) => s.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId
-  )
-  const defaultsSupportedRuntimeEnvironmentId = useAppStore(
-    (s) => s.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId
-  )
-  // Why: the store mirrors the default scope host's visibility defaults until Settings picks a host.
-  const activeRuntimeTarget = defaultScopeHost(settings)
-  const defaultsSupported =
-    activeRuntimeTarget.kind === 'local' ||
-    activeRuntimeTarget.environmentId === defaultsSupportedRuntimeEnvironmentId
-  const sourceDefaultsSupported =
-    defaultsSupported &&
-    (activeRuntimeTarget.kind === 'local' ||
-      activeRuntimeTarget.environmentId === sourceDefaultsSupportedRuntimeEnvironmentId)
   const generalNavigationSearchEntries = getGeneralNavigationSearchEntries()
   const tabOrderKeywords = getTabOrderControlSearchKeywords(generalNavigationSearchEntries)
 
@@ -199,9 +181,6 @@ export function GeneralPane({
         key="workspace"
         settings={settings}
         updateSettings={updateSettings}
-        updateSettingsOrThrow={updateSettingsOrThrow}
-        defaultsSupported={defaultsSupported}
-        sourceDefaultsSupported={sourceDefaultsSupported}
       />
     ) : null,
     matchesSettingsSearch(searchQuery, getGeneralEditorSearchEntries()) ? (

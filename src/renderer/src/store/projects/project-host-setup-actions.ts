@@ -12,18 +12,20 @@ import { omitSparsePresetsForRepos } from '../slices/sparse-presets'
 import { repoMatchesHostIdentity } from '../slices/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
 import { translate } from '@/i18n/i18n'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import type { RepoSlice } from '../repos/repo-state'
 import { ERROR_TOAST_DURATION } from '../repos/repo-state'
 import { adoptFromEndpoint } from '../adopt-from-endpoint'
 import { normalizeProjectRow } from '../../../../shared/project-catalog-row-normalization'
 import {
+  assertNotSshProjectHost,
   assertProjectHostSetupMutationRuntimeCapabilities,
   getProjectSetupRuntimeTarget,
   isSameProjectHostSetup,
   prepareProjectHostSetupMutation,
   upsertProjectHostSetup
 } from './project-host-routing'
+import { toastProjectAddFailure } from './project-add-failure-toast'
 
 export function createProjectHostSetupActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -39,6 +41,7 @@ export function createProjectHostSetupActions(
   return {
     setupProjectExistingFolder: async (args) => {
       try {
+        assertNotSshProjectHost(get(), args.hostId)
         const target = getProjectSetupRuntimeTarget(args.hostId)
         await assertProjectHostSetupMutationRuntimeCapabilities(target)
         const projectProviderIdentity =
@@ -93,11 +96,7 @@ export function createProjectHostSetupActions(
         return { ...result, project, repo, setup }
       } catch (err) {
         console.error('Failed to set up project on host:', err)
-        const message = err instanceof Error ? err.message : String(err)
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration: ERROR_TOAST_DURATION
-        })
+        toastProjectAddFailure(err)
         return null
       }
     },
@@ -131,11 +130,7 @@ export function createProjectHostSetupActions(
         return { project, setup }
       } catch (err) {
         console.error('Failed to create project host setup:', err)
-        const message = err instanceof Error ? err.message : String(err)
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration: ERROR_TOAST_DURATION
-        })
+        toastProjectAddFailure(err)
         return null
       }
     },
@@ -182,11 +177,7 @@ export function createProjectHostSetupActions(
         return { ...result, project, repo, setup }
       } catch (err) {
         console.error('Failed to update project host setup:', err)
-        const message = err instanceof Error ? err.message : String(err)
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration: ERROR_TOAST_DURATION
-        })
+        toastProjectAddFailure(err)
         return null
       }
     },
@@ -254,11 +245,7 @@ export function createProjectHostSetupActions(
 
     setupProjectClone: async (args) => {
       try {
-        const parsedHost = parseExecutionHostId(args.hostId)
-        // Why: an SSH host clones only through its paired server; never fall back to this computer.
-        if (parsedHost?.kind === 'ssh') {
-          throw new Error(`SSH connection "${parsedHost.targetId}" not found or not connected`)
-        }
+        assertNotSshProjectHost(get(), args.hostId)
         const target = getProjectSetupRuntimeTarget(args.hostId)
         await assertProjectHostSetupMutationRuntimeCapabilities(target)
         const repo =
@@ -288,11 +275,7 @@ export function createProjectHostSetupActions(
         })
       } catch (err) {
         console.error('Failed to clone project on host:', err)
-        const message = err instanceof Error ? err.message : String(err)
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration: ERROR_TOAST_DURATION
-        })
+        toastProjectAddFailure(err)
         return null
       }
     }

@@ -4,6 +4,9 @@ import {
   findServeSubcommandIndex,
   normalizeServeModeArgv
 } from './serve-mode-argv'
+import { getServeOptions } from './serve-options'
+import { parseArgs as parseQuirkydArgs } from '../quirkyd/quirkyd-command-arguments'
+import { quirkydServeArgs, serveOptionArgs } from '../../shared/quirkyd-serve-argv'
 
 describe('serve-mode-argv', () => {
   it('detects --serve and bare serve subcommand', () => {
@@ -239,5 +242,22 @@ describe('serve-mode-argv', () => {
     walk([])
 
     expect(disagreements).toEqual([])
+  })
+
+  it('carries --allow-public and --refuse-public to both serve hosts', () => {
+    expect(parseQuirkydArgs(quirkydServeArgs({ allowPublic: true })).allowPublic).toBe(true)
+    expect(parseQuirkydArgs(quirkydServeArgs({})).allowPublic).toBeUndefined()
+    expect(getServeOptions(serveOptionArgs({ allowPublic: true }, '--serve-')).allowPublic).toBe(
+      true
+    )
+    expect(getServeOptions(serveOptionArgs({}, '--serve-')).allowPublic).toBe(false)
+    expect(parseQuirkydArgs(quirkydServeArgs({ refusePublic: true })).refusePublic).toBe(true)
+    expect(getServeOptions(serveOptionArgs({ refusePublic: true }, '--serve-')).refusePublic).toBe(
+      true
+    )
+    expect(() => parseQuirkydArgs(['--allow-public', '--refuse-public'])).toThrow(/not both/)
+    expect(() => getServeOptions(['--serve-allow-public', '--serve-refuse-public'])).toThrow(
+      /not both/
+    )
   })
 })
