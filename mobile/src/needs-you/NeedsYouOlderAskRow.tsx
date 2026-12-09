@@ -7,6 +7,7 @@ import type { NeedsYouSourceTarget } from './needs-you-source-target'
 import { needsYouStyles as styles } from './needs-you-styles'
 import type { NeedsYouOlderAskRow as OlderAskRowModel } from './needs-you-view'
 import type { OlderHostAskAnswerOutcome } from './older-host-asks'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /**
  * A pending ask from a host without the Needs you ledger. A select or yes-or-no ask answers in the
@@ -27,6 +28,7 @@ export function NeedsYouOlderAskRow({
   onOpenSource: (target: NeedsYouSourceTarget) => void
   onLayoutY: (y: number) => void
 }) {
+  useMobileColorScheme()
   const { ask } = row
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
