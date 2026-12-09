@@ -110,11 +110,7 @@ export class RuntimePtyForegroundAgent {
     isCandidate: () => boolean
   ): Promise<TerminalAgent | null | undefined> | null {
     const pty = this.deps.getPty(ptyId)
-    if (
-      !pty ||
-      (pty.launchAgent ?? pty.foregroundAgent ?? pty.launchCommandAgent) ||
-      !isCandidate()
-    ) {
+    if (!pty || (pty.launchAgent ?? pty.foregroundAgent ?? pty.launchedAgent) || !isCandidate()) {
       return null
     }
     let pending = this.identifies.get(ptyId)

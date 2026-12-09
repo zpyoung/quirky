@@ -171,7 +171,7 @@ const buildersByAgent = new Map<string, CommandBuilders>([
     {
       local: (path) => [getGrokManagedCommand(path)],
       // Why: grok-hook-remote-install.ts calls this wrapper directly, with the pane guard.
-      remote: (path) => [wrapPosixHookCommand(path, {}, { requiredEnvVar: 'QUIRKY_PANE_KEY' })]
+      remote: (path) => [wrapPosixHookCommand(path)]
     }
   ],
   [
