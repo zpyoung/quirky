@@ -113,17 +113,11 @@ function cookieImportLocationDescription(execution: BrowserCookieImportExecution
       )
 }
 
-function emitGoogleCookieImportWarning(
-  summary: BrowserCookieImportSummary,
-  execution: BrowserCookieImportExecution
-): void {
-  if (!summary.googleCookiesSkipped) {
-    return
-  }
+function googleCookiesSkippedMessage(execution: BrowserCookieImportExecution): string {
   // Why: the sign-in must happen in the jar the import populated — the named workspace for a
   // remote environment, any Quirky browser locally. Client-hosted pages render on this desktop, so
   // say that or the instruction reads as "go to the other machine".
-  const message = isSshPageImport(execution)
+  return isSshPageImport(execution)
     ? translate(
         'browser.cookieImport.sshPage.googleCookiesSkipped',
         'Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google.',
@@ -147,14 +141,13 @@ function emitGoogleCookieImportWarning(
             'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile, then sign into Google.',
             { value0: execution.executionHostLabel }
           )
-  toast.warning(message, { duration: 12000 })
 }
 
 // Why (STA-4300): these cookies were skipped rather than downgraded to unpartitioned, so the import
 // is lossy in a way the success count alone would hide.
-function emitPartitionSkippedImportWarning(summary: BrowserCookieImportSummary): void {
+function partitionSkippedImportMessage(summary: BrowserCookieImportSummary): string | null {
   if (!summary.partitionSkippedCookies) {
-    return
+    return null
   }
   const breakdown = summary.partitionSkipBreakdown
   if (
@@ -167,58 +160,60 @@ function emitPartitionSkippedImportWarning(summary: BrowserCookieImportSummary):
     breakdown.unreadableCookies + breakdown.preservedRelatedCookies ===
       summary.partitionSkippedCookies
   ) {
-    toast.warning(
-      translate(
-        'auto.lib.browser.cookie.import.toast.partitionSkippedCounts',
-        'Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.',
-        { value0: breakdown.unreadableCookies, value1: breakdown.preservedRelatedCookies }
-      ),
-      { duration: 12000 }
+    return translate(
+      'auto.lib.browser.cookie.import.toast.partitionSkippedCounts',
+      'Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.',
+      { value0: breakdown.unreadableCookies, value1: breakdown.preservedRelatedCookies }
     )
-    return
   }
-  toast.warning(
-    translate(
-      'auto.lib.browser.cookie.import.toast.partitionSkipped',
-      '{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Quirky.',
-      { value0: summary.partitionSkippedCookies }
-    ),
-    { duration: 12000 }
+  return translate(
+    'auto.lib.browser.cookie.import.toast.partitionSkipped',
+    '{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Quirky.',
+    { value0: summary.partitionSkippedCookies }
   )
 }
 
 // Why: a degraded import returns ok:true with a warning, so every call site must route it to a
-// warning toast instead of reporting an unqualified success (#9355).
+// warning toast instead of reporting an unqualified success (#9355). One import is one toast:
+// stacked toasts let a later warning hide the imported count.
 export function emitBrowserCookieImportToast(
   summary: BrowserCookieImportSummary,
   successMessage: string,
   execution: BrowserCookieImportExecution
 ): void {
   const warning = summary.warning
-  if (warning) {
-    toast.warning(formatCookieImportWarning(warning))
-  } else {
-    const skipped = Math.max(
-      0,
-      summary.skippedCookies -
-        (summary.googleCookiesSkipped ?? 0) -
-        (summary.partitionSkippedCookies ?? 0)
-    )
-    const message =
-      skipped > 0
-        ? `${successMessage} ${translate(
-            'auto.lib.browser.cookie.import.toast.cookiesSkipped',
-            '{{value0}} cookies skipped.',
-            { value0: skipped }
-          )}`
-        : successMessage
-    const description = cookieImportLocationDescription(execution)
-    if (description) {
-      toast.success(message, { description })
-    } else {
-      toast.success(message)
-    }
-  }
-  emitGoogleCookieImportWarning(summary, execution)
-  emitPartitionSkippedImportWarning(summary)
+  const warningNote = warning ? formatCookieImportWarning(warning) : null
+  // An undecryptable profile that imported nothing must not lead with an "Imported 0 cookies" title.
+  const warningIsTitle = warningNote !== null && summary.importedCookies === 0
+  // Undecryptable cookies are part of skippedCookies, so the warning note replaces this count.
+  const skipped = warning
+    ? 0
+    : Math.max(
+        0,
+        summary.skippedCookies -
+          (summary.googleCookiesSkipped ?? 0) -
+          (summary.partitionSkippedCookies ?? 0)
+      )
+  const skippedSuffix =
+    skipped > 0
+      ? ` ${translate('auto.lib.browser.cookie.import.toast.cookiesSkipped', '{{value0}} cookies skipped.', { value0: skipped })}`
+      : ''
+  const title = warningIsTitle ? warningNote : `${successMessage}${skippedSuffix}`
+  const partitionNote = partitionSkippedImportMessage(summary)
+  const googleNote = summary.googleCookiesSkipped ? googleCookiesSkippedMessage(execution) : null
+  const notes = [
+    cookieImportLocationDescription(execution),
+    warningIsTitle ? null : warningNote,
+    partitionNote,
+    googleNote
+  ].filter((note): note is string => note !== null)
+  // Google cookies are withheld by design, so on their own they leave the import a success.
+  const show = warning || partitionNote ? toast.warning : toast.success
+  show(title, {
+    ...(notes.length > 0
+      ? { description: notes.join('\n'), classNames: { description: 'whitespace-pre-line' } }
+      : {}),
+    // Notes need longer than the default 4 s to read.
+    duration: warning || partitionNote || googleNote ? 12000 : undefined
+  })
 }
