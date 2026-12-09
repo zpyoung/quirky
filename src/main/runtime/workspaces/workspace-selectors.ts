@@ -21,6 +21,7 @@ import type { RuntimeStore } from '../runtime-store-contract'
 import type { RuntimeWorkspaceCatalog } from './workspace-catalog'
 import { areWorktreePathsEqual } from '../../git/worktree-path-comparison'
 import { mergeWorktree } from '../../ipc/worktree-metadata-merge'
+import { storedNameMatcher } from '../../../shared/typed-name-normalization'
 
 export abstract class RuntimeWorkspaceSelectors extends QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWorktree {
   protected abstract hasFreshResolvedWorktreeCache(
@@ -98,8 +99,8 @@ export abstract class RuntimeWorkspaceSelectors extends QuirkyRuntimeWithResolve
         branchSelectorMatches(worktree.branch, branchSelector)
       )
     } else if (selector.startsWith('name:')) {
-      // Keep display-name matching exact so duplicate names hit the same ambiguity path as other selectors.
-      candidates = worktrees.filter((worktree) => worktree.displayName === selector.slice(5))
+      const matchesName = storedNameMatcher(selector.slice(5))
+      candidates = worktrees.filter((worktree) => matchesName(worktree.displayName))
     } else if (selector.startsWith('issue:')) {
       candidates = worktrees.filter(
         (worktree) =>
@@ -167,13 +168,15 @@ export abstract class RuntimeWorkspaceSelectors extends QuirkyRuntimeWithResolve
       return repos.filter((repo) => runtimePathsEqual(repo.path, selector.slice(5)))
     }
     if (selector.startsWith('name:')) {
-      return repos.filter((repo) => repo.displayName === selector.slice(5))
+      const matchesName = storedNameMatcher(selector.slice(5))
+      return repos.filter((repo) => matchesName(repo.displayName))
     }
+    const matchesName = storedNameMatcher(selector)
     return repos.filter(
       (repo) =>
         repo.id === selector ||
         runtimePathsEqual(repo.path, selector) ||
-        repo.displayName === selector
+        matchesName(repo.displayName)
     )
   }
 
