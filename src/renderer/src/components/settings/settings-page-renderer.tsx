@@ -10,6 +10,7 @@ import {
   renderAgentsSettingsSection,
   renderDesktopCapabilitySettingsSections,
   renderLinearSettingsSection,
+  renderMcpServersSettingsSection,
   renderOrchestrationSettingsSection,
   renderPeersSettingsSection
 } from './settings-capability-section-renderers'
@@ -135,6 +136,7 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                   {renderAgentsSettingsSection(context)}
                   {renderAccountsSettingsSection(context)}
                   {renderOrchestrationSettingsSection(context)}
+                  {renderMcpServersSettingsSection(context)}
                   {renderLinearSettingsSection(context)}
                   {model.isWebClient ? null : <AvatarSettingsSection />}
                   {renderPeersSettingsSection(context)}

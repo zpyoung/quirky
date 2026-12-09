@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Copy, Pencil, Plus, RefreshCw, Server, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  MCP_SERVER_AGENTS,
+  type DiscoveredMcpServer,
+  type McpServer
+} from '../../../../../shared/mcp-servers/mcp-servers'
+import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { translate } from '@/i18n/i18n'
+import { AgentIcon, getAgentLabel } from '@/lib/agent-catalog'
+import {
+  copyAgentMcpServer,
+  discoverAgentMcpServers,
+  mcpServerDetails,
+  removeMcpServer,
+  setMcpServerAgentEnabled
+} from '@/runtime/mcp-servers-client'
+import { Badge } from '../../ui/badge'
+import { Button } from '../../ui/button'
+import { Switch } from '../../ui/switch'
+import { McpServerEditorDialog, type McpServerEditorTarget } from './McpServerEditorDialog'
+import { useMcpServers } from './use-mcp-servers'
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function workspacesSummary(server: McpServer): string {
+  const { later, on, off } = server.workspaces
+  if (later && off.length === 0) {
+    return translate('components.settings.mcpServers.allWorkspaces', 'All workspaces')
+  }
+  if (later) {
+    return translate(
+      'components.settings.mcpServers.allButWorkspaces',
+      'All workspaces but {{count}}',
+      { count: off.length }
+    )
+  }
+  return on.length === 0
+    ? translate('components.settings.mcpServers.noWorkspaces', 'No workspaces')
+    : translate('components.settings.mcpServers.someWorkspaces', '{{count}} workspaces', {
+        count: on.length
+      })
+}
+
+function ServerRow({
+  server,
+  host,
+  onEdit,
+  onRemove
+}: {
+  server: McpServer
+  host: RuntimeClientTarget
+  onEdit: (server: McpServer) => void
+  onRemove: (server: McpServer) => void
+}): React.JSX.Element {
+  const toggle = (agent: string, enabled: boolean): void => {
+    void setMcpServerAgentEnabled(host, server.id, agent, enabled).catch((error: unknown) =>
+      toast.error(errorText(error))
+    )
+  }
+  return (
+    <div className="group/mcp flex items-start gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-accent/60 focus-within:bg-accent/60">
+      <Server className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-medium">{server.name}</span>
+          <Badge variant="outline">
+            {server.transport === 'http'
+              ? translate('components.settings.mcpServers.badgeHttp', 'HTTP')
+              : translate('components.settings.mcpServers.badgeCommand', 'Command')}
+          </Badge>
+        </div>
+        <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+          {server.detail}
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+          {MCP_SERVER_AGENTS.map((agent) => (
+            <label key={agent} className="flex items-center gap-1.5">
+              <AgentIcon agent={agent} size={12} />
+              <span>{getAgentLabel(agent)}</span>
+              <Switch
+                checked={!server.agentsOff.includes(agent)}
+                onCheckedChange={(checked) => toggle(agent, checked)}
+                aria-label={translate(
+                  'components.settings.mcpServers.agentSwitch',
+                  'Give {{name}} to {{agent}}',
+                  { name: server.name, agent: getAgentLabel(agent) }
+                )}
+              />
+            </label>
+          ))}
+          <span>{workspacesSummary(server)}</span>
+        </div>
+      </div>
+      {/* Why can-hover: touch devices never hover, so the actions must stay visible there. */}
+      <div className="flex shrink-0 items-center gap-0.5 transition-opacity can-hover:opacity-0 group-hover/mcp:opacity-100 group-focus-within/mcp:opacity-100">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={translate('components.settings.mcpServers.edit', 'Edit {{name}}', {
+            name: server.name
+          })}
+          onClick={() => onEdit(server)}
+        >
+          <Pencil />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={translate('components.settings.mcpServers.remove', 'Remove {{name}}', {
+            name: server.name
+          })}
+          onClick={() => onRemove(server)}
+        >
+          <Trash2 />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function DiscoveredSection({ host }: { host: RuntimeClientTarget }): React.JSX.Element | null {
+  const [servers, setServers] = useState<DiscoveredMcpServer[] | null>(null)
+  const [busyKey, setBusyKey] = useState<string | null>(null)
+
+  const load = useCallback(() => {
+    void discoverAgentMcpServers(host)
+      .then(setServers)
+      .catch(() => setServers([]))
+  }, [host])
+
+  useEffect(load, [load])
+
+  const offered = servers?.filter((server) => !server.inHostList) ?? []
+  if (offered.length === 0) {
+    return null
+  }
+  const copy = (server: DiscoveredMcpServer): void => {
+    setBusyKey(server.key)
+    void copyAgentMcpServer(host, server.key)
+      .then(() => load())
+      .catch((error: unknown) => toast.error(errorText(error)))
+      .finally(() => setBusyKey(null))
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between">
+        <h4 className="text-sm font-medium">
+          {translate('components.settings.mcpServers.fromAgents', 'In your agents’ own config')}
+        </h4>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={translate('components.settings.mcpServers.refresh', 'Refresh')}
+          onClick={load}
+        >
+          <RefreshCw />
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {translate(
+          'components.settings.mcpServers.fromAgentsHint',
+          'Copy a server here to give it to every agent Quirky starts. The agent keeps its own copy.'
+        )}
+      </p>
+      {offered.map((server) => (
+        <div key={server.key} className="flex items-center gap-3 rounded-md px-2 py-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-sm font-medium">{server.name}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                {server.agents
+                  .map((agent) => (isTuiAgent(agent) ? getAgentLabel(agent) : agent))
+                  .join(', ')}
+              </span>
+            </div>
+            <div className="truncate font-mono text-xs text-muted-foreground">{server.detail}</div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busyKey !== null}
+            onClick={() => copy(server)}
+          >
+            <Copy />
+            {translate('components.settings.mcpServers.copy', 'Copy')}
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Settings > MCP Servers: the chosen host's own server list, handed to the Claude Code and Codex
+ * terminals it starts, with per-agent switches and a copy-in from agents' own configs.
+ */
+export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.JSX.Element {
+  const { state } = useMcpServers(host)
+  const confirm = useConfirmationDialog()
+  const [editor, setEditor] = useState<McpServerEditorTarget | null>(null)
+
+  const edit = (server: McpServer): void => {
+    void mcpServerDetails(host, server.id)
+      .then((details) => setEditor({ kind: 'edit', details }))
+      .catch((error: unknown) => toast.error(errorText(error)))
+  }
+
+  const remove = async (server: McpServer): Promise<void> => {
+    const confirmed = await confirm({
+      title: translate('components.settings.mcpServers.removeTitle', 'Remove "{{name}}"?', {
+        name: server.name
+      }),
+      description:
+        server.secretNames.length > 0
+          ? translate(
+              'components.settings.mcpServers.removeWithSecrets',
+              'Agents stop getting this server, and its saved values are deleted from this host.'
+            )
+          : translate(
+              'components.settings.mcpServers.removeDescription',
+              'Agents Quirky starts stop getting this server.'
+            ),
+      confirmLabel: translate('components.settings.mcpServers.removeConfirm', 'Remove'),
+      confirmVariant: 'destructive'
+    })
+    if (!confirmed) {
+      return
+    }
+    await removeMcpServer(host, server.id).catch((error: unknown) => toast.error(errorText(error)))
+  }
+
+  if (state.status === 'loading') {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {translate('components.settings.mcpServers.loading', 'Loading MCP servers…')}
+      </p>
+    )
+  }
+  if (state.status === 'unsupported') {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {translate(
+          'components.settings.mcpServers.unsupported',
+          'Update Quirky on this host to give its agents MCP servers.'
+        )}
+      </p>
+    )
+  }
+  if (state.status === 'error') {
+    return <p className="text-sm text-destructive">{state.message}</p>
+  }
+  const { servers, canSaveSecrets } = state.list
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between">
+          <h4 className="text-sm font-medium">
+            {translate('components.settings.mcpServers.listTitle', 'Servers on this host')}
+          </h4>
+          <Button type="button" size="sm" onClick={() => setEditor({ kind: 'add' })}>
+            <Plus />
+            {translate('components.settings.mcpServers.addButton', 'Add server')}
+          </Button>
+        </div>
+        {servers.length === 0 ? (
+          <p className="py-2 text-sm text-muted-foreground">
+            {translate(
+              'components.settings.mcpServers.empty',
+              'No servers yet. Add one, or copy one from an agent below.'
+            )}
+          </p>
+        ) : (
+          servers.map((server) => (
+            <ServerRow
+              key={server.id}
+              server={server}
+              host={host}
+              onEdit={edit}
+              onRemove={(target) => void remove(target)}
+            />
+          ))
+        )}
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'components.settings.mcpServers.workspacesHint',
+            'Choose which repositories get a server in each repository’s settings. Agents already running keep the servers they started with.'
+          )}
+        </p>
+      </div>
+      <DiscoveredSection host={host} />
+      <McpServerEditorDialog
+        target={editor}
+        host={host}
+        canSaveSecrets={canSaveSecrets}
+        onClose={() => setEditor(null)}
+      />
+    </div>
+  )
+}

@@ -9,6 +9,7 @@ import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile
 import { QuirkyLogoSettingsIcon } from '@/components/settings/quirky-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration-search'
 import { getPeersPaneSearchEntries } from '@/components/settings/peers-search'
+import { getMcpServersPaneSearchEntries } from '@/components/settings/mcp-servers/mcp-servers-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice-pane-search'
 import { getAvatarSettingsNavSections } from '@/components/settings/avatar-settings-nav-section'
 import { translate } from '@/i18n/i18n'
@@ -19,6 +20,7 @@ import {
   Mic,
   MousePointerClick,
   Network,
+  Server,
   SlidersHorizontal,
   Smartphone,
   UserCog,
@@ -75,6 +77,17 @@ export function buildCapabilitySettingsSections({
       searchEntries: getOrchestrationPaneSearchEntries({
         includeNestedWorkerDepth: !isWebClient
       }),
+      group: 'capabilities'
+    },
+    {
+      id: 'mcp-servers',
+      title: translate('components.settings.mcpServers.navTitle', 'MCP Servers'),
+      description: translate(
+        'components.settings.mcpServers.navDescription',
+        'Servers this host gives the agent terminals it starts.'
+      ),
+      icon: Server,
+      searchEntries: getMcpServersPaneSearchEntries(),
       group: 'capabilities'
     },
     // Why: only surfaced once Linear is connected — a capability that needs a

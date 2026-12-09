@@ -15,7 +15,7 @@ export const MCP_SERVER_ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 /** The agents whose terminals Quirky hands its servers to, in the order Settings lists them. */
-export const MCP_SERVER_AGENTS = ['claude', 'codex', 'copilot', 'amp'] as const
+export const MCP_SERVER_AGENTS = ['claude', 'codex'] as const
 export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
 
 export function isMcpServerAgent(agent: string): agent is McpServerAgent {

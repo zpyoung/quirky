@@ -40,6 +40,7 @@ const SETTINGS_NAV_TARGETS = [
   'plugins',
   'agents',
   'orchestration',
+  'mcp-servers',
   'avatar',
   'peers',
   'session-history',
