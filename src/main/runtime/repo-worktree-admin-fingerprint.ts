@@ -2,13 +2,20 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { resolveGitCommonDirectory } from '../../shared/git-common-directory'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
+import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  withBackgroundWorktreeFsSlot
+} from '../lib/worktree-background-fs-semaphore'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
 const FIELD_SEPARATOR = '\u0000'
 const MISSING = '-'
 // Why: this runs per repo on a polling path, so a repo with hundreds of worktrees must not queue its
-// whole admin dir onto the fs threadpool at once. Mirrors SPARSE_CHECKOUT_DETECTION_CONCURRENCY.
-const LINKED_WORKTREE_PROBE_CONCURRENCY = 8
+// whole admin dir onto the fs threadpool at once; probes share the background semaphore.
+const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
+// Above this threshold, per-worktree stat/readFile probing costs more than Git itself and risks
+// timing out into `null` anyway; rely on native watchers and the adaptive TTL instead.
+const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
 
 /**
  * Cheap, subprocess-free summary of a local repo's Git worktree administrative state.
@@ -29,6 +36,9 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
     }
     const adminDir = path.join(commonDir, 'worktrees')
     const names = await readLinkedWorktreeNames(adminDir)
+    if (names.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES) {
+      return null
+    }
     const [mainHead, mainExists, packedRefs, reftable] = await Promise.all([
       readHeadStamp(commonDir, commonDir),
       readExistenceStamp(repoPath),
@@ -39,7 +49,11 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
     const linked = await mapWithConcurrency(
       names,
       LINKED_WORKTREE_PROBE_CONCURRENCY,
-      async (name) => await readLinkedWorktreeStamp(commonDir, adminDir, name)
+      async (name) =>
+        await withBackgroundWorktreeFsSlot(
+          () => readLinkedWorktreeStamp(commonDir, adminDir, name),
+          { scopeKey: commonDir }
+        )
     )
     return [mainHead, mainExists, packedRefs, reftable, String(names.length), ...linked].join(
       FIELD_SEPARATOR
@@ -57,12 +71,13 @@ async function readLinkedWorktreeStamp(
   const entryDir = path.join(adminDir, name)
   // `gitdir` holds "<worktree>/.git"; its contents follow `git worktree move` and `git worktree repair`.
   const gitdirTarget = await readTrimmedFile(path.join(entryDir, 'gitdir'))
-  const [head, locked, worktreeExists] = await Promise.all([
-    readHeadStamp(commonDir, entryDir),
-    readFileStamp(path.join(entryDir, 'locked')),
-    // Deleting a worktree directory outside Quirky flips its `prunable` row without touching the admin dir.
-    gitdirTarget ? readExistenceStamp(path.dirname(gitdirTarget)) : Promise.resolve(MISSING)
-  ])
+  // Sequential probes keep each semaphore slot to at most one libuv thread.
+  const head = await readHeadStamp(commonDir, entryDir)
+  const locked = await readFileStamp(path.join(entryDir, 'locked'))
+  // Deleting a worktree directory outside Quirky flips its `prunable` row without touching the admin dir.
+  const worktreeExists = gitdirTarget
+    ? await readExistenceStamp(path.dirname(gitdirTarget))
+    : MISSING
   return [name, gitdirTarget ?? MISSING, head, locked, worktreeExists].join(FIELD_SEPARATOR)
 }
 
