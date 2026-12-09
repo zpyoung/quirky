@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import { BrowserError } from './cdp-bridge'
+import { BrowserError } from './browser-error'
 import {
   type CdpPointerButton,
   cdpPointerButtonMask,
