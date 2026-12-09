@@ -65,16 +65,22 @@ export function createRemoteBrowserGuestToolsTransport({
     retired: R,
     start: () => Promise<R>
   ): Promise<R> => {
-    if (!requestId) return inputQueue.enqueue(start)
+    if (!requestId) {
+      return inputQueue.enqueue(start)
+    }
     const pending = { retired: false }
     queuedStarts.set(requestId, pending)
     return inputQueue
       .enqueue(() => {
-        if (queuedStarts.get(requestId) === pending) queuedStarts.delete(requestId)
+        if (queuedStarts.get(requestId) === pending) {
+          queuedStarts.delete(requestId)
+        }
         return pending.retired ? Promise.resolve(retired) : start()
       })
       .finally(() => {
-        if (queuedStarts.get(requestId) === pending) queuedStarts.delete(requestId)
+        if (queuedStarts.get(requestId) === pending) {
+          queuedStarts.delete(requestId)
+        }
       })
   }
 
@@ -102,12 +108,16 @@ export function createRemoteBrowserGuestToolsTransport({
           navigateGrabSelection: ({
             direction
           }: BrowserNavigateGrabArgs): Promise<BrowserNavigateGrabResult> => {
-            if (navigation) return Promise.resolve({ ok: false, reason: 'Navigation in progress' })
+            if (navigation) {
+              return Promise.resolve({ ok: false, reason: 'Navigation in progress' })
+            }
             const pending = { retired: false }
             navigation = pending
             return inputQueue
               .enqueue(async (): Promise<BrowserNavigateGrabResult> => {
-                if (pending.retired) return { ok: false, reason: 'Cancelled' }
+                if (pending.retired) {
+                  return { ok: false, reason: 'Cancelled' }
+                }
                 return (
                   (await call<BrowserNavigateGrabResult>('browser.grab.navigate', {
                     direction
@@ -115,7 +125,9 @@ export function createRemoteBrowserGuestToolsTransport({
                 )
               })
               .finally(() => {
-                if (navigation === pending) navigation = undefined
+                if (navigation === pending) {
+                  navigation = undefined
+                }
               })
           }
         }
@@ -171,7 +183,9 @@ export function createRemoteBrowserGuestToolsTransport({
     },
     cancelGrab: async ({ requestId }): Promise<boolean> => {
       for (const [id, pending] of queuedStarts) {
-        if (requestId === undefined || id === requestId) pending.retired = true
+        if (requestId === undefined || id === requestId) {
+          pending.retired = true
+        }
       }
       if (navigation && (requestId === undefined || currentRequestId === requestId)) {
         navigation.retired = true

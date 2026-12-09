@@ -84,15 +84,21 @@ export class RuntimeBrowserGrab {
     run: (signal: AbortSignal | undefined) => Promise<T>
   ): Promise<T> {
     const key = admissionKey(params)
-    if (key === undefined) return signal?.aborted ? cancelled : run(signal)
-    if (signal?.aborted || this.pendingAdmissions.has(key)) return cancelled
+    if (key === undefined) {
+      return signal?.aborted ? cancelled : run(signal)
+    }
+    if (signal?.aborted || this.pendingAdmissions.has(key)) {
+      return cancelled
+    }
     const admission = new AbortController()
     this.pendingAdmissions.set(key, admission)
     const scopedSignal = signal ? AbortSignal.any([signal, admission.signal]) : admission.signal
     try {
       return await run(scopedSignal)
     } catch (error) {
-      if (scopedSignal.aborted) return cancelled
+      if (scopedSignal.aborted) {
+        return cancelled
+      }
       throw error
     } finally {
       this.pendingAdmissions.delete(key)
@@ -115,7 +121,9 @@ export class RuntimeBrowserGrab {
     // A disable names the active arm, so it must be able to retire an in-flight enable.
     if (!params.enabled) {
       const key = admissionKey(params)
-      if (key !== undefined) this.pendingAdmissions.get(key)?.abort()
+      if (key !== undefined) {
+        this.pendingAdmissions.get(key)?.abort()
+      }
       return run(signal)
     }
     return this.admitGrabRequest<BrowserSetGrabModeResult>(
@@ -156,7 +164,9 @@ export class RuntimeBrowserGrab {
       )
       return { cancelled: pending !== undefined || cancelled }
     } catch (error) {
-      if (pending) return { cancelled: true }
+      if (pending) {
+        return { cancelled: true }
+      }
       throw error
     }
   }
@@ -198,7 +208,9 @@ export class RuntimeBrowserGrab {
   ): Promise<BrowserNavigateGrabResult> {
     const resolveGuest = await this.resolveGrabGuest(params)
     const guest = resolveGuest()
-    if (!guest) return { ok: false, reason: 'Guest not ready' }
+    if (!guest) {
+      return { ok: false, reason: 'Guest not ready' }
+    }
     const payload = await browserManager.extractHoverPayload(params.page, guest, params.direction)
     return payload && resolveGuest()
       ? { ok: true, payload }
@@ -215,7 +227,9 @@ export class RuntimeBrowserGrab {
         ? browserManager.isGrabPickedElementPresent(params.page, params.selectionId, guest)
         : null
     } catch (error) {
-      if (error instanceof BrowserError && error.code === 'browser_tab_not_found') return null
+      if (error instanceof BrowserError && error.code === 'browser_tab_not_found') {
+        return null
+      }
       throw error
     }
   }

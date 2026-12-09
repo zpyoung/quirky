@@ -239,8 +239,9 @@ export function useBrowserGuestAnnotationViewport({
                 current.pendingAnnotationPayload !== payload ||
                 current.toolTargetId !== active.toolTargetId ||
                 current.transport !== active.transport
-              )
+              ) {
                 return
+              }
               if (!present) {
                 invalidateDocument()
               } else {

@@ -17,7 +17,9 @@ export function subscribeToGrabDocumentEnd(
     isMainFrame,
     isSameDocument
   }: Electron.WebContentsDidStartNavigationEventParams): void => {
-    if (isMainFrame && !isSameDocument) finish('navigation')
+    if (isMainFrame && !isSameDocument) {
+      finish('navigation')
+    }
   }
   const onDestroyed = (): void => finish('evicted')
   guest.on('did-start-navigation', onNavigation)
@@ -89,7 +91,9 @@ export class BrowserGrabSessionController {
     const op: ActiveGrabOp = {
       opId,
       settle: (result) => {
-        if (this.activeGrabOps.get(browserTabId) !== op) return
+        if (this.activeGrabOps.get(browserTabId) !== op) {
+          return
+        }
         this.activeGrabOps.delete(browserTabId)
         clearTimeout(timer)
         unsubscribe()
@@ -117,8 +121,11 @@ export class BrowserGrabSessionController {
           err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
             ? err.message
             : 'Selection failed'
-        if (message.includes('cancelled')) cancel('user')
-        else op.settle({ opId, kind: 'error', reason: message })
+        if (message.includes('cancelled')) {
+          cancel('user')
+        } else {
+          op.settle({ opId, kind: 'error', reason: message })
+        }
       }
     })()
     return promise

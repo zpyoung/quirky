@@ -121,7 +121,9 @@ export function useBrowserGrabShortcuts({
       return
     }
     const onKeyUp = (event: KeyboardEvent): void => {
-      if (event.key === 'Alt') palette?.setSeeThrough(false)
+      if (event.key === 'Alt') {
+        palette?.setSeeThrough(false)
+      }
     }
     const resetAlt = () => palette?.setSeeThrough(false)
     const handleKeyDown = (e: KeyboardEvent): void => {

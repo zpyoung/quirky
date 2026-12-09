@@ -220,8 +220,12 @@ export function formatBrowserAnnotationsAsMarkdown(
       for (const peer of annotation.additionalPayloads ?? []) {
         lines.push(`**Also selected:** ${annotationElementLabel(peer)}`)
         lines.push(`**Selector:** ${inlineCode(peer.target.selector)}`)
-        if (peer.target.sourceFile) lines.push(`**Source:** ${inlineText(peer.target.sourceFile)}`)
-        if (includeDiagnostics) lines.push(...formatDiagnostics(peer))
+        if (peer.target.sourceFile) {
+          lines.push(`**Source:** ${inlineText(peer.target.sourceFile)}`)
+        }
+        if (includeDiagnostics) {
+          lines.push(...formatDiagnostics(peer))
+        }
       }
       lines.push(`**Feedback:** ${inlineText(annotation.comment)}`)
       if (annotation.imagePaths?.length) {

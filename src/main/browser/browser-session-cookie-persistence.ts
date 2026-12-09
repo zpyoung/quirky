@@ -103,9 +103,12 @@ function isCurrent(tracker: SessionCookieTracker): boolean {
   return trackers.get(tracker.partition) === tracker
 }
 
-function enqueueWrite(tracker: SessionCookieTracker, write: () => Promise<void>): Promise<void> {
+function enqueueWrite<T>(tracker: SessionCookieTracker, write: () => Promise<T>): Promise<T> {
   const next = tracker.writes.then(write, write)
-  tracker.writes = next.catch(() => {})
+  tracker.writes = next.then(
+    () => {},
+    () => {}
+  )
   return next
 }
 

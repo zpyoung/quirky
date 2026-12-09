@@ -101,10 +101,11 @@ export default function BrowserPane({
       ? activeBrowserPageId
       : null
   useLayoutEffect(() => {
-    if (shownPageId) {
-      setBrowserGuestShown(shownPageId, true)
-      return () => setBrowserGuestShown(shownPageId, false)
+    if (!shownPageId) {
+      return undefined
     }
+    setBrowserGuestShown(shownPageId, true)
+    return () => setBrowserGuestShown(shownPageId, false)
   }, [shownPageId])
 
   useEffect(() => {

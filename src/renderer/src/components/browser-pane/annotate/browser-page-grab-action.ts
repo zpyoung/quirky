@@ -48,14 +48,18 @@ export function runBrowserGrabActionShortcut({
         }
         return
       }
-      if (!grab.isCurrentOperationToken(operationToken)) return
+      if (!grab.isCurrentOperationToken(operationToken)) {
+        return
+      }
       if (!result.ok) {
         showGrabToast('No element hovered', 'error')
         return
       }
       payload = result.payload
     }
-    if (!payload || !grab.isCurrentOperationToken(operationToken)) return
+    if (!payload || !grab.isCurrentOperationToken(operationToken)) {
+      return
+    }
 
     if (key === 's' && !payload.screenshot) {
       try {
@@ -64,11 +68,15 @@ export function runBrowserGrabActionShortcut({
           ...(payload.page.selectionId ? { selectionId: payload.page.selectionId } : {}),
           rect: payload.target.rectViewport
         })
-        if (screenshot.ok) payload = { ...payload, screenshot: screenshot.screenshot }
+        if (screenshot.ok) {
+          payload = { ...payload, screenshot: screenshot.screenshot }
+        }
       } catch {
         // Selection content does not depend on its screenshot being available.
       }
-      if (!grab.isCurrentOperationToken(operationToken)) return
+      if (!grab.isCurrentOperationToken(operationToken)) {
+        return
+      }
     }
 
     try {
@@ -92,7 +100,9 @@ export function runBrowserGrabActionShortcut({
       }
       return
     }
-    if (!grab.isCurrentOperationToken(operationToken)) return
+    if (!grab.isCurrentOperationToken(operationToken)) {
+      return
+    }
     recordFeatureInteraction('browser-grab')
     showGrabToast(
       key === 'c'
@@ -107,6 +117,8 @@ export function runBrowserGrabActionShortcut({
       'success',
       payload
     )
-    if (confirming) grab.rearm()
+    if (confirming) {
+      grab.rearm()
+    }
   })()
 }

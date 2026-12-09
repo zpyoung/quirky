@@ -54,7 +54,9 @@ export function syncGuestAnnotationViewportBridge({
         rectPage: annotation.payload.target.rectPage,
         rectViewport: annotation.payload.target.rectViewport
       })
-      if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) break
+      if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) {
+        break
+      }
       for (const [peerIndex, { target }] of (annotation.additionalPayloads ?? []).entries()) {
         markers.push({
           id: `${annotation.id}:${peerIndex}`,
@@ -63,9 +65,13 @@ export function syncGuestAnnotationViewportBridge({
           rectPage: target.rectPage,
           rectViewport: target.rectViewport
         })
-        if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) break
+        if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) {
+          break
+        }
       }
-      if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) break
+      if (markers.length === BROWSER_ANNOTATION_MARKER_LIMIT) {
+        break
+      }
     }
   }
   const emitViewport = surfaceActive && (pendingPayload !== null || trackSelected)

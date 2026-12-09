@@ -141,7 +141,9 @@ async function armGuest(previousMarker?: string, inShadowRoot = false, scoped = 
   }
   press('mousemove')
   flushFrames()
-  if (!scoped) grab.freezeHighlight('selection-1')
+  if (!scoped) {
+    grab.freezeHighlight('selection-1')
+  }
 
   return {
     window,

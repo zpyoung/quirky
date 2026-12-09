@@ -20,7 +20,9 @@ async function captureGrabImage(
   isCurrent: () => boolean,
   signal?: AbortSignal
 ): Promise<Electron.NativeImage | null> {
-  if (guest.isDestroyed() || !isCurrent()) return null
+  if (guest.isDestroyed() || !isCurrent()) {
+    return null
+  }
   const hideOverlays = `(async () => {
     if (${clean} && document.getElementById('__quirky-grab-host')) return false;
     window.__quirkyHiddenGrabOverlays = Array.from(document.querySelectorAll(${JSON.stringify(OVERLAY_SELECTOR)}),
@@ -45,7 +47,9 @@ async function captureGrabImage(
       guest.executeJavaScriptInIsolatedWorld(CAPTURE_WORLD_ID, [{ code: hideOverlays }]),
       false
     )
-    if (hidden !== true || !isCurrent() || guest.isDestroyed()) return null
+    if (hidden !== true || !isCurrent() || guest.isDestroyed()) {
+      return null
+    }
     const image = await wait<Electron.NativeImage | null>(
       guest.capturePage(undefined, { stayHidden: true }),
       null
@@ -70,12 +74,18 @@ export async function captureCleanDocumentPage(
 ): Promise<BrowserCleanPageCapture | null> {
   try {
     const image = await captureGrabImage(guest, true, isCurrent, signal)
-    if (!image || !isCurrent()) return null
+    if (!image || !isCurrent()) {
+      return null
+    }
     const size = image.getSize()
-    if (maxDataUrlLength === undefined) return { dataUrl: image.toDataURL(), ...size }
+    if (maxDataUrlLength === undefined) {
+      return { dataUrl: image.toDataURL(), ...size }
+    }
     const jpegPrefix = 'data:image/jpeg;base64,'
     const jpeg = image.toJPEG(85)
-    if (Math.ceil(jpeg.byteLength / 3) * 4 + jpegPrefix.length > maxDataUrlLength) return null
+    if (Math.ceil(jpeg.byteLength / 3) * 4 + jpegPrefix.length > maxDataUrlLength) {
+      return null
+    }
     return { dataUrl: jpegPrefix + jpeg.toString('base64'), ...size }
   } catch {
     return null
@@ -87,7 +97,9 @@ async function readGrabSnapshot(
   selection: SelectionCapture
 ): Promise<GrabSnapshot | null> {
   const raw: unknown = await guest.executeJavaScript(buildGuestOverlayScript('snapshot', selection))
-  if (!isValidBrowserGrabRect(raw) || !('viewportWidth' in raw)) return null
+  if (!isValidBrowserGrabRect(raw) || !('viewportWidth' in raw)) {
+    return null
+  }
   const { x, y, width, height, viewportWidth } = raw
   return typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0
     ? { x, y, width, height, viewportWidth }
@@ -110,17 +122,23 @@ export async function captureSelectionScreenshot(
     if (selection) {
       snapshot = await readGrabSnapshot(guest, selection)
     } else {
-      if (!isValidBrowserGrabRect(rect)) return null
+      if (!isValidBrowserGrabRect(rect)) {
+        return null
+      }
       const viewportWidth: unknown = await guest.executeJavaScript('window.innerWidth')
       snapshot =
         typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0
           ? { ...rect, viewportWidth }
           : null
     }
-    if (!snapshot || !canCapture()) return null
+    if (!snapshot || !canCapture()) {
+      return null
+    }
 
     const image = await captureGrabImage(guest, false, canCapture)
-    if (!image || !canCapture()) return null
+    if (!image || !canCapture()) {
+      return null
+    }
     if (selection) {
       const current = await readGrabSnapshot(guest, selection)
       if (
@@ -131,8 +149,9 @@ export async function captureSelectionScreenshot(
         current.width !== snapshot.width ||
         current.height !== snapshot.height ||
         current.viewportWidth !== snapshot.viewportWidth
-      )
+      ) {
         return null
+      }
     }
 
     const bitmap = image.getSize()
@@ -141,7 +160,9 @@ export async function captureSelectionScreenshot(
     const y = Math.max(0, Math.round(snapshot.y * scale))
     const width = Math.min(bitmap.width, Math.round((snapshot.x + snapshot.width) * scale)) - x
     const height = Math.min(bitmap.height, Math.round((snapshot.y + snapshot.height) * scale)) - y
-    if (width <= 0 || height <= 0) return null
+    if (width <= 0 || height <= 0) {
+      return null
+    }
 
     const png = image.crop({ x, y, width, height }).toPNG()
     return png.byteLength > GRAB_BUDGET.screenshotMaxBytes
