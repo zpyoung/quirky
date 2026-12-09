@@ -2,6 +2,7 @@ import type { OwnerRepo } from '../../gh-utils'
 import { isDefaultGitHubHost } from '../../../../shared/github/repository-identity-key'
 import {
   authorFieldsFromUnknown,
+  createdAtFromUnknown,
   extractHeadOwnerLogin,
   usersFromUnknown,
   latestReviewsFromUnknown,
@@ -33,6 +34,7 @@ export function mapIssueWorkItem(
           .filter(Boolean)
       : [],
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
+    ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
     ...(item.assignees !== undefined ? { assignees: usersFromUnknown(item.assignees) } : {}),
     // GHES web URLs can name another host than the API; owner/repo stay URL-derived for renamed repos.
@@ -92,6 +94,7 @@ export function mapPullRequestWorkItem(
           .filter(Boolean)
       : [],
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
+    ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
     branchName:
       typeof item.head === 'object' && item.head !== null && 'ref' in item.head
