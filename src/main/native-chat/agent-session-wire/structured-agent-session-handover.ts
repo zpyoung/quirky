@@ -47,6 +47,7 @@ import type {
 } from '../../../shared/native-chat-shared-skills'
 import { translateSharedSkillSend } from '../shared-skills/shared-skill-send'
 import { pickedSkillUseItems, type SkillUseLedger } from './structured-agent-session-shared-skills'
+import { isWorkspaceRestoreWaitTimeoutError } from '../checkpoints/rewind-checkpoint-workspace-scope'
 
 /** What a handover reads of the unified skill catalog: the chat's skills, its engine's own `/`
  *  list, the same list merged for clients, and the turn ledger a skill's use is recorded in. */
@@ -69,6 +70,14 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   /** Delivers the handoff a harness switch owes the chat's next send; absent, none is delivered. */
   harnessHandoff?: HarnessHandoffDelivery
+  /** Snapshots the workspace before a new top-level turn so a rewind can restore its files, and
+   *  waits out a file rewind still writing this workspace. `skipSnapshot` only waits. Resolves with
+   *  a release run once the send has settled; until then a file rewind counts it as busy. */
+  captureTurnBaseline?: (
+    clientMessageId: string,
+    signal?: AbortSignal,
+    skipSnapshot?: boolean
+  ) => Promise<(() => void) | void>
 }
 
 /** A handover whose pending row and abort handle are committed: the provider call runs outside the
@@ -150,10 +159,21 @@ export async function beginSubmissionHandover(
       let handoff: AttachedHarnessHandoff | null = null
       let consult: AttachedConsultContext | null = null
       let pickedSkills: SharedSkillUse[] = []
+      let releaseBaseline: (() => void) | undefined
       try {
-        if (attempt?.signal.aborted) {
+        if (!attempt?.signal.aborted && stillCurrent()) {
+          const baseline = await captureTurnBaselineBeforeDispatch(
+            ctx,
+            clientMessageId,
+            attempt?.signal,
+            turnScope.kind !== 'thread'
+          )
+          outcome = baseline.outcome
+          releaseBaseline = baseline.release
+        }
+        if (!outcome && attempt?.signal.aborted) {
           outcome = cancelledDispatch()
-        } else if (stillCurrent()) {
+        } else if (!outcome && stillCurrent()) {
           // A child gone since the row: its end settles the row, and nothing reaches the wire.
           const translated = translateSkillsForDelivery(ctx, body, carried !== null)
           pickedSkills = translated.used
@@ -187,9 +207,16 @@ export async function beginSubmissionHandover(
         }
       } finally {
         attempt?.end()
+        if (outcome?.state !== 'accepted' && outcome?.state !== 'admitted') {
+          releaseBaseline?.()
+        }
       }
       return async () => {
-        await resolveHandover(ctx, clientMessageId, outcome)
+        try {
+          await resolveHandover(ctx, clientMessageId, outcome)
+        } finally {
+          releaseBaseline?.()
+        }
         if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
           await handoff?.markSent()
           await consult?.markSent()
@@ -330,6 +357,36 @@ async function dispatchSafely(
       }
     }
     return { state: 'unknown', reason: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** A send never reaches the agent while a file rewind of its workspace outlives the fence wait:
+ *  it settles as rejected, never in doubt. A null outcome when the send may go on. */
+async function captureTurnBaselineBeforeDispatch(
+  ctx: AgentSessionHandoverContext,
+  clientMessageId: string,
+  signal: AbortSignal | undefined,
+  skipSnapshot: boolean
+): Promise<{ outcome: AgentSessionDispatchOutcome | null; release?: () => void }> {
+  try {
+    const release = await ctx.captureTurnBaseline?.(clientMessageId, signal, skipSnapshot)
+    return { outcome: null, ...(release ? { release } : {}) }
+  } catch (error) {
+    if (!isWorkspaceRestoreWaitTimeoutError(error)) {
+      throw error
+    }
+    return {
+      outcome: {
+        state: 'rejected',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('hostFault', { neverReachedAgent: true }),
+          {
+            ...ctx.failureTextContext,
+            surface: 'rejection'
+          }
+        )
+      }
+    }
   }
 }
 

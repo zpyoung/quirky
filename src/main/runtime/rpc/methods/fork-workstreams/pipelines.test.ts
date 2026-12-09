@@ -17,6 +17,7 @@ import {
   pipelineCreateResult,
   pipelineGetResult,
   pipelineListResult,
+  pipelineStageSkillsResult,
   pipelineReadMemberStateResult,
   pipelineRunGateCheckResult,
   pipelineSaveDefinitionResult,
@@ -181,7 +182,7 @@ async function call(name: string, params: unknown, ctx: RpcContext): Promise<unk
 }
 
 describe('pipeline RPC registration', () => {
-  it('registers all 15 pipeline RPC methods in PIPELINE_METHODS and ALL_RPC_METHODS', () => {
+  it('registers every pipeline RPC method in PIPELINE_METHODS and ALL_RPC_METHODS', () => {
     expect(PIPELINE_METHODS.map((m) => m.name).toSorted()).toEqual(
       [...WORKSTREAM_PIPELINE_RPC_METHODS].toSorted()
     )
@@ -288,7 +289,12 @@ describe('pipeline RPC caller matrix and wire projection', () => {
       fileExists: async () => true
     })
 
-    bindWorkstreamPipelines(runtime, { store: pipelineStore, pipelines, gateRunner })
+    bindWorkstreamPipelines(runtime, {
+      store: pipelineStore,
+      pipelines,
+      gateRunner,
+      listStageSkills: async () => ['quirk:brainstorming']
+    })
 
     workstream = await service.create({ name: 'Pipeline RPC test', orchestratorAgent: 'claude' })
     workstream = await service.registerOwnedMember(workstream.id, {
@@ -336,6 +342,11 @@ describe('pipeline RPC caller matrix and wire projection', () => {
   it('allows library reads from any caller and restricts library mutations to user transport', async () => {
     const listed = pipelineListResult.parse(await call('pipeline.list', {}, localCliCtx()))
     expect(listed.pipelines.some((entry) => entry.id === 'custom')).toBe(true)
+
+    const stageSkills = pipelineStageSkillsResult.parse(
+      await call('pipeline.stageSkills', {}, mobileCtx())
+    )
+    expect(stageSkills.skills).toEqual(['quirk:brainstorming'])
 
     const fetched = pipelineGetResult.parse(await call('pipeline.get', { id: 'custom' }, orchCtx()))
     expect(fetched.pipeline.id).toBe('custom')

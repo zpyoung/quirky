@@ -224,6 +224,11 @@ export async function applyStructuredRewindRecovery(
   if (rewind.phase !== 'provider-succeeded') {
     return
   }
+  // never restores files here: the workspace may have been edited since the interrupted rewind
+  if (rewind.restoreFiles === true && rewind.filesRestored === undefined) {
+    rewind = { ...rewind, filesRestored: false }
+    await persistRewindRecord(store, sessionId, fence, rewind)
+  }
   if (rewind.providerFork?.materialized && !rewind.contextClearOperationId && !alreadyReplaced) {
     const completed = rewind
     await journal.replaceEpochItems(

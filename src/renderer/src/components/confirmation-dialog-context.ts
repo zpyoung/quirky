@@ -29,6 +29,15 @@ export type ConfirmationDialogOptions = {
   dontAskAgain?: { label?: string; onConfirmed: () => void }
   /** Runs when the cancel button settles the prompt, unlike Esc, an outside press or an abort. */
   onCancelClicked?: () => void
+  /** Renders an option checkbox with a note under it. `onConfirmed` gets whether it was checked, only
+   *  on confirm; a disabled one always reads unchecked. */
+  option?: {
+    label: string
+    note?: string
+    checked?: boolean
+    disabled?: boolean
+    onConfirmed: (checked: boolean) => void
+  }
   /** Renders text inputs; Enter in one confirms. `onConfirmed` gets their values, only on confirm. */
   fields?: {
     inputs: ConfirmationDialogField[]
