@@ -10,6 +10,7 @@ import { useSourceControlActionModel } from '../review/use-action-model'
 import { useSourceControlCreatePrIntentFlows } from '../review/use-create-pr-intent-flows'
 import { useSourceControlReviewFlows } from '../review/use-review-flows'
 import { useSourceControlUpstreamStatusFetch } from '../sync/use-upstream-status-fetch'
+import { usePausedOperation } from '../sync/use-paused-operation'
 import { useSourceControlPanelFoundation } from './use-panel-foundation'
 
 /**
@@ -177,6 +178,15 @@ export function useSourceControlPanelModel() {
     discardSingle: entryMutations.discardSingle,
     refreshActiveGitStatusAfterMutation
   })
+  const pausedOperation = usePausedOperation({
+    target: activeRepoTarget,
+    worktreeId: activeWorktreeId,
+    worktreePath,
+    operation: conflictOperation,
+    refreshStatus: refreshActiveGitStatusAfterMutation,
+    refreshCompare: foundation.refreshBranchCompare,
+    refreshHistory: foundation.refreshGitHistory
+  })
 
   return {
     ...foundation,
@@ -189,6 +199,7 @@ export function useSourceControlPanelModel() {
     ...noteOpening,
     ...entryMutations,
     ...discardConfirmation,
+    pausedOperation,
     handleRelinkSuppressedGitHubPR
   }
 }

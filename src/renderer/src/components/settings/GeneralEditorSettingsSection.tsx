@@ -198,6 +198,25 @@ export function GeneralEditorSettingsSection({
         </div>
 
         <SearchableSetting
+          title={translate('editor.gitBlame.inlineTitle', 'Inline git blame')}
+          description={translate(
+            'editor.gitBlame.inlineDescription',
+            'Show who last changed the cursor line next to the code.'
+          )}
+          keywords={['git', 'blame', 'author', 'commit']}
+        >
+          <SettingsSwitchRow
+            label={translate('editor.gitBlame.inlineTitle', 'Inline git blame')}
+            description={translate(
+              'editor.gitBlame.inlineDescription',
+              'Show who last changed the cursor line next to the code.'
+            )}
+            checked={settings.inlineGitBlame === true}
+            onChange={() => updateSettings({ inlineGitBlame: !settings.inlineGitBlame })}
+          />
+        </SearchableSetting>
+
+        <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.minimap}
           title={translate(
             'auto.components.settings.GeneralEditorSettingsSection.6690b1ffb9',

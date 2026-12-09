@@ -4,6 +4,8 @@ import type {
   GitDiffResult
 } from '../../shared/git-diff-compare-types'
 import { assertGitDiffWithinTransportBudget } from '../../shared/git-diff-transport-budget'
+import type { GitBlameResult } from '../../shared/git-blame-types'
+import { getGitBlame } from '../git/source-control/git-blame'
 import { getBranchDiff } from '../git/status'
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
 import { normalizeRuntimeRelativePath } from './runtime-relative-paths'
@@ -17,6 +19,21 @@ import {
 
 export class RuntimeGitDiffCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
+
+  async getRuntimeGitBlame(
+    worktreeSelector: string,
+    filePath: string,
+    knownHeadOid?: string
+  ): Promise<GitBlameResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    return getGitBlame(
+      target.worktree.path,
+      normalizeRuntimeGitRelativePath(filePath),
+      localGitOptionsForTarget(target),
+      knownHeadOid
+    )
+  }
 
   // Why: cap the payload after execution-host dispatch.
   async getRuntimeGitDiff(

@@ -15,6 +15,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host'
+import { isFolderRepo } from '../../../shared/repo-kind'
 
 export type HookScriptKind = QuirkyHookScriptKind
 
@@ -124,6 +125,9 @@ async function confirmScriptContent(
       contentHash,
       previouslyApproved,
       ...(createdBranchReview ? { createdBranchReview: true } : {}),
+      ...(scriptKind === 'archive' && repo && isFolderRepo(repo)
+        ? { sharedFolder: repo.path }
+        : {}),
       onResolve: settle,
       // Why: eviction must fail closed without stranding the singleton trust queue.
       [MODAL_DISMISSED_KEY]: () => settle('skip')
@@ -214,6 +218,44 @@ export async function readAndConfirmRuntimeIssueCommand(
     }
   }
   return confirmRuntimeIssueCommandRead(state, repoId, hostId, result, isCancelled)
+}
+
+export async function approveSharedFolderArchive(
+  get: () => AppState,
+  repoId: string,
+  hostId: ExecutionHostId | undefined,
+  runtimeOwnerEnvironmentId: string | null | undefined
+): Promise<string | undefined> {
+  return enqueueTrustPrompt(async () => {
+    const state = get()
+    const repo = findHookRepo(state, repoId, hostId)
+    if (!repo || !isFolderRepo(repo)) {
+      return undefined
+    }
+    const local = repo.hookSettings?.scripts.archive?.trim()
+    const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
+      hasLocalScript: Boolean(local)
+    })
+    let script = local ?? ''
+    if (policy !== 'local-only') {
+      const result = await checkRuntimeHooks(
+        hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
+        repoId
+      )
+      if (result.status === 'error') {
+        throw new Error('Could not inspect the folder archive script.')
+      }
+      const shared = result.hooks?.scripts.archive?.trim()
+      script = policy === 'run-both' ? [shared, local].filter(Boolean).join('\n') : (shared ?? '')
+    }
+    if (!script) {
+      return undefined
+    }
+    const approval = await confirmScriptContent(state, repoId, 'archive', script, hostId)
+    return approval.decision === 'run'
+      ? (approval.approvedContentHash ?? (await hashQuirkyHookScript(script)))
+      : undefined
+  })
 }
 
 export async function ensureHooksConfirmed(

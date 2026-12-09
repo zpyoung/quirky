@@ -29,6 +29,7 @@ import {
 } from '../cache/work-item-details'
 import { GHEditSection } from '../edit/section'
 import { usePullRequestDetails } from './use-details'
+import { PRActionsPanel } from '../actions/panel'
 import { PullRequestPageHeader } from './header'
 import { PullRequestPageTabs } from './tabs-shell'
 import { syncPullRequestFileViewed } from './viewed-sync'
@@ -335,6 +336,22 @@ export default function PullRequestPage({
         Icon={Icon}
         onOpenOrUsePR={handleOpenOrUsePR}
         onUseWorkItem={handleUseWorkItem}
+        statusActions={
+          workItem.type === 'pr' ? (
+            <PRActionsPanel
+              key={workItem.id}
+              item={displayWorkItem ?? workItem}
+              headSha={details?.headSha}
+              repoPath={repoPath}
+              repoId={effectiveRepoId}
+              sourceContext={sourceContext}
+              projectOrigin={projectOrigin}
+              localState={localState}
+              onStateChange={setLocalState}
+              onMutated={invalidateCurrentDetailsCache}
+            />
+          ) : undefined
+        }
       />
 
       {(canUseDetailsRepoContext || projectOrigin) && (
@@ -380,8 +397,6 @@ export default function PullRequestPage({
             loading={loading}
             detailsLoaded={detailsLoaded}
             details={details}
-            localState={localState}
-            setLocalState={setLocalState}
             detailsCacheKey={detailsCacheKey}
             pendingViewedPaths={pendingViewedPaths}
             invalidateCurrentDetailsCache={invalidateCurrentDetailsCache}
