@@ -159,6 +159,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  worktree set              Update Quirky metadata for a worktree',
   '  worktree rm               Remove a worktree from Quirky and git',
   '  worktree ps               Show a compact orchestration summary across worktrees',
+  '  ports                     List the listening ports Quirky detected for a workspace',
   '',
   'Agents:',
   '  agent launch              Start an agent in a worktree: a terminal agent, or a chat with --agent chat',
