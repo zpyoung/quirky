@@ -121,6 +121,30 @@ describe('pane manager registry', () => {
     expect(hidden.every((manager) => manager.presentViewports.mock.calls.length === 0)).toBe(true)
   })
 
+  it('clears hidden atlases without painting them only when asked to include hidden managers', () => {
+    const createManager = (visible: boolean) => ({
+      resetWebglTextureAtlases: vi.fn<() => void>(),
+      clearWebglTextureAtlases: vi.fn<() => void>(),
+      presentViewports: vi.fn<() => void>(),
+      isVisibleForAtlasRecovery: () => visible
+    })
+    const visible = createManager(true)
+    const hidden = createManager(false)
+    for (const manager of [visible, hidden]) {
+      registerLivePaneManager(manager)
+      registeredManagers.push(manager)
+    }
+
+    resetAndRefreshAllTerminalWebglAtlases('test')
+    expect(hidden.clearWebglTextureAtlases).not.toHaveBeenCalled()
+
+    resetAndRefreshAllTerminalWebglAtlases('test', { includeHidden: true })
+    expect(hidden.clearWebglTextureAtlases).toHaveBeenCalledTimes(1)
+    expect(hidden.presentViewports).not.toHaveBeenCalled()
+    expect(visible.clearWebglTextureAtlases).toHaveBeenCalledTimes(2)
+    expect(visible.presentViewports).toHaveBeenCalledTimes(2)
+  })
+
   it('continues reset-and-refresh recovery when one manager throws', () => {
     const broken = {
       resetWebglTextureAtlases: vi.fn<() => void>(() => {
