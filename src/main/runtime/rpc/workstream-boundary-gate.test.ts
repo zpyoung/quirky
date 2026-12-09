@@ -257,14 +257,16 @@ describe('workstream boundary gate', () => {
   it('applies permission policy to worker answers without client opt-in', async () => {
     const world = createWorld()
     const method = 'orchestration.approvalAnswer'
-    await expect(gate(world, method, {}, undefined)).rejects.toMatchObject({
+    const params = { dispatch: 'ctx_worker', prompt: 'permission-1', decision: 'deny' }
+    await expect(gate(world, method, {}, undefined, params)).rejects.toMatchObject({
       code: 'needs_confirmation',
-      reason: 'preview'
+      reason: 'preview',
+      data: { effects: [expect.stringContaining('one-time deny')] }
     })
     expect(world.requireSpy).not.toHaveBeenCalled()
 
     world.policyForSpy.mockReturnValue('ask')
-    const gated = gate(world, method, { confirm: true }, undefined)
+    const gated = gate(world, method, { confirm: true }, undefined, params)
     const refused = expect(gated).rejects.toMatchObject({
       code: 'needs_confirmation',
       reason: 'declined'
