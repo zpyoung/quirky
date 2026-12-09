@@ -400,7 +400,7 @@ describe('computeVisibleWorktreeIds', () => {
     expect(result).toEqual([feature.id])
   })
 
-  it('hides a detached main checkout but keeps an offline SSH main without a HEAD', () => {
+  it('keeps detached and offline main checkouts visible when hiding default branches', () => {
     const detached = { ...makeWorktree('detached'), isMainWorktree: true, branch: '' }
     const offline: Worktree = {
       ...makeWorktree('offline', 'repo2'),
@@ -422,7 +422,7 @@ describe('computeVisibleWorktreeIds', () => {
       })
     )
 
-    expect(result).toEqual([offline.id])
+    expect(result).toEqual([detached.id, offline.id])
   })
 
   it('filters worktrees to a selected SSH host scope', () => {

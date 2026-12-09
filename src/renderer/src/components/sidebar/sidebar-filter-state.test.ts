@@ -55,11 +55,11 @@ describe('isDefaultBranchWorkspace', () => {
     expect(isDefaultBranchWorkspace(main, gitRepo)).toBe(true)
   })
 
-  it('returns true for a detached main worktree with a known HEAD', () => {
+  it('returns false for a detached main worktree with a known HEAD', () => {
     const detached = makeWorktree('detached')
     detached.isMainWorktree = true
     detached.branch = ''
-    expect(isDefaultBranchWorkspace(detached, gitRepo)).toBe(true)
+    expect(isDefaultBranchWorkspace(detached, gitRepo)).toBe(false)
   })
 
   it('returns false for an offline SSH main worktree with no known HEAD', () => {

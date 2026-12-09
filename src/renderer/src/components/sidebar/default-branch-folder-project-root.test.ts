@@ -123,7 +123,7 @@ describe('"Hide default branch" on folder projects', () => {
     ])
   })
 
-  it('hides folder roots and detached git mains together but keeps offline SSH roots', () => {
+  it('hides folder roots without hiding detached Git mains or offline SSH roots', () => {
     const folderRepo = makeRepo('notes', '/notes', 'folder')
     const { root, instance } = folderProjectRows(folderRepo)
     const repo = makeRepo('repo', '/code/repo', 'git')
@@ -133,6 +133,6 @@ describe('"Hide default branch" on folder projects', () => {
 
     expect(
       visibleWithHideDefault([folderRepo, repo, remoteRepo], [root, instance, detached, sshOffline])
-    ).toEqual([instance.id, sshOffline.id])
+    ).toEqual([instance.id, detached.id, sshOffline.id])
   })
 })
