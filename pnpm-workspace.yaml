@@ -173,3 +173,4 @@ patchedDependencies:
   oxlint-plugin-anti-slop@0.1.2: config/patches/oxlint-plugin-anti-slop@0.1.2.patch
   monaco-editor@0.55.1: config/patches/monaco-editor@0.55.1.patch
   '@tiptap/extension-list@3.31.3': config/patches/@tiptap__extension-list@3.31.3.patch
+  '@tiptap/markdown@3.31.3': config/patches/@tiptap__markdown@3.31.3.patch

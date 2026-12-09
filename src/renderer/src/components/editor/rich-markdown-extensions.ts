@@ -6,7 +6,7 @@ import { RichMarkdownLink } from './rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
-import TaskItem from '@tiptap/extension-task-item'
+import { RichMarkdownTaskItem } from './rich-markdown-task-item'
 import { RichMarkdownTable } from './rich-markdown-table'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
@@ -232,7 +232,7 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    TaskItem.configure({
+    RichMarkdownTaskItem.configure({
       nested: true
     }),
     ...createQuirkyDetailsExtensions(),
