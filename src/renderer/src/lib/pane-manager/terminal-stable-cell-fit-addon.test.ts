@@ -25,8 +25,15 @@ function domRendererTerminal(cols: number, rows: number): Terminal {
     options: { scrollback: 5000, scrollbar: { width: 7 } },
     get dimensions() {
       return {
-        device: { cell: { width: CHAR_WIDTH, height: CELL_HEIGHT } },
+        device: {
+          cell: { width: CHAR_WIDTH, height: CELL_HEIGHT },
+          canvas: { width: CHAR_WIDTH * terminal.cols, height: CELL_HEIGHT * terminal.rows }
+        },
         css: {
+          canvas: {
+            width: Math.round(CHAR_WIDTH * terminal.cols),
+            height: Math.round(CELL_HEIGHT * terminal.rows)
+          },
           cell: {
             width: Math.round(CHAR_WIDTH * terminal.cols) / terminal.cols,
             height: Math.round(CELL_HEIGHT * terminal.rows) / terminal.rows
@@ -74,5 +81,21 @@ describe('readTerminalStableCellSize', () => {
       width: CHAR_WIDTH,
       height: CELL_HEIGHT
     })
+  })
+
+  it('uses the renderer css cell when its canvas was sized for another pixel ratio', () => {
+    const terminal = domRendererTerminal(75, 58)
+    const { device, css } = terminal.dimensions!
+    // A renderer that missed a 1x to 2x change: device pixels doubled, css canvas still at 1x.
+    Object.defineProperty(terminal, 'dimensions', {
+      value: {
+        device: {
+          cell: { width: CHAR_WIDTH * 2, height: CELL_HEIGHT * 2 },
+          canvas: { width: device.canvas.width * 2, height: device.canvas.height * 2 }
+        },
+        css
+      }
+    })
+    expect(readTerminalStableCellSize(terminal)).toEqual(css.cell)
   })
 })

@@ -8,9 +8,15 @@ import {
 } from './terminal-webgl-auto-policy'
 import { safeFit, safeFitAndThen } from './pane-fit'
 import { setPaneFitWebglAttachHook } from './pane-fit-webgl-attach-signal'
-import { repairPaneWebglCanvasDprMismatch } from './terminal-canvas-dpr-repair'
+import { restoreReleasedPaneWebglCanvas } from './terminal-canvas-dpr-repair'
 import { recordPaneWebglContextLoss } from './pane-webgl-context-loss-policy'
 import { presentPaneViewport } from './pane-viewport-present'
+import {
+  releaseWebglCanvasBackingWhileHidden,
+  shrinkHiddenWebglAtlasTextures,
+  stopReleasingWebglCanvasBacking
+} from './terminal-webgl-hidden-canvas-release'
+import { canReleaseHiddenWorktreeWebglBacking } from './hidden-worktree-webgl-budget'
 
 export {
   presentPaneViewport,
@@ -159,12 +165,29 @@ export function disposeWebgl(
   }
 }
 
+function getXtermWebglCanvas(webglAddon: WebglAddon): HTMLCanvasElement | undefined {
+  if (!('_renderer' in webglAddon)) {
+    return undefined
+  }
+  const renderer = webglAddon._renderer
+  if (typeof renderer !== 'object' || renderer === null || !('_canvas' in renderer)) {
+    return undefined
+  }
+  const canvas = renderer._canvas
+  return typeof HTMLCanvasElement !== 'undefined' && canvas instanceof HTMLCanvasElement
+    ? canvas
+    : undefined
+}
+
 function releaseXtermWebglContext(webglAddon: ManagedPaneInternal['webglAddon']): void {
   try {
     // Why: xterm removes the canvas on dispose, but Windows/ANGLE can keep the
     // driver context alive long enough for rapid terminal activation to hit
     // Chromium's active WebGL context budget (#6874).
     const renderer = (webglAddon as unknown as XtermWebglAddonInternals | null)?._renderer
+    if (renderer?._canvas) {
+      stopReleasingWebglCanvasBacking(renderer._canvas)
+    }
     renderer?._gl?.getExtension('WEBGL_lose_context')?.loseContext()
     if (renderer?._canvas) {
       renderer._canvas.width = 0
@@ -248,13 +271,7 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
   }
 }
 
-setPaneFitWebglAttachHook((pane) => {
-  attachWebglAfterFitIfMissing(pane)
-  // Why here too: a fit proves the pane has a live box, which is the earliest
-  // safe moment to catch a canvas whose backing store still reflects a
-  // devicePixelRatio from before a hidden-time display change.
-  repairPaneWebglCanvasDprMismatch(pane)
-})
+setPaneFitWebglAttachHook(attachWebglAfterFitIfMissing)
 
 export function attachWebgl(pane: ManagedPaneInternal): void {
   if (
@@ -314,6 +331,19 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     })
     pane.terminal.loadAddon(addon)
     pane.webglAddon = addon
+    const canvas = getXtermWebglCanvas(addon)
+    if (canvas) {
+      // Why: the active worktree keeps its backing; hidden ones release GPU surfaces after 30s.
+      releaseWebglCanvasBackingWhileHidden(
+        canvas,
+        () => {
+          const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
+          return hiddenSurface === null || canReleaseHiddenWorktreeWebglBacking(hiddenSurface)
+        },
+        (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
+        () => shrinkHiddenWebglAtlasTextures(addon)
+      )
+    }
     refreshTerminalAfterWebglAttach(pane)
   } catch (err) {
     if (pane.terminalGpuAcceleration === 'auto') {

@@ -18,6 +18,7 @@ import {
 import {
   normalizeTerminalFastScrollSensitivity,
   normalizeTerminalScrollSensitivity,
+  resolveTerminalBoldBrightColors,
   resolveTerminalCursorInactiveStyle
 } from '@/lib/pane-manager/pane-terminal-options'
 import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
@@ -207,6 +208,9 @@ export function applyTerminalAppearance(
     )
     pane.terminal.options.fastScrollSensitivity = normalizeTerminalFastScrollSensitivity(
       settings.terminalFastScrollSensitivity
+    )
+    pane.terminal.options.drawBoldTextInBrightColors = resolveTerminalBoldBrightColors(
+      settings.terminalBoldBrightColors
     )
     // Why only 'true': 'left'/'right' are handled in the keydown policy, which needs Option composable at the xterm level.
     pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'

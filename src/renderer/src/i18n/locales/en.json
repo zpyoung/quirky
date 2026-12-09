@@ -19058,6 +19058,11 @@
             "whitespace": "whitespace",
             "spaces": "spaces"
           }
+        },
+        "search": {
+          "bold": "bold",
+          "bright": "bright",
+          "ansi": "ansi"
         }
       },
       "nativeChat": {
@@ -19131,6 +19136,10 @@
         "navTitle": "Peers",
         "navDescription": "Named models a chat can consult or debate with.",
         "namePlaceholder": "reviewer"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Bold text in bright colors",
+        "boldBrightDescription": "Draw bold text in the bright variant of the eight base ANSI colors. Turn off to keep them in their normal colors."
       }
     },
     "agentChildRow": {

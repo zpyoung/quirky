@@ -450,7 +450,10 @@ describe('committed xterm patch artifacts', () => {
     for (const packageEntry of manifest.packages) {
       const patch = await readFile(path.join(REPO_ROOT, packageEntry.patch), 'utf8')
       const source = await readFile(path.join(REPO_ROOT, packageEntry.sourcePatch), 'utf8')
-      expect(sourceHunks(source)).toBe(sourceHunks(patch))
+      // A package that publishes no src/ (sourceDir) has nothing in the full patch to compare.
+      if (packageEntry.sourceDir === undefined) {
+        expect(sourceHunks(source)).toBe(sourceHunks(patch))
+      }
       expect(generatedHunks(patch, packageEntry.generatedPaths)).not.toBe('')
     }
   })

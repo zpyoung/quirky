@@ -18615,6 +18615,11 @@
             "highlight": "강조",
             "chat": "채팅"
           }
+        },
+        "search": {
+          "bold": "굵게",
+          "bright": "밝은",
+          "ansi": "ansi"
         }
       },
       "nativeChat": {
@@ -18688,6 +18693,10 @@
         "navTitle": "피어",
         "navDescription": "채팅이 상담하거나 토론할 수 있는 이름 있는 모델입니다.",
         "namePlaceholder": "리뷰어"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "굵은 텍스트를 밝은 색으로",
+        "boldBrightDescription": "굵은 텍스트를 8가지 기본 ANSI 색의 밝은 변형으로 표시합니다. 끄면 일반 색을 유지합니다."
       }
     },
     "agentChildRow": {

@@ -18615,6 +18615,11 @@
             "highlight": "ハイライト",
             "chat": "チャット"
           }
+        },
+        "search": {
+          "bold": "太字",
+          "bright": "ブライト",
+          "ansi": "ansi"
         }
       },
       "nativeChat": {
@@ -18688,6 +18693,10 @@
         "navTitle": "ピア",
         "navDescription": "チャットが相談やディベートに使える名前付きモデルです。",
         "namePlaceholder": "レビュアー"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "太字をブライトカラーで表示",
+        "boldBrightDescription": "太字のテキストを8つの基本ANSIカラーの明るいバリエーションで描画します。オフにすると通常の色のままになります。"
       }
     },
     "agentChildRow": {

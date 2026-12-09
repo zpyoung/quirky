@@ -26,6 +26,10 @@ import {
   releaseRendererPtyVisibilityClaim,
   setRendererPtyVisibilityClaim
 } from './pty-renderer-delivery-claims'
+import {
+  forgetHiddenWorktreeSurface,
+  noteWorktreeSurfaceVisibility
+} from '@/lib/pane-manager/hidden-worktree-webgl-budget'
 import { activePaneIsCoveredByNativeChat } from './native-chat-covered-pane'
 
 type UseTerminalPaneGlobalEffectsArgs = {
@@ -141,6 +145,10 @@ export function useTerminalPaneGlobalEffects({
       return
     }
     manager.setAtlasRecoveryVisible?.(rendererVisible)
+    // Why: the active worktree stays warm; hidden ones release GPU backing after 30s.
+    const container = containerRef.current
+    container?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    noteWorktreeSurfaceVisibility(container, isWorktreeActive)
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
     isActiveRef.current = isActive
@@ -184,6 +192,11 @@ export function useTerminalPaneGlobalEffects({
 
     wasVisibleRef.current = false
     wasWorktreeActiveRef.current = isWorktreeActive
+    return () => {
+      if (container && !container.isConnected) {
+        forgetHiddenWorktreeSurface(container)
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, isChatViewMode, isWorktreeActive, rendererVisible])
 

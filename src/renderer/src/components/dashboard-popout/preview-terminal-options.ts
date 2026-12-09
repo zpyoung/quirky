@@ -7,6 +7,7 @@ import {
   buildDefaultTerminalOptions,
   normalizeTerminalFastScrollSensitivity,
   normalizeTerminalScrollSensitivity,
+  resolveTerminalBoldBrightColors,
   resolveTerminalCursorInactiveStyle
 } from '@/lib/pane-manager/pane-terminal-options'
 import { buildLocalConptyTerminalOptions } from '@/lib/pane-manager/windows-pty-compatibility'
@@ -35,6 +36,7 @@ export function buildPreviewAppearanceOptions(
     fastScrollSensitivity: normalizeTerminalFastScrollSensitivity(
       settings?.terminalFastScrollSensitivity
     ),
+    drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(settings?.terminalBoldBrightColors),
     lineHeight: normalizeTerminalLineHeight(settings?.terminalLineHeight),
     wordSeparator: settings?.terminalWordSeparator,
     // Why only 'true': 'left'/'right' are handled by the keydown policy, which needs Option composable at the xterm level.

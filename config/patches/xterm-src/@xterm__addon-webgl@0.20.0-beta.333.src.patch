@@ -1,5 +1,38 @@
+diff --git a/src/CellColorResolver.ts b/src/CellColorResolver.ts
+index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..d8c20b49ebf3de13df136bb5a6caace6fc374c2c 100644
+--- a/src/CellColorResolver.ts
++++ b/src/CellColorResolver.ts
+@@ -18,6 +18,15 @@ let $isSelected = false;
+ let $colors: ReadonlyColorSet | undefined;
+ let $variantOffset = 0;
+ 
++function isTranslucentDefaultBackground(bg: number, colors: ReadonlyColorSet): boolean {
++  const mode = bg & Attributes.CM_MASK;
++  if (mode === Attributes.CM_DEFAULT || (colors.background.rgba & 0xFF) === 0xFF) {
++    return false;
++  }
++  const rgb = mode === Attributes.CM_RGB ? bg & Attributes.RGB_MASK : colors.ansi[bg & Attributes.PCOLOR_MASK].rgba >>> 8;
++  return rgb === colors.background.rgba >>> 8;
++}
++
+ export class CellColorResolver {
+   /**
+    * The shared result of the {@link resolve} call. This is only safe to use immediately after as
+@@ -59,6 +68,12 @@ export class CellColorResolver {
+     $colors = this._themeService.colors;
+     $variantOffset = 0;
+ 
++    // Quirky: a translucent terminal paints its backdrop once; an explicit background equal to the
++    // default background is that backdrop, not an opaque fill. The buffer keeps the original color.
++    if (!(cell.fg & FgFlags.INVERSE) && this._optionService.rawOptions.allowTransparency && isTranslucentDefaultBackground(cell.bg, $colors)) {
++      this.result.bg &= ~(Attributes.CM_MASK | Attributes.RGB_MASK);
++    }
++
+     const code = cell.getCode();
+     if (code !== NULL_CELL_CODE && cell.extended.underlineStyle === UnderlineStyle.DOTTED) {
+       const lineWidth = Math.max(1, Math.floor(this._optionService.rawOptions.fontSize * this._coreBrowserService.dpr / 15));
 diff --git a/src/GlyphRenderer.ts b/src/GlyphRenderer.ts
-index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..2c94fcf570c05c4ed7f3e5b6257049dd831bdfa0 100644
+index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e553b38dcd6 100644
 --- a/src/GlyphRenderer.ts
 +++ b/src/GlyphRenderer.ts
 @@ -61,6 +61,8 @@ function createFragmentShaderSource(maxFragmentShaderTextureUnits: number): stri
@@ -20,8 +53,101 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..2c94fcf570c05c4ed7f3e5b6257049dd
  }`);
  }
  
+@@ -102,6 +104,7 @@ export class GlyphRenderer extends Disposable {
+   private _atlas: ITextureAtlas | undefined;
+   private _lastSeenPageLayoutVersion: number = -1;
+   private _pageOverflowWarned: boolean = false;
++  private _uploadedTextureCount: number = 0;
+   private _activeBuffer: number = 0;
+   private readonly _vertices: IVertices = {
+     count: 0,
+@@ -388,6 +391,15 @@ export class GlyphRenderer extends Disposable {
+         this._bindAtlasPageTexture(gl, this._atlas, i);
+       }
+     }
++    // Merging or evicting pages shrinks the page list, release the textures of pages that no
++    // longer exist as they would otherwise keep their full size in GPU memory until reused.
++    for (let i = pageCount; i < this._uploadedTextureCount; i++) {
++      gl.activeTexture(gl.TEXTURE0 + i);
++      gl.bindTexture(gl.TEXTURE_2D, this._atlasTextures[i].texture);
++      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255]));
++      this._atlasTextures[i].version = -1;
++    }
++    this._uploadedTextureCount = pageCount;
+ 
+     // Draw the viewport
+     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, bufferLength / Constants.INDICES_PER_CELL);
+diff --git a/src/RectangleRenderer.ts b/src/RectangleRenderer.ts
+index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..f706584b5140e316f0be1cbef4e29cd1e05fc045 100644
+--- a/src/RectangleRenderer.ts
++++ b/src/RectangleRenderer.ts
+@@ -147,7 +147,14 @@ export class RectangleRenderer extends Disposable {
+     }));
+   }
+ 
+-  public renderBackgrounds(): void {
++  public renderBackgrounds(skipViewportClear = false): void {
++    if (skipViewportClear) {
++      if (this._vertices.count <= 1) {
++        return;
++      }
++      this._renderVertices(this._vertices, 1, this._vertices.count - 1);
++      return;
++    }
+     this._renderVertices(this._vertices);
+   }
+ 
+@@ -155,7 +162,7 @@ export class RectangleRenderer extends Disposable {
+     this._renderVertices(this._verticesCursor);
+   }
+ 
+-  private _renderVertices(vertices: Vertices): void {
++  private _renderVertices(vertices: Vertices, startIndex = 0, count = vertices.count): void {
+     const gl = this._gl;
+ 
+     gl.useProgram(this._program);
+@@ -166,8 +173,17 @@ export class RectangleRenderer extends Disposable {
+ 
+     // Bind attributes buffer and draw
+     gl.bindBuffer(gl.ARRAY_BUFFER, this._attributesBuffer);
+-    gl.bufferData(gl.ARRAY_BUFFER, vertices.attributes, gl.DYNAMIC_DRAW);
+-    gl.drawElementsInstanced(this._gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, vertices.count);
++    gl.bufferData(
++      gl.ARRAY_BUFFER,
++      startIndex === 0
++        ? vertices.attributes
++        : vertices.attributes.subarray(
++          startIndex * INDICES_PER_RECTANGLE,
++          (startIndex + count) * INDICES_PER_RECTANGLE
++        ),
++      gl.DYNAMIC_DRAW
++    );
++    gl.drawElementsInstanced(this._gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, count);
+   }
+ 
+   public handleResize(): void {
+@@ -226,7 +242,9 @@ export class RectangleRenderer extends Disposable {
+         inverse = !!(fg & FgFlags.INVERSE);
+         if (bg !== currentBg || (fg !== currentFg && (currentInverse || inverse))) {
+           // A rectangle needs to be drawn if going from non-default to another color
+-          if (currentBg !== 0 || (currentInverse && currentFg !== 0)) {
++          // Quirky: style-only bg flags (dim, italic, extended) keep the default color, which the
++          // viewport clear already painted; filling it again ignored a translucent background.
++          if ((currentBg & Attributes.CM_MASK) !== Attributes.CM_DEFAULT || (currentInverse && currentFg !== 0)) {
+             offset = rectangleCount++ * INDICES_PER_RECTANGLE;
+             this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, x, y);
+           }
+@@ -237,7 +255,7 @@ export class RectangleRenderer extends Disposable {
+         }
+       }
+       // Finish rectangle if it's still going
+-      if (currentBg !== 0 || (currentInverse && currentFg !== 0)) {
++      if ((currentBg & Attributes.CM_MASK) !== Attributes.CM_DEFAULT || (currentInverse && currentFg !== 0)) {
+         offset = rectangleCount++ * INDICES_PER_RECTANGLE;
+         this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, terminal.cols, y);
+       }
 diff --git a/src/TextureAtlas.ts b/src/TextureAtlas.ts
-index bad0be5dade246bc3b0003265e18e8991eb58e9e..94dde529830f50d076c732c415d54bab8d412b2d 100644
+index bad0be5dade246bc3b0003265e18e8991eb58e9e..d4c58ec3ddcc9646ce79f5b608b00806c7566241 100644
 --- a/src/TextureAtlas.ts
 +++ b/src/TextureAtlas.ts
 @@ -3,6 +3,7 @@
@@ -32,7 +158,38 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..94dde529830f50d076c732c415d54bab
  import { IColorContrastCache } from 'browser/Types';
  import { DIM_OPACITY, TEXT_BASELINE } from './Constants';
  import { tryDrawCustomGlyph } from './customGlyphs/CustomGlyphRasterizer';
-@@ -138,6 +139,12 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -114,21 +115,26 @@ export class TextureAtlas implements ITextureAtlas {
+     this._onRemoveTextureAtlasCanvas.dispose();
+   }
+ 
+-  public warmUp(): void {
++  public warmUp(domContainer?: HTMLElement): void {
+     if (!this._didWarmUp) {
+-      this._doWarmUp();
++      this._doWarmUp(domContainer);
+       this._didWarmUp = true;
+     }
+   }
+ 
+-  private _doWarmUp(): void {
++  private _doWarmUp(domContainer: HTMLElement | undefined): void {
+     // Pre-fill with ASCII 33-126, this is not urgent and done in idle callbacks
+     this._warmUpQueue?.clear();
+     const queue = this._warmUpQueue = new IdleTaskQueue(this._logService);
+     for (let i = 33; i < 126; i++) {
+       queue.enqueue(() => {
++        // Quirky: a canvas outside the document ignores the page's font smoothing and rasterizes
++        // heavier glyphs that stay cached, so leave them to on-demand drawing until connected.
++        if (!domContainer?.isConnected) {
++          return;
++        }
+         if (!this._cacheMap.get(i, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_EXT)) {
+-          const rasterizedGlyph = this._drawToCache(i, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_EXT, false, undefined);
++          const rasterizedGlyph = this._drawToCache(i, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_EXT, false, domContainer);
+           this._cacheMap.set(i, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_EXT, rasterizedGlyph);
+         }
+       });
+@@ -138,6 +144,12 @@ export class TextureAtlas implements ITextureAtlas {
    private _pageLayoutVersion = 0;
    public get pageLayoutVersion(): number { return this._pageLayoutVersion; }
  
@@ -45,7 +202,16 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..94dde529830f50d076c732c415d54bab
    public clearTexture(): void {
      if (this._pages.every(page => page.glyphs.length === 0)) {
        return;
-@@ -468,6 +475,36 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -164,7 +176,7 @@ export class TextureAtlas implements ITextureAtlas {
+       // Find the set of the largest 4 images, below the maximum size, with the highest
+       // percentages used
+       const pagesBySize = this._pages.filter(e => {
+-        return e.glyphs.length > 0 && e.canvas.width * 2 <= (TextureAtlas.maxTextureSize || Constants.FORCED_MAX_TEXTURE_SIZE);
++        return e.glyphs.length > 0 && e.canvas.width * 2 <= Math.min(TextureAtlas.maxTextureSize || Constants.FORCED_MAX_TEXTURE_SIZE, Constants.FORCED_MAX_TEXTURE_SIZE);
+       }).sort((a, b) => {
+         if (b.canvas.width !== a.canvas.width) {
+           return b.canvas.width - a.canvas.width;
+@@ -468,6 +480,36 @@ export class TextureAtlas implements ITextureAtlas {
      return this._config.colors.contrastCache;
    }
  
@@ -82,7 +248,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..94dde529830f50d076c732c415d54bab
    private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
      const chars = typeof codeOrChars === 'number' ? String.fromCharCode(codeOrChars) : codeOrChars;
  
-@@ -538,7 +575,8 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -538,7 +580,8 @@ export class TextureAtlas implements ITextureAtlas {
      const fontWeight = bold ? this._config.fontWeightBold : this._config.fontWeight;
      const fontStyle = italic ? 'italic' : '';
      this._tmpCtx.font =
@@ -92,10 +258,32 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..94dde529830f50d076c732c415d54bab
      this._tmpCtx.textBaseline = TEXT_BASELINE;
  
      const powerlineGlyph = chars.length === 1 && isPowerlineGlyph(chars.charCodeAt(0));
+diff --git a/src/Types.ts b/src/Types.ts
+index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..0bd283ea7b2bb72d5d3f20b6e7e11e7cc44f283f 100644
+--- a/src/Types.ts
++++ b/src/Types.ts
+@@ -65,7 +65,7 @@ export interface ITextureAtlas extends IDisposable {
+   /**
+    * Warm up the texture atlas, adding common glyphs to avoid slowing early frame.
+    */
+-  warmUp(): void;
++  warmUp(domContainer?: HTMLElement): void;
+ 
+   /**
+    * Incremented whenever cached glyph texture page mappings may be stale, such as after atlas page
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d509ff0083bac864f99ef2f660f360ce98e24f05 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..7c1c765d16970c5fcdad641e963eb354149308a0 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
+@@ -327,7 +327,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       );
+     }
+     this._charAtlas = atlas;
+-    this._charAtlas.warmUp();
++    this._charAtlas.warmUp(this._terminal.element);
+     this._glyphRenderer.value?.setAtlas(this._charAtlas);
+   }
+ 
 @@ -397,7 +397,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
      // page's version, so re-run the update and force a full texture rebind.
      let merged = false;
@@ -108,3 +296,138 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d509ff0083bac864f99ef2f660f360ce
        merged = true;
        this._clearModel(true);
        this._updateModel(0, this._terminal.rows - 1);
+@@ -407,7 +410,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
+     }
+ 
+     // Render
+-    this._rectangleRenderer.value.renderBackgrounds();
++    // A transparent framebuffer keeps the previous draw, so re-blending translucent
++    // backgrounds accumulated opacity on every redraw and flickered.
++    // Negative-z Kitty images paint onto .xterm-image-layer-bottom behind the WebGL
++    // canvas; clear transparently and skip the full-viewport background rect so they
++    // show above the terminal backdrop while explicit cell backgrounds and text stay
++    // on top.
++    const hasBottomImageLayer = !!this._core.screenElement?.firstElementChild?.classList.contains('xterm-image-layer-bottom');
++    if (this._terminal.options.allowTransparency || hasBottomImageLayer) {
++      // Keep the RGB blend but write source alpha as-is; SRC_ALPHA on alpha
++      // itself would turn the configured opacity `a` into `a²`.
++      this._gl.blendFuncSeparate(
++        this._gl.SRC_ALPHA,
++        this._gl.ONE_MINUS_SRC_ALPHA,
++        this._gl.ONE,
++        this._gl.ONE_MINUS_SRC_ALPHA
++      );
++      this._gl.clearColor(0, 0, 0, 0);
++      this._gl.clear(this._gl.COLOR_BUFFER_BIT);
++    } else {
++      this._gl.blendFunc(this._gl.SRC_ALPHA, this._gl.ONE_MINUS_SRC_ALPHA);
++    }
++    this._rectangleRenderer.value.renderBackgrounds(hasBottomImageLayer);
+     this._glyphRenderer.value.render(this._model);
+     if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
+       this._rectangleRenderer.value.renderCursor();
+@@ -618,6 +642,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       }
+       this._setRowBlinkState(y, rowHasBlinkingCells);
+     }
++    // Quirky: partial-row refreshes that omit viewportRelativeCursorY previously left _model.cursor
++    // undefined and wiped bar/underline/outline cursor vertices on updateCursor().
++    if (
++      isCursorVisible &&
++      this._model.cursor === undefined &&
++      cursorX >= 0 &&
++      viewportRelativeCursorY >= 0 &&
++      viewportRelativeCursorY < terminal.rows
++    ) {
++      const cursorLine = terminal.buffer.lines.get(cursorY);
++      if (cursorLine) {
++        cursorLine.loadCell(cursorX, this._workCell);
++        this._model.cursor = {
++          x: cursorX,
++          y: viewportRelativeCursorY,
++          width: this._workCell.getWidth(),
++          style: this._coreBrowserService.isFocused ? cursorStyle : terminal.options.cursorInactiveStyle,
++          cursorWidth: terminal.options.cursorWidth,
++          dpr: this._devicePixelRatio
++        };
++      }
++    }
+     if (modelUpdated) {
+       this._rectangleRenderer.value!.updateBackgrounds(this._model);
+     }
+diff --git a/src/renderLayer/BaseRenderLayer.ts b/src/renderLayer/BaseRenderLayer.ts
+index 5b11615328957b6f5d41a174284c11e061910d91..00f299659106716258ad7b02c2bfdddcc53e91fe 100644
+--- a/src/renderLayer/BaseRenderLayer.ts
++++ b/src/renderLayer/BaseRenderLayer.ts
+@@ -3,8 +3,6 @@
+  * @license MIT
+  */
+ 
+-import { ReadonlyColorSet } from 'browser/Types';
+-import { acquireTextureAtlas } from '../CharAtlasCache';
+ import { IRenderDimensions } from 'browser/renderer/shared/Types';
+ import { ICoreBrowserService, IThemeService } from 'browser/services/Services';
+ import { Disposable, toDisposable } from 'common/Lifecycle';
+@@ -14,7 +12,6 @@ import { Terminal } from '@xterm/xterm';
+ import { IRenderLayer } from './Types';
+ import { throwIfFalsy } from 'browser/renderer/shared/RendererUtils';
+ import { TEXT_BASELINE } from '../Constants';
+-import type { ITextureAtlas } from '../Types';
+ 
+ export abstract class BaseRenderLayer extends Disposable implements IRenderLayer {
+   private _canvas: HTMLCanvasElement;
+@@ -26,8 +23,6 @@ export abstract class BaseRenderLayer extends Disposable implements IRenderLayer
+   private _deviceCharLeft: number = 0;
+   private _deviceCharTop: number = 0;
+ 
+-  protected _charAtlas: ITextureAtlas | undefined;
+-
+   constructor(
+     terminal: Terminal,
+     private _container: HTMLElement,
+@@ -44,8 +39,7 @@ export abstract class BaseRenderLayer extends Disposable implements IRenderLayer
+     this._canvas.style.zIndex = zIndex.toString();
+     this._initCanvas();
+     this._container.appendChild(this._canvas);
+-    this._register(this._themeService.onChangeColors(e => {
+-      this._refreshCharAtlas(terminal, e);
++    this._register(this._themeService.onChangeColors(() => {
+       this.reset(terminal);
+     }));
+     this._register(toDisposable(() => {
+@@ -81,25 +75,10 @@ export abstract class BaseRenderLayer extends Disposable implements IRenderLayer
+     this._initCanvas();
+     this._container.replaceChild(this._canvas, oldCanvas);
+ 
+-    // Regenerate char atlas and force a full redraw
+-    this._refreshCharAtlas(terminal, this._themeService.colors);
++    // Force a full redraw
+     this.handleGridChanged(terminal, 0, terminal.rows - 1);
+   }
+ 
+-  /**
+-   * Refreshes the char atlas, aquiring a new one if necessary.
+-   * @param terminal The terminal.
+-   * @param colorSet The color set to use for the char atlas.
+-   */
+-  private _refreshCharAtlas(terminal: Terminal, colorSet: ReadonlyColorSet): void {
+-    if (this._deviceCharWidth <= 0 && this._deviceCharHeight <= 0) {
+-      return;
+-    }
+-
+-    this._charAtlas = acquireTextureAtlas(terminal, this._optionsService.rawOptions, colorSet, this._deviceCellWidth, this._deviceCellHeight, this._deviceCharWidth, this._deviceCharHeight, this._coreBrowserService.dpr, 2048);
+-    this._charAtlas.warmUp();
+-  }
+-
+   public resize(terminal: Terminal, dim: IRenderDimensions): void {
+     this._deviceCellWidth = dim.device.cell.width;
+     this._deviceCellHeight = dim.device.cell.height;
+@@ -116,8 +95,6 @@ export abstract class BaseRenderLayer extends Disposable implements IRenderLayer
+     if (!this._alpha) {
+       this._clearAll();
+     }
+-
+-    this._refreshCharAtlas(terminal, this._themeService.colors);
+   }
+ 
+   public abstract reset(terminal: Terminal): void;

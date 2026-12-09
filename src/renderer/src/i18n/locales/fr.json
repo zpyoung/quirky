@@ -18719,6 +18719,11 @@
             "highlight": "surligner",
             "chat": "chat"
           }
+        },
+        "search": {
+          "bold": "gras",
+          "bright": "vif",
+          "ansi": "ansi"
         }
       },
       "nativeChat": {
@@ -18792,6 +18797,10 @@
         "navTitle": "Pairs",
         "navDescription": "Modèles nommés qu’un chat peut consulter ou avec lesquels il peut débattre.",
         "namePlaceholder": "relecteur"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Texte en gras avec couleurs vives",
+        "boldBrightDescription": "Affiche le texte en gras avec la variante vive des huit couleurs ANSI de base. Désactivez pour conserver leurs couleurs normales."
       }
     },
     "agentChildRow": {

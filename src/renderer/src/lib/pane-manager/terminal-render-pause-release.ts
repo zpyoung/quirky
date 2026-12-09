@@ -160,7 +160,8 @@ export function isSynchronizedOutputHeld(terminal: unknown): boolean {
  * Why not on every paint: a forced renderer.renderRows on a fresh, unpaused
  * splash paints before cell metrics settle and leaves a 1px black gutter under
  * a TUI composer — production never does that. Callers fall back to
- * terminal.refresh() for the normal path.
+ * terminal.refresh() for the normal path. Revealing a hidden-released WebGL canvas
+ * is the exception: it holds no coherent frame to keep, so it forces one paint.
  */
 export function forceFullViewportPresent(terminal: unknown): boolean {
   const service = getRenderService(terminal)
