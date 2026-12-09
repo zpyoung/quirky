@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 import { AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS } from './session-scanner-service-client-state'
 import { AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS } from './session-scanner-service-request-deadline'
+import type { AiVaultServiceRequestBody } from './session-scanner-service-protocol'
 import {
   AiVaultServiceTestChild,
   aiVaultServiceRequestId,
@@ -9,11 +10,11 @@ import {
 } from './session-scanner-service-test-child'
 
 const SCAN = { type: 'request', operation: 'scan', options: {} } as const
-const TITLES = {
+const TITLES: AiVaultServiceRequestBody = {
   type: 'request',
   operation: 'titles',
   requests: [{ agent: 'claude', sessionId: 'session', transcriptPath: '/sessions/session.jsonl' }]
-} as const
+}
 const SCAN_VALUE = { result: { sessions: [], issues: [], scannedAt: '2026-10-12' }, durationMs: 1 }
 const WORK = { stage: 'finding', agents: [], read: { done: 0, total: 0 } } as const
 
