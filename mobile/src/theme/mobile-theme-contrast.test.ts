@@ -47,7 +47,7 @@ describe.each(['dark', 'light'] as const)('mobile text contrast (%s)', (scheme) 
     ).toBeGreaterThanOrEqual(4.5)
   })
 
-  it("keeps every colour on an inverted surface readable", () => {
+  it('keeps every colour on an inverted surface readable', () => {
     for (const foreground of [colors.bgBase, onBrightColors.secondary, onBrightColors.link]) {
       expect(contrastRatio(foreground, colors.textPrimary)).toBeGreaterThanOrEqual(4.5)
     }

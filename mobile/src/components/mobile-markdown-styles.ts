@@ -169,25 +169,26 @@ export type MarkdownTone = {
 }
 
 /** Colours over the styles above, for one surface. The default tone overrides nothing. */
-export const MARKDOWN_TONES: Record<'default' | 'userMessage' | 'onBright' | 'rail', MarkdownTone> = {
-  default: { text: null, secondary: null, link: null, inlineCode: null },
-  // Desktop's user bubble only strengthens the text; links and code keep their chat colors.
-  userMessage: themedStyles(() => ({
-    text: { color: colors.chatForegroundStrong },
-    secondary: null,
-    link: null,
-    inlineCode: null
-  })),
-  rail: themedStyles(() => ({
-    text: { color: colors.textSecondary },
-    secondary: { color: colors.textSecondary },
-    link: {},
-    inlineCode: { color: colors.textSecondary }
-  })),
-  onBright: themedStyles(() => ({
-    text: { color: colors.bgBase },
-    secondary: { color: onBrightColors.secondary },
-    link: { color: onBrightColors.link },
-    inlineCode: { color: colors.bgBase, backgroundColor: onBrightColors.codeBackground }
-  }))
-}
+export const MARKDOWN_TONES: Record<'default' | 'userMessage' | 'onBright' | 'rail', MarkdownTone> =
+  {
+    default: { text: null, secondary: null, link: null, inlineCode: null },
+    // Desktop's user bubble only strengthens the text; links and code keep their chat colors.
+    userMessage: themedStyles(() => ({
+      text: { color: colors.chatForegroundStrong },
+      secondary: null,
+      link: null,
+      inlineCode: null
+    })),
+    rail: themedStyles(() => ({
+      text: { color: colors.textSecondary },
+      secondary: { color: colors.textSecondary },
+      link: {},
+      inlineCode: { color: colors.textSecondary }
+    })),
+    onBright: themedStyles(() => ({
+      text: { color: colors.bgBase },
+      secondary: { color: onBrightColors.secondary },
+      link: { color: onBrightColors.link },
+      inlineCode: { color: colors.bgBase, backgroundColor: onBrightColors.codeBackground }
+    }))
+  }

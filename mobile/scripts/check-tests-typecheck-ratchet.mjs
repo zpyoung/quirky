@@ -152,7 +152,7 @@ function runTsc(root, args, compiler) {
 
 // tsc exits non-zero on type errors, which is the expected state here, so only a crash is fatal.
 // One pass answers both questions: --listFiles names the program, the diagnostics name the failures.
-export function collectTypecheckPass(root = process.cwd()) {
+function runTypecheckPass(root) {
   const compiler = resolveMobileTypecheckCompiler()
   const cache = process.env.QUIRKY_MOBILE_TYPECHECK_CACHE_DIR
   const result = runTsc(
@@ -174,6 +174,11 @@ export function collectTypecheckPass(root = process.cwd()) {
     failing: parseFailingFiles(output),
     programTestFiles: parseProgramTestFiles(output, fs.realpathSync(root))
   }
+}
+
+export function collectTypecheckPass(root = process.cwd()) {
+  const { failing, programTestFiles } = runTypecheckPass(root)
+  return { failing, programTestFiles }
 }
 
 export function collectCurrentFailingFiles(root = process.cwd()) {
@@ -290,7 +295,7 @@ export function main(root = process.cwd()) {
     )
     return 1
   }
-  const pass = collectTypecheckPass(root)
+  const pass = runTypecheckPass(root)
   const census = diffCensus(collectTestFilesOnDisk(root), pass.programTestFiles)
   const nocheck = findTsNocheckFiles(root, pass.programTestFiles)
   if (census.missing.length > 0 || census.staleAllowance.length > 0 || nocheck.length > 0) {

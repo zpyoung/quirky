@@ -112,13 +112,11 @@ describe('projectSessionTabs', () => {
           workspace: WS,
           fileId: `${WS}::${mode}::check-run:42`,
           contentType: mode,
-          view: {
-            view: { mode },
-            file: {
-              filePath: `${WS}::${mode}::check-run:42`,
-              relativePath: 'e2e / changed e2e specs (1/1)',
-              language: 'plaintext'
-            }
+          view: { mode },
+          file: {
+            filePath: `${WS}::${mode}::check-run:42`,
+            relativePath: 'e2e / changed e2e specs (1/1)',
+            language: 'plaintext'
           }
         },
         {

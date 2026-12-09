@@ -59,7 +59,9 @@ export async function rememberPushDismissal(payload: QuirkyPushPayload): Promise
   return rememberPushDismissals([payload])
 }
 
-export async function rememberPushDismissals(payloads: readonly QuirkyPushPayload[]): Promise<void> {
+export async function rememberPushDismissals(
+  payloads: readonly QuirkyPushPayload[]
+): Promise<void> {
   const valid = payloads.flatMap((payload) => {
     const key = eventKey(payload)
     return key === null ? [] : [{ key, payload }]

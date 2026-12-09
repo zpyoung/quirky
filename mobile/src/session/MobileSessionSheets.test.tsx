@@ -56,7 +56,7 @@ async function newTabLabels(executionHost?: string): Promise<string[]> {
     createTabAgentActions: [],
     sendDiffNotesAgentActions: [],
     closeWithBulkActions: () => [],
-    bulkCloseConfirm: { visible: false, title: '', onCancel: () => {} }
+    bulkCloseConfirm: { visible: false, title: 'Close other tabs?', onCancel: () => {} }
   })
   await act(async () => {
     create(

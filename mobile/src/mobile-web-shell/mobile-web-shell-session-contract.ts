@@ -61,9 +61,7 @@ export type MobileWebShellBlockedVerdict =
   | Extract<MobileWebBundleCompatVerdict, { kind: 'blocked' }>
   | PageRouteRefusalVerdict
 
-export type MobileWebShellReportedFailure =
-  | MobileWebShellFailureReason
-  | 'host-profile-unreadable'
+export type MobileWebShellReportedFailure = MobileWebShellFailureReason | 'host-profile-unreadable'
 
 /** The shell's own failures plus the one the view cannot report: a download or a cache write that
  *  never produced a generation to hand it. */

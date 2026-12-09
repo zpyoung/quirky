@@ -208,9 +208,7 @@ describe('MobileNativeChatTurnStatus', () => {
     expect(vi.getTimerCount()).toBe(0)
 
     act(() =>
-      tree.update(
-        createElement(MobileNativeChatTurnStatus, { startedAt: null, ending: 'running' })
-      )
+      tree.update(createElement(MobileNativeChatTurnStatus, { startedAt: null, ending: 'running' }))
     )
     expect(labels(tree.root)).toEqual(['Working · 13s'])
     expect(vi.getTimerCount()).toBe(1)

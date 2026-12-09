@@ -22,7 +22,8 @@ function notifier(): RuntimeNotifier {
     focusTerminal() {},
     closeTerminal() {},
     terminalFitOverrideChanged() {},
-    terminalDriverChanged() {}
+    terminalDriverChanged() {},
+    sleepWorktree() {}
   }
 }
 

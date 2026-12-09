@@ -1,12 +1,5 @@
 import { useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View
-} from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-type-label'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
 import { BottomDrawer } from '../components/BottomDrawer'
