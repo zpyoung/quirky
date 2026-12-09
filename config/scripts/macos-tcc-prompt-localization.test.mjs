@@ -37,7 +37,10 @@ describe('macOS TCC prompt localization', () => {
         const enValue = getValue(english, key)
         const localeValue = getValue(catalog, key)
         expect(localeValue, `${locale}: ${key}`).toEqual(expect.any(String))
-        expect(repairTranslatedValue({ key, enValue, localeValue, locale })).toBe(localeValue)
+        expect(
+          repairTranslatedValue({ key, enValue, localeValue, locale }),
+          `${locale}: ${key}`
+        ).toBe(localeValue)
       }
     }
   })
