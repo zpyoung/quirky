@@ -1,3 +1,4 @@
+import { markHostShuttingDown } from '../host-shutdown-state'
 import { app, type Event } from 'electron'
 import { closeAllWatchers } from '../ipc/filesystem-watcher-shutdown'
 import { disposeWorktreeBaseDirectoryWatchers } from '../ipc/worktree-base-directory-watcher'
@@ -112,6 +113,7 @@ function installWillQuitHandler(): void {
     }
     // Layout-owner build: a pane's grid still inside its write burst joins the final save.
     const paneGridFlush = state.runtime?.flushPaneGrids() ?? null
+    markHostShuttingDown()
     state.unsubscribeSystemResumeBroadcast?.()
     state.unsubscribeSystemResumeBroadcast = null
     // Why: renderer guards can still cancel before this committed phase; `log stream` must survive those vetoes.
