@@ -101,7 +101,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
     expect(getOwnerRepoMock).not.toHaveBeenCalled()
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       1,
-      ['api', 'repos/stablyai/quirky/pulls/7'],
+      ['api', 'repos/stablyai/quirky/pulls/7', '--include'],
       {
         cwd: '/repo-root',
         host: 'github.com'
@@ -161,7 +161,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
 
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       1,
-      ['api', 'repos/stablyai/quirky/pulls/7'],
+      ['api', 'repos/stablyai/quirky/pulls/7', '--include'],
       {
         host: 'github.com'
       }
