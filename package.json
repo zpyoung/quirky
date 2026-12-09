@@ -198,7 +198,7 @@
     "@quirky/process-host": "workspace:*",
     "@xterm/addon-serialize": "0.15.0-beta.334",
     "@xterm/headless": "6.1.0-beta.338",
-    "agent-browser": "~0.27.0",
+    "agent-browser": "~0.39.4",
     "electron-updater": "^6.8.10",
     "fflate": "0.8.3",
     "i18next": "^26.4.2",
