@@ -11,7 +11,7 @@
         "branch": "",
         "tabId": "pty:pty-a",
         "leafId": "pty:pty-a",
-        "title": null,
+        "title": "Persisted Terminal",
         "connected": true,
         "writable": true,
         "lastOutputAt": null,

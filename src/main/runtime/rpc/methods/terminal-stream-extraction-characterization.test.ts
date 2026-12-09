@@ -5,6 +5,7 @@ import {
   decodeTerminalStreamText,
   encodeTerminalStreamFrame
 } from '../../../../shared/terminal-stream-protocol'
+import { TERMINAL_MULTIPLEX_PENDING_MAX_BYTES } from '../../../../shared/terminal-multiplex-flow-control'
 import { sendSnapshotFrames } from './terminal/terminal-snapshot-publication'
 import { publishMultiplexInitialSnapshot } from './terminal/terminal-multiplex-initial-snapshot'
 import { initializeMultiplexStream } from './terminal/terminal-multiplex-stream-initialization'
@@ -108,56 +109,56 @@ describe('terminal stream extraction characterization', () => {
   it('publishes the latest nonempty initial image when startup output overflows twice', async () => {
     const frames: { opcode: TerminalStreamOpcode; payload: Uint8Array<ArrayBufferLike> }[] = []
     const emit = vi.fn()
-    let readCount = 0
-    const stream = {
-      streamId: 7,
-      terminal: 'terminal',
-      ptyId: 'pty',
-      isMobile: false,
-      supportsOutputPause: false,
-      pendingOutput: [{ data: 'lost-live', bytes: 9 }],
-      pendingOutputBytes: 9,
-      pendingOutputOverflowed: true,
-      yieldedQueries: [],
-      outputBatcher: { push: vi.fn(), flush: vi.fn() }
-    } as unknown as TerminalMultiplexStream
+    const request = { streamId: 7, terminal: 'terminal' }
+    const overflow = 'x'.repeat(TERMINAL_MULTIPLEX_PENDING_MAX_BYTES + 1)
+    const snapshot = { cols: 80, rows: 24, scrollbackRows: 0, truncatedByByteBudget: false }
+    let onData!: (data: string) => void
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stream only uses these runtime methods during initialization and publication.
     const runtime = {
-      readTerminal: vi.fn(async () => {
-        readCount += 1
-        if (readCount === 2) {
-          stream.pendingOutputOverflowed = true
-        }
+      readTerminal: async () => {
+        onData(overflow)
+        onData('lost-live')
         return { tail: ['fallback'] }
-      }),
-      serializeTerminalBuffer: vi.fn(async () => ({
-        data: 'AUTHORITATIVE_INITIAL_MARKER',
-        cols: 80,
-        rows: 24,
-        seq: 41,
-        scrollbackRows: 0,
-        truncatedByByteBudget: false
-      })),
-      getTerminalSize: vi.fn(() => ({ cols: 80, rows: 24 })),
-      getMobileDisplayMode: vi.fn(() => 'fit'),
-      getLayout: vi.fn(() => null)
+      },
+      serializeTerminalBuffer: vi
+        .fn()
+        .mockResolvedValueOnce({ ...snapshot, data: 'STALE_INITIAL_MARKER', seq: 40 })
+        .mockResolvedValueOnce({ ...snapshot, data: 'AUTHORITATIVE_INITIAL_MARKER', seq: 41 }),
+      getTerminalSize: () => ({ cols: 80, rows: 24 }),
+      getMobileDisplayMode: () => 'fit',
+      getLayout: () => null,
+      subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
+        onData = listener
+        return () => {}
+      },
+      registerRemoteTerminalViewSubscriber: () => () => {}
     } as unknown as QuirkyRuntimeService
+    const queueOrSendOutput = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this slot only needs registration and frame delivery on its connection.
     const state = {
       runtime,
-      streams: new Map([[stream.streamId, stream]]),
+      connectionId: 'connection',
+      streams: new Map<number, TerminalMultiplexStream>(),
+      registerBinaryStreamHandler: () => () => {},
+      queueOrSendOutput,
       emit,
       closed: false,
-      sendFrame: vi.fn((streamId, opcode, payload = new Uint8Array()) => {
-        expect(streamId).toBe(stream.streamId)
+      sendFrame(
+        streamId: number,
+        opcode: TerminalStreamOpcode,
+        payload: Uint8Array<ArrayBufferLike> = new Uint8Array()
+      ) {
+        expect(streamId).toBe(request.streamId)
         frames.push({ opcode, payload })
         return true
-      })
+      }
     } as unknown as TerminalMultiplexConnection
 
-    await publishMultiplexInitialSnapshot(
-      state,
-      { streamId: stream.streamId, terminal: stream.terminal },
-      stream
-    )
+    const stream = await initializeMultiplexStream(state, request, 'pty', () => {})
+    if (!stream) {
+      throw new Error('Expected an attached stream')
+    }
+    await publishMultiplexInitialSnapshot(state, request, stream)
 
     expect(emit).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'subscribed', truncated: true })
@@ -172,7 +173,7 @@ describe('terminal stream extraction characterization', () => {
       truncated: true
     })
     expect(decodeTerminalStreamText(frames[1]!.payload)).toBe('AUTHORITATIVE_INITIAL_MARKER')
-    expect(stream.outputBatcher.push).not.toHaveBeenCalled()
+    expect(queueOrSendOutput).not.toHaveBeenCalled()
   })
 
   it('lets a slot-handler registration throw escape before per-stream catch ownership begins', async () => {
