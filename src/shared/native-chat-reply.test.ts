@@ -14,7 +14,7 @@ describe('chat reply quotes', () => {
   })
 
   it('keeps non-BMP characters intact at the excerpt limit', () => {
-    expect(nativeChatReplyFor('💡'.repeat(501), null)?.excerpt).toBe('💡'.repeat(499) + '…')
+    expect(nativeChatReplyFor('💡'.repeat(501), null)?.excerpt).toBe(`${'💡'.repeat(499)}…`)
   })
 
   it('does not rewrite a message containing only a quote heading', () => {
