@@ -4,6 +4,7 @@ import { tuiAgentToAgentKind } from '../../shared/agent-kind'
 import { getDefaultSettings } from '../../shared/constants'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { AgentLaunchRuntime } from '../../shared/agent-launch-runtime'
+import { tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
 
 const mocks = vi.hoisted(() => ({
   detectInstalledAgentsWithShellPathHydration: vi.fn()
@@ -210,8 +211,18 @@ describe('buildWorktreeStartupForDraft agent detection', () => {
       launchOverrides: { model: 'sonnet', optionValues: { effort: 'low' } },
       getLaunchRuntime: () => LINUX
     })
-    expect(result?.startup.command).toContain('--model sonnet --effort low')
-    expect(result?.startup.command).toContain('review this issue')
+    const command = tokenizeStartupCommand(result?.startup.command ?? '', 'posix')
+    expect(command.ok).toBe(true)
+    if (command.ok) {
+      const index = command.tokens.indexOf('--model')
+      expect(command.tokens.slice(index, index + 4)).toEqual([
+        '--model',
+        'sonnet',
+        '--effort',
+        'low'
+      ])
+      expect(command.tokens.slice(-2)).toEqual(['--prefill', 'review this issue'])
+    }
   })
 
   it('never probes this client for an SSH host named only by executionHostId', async () => {

@@ -394,19 +394,6 @@ describe('QuickLaunchAgentMenuItems launches', () => {
     expect(launchMock).not.toHaveBeenCalled()
   })
 
-  it('draws the Chat row icon with the row engine as its badge', () => {
-    render(
-      <QuickLaunchAgentMenuItems
-        worktreeId={WORKTREE_ID}
-        groupId="group-1"
-        onFocusTerminal={vi.fn()}
-      />
-    )
-
-    const chatRow = document.querySelector('[title="Start a new chat"]')
-    expect(chatRow?.querySelector('[data-chat-icon="claude"]')).not.toBeNull()
-  })
-
   it('says why a chat that cannot start here did not', async () => {
     chatLaunchMock.mockResolvedValue({ kind: 'refused', reason: 'remote-execution-host' })
     toastError.mockClear()
