@@ -139,9 +139,9 @@ describe('status-bar pool countdown', () => {
     }
   )
 
-  it('stops countdown updates when the labels become hidden', () => {
+  it('stops countdown updates when switching to the compact view', () => {
     const { container, rerender } = render(
-      <ProviderSegment p={limits()} compact={false} mode="compact" display="used" />
+      <ProviderSegment p={limits()} compact={false} mode="verbose" display="used" />
     )
     expect(container.textContent).toContain('1h 30m')
     expect(vi.getTimerCount()).toBe(1)

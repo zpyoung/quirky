@@ -74,6 +74,52 @@ describe('fetchCursorRateLimits', () => {
     expect(limits.usageMetadata).toMatchObject({ source: 'cli', credentialSource: 'keychain' })
   })
 
+  it('uses the Unified Ultra billing period while preserving the on-demand pool', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ...SUMMARY,
+          membershipType: 'unified_ultra',
+          isUnlimited: true,
+          individualUsage: {
+            plan: { autoPercentUsed: 0 },
+            onDemand: { enabled: true, totalPercentUsed: 20 }
+          }
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          billingCycleStart: '2026-09-03T00:00:00Z',
+          billingCycleEnd: '2026-09-10T00:00:00Z',
+          planUsage: { autoPercentUsed: 75, totalPercentUsed: 40 }
+        })
+      )
+    const limits = await fetchCursorRateLimits({ authReadResult: session() })
+    expect(limits.monthly).toMatchObject({
+      usedPercent: 40,
+      windowMinutes: 10_080,
+      resetsAt: Date.parse('2026-09-10')
+    })
+    expect(limits.buckets?.map(({ name, usedPercent }) => [name, usedPercent])).toEqual([
+      ['Cursor Models', 75],
+      ['On-demand', 20]
+    ])
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'https://cursor.com/api/dashboard/get-current-period-usage',
+      expect.objectContaining({ method: 'POST', credentials: 'omit' })
+    )
+  })
+
+  it('reports a Unified Ultra period throttle instead of publishing obsolete zeroes', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ ...SUMMARY, membershipType: 'unified_ultra' }))
+      .mockResolvedValueOnce(jsonResponse({}, 429, { 'retry-after': '60' }))
+    await expect(fetchCursorRateLimits({ authReadResult: session() })).resolves.toMatchObject({
+      status: 'error',
+      usageMetadata: { failureKind: 'rate-limited', retryAtMs: expect.any(Number) }
+    })
+  })
+
   it('sends the origin headers the dashboard checks as CSRF defence', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(SUMMARY))
     await fetchCursorRateLimits({ authReadResult: session() })

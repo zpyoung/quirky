@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
+import { z } from 'zod'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/runtime-host-contact-regained'
+import type { StatsSummary } from '../../../../shared/process-stats-types'
 import { useAppStore } from '../../store'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
@@ -117,46 +121,7 @@ export function StatsPane(): React.JSX.Element {
 
   return (
     <div className="space-y-5">
-      {summary ? (
-        <div className="space-y-3">
-          {summary.totalAgentsSpawned === 0 && summary.totalPRsCreated === 0 ? (
-            <div className="flex min-h-[8rem] items-center justify-center rounded-lg border border-dashed border-border/60 bg-card/30 text-sm text-muted-foreground">
-              {translate(
-                'auto.components.stats.StatsPane.73ed07859c',
-                'Start your first agent to begin tracking'
-              )}
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-3 gap-3">
-                <StatCard
-                  label={translate('auto.components.stats.StatsPane.9dbec9e675', 'Agents spawned')}
-                  value={summary.totalAgentsSpawned.toLocaleString()}
-                  icon={<Bot className="size-4" />}
-                />
-                <StatCard
-                  label={translate(
-                    'auto.components.stats.StatsPane.1c96f433e2',
-                    'Time agents worked'
-                  )}
-                  value={formatDuration(summary.totalAgentTimeMs)}
-                  icon={<Clock className="size-4" />}
-                />
-                <StatCard
-                  label={translate('auto.components.stats.StatsPane.a58aba506f', 'PRs created')}
-                  value={summary.totalPRsCreated.toLocaleString()}
-                  icon={<GitPullRequest className="size-4" />}
-                />
-              </div>
-              {formatTrackingSince(summary.firstEventAt) && (
-                <p className="px-1 text-xs text-muted-foreground">
-                  {formatTrackingSince(summary.firstEventAt)}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      ) : null}
+      {summary ? <StatsSummaryCards summary={summary} /> : null}
 
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-3">
@@ -222,6 +187,117 @@ export function StatsPane(): React.JSX.Element {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+function StatsSummaryCards({ summary }: { summary: StatsSummary }): React.JSX.Element {
+  const trackingSince = formatTrackingSince(summary.firstEventAt)
+  if (summary.totalAgentsSpawned === 0 && summary.totalPRsCreated === 0) {
+    return (
+      <div className="flex min-h-32 items-center justify-center rounded-lg border border-dashed border-border bg-card text-sm text-muted-foreground">
+        {translate(
+          'auto.components.stats.StatsPane.73ed07859c',
+          'Start your first agent to begin tracking'
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-3">
+        <StatCard
+          label={translate('auto.components.stats.StatsPane.9dbec9e675', 'Agents spawned')}
+          value={summary.totalAgentsSpawned.toLocaleString()}
+          icon={<Bot className="size-4" />}
+        />
+        <StatCard
+          label={translate('auto.components.stats.StatsPane.1c96f433e2', 'Time agents worked')}
+          value={formatDuration(summary.totalAgentTimeMs)}
+          icon={<Clock className="size-4" />}
+        />
+        <StatCard
+          label={translate('auto.components.stats.StatsPane.a58aba506f', 'PRs created')}
+          value={summary.totalPRsCreated.toLocaleString()}
+          icon={<GitPullRequest className="size-4" />}
+        />
+      </div>
+      {trackingSince ? <p className="px-1 text-xs text-muted-foreground">{trackingSince}</p> : null}
+    </div>
+  )
+}
+
+const statsSummarySchema = z.object({
+  totalAgentsSpawned: z.number(),
+  totalPRsCreated: z.number(),
+  totalAgentTimeMs: z.number(),
+  firstEventAt: z.number().nullable()
+})
+
+export function RemoteStatsPane({
+  environmentId,
+  hostName
+}: {
+  environmentId: string
+  hostName: string | undefined
+}): React.JSX.Element {
+  const [summary, setSummary] = useState<StatsSummary | null>()
+  useEffect(() => {
+    let request: AbortController | undefined
+    const refresh = (): void => {
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      void callRuntimeRpc<unknown>(
+        { kind: 'environment', environmentId },
+        'stats.summary',
+        undefined,
+        { signal: controller.signal }
+      ).then(
+        (reply) => {
+          if (!controller.signal.aborted) {
+            setSummary(statsSummarySchema.safeParse(reply).data ?? null)
+          }
+        },
+        () => {
+          if (!controller.signal.aborted) {
+            setSummary(null)
+          }
+        }
+      )
+    }
+    refresh()
+    const unsubscribe = subscribeRuntimeHostContactRegained(environmentId, refresh)
+    return () => {
+      unsubscribe()
+      request?.abort()
+    }
+  }, [environmentId])
+
+  return (
+    <div className="space-y-3">
+      {hostName ? <p className="text-xs text-muted-foreground">{hostName}</p> : null}
+      {summary ? (
+        <StatsSummaryCards summary={summary} />
+      ) : (
+        <p role="status" className="text-sm text-muted-foreground">
+          {summary === null
+            ? translate(
+                'auto.components.stats.StatsPane.remoteStatsUnavailable',
+                'Stats are unavailable from this host.'
+              )
+            : translate(
+                'auto.components.stats.StatsPane.remoteStatsLoading',
+                'Reading host stats…'
+              )}
+        </p>
+      )}
+      <p className="text-sm text-muted-foreground">
+        {translate(
+          'auto.components.stats.StatsPane.remoteUsageUnavailable',
+          'Token analytics are not available for remote hosts.'
+        )}
+      </p>
     </div>
   )
 }

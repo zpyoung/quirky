@@ -65,11 +65,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     target?: CodexAccountSelectionTarget
   ): Promise<RateLimitState> {
     const nextTarget = normalizeCodexAccountSelectionTarget(target)
-    // Why: weekly-only plans report no session window, so gating on session alone
-    // dropped their snapshot and left the switcher's inline bars empty.
+    // Keep the outgoing snapshot even on plans without a session window.
     if (
       outgoingAccountId &&
-      (this.state.codex?.session || this.state.codex?.weekly) &&
+      (this.state.codex?.session || this.state.codex?.weekly || this.state.codex?.monthly) &&
       this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
     ) {
       this.inactiveCodexCache.set(outgoingAccountId, this.state.codex)
@@ -152,7 +151,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     // Why: snapshot the outgoing account's usage before clearing so the switcher's inline bars can show last-known data immediately.
     if (
       outgoingAccountId &&
-      this.state.claude?.session &&
+      (this.state.claude?.session ||
+        this.state.claude?.weekly ||
+        this.state.claude?.fableWeekly ||
+        this.state.claude?.monthly) &&
       this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
     ) {
       this.inactiveClaudeCache.set(outgoingAccountId, this.state.claude)

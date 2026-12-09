@@ -4370,6 +4370,7 @@
             "moreSshHosts_other": "Find among {{count}} more SSH hosts…"
           },
           "StatusBar": {
+            "localUsageHost": "Usage on this device",
             "9659e38343": "Ports",
             "d1e1a7a6bf": "Resource Manager",
             "24ac89df1a": "Remote Hosts",
@@ -4975,6 +4976,9 @@
           "6adac63cfe": "turns"
         },
         "StatsPane": {
+          "remoteStatsUnavailable": "Stats are unavailable from this host.",
+          "remoteStatsLoading": "Reading host stats…",
+          "remoteUsageUnavailable": "Token analytics are not available for remote hosts.",
           "42d3e0bdf7": "Usage analytics provider: {{value0}}",
           "c79f073d4c": "Usage Analytics",
           "a58aba506f": "PRs created",

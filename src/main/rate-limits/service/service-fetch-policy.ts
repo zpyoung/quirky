@@ -2,18 +2,21 @@ import { RateLimitServiceFetchTargets } from './service-fetch-targets'
 import {
   LIVE_CLAUDE_INGEST_DEDUPE_MS,
   MIN_REFETCH_MS,
-  isSameUsageWindow,
   normalizeClaudeConfigDir,
   type ClaudeRuntimeAuthPreparation,
   type ClaudeStatusLineRateLimits,
   type NormalizedClaudeAccountSelectionTarget,
   type ProviderRateLimits
 } from './service-types'
+import { ClaudeLiveUsageWindow, sameClaudeUsageWindow } from '../claude-live-usage-window'
 import { mapClaudeUsageWindow } from '../claude-usage-window'
 import { readUserClaudeConfigDir } from '../../claude-accounts/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/claude-profile-installed-router'
 
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchTargets {
+  private readonly liveClaudeSession = new ClaudeLiveUsageWindow()
+  private readonly liveClaudeWeekly = new ClaudeLiveUsageWindow()
+
   protected getMiniMaxCredentialError(message: string): ProviderRateLimits {
     return {
       provider: 'minimax',
@@ -92,15 +95,20 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     ) {
       return
     }
-    this.lastClaudeAuthSnapshot = {
-      // Why the user's own folder: System default passes it through rather than injecting it.
-      configDir: normalizeClaudeConfigDir(
-        authPreparation?.envPatch.CLAUDE_CONFIG_DIR ??
-          getClaudeProfileRouter()?.userConfigDir() ??
-          readUserClaudeConfigDir(process.env)
-      ),
-      provenance: authPreparation?.provenance ?? 'system'
+    const configDir = normalizeClaudeConfigDir(
+      authPreparation?.envPatch.CLAUDE_CONFIG_DIR ??
+        getClaudeProfileRouter()?.userConfigDir() ??
+        readUserClaudeConfigDir(process.env)
+    )
+    const provenance = authPreparation?.provenance ?? 'system'
+    if (
+      this.lastClaudeAuthSnapshot?.configDir !== configDir ||
+      this.lastClaudeAuthSnapshot?.provenance !== provenance
+    ) {
+      this.liveClaudeSession.clear()
+      this.liveClaudeWeekly.clear()
     }
+    this.lastClaudeAuthSnapshot = { configDir, provenance }
   }
 
   /** Ingest live Claude plan windows and report whether the selected account accepted them. */
@@ -122,21 +130,38 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       })
       return false
     }
-    const freshSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
-    const freshWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
+    const previous = this.state.claude
+    const now = Date.now()
+    const incomingSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
+    const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
+    const freshSession = incomingSession
+      ? this.liveClaudeSession.accept(
+          previous?.session ?? null,
+          incomingSession,
+          event.sessionId,
+          now
+        )
+      : null
+    const freshWeekly = incomingWeekly
+      ? this.liveClaudeWeekly.accept(previous?.weekly ?? null, incomingWeekly, event.sessionId, now)
+      : null
     if (!freshSession && !freshWeekly) {
       return false
     }
-    const previous = this.state.claude
     // Why: statusline payloads can carry a single window; an absent one means "no update", not "cleared" — keep the other bar populated.
     const session = freshSession ?? previous?.session ?? null
     const weekly = freshWeekly ?? previous?.weekly ?? null
+    const unchanged =
+      sameClaudeUsageWindow(previous?.session ?? null, session) &&
+      sameClaudeUsageWindow(previous?.weekly ?? null, weekly)
+    if (unchanged && ((incomingSession && !freshSession) || (incomingWeekly && !freshWeekly))) {
+      return false
+    }
     if (
       previous?.status === 'ok' &&
       previous.usageMetadata?.source === 'live-session' &&
-      Date.now() - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS &&
-      isSameUsageWindow(previous.session, session) &&
-      isSameUsageWindow(previous.weekly, weekly)
+      (event.sessionId !== undefined || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS) &&
+      unchanged
     ) {
       return true
     }
@@ -147,10 +172,12 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
         provider: 'claude',
         session,
         weekly,
-        // Why: the statusline payload has no Fable scoped window; keep the last OAuth-provided one visible
-        // and let its presence keep the OAuth poll ungated (see shouldSkipAutomatedClaudeFetch).
+        // Statusline doesn't report account balances or scoped windows.
         fableWeekly: previous?.fableWeekly ?? null,
-        updatedAt: Date.now(),
+        ...(previous?.monthly ? { monthly: previous.monthly } : {}),
+        extraUsage: previous?.extraUsage ?? null,
+        ...(previous?.planType ? { planType: previous.planType } : {}),
+        updatedAt: now,
         error: null,
         status: 'ok',
         usageMetadata: {

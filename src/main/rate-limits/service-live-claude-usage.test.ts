@@ -472,6 +472,38 @@ describe('RateLimitService', () => {
     }
   })
 
+  it('keeps OAuth credits and ignores idle weekly data before and after an observed reset', async () => {
+    const extraUsage = {
+      unit: 'credits',
+      balance: 42,
+      enabled: true,
+      unlimited: false,
+      disabledReason: null,
+      resetsAt: null
+    } as const
+    vi.mocked(fetchClaudeRateLimits).mockResolvedValue({ ...okProvider('claude', 0), extraUsage })
+    mockFreshBackgroundProviderFetches()
+    const service = new RateLimitService()
+    await service.refresh()
+    const resetsAt = Math.ceil(Date.now() / 1000) + 86_400
+    const post = (sessionId: string, percent: number, deadline = resetsAt): boolean =>
+      service.ingestLiveClaudeRateLimits({
+        configDir: null,
+        sessionId,
+        fiveHour: null,
+        sevenDay: { used_percentage: percent, resets_at: deadline }
+      })
+
+    post('active', 50)
+    expect(post('idle', 30, resetsAt + 1)).toBe(false)
+    expect(service.getState().claude?.weekly?.usedPercent).toBe(50)
+    post('active', 7)
+    expect(service.getState().claude?.weekly?.usedPercent).toBe(7)
+    expect(post('idle', 30)).toBe(false)
+    post('active', 11)
+    expect(service.getState().claude).toMatchObject({ weekly: { usedPercent: 11 }, extraUsage })
+  })
+
   it('does not restore the outgoing account auth snapshot when the account switches mid-resolve', async () => {
     vi.useFakeTimers()
     try {

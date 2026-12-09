@@ -13,7 +13,10 @@ import {
   type CodexBackendRequest
 } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
-import { mapCodexRateLimitWindow } from './codex-rate-limit-window-mapper'
+import {
+  mapCodexIndividualLimitWindow,
+  mapCodexRateLimitWindow
+} from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
 
 type BackendRateLimitWindow = {
@@ -27,6 +30,9 @@ type BackendUsageResponse = {
   rate_limit?: {
     primary_window?: BackendRateLimitWindow | null
     secondary_window?: BackendRateLimitWindow | null
+  } | null
+  spend_control?: {
+    individual_limit?: { remaining_percent?: number; reset_at?: number } | null
   } | null
   rate_limit_reset_credits?: Parameters<typeof mapBackendRateLimitResetCredits>[0]
 }
@@ -79,16 +85,27 @@ export async function fetchCodexRateLimitsViaBackend(
     primary: backendWindowToSnapshot(payload.rate_limit?.primary_window),
     secondary: backendWindowToSnapshot(payload.rate_limit?.secondary_window)
   })
+  const session = mapCodexRateLimitWindow(
+    classified.session,
+    snapshotWindowMinutes(classified.session, CODEX_SESSION_WINDOW_MINUTES)
+  )
+  const weekly = mapCodexRateLimitWindow(
+    classified.weekly,
+    snapshotWindowMinutes(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
+  )
+  const spendLimit = payload.spend_control?.individual_limit
+  const monthly =
+    session || weekly || !spendLimit
+      ? null
+      : mapCodexIndividualLimitWindow({
+          remainingPercent: spendLimit.remaining_percent,
+          resetsAt: spendLimit.reset_at
+        })
   return {
     provider: 'codex',
-    session: mapCodexRateLimitWindow(
-      classified.session,
-      snapshotWindowMinutes(classified.session, CODEX_SESSION_WINDOW_MINUTES)
-    ),
-    weekly: mapCodexRateLimitWindow(
-      classified.weekly,
-      snapshotWindowMinutes(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
-    ),
+    session,
+    weekly,
+    ...(monthly ? { monthly } : {}),
     planType: payload.plan_type,
     ...(payload.rate_limit_reset_credits !== undefined
       ? {
@@ -102,12 +119,12 @@ export async function fetchCodexRateLimitsViaBackend(
   }
 }
 
-export async function supplementCodexSessionWindow(
+export async function supplementCodexUsageWindows(
   limits: ProviderRateLimits,
   request: CodexBackendRequest,
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  if (options?.signal?.aborted || limits.session || !limits.weekly) {
+  if (options?.signal?.aborted || limits.status !== 'ok' || limits.session || limits.monthly) {
     return limits
   }
   try {
@@ -117,9 +134,20 @@ export async function supplementCodexSessionWindow(
     }
     const rateLimitResetCredits = backend.rateLimitResetCredits ?? limits.rateLimitResetCredits
     if (!backend.session) {
-      return rateLimitResetCredits === limits.rateLimitResetCredits
+      const monthly = limits.weekly ? null : backend.monthly
+      return !monthly && rateLimitResetCredits === limits.rateLimitResetCredits
         ? limits
-        : { ...limits, rateLimitResetCredits }
+        : {
+            ...limits,
+            ...(monthly
+              ? {
+                  monthly,
+                  planType: backend.planType ?? limits.planType,
+                  updatedAt: backend.updatedAt
+                }
+              : {}),
+            ...(rateLimitResetCredits !== undefined ? { rateLimitResetCredits } : {})
+          }
     }
     return {
       ...limits,
