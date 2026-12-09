@@ -19,6 +19,7 @@ export {
 export {
   formatComputerAction,
   formatGetAppState,
+  formatLaunchApp,
   formatListApps,
   formatListWindows
 } from './computer-format'
