@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/headless'
 import {
   CONPTY_DA1_RESPONSE,
   DEFAULT_DA1_RESPONSE,
-  createTerminalPixelSizeQueryResponder,
+  createDiscardedPixelSizeQueryResponder,
   installTerminalCapabilityReplyHandlers,
   sendTerminalOscColorQueryReplies,
   withSixelDa1Attribute
@@ -409,9 +409,9 @@ describe('installTerminalCapabilityReplyHandlers', () => {
     }
   })
 
-  it('answers window and cell pixel-size reports from renderer geometry', () => {
+  it('answers window and cell pixel-size reports of dropped chunks from renderer geometry', () => {
     const sendInput = vi.fn<(data: string) => boolean>(() => true)
-    const observe = createTerminalPixelSizeQueryResponder(
+    const observe = createDiscardedPixelSizeQueryResponder(
       {
         cols: 100,
         rows: 40,
@@ -426,9 +426,33 @@ describe('installTerminalCapabilityReplyHandlers', () => {
     expect(sendInput).toHaveBeenCalledWith('\x1b[6;18;9t')
   })
 
+  it('answers pixel-size queries from the parser in query order with DA1', async () => {
+    const term = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
+    const sendInput = vi.fn<(data: string) => boolean>(() => true)
+    const disposable = installTerminalCapabilityReplyHandlers({
+      terminal: Object.assign(term, { element: createElement(800, 480) }) as never,
+      parser: term.parser,
+      sendInput,
+      isReplaying: () => false
+    })
+
+    try {
+      await writeTerminal(term, '\x1b[c\x1b[14t\x1b[16t\x1b[14;2t')
+
+      expect(sendInput.mock.calls.map(([reply]) => reply)).toEqual([
+        DEFAULT_DA1_RESPONSE,
+        '\x1b[4;480;800t',
+        '\x1b[6;20;10t'
+      ])
+    } finally {
+      disposable.dispose()
+      term.dispose()
+    }
+  })
+
   it('answers split pixel-size reports', () => {
     const sendInput = vi.fn<(data: string) => boolean>(() => true)
-    const observe = createTerminalPixelSizeQueryResponder(
+    const observe = createDiscardedPixelSizeQueryResponder(
       {
         cols: 100,
         rows: 40,

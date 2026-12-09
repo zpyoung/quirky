@@ -126,7 +126,10 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
                 : {})
             }
           }
-          discardTerminalOutput(session.pane.terminal)
+          // the snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks
+          for (const discarded of discardTerminalOutput(session.pane.terminal)) {
+            session.respondToDiscardedPixelSizeQueries(discarded.data)
+          }
           if (
             hasSnapshotDimensions &&
             (session.pane.terminal.cols !== snapshot.cols ||

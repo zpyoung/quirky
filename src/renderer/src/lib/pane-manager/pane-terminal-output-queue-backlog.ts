@@ -60,6 +60,7 @@ export function replaceBacklogWithWarning(
   }
   clearForegroundHoldSafety(entry)
   fireQueuedAckCredits(entry)
+  const droppedChunks = entry.chunks.slice(entry.chunkIndex)
   entry.chunks = [
     {
       data: warning,
@@ -83,7 +84,7 @@ export function replaceBacklogWithWarning(
   clearForegroundRelease(entry)
   recordQueueDebugPressure()
   if (shouldNotify) {
-    entry.onBackgroundBacklogDropped?.()
+    entry.onBackgroundBacklogDropped?.(droppedChunks)
   }
 }
 

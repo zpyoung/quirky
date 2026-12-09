@@ -36,6 +36,12 @@ export function resolveTerminalCursorInactiveStyle(
   return (cursorStyle ?? 'block') === 'block' ? 'outline' : (cursorStyle ?? 'block')
 }
 
+// xterm only hands CSI 14t/16t to the capability reply handler when these window ops are enabled.
+export const PANE_TERMINAL_WINDOW_OPTIONS = {
+  getWinSizePixels: true,
+  getCellSizePixels: true
+} as const
+
 export function buildDefaultTerminalOptions(): ITerminalOptions {
   const cursorStyle: TerminalCursorStyle = 'block'
 
