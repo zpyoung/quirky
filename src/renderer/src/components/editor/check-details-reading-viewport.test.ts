@@ -368,7 +368,7 @@ describe('owned reading positions', () => {
     expect(remove.mock.calls.map(([name]) => name)).toEqual(add.mock.calls.map(([name]) => name))
   })
 
-  it('shares the real 20-entry LRU across two five-job panes and ordinary editor keys', () => {
+  it('shares the real 64-entry LRU across two five-job panes and ordinary editor keys', () => {
     const { store, file, identity, text } = readingFixture()
     const first = createCheckDetailsReadingOwner(store, file.id, 'left', 'context')
     const second = createCheckDetailsReadingOwner(store, file.id, 'right', 'context')
@@ -384,10 +384,13 @@ describe('owned reading positions', () => {
           180
         )
         setWithLRU(scrollTopCache, checkReadingStepsKey(owner.key, `${identity}-${index}`, true), 0)
-        expect(scrollTopCache.size).toBeLessThanOrEqual(20)
+        expect(scrollTopCache.size).toBeLessThanOrEqual(64)
       }
     }
-    expect(scrollTopCache.size).toBe(20)
+    for (let index = 8; index < 52; index++) {
+      setWithLRU(scrollTopCache, `ordinary-${index}`, index)
+    }
+    expect(scrollTopCache.size).toBe(64)
     expect(scrollTopCache.has(checkReadingOuterKey(first.key))).toBe(false)
     expect([...scrollTopCache.values()].every((value) => typeof value === 'number')).toBe(true)
     expect([...scrollTopCache.keys()].some((key) => key.includes(text))).toBe(false)

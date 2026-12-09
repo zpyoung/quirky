@@ -3,7 +3,7 @@ import { computeEditorFontSize, nextEditorFontZoomLevel } from '@/lib/editor-fon
 import { dispatchZoomLevelChanged } from '@/lib/zoom-events'
 import { writeNativeChatFontSize } from '@/components/native-chat/native-chat-font-size-write'
 import { zoomLevelToPercent } from '@/components/settings/SettingsConstants'
-import { requestPdfZoom } from '@/components/editor/pdf-zoom-request'
+import { requestViewerZoom } from '@/components/editor/viewer-zoom-request'
 import { resolveZoomTarget } from '../hooks/resolve-zoom-target'
 import { useAppStore } from '../store'
 import { stepUIZoomLevel } from '../../../shared/ui-zoom-level'
@@ -30,7 +30,7 @@ function applyZoomCommand(direction: 'in' | 'out' | 'reset'): void {
   }
   if (target === 'editor') {
     // Why: a PDF owns its page zoom; editor font zoom would change nothing visible.
-    if (requestPdfZoom(direction)) {
+    if (requestViewerZoom(direction)) {
       return
     }
     const next = nextEditorFontZoomLevel(editorFontZoomLevel, direction)

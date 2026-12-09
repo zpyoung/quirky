@@ -1,7 +1,7 @@
 import type { GitRuntimeOptions } from './git-runtime-options'
 import { gitOptionsForWorktree } from './git-runtime-options'
 import { gitExecFileAsync } from './runner'
-import { runWithGitReadCacheInvalidation } from './status'
+import { switchGitScmBranch } from './guarded-scm-mutations'
 
 /**
  * Reject branch names git would parse as an option (`-`/`--…`) or that aren't a
@@ -14,23 +14,14 @@ export function assertValidBranchName(branch: string): void {
   }
 }
 
-/**
- * Switch the worktree to an existing local branch. Git itself refuses (and
- * surfaces a "would be overwritten by checkout" error) when uncommitted changes
- * would conflict, so we let that message propagate to the caller rather than
- * forcing — mobile shows it as a toast. Flag-injection is prevented by
- * `assertValidBranchName` (rejects `-…`); the trailing `--` marks that no
- * pathspecs follow, so the token is unambiguously treated as a branch ref.
- */
+/** Switch to an existing local branch using the same safety gate as desktop SCM. */
 export async function checkoutBranch(
   worktreePath: string,
   branch: string,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   assertValidBranchName(branch)
-  await runWithGitReadCacheInvalidation(() =>
-    gitExecFileAsync(['checkout', branch, '--'], gitOptionsForWorktree(worktreePath, options))
-  )
+  await switchGitScmBranch(worktreePath, branch, 'local', options)
 }
 
 /**

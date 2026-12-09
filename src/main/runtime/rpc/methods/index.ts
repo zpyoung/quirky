@@ -32,6 +32,7 @@ import { SESSION_TAB_METHODS } from './session-tabs'
 import { NATIVE_CHAT_METHODS } from './native-chat'
 import { FILE_METHODS } from './files'
 import { GIT_METHODS } from './git'
+import { GIT_SCM_METHODS } from './git-scm-methods'
 import { GITHUB_METHODS } from './github'
 import { GITLAB_METHODS } from './gitlab'
 import { HOSTED_REVIEW_METHODS } from './hosted-review'
@@ -78,6 +79,7 @@ import { PIPELINE_METHODS } from './fork-workstreams/pipelines'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
+import { BOT_METHODS } from './bots'
 import { NEEDS_YOU_METHODS } from './needs-you'
 import { PUBLIC_EVENT_METHODS } from './public-events'
 import { UI_ACTION_METHODS } from './ui-actions'
@@ -107,6 +109,7 @@ export const ALL_RPC_METHODS = [
   ...AVATAR_METHODS,
   ...AVATAR_INBOX_METHODS,
   ...AVATAR_AGENT_METHODS,
+  ...BOT_METHODS,
   ...NEEDS_YOU_METHODS,
   ...AUTOMATION_METHODS,
   ...REPO_METHODS,
@@ -151,6 +154,7 @@ export const ALL_RPC_METHODS = [
   ...NATIVE_CHAT_METHODS,
   ...FILE_METHODS,
   ...GIT_METHODS,
+  ...GIT_SCM_METHODS,
   ...GITHUB_METHODS,
   ...GITLAB_METHODS,
   ...HOSTED_REVIEW_METHODS,

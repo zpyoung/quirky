@@ -243,38 +243,23 @@ export function registerClipboardHandlers(
   })
   ipcMain.handle('clipboard:writeImage', (event, dataUrl: string) => {
     assertTrustedClipboardSender(event)
-    // Why: only accept validated PNG data URIs to prevent writing arbitrary
-    // data to the clipboard. The renderer already validates the prefix, but
-    // defense-in-depth applies here too.
+    // Why: validate in main too, since the renderer's checks cannot constrain direct IPC. Every
+    // refusal throws so callers never report a copy that left the clipboard unchanged.
     const prefix = 'data:image/png;base64,'
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith(prefix)) {
-      return
+      throw new Error('Clipboard image must be a PNG data URL')
     }
     const contentBase64 = dataUrl.slice(prefix.length)
-    try {
-      assertClipboardImageBase64LengthWithinLimit(contentBase64.length)
-    } catch {
-      return
-    }
-    // Why: use createFromBuffer instead of createFromDataURL — the latter
-    // silently returns an empty image on some macOS + Electron combinations
-    // when the data URL is large (>500KB). Decoding the base64 manually and
-    // using createFromBuffer is more reliable.
+    assertClipboardImageBase64LengthWithinLimit(contentBase64.length)
+    // Why: createFromBuffer, not createFromDataURL, which silently returns an empty image on some
+    // macOS + Electron combinations when the data URL is large (>500KB).
     const buffer = Buffer.from(contentBase64, 'base64')
-    try {
-      assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
-    } catch {
-      return
-    }
+    assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
     const image = nativeImage.createFromBuffer(buffer)
     if (image.isEmpty()) {
-      return
+      throw new Error('Clipboard image could not be decoded')
     }
-    try {
-      assertClipboardImageDimensionsWithinLimit(image.getSize())
-    } catch {
-      return
-    }
+    assertClipboardImageDimensionsWithinLimit(image.getSize())
     return writeClipboardPng(image.toPNG())
   })
 }

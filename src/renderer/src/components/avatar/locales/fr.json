@@ -107,7 +107,8 @@
           "narrow": "S’applique à",
           "project": "projet : {{name}}",
           "repo": "dépôt : {{name}}",
-          "workstream": "flux de travail : {{name}}"
+          "workstream": "flux de travail : {{name}}",
+          "bot": "bot : {{name}}"
         },
         "settled": {
           "reopen": "Rouvrir",
@@ -226,7 +227,8 @@
         "shownWithLiaison": "Montrée à l’avatar et à l’agent de liaison",
         "suggested": "Suggérée le {{day}}",
         "title": "Règles",
-        "youSaid": "Vous l’avez dit le {{day}}"
+        "youSaid": "Vous l’avez dit le {{day}}",
+        "scopeBot": "bot : {{name}}"
       },
       "settings": {
         "description": "Un chat d’agent toujours actif qui ouvre sur tout ce qui tourne dans Quirky.",
@@ -248,6 +250,75 @@
         "offAria": "L’avatar est désactivé. Cliquez pour l’ouvrir.",
         "stopped": "Avatar arrêté",
         "stoppedAria": "L’avatar n’est pas en marche ; {{count}} vous parviennent directement. Cliquez pour l’ouvrir."
+      },
+      "bots": {
+        "activity": "Activité",
+        "agent": "Agent et outils",
+        "agentLine": "Claude · un seul outil : Quirky, avec le rôle de bot. Pas de shell, de fichiers ni de web ; les workers s’en chargent.",
+        "alsoInAvatar": "Aussi dans le lot de l’avatar et dans Vous attend ; répondre n’importe où le règle.",
+        "back": "Retour à l’accueil",
+        "cancel": "Annuler",
+        "channels": "Canaux",
+        "clearSchedule": "Retirer",
+        "confirmSchedule": "Confirmer la planification",
+        "create": "Créer le bot",
+        "danger": "Supprimer",
+        "delete": "Supprimer le bot",
+        "deleteConfirm": "Supprimer {{name}} ? Ses éléments ouverts et ses attentes sont annulés et ses discussions restent lisibles. Les workers qu’il a lancés continuent et apparaissent dans Vous attend.",
+        "draftTitle": "Nouveau bot : {{name}}",
+        "drafts": "{{count}} brouillons de bot à examiner",
+        "empty": "Pas encore de bots. Demandez-en un à l’avatar ou créez-en un ici.",
+        "firstScreen": "{{name}} découvre votre configuration. Dites-lui ce dont vous avez besoin dans sa discussion d’accueil ; son travail apparaît ici sous forme d’éléments.",
+        "firstScreenSchedule": "Confirmez sa planification dans les réglages pour qu’il travaille seul.",
+        "instructions": "Instructions",
+        "item": {
+          "canceled": "Annulé",
+          "done": "Terminé",
+          "needsYou": "Vous attend",
+          "planned": "Prévu",
+          "snoozed": "Reporté",
+          "waiting": "En attente",
+          "working": "En cours"
+        },
+        "itemHeader": "Élément {{number}} · {{status}}",
+        "loading": "Chargement…",
+        "memory": "Mémoire",
+        "name": "Nom",
+        "new": "Nouveau bot",
+        "newBlank": "Nouveau bot à partir de zéro",
+        "noSchedule": "Aucune exécution récurrente.",
+        "options": "Options des bots",
+        "pause": "Mettre en pause",
+        "pauseAll": "Mettre tous les bots en pause",
+        "paused": "En pause. Rien ne s’exécute tant que vous ne le relancez pas.",
+        "pick": "Choisissez un bot dans la barre latérale pour voir son accueil.",
+        "resume": "Reprendre",
+        "resumeAll": "Reprendre tous les bots",
+        "resumeItem": "Reprendre avec de nouvelles limites",
+        "schedule": "Planification",
+        "settings": "Réglages du bot",
+        "soul": "Âme",
+        "status": {
+          "idle": "Rien d’ouvert",
+          "needsYou": "{{count}} vous attendent",
+          "paused": "En pause"
+        },
+        "templateSchedule": "Propose de s’exécuter {{summary}} ; attend votre confirmation dans les réglages.",
+        "tidyNow": "Ranger maintenant",
+        "title": "Bots",
+        "undo": "Annuler",
+        "undone": "Annulé",
+        "upcoming": {
+          "proposed": "attend votre confirmation",
+          "reminder": "Rappel : {{note}}",
+          "tidy": "Rangement de la mémoire chaque nuit après 03:00",
+          "title": "À venir",
+          "wait": "Attente : {{note}}"
+        },
+        "usage": "{{turns}} tours · {{wakes}} réveils",
+        "waitingOn": "En attente jusqu’à {{what}}",
+        "whoMayAsk": "Qui peut demander",
+        "youOnly": "Vous seul"
       }
     }
   }

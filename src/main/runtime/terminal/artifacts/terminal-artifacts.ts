@@ -6,10 +6,12 @@ import {
 } from './file-grants'
 import type {
   RuntimeFilePreviewResult,
+  RuntimeFileReadChunkResult,
   RuntimeFileReadResult,
   RuntimeTerminalPathResolution
 } from '../../../../shared/runtime-file-contracts'
 import {
+  assertTerminalFileGrantFresh,
   canonicalPathForArtifactComparison,
   isTerminalArtifactHardLinked,
   truncateMobileFilePreview
@@ -18,7 +20,8 @@ import {
   resolveAllowedLocalTerminalArtifactPath,
   openLocalTerminalArtifactGrant,
   readLocalTerminalArtifactFileFromHandle,
-  readLocalTerminalArtifactPreviewFromHandle
+  readLocalTerminalArtifactPreviewFromHandle,
+  readLocalTerminalArtifactRangeFromHandle
 } from './local-artifact-read'
 import { statLocalTerminalArtifact } from './artifact-stat'
 import { requireReachableFilesystemRoute } from '../../../providers/execution-host-provider-dispatch'
@@ -158,6 +161,57 @@ export class RuntimeTerminalArtifacts {
       )
       this.grants.refreshTerminalFileGrant(grant)
       return assertPreviewWithinTransportBudget(preview, maxContentBytes)
+    } finally {
+      await handle.close()
+    }
+  }
+
+  async readTerminalArtifactChunk(
+    worktreeSelector: string,
+    grantId: string,
+    absolutePath: string,
+    offset: number,
+    length: number,
+    clientId?: string
+  ): Promise<RuntimeFileReadChunkResult> {
+    const { grant } = await this.grants.requireTerminalFileGrant(
+      worktreeSelector,
+      grantId,
+      absolutePath,
+      clientId
+    )
+    const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+    try {
+      const chunk = await readLocalTerminalArtifactRangeFromHandle(handle, grant, offset, length)
+      this.grants.refreshTerminalFileGrant(grant)
+      return chunk
+    } finally {
+      await handle.close()
+    }
+  }
+
+  /** A granted file's `files.stat` answer, so a reader can page it and spot a rewrite. */
+  async statTerminalArtifact(
+    worktreeSelector: string,
+    grantId: string,
+    absolutePath: string,
+    clientId?: string
+  ): Promise<{ size: number; isDirectory: false; mtime: number; ctime: number }> {
+    const { grant } = await this.grants.requireTerminalFileGrant(
+      worktreeSelector,
+      grantId,
+      absolutePath,
+      clientId
+    )
+    const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+    try {
+      const stats = await handle.stat()
+      if (!stats.isFile()) {
+        throw new Error('Cannot read a directory')
+      }
+      assertTerminalFileGrantFresh(grant, stats)
+      this.grants.refreshTerminalFileGrant(grant)
+      return { size: stats.size, isDirectory: false, mtime: stats.mtimeMs, ctime: stats.ctimeMs }
     } finally {
       await handle.close()
     }

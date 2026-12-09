@@ -25,6 +25,7 @@ import {
 import { createEditorPanelDraftSelector } from './editor-panel-draft-selector'
 import { useEditorPanelSave } from './useEditorPanelSave'
 import { isMarkdownReviewNotesEnabled } from '@/lib/markdown-review-notes-setting'
+import { useEditorPanelReloadFromDisk } from './reload-from-disk/useEditorPanelReloadFromDisk'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -61,6 +62,7 @@ function EditorPanelInner({
     selectEditorPanelGitBranchEntries(s, activeWorktreeId)
   )
   const markdownViewMode = useAppStore((s) => s.markdownViewMode)
+  const markdownDefaultViewMode = useAppStore((s) => s.settings?.markdownDefaultViewMode)
   const setMarkdownViewMode = useAppStore((s) => s.setMarkdownViewMode)
   const markdownRichModeSizeOverridden = useAppStore(
     (s) => activeFileId !== null && s.markdownRichModeSizeOverride[activeFileId] === true
@@ -79,8 +81,9 @@ function EditorPanelInner({
     [activeFile]
   )
   const editorDrafts = useAppStore(editorDraftSelector)
-  const settings = useAppStore((s) => s.settings)
-  const markdownReviewNotesEnabled = isMarkdownReviewNotesEnabled(settings)
+  const diffDefaultView = useAppStore((s) => s.settings?.diffDefaultView)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const markdownReviewNotesEnabled = useAppStore((s) => isMarkdownReviewNotesEnabled(s.settings))
   const panelRef = useRef<HTMLDivElement>(null)
   const [copiedPathToast, setCopiedPathToast] = useState<{ fileId: string; token: number } | null>(
     null
@@ -106,15 +109,7 @@ function EditorPanelInner({
     },
     [clearCopiedPathToastResetTimer]
   )
-  const [sideBySide, setSideBySide] = useState(settings?.diffDefaultView === 'side-by-side')
-  const [prevDiffView, setPrevDiffView] = useState(settings?.diffDefaultView)
-
-  if (settings?.diffDefaultView !== prevDiffView) {
-    setPrevDiffView(settings?.diffDefaultView)
-    if (settings?.diffDefaultView !== undefined) {
-      setSideBySide(settings.diffDefaultView === 'side-by-side')
-    }
-  }
+  const sideBySide = diffDefaultView === 'side-by-side'
 
   const requestedChangesMode =
     !!activeFile &&
@@ -127,6 +122,12 @@ function EditorPanelInner({
     openFiles,
     gitStatusEntries,
     editorViewMode,
+    isVisible
+  })
+  const { reloadFromDisk } = useEditorPanelReloadFromDisk({
+    activeFile,
+    fileContents,
+    reloadContent,
     isVisible
   })
   const isChangesMode =
@@ -217,13 +218,19 @@ function EditorPanelInner({
   if (!activeFile) {
     return null
   }
+  // Why: a copy its source can't save back, such as a file larger than its grant saves, shows as read-only.
+  const viewedFile =
+    fileContents[activeFile.id]?.readOnly && !activeFile.readOnly
+      ? { ...activeFile, readOnly: true as const }
+      : activeFile
   const model = getEditorPanelRenderModel({
-    activeFile,
+    activeFile: viewedFile,
     fileContents,
     editorDrafts,
     gitStatusEntries,
     gitBranchEntries,
     markdownViewMode,
+    markdownDefaultViewMode,
     markdownRichModeSizeOverridden,
     isChangesMode,
     canOpenWorkspaceFileBrowser
@@ -320,7 +327,7 @@ function EditorPanelInner({
       <DiffNavigationProvider>
         <EditorPanelShell
           panelRef={setPanelRef}
-          activeFile={activeFile}
+          activeFile={viewedFile}
           activeViewStateId={activeViewStateId}
           model={model}
           copiedPathVisible={copiedPathToast?.fileId === activeFile.id}
@@ -340,7 +347,9 @@ function EditorPanelInner({
           onOpenDiffTargetFile={handleOpenDiffTargetFile}
           onOpenPreviewToSide={handleOpenPreviewToSide}
           onOpenMarkdownPreview={handleOpenMarkdownPreview}
-          onToggleSideBySide={() => setSideBySide((prev) => !prev)}
+          onToggleSideBySide={() =>
+            void updateSettings({ diffDefaultView: sideBySide ? 'inline' : 'side-by-side' })
+          }
           onEditorToggleChange={handleEditorToggleChange}
           onToggleMarkdownTableOfContents={() =>
             setMarkdownTableOfContentsVisible(
@@ -363,6 +372,7 @@ function EditorPanelInner({
           onSave={handleSave}
           onSaveForFile={handleSaveForFile}
           onReloadContent={reloadContent}
+          onReloadFromDisk={reloadFromDisk}
           onCloseMarkdownTableOfContents={() =>
             setMarkdownTableOfContentsVisible(markdownDocumentStateFileId, false)
           }

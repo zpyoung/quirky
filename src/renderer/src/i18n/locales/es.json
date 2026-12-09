@@ -21,6 +21,138 @@
     "updatedVersion": "{{agent}} se actualizó en {{host}}",
     "failedOnHost": "No se completó la actualización de {{agent}} en {{host}}"
   },
+  "scmBranch": {
+    "changing": "Cambiando de rama…",
+    "create": "Crear rama {{branch}}",
+    "current": "Rama actual",
+    "detached": "HEAD separado",
+    "empty": "No hay ramas que coincidan.",
+    "loading": "Cargando ramas…",
+    "local": "Ramas locales",
+    "remote": "Ramas remotas",
+    "search": "Buscar o introducir una nueva rama",
+    "switch": "Cambiar de rama: {{branch}}",
+    "updateHost": "Actualiza el host del espacio de trabajo para cambiar de rama con seguridad."
+  },
+  "scmFolder": {
+    "allRepositories": "Todos los repositorios",
+    "attachmentChanged": "Este árbol de trabajo ya no está vinculado a la carpeta.",
+    "changeCount": "Cambios: {{total}}",
+    "commit": "Crear commit",
+    "commitMessage": "Mensaje de commit",
+    "detection": "Buscando repositorios Git…",
+    "empty": "No hay repositorios Git ni árboles de trabajo vinculados.",
+    "hostUnresolved": "No se pudo identificar el host del espacio de trabajo de carpeta.",
+    "loadingChanges": "Cargando cambios…",
+    "operationInProgress": "Operación de Git en curso: {{operation}}",
+    "refreshRepositories": "Actualizar repositorios",
+    "refreshRepository": "Actualizar repositorio",
+    "removeFromParent": "Desvincular de la carpeta",
+    "repositoryCommitMessage": "Mensaje de commit para {{repository}}",
+    "revertHint": "Después de preparar las resoluciones, ejecuta git revert --continue en la terminal del repositorio. Para cancelar, ejecuta git revert --abort.",
+    "selectRepository": "Seleccionar repositorio",
+    "sourceControl": "Control de código fuente de la carpeta",
+    "stage": "Añadir al área de preparación",
+    "staged": "En el área de preparación",
+    "unavailable": "El espacio de trabajo de carpeta no está disponible.",
+    "unstage": "Quitar del área de preparación"
+  },
+  "scmGraph": {
+    "actions": "Acciones del commit",
+    "allRefs": "Todas las referencias",
+    "binaryFile": "Cambió un archivo binario.",
+    "branches": "Ramas",
+    "cancel": "Cancelar",
+    "cherryPick": "Aplicar commit con cherry-pick",
+    "cherryPickDescription": "Aplicar este commit a la rama indicada abajo.",
+    "cherryPickTitle": "¿Aplicar el commit con cherry-pick?",
+    "commits": "Commits",
+    "currentBranch": "Rama actual: {{branch}}",
+    "detach": "Cambiar a este commit",
+    "detachDescription": "Esto separa HEAD sin mover la rama.",
+    "detachTitle": "¿Cambiar a este commit?",
+    "detachedAt": "HEAD separado: {{revision}}",
+    "details": "Detalles del commit",
+    "empty": "No hay commits en este historial.",
+    "filterByRef": "Filtrar el gráfico de Git por referencia",
+    "headChanged": "HEAD cambió. Actualiza el control de código fuente antes de reintentar.",
+    "headReadChanged": "HEAD cambió durante la lectura. Actualiza y vuelve a intentarlo.",
+    "history": "Historial de commits",
+    "historyLimit": "Esta vista alcanzó su límite de historial. Selecciona una referencia para acotar los resultados.",
+    "hostUnresolved": "El gráfico de Git no puede identificar el host de este espacio de trabajo.",
+    "loading": "Cargando commits…",
+    "loadingDiff": "Cargando diferencias…",
+    "loadingFiles": "Cargando archivos modificados…",
+    "noFiles": "No hay archivos modificados.",
+    "noOptions": "No hay coincidencias.",
+    "oldHostHistory": "En los hosts antiguos solo está disponible el historial de la rama actual.",
+    "open": "Abrir gráfico de Git",
+    "refresh": "Actualizar",
+    "refreshGraph": "Actualizar gráfico de Git",
+    "remoteBranches": "Ramas remotas",
+    "repositoryTitle": "Gráfico de Git · {{repository}}",
+    "revert": "Revertir commit",
+    "revertDescription": "Crear un commit en la rama indicada abajo para deshacer estos cambios.",
+    "revertTitle": "¿Revertir el commit?",
+    "running": "En curso…",
+    "searchOptions": "Buscar…",
+    "snapshotExpired": "Esta instantánea del gráfico de Git caducó. Actualiza el gráfico para continuar.",
+    "tags": "Etiquetas",
+    "title": "Gráfico de Git",
+    "updateHost": "Actualiza el host del espacio de trabajo para usar esta acción de control de código fuente."
+  },
+  "scmPaused": {
+    "abortCherryPick": "Abortar cherry-pick",
+    "abortCherryPickTitle": "¿Abortar el cherry-pick?",
+    "abortMerge": "Abortar fusión",
+    "abortMergeTitle": "¿Abortar la fusión?",
+    "abortRebase": "Abortar rebase",
+    "abortRebaseTitle": "¿Abortar el rebase?",
+    "abortRevert": "Abortar reversión",
+    "abortRevertTitle": "¿Abortar la reversión?",
+    "abortWarning": "Al abortar, puedes perder las resoluciones de conflictos hechas durante esta operación.",
+    "acceptDeletion": "Aceptar eliminación",
+    "acceptDeletionTitle": "¿Aceptar la eliminación?",
+    "acceptDeletionWarning": "Se eliminará {{path}}, se añadirá la eliminación al área de preparación y se descartarán los cambios en ese archivo.",
+    "actionBusy": "Operación en curso…",
+    "actionFailed": "Falló la acción de Git",
+    "actions": "Acciones de la operación en pausa",
+    "bisectHint": "Ejecuta git bisect reset en la terminal para terminar la búsqueda binaria.",
+    "bisectInProgress": "Búsqueda binaria en curso",
+    "bisectName": "Búsqueda binaria",
+    "cherryPickName": "Cherry-pick",
+    "cherryPickPaused": "Cherry-pick en pausa",
+    "cherryPicking": "Cherry-pick en curso",
+    "completeMerge": "Completar fusión",
+    "continueCherryPick": "Continuar cherry-pick",
+    "continueRebase": "Continuar rebase",
+    "continueRevert": "Continuar reversión",
+    "edited": "El archivo de trabajo difiere de la versión modificada en Git. Consérvalo o resuelve el conflicto en la terminal.",
+    "keepFile": "Conservar archivo",
+    "legacyAbortWarning": "Este host solo puede abortar la operación en curso. Al abortarla, puedes perder las resoluciones de conflictos.",
+    "mergeName": "Fusión",
+    "mergePaused": "Fusión en pausa",
+    "merging": "Fusionando",
+    "multiplePaths": "Solo se puede resolver un archivo en conflicto a la vez.",
+    "notDeleteModify": "El archivo ya no tiene un conflicto de eliminación y modificación.",
+    "operationChanged": "La operación de Git cambió. Revisa su estado antes de volver a intentarlo.",
+    "rebaseName": "Rebase",
+    "rebasePaused": "Rebase en pausa",
+    "rebasing": "Rebase en curso",
+    "replaced": "Se reemplazó la ruta en conflicto. Resuélvela directamente en Git.",
+    "resolveWithAi": "Resolver con IA",
+    "revertName": "Reversión",
+    "revertPaused": "Reversión en pausa",
+    "reverting": "Revirtiendo",
+    "reviewConflicts": "Revisar conflictos",
+    "sequencerHint": "Ejecuta git status en la terminal para ver el comando para continuar o abortar.",
+    "sequencerInProgress": "Secuencia de Git en curso",
+    "sequencerName": "Secuencia de Git",
+    "submodule": "Resuelve los conflictos de submódulos directamente en Git.",
+    "unresolved": "Resuelve los conflictos restantes y añade las resoluciones al área de preparación antes de continuar.",
+    "unresolvedCount": "Sin resolver: {{total}}",
+    "unsupportedHost": "Este host no admite esta acción. Usa Git en la terminal del espacio de trabajo."
+  },
   "app": {
     "saving": {
       "delayedTitle": "El almacenamiento del perfil está tardando más de lo habitual",
@@ -1075,7 +1207,6 @@
       },
       "file": {
         "preview": {
-          "pairedOutsideWorktree": "Los archivos fuera del espacio de trabajo aún no se pueden previsualizar en un servidor emparejado.",
           "webClientUnavailable": "Las vistas previas de documentos no están disponibles en el cliente web."
         }
       },
@@ -1148,7 +1279,9 @@
         "nativeDropUnresolvedPaths": "Quirky no pudo leer una ruta para los archivos soltados.",
         "nativeDropTempCopyFailed": "Quirky no pudo copiar {{count}} archivos soltados.",
         "nativeDropTempCopyFailed_one": "Quirky no pudo copiar {{count}} archivo soltado.",
-        "nativeDropTempCopyFailed_other": "Quirky no pudo copiar {{count}} archivos soltados."
+        "nativeDropTempCopyFailed_other": "Quirky no pudo copiar {{count}} archivos soltados.",
+        "hostMismatch": "Este editor está en otro host. Abre el archivo desde su espacio de trabajo de origen.",
+        "workspaceOpenFailed": "No se pudo abrir {{fileName}}. Ábrelo desde su espacio de trabajo de origen e inténtalo de nuevo."
       },
       "useIpcEvents": {
         "0e3cf53060": "Pestaña del navegador {{value0}} no encontrada",
@@ -5706,15 +5839,16 @@
           "sshTargetNotFoundDetail": "Refresh workspaces or reconnect the host, then try again.",
           "sshTargetInvalid": "SSH host configuration is incomplete.",
           "sshTargetInvalidDetail": "Edit or reconnect the SSH host, then try again.",
-          "sshAliasRequired": "VS Code needs an SSH config alias for this host.",
+          "sshAliasRequired": "Este editor necesita un alias de configuración SSH para este host.",
           "sshAliasRequiredDetail": "Add a Host alias for {{host}}:{{port}} to your local SSH config, reconnect the workspace, then try again.",
           "remoteEditorUnsupported": "This app cannot open SSH workspaces.",
-          "remoteEditorUnsupportedDetail": "Choose VS Code or use the app locally.",
+          "remoteEditorUnsupportedDetail": "Elige VS Code, Cursor o Zed, o usa la aplicación localmente.",
           "remotePathInvalid": "Path is not valid for the SSH host.",
           "remotePathInvalidDetail": "Refresh the workspace before trying again.",
-          "remoteLaunchFailed": "Could not open the path in VS Code.",
-          "remoteLaunchFailedDetail": "Comprueba el comando de VS Code configurado en este equipo.",
-          "wsl": "WSL"
+          "remoteLaunchFailed": "No se pudo abrir la ruta en el editor.",
+          "remoteLaunchFailedDetail": "Comprueba el comando del editor configurado en esta máquina.",
+          "wsl": "WSL",
+          "remoteEditorHint": "Sólo VS Code, Cursor y Zed pueden abrir carpetas en un host SSH."
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "No leído:",
@@ -12406,8 +12540,7 @@
           "FileExplorer": {
             "79b1537dd3": "Selecciona un espacio de trabajo para explorar archivos",
             "4da4d89845": "Volver al explorador",
-            "6ed5ce817b": "Buscar",
-            "2f4483d6c4": "No hay archivos que coincidan con este filtro"
+            "6ed5ce817b": "Buscar"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "Nueva carpeta",
@@ -12455,8 +12588,7 @@
             "31b4c3195d": "Más acciones del explorador",
             "d95e30fe28": "Actualizar explorador",
             "6026b16950": "Contraer todo",
-            "693cbeadd0": "Buscar",
-            "c1f3f3ec70": "Buscar en el contenido de los archivos"
+            "693cbeadd0": "Buscar"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "No hay archivos en este espacio de trabajo",
@@ -12574,16 +12706,6 @@
             "1004af16ab": "Copiar {{value0}}",
             "153d3a8026": "Host del espacio de trabajo desconocido"
           },
-          "Search": {
-            "1abfb25a66": "Escriba para buscar en archivos",
-            "d56d140747": "Presione Enter para buscar",
-            "0b8104eaf2": "archivo",
-            "4107975b3a": "en",
-            "6aeda362ed": "resultado",
-            "98c8435e36": "Seleccione un espacio de trabajo para buscar",
-            "1ec640c9c7": "coincidencia",
-            "dcc294f28d": "(resultados truncados)"
-          },
           "SearchFilters": {
             "01e4671ccf": "archivos a excluir (por ejemplo, *.min.js, dist/**)",
             "0a6412a895": "Archivos para excluir",
@@ -12694,7 +12816,6 @@
             "812cb992ee": "Abrir en {{value0}}",
             "eef5446523": "{{value0}} #{{value1}} ya está abierto",
             "0453ca3a9a": "{{value0}} creado, pero Quirky no pudo actualizarlo todavía.",
-            "f99560ab29": "No se pudo abortar {{value0}}",
             "eae7a1da5f": "No se pudieron borrar las notas.",
             "657e0c90ad": "{{value0}} nota{{value1}}",
             "df5040e3c3": "Quitar del stage",
@@ -13669,16 +13790,6 @@
             "description": "\"{{value0}}\" se eliminará. Una vez eliminada, tampoco podrá reanudarse desde la línea de comandos propia de {{value1}}.",
             "remoteDescription": "\"{{value0}}\" se eliminará de {{value2}}. Una vez eliminada, tampoco se podrá reanudar desde la línea de comandos de {{value1}}.",
             "confirm": "Eliminar"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "Buscar archivos",
-            "4d5a6b2a49": "Borrar filtro de archivos",
-            "7a9fb1e6aa": "Contenido"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "Nombres",
-            "b3c8f1a902": "Filtrar archivos por nombre",
-            "f8a2c4d1e0": "Modo de búsqueda del explorador"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "Cargando archivos…",
@@ -15157,16 +15268,9 @@
         },
         "ImageViewer": {
           "3c9217f5a6": "Acercar",
-          "6c89c73d9f": "Restablecer zoom",
           "be27304574": "Alejar",
-          "77bfc9b35a": "Abrir imagen en ventana emergente",
           "3ef9551ba2": "Cargando vista previa...",
           "d9d2944855": "No se pudo cargar la vista previa del archivo"
-        },
-        "ImageViewerPopup": {
-          "0ef78475e7": "Presione Esc para cerrar",
-          "535f4e2b56": "Cerrar",
-          "9e27b2ecaf": "Vista previa de imagen a tamaño completo"
         },
         "IpynbViewer": {
           "859bf9fc21": "Ejecutar celda",
@@ -15286,7 +15390,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "Error de diagrama:",
-          "expand": "Ampliar diagrama"
+          "expand": "Ampliar diagrama",
+          "invalidSyntax": "Sintaxis de Mermaid no válida"
         },
         "MonacoEditor": {
           "68cb83f4a7": "Agregar nota sobre el texto seleccionado",
@@ -15373,7 +15478,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "Quitar enlace",
           "cdfe166f6f": "Editar enlace",
-          "bfc813e909": "Abrir enlace",
           "7b0b945fdc": "Pega o escribe un enlace…",
           "copyLink": "Copiar enlace"
         },
@@ -15616,6 +15720,9 @@
             }
           }
         },
+        "staleViewEdit": {
+          "rejected": "Se descartó lo que escribiste recientemente en esta vista porque el archivo cambió en otra vista."
+        },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "El contenido pegado es demasiado grande.",
           "stopped": "El pegado grande se detuvo antes de terminar.",
@@ -15669,6 +15776,15 @@
         },
         "editor": {
           "save": {
+            "notUtf8": {
+              "notice": "El autoguardado está en pausa para {{name}} porque no es texto UTF-8. Si lo guardas tú, se reescribe como UTF-8 y se reemplazan los caracteres que no son UTF-8 válido.",
+              "refused": "Este archivo no es texto UTF-8, así que no se guardó.",
+              "confirm": {
+                "title": "¿Guardar {{name}} como UTF-8?",
+                "description": "Este archivo no es texto UTF-8. Al guardarlo como UTF-8, los caracteres que no son UTF-8 válido se reemplazan por � y los bytes originales no se pueden recuperar.",
+                "action": "Guardar como UTF-8"
+              }
+            },
             "failure": {
               "notice": {
                 "8c59ce5075": "Failed to save the file. Please try again."
@@ -17410,6 +17526,9 @@
           "running": "Importando...",
           "import": "Importar desde Orca Dev"
         }
+      },
+      "railPage": {
+        "closeSearch": "Cerrar búsqueda"
       },
       "useHostedReviewActions": {
         "mergeHeadFenceTitle": "¿Fusionar sin comprobar el head?",
@@ -19261,17 +19380,51 @@
       "full": "Raíz del repositorio",
       "viewing": "Viendo: {{path}}",
       "back": "Volver a {{path}}",
-      "searchScope": "Ámbito: archivos del espacio de trabajo",
       "retry": "Reintentar",
       "omittedFiles": "Los archivos excluidos por el checkout disperso no se buscan.",
       "viewOnly": "Checkout disperso · Cambiar la vista no cambia los archivos extraídos.",
       "sparseStatus": "Checkout disperso",
       "scopeDetails": "Acerca del alcance del checkout disperso",
       "scopeExplanation": "El selector de carpetas cambia lo que ves, no los archivos del checkout. La raíz del repositorio incluye los archivos presentes en la raíz y en las carpetas superiores.",
-      "searchExplanation": "Nombres filtra la carpeta que estás viendo. Contenido busca en todo el espacio de trabajo. No se buscan los archivos omitidos por el checkout disperso.",
-      "findInFolder": "Buscar en {{path}}",
       "folderLoadError": "No se pudo cargar esta carpeta:",
-      "emptyFolder": "No hay archivos en esta carpeta"
+      "emptyFolder": "No hay archivos en esta carpeta",
+      "combinedSearchExplanation": "La búsqueda incluye los archivos en el disco."
+    },
+    "trashFailed": {
+      "titleTrash": "No se pudo mover '{{name}}' a la Papelera. ¿Eliminarlo permanentemente?",
+      "description": "Esto no se puede deshacer.",
+      "confirm": "Eliminar permanentemente"
+    },
+    "combinedSearch": {
+      "files": "Archivos",
+      "filesIn": "Archivos en {{path}}",
+      "text": "Texto",
+      "textInWorkspace": "Texto en el espacio de trabajo",
+      "showAll": "Mostrar los {{count}}",
+      "noResults": "Sin resultados",
+      "refine": "Demasiadas coincidencias",
+      "searching": "Buscando…",
+      "noFiles": "No hay archivos",
+      "noMatches": "Sin coincidencias",
+      "textMatchCountTruncated": "{{count}}+ coincidencias de texto",
+      "textMatchCount_one": "{{count}} coincidencia de texto",
+      "textMatchCount_other": "{{count}} coincidencias de texto",
+      "textMatchCount": "{{count}} coincidencias de texto",
+      "searchTextFor": "Buscar texto «{{query}}»",
+      "searchFailed": "Error en la búsqueda",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} coincidencia, contraído",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsed": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} coincidencia, contraído",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsedWithFolder": "{{name}}, {{folder}}, {{count}} coincidencias, contraído",
+      "fileOptionExpanded_one": "{{name}}, {{count}} coincidencia, expandido",
+      "fileOptionExpanded_other": "{{name}}, {{count}} coincidencias, expandido",
+      "fileOptionExpanded": "{{name}}, {{count}} coincidencias, expandido",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} coincidencia, expandido",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
+      "fileOptionExpandedWithFolder": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
+      "matchOption": "Línea {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -19331,6 +19484,26 @@
     },
     "fileLoad": {
       "hostUnresolved": "El host no pudo encontrar el espacio de trabajo de este archivo. Puede que se haya eliminado o que el host aún no lo conozca. Reintenta o cierra esta pestaña desde la barra de pestañas."
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "Recargar desde el disco · recarga automática en pausa",
+      "ariaLabelPaused": "Recargar desde el disco, recarga automática en pausa",
+      "noChanges": "No hay cambios en el disco",
+      "readFailed": "No se pudo leer {{value0}}",
+      "retry": "Reintentar",
+      "fileDeleted": "Archivo eliminado del disco",
+      "cannotCheckDirty": "No se puede comparar con el disco mientras haya cambios sin guardar",
+      "changedOnDisk": "Cambiado en el disco",
+      "editsKept": "Se conservan los cambios sin guardar de {{value0}}",
+      "openTab": "Abrir pestaña",
+      "paletteTitle": "Recargar archivo desde el disco",
+      "paletteDescription": "Lee el archivo activo desde el disco y lo recarga si cambió.",
+      "verbs": {
+        "reloadFile": "recargar archivo",
+        "reloadFromDisk": "recargar desde el disco",
+        "refreshFile": "actualizar archivo",
+        "revertFile": "revertir archivo"
+      }
     }
   },
   "accounts": {
@@ -19650,10 +19823,10 @@
   },
   "sourceControl": {
     "discard": {
-      "deleteUntrackedFileDescription": "Esto eliminará permanentemente este archivo sin seguimiento. No se puede deshacer.",
-      "deleteUntrackedFilesDescription": "Esto eliminará permanentemente estos {{count}} archivos sin seguimiento. No se puede deshacer.",
       "restoreStagedVersionDescription": "Esto restaurará la última versión preparada y descartará la eliminación. No se puede deshacer.",
       "unstagedChangesDescription": "Esto revertirá los cambios no preparados de este archivo. No se puede deshacer.",
+      "deleteUntrackedFileDescription": "Esto eliminará permanentemente este archivo sin seguimiento. No se puede deshacer.",
+      "deleteUntrackedFilesDescription": "Esto eliminará permanentemente estos {{count}} archivos sin seguimiento. No se puede deshacer.",
       "unstagedSelectionIncludingUntrackedDescription": "Esto revertirá los cambios no preparados y eliminará permanentemente cualquier archivo sin seguimiento de esta selección. No se puede deshacer.",
       "unstagedFilesIncludingUntrackedDescription": "Esto revertirá los cambios no preparados y eliminará permanentemente cualquier archivo sin seguimiento entre estos {{count}} archivos. No se puede deshacer."
     },
@@ -19675,7 +19848,18 @@
     }
   },
   "fileSearch": {
-    "failed": "La búsqueda falló. Reintenta."
+    "failed": "La búsqueda falló. Reintenta.",
+    "filters": {
+      "toggle": "Mostrar u ocultar detalles de búsqueda",
+      "active": "{{count}} activos",
+      "includeSummary": "Incluir: {{patterns}}",
+      "excludeSummary": "Excluir: {{patterns}}"
+    },
+    "includePatternTooLong": "El patrón de inclusión es demasiado largo",
+    "excludePatternTooLong": "El patrón de exclusión es demasiado largo",
+    "textTooLong": "El texto de búsqueda es demasiado largo",
+    "unavailable": "No disponible aquí",
+    "textTimedOut": "La búsqueda agotó el tiempo"
   },
   "csv": {
     "detectingDelimiter": "Detectando delimitador…",
@@ -19727,9 +19911,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible.",
-    "openFailed": "No se pudo abrir el archivo en la aplicación predeterminada.",
-    "openDefault": "Abrir en la aplicación predeterminada"
+    "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible."
   },
   "projectBoard": {
     "noColumnField": "Esta vista de tablero no tiene un campo de selección única ni de iteración para agrupar, así que Quirky muestra los elementos en una lista.",

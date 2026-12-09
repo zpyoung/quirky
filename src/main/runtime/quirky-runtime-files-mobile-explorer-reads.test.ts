@@ -46,11 +46,18 @@ describe('RuntimeFileCommands', () => {
   it('returns the authorized local file change time for media consistency checks', async () => {
     const { commands } = createRuntimeFileCommands()
     resolveAuthorizedPathMock.mockResolvedValue('/repo/video.mp4')
-    statMock.mockResolvedValue({ size: 3, mtimeMs: 1, ctimeMs: 2, isDirectory: () => false })
+    statMock.mockResolvedValue({
+      size: 3,
+      mtimeMs: 1,
+      ctimeMs: 2,
+      mode: 0o100644,
+      isDirectory: () => false
+    })
     expect(await commands.statRuntimeFile('id:wt-1', 'video.mp4')).toEqual({
       size: 3,
       isDirectory: false,
       mtime: 1,
+      mode: expect.any(Number),
       ctime: 2
     })
     expect(resolveAuthorizedPathMock).toHaveBeenCalled()

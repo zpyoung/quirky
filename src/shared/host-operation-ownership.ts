@@ -29,6 +29,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   avatar: 'host',
   avatarAgent: 'host',
   avatarInbox: 'host',
+  bots: 'host',
   browser: 'host',
   clipboard: 'host',
   computer: 'host',

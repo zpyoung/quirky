@@ -484,7 +484,7 @@ describe('mounted store-driven details refresh', () => {
     ).toBe(180)
   })
 
-  it('bounds real two-pane five-job reading and disclosure writes in the shared 20-entry cache', () => {
+  it('bounds real two-pane five-job reading and disclosure writes in the shared 64-entry cache', () => {
     const fixture = createEditorTabsStore().getState()
     const base = readingDetails()
     const payload = {
@@ -510,7 +510,7 @@ describe('mounted store-driven details refresh', () => {
       repos: fixture.repos,
       worktreesByRepo: fixture.worktreesByRepo
     })
-    for (let index = 0; index < 8; index++) {
+    for (let index = 0; index < 52; index++) {
       setWithLRU(scrollTopCache, `ordinary-${index}`, index)
     }
     useAppStore.getState().openCheckRunDetails('wt-1', 'context', readingCheck, {
@@ -546,19 +546,19 @@ describe('mounted store-driven details refresh', () => {
       outer.scrollTop = 320 + index
       fireEvent.scroll(outer)
     })
-    expect(scrollTopCache.size).toBe(20)
+    expect(scrollTopCache.size).toBe(64)
     expect(
       [...scrollTopCache.values()].every((value) => Number.isFinite(value) && value >= 0)
     ).toBe(true)
     expect([...scrollTopCache.keys()].some((key) => key.includes('synthetic failure'))).toBe(false)
     unmount()
-    for (let index = 0; index < 8; index++) {
+    for (let index = 0; index < 52; index++) {
       setWithLRU(scrollTopCache, `ordinary-${index}`, index)
     }
     const marker = vi.spyOn(diagnosticPosition, 'findInitialCheckLogDiagnostic')
     const remount = render(content)
     expect(marker).not.toHaveBeenCalled()
-    expect(scrollTopCache.size).toBe(20)
+    expect(scrollTopCache.size).toBe(64)
     expect(
       [...remount.container.querySelectorAll('[data-slot=collapsible-trigger]')].some(
         (button) => button.getAttribute('aria-expanded') === 'false'

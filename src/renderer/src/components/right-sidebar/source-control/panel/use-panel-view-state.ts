@@ -5,6 +5,7 @@ import { getNextSourceControlViewMode } from './header-toolbar'
 import { normalizeSourceControlViewMode } from '../commit/commit-drafts'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
+import type { ChangeScope } from './change-scope-menu'
 
 const DEFAULT_COLLAPSED_SECTIONS = ['history'] as const
 
@@ -52,7 +53,9 @@ export function useSourceControlPanelViewState({
   const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<Set<string>>(new Set())
   const [baseRefDialogOpen, setBaseRefDialogOpen] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
-  const isGitHistoryExpanded = !collapsedSections.has('history')
+  const [changeScope, setChangeScope] = useState<ChangeScope>('all')
+  const [scopeMenuOpen, setScopeMenuOpen] = useState(false)
+  const isGitHistoryExpanded = scopeMenuOpen || changeScope === 'history'
 
   const handleToggleSourceControlViewMode = useCallback(() => {
     if (!settings) {
@@ -73,6 +76,8 @@ export function useSourceControlPanelViewState({
     setBaseRefDialogOpen(false)
     // Why: don't reset defaultBaseRef here — it's repo-scoped (resolved on activeRepo change); resetting would clobber non-main defaults.
     setFilterQuery('')
+    setChangeScope('all')
+    setScopeMenuOpen(false)
     // Why: don't reset commit-in-flight state — it's per-worktree; resetting would re-enable Commit for an incoming worktree mid-commit.
   }
 
@@ -106,6 +111,9 @@ export function useSourceControlPanelViewState({
 
   return {
     baseRefDialogOpen,
+    changeScope,
+    setChangeScope,
+    setScopeMenuOpen,
     collapsedSections,
     collapsedTreeDirs,
     fileListScrollElement,

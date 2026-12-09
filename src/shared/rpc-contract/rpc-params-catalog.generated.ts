@@ -184,6 +184,18 @@ import {
   AvatarRulesParams,
   AvatarSetEnabledParams
 } from './avatar-params'
+import {
+  BotsCreateParams,
+  BotsDeleteParams,
+  BotsDraftCancelParams,
+  BotsItemParams,
+  BotsItemResumeParams,
+  BotsListParams,
+  BotsMemoryUndoParams,
+  BotsSetAllPausedParams,
+  BotsSetPausedParams,
+  BotsUpdateParams
+} from './bots-params'
 import { CertificateProceed } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
 import { BrowserIdentitySet, ProfileCreate } from './browser-identity-params'
@@ -312,6 +324,7 @@ import {
   FileCommitUpload,
   FileCopy,
   FileDelete,
+  FileFormatText,
   FileMutationOpen,
   FileRename,
   FileWrite,
@@ -321,6 +334,7 @@ import {
 } from './files-mutation-params'
 import {
   DocPreviewFileRead,
+  FileDirRead,
   FileListAll,
   FileOpenDiff,
   FileOpenTab,
@@ -333,8 +347,18 @@ import {
   ResolveTerminalPath,
   ServerDirectoryBrowse
 } from './files-params'
+import {
+  FileSaveAbort,
+  FileSaveBegin,
+  FileSaveChunk,
+  FileSaveCommit
+} from './files-staged-save-params'
 import { FileOpen, FileWatch, WorktreeSelector } from './files-target-params'
-import { TerminalArtifactFile, TerminalArtifactFileWrite } from './files-terminal-artifact-params'
+import {
+  TerminalArtifactFile,
+  TerminalArtifactFileChunk,
+  TerminalArtifactFileWrite
+} from './files-terminal-artifact-params'
 import {
   FolderWorkspaceCreate,
   FolderWorkspacePathStatus,
@@ -342,6 +366,7 @@ import {
   FolderWorkspaceUpdate
 } from './folder-workspace-params'
 import {
+  GitBlame,
   GitBranchCompare,
   GitBranchDiff,
   GitBulkPaths,
@@ -365,8 +390,10 @@ import {
   GitStatusParams,
   GitSubmoduleStatus,
   GitTargetedRemote,
+  GitUpdatePausedOperation,
   WorktreeSelector as WorktreeSelectorOfGitParams
 } from './git-params'
+import { GitScmMutateParams, GitScmParams, GitSwitchLocalBranchParams } from './git-scm-params'
 import { BindableAccounts, ValidateAccountBinding } from './github-account-binding-params'
 import { CreateIssue, Issue, IssueComment, UpdateIssue } from './github-issue-params'
 import {
@@ -988,6 +1015,21 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.create': BotsCreateParams,
+  'bots.delete': BotsDeleteParams,
+  'bots.draftCancel': BotsDraftCancelParams,
+  'bots.get': BotsDeleteParams,
+  'bots.homeChat': BotsDeleteParams,
+  'bots.item': BotsItemParams,
+  'bots.itemResume': BotsItemResumeParams,
+  'bots.list': BotsListParams,
+  'bots.memoryUndo': BotsMemoryUndoParams,
+  'bots.scheduleClear': BotsDeleteParams,
+  'bots.scheduleConfirm': BotsDeleteParams,
+  'bots.setAllPaused': BotsSetAllPausedParams,
+  'bots.setPaused': BotsSetPausedParams,
+  'bots.tidyNow': BotsDeleteParams,
+  'bots.update': BotsUpdateParams,
   'browser.back': BrowserTarget,
   'browser.capture.start': BrowserTarget,
   'browser.capture.stop': BrowserTarget,
@@ -1130,6 +1172,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.createDirNoClobber': FileMutationOpen,
   'files.createFile': FileMutationOpen,
   'files.delete': FileDelete,
+  'files.formatText': FileFormatText,
   'files.list': WorktreeSelector,
   'files.listAll': FileListAll,
   'files.listMarkdownDocuments': WorktreeSelector,
@@ -1138,16 +1181,22 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.pathsExist': FilePathsExist,
   'files.read': FileOpen,
   'files.readChunk': FileReadChunk,
-  'files.readDir': FileTreePath,
+  'files.readDir': FileDirRead,
   'files.readDocPreview': DocPreviewFileRead,
   'files.readPreview': FileOpen,
   'files.readTerminalArtifact': TerminalArtifactFile,
+  'files.readTerminalArtifactChunk': TerminalArtifactFileChunk,
   'files.readTerminalArtifactPreview': TerminalArtifactFile,
   'files.rename': FileRename,
   'files.resolveTerminalPath': ResolveTerminalPath,
+  'files.saveAbort': FileSaveAbort,
+  'files.saveBegin': FileSaveBegin,
+  'files.saveChunk': FileSaveChunk,
+  'files.saveCommit': FileSaveCommit,
   'files.search': FileSearch,
   'files.searchPaths': FilePathSearch,
   'files.stat': FileTreePath,
+  'files.statTerminalArtifact': TerminalArtifactFile,
   'files.unwatch': FileUnwatch,
   'files.watch': FileWatch,
   'files.write': FileWrite,
@@ -1162,6 +1211,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'folderWorkspace.update': FolderWorkspaceUpdate,
   'git.abortMerge': WorktreeSelectorOfGitParams,
   'git.abortRebase': WorktreeSelectorOfGitParams,
+  'git.blame': GitBlame,
   'git.branchCompare': GitBranchCompare,
   'git.branchDiff': GitBranchDiff,
   'git.bulkDiscard': GitBulkPaths,
@@ -1185,15 +1235,20 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
   'git.localBranches': WorktreeSelectorOfGitParams,
+  'git.pausedOperation': WorktreeSelectorOfGitParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
   'git.rebaseFromBase': GitRebaseFromBase,
   'git.remoteCommitUrl': GitRemoteCommitUrl,
   'git.remoteFileUrl': GitRemoteFileUrl,
+  'git.scm': GitScmParams,
+  'git.scmMutate': GitScmMutateParams,
   'git.stage': GitFilePath,
   'git.status': GitStatusParams,
   'git.submoduleStatus': GitSubmoduleStatus,
+  'git.switchLocalBranch': GitSwitchLocalBranchParams,
   'git.unstage': GitFilePath,
+  'git.updatePausedOperation': GitUpdatePausedOperation,
   'git.upstreamStatus': GitTargetedRemote,
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,

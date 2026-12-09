@@ -1,15 +1,35 @@
 import type { editor } from 'monaco-editor'
 
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
+/** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
+type MonacoMountSyncMode = MonacoContentSyncMode | 'reset-history'
 
-function normalizeToModelEol(content: string, model: editor.ITextModel): string {
+export function normalizeToModelEol(
+  content: string,
+  model: editor.ITextModel,
+  currentContent: string
+): string {
   const eol = model.getEOL()
   // Why: Monaco normalizes model line endings, while filesystem content keeps
   // its raw EOLs. Compare the representation Monaco can actually retain.
-  if (eol === '\n' && !content.includes('\r')) {
+  if ((eol === '\n' && !content.includes('\r')) || content === currentContent) {
     return content
   }
-  return content.replace(/\r\n|\r|\n/g, eol)
+  const separators = eol === '\r\n' ? /\r(?!\n)|(?<!\r)\n/g : /\r\n|\r|\n/g
+  return content.replace(separators, eol)
+}
+
+/** A model without line breaks takes the ending of incoming text that has them, as a fresh load would. */
+function adoptIncomingLineEnding(model: editor.ITextModel, content: string): void {
+  const firstBreak = content.search(/\r\n|\n|\r/)
+  if (firstBreak === -1 || model.getLineCount() > 1) {
+    return
+  }
+  const eol = content.startsWith('\r\n', firstBreak) ? '\r\n' : '\n'
+  if (model.getEOL() !== eol) {
+    // Literal EndOfLineSequence values (LF = 0, CRLF = 1) keep this free of the Monaco runtime.
+    model.setEOL(eol === '\r\n' ? 1 : 0)
+  }
 }
 
 function applyModelEdit(
@@ -39,14 +59,25 @@ function replaceModelContent(
   model: editor.ITextModel,
   currentContent: string,
   content: string,
-  mode: MonacoContentSyncMode,
+  mode: MonacoMountSyncMode,
   withUndoStops: boolean
 ): void {
   if (currentContent === content) {
     return
   }
+  if (mode === 'reset-history') {
+    // setValue drops undo entries that describe replaced text, but re-detects the EOL from it.
+    const eol = model.getEndOfLineSequence()
+    model.setValue(content)
+    model.setEOL(eol)
+    return
+  }
   const fullRange = model.getFullModelRange()
+  const viewState = mode === 'undoable' ? editorInstance.saveViewState() : null
   applyModelEdit(editorInstance, model, { range: fullRange, text: content }, mode, withUndoStops)
+  if (viewState) {
+    editorInstance.restoreViewState(viewState)
+  }
 }
 
 /**
@@ -62,14 +93,15 @@ function replaceModelContent(
 export function syncContentOnMount(
   editorInstance: editor.IStandaloneCodeEditor,
   content: string,
-  mode: MonacoContentSyncMode = 'undoable'
+  mode: MonacoMountSyncMode = 'undoable'
 ): boolean {
   const model = editorInstance.getModel()
   if (!model) {
     return false
   }
   const currentContent = model.getValue()
-  const normalizedContent = normalizeToModelEol(content, model)
+  adoptIncomingLineEnding(model, content)
+  const normalizedContent = normalizeToModelEol(content, model, currentContent)
   if (currentContent === normalizedContent) {
     return false
   }
@@ -98,7 +130,8 @@ export function syncContentUpdate(
     return
   }
   const currentContent = model.getValue()
-  const normalizedContent = normalizeToModelEol(content, model)
+  adoptIncomingLineEnding(model, content)
+  const normalizedContent = normalizeToModelEol(content, model, currentContent)
   if (currentContent.length === normalizedContent.length) {
     replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
     return

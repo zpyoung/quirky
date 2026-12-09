@@ -3,6 +3,7 @@ import type {
   GitCommitCompareResult,
   GitDiffResult
 } from '../../shared/git-diff-compare-types'
+import type { GitBlameResult } from '../../shared/git-blame-types'
 import type {
   GitConflictOperation,
   GitStagingArea,
@@ -57,6 +58,12 @@ export type GitInspectionApi = {
     worktreePath: string
     connectionId?: string
   }) => Promise<GitConflictOperation>
+  blame: (args: {
+    worktreePath: string
+    filePath: string
+    knownHeadOid?: string
+    connectionId?: string
+  }) => Promise<GitBlameResult>
   diff: (args: {
     worktreePath: string
     filePath: string

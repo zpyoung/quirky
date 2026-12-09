@@ -63,8 +63,7 @@ function openRestoredSource(): string {
       worktreeId: SOURCE,
       runtimeEnvironmentId: null,
       language: 'markdown',
-      mode: 'edit',
-      pendingDiskBaselineVerification: true
+      mode: 'edit'
     },
     { suppressActiveRuntimeFallback: true }
   )
@@ -113,6 +112,7 @@ describe('restored editor owner reparent', () => {
         fileId: oldId,
         worktreeId: SOURCE,
         viewStateId: 'view-1',
+        focusedAtOpen: null,
         expiresAt: Date.now() + 1_000,
         token: 1
       },
@@ -142,8 +142,7 @@ describe('restored editor owner reparent', () => {
       relativePath: 'docs/readme.md',
       worktreeId: TARGET,
       runtimeEnvironmentId: null,
-      isDirty: true,
-      pendingDiskBaselineVerification: true
+      isDirty: true
     })
     expect(moved.pendingOwnerMigration).toBeUndefined()
     expect(moved.operationProvenance?.generation.route).toEqual({
@@ -542,6 +541,7 @@ describe('restored editor owner reparent', () => {
       fs: {
         watchWorktree,
         unwatchWorktree,
+        findSymlinkBelowRoot: vi.fn().mockResolvedValue(null),
         onFsChanged: vi.fn(() => vi.fn())
       }
     }
@@ -564,7 +564,8 @@ describe('restored editor owner reparent', () => {
     })
     expect(unwatchWorktree).toHaveBeenLastCalledWith({
       worktreePath: '/repo-a',
-      connectionId: undefined
+      connectionId: undefined,
+      handOver: false
     })
     expect(watchWorktree).toHaveBeenLastCalledWith({
       worktreePath: '/repo-b',

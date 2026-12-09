@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { enqueueLocalImageLoad } from './local-image-load-queue'
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { resolveImageAbsolutePath } from './markdown-preview-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/runtime-file-client-types'
 import { readLocalImagePreview } from './local-image-src-reader'
@@ -60,11 +61,11 @@ function base64ToBlobUrl(base64: string, mimeType: string): { url: string; byteL
 
 export const onImageCacheInvalidated = subscribeToLocalImageCacheInvalidation
 
-function isExternalUrl(src: string): boolean {
+export function isExternalUrl(src: string): boolean {
   return /^(?:https?|data|blob):/i.test(src)
 }
 
-type LocalImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'> & {
+export type LocalImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'> & {
   connectionId?: string | null
 }
 
@@ -98,7 +99,8 @@ export function useLocalImageSrc(
   runtimeContext?: LocalImageRuntimeContext | null,
   access?: LocalFileAccess
 ): string | undefined {
-  const [generation, setGeneration] = useState(getLocalImageCacheGeneration())
+  // Read live: a pane hidden by <Activity> drops its listener and would come back on a stale generation.
+  const generation = useSyncExternalStore(onImageCacheInvalidated, getLocalImageCacheGeneration)
   const externalSrc =
     rawSrc && runtimeContext !== null && isExternalUrl(rawSrc) ? rawSrc : undefined
   // Why key effects on the cache key: callers rebuild equal context objects on unrelated store
@@ -118,10 +120,6 @@ export function useLocalImageSrc(
     pinLocalImageCache(cacheKey)
     return () => unpinLocalImageCache(cacheKey)
   }, [cacheKey])
-
-  useEffect(() => {
-    return onImageCacheInvalidated(() => setGeneration(getLocalImageCacheGeneration()))
-  }, [])
 
   const [displaySrc, setDisplaySrc] = useState<string | undefined>(
     () => externalSrc ?? (cacheKey ? blobUrlCache.get(cacheKey) : undefined)
@@ -220,22 +218,25 @@ export function loadLocalImageAbsolutePath(
 
   const readGeneration = getLocalImageCacheGeneration()
   const readLeaseVersion = getLocalImageCacheKeyVersion(cacheKey)
-  const loadPromise = readLocalImagePreview(absolutePath, connectionId, runtimeContext, access)
-    .then((result) => {
-      if (
-        !result.isBinary ||
-        !result.content ||
-        getLocalImageCacheGeneration() !== readGeneration
-      ) {
-        return null
-      }
-      const { url, byteLength } = base64ToBlobUrl(result.content, result.mimeType ?? 'image/png')
-      if (getLocalImageCacheGeneration() !== readGeneration) {
-        URL.revokeObjectURL(url)
-        return null
-      }
-      return cacheLocalImageBlob(cacheKey, url, byteLength, readLeaseVersion) ? url : null
-    })
+  const loadPromise = enqueueLocalImageLoad(
+    () =>
+      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access).then((result) => {
+        if (
+          !result.isBinary ||
+          !result.content ||
+          getLocalImageCacheGeneration() !== readGeneration
+        ) {
+          return null
+        }
+        const { url, byteLength } = base64ToBlobUrl(result.content, result.mimeType ?? 'image/png')
+        if (getLocalImageCacheGeneration() !== readGeneration) {
+          URL.revokeObjectURL(url)
+          return null
+        }
+        return cacheLocalImageBlob(cacheKey, url, byteLength, readLeaseVersion) ? url : null
+      }),
+    () => getLocalImageCacheGeneration() !== readGeneration
+  )
     .catch(() => null)
     .finally(() => {
       if (inFlightBlobUrlLoads.get(cacheKey) === loadPromise) {

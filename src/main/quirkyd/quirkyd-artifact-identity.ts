@@ -6,9 +6,11 @@ import { z } from 'zod'
 import {
   QUIRKYD_MOBILE_WEB_MANIFEST,
   QUIRKYD_SERVER_TARGET_FILENAME,
+  QUIRKYD_STANDALONE_FILENAME,
   QUIRKYD_VERSION,
   quirkydArtifactFilenames,
-  quirkydMobileWebAssetFilenames
+  quirkydMobileWebAssetFilenames,
+  quirkydStandaloneArtifactFilenames
 } from '../../shared/quirkyd-artifacts'
 import { COMPAT_SERVER_TARGETS, SERVER_TARGETS } from '../../shared/node-runtime-pin'
 import { quirkydAgentBrowserNativeName } from '../../shared/quirkyd-agent-browser-name'
@@ -28,7 +30,10 @@ export async function readQuirkydArtifactIdentity(directory: string): Promise<st
     target.split('-')[1] ?? '',
     target.endsWith('-musl') ? 'musl' : 'glibc'
   )
-  const filenames = quirkydArtifactFilenames(
+  const artifactFilenames = existsSync(join(directory, QUIRKYD_STANDALONE_FILENAME))
+    ? quirkydStandaloneArtifactFilenames
+    : quirkydArtifactFilenames
+  const filenames = artifactFilenames(
     target,
     quirkydMobileWebAssetFilenames(
       await readFile(join(directory, QUIRKYD_MOBILE_WEB_MANIFEST), 'utf8')

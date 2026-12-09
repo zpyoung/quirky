@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { ipcMain, type WebContents } from 'electron'
@@ -27,16 +26,6 @@ import type {
 /** Each renderer document's kernels, by notebook file. */
 const kernelsByOwner = new Map<WebContents, Map<string, NotebookKernel>>()
 const startCancellations = createSenderScopedRequestCancellations()
-const startsByOwner = new WeakMap<WebContents, Map<string, Set<AbortController>>>()
-
-function cancelPendingStarts(owner: WebContents, filePath: string): void {
-  const starts = startsByOwner.get(owner)
-  const pending = starts?.get(filePath)
-  starts?.delete(filePath)
-  for (const controller of pending ?? []) {
-    controller.abort()
-  }
-}
 
 // Why: a reloaded, crashed or closed renderer has lost its sessions, so its kernels go with it.
 function kernelsOf(owner: WebContents): Map<string, NotebookKernel> {
@@ -90,17 +79,11 @@ export function registerNotebookHandlers(store: Store): void {
       if (owner.isDestroyed()) {
         return { status: 'failed', detail: 'The notebook closed before its kernel started.' }
       }
-      // Each start stays independent until the notebook or issuing document closes.
-      const requestToken = randomUUID()
-      const controller = startCancellations.begin(event, requestToken)
+      // Keyed by notebook so a superseded start cannot shut down or replace the newer kernel.
+      const controller = startCancellations.begin(event, args.filePath)
       if (!controller) {
         return { status: 'failed', detail: 'The notebook closed before its kernel started.' }
       }
-      const starts = startsByOwner.get(owner) ?? new Map<string, Set<AbortController>>()
-      startsByOwner.set(owner, starts)
-      const pending = starts.get(args.filePath) ?? new Set<AbortController>()
-      starts.set(args.filePath, pending)
-      pending.add(controller)
       try {
         // Why the real file's folder: relative imports and data paths resolve as on disk, even when
         // the notebook was opened through a link.
@@ -130,11 +113,7 @@ export function registerNotebookHandlers(store: Store): void {
         })
         return await ready
       } finally {
-        pending.delete(controller)
-        if (pending.size === 0 && starts.get(args.filePath) === pending) {
-          starts.delete(args.filePath)
-        }
-        startCancellations.finish(event, requestToken, controller)
+        startCancellations.finish(event, args.filePath, controller)
       }
     }
   )
@@ -168,7 +147,7 @@ export function registerNotebookHandlers(store: Store): void {
   })
 
   ipcMain.handle('notebook:shutdownKernel', (event, args: { filePath: string }): void => {
-    cancelPendingStarts(event.sender, args.filePath)
+    startCancellations.cancel(event, args.filePath)
     const kernels = kernelsOf(event.sender)
     kernels.get(args.filePath)?.shutdown()
     kernels.delete(args.filePath)

@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store/types'
 import { createTestStore, makeWorktree } from '@/store/slices/store-test-helpers'
 import type { OpenFile } from '@/store/slices/editor'
-import { editorSelectionCache, scrollTopCache } from '@/lib/scroll-cache'
+import { editorSelectionCache, editorViewStateCache, scrollTopCache } from '@/lib/scroll-cache'
 import { getDefaultSettings } from '../../../../shared/constants'
 
 const testState = vi.hoisted(() => {
@@ -22,14 +22,16 @@ vi.mock('@/store', () => {
   }
   return {
     useAppStore: Object.assign((selector: (state: AppState) => unknown) => getStore()(selector), {
-      getState: () => getStore().getState()
+      getState: () => getStore().getState(),
+      subscribe: (listener: (state: AppState, previous: AppState) => void) =>
+        getStore().subscribe(listener)
     })
   }
 })
 vi.mock('@/lib/monaco-setup', async () => {
   const { loader } = await import('@monaco-editor/react')
   loader.config({ monaco })
-  return {}
+  return { monaco }
 })
 vi.mock('./useContextualCopySetup', () => ({
   useContextualCopySetup: () => ({ setupCopy: vi.fn(), toastNode: null })
@@ -54,6 +56,7 @@ afterEach(() => {
     model.dispose()
   }
   editorSelectionCache.clear()
+  editorViewStateCache.clear()
   scrollTopCache.clear()
   Reflect.set(HTMLCanvasElement.prototype, 'getContext', originalGetContext)
   testState.store = null
@@ -95,6 +98,7 @@ it('preserves a draft, selected range and scroll when the same tab gains a known
   }
   store.setState({
     openFiles: [file],
+    editorDrafts: { [file.id]: 'unsaved draft' },
     repos: [],
     worktreesByRepo: {},
     detectedWorktreesByRepo: {},
