@@ -7,6 +7,7 @@ import { visibleHostRouteNotice } from '../host-route-notice'
 import { resolveHostRouteActionState } from '../host-route-action-state'
 import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
 import { useResponsiveLayout } from '../layout/responsive-layout'
+import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import {
   useForgetHostClient,
   useForceReconnect,
@@ -106,6 +107,7 @@ export function useHostScreenController({
     embedded,
     fetchRepoMetadata,
     hostId,
+    rowEvents: hostCapabilities?.includes(WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY) === true,
     sidebarFeed: sidebarFeed?.triggers ?? null,
     state,
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop
