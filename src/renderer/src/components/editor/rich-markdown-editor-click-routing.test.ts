@@ -26,7 +26,8 @@ const routing = vi.hoisted((): RoutingState => ({
 }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => routing } }))
 vi.mock('@/lib/client-creation-action-policy', () => ({
-  getClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } })
+  getClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } }),
+  getLocalClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } })
 }))
 vi.mock('@/lib/workspace-browser-tab-open', () => ({
   canOpenWorkspaceBrowserTabOnRuntime: () => routing.canOpenOwnedBrowser,

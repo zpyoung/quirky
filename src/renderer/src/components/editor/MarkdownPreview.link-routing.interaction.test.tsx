@@ -85,7 +85,8 @@ vi.mock('@/runtime/use-worktree-runtime-target', () => ({
       : { kind: 'local' }
 }))
 vi.mock('@/lib/client-creation-action-policy', () => ({
-  getClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } })
+  getClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } }),
+  getLocalClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } })
 }))
 vi.mock('@/runtime/runtime-file-metadata-client', () => ({ statRuntimePath: statRuntimePathMock }))
 vi.mock('@/lib/connection-context', () => ({
