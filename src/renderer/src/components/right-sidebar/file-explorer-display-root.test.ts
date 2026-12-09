@@ -74,32 +74,6 @@ describe('sparse explorer projection', () => {
       )
     }
   )
-  it('scopes name results without duplicating their directory prefix or matching adjacent names', () => {
-    const projection = createVisibleFileExplorerRowProjection(
-      {
-        worktreePath: '/repo',
-        displayRootPath: '/repo/packages/app',
-        expanded: new Set(),
-        dirCache: {}
-      },
-      {
-        ...flags,
-        nameFilter: {
-          query: 'index',
-          relativePaths: [
-            'packages/app/src/index.ts',
-            'packages/apple/index.ts',
-            'packages/api/index.ts'
-          ]
-        }
-      }
-    )
-    expect(projection.getOrderedPaths()).toEqual([
-      '/repo/packages/app/src',
-      '/repo/packages/app/src/index.ts'
-    ])
-    expect(projection.getRowAtIndex(1)?.relativePath).toBe('packages/app/src/index.ts')
-  })
   it('keeps the displayed root refreshable after Collapse All without persisting expansion', () => {
     const userExpanded = new Set<string>()
     expect([...getExplorerEffectiveExpanded(userExpanded, '/repo/packages/app')]).toEqual([

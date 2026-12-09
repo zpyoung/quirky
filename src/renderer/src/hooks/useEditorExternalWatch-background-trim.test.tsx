@@ -28,9 +28,12 @@ const harness = vi.hoisted(() => {
 })
 
 vi.mock('@/store', () => ({
-  useAppStore: Object.assign((selector: (state: unknown) => unknown) => selector({}), {
-    getState: () => ({ openFiles: [] })
-  })
+  useAppStore: Object.assign(
+    (selector: (state: unknown) => unknown) => selector({ openFiles: [] }),
+    {
+      getState: () => ({ openFiles: [], setPendingDiskBaselineVerification: vi.fn() })
+    }
+  )
 }))
 vi.mock('./editor-external-watch-targets', () => ({
   selectEditorExternalWatchTargets: () => ({
@@ -173,7 +176,8 @@ describe('useEditorExternalWatch with background trim', () => {
     await render([active], [ssh])
     expect(unwatchWorktree).toHaveBeenCalledWith({
       worktreePath: '/home/me/repo',
-      connectionId: 'conn-1'
+      connectionId: 'conn-1',
+      handOver: false
     })
 
     await render([active, ssh], [])
@@ -225,7 +229,8 @@ describe('useEditorExternalWatch with background trim', () => {
     expect(unwatchWorktree).toHaveBeenCalledTimes(1)
     expect(unwatchWorktree).toHaveBeenCalledWith({
       worktreePath: '/background',
-      connectionId: undefined
+      connectionId: undefined,
+      handOver: false
     })
   })
 
@@ -247,7 +252,8 @@ describe('useEditorExternalWatch with background trim', () => {
     expect(unwatchWorktree).toHaveBeenCalledTimes(1)
     expect(unwatchWorktree).toHaveBeenCalledWith({
       worktreePath: '/background',
-      connectionId: undefined
+      connectionId: undefined,
+      handOver: false
     })
     expect(watchWorktree).not.toHaveBeenCalled()
     expect(harness.catchUp).not.toHaveBeenCalled()

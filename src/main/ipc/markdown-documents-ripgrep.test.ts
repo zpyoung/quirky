@@ -58,13 +58,20 @@ describe('Markdown document ripgrep lifecycle', () => {
     await outcome
   })
 
-  it.each(['invalid', 'incomplete'] as const)('rejects %s UTF-8 filename bytes', async (kind) => {
+  it('skips a file name that is not valid UTF-8 and lists the rest', async () => {
     const result = listMarkdownDocuments(root)
-    child.stdout.write(Buffer.from(kind === 'invalid' ? [0xff] : [0xe2, 0x82]))
-    if (kind === 'incomplete') {
-      child.emit('close', 0, null)
-    }
-    await expect(result).rejects.toThrow('not valid UTF-8')
+    child.stdout.write(
+      Buffer.concat([
+        Buffer.from('./docs/a.md\0'),
+        Buffer.from([0xff, 0]),
+        Buffer.from('./docs/b.md\0')
+      ])
+    )
+    child.emit('close', 0, null)
+    expect((await result).map((document) => document.relativePath)).toEqual([
+      'docs/a.md',
+      'docs/b.md'
+    ])
   })
 
   it('accepts an empty listing', async () => {
@@ -118,7 +125,7 @@ describe('Markdown document ripgrep lifecycle', () => {
   it('rejects an oversized unfinished record without retaining the process', async () => {
     const result = listMarkdownDocuments(root)
     child.stdout.write(`./${'a'.repeat(1024 * 1024)}`)
-    await expect(result).rejects.toThrow('Workspace is too large')
+    await expect(result).rejects.toThrow('filename that is too long')
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
   })
 

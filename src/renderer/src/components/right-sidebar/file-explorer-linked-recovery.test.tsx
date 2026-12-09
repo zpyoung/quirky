@@ -28,7 +28,7 @@ afterEach(cleanup)
 it('reopening stale alias during its older read eventually reloads it', async () => {
   const { useFileExplorerTreeLoadEffects } = await import('./use-file-explorer-tree-load-effects')
   const resetSelection = vi.fn()
-  const setNameFilterQuery = vi.fn()
+  const clearNameFilter = vi.fn()
   readDirectoryMock
     .mockReset()
     .mockImplementation(async (_id, _root, path) =>
@@ -50,7 +50,8 @@ it('reopening stale alias during its older read eventually reloads it', async ()
         refreshTree: tree.refreshTree,
         resetAndLoad: tree.resetAndLoad,
         resetSelection,
-        setNameFilterQuery
+        clearNameFilter,
+        workspaceKey: 'workspace-1'
       })
       return tree
     },
@@ -135,4 +136,42 @@ it('a cached link recovers when its missing target directory returns', async () 
   expect(hook.result.current.dirCache['/repo/link'].error).toBeUndefined()
   expect(hook.result.current.dirCache['/repo/link'].children[0].name).toBe('fresh.ts')
   cleanup()
+})
+
+it('keeps a manually opened folder link after parent and full-tree refreshes (#29069)', async () => {
+  readDirectoryMock
+    .mockReset()
+    .mockImplementation(async (_id, _root, path) =>
+      path === '/repo'
+        ? listing({ name: 'link', isDirectory: false, isSymlink: true })
+        : listing(entry('example.txt'))
+    )
+  const hook = renderHook(() => useFileExplorerTree('/repo', new Set(['/repo/link']), 'wt-1'))
+  await act(async () => {
+    await hook.result.current.loadDir('/repo', -1)
+    await hook.result.current.loadDir('/repo/link', 0, { force: true, failOnError: true })
+    hook.result.current.markPathAsDirectory('/repo/link')
+  })
+  expect(hook.result.current.rootCache?.children[0].isDirectory).toBe(true)
+
+  await act(async () => {
+    await hook.result.current.refreshDir('/repo')
+  })
+  expect(hook.result.current.rootCache?.children[0].isDirectory).toBe(true)
+
+  await act(async () => {
+    await hook.result.current.refreshTree()
+  })
+  expect(hook.result.current.rootCache?.children[0]).toMatchObject({
+    isDirectory: true,
+    isSymlink: true
+  })
+  expect(hook.result.current.dirCache['/repo/link'].children[0].name).toBe('example.txt')
+
+  readDirectoryMock.mockRejectedValueOnce(new Error('ENOTDIR'))
+  await act(async () => {
+    await hook.result.current.refreshDir('/repo/link')
+  })
+  expect(hook.result.current.rootCache?.children[0].isDirectory).toBe(false)
+  expect(hook.result.current.dirCache['/repo/link'].error).toBe('ENOTDIR')
 })

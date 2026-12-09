@@ -1,4 +1,7 @@
-import { matchQuickOpenSeparatorAlternatives } from './quick-open-separator-match'
+import {
+  filenameContainsSeparatorVariant,
+  matchQuickOpenSeparatorAlternatives
+} from './quick-open-separator-match'
 import { isClipboardTextByteLengthOverLimit } from './clipboard-text'
 import { compareFileNames } from './file-name-sort'
 
@@ -50,6 +53,13 @@ export function isQuickOpenRemoteQueryTooLarge(query: string): boolean {
   return query.length > QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS || isQuickOpenQueryTooLarge(query)
 }
 
+// Typing extends a query, and every term match is a greedy prefix walk, so a longer term can only
+// match a subset of a shorter term's files. Rescore just those instead of the whole listing.
+const lastMatches = new WeakMap<
+  readonly QuickOpenIndexedFile[],
+  { terms: readonly string[]; matches: readonly QuickOpenIndexedFile[] }
+>()
+
 export function rankQuickOpenFiles(
   query: string,
   files: readonly QuickOpenIndexedFile[],
@@ -60,14 +70,25 @@ export function rankQuickOpenFiles(
   }
 
   const normalizedQuery = normalizeQuickOpenQuery(query)
+  const previous = lastMatches.get(files)
+  const candidates =
+    previous && narrowsQuickOpenQuery(previous.terms, normalizedQuery) ? previous.matches : files
   const results: QuickOpenRankedResult[] = []
-  for (const file of files) {
+  const matches: QuickOpenIndexedFile[] = []
+  for (const file of candidates) {
     const score = scoreQuickOpenTerms(normalizedQuery, file)
     if (score !== null) {
+      matches.push(file)
       retainTopResult(results, { path: file.path, score, inputIndex: file.inputIndex }, limit)
     }
   }
+  lastMatches.set(files, { terms: normalizedQuery, matches })
   return finalizeResults(results)
+}
+
+/** True when every earlier term is a prefix of some new term, so new matches are a subset. */
+function narrowsQuickOpenQuery(previous: readonly string[], next: readonly string[]): boolean {
+  return previous.every((text) => next.some((term) => term.startsWith(text)))
 }
 
 export class QuickOpenPathRanker {
@@ -109,11 +130,20 @@ export class QuickOpenPathRanker {
   }
 }
 
+export const NON_ASCII = /[\u0080-\u{10ffff}]/u
+
+// macOS often stores names decomposed (NFD) while keyboards type composed (NFC); recompose after
+// lowercasing too, since case mapping can leave a sequence decomposed (J\u030c becomes j\u030c, not ǰ).
+export function composeQuickOpenText(text: string): string {
+  return NON_ASCII.test(text) ? text.normalize('NFC') : text
+}
+
 function normalizeQuickOpenQuery(query: string): readonly string[] {
-  const terms = [...new Set(query.trim().replace(/\\/g, '/').toLowerCase().split(/\s+/))]
+  const lowerQuery = composeQuickOpenText(query.trim().replace(/\\/g, '/').toLowerCase())
+  // `./x` names the same file as `x` (compiler and grep output); a bare `./` keeps matching as typed.
+  return [...new Set(lowerQuery.split(/\s+/).map((term) => term.replace(/^(?:\.\/)+(?!$)/, '')))]
     .filter(Boolean)
     .sort()
-  return terms
 }
 
 function scoreQuickOpenTerms(terms: readonly string[], file: QuickOpenIndexedFile): number | null {
@@ -145,12 +175,12 @@ function scoreQuickOpenTerms(terms: readonly string[], file: QuickOpenIndexedFil
 }
 
 function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexedFile {
-  const searchPath = path.replace(/\\/g, '/')
-  const lastSlash = searchPath.lastIndexOf('/')
+  const searchPath = composeQuickOpenText(path.replace(/\\/g, '/'))
+  const lowerPath = composeQuickOpenText(searchPath.toLowerCase())
   const file = {
     path,
-    lowerPath: searchPath.toLowerCase(),
-    lowerFilename: searchPath.slice(lastSlash + 1).toLowerCase(),
+    lowerPath,
+    lowerFilename: lowerPath.slice(lowerPath.lastIndexOf('/') + 1),
     inputIndex
   }
   if (/[A-Z]/.test(searchPath)) {
@@ -230,30 +260,6 @@ function fuzzyMatchIndexedFile(
     score -= 100
   }
   return score
-}
-
-function filenameContainsSeparatorVariant(filename: string, query: string): boolean {
-  for (let start = 0; start <= filename.length - query.length; start++) {
-    let offset = 0
-    while (offset < query.length) {
-      const expected = query[offset]
-      const actual = filename[start + offset]
-      if (
-        expected !== actual &&
-        !(
-          (expected === '-' || expected === '_') &&
-          (actual === '-' || actual === '_' || actual === ' ')
-        )
-      ) {
-        break
-      }
-      offset++
-    }
-    if (offset === query.length) {
-      return true
-    }
-  }
-  return false
 }
 
 type QuickOpenRankedResult = QuickOpenSearchResult & {

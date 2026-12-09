@@ -1,6 +1,7 @@
 import { app, ipcMain } from 'electron'
 import { constants } from 'node:fs'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { copyFile } from '../asar-transparent-fs'
 import { basename, dirname } from 'node:path'
 import type { Store } from '../persistence'
 import {

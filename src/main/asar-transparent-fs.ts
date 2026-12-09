@@ -50,7 +50,12 @@ function nativeFs(): NativeFs {
 export const rm: typeof nodeFs.promises.rm = (path, options) =>
   nativeFs().promises.rm(path, options)
 export const unlink = (path: string): Promise<void> => nativeFs().promises.unlink(path)
+/** `fs.promises.copyFile` that copies a `*.asar` as the file it is. */
+export const copyFile = (src: string, dest: string, mode?: number): Promise<void> =>
+  nativeFs().promises.copyFile(src, dest, mode)
 export const lstat = (path: string): Promise<nodeFs.Stats> => nativeFs().lstat(path)
+export const lstatBigInt = (path: string): Promise<nodeFs.BigIntStats> =>
+  nativeFs().promises.lstat(path, { bigint: true })
 export const realpath = (path: string): Promise<string> => nativeFs().realpath(path)
 export const open: typeof nodeFs.promises.open = (path, flags, mode) =>
   nativeFs().promises.open(path, flags, mode)

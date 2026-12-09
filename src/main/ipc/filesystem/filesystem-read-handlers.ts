@@ -1,4 +1,5 @@
 import { classifyFilesystemDirectoryEntries } from '../filesystem-symlink-directory-entries'
+import { findSymlinkBelowRoot } from './filesystem-symlink-ancestor'
 import { markdownDocumentsFromRelativePaths } from '../../../shared/markdown-document-paths'
 import {
   capturePathExistence,
@@ -8,6 +9,7 @@ import {
 import { ipcMain } from 'electron'
 import { readdir, stat } from 'node:fs/promises'
 import type { DirEntry, MarkdownDocument } from '../../../shared/filesystem-entry-types'
+import type { PathStat } from '../../../shared/path-stat'
 import { sortDirEntries } from '../../../shared/file-name-sort'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
@@ -130,13 +132,34 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
     async (
       _event,
       args: { filePath: string; connectionId?: string; access?: LocalFileAccess }
-    ): Promise<{ size: number; isDirectory: boolean; mtime: number }> => {
+    ): Promise<PathStat> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
       const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
       const stats = await stat(filePath)
-      return { size: stats.size, isDirectory: stats.isDirectory(), mtime: stats.mtimeMs }
+      return {
+        size: stats.size,
+        isDirectory: stats.isDirectory(),
+        mtime: stats.mtimeMs,
+        mode: stats.mode & 0o777
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'fs:findSymlinkBelowRoot',
+    async (
+      _event,
+      args: { rootPath: string; path: string; which: 'first' | 'deepest' }
+    ): Promise<string | null> => {
+      // Why the root: the walk only lstats the segments of a path lexically below it, never lists or reads.
+      await resolveDesktopAuthorizedPath(args.rootPath, store)
+      return findSymlinkBelowRoot(
+        args.rootPath,
+        args.path,
+        args.which === 'first' ? 'first' : 'deepest'
+      )
     }
   )
 

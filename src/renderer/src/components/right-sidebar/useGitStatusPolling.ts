@@ -1,3 +1,4 @@
+import { getExplorerTreeView } from '@/store/right-sidebar-route'
 import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useAllWorktrees, useRepoById, useRepoMap, useWorktreeById } from '@/store/selectors'
@@ -60,7 +61,7 @@ export function useGitStatusPolling(options: { enabled?: boolean } = {}): void {
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const rightSidebarExplorerView = useAppStore((s) => s.rightSidebarExplorerView)
+  const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const openFiles = useAppStore((s) => s.openFiles)
   const repoMap = useRepoMap()
 

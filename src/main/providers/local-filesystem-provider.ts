@@ -1,4 +1,5 @@
-import { constants, copyFile, lstat, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { constants, lstat, mkdir, readdir, stat, writeFile } from 'node:fs/promises'
+import { copyFile, rm } from '../asar-transparent-fs'
 import { dirname } from 'node:path'
 import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import { readAuthorizedDocPreviewFile } from '../../shared/doc-preview-file-access'
@@ -112,7 +113,8 @@ export function createLocalFilesystemProvider(
         size: stats.size,
         type: stats.isDirectory() ? 'directory' : 'file',
         mtime: stats.mtimeMs,
-        ctimeMs: stats.ctimeMs
+        ctimeMs: stats.ctimeMs,
+        mode: stats.mode & 0o777
       }
     },
     deletePath: async (targetPath, recursive) => {

@@ -14,7 +14,7 @@ import {
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../shared/file-write-disk-precondition'
-import { readlink, realpath, stat, writeFile } from 'node:fs/promises'
+import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
 import { serializedParentDirectoryKey } from '../../destination-serialized-local-rename'
@@ -150,6 +150,32 @@ async function editorWriteInodeKey(filePath: string): Promise<string | null> {
   }
 }
 
+/** Creates the file with `mode` past the umask; false when the path exists. */
+async function createTextFileWithMode(
+  filePath: string,
+  content: string,
+  mode: number
+): Promise<boolean> {
+  let handle: FileHandle
+  try {
+    // From its first byte the file is no wider than `mode`.
+    handle = await open(filePath, 'wx', mode)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+      return false
+    }
+    throw error
+  }
+  try {
+    await handle.writeFile(content, 'utf-8')
+    // A filesystem without modes still keeps the restored text.
+    await handle.chmod(mode).catch(() => {})
+  } finally {
+    await handle.close()
+  }
+  return true
+}
+
 /**
  * Compare→write for editor saves, serialized per file across this process's IPC and runtime
  * writers so two clients holding one baseline can't both pass. Two locks, always in this order:
@@ -177,8 +203,18 @@ export async function writeLocalTextFileWithDiskPrecondition(
     if (diskConflict) {
       return { ok: false, diskConflict }
     }
-    await assertLocalWriteTargetIsRegularFile(filePath)
-    await writeFile(filePath, content, 'utf-8')
+    const { createMode } = precondition
+    // The IPC path has no schema, so anything but plain permission bits takes the default mode.
+    const created =
+      typeof createMode === 'number' &&
+      Number.isInteger(createMode) &&
+      createMode >= 0 &&
+      createMode <= 0o777 &&
+      (await createTextFileWithMode(filePath, content, createMode))
+    if (!created) {
+      await assertLocalWriteTargetIsRegularFile(filePath)
+      await writeFile(filePath, content, 'utf-8')
+    }
     return FILE_WRITE_OK
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.
