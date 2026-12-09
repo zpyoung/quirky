@@ -76,19 +76,27 @@ function fenceLanguagesByLabel(
   return byLabel
 }
 
-/** VS Code's markdown grammar with Dark+/Light+ colors; fence grammars load on first sight. */
+/** VS Code's markdown grammar with Dark+/Light+ colors; YAML loads up front for frontmatter, fence grammars on first sight. */
 export async function createMarkdownTokensProvider(
   monaco: MonacoModule
 ): Promise<Monaco.languages.TokensProvider> {
-  const [editorCore, { default: markdownGrammars }, { bundledLanguagesInfo }, dark, light] =
-    await Promise.all([
-      loadEditorCore(),
-      import('shiki/langs/markdown.mjs'),
-      import('shiki/langs'),
-      import('shiki/themes/dark-plus.mjs'),
-      import('shiki/themes/light-plus.mjs')
-    ])
-  await editorCore.core.loadLanguage(...markdownGrammars)
+  const [
+    editorCore,
+    { default: markdownGrammars },
+    { default: yamlGrammars },
+    { bundledLanguagesInfo },
+    dark,
+    light
+  ] = await Promise.all([
+    loadEditorCore(),
+    import('shiki/langs/markdown.mjs'),
+    import('shiki/langs/yaml.mjs'),
+    import('shiki/langs'),
+    import('shiki/themes/dark-plus.mjs'),
+    import('shiki/themes/light-plus.mjs')
+  ])
+  // Why: frontmatter embeds YAML at the document start, with no fence label to trigger a lazy load.
+  await editorCore.core.loadLanguage(...markdownGrammars, ...yamlGrammars)
 
   const darkRules = markdownThemeRules(dark.default)
   const lightRules = markdownThemeRules(light.default)
