@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { QuirkyRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal-osc-link-ranges'
 import type {
@@ -12,6 +13,9 @@ import { notifyRuntimeListeners } from '../../runtime-async-boundaries'
 import type { RuntimeTerminalBufferSnapshot } from '../../runtime-terminal-state-records'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../../quirky-runtime-postlude'
 import { assertTerminalInputWithinLimitWithYield } from '../../terminal-send-payload'
+
+// Covers a daemon reconnect plus the attach; past it the write proceeds and is refused as before.
+const ENDPOINT_REATTACH_INPUT_WAIT_MS = 10_000
 
 export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged extends QuirkyRuntimeWithRecordAgentPromptLifecycleState {
   protected abstract serializeTerminalBufferFromAvailableState(
@@ -53,10 +57,11 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
 
   /** Registered by terminal-RPC subscribe/multiplex streams: while a remote
    *  view subscriber is attached its xterm answers queries with view
-   *  authority and the model responder must stay silent. Returns an
-   *  idempotent release. */
-  registerRemoteTerminalViewSubscriber(ptyId: string): () => void {
-    return this.terminalViewSubscribers.registerRemote(ptyId)
+   *  authority and the model responder must stay silent. A stream that can
+   *  pause passes its pause read, since a paused stream drops what it would
+   *  answer. Returns an idempotent release. */
+  registerRemoteTerminalViewSubscriber(ptyId: string, isOutputPaused?: () => boolean): () => void {
+    return this.terminalViewSubscribers.registerRemote(ptyId, isOutputPaused)
   }
 
   /** A local daemon session main knows is live but has never ingested a byte
@@ -65,6 +70,60 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
    *  reconcile in flight implies a spawn-path attach already happened. */
   protected isKnownUnattachedLocalDaemonPty(ptyId: string): boolean {
     return this.terminalViewSubscribers.isKnownUnattachedLocal(ptyId)
+  }
+
+  /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
+  notePtyEndpointLoss(ptyId: string): void {
+    this.terminalViewSubscribers.noteEndpointLoss(ptyId)
+  }
+
+  /** Input waits, bounded, for main's in-flight re-attach after an endpoint loss instead of being refused. */
+  protected async waitForPtyEndpointReattach(
+    ptyId: string | undefined,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const reattach =
+      ptyId === undefined ? undefined : this.terminalViewSubscribers.pendingReattach(ptyId)
+    if (ptyId === undefined || !reattach) {
+      return
+    }
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    await this.settleEndpointReattach(ptyId, reattach, signal)
+    if (signal?.aborted) {
+      // A cancelled send must not be written once the terminal is back.
+      throw new Error('request_aborted')
+    }
+    // Input held for one process must not reach a process that replaced it under the same id.
+    if (this.getPtyLifecycleGeneration(ptyId) !== generation) {
+      throw new Error('terminal_handle_stale')
+    }
+  }
+
+  private async settleEndpointReattach(
+    ptyId: string,
+    first: Promise<boolean>,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const deadline = performance.now() + ENDPOINT_REATTACH_INPUT_WAIT_MS
+    // A further loss mid-attach starts another attempt; keep waiting within the same bound.
+    let reattach: Promise<boolean> | undefined = first
+    while (reattach) {
+      const remainingMs = deadline - performance.now()
+      if (remainingMs <= 0) {
+        return
+      }
+      const stopWaiting = new AbortController()
+      const waitSignal = signal ? AbortSignal.any([signal, stopWaiting.signal]) : stopWaiting.signal
+      const settled = await Promise.race([
+        reattach.then(() => true),
+        delay(remainingMs, false, { signal: waitSignal }).catch(() => false)
+      ])
+      stopWaiting.abort()
+      if (!settled) {
+        return
+      }
+      reattach = this.terminalViewSubscribers.pendingReattach(ptyId)
+    }
   }
 
   protected reconcileSubscriberDrivenProviderAttach(ptyId: string): void {
@@ -86,8 +145,9 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
     return this.getLeavesForPty(ptyId).length > 0 || this.hasRawTerminalViewSubscriber(ptyId)
   }
 
+  /** Whether a remote view will receive this PTY's output now, and so answers its queries. */
   hasRemoteTerminalViewSubscriber(ptyId: string): boolean {
-    return this.terminalViewSubscribers.hasRemote(ptyId)
+    return this.terminalViewSubscribers.hasRemoteReceivingOutput(ptyId)
   }
 
   isMobileTerminalQueryReplyAuthority(ptyId: string, clientId: string): boolean {

@@ -1,7 +1,7 @@
 import { isValidPtySize } from './daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
 import { createSessionOutputPipeline } from './session-output-pipeline'
-import { SessionProducerPause } from './session-producer-pause'
+import { SessionProducerPause, type StreamStallHandler } from './session-producer-pause'
 import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { TerminalShellRecoveryBarrier } from './terminal-shell-recovery-barrier'
 import { SessionTerminationController } from './session-termination-controller'
@@ -149,6 +149,7 @@ export class Session {
     // DA1/CPR stay immediate unless an echo-risk reply is already held (#13892, #15559).
     // Why the queue: keep queuing during the post-ready flush-gate window ('ready' but not yet
     // flushed); a direct write would race fresh input ahead of the buffered startup command.
+    this.producerPause.noteInput(data)
     if (this.startupIngress.answerLiveQueryReply(data) || this.shellReady.tryEnqueue(data)) {
       return
     }
@@ -167,11 +168,10 @@ export class Session {
   /** Producer-side flow control: stop reading the PTY fd so a flooding child blocks on write.
    *  Arms the lost-resume failsafe; re-pausing re-arms it. onStreamStall bounds a stream pause whose
    *  consumer never drains and never closes. */
-  pauseProducer(source?: 'stream', onStreamStall?: () => void): void {
-    if (this._state === 'exited' || this._disposed) {
-      return
-    }
-    this.producerPause.pause(source, this.hasAttachedClients && !this.isTerminating, onStreamStall)
+  pauseProducer(source?: 'stream', onStall?: StreamStallHandler) {
+    const exited = this._state === 'exited' || this._disposed
+    const canPause = this.termination.streamPauseAnswer(this.hasAttachedClients)
+    return exited ? 'exited' : this.producerPause.pause(source, canPause, onStall)
   }
 
   resumeProducer(source?: 'stream'): void {
@@ -197,20 +197,23 @@ export class Session {
   }
 
   attachClient(client: Omit<AttachedClient, 'token'>): symbol {
-    return this.output.attachClient(client)
+    const firstViewer = !this.output.hasAttachedClients
+    const token = this.output.attachClient(client)
+    this.producerPause.noteViewerAttached(firstViewer)
+    return token
   }
 
   detachClient(token: symbol): void {
     this.output.detachClient(token)
     // Why: with no attached client nobody will send resumePty, so a paused shell would wedge until the failsafe; resume eagerly.
     if (!this.output.hasAttachedClients) {
-      this.producerPause.release({ resume: true })
+      this.producerPause.release({ resume: true, reason: 'released' })
     }
   }
 
   detachAllClients(): void {
     this.output.clearClients()
-    this.producerPause.release({ resume: true })
+    this.producerPause.release({ resume: true, reason: 'released' })
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
@@ -349,7 +352,7 @@ export class Session {
     this._disposed = true
     this.output.markDisposed()
     // Why: never leave a paused fd behind on teardown; the handle's dead-guard makes this a no-op once the child is reaped.
-    this.producerPause.release({ resume: true })
+    this.producerPause.release({ resume: true, reason: 'exited' })
     this.termination.cancelForceKillFallback()
     this.shellReady.dispose()
     this.termination.disposeSubprocessHandle()
@@ -377,7 +380,7 @@ export class Session {
     this._state = 'exited'
     this.termination.clearTerminating()
     // Why resume:false — the child is reaped (nothing to unblock); only the failsafe timer must not outlive the session.
-    this.producerPause.release({ resume: false })
+    this.producerPause.release({ resume: false, reason: 'exited' })
 
     this.termination.cancelForceKillFallback()
     this.shellReady.clearReadyTimer()

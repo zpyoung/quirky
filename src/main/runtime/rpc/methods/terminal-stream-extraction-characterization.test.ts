@@ -118,6 +118,7 @@ describe('terminal stream extraction characterization', () => {
       pendingOutput: [{ data: 'lost-live', bytes: 9 }],
       pendingOutputBytes: 9,
       pendingOutputOverflowed: true,
+      yieldedQueries: [],
       outputBatcher: { push: vi.fn(), flush: vi.fn() }
     } as unknown as TerminalMultiplexStream
     const runtime = {

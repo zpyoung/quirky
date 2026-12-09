@@ -20,6 +20,11 @@ import {
 import { updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import {
+  answerUndeliveredYieldedQueries,
+  discardPendingMultiplexOutput,
+  replaySnapshotCoveredStatelessQueries
+} from './terminal-multiplex-yielded-queries'
+import {
   isMultiplexStreamAttached,
   type MultiplexSnapshotRequest,
   type TerminalMultiplexConnection
@@ -79,16 +84,19 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       if (typeof payload?.paused !== 'boolean' || stream.outputPaused === payload.paused) {
         return
       }
+      if (payload.paused) {
+        // Why: main yielded these batched bytes' query replies to this view at ingestion, so deliver them rather than drop them.
+        stream.outputBatcher.flush()
+      }
       stream.outputPaused = payload.paused
       if (stream.outputPaused) {
         stream.pausedOutputDropNoticeSent = false
         const discardsQueuedOutput =
           stream.ackPendingOutput.length > 0 || stream.ackPendingOutputOverflowed
-        // Why: batched bytes flush into the paused gate, which reports them as dropped.
-        stream.outputBatcher.flush()
         stream.ackPendingOutput = []
         stream.ackPendingOutputBytes = 0
         stream.ackPendingOutputOverflowed = false
+        answerUndeliveredYieldedQueries(runtime, stream)
         if (discardsQueuedOutput) {
           notePausedOutputDropped(state, stream)
         }
@@ -155,6 +163,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     stream.buffering = true
     const requestId = request.requestId
     let sentSnapshotOutputSeq: number | undefined
+    let sentSnapshotEscapeTail: string | undefined
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
       let serialized = await serializeBudgetedRequestedSnapshot(
@@ -169,9 +178,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       let displayMode = runtime.getMobileDisplayMode(stream.ptyId)
       if (stream.pendingOutputOverflowed) {
         // Why: the overflowed tail is newer than the first snapshot, so retry for a current image instead of null.
-        stream.pendingOutput.splice(0)
-        stream.pendingOutputBytes = 0
-        stream.pendingOutputOverflowed = false
+        discardPendingMultiplexOutput(stream)
         serialized = await serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
         if (!isMultiplexStreamAttached(state, stream)) {
           return
@@ -197,6 +204,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         }
       }
       sentSnapshotOutputSeq = serialized?.seq
+      sentSnapshotEscapeTail = serialized?.pendingEscapeTailAnsi
       sendSnapshotFrames((opcode, payload) => state.sendFrame(stream.streamId, opcode, payload), {
         kind: 'scrollback',
         cols: serialized?.cols ?? size?.cols ?? 80,
@@ -228,8 +236,20 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       if (streams.get(stream.streamId) === stream) {
         const shouldFlushPendingOutput = !stream.pendingOutputOverflowed
         stream.buffering = false
+        if (!shouldFlushPendingOutput) {
+          discardPendingMultiplexOutput(stream)
+        }
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
+          if (typeof requestId !== 'number') {
+            replaySnapshotCoveredStatelessQueries(
+              state,
+              stream,
+              pendingOutput,
+              sentSnapshotOutputSeq,
+              sentSnapshotEscapeTail
+            )
+          }
           for (const chunk of pendingOutput) {
             // Why: an untagged reply resets the client to the snapshot's
             // high-water, so covered bytes would render twice; tagged

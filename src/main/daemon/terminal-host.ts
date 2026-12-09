@@ -26,6 +26,13 @@ import { createOrAttachTerminalSession } from './terminal-host-session-create'
 import { TerminalAttachCanceledError } from './daemon-errors'
 import { waitForTerminalAttachOperation } from './terminal-attach-cancellation'
 import { randomUUID } from 'node:crypto'
+import { writeSessionInput } from './session-input-path'
+import type { StreamStallHandler } from './session-producer-pause'
+import {
+  pauseSessionProducer,
+  resumeSessionProducer,
+  sessionIncarnation
+} from './terminal-host-producer-flow'
 import { pruneRetiredPtyIncarnations } from '../../shared/retired-pty-incarnations'
 import { inspectTerminalHostProcess } from './terminal-host-process-inspection'
 import {
@@ -161,7 +168,7 @@ export class TerminalHost {
   }
 
   write(sessionId: string, data: string): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).write(data)
+    writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
   }
 
   closeStartupQueryAuthority(sessionId: string): number {
@@ -172,17 +179,16 @@ export class TerminalHost {
     getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows)
   }
 
-  // Why null-not-throw (unlike write/resize): pause/resume are best-effort hints against a session that may have exited.
-  pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: () => void): void {
-    const session = this.sessions.get(sessionId)
-    if (!session || !session.isAlive) {
-      return
-    }
-    session.pauseProducer(source, onStreamStall)
+  pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: StreamStallHandler) {
+    return pauseSessionProducer(this.sessions, sessionId, source, onStreamStall)
+  }
+
+  sessionIncarnation(sessionId: string): string | undefined {
+    return sessionIncarnation(this.sessions, sessionId)
   }
 
   resumeProducer(sessionId: string, source?: 'stream'): void {
-    this.sessions.get(sessionId)?.resumeProducer(source)
+    resumeSessionProducer(this.sessions, sessionId, source)
   }
 
   kill(sessionId: string, opts: { immediate?: boolean } = {}): Promise<void> {

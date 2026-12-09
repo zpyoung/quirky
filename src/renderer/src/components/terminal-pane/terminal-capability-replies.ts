@@ -220,7 +220,11 @@ export function createDiscardedPixelSizeQueryResponder(
 
 export function installTerminalCapabilityReplyHandlers(
   deps: TerminalCapabilityRepliesDeps
-): IDisposable {
+): IDisposable & { replyPrimaryDeviceAttributesQuery: () => boolean } {
+  const replyPrimaryDeviceAttributesQuery = (): boolean => {
+    const base = deps.da1Response ?? DEFAULT_DA1_RESPONSE
+    return deps.sendInput(deps.sixelSupported?.() ? withSixelDa1Attribute(base) : base) !== false
+  }
   const disposables = [
     registerTerminalDa1Owner(deps.terminal, () =>
       deps.parser.registerCsiHandler(
@@ -232,8 +236,7 @@ export function installTerminalCapabilityReplyHandlers(
           // Why: restored scrollback may contain old DA1 queries; answering those
           // into the fresh shell recreates the stray-input leak this handler fixes.
           if (!deps.isReplaying()) {
-            const base = deps.da1Response ?? DEFAULT_DA1_RESPONSE
-            deps.sendInput(deps.sixelSupported?.() ? withSixelDa1Attribute(base) : base)
+            replyPrimaryDeviceAttributesQuery()
           }
           return true
         })
@@ -288,6 +291,7 @@ export function installTerminalCapabilityReplyHandlers(
   ]
 
   return {
-    dispose: () => disposeAll(disposables)
+    dispose: () => disposeAll(disposables),
+    replyPrimaryDeviceAttributesQuery
   }
 }

@@ -14,7 +14,14 @@ import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 type DisposableNativePty = pty.IPty & {
   destroy?: () => void
   signalProcess?: (signal: string) => void
+  // node-pty emits these when its master stream retires; writes then become silent no-ops.
+  on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void
+  // False once node-pty's _close() retired the master; Windows never emits 'close' for that.
+  _writable?: boolean
 }
+
+// Normal exit also retires the master first; let the exit report win before calling input closed.
+export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
 
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
@@ -39,6 +46,28 @@ export function createDaemonPtySubprocessHandle(args: {
   // I/O failure is not exit evidence; keep termination and producer flow control available.
   let ioFailed = false
   let disposed = false
+  let masterRetired = false
+  let masterError: string | null = null
+  let masterRetiredTimer: ReturnType<typeof setTimeout> | null = null
+  let inputClosedNotified = false
+  let inputClosedListener: ((reason: string) => void) | null = null
+  const notifyInputClosed = (reason: string): void => {
+    if (dead || inputClosedNotified) {
+      return
+    }
+    inputClosedNotified = true
+    inputClosedListener?.(reason)
+  }
+  const failIo = (operation: 'write' | 'resize'): void => {
+    ioFailed = true
+    notifyInputClosed(`${operation}_failed`)
+  }
+  const clearMasterRetiredTimer = (): void => {
+    if (masterRetiredTimer) {
+      clearTimeout(masterRetiredTimer)
+      masterRetiredTimer = null
+    }
+  }
   const foreground = createPtyForegroundProcessTracker({
     process: proc,
     shellPath: args.shellPath,
@@ -51,9 +80,29 @@ export function createDaemonPtySubprocessHandle(args: {
   proc.onData((data) => {
     events.acceptData(data)
   })
+  const retireMaster = (): void => {
+    masterRetired = true
+    if (dead || masterRetiredTimer) {
+      return
+    }
+    masterRetiredTimer = setTimeout(() => {
+      masterRetiredTimer = null
+      notifyInputClosed(masterError ? `master_closed: ${masterError}` : 'master_closed')
+    }, MASTER_CLOSE_EXIT_GRACE_MS)
+    masterRetiredTimer.unref?.()
+  }
+  nativeProc.on?.('error', (error) => {
+    // node-pty's own handler ran first; only errors that retired the master are input loss.
+    if (nativeProc._writable === false) {
+      masterError = error instanceof Error ? error.message : String(error)
+      retireMaster()
+    }
+  })
+  nativeProc.on?.('close', retireMaster)
   proc.onExit(({ exitCode, signal }) => {
     // Exit listeners may re-enter cleanup; retire signal authority before notifying them.
     dead = true
+    clearMasterRetiredTimer()
     exited = true
     foreground.markDead()
     // Why: neutralize kill synchronously so a later async socket-close SIGHUP cannot hit a recycled pid.
@@ -82,23 +131,27 @@ export function createDaemonPtySubprocessHandle(args: {
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
     write: (data) => {
-      if (dead || ioFailed) {
+      if (dead || ioFailed || masterRetired) {
         return
       }
       try {
         proc.write(data)
       } catch {
-        ioFailed = true
+        failIo('write')
       }
     },
+    isInputClosed: () => dead || ioFailed || masterRetired,
+    onInputClosed: (cb) => {
+      inputClosedListener = cb
+    },
     resize: (cols, rows) => {
-      if (dead || ioFailed || !isValidPtySize(cols, rows)) {
+      if (dead || ioFailed || masterRetired || !isValidPtySize(cols, rows)) {
         return
       }
       try {
         proc.resize(cols, rows)
       } catch {
-        ioFailed = true
+        failIo('resize')
       }
     },
     pause: () => {
@@ -195,6 +248,8 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       disposed = true
       dead = true
+      clearMasterRetiredTimer()
+      inputClosedListener = null
       events.clear()
       // destroy() can asynchronously signal a recycled pid.
       nativeProc.kill = () => {}

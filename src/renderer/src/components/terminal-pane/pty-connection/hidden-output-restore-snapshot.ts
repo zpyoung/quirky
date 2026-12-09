@@ -17,7 +17,7 @@ import {
   writeTerminalOutput
 } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/pane-scroll'
-import { presentPaneViewportPreservingSynchronizedOutput } from '@/lib/pane-manager/pane-webgl-renderer'
+import { presentPaneViewport } from '@/lib/pane-manager/pane-webgl-renderer'
 import {
   buildMainModelSnapshotReplayWrites,
   hasPositiveTerminalDimensions,
@@ -36,6 +36,8 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
   // Why the kitty restore: an abandoned restore discards queued chunks the
   // mirror already scanned, so xterm re-adopts the mirror's flags.
   session.writeAbandonedRestoreGap = function (): void {
+    // the can-led reset moves xterm's parser off the stream
+    session.streamPosition.invalidate({ grounded: true })
     session.writePtyOutputToXterm(
       `${RESET_AFTER_BYTE_GAP}${buildKittyKeyboardRestore(session.kittyKeyboardModes.snapshotFlags)}`,
       true
@@ -204,10 +206,14 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           }
           session.hiddenRendererStateDirty = false
           session.recordRendererOrderedSeq(snapshot)
+          if (typeof snapshot.seq === 'number' && restorePtyId) {
+            // the replay, pending escape tail included, leaves xterm exactly at the snapshot's position
+            session.streamPosition.anchor(restorePtyId, snapshot.seq)
+          }
           recordTerminalOutput(session.pane.terminal)
           await waitForTerminalReplayWritesParsed(session.pane.terminal)
           if (session.deps.isVisibleRef.current) {
-            presentPaneViewportPreservingSynchronizedOutput(session.pane)
+            presentPaneViewport(session.pane)
             recordTerminalFreezeBreadcrumb('stale-pixel-restore-present', {
               paneId: session.pane.id
             })

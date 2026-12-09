@@ -1,3 +1,4 @@
+import { sliceTailAtCodeUnitLimit } from '../../shared/surrogate-safe-text-slice'
 import {
   hasCanonicalNumericCsiParams,
   parseAnsiControlSequence
@@ -234,7 +235,7 @@ function finalizeRetainedTerminalRows(
   )
 
   if (partialLine.length > MAX_TAIL_PARTIAL_CHARS) {
-    partialLine = partialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
+    partialLine = sliceTailAtCodeUnitLimit(partialLine, MAX_TAIL_PARTIAL_CHARS)
     truncated = true
   }
   if (lines.length > MAX_TAIL_LINES) {

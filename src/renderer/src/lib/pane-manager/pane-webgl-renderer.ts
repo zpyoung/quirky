@@ -11,6 +11,8 @@ import { setPaneFitWebglAttachHook } from './pane-fit-webgl-attach-signal'
 import { restoreReleasedPaneWebglCanvas } from './terminal-canvas-dpr-repair'
 import { recordPaneWebglContextLoss } from './pane-webgl-context-loss-policy'
 import { presentPaneViewport } from './pane-viewport-present'
+import { presentEmptiedCanvas } from './terminal-render-pause-release'
+import { watchTerminalSymbolsFontLoad } from './terminal-symbols-font'
 import {
   releaseWebglCanvasBackingWhileHidden,
   shrinkHiddenWebglAtlasTextures,
@@ -26,10 +28,7 @@ import {
 import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
 
-export {
-  presentPaneViewport,
-  presentPaneViewportPreservingSynchronizedOutput
-} from './pane-viewport-present'
+export { presentPaneViewport } from './pane-viewport-present'
 import {
   getTerminalWebglAddonConstructor,
   primeTerminalWebglAddon,
@@ -114,7 +113,9 @@ function refreshTerminalAfterWebglAttach(pane: ManagedPaneInternal): void {
   try {
     // Why: a newly attached WebGL canvas starts empty; repaint immediately so
     // resume/reparent/settings toggles do not look frozen until new output.
-    pane.terminal.refresh(0, pane.terminal.rows - 1)
+    if (!presentEmptiedCanvas(pane.terminal)) {
+      pane.terminal.refresh(0, pane.terminal.rows - 1)
+    }
   } catch {
     /* ignore - pane may have been disposed in the meantime */
   }
@@ -300,6 +301,8 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
   }
   // Single-addon invariant: never stack a second addon on a live one.
   disposeWebgl(pane)
+  // only WebGL atlases cache glyphs drawn before the face loads; DOM panes repaint on their own
+  watchTerminalSymbolsFontLoad()
   const WebglAddonConstructor = getTerminalWebglAddonConstructor()
   if (!WebglAddonConstructor) {
     // Only reachable if a pane opens before the primed load resolves; the

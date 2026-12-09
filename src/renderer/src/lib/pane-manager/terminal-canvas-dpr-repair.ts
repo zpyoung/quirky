@@ -2,7 +2,8 @@ import type { ManagedPane } from './pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '../../../../shared/terminal-webgl-diagnostics'
 import {
   forceFullViewportPresent,
-  paintReplacementCanvasNow
+  paintReplacementCanvasNow,
+  presentEmptiedCanvas
 } from './terminal-render-pause-release'
 import { isWebglCanvasBackingReleased } from './terminal-webgl-hidden-canvas-release'
 
@@ -81,7 +82,10 @@ export function repairPaneWebglCanvasDpr(pane: ManagedPane): PaneWebglCanvasDprR
     // the resize path recreates the backing store and layer sizes from them.
     renderer.handleDevicePixelRatioChange?.()
     renderer.handleResize?.(pane.terminal.cols, pane.terminal.rows)
-    pane.terminal.refresh(0, pane.terminal.rows - 1)
+    // resizing the backing wiped it, so DEC 2026 must not leave it blank
+    if (!presentEmptiedCanvas(pane.terminal)) {
+      pane.terminal.refresh(0, pane.terminal.rows - 1)
+    }
   } catch {
     // Pane may be mid-teardown; the next reveal/fit retries the check.
     return 'deferred'

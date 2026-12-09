@@ -5,7 +5,7 @@ import type { ManagedPaneInternal, PaneRenderingDiagnostics } from './pane-manag
 export type RegisteredPaneManager = {
   resetWebglTextureAtlases(): void
   clearWebglTextureAtlases?: () => void
-  presentForcedViewports?: () => void
+  presentViewports?: () => void
   fitAllPanes?: () => void
   refreshAllPanes?: () => void
   getRenderingDiagnostics?: () => PaneRenderingDiagnostics[]
@@ -88,7 +88,10 @@ export function isElementInVisiblePaneManager(
   return false
 }
 
-export function resetAndRefreshAllTerminalWebglAtlases(reason?: string): void {
+export function resetAndRefreshAllTerminalWebglAtlases(
+  reason?: string,
+  options?: { includeHidden?: boolean }
+): void {
   // Why: the atlas wipe is the heavy recovery path; recording it lets a freeze
   // report show whether a post-wake repaint actually ran. Silent breadcrumb.
   const recoveryManagers = Array.from(liveManagers).filter(
@@ -99,6 +102,18 @@ export function resetAndRefreshAllTerminalWebglAtlases(reason?: string): void {
     mountedManagers: liveManagers.size,
     ...(reason ? { reason } : {})
   })
+  if (options?.includeHidden) {
+    // light reveal only presents, so hidden atlases are cleared without painting or they keep stale glyphs
+    for (const manager of liveManagers) {
+      if (!recoveryManagers.includes(manager)) {
+        try {
+          manager.clearWebglTextureAtlases?.()
+        } catch {
+          // a manager torn down while hidden must not block the rest
+        }
+      }
+    }
+  }
   const resetManagers: RegisteredPaneManager[] = []
   // Why: clearTextureAtlas() is module-global. Clearing then presenting per
   // pane interleaves a present against generation N with the next pane's wipe
@@ -119,8 +134,8 @@ export function resetAndRefreshAllTerminalWebglAtlases(reason?: string): void {
   }
   for (const manager of resetManagers) {
     try {
-      if (manager.presentForcedViewports) {
-        manager.presentForcedViewports()
+      if (manager.presentViewports) {
+        manager.presentViewports()
       } else {
         manager.refreshAllPanes?.()
       }

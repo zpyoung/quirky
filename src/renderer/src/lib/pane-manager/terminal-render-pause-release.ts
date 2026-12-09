@@ -100,6 +100,39 @@ export function forceRepaintThroughRenderPause(terminal: unknown): boolean {
   }
 }
 
+type RenderObservableTerminal = {
+  onRender?: (listener: () => void) => { dispose: () => void }
+}
+
+// terminals whose WebGL canvas was emptied while paused, mapped to the render listener that clears the mark
+const unpaintedCanvasTerminals = new WeakMap<object, { dispose: () => void }>()
+
+function hasUnpaintedCanvas(terminal: unknown): terminal is object {
+  return typeof terminal === 'object' && terminal !== null && unpaintedCanvasTerminals.has(terminal)
+}
+
+function forgetUnpaintedCanvas(terminal: unknown): void {
+  if (typeof terminal !== 'object' || terminal === null) {
+    return
+  }
+  unpaintedCanvasTerminals.get(terminal)?.dispose()
+  unpaintedCanvasTerminals.delete(terminal)
+}
+
+function rememberUnpaintedCanvas(terminal: unknown): void {
+  if (typeof terminal !== 'object' || terminal === null || unpaintedCanvasTerminals.has(terminal)) {
+    return
+  }
+  const observable: RenderObservableTerminal = terminal
+  if (typeof observable.onRender !== 'function') {
+    return
+  }
+  unpaintedCanvasTerminals.set(
+    terminal,
+    observable.onRender(() => forgetUnpaintedCanvas(terminal))
+  )
+}
+
 /**
  * Requests a full viewport while preserving a TUI's synchronized-output frame.
  *
@@ -108,6 +141,10 @@ export function forceRepaintThroughRenderPause(terminal: unknown): boolean {
  * bounded safety timeout if the TUI never closes the frame.
  */
 export function requestFullViewportPresent(terminal: unknown): boolean {
+  if (hasUnpaintedCanvas(terminal)) {
+    // nothing coherent to preserve: the canvas was emptied while paused and has not painted since
+    return forceFullViewportPresent(terminal)
+  }
   const service = getRenderService(terminal)
   if (!service) {
     return false
@@ -182,15 +219,35 @@ export function paintReplacementCanvasNow(terminal: unknown): boolean {
   }
 }
 
+/** A new or resized WebGL canvas holds no frame to keep, so DEC 2026 must not leave it blank until the frame closes. A paused one paints on its reveal present instead. */
+export function presentEmptiedCanvas(terminal: unknown): boolean {
+  const service = getRenderService(terminal)
+  if (!service) {
+    return false
+  }
+  if (service._isPaused === true) {
+    rememberUnpaintedCanvas(terminal)
+    return false
+  }
+  if (!isSynchronizedOutputHeld(terminal)) {
+    return false
+  }
+  return forceFullViewportPresent(terminal)
+}
+
 /**
  * One synchronous full-viewport present when xterm would otherwise swallow it:
  * IntersectionObserver pause, or DEC 2026 synchronized output.
  *
+ * Why so few callers: painting mid DEC 2026 publishes a half-built TUI frame.
+ * Only a keystroke echo inside a held frame and the replay hold cap may do
+ * that; reveals and recovery use requestFullViewportPresent.
+ *
  * Why not on every paint: a forced renderer.renderRows on a fresh, unpaused
  * splash paints before cell metrics settle and leaves a 1px black gutter under
  * a TUI composer — production never does that. Callers fall back to
- * terminal.refresh() for the normal path. Revealing a hidden-released WebGL canvas
- * is the exception: it holds no coherent frame to keep, so it forces one paint.
+ * terminal.refresh() for the normal path. Revealing a hidden-released, new or resized
+ * WebGL canvas is the exception: it holds no coherent frame to keep, so it forces one paint.
  */
 export function forceFullViewportPresent(terminal: unknown): boolean {
   const service = getRenderService(terminal)
@@ -220,6 +277,8 @@ export function forceFullViewportPresent(terminal: unknown): boolean {
     // renderer.renderRows is only for DEC 2026, which swallows refreshRows.
     if (syncHeld && typeof renderer?.renderRows === 'function') {
       renderer.renderRows(0, rows - 1)
+      // renderRows skips onRender; any forced paint fills the canvas, so only one may land mid-frame
+      forgetUnpaintedCanvas(terminal)
       return true
     }
     service.refreshRows(0, rows - 1, true)

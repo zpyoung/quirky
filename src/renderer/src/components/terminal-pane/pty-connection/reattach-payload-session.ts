@@ -6,7 +6,7 @@ export type ReattachPayloadSession = Pick<
   | 'applySnapshotKittyKeyboardModes'
   | 'buildColdRestoreAgentResumeStartup'
   | 'chooseReattachReplayReset'
-  | 'clearSleepingRecordAfterColdRestoreSpawn'
+  | 'keepResumeRecordAfterColdRestoreSpawn'
   | 'consumeRestoredViewportBlankingMarker'
   | 'createReattachGridPush'
   | 'isPaneOnAlternateScreen'
@@ -27,4 +27,5 @@ export type ReattachPayloadSession = Pick<
   | 'writeInputModeGround'
   | 'writeReplayEpilogue'
   | 'writeReplayData'
+  | 'streamPosition'
 >

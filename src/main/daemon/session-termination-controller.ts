@@ -11,15 +11,17 @@ const SESSION_FORCE_KILL_MAX_ATTEMPTS = 2
 
 export type SessionTerminationControllerDeps = {
   sessionId: string
-  subprocess: SubprocessHandle
+  subprocess: Pick<SubprocessHandle, 'kill' | 'forceKill' | 'signal' | 'dispose'>
   isExited(): boolean
-  releaseProducerPause(opts: { resume: boolean }): void
+  releaseProducerPause(opts: { resume: boolean; reason: 'released' | 'terminating' }): void
 }
 
 /** Owns a session's termination claim and every escalation past it: graceful signal, the bounded
  *  force-kill fallback, and the one-shot release of the native PTY handle. */
 export class SessionTerminationController {
   private _isTerminating = false
+  // Termination gave up on a live child: it still reserves the id, but its producer may be paused again.
+  private gaveUp = false
   private killTimer: ReturnType<typeof setTimeout> | null = null
   private forceKillRequest: Promise<void> | null = null
   private subprocessDisposed = false
@@ -29,6 +31,18 @@ export class SessionTerminationController {
 
   get isTerminating(): boolean {
     return this._isTerminating
+  }
+
+  /** How a stream pause request is answered: terminating blocks it unless termination gave up; no viewer declines it. */
+  streamPauseAnswer(hasViewer: boolean): true | 'terminating' | 'detached' {
+    if (this.blocksProducerPause) {
+      return 'terminating'
+    }
+    return hasViewer || 'detached'
+  }
+
+  private get blocksProducerPause(): boolean {
+    return this._isTerminating && !this.gaveUp
   }
 
   markPhysicalExit(): void {
@@ -45,9 +59,7 @@ export class SessionTerminationController {
     if (this.deps.isExited() || this._isTerminating) {
       return false
     }
-    this._isTerminating = true
-    // Why: a paused child can be blocked inside write(); resume before any async snapshot so it handles termination promptly.
-    this.deps.releaseProducerPause({ resume: true })
+    this.claimProducer()
     return true
   }
 
@@ -86,12 +98,14 @@ export class SessionTerminationController {
     if (this.deps.isExited()) {
       return
     }
-    if (!this._isTerminating) {
-      this._isTerminating = true
-      this.deps.releaseProducerPause({ resume: true })
+    if (!this.blocksProducerPause) {
+      this.claimProducer()
     }
     // Why: escalate a graceful termination now; waiting for the 5s timer would spend most of the physical-exit budget.
-    await this.requestForceKillWithRetry()
+    await this.requestForceKillWithRetry().catch((error: unknown) => {
+      this.giveUpProducer()
+      throw error
+    })
     await this.waitForPhysicalExit(timeoutMs)
   }
 
@@ -120,9 +134,26 @@ export class SessionTerminationController {
     }
   }
 
+  private claimProducer(): void {
+    this._isTerminating = true
+    this.gaveUp = false
+    // Why: a paused child can be blocked inside write(); resume before any async snapshot so it handles termination promptly.
+    this.deps.releaseProducerPause({ resume: true, reason: 'terminating' })
+  }
+
+  /** Every force-kill attempt was refused; the child lives on, so its stream owner may pause it again. */
+  private giveUpProducer(): void {
+    if (!this.gaveUp && this._isTerminating && !this.deps.isExited()) {
+      this.gaveUp = true
+      this.deps.releaseProducerPause({ resume: false, reason: 'released' })
+    }
+  }
+
   private resetTerminationAfterSignalFailure(): void {
     this._isTerminating = false
     this.cancelForceKillFallback()
+    // The producer lives on; let its stream owner pause it again.
+    this.deps.releaseProducerPause({ resume: false, reason: 'released' })
   }
 
   private armForceKillFallback(delayMs: number, attemptsRemaining: number): void {
@@ -134,6 +165,8 @@ export class SessionTerminationController {
           // Why: a transient SIGKILL rejection must not consume the only fallback owner after graceful shutdown returned.
           if (attemptsRemaining > 1) {
             this.armForceKillFallback(SESSION_FORCE_KILL_RETRY_MS, attemptsRemaining - 1)
+          } else {
+            this.giveUpProducer()
           }
         })
       }

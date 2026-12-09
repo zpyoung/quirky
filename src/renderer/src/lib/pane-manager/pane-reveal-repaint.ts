@@ -1,6 +1,6 @@
 import type { ManagedPaneInternal } from './pane-manager-types'
 import { reattachWebglIfNeeded } from './pane-webgl-reattach'
-import { presentPaneViewportPreservingSynchronizedOutput } from './pane-webgl-renderer'
+import { presentPaneViewport } from './pane-webgl-renderer'
 import { resetAndRefreshAllTerminalWebglAtlases } from './pane-manager-registry'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
 
@@ -135,6 +135,6 @@ export function schedulePaneRevealPresent(
     reattachWebglIfNeeded(pane)
     // present keeps the shared atlas, so check it still holds the glyphs it claims
     verifyPaneWebglAtlasIntegrity(pane, 'reveal')
-    presentPaneViewportPreservingSynchronizedOutput(pane)
+    presentPaneViewport(pane)
   })
 }

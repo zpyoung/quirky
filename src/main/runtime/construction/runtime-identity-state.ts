@@ -57,10 +57,12 @@ import type { PtyLivenessVerdict } from '../../../shared/pty-liveness-verdict'
 import type { TerminalDockPaneState } from '../../../shared/fork-terminal-dock/terminal-dock-pane-state'
 import type { HostScopedWorktreeKey } from '../../../shared/worktree/host-qualified-identity'
 
+import type { TerminalCursorContext } from '../../../shared/terminal-composer-draft'
 import { RuntimeConstructionServices } from './runtime-construction-services'
 
 export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServices {
   protected abstract claimIdleShellPromptForPty(ptyId: string): Promise<boolean>
+  protected abstract readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null
   protected readonly runtimeId = randomUUID()
 
   protected readonly startedAt = Date.now()
@@ -351,6 +353,7 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
     readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
+    readCursorLineContext: (ptyId, rows) => this.readCaughtUpCursor(ptyId, rows),
     getTitleObservedAtEpochMs: (ptyId) =>
       (ptyId ? this.ptysById.get(ptyId)?.lastOscTitleEpochMs : null) ?? null
   }

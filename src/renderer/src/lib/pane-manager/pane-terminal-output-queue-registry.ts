@@ -30,6 +30,8 @@ export type WriteTerminalOutputOptions = {
   /** Parse-deferred delivery ACK (terminal-pty-ack-gate). MUST be invoked when the chunk is parsed OR discarded by any drop path; fire-once, so double invocation is safe but omission permanently shrinks main's in-flight window. */
   ackCredit?: () => void
   onBackgroundBacklogDropped?: (dropped: readonly { data: string }[]) => void
+  /** Every backlog replacement: queued bytes vanished behind the warning, leaving a gap in the pane's stream. */
+  onBacklogReplaced?: () => void
   latencySensitive?: boolean
   forceForegroundRefresh?: boolean
   followupForegroundRefresh?: boolean
@@ -71,6 +73,7 @@ export type QueueEntry = {
   chunkIndex: number
   queuedChars: number
   onBackgroundBacklogDropped?: (dropped: readonly { data: string }[]) => void
+  onBacklogReplaced?: () => void
   backgroundBacklogDropped: boolean
   highPriority: boolean
   foregroundHold: boolean

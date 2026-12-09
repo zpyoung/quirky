@@ -210,10 +210,6 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       if (!isCurrentPayload()) {
         continue
       }
-      // Why: remote-runtime snapshots can arrive after WebGL attached to an
-      // empty buffer; rebuilding after replay parses seeds the glyph atlas
-      // from the now-populated xterm state.
-      session.manager.rebuildPaneWebgl(session.pane.id)
       appliedCurrentPayload = true
     }
     return appliedCurrentPayload

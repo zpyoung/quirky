@@ -117,6 +117,9 @@ export function createReattachPayloadHandlers(
         restoredSnapshotPaintsPrintableContent({ data: daemonSnapshotReplay })
       )
       session.recordRendererOrderedSeq({ seq: ctx.connectResult.snapshotSeq })
+      if (typeof ctx.connectResult.snapshotSeq === 'number') {
+        session.streamPosition.anchor(ctx.ptyId, ctx.connectResult.snapshotSeq)
+      }
       session.sendFocusedReattachFocusInAfterReplay(ctx.ptyId, ctx.attemptGeneration)
       if (ctx.connectResult.coldRestore) {
         // Snapshot superseded the cold-restore payload; ack so the daemon doesn't redeliver it.
@@ -195,6 +198,9 @@ export function createReattachPayloadHandlers(
           restoredSnapshotPaintsPrintableContent(modelSnapshot)
         )
         session.recordRendererOrderedSeq(modelSnapshot)
+        if (typeof modelSnapshot.seq === 'number') {
+          session.streamPosition.anchor(ctx.ptyId, modelSnapshot.seq)
+        }
         session.sendFocusedReattachFocusInAfterReplay(ctx.ptyId, ctx.attemptGeneration)
         if (ctx.connectResult?.coldRestore && !isRemoteRuntimePtyId(ctx.ptyId)) {
           window.api.pty.ackColdRestore(ctx.ptyId)
@@ -272,7 +278,7 @@ export function createReattachPayloadHandlers(
         } else if (preparedStartup?.hasSleepingRecord) {
           session.showSessionRestoredBanner()
         }
-        session.clearSleepingRecordAfterColdRestoreSpawn(preparedStartup)
+        session.keepResumeRecordAfterColdRestoreSpawn(preparedStartup)
       }
       // Why: cold-restore spawned a fresh shell; reset mode bytes a crashed TUI (e.g. Claude's \e[?1004h) left in scrollback that no live TUI now consumes.
       session.writeInputModeGround(POST_REPLAY_MODE_RESET)
