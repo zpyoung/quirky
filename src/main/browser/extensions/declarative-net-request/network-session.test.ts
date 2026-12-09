@@ -103,6 +103,9 @@ it('blocks offered static rules only in owned web tabs and never in the Store', 
   expect(runtime.beforeRequest(request('https://ads.test.elsewhere/a.js', 9))).toEqual({})
   expect(runtime.beforeRequest(request('https://outside.test/a.js', 9))).toEqual({})
   expect(runtime.beforeRequest(request('https://chromewebstore.google.com/a.js', 9))).toEqual({})
+  expect(
+    runtime.beforeRequest(request('https://fixture@chromewebstore.google.com:444/a.js', 9))
+  ).toEqual({})
   retire()
   expect(runtime.beforeRequest(request('https://ads.test/a.js', 9))).toEqual({})
 })
