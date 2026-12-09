@@ -18811,6 +18811,9 @@
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
         "copySessionIdError": "Impossible de copier l'ID de session"
+      },
+      "hostFile": {
+        "updateHostForOutsideFiles": "Mettez à jour Quirky sur {{value0}} pour ouvrir des fichiers en dehors de ses espaces de travail"
       }
     },
     "settings": {

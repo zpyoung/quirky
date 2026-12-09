@@ -14,6 +14,7 @@ import {
   TERMINAL_PATH_CROSS_WORKSPACE_RUNTIME_CAPABILITY,
   type RuntimeTerminalPathResolution
 } from '../../../../shared/runtime-file-contracts'
+import { HostFileRefusal, hostAbsentRefusal } from './host-file-refusal'
 
 export type HostWorkspaceFile = {
   kind: 'host'
@@ -28,7 +29,7 @@ export type HostWorkspaceFile = {
 /** A path the host disowned that this computer has; the user's click here is the only authority to read it. */
 export type ClientLocalFile = { kind: 'client'; isDirectory: boolean }
 
-/** A host file outside every workspace that the host granted because this terminal printed it. */
+/** A host file outside every workspace, readable through the grant the host issued for it. */
 export type HostGrantedFile = {
   kind: 'grant'
   /** The host's canonical path; the grant is bound to it. */
@@ -36,9 +37,6 @@ export type HostGrantedFile = {
   grantId: string
   isDirectory: false
 }
-
-/** The host answered: it has no file there this client may open. Transport failures stay other errors. */
-export class HostFileRefusal extends Error {}
 
 export const CLIENT_LOCAL_FILE_TARGET: RuntimeClientTarget = { kind: 'local' }
 
@@ -54,9 +52,10 @@ function workspaceRootOf(absolutePath: string, relativePath: string): string | n
 
 async function statClientLocalFile(
   environmentId: string,
-  absolutePath: string,
-  hostRefusal: Error
+  absolutePath: string
 ): Promise<ClientLocalFile> {
+  // Why: built only on refusal, so a local file that opens costs no extra host status check.
+  const hostRefusal = (): Promise<Error> => hostAbsentRefusal(environmentId, absolutePath)
   if (
     // Why: a paired web client's filesystem bridge answers from the server, not this computer.
     isPairedWebClientWindow() ||
@@ -66,19 +65,20 @@ async function statClientLocalFile(
       15_000
     ))
   ) {
-    throw hostRefusal
+    throw await hostRefusal()
   }
+  let stat: Awaited<ReturnType<typeof statRuntimePath>>
   try {
-    const stat = await statRuntimePath(
+    stat = await statRuntimePath(
       { target: CLIENT_LOCAL_FILE_TARGET, worktreeId: null, worktreePath: null },
       absolutePath,
       userNamedFileAccess()
     )
-    return { kind: 'client', isDirectory: stat.isDirectory }
   } catch {
     // Why: absent here too, so the host may still hold it outside its workspaces.
-    throw hostRefusal
+    throw await hostRefusal()
   }
+  return { kind: 'client', isDirectory: stat.isDirectory }
 }
 
 export function isHostWorkspaceRoot(
@@ -96,8 +96,8 @@ export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
 
 /**
  * A clicked paired-server link outside its own workspace: the server, not this client's catalog
- * copy, says which of its workspaces holds the path, or grants it when the terminal printed it.
- * A path it disowns without a grant falls to this computer. Null when the link is not a
+ * copy, says which of its workspaces holds the path, or grants the file when it has one there.
+ * Only a path the host lacks falls to this computer. Null when the link is not a
  * paired-server path outside the source workspace; throws when neither can open it.
  */
 export async function resolveHostWorkspaceFile(
@@ -120,15 +120,13 @@ export async function resolveHostWorkspaceFile(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       pathText: absolutePath,
       crossWorkspace: true,
-      // Why: the host grants a file outside its workspaces only to the terminal that printed it.
+      // Why: older hosts grant a file outside their workspaces only to the terminal that printed it.
       ...(terminalHandle ? { terminal: terminalHandle } : {})
     },
     { timeoutMs: 15_000 }
   )
   const relativePath = resolved.relativePath
   if (relativePath === null || !resolved.absolutePath) {
-    // Why: hosts grant reads only inside their workspaces; servers without crossWorkspace land here too.
-    const refusal = new HostFileRefusal(`${absolutePath} is outside every workspace on its host`)
     const openTarget = resolved.openTarget
     if (openTarget?.kind === 'absolute-file') {
       // Why: a host grant means the host owns the path; it never becomes a read of this computer.
@@ -140,14 +138,14 @@ export async function resolveHostWorkspaceFile(
       }
     }
     if (resolved.exists) {
-      // Why: an ungranted host path (a directory, or one no terminal printed) is still the host's.
-      throw refusal
+      // Why: hosts grant files, not folders; the folder is still the host's, never this computer's.
+      throw new HostFileRefusal(`${absolutePath} is a folder outside every workspace on its host`)
     }
     // Why: a `~` path names the host's home, never this computer's.
     if (/^~[\\/]/.test(absolutePath)) {
-      throw refusal
+      throw await hostAbsentRefusal(environmentId, absolutePath)
     }
-    return statClientLocalFile(environmentId, absolutePath, refusal)
+    return statClientLocalFile(environmentId, absolutePath)
   }
   if (!resolved.exists) {
     throw new HostFileRefusal(`File not found on its host: ${absolutePath}`)

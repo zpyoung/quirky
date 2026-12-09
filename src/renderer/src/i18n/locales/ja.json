@@ -18687,6 +18687,9 @@
         "copySessionId": "セッション ID をコピー",
         "copySessionIdSuccess": "セッション ID をコピーしました",
         "copySessionIdError": "セッション ID のコピーに失敗しました"
+      },
+      "hostFile": {
+        "updateHostForOutsideFiles": "ワークスペース外のファイルを開くには、{{value0}} の Quirky を更新してください"
       }
     },
     "jiraUserPicker": {

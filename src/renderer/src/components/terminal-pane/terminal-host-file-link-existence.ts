@@ -1,10 +1,7 @@
 import { hasRemoteRuntimeOwner } from '@/runtime/runtime-file-routing'
 import type { FileLinkTarget } from './terminal-file-link-target'
-import {
-  HostFileRefusal,
-  isHostWorkspaceRoot,
-  resolveHostWorkspaceFile
-} from './terminal-host-workspace-file'
+import { HostFileRefusal } from './host-file-refusal'
+import { isHostWorkspaceRoot, resolveHostWorkspaceFile } from './terminal-host-workspace-file'
 import {
   readTerminalPathExistsCache,
   writeTerminalPathExistsCache

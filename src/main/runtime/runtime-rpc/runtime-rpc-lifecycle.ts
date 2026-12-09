@@ -273,6 +273,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const mobileSocketWiring = new MobileSocketWiring({
       deviceRegistry,
       e2eeKeypair,
+      requireE2EEV2: this.requireE2EEV2,
       onText: (socket, plaintext, reply, sendBinary) => {
         void this.trackClientRequest(() =>
           this.handleWebSocketMessage(
@@ -303,11 +304,6 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
             pairedAt: Date.now()
           })
         }
-        // Why: first authenticated mobile/remote client starts path-candidate tracking.
-        // Activation is a local-host concern: candidate buffers live on the
-        // buffer-owning host's runtime, so a remote runtime proxy may
-        // legitimately lack this method (its own server activates it).
-        this.runtime.activateRecentPtyPathCandidateTracking?.()
         if (socket.clientCapabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)) {
           this.runtime.noteAgentLaunchClientReady?.()
         }
