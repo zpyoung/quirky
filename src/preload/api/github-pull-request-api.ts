@@ -39,6 +39,7 @@ export type GithubPullRequestApi = {
     repoId?: string
     branch: string
     linkedPRNumber?: number | null
+    linkedPRUrl?: string
     fallbackPRNumber?: number | null
     acceptMergedFallbackPR?: boolean
     currentHeadOid?: string | null

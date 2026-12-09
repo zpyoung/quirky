@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/github/pull-request-refresh-types'
 import { normalizeGitHubPRForBranchOutcome } from '../../../../shared/github/pull-request-for-branch-outcome'
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { getWorktreeGitHubPRUrl } from '../../../../shared/worktree/github-linked-item-url'
 import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
 import { inflightPRRequests, prRequestGenerations } from './request-coordination'
 import { getRuntimeRepoTarget } from './repository-routing'
@@ -74,6 +75,10 @@ export function startPullRequestLookup(args: {
         ? findWorktreeById(get(), options.worktreeId)
         : null
       const requestHeadOid = candidateWorktree?.head ?? null
+      const linkedPRUrl =
+        candidateWorktree?.linkedPR === linkedPRNumber
+          ? getWorktreeGitHubPRUrl(candidateWorktree, linkedPRNumber)
+          : undefined
       const outcome = runtimeRepo
         ? await callRuntimeRpc<PRRefreshOutcome | PRInfo | null>(
             runtimeRepo.target,
@@ -82,6 +87,7 @@ export function startPullRequestLookup(args: {
               repo: runtimeRepo.repo.id,
               branch,
               linkedPRNumber,
+              ...(linkedPRUrl ? { linkedPRUrl } : {}),
               currentHeadOid: requestHeadOid,
               ...(options?.reason ? { reason: options.reason } : {}),
               ...(fallbackPRNumber !== null
@@ -100,6 +106,7 @@ export function startPullRequestLookup(args: {
               worktreeId: options?.worktreeId,
               currentHeadOid: requestHeadOid,
               linkedPRNumber,
+              ...(linkedPRUrl ? { linkedPRUrl } : {}),
               fallbackPRNumber,
               fallbackPRSource,
               connectionId: repo?.connectionId ?? null,
@@ -123,6 +130,7 @@ export function startPullRequestLookup(args: {
                   repoId,
                   branch,
                   linkedPRNumber,
+                  ...(linkedPRUrl ? { linkedPRUrl } : {}),
                   fallbackPRNumber,
                   acceptMergedFallbackPR: fallbackPRNumber !== null && fallbackPRSource !== null,
                   currentHeadOid: requestHeadOid

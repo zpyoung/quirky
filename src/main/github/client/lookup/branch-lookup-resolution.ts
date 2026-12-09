@@ -10,6 +10,7 @@ import {
   resolveGitHubApiRepositoryCandidates
 } from '../../github-api-repository'
 import { mapPRState } from '../../mappers'
+import { exactRepositoryCandidates, linkedPRUrlRepository } from '../pull-request-lookup-candidates'
 import { ownerRepoFromPullRequestUrl } from './../github-exec-scope'
 import { prRefreshUpstreamError } from './../gh-error-predicates'
 import {
@@ -54,10 +55,21 @@ export async function resolvePRForBranchOutcome(input: {
     ghOptions,
     executionScope
   } = input
-  const { candidates, headRepo } = await resolveGitHubApiRepositoryCandidates(
+  const resolved = await resolveGitHubApiRepositoryCandidates(
     repoPath,
     connectionId,
     localGitOptions
+  )
+  const { headRepo } = resolved
+  const candidates = exactRepositoryCandidates(
+    resolved.candidates,
+    await linkedPRUrlRepository(
+      repoPath,
+      options.linkedPRUrl,
+      linkedPRNumber,
+      connectionId,
+      localGitOptions
+    )
   )
   // Why: connection-backed gh runs without a repository cwd. A bare lookup
   // here can honor process GH_REPO/GH_HOST and return an unrelated PR.
