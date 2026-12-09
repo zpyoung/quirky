@@ -116,7 +116,7 @@ async function canResumeFailedMaintenance(
     }
     const authority = runtime.profileStateAuthority
     if (authority?.asynchronous) {
-      authority.assertWritable()
+      await authority.assertWritable()
     }
     await (authority?.pauseForMaintenance
       ? (await authority.pauseForMaintenance()).resume()

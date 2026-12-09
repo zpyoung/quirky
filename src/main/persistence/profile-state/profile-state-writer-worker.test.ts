@@ -7,6 +7,7 @@ import { ProfileStateSqliteAuthority } from './profile-state-sqlite-authority'
 import { ProfileStateRevisionConflictError } from './profile-state-document-validation'
 import { openProfileStateDatabase } from './profile-state-database'
 import { readProfileStateSnapshot } from './profile-state-documents'
+import { ProfileStateWorkerAuthority } from './profile-state-worker-authority'
 import {
   ProfileStateWriteWorkerClient,
   profileStateWriterFailureOutcome,
@@ -17,6 +18,7 @@ let bundleRoot: string
 let workerPath: string
 const roots: string[] = []
 const clients: ProfileStateWriteWorkerClient[] = []
+const authorities: ProfileStateWorkerAuthority[] = []
 
 beforeAll(async () => {
   bundleRoot = mkdtempSync(join(tmpdir(), 'quirky-writer-bundle-'))
@@ -35,6 +37,7 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await Promise.all(clients.splice(0).map((client) => client.close().catch(() => {})))
+  await Promise.all(authorities.splice(0).map((authority) => authority.close().catch(() => {})))
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -313,42 +316,73 @@ describe('persistent profile state write worker', () => {
     }
   )
 
-  it('recovers the prior committed revision after the worker exits inside a transaction', async () => {
-    const f = fixture()
-    const interruptedPath = join(f.root, 'interrupted-worker.cjs')
-    await build({
-      entryPoints: [
-        resolve('src/main/persistence/profile-state/profile-state-writer-worker-entry.ts')
-      ],
-      outfile: interruptedPath,
-      bundle: true,
-      platform: 'node',
-      format: 'cjs',
-      logLevel: 'silent',
-      plugins: [
-        {
-          name: 'interrupt-transaction',
-          setup(builder) {
-            builder.onLoad({ filter: /profile-state-write-transaction\.ts$/ }, (args) => ({
-              contents: readFileSync(args.path, 'utf8').replace(
-                "db.exec('COMMIT')",
-                'process.exit(17)'
-              ),
-              loader: 'ts'
-            }))
+  it.each(['before commit', 'after commit', 'aborted'] as const)(
+    'fences recovery after a writer exits (%s)',
+    async (mode) => {
+      const f = fixture()
+      const interruptedPath = join(f.root, 'interrupted-worker.cjs')
+      const marker = JSON.stringify(join(f.root, 'interrupted-once'))
+      const exitOnce = `if (!require('node:fs').existsSync(${marker})) { require('node:fs').writeFileSync(${marker}, ''); process.exit(17) }`
+      await build({
+        entryPoints: [
+          resolve('src/main/persistence/profile-state/profile-state-writer-worker-entry.ts')
+        ],
+        outfile: interruptedPath,
+        bundle: true,
+        platform: 'node',
+        format: 'cjs',
+        logLevel: 'silent',
+        plugins: [
+          {
+            name: 'interrupt-transaction',
+            setup(builder) {
+              builder.onLoad({ filter: /profile-state-write-transaction\.ts$/ }, (args) => ({
+                contents: readFileSync(args.path, 'utf8').replace(
+                  "db.exec('COMMIT')",
+                  mode === 'after commit'
+                    ? `db.exec('COMMIT'); ${exitOnce}`
+                    : `${exitOnce}; db.exec('COMMIT')`
+                ),
+                loader: 'ts'
+              }))
+            }
           }
-        }
-      ]
-    })
-    const client = clientFor(f.initialization, interruptedPath)
-    await client.ready
-    const failure = await client
-      .writeSerializedDomains([{ domain: 'settings', payload: '{"uncommitted":true}' }])
-      .catch((error: unknown) => error)
-    expect(profileStateWriterFailureOutcome(failure)).toBe('indeterminate')
-    await client.close()
-    expect(readState(f.path, f.profileId)).toEqual({ settings: { theme: 'dark' } })
-  })
+        ]
+      })
+      const failures: Error[] = []
+      const authority = new ProfileStateWorkerAuthority(f.initialization, {
+        workerPath: interruptedPath,
+        onFailure: (error) => failures.push(error)
+      })
+      authorities.push(authority)
+      await authority.ready
+      const interrupted = await authority
+        .writeSerializedDomains([{ domain: 'settings', payload: '{"interrupted":true}' }])
+        .catch((error: unknown) => error)
+      expect(profileStateWriterFailureOutcome(interrupted)).toBe('indeterminate')
+      if (mode === 'before commit') {
+        await authority.assertWritable()
+        await authority.writeSerializedDomains([{ domain: 'ui', payload: '{"recovered":true}' }])
+        expect(failures).toEqual([])
+      } else {
+        await (mode === 'aborted'
+          ? authority.abort()
+          : expect(authority.assertWritable()).rejects.toBeInstanceOf(
+              ProfileStateRevisionConflictError
+            ))
+        await expect(
+          authority.writeSerializedDomains([{ domain: 'settings', payload: '{"overwrite":true}' }])
+        ).rejects.toBe(interrupted)
+        expect(failures).toEqual([interrupted])
+      }
+      await authority.close()
+      expect(readState(f.path, f.profileId)).toEqual(
+        mode === 'before commit'
+          ? { settings: { theme: 'dark' }, ui: { recovered: true } }
+          : { settings: mode === 'after commit' ? { interrupted: true } : { theme: 'dark' } }
+      )
+    }
+  )
 
   it('aborts an active request without treating the pending write as rolled back', async () => {
     const f = fixture()
