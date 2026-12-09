@@ -20596,6 +20596,10 @@
       "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal.",
       "copyUploadedPaths": "Copy paths",
       "copyUploadedPathsFailed": "Could not copy uploaded paths."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "Sized for another window",
+      "fitHere": "Fit here"
     }
   },
   "fileExplorer": {

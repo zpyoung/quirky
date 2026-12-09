@@ -19664,6 +19664,10 @@
       "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。",
       "copyUploadedPaths": "パスをコピー",
       "copyUploadedPathsFailed": "アップロードしたパスをコピーできませんでした。"
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "別のウィンドウに合わせたサイズ",
+      "fitHere": "ここに合わせる"
     }
   },
   "fileSearch": {

@@ -19664,6 +19664,10 @@
       "uploadedWithoutPaste": "Le téléversement est terminé, mais les chemins n'ont pas pu être collés dans le terminal.",
       "copyUploadedPaths": "Copier les chemins",
       "copyUploadedPathsFailed": "Impossible de copier les chemins téléversés."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "Dimensionné pour une autre fenêtre",
+      "fitHere": "Ajuster ici"
     }
   },
   "fileSearch": {

@@ -19664,6 +19664,10 @@
       "uploadedWithoutPaste": "上传已完成，但无法将路径粘贴到终端。",
       "copyUploadedPaths": "复制路径",
       "copyUploadedPathsFailed": "无法复制已上传的路径。"
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "已按其他窗口调整大小",
+      "fitHere": "在此适配"
     }
   },
   "fileSearch": {

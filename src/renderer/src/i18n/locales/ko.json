@@ -19664,6 +19664,10 @@
       "uploadedWithoutPaste": "업로드는 끝났지만 경로를 터미널에 붙여넣을 수 없었습니다.",
       "copyUploadedPaths": "경로 복사",
       "copyUploadedPathsFailed": "업로드한 경로를 복사할 수 없습니다."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "다른 창에 맞춘 크기",
+      "fitHere": "여기에 맞추기"
     }
   },
   "fileSearch": {

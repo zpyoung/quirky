@@ -19619,6 +19619,10 @@
       "uploadedWithoutPaste": "La subida terminó, pero no se pudieron pegar las rutas en la terminal.",
       "copyUploadedPaths": "Copiar rutas",
       "copyUploadedPathsFailed": "No se pudieron copiar las rutas subidas."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "Ajustado para otra ventana",
+      "fitHere": "Ajustar aquí"
     }
   },
   "quickOpen": {
