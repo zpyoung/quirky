@@ -126,6 +126,32 @@ export function isManagedServerRemovalHeld(
   )
 }
 
+let launchReconnectOptOutsHeld = false
+
+/** Opted-out hosts start each launch as if the user had disconnected them: nothing dials them, servers included, until Connect. Once per process, before server status probes start. */
+export function holdLaunchReconnectOptOuts(
+  targets: readonly Pick<SshTarget, 'id' | 'reconnectOnLaunch'>[],
+  userDataPath: string = appUserDataPath()
+): void {
+  if (launchReconnectOptOutsHeld) {
+    return
+  }
+  launchReconnectOptOutsHeld = true
+  for (const target of targets) {
+    if (target.reconnectOnLaunch !== false) {
+      continue
+    }
+    recordSshUserDisconnected(target.id)
+    for (const environment of environmentsReachedThrough(userDataPath, target.id)) {
+      markRuntimeEnvironmentManuallyDisconnected(environment.id)
+    }
+  }
+}
+
+export function resetLaunchReconnectOptOutsForTests(): void {
+  launchReconnectOptOutsHeld = false
+}
+
 /**
  * An explicit Connect of an SSH host lifts its Disconnect and that of the servers reached through it.
  * Returns the servers lifted, whose status checks resume once the connect settles.

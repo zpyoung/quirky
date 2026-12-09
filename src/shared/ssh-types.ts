@@ -81,6 +81,8 @@ export type SshTarget = {
   allowRemoteCliControl?: boolean
   /** Retired: written by earlier builds and ignored now. Kept so a downgrade still finds its stamp. */
   allowRemoteCliControlConsent?: 'desktop-browser-bridge'
+  /** Undefined means on; false leaves this host disconnected at launch until the user connects it. */
+  reconnectOnLaunch?: boolean
   /** Set to true after a successful connection that triggered a credential
    *  prompt (passphrase or password). Persisted so startup reconnect can
    *  partition targets into eager (no passphrase) vs deferred (passphrase)

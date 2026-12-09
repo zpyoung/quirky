@@ -8901,6 +8901,8 @@
           "e9609ddca6": "Proxy, jump host, and connection reuse",
           "8c922dffba": "Reuse SSH connection for faster setup",
           "53e9aabfc0": "Uses OpenSSH multiplexing when available. Turn off for hosts with custom SSH restrictions.",
+          "reconnectOnLaunch": "Reconnect on launch",
+          "reconnectOnLaunchHelp": "When off, Quirky leaves this host, and any Quirky server reached through it, disconnected at launch until you connect it.",
           "allowRemoteCliControl": "Allow this host's quirky CLI to control Quirky",
           "allowRemoteCliControlHelp": "On by default for new hosts. Lets quirky commands run on this host open and drive Quirky browser tabs on this desktop, only in this host's workspaces and only while it is connected, and lets terminals started by an older Quirky on this host run orchestration commands (check, inbox, send, ask, reply) for their own supervised work. They cannot read your files, clipboard or cookies. When off, they reach only this host's own Quirky server.",
           "editTitle": "Edit SSH host",

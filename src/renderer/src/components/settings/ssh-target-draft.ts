@@ -13,6 +13,7 @@ export type EditingTarget = {
   jumpHost: string
   systemSshConnectionReuse: boolean
   allowRemoteCliControl: boolean
+  reconnectOnLaunch: boolean
 }
 
 export const EMPTY_FORM: EditingTarget = {
@@ -26,7 +27,8 @@ export const EMPTY_FORM: EditingTarget = {
   proxyCommand: '',
   jumpHost: '',
   systemSshConnectionReuse: true,
-  allowRemoteCliControl: true
+  allowRemoteCliControl: true,
+  reconnectOnLaunch: true
 }
 
 export function getEditingTargetForSshTarget(target: SshTarget): EditingTarget {
@@ -44,7 +46,8 @@ export function getEditingTargetForSshTarget(target: SshTarget): EditingTarget {
     proxyCommand: target.proxyCommand ?? '',
     jumpHost: target.jumpHost ?? '',
     systemSshConnectionReuse: target.systemSshConnectionReuse !== false,
-    allowRemoteCliControl: isRemoteCliControlAllowed(target)
+    allowRemoteCliControl: isRemoteCliControlAllowed(target),
+    reconnectOnLaunch: target.reconnectOnLaunch !== false
   }
 }
 
@@ -170,7 +173,8 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
     form.proxyCommand.trim().length > 0 ||
     form.jumpHost.trim().length > 0 ||
     !form.systemSshConnectionReuse ||
-    !form.allowRemoteCliControl
+    !form.allowRemoteCliControl ||
+    !form.reconnectOnLaunch
   )
 }
 
@@ -186,7 +190,8 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.proxyCommand !== baseline.proxyCommand ||
     current.jumpHost !== baseline.jumpHost ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
-    current.allowRemoteCliControl !== baseline.allowRemoteCliControl
+    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.reconnectOnLaunch !== baseline.reconnectOnLaunch
   )
 }
 

@@ -41,6 +41,7 @@ export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePay
   const proxyCommand = form.proxyCommand.trim() || undefined
   const jumpHost = form.jumpHost.trim() || undefined
   const systemSshConnectionReuse = form.systemSshConnectionReuse ? undefined : false
+  const reconnectOnLaunch = form.reconnectOnLaunch ? undefined : false
 
   const target: SshTargetCreateInput = {
     label: form.label.trim() || getDefaultSshTargetLabel({ host, configHost, username, port }),
@@ -53,6 +54,7 @@ export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePay
     ...(proxyCommand ? { proxyCommand } : {}),
     ...(jumpHost ? { jumpHost } : {}),
     ...(systemSshConnectionReuse === false ? { systemSshConnectionReuse } : {}),
+    ...(reconnectOnLaunch === false ? { reconnectOnLaunch } : {}),
     // Why explicit both ways: a server from before the default flip reads an absent value as off.
     allowRemoteCliControl: form.allowRemoteCliControl
   }
@@ -70,6 +72,7 @@ export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePay
         proxyCommand,
         jumpHost,
         systemSshConnectionReuse,
+        reconnectOnLaunch,
         source: 'manual'
       }
     }

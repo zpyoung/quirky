@@ -55,6 +55,10 @@ import { broadcastPortForwards } from './ssh-renderer-broadcast'
 import { resetSshShutdownDrain } from './ssh-shutdown-drain'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
 import { targetLifecycleInFlight } from './ssh-target-lifecycle-queue'
+import {
+  holdLaunchReconnectOptOuts,
+  resetLaunchReconnectOptOutsForTests
+} from './ssh-host-user-disconnect'
 import { disposeQuirkydManagedTunnels } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
 import { retainUnretainedQuirkydMigrationSources } from '../../ssh/quirkyd-migration-source-retention'
 import { reconcileManagedQuirkydSshTargets } from '../../ssh/quirkyd-retained-source'
@@ -127,6 +131,7 @@ export function registerSshHandlers(
     setConnectionManager(new SshConnectionManager(callbacks))
     // Why only here: a window re-registration must not re-gate a host the user already signed in to.
     awaitSignInForCredentialHosts(getSshTargetRegistryStore()!)
+    holdLaunchReconnectOptOuts(getSshTargetRegistryStore()!.listTargets())
   }
   setPortForwardManager(
     portForwardManager ??
@@ -206,6 +211,7 @@ export async function resetSshHandlerStateForTests(): Promise<void> {
   credentialRequestedForTarget.clear()
   resetSshCredentialDeclinesForTests()
   resetSshUserDisconnectsForTests()
+  resetLaunchReconnectOptOutsForTests()
   quitTeardownStartGate.resetForTests()
   resetSshShutdownDrain()
 
