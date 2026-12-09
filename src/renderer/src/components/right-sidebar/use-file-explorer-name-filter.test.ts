@@ -21,7 +21,7 @@ const emptyState: RuntimeFileListState = {
 describe('useFileExplorerNameFilter', () => {
   beforeEach(() => {
     useRuntimeFileListForWorktreeMock.mockReset().mockReturnValue(emptyState)
-    useAppStore.setState({ activeWorktreeId: 'worktree-1' })
+    useAppStore.setState({ activeWorktreeId: 'worktree-1', worktreePath: null })
   })
 
   afterEach(() => {
@@ -30,7 +30,11 @@ describe('useFileExplorerNameFilter', () => {
 
   it('passes the active filename query to the runtime path search', () => {
     const { result } = renderHook(() =>
-      useFileExplorerNameFilter({ isFilesViewActive: true, activeWorktreeId: 'worktree-1' })
+      useFileExplorerNameFilter({
+        isFilesViewActive: true,
+        activeWorktreeId: 'worktree-1',
+        worktreePath: null
+      })
     )
 
     act(() => result.current.setNameFilterQuery('AppDelegate.swift'))
@@ -52,7 +56,11 @@ describe('useFileExplorerNameFilter', () => {
     } satisfies RuntimeFileListState)
 
     const { result } = renderHook(() =>
-      useFileExplorerNameFilter({ isFilesViewActive: true, activeWorktreeId: 'worktree-1' })
+      useFileExplorerNameFilter({
+        isFilesViewActive: true,
+        activeWorktreeId: 'worktree-1',
+        worktreePath: null
+      })
     )
 
     act(() => result.current.setNameFilterQuery('package.'))

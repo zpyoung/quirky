@@ -1,4 +1,5 @@
 import type { WatchWorktreeResult } from '../../shared/watch-worktree-result'
+import type { PathStat } from '../../shared/path-stat'
 import type { PathExistenceResult } from '../../shared/path-existence-batch'
 import { ipcRenderer, webUtils } from 'electron'
 import type {
@@ -158,8 +159,7 @@ export const fsApi = {
     filePath: string
     connectionId?: string
     access?: LocalFileAccess
-  }): Promise<{ size: number; isDirectory: boolean; mtime: number }> =>
-    ipcRenderer.invoke('fs:stat', args),
+  }): Promise<PathStat> => ipcRenderer.invoke('fs:stat', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string

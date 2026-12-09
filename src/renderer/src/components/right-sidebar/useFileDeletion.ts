@@ -29,7 +29,7 @@ import {
   missingOrIdenticalPrecondition
 } from '../../../../shared/file-write-disk-precondition'
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
-import { readRuntimeFileContent } from '@/runtime/runtime-file-read-client'
+import { readDeleteUndoSnapshot } from './file-explorer-delete-undo-snapshot'
 import { translate } from '@/i18n/i18n'
 
 type UseFileDeletionParams = {
@@ -126,25 +126,11 @@ export function useFileDeletion({
         // Why: read file content before deleting so undo can restore it.
         // We capture content first but only commit the undo entry after the
         // delete succeeds — otherwise a failed delete would poison the stack.
-        let undoContent: string | undefined
         // A link's read returns its target's text; writing that back would replace the link with a copy.
-        if (!node.isDirectory && !node.isSymlink) {
-          try {
-            const rf = await readRuntimeFileContent({
-              target: fileContext.target,
-              filePath: node.path,
-              relativePath: node.relativePath,
-              worktreeId: activeWorktreeId ?? undefined,
-              connectionId: operationRoute.connectionId
-            })
-            if (!rf.isBinary) {
-              undoContent = rf.content
-            }
-          } catch {
-            // If we cannot read the file (race, permission), skip undo recording
-            // so a failed undo cannot restore stale content.
-          }
-        }
+        const undoSnapshot =
+          node.isDirectory || node.isSymlink
+            ? null
+            : await readDeleteUndoSnapshot(fileContext, node)
 
         operationGuard.assertCurrent()
         const deletion = await deleteWithPermanentFallback({
@@ -160,7 +146,7 @@ export function useFileDeletion({
         }
         const { permanent } = deletion
 
-        if (undoContent !== undefined) {
+        if (undoSnapshot) {
           commitFileExplorerOp({
             undo: async () => {
               const currentRoute = operationGuard.assertCurrent()
@@ -173,9 +159,9 @@ export function useFileDeletion({
                     connectionId: currentRoute.connectionId
                   },
                   node.path,
-                  undoContent,
+                  undoSnapshot.content,
                   undefined,
-                  missingOrIdenticalPrecondition(undoContent)
+                  missingOrIdenticalPrecondition(undoSnapshot.content, undoSnapshot.mode)
                 )
               )
               await refreshDir(parentDir)

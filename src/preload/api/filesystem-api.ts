@@ -1,4 +1,5 @@
 import type { WatchWorktreeResult } from '../../shared/watch-worktree-result'
+import type { PathStat } from '../../shared/path-stat'
 import type { PathExistenceResult } from '../../shared/path-existence-batch'
 import type { RuntimeFileReadChunkResult } from '../../shared/runtime-types'
 import type { SearchOptions, SearchResult } from '../../shared/code-search-types'
@@ -162,7 +163,7 @@ export type FilesystemApi = {
       filePath: string
       connectionId?: string
       access?: LocalFileAccess
-    }) => Promise<{ size: number; isDirectory: boolean; mtime: number }>
+    }) => Promise<PathStat>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
     findSymlinkBelowRoot: (args: {
       rootPath: string

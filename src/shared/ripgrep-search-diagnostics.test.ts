@@ -22,7 +22,7 @@ describe('ripgrep search diagnostics', () => {
   it('marks permission-error results as incomplete', () => {
     const acc = createAccumulator()
     acc.totalMatches = 1
-    expect(new RipgrepSearchDiagnostics().failure(2, null, acc)).toBeNull()
+    expect(new RipgrepSearchDiagnostics(new Set()).failure(2, null, acc)).toBeNull()
     expect(acc.truncated).toBe(true)
   })
 
@@ -36,7 +36,7 @@ describe('ripgrep search diagnostics', () => {
 
   it.each([0, 1])('accepts normal exit %i without inventing truncation', (code) => {
     const acc = createAccumulator()
-    expect(new RipgrepSearchDiagnostics().failure(code, null, acc)).toBeNull()
+    expect(new RipgrepSearchDiagnostics(new Set()).failure(code, null, acc)).toBeNull()
     expect(acc.truncated).toBe(false)
   })
 

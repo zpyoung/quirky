@@ -32,7 +32,8 @@ export const FileWrite = FileMutationOpen.extend({
 export const FileWriteIfUnchanged = FileWrite.extend({
   diskPrecondition: z.object({
     expectedSignature: z.string().min(1).max(64),
-    allowMissing: z.boolean().optional()
+    allowMissing: z.boolean().optional(),
+    createMode: z.number().int().min(0).max(0o777).optional()
   })
 })
 

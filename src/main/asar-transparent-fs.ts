@@ -9,6 +9,7 @@
 // `app.asar`. See `cli/appimage-payload-removal.ts` for the same bug at a call site short enough to
 // use the process-global flag.
 
+import type { Stats } from 'node:fs'
 import * as nodeFsPromises from 'node:fs/promises'
 import { createRequire } from 'node:module'
 
@@ -43,8 +44,7 @@ export const copyFile: FsPromises['copyFile'] = (src, dest, mode) =>
   nativePromises().copyFile(src, dest, mode)
 
 /** `fs.promises.lstat` that reports a `*.asar` as a file. */
-export const lstat: FsPromises['lstat'] = (path, options) => nativePromises().lstat(path, options)
+export const lstat = (path: string): Promise<Stats> => nativePromises().lstat(path)
 
 /** `fs.promises.realpath` that resolves a `*.asar` as a file. */
-export const realpath: FsPromises['realpath'] = (path, options) =>
-  nativePromises().realpath(path, options)
+export const realpath = (path: string): Promise<string> => nativePromises().realpath(path)

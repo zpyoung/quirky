@@ -9,10 +9,7 @@ describe('fileExplorer.toggleDotfiles keybinding invariants', () => {
         findKeybindingConflicts(
           platform,
           {},
-          {
-            relevantActionIds: ['fileExplorer.toggleDotfiles'],
-            includeMainProcessInterception: true
-          }
+          { relevantActionIds: ['fileExplorer.toggleDotfiles'] }
         )
       ).toEqual([])
     }

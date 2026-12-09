@@ -155,7 +155,8 @@ describe('useFileExplorerNameFilter over the real runtime listing', () => {
       const { result } = renderHook(() => {
         const filter = useFileExplorerNameFilter({
           isFilesViewActive: true,
-          activeWorktreeId: REMOTE_KEY
+          activeWorktreeId: REMOTE_KEY,
+          worktreePath: null
         })
         projected.push(filter.nameFilterSource?.relativePaths)
         return filter

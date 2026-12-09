@@ -84,7 +84,6 @@ function renderExplorerKeys(
         requestDeleteAll: () => {},
         scrollToIndex: () => {},
         activeWorktreeId: 'wt-1',
-        pathOwner: 'unresolved',
         ...props
       }),
     { initialProps: overrides }
