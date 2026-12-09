@@ -14,7 +14,8 @@ export function cleanJournalText(text: string): string {
 const ASKER_NOTE: Record<BotItem['askedBy'], string | null> = {
   owner: null,
   avatar: 'asked by the avatar',
-  timer: 'from a timer'
+  timer: 'from a timer',
+  outsider: 'asked by an outsider'
 }
 
 /**
@@ -26,7 +27,7 @@ export function journalLine(item: BotItem, closedAt: number): string {
   if (item.closeNote !== null && item.closeNote.trim().length > 0) {
     fields.push(item.closeNote)
   }
-  const asker = ASKER_NOTE[item.askedBy]
+  const asker = item.asker === undefined ? ASKER_NOTE[item.askedBy] : `asked by ${item.asker}`
   if (asker !== null) {
     fields.push(asker)
   }

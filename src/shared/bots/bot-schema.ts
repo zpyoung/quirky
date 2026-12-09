@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { openEnum, salvagingArray } from '../zod-salvage'
 import {
   BOT_ASKER_VALUES,
+  BOT_EXTERNAL_CHANNEL_VALUES,
   BOT_CHANNEL_VALUES,
   BOT_CHAT_KIND_VALUES,
   BOT_ITEM_STATUS_VALUES,
@@ -15,6 +16,15 @@ import {
   type BotSchedule,
   type BotWait
 } from './bot-types'
+
+const botOutsiderSchema = z.object({ sender: z.string(), text: z.string() })
+
+export const botChannelThreadSchema = z.object({
+  kind: z.enum(BOT_EXTERNAL_CHANNEL_VALUES),
+  bindingId: z.string(),
+  threadId: z.string(),
+  outsider: botOutsiderSchema.nullable()
+})
 
 const scheduleFields = {
   rrule: z.string(),
@@ -51,6 +61,7 @@ export const botItemSchema: z.ZodType<BotItem, unknown> = z.looseObject({
   number: z.number(),
   title: z.string(),
   askedBy: openEnum(BOT_ASKER_VALUES, 'owner'),
+  asker: z.string().optional(),
   // an unknown status reads as needing you, so it can still be seen and answered
   status: openEnum(BOT_ITEM_STATUS_VALUES, 'needs-you'),
   waitingOn: z.string().nullable(),
@@ -69,6 +80,7 @@ export const botItemSchema: z.ZodType<BotItem, unknown> = z.looseObject({
 
 export const botChatSchema: z.ZodType<BotChat, unknown> = z.looseObject({
   id: z.string(),
+  channel: botChannelThreadSchema.optional(),
   botId: z.string(),
   kind: openEnum(BOT_CHAT_KIND_VALUES, 'avatar'),
   title: z.string(),

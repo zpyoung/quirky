@@ -2,10 +2,12 @@ import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { BotsGetResult } from '../../../../shared/rpc-contract/bots-params'
+import { BotSlackSettings } from './BotSlackSettings'
 import {
   clearBotSchedule,
   confirmBotSchedule,
   deleteBot,
+  reviewBotMemory,
   selectBot,
   tidyBotNow,
   undoBotMemory
@@ -80,6 +82,30 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
         <pre className="max-h-48 overflow-y-auto scrollbar-sleek whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-2xs">
           {detail.memory}
         </pre>
+        {detail.memoryProposals?.map((proposal) => (
+          <div key={proposal.id} className="flex flex-col gap-1 rounded-md border p-2">
+            <p className="text-muted-foreground">
+              {translate(
+                'components.avatar.bots.memoryProposal',
+                'Memory proposal from {{sender}}',
+                { sender: proposal.source }
+              )}
+            </p>
+            <pre className="whitespace-pre-wrap break-words font-mono">{proposal.fact}</pre>
+            <div className="flex gap-1">
+              <Button size="xs" onClick={() => void reviewBotMemory(bot.id, proposal.id, true)}>
+                {translate('components.avatar.bots.acceptMemory', 'Accept')}
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => void reviewBotMemory(bot.id, proposal.id, false)}
+              >
+                {translate('components.avatar.bots.declineMemory', 'Decline')}
+              </Button>
+            </div>
+          </div>
+        ))}
         {detail.history.map((row) => (
           <div key={row.id} className="flex items-center gap-2">
             <span className="min-w-0 flex-1 truncate">{row.summary}</span>
@@ -109,6 +135,9 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
           </span>
         </div>
       </Group>
+      {detail.slack === undefined ? null : (
+        <BotSlackSettings key={bot.id} botId={bot.id} settings={detail.slack} />
+      )}
       <Group title={translate('components.avatar.bots.danger', 'Delete')}>
         {confirmingDelete ? (
           <div className="flex flex-col gap-2">

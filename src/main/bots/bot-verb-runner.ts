@@ -31,7 +31,9 @@ import type { BotRuntime } from './bot-runtime'
 const ASKER_BY_CHAT: Record<BotChatKind, BotAsker> = {
   home: 'owner',
   avatar: 'avatar',
-  timer: 'timer'
+  timer: 'timer',
+  slack: 'owner',
+  gmail: 'owner'
 }
 
 /** Raises a bot's question to the avatar's inbox, or to Needs you when the avatar is off. */
@@ -44,6 +46,10 @@ export type BotAskPort = {
     reason: 'cap' | 'question' | 'expired'
   }): Promise<{ askId: string }>
   openAsks(itemId: string): string[]
+}
+
+type BotChannelVerbs = {
+  slackReply(role: BotSessionRole & { sessionId: string }, text: string): Promise<void>
 }
 
 function refuse(message: string): AvatarGateError {
@@ -60,6 +66,7 @@ export class BotVerbRunner {
     private readonly runtime: BotRuntime,
     private readonly asks: BotAskPort,
     private readonly logUpdate: (botId: string, body: Record<string, unknown>) => void,
+    private readonly channels?: BotChannelVerbs,
     private readonly now: () => number = Date.now
   ) {}
 
@@ -90,7 +97,11 @@ export class BotVerbRunner {
 
   private ownItem(role: BotSessionRole, itemId: string, open = true): BotItem {
     const item = this.runtime.store.getItem(itemId)
-    if (item === null || item.botId !== role.botId) {
+    if (
+      item === null ||
+      item.botId !== role.botId ||
+      (role.origin === 'outsider' && item.chatId !== role.chatId)
+    ) {
       throw refuse(`Item ${itemId} is not one of yours.`)
     }
     if (open && !BOT_OPEN_ITEM_STATUSES.includes(item.status)) {
@@ -147,6 +158,14 @@ export class BotVerbRunner {
   ): Promise<unknown> {
     const { store } = this.runtime
     switch (verb) {
+      case 'bot_slack_reply': {
+        const { text } = BOT_VERB_ARGS.bot_slack_reply.parse(args)
+        if (this.channels === undefined) {
+          throw refuse('Slack is not available on this host.')
+        }
+        await this.channels.slackReply(role, text)
+        return { posted: true }
+      }
       case 'bot_item_open': {
         const { title, status } = BOT_VERB_ARGS.bot_item_open.parse(args)
         const chat = store.getChat(role.chatId)
@@ -154,7 +173,13 @@ export class BotVerbRunner {
           botId: role.botId,
           title,
           status: status ?? 'working',
-          askedBy: chat === null ? 'owner' : ASKER_BY_CHAT[chat.kind],
+          askedBy:
+            role.origin === 'outsider'
+              ? 'outsider'
+              : chat === null
+                ? 'owner'
+                : ASKER_BY_CHAT[chat.kind],
+          ...(role.origin === 'outsider' ? { asker: role.outsider.sender } : {}),
           chatId: role.chatId
         })
         if (chat !== null) {
@@ -210,7 +235,14 @@ export class BotVerbRunner {
             waits: store.listItemWaits(item.id)
           }
         }
-        return { items: store.listOpenItems(role.botId), waits: store.listPendingWaits(role.botId) }
+        const items = store.listOpenItems(role.botId)
+        const waits = store.listPendingWaits(role.botId)
+        return role.origin === 'outsider'
+          ? {
+              items: items.filter(({ chatId }) => chatId === role.chatId),
+              waits: waits.filter(({ chatId }) => chatId === role.chatId)
+            }
+          : { items, waits }
       }
       case 'bot_ask': {
         const { itemId, question, options } = BOT_VERB_ARGS.bot_ask.parse(args)
@@ -279,7 +311,11 @@ export class BotVerbRunner {
       case 'bot_wait_cancel': {
         const { waitId } = BOT_VERB_ARGS.bot_wait_cancel.parse(args)
         const wait = store.getWait(waitId)
-        if (wait === null || wait.botId !== role.botId) {
+        if (
+          wait === null ||
+          wait.botId !== role.botId ||
+          (role.origin === 'outsider' && wait.chatId !== role.chatId)
+        ) {
           throw refuse(`Wait ${waitId} is not one of yours.`)
         }
         return { wait: store.settleWait(waitId, 'canceled') ?? wait }
@@ -316,8 +352,16 @@ export class BotVerbRunner {
         if (looksSecret(fact)) {
           throw refuse('That looks like a secret; memory never stores one.')
         }
-        if (role.origin !== 'owner') {
-          throw refuse('Only a chat your owner started may write memory.')
+        if (role.origin === 'outsider') {
+          const proposal = store.proposeMemory(role.botId, {
+            chatId: role.chatId,
+            fact,
+            source: role.outsider.sender
+          })
+          if (proposal === null) {
+            throw refuse('Memory proposals are full. The owner needs to review them first.')
+          }
+          return { proposed: true, proposalId: proposal.id }
         }
         const bot = this.bot(role.botId)
         const chat = store.getChat(role.chatId)
@@ -330,6 +374,9 @@ export class BotVerbRunner {
         return { added: change !== null, line }
       }
       case 'bot_forget': {
+        if (role.origin === 'outsider') {
+          throw refuse('An outsider chat cannot erase memory.')
+        }
         const { fact } = BOT_VERB_ARGS.bot_forget.parse(args)
         const bot = this.bot(role.botId)
         const files = await this.runtime.filesFor(bot)
