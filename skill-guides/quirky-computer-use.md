@@ -136,7 +136,7 @@ printf '%s' "$TEXT" | QUIRKY computer set-value --app <app> --element-index <ind
 
 ## Background and Foreground Input
 
-On macOS, every action runs in the background by default: the target app is not brought forward, the user's frontmost app and key window stay put, and the real pointer does not move. The user can keep working while you act. `capabilities` reports this as `supports.input.background`, and each action result reports `action.delivery` as `background` or `foreground`.
+On macOS, every action runs in the background by default: the target app is not brought forward, the user's frontmost app and key window stay put, and the real pointer does not move. The user can keep working while you act. `capabilities` reports this as `supports.input.background`, and each action result reports `action.delivery` as `background` or `foreground`. With `--restore-window` (after asking the user), clicks, scrolls and drags use the real pointer, which goes back where it was unless the user moved it meanwhile.
 
 On Linux and Windows, keyboard and pointer input still need the target window in front; a `window_not_focused` refusal there means retry with `--restore-window`.
 
