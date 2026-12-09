@@ -62,6 +62,12 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
     case 'listApps': {
       return await provider.listApps()
     }
+    case 'launchApp': {
+      if (!('launchApp' in provider)) {
+        throw new RuntimeClientError('unsupported_capability', 'launch-app is only available on macOS')
+      }
+      return await provider.launchApp(params)
+    }
     case 'listWindows': {
       return await provider.listWindows(params)
     }

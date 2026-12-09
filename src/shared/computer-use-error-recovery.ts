@@ -14,9 +14,10 @@ export function computerUseErrorRecoveryData(
     case 'app_not_found':
       return recoverWith(
         'Run `quirky computer list-apps --json` and retry with the exact app name or bundle ID.',
+        'If the app is not running, start it with `quirky computer launch-app <app>`, which tries to leave the user in the app they are using (check its `delivery`).',
         'If the target is a website or web app such as Gmail, choose the desktop browser app/window that contains it; `quirky computer` app selectors refer to desktop apps, not website names.',
         'Do not retry the same `quirky computer ... --app <web app>` command unchanged.',
-        'If the desired browser is not listed, start it with `open -g -a <browser>` so it opens in the background. Then retry `quirky computer list-apps --json` and `quirky computer list-windows --app <browser> --json`.'
+        'If the desired browser is not listed, start it with `quirky computer launch-app <browser>` so it opens in the background. Then retry `quirky computer list-apps --json` and `quirky computer list-windows --app <browser> --json`.'
       )
     case 'app_blocked':
       return recoverWith(
@@ -31,7 +32,7 @@ export function computerUseErrorRecoveryData(
       return recoverWith(
         'Run `quirky computer list-windows --app <app> --json` and target one of the listed windows.',
         'If the app is listed but has no usable window, ask the user to open or show one. Do not add `--restore-window` on your own, not even just to observe.',
-        'If no window is listed, the app may have none open; ask the user to open one. `quirky computer` does not launch desktop apps: start a closed one with `open -g -a <app>`.'
+        'If no window is listed, the app may have none open; ask the user to open one.'
       )
     case 'window_not_focused':
       if (message?.includes('may already have been delivered')) {

@@ -86,6 +86,7 @@ For apps with multiple windows or ambiguous titles, run `list-windows` first. Pr
 QUIRKY computer permissions --json
 QUIRKY computer capabilities --json
 QUIRKY computer list-apps --json
+QUIRKY computer launch-app <app> --json
 QUIRKY computer list-windows --app <app> --json
 QUIRKY computer get-app-state --app <app> --json
 QUIRKY computer get-app-state --app <app> --restore-window --json
@@ -151,6 +152,10 @@ On macOS, `list-windows` and `get-app-state` also read windows that are minimize
 Background actions that would open a menu or dialog over the user are refused before anything is sent: right-clicks and Control-clicks, clicks or drags that start on popup menus, menu buttons, native combo boxes and web `<select>` controls, and buttons whose title ends in an ellipsis (`Save…`), which usually open a dialog. For a popup, native combo box or `<select>`, set the option with `set-value` on that element.
 
 On Linux and Windows, clicks, scrolling, drags and keyboard input still bring the target window forward.
+
+## Starting Apps
+
+Start a closed app with `QUIRKY computer launch-app <app>`, not `open -a`: that brings the app to the front and takes the user's keyboard. `launch-app` starts the app in the background and leaves an app that is already running alone. Some apps, such as many Electron apps, still bring their own window forward when they open, so read `delivery`: if it says `foreground`, tell the user the app came to the front. Pass `--activate` only when the user asked for the app to come forward.
 
 ## Screenshots
 

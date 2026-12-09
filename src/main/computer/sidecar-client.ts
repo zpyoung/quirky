@@ -3,6 +3,7 @@ import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environme
 import { join } from 'node:path'
 import type {
   ComputerActionResult,
+  ComputerLaunchAppResult,
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
@@ -19,6 +20,7 @@ import { RuntimeClientError } from './runtime-client-error'
 type ComputerSidecarMethod =
   | 'capabilities'
   | 'listApps'
+  | 'launchApp'
   | 'listWindows'
   | 'getAppState'
   | 'click'
@@ -62,6 +64,13 @@ export async function callComputerSidecarCapabilities(): Promise<ComputerProvide
   return (await getComputerSidecar().call('capabilities', {})) as ComputerProviderCapabilities
 }
 
+export async function callComputerSidecarLaunchApp(
+  params: unknown
+): Promise<ComputerLaunchAppResult> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sidecar returns the provider's launchApp result unchanged, like its sibling calls.
+  return (await getComputerSidecar().call('launchApp', params)) as ComputerLaunchAppResult
+}
+
 export async function callComputerSidecarListWindows(
   params: unknown
 ): Promise<ComputerListWindowsResult> {
@@ -77,7 +86,7 @@ export async function callComputerSidecarSnapshot(
 export async function callComputerSidecarAction(
   method: Exclude<
     ComputerSidecarMethod,
-    'capabilities' | 'listApps' | 'listWindows' | 'getAppState'
+    'capabilities' | 'listApps' | 'launchApp' | 'listWindows' | 'getAppState'
   >,
   params: unknown
 ): Promise<ComputerActionResult> {

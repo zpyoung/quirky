@@ -36,7 +36,7 @@ describe('computerUseErrorRecoveryData', () => {
     expect(recovery?.nextSteps).toEqual([
       expect.stringContaining('list-windows'),
       expect.stringContaining('Do not add `--restore-window` on your own'),
-      expect.stringContaining('does not launch desktop apps')
+      expect.stringContaining('ask the user to open one')
     ])
   })
 
