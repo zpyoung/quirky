@@ -159,6 +159,10 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  canvas layers are only created once a pane actually receives an image, so
    *  idle panes retain parser/decoder setup but no decoded image storage. */
   terminalInlineImages: boolean
+  /** Show recent local pasted or dropped images as chips in the pane header; on unless false. */
+  terminalDroppedImagesPreview?: boolean
+  /** Draw bold text in the bright ANSI palette (xterm default). Unset reads as true. */
+  terminalBoldBrightColors?: boolean
   terminalCursorStyle: 'bar' | 'block' | 'underline'
   /** One-shot migration guard for moving inherited cursor defaults to block. */
   terminalCursorStyleDefaultedToBlock?: boolean
@@ -389,6 +393,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalHiddenDeliveryGate?: boolean
   /** Kill switch for main's model query responder (Phase 5); active only when both Phase-4 gates are also on. */
   terminalModelQueryAuthority?: boolean
+  /** Kill switch for replaying hidden output on reveal instead of restoring a snapshot. */
+  terminalHiddenOutputTailReplay?: boolean
   /** Which agent to pre-select in the new-workspace composer.
    *  - null: auto (first detected agent)
    *  - 'blank': blank terminal (no agent launched)

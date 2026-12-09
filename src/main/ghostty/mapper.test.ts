@@ -77,7 +77,7 @@ describe('mapGhosttyToQuirky — font & cursor', () => {
   })
 
   it('rejects invalid focus-follows-mouse value', () => {
-    const result = mapGhosttyToQuirky({ 'focus-follows-mouse': '1' })
+    const result = mapGhosttyToQuirky({ 'focus-follows-mouse': 'yes' })
     expect(result.diff).toEqual({})
     expect(result.unsupportedKeys).toEqual(['focus-follows-mouse'])
   })

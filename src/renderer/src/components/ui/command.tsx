@@ -6,6 +6,7 @@ import { Command as CommandPrimitive } from 'cmdk'
 import { SearchIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
 
+import { isCommandInputCaretKey } from '@/lib/command-input-caret-keys'
 import { cn } from '@/lib/utils'
 import { useInsidePopover } from './popover-layer-context'
 import { handleImeOverlayEscape } from '@/lib/ime-overlay-escape'
@@ -155,6 +156,13 @@ function CommandInput({
         )}
         {...props}
         {...imeProps}
+        onKeyDown={(event) => {
+          // cmdk's root handler would preventDefault these and jump the list instead
+          if (isCommandInputCaretKey(event)) {
+            event.stopPropagation()
+          }
+          imeProps.onKeyDown?.(event)
+        }}
       />
       {trailing}
     </div>

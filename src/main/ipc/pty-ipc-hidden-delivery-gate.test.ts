@@ -4,6 +4,7 @@ import { setupPtyIpcSuite } from './pty-ipc-test-harness'
 import { redactPtyIdForDiagnostics } from '../../shared/pty-delivery-diagnostics'
 import { registerPtyHandlers } from './pty/register-handlers'
 import { getPtyRendererDeliveryDebugSnapshot } from './pty/delivery/debug'
+import { TERMINAL_OUTPUT_BACKLOG_MIN_CAP_CHARS } from '../../shared/terminal-scrollback-policy'
 
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
@@ -50,6 +51,8 @@ describe('registerPtyHandlers', () => {
     mainWindowIpcEvent,
     createMockProc,
     installObservableDaemonTestProvider,
+    getPtyRendererDispatcherReadyListener,
+    getPtyDataSendCalls,
     getPtyWriteListener,
     getPtyAckDataListener,
     getPtySetActiveRendererPtyListener,
@@ -166,6 +169,70 @@ describe('registerPtyHandlers', () => {
         vi.useRealTimers()
       }
     })
+    it.each([false, true])(
+      'preserves renderer-owned queries when graphics retention ends (pending cap exceeded: %s)',
+      async (overflowPending) => {
+        vi.useFakeTimers()
+        const daemon = installObservableDaemonTestProvider()
+        try {
+          registerPtyHandlers(mainWindow as never)
+          const spawned = await handlers.get('pty:spawn')!(null, {
+            cols: 80,
+            rows: 24,
+            sessionId: 'daemon-session'
+          })
+          if (
+            !spawned ||
+            typeof spawned !== 'object' ||
+            !('id' in spawned) ||
+            typeof spawned.id !== 'string'
+          ) {
+            throw new Error('expected a spawned PTY')
+          }
+          const { id } = spawned
+          getPtyRendererDispatcherReadyListener()()
+          getPtySetRendererPtyVisibleListener()(null, { id, visible: false })
+          const setHidden = getPtySetHiddenRendererPtyListener()
+          const graphicsClaim = { id, hidden: true, retainGraphics: true }
+          setHidden(mainWindowIpcEvent, graphicsClaim)
+          expect(daemon.setPtyBackgrounded).toHaveBeenLastCalledWith(id, false)
+          mainWindow.webContents.send.mockClear()
+
+          daemon.emitData(id, 'retained hidden output')
+          vi.advanceTimersByTime(50)
+          expect(getPtyDataSendCalls()).toEqual([
+            [
+              'pty:data',
+              expect.objectContaining({ id, data: 'retained hidden output', background: true })
+            ]
+          ])
+          expect(mainWindow.webContents.send).not.toHaveBeenCalledWith(
+            'pty:modelRestoreNeeded',
+            expect.anything()
+          )
+
+          mainWindow.webContents.send.mockClear()
+          const queued = overflowPending
+            ? 'x'.repeat(TERMINAL_OUTPUT_BACKLOG_MIN_CAP_CHARS)
+            : 'queued output'
+          daemon.emitData(id, `${queued}\x1b[6n`)
+          setHidden(null, { id, hidden: true })
+          daemon.emitData(id, 'dropped output\x1b[c')
+          vi.advanceTimersByTime(50)
+
+          expect(daemon.setPtyBackgrounded).toHaveBeenLastCalledWith(id, true)
+          expect(mainWindow.webContents.send).toHaveBeenCalledWith(
+            'pty:modelRestoreNeeded',
+            expect.objectContaining({ id, reason: 'hidden-drop' })
+          )
+          expect(getPtyDataSendCalls()).toEqual([
+            ['pty:data', { id, data: '\x1b[6n', droppedOutput: true }]
+          ])
+        } finally {
+          vi.useRealTimers()
+        }
+      }
+    )
     it('surfaces the hidden-yet-visible contradiction in the snapshot and warns on drop', async () => {
       // Why: field snapshot v1.4.124-rc.2.perf — aggregates couldn't tell if the visible pane was hidden-gated; overlap counter + warn makes it decisive.
       vi.useFakeTimers()

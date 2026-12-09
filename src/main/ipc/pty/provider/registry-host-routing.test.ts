@@ -41,7 +41,7 @@ describe('PTY ids that name another host', () => {
       expect(() => getProviderForPty(ptyId)).toThrow()
       expect(tryGetProviderForPty(ptyId)).toBeUndefined()
       expect(hasPtyProviderForInspection(ptyId)).toBe(false)
-      expect(resizePtyFromRuntimeController(ptyId, 80, 24)).toBe(false)
+      expect(resizePtyFromRuntimeController({}, ptyId, 80, 24)).toBe(false)
       expect(await getCwdFromRuntimeController(ptyId)).toBeNull()
       expect(local.resize).not.toHaveBeenCalled()
       expect(local.getCwd).not.toHaveBeenCalled()

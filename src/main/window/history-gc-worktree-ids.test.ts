@@ -4,6 +4,7 @@
  * data-loss bug — that is what reverted #14863 (#14975).
  */
 import { describe, expect, it } from 'vitest'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { getKnownWorktreeIdsForHistoryGc } from './history-gc-worktree-ids'
 
@@ -19,7 +20,7 @@ describe('getKnownWorktreeIdsForHistoryGc', () => {
   it('includes git worktrees', () => {
     expect(
       getKnownWorktreeIdsForHistoryGc(store(['repo-1::/path/wt'], []), noOtherProfiles)
-    ).toEqual(new Set(['repo-1::/path/wt']))
+    ).toEqual(new Set(['repo-1::/path/wt', FLOATING_TERMINAL_WORKTREE_ID]))
   })
 
   // Why: a folder workspace's PTY carries `folder:<id>` as its worktree id, so
@@ -34,7 +35,16 @@ describe('getKnownWorktreeIdsForHistoryGc', () => {
 
     expect(live.has(folderWorkspaceKey('fw-1'))).toBe(true)
     expect(live.has(folderWorkspaceKey('fw-2'))).toBe(true)
-    expect(live.size).toBe(3)
+    expect(live.size).toBe(4)
+  })
+
+  // Why: the floating terminal spawns under a synthetic worktree id with no store row.
+  it('keeps floating terminal history live whenever real owners are known', () => {
+    expect(
+      getKnownWorktreeIdsForHistoryGc(store(['repo-1::/path/wt'], []), noOtherProfiles).has(
+        FLOATING_TERMINAL_WORKTREE_ID
+      )
+    ).toBe(true)
   })
 
   it('is empty only when there is genuinely nothing live', () => {
@@ -51,7 +61,13 @@ describe('getKnownWorktreeIdsForHistoryGc', () => {
     }))
 
     expect(live).toEqual(
-      new Set(['repo-1::/b', folderWorkspaceKey('fw-b'), 'repo-1::/a', folderWorkspaceKey('fw-a')])
+      new Set([
+        'repo-1::/b',
+        folderWorkspaceKey('fw-b'),
+        'repo-1::/a',
+        folderWorkspaceKey('fw-a'),
+        FLOATING_TERMINAL_WORKTREE_ID
+      ])
     )
   })
 

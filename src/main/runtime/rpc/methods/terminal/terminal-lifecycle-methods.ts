@@ -75,7 +75,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...(params.terminalColorQueryReplies
               ? { terminalColorQueryReplies: params.terminalColorQueryReplies }
               : {}),
-            title: params.title,
+            // as terminal rename: the name is stored trimmed, a blank one means the automatic title
+            title: params.title?.trim() || undefined,
             focus,
             activate,
             presentation,
@@ -96,7 +97,9 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           terminal.executionHostId
         )
       }
-      return { terminal }
+      const publicTerminal = { ...terminal }
+      delete publicTerminal.savedStartupCwd
+      return { terminal: publicTerminal }
     }
   }),
   defineMethod({
@@ -120,7 +123,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             await runtime.splitTerminal(params.terminal ?? '', {
               direction: params.direction,
               command: params.command,
-              env: params.env
+              env: params.env,
+              retrySplit: params.retrySplit
             })
     })
   }),

@@ -16,6 +16,7 @@ import { shellReadyMarkerComesFromLineEditor } from '../../shared/shell-ready-ma
 import { getRecoveredHistorySeedSegments } from './terminal-history-seed-segments'
 import { AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION, type CreateOrAttachResult } from './types'
 import { resolveSafePtyDefaultCwd } from '../providers/pty-default-cwd'
+import { probeRecoveredStartupCwdDirectory } from '../ipc/pty/host-env/startup-cwd-directory-exists'
 import { resolveUnixShellPath } from '../providers/local-pty-utils'
 import type { PtySpawnOptions, PtySpawnResult } from '../providers/pty-provider-contract'
 import { injectHistoryEnv, logHistoryInjection } from '../terminal-history'
@@ -142,7 +143,15 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       if (!restoreInfo) {
         return null
       }
-      return restoreInfo
+      const requestedCwd = opts.cwd ?? resolveSafePtyDefaultCwd()
+      // a recovered folder deleted since the crash yields to the request's already-resolved cwd
+      return {
+        ...restoreInfo,
+        cwd:
+          (await probeRecoveredStartupCwdDirectory(restoreInfo.cwd)) !== false
+            ? restoreInfo.cwd
+            : requestedCwd
+      }
     }
 
     if (this.killedSessionTombstones.has(sessionId)) {

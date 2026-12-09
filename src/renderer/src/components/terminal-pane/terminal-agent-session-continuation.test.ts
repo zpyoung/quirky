@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Terminal } from '@xterm/headless'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import {
   buildAgentSessionContinuationPrompt,
@@ -29,12 +30,14 @@ vi.mock('@/i18n/i18n', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
-function makePane(capturedText: string): ManagedPane {
-  return {
-    leafId: LEAF_ID,
-    serializeAddon: { serialize: vi.fn(() => capturedText) },
-    terminal: { focus: vi.fn() }
-  } as unknown as ManagedPane
+async function makePane(data: string): Promise<ManagedPane> {
+  const terminal = Object.assign(new Terminal({ cols: 80, rows: 4 }), { focus: vi.fn() })
+  onTestFinished(() => terminal.dispose())
+  const { promise, resolve } = Promise.withResolvers<void>()
+  terminal.write(data, resolve)
+  await promise
+  // SAFETY: Continuation only uses the leaf ID, terminal buffer and focus.
+  return { leafId: LEAF_ID, terminal } as unknown as ManagedPane
 }
 
 describe('buildAgentSessionContinuationPrompt', () => {
@@ -114,8 +117,9 @@ describe('prepareAgentSessionContinuationFromPane', () => {
     store.tabsByWorktree = { 'wt-1': [{ id: 'tab-1', launchAgent: 'claude' }] }
   })
 
-  it('prepares a generic request without serializing when a transcript exists', () => {
-    const pane = makePane('unused scrollback')
+  it('prepares a generic request without reading scrollback when a transcript exists', async () => {
+    const pane = await makePane('unused scrollback')
+    const readBuffer = vi.spyOn(pane.terminal, 'buffer', 'get')
     const request = prepareAgentSessionContinuationFromPane({
       pane,
       tabId: 'tab-1',
@@ -125,13 +129,14 @@ describe('prepareAgentSessionContinuationFromPane', () => {
       initialCwd: '/repo/worktree/packages/app'
     })
 
-    expect(pane.serializeAddon.serialize).not.toHaveBeenCalled()
+    expect(readBuffer).not.toHaveBeenCalled()
     expect(request).toMatchObject({
       worktreeId: 'wt-1',
       groupId: 'group-1',
       workspacePath: '/repo/worktree',
       initialCwd: '/repo/worktree/packages/app',
       source: {
+        capturedText: '',
         sourceAgent: 'claude',
         transcriptPath: '/home/u/.claude/session.jsonl'
       }
@@ -140,12 +145,12 @@ describe('prepareAgentSessionContinuationFromPane', () => {
 
   it.each(['opencode', 'opencode2'] as const)(
     'captures scrollback for a %s SQLite session',
-    (sourceAgent) => {
+    async (sourceAgent) => {
       store.agentStatusByPaneKey[`tab-1:${LEAF_ID}`] = {
         agentType: sourceAgent,
         providerSession: { transcriptPath: '/tmp/opencode.db#ses_proof' }
       }
-      const pane = makePane('latest terminal context')
+      const pane = await makePane('latest\x1b[2Cterminal context')
       const request = prepareAgentSessionContinuationFromPane({
         pane,
         tabId: 'tab-1',
@@ -154,17 +159,16 @@ describe('prepareAgentSessionContinuationFromPane', () => {
         workspacePath: '/repo',
         initialCwd: '/repo'
       })
-      expect(pane.serializeAddon.serialize).toHaveBeenCalledWith({ scrollback: 800 })
-      expect(request?.source.capturedText).toBe('latest terminal context')
+      expect(request?.source.capturedText).toBe('latest  terminal context')
       expect(buildAgentSessionContinuationPrompt(request!.source, 'focused')).toContain(
-        'latest terminal context'
+        'latest  terminal context'
       )
     }
   )
 
-  it('falls back to terminal capture when the provider transcript path is blank', () => {
+  it('falls back to terminal capture when the provider transcript path is blank', async () => {
     store.agentStatusByPaneKey[`tab-1:${LEAF_ID}`]!.providerSession = { transcriptPath: '   ' }
-    const pane = makePane('latest terminal context')
+    const pane = await makePane('latest terminal context')
 
     const request = prepareAgentSessionContinuationFromPane({
       pane,
@@ -175,7 +179,6 @@ describe('prepareAgentSessionContinuationFromPane', () => {
       initialCwd: '/repo/worktree'
     })
 
-    expect(pane.serializeAddon.serialize).toHaveBeenCalledWith({ scrollback: 800 })
     expect(request?.source).toMatchObject({
       capturedText: 'latest terminal context',
       transcriptPath: null

@@ -9,7 +9,7 @@ import {
 import type { ProcessTableRow } from '../../../shared/process-table-snapshot'
 import type { PtyChildProcessVerdict } from '../../../shared/terminal-process-inspection'
 
-function executableName(command: string): string {
+export function executableName(command: string): string {
   return getCommandTokenPathBasename(getFirstCommandToken(command)).replace(/^-/, '')
 }
 

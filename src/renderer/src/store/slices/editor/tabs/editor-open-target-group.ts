@@ -135,7 +135,7 @@ export function isLiveEditorOpenGroup(
   return liveLayoutGroupIds(state, worktreeId).has(groupId)
 }
 
-/** "Open in this group" only differs from automatic placement when the source has company. */
+/** "Open in new tab" only differs from automatic placement when the source has company. */
 export function canOpenLinkInSourceGroup(
   state: LinkPlacementState,
   workspaceId: string,

@@ -10,12 +10,12 @@ function xdgConfigDirs(home: string): string[] {
   return [path.posix.join(home, '.config', 'ghostty')]
 }
 
-// Why: Ghostty loads the modern filename before the legacy `config` fallback,
-// and later files in this order override earlier files.
+// Why: Ghostty loads the legacy `config` first, so config.ghostty overrides it;
+// later files in this order override earlier files.
 function withFilenames(dirs: string[]): string[] {
   return dirs.flatMap((dir) => [
-    path.posix.join(dir, 'config.ghostty'),
-    path.posix.join(dir, 'config')
+    path.posix.join(dir, 'config'),
+    path.posix.join(dir, 'config.ghostty')
   ])
 }
 
@@ -37,7 +37,7 @@ export function getGhosttyConfigPaths(): string[] {
       const appData = process.env.APPDATA || home
       const base = path.win32.join(appData, 'ghostty')
       // Why: path.win32.join preserves backslashes even when tests run on macOS/Linux.
-      return [path.win32.join(base, 'config.ghostty'), path.win32.join(base, 'config')]
+      return [path.win32.join(base, 'config'), path.win32.join(base, 'config.ghostty')]
     }
     case 'aix':
     case 'android':

@@ -19,10 +19,7 @@ import { useAppStore } from '@/store'
 import { auditPaneWeightParity } from './terminal-render-desync-weight-probe'
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/pane-fit'
 import { repairPaneWebglCanvasDprMismatch } from '@/lib/pane-manager/terminal-canvas-dpr-repair'
-import {
-  presentPaneViewport,
-  presentPaneViewportPreservingSynchronizedOutput
-} from '@/lib/pane-manager/pane-webgl-renderer'
+import { presentPaneViewport } from '@/lib/pane-manager/pane-webgl-renderer'
 
 const VISIBLE_RESUME_FLUSH_CHARS = 256 * 1024
 const WINDOW_WAKE_FLUSH_CHARS = 64 * 1024
@@ -87,14 +84,16 @@ export function resumeTerminalVisibility({
   let repairedDpr = false
   withSuppressedScrollTracking(() => {
     if (shouldUseLightTabResume) {
-      let flushedDeferredMetrics = false
+      let cellMetricsChanged = false
       for (const pane of manager.getPanes()) {
         if (flushDeferredPaneMetricOptionsIfMeasurable(pane)) {
-          flushedDeferredMetrics = true
+          cellMetricsChanged = true
         }
         // Why here: the light path neither recreates WebGL nor fits, so a dpr
         // change that landed while this tab was hidden has no other repair point.
-        repairPaneWebglCanvasDprMismatch(pane)
+        if (repairPaneWebglCanvasDprMismatch(pane)) {
+          cellMetricsChanged = true
+        }
       }
       auditPaneWeightParity(manager.getPanes(), useAppStore.getState().settings)
       // Why: intra-worktree tab switches only toggle the overlay. Keeping
@@ -102,9 +101,10 @@ export function resumeTerminalVisibility({
       // overlay's delayed geometry fit. Still request hidden-output recovery:
       // agent TUIs can suppress hidden bytes until the pane is foregrounded.
       requestLightTabBacklogRecovery(manager)
-      if (flushedDeferredMetrics) {
-        // Why: the light path normally skips fitting, but flushed metrics changed
-        // cell size — refit so cols/rows match before the overlay settles.
+      if (cellMetricsChanged) {
+        // Why: the light path normally skips fitting, but flushed metrics or a
+        // hidden-time DPR change altered cell size — refit so cols/rows match
+        // before the overlay settles.
         manager.fitAllRevealedPanes()
       }
       if (isActive && !isChatViewMode) {
@@ -138,7 +138,7 @@ export function resumeTerminalVisibility({
       // present now; the settled rebuild is two frames out and would otherwise
       // leave pre-hide pixels composited until then.
       for (const pane of manager.getPanes()) {
-        presentPaneViewportPreservingSynchronizedOutput(pane)
+        presentPaneViewport(pane)
       }
       // Settled present covers attach/measure races; the shared atlas is still valid (renderers rebuild their model on page-layout changes), so re-rasterizing every glyph is waste.
       manager.scheduleRevealPresent()

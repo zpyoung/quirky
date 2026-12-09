@@ -230,6 +230,7 @@ export function installSessionReconcileDispose(session: ConnectPanePtySession): 
       session.cleanupHiddenOutputRestoreDeferredRetry()
       session.cleanupHiddenOutputRestoreForegroundDeadline()
       session.cleanupHiddenOutputRestoreFloodRepaint()
+      session.flushRemoteProgramRedraw()
       session.unregisterBacklogRecovery?.()
       session.unregisterBacklogRecovery = null
       session.unregisterDocumentVisibilityRecovery?.()

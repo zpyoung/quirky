@@ -101,14 +101,14 @@ background = #1a1a1a
     const result = await previewGhosttyImport(createStore())
 
     expect(result.found).toBe(true)
-    expect(result.configPath).toBe('/Users/alice/.config/ghostty/config.ghostty')
+    expect(result.configPath).toBe('/Users/alice/.config/ghostty/config')
     expect(result.configPaths).toEqual([
-      '/Users/alice/.config/ghostty/config.ghostty',
-      '/Users/alice/.config/ghostty/config'
+      '/Users/alice/.config/ghostty/config',
+      '/Users/alice/.config/ghostty/config.ghostty'
     ])
     expect(result.diff).toEqual({
       terminalFontFamily: 'JetBrains Mono',
-      terminalFontSize: 18,
+      terminalFontSize: 22,
       terminalColorOverrides: { background: '#1a1a1a' }
     })
     expect(result.unsupportedKeys).toEqual([])
@@ -116,8 +116,8 @@ background = #1a1a1a
 
   it('keeps successfully imported settings when a later config cannot be read', async () => {
     delete process.env.XDG_CONFIG_HOME
-    const firstPath = '/Users/alice/.config/ghostty/config.ghostty'
-    const unreadablePath = '/Users/alice/.config/ghostty/config'
+    const firstPath = '/Users/alice/.config/ghostty/config'
+    const unreadablePath = '/Users/alice/.config/ghostty/config.ghostty'
     statMock.mockImplementation(async (p: string) => {
       if (p === firstPath || p === unreadablePath) {
         return { isFile: () => true, size: 128 }
@@ -143,8 +143,8 @@ background = #1a1a1a
 
   it('keeps successfully imported settings when a later config is too large', async () => {
     delete process.env.XDG_CONFIG_HOME
-    const firstPath = '/Users/alice/.config/ghostty/config.ghostty'
-    const oversizedPath = '/Users/alice/.config/ghostty/config'
+    const firstPath = '/Users/alice/.config/ghostty/config'
+    const oversizedPath = '/Users/alice/.config/ghostty/config.ghostty'
     statMock.mockImplementation(async (p: string) => {
       if (p === firstPath) {
         return { isFile: () => true, size: 128 }

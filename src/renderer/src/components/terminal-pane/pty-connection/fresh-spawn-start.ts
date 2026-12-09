@@ -3,7 +3,6 @@ import type { SpawnDeferralReason } from '../../../../../shared/host-spawn-admis
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { useAppStore } from '@/store'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktree-delete-state-types'
-import { PROCESS_BOUNDARY_GROUND } from '../../../../../shared/terminal-mode-reset-profiles'
 import { hasPtySerializer } from '../pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 
@@ -62,7 +61,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     session.resetFreshSpawnFollowOutput()
     // Why: a fresh spawn is a new process, so a restart-in-place must not
     // inherit the old TUI's screen, mouse or kitty modes in xterm or the mirror.
-    session.writeInputModeGround(PROCESS_BOUNDARY_GROUND)
+    session.groundInputModesForNewProcess()
     session.prepareFreshShellViewportForSpawn(options)
     const coldRestoreOverride =
       startupOverride && 'launchConfig' in startupOverride
@@ -164,6 +163,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         // field; either way remote evidence must remain client-only
         // unverifiable until a stamped attach result arrives.
         session.remotePtyIncarnationId = connectResult?.incarnationId ?? null
+        session.noteBoundProcessIncarnation(connectResult?.incarnationId)
         if (connectResult?.isReattach) {
           session.pendingStartupCommand = null
           const accepted = await session.handleReattachResult(
@@ -212,7 +212,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           } else if (coldRestoreOverride?.hasSleepingRecord) {
             session.showSessionRestoredBanner()
           }
-          session.clearSleepingRecordAfterColdRestoreSpawn(coldRestoreOverride)
+          session.keepResumeRecordAfterColdRestoreSpawn(coldRestoreOverride)
         } else if (
           session.paneStartup?.launchConfig ||
           (startupOverride && 'launchConfig' in startupOverride)

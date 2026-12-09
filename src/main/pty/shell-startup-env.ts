@@ -45,11 +45,7 @@ function parseAssignedValue(
     }
     // Why: strip trailing unquoted `# comment` first so quoted values like
     // `"$HOME/.opencode" # note` survive intact for unquoteShellValue.
-    const decommented = stripTrailingComment(match[2])
-    const { text, quoted } = unquoteShellValue(decommented)
-    // Why: $HOME / ${HOME} / ~ expansion mimics what the live shell would
-    // do for double-quoted and unquoted values; single-quoted is literal.
-    const expanded = quoted === "'" ? text : expandHome(text, home)
+    const expanded = expandShellWord(stripTrailingComment(match[2]), home)
     if (expanded.length > 0) {
       lastMatch = expanded
     }
@@ -145,6 +141,33 @@ function zshStartupFilePaths(home: string): readonly string[] {
   return [zshEnvPath, ...ZSH_AFTER_ENV_FILES.map((file) => posix.join(zshDir, file))]
 }
 
+// Escapes and unquoted whitespace fall back to whole-value unquoting.
+const SHELL_WORD_SEGMENT = /'[^']*'|"[^"\\]*"|[^'"\s\\]+/gy
+
+// Why: $HOME / ${HOME} / ~ expansion mimics what the live shell would do for
+// double-quoted and unquoted parts; single-quoted parts stay literal.
+function expandShellWord(value: string, home: string): string {
+  const trimmed = value.trim()
+  const segments = trimmed.match(SHELL_WORD_SEGMENT) ?? []
+  if (segments.length < 2 || segments.join('') !== trimmed) {
+    const { text, quoted } = unquoteShellValue(trimmed)
+    return quoted === "'" ? text : expandHome(text, home)
+  }
+  // Adjacent quoted and bare parts form one word, e.g. "$HOME"/.config.
+  return segments
+    .map((segment, index) => {
+      if (segment.startsWith("'")) {
+        return segment.slice(1, -1)
+      }
+      if (segment.startsWith('"')) {
+        return expandHomeVariable(segment.slice(1, -1), home)
+      }
+      // tilde expands only at the start of an unquoted word
+      return index === 0 ? expandHome(segment, home) : expandHomeVariable(segment, home)
+    })
+    .join('')
+}
+
 function unquoteShellValue(value: string): { text: string; quoted: '"' | "'" | null } {
   const trimmed = value.trim()
   if (trimmed.length >= 2) {
@@ -181,12 +204,13 @@ export function stripTrailingComment(value: string): string {
 }
 
 function expandHome(value: string, home: string): string {
+  return expandHomeVariable(value.replace(/^~(?=$|\/)/, home), home)
+}
+
+function expandHomeVariable(value: string, home: string): string {
   // Why: word boundary on $HOME so $HOMER / $HOMEPATH / $HOME_DIR are NOT
   // partially expanded into a path that doesn't match the live shell.
-  return value
-    .replace(/^~(?=$|\/)/, home)
-    .replace(/\$\{HOME\}/g, home)
-    .replace(/\$HOME(?![A-Za-z0-9_])/g, home)
+  return value.replace(/\$\{HOME\}/g, home).replace(/\$HOME(?![A-Za-z0-9_])/g, home)
 }
 
 export const SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES = 256

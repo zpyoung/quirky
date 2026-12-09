@@ -23,7 +23,6 @@ import { collectWorktreePtyIds } from './worktree-pty-collection'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { summarizeWorktreePtyStopVerdict } from '../../worktree-pty-stop-verdict'
-import { describeMobileSessionTabCloseRefusal } from '../../mobile-session-tab-close-refusal-message'
 import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
 import { anySleepKeyNames, hostSleepKey, resolveSleepScope } from './worktree-terminal-sleep-key'
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
@@ -73,18 +72,7 @@ export abstract class QuirkyRuntimeWithStopTerminalsForWorktree extends QuirkyRu
           snapshot.tabs.flatMap((tab) => (tab.type === 'terminal' ? [tab.parentTabId] : []))
         )
       ]
-      let closed = 0
-      for (const parentTabId of parentTabIds) {
-        const result = await this.closeMobileSessionTab(`id:${worktree.id}`, parentTabId, {
-          reason: 'user',
-          force: true,
-          localPtyTeardownOwnedExternally: true
-        })
-        if (result.refused) {
-          throw new Error(describeMobileSessionTabCloseRefusal(result.refusalReason))
-        }
-        closed += 1
-      }
+      const closed = await this.closeWorktreeTabsOwingPtyStops(worktree.id, parentTabIds)
       await this.clearWorktreeTerminalResumeRecords(worktree.id, sessionHostId, parentTabIds)
       const { stopped } = await this.stopTerminalsForWorktree(`id:${worktree.id}`, {
         resolvedWorktreeId: worktree.id,

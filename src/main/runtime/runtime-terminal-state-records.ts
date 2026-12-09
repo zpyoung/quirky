@@ -160,6 +160,10 @@ export type RuntimeHeadlessTerminal = {
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
+  /** Output seq a renderer hydration seed already painted; queued live chunks at/below it are not rewritten. */
+  rendererSeedSeq?: number
+  /** Unfinished escape from skipped seed-covered chunks, written before the next uncovered chunk. */
+  rendererSeedEscapeTail?: string
   /** The grid a reattach reflowed the model onto, until a PTY resize off it repaints the TUI. */
   unrepaintedReflowGrid?: { cols: number; rows: number }
 }
@@ -178,6 +182,12 @@ export type ProviderBufferAcquisition = {
   scrollbackRows: number
   promise: Promise<PtyProviderBufferSnapshot | null>
   timedOut: boolean
+}
+
+/** ANSI and visible-projection captures are kept apart because a projection cannot be replayed. */
+export type ProviderBufferAcquisitions = {
+  ansi?: ProviderBufferAcquisition
+  visible?: ProviderBufferAcquisition
 }
 
 export type RuntimeTerminalBufferSnapshot = {

@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  loginPreflightExecFileMock,
-  spawnMock,
-  openCodeBuildPtyEnvMock
-} from './pty-ipc-mock-registry'
+import type * as ProcessHost from '@quirky/process-host'
+import { spawnMock, openCodeBuildPtyEnvMock } from './pty-ipc-mock-registry'
 import { posixOnlyIt } from './pty-ipc-test-constants'
 import { setupPtyIpcSuite } from './pty-ipc-test-harness'
 import { userInfo } from 'node:os'
@@ -17,9 +14,22 @@ import { getShellReadyWrapperRoot } from '../providers/local-pty-shell-ready-wra
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
 vi.mock('node-pty', () => import('./pty-ipc-mock-registry').then((m) => m.nodePtyModuleMock()))
-vi.mock('node:child_process', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).childProcessModuleMock(await importOriginal())
-)
+vi.mock('@quirky/process-host', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProcessHost>()
+  const runProcess: typeof actual.runProcess = async (spec, outputCapture) => {
+    if (spec.program !== '/usr/bin/login') {
+      return actual.runProcess(spec, outputCapture)
+    }
+    return {
+      code: 0,
+      signal: null,
+      stdout: 'QUIRKY_LOGIN_PREFLIGHT_OK',
+      stderr: '',
+      timedOut: false
+    }
+  }
+  return { ...actual, runProcess }
+})
 vi.mock('../opencode/hook-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.openCodeHookServiceModuleMock())
 )
@@ -60,17 +70,6 @@ describe('registerPtyHandlers', () => {
     // Re-enable the TCC login wrapper the suite-level beforeEach disables.
     delete process.env.QUIRKY_DISABLE_MACOS_LOGIN_SHELL
     process.env.SHELL = '/bin/zsh'
-    loginPreflightExecFileMock.mockImplementation(
-      (
-        _file: string,
-        _args: string[],
-        _options: unknown,
-        callback: (error: Error | null, stdout: string, stderr: string) => void
-      ) => {
-        callback(null, 'QUIRKY_LOGIN_PREFLIGHT_OK', '')
-        return { stdin: { end: vi.fn() } }
-      }
-    )
     resetMacosLoginShellPreflightForTests()
 
     try {

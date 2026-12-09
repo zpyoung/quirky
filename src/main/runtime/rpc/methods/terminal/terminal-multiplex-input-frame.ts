@@ -10,6 +10,13 @@ import type {
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 
+function isInputLocked(
+  runtime: TerminalMultiplexConnection['runtime'],
+  stream: TerminalMultiplexStream
+): boolean {
+  return isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)
+}
+
 export function handleMultiplexInputFrame(
   state: TerminalMultiplexConnection,
   inputSequenceLedger: TerminalInputSequenceLedger,
@@ -25,11 +32,11 @@ export function handleMultiplexInputFrame(
   // Why 'applied' for locked or unclaimed input: it is dropped by policy, and a replay must not run it later.
   // Empty sequenced input is how a client fills the slot of input it gave up, so later input can follow.
   const deliver = async (): Promise<TerminalInputWriteOutcome> => {
-    if (!text || isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)) {
+    if (!text || isInputLocked(runtime, stream)) {
       return 'applied'
     }
     const claimed = await inputClaimTail
-    if (!claimed || isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)) {
+    if (!claimed || isInputLocked(runtime, stream)) {
       return 'applied'
     }
     const outcome = await sendTerminalStreamInput(runtime, {
@@ -50,7 +57,10 @@ export function handleMultiplexInputFrame(
         : 'delivery-unknown'
   }
   if (inputSessionId === null) {
-    void deliver()
+    if (!text || isInputLocked(runtime, stream)) {
+      return
+    }
+    stream.unsequencedInputTail = stream.unsequencedInputTail.then(deliver).catch(() => undefined)
     return
   }
   // Why every frame is answered, duplicates too: the client resends until acked, and an earlier

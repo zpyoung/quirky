@@ -1,12 +1,16 @@
 import { QuirkyRuntimeWithCreatePtyHeadlessTerminalState } from './headless-terminal-state'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal-osc-link-ranges'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
+import type {
+  PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions
+} from '../../../providers/pty-provider-contract'
+import type { ProviderBufferAcquisitions } from '../../runtime-terminal-state-records'
 import { withTimeout } from '../../runtime-async-boundaries'
 
 export abstract class QuirkyRuntimeWithSerializeTerminalBufferFromAvailableState extends QuirkyRuntimeWithCreatePtyHeadlessTerminalState {
   protected abstract captureProviderTerminalBuffer(
     ptyId: string,
-    opts: { scrollbackRows?: number },
+    opts: PtyProviderBufferSnapshotOptions,
     generation: number
   ): Promise<PtyProviderBufferSnapshot | null>
 
@@ -121,12 +125,30 @@ export abstract class QuirkyRuntimeWithSerializeTerminalBufferFromAvailableState
 
   protected async serializeProviderTerminalBuffer(
     ptyId: string,
-    opts: { scrollbackRows?: number } = {},
+    opts: PtyProviderBufferSnapshotOptions = {},
     wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
   ): Promise<PtyProviderBufferSnapshot | null> {
     const generation = this.getPtyLifecycleGeneration(ptyId)
-    const scrollbackRows = Math.max(0, Math.floor(opts.scrollbackRows ?? 0))
-    let acquisition = this.providerBufferAcquisitionsByPtyId.get(ptyId)
+    const scrollbackRows = opts.visibleProjection
+      ? 0
+      : Math.max(0, Math.floor(opts.scrollbackRows ?? 0))
+    const acquisitions: ProviderBufferAcquisitions =
+      this.providerBufferAcquisitionsByPtyId.get(ptyId) ?? {}
+    // a projection is not replayable, so ANSI readers never share a visible acquisition
+    const kind =
+      opts.visibleProjection && this.ptyController?.supportsVisibleProjectionSnapshot?.(ptyId)
+        ? 'visible'
+        : 'ansi'
+    let acquisition = acquisitions[kind]
+    const ansi = acquisitions.ansi
+    if (
+      kind === 'visible' &&
+      (acquisition?.generation !== generation || acquisition.timedOut) &&
+      ansi?.generation === generation &&
+      !ansi.timedOut
+    ) {
+      acquisition = ansi
+    }
     if (acquisition?.generation === generation && acquisition.timedOut) {
       return null
     }
@@ -135,12 +157,23 @@ export abstract class QuirkyRuntimeWithSerializeTerminalBufferFromAvailableState
       acquisition.generation !== generation ||
       acquisition.scrollbackRows < scrollbackRows
     ) {
-      const promise = this.captureProviderTerminalBuffer(ptyId, opts, generation)
-      acquisition = { generation, scrollbackRows, promise, timedOut: false }
-      this.providerBufferAcquisitionsByPtyId.set(ptyId, acquisition)
+      const captureOptions =
+        opts.visibleProjection && kind === 'ansi' ? { scrollbackRows: 0 } : opts
+      const promise = this.captureProviderTerminalBuffer(ptyId, captureOptions, generation)
+      const created = { generation, scrollbackRows, promise, timedOut: false }
+      acquisition = created
+      acquisitions[kind] = created
+      this.providerBufferAcquisitionsByPtyId.set(ptyId, acquisitions)
       void promise.finally(() => {
-        if (this.providerBufferAcquisitionsByPtyId.get(ptyId) === acquisition) {
-          this.providerBufferAcquisitionsByPtyId.delete(ptyId)
+        if (acquisitions[kind] === created) {
+          delete acquisitions[kind]
+          if (
+            !acquisitions.ansi &&
+            !acquisitions.visible &&
+            this.providerBufferAcquisitionsByPtyId.get(ptyId) === acquisitions
+          ) {
+            this.providerBufferAcquisitionsByPtyId.delete(ptyId)
+          }
         }
       })
     }

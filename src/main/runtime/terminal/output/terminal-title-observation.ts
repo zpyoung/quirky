@@ -28,10 +28,6 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
     pty: RuntimePtyWorktreeRecord,
     title: string
   ): boolean
-  protected abstract getPendingForegroundAgentRefreshForTitle(
-    ptyId: string,
-    titleObservedAt: number
-  ): Promise<boolean> | undefined
   protected abstract delayPtyBackedMobileSnapshotForForegroundAgent(
     ptyId: string,
     titleObservedAt: number,
@@ -191,9 +187,8 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
       if (prevStatus !== agentStatus) {
         foregroundRefresh = this.ptyForegroundAgent.refresh(ptyId, observedAt)
       } else if (shouldDelayMobileSnapshot) {
-        // Why: same-status compatible title changes can arrive before the
-        // foreground owner probe settles; publishing them would flicker.
-        foregroundRefresh = this.getPendingForegroundAgentRefreshForTitle(ptyId, observedAt)
+        // Retry after the newest same-status title only if the pending probe finds no owner.
+        foregroundRefresh = this.ptyForegroundAgent.coalesceTitle(ptyId, observedAt)
       }
       if (foregroundRefresh && shouldDelayMobileSnapshot) {
         // Why: report "unchanged" so the per-chunk batch skips the mobile

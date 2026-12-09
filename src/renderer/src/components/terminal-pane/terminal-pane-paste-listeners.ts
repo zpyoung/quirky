@@ -1,4 +1,5 @@
 import { useAppStore } from '../../store'
+import { recordRecentTerminalImage } from './recent-terminal-images'
 import { getConnectionId } from '@/lib/connection-context'
 import { resolveTerminalPasteRuntimeEnvironmentId } from './terminal-paste-runtime'
 import { keybindingMatchesAction } from '../../../../shared/keybindings'
@@ -16,6 +17,7 @@ import {
 } from '@/lib/app-menu-selection-actions'
 import { isEditableTarget } from '@/lib/editable-target'
 import { copyTerminalSelection } from './terminal-selection-copy'
+import { synchronizeTerminalKeyboardPane } from './terminal-keyboard-pane-resolution'
 import { isTerminalPasteOwnedByChat as isInsideNativeChatCover } from './fork-terminal-dock/terminal-dock-paste-yield'
 import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
 import {
@@ -44,7 +46,7 @@ export function registerTerminalPanePasteListeners({
     setTerminalError,
     worktreeId
   } = controller
-  const { executePanePasteText, pasteFromClipboard } = execution
+  const { createPaneClipboardCopiedFiles, executePanePasteText, pasteFromClipboard } = execution
   let suppressNextNativePaste = false
   let pasteSuppressionTimerId: number | null = null
   const shouldSuppressNativePaste = (event: KeyboardEvent): boolean => {
@@ -174,7 +176,8 @@ export function registerTerminalPanePasteListeners({
     if (!manager) {
       return
     }
-    const pane = manager.getActivePane() ?? manager.getPanes()[0]
+    // menu pastes skip keydown's active-pane repair, so focus moved without a pointerdown would target a stale pane
+    const pane = synchronizeTerminalKeyboardPane(manager, activeElementAtDispatch)
     if (!pane) {
       return
     }
@@ -187,9 +190,11 @@ export function registerTerminalPanePasteListeners({
     void pasteTerminalClipboard({
       readClipboardText: window.api.ui.readClipboardText,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
+      copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,
       runtimeEnvironmentId,
       forceBracketedMultilineTextPaste,
+      onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
       pasteText: (text, options) =>
         executePanePasteText(pane, 'app-menu', activeElementAtDispatch, text, options),
       onTextPasteError: () =>

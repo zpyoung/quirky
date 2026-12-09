@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Terminal } from '@xterm/headless'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 
@@ -62,16 +63,14 @@ vi.mock('sonner', () => ({
   toast: mockToast
 }))
 
-function makePane(capturedText: string): ManagedPane {
-  return {
-    leafId: LEAF_ID,
-    serializeAddon: {
-      serialize: vi.fn(() => capturedText)
-    },
-    terminal: {
-      focus: vi.fn()
-    }
-  } as unknown as ManagedPane
+async function makePane(data: string): Promise<ManagedPane> {
+  const terminal = Object.assign(new Terminal({ cols: 80, rows: 4 }), { focus: vi.fn() })
+  onTestFinished(() => terminal.dispose())
+  const { promise, resolve } = Promise.withResolvers<void>()
+  terminal.write(data, resolve)
+  await promise
+  // SAFETY: Fork and copy only use the leaf ID, terminal buffer and focus.
+  return { leafId: LEAF_ID, terminal } as unknown as ManagedPane
 }
 
 describe('forkAgentSessionFromPane', () => {
@@ -136,7 +135,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: compare OAuth options'),
+      pane: await makePane('User: compare\x1b[2COAuth options'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: 'group-1'
@@ -161,7 +160,7 @@ describe('forkAgentSessionFromPane', () => {
       expect.objectContaining({
         agent: 'codex',
         worktreeId: 'wt-fork',
-        prompt: expect.stringContaining('User: compare OAuth options'),
+        prompt: expect.stringContaining('User: compare  OAuth options'),
         promptDelivery: 'draft',
         launchSource: 'terminal_context_menu'
       })
@@ -181,7 +180,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: compare OAuth options'),
+      pane: await makePane('User: compare OAuth options'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: 'group-1'
@@ -199,7 +198,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: compare OAuth options'),
+      pane: await makePane('User: compare OAuth options'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: 'group-1'
@@ -230,7 +229,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: compare OAuth options'),
+      pane: await makePane('User: compare OAuth options'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: 'group-1'
@@ -262,7 +261,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: compare OAuth options'),
+      pane: await makePane('User: compare OAuth options'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: 'group-1'
@@ -302,7 +301,7 @@ describe('forkAgentSessionFromPane', () => {
         await import('./terminal-agent-session-fork')
 
       const prepared = prepareAgentSessionForkFromPane({
-        pane: makePane('User: compare OAuth options'),
+        pane: await makePane('User: compare OAuth options'),
         tabId: 'tab-1',
         worktreeId: 'wt-1',
         groupId: null
@@ -334,7 +333,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: compare OAuth options'),
+      pane: await makePane('User: compare OAuth options'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: null
@@ -362,7 +361,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: compare OAuth options'),
+      pane: await makePane('User: compare OAuth options'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: null
@@ -397,7 +396,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: compare OAuth options'),
+      pane: await makePane('User: compare OAuth options'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: null
@@ -413,7 +412,7 @@ describe('forkAgentSessionFromPane', () => {
   })
 
   it('creates a top-level workspace fork and copies context when the source agent cannot be resolved', async () => {
-    const pane = makePane('Assistant: here is the current plan')
+    const pane = await makePane('Assistant: here is the current plan')
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
@@ -459,7 +458,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('Assistant: plan'),
+      pane: await makePane('Assistant: plan'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: null
@@ -475,7 +474,7 @@ describe('forkAgentSessionFromPane', () => {
       displayName: 'scratch',
       branch: ''
     })
-    const pane = makePane('User: summarize this scratch plan')
+    const pane = await makePane('User: summarize this scratch plan')
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
@@ -507,7 +506,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: fork this blocked workspace'),
+      pane: await makePane('User: fork this blocked workspace'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: null
@@ -531,7 +530,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: fork this folder workspace'),
+      pane: await makePane('User: fork this folder workspace'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: null
@@ -554,7 +553,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: fork this floating terminal'),
+      pane: await makePane('User: fork this floating terminal'),
       tabId: 'tab-1',
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       groupId: null
@@ -572,7 +571,7 @@ describe('forkAgentSessionFromPane', () => {
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
-      pane: makePane('User: carry this context forward'),
+      pane: await makePane('User: carry this context forward'),
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       groupId: null
@@ -588,7 +587,7 @@ describe('forkAgentSessionFromPane', () => {
       [`tab-1:${LEAF_ID}`]: { agentType: 'codex' }
     }
     mockLaunchAgentInNewTab.mockReturnValueOnce(null)
-    const pane = makePane('Assistant: current implementation notes')
+    const pane = await makePane('Assistant: current implementation notes')
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
@@ -610,7 +609,7 @@ describe('forkAgentSessionFromPane', () => {
 
   it('surfaces clipboard failures instead of closing the fallback path silently', async () => {
     mockWriteClipboardText.mockRejectedValueOnce(new Error('clipboard denied'))
-    const pane = makePane('Assistant: copy fallback context')
+    const pane = await makePane('Assistant: copy fallback context')
     const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
 
     await forkAgentSessionFromPane({
@@ -636,18 +635,15 @@ describe('copyAgentSessionContextFromPane', () => {
   })
 
   it('copies the bounded transcript without the fork prompt framing', async () => {
-    const pane = makePane('User: standalone copy\nAssistant: acknowledged')
+    const pane = await makePane('User: standalone\x1b[2Ccopy\r\nAssistant: acknowledged')
     const { copyAgentSessionContextFromPane } = await import('./terminal-agent-session-fork')
 
     const copied = await copyAgentSessionContextFromPane(pane)
 
     expect(copied).toBe(true)
-    expect(mockWriteClipboardText).toHaveBeenCalledTimes(1)
-    const clipped = (mockWriteClipboardText.mock.calls as unknown as string[][])[0][0]
-    expect(clipped).toContain('User: standalone copy')
-    // Why: standalone copy must not carry the fork header/footer the dialog adds.
-    expect(clipped).not.toContain('fork of an existing Quirky agent session')
-    expect(clipped).not.toContain('wait for my next instruction')
+    expect(mockWriteClipboardText).toHaveBeenCalledExactlyOnceWith(
+      'User: standalone  copy\nAssistant: acknowledged'
+    )
     expect(mockToast.message).toHaveBeenCalledWith('Context copied')
     expect(mockToast.message).not.toHaveBeenCalledWith(
       'Fork context copied. Launch an agent and paste it to start the fork.'
@@ -656,7 +652,7 @@ describe('copyAgentSessionContextFromPane', () => {
   })
 
   it('shows a copy-specific empty-context error without writing the clipboard', async () => {
-    const pane = makePane('\x1b[0m\r\n\x1bc\x07')
+    const pane = await makePane('\x1b[0m\r\n\x1bc\x07')
     const { copyAgentSessionContextFromPane } = await import('./terminal-agent-session-fork')
 
     const copied = await copyAgentSessionContextFromPane(pane)
@@ -669,7 +665,7 @@ describe('copyAgentSessionContextFromPane', () => {
 
   it('surfaces clipboard write failures', async () => {
     mockWriteClipboardText.mockRejectedValueOnce(new Error('clipboard denied'))
-    const pane = makePane('User: copy this')
+    const pane = await makePane('User: copy this')
     const { copyAgentSessionContextFromPane } = await import('./terminal-agent-session-fork')
 
     const copied = await copyAgentSessionContextFromPane(pane)

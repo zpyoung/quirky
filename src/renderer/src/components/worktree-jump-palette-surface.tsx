@@ -1,4 +1,5 @@
 import { ShortcutKeyCombo } from './ShortcutKeyCombo'
+import { isCommandInputCaretKey } from '@/lib/command-input-caret-keys'
 import { WorktreeJumpPaletteTaskSearchStatus } from './worktree-jump-palette-task-search-status'
 import type React from 'react'
 import { CommandDialog, CommandEmpty, CommandInput, CommandList } from '@/components/ui/command'
@@ -60,7 +61,8 @@ export function WorktreeJumpPaletteSurface({
           }
           if (
             controller.selectionMovedByUserRef &&
-            ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key)
+            ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key) &&
+            !(event.target instanceof HTMLInputElement && isCommandInputCaretKey(event))
           ) {
             controller.selectionMovedByUserRef.current = true
           }

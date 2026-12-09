@@ -8,6 +8,18 @@ afterEach(() => {
 })
 
 describe('createTerminalGitHubPRLinkDetector', () => {
+  it.each([
+    'Opened https://github.com/o/r/pull/5: ready for review\n',
+    'Opened https://github.com/o/r/pull/5!\n',
+    'Opened https://github.com/o/r/pull/5?\n',
+    'Opened `https://github.com/o/r/pull/5` for review\n',
+    'Opened **https://github.com/o/r/pull/5** for review\n'
+  ])('finds the pull request in %j', (output) => {
+    const observe = createTerminalGitHubPRLinkDetector()
+
+    expect(observe(output).map((link) => link.url)).toEqual(['https://github.com/o/r/pull/5'])
+  })
+
   it('extracts GitHub pull request URLs from terminal output', () => {
     const observe = createTerminalGitHubPRLinkDetector()
 
