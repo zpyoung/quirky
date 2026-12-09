@@ -84,7 +84,8 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
     }),
     'expo-image-picker': () => ({
       launchImageLibraryAsync: () => Promise.resolve({ canceled: true }),
-      requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: false })
+      requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: false }),
+      UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }
     }),
     'expo-file-system': () => ({
       File: class {
