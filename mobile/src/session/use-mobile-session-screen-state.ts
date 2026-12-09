@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo } from 'react'
-import { Animated, type ScrollView } from 'react-native'
+import { Animated } from 'react-native'
 import type { MobileTerminalLinkOpenMode } from '../storage/preferences'
 import type { TerminalKeyboardAvoidanceMetrics } from '../terminal/terminal-webview-contract'
 import {
@@ -62,11 +62,6 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   // Preserve an explicit phone tab pick while a host snapshot is transiently incomplete.
   const selectedSessionTabIdRef = useRef<string | null>(null)
   // Auto-scroll the tab strip so the desktop-synced active tab is revealed without a manual scroll.
-  const tabStripRef = useRef<ScrollView>(null)
-  const tabStripOffsetRef = useRef(0)
-  const tabStripViewportWidthRef = useRef(0)
-  const tabStripContentWidthRef = useRef(0)
-  const tabLayoutsRef = useRef<Map<string, { x: number; width: number }>>(new Map())
   const [markdownDocs, setMarkdownDocs] = useState<Map<string, MarkdownDocState>>(new Map())
   const markdownDocsRef = useRef<Map<string, MarkdownDocState>>(new Map())
   const [fileDocs, setFileDocs] = useState<Map<string, FileDocState>>(new Map())
@@ -168,11 +163,6 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setActiveSessionTabId,
     activeSessionTabIdRef,
     selectedSessionTabIdRef,
-    tabStripRef,
-    tabStripOffsetRef,
-    tabStripViewportWidthRef,
-    tabStripContentWidthRef,
-    tabLayoutsRef,
     markdownDocs,
     setMarkdownDocs,
     markdownDocsRef,

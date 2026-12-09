@@ -1,9 +1,8 @@
-import { useEffect, useCallback, useRef } from 'react'
+import { useEffect, useCallback } from 'react'
 import { useSoftKeyboard } from '../platform/keyboard-occlusion'
 import { useTerminalViewportRefit } from '../terminal/terminal-viewport-refit'
 import { removeCustomKey, type CustomKey } from '../terminal/terminal-custom-keys'
 import { writeLastVisitedWorktree } from '../worktree/last-visited-worktree-repo'
-import { resolveTabStripScrollOffset } from './tab-strip-scroll'
 import type { MobileSessionLifecycleModel } from './use-mobile-session-lifecycle'
 
 /**
@@ -24,11 +23,6 @@ export type MobileSessionKeyboardScope = Pick<
   | 'setShowCustomKeyModal'
   | 'showNativeChatRef'
   | 'subscribeToTerminal'
-  | 'tabLayoutsRef'
-  | 'tabStripContentWidthRef'
-  | 'tabStripOffsetRef'
-  | 'tabStripRef'
-  | 'tabStripViewportWidthRef'
   | 'terminalFrameRef'
   | 'terminalRefs'
   | 'terminals'
@@ -48,11 +42,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     terminals,
     terminalTextScale,
     activeSessionTabId,
-    tabStripRef,
-    tabStripOffsetRef,
-    tabStripViewportWidthRef,
-    tabStripContentWidthRef,
-    tabLayoutsRef,
     setCustomKeys,
     setShowCustomKeyModal,
     setKeyboardHeight,
@@ -100,57 +89,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     setKeyboardHeight(softKeyboard.height)
   }, [setKeyboardHeight, softKeyboard.height])
 
-  const heldTabStripRevealRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const cancelHeldTabStripReveal = useCallback(() => {
-    if (heldTabStripRevealRef.current) {
-      clearTimeout(heldTabStripRevealRef.current)
-      heldTabStripRevealRef.current = null
-    }
-  }, [])
-  useEffect(() => cancelHeldTabStripReveal, [cancelHeldTabStripReveal])
-  // Why: a double-tap's second tap must land on the tab the first one hit, so a tap's reveal waits
-  // out that window and every other strip scroll, activation's included, holds until it runs.
-  const holdTabStripReveal = useCallback(
-    (offset: number, delayMs: number) => {
-      cancelHeldTabStripReveal()
-      heldTabStripRevealRef.current = setTimeout(() => {
-        heldTabStripRevealRef.current = null
-        if (offset !== tabStripOffsetRef.current) {
-          tabStripOffsetRef.current = offset
-          tabStripRef.current?.scrollTo({ x: offset, animated: true })
-        }
-      }, delayMs)
-    },
-    [cancelHeldTabStripReveal]
-  )
-
-  const scrollActiveTabIntoView = useCallback((tabId: string | null, animated: boolean) => {
-    if (!tabId || heldTabStripRevealRef.current) {
-      return
-    }
-    const layout = tabLayoutsRef.current.get(tabId)
-    if (!layout) {
-      return
-    }
-    const nextOffset = resolveTabStripScrollOffset({
-      tabX: layout.x,
-      tabWidth: layout.width,
-      viewportWidth: tabStripViewportWidthRef.current,
-      contentWidth: tabStripContentWidthRef.current,
-      currentOffset: tabStripOffsetRef.current
-    })
-    if (nextOffset !== tabStripOffsetRef.current) {
-      tabStripOffsetRef.current = nextOffset
-      tabStripRef.current?.scrollTo({ x: nextOffset, animated })
-    }
-  }, [])
-
-  // Reveal the active tab on change; defer one frame so freshly mounted tab layouts are recorded.
-  useEffect(() => {
-    const id = requestAnimationFrame(() => scrollActiveTabIntoView(activeSessionTabId, true))
-    return () => cancelAnimationFrame(id)
-  }, [activeSessionTabId, scrollActiveTabIntoView])
-
   useEffect(() => {
     if (hostId && worktreeId) {
       writeLastVisitedWorktree({ hostId, worktreeId })
@@ -174,9 +112,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     notifyTerminalFrameWidth,
     notifyKeyboardVisibility,
     notifyTerminalCellBoxChange,
-    scrollActiveTabIntoView,
-    holdTabStripReveal,
-    cancelHeldTabStripReveal,
     handleDeleteCustomKey,
     handleManageShortcuts
   }

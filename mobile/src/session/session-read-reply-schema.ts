@@ -100,12 +100,16 @@ export const sessionWorktreeRecordSchema = z
         id: salvagedOptional('id', z.string()),
         displayName: salvagedOptional('displayName', z.string().nullable()),
         repo: salvagedOptional('repo', z.string().nullable()),
+        branch: salvagedOptional('branch', z.string().nullable()),
         diffComments: z.unknown().optional()
       })
     )
   })
   .transform(
-    (reply): (WorktreeDisplayNameSource & { diffComments?: unknown }) | undefined => reply.worktree
+    (
+      reply
+    ): (WorktreeDisplayNameSource & { branch?: string | null; diffComments?: unknown }) | undefined =>
+      reply.worktree
   )
 
 /**
