@@ -6332,6 +6332,7 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview": "{{count}} ramas para revisar",
                 "branchesToReview_one": "{{count}} rama para revisar",
                 "branchesToReview_other": "{{count}} ramas para revisar",
                 "review": "Revisar",
@@ -18327,6 +18328,7 @@
           "localFilesSection": "Se perderán los archivos locales",
           "retryDescription": "Esto eliminará permanentemente {{name}} y sus archivos locales.",
           "showMore": "Mostrar {{count}} más",
+          "title": "¿Eliminar {{count}} espacios de trabajo?",
           "title_one": "¿Eliminar {{count}} espacio de trabajo?",
           "title_other": "¿Eliminar {{count}} espacios de trabajo?"
         },
@@ -18337,18 +18339,21 @@
           "statusDeleting": "Eliminando…",
           "statusFailed": "No se pudo eliminar",
           "statusWaiting": "En espera",
+          "title": "Eliminando {{count}} espacios de trabajo",
           "title_one": "Eliminando {{count}} espacio de trabajo",
           "title_other": "Eliminando {{count}} espacios de trabajo",
           "unconfirmed": "No se pudo confirmar la eliminación. Actualiza para comprobarlo."
         },
         "done": {
           "button": "Listo",
+          "failedLine": "No se pudieron eliminar {{count}}.",
           "failedLine_one": "No se pudo eliminar {{count}}.",
           "failedLine_other": "No se pudieron eliminar {{count}}.",
           "singleTitle": "{{deleted}} de {{total}} espacio de trabajo eliminado",
           "title": "{{deleted}} de {{total}} espacios de trabajo eliminados"
         },
         "footer": {
+          "delete": "Eliminar {{count}} espacios de trabajo",
           "delete_one": "Eliminar {{count}} espacio de trabajo",
           "delete_other": "Eliminar {{count}} espacios de trabajo",
           "selected": "{{count}} seleccionados",
@@ -18378,6 +18383,7 @@
           "signalsLabel": "Señales",
           "sizeLabel": "Tamaño",
           "statusLabel": "Estado",
+          "uncommittedFiles": "{{count}} archivos sin confirmar",
           "uncommittedFiles_one": "{{count}} archivo sin confirmar",
           "uncommittedFiles_other": "{{count}} archivos sin confirmar",
           "unreachable": "No se puede conectar con {{host}}. Vuelve a conectarte para eliminarlo o quítalo de Quirky.",
@@ -18408,14 +18414,17 @@
           "pathLabel": "Ruta",
           "projectNamed": "Proyecto: {{value0}}",
           "restoreFailed": "No se pudo dejar de ignorar {{value0}}",
+          "selectionVanishedCount": "{{count}} espacios de trabajo seleccionados ya no existen.",
           "selectionVanishedCount_one": "{{count}} espacio de trabajo seleccionado ya no existe.",
           "selectionVanishedCount_other": "{{count}} espacios de trabajo seleccionados ya no existen.",
+          "selectionWithheldCount": "{{count}} espacios de trabajo seleccionados están ocultos por los filtros actuales y se han deseleccionado.",
           "selectionWithheldCount_one": "{{count}} espacio de trabajo seleccionado está oculto por los filtros actuales y se ha deseleccionado.",
           "selectionWithheldCount_other": "{{count}} espacios de trabajo seleccionados están ocultos por los filtros actuales y se han deseleccionado.",
           "sortAscending": "ascendente",
           "sortDescending": "descendente",
           "stopIgnoring": "Dejar de ignorar",
           "stopIgnoringNamed": "Dejar de ignorar {{value0}}",
+          "workspaceCount": "{{count}} espacios de trabajo",
           "workspaceCount_one": "{{count}} espacio de trabajo",
           "workspaceCount_other": "{{count}} espacios de trabajo",
           "facet": {
@@ -18659,6 +18668,10 @@
           "checkingDetails": "Comprobando…",
           "unavailableDetails": "Detalles no disponibles"
         }
+      },
+      "atRiskLocalFiles": {
+        "namesAndMore": "{{names}} y más",
+        "namesWithCount": "{{names}} +{{value0}}"
       }
     },
     "agentSessionContinuation": {
@@ -18719,10 +18732,13 @@
       "workspaceCleanup": {
         "activity": {
           "archived": "Archivado",
+          "chatsDeletedCount": "{{count}} transcripciones en la papelera",
           "chatsDeletedCount_one": "{{count}} transcripción en la papelera",
           "chatsDeletedCount_other": "{{count}} transcripciones en la papelera",
+          "chatsDeleted": "Se enviaron a la papelera {{count}} transcripciones de espacios eliminados",
           "chatsDeleted_one": "Se envió a la papelera {{count}} transcripción de un espacio eliminado",
           "chatsDeleted_other": "Se enviaron a la papelera {{count}} transcripciones de espacios eliminados",
+          "chatsFailed": "No se pudieron enviar {{count}} transcripciones a la papelera",
           "chatsFailed_one": "No se pudo enviar {{count}} transcripción a la papelera",
           "chatsFailed_other": "No se pudieron enviar {{count}} transcripciones a la papelera",
           "deleted": "Eliminado",
@@ -18732,6 +18748,7 @@
           "kept": "Conservados · {{count}}",
           "keptCount": "Conservados: {{count}}",
           "loadFailed": "No se pudo cargar la actividad: {{error}}",
+          "notListed": "{{count}} espacios de trabajo conservados más no aparecen en la lista.",
           "notListed_one": "1 espacio de trabajo conservado más no aparece en la lista.",
           "notListed_other": "{{count}} espacios de trabajo conservados más no aparecen en la lista.",
           "nothingRemoved": "Nada que limpiar",
@@ -18753,6 +18770,7 @@
         },
         "change": {
           "apply": "Aplicar",
+          "description": "Con este cambio coinciden {{count}} espacios más. La limpieza volverá a comprobarlos antes de eliminarlos.",
           "description_one": "Con este cambio coincide {{count}} espacio más. La limpieza volverá a comprobarlo antes de eliminarlo.",
           "description_other": "Con este cambio coinciden {{count}} espacios más. La limpieza volverá a comprobarlos antes de eliminarlos.",
           "title": "¿Cambiar {{rule}}?"
@@ -18769,6 +18787,7 @@
         "description": "Elimina los espacios de trabajo con los que ya terminaste. Antes de eliminar nada, Quirky vuelve a comprobar si hay trabajo sin guardar.",
         "disableIgnoredFiles": {
           "description": "En los proyectos que usan estas reglas de limpieza, los archivos ignorados ya no impedirán la limpieza automática. Los archivos como .env y la configuración local pueden eliminarse y no se pueden recuperar.",
+          "matches": "Con la protección desactivada, {{count}} espacios más coinciden con las reglas de limpieza, a menos que los fijes.",
           "matches_one": "Con la protección desactivada, {{count}} espacio más coincide con las reglas de limpieza, a menos que lo fijes.",
           "matches_other": "Con la protección desactivada, {{count}} espacios más coinciden con las reglas de limpieza, a menos que los fijes.",
           "noMatches": "Ahora mismo no coincide ningún espacio de trabajo más. Este ajuste afecta a las limpiezas futuras de los proyectos que usan estas reglas.",
@@ -18777,6 +18796,7 @@
         },
         "enable": {
           "cancel": "Cancelar",
+          "description": "{{count}} espacios coinciden con esta regla. La limpieza volverá a comprobarlos antes de eliminarlos.",
           "description_one": "{{count}} espacio coincide con esta regla. La limpieza volverá a comprobarlo antes de eliminarlo.",
           "description_other": "{{count}} espacios coinciden con esta regla. La limpieza volverá a comprobarlos antes de eliminarlos.",
           "summary": "Se eliminarán: {{count}}",
@@ -18900,12 +18920,15 @@
         "status": {
           "inUnderAMinute": "en menos de un minuto",
           "justNow": "justo ahora",
+          "lastRunChats": "La última ejecución ({{when}}) envió a la papelera {{count}} transcripciones de espacios eliminados.",
           "lastRunChats_one": "La última ejecución ({{when}}) envió a la papelera {{count}} transcripción de un espacio eliminado.",
           "lastRunChats_other": "La última ejecución ({{when}}) envió a la papelera {{count}} transcripciones de espacios eliminados.",
           "lastRunFailed": "La última ejecución ({{when}}) no pudo terminar: {{error}}",
+          "lastRunFreed": "La última ejecución ({{when}}) quitó {{count}} espacios de trabajo y liberó {{size}}.",
           "lastRunFreed_one": "La última ejecución ({{when}}) quitó 1 espacio de trabajo y liberó {{size}}.",
           "lastRunFreed_other": "La última ejecución ({{when}}) quitó {{count}} espacios de trabajo y liberó {{size}}.",
           "lastRunNothing": "La última ejecución ({{when}}) no quitó nada.",
+          "lastRunRemoved": "La última ejecución ({{when}}) quitó {{count}} espacios de trabajo.",
           "lastRunRemoved_one": "La última ejecución ({{when}}) quitó 1 espacio de trabajo.",
           "lastRunRemoved_other": "La última ejecución ({{when}}) quitó {{count}} espacios de trabajo.",
           "nextRun": "Próxima ejecución {{when}}."
@@ -19959,7 +19982,9 @@
   },
   "common": {
     "retry": "Reintentar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "delete": "Eliminar"
   },
   "terminal": {
     "codexTerminalServerIsolationNotice": {

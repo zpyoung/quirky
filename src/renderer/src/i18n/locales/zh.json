@@ -6325,6 +6325,7 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview": "{{count}} 个待检查的分支",
                 "branchesToReview_one": "{{count}} 个待检查的分支",
                 "branchesToReview_other": "{{count}} 个待检查的分支",
                 "review": "检查",
@@ -18332,6 +18333,7 @@
           "localFilesSection": "本地文件将丢失",
           "retryDescription": "这会永久删除 {{name}} 及其本地文件",
           "showMore": "再显示 {{count}} 个",
+          "title": "删除 {{count}} 个工作区？",
           "title_other": "删除 {{count}} 个工作区？"
         },
         "deleting": {
@@ -18341,16 +18343,19 @@
           "statusDeleting": "正在删除…",
           "statusFailed": "无法删除",
           "statusWaiting": "等待中",
+          "title": "正在删除 {{count}} 个工作区",
           "title_other": "正在删除 {{count}} 个工作区",
           "unconfirmed": "无法确认已删除。请刷新以检查"
         },
         "done": {
           "button": "完成",
+          "failedLine": "{{count}} 个无法删除",
           "failedLine_other": "{{count}} 个无法删除",
           "singleTitle": "已删除 {{deleted}}/{{total}} 个工作区",
           "title": "已删除 {{deleted}}/{{total}} 个工作区"
         },
         "footer": {
+          "delete": "删除 {{count}} 个工作区",
           "delete_other": "删除 {{count}} 个工作区",
           "selected": "已选 {{count}} 个",
           "waitForDelete": "请等待当前删除完成"
@@ -18379,6 +18384,7 @@
           "signalsLabel": "信号",
           "sizeLabel": "大小",
           "statusLabel": "状态",
+          "uncommittedFiles": "{{count}} 个未提交的文件",
           "uncommittedFiles_other": "{{count}} 个未提交的文件",
           "unreachable": "无法连接 {{host}}。重新连接后即可删除，或将其从 Quirky 中移除",
           "workstreamMember": "工作区属于未关闭的工作流时无法删除。"
@@ -18401,12 +18407,15 @@
           "pathLabel": "路径",
           "projectNamed": "项目：{{value0}}",
           "restoreFailed": "无法取消忽略 {{value0}}",
+          "selectionVanishedCount": "所选的 {{count}} 个工作区已不存在",
           "selectionVanishedCount_other": "所选的 {{count}} 个工作区已不存在",
+          "selectionWithheldCount": "所选的 {{count}} 个工作区被当前筛选条件隐藏，已取消选择",
           "selectionWithheldCount_other": "所选的 {{count}} 个工作区被当前筛选条件隐藏，已取消选择",
           "sortAscending": "升序",
           "sortDescending": "降序",
           "stopIgnoring": "取消忽略",
           "stopIgnoringNamed": "取消忽略 {{value0}}",
+          "workspaceCount": "{{count}} 个工作区",
           "workspaceCount_other": "{{count}} 个工作区",
           "gitStatusCheckFailed": "Git 状态检查失败",
           "gitStatusUnverified": "无法验证 Git 状态",
@@ -18663,6 +18672,10 @@
           "checkingDetails": "检查…",
           "unavailableDetails": "详细信息不可用"
         }
+      },
+      "atRiskLocalFiles": {
+        "namesAndMore": "{{names}} 等",
+        "namesWithCount": "{{names}} +{{value0}}"
       }
     },
     "agentSessionContinuation": {
@@ -18775,10 +18788,13 @@
       "workspaceCleanup": {
         "activity": {
           "archived": "已归档",
+          "chatsDeletedCount": "{{count}} 条对话记录已移到废纸篓",
           "chatsDeletedCount_one": "{{count}} 条对话记录已移到废纸篓",
           "chatsDeletedCount_other": "{{count}} 条对话记录已移到废纸篓",
+          "chatsDeleted": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
           "chatsDeleted_one": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
           "chatsDeleted_other": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
+          "chatsFailed": "{{count}} 条对话记录无法移到废纸篓",
           "chatsFailed_one": "{{count}} 条对话记录无法移到废纸篓",
           "chatsFailed_other": "{{count}} 条对话记录无法移到废纸篓",
           "deleted": "已删除",
@@ -18788,6 +18804,7 @@
           "kept": "已保留 · {{count}}",
           "keptCount": "已保留 {{count}} 个",
           "loadFailed": "无法加载活动记录：{{error}}",
+          "notListed": "另有 {{count}} 个保留的工作区未列出",
           "notListed_other": "另有 {{count}} 个保留的工作区未列出",
           "nothingRemoved": "没有需要清理的内容",
           "removed": "已移除 · {{count}}",
@@ -18808,6 +18825,7 @@
         },
         "change": {
           "apply": "应用",
+          "description": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
           "description_one": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
           "description_other": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
           "title": "更改“{{rule}}”？"
@@ -18824,6 +18842,7 @@
         "description": "移除你已不再需要的工作区。在移除任何内容之前，Quirky 会再次检查是否有未保存的工作",
         "disableIgnoredFiles": {
           "description": "对于使用这些清理规则的项目，被忽略的文件将不再阻止自动清理。.env 和本地配置这类文件可能会被删除，且无法恢复",
+          "matches": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
           "matches_one": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
           "matches_other": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
           "noMatches": "当前没有额外匹配的工作区，此设置会影响使用这些规则的项目今后的清理",
@@ -18832,6 +18851,7 @@
         },
         "enable": {
           "cancel": "取消",
+          "description": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
           "description_one": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
           "description_other": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
           "summary": "将删除 {{count}} 个",
@@ -18953,11 +18973,14 @@
         "status": {
           "inUnderAMinute": "不到一分钟后",
           "justNow": "刚刚",
+          "lastRunChats": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
           "lastRunChats_one": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
           "lastRunChats_other": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
           "lastRunFailed": "上次运行（{{when}}）未能完成：{{error}}",
+          "lastRunFreed": "上次运行（{{when}}）移除了 {{count}} 个工作区，释放了 {{size}}",
           "lastRunFreed_other": "上次运行（{{when}}）移除了 {{count}} 个工作区，释放了 {{size}}",
           "lastRunNothing": "上次运行（{{when}}）没有移除任何工作区",
+          "lastRunRemoved": "上次运行（{{when}}）移除了 {{count}} 个工作区",
           "lastRunRemoved_other": "上次运行（{{when}}）移除了 {{count}} 个工作区",
           "nextRun": "下次运行：{{when}}"
         },
@@ -19813,7 +19836,9 @@
   },
   "common": {
     "retry": "重试",
-    "cancel": "取消"
+    "cancel": "取消",
+    "close": "关闭",
+    "delete": "删除"
   },
   "fileExplorer": {
     "root": {

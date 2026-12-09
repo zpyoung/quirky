@@ -11,6 +11,7 @@ function makeCandidate(
       clean: true,
       dirtyFileCount: 0,
       upstreamAhead: 0,
+      upstreamBehind: 0,
       checkedAt: 1
     },
     ...overrides
@@ -45,7 +46,13 @@ describe('getWorkspaceCleanupGroup', () => {
       getWorkspaceCleanupGroup(
         makeCandidate({
           blockers: ['dirty-files'],
-          git: { clean: false, dirtyFileCount: 2, upstreamAhead: 0, checkedAt: 1 }
+          git: {
+            clean: false,
+            dirtyFileCount: 2,
+            upstreamAhead: 0,
+            upstreamBehind: 0,
+            checkedAt: 1
+          }
         })
       )
     ).toBe('local-files')
@@ -56,7 +63,7 @@ describe('getWorkspaceCleanupGroup', () => {
       getWorkspaceCleanupGroup(
         makeCandidate({
           blockers: ['git-status-error'],
-          git: { clean: null, upstreamAhead: null, checkedAt: null }
+          git: { clean: null, upstreamAhead: null, upstreamBehind: null, checkedAt: null }
         })
       )
     ).toBe('local-files')

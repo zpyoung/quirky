@@ -6325,6 +6325,7 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview": "確認するブランチ {{count}} 件",
                 "branchesToReview_one": "確認するブランチ {{count}} 件",
                 "branchesToReview_other": "確認するブランチ {{count}} 件",
                 "review": "確認",
@@ -18367,6 +18368,7 @@
           "localFilesSection": "ローカルファイルは失われます",
           "retryDescription": "{{name}} とそのローカルファイルは完全に削除されます。",
           "showMore": "さらに {{count}} 件を表示",
+          "title": "{{count}} 件のワークスペースを削除しますか？",
           "title_other": "{{count}} 件のワークスペースを削除しますか？"
         },
         "deleting": {
@@ -18376,16 +18378,19 @@
           "statusDeleting": "削除中…",
           "statusFailed": "削除できませんでした",
           "statusWaiting": "待機中",
+          "title": "{{count}} 件のワークスペースを削除中",
           "title_other": "{{count}} 件のワークスペースを削除中",
           "unconfirmed": "削除を確認できませんでした。更新して確認してください。"
         },
         "done": {
           "button": "完了",
+          "failedLine": "{{count}} 件を削除できませんでした。",
           "failedLine_other": "{{count}} 件を削除できませんでした。",
           "singleTitle": "{{total}} 件中 {{deleted}} 件のワークスペースを削除しました",
           "title": "{{total}} 件中 {{deleted}} 件のワークスペースを削除しました"
         },
         "footer": {
+          "delete": "{{count}} 件のワークスペースを削除",
           "delete_other": "{{count}} 件のワークスペースを削除",
           "selected": "{{count}} 件選択中",
           "waitForDelete": "現在の削除が終わるまでお待ちください。"
@@ -18414,6 +18419,7 @@
           "signalsLabel": "シグナル",
           "sizeLabel": "サイズ",
           "statusLabel": "ステータス",
+          "uncommittedFiles": "未コミットのファイル {{count}} 件",
           "uncommittedFiles_other": "未コミットのファイル {{count}} 件",
           "unreachable": "{{host}} に接続できません。削除するには再接続するか、Quirky から削除してください。",
           "workstreamMember": "進行中のワークストリームに属するワークスペースは削除できません。"
@@ -18443,12 +18449,15 @@
           "pathLabel": "パス",
           "projectNamed": "プロジェクト: {{value0}}",
           "restoreFailed": "{{value0}} の無視を解除できませんでした",
+          "selectionVanishedCount": "選択した {{count}} 件のワークスペースはすでに存在しません。",
           "selectionVanishedCount_other": "選択した {{count}} 件のワークスペースはすでに存在しません。",
+          "selectionWithheldCount": "選択した {{count}} 件のワークスペースは現在のフィルターで非表示になっているため、選択を解除しました。",
           "selectionWithheldCount_other": "選択した {{count}} 件のワークスペースは現在のフィルターで非表示になっているため、選択を解除しました。",
           "sortAscending": "昇順",
           "sortDescending": "降順",
           "stopIgnoring": "無視を解除",
           "stopIgnoringNamed": "{{value0}} の無視を解除",
+          "workspaceCount": "{{count}} 件のワークスペース",
           "workspaceCount_other": "{{count}} 件のワークスペース",
           "noSizes": "ワークスペースのサイズはまだ測定されていません。",
           "noSizesDescription": "サイズは、ディスク使用量が測定された後に表示されます。",
@@ -18698,6 +18707,10 @@
           "checkingDetails": "確認中…",
           "unavailableDetails": "詳細を利用できません"
         }
+      },
+      "atRiskLocalFiles": {
+        "namesAndMore": "{{names}} など",
+        "namesWithCount": "{{names}} +{{value0}}"
       }
     },
     "agentSessionContinuation": {
@@ -18775,10 +18788,13 @@
       "workspaceCleanup": {
         "activity": {
           "archived": "アーカイブ済み",
+          "chatsDeletedCount": "{{count}} 件の履歴をゴミ箱に移動",
           "chatsDeletedCount_one": "{{count}} 件の履歴をゴミ箱に移動",
           "chatsDeletedCount_other": "{{count}} 件の履歴をゴミ箱に移動",
+          "chatsDeleted": "削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました",
           "chatsDeleted_one": "削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました",
           "chatsDeleted_other": "削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました",
+          "chatsFailed": "{{count}} 件の履歴をゴミ箱に移動できませんでした",
           "chatsFailed_one": "{{count}} 件の履歴をゴミ箱に移動できませんでした",
           "chatsFailed_other": "{{count}} 件の履歴をゴミ箱に移動できませんでした",
           "deleted": "削除済み",
@@ -18788,6 +18804,7 @@
           "kept": "保持 · {{count}}",
           "keptCount": "{{count}} 件を保持",
           "loadFailed": "アクティビティを読み込めませんでした: {{error}}",
+          "notListed": "保持された他の {{count}} 個のワークスペースは一覧に表示されていません。",
           "notListed_other": "保持された他の {{count}} 個のワークスペースは一覧に表示されていません。",
           "nothingRemoved": "クリーンアップ対象なし",
           "removed": "削除 · {{count}}",
@@ -18808,6 +18825,7 @@
         },
         "change": {
           "apply": "適用",
+          "description": "この変更により、さらに {{count}} 件のワークスペースがルールに一致します。削除前にもう一度確認します。",
           "description_one": "この変更により、さらに {{count}} 件のワークスペースがルールに一致します。削除前にもう一度確認します。",
           "description_other": "この変更により、さらに {{count}} 件のワークスペースがルールに一致します。削除前にもう一度確認します。",
           "title": "{{rule}} を変更しますか？"
@@ -18824,6 +18842,7 @@
         "description": "使い終わったワークスペースを削除します。削除する前に、Quirky は未保存の作業がないか再度確認します。",
         "disableIgnoredFiles": {
           "description": "これらのクリーンアップのルールを使用するプロジェクトでは、Git の無視対象ファイルがあっても自動クリーンアップが止まらなくなります。.env やローカル設定などのファイルが削除される可能性があり、復元できません。",
+          "matches": "保護を無効にすると、ピン留めしない限り、さらに {{count}} 件のワークスペースがクリーンアップルールに一致します。",
           "matches_one": "保護を無効にすると、ピン留めしない限り、さらに {{count}} 件のワークスペースがクリーンアップルールに一致します。",
           "matches_other": "保護を無効にすると、ピン留めしない限り、さらに {{count}} 件のワークスペースがクリーンアップルールに一致します。",
           "noMatches": "現在、追加で一致するワークスペースはありません。この設定は、これらのルールを使用するプロジェクトの今後のクリーンアップに影響します。",
@@ -18832,6 +18851,7 @@
         },
         "enable": {
           "cancel": "キャンセル",
+          "description": "現在 {{count}} 件のワークスペースがこのルールに一致します。削除前にもう一度確認します。",
           "description_one": "現在 {{count}} 件のワークスペースがこのルールに一致します。削除前にもう一度確認します。",
           "description_other": "現在 {{count}} 件のワークスペースがこのルールに一致します。削除前にもう一度確認します。",
           "summary": "{{count}} 個が削除されます",
@@ -18953,11 +18973,14 @@
         "status": {
           "inUnderAMinute": "1 分以内",
           "justNow": "たった今",
+          "lastRunChats": "前回の実行（{{when}}）で削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました。",
           "lastRunChats_one": "前回の実行（{{when}}）で削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました。",
           "lastRunChats_other": "前回の実行（{{when}}）で削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました。",
           "lastRunFailed": "前回の実行（{{when}}）を完了できませんでした: {{error}}",
+          "lastRunFreed": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除し、{{size}} を解放しました。",
           "lastRunFreed_other": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除し、{{size}} を解放しました。",
           "lastRunNothing": "前回の実行（{{when}}）では何も削除されませんでした。",
+          "lastRunRemoved": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除しました。",
           "lastRunRemoved_other": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除しました。",
           "nextRun": "次回の実行: {{when}}。"
         },
@@ -19813,7 +19836,9 @@
   },
   "common": {
     "retry": "再試行",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "close": "閉じる",
+    "delete": "削除"
   },
   "fileExplorer": {
     "root": {

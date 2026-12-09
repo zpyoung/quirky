@@ -6325,6 +6325,7 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview": "검토할 브랜치 {{count}}개",
                 "branchesToReview_one": "검토할 브랜치 {{count}}개",
                 "branchesToReview_other": "검토할 브랜치 {{count}}개",
                 "review": "검토",
@@ -18367,6 +18368,7 @@
           "localFilesSection": "로컬 파일이 사라집니다",
           "retryDescription": "{{name}} 및 해당 로컬 파일이 영구적으로 삭제됩니다.",
           "showMore": "{{count}}개 더 보기",
+          "title": "워크스페이스 {{count}}개를 삭제할까요?",
           "title_one": "워크스페이스 {{count}}개를 삭제할까요?",
           "title_other": "워크스페이스 {{count}}개를 삭제할까요?"
         },
@@ -18377,18 +18379,21 @@
           "statusDeleting": "삭제 중…",
           "statusFailed": "삭제하지 못함",
           "statusWaiting": "대기 중",
+          "title": "워크스페이스 {{count}}개 삭제 중",
           "title_one": "워크스페이스 {{count}}개 삭제 중",
           "title_other": "워크스페이스 {{count}}개 삭제 중",
           "unconfirmed": "삭제를 확인하지 못했습니다. 새로고침해 확인하세요."
         },
         "done": {
           "button": "완료",
+          "failedLine": "{{count}}개를 삭제하지 못했습니다.",
           "failedLine_one": "{{count}}개를 삭제하지 못했습니다.",
           "failedLine_other": "{{count}}개를 삭제하지 못했습니다.",
           "singleTitle": "워크스페이스 {{total}}개 중 {{deleted}}개 삭제됨",
           "title": "워크스페이스 {{total}}개 중 {{deleted}}개 삭제됨"
         },
         "footer": {
+          "delete": "워크스페이스 {{count}}개 삭제",
           "delete_one": "워크스페이스 {{count}}개 삭제",
           "delete_other": "워크스페이스 {{count}}개 삭제",
           "selected": "{{count}}개 선택됨",
@@ -18418,6 +18423,7 @@
           "signalsLabel": "신호",
           "sizeLabel": "크기",
           "statusLabel": "상태",
+          "uncommittedFiles": "커밋되지 않은 파일 {{count}}개",
           "uncommittedFiles_one": "커밋되지 않은 파일 {{count}}개",
           "uncommittedFiles_other": "커밋되지 않은 파일 {{count}}개",
           "unreachable": "{{host}}에 연결할 수 없습니다. 다시 연결해 삭제하거나 Quirky에서 제거하세요.",
@@ -18441,14 +18447,17 @@
           "pathLabel": "경로",
           "projectNamed": "프로젝트: {{value0}}",
           "restoreFailed": "{{value0}}의 무시를 해제할 수 없습니다",
+          "selectionVanishedCount": "선택한 워크스페이스 {{count}}개가 더 이상 존재하지 않습니다.",
           "selectionVanishedCount_one": "선택한 워크스페이스 {{count}}개가 더 이상 없습니다.",
           "selectionVanishedCount_other": "선택한 워크스페이스 {{count}}개가 더 이상 존재하지 않습니다.",
+          "selectionWithheldCount": "선택한 워크스페이스 {{count}}개가 현재 필터에 의해 숨겨져 선택 해제되었습니다.",
           "selectionWithheldCount_one": "선택한 워크스페이스 {{count}}개가 현재 필터에 가려져 선택이 해제되었습니다.",
           "selectionWithheldCount_other": "선택한 워크스페이스 {{count}}개가 현재 필터에 의해 숨겨져 선택 해제되었습니다.",
           "sortAscending": "오름차순",
           "sortDescending": "내림차순",
           "stopIgnoring": "무시 해제",
           "stopIgnoringNamed": "{{value0}} 무시 해제",
+          "workspaceCount": "워크스페이스 {{count}}개",
           "workspaceCount_one": "워크스페이스 {{count}}개",
           "workspaceCount_other": "워크스페이스 {{count}}개",
           "gitStatusCheckFailed": "Git 상태 확인 실패",
@@ -18706,6 +18715,10 @@
           "checkingDetails": "확인 중…",
           "unavailableDetails": "세부 정보를 사용할 수 없음"
         }
+      },
+      "atRiskLocalFiles": {
+        "namesAndMore": "{{names}} 외",
+        "namesWithCount": "{{names}} +{{value0}}"
       }
     },
     "agentSessionContinuation": {
@@ -18783,10 +18796,13 @@
       "workspaceCleanup": {
         "activity": {
           "archived": "보관됨",
+          "chatsDeletedCount": "기록 {{count}}개를 휴지통으로 이동",
           "chatsDeletedCount_one": "기록 {{count}}개를 휴지통으로 이동",
           "chatsDeletedCount_other": "기록 {{count}}개를 휴지통으로 이동",
+          "chatsDeleted": "삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다",
           "chatsDeleted_one": "삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다",
           "chatsDeleted_other": "삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다",
+          "chatsFailed": "기록 {{count}}개를 휴지통으로 옮길 수 없었습니다",
           "chatsFailed_one": "기록 {{count}}개를 휴지통으로 옮길 수 없었습니다",
           "chatsFailed_other": "기록 {{count}}개를 휴지통으로 옮길 수 없었습니다",
           "deleted": "삭제됨",
@@ -18796,6 +18812,7 @@
           "kept": "유지됨 · {{count}}개",
           "keptCount": "{{count}}개 유지",
           "loadFailed": "활동을 불러올 수 없습니다: {{error}}",
+          "notListed": "유지된 워크스페이스 {{count}}개가 더 있지만 표시하지 않았습니다.",
           "notListed_one": "유지된 워크스페이스 1개가 더 있지만 표시하지 않았습니다.",
           "notListed_other": "유지된 워크스페이스 {{count}}개가 더 있지만 표시하지 않았습니다.",
           "nothingRemoved": "정리할 항목 없음",
@@ -18817,6 +18834,7 @@
         },
         "change": {
           "apply": "적용",
+          "description": "이 변경으로 작업 공간 {{count}}개가 규칙에 추가로 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
           "description_one": "이 변경으로 작업 공간 {{count}}개가 규칙에 추가로 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
           "description_other": "이 변경으로 작업 공간 {{count}}개가 규칙에 추가로 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
           "title": "{{rule}}을(를) 변경할까요?"
@@ -18833,6 +18851,7 @@
         "description": "다 쓴 워크스페이스를 제거합니다. 제거하기 전에 Quirky가 저장하지 않은 작업이 있는지 다시 확인합니다.",
         "disableIgnoredFiles": {
           "description": "이 정리 규칙을 사용하는 프로젝트에서는 무시된 파일이 있어도 자동 정리가 진행됩니다. .env, 로컬 설정 같은 파일이 삭제될 수 있으며 복구할 수 없습니다.",
+          "matches": "보호를 끄면 고정하지 않은 작업 공간 {{count}}개가 정리 규칙에 추가로 해당합니다.",
           "matches_one": "보호를 끄면 고정하지 않은 작업 공간 {{count}}개가 정리 규칙에 추가로 해당합니다.",
           "matches_other": "보호를 끄면 고정하지 않은 작업 공간 {{count}}개가 정리 규칙에 추가로 해당합니다.",
           "noMatches": "지금 추가로 조건에 맞는 워크스페이스는 없습니다. 이 설정은 이 규칙을 사용하는 프로젝트의 이후 정리에 영향을 줍니다.",
@@ -18841,6 +18860,7 @@
         },
         "enable": {
           "cancel": "취소",
+          "description": "현재 작업 공간 {{count}}개가 이 규칙에 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
           "description_one": "현재 작업 공간 {{count}}개가 이 규칙에 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
           "description_other": "현재 작업 공간 {{count}}개가 이 규칙에 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
           "summary": "{{count}}개가 삭제됩니다",
@@ -18964,12 +18984,15 @@
         "status": {
           "inUnderAMinute": "1분 이내",
           "justNow": "방금",
+          "lastRunChats": "마지막 실행({{when}})에서 삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다.",
           "lastRunChats_one": "마지막 실행({{when}})에서 삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다.",
           "lastRunChats_other": "마지막 실행({{when}})에서 삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다.",
           "lastRunFailed": "{{when}}의 마지막 실행을 완료하지 못했습니다: {{error}}",
+          "lastRunFreed": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거하고 {{size}}을(를) 확보했습니다.",
           "lastRunFreed_one": "{{when}}의 마지막 실행에서 워크스페이스 1개를 제거하고 {{size}}을(를) 확보했습니다.",
           "lastRunFreed_other": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거하고 {{size}}을(를) 확보했습니다.",
           "lastRunNothing": "{{when}}의 마지막 실행에서 제거한 항목이 없습니다.",
+          "lastRunRemoved": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거했습니다.",
           "lastRunRemoved_one": "{{when}}의 마지막 실행에서 워크스페이스 1개를 제거했습니다.",
           "lastRunRemoved_other": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거했습니다.",
           "nextRun": "다음 실행: {{when}}."
@@ -19826,7 +19849,9 @@
   },
   "common": {
     "retry": "다시 시도",
-    "cancel": "취소"
+    "cancel": "취소",
+    "close": "닫기",
+    "delete": "삭제"
   },
   "fileExplorer": {
     "root": {
