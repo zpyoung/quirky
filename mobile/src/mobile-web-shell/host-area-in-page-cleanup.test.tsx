@@ -37,8 +37,9 @@ vi.mock('../transport/host-client-hooks', () => ({
   useRefreshHostClient: () => () => {}
 }))
 // The page bundle resolves the `.web` sibling; vitest would take the native one.
-vi.mock('../platform/audio-capture/dictation-capture', () =>
-  import('../platform/audio-capture/dictation-capture.web')
+vi.mock(
+  '../platform/audio-capture/dictation-capture',
+  () => import('../platform/audio-capture/dictation-capture.web')
 )
 
 import { RpcClientProvider } from '../transport/client-context.web'

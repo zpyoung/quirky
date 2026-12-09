@@ -117,7 +117,10 @@ describe('rpc wrappers', () => {
     }
     const client = clientWith([ok(setup)])
     await expect(deleteDictationModel(client, 'm1')).resolves.toEqual(setup)
-    expect(client.calls[0]).toEqual({ method: 'speech.models.delete', params: { modelId: 'm1', locale: 'en-US' } })
+    expect(client.calls[0]).toEqual({
+      method: 'speech.models.delete',
+      params: { modelId: 'm1', locale: 'en-US' }
+    })
   })
 
   it('sets config', async () => {
@@ -244,5 +247,4 @@ describe('state helpers', () => {
     expect(isModelInFlight(model({ status: 'extracting' }))).toBe(true)
     expect(isModelInFlight(model({ status: 'ready' }))).toBe(false)
   })
-
 })
