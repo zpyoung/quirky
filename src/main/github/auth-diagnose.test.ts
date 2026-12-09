@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { ghExecFileAsyncMock } = vi.hoisted(() => ({ ghExecFileAsyncMock: vi.fn() }))
 
@@ -164,6 +164,10 @@ function login(host: string, user: string, source = 'keyring'): string {
 }
 
 describe('diagnoseGhAuth without a requested host', () => {
+  beforeEach(() => {
+    ghExecFileAsyncMock.mockReset()
+  })
+
   afterEach(() => {
     vi.unstubAllEnvs()
     ghExecFileAsyncMock.mockReset()
