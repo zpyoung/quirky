@@ -31,6 +31,7 @@ import {
 import { BrainstormReadOnlyChip } from './brainstorm/BrainstormReadOnlyChip'
 import { BrainstormTranscriptFooter } from './brainstorm/BrainstormTranscriptFooter'
 import { projectChatTurns } from './chat-turns'
+import { ChatQuestionBand } from './turn/AskRow'
 import { ChatTurnEnvContext, type ChatTurnEnv, type ConsultTurnEnv } from './turn/chat-turn-env'
 import { AgentDock } from './panels/AgentDock'
 import { ChatTurnList } from './turn/ChatTurnList'
@@ -433,6 +434,7 @@ export function ChatView({
                     {aboveComposer}
                   </div>
                 ) : null}
+                <ChatQuestionBand prompts={prompts} />
                 {composer}
               </div>
               {reviewView}
