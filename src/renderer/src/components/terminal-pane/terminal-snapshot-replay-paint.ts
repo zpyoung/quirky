@@ -5,6 +5,7 @@ import {
   buildSnapshotReplayPrologue
 } from '../../../../shared/terminal-mode-reset-profiles'
 import { splitAtAlternateScreenEntry } from '../../../../shared/terminal-alternate-screen-split'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 /**
  * Shared guards and write choreography for painting a main-model snapshot into
@@ -69,6 +70,11 @@ export function buildSnapshotReplayPreamble(
   return `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(args)}`
 }
 
+// Ground DECTCEM at the head of the final payload so ?25h and any serialized trailing ?25l parse in one write without flashing a cursor on hidden-cursor TUIs.
+function withGroundedCursorVisibility(payload: string): string {
+  return `${CURSOR_SHOW_SEQUENCE}${payload}`
+}
+
 /**
  * Writes for a remote image, which folds its normal buffer in ahead of its alt
  * entry. An image with history replaces the pane's normal buffer and history,
@@ -88,12 +94,12 @@ export function buildFoldedImageReplayWrites(
         targetAlternateScreen: true,
         paneOnAlternateScreen: true
       }),
-      payload: split.alternateAnsi
+      payload: withGroundedCursorVisibility(split.alternateAnsi)
     }
   }
   return {
     preamble: buildSnapshotReplayPreamble({ targetAlternateScreen: false, paneOnAlternateScreen }),
-    payload: data
+    payload: withGroundedCursorVisibility(data)
   }
 }
 
@@ -137,24 +143,25 @@ export function buildMainModelSnapshotReplayWrites(
     paneOnAlternateScreen
   })
   if (!snapshot.alternateScreen || snapshot.carriesNormalBuffer) {
-    return [normalPreamble, snapshot.data]
+    return [normalPreamble, withGroundedCursorVisibility(snapshot.data)]
   }
   // Older snapshot producers do not expose the mode/frame boundary. Keep their
   // composed data rather than dropping terminal modes together with the frame.
-  const altFrame =
+  const altFrame = withGroundedCursorVisibility(
     options.skipAltFrame && snapshot.frameRestoreAnsi !== undefined
-      ? [snapshot.frameRestoreAnsi]
-      : [snapshot.data]
+      ? snapshot.frameRestoreAnsi
+      : snapshot.data
+  )
   if (snapshot.scrollbackAnsi !== undefined) {
     // Why a prologue per payload: main serializes the buffers separately and
     // each is diffed against the baseline. scrollbackAnsi used to replay before
     // any reset at all, so the history inherited the stale state (STA-4042).
-    return [normalPreamble, snapshot.scrollbackAnsi, altPrologue(false), ...altFrame]
+    return [normalPreamble, snapshot.scrollbackAnsi, altPrologue(false), altFrame]
   }
   // Why the prologue clears: `?1049h` does not clear the alt buffer, so the
   // pre-hide frame would bleed through the snapshot's blank cells.
   return [
     buildSnapshotReplayPreamble({ targetAlternateScreen: true, paneOnAlternateScreen }),
-    ...altFrame
+    altFrame
   ]
 }

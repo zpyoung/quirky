@@ -1,3 +1,4 @@
+import { sliceTailAtCodeUnitLimit } from '../../shared/surrogate-safe-text-slice'
 import {
   MAX_PREVIEW_CHARS,
   MAX_PREVIEW_LINES,
@@ -27,10 +28,7 @@ export function buildPreview(lines: string[], partialLine: string): string {
   }
   previewLines.reverse()
 
-  const preview = previewLines.join('\n')
-  return preview.length > MAX_PREVIEW_CHARS
-    ? preview.slice(preview.length - MAX_PREVIEW_CHARS)
-    : preview
+  return sliceTailAtCodeUnitLimit(previewLines.join('\n'), MAX_PREVIEW_CHARS)
 }
 
 export function appendCompletedTerminalTranscript(

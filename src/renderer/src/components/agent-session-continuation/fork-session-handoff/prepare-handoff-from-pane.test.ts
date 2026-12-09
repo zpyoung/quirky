@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Terminal } from '@xterm/headless'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { resolveOwner } from '@/lib/resolve-owner'
 import { prepareAgentSessionContinuationFromPane as prepareUpstreamAgentSessionContinuationFromPane } from '../../terminal-pane/terminal-agent-session-continuation'
@@ -39,9 +40,12 @@ const upstreamRequest = {
 }
 
 function makePane(): ManagedPane {
+  const terminal = new Terminal({ cols: 80, rows: 4 })
+  onTestFinished(() => terminal.dispose())
+  // SAFETY: For the handoff, the fixture only needs a leaf ID and a readable xterm buffer.
   return {
     leafId: '11111111-1111-4111-8111-111111111111',
-    serializeAddon: { serialize: vi.fn(() => 'latest scrollback') }
+    terminal
   } as unknown as ManagedPane
 }
 
@@ -51,7 +55,7 @@ describe('prepareAgentSessionContinuationFromPane', () => {
     vi.mocked(prepareUpstreamAgentSessionContinuationFromPane).mockReturnValue(upstreamRequest)
   })
 
-  it('wraps the upstream capture and adds pane and host identity', () => {
+  it('wraps the upstream capture and adds pane and host identity', async () => {
     const pane = makePane()
     const result = prepareAgentSessionContinuationFromPane({
       pane,
@@ -73,8 +77,10 @@ describe('prepareAgentSessionContinuationFromPane', () => {
       vaultSessionId: null,
       vaultAgent: null
     })
-    expect(result?.forkSource?.capturePaneScrollback?.()).toBe('latest scrollback')
-    expect(pane.serializeAddon.serialize).toHaveBeenCalledWith({ scrollback: 800 })
+    const { promise, resolve } = Promise.withResolvers<void>()
+    pane.terminal.write('latest\x1b[2Cscrollback', resolve)
+    await promise
+    expect(result?.forkSource?.capturePaneScrollback?.()).toBe('latest  scrollback')
     expect(result && isForkSessionHandoffRequest(result)).toBe(true)
   })
 

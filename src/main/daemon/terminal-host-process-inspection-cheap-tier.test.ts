@@ -264,9 +264,9 @@ describe.each(['darwin', 'linux'])('daemon cheap-tier process inspection (%s)', 
     return session
   }
 
-  it('a pane with NO recognized anchor never takes the cheap path, even when asked', async () => {
-    table = { agent: 'gone' }
-    const session = createSession(() => 'zsh')
+  it('a pane whose foreground is neither a recognized agent nor an idle shell never takes the cheap path', async () => {
+    table = { agent: 'gone', children: 0 }
+    const session = createSession(() => 'node')
     for (let tick = 0; tick < 5; tick += 1) {
       await advance(2_000)
       const { tier, result } = await inspect(session, { steadyState: true })
@@ -275,6 +275,25 @@ describe.each(['darwin', 'linux'])('daemon cheap-tier process inspection (%s)', 
     }
     expect(forks.cheap).toBe(0)
     expect(forks.full).toBe(5)
+  })
+
+  it('serves a shell alone in its pane from the cheap tier and escalates when a command starts under it', async () => {
+    table = { agent: 'gone' }
+    const session = createSession(() => 'zsh')
+    const first = await inspect(session, { steadyState: true })
+    await settle()
+    expect(first.tier).toBe('full')
+    expect(first.result.foregroundProcessEvidence).toBeDefined()
+    expect(anchorModule.getSteadyStateAnchor(session)?.agentName).toBeNull()
+    for (let tick = 0; tick < 3; tick += 1) {
+      await advance(2_000)
+      const { tier, result } = await inspect(session, { steadyState: true })
+      expect(tier).toBe('cheap')
+      expect(result).toEqual({ foregroundProcess: null, hasChildProcesses: false })
+    }
+    table = { agent: 'claude' }
+    await advance(2_000)
+    expect((await inspect(session, { steadyState: true })).tier).toBe('full')
   })
 
   it('serves an unchanged anchored pane from the cheap tier and OMITS evidence rather than faking it', async () => {

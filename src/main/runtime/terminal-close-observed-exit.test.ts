@@ -50,7 +50,13 @@ describe('closing a terminal after observing its physical exit', () => {
     expect(result.verdict?.status).toBe('exited')
   })
 
-  it.each(['replacement', 'unverified', 'legacy-unstamped', 'throw-after-exit'] as const)(
+  it('never stops a successor that registered under the closed id', async () => {
+    const result = await runObservedExitControl('replacement')
+    expect(result.stopped).toBe(false)
+    expect(result.fallbackKills).toBe(0)
+  })
+
+  it.each(['unverified', 'legacy-unstamped', 'throw-after-exit'] as const)(
     'does not reuse an exit for %s',
     async (control) => {
       const result = await runObservedExitControl(control)

@@ -684,28 +684,7 @@ describe('QuirkyRuntimeService', () => {
     }
   })
 
-  it('returns an actionable warning when default discoverability has no renderer notifier', async () => {
-    const spawn = vi.fn().mockResolvedValue({ id: 'pty-bg' })
-    const runtime = new QuirkyRuntimeService(store)
-    runtime.setPtyController({
-      spawn,
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null
-    })
-
-    const created = await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`)
-
-    expect(created).toMatchObject({
-      worktreeId: TEST_WORKTREE_ID,
-      surface: 'background',
-      handle: expect.stringMatching(/^term_/)
-    })
-    expect(created.warning).toContain('could not make it discoverable')
-    expect(created.warning).toContain(`quirky terminal focus --terminal ${created.handle}`)
-  })
-
-  it('does not warn when background presentation has no renderer notifier', async () => {
+  it('returns an actionable warning when explicit focus has no renderer notifier', async () => {
     const spawn = vi.fn().mockResolvedValue({ id: 'pty-bg' })
     const runtime = new QuirkyRuntimeService(store)
     runtime.setPtyController({
@@ -716,7 +695,7 @@ describe('QuirkyRuntimeService', () => {
     })
 
     const created = await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, {
-      presentation: 'background'
+      presentation: 'focused'
     })
 
     expect(created).toMatchObject({
@@ -724,6 +703,32 @@ describe('QuirkyRuntimeService', () => {
       surface: 'background',
       handle: expect.stringMatching(/^term_/)
     })
-    expect(created.warning).toBeUndefined()
+    expect(created.warning).toContain('no Quirky window was available to focus it')
+    expect(created.warning).toContain(`quirky terminal focus --terminal ${created.handle}`)
   })
+
+  it.each([undefined, 'background'] as const)(
+    'does not warn without a renderer notifier for presentation %s',
+    async (presentation) => {
+      const spawn = vi.fn().mockResolvedValue({ id: 'pty-bg' })
+      const runtime = new QuirkyRuntimeService(store)
+      runtime.setPtyController({
+        spawn,
+        write: () => true,
+        kill: () => true,
+        getForegroundProcess: async () => null
+      })
+
+      const created = await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, {
+        presentation
+      })
+
+      expect(created).toMatchObject({
+        worktreeId: TEST_WORKTREE_ID,
+        surface: 'background',
+        handle: expect.stringMatching(/^term_/)
+      })
+      expect(created.warning).toBeUndefined()
+    }
+  )
 })

@@ -1,3 +1,4 @@
+import { portScanLocaleEnvironment } from '../../shared/port-scan-locale-environment'
 import { execFile, type ChildProcess } from 'node:child_process'
 import {
   PORT_SCAN_COMMAND_TIMEOUT_MS,
@@ -55,7 +56,8 @@ export async function runPortScanCommandInProcess(
         {
           timeout: PORT_SCAN_COMMAND_TIMEOUT_MS,
           maxBuffer: 2 * 1024 * 1024,
-          windowsHide: true
+          windowsHide: true,
+          env: portScanLocaleEnvironment()
         },
         (error, stdout) => {
           if (error) {

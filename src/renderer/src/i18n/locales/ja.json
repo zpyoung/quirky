@@ -258,6 +258,10 @@
         "runAdministratorHelp": "管理者ガイド",
         "standardStatus": "標準ユーザー",
         "unknownAdministrator": "判定できません"
+      },
+      "wordSeparators": {
+        "description": "ダブルクリック選択で単語の区切りとして扱う文字（スペースを含む）。",
+        "noSpaceHint": "スペースが含まれていません。ダブルクリックでスペースをまたいで選択されます。"
       }
     },
     "appearance": {
@@ -887,7 +891,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "新規ターミナルで {{value0}} を起動できませんでした。",
-                "a5a1f7033f": "{{value0}} は送信されませんでした。Agent の準備ができたら、それを貼り付けてください。"
+                "a5a1f7033f": "{{value0}} は送信されませんでした。Agent の準備ができたら、それを貼り付けてください。",
+                "agentExited": "プロンプトが送信される前に Agent が終了しました。",
+                "copy": "コピー"
               }
             }
           },
@@ -3395,6 +3401,7 @@
             "retry": "再試行",
             "retrying": "再試行中…",
             "retryUnavailable": "再試行はまだ再接続できませんでした。しばらくしてからもう一度お試しください。",
+            "copyErrorDetails": "エラーの詳細をコピー",
             "openNewTerminal": "新しいターミナルを開く",
             "ownerUnknown": "Quirky はこのターミナルの所有者を確認できませんでした。",
             "42b283ecfc": "ホストが保存されたセッションを確認できなかったため、Quirky はこのターミナルを安全に再接続できませんでした。 Quirky は保存されたセッションを変更せずに残しました。今すぐ再接続を試みるには、「再試行」をクリックします。それでも再接続できない場合は、新規ターミナルを開きます。",
@@ -3576,8 +3583,11 @@
             "copyLinkFailed": "リンクのコピーに失敗しました",
             "downloadOpenWithDefaultApp": "ダウンロードしてデフォルトのアプリで開く",
             "downloadOpenFailed": "「{{value0}}」のダウンロードに失敗しました。",
-            "openInThisGroup": "このグループで開く",
-            "openInThisGroupRefused": "{{value0}} をこのグループで開けませんでした"
+            "openInThisGroupRefused": "{{value0}} をこのグループで開けませんでした",
+            "openInNewTab": "新しいタブで開く",
+            "copyFilePath": "ファイルパスをコピー",
+            "copiedFilePath": "ファイルパスをコピーしました",
+            "copyFilePathFailed": "ファイルパスのコピーに失敗しました"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "ホストが利用不可",
@@ -8769,7 +8779,6 @@
           "a016ffbeed": "Auto は現在 Windows PowerShell を使用し、インストールされると PowerShell 7 以降に切り替わります。",
           "5ed5c95344": "新規ターミナルペインについては、Windows PowerShell と PowerShell 7+ のどちらかを選択します。",
           "3d88af864d": "PowerShell シェルオプションで、新規ターミナルペインに対して Windows PowerShell を起動するか PowerShell 7+ を起動するかを選択します。",
-          "8a956cc91e": "文字はダブルクリック選択の単語境界として扱われます。",
           "4bebcc2b2c": "単語の区切り文字",
           "12e06178fa": "行",
           "907b0b9d3e": "カスタム",
@@ -8795,7 +8804,7 @@
           "902f5dee1f": "選択時にコピー",
           "9129b7e805": "ターミナルペインにマウスを移動すると、クリックしなくてもターミナルペインがアクティブになります。",
           "8eefeaa3da": "フォーカスはマウスに追従します",
-          "96fe15def8": "ターミナルペインのマウスとクリップボードの動作。",
+          "96fe15def8": "ターミナルペインのスクロール、マウス、クリップボードの動作。",
           "45721f3e67": "ターミナルの相互作用",
           "9c0b1c1792": "オン",
           "c1fc9e9444": "GPU アクセラレーション",
@@ -15105,7 +15114,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "貼り付ける内容が大きすぎて、エミュレータのキーボード入力では扱えません。",
-            "unsupportedPasteText": "エミュレータのキーボード貼り付けは、US キーボードの文字にのみ対応しています。",
             "pasteTargetUnavailable": "デバイスの準備ができていないため、エミュレータへのキーボード貼り付けに失敗しました。"
           }
         }
@@ -18778,7 +18786,8 @@
       "TerminalContextMenu": {
         "copySessionId": "セッション ID をコピー",
         "copySessionIdSuccess": "セッション ID をコピーしました",
-        "copySessionIdError": "セッション ID のコピーに失敗しました"
+        "copySessionIdError": "セッション ID のコピーに失敗しました",
+        "copySessionIdUnavailable": "コピーできるセッション ID がありません"
       }
     },
     "jiraUserPicker": {
@@ -18805,7 +18814,9 @@
       "TerminalInteraction": {
         "copyTrimsGutter": "コピー時に余白をトリミングする",
         "copyTrimsGutterDescription": "左側のガターをドロップすると、Agent の出力が後ろに描画されるため、コピーされたテキストはインデントされません。選択した行ごとに共有されるインデントのみが削除されます。",
-        "copyOnSelectDescription": "ターミナルやチャットで選択したテキストをクリップボードに自動的にコピーします。"
+        "copyOnSelectDescription": "ターミナルやチャットで選択したテキストをクリップボードに自動的にコピーします。",
+        "scrollOnUserInput": "入力時に一番下へスクロール",
+        "scrollOnUserInputDescription": "上にスクロール中に入力または貼り付けを行うと、最新の出力に移動します。オフにすると現在の位置を維持します。"
       },
       "terminal": {
         "clipboard": {
@@ -18820,6 +18831,18 @@
             "highlight": "ハイライト",
             "chat": "チャット"
           }
+        },
+        "search": {
+          "bold": "太字",
+          "bright": "ブライト",
+          "ansi": "ansi",
+          "typing": "入力中",
+          "input": "入力",
+          "jump": "ジャンプ",
+          "bottom": "最下部",
+          "scrollback": "スクロールバック",
+          "snap": "スナップ",
+          "position": "位置"
         }
       },
       "nativeChat": {
@@ -18893,6 +18916,10 @@
         "navTitle": "ピア",
         "navDescription": "チャットが相談やディベートに使える名前付きモデルです。",
         "namePlaceholder": "レビュアー"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "太字をブライトカラーで表示",
+        "boldBrightDescription": "太字のテキストを8つの基本ANSIカラーの明るいバリエーションで描画します。オフにすると通常の色のままになります。"
       },
       "notifications": {
         "server": {
@@ -19326,6 +19353,10 @@
         "peerWaiting": "{{agent}} は 1 件のピアを待っています",
         "peersWaiting": "{{agent}} は {{n}} 件のピアを待っています"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "入力待ち",
+      "failed": "失敗"
     },
     "dictation": {
       "DictationIndicator": {
@@ -20113,6 +20144,23 @@
       "body": "このコンピュータのバックグラウンド処理が停滞しています。入力と新規ターミナルが機能しない可能性があります。ターミナルサービスを再起動すると、実行中のターミナルとコマンドが終了します。",
       "review": "再起動オプションを確認",
       "title": "ターミナルサービスの再起動が必要になる可能性があります"
+    },
+    "recentImages": {
+      "setting": "貼り付け・ドロップした画像のプレビュー",
+      "settingDescription": "貼り付けまたはドロップしたローカル画像を、ペインヘッダーに表示します。",
+      "pasted": "貼り付けた画像",
+      "open": "プレビューを開く",
+      "copyPath": "パスをコピー",
+      "copied": "コピーしました"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。",
+      "copyUploadedPaths": "パスをコピー",
+      "copyUploadedPathsFailed": "アップロードしたパスをコピーできませんでした。"
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "別のウィンドウに合わせたサイズ",
+      "fitHere": "ここに合わせる"
     }
   },
   "fileSearch": {
@@ -20421,6 +20469,64 @@
   },
   "chatProvider": {
     "tabTitle": "チャット"
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "タブあり",
+      "unbound": "タブなし",
+      "unavailable": "利用不可",
+      "ownerPresent": "あり",
+      "ownerAbsent": "なし",
+      "ownerUnknown": "不明",
+      "sessionId": "Quirky セッション ID",
+      "incarnation": "インカネーション",
+      "workspace": "ワークスペース",
+      "cwd": "最後に報告された cwd",
+      "binding": "タブ",
+      "agentOwnership": "Agent 所有の証拠",
+      "observationTime": "観測時刻",
+      "pid": "PID",
+      "idCopied": "Quirky セッション ID をコピーしました",
+      "copyFailed": "Quirky セッション ID をコピーできませんでした",
+      "detailsNamed": "{{terminal}} の詳細",
+      "goToTerminal": "ターミナルへ移動",
+      "copyId": "Quirky セッション ID をコピー",
+      "refreshBeforeEnd": "PTY を更新するまで終了は利用できません。",
+      "endUnsupported": "このターミナルでは終了を利用できません。ホストが必要な安全確認に対応していません。タブまたはホスト側で閉じてください。",
+      "checkingTabs": "タブを確認中…",
+      "endTitle": "{{terminal}} を終了しますか？",
+      "endDescription": "ターミナルとその子プロセスを終了します。保存していない作業は失われる可能性があります。",
+      "lastProcess": "最後に確認したプロセス: {{process}}",
+      "cancel": "キャンセル",
+      "ending": "終了中…",
+      "end": "ターミナルを終了",
+      "unassigned": "未割り当て",
+      "thisComputer": "このコンピューター",
+      "localOwnedCount_one": "このコンピューター上の Quirky PTY: {{count}} 件",
+      "localOwnedCount_other": "このコンピューター上の Quirky PTY: {{count}} 件",
+      "withoutTab": "タブなし: {{count}} 件",
+      "observedTime": "最終観測 {{time}}",
+      "failed": "確認不可: ローカルのターミナルを更新できませんでした。最後に観測したターミナルを表示しています。",
+      "retry": "再試行",
+      "loading": "ターミナルを読み込み中…",
+      "noLocalPtys": "ローカルの Quirky PTY はありません",
+      "openNamed": "{{terminal}} を開く",
+      "endNamed": "{{terminal}} を終了",
+      "endShort": "終了",
+      "endHint": "このターミナルとその子プロセスを終了します。",
+      "claimed": "Agent がこのターミナルを所有しました。更新してからやり直してください。",
+      "attached": "クライアントがこのターミナルに接続しました。更新してからやり直してください。",
+      "unverifiableEnd": "確認不可: ホストが結果を確認できませんでした。ターミナルはまだ実行中の可能性があります。"
+    },
+    "resources": "リソース",
+    "ptys": "PTY",
+    "localDaemonScope": "このコンピューター上のターミナルに影響します。",
+    "countUnavailable": "ターミナル数を取得できません",
+    "openToObserve": "リソースを開くとターミナルセッションを確認できます。",
+    "refresh": "更新",
+    "restartLocal": "ローカルデーモンを再起動",
+    "killAllLocal": "ローカルセッションをすべて強制終了",
+    "killFailed": "ターミナルを終了できませんでした。最後に観測したセッションを保持しています。"
   },
   "speechModelUpdate": {
     "cancel": "キャンセル",

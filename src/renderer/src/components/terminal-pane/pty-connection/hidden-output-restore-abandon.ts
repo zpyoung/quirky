@@ -83,11 +83,11 @@ export function bindAbandonHiddenOutputRestore(session: ConnectPanePtySession): 
       return
     }
     const replayedSeq = typeof replayingSnapshot?.seq === 'number' ? replayingSnapshot.seq : null
-    let pendingData = ''
+    const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
     for (const chunk of pendingChunks) {
       const sliced =
         replayedSeq === null ? chunk.data : session.getChunkDataAfterSnapshot(chunk, replayedSeq)
-      pendingData += sliced ?? chunk.data
+      pendingWrites.push({ data: sliced ?? chunk.data, chunk })
     }
     if (replayingSnapshot && replayedSeq !== null) {
       session.setRestoredSnapshotBaseline(
@@ -101,6 +101,17 @@ export function bindAbandonHiddenOutputRestore(session: ConnectPanePtySession): 
             session.restoredSnapshotExpectedStartSeq,
             chunk.seq
           )
+        }
+      }
+    }
+    // one coalesced write; each admission advances the stream position past the chunk before it
+    let pendingData = ''
+    for (const { data, chunk } of pendingWrites) {
+      if (data) {
+        // the reset above moved xterm off the stream; the abandon already disclosed the loss or deferred to the post-flood repaint
+        const admitted = session.admitStreamBytes(data, chunk, { repairsOwnSkips: true })
+        if (admitted !== null) {
+          pendingData += admitted
         }
       }
     }

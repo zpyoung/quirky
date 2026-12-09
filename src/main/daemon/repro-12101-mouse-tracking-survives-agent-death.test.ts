@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { Terminal } from '@xterm/headless'
 import { Session } from './session'
+import { TerminalSessionTeardown } from './terminal-session-teardown'
 import { HistoryManager } from './history-manager'
 import { HistoryReader } from './history-reader'
 import { getRecoveredHistorySeedSegments } from './terminal-history-seed-segments'
@@ -20,7 +21,7 @@ import { iterateTerminalHistorySeedChunks } from './terminal-history-seed-chunks
 // This drives the REAL Session / HeadlessEmulator / buildRehydrateSequences /
 // HistoryManager / HistoryReader, with a fake
 // subprocess standing in for node-pty (a real PTY can't be SIGKILLed
-// deterministically mid-DECSET in vitest). The kill goes through Session.kill()'s
+// deterministically mid-DECSET in vitest). The kill goes through TerminalSessionTeardown's
 // real teardown; only killWithDescendantSweep is stubbed so the test never
 // signals a real pid.
 
@@ -123,7 +124,11 @@ describe('#12101 mouse tracking survives the death of the process that armed it'
 
     // 3. Force-kill. Real Session teardown; the child is reaped without ever
     //    emitting DECRST, and nothing writes one on its behalf.
-    agent.kill()
+    void new TerminalSessionTeardown(new Map([[sessionId, agent]])).killSession(
+      sessionId,
+      agent,
+      false
+    )
     agentPty.simulateKilledExit()
     agent.dispose() // TerminalHost.reapSession
     expect(killWithDescendantSweepMock).toHaveBeenCalled()
@@ -185,7 +190,11 @@ describe('#12101 mouse tracking survives the death of the process that armed it'
 
     await manager.openSession(sessionId, { cwd: '/Users/dev/feature-branch', cols: 80, rows: 24 })
     await manager.checkpoint(sessionId, agent.getSnapshot()!)
-    agent.kill()
+    void new TerminalSessionTeardown(new Map([[sessionId, agent]])).killSession(
+      sessionId,
+      agent,
+      false
+    )
     agentPty.simulateKilledExit()
     agent.dispose()
 
@@ -248,7 +257,11 @@ describe('#12101 mouse tracking survives the death of the process that armed it'
 
     await manager.openSession(sessionId, { cwd: '/Users/dev/feature-branch', cols: 80, rows: 24 })
     await manager.checkpoint(sessionId, agent.getSnapshot()!)
-    agent.kill()
+    void new TerminalSessionTeardown(new Map([[sessionId, agent]])).killSession(
+      sessionId,
+      agent,
+      false
+    )
     agentPty.simulateKilledExit()
     agent.dispose()
 

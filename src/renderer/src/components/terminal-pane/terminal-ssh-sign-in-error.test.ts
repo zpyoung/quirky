@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
 import React from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render as renderComponent } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 const environmentMocks = vi.hoisted(() => ({
   resolveFooter: vi.fn(async () => '---\nQuirky: test')
@@ -13,6 +14,10 @@ vi.mock('@/lib/client-environment-info', () => ({
 }))
 
 import { TerminalErrorToast } from './TerminalErrorToast'
+
+function render(element: React.ReactElement) {
+  return renderComponent(element, { wrapper: TooltipProvider })
+}
 
 afterEach(() => {
   cleanup()

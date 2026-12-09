@@ -36,7 +36,7 @@ export class DaemonServer {
 
   private readonly log: DaemonFileLog
   readonly automaticWork: DaemonAutomaticWorkGuard
-  private readonly host: TerminalHost
+  readonly host: TerminalHost
   private readonly transientFactRelay: BackgroundTransientFactRelay
   private readonly streamDataBatcher: DaemonStreamDataBatcher
   private readonly attachments: DaemonSessionAttachments
@@ -104,7 +104,9 @@ export class DaemonServer {
           return (
             extracted.statelessQueryData + extracted.statefulQueryData + extracted.oscColorQueryData
           )
-        }
+        },
+        onLongProducerPause: (details) => this.log.log('terminal-output-paused', details),
+        incarnationOf: (sessionId) => this.host.sessionIncarnation(sessionId)
       }
     )
     this.preparations = new DaemonPtySpawnPreparations(

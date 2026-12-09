@@ -1,5 +1,6 @@
 import { QuirkyRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal-osc-link-ranges'
+import type { TerminalColorState } from '../../../../shared/terminal-view-attributes'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal-kitty-keyboard-flags'
 import type {
   OrchestrationCompatibilitySshAttachmentAuthority,
@@ -81,6 +82,17 @@ export abstract class QuirkyRuntimeWithSerializeHeadlessTerminalBuffer extends Q
           pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi
         })
       : null
+  }
+
+  /** OSC color state of this PTY's model, which alone sees this host's theme pushes; undefined when unknown. */
+  readHeadlessTerminalColorState(
+    ptyId: string,
+    parsedThroughSeq: number
+  ): TerminalColorState | undefined {
+    const state = this.headlessTerminals.get(ptyId)
+    // not awaiting writeChain: a reveal must not wait for main to parse a flood backlog, and a
+    // lagging model may hold older colors than the pane painted before hiding; unknown keeps the pane's
+    return state && state.outputSequence >= parsedThroughSeq ? state.emulator.colorState : undefined
   }
 
   protected disposeHeadlessTerminal(ptyId: string): void {

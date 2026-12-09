@@ -1,5 +1,7 @@
 const ESC_CODE_UNIT = 0x1b
 const BEL_CODE_UNIT = 0x07
+const CAN_CODE_UNIT = 0x18
+const SUB_CODE_UNIT = 0x1a
 const RIGHT_BRACKET_CODE_UNIT = 0x5d
 const BACKSLASH_CODE_UNIT = 0x5c
 const SEMICOLON_CODE_UNIT = 0x3b
@@ -39,6 +41,9 @@ function parseOscTitleAt(data: string, index: number): OscTitleParseResult {
         title: readBoundedOscTitle(data, titleStart, cursor),
         nextIndex: cursor + 1
       }
+    }
+    if (code === CAN_CODE_UNIT || code === SUB_CODE_UNIT) {
+      return { kind: 'invalid', nextIndex: cursor + 1 }
     }
     if (code !== ESC_CODE_UNIT) {
       continue

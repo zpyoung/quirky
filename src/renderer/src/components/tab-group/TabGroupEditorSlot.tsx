@@ -3,6 +3,7 @@ import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { hasPendingEditorBufferChange } from '../editor/editor-pending-flush'
+import { EditorRevealFlash } from './EditorRevealFlash'
 
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 
@@ -82,6 +83,7 @@ export function TabGroupEditorSlot({
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         />
       </Suspense>
+      <EditorRevealFlash viewStateId={activeViewStateId} />
     </div>
   )
 }

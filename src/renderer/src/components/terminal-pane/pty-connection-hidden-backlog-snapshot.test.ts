@@ -13,6 +13,7 @@ import {
 import { NORMAL_BUFFER_PROLOGUE } from './pty-connection-test-constants'
 import { createRect } from './pty-connection-test-dom'
 import {
+  terminalWriteText,
   createMockTransport,
   createPane,
   createManager,
@@ -26,6 +27,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 const {
   resetAndRefreshAllTerminalWebglAtlases,
@@ -34,7 +36,7 @@ const {
   shouldSeedCacheTimerOnInitialTitle,
   toastInfo,
   notifyCodexPaneBoundForStaleSweep,
-  presentPaneViewportPreservingSynchronizedOutput
+  presentPaneViewport
 } = vi.hoisted(() => ({
   resetAndRefreshAllTerminalWebglAtlases: vi.fn(),
   scheduleTerminalWebglAtlasRecovery: vi.fn(),
@@ -42,7 +44,7 @@ const {
   shouldSeedCacheTimerOnInitialTitle: vi.fn(() => false),
   toastInfo: vi.fn(),
   notifyCodexPaneBoundForStaleSweep: vi.fn(),
-  presentPaneViewportPreservingSynchronizedOutput: vi.fn()
+  presentPaneViewport: vi.fn()
 }))
 
 let mockStoreState: StoreState
@@ -61,7 +63,7 @@ vi.mock('@/lib/pane-manager/pane-manager-registry', async (importOriginal) => ({
 
 vi.mock('@/lib/pane-manager/pane-webgl-renderer', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  presentPaneViewportPreservingSynchronizedOutput
+  presentPaneViewport
 }))
 
 vi.mock('./terminal-webgl-atlas-recovery', () => ({
@@ -211,7 +213,7 @@ describe('connectPanePty', () => {
       expect.stringContaining('remote snapshot with hidden remote output'),
       expect.any(Function)
     )
-    expect(presentPaneViewportPreservingSynchronizedOutput).toHaveBeenCalledWith(pane)
+    expect(presentPaneViewport).toHaveBeenCalledWith(pane)
     disposable.dispose()
   })
 
@@ -390,7 +392,7 @@ describe('connectPanePty', () => {
 
       expect(getMainBufferSnapshot).not.toHaveBeenCalled()
       expect(pane.terminal.write).not.toHaveBeenCalledWith(
-        'inactive snapshot\r\n',
+        `${CURSOR_SHOW_SEQUENCE}inactive snapshot\r\n`,
         expect.any(Function)
       )
     } finally {
@@ -442,7 +444,7 @@ describe('connectPanePty', () => {
       expect.any(Function)
     )
     expect(pane.terminal.write).not.toHaveBeenCalledWith(
-      'remote recovered snapshot\r\n',
+      `${CURSOR_SHOW_SEQUENCE}remote recovered snapshot\r\n`,
       expect.any(Function)
     )
 
@@ -552,7 +554,10 @@ describe('connectPanePty', () => {
     expect(getMainBufferSnapshot).toHaveBeenCalledWith('pty-id', { scrollbackRows: 5000 })
     expect(pane.terminal.resize).toHaveBeenCalledWith(100, 30)
     expect(pane.terminal.write).toHaveBeenCalledWith(NORMAL_BUFFER_PROLOGUE, expect.any(Function))
-    expect(pane.terminal.write).toHaveBeenCalledWith('snapshot-state\r\n', expect.any(Function))
+    expect(pane.terminal.write).toHaveBeenCalledWith(
+      `${CURSOR_SHOW_SEQUENCE}snapshot-state\r\n`,
+      expect.any(Function)
+    )
     expect(pane.terminal.write).not.toHaveBeenCalledWith(live, expect.any(Function))
     disposable.dispose()
   })
@@ -573,8 +578,10 @@ describe('connectPanePty', () => {
     >
     const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
     const live = 'visible-after-altscreen\r\n'
+    const altFrame = 'altscreen-snapshot\r\n'
+    const altReplay = `${CURSOR_SHOW_SEQUENCE}${altFrame}`
     getMainBufferSnapshot.mockResolvedValue({
-      data: 'altscreen-snapshot\r\n',
+      data: altFrame,
       cols: 100,
       rows: 30,
       seq: hidden.length + live.length,
@@ -622,8 +629,8 @@ describe('connectPanePty', () => {
       writes.indexOf(
         buildSnapshotReplayPrologue({ targetAlternateScreen: true, paneOnAlternateScreen: false })
       )
-    ).toBeLessThan(writes.indexOf('altscreen-snapshot\r\n'))
-    expect(pane.terminal.write).toHaveBeenCalledWith('altscreen-snapshot\r\n', expect.any(Function))
+    ).toBeLessThan(writes.indexOf(altReplay))
+    expect(pane.terminal.write).toHaveBeenCalledWith(altReplay, expect.any(Function))
     disposable.dispose()
   })
 
@@ -653,7 +660,8 @@ describe('connectPanePty', () => {
     pane.terminal.cols = 80
     pane.terminal.rows = 24
     const writes: string[] = []
-    pane.terminal.write = vi.fn((data: string, callback?: () => void) => {
+    pane.terminal.write = vi.fn((data: string | Uint8Array, callback?: () => void) => {
+      data = terminalWriteText(data)
       writes.push(data)
       callback?.()
     })
@@ -722,7 +730,7 @@ describe('connectPanePty', () => {
     await flushAsyncTicks(20)
 
     expect(pane.terminal.write).toHaveBeenCalledWith(
-      'renderer-snapshot-state\r\n',
+      `${CURSOR_SHOW_SEQUENCE}renderer-snapshot-state\r\n`,
       expect.any(Function)
     )
     expect(pane.terminal.write).toHaveBeenCalledWith(live, expect.any(Function))
@@ -776,7 +784,7 @@ describe('connectPanePty', () => {
 
     const heldCallbacks: (() => void)[] = []
     pane.terminal.write.mockImplementation(function write(
-      data: string,
+      data: string | Uint8Array,
       callback?: () => void
     ): void {
       if (callback) {
