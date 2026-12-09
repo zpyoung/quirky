@@ -49,8 +49,13 @@ describe('runPortScanCommandInProcess', () => {
 
   it('runs the command in a UTF-8 locale so non-ASCII workspace paths match', async () => {
     execFileMock.mockImplementation(
-      (_command: string, _args: string[], _options: unknown, callback: unknown) => {
-        ;(callback as (e: null, out: string) => void)(null, LSOF_OUTPUT)
+      (
+        _command: string,
+        _args: string[],
+        _options: unknown,
+        callback: (error: null, stdout: string) => void
+      ) => {
+        callback(null, LSOF_OUTPUT)
         return { kill: vi.fn() }
       }
     )

@@ -194,7 +194,9 @@ export function capPartialEscapeTail(tail: string): string {
       return INERT_DCS_PREFIX
     case 'csi':
       return INERT_CSI_PREFIX
-    default:
+    case 'intermediate':
+    case 'execute':
+    case 'final':
       return tail.slice(0, 2)
   }
 }
