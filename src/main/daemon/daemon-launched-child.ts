@@ -9,7 +9,6 @@ import {
 import { parseDaemonReadyIdentity } from './daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
 import { childProcessHasExited } from '@quirky/process-host/process-tree-termination'
-import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
 /** How long a forked daemon gets to report ready over IPC, unless the caller overrides it. */
 export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
@@ -182,7 +181,6 @@ async function launchDaemonChildAttempt(
         releaseStderr()
         child.disconnect()
         child.unref()
-        watchLaunchedDaemonExit(child, readyIdentity.pid)
         resolve()
       }
     }
