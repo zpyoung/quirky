@@ -21,26 +21,28 @@ import { useAppStore } from '@/store'
 import { isLinuxUserAgent, isMacUserAgent } from '@/components/terminal-pane/pane-helpers'
 import { getBrowserCookieImportSourceLabels } from '../../../../../shared/browser-cookie-import-sources'
 import { shouldShowBrowserImportHint } from './browser-import-hint-visibility'
+import { useBrowserPageCookieImport } from './use-browser-page-cookie-import'
 import { formatBrowserImportSummary } from './browser-detected-browsers-summary'
 import { translate } from '@/i18n/i18n'
 
 type BrowserImportHintButtonProps = {
   profileId: string | null
+  worktreeId: string
   compact?: boolean
 }
 
 export function BrowserImportHintButton({
   profileId,
+  worktreeId,
   compact = false
 }: BrowserImportHintButtonProps): React.JSX.Element | null {
+  const { sshRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
+    useBrowserPageCookieImport(worktreeId)
   const [open, setOpen] = useState(false)
   const [importMenuOpen, setImportMenuOpen] = useState(false)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
   const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
-  const detectedBrowsersLoaded = useAppStore((s) => s.detectedBrowsersLoaded)
-  const fetchDetectedBrowsers = useAppStore((s) => s.fetchDetectedBrowsers)
   const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
   const importCookiesToProfile = useAppStore((s) => s.importCookiesToProfile)
   const setBrowserImportHintHidden = useAppStore((s) => s.setBrowserImportHintHidden)
@@ -90,7 +92,8 @@ export function BrowserImportHintButton({
       const result = await importCookiesFromBrowser(
         effectiveProfileId,
         browserFamily,
-        browserProfile
+        browserProfile,
+        sshRoute
       )
       if (result.ok) {
         const browser = detectedBrowsers.find((entry) => entry.family === browserFamily)
@@ -111,13 +114,13 @@ export function BrowserImportHintButton({
       }
       toast.error(result.reason)
     },
-    [detectedBrowsers, effectiveProfileId, importCookiesFromBrowser]
+    [detectedBrowsers, effectiveProfileId, importCookiesFromBrowser, sshRoute]
   )
 
   const handleImportFromFile = useCallback(async (): Promise<void> => {
     setOpen(false)
     setImportMenuOpen(false)
-    const result = await importCookiesToProfile(effectiveProfileId)
+    const result = await importCookiesToProfile(effectiveProfileId, sshRoute)
     if (result.ok) {
       emitBrowserCookieImportToast(
         result.summary,
@@ -133,7 +136,7 @@ export function BrowserImportHintButton({
     if (result.reason !== 'canceled') {
       toast.error(result.reason)
     }
-  }, [effectiveProfileId, importCookiesToProfile])
+  }, [effectiveProfileId, importCookiesToProfile, sshRoute])
 
   const handleOpenBrowserSettings = useCallback((): void => {
     openSettingsTarget({ pane: 'browser', repoId: null })
@@ -223,7 +226,7 @@ export function BrowserImportHintButton({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-52">
-                <BrowserCookieImportMachineNotice />
+                <BrowserCookieImportMachineNotice sshRoute={sshRoute} />
                 {detectedBrowsers.map((browser) =>
                   browser.profiles.length > 1 ? (
                     <DropdownMenuSub key={browser.family}>

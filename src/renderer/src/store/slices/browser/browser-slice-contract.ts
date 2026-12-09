@@ -1,4 +1,8 @@
 import type { StateCreator } from 'zustand'
+import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser-profile-scope'
+
+/** What a new tab opens on; a partition only when it must not be derived from the profile. */
+export type NewBrowserTabProfile = { sessionProfileId: string | null; sessionPartition?: string }
 import type { AppState } from '../../types'
 import type {
   BrowserCertificateFailure,
@@ -117,6 +121,12 @@ export type BrowserCookieImportExecutionResult = BrowserCookieImportResult & {
   // Why: for a remote environment the import silently runs on either machine; toasts must say which.
   executionMachine: 'client' | 'remote'
   executionRemoteEnvironment: boolean
+}
+
+/** A page browsing through an SSH host keeps cookies in that host's jar, not the profile's. */
+export type BrowserSshPageCookieImportRoute = {
+  sshTargetId: string
+  hostLabel: string
 }
 
 export type BrowserSlice = {
@@ -251,13 +261,31 @@ export type BrowserSlice = {
     error: string | null
   } | null
   /** Loads one host's profiles; defaults to the host Browser settings is showing. */
-  fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void>
+  fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void | {
+    hostId: ExecutionHostId
+    environmentId: string
+    pairingRevision: number | undefined
+    profiles: BrowserSessionProfile[]
+    executorRuntimeId?: string
+  }>
   createBrowserSessionProfile: (
     scope: 'isolated' | 'imported',
     label: string
   ) => Promise<BrowserSessionProfile | null>
   deleteBrowserSessionProfile: (profileId: string) => Promise<boolean>
-  importCookiesToProfile: (profileId: string) => Promise<BrowserCookieImportExecutionResult>
+  /** A repo's or workspace's own local profile, at once; a placeholder until main first creates it. */
+  ensureManagedBrowserSessionProfile: (
+    owner: ManagedBrowserProfileOwner,
+    label: string
+  ) => NewBrowserTabProfile
+  /** A removed repo's or workspace's own profile goes with it, whichever host ran the removal. */
+  deleteManagedBrowserSessionProfile: (owner: ManagedBrowserProfileOwner) => Promise<void>
+  /** Managed profiles main has not finished creating; their pages must not mount on any other partition. */
+  managedBrowserProfileStatusById: Record<string, 'pending' | 'failed'>
+  importCookiesToProfile: (
+    profileId: string,
+    sshRoute?: BrowserSshPageCookieImportRoute | null
+  ) => Promise<BrowserCookieImportExecutionResult>
   clearBrowserSessionImportState: () => void
   detectedBrowsers: {
     family: string
@@ -273,7 +301,8 @@ export type BrowserSlice = {
   importCookiesFromBrowser: (
     profileId: string,
     browserFamily: string,
-    browserProfile?: string
+    browserProfile?: string,
+    sshRoute?: BrowserSshPageCookieImportRoute | null
   ) => Promise<BrowserCookieImportExecutionResult>
   clearDefaultSessionCookies: () => Promise<boolean>
   browserUrlHistory: BrowserHistoryEntry[]
@@ -301,9 +330,7 @@ export type BrowserSlice = {
   /** The page whose history view is open; it opens what you pick in that page. */
   browserHistoryPageId: string | null
   setBrowserHistoryPageId: (pageId: string | null) => void
-  defaultBrowserSessionProfileId: string | null
-  defaultBrowserSessionProfileIdByHostId: Partial<Record<ExecutionHostId, string | null>>
-  setDefaultBrowserSessionProfileId: (profileId: string | null) => void
+  setDefaultBrowserSessionProfileId: (profileId: string | null) => Promise<void>
 }
 
 type BrowserStateCreator = StateCreator<AppState, [], [], BrowserSlice>

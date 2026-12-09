@@ -1,3 +1,5 @@
+import type { GoogleCookieClearLocalReceipt } from './browser-google-cookie-clear'
+import type { ManagedBrowserProfileOwner } from './browser-profile-scope'
 export type BrowserHistoryEntry = {
   url: string
   normalizedUrl: string
@@ -166,6 +168,7 @@ export type BrowserSessionProfileSource = {
     | 'safari'
     | 'comet'
     | 'helium'
+    | 'vivaldi'
     | 'manual'
   profileName?: string
   importedAt: number
@@ -177,6 +180,8 @@ export type BrowserSessionProfile = {
   partition: string
   label: string
   source: BrowserSessionProfileSource | null
+  /** Set when Quirky manages this profile for one repo or workspace; it goes when its owner is removed. */
+  owner?: ManagedBrowserProfileOwner
 }
 
 export type BrowserCookieImportSummary = {
@@ -192,23 +197,25 @@ export type BrowserCookieImportSummary = {
     preservedRelatedCookies: number
   }
   domains: string[]
-  warning?:
-    | {
-        code: 'restart-fallback-unavailable'
-        loadedCookies: number
-        failedCookies: number
-      }
-    | {
-        // Why: a row that will not decrypt is indistinguishable from a corrupt one by the time
-        // decrypt returns null, so the cause is captured at the point of failure and reported
-        // here. Without this an undecryptable profile is reported as a successful empty import.
-        code: 'cookies-undecryptable'
-        failedCookies: number
-        otherFailedCookies?: number
-        reason: 'app-bound-encryption' | 'linux-keyring-unavailable' | 'unknown'
-      }
+  warning?: {
+    // Why: a row that will not decrypt is indistinguishable from a corrupt one by the time
+    // decrypt returns null, so the cause is captured at the point of failure and reported
+    // here. Without this an undecryptable profile is reported as a successful empty import.
+    code: 'cookies-undecryptable'
+    failedCookies: number
+    otherFailedCookies?: number
+    reason: 'app-bound-encryption' | 'linux-keyring-unavailable' | 'unknown'
+  }
 }
 
+/** `sshTargetId` fills that SSH host's page jar instead of the profile's own. */
+export type BrowserProfileCookieImportArgs = { profileId: string; sshTargetId?: string }
+
 export type BrowserCookieImportResult =
-  | { ok: true; profileId: string; summary: BrowserCookieImportSummary }
+  | {
+      ok: true
+      profileId: string
+      summary: BrowserCookieImportSummary
+      googleCookieClearTarget?: GoogleCookieClearLocalReceipt
+    }
   | { ok: false; reason: string }

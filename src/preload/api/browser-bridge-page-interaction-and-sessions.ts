@@ -1,6 +1,9 @@
+import type { GoogleCookieClearLocalTarget } from '../../shared/browser-google-cookie-clear'
+import type { BrowserProfileCookieImportArgs } from '../../shared/browser-workspace-types'
 import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../api-types'
 import type { BrowserUserAgentMode } from '../../shared/browser-user-agent-mode'
+import type { ManagedBrowserProfileOwner } from '../../shared/browser-profile-scope'
 import type { GrabIntent } from '../../shared/browser-grab-types'
 import type {
   BrowserContextMenuRequestedEvent,
@@ -131,6 +134,11 @@ export const browserPageInteractionAndSessionsApi = {
     return () => ipcRenderer.removeListener('browser:grabActionShortcut', listener)
   },
   sessionListProfiles: () => ipcRenderer.invoke('browser:session:listProfiles'),
+  onSessionProfilesChanged: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('browser:session:profilesChanged', listener)
+    return () => ipcRenderer.removeListener('browser:session:profilesChanged', listener)
+  },
   prepareSshWorkspacePartition: (args: {
     targetId: string
     expectedSshTargetGeneration?: number
@@ -140,19 +148,24 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:prepareSshWorkspacePartition', args),
   sessionCreateProfile: (args: { scope: 'default' | 'isolated' | 'imported'; label: string }) =>
     ipcRenderer.invoke('browser:session:createProfile', args),
+  sessionEnsureManagedProfile: (args: { owner: ManagedBrowserProfileOwner; label: string }) =>
+    ipcRenderer.invoke('browser:session:ensureManagedProfile', args),
   identityGet: () => ipcRenderer.invoke('browser:identity:get'),
   identitySet: (mode: BrowserUserAgentMode) => ipcRenderer.invoke('browser:identity:set', mode),
   sessionDeleteProfile: (args: { profileId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:deleteProfile', args),
-  sessionImportCookies: (args: { profileId: string }) =>
+  sessionImportCookies: (args: BrowserProfileCookieImportArgs) =>
     ipcRenderer.invoke('browser:session:importCookies', args),
+  sessionImportCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>
+    ipcRenderer.invoke('browser:session:importCookiesForClientHost', args),
   sessionResolvePartition: (args: { profileId: string | null }): Promise<string | null> =>
     ipcRenderer.invoke('browser:session:resolvePartition', args),
   sessionDetectBrowsers: () => ipcRenderer.invoke('browser:session:detectBrowsers'),
   sessionDetectBrowsersForClientHost: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
-  sessionImportFromBrowser: (args: { profileId: string; browserFamily: string }) =>
-    ipcRenderer.invoke('browser:session:importFromBrowser', args),
+  sessionImportFromBrowser: (
+    args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
+  ) => ipcRenderer.invoke('browser:session:importFromBrowser', args),
   sessionImportFromBrowserForClientHost: (args: {
     environmentId: string
     profileId: string
@@ -161,6 +174,10 @@ export const browserPageInteractionAndSessionsApi = {
   }) => ipcRenderer.invoke('browser:session:importFromBrowserForClientHost', args),
   sessionClientRouteImportSources: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:clientRouteImportSources', args),
+  sessionGoogleCookieClearTarget: (args: { profileId: string; environmentId: string | null }) =>
+    ipcRenderer.invoke('browser:session:googleCookieClearTarget', args),
+  sessionClearGoogleCookies: (target: GoogleCookieClearLocalTarget) =>
+    ipcRenderer.invoke('browser:session:clearGoogleCookies', target),
   sessionClearDefaultCookies: (): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:clearDefaultCookies'),
   sitePermissionsList: (args: { profileId: string }) =>
@@ -171,6 +188,8 @@ export const browserPageInteractionAndSessionsApi = {
     permission: BrowserSitePermission
     decision: BrowserSitePermissionDecision | null
   }) => ipcRenderer.invoke('browser:sitePermissions:set', args),
+  sessionClearDefaultCookiesForClientHost: (args: { environmentId: string }) =>
+    ipcRenderer.invoke('browser:session:clearDefaultCookiesForClientHost', args),
   notifyActiveTabChanged: (args: { browserPageId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:activeTabChanged', args)
 } satisfies Partial<PreloadApi['browser']>

@@ -1,3 +1,4 @@
+import { clearGoogleCookiesForRuntimeProfile } from '../../browser/browser-google-cookie-clear'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
 import type {
   BrowserDetectProfilesResult,
@@ -11,6 +12,7 @@ import type {
   BrowserProfileImportFromBrowserResult
 } from '../../../shared/runtime-types'
 import { BrowserError } from '../../browser/browser-error'
+import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import { browserSessionRegistry } from '../../browser/browser-session-registry'
 import { browserManager } from '../../browser/browser-manager'
 import { randomUUID } from 'node:crypto'
@@ -29,10 +31,22 @@ import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
 import type { RuntimeBrowserClientPlacement } from '../../../shared/runtime-browser-placement'
 
+function requireBrowserProfile(profileId: string): BrowserSessionProfile {
+  // Why: 'default' is a synthetic id; fall back to the registry's default profile when not registered.
+  const profile =
+    browserSessionRegistry.getProfile(profileId) ??
+    (profileId === 'default' ? browserSessionRegistry.getDefaultProfile() : null)
+  if (!profile) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+  }
+  return profile
+}
+
 export class RuntimeBrowserProfiles {
   constructor(
     private readonly host: Pick<
       RuntimeBrowserCommandHost,
+      | 'getRuntimeId'
       | 'getAuthoritativeWindow'
       | 'getRuntimeBrowserPageRegistry'
       | 'getBrowserHostLeaseRegistry'
@@ -53,16 +67,7 @@ export class RuntimeBrowserProfiles {
       profileId: string
     } & BrowserCommandTargetParams
   ): Promise<BrowserTabSetProfileResult> {
-    // Why: 'default' is a synthetic id; fall back to the registry's default profile when not registered.
-    const profile =
-      browserSessionRegistry.getProfile(params.profileId) ??
-      (params.profileId === 'default' ? browserSessionRegistry.getDefaultProfile() : null)
-    if (!profile) {
-      throw new BrowserError(
-        'invalid_argument',
-        `Browser profile ${params.profileId} was not found`
-      )
-    }
+    const profile = requireBrowserProfile(params.profileId)
 
     // Why first: the server-local target path cannot resolve folder workspaces or remote guests.
     const clientPage = await this.catalog.resolveClientHostedBrowserPage(params)
@@ -84,6 +89,8 @@ export class RuntimeBrowserProfiles {
           )
         this.host.notifyHeadlessBrowserSessionTabsChanged?.(clientPage.workspaceId)
       }
+      // Deleted while the target resolved: the client would rebuild the page in a retired profile.
+      requireBrowserProfile(profile.id)
       const placement = await authority.switchClientPageProfile(
         {
           authorityRuntimeId: authority.authorityRuntimeId,
@@ -119,6 +126,8 @@ export class RuntimeBrowserProfiles {
       }
     }
 
+    // Deleted while the target resolved: the renderer would remount the page in a retired partition.
+    requireBrowserProfile(profile.id)
     const win = this.host.getAuthoritativeWindow()
     const requestId = randomUUID()
     await new Promise<void>((resolve, reject) => {
@@ -199,6 +208,10 @@ export class RuntimeBrowserProfiles {
         `Browser profile ${params.profileId} was not found`
       )
     }
+    // Deleted while the source resolved: the copy would mount in a retired partition.
+    if (!browserSessionRegistry.getProfile(profile.id)) {
+      throw new BrowserError('invalid_argument', `Browser profile ${profile.id} was not found`)
+    }
     const created = await createBrowserTabInRenderer(
       this.host,
       sourceTab.url,
@@ -221,7 +234,10 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileList(): Promise<BrowserProfileListResult> {
-    return { profiles: browserSessionRegistry.listProfiles() }
+    return {
+      profiles: browserSessionRegistry.listProfiles(),
+      executorRuntimeId: this.host.getRuntimeId()
+    }
   }
 
   async browserProfileCreate(params: {
@@ -243,7 +259,7 @@ export class RuntimeBrowserProfiles {
   async browserProfileDetectBrowsers(): Promise<BrowserDetectProfilesResult> {
     return {
       // Why: expose only display metadata; filesystem paths and keychain identifiers stay on the runtime server.
-      browsers: detectInstalledBrowsers().map((browser) => ({
+      browsers: (await detectInstalledBrowsers()).map((browser) => ({
         family: browser.family,
         label: browser.label,
         profiles: browser.profiles,
@@ -269,14 +285,14 @@ export class RuntimeBrowserProfiles {
       return { ok: false, reason: 'Invalid browser profile name.' }
     }
 
-    const browsers = detectInstalledBrowsers()
+    const browsers = await detectInstalledBrowsers()
     let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
     }
 
     if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
-      const reselected = selectBrowserProfile(browser, params.browserProfile)
+      const reselected = await selectBrowserProfile(browser, params.browserProfile)
       if (!reselected) {
         return {
           ok: false,
@@ -301,7 +317,11 @@ export class RuntimeBrowserProfiles {
       profileName,
       importedAt: Date.now()
     })
-    return { ...result, profileId: params.profileId }
+    return { ...result, profileId: params.profileId, executorRuntimeId: this.host.getRuntimeId() }
+  }
+
+  async browserProfileClearGoogleCookies(params: { profileId: string; executorRuntimeId: string }) {
+    return clearGoogleCookiesForRuntimeProfile(params, this.host.getRuntimeId())
   }
 
   async browserProfileClearDefaultCookies(): Promise<BrowserProfileClearDefaultCookiesResult> {

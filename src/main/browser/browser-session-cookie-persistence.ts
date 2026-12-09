@@ -282,6 +282,20 @@ export async function forgetBrowserSessionCookies(partition: string): Promise<vo
   }
 }
 
+/** Runs a cookie clear with the partition's saved sign-ins dropped first, so a crash mid-clear or a
+ *  cookie the jar refused on restore can't bring cleared cookies back; tracking restarts from the live jar. */
+export async function clearWithSessionCookieSnapshotReset<T>(
+  partition: string,
+  clear: () => Promise<T>
+): Promise<T> {
+  await forgetBrowserSessionCookies(partition)
+  try {
+    return await clear()
+  } finally {
+    void restoreBrowserSessionCookiesForPartition(partition)
+  }
+}
+
 /** Final save on quit: the live jar is the truth, so a cookie removed or rotated this run stays gone. */
 export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
   quitting = true

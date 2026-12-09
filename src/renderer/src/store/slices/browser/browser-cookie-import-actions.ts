@@ -1,3 +1,4 @@
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/runtime-environment-revision'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from './browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../shared/browser-workspace-types'
 import type {
@@ -12,13 +13,24 @@ import {
   browserImportStateForHostUpdate,
   retainCookieImportExecutionHost
 } from './browser-host-state'
+import { importSshPageCookies } from './browser-ssh-page-cookie-import'
 
 export function createBrowserCookieImportActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
 ): Pick<BrowserSlice, 'importCookiesFromBrowser' | 'clearDefaultSessionCookies'> {
   return {
-    importCookiesFromBrowser: async (profileId, browserFamily, browserProfile?) => {
+    importCookiesFromBrowser: async (profileId, browserFamily, browserProfile?, sshRoute?) => {
+      if (sshRoute) {
+        return importSshPageCookies(get, sshRoute, () =>
+          window.api.browser.sessionImportFromBrowser({
+            profileId,
+            browserFamily,
+            browserProfile,
+            sshTargetId: sshRoute.sshTargetId
+          })
+        )
+      }
       const initialState = get()
       const hostId = getBrowserSettingsHostId(initialState)
       const executionHostLabel = selectExecutionHostDisplayLabel(initialState, hostId)
@@ -44,13 +56,14 @@ export function createBrowserCookieImportActions(
             browserProfile
           })
           ranOnClient = clientHostResult != null
-          const result =
+          const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
+          const result: BrowserProfileImportFromBrowserResult =
             clientHostResult ??
             (await callRuntimeRpc<BrowserProfileImportFromBrowserResult>(
               { kind: 'environment', environmentId: runtimeEnvironmentId },
               'browser.profileImportFromBrowser',
               { profileId, browserFamily, browserProfile, supportsPartitionSkippedCookies: true },
-              { timeoutMs: 30_000 }
+              { timeoutMs: 30_000, expectedEnvironmentPairingRevision: pairingRevision }
             ))
           if (result.ok) {
             set((state) =>
@@ -163,20 +176,28 @@ export function createBrowserCookieImportActions(
       const hostId = getBrowserSettingsHostId(get())
       const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
       if (runtimeEnvironmentId) {
-        try {
-          const result = await callRuntimeRpc<BrowserProfileClearDefaultCookiesResult>(
+        // The profile has two jars: this desktop's for This-device pages (where import lands)
+        // and the server's for its own pages, phones and agents. Clearing it signs out of both.
+        const [clientCleared, serverCleared] = await Promise.all([
+          window.api.browser
+            .sessionClearDefaultCookiesForClientHost({ environmentId: runtimeEnvironmentId })
+            .catch(() => false),
+          callRuntimeRpc<BrowserProfileClearDefaultCookiesResult>(
             { kind: 'environment', environmentId: runtimeEnvironmentId },
             'browser.profileClearDefaultCookies',
             undefined,
             { timeoutMs: 15_000 }
+          ).then(
+            (result) => result.cleared,
+            () => false
           )
-          if (result.cleared && getBrowserSettingsHostId(get()) === hostId) {
-            await get().fetchBrowserSessionProfiles()
-          }
-          return result.cleared
-        } catch {
-          return false
+        ])
+        if ((clientCleared || serverCleared) && getBrowserSettingsHostId(get()) === hostId) {
+          await get()
+            .fetchBrowserSessionProfiles()
+            .catch(() => {})
         }
+        return clientCleared !== false && serverCleared
       }
       try {
         const ok = await window.api.browser.sessionClearDefaultCookies()

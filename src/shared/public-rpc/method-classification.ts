@@ -97,6 +97,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
 
   'browser.profileDelete': legacyDestructive('browser', 'workspace-delete'),
   'browser.profileClearDefaultCookies': legacyDestructive('browser', 'workspace-delete'),
+  'browser.profileClearGoogleCookies': legacyDestructive('browser', 'workspace-delete'),
   'linear.commentDelete': legacyDestructive('linear', 'workspace-delete'),
 
   'terminal.stop': legacyDestructive('terminal', 'workspace-delete'),

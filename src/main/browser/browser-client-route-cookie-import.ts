@@ -1,19 +1,23 @@
 import type { BrowserCookieImportResult } from '../../shared/browser-workspace-types'
 import {
-  detectInstalledBrowsers,
-  importCookiesFromBrowser,
-  selectBrowserProfile,
-  type DetectedBrowser
-} from './browser-cookie-import'
+  browserCookieImportSource,
+  cookieFileImportSource,
+  importIntoRoutePartition,
+  type RouteCookieImportFailure,
+  type RouteCookieImportSource
+} from './browser-route-partition-cookie-import'
 import { recordClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
 import { currentBrowserRoutePartitionBindingStore } from './browser-route-partition-binding-runtime'
 import { resolveBrowserRoutePartitionBinding } from './browser-route-partition-migration'
 import { browserSessionRegistry } from './browser-session-registry'
 import { getPairedRuntimeBrowserClientRouteIdentity } from './paired-runtime-browser-client-host-runtime'
 
-export type ClientRouteCookieImportRequest = {
+type ClientRouteCookieImportTarget = {
   environmentId: string
   browserProfileId: string
+}
+
+export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
   browserFamily: string
   browserProfile?: string
 }
@@ -29,69 +33,83 @@ export type ClientRouteCookieImportRequest = {
 export async function importCookiesIntoClientRoutePartition(
   request: ClientRouteCookieImportRequest
 ): Promise<BrowserCookieImportResult | null> {
-  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(request.environmentId)
+  return importIntoClientRoutePartition(request, () => browserCookieImportSource(request))
+}
+
+/** Null when this desktop does not host the environment's pages; a remote file is never read. */
+export async function importCookieFileIntoClientRoutePartition(
+  target: ClientRouteCookieImportTarget,
+  pickFile: () => Promise<string | null>
+): Promise<BrowserCookieImportResult | null> {
+  return importIntoClientRoutePartition(target, () => cookieFileImportSource(pickFile))
+}
+
+async function importIntoClientRoutePartition(
+  target: ClientRouteCookieImportTarget,
+  resolveSource: () => Promise<RouteCookieImportSource | RouteCookieImportFailure>
+): Promise<BrowserCookieImportResult | null> {
+  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
   if (!routeIdentity) {
     return null
   }
-  const profile = browserSessionRegistry.getProfile(request.browserProfileId)
+  const profile = browserSessionRegistry.getProfile(target.browserProfileId)
   if (!profile) {
     return { ok: false, reason: 'Session profile not found.' }
   }
-  const browser = resolveImportSource(request)
-  if ('reason' in browser) {
-    return browser
+  const imported = await importIntoRoutePartition(
+    {
+      bindPartition: () => bindRoutePartition(routeIdentity, target.browserProfileId),
+      currentPartition: () => settledRoutePartition(target),
+      // Why: picking and importing take seconds. A host replacement inside that window retargets the
+      // route, so reporting success here would badge a partition no page will ever read from.
+      routeChanged: (settled) => ({
+        ok: false,
+        reason:
+          settled === null
+            ? 'The connection to this server ended during the import. Reconnect and try again.'
+            : 'This server was re-paired during the import. Try again.'
+      })
+    },
+    resolveSource
+  )
+  if (!imported.ok) {
+    return imported
   }
-  let partition: string
-  try {
-    partition = bindRoutePartition(routeIdentity, request.browserProfileId)
-  } catch (error) {
-    return { ok: false, reason: error instanceof Error ? error.message : String(error) }
-  }
-  const result = await importCookiesFromBrowser(browser.source, partition)
-  // Why: the import runs for seconds. A host replacement inside that window retargets the
-  // route, so reporting success here would badge a partition no page will ever read from.
-  const settled = settledRoutePartition(request)
-  if (settled !== partition) {
-    return {
-      ok: false,
-      reason:
-        settled === null
-          ? 'The connection to this server ended during the import. Reconnect and try again.'
-          : 'This server was re-paired during the import. Try again.'
-    }
-  }
-  if (!result.ok) {
-    return result
-  }
-  // Why: per-environment, not the local registry — the badge must describe the jar
-  // that received the cookies (this desktop's route partition for THIS server),
-  // never the local profile jar the import deliberately bypassed.
-  recordClientRouteCookieImportSource({
-    environmentId: request.environmentId,
-    profileId: request.browserProfileId,
-    source: {
-      browserFamily: browser.source.family,
-      profileName: importedProfileName(browser.source),
-      importedAt: Date.now()
-    }
+  // Badge this desktop’s server-route jar, rather than the local profile jar.
+  await recordClientRouteCookieImportSource({
+    environmentId: target.environmentId,
+    profileId: target.browserProfileId,
+    source: { ...imported.source.badge, importedAt: Date.now() }
   })
-  return { ...result, profileId: request.browserProfileId }
+  return {
+    ...imported.result,
+    profileId: target.browserProfileId,
+    googleCookieClearTarget: {
+      label: profile.label,
+      local: {
+        profileId: profile.id,
+        environmentId: target.environmentId,
+        partition: imported.partition,
+        routeIdentity: JSON.stringify(routeIdentity)
+      }
+    }
+  }
 }
 
 /** Partition the route resolves to now, or null when the host no longer serves this environment. */
-function settledRoutePartition(request: ClientRouteCookieImportRequest): string | null {
-  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(request.environmentId)
+function settledRoutePartition(target: ClientRouteCookieImportTarget): string | null {
+  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
   if (!routeIdentity) {
     return null
   }
   try {
-    return bindRoutePartition(routeIdentity, request.browserProfileId)
+    return bindRoutePartition(routeIdentity, target.browserProfileId)
   } catch {
     return null
   }
 }
 
-function bindRoutePartition(
+export function bindRoutePartition(
   routeIdentity: NonNullable<ReturnType<typeof getPairedRuntimeBrowserClientRouteIdentity>>,
   browserProfileId: string
 ): string {
@@ -131,38 +149,4 @@ function bindRoutePartition(
     throw new Error('browser_route_partition_binding_conflict')
   }
   return derived.partition
-}
-
-function resolveImportSource(
-  request: ClientRouteCookieImportRequest
-): { source: DetectedBrowser } | { ok: false; reason: string } {
-  // Why: browserProfile reaches a filesystem path, so reject traversal before use.
-  if (
-    request.browserProfile &&
-    (/[/\\]/.test(request.browserProfile) || request.browserProfile.includes('..'))
-  ) {
-    return { ok: false, reason: 'Invalid browser profile name.' }
-  }
-  const browser = detectInstalledBrowsers().find((entry) => entry.family === request.browserFamily)
-  if (!browser) {
-    return { ok: false, reason: 'Browser not found on this system.' }
-  }
-  if (!request.browserProfile || request.browserProfile === browser.selectedProfile) {
-    return { source: browser }
-  }
-  const reselected = selectBrowserProfile(browser, request.browserProfile)
-  if (!reselected) {
-    return {
-      ok: false,
-      reason: `No cookies database found for profile "${request.browserProfile}".`
-    }
-  }
-  return { source: reselected }
-}
-
-function importedProfileName(browser: DetectedBrowser): string {
-  return (
-    browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name ??
-    browser.selectedProfile
-  )
 }

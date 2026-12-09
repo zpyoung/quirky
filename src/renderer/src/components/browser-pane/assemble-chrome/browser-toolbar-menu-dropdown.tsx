@@ -1,4 +1,14 @@
-import { Check, Ellipsis, FileCode2, History, Import, Monitor, Plus, Settings } from 'lucide-react'
+import {
+  Check,
+  Ellipsis,
+  FileCode2,
+  History,
+  Import,
+  Monitor,
+  Plus,
+  Settings,
+  UserRound
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -17,6 +27,7 @@ import {
 import { BrowserCookieImportDisclosure } from '@/components/BrowserCookieImportDisclosure'
 import { BrowserCookieImportMachineNotice } from '@/components/BrowserCookieImportMachineNotice'
 import { useAppStore } from '@/store'
+import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { formatOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import { BROWSER_FAMILY_LABELS } from '../../../../../shared/constants'
 import type {
@@ -55,6 +66,8 @@ type BrowserToolbarMenuDropdownProps = {
   onSwitchProfile: (profileId: string | null) => void
   onNewProfile: () => void
   detectedBrowsers: DetectedBrowserEntry[]
+  /** Set when the page browses through an SSH host, whose jar the import fills. */
+  sshRoute: BrowserSshPageCookieImportRoute | null
   onFetchDetectedBrowsers: () => void
   browserSessionImportState: { profileId: string; status: string } | null | undefined
   onImportFromBrowser: (browserFamily: string, browserProfile?: string) => void
@@ -77,6 +90,7 @@ export function BrowserToolbarMenuDropdown({
   onSwitchProfile,
   onNewProfile,
   detectedBrowsers,
+  sshRoute,
   onFetchDetectedBrowsers,
   browserSessionImportState,
   onImportFromBrowser,
@@ -113,52 +127,6 @@ export function BrowserToolbarMenuDropdown({
         data-browser-page-menu-id={browserPageId}
         onCloseAutoFocus={overflow.onMenuCloseAutoFocus}
       >
-        <BrowserChromeFoldedMenuItems
-          tools={overflow.tools}
-          deferUntilClose={overflow.deferUntilClose}
-        />
-        {onOpenSourceFile ? (
-          <>
-            <DropdownMenuItem onSelect={onOpenSourceFile}>
-              <FileCode2 className="mr-2 size-3.5" />
-              {translate(
-                'auto.components.editor.HtmlDocPreview.openSourceControl',
-                'Open source file'
-              )}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
-        {allProfiles.map((profile) => {
-          const isSelectedProfile = profile.id === effectiveProfileId
-          return (
-            <DropdownMenuItem
-              key={profile.id}
-              onSelect={() => onSwitchProfile(profile.id === 'default' ? null : profile.id)}
-            >
-              <Check
-                className={`mr-2 size-3.5 shrink-0 ${isSelectedProfile ? 'opacity-100' : 'opacity-0'}`}
-              />
-              <span className="truncate">{profile.label}</span>
-              {profile.source?.browserFamily && (
-                <span className="ml-auto pl-2 text-[11px] text-muted-foreground">
-                  {BROWSER_FAMILY_LABELS[profile.source.browserFamily] ??
-                    profile.source.browserFamily}
-                </span>
-              )}
-            </DropdownMenuItem>
-          )
-        })}
-
-        <DropdownMenuSeparator />
-
-        <DropdownMenuItem onSelect={onNewProfile}>
-          <Plus className="mr-2 size-3.5" />
-          {translate('auto.components.browser.pane.BrowserToolbarMenu.cf7cdc67ef', 'New Profile…')}
-        </DropdownMenuItem>
-
-        <DropdownMenuSeparator />
-
         <DropdownMenuSub
           onOpenChange={(open) => {
             if (open) {
@@ -183,7 +151,7 @@ export function BrowserToolbarMenuDropdown({
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
             <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
-              <BrowserCookieImportMachineNotice />
+              <BrowserCookieImportMachineNotice sshRoute={sshRoute} />
               {detectedBrowsers.map((browser) =>
                 browser.profiles.length > 1 ? (
                   <DropdownMenuSub key={browser.family}>
@@ -231,6 +199,62 @@ export function BrowserToolbarMenuDropdown({
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <UserRound className="mr-2 size-3.5" />
+            {translate('browser.toolbar.profile', 'Profile')}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuSubContent>
+              {allProfiles.map((profile) => {
+                const isSelectedProfile = profile.id === effectiveProfileId
+                return (
+                  <DropdownMenuItem
+                    key={profile.id}
+                    onSelect={() => onSwitchProfile(profile.id === 'default' ? null : profile.id)}
+                  >
+                    <Check
+                      className={`mr-2 size-3.5 shrink-0 ${isSelectedProfile ? 'opacity-100' : 'opacity-0'}`}
+                    />
+                    <span className="truncate">{profile.label}</span>
+                    {profile.source?.browserFamily && (
+                      <span className="ml-auto pl-2 text-[11px] text-muted-foreground">
+                        {BROWSER_FAMILY_LABELS[profile.source.browserFamily] ??
+                          profile.source.browserFamily}
+                      </span>
+                    )}
+                  </DropdownMenuItem>
+                )
+              })}
+
+              <DropdownMenuSeparator />
+
+              <DropdownMenuItem onSelect={onNewProfile}>
+                <Plus className="mr-2 size-3.5" />
+                {translate(
+                  'auto.components.browser.pane.BrowserToolbarMenu.cf7cdc67ef',
+                  'New Profile…'
+                )}
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuPortal>
+        </DropdownMenuSub>
+
+        <DropdownMenuSeparator />
+
+        <BrowserChromeFoldedMenuItems
+          tools={overflow.tools}
+          deferUntilClose={overflow.deferUntilClose}
+        />
+        {onOpenSourceFile ? (
+          <DropdownMenuItem onSelect={onOpenSourceFile}>
+            <FileCode2 className="mr-2 size-3.5" />
+            {translate(
+              'auto.components.editor.HtmlDocPreview.openSourceControl',
+              'Open source file'
+            )}
+          </DropdownMenuItem>
+        ) : null}
 
         <DropdownMenuSeparator />
 

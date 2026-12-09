@@ -1,13 +1,35 @@
 import { DropdownMenuLabel } from './ui/dropdown-menu'
 import { useAppStore } from '../store'
 import { translate } from '@/i18n/i18n'
+import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 
 // Why: for a remote environment the same Import menu silently lists either this desktop's
 // browsers or the remote machine's, depending on where the environment's pages are hosted.
 // The menu must say which machine it is — a remote-side import even prompts on that machine's
 // screen. Renders nothing while browser settings target the local host.
-export function BrowserCookieImportMachineNotice(): React.JSX.Element | null {
+export function BrowserCookieImportMachineNotice({
+  sshRoute = null
+}: {
+  /** Set when the import comes from a page browsing through an SSH host. */
+  sshRoute?: BrowserSshPageCookieImportRoute | null
+}): React.JSX.Element | null {
   const detectedBrowsersHost = useAppStore((s) => s.detectedBrowsersHost)
+  if (sshRoute) {
+    return (
+      <>
+        <DropdownMenuLabel>
+          {translate('browser.cookieImport.sshPage.label', 'Browsers on this device')}
+        </DropdownMenuLabel>
+        <p className="max-w-60 px-2 pb-1.5 text-[11px] leading-4 text-muted-foreground">
+          {translate(
+            'browser.cookieImport.sshPage.destination',
+            'Imports into the browser for {{host}}.',
+            { host: sshRoute.hostLabel }
+          )}
+        </p>
+      </>
+    )
+  }
   if (!detectedBrowsersHost) {
     return null
   }

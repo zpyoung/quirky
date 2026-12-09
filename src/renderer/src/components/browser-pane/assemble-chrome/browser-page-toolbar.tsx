@@ -190,7 +190,11 @@ export function BrowserPageToolbar({
         />
       }
       importControl={(compact) => (
-        <BrowserImportHintButton profileId={sessionProfileId} compact={compact} />
+        <BrowserImportHintButton
+          profileId={sessionProfileId}
+          worktreeId={worktreeId}
+          compact={compact}
+        />
       )}
       elementTools={{
         activeIntent: grab.state !== 'idle' ? grabIntent : null,
@@ -231,6 +235,7 @@ export function BrowserPageToolbar({
         <BrowserToolbarMenu
           currentProfileId={sessionProfileId}
           workspaceId={workspaceId}
+          worktreeId={worktreeId}
           browserPageId={browserPageId}
           viewportPresetId={viewportPresetId}
           onDestroyWebview={() => destroyPersistentWebview(browserPageId)}

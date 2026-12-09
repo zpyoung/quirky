@@ -148,14 +148,42 @@ export function getBrowserProfilesForHost(
   )
 }
 
+/** The host's chosen default profile for new tabs, or null for Default. */
 export function getDefaultBrowserProfileForHost(
-  state: AppState,
+  state: Pick<AppState, 'settings'>,
   hostId: ExecutionHostId
 ): string | null {
-  return (
-    state.defaultBrowserSessionProfileIdByHostId[hostId] ??
-    (getBrowserSettingsHostId(state) === hostId ? state.defaultBrowserSessionProfileId : null)
-  )
+  // Why: only paired runtimes keep their own profiles; every other host renders on this desktop's.
+  const profileHostId =
+    parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : LOCAL_EXECUTION_HOST_ID
+  const profileId = state.settings?.browserDefaultProfileIdByHostId?.[profileHostId]
+  return typeof profileId === 'string' ? profileId : null
+}
+
+let defaultProfileWrites: Promise<void> = Promise.resolve()
+
+/** Rewrites one host's default pick (null = Default) from the latest saved map. */
+export function updateDefaultBrowserProfileForHost(
+  getState: () => Pick<AppState, 'settings' | 'updateSettings'>,
+  hostId: ExecutionHostId,
+  next: (current: string | null) => string | null
+): Promise<void> {
+  // Why: each write replaces the whole map, so it reads the map only after the previous write lands.
+  defaultProfileWrites = defaultProfileWrites.then(() => {
+    const state = getState()
+    const { [hostId]: current = null, ...otherHosts } =
+      state.settings?.browserDefaultProfileIdByHostId ?? {}
+    const profileId = next(current)
+    if (profileId === current) {
+      return
+    }
+    return state.updateSettings({
+      browserDefaultProfileIdByHostId: profileId
+        ? { ...otherHosts, [hostId]: profileId }
+        : otherHosts
+    })
+  })
+  return defaultProfileWrites
 }
 
 export function browserImportStateForHostUpdate(
