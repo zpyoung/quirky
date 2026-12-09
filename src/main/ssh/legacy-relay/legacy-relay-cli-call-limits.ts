@@ -12,6 +12,7 @@ import {
   readPromptBasePayloadHash,
   replayStableCallerParams
 } from '../../runtime/rpc/orchestration-mutation-receipt'
+import type { ZodType } from 'zod'
 import { getCompiledSchema } from '../../zod-schema-compilation'
 import type { LegacyRelayCliCall } from './legacy-relay-cli-caller'
 
@@ -92,7 +93,10 @@ export function isExactLegacyRelayCliReplay(
   call: LegacyRelayCliCall
 ): boolean {
   const receipt = runtime.getOrchestrationDb().getMutationReceipt(fingerprint, requestId)
-  const method = ALL_RPC_METHODS.find((entry) => entry.name === call.method)
+  // Why widened: the union of every method's params schema is past what the checker can represent.
+  const method: { params?: ZodType } | undefined = ALL_RPC_METHODS.find(
+    (entry) => entry.name === call.method
+  )
   if (
     receipt?.state !== 'completed' ||
     receipt.method !== call.method ||

@@ -133,6 +133,7 @@ describe('CLI source-control integration card account scope', () => {
   it('names the server a workspace-following status was read from, not the default host', async () => {
     mocks.store.current = {
       settings: { activeRuntimeEnvironmentId: null },
+      runtimeEnvironments: [{ id: 'runtime-1', name: 'Build box' }],
       openSettingsPage: vi.fn(),
       openSettingsTarget: vi.fn()
     }
@@ -144,7 +145,7 @@ describe('CLI source-control integration card account scope', () => {
 
     const rendered = await renderCard(<GitHubIntegrationCard />)
 
-    expect(rendered.textContent).toContain('Account scope: Remote server: runtime-1')
+    expect(rendered.textContent).toContain('Account scope: Remote server: Build box')
     expect(rendered.textContent).toContain(
       'Checked with the CLI on the host that runs the open workspace.'
     )

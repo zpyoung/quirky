@@ -445,7 +445,7 @@ it.each(['joined', 'fresh'] as const)(
 )
 
 function paneConnected(
-  runtime: { resolveTerminalPane: (handle: string, worktreeId: string) => { connected: boolean } },
+  runtime: QuirkyRuntimeService,
   binding: { tabId: string; leafId: string; worktreeId: string }
 ): boolean {
   try {
