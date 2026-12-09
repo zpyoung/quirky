@@ -23,6 +23,7 @@ type PointerSubmitDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   state: OrchestrationMailboxPointerState
   getDb: () => OrchestrationDb | null
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
+  waitForPublishedPane?: (ptyId: string, mailboxHandle: string) => boolean
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   isPtyAwaitingUserInput: (ptyId: string) => boolean
@@ -80,14 +81,15 @@ export function submitOrchestrationMailboxPointer<TWaiter extends OrchestrationM
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
-      if (!terminal || !sameMailbox) {
+      const unpublished = !target && deps.waitForPublishedPane?.(input.ptyId, input.mailboxHandle)
+      if (!unpublished && (!terminal || !sameMailbox)) {
         clearAndRedrive = true
       } else if (
-        (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
+        unpublished ||
+        (terminal?.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
         deps.isPtyAwaitingUserInput(input.ptyId)
       ) {
-        // A neutral title can outlive the foreground check, and an open dialog would take the
-        // Enter as its answer; no Enter has been attempted yet.
+        // An unpublished pane or open dialog cannot take a delayed Enter safely.
         deps.state.deferFlightUntilIdle(input.ptyId)
         input.flight.submitEnter = () => submitOrchestrationMailboxPointer(deps, input)
         deferredUntilIdle = true

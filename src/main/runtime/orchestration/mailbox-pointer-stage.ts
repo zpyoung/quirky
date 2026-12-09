@@ -26,6 +26,7 @@ type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   heldDeliveryId?: string
   newestSequence: number
   enterDelayMs: number
+  waitForPublishedPane?: (ptyId: string, mailboxHandle: string) => boolean
   settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
 }
@@ -155,6 +156,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           state: args.state,
           getDb: args.deps.getDb,
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
+          waitForPublishedPane: args.waitForPublishedPane,
           getMessageWaiters: args.deps.getMessageWaiters,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,

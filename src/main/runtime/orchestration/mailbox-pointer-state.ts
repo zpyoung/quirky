@@ -107,6 +107,13 @@ export class OrchestrationMailboxPointerState {
     return this.watermarkByMailbox.get(mailboxHandle)?.ptyId === ptyId
   }
 
+  takeEnterFromDisplacedPty(mailboxHandle: string, currentPtyId: string): (() => void) | null {
+    const holder = this.watermarkByMailbox.get(mailboxHandle)
+    return holder?.active && holder.ptyId !== currentPtyId
+      ? this.takeDeferredEnter(holder.ptyId)
+      : null
+  }
+
   releaseSupersededWatermark(
     mailboxHandle: string,
     newestSequence: number,

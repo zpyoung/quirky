@@ -83,6 +83,13 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
     if (this.state.hasActiveWatermark(mailboxHandle)) {
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
+      if (
+        !this.state.heldByPty(mailboxHandle, ptyId) &&
+        this.deps.mailboxOwner.resolve(terminal, mailboxHandle, { routeDirectMail: false }) ===
+          mailboxHandle
+      ) {
+        this.state.takeEnterFromDisplacedPty(mailboxHandle, ptyId)?.()
+      }
       return
     }
 
@@ -142,6 +149,13 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       heldDeliveryId,
       newestSequence,
       enterDelayMs: pointerEnterDelayMs(),
+      waitForPublishedPane: (targetPtyId, requestedMailbox) => {
+        if (!this.coldParkedPtys.has(targetPtyId)) {
+          return false
+        }
+        const owner = this.deps.deliveryTarget.resolveTerminal(requestedMailbox)
+        return !owner || owner.ptyId === targetPtyId
+      },
       settle: (ptyId, flight) => this.settle(ptyId, flight),
       redrive: (redriveMailbox, force) => this.redrive(redriveMailbox, force)
     })
@@ -194,23 +208,21 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   }
 
   observeAgentIdle(ptyId: string): void {
-    if (!this.state.hasFlight(ptyId)) {
+    if (!this.state.hasFlight(ptyId) || !this.deps.getTerminal(ptyId)) {
       return
     }
     if (this.coldParkedPtys.has(ptyId)) {
       this.state.deferFlightUntilIdle(ptyId)
     }
-    if (this.deps.getTerminal(ptyId)) {
-      this.state.takeDeferredEnter(ptyId)?.()
-    }
+    this.state.takeDeferredEnter(ptyId)?.()
   }
 
   markPtyColdParked(ptyId: string): void {
     this.coldParkedPtys.add(ptyId)
   }
 
-  suspendPointerForMissingPane(ptyId: string): void {
-    if (this.state.deferFlightUntilIdle(ptyId)) {
+  markPointerPaneUnpublished(ptyId: string): void {
+    if (this.state.hasFlight(ptyId)) {
       this.coldParkedPtys.add(ptyId)
     }
   }

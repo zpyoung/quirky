@@ -101,7 +101,7 @@ export abstract class QuirkyRuntimeWithHasTerminalsForWorktree extends QuirkyRun
     this.graphStatus = 'reloading'
     for (const leaf of this.leaves.values()) {
       if (leaf.ptyId) {
-        this.orchestrationMailboxPointerDelivery.suspendPointerForMissingPane(leaf.ptyId)
+        this.orchestrationMailboxPointerDelivery.markPointerPaneUnpublished(leaf.ptyId)
       }
     }
     const revision = this.graphReloadLifecycle.begin(windowId)

@@ -223,7 +223,7 @@ export abstract class QuirkyRuntimeWithSyncWindowGraph extends QuirkyRuntimeWith
         const oldLeaf = this.leaves.get(oldLeafKey)
         if (oldLeaf?.ptyId && !nextPtyIds.has(oldLeaf.ptyId)) {
           // Omission alone cannot authorize input; a parked watcher may republish the exact pane.
-          this.orchestrationMailboxPointerDelivery.suspendPointerForMissingPane(oldLeaf.ptyId)
+          this.orchestrationMailboxPointerDelivery.markPointerPaneUnpublished(oldLeaf.ptyId)
         }
         const retainedIncarnation = oldLeaf?.ptyId
           ? this.handleByPtyIncarnation.get(oldLeaf.ptyId)
