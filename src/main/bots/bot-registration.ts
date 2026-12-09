@@ -34,6 +34,7 @@ import { BotScheduler } from './bot-scheduler'
 import { BotStore } from './bot-store'
 import { BotVerbRunner } from './bot-verb-runner'
 import { bindBotServices } from './bot-services'
+import { purgeBotChannelItemAsks, purgeBotChannelSession } from './bot-channel-session-purge'
 import { BotChannelVault } from './bot-channel-vault'
 import { pickBotChannelCredentialFile } from './bot-channel-credential-picker'
 import { BotSlackService } from './channels/slack-service'
@@ -250,6 +251,12 @@ export function startBots(
     },
     channelIsCurrent: (botId, thread) =>
       thread.kind === 'slack' ? slack.isCurrent(botId, thread) : gmail.isCurrent(botId, thread),
+    purgeChannelSession: (sessionId) => purgeBotChannelSession(runtime, sessionId),
+    purgeChannelItemAsks: (itemId) => purgeBotChannelItemAsks(runtime, itemId),
+    removeBotChannels: async (botId) => {
+      await gmail.removeBot(botId)
+      await slack.removeBot(botId)
+    },
     toolProfile: (sessionId) =>
       botToolProfile(sessionId, {
         invoke: (id, call) => {
@@ -299,7 +306,7 @@ export function startBots(
   const scheduler = new BotScheduler({ runtime: botRuntime, warn })
   bindBotLaunch(botRuntime.launchBinding())
   setBotSessionIdentity({
-    active: () => botRuntime.hasBots(),
+    active: () => botRuntime.hasGatedBotState(),
     isBotSession: (sessionId) => botRuntime.isBotSession(sessionId),
     homeWorkspaceIds: () =>
       (homeIds ??= runtime

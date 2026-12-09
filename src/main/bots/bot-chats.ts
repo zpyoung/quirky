@@ -68,6 +68,9 @@ export type BotRuntimeDeps = {
   toolFreeProfile(): AvatarToolProfile
   isBotHomeLocation(location: AvatarLaunchRecord['location']): boolean
   channelIsCurrent?(botId: string, thread: BotChannelThread): boolean
+  purgeChannelSession?(sessionId: string): Promise<void>
+  purgeChannelItemAsks?(itemId: string): void | Promise<void>
+  removeBotChannels?(botId: string): Promise<void>
   /** Told when a bot is created or deleted, so cached home ids and the boundary refresh. */
   onBotsChanged?: () => void
   now?: () => number
@@ -89,7 +92,6 @@ export class BotChats {
   private readonly rejected = new Set<string>()
   private readonly toolFree = new Map<string, (finished: boolean) => void>()
   private chain: Promise<unknown> = Promise.resolve()
-  private botsExist: boolean | null = null
   private sessions: Set<string> | null = null
   protected readonly queue: BotTriggerQueue
 
@@ -166,17 +168,6 @@ export class BotChats {
   isRunnable(botId: string): boolean {
     const bot = this.deps.store.getBot(botId)
     return bot !== null && bot.deletedAt === null && !bot.paused && !this.allPaused()
-  }
-
-  /** Whether any bot exists, cached so the RPC boundary stays cheap on every request. */
-  hasBots(): boolean {
-    this.botsExist ??= this.deps.store.listBots().length > 0
-    return this.botsExist
-  }
-
-  protected botsChanged(): void {
-    this.botsExist = null
-    this.deps.onBotsChanged?.()
   }
 
   allPaused(): boolean {
@@ -327,7 +318,7 @@ export class BotChats {
     this.deps.store.addUsage(bot.id, { wakes: 1 })
     if (channel?.outsider != null && existing?.channel?.outsider === null) {
       const sessionId = existing.sessionId
-      existing = this.store.retireChannelSession({ ...existing, channel })
+      existing = this.store.retireChannelSession(existing, channel)
       if (sessionId !== null) {
         await this.deps.launcher.close(sessionId)
       }

@@ -103,7 +103,7 @@ export class BotVerbRunner {
     if (
       item === null ||
       item.botId !== role.botId ||
-      (role.origin === 'outsider' && item.chatId !== role.chatId)
+      (role.origin === 'outsider' && (item.chatId !== role.chatId || item.askedBy !== 'outsider'))
     ) {
       throw refuse(`Item ${itemId} is not one of yours.`)
     }
@@ -247,12 +247,19 @@ export class BotVerbRunner {
         }
         const items = store.listOpenItems(role.botId)
         const waits = store.listPendingWaits(role.botId)
-        return role.origin === 'outsider'
-          ? {
-              items: items.filter(({ chatId }) => chatId === role.chatId),
-              waits: waits.filter(({ chatId }) => chatId === role.chatId)
-            }
-          : { items, waits }
+        if (role.origin === 'owner') {
+          return { items, waits }
+        }
+        const visible = items.filter(
+          ({ chatId, askedBy }) => chatId === role.chatId && askedBy === 'outsider'
+        )
+        const ids = new Set(visible.map(({ id }) => id))
+        return {
+          items: visible,
+          waits: waits.filter(
+            ({ itemId, chatId }) => chatId === role.chatId && itemId !== null && ids.has(itemId)
+          )
+        }
       }
       case 'bot_ask': {
         const { itemId, question, options } = BOT_VERB_ARGS.bot_ask.parse(args)

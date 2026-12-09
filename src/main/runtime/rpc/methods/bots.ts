@@ -370,9 +370,9 @@ export const BOT_METHODS = [
     name: 'bots.gmailDisconnect',
     permission: 'workspace',
     params: BotsGmailDisconnectParams,
-    handler: ({ accountEmail }, context): BotsOkResult => {
+    handler: async ({ accountEmail }, context): Promise<BotsOkResult> => {
       assertBotOwner(context)
-      requireBots(context).gmail.disconnect(accountEmail)
+      await requireBots(context).gmail.disconnect(accountEmail)
       return { ok: true }
     }
   }),
@@ -410,20 +410,20 @@ export const BOT_METHODS = [
     name: 'bots.slackConfigure',
     permission: 'workspace',
     params: BotsSlackConfigureParams,
-    handler: ({ botId, expectedBindingId, binding }, context) => {
+    handler: async ({ botId, expectedBindingId, binding }, context) => {
       assertBotOwner(context)
       const bound = requireBots(context)
       requireBot(bound, botId)
-      return { binding: bound.slack.configure(botId, expectedBindingId, binding) }
+      return { binding: await bound.slack.configure(botId, expectedBindingId, binding) }
     }
   }),
   defineMethod({
     name: 'bots.slackDisconnect',
     permission: 'workspace',
     params: BotsSlackDisconnectParams,
-    handler: ({ workspaceId }, context): BotsOkResult => {
+    handler: async ({ workspaceId }, context): Promise<BotsOkResult> => {
       assertBotOwner(context)
-      requireBots(context).slack.disconnect(workspaceId)
+      await requireBots(context).slack.disconnect(workspaceId)
       return { ok: true }
     }
   }),

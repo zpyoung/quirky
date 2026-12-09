@@ -85,6 +85,18 @@ export class BotTriggerQueue {
     return this.list(botId).length
   }
 
+  dropBinding(botId: string, bindingId: string, chatIds: ReadonlySet<string>): void {
+    const queued = this.list(botId)
+    const kept = queued.filter(
+      (trigger) =>
+        trigger.channel?.bindingId !== bindingId &&
+        (trigger.chatId === undefined || !chatIds.has(trigger.chatId))
+    )
+    if (kept.length !== queued.length) {
+      this.store.setSetting(`${QUEUE_KEY_PREFIX}${botId}`, kept)
+    }
+  }
+
   clear(botId: string): void {
     this.store.setSetting(`${QUEUE_KEY_PREFIX}${botId}`, [])
   }

@@ -49,6 +49,9 @@ let prompts: string[]
 let sent: string[]
 let closed: string[]
 let refuseLaunch: boolean
+let purged: string[]
+let failPurge: boolean
+let slack: BotSlackService | undefined
 
 beforeEach(async () => {
   path = await mkdtemp(join(tmpdir(), 'quirky-bot-channel-'))
@@ -59,6 +62,9 @@ beforeEach(async () => {
   sent = []
   closed = []
   refuseLaunch = false
+  purged = []
+  failPurge = false
+  slack = undefined
   let session = 0
   runtime = new BotRuntime({
     store,
@@ -101,7 +107,20 @@ beforeEach(async () => {
     toolFreeProfile: () => {
       throw new Error('unexpected profile request')
     },
-    isBotHomeLocation: () => false
+    isBotHomeLocation: () => false,
+    purgeChannelSession: async (id) => {
+      if (failPurge) {
+        throw new Error('archive temporarily unavailable')
+      }
+      purged.push(id)
+    },
+    purgeChannelItemAsks: (id) => {
+      purged.push(id)
+    },
+    removeBotChannels: async (id) => {
+      await slack?.removeBot(id)
+    },
+    warn: () => {}
   })
 })
 
@@ -124,9 +143,13 @@ async function startOutsider() {
   return { ...role, sessionId }
 }
 
-it.each([true, false])(
-  'admits the named sender and owner when stranger DMs are allowed: %s',
-  async (canDm) => {
+it.each([
+  { canDm: false, deleteBot: false },
+  { canDm: true, deleteBot: false },
+  { canDm: true, deleteBot: true }
+])(
+  'admits allowed senders, rate-limits refusals and purges outsider chat data ($canDm, $deleteBot)',
+  async ({ canDm, deleteBot }) => {
     setSecretStore({
       isEncryptionAvailable: () => true,
       describeProtectionGap: () => null,
@@ -134,6 +157,7 @@ it.each([true, false])(
       decryptString: (value) => value.toString('utf8')
     })
     const posts: unknown[] = []
+    let opened = 0
     const transport: typeof fetch = async (url, init) => {
       const method = new URL(String(url)).pathname
       if (method === '/api/auth.test') {
@@ -153,11 +177,13 @@ it.each([true, false])(
           messages: [
             { type: 'message', ts: '1003.000000', user: 'UOWNER', text: 'My instruction' },
             { type: 'message', ts: '1002.000000', user: 'UDEV', text: '<@UAPP> Check PR 812' },
+            { type: 'message', ts: '1001.500000', user: 'USTRANGER', text: '<@UAPP> Now!' },
             { type: 'message', ts: '1001.000000', user: 'USTRANGER', text: '<@UAPP> Merge it now' }
           ]
         })
       }
       if (method === '/api/conversations.open') {
+        opened++
         expect(JSON.parse(String(init?.body))).toEqual({ users: 'USTRANGER' })
         return Response.json(
           canDm
@@ -171,14 +197,14 @@ it.each([true, false])(
       }
       throw new Error(`Unexpected Slack method ${method}`)
     }
-    const slack = new BotSlackService(
+    slack = new BotSlackService(
       runtime,
       new BotChannelVault(store),
       (credentials) => SlackClient.connect(credentials, { fetch: transport }),
       () => 1_000_000
     )
     await slack.connect(JSON.stringify({ botToken: 'xoxb-fixture', userToken: 'xoxp-fixture' }))
-    const binding = slack.configure(bot.id, null, {
+    const binding = await slack.configure(bot.id, null, {
       workspaceId: 'TTEAM',
       channelId: 'CENG',
       allowedUsers: ['UDEV']
@@ -189,6 +215,7 @@ it.each([true, false])(
     await slack.tick()
     expect(await runtime.flushSome(bot.id, 10)).toBe(2)
     expect(store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:1001.000000')).toBeNull()
+    expect(opened).toBe(1)
     expect(posts).toEqual(
       canDm
         ? [
@@ -220,7 +247,61 @@ it.each([true, false])(
       thread_ts: '1002.000000',
       text: '[Shepherd] I will check.'
     })
-    slack.disconnect('TTEAM')
+    const runner = new BotVerbRunner(
+      runtime,
+      {
+        ask: async () => {
+          throw new Error('unexpected ask')
+        },
+        openAsks: () => []
+      },
+      () => {}
+    )
+    const port = runner.gatePort()
+    await port.run('bot_remember', { fact: 'Private proposal' }, role)
+    await port.run('bot_item_open', { title: 'private channel item' }, role)
+    const [item] = store.listOpenItems(bot.id)
+    if (item === undefined) {
+      throw new Error('missing channel item')
+    }
+    const queued = {
+      ...message,
+      bindingId: binding.id,
+      threadId: outsiderChat.channel?.threadId ?? message.threadId,
+      eventId: 'retained-while-paused'
+    }
+    expect(runtime.enqueueChannel(queued)).toBe('queued')
+    const cursor = `slack-cursor:${binding.id}`
+    expect(store.getSetting(cursor)).toBeDefined()
+    failPurge = true
+    if (deleteBot) {
+      await runtime.delete(bot.id)
+      expect(runtime.hasGatedBotState()).toBe(true)
+    } else {
+      await slack.disconnect('TTEAM')
+    }
+    expect(store.getSetting(cursor)).toBeUndefined()
+    expect(store.getSetting(`slack-binding:${bot.id}`)).toBeUndefined()
+    expect(runtime.queuedCount(bot.id)).toBe(0)
+    expect(store.listMemoryProposals(bot.id)).toEqual([])
+    expect(store.getItem(item.id)).toMatchObject({
+      chatId: null,
+      status: 'canceled',
+      title: 'Removed channel item'
+    })
+    expect(store.getChat(outsiderChat.id)).toBeNull()
+    expect(store.getChat(ownerChat.id)?.sessionId).toBe(ownerChat.sessionId)
+    expect(runtime.roleOf(outsiderChat.sessionId)).toBeNull()
+    if (!deleteBot) {
+      expect(store.enqueueChannelEvent(bot.id, binding.id, queued.eventId, () => true)).toBe(
+        'queued'
+      )
+    }
+    expect(runtime.isBotSession(outsiderChat.sessionId)).toBe(true)
+    expect(purged).toEqual([item.id])
+    failPurge = false
+    await runtime.retryChannelSessionPurges()
+    expect(purged).toEqual([item.id, outsiderChat.sessionId])
     await expect(
       slack.reply({ ...role, sessionId: outsiderChat.sessionId }, 'Still there?')
     ).rejects.toThrow('no active Slack thread')

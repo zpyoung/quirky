@@ -57,7 +57,6 @@ export async function invokeBotInHost(
     const rule = effectiveActionRule(rules, frame.verb.name, context)
     const outsiderException =
       frame.verb.name === 'bot_remember' ||
-      frame.verb.name === 'bot_slack_reply' ||
       frame.verb.name === 'bot_gmail_draft' ||
       (Object.hasOwn(OUTSIDER_RULE_VERBS, frame.verb.name) &&
         rule?.scope.kind === 'bot' &&
