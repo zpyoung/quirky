@@ -142,7 +142,8 @@ export class RuntimeBrowserTabCreation {
     // Why: the webview loads about:blank first; route navigation through the bridge so its registered owner remains authoritative.
     if (url && url !== 'about:blank') {
       const navigate = async (): Promise<void> => {
-        const result = await bridge.goto(url, worktreeId, browserPageId)
+        // Nobody reads a new tab's effects, so its first load skips the settle.
+        const result = await bridge.goto(url, worktreeId, browserPageId, { reportEffects: false })
         this.targets.notifyRendererNavigation(browserPageId, result.url, result.title)
         if (!this.host.getAvailableAuthoritativeWindow() && worktreeId) {
           this.host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)

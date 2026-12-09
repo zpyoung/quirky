@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
+import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser-wait-timeout'
 
 const TAB_TYPE_NOTES = [
   'Without --type, or with --type browser, this acts on browser tabs only. Any other --type works on that type of tab (terminal, editor, markdown, chat) or on every type (all), across every workspace unless --worktree is given.',
@@ -30,14 +31,33 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['snapshot'],
     summary: 'Capture an accessibility snapshot of the active browser tab',
-    usage: 'quirky snapshot [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+    usage:
+      'quirky snapshot [--interactive] [--compact] [--depth <n>] [--selector <css>] [--urls] [--delta | --full] [--worktree <selector>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'interactive',
+      'compact',
+      'depth',
+      'selector',
+      'urls',
+      'delta',
+      'full',
+      'worktree'
+    ],
+    notes: [
+      'Without flags the snapshot is the whole accessibility tree, including page text.',
+      'Each page keeps one --delta baseline: a navigation, a large change or different flags return the whole tree again and replace it.'
+    ]
   },
   {
     path: ['screenshot'],
-    summary: 'Capture a viewport screenshot of the active browser tab',
-    usage: 'quirky screenshot [--format <png|jpeg>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'format', 'worktree']
+    summary: 'Save a viewport screenshot of the active browser tab and print its path',
+    usage:
+      'quirky screenshot [--format <png|jpeg>] [--if-changed] [--annotate] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'format', 'if-changed', 'annotate', 'worktree'],
+    notes: [
+      "In Quirky's desktop browser the image is in CSS pixels, so its x/y match page coordinates for `quirky mouse`."
+    ]
   },
   {
     path: ['click'],
@@ -109,6 +129,9 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
       'fn',
       'state',
       'worktree'
+    ],
+    notes: [
+      `With a condition, --timeout is how long to wait for it (default ${BROWSER_WAIT_DEFAULT_TIMEOUT_MS} ms). Without one, --timeout is a plain pause.`
     ]
   },
   {
@@ -155,7 +178,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['full-screenshot'],
-    summary: 'Capture a full-page screenshot (beyond viewport)',
+    summary: 'Save a full-page screenshot (beyond viewport) and print its path',
     usage: 'quirky full-screenshot [--format <png|jpeg>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'format', 'worktree']
   },
@@ -173,7 +196,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['upload'],
-    summary: 'Upload files to a file input element',
+    summary: 'Upload files to a file input, or to the one a picker button opens',
     usage: 'quirky upload --element <ref> --files <path,...> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'element', 'files', 'worktree']
   },

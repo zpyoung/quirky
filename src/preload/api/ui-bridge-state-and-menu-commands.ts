@@ -175,5 +175,8 @@ export const uiStateAndMenuCommandsApi = {
   },
   replyRemoteCliBrowserScope: (reply: RemoteCliBrowserScopeReply): void => {
     ipcRenderer.send('browser:remoteCliScopeReply', reply)
+  },
+  browserTabRequestsReady: (): void => {
+    ipcRenderer.send('browser:tabRequestsReady')
   }
 } satisfies Partial<PreloadApi['ui']>

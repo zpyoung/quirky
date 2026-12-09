@@ -44,6 +44,12 @@ export type PopupOwnerContext = {
   browserTabId: string
   rootGuestWebContentsId: number
 }
+/** A live popup window an agent can drive, owned by the tab whose page opened its chain. */
+export type BrowserPopupPage = {
+  browserPageId: string
+  webContentsId: number
+  openerBrowserPageId: string
+}
 
 /**
  * What a guest is allowed to be. A browsing guest is the web — popups, link gestures and
@@ -123,6 +129,7 @@ export type ActiveDownload = {
   terminalEvent: BrowserDownloadFinishedEvent | null
   startedSent: boolean
   cleanup: (() => void) | null
+  onFinished: ((event: BrowserDownloadFinishedEvent) => void) | null
 }
 
 export function safeOrigin(rawUrl: string): string {

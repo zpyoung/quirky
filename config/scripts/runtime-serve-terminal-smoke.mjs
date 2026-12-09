@@ -22,7 +22,7 @@
  *   - create, navigate, evaluate, and screenshot through the selected host provider.
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -340,8 +340,8 @@ async function main() {
         throw new Error(`browser.eval returned ${JSON.stringify(evaluated)}`)
       }
       const screenshot = quirky(pairingCode, ['screenshot', ...targetFlags])
-      if (screenshot?.format !== 'png' || typeof screenshot.data !== 'string' || !screenshot.data) {
-        throw new Error('browser.screenshot returned no PNG data')
+      if (screenshot?.format !== 'png' || !screenshot.path || !statSync(screenshot.path).size) {
+        throw new Error('browser.screenshot saved no PNG file')
       }
       log('browser navigate/evaluate/screenshot round trip OK')
     }

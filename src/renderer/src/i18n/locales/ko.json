@@ -17283,6 +17283,13 @@
           "externalLinkTitle": "{{host}}에 대한 링크를 여시겠습니까?",
           "externalLinkConfirm": "링크 열기",
           "externalLinkCancel": "취소"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} 내용:",
+          "anonymousTitle": "이 페이지 내용:",
+          "confirm": "확인",
+          "cancel": "취소",
+          "answer": "답변"
         }
       },
       "HostedReviewUnlinkMenuItem": {
@@ -17888,6 +17895,8 @@
         "runFileChangeMany": "{{value0}} 파일을 편집했습니다.",
         "runWebSearchOne": "웹을 1회 검색했습니다.",
         "runWebSearchMany": "웹을 {{value0}}번 검색했습니다.",
+        "runBrowserOne": "브라우저를 사용했습니다",
+        "runBrowserMany": "브라우저를 {{value0}}회 사용했습니다",
         "runIntegrationOne": "1개 통합 사용",
         "runIntegrationMany": "{{value0}} 통합 사용",
         "runAgentOne": "에이전트 1명 실행",
@@ -17910,6 +17919,8 @@
         "runLiveFileChangeMany": "{{value0}} 파일 편집 중",
         "runLiveWebSearchOne": "웹 검색 1회",
         "runLiveWebSearchMany": "웹 검색 {{value0}}회",
+        "runLiveBrowserOne": "브라우저 사용 중",
+        "runLiveBrowserMany": "브라우저 {{value0}}회 사용 중",
         "runLiveIntegrationOne": "1개의 통합 사용",
         "runLiveIntegrationMany": "{{value0}} 통합 사용",
         "runLiveAgentOne": "에이전트 1개 실행 중",
@@ -17917,7 +17928,9 @@
         "runLivePlanOne": "계획 업데이트 중",
         "runLivePlanMany": "계획을 {{value0}}번 업데이트 중",
         "runLiveToolOne": "도구 1개 사용",
-        "runLiveToolMany": "{{value0}} 도구 사용"
+        "runLiveToolMany": "{{value0}} 도구 사용",
+        "showBrowserPage": "보기",
+        "showBrowserPageLabel": "{{value0}} 보기"
       },
       "status": {
         "responding": "Agent이 응답 중입니다.",
@@ -19140,7 +19153,8 @@
       "streamedDetail": "페이지는 원격 호스트에서 실행되고 이 기기로 스트리밍됩니다."
     },
     "remote": {
-      "findUnavailable": "이 페이지가 원격 호스트에서 스트리밍되는 동안에는 페이지에서 찾기를 사용할 수 없습니다."
+      "findUnavailable": "이 페이지가 원격 호스트에서 스트리밍되는 동안에는 페이지에서 찾기를 사용할 수 없습니다.",
+      "selectionTooLargeToCopy": "선택 영역이 너무 커서 원격 호스트에서 스트리밍되는 페이지에서 복사할 수 없습니다."
     },
     "userAgentMigration": {
       "degradedDescription": "이전 브라우저 ID 선택을 검사할 수 없습니다. 브라우저 설정에서 정리됨 또는 기본을 선택하십시오. 변경 사항은 다시 시작한 후에 적용됩니다.",
@@ -19977,5 +19991,8 @@
   },
   "chatProvider": {
     "tabTitle": "채팅"
+  },
+  "browserTab": {
+    "agentDriving": "에이전트가 이 페이지를 사용 중입니다"
   }
 }

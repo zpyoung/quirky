@@ -113,7 +113,13 @@ export function ConfirmationDialogProvider({
         request.options.dontAskAgain?.onConfirmed()
       }
       if (confirmed) {
-        request.options.fields?.onConfirmed(fieldValues)
+        const fields = request.options.fields
+        if (fields) {
+          const defaults = Object.fromEntries(
+            fields.inputs.map((field) => [field.id, field.defaultValue ?? ''])
+          )
+          fields.onConfirmed({ ...defaults, ...fieldValues })
+        }
         const { option } = request.options
         option?.onConfirmed(!option.disabled && (optionToggled ?? option.checked === true))
       }
@@ -189,7 +195,7 @@ export function ConfirmationDialogProvider({
                     id={`confirmation-dialog-field-${field.id}`}
                     type={field.type ?? 'text'}
                     autoComplete={field.autoComplete}
-                    value={fieldValues[field.id] ?? ''}
+                    value={fieldValues[field.id] ?? field.defaultValue ?? ''}
                     onChange={(event) => {
                       const { value } = event.target
                       setFieldValues((current) => ({ ...current, [field.id]: value }))
@@ -197,7 +203,9 @@ export function ConfirmationDialogProvider({
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault()
-                        settleActiveRequest(true)
+                        if (!(guarded && event.repeat)) {
+                          settleActiveRequest(true)
+                        }
                       }
                     }}
                   />

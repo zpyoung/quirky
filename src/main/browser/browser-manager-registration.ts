@@ -113,6 +113,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.cancelGrabOp(browserTabId, 'evicted')
     cancelBrowserPagePrompts(browserTabId)
     this.notifyAudioStateChanged(browserTabId, false)
+    this.agentActivity.end(browserTabId)
 
     // Why: remove attachGuestPolicies listeners so their guest-WebContents closures don't block GC.
     const guestWebContentsId = this.webContentsIdByTabId.get(browserTabId)

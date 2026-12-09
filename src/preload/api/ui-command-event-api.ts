@@ -123,6 +123,8 @@ export type UiCommandEventApi = {
     callback: (data: RemoteCliBrowserScopeQuery) => void
   ) => () => void
   replyRemoteCliBrowserScope: (reply: RemoteCliBrowserScopeReply) => void
+  /** The renderer has restored its workspaces and takes browser tab requests from main. */
+  browserTabRequestsReady: () => void
   onRequestTabSetProfile: (
     callback: (data: {
       requestId: string
