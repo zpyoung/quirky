@@ -93,6 +93,7 @@ export function BrowserPane({
     createBrowserHomePageDraftState(persistedHomePageDraft)
   )
   const [newProfileDialogOpen, setNewProfileDialogOpen] = useState(false)
+  const [extensionImportRevision, setExtensionImportRevision] = useState(0)
   const sessionCookieScrollFrameIdsRef = useRef<number[]>([])
   const resolvedHomePageDraftState = resolveBrowserHomePageDraftState(
     homePageDraftState,
@@ -338,6 +339,7 @@ export function BrowserPane({
           onSelectHost={selectBrowserSessionHost}
           onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
           onSelectProfile={setDefaultBrowserSessionProfileId}
+          onExtensionsInstalled={() => setExtensionImportRevision((revision) => revision + 1)}
         />
       ) : null}
 
@@ -345,6 +347,7 @@ export function BrowserPane({
         <BrowserExtensionsSetting
           profiles={localBrowserProfiles ?? []}
           request={extensionRequest}
+          importRevision={extensionImportRevision}
         />
       ) : null}
 

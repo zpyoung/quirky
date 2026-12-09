@@ -3,6 +3,11 @@ import type {
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
+import type {
+  BrowserDataImportBrowser,
+  BrowserDataImportRequest,
+  BrowserDataImportResult
+} from '../../shared/browser-data-import'
 import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
 import type { BrowserSetAnnotationViewportBridgeArgs } from '../../shared/browser-annotation-viewport-bridge'
 import type { ManagedBrowserProfileOwner } from '../../shared/browser-profile-scope'
@@ -264,6 +269,11 @@ export type BrowserApi = {
   sessionDeleteProfile: (args: { profileId: string }) => Promise<boolean>
   sessionImportCookies: (args: BrowserProfileCookieImportArgs) => Promise<BrowserCookieImportResult>
   sessionDetectBrowsers: () => Promise<DetectedBrowserInfo[]>
+  sessionDetectBrowserDataSources: (
+    environmentId?: string,
+    includeExtensions?: boolean
+  ) => Promise<BrowserDataImportBrowser[] | null>
+  sessionImportBrowserData: (request: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionDetectBrowsersForClientHost: (args: {
     environmentId: string

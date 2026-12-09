@@ -7,6 +7,7 @@ export type BrowserHistoryEntry = {
   faviconUrl?: string | null
   lastVisitedAt: number
   visitCount: number
+  imported?: true
 }
 
 export type BrowserLoadError = {
@@ -188,6 +189,7 @@ export type BrowserCookieImportSummary = {
   totalCookies: number
   importedCookies: number
   skippedCookies: number
+  writeRejectedCookies?: number
   googleCookiesSkipped?: number
   // Includes readable cookies withheld to preserve a site with an unreadable partition.
   partitionSkippedCookies?: number

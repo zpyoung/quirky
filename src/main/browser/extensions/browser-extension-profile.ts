@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type {
-  BrowserExtensionEntry,
-  BrowserExtensionPackage
+import {
+  compareBrowserExtensionVersions,
+  type BrowserExtensionEntry,
+  type BrowserExtensionPackage
 } from '../../../shared/browser-extensions'
 import { BrowserExtensionCatalog, type StoredBrowserExtension } from './browser-extension-catalog'
 import type { BrowserTabLifecycle } from './api-runtime/tab-operations'
@@ -44,6 +45,7 @@ export class BrowserExtensionProfile {
   private readonly loaded = new Map<Runtime, Set<string>>()
   private readonly failures = new Set<string>()
   private readonly extensionOrder = new Map<string, number>()
+  private nextExtensionOrder = 0
   private tail: Promise<unknown> = Promise.resolve()
   private retired = false
   private runtimeRootReady = false
@@ -61,10 +63,17 @@ export class BrowserExtensionProfile {
     return this.enqueue(async () =>
       (await this.catalog.read())
         .filter(({ removed }) => !removed)
-        .map(({ directory: _directory, removed: _removed, ...entry }) => ({
-          ...entry,
-          loadFailed: this.failures.has(entry.id)
-        }))
+        .map(
+          ({
+            directory: _directory,
+            removed: _removed,
+            previousVersion: _previousVersion,
+            ...entry
+          }) => ({
+            ...entry,
+            loadFailed: this.failures.has(entry.id)
+          })
+        )
     )
   }
 
@@ -88,9 +97,7 @@ export class BrowserExtensionProfile {
         await this.detach(runtime)
       }
       const entries = await this.catalog.read()
-      for (const [index, entry] of entries.entries()) {
-        this.extensionOrder.set(entry.id, index)
-      }
+      this.initializeExtensionOrder(entries)
       this.assertCurrent()
       if (route && !route.admitted()) {
         return
@@ -159,27 +166,57 @@ export class BrowserExtensionProfile {
     }
   }
 
-  install(id: string, source: string, metadata: BrowserExtensionPackage): Promise<void> {
+  install(
+    id: string,
+    source: string,
+    metadata: BrowserExtensionPackage,
+    approvedPreviousVersion?: string
+  ): Promise<void> {
     return this.enqueue(async () => {
       const existing = (await this.catalog.read()).find((entry) => entry.id === id)
-      if (existing && (!existing.removed || !(await this.clearRemovedEntry(existing)))) {
+      const previous = existing?.removed ? undefined : existing
+      if (approvedPreviousVersion !== undefined) {
+        if (
+          previous?.version !== approvedPreviousVersion ||
+          !(compareBrowserExtensionVersions(metadata.version, approvedPreviousVersion) > 0)
+        ) {
+          throw new Error('The installed browser extension changed or the update is not newer')
+        }
+      } else if (existing && (!existing.removed || !(await this.clearRemovedEntry(existing)))) {
         throw new Error('Browser extension is installed or removal requires a restart')
       }
       const entries = await this.catalog.read()
-      const entry = { ...metadata, id, directory: randomUUID(), enabled: true }
+      this.initializeExtensionOrder(entries)
+      const entry = {
+        ...metadata,
+        id,
+        directory: randomUUID(),
+        ...(previous ? { previousVersion: previous.version } : {}),
+        enabled: previous?.enabled ?? true
+      }
       const destination = join(this.root, entry.directory)
       await mkdir(this.root, { recursive: true, mode: 0o700 })
       await rename(source, destination)
       try {
         this.assertCurrent()
-        await this.catalog.write([...entries, entry])
+        await this.catalog.write(
+          previous ? [...entries.filter((item) => item !== previous), entry] : [...entries, entry]
+        )
       } catch (error) {
         await rm(destination, { recursive: true, force: true })
         throw error
       }
-      this.extensionOrder.set(id, entries.length)
-      for (const runtime of this.runtimes.keys()) {
-        await this.load(runtime, entry)
+      this.extensionOrder.set(id, this.nextExtensionOrder++)
+      if (previous) {
+        await this.unload(id)
+      }
+      if (entry.enabled) {
+        for (const runtime of this.runtimes.keys()) {
+          await this.load(runtime, entry)
+        }
+      }
+      if (previous) {
+        await this.removePackageFiles(previous)
       }
     })
   }
@@ -246,6 +283,7 @@ export class BrowserExtensionProfile {
       const removed = { ...entry, enabled: false, removed: true as const }
       await this.catalog.write(entries.map((item) => (item === entry ? removed : item)))
       this.failures.delete(id)
+      this.extensionOrder.delete(id)
       await this.unload(id)
       await this.clearRemovedEntry(removed)
     })
@@ -285,6 +323,14 @@ export class BrowserExtensionProfile {
       this.stillOwnsProfile() &&
       state.route?.admitted() !== false
     )
+  }
+
+  private initializeExtensionOrder(entries: readonly StoredBrowserExtension[]): void {
+    if (this.nextExtensionOrder === 0) {
+      for (const entry of entries) {
+        this.extensionOrder.set(entry.id, this.nextExtensionOrder++)
+      }
+    }
   }
 
   private async load(runtime: Runtime, entry: StoredBrowserExtension): Promise<void> {
@@ -331,6 +377,9 @@ export class BrowserExtensionProfile {
       }
       if (prepared.worker) {
         prepared.worker.dnrRules = networkReady?.promise
+        if (prepared.worker.installation) {
+          prepared.worker.installation.previousVersion = entry.previousVersion
+        }
         state.api.admit(entry.id, prepared.worker)
       }
       const result = await runtime.extensions.loadExtension(prepared.path, {
@@ -425,13 +474,19 @@ export class BrowserExtensionProfile {
         }
       }
     }
-    await rm(join(this.root, entry.directory), { recursive: true, force: true })
-    await rm(join(this.root, '.menus', entry.directory), { recursive: true, force: true })
+    await this.removePackageFiles(entry)
     if (storageStillOpen) {
       return false
     }
     await this.catalog.write((await this.catalog.read()).filter(({ id }) => id !== entry.id))
     return true
+  }
+
+  private async removePackageFiles(entry: StoredBrowserExtension): Promise<void> {
+    await Promise.all([
+      rm(join(this.root, entry.directory), { recursive: true, force: true }),
+      rm(join(this.root, '.menus', entry.directory), { recursive: true, force: true })
+    ])
   }
 
   private scheduleIdle(runtime: Runtime): void {

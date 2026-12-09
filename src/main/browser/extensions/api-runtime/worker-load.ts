@@ -53,7 +53,7 @@ export type WorkerGrant = {
   commands?: ExtensionCommand[]
   action?: { default_popup?: string }
   menus?: ExtensionContextMenus
-  installation?: { marker: string; pending?: Promise<void> }
+  installation?: { marker: string; previousVersion?: string; pending?: Promise<void> }
   dnrRules?: Promise<DnrExtensionRules | undefined>
 }
 export type PreparedExtensionLoad = { path: string; temporary: boolean; worker?: WorkerGrant }

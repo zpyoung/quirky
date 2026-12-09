@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
-import { expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { ExtensionWorkerEvents, type ServiceWorkers } from './worker-events'
 import { WORKER_EVENT_PROOF_PREFIX } from './worker-protocol'
 
@@ -7,6 +10,8 @@ const id = 'abcdefghijklmnopabcdefghijklmnop'
 const scope = `chrome-extension://${id}/`
 
 it('delivers only after proof from the exact native worker, and wakes a stopped listener', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'quirky-worker-install-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
   let current = true
   let version = 1
   let nativeScript = `${scope}unrelated.js`
@@ -36,7 +41,8 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
       scriptPath: 'worker.js',
       shimPath: 'private/api.js',
       permissions: new Set(),
-      hosts: []
+      hosts: [],
+      installation: { marker: join(root, 'installed'), previousVersion: '2.4' }
     },
     browser,
     () => current
@@ -50,7 +56,8 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
       sourceUrl: `${scope}private/api.js`,
       message: `${WORKER_EVENT_PROOF_PREFIX}${createHash('sha256').update(nonce).digest('hex')}`
     })
-  const subscribe = (nonce: string) => events.open({ nonce, events: ['commands.onCommand'] }, {})
+  const subscribe = (nonce: string) =>
+    events.open({ nonce, events: ['commands.onCommand', 'runtime.onInstalled'] }, {})
   const nonce = 'a'.repeat(64)
   expect(subscribe(nonce).status).toBe(409)
   proof(nonce)
@@ -66,6 +73,10 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
   expect(subscribe(nonce).status).toBe(409)
   const oldStream = first.body!.getReader()
   await oldStream.read()
+  expect(JSON.parse(new TextDecoder().decode((await oldStream.read()).value))).toEqual({
+    event: 'runtime.onInstalled',
+    args: [{ reason: 'update', previousVersion: '2.4' }]
+  })
   events.stopped(1)
   await expect(oldStream.read()).rejects.toThrow('channel ended')
   expect(events.emit('commands.onCommand', ['toggle'])).toBe(true)

@@ -132,19 +132,18 @@ describe('cookie clear debugger lifecycle', () => {
     const first = withCookieMutationLock(owner, async () => {
       const store = openCookieClearStore(owner)
       try {
-        return await writeImportedCookies(store, [row, { ...row, name: 'remaining' }], {
-          log: () => {}
-        })
+        return await writeImportedCookies(store, [row, { ...row, name: 'remaining' }])
       } finally {
         store.dispose()
       }
     })
+    const rejected = expect(first).rejects.toThrow(/timed out/)
     await vi.advanceTimersByTimeAsync(0)
     const window = electron.windows[0]
     window.webContents.debugger.sendCommand.mockImplementation(() => new Promise(() => {}))
     window.resolveLoad()
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(await first).toMatchObject({ importedCount: 0, writeRejected: 2 })
+    await rejected
     expect(window.webContents.debugger.sendCommand).toHaveBeenCalledOnce()
     expect(window.destroy).toHaveBeenCalledOnce()
     expect(lease.release).toHaveBeenCalledOnce()
@@ -160,7 +159,7 @@ describe('cookie clear debugger lifecycle', () => {
   })
 
   it.each([200, 2000])(
-    'uses one target, N commands and N+1 nonoverlapping deadlines for %i rows',
+    'caps imports and bounds debugger deadlines for %i unconfirmed rows',
     async (count) => {
       const fakeSetTimeout = globalThis.setTimeout
       let peakTimers = 0
@@ -183,14 +182,22 @@ describe('cookie clear debugger lifecycle', () => {
           expirationDate: undefined,
           partition: { status: 'unpartitioned' }
         }))
-        const write = writeImportedCookies(store, rows, { log: () => {} })
+        const write = writeImportedCookies(store, rows)
         const window = electron.windows[0]
         window.webContents.debugger.sendCommand.mockResolvedValue({ success: true })
         window.resolveLoad()
-        expect(await write).toMatchObject({ importedCount: count, writeRejected: 0 })
+        const importedCount = Math.min(count, 1_000)
+        const batches = Math.ceil(importedCount / 250)
+        expect(await write).toMatchObject({
+          importedCount,
+          limited: count - importedCount,
+          writeRejected: 0
+        })
         expect(electron.windows).toHaveLength(1)
-        expect(window.webContents.debugger.sendCommand).toHaveBeenCalledTimes(count)
-        expect(deadlines).toHaveBeenCalledTimes(count + 1)
+        expect(window.webContents.debugger.sendCommand).toHaveBeenCalledTimes(
+          importedCount + batches * 2
+        )
+        expect(deadlines).toHaveBeenCalledTimes(importedCount + batches * 2 + 1)
         expect(peakTimers).toBe(1)
         expect(vi.getTimerCount()).toBe(0)
         store.dispose()
@@ -202,6 +209,58 @@ describe('cookie clear debugger lifecycle', () => {
       }
     }
   )
+  it('retries only the cookie missing its partition from a successful batch reply', async () => {
+    const store = openCookieClearStore(targetSession())
+    const partitionKey = { topLevelSite: 'https://top.example', hasCrossSiteAncestor: true }
+    const first: SourceCookieToWrite = {
+      url: 'https://app.example/',
+      domain: '.app.example',
+      name: 'ordinary',
+      value: 'ordinary-value',
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      expirationDate: undefined,
+      sameSite: 'lax',
+      partition: { status: 'unpartitioned' }
+    }
+    const second: SourceCookieToWrite = {
+      ...first,
+      name: 'chips',
+      value: 'partitioned-value',
+      partition: { status: 'partitioned', partitionKey }
+    }
+    try {
+      const pending = writeImportedCookies(store, [first, second])
+      const window = electron.windows[0]
+      const send = window.webContents.debugger.sendCommand
+      send
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({
+          cookies: [first, second].map((row) => ({
+            name: row.name,
+            value: row.value,
+            domain: row.domain,
+            path: row.path,
+            secure: row.secure,
+            httpOnly: row.httpOnly,
+            sameSite: 'Lax',
+            session: true
+          }))
+        })
+        .mockResolvedValueOnce({ success: false })
+      window.resolveLoad()
+      expect(await pending).toMatchObject({ importedCount: 1, writeRejected: 1 })
+      expect(send.mock.calls.map(([method]) => method)).toEqual([
+        'Network.setCookies',
+        'Network.getAllCookies',
+        'Network.setCookie'
+      ])
+      expect(send.mock.calls[2]?.[1]).toMatchObject({ name: 'chips', partitionKey })
+    } finally {
+      store.dispose()
+    }
+  })
 
   it('dispatches no more commands or deadlines for 2000 rows after the first command times out', async () => {
     const deadlines = vi.spyOn(globalThis, 'setTimeout')
@@ -219,14 +278,14 @@ describe('cookie clear debugger lifecycle', () => {
         expirationDate: undefined,
         partition: { status: 'unpartitioned' }
       }))
-      const write = writeImportedCookies(store, rows, { log: () => {} })
+      const write = expect(writeImportedCookies(store, rows)).rejects.toThrow(/timed out/)
       const window = electron.windows[0]
       window.webContents.debugger.sendCommand.mockImplementation(() => new Promise(() => {}))
       window.resolveLoad()
       await vi.advanceTimersByTimeAsync(0)
       expect(vi.getTimerCount()).toBe(1)
       await vi.advanceTimersByTimeAsync(10_000)
-      expect(await write).toMatchObject({ importedCount: 0, writeRejected: 2000 })
+      await write
       expect(electron.windows).toHaveLength(1)
       expect(window.webContents.debugger.sendCommand).toHaveBeenCalledOnce()
       expect(deadlines).toHaveBeenCalledTimes(2)

@@ -28,9 +28,14 @@ import { getBrowserExtensionsSearchEntry } from './browser-extensions-search'
 type Props = {
   profiles: BrowserSessionProfile[]
   request: (input: BrowserExtensionRequest) => Promise<BrowserExtensionReply>
+  importRevision: number
 }
 
-export function BrowserExtensionsSetting({ profiles, request }: Props): React.JSX.Element {
+export function BrowserExtensionsSetting({
+  profiles,
+  request,
+  importRevision
+}: Props): React.JSX.Element {
   const [profileId, setProfileId] = useState('default')
   const profile = profiles.find(({ id }) => id === profileId) ?? profiles[0]
   const selectedProfileId = profile?.id
@@ -40,6 +45,7 @@ export function BrowserExtensionsSetting({ profiles, request }: Props): React.JS
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<'checking' | 'upToDate' | null>(null)
   const [approval, setApproval] = useState<BrowserExtensionApproval | null>(null)
   const [removal, setRemoval] = useState<BrowserExtensionEntry | null>(null)
   const searchEntry = getBrowserExtensionsSearchEntry()
@@ -70,7 +76,7 @@ export function BrowserExtensionsSetting({ profiles, request }: Props): React.JS
     return () => {
       current = false
     }
-  }, [request, selectedProfileId])
+  }, [request, selectedProfileId, importRevision])
 
   const approvalToken = approval?.token
   useEffect(() => {
@@ -88,8 +94,12 @@ export function BrowserExtensionsSetting({ profiles, request }: Props): React.JS
     }
     setBusy(true)
     setError(null)
+    setNotice(
+      operation.kind === 'prepareInstall' || operation.kind === 'prepareUpdate' ? 'checking' : null
+    )
     try {
       const reply = await request(operation)
+      setNotice(reply.ok && 'upToDate' in reply ? 'upToDate' : null)
       if (!reply.ok) {
         throw new Error('Browser extension request failed')
       }
@@ -102,6 +112,7 @@ export function BrowserExtensionsSetting({ profiles, request }: Props): React.JS
         }
       }
     } catch {
+      setNotice(null)
       setError(
         translate(
           'settings.browser.extensions.changeFailed',
@@ -175,6 +186,13 @@ export function BrowserExtensionsSetting({ profiles, request }: Props): React.JS
               </Button>
             </div>
           </form>
+          {notice ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {notice === 'checking'
+                ? translate('settings.browser.extensions.checking', 'Checking Chrome Web Store…')
+                : translate('settings.browser.extensions.upToDate', 'The extension is up to date.')}
+            </p>
+          ) : null}
           {error ? (
             <p role="alert" className="text-xs text-destructive">
               {error}
@@ -204,6 +222,16 @@ export function BrowserExtensionsSetting({ profiles, request }: Props): React.JS
                     </p>
                   </div>
                   <div className="flex gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        void run({ kind: 'prepareUpdate', profileId: profile.id, id: entry.id })
+                      }
+                    >
+                      {translate('settings.browser.extensions.checkUpdate', 'Check for update')}
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"

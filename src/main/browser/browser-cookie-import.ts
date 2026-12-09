@@ -13,10 +13,12 @@ import {
 import { importChromiumCookies } from './browser-cookie-chromium-import'
 import { importCookiesFromFirefox } from './browser-cookie-firefox-import'
 import { importCookiesFromSafari } from './browser-cookie-safari-import'
-import { summarizeCookieImportError as summarizeError } from './browser-cookie-import-diagnostics'
+import {
+  BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE,
+  canProtectBrowserData
+} from './browser-data-encryption'
 
 export type { BrowserProfile, DetectedBrowser, CookieImportOptions }
-export { summarizeError as summarizeCookieImportError }
 
 export function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   return detectBrowsers()
@@ -37,6 +39,9 @@ export async function importCookiesFromFile(
   filePath: string,
   targetPartition: string
 ): Promise<BrowserCookieImportResult> {
+  if (!canProtectBrowserData()) {
+    return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
+  }
   return importFile(filePath, targetPartition)
 }
 
@@ -45,6 +50,9 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
+  if (!canProtectBrowserData()) {
+    return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
+  }
   if (browser.family === 'firefox') {
     return importCookiesFromFirefox(browser, targetPartition, options)
   }

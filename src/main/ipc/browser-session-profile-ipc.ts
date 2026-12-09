@@ -35,6 +35,7 @@ import {
   isBrowserSitePermissionDecision,
   type BrowserSitePermissionEntry
 } from '../../shared/browser-site-permission'
+import { registerBrowserDataImportHandlers } from './browser-data-import-ipc'
 
 export function registerBrowserSessionProfileHandlers(): void {
   ipcMain.removeHandler('browser:session:listProfiles')
@@ -203,6 +204,7 @@ export function registerBrowserSessionProfileHandlers(): void {
   registerGoogleCookieClearHandlers()
   registerClientHostCookieImportHandlers()
   registerCookieClearHandlers()
+  registerBrowserDataImportHandlers(importBrowserCookiesForProfile)
 
   ipcMain.removeHandler('browser:session:detectBrowsers')
   ipcMain.removeHandler('browser:session:detectBrowsersForClientHost')
@@ -250,37 +252,47 @@ export function registerBrowserSessionProfileHandlers(): void {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return { ok: false, reason: 'Not authorized' }
       }
-      const sshTargetId = sshRouteTargetId(args)
-      if (sshTargetId) {
-        return importCookiesIntoSshRoutePartition({
-          sshTargetId,
-          browserProfileId: args.profileId,
-          targetRegistered: await isRegisteredSshTarget(sshTargetId),
-          browserFamily: args.browserFamily,
-          browserProfile: args.browserProfile
-        })
-      }
-      const profile = browserSessionRegistry.getProfile(args.profileId)
-      if (!profile) {
-        return { ok: false, reason: 'Session profile not found.' }
-      }
-      // Why: browserProfile comes from the renderer and is used to construct a filesystem path;
-      // the source resolver rejects traversal so a compromised renderer cannot read arbitrary files.
-      const source = await browserCookieImportSource(args)
-      if ('reason' in source) {
-        return source
-      }
-      const result = await source.importInto(profile.partition)
-      if (result.ok) {
-        browserSessionRegistry.updateProfileSource(args.profileId, {
-          ...source.badge,
-          importedAt: Date.now()
-        })
-        return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
-      }
-      return result
+      return importBrowserCookiesForProfile(args)
     }
   )
+}
+
+async function importBrowserCookiesForProfile(args: {
+  profileId: string
+  browserFamily: string
+  browserProfile?: string
+  sshTargetId?: unknown
+}): Promise<BrowserCookieImportResult> {
+  const sshTargetId = sshRouteTargetId(args)
+  if (sshTargetId) {
+    return importCookiesIntoSshRoutePartition({
+      sshTargetId,
+      browserProfileId: args.profileId,
+      targetRegistered: await isRegisteredSshTarget(sshTargetId),
+      browserFamily: args.browserFamily,
+      browserProfile: args.browserProfile
+    })
+  }
+  const profile = browserSessionRegistry.getProfile(args.profileId)
+  if (!profile) {
+    return { ok: false, reason: 'Session profile not found.' }
+  }
+  const source = await browserCookieImportSource(args)
+  if ('reason' in source) {
+    return source
+  }
+  const result = await source.importInto(profile.partition)
+  if (!result.ok) {
+    return result
+  }
+  if (browserSessionRegistry.getProfile(args.profileId)?.partition !== profile.partition) {
+    return { ok: false, reason: 'The session profile changed during import. Try again.' }
+  }
+  browserSessionRegistry.updateProfileSource(args.profileId, {
+    ...source.badge,
+    importedAt: Date.now()
+  })
+  return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
 }
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {

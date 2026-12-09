@@ -174,4 +174,40 @@ describe('browser extension profile lifecycle', () => {
     await expect(readFile(savedSettings)).rejects.toMatchObject({ code: 'ENOENT' })
     await reopened.retire()
   })
+
+  it('replaces the admitted runtime only after a matching signed update is approved', async () => {
+    const primary = fakeSession(storage)
+    const routed = fakeSession(join(root, 'routed-session'))
+    const partition = `persist:quirky-browser-v1-${'b'.repeat(64)}`
+    const owner = new BrowserExtensionProfile(
+      join(root, 'catalog'),
+      () => true,
+      () => primary,
+      () => routed
+    )
+    await owner.install(id, source, metadata)
+    await owner.prepare(primary, readTabs)
+    await owner.prepare(routed, readTabs, { partition, admitted: () => true })
+    const original = primary.extensions.getExtension(id)
+    if (!original) {
+      throw new Error('The fixture extension did not load')
+    }
+
+    await mkdir(source)
+    await writeFile(join(source, 'manifest.json'), JSON.stringify({ manifest_version: 3 }))
+    const next = { ...metadata, version: '2.0' }
+    await expect(owner.install(id, source, next, '0.9')).rejects.toThrow('extension changed')
+    expect(primary.extensions.getExtension(id)?.path).toBe(original.path)
+    expect(routed.extensions.getExtension(id)?.path).toBe(original.path)
+    await owner.install(id, source, next, metadata.version)
+    const replaced = primary.extensions.getExtension(id)
+    expect(replaced?.path).toEqual(expect.any(String))
+    expect(replaced?.path).not.toBe(original.path)
+    expect(routed.extensions.getExtension(id)?.path).toBe(replaced?.path)
+    await expect(readFile(join(original.path, 'manifest.json'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await owner.list()).toMatchObject([{ version: '2.0' }])
+    await owner.retire()
+  })
 })

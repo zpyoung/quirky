@@ -232,12 +232,15 @@ export class ExtensionWorkerEvents {
     )
     const installation = this.grant.installation
     if (this.listeners.has('runtime.onInstalled') && installation && !installation.pending) {
-      installation.pending = this.dispatchFirstInstall(installation.marker)
+      installation.pending = this.dispatchFirstInstall(
+        installation.marker,
+        installation.previousVersion
+      )
     }
     return new Response(body, { headers: { ...headers, 'content-type': 'application/x-ndjson' } })
   }
 
-  private async dispatchFirstInstall(marker: string): Promise<void> {
+  private async dispatchFirstInstall(marker: string, previousVersion?: string): Promise<void> {
     // Electron starts an unpacked worker but does not send Chrome's install event. The receipt
     // lives with this installed package and partition, not with a disposable Chromium worker.
     try {
@@ -246,7 +249,9 @@ export class ExtensionWorkerEvents {
         return
       }
       await writeFile(marker, '', { flag: 'wx', mode: 0o600 })
-      this.emit('runtime.onInstalled', [{ reason: 'install' }])
+      this.emit('runtime.onInstalled', [
+        previousVersion ? { reason: 'update', previousVersion } : { reason: 'install' }
+      ])
     } catch (error) {
       if (!(error && typeof error === 'object' && 'code' in error && error.code === 'EEXIST')) {
         console.warn('[browser-extensions] Could not record worker installation')

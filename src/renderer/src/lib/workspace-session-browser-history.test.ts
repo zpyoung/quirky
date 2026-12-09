@@ -40,13 +40,16 @@ function createSnapshot(browserUrlHistory: BrowserHistoryEntry[]): WorkspaceSess
 
 describe('workspace session browser history payloads', () => {
   it('caps history and reduces serialized bytes at the payload boundary', () => {
-    const oversizedHistory = Array.from({ length: 500 }, (_, index) => ({
-      url: `https://example.com/${index}`,
-      normalizedUrl: `https://example.com/${index}`,
-      title: `${'Search result '.repeat(40)}${index}`,
-      lastVisitedAt: 1_700_000_000_000 - index,
-      visitCount: 1
-    }))
+    const oversizedHistory = Array.from(
+      { length: MAX_BROWSER_HISTORY_ENTRIES * 3 },
+      (_, index) => ({
+        url: `https://example.com/${index}`,
+        normalizedUrl: `https://example.com/${index}`,
+        title: `${'Search result '.repeat(40)}${index}`,
+        lastVisitedAt: 1_700_000_000_000 - index,
+        visitCount: 1
+      })
+    )
     const uncappedPayload = {
       ...buildWorkspaceSessionPayload(createSnapshot([])),
       browserUrlHistory: oversizedHistory
@@ -54,7 +57,9 @@ describe('workspace session browser history payloads', () => {
     const payload = buildWorkspaceSessionPayload(createSnapshot(oversizedHistory))
 
     expect(payload.browserUrlHistory).toHaveLength(MAX_BROWSER_HISTORY_ENTRIES)
-    expect(payload.browserUrlHistory?.at(-1)?.url).toBe('https://example.com/199')
+    expect(payload.browserUrlHistory?.at(-1)?.url).toBe(
+      `https://example.com/${MAX_BROWSER_HISTORY_ENTRIES - 1}`
+    )
     expect(Buffer.byteLength(JSON.stringify(payload))).toBeLessThan(
       Buffer.byteLength(JSON.stringify(uncappedPayload)) / 2
     )

@@ -16,6 +16,7 @@ import { LEGACY_OPENCODE_GO_API_KEY_SLOT } from './legacy-opencode-go-api-key-mi
 import { omitDefaultWorktreeMetaFieldsInMap } from '../../../shared/worktree/meta-persisted-defaults'
 import { projectWorktreeMetaByIdentityOntoLocators } from './worktree-meta-alias-projection'
 import { withoutRedundantPartitionGlobals } from '../../../shared/workspace-session-host-field-ownership'
+import { protectWorkspaceSessionHistory } from './browser-history-protection'
 
 import {
   applySecretSentinelSubstitutions,
@@ -49,8 +50,12 @@ export class StateSerializationSecretHandlingOperations {
     }
     const stateToSave: Record<string, unknown> = {}
     const protectedSecretUpdates: ProtectedSecretRetentionUpdate[] = []
-    const encrypt = (slot: string, plaintext: string): string => {
-      const encrypted = this.runtime.protectedSecrets.encrypt(slot, plaintext)
+    const encrypt = (slot: string, plaintext: string, requireStrongProtection = false): string => {
+      const encrypted = this.runtime.protectedSecrets.encrypt(
+        slot,
+        plaintext,
+        requireStrongProtection
+      )
       if (encrypted.retentionUpdate) {
         protectedSecretUpdates.push(encrypted.retentionUpdate)
       }
@@ -62,7 +67,10 @@ export class StateSerializationSecretHandlingOperations {
           stateToSave[domain] = this.buildSettingsToSave(encrypt)
           break
         case 'workspaceSession':
-          stateToSave[domain] = this.runtime.state.workspaceSession
+          stateToSave[domain] = protectWorkspaceSessionHistory(
+            this.runtime.state.workspaceSession,
+            encrypt
+          )
           break
         case 'automations':
         case 'automationRuns':
@@ -142,8 +150,16 @@ export class StateSerializationSecretHandlingOperations {
     const secretSubs: SecretSentinelSubstitution[] = []
     const protectedSecretUpdates: ProtectedSecretRetentionUpdate[] = []
     let protectedStorageDegraded = false
-    const encryptToSentinel = (slot: string, plaintext: string): string => {
-      const encrypted = this.runtime.protectedSecrets.encrypt(slot, plaintext)
+    const encryptToSentinel = (
+      slot: string,
+      plaintext: string,
+      requireStrongProtection = false
+    ): string => {
+      const encrypted = this.runtime.protectedSecrets.encrypt(
+        slot,
+        plaintext,
+        requireStrongProtection
+      )
       if (encrypted.retentionUpdate) {
         protectedSecretUpdates.push(encrypted.retentionUpdate)
       }
@@ -179,6 +195,10 @@ export class StateSerializationSecretHandlingOperations {
     // Why: clone before encrypting secrets so in-memory this.state stays plaintext.
     const stateToSave = {
       ...this.getDurableState(),
+      workspaceSession: protectWorkspaceSessionHistory(
+        this.runtime.state.workspaceSession,
+        encryptToSentinel
+      ),
       // Default-valued metadata slots are re-filled at load (normalizeWorktreeLinkedItemMetadata),
       // so omitting them here is lossless and drops ~12% of the file on a heavy install.
       worktreeMeta: omitDefaultWorktreeMetaFieldsInMap(this.runtime.state.worktreeMeta),
