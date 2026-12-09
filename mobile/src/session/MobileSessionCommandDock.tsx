@@ -26,6 +26,13 @@ import { styles } from './mobile-session-styles'
 import { useKeyboardPersistingTaps } from '../platform/keyboard-persisting-taps'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
+const dictationFieldWrapStyle = {
+  flex: 1,
+  minWidth: 0,
+  flexDirection: 'row',
+  alignItems: 'center'
+} as const
+
 export function MobileSessionCommandDock({ controller }: { controller: MobileSessionController }) {
   const {
     insets,
@@ -265,7 +272,7 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
         {/* Input bar */}
         {liveInputEnabled ? (
           <View style={[styles.inputBar, styles.liveInputBar]}>
-            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
+            <View style={dictationFieldWrapStyle}>
               <Pressable
                 style={({ pressed }) => [
                   styles.liveInputFocusTarget,
@@ -333,7 +340,7 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
           </View>
         ) : (
           <View style={styles.inputBar}>
-            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
+            <View style={dictationFieldWrapStyle}>
               <TextInput
                 ref={bindCommandField}
                 // Why: Android caches IME inputType at mount, so toggling autocomplete must remount there; iOS updates in place.

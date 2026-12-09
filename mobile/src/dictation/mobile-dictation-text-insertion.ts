@@ -1,4 +1,4 @@
-import type { NativeSyntheticEvent, TextInputSelectionChangeEventData } from 'react-native'
+import type { TextInputSelectionChangeEvent } from 'react-native'
 import { dictationSeparators } from '../../../src/shared/speech/dictation/dictation-transcript-spacing'
 
 // A field's selection, valid only while the field still holds the text it was read from.
@@ -15,7 +15,7 @@ export type MobileDictationPreview = {
 }
 
 export function readMobileDictationAnchor(
-  event: NativeSyntheticEvent<TextInputSelectionChangeEventData>,
+  event: TextInputSelectionChangeEvent,
   value: string
 ): MobileDictationAnchor {
   const { selection } = event.nativeEvent
