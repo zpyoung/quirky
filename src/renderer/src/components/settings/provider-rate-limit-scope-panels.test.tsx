@@ -13,16 +13,15 @@ type StoreState = {
   openSettingsTarget: (target: { pane: string; repoId: string | null }) => void
 }
 
-const mocks = vi.hoisted(() => ({
-  store: {
-    current: {
-      settings: { activeRuntimeEnvironmentId: null },
-      runtimeEnvironments: [],
-      openSettingsPage: vi.fn(),
-      openSettingsTarget: vi.fn()
-    } as StoreState
+const mocks = vi.hoisted(() => {
+  const current: StoreState = {
+    settings: { activeRuntimeEnvironmentId: null },
+    runtimeEnvironments: [],
+    openSettingsPage: vi.fn(),
+    openSettingsTarget: vi.fn()
   }
-}))
+  return { store: { current } }
+})
 
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: StoreState) => unknown) => selector(mocks.store.current)

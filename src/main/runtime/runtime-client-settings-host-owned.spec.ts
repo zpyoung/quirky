@@ -7,11 +7,9 @@ import { SettingsUpdate } from '../../shared/rpc-contract/client-settings-params
 function controllerFor(settings: Partial<GlobalSettings>, notifyReposChanged = vi.fn()) {
   const state = { ...createGlobalSettingsFixture({ workspaceDir: '/w' }), ...settings }
   const updateSettings = vi.fn()
+  const store = { getSettings: () => state, updateSettings }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getSettings and updateSettings are reachable from get() and update().
-  const controller = new RuntimeClientSettingsController(
-    { getSettings: () => state, updateSettings } as never,
-    notifyReposChanged
-  )
+  const controller = new RuntimeClientSettingsController(store as never, notifyReposChanged)
   return { controller, updateSettings, notifyReposChanged }
 }
 

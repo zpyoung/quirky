@@ -6,17 +6,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/constants'
 import { GeneralWorkspaceSettingsSection } from './GeneralWorkspaceSettingsSection'
 import type { ReactNode } from 'react'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type {
+  GlobalSettings,
+  WorktreeVisibilityDefaults
+} from '../../../../shared/global-settings-types'
 
-const mocks = vi.hoisted(() => ({
-  visibility: {
+type VisibilityFixture = {
+  loading: boolean
+  unavailable: boolean
+  defaults: WorktreeVisibilityDefaults | undefined
+  sourceDefaultsSupported: boolean
+}
+
+const mocks = vi.hoisted(() => {
+  const visibility: VisibilityFixture = {
     loading: false,
     unavailable: false,
-    defaults: undefined as unknown,
+    defaults: undefined,
     sourceDefaultsSupported: true
-  },
-  save: vi.fn()
-}))
+  }
+  return { visibility, save: vi.fn() }
+})
 
 vi.mock('./use-worktree-visibility-defaults', () => ({
   useWorktreeVisibilityDefaults: () => mocks.visibility

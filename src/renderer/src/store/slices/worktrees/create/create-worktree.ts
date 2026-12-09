@@ -9,6 +9,7 @@ import type { WorktreeSlice } from '../../worktree-helpers'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import {
+  dropHostOwnedCreateSettings,
   pickClientWorktreeCreateSettings,
   type ClientWorktreeCreateSettings
 } from './client-worktree-create-settings'
@@ -29,7 +30,6 @@ import {
   HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
 } from '../../../../../../shared/protocol-version'
-import { dropHostOwnedCreateSettings } from './client-worktree-create-settings'
 import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/local-base-ref-suggestion-toast'
 import { requestWorktreeBaseFallbackNotice } from '@/components/worktree-base-fallback-notice'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'

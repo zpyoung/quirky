@@ -201,12 +201,13 @@ describe('ambiguous names never resolve silently', () => {
 
 describe('resolveSshHostTargetId with an unreachable host', () => {
   it('reports the connection failure instead of an unknown SSH target', async () => {
-    const client = {
+    const unreachable = {
       call: vi.fn(async () => {
         throw new RuntimeClientError('runtime_unavailable', 'Could not reach the Quirky runtime.')
       })
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver only calls client.call.
-    } as unknown as RuntimeClient
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver only calls client.call.
+    const client = unreachable as unknown as RuntimeClient
 
     await expect(resolveSshHostTargetId(client, 'box', async () => [])).rejects.toMatchObject({
       code: 'runtime_unavailable'
