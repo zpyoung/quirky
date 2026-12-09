@@ -2,6 +2,7 @@ import { BrowserNetworkTunnelSession } from '../../../browser/browser-network-tu
 import { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from '../../../browser/browser-network-tunnel-outbound-memory-budget'
 import {
   browserNetworkExecutionHostKey,
+  guardRemoteBrowserNetworkConnect,
   type BrowserNetworkExecutionRouteResolver
 } from '../../../browser/browser-network-execution-route'
 import { resolveBrowserNetworkExecutionRoute } from '../../../browser/browser-network-execution-route-dispatch'
@@ -189,7 +190,10 @@ export function createBrowserNetworkTunnelMethods(
         try {
           session = new BrowserNetworkTunnelSession({
             tunnelGeneration: route.tunnelGeneration,
-            connect: executionRoute.connect,
+            connect:
+              params.executionHost.kind === 'native'
+                ? executionRoute.connect
+                : guardRemoteBrowserNetworkConnect(executionRoute.connect),
             sendBinary: (bytes) => sendBinary(bytes) !== false,
             claimAggregateRetainedBytes: outboundMemory.claimApplicationBytes,
             onClose: () => {

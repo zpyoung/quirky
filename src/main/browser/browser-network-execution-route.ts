@@ -7,6 +7,14 @@ import { readNetworkProxySettings } from './browser-network-proxy-settings-sourc
 import { selectBrowserNetworkTunnelProxy } from './browser-network-tunnel-proxy-selection'
 import { HttpConnectTunnelSocket } from './http-connect-tunnel-socket'
 import { SystemSshSocksClientSocket } from './system-ssh-socks-client-socket'
+import {
+  auditBrowserTunnelDestinationBlocked,
+  browserTunnelRemoteTargetBlockReason,
+  browserTunnelTargetBlockReason,
+  BrowserTunnelDestinationBlockedError,
+  createBrowserTunnelGuardedLookup,
+  isBrowserTunnelPolicyDisabled
+} from './browser-network-tunnel-destination-policy'
 
 export type BrowserNetworkExecutionRoute = {
   key: string
@@ -88,6 +96,12 @@ export function connectNativeBrowserNetworkTarget(
   target: BrowserNetworkTunnelOpen,
   env: Record<string, string | undefined> = process.env
 ): BrowserNetworkTunnelSocket {
+  const enforced = !isBrowserTunnelPolicyDisabled(env)
+  const reason = enforced ? browserTunnelTargetBlockReason(target.host, target.port) : null
+  if (reason) {
+    auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
+    throw new BrowserTunnelDestinationBlockedError(reason)
+  }
   const proxy = selectBrowserNetworkTunnelProxy(target, readNetworkProxySettings(), env)
   if (proxy.kind === 'http') {
     return new HttpConnectTunnelSocket(proxy.url, target)
@@ -102,7 +116,36 @@ export function connectNativeBrowserNetworkTarget(
     // Why throw, not dial direct: a host that requires a proxy must not leak traffic around it.
     throw new Error('browser_tunnel_proxy_unsupported')
   }
-  return connect({ ...target, allowHalfOpen: true })
+  return connect({
+    ...target,
+    allowHalfOpen: true,
+    ...(enforced ? { lookup: guardedLookup(target) } : {})
+  })
+}
+
+// Paired clients choose these destinations, so the host refuses metadata and its own Quirky listeners.
+function guardedLookup(target: BrowserNetworkTunnelOpen) {
+  return createBrowserTunnelGuardedLookup(target.port, (reason) =>
+    auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
+  )
+}
+
+/** SSH routes egress elsewhere; they still must not hand out that machine's metadata. */
+export function guardRemoteBrowserNetworkConnect(
+  connectTarget: BrowserNetworkExecutionRoute['connect'],
+  env: Record<string, string | undefined> = process.env
+): BrowserNetworkExecutionRoute['connect'] {
+  if (isBrowserTunnelPolicyDisabled(env)) {
+    return connectTarget
+  }
+  return (target) => {
+    const reason = browserTunnelRemoteTargetBlockReason(target.host)
+    if (reason) {
+      auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
+      throw new BrowserTunnelDestinationBlockedError(reason)
+    }
+    return connectTarget(target)
+  }
 }
 
 const LOOPBACK_ANSWERS: readonly LookupAddress[] = [
@@ -132,7 +175,15 @@ function loopbackOnlyLookup(
 
 /** Dials this host's own loopback directly: a proxy would carry it to another machine's localhost. */
 export function connectNativeLoopbackTarget(
-  target: BrowserNetworkTunnelOpen
+  target: BrowserNetworkTunnelOpen,
+  env: Record<string, string | undefined> = process.env
 ): BrowserNetworkTunnelSocket {
+  if (!isBrowserTunnelPolicyDisabled(env)) {
+    const reason = browserTunnelTargetBlockReason(target.host, target.port)
+    if (reason) {
+      auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
+      throw new BrowserTunnelDestinationBlockedError(reason)
+    }
+  }
   return connect({ ...target, allowHalfOpen: true, lookup: loopbackOnlyLookup })
 }

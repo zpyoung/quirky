@@ -2,6 +2,7 @@ import { createServer, type Server, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { GrowingByteBuffer } from '@quirky/process-host/growing-byte-buffer'
 import { pipeUpstreamToClient } from './remote-browser-socks-upstream'
+import { reserveBrowserTunnelQuirkyListenerPort } from './browser-network-tunnel-destination-policy'
 import {
   assertSocksClientOwnerLookup,
   createSocksClientAdmission,
@@ -41,6 +42,7 @@ export class RemoteBrowserSocksServer {
   private listenPromise: Promise<{ host: string; port: number }> | null = null
   private closePromise: Promise<void> | null = null
   private state: 'idle' | 'starting' | 'listening' | 'closing' | 'closed' = 'idle'
+  private releaseTunnelReservation = (): void => {}
   private releaseOwnerLookup = (): void => {}
   private readonly admitClient = createSocksClientAdmission()
 
@@ -92,6 +94,8 @@ export class RemoteBrowserSocksServer {
         if (this.state === 'starting') {
           this.state = 'listening'
         }
+        // Unauthenticated SOCKS on loopback must not be chained through another client's tunnel.
+        this.releaseTunnelReservation = reserveBrowserTunnelQuirkyListenerPort(address.port)
         resolve({ host: '127.0.0.1', port: address.port })
       })
     })
@@ -117,6 +121,7 @@ export class RemoteBrowserSocksServer {
     if (!this.server.listening) {
       this.state = 'closed'
       this.releaseOwnerLookup()
+      this.releaseTunnelReservation()
       return
     }
     try {
@@ -126,6 +131,7 @@ export class RemoteBrowserSocksServer {
       this.state = 'closed'
     } finally {
       this.releaseOwnerLookup()
+      this.releaseTunnelReservation()
     }
   }
 

@@ -4,6 +4,7 @@ import {
 } from '../../shared/browser-network-tunnel-protocol'
 import type { BrowserNetworkTunnelResourceBudget } from './browser-network-tunnel-resource-budget'
 import { createBrowserNetworkTunnelStream } from './browser-network-tunnel-stream-lifecycle'
+import { browserTunnelDestinationFailureCode } from './browser-network-tunnel-destination-policy'
 import {
   reserveBrowserNetworkTunnelStreamId,
   type BrowserNetworkTunnelSessionOptions,
@@ -55,9 +56,12 @@ export function admitBrowserNetworkTunnelOpen(
   let socket: BrowserNetworkTunnelSocket
   try {
     socket = context.connect(target)
-  } catch {
+  } catch (error) {
     releasePendingOpen()
-    context.sendError(frame.streamId, 'destination_connect_failed')
+    context.sendError(
+      frame.streamId,
+      browserTunnelDestinationFailureCode(error, 'destination_connect_failed')
+    )
     return null
   }
   return createBrowserNetworkTunnelStream({
