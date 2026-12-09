@@ -81,7 +81,8 @@ export function createBrowserHistoryActions(
       })
     },
 
-    addBrowserHistoryEntry: (url, title, faviconUrl) => {
+    addBrowserHistoryEntry: (url, title, faviconUrl, options) => {
+      const bump = options?.bump ?? true
       const safeUrl = redactKagiSessionToken(url)
       if (safeUrl === QUIRKY_BROWSER_BLANK_URL || safeUrl === 'about:blank' || !safeUrl) {
         return
@@ -89,6 +90,15 @@ export function createBrowserHistoryActions(
       const normalized = normalizeBrowserHistoryUrl(safeUrl)
       set((s) => {
         const existing = s.browserUrlHistory.find((entry) => entry.normalizedUrl === normalized)
+        // Repeated title or icon reports for an unchanged row must not wake history subscribers.
+        if (
+          existing &&
+          !bump &&
+          existing.title === title &&
+          (faviconUrl === undefined || existing.faviconUrl === faviconUrl)
+        ) {
+          return s
+        }
         let next: BrowserHistoryEntry[] = existing
           ? s.browserUrlHistory.map((entry) =>
               entry === existing
@@ -96,8 +106,7 @@ export function createBrowserHistoryActions(
                     ...entry,
                     title,
                     ...(faviconUrl !== undefined ? { faviconUrl } : {}),
-                    lastVisitedAt: Date.now(),
-                    visitCount: entry.visitCount + 1
+                    ...(bump ? { lastVisitedAt: Date.now(), visitCount: entry.visitCount + 1 } : {})
                   }
                 : entry
             )

@@ -42,6 +42,7 @@ import { isBlankBrowserUrl } from '@/lib/browser-palette-search'
 import { BrowserNewTabPage } from './new-tab/BrowserNewTabPage'
 import { useBrowserPageReloadActions } from './navigate/use-browser-page-reload-actions'
 import { resolveActiveBrowserLoadFailure } from './navigate/browser-load-failure-for-url'
+import { createGuestHistoryVisitCounter } from './client-hosted-guest-history'
 import { consumeBrowserPageDeferredNavigation } from './navigate/browser-page-deferred-navigation'
 import { getBrowserDisplayTitle, toDisplayUrl } from './describe-page/browser-page-url-display'
 import type {
@@ -227,6 +228,7 @@ export function ClientHostedBrowserPagePane({
       activeLoadFailureRef.current,
       attachedMetadata.url
     )
+    const countsHistoryVisit = createGuestHistoryVisitCounter()
     const syncNavigation = (event?: Event): void => {
       const eventUrl = (event as (Event & { url?: string }) | undefined)?.url
       const metadata = readBrowserClientPageGuestMetadataIfLive(webview, eventUrl)
@@ -254,7 +256,12 @@ export function ClientHostedBrowserPagePane({
       })
       publisher.publish(metadata)
       // Address-bar suggestions use the client's URL history, including client-hosted pages.
-      recordHistoryFromGuest(metadata.url, getBrowserDisplayTitle(metadata.title, metadata.url))
+      recordHistoryFromGuest(
+        metadata.url,
+        getBrowserDisplayTitle(metadata.title, metadata.url),
+        undefined,
+        { bump: countsHistoryVisit(event?.type, metadata.url) }
+      )
       setAddressBarValueFromPage(toDisplayUrl(metadata.url))
     }
     const onStart = (event: Electron.DidStartNavigationEvent): void => {
