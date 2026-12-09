@@ -105,28 +105,26 @@ function primeLookup(
     if (args[0] === 'api' && args[1].includes('/pulls?head=')) {
       // REST branch lookups revalidate with `gh api --include`, so replies carry HTTP headers.
       return {
-        stdout:
-          'HTTP/2.0 200 OK\n\n' +
-          JSON.stringify(
-            options.branchResult && !options.trackedBranchMiss
-              ? [
-                  {
-                    number: pr.number,
-                    title: pr.title,
-                    state: 'open',
-                    html_url: pr.url,
-                    updated_at: pr.updatedAt,
-                    base: { ref: pr.baseRefName },
-                    head: {
-                      ref: pr.headRefName,
-                      sha: pr.headRefOid,
-                      user: pr.headRepositoryOwner,
-                      repo: head ? { name: head.repo, owner: { login: head.owner } } : null
-                    }
+        stdout: `HTTP/2.0 200 OK\n\n${JSON.stringify(
+          options.branchResult && !options.trackedBranchMiss
+            ? [
+                {
+                  number: pr.number,
+                  title: pr.title,
+                  state: 'open',
+                  html_url: pr.url,
+                  updated_at: pr.updatedAt,
+                  base: { ref: pr.baseRefName },
+                  head: {
+                    ref: pr.headRefName,
+                    sha: pr.headRefOid,
+                    user: pr.headRepositoryOwner,
+                    repo: head ? { name: head.repo, owner: { login: head.owner } } : null
                   }
-                ]
-              : []
-          )
+                }
+              ]
+            : []
+        )}`
       }
     }
     if (args[0] === 'pr' && args[1] === 'view' && args[2] === '7') {
