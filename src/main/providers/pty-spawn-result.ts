@@ -1,4 +1,4 @@
-import type { TerminalOscLinkRange } from '../../shared/terminal-osc-link-ranges'
+import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { AgentSessionClaimedSpawnResult } from '../../shared/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../shared/pty-incarnation'
@@ -83,12 +83,5 @@ export type PtySpawnResult = {
   /** Present when cold-restoring from disk history after a daemon crash.
    *  Contains the saved scrollback and CWD. The new shell spawns in the
    *  saved CWD; the scrollback is written to xterm.js as read-only history. */
-  coldRestore?: {
-    scrollback: string
-    cwd: string
-    /** Optional for compatibility with restore payloads from older app code. */
-    cols?: number
-    rows?: number
-    oscLinks?: TerminalOscLinkRange[]
-  }
+  coldRestore?: TerminalColdRestore
 }

@@ -1,3 +1,4 @@
+import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import type {
   AgentProviderSessionMetadata,
@@ -85,7 +86,7 @@ export type PtyApi = {
     isAlternateScreen?: boolean
     replay?: string
     sessionExpired?: boolean
-    coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
+    coldRestore?: TerminalColdRestore
     startupCwdFallback?: { kind: 'worktree'; cwd: string }
     agentResumeUnavailable?: true
     /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */

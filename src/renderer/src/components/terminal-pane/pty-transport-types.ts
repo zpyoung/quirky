@@ -1,3 +1,4 @@
+import type { TerminalColdRestore } from '../../../../shared/terminal-cold-restore'
 import type { AgentIdleEdgeMeta } from '../../../../shared/terminal-output-side-effects'
 import type {
   RestoreSpawnIntent,
@@ -123,7 +124,7 @@ export type PtyConnectResult = {
   snapshotSeq?: number
   isAlternateScreen?: boolean
   sessionExpired?: boolean
-  coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
+  coldRestore?: TerminalColdRestore
   replay?: string
   startupCwdFallback?: { kind: 'worktree'; cwd: string }
   /** Main declined an unverifiable provider-session resume and launched fresh. */

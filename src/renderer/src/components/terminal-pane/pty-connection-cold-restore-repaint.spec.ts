@@ -6,7 +6,7 @@ import {
   RELEASE_SYNCHRONIZED_OUTPUT
 } from '../../../../shared/terminal-mode-reset-profiles'
 import { Terminal } from '@xterm/headless'
-import { buildFreshShellViewportBlankingSequence } from '../../../../shared/terminal-fresh-shell-viewport'
+import { buildFreshShellViewportSequence } from '../../../../shared/terminal-fresh-shell-viewport'
 import {
   flushAsyncTicks,
   writeHeadlessTerminal,
@@ -179,7 +179,7 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
       connectPanePty(pane as never, manager as never, deps as never)
       await flushAsyncTicks(20)
 
-      const blankViewport = buildFreshShellViewportBlankingSequence(4)
+      const blankViewport = buildFreshShellViewportSequence(4)
       expect(written).toContain(blankViewport)
       expect(written.indexOf(blankViewport)).toBeLessThan(written.indexOf('PS >'))
 
@@ -190,7 +190,7 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
       )
       expect(rendered.baseY).toBeGreaterThan(0)
       expect(rendered.allLines.some((line) => line.includes('old TUI row'))).toBe(true)
-      expect(rendered.visibleLines).toEqual(['PS >', '', '', ''])
+      expect(rendered.visibleLines).toEqual(['old TUI row two', '', '', 'PS >'])
     })
 
     it('cold-restores at the recovered grid and clears only the dirty viewport before blanking', async () => {
@@ -273,7 +273,7 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
       preResizeBarrier.release?.()
       await flushAsyncTicks(20)
 
-      const blankViewport = buildFreshShellViewportBlankingSequence(destinationRows)
+      const blankViewport = buildFreshShellViewportSequence(destinationRows)
       expect(pane.terminal.resize).toHaveBeenCalledWith(recoveredCols, recoveredRows)
       expect(transport.resize).not.toHaveBeenCalledWith(recoveredCols, recoveredRows)
       expect(transport.resize).toHaveBeenCalledWith(destinationCols, destinationRows)

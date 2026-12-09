@@ -1,3 +1,4 @@
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/pane-tree-ops'
 import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
@@ -64,4 +65,18 @@ export async function fitReattachedPaneToGrid(
       session.pendingReattachFit = null
     }
   }
+}
+
+/** The visible destination rows, which a fresh shell's start must cover even when history uses a shorter grid. */
+export function readColdRestoreDestinationRows(pane: ManagedPane): number {
+  const rows = pane.terminal.rows
+  try {
+    const proposedRows = pane.fitAddon.proposeDimensions()?.rows
+    if (proposedRows !== undefined && Number.isFinite(proposedRows)) {
+      return Math.max(rows, proposedRows)
+    }
+  } catch {
+    // keep the current grid when the pane cannot be measured
+  }
+  return rows
 }

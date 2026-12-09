@@ -186,6 +186,7 @@ async function spawnAndPublishSession(
     shellReadySupported,
     scrollback: resolveDaemonSessionScrollbackRows(),
     historySeedChunks: opts.historySeedChunks,
+    historySeedAfterContent: opts.historySeedAfterContent,
     ...(opts.startupIngress ? { startupIngress: opts.startupIngress } : {}),
     onExit: createSessionExitHandler(
       deps.onSessionExit,

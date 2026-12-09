@@ -48,7 +48,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
       // Why the seed on a first fold: live got exactly those bytes, so both copies' rows line up
       // even when the base was a dead TUI's alt screen.
       const segments = opts.isFirstTake
-        ? getRecoveredHistorySeedSegments(restoreInfo)
+        ? getRecoveredHistorySeedSegments(restoreInfo, liveSnapshot.historySeedShellPosition)
         : restoreSegments(restoreInfo)
       for (const segment of segments) {
         if (!(await replay.write(segment))) {

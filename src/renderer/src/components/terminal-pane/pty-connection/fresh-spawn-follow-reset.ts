@@ -8,7 +8,7 @@ import {
   POST_REPLAY_REATTACH_RESET_KEEP_MOUSE,
   buildKittyKeyboardRestore
 } from '../../../../../shared/terminal-mode-reset-profiles'
-import { buildFreshShellViewportBlankingSequence } from '../../../../../shared/terminal-fresh-shell-viewport'
+import { buildFreshShellViewportSequence } from '../../../../../shared/terminal-fresh-shell-viewport'
 import { flushTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 import {
   getTerminalScrollIntentKind,
@@ -186,8 +186,8 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     return session.deps.restoredViewportBlankingPanesRef?.current.delete(session.pane.id) ?? false
   }
 
-  session.writeFreshShellViewportBlanking = (rows = session.pane.terminal.rows): void => {
-    session.writeReplayData(buildFreshShellViewportBlankingSequence(rows))
+  session.writeFreshShellViewport = (rows = session.pane.terminal.rows): void => {
+    session.writeReplayData(buildFreshShellViewportSequence(rows))
   }
 
   session.prepareFreshShellViewportForSpawn = (options: FreshSpawnOptions): void => {
@@ -195,8 +195,23 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     if (!options.forceBlankRestoredViewport && !hadRestoredViewport) {
       return
     }
-    // Why: fresh Windows ConPTY output paints at screen coordinates, so
-    // restored rows must leave the viewport before the first prompt redraw.
-    session.writeFreshShellViewportBlanking()
+    if (!hadRestoredViewport && isTerminalBlank(session.pane.terminal)) {
+      return
+    }
+    session.writeFreshShellViewport()
   }
+}
+
+/** Nothing on screen or in scrollback, and the cursor home: no content or stale position to fix. */
+function isTerminalBlank(terminal: ConnectPanePtySession['pane']['terminal']): boolean {
+  const buffer = terminal.buffer.active
+  if (buffer.baseY > 0 || buffer.cursorX > 0 || buffer.cursorY > 0) {
+    return false
+  }
+  for (let row = 0; row < terminal.rows; row += 1) {
+    if (buffer.getLine(row)?.translateToString(true)) {
+      return false
+    }
+  }
+  return true
 }

@@ -16,6 +16,7 @@ import { buildRehydrateSequences } from './terminal-mode-rehydrate-sequences'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import { buildFrameRestoreSnapshotFields } from './terminal-frame-restore-sequences'
 import { splitTerminalSnapshotAnsi } from './terminal-snapshot-ansi-buffers'
+import { buildFreshShellAfterHistorySequence } from '../../shared/terminal-fresh-shell-viewport'
 import {
   installTerminalViewAttributeResponder,
   type TerminalViewAttributeResponder
@@ -249,6 +250,10 @@ export class HeadlessEmulator {
   // Why: these dims proxy the child's real size, so they stay stale on a dropped resize the renderer must detect.
   getAppliedSize(): { cols: number; rows: number } {
     return { cols: this.terminal.cols, rows: this.terminal.rows }
+  }
+
+  freshShellAfterHistorySequence(): string {
+    return buildFreshShellAfterHistorySequence(this.terminal)
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {

@@ -19,7 +19,7 @@ import { registerPtyHandlers } from './pty/register-handlers'
 import { clearProviderPtyState } from './pty/provider/state-cleanup'
 import { getPtyIdForPaneKey } from './pty/pane/key-state'
 import { setLocalPtyProvider } from './pty/provider/registry'
-import { buildFreshShellViewportBlankingSequence } from '../../shared/terminal-fresh-shell-viewport'
+import { buildFreshShellViewportSequence } from '../../shared/terminal-fresh-shell-viewport'
 
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
@@ -107,7 +107,7 @@ describe('registerPtyHandlers', () => {
     expect(runtime.seedHeadlessTerminal).toHaveBeenNthCalledWith(
       1,
       'pty-cold-restore',
-      `restored history\r\n${buildFreshShellViewportBlankingSequence(43)}`,
+      `restored history\r\n${buildFreshShellViewportSequence(43)}`,
       { cols: 132, rows: 43 },
       { cwd: '/projects/restored', oscLinks, preferProviderIfExisting: true }
     )
@@ -117,7 +117,7 @@ describe('registerPtyHandlers', () => {
     expect(runtime.seedHeadlessTerminal).toHaveBeenNthCalledWith(
       2,
       'pty-legacy-cold-restore',
-      `legacy history\r\n${buildFreshShellViewportBlankingSequence(24)}`,
+      `legacy history\r\n${buildFreshShellViewportSequence(24)}`,
       undefined,
       { cwd: '/projects/legacy', oscLinks: undefined, preferProviderIfExisting: true }
     )

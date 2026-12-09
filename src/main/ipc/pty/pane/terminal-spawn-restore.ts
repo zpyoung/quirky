@@ -1,7 +1,7 @@
 import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
 import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
 import { pendingByPaneKey, rendererSerializerReadiness } from './serializer-state'
-import { buildFreshShellViewportBlankingSequence } from '../../../../shared/terminal-fresh-shell-viewport'
+import { buildFreshShellViewportSequence } from '../../../../shared/terminal-fresh-shell-viewport'
 
 export function seedHeadlessTerminalFromSpawnResult(
   runtime: QuirkyRuntimeService | undefined,
@@ -38,9 +38,9 @@ export function seedHeadlessTerminalFromSpawnResult(
         : undefined
     // A fresh shell follows the restored history: park the cursor below it, as the window does,
     // or a view painted from this copy (a paired host's desktop, a phone) joins the new prompt.
-    const seed = `${result.coldRestore.scrollback}${buildFreshShellViewportBlankingSequence(
-      size?.rows ?? 24
-    )}`
+    const position =
+      result.coldRestore.shellPositionAnsi ?? buildFreshShellViewportSequence(size?.rows ?? 24)
+    const seed = result.coldRestore.scrollback + position
     runtime.seedHeadlessTerminal(result.id, seed, size, {
       cwd: result.coldRestore.cwd,
       oscLinks: result.coldRestore.oscLinks,
