@@ -207,7 +207,7 @@ export function useLaunchPickerCatalog(
         scope,
         agents: new Set([...(current?.scope === scope ? current.agents : []), agent])
       }))
-      const params = { agent, ...(worktree ? { worktree } : {}) }
+      const params = { agent, launchPicker: true, ...(worktree ? { worktree } : {}) }
       const receive = (catalog: AgentSessionModelCatalogResult): void => {
         if (catalog.origin !== 'unknown') {
           recordHostModelCatalogSnapshot(target, agent, worktree ?? null, catalog)
