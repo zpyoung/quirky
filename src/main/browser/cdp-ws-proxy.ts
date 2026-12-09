@@ -1,6 +1,7 @@
 import { WebSocketServer, type WebSocket } from 'ws'
 import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
+import { reserveQuirkyListenerWhileOpen } from './browser-network-tunnel-destination-policy'
 import type { WebContents } from 'electron'
 import { CdpClientResponseWriter } from './cdp-client-response-writer'
 import { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
@@ -122,6 +123,7 @@ export class CdpWsProxy {
         ws.on('message', onMessage)
         ws.on('close', onClose)
       })
+      reserveQuirkyListenerWhileOpen(this.httpServer)
       this.httpServer.listen(0, '127.0.0.1', () => {
         this.httpServer?.removeListener('error', onListenError)
         const addr = this.httpServer!.address()

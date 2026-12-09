@@ -2,6 +2,10 @@ import '../unused-default-rpc-methods.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/workspace-ports-runtime-capabilities'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
+import {
+  BrowserTunnelDestinationBlockedError,
+  reserveBrowserTunnelQuirkyListenerPort
+} from '../../../browser/browser-network-tunnel-destination-policy'
 import { RpcDispatcher } from '../dispatcher'
 import {
   connectPairedPortForwardTarget,
@@ -54,6 +58,20 @@ describe('network.portForward', () => {
     ] as const) {
       connectPairedPortForwardTarget({ host, port: 5173 }, connect)
       expect(connect).toHaveBeenLastCalledWith({ host: dialed, port: 5173 })
+    }
+  })
+
+  it("never reaches the host's own Quirky listeners, even with the browser-tunnel escape hatch set", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubEnv('QUIRKY_BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS', '1')
+    const release = reserveBrowserTunnelQuirkyListenerPort(6768)
+    try {
+      expect(() => connectPairedPortForwardTarget({ host: '127.0.0.1', port: 6768 })).toThrow(
+        BrowserTunnelDestinationBlockedError
+      )
+    } finally {
+      release()
+      vi.unstubAllEnvs()
     }
   })
 

@@ -1,5 +1,5 @@
 import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from 'node:dns'
-import { BlockList, isIP } from 'node:net'
+import { BlockList, isIP, type Server } from 'node:net'
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 
 /** Host-side escape hatch: `1` restores the unrestricted pre-policy behavior. */
@@ -140,6 +140,26 @@ export function reserveBrowserTunnelQuirkyListenerPort(port: number): () => void
     } else {
       quirkyListenerPorts.set(port, count)
     }
+  }
+}
+
+/** Reserves a long-lived Quirky listener's port for as long as it is bound. */
+export function reserveQuirkyListenerWhileOpen(server: Server): void {
+  let release: (() => void) | null = null
+  const reserve = (): void => {
+    const address = server.address()
+    if (address && typeof address === 'object') {
+      release?.()
+      release = reserveBrowserTunnelQuirkyListenerPort(address.port)
+    }
+  }
+  server.on('listening', reserve)
+  server.on('close', () => {
+    release?.()
+    release = null
+  })
+  if (server.listening) {
+    reserve()
   }
 }
 

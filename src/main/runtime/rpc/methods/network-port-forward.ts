@@ -14,10 +14,14 @@ type ConnectTarget = BrowserNetworkTunnelSessionOptions['connect']
 const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
 let nextTunnelGeneration = 1
 
-/** Dials only this host's own loopback. */
+// Why an empty env: the browser-tunnel escape hatch must never open Quirky's own listeners to port forwards.
+const connectEnforcedLoopbackTarget: ConnectTarget = (target) =>
+  connectNativeLoopbackTarget(target, {})
+
+/** Dials only this host's own loopback, never a Quirky listener. */
 export function connectPairedPortForwardTarget(
   target: Parameters<ConnectTarget>[0],
-  connect: ConnectTarget = connectNativeLoopbackTarget
+  connect: ConnectTarget = connectEnforcedLoopbackTarget
 ): ReturnType<ConnectTarget> {
   const host = loopbackPortForwardDialHost(target.host)
   if (!host) {

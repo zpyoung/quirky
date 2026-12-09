@@ -10,7 +10,8 @@ import {
   BrowserTunnelDestinationBlockedError,
   browserTunnelTargetBlockReason,
   createBrowserTunnelGuardedLookup,
-  reserveBrowserTunnelQuirkyListenerPort
+  reserveBrowserTunnelQuirkyListenerPort,
+  reserveQuirkyListenerWhileOpen
 } from './browser-network-tunnel-destination-policy'
 import type { BrowserNetworkTunnelSocket } from './browser-network-tunnel-stream-state'
 
@@ -77,6 +78,17 @@ describe('browser tunnel destination policy', () => {
 
     release()
     expect(browserTunnelTargetBlockReason('127.0.0.1', 6768)).toBeNull()
+  })
+
+  it('reserves a Quirky listener for exactly as long as it is bound', async () => {
+    const server = createServer()
+    reserveQuirkyListenerWhileOpen(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    const port = address && typeof address === 'object' ? address.port : 0
+    expect(browserTunnelTargetBlockReason('127.0.0.1', port)).toBe('quirky_listener')
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    expect(browserTunnelTargetBlockReason('127.0.0.1', port)).toBeNull()
   })
 
   it('drops blocked DNS answers so a rebinding name cannot reach metadata', async () => {

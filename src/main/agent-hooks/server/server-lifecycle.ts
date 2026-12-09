@@ -3,6 +3,7 @@ import { checkHookOwnerPresence } from '../../../shared/agent-hook-owner-presenc
 import { parsePaneKey } from '../../../shared/stable-pane-id'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { reserveQuirkyListenerWhileOpen } from '../../browser/browser-network-tunnel-destination-policy'
 
 import {
   CLAUDE_STATUSLINE_PATHNAME,
@@ -216,6 +217,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
     })
     const server = this.server
     try {
+      reserveQuirkyListenerWhileOpen(server)
       await listenForAgentHooks(
         server,
         0,
