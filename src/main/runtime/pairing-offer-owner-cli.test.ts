@@ -97,4 +97,20 @@ describe('owner pairing offers', () => {
     ).toMatchObject({ available: false, reason: 'network_exposure_failed' })
     expect(server.createPairingOffer).not.toHaveBeenCalled()
   })
+
+  it('mints expiring, single-use codes by default and honours --ttl', async () => {
+    const server = fakeServer()
+    await createOwnerPairingOffer(server, { scope: 'runtime', address: '100.64.1.20' })
+    await createOwnerPairingOffer(server, {
+      scope: 'mobile',
+      address: '100.64.1.20',
+      ttlSeconds: 7200
+    })
+    expect(server.createPairingOffer).toHaveBeenCalledWith(
+      expect.objectContaining({ offerTtlMs: 60 * 60_000, retireUnexchangedTicket: true })
+    )
+    expect(server.createMobilePairingOffer).toHaveBeenCalledWith(
+      expect.objectContaining({ offerTtlMs: 7_200_000, retireUnexchangedTicket: true })
+    )
+  })
 })

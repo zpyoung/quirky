@@ -62,6 +62,7 @@ export function normalizeLoadedDeviceRow(device: DeviceEntry): DeviceEntry {
     ticket: device.ticket === true ? true : undefined,
     exchangeToken: isExchangeDeviceToken(device.exchangeToken) ? device.exchangeToken : undefined,
     ticketFirstSeenAt: isTimestamp(device.ticketFirstSeenAt) ? device.ticketFirstSeenAt : undefined,
+    retireUnexchangedTicket: device.retireUnexchangedTicket === true ? true : undefined,
     servesSessionBrowsers: device.servesSessionBrowsers === true ? true : undefined,
     legacyE2EEAuthAt: isTimestamp(device.legacyE2EEAuthAt) ? device.legacyE2EEAuthAt : undefined,
     ...validDeviceKeyFields(device)

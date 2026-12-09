@@ -4,9 +4,33 @@ import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
 import {
   PAIRING_CREATE_OFFER_METHOD,
+  PAIRING_OFFER_MAX_TTL_SECONDS,
+  PAIRING_OFFER_MIN_TTL_SECONDS,
   type PairingCreateOfferParams,
   type PairingCreateOfferResult
 } from '../../shared/pairing-create-offer-contract'
+
+const TTL_UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86_400 }
+
+/** `--ttl 45m`, `2h`, `7d`, or plain seconds. */
+export function parsePairingTtlSeconds(raw: string | undefined): number | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
+  const match = /^(\d+)([smhd]?)$/u.exec(raw.trim())
+  const seconds = match ? Number(match[1]) * TTL_UNIT_SECONDS[match[2] || 's']! : Number.NaN
+  if (
+    !Number.isSafeInteger(seconds) ||
+    seconds < PAIRING_OFFER_MIN_TTL_SECONDS ||
+    seconds > PAIRING_OFFER_MAX_TTL_SECONDS
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--ttl expects a duration from 1m to 30d, such as 45m, 2h or 7d'
+    )
+  }
+  return seconds
+}
 
 export function formatPairingOffer(offer: PairingCreateOfferResult): string {
   if (!offer.available) {
@@ -28,7 +52,9 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
     }
   }
   lines.push('', `The client will connect to ${offer.endpoint}.`)
-  lines.push('Treat the link like a password: it grants access to this Quirky.')
+  lines.push(
+    'Treat the link like a password: it grants access to this Quirky. It expires if unused.'
+  )
   return lines.join('\n')
 }
 
@@ -46,6 +72,10 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       address: getOptionalStringFlag(flags, 'address'),
       grantDesktopControl: flags.get('grant-desktop-control') === true,
       rotate: flags.get('rotate') === true
+    }
+    const ttlSeconds = parsePairingTtlSeconds(getOptionalStringFlag(flags, 'ttl'))
+    if (ttlSeconds !== undefined) {
+      params.ttlSeconds = ttlSeconds
     }
     const response = await client.call<PairingCreateOfferResult>(
       PAIRING_CREATE_OFFER_METHOD,

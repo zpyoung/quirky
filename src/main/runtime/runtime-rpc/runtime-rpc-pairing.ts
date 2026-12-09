@@ -59,8 +59,9 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     reach?: RuntimePairingReach
     // Why: administrative permissions exist only when granted here, never added to a paired device later.
     grants?: readonly RuntimeDeviceGrant[]
-    // Why: desktop UI only; absent keeps headless offers valid until scanned.
+    // Why: absent keeps headless serve's startup offers valid until scanned.
     offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   }):
     | PairingOfferUnavailable
     | {
@@ -101,9 +102,17 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       const reach = args.reach ?? 'network'
       const grants = args.grants ?? []
       const ttl = args.offerTtlMs
+      const retire = args.retireUnexchangedTicket === true
       device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, ttl)
-        : this.deviceRegistry.getOrCreatePendingDevice(deviceName, scope, reach, grants, ttl)
+        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, ttl, retire)
+        : this.deviceRegistry.getOrCreatePendingDevice(
+            deviceName,
+            scope,
+            reach,
+            grants,
+            ttl,
+            retire
+          )
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)

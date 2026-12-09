@@ -28,6 +28,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     name?: string
     rotate?: boolean
     offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   }): Promise<MobilePairingOffer> {
     // Why: STA-2370 — creating a mobile pairing offer is the user's explicit opt-in to LAN reach, so
     // widen the loopback listener before advertising its LAN endpoint in the QR. If the widen fails the

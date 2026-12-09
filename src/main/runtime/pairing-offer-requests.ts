@@ -7,6 +7,7 @@ import { classifyRemotePairingHostname } from '../../shared/remote-pairing-addre
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import { renderServePairingQr } from '../server/serve-pairing-output'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './network-exposure-guidance'
+import { MOBILE_PAIRING_OFFER_TTL_MS, RUNTIME_PAIRING_OFFER_TTL_MS } from './pairing-offer-expiry'
 import { resolveAdvertisedPairingHostname } from './pairing-endpoint'
 import {
   getDefaultPairingAddress,
@@ -29,6 +30,7 @@ export type PairingOfferServer = Pick<
     name?: string
     rotate?: boolean
     offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   }): Promise<MobilePairingOffer>
 }
 
@@ -60,6 +62,7 @@ export async function requestMobilePairingOffer(
     rotate?: boolean
     // Unset leaves the offer without an expiry, as headless serve/quirkyd mint.
     offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<MobilePairingOffer> {
@@ -72,7 +75,8 @@ export async function requestMobilePairingOffer(
     address: ip,
     rotate: args.rotate,
     name: `Mobile ${new Date().toLocaleDateString()}`,
-    offerTtlMs: args.offerTtlMs
+    offerTtlMs: args.offerTtlMs,
+    retireUnexchangedTicket: args.retireUnexchangedTicket
   })
 }
 
@@ -84,6 +88,7 @@ export async function requestRuntimePairingOffer(
     reach?: RuntimePairingReach
     grants?: readonly RuntimeDeviceGrant[]
     offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
@@ -113,8 +118,14 @@ export async function requestRuntimePairingOffer(
     // Why: persist local reach so local authentication cannot expose the next launch to the LAN.
     reach: thisComputerOnly ? 'this-computer' : 'network',
     grants: args.grants,
-    offerTtlMs: args.offerTtlMs
+    offerTtlMs: args.offerTtlMs,
+    retireUnexchangedTicket: args.retireUnexchangedTicket
   })
+}
+
+// Why: a `quirky pair` code sits in terminal scrollback and logs, so it expires like a desktop UI offer.
+function ownerOfferTtlMs(params: PairingCreateOfferParams, defaultTtlMs: number): number {
+  return params.ttlSeconds === undefined ? defaultTtlMs : params.ttlSeconds * 1000
 }
 
 export async function createOwnerPairingOffer(
@@ -125,7 +136,12 @@ export async function createOwnerPairingOffer(
   if (params.scope === 'mobile') {
     const offer = await requestMobilePairingOffer(
       server,
-      { address: params.address, rotate: params.rotate },
+      {
+        address: params.address,
+        rotate: params.rotate,
+        offerTtlMs: ownerOfferTtlMs(params, MOBILE_PAIRING_OFFER_TTL_MS),
+        retireUnexchangedTicket: true
+      },
       lookup
     )
     if (!offer.available) {
@@ -146,7 +162,9 @@ export async function createOwnerPairingOffer(
     {
       address: params.address,
       rotate: params.rotate,
-      grants: params.grantDesktopControl ? ['desktop-control'] : []
+      grants: params.grantDesktopControl ? ['desktop-control'] : [],
+      offerTtlMs: ownerOfferTtlMs(params, RUNTIME_PAIRING_OFFER_TTL_MS),
+      retireUnexchangedTicket: true
     },
     lookup
   )

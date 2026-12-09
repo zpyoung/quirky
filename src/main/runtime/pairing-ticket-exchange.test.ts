@@ -107,6 +107,42 @@ describe('pairing ticket exchange', () => {
     }
   })
 
+  it('retires a `quirky pair` code its client never exchanged once the window closes', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(1_000_000)
+      const registry = new DeviceRegistry(dir)
+      const cliOffer = registry.getOrCreatePendingDevice(
+        'CLI',
+        'runtime',
+        'network',
+        [],
+        60_000,
+        true
+      )
+      const desktopOffer = registry.getOrCreatePendingDevice('Phone', 'mobile')
+      registry.updateLastSeen(cliOffer.deviceId)
+      registry.updateLastSeen(desktopOffer.deviceId)
+      expect(registry.validateToken(cliOffer.token)?.deviceId).toBe(cliOffer.deviceId)
+
+      vi.setSystemTime(1_000_000 + 10 * 60_000 + 1)
+      expect(registry.validateToken(cliOffer.token)).toBeNull()
+      // Desktop offers keep serving older clients that never exchange.
+      expect(registry.validateToken(desktopOffer.token)?.deviceId).toBe(desktopOffer.deviceId)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a `quirky pair` code working for the client that exchanged it', () => {
+    const registry = new DeviceRegistry(dir)
+    const offer = registry.getOrCreatePendingDevice('CLI', 'runtime', 'network', [], 60_000, true)
+    registry.updateLastSeen(offer.deviceId)
+    registry.exchangePairingTicket(offer.deviceId, offer.token, REPLACEMENT)
+    expect(registry.validateToken(REPLACEMENT)?.deviceId).toBe(offer.deviceId)
+    expect(registry.validateToken(REPLACEMENT)?.deviceId).toBe(offer.deviceId)
+  })
+
   it('refuses rows that are not exchangeable tickets', () => {
     const registry = new DeviceRegistry(dir)
     const offer = pairedOffer(registry)

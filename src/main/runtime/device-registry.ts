@@ -10,6 +10,7 @@ import { mintDeviceCredential } from './device-credential'
 import { planDeviceKeyFork } from './device-key-fork'
 import {
   isExchangeSignIn,
+  usesOlderPairingMethod,
   planForkedTicketRetirement,
   planTicketExchange,
   promoteExchangedTicket
@@ -85,9 +86,18 @@ export class DeviceRegistry {
     scope: DeviceScope = 'mobile',
     pairingReach: RuntimePairingReach = 'network',
     grants: readonly RuntimeDeviceGrant[] = [],
-    offerTtlMs?: number
+    offerTtlMs?: number,
+    retireUnexchangedTicket = false
   ): TokenDeviceEntry {
-    return this.createAndPersistDevice(this.devices, name, scope, pairingReach, grants, offerTtlMs)
+    return this.createAndPersistDevice(
+      this.devices,
+      name,
+      scope,
+      pairingReach,
+      grants,
+      offerTtlMs,
+      retireUnexchangedTicket
+    )
   }
 
   private createAndPersistDevice(
@@ -96,7 +106,8 @@ export class DeviceRegistry {
     scope: DeviceScope,
     pairingReach: RuntimePairingReach,
     grants: readonly RuntimeDeviceGrant[],
-    offerTtlMs: number | undefined
+    offerTtlMs: number | undefined,
+    retireUnexchangedTicket: boolean
   ): TokenDeviceEntry {
     const validatedGrants = validGrants(grants, scope)
     const pairedAt = Date.now()
@@ -109,7 +120,8 @@ export class DeviceRegistry {
       ticket: true,
       pairingReach,
       ...(validatedGrants ? { grants: validatedGrants } : {}),
-      ...(offerTtlMs !== undefined ? { offerExpiresAt: pairedAt + offerTtlMs } : {})
+      ...(offerTtlMs !== undefined ? { offerExpiresAt: pairedAt + offerTtlMs } : {}),
+      ...(retireUnexchangedTicket ? { retireUnexchangedTicket: true as const } : {})
     }
     const nextDevices = [...existingDevices, entry]
     // Why: a credential is not valid until its durable registry write succeeds.
@@ -128,7 +140,8 @@ export class DeviceRegistry {
     scope: DeviceScope = 'mobile',
     pairingReach: RuntimePairingReach = 'network',
     grants: readonly RuntimeDeviceGrant[] = [],
-    offerTtlMs?: number
+    offerTtlMs?: number,
+    retireUnexchangedTicket = false
   ): TokenDeviceEntry {
     // Never show a QR for an offer an admin removed on disk.
     this.adoptExternalEdits({ fresh: true })
@@ -137,16 +150,19 @@ export class DeviceRegistry {
       this.pruneExpiredOffers(live)
     }
     // Why: a pending token is reused only for the same grants, so re-advertising never widens one.
-    const existing = this.getPendingDevice(scope, offerTtlMs, grants)
+    const existing = this.getPendingDevice(scope, offerTtlMs, grants, retireUnexchangedTicket)
     if (existing) {
       // Why: the same pending token can be re-advertised at a broader reach; widen it but never narrow it,
       // or a link already handed out for off-host use would stop being served after the next launch.
       const widen = pairingReach === 'network' && existing.pairingReach === 'this-computer'
       // Removed on disk meanwhile: mint a fresh offer rather than hand out a revoked one.
       const offered = widen ? this.setPairingReach(existing, 'network') : existing
-      return offered ?? this.addDevice(name, scope, pairingReach, grants, offerTtlMs)
+      return (
+        offered ??
+        this.addDevice(name, scope, pairingReach, grants, offerTtlMs, retireUnexchangedTicket)
+      )
     }
-    return this.addDevice(name, scope, pairingReach, grants, offerTtlMs)
+    return this.addDevice(name, scope, pairingReach, grants, offerTtlMs, retireUnexchangedTicket)
   }
 
   private setPairingReach(
@@ -168,7 +184,8 @@ export class DeviceRegistry {
     scope: DeviceScope = 'mobile',
     pairingReach: RuntimePairingReach = 'network',
     grants: readonly RuntimeDeviceGrant[] = [],
-    offerTtlMs?: number
+    offerTtlMs?: number,
+    retireUnexchangedTicket = false
   ): TokenDeviceEntry {
     // Why: a pending runtime device has no delegated children — its first auth sets lastSeenAt before any sync.
     const pending = new Set<DeviceEntry>(this.listPendingDevices(scope))
@@ -179,7 +196,8 @@ export class DeviceRegistry {
       scope,
       pairingReach,
       grants,
-      offerTtlMs
+      offerTtlMs,
+      retireUnexchangedTicket
     )
   }
 
@@ -221,11 +239,15 @@ export class DeviceRegistry {
   getPendingDevice(
     scope: DeviceScope = 'mobile',
     offerTtlMs?: number,
-    grants: readonly RuntimeDeviceGrant[] = []
+    grants: readonly RuntimeDeviceGrant[] = [],
+    retireUnexchangedTicket = false
   ): TokenDeviceEntry | null {
     this.adoptExternalEdits({ fresh: true })
     return reusablePairingOffer(
-      this.listPendingDevices(scope),
+      // Why: a code that must be retired is never handed out as one that stays a permanent token, or vice versa.
+      this.listPendingDevices(scope).filter(
+        (d) => (d.retireUnexchangedTicket === true) === retireUnexchangedTicket
+      ),
       validGrants(grants, scope) ?? [],
       offerTtlMs
     )
@@ -275,6 +297,10 @@ export class DeviceRegistry {
   validateToken(token: string): DeviceEntry | null {
     this.adoptExternalEdits()
     const device = findTokenDevice(this.devices, token, this.seenDeviceIds)
+    // Why: a `quirky pair` code must not outlive its exchange window as a permanent bearer token.
+    if (device?.retireUnexchangedTicket && usesOlderPairingMethod(device, this.devices)) {
+      return null
+    }
     return device && isExchangeSignIn(device, token) ? this.retirePairingToken(device) : device
   }
 

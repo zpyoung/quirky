@@ -46,6 +46,8 @@ export type DeviceEntry = {
   exchangeToken?: string
   // First sign-in with a ticket; exchange is offered only shortly after it.
   ticketFirstSeenAt?: number
+  // Minted by `quirky pair`: a client that signs in but never exchanges loses the code when the window closes.
+  retireUnexchangedTicket?: true
   // A plain-http browser re-registers a session-only key from this link on each page load.
   servesSessionBrowsers?: true
   // Last sign-in used the older E2EE framing (set then; a v2 sign-in clears it). Local-only notice data.
