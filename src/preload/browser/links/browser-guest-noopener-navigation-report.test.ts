@@ -10,7 +10,7 @@ describe('installBrowserGuestNoOpenerNavigationReport', () => {
     const cfg = happyDOM?.settings
     if (cfg) {
       cfg.navigation.disableChildPageNavigation = cfg.navigation.disableFallbackToSetURL = true
-      ;[cfg.disableIframePageLoading, cfg.enableIframePageLoading] = [false, true]
+      cfg.disableIframePageLoading = false
     }
     const out: (BrowserGuestNoOpenerNavigation | null)[] = []
     const take = () => out.splice(0)

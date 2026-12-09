@@ -47,7 +47,7 @@ import { startQuirkydBrowserProvider } from './quirkyd-browser-startup'
 import { resolveQuirkydBrowserProvider } from './quirkyd-browser-provider'
 import {
   createRuntimeBrowserCommands,
-  runtimeBrowserCommandsFactorySupportsGoogleCookieClear,
+  runtimeBrowserCommandsFactorySupportsEngineCapability,
   setRuntimeBrowserCommandsFactory
 } from '../runtime/runtime-browser-commands-factory'
 
@@ -642,7 +642,9 @@ it.each([false, true])(
     const startup = startQuirkydBrowserProvider({ userDataPath: harnessRoot })
     await startup.ready
     try {
-      expect(runtimeBrowserCommandsFactorySupportsGoogleCookieClear()).toBe(supported)
+      expect(
+        runtimeBrowserCommandsFactorySupportsEngineCapability('browser.google-cookie-clear.v1')
+      ).toBe(supported)
       const commands = createRuntimeBrowserCommands(commandHost)
       await commands.browserTabList({})
       expect(await commands.browserProfileList()).toEqual(list)
@@ -665,7 +667,9 @@ it.each([false, true])(
     } finally {
       await startup.stop()
     }
-    expect(runtimeBrowserCommandsFactorySupportsGoogleCookieClear()).toBe(false)
+    expect(
+      runtimeBrowserCommandsFactorySupportsEngineCapability('browser.google-cookie-clear.v1')
+    ).toBe(false)
     await setControl({
       capabilities: [
         ['browser.headless.v1', ...(!supported ? ['browser.google-cookie-clear.v1'] : [])]
@@ -674,7 +678,9 @@ it.each([false, true])(
     const restarted = startQuirkydBrowserProvider({ userDataPath: harnessRoot })
     await restarted.ready
     try {
-      expect(runtimeBrowserCommandsFactorySupportsGoogleCookieClear()).toBe(!supported)
+      expect(
+        runtimeBrowserCommandsFactorySupportsEngineCapability('browser.google-cookie-clear.v1')
+      ).toBe(!supported)
       await createRuntimeBrowserCommands(commandHost).browserTabList({})
     } finally {
       await restarted.stop()
