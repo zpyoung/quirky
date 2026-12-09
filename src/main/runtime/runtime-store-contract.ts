@@ -76,6 +76,7 @@ export type RuntimeStore = {
   admitTerminalPane?: Store['admitTerminalPane']
   withdrawTerminalPane?: Store['withdrawTerminalPane']
   applyLayoutCommand?: Store['applyLayoutCommand']
+  moveTerminalLeafToNewTab?: Store['moveTerminalLeafToNewTab']
   applyTabRenames?: Store['applyTabRenames']
   moveTabToWorkspaceAcrossPartitions?: Store['moveTabToWorkspaceAcrossPartitions']
   getSshRemotePtyLeases?: Store['getSshRemotePtyLeases']
