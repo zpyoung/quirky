@@ -7,6 +7,7 @@ function createEditor(
   focus = vi.fn(),
   domFocus: (options?: FocusOptions) => void = vi.fn()
 ): Editor {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial Editor stub; the focus policy reads only these members.
   return {
     isDestroyed: false,
     isFocused: false,
