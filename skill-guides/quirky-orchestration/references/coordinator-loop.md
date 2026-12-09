@@ -6,22 +6,18 @@ of truth for the loop order and completion boundary.
 
 ## Ready waves
 
-Create independent Tasks before the first wait. Encode only real dependencies,
+Create independent Tasks before ending your turn. Encode only real dependencies,
 then use the ready view as external memory:
 
 ```text
 QUIRKY orchestration task-create --spec "<dependent work>" --deps <json_array> --json
-QUIRKY orchestration task-list --ready --brief --json
+QUIRKY orchestration task-list --ready --json
 ```
 
-`--brief` collapses whitespace and caps echoed specs at 160 characters;
-`spec_truncated` identifies shortened rows. Omit it when full specs are needed or
-when an older CLI rejects the flag. A nested worker must respect
-`nested_worker_depth_exceeded`; creating another Run does not reset depth.
-Helpers a worker starts appear in this Run's `worker-list` with their
-`creatorDispatchId`, and report to that worker rather than to you. You still
-get their heartbeats and a status copy of each escalation, so read those copies
-as information: the creating worker owns the answer.
+The default view caps specs at 160 characters; use `--full` for the original.
+A nested worker must respect `nested_worker_depth_exceeded`; creating another
+Run does not reset depth. Helpers show up with `creatorDispatchId` and report
+to their creator. The Run's copy of a helper escalation is informational.
 
 ## Launch preferences
 
@@ -49,17 +45,17 @@ claim a model or effort from requested arguments alone.
 
 ## Reuse after settlement
 
-Choose the terminal's next owner before acknowledging the Delivery. When the
-same exact agent has immediate follow-up work, recover the proven handle and
-transfer cleanup ownership to the new Dispatch:
+The owning coordinator or worker can send fresh follow-up work to the settled
+`dispatch:<id>` with `send --type dispatch`. For a planned Task, reuse an exact
+live worker terminal if Quirky still proves that identity:
 
 ```text
 QUIRKY orchestration worker-show --dispatch <dispatch_id> --json
 QUIRKY orchestration worker-start --task <next_task_id> --terminal <agent_terminal_handle> --json
 ```
 
-Otherwise explicitly retain or release the settled worker. Do not leave it live
-only to inspect output; archived output remains available through `worker-read`.
+Use `worker-keep-open` when the user wants it kept. You don't need to retain a
+worker to inspect output; `worker-read` can read its archive.
 
 ## Review ownership
 

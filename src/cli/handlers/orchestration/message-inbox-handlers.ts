@@ -8,22 +8,30 @@ import {
 } from '../../../shared/orchestration-check-output'
 import { callOrchestrationMutation } from './mutation-request'
 import { resolveOrchestrationTerminalHandle } from './terminal-identity'
+import { compactOrchestrationText } from './compact-output'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async ({ flags, client, cwd, json }) => {
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
-    const result = await callOrchestrationMutation<{ message: { id: string } }>(
-      client,
-      flags,
-      'orchestration.reply',
-      {
-        id: getRequiredStringFlag(flags, 'id'),
-        body: getRequiredStringFlag(flags, 'body'),
-        run: getPresentStringFlag(flags, 'run'),
-        from
-      }
+    const result = await callOrchestrationMutation<{
+      message: { id: string }
+      next?: string
+      warnings?: { message: string }[]
+    }>(client, flags, 'orchestration.reply', {
+      id: getRequiredStringFlag(flags, 'id'),
+      body: getRequiredStringFlag(flags, 'body'),
+      run: getPresentStringFlag(flags, 'run'),
+      from
+    })
+    printResult(result, json, (value) =>
+      [
+        `Replied ${value.message.id}`,
+        ...(value.warnings ?? []).map((warning) => `Warning: ${warning.message}`),
+        value.next
+      ]
+        .filter(Boolean)
+        .join('\n')
     )
-    printResult(result, json, (value) => `Replied ${value.message.id}`)
   },
 
   'orchestration inbox': async ({ flags, client, json }) => {
@@ -35,7 +43,27 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal: getOptionalStringFlag(flags, 'terminal')
     })
-    printResult(result, json, (value) => {
+    const shown = full
+      ? result
+      : {
+          ...result,
+          result: {
+            ...result.result,
+            messages: result.result.messages.map(
+              ({ id, from_handle, to_handle, subject, type, run_id, delivery_contract, read }) => ({
+                id,
+                from_handle,
+                to_handle,
+                subject: compactOrchestrationText(subject ?? ''),
+                type,
+                run_id,
+                delivery_contract,
+                read
+              })
+            )
+          }
+        }
+    printResult(shown, json, (value) => {
       if (value.count === 0) {
         return 'No messages.'
       }
@@ -47,10 +75,10 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
             return head
           }
           const parts = [head]
-          if (message.body && message.body.length > 0) {
+          if ('body' in message && typeof message.body === 'string' && message.body.length > 0) {
             parts.push(message.body)
           }
-          if (message.payload) {
+          if ('payload' in message && typeof message.payload === 'string' && message.payload) {
             parts.push(`[payload] ${message.payload}`)
           }
           return parts.join('\n')

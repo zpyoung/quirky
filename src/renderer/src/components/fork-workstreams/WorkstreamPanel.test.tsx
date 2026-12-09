@@ -10,6 +10,8 @@ import { useWorkstreamActivityItems } from './workstream-activity-item'
 
 type MockFn = ReturnType<typeof vi.fn>
 
+const UI_WORKER_PANE = 'tab-ui:5a1e0c4e-7b3d-4f2a-8c61-9d0e2f4b6a18'
+
 const mocks = vi.hoisted(
   (): {
     state: Record<string, unknown>
@@ -119,7 +121,7 @@ function workstream(): Workstream {
     todos: [
       todo('t1', 'done'),
       todo('t2', 'done'),
-      todo('t3', 'in-progress', 'sess-ui'),
+      todo('t3', 'in-progress', UI_WORKER_PANE),
       todo('t4', 'in-progress'),
       todo('t5', 'open')
     ],
@@ -139,8 +141,8 @@ function setState(activeWorktreeId: string | null, activeWorkspaceKey: string | 
       phase: 'working'
     },
     {
-      sessionId: 'sess-ui',
-      paneKey: 'tab-ui:5a1e0c4e-7b3d-4f2a-8c61-9d0e2f4b6a18',
+      sessionId: UI_WORKER_PANE,
+      paneKey: UI_WORKER_PANE,
       workspaceKey: 'worktree:wt-a',
       hostId: 'local',
       label: 'tax-ui',
@@ -152,7 +154,7 @@ function setState(activeWorktreeId: string | null, activeWorkspaceKey: string | 
     workstreamsById: { 'ws-1': workstream() },
     liveWorkerCountById: { 'ws-1': 3 },
     pendingAsksByPaneKey: {
-      'tab-ui:5a1e0c4e-7b3d-4f2a-8c61-9d0e2f4b6a18': [{ status: 'pending' }]
+      [UI_WORKER_PANE]: [{ status: 'pending' }]
     },
     activeWorktreeId,
     activeWorkspaceKey,

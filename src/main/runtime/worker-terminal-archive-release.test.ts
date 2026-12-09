@@ -259,7 +259,7 @@ describe('released worker archives preserve the host screen', () => {
     }
   )
 
-  it.each(['takeover', 'identity change'] as const)(
+  it.each(['retain', 'identity change'] as const)(
     'keeps the pane when %s wins during the screen capture',
     async (race) => {
       const task = prepareFailedStart()
@@ -282,8 +282,10 @@ describe('released worker archives preserve the host screen', () => {
       })
       const release = h.call('orchestration.workerRelease', { dispatch: dispatchId })
       await vi.waitFor(() => expect(screenStarted).toBe(true))
-      if (race === 'takeover') {
-        await h.call('orchestration.workerTerminalUserInput', { paneKey: h.workerPaneKey })
+      if (race === 'retain') {
+        await expect(
+          h.call('orchestration.workerRetain', { dispatch: dispatchId })
+        ).resolves.toMatchObject({ state: 'retained', reason: 'user_requested' })
       } else {
         vi.mocked(h.runtime.getTerminalProcessIncarnation).mockReturnValue(
           'runtime_test:term_worker:2'
@@ -302,7 +304,7 @@ describe('released worker archives preserve the host screen', () => {
       pending.resolve()
       await expect(release).resolves.toMatchObject({ state: 'retained' })
       expect(h.runtime.closeTerminal).not.toHaveBeenCalled()
-      if (race === 'takeover') {
+      if (race === 'retain') {
         expect(h.db.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
       } else {
         expect(h.db.getWorkerTerminalResourceByOwner(dispatchId)?.retained_reason).toBe(

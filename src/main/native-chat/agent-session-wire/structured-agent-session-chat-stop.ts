@@ -49,7 +49,12 @@ export type StructuredAgentSessionChatStopRun = { outcome: ChatStopOutcome; ends
 export function mutateWithChatStop<TValue>(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; turnId?: string; stoppedPrePrompt?: boolean },
+  params: {
+    envelope: AgentSessionMutationEnvelope
+    turnId?: string
+    stoppedPrePrompt?: boolean
+    admitInterrupt?: () => boolean
+  },
   plan: MutationPlan<TValue>,
   run: (
     ctx: AgentSessionTurnContext,
@@ -108,6 +113,9 @@ export function mutateWithChatStop<TValue>(
     // Read again: what ran when it was accepted may have ended meanwhile, and a newer child or
     // turn is not this Stop's.
     const current = context.sessions.get(ctx.sessionId)?.child
+    if (params.admitInterrupt && (target.reach !== 'interrupt' || !params.admitInterrupt())) {
+      return { ok: true, value: { ...named, cancelled: false } }
+    }
     if (target.reach === 'withdraw' || !chatStopTargetStands(ctx, target, current)) {
       return { ok: true, value: { ...named, cancelled: settled } }
     }
@@ -130,13 +138,17 @@ export function mutateWithChatStop<TValue>(
       {
         clientOperationId: envelope.clientOperationId,
         ...named,
-        stopChild,
-        onStopChildError: logChildEnd,
-        // The host drops its child only once the exit is proven, and nothing else runs meanwhile.
-        childReleased: () => context.sessions.get(sessionId)?.child !== child,
-        endSession: (owed) => {
-          windDown = { owed, ctx }
-        },
+        // Orchestration mail may interrupt this turn, not end the provider session on refusal.
+        ...(!params.admitInterrupt
+          ? {
+              stopChild,
+              onStopChildError: logChildEnd,
+              childReleased: () => context.sessions.get(sessionId)?.child !== child,
+              endSession: (owed: StructuredAgentSessionStopWindDown) => {
+                windDown = { owed, ctx }
+              }
+            }
+          : {}),
         withdrewQueued: Promise.resolve(settled),
         noteFence: () => context.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? ctx.fence,
         // This Stop's own event, or the one in force it repeats: its settle binds.
@@ -145,15 +157,20 @@ export function mutateWithChatStop<TValue>(
     )
   }
   const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
-    const operations = context.acquireAborts.captureOperations(sessionId)
-    const flight = context.startFlights.get(sessionId)
+    const operations = params.admitInterrupt
+      ? []
+      : context.acquireAborts.captureOperations(sessionId)
+    const flight = params.admitInterrupt ? undefined : context.startFlights.get(sessionId)
     const target = captureChatStopTarget(ctx, {
       child: context.sessions.get(ctx.sessionId)?.child ?? null,
       ...named,
       endsSession: ctx.adapter.stopEndsSession?.(ctx.sessionId) === true,
       stoppedPrePrompt: reached || operations.length > 0 || flight !== undefined
     })
-    if (!target) {
+    if (
+      !target ||
+      (params.admitInterrupt && (target.reach !== 'interrupt' || !params.admitInterrupt()))
+    ) {
       // Late, or nothing to stop: answered as a no-op, its receipt committed before the answer.
       return { ok: true, value: { ...named, cancelled: false } }
     }

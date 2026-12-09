@@ -777,7 +777,11 @@ describe('Claude structured journal translation', () => {
     expect(state.items.at(-1)?.body).toMatchObject({
       kind: 'approval',
       title: 'Allow Bash?',
-      options: expect.arrayContaining([{ id: 'allow', label: 'Allow' }])
+      options: [
+        { id: 'allow', label: 'Allow', intent: 'allow_once' },
+        { id: 'allowForSession', label: 'Allow for this session' },
+        { id: 'deny', label: 'Deny', intent: 'reject_once' }
+      ]
     })
     expect(bindings[0]).toEqual([
       'quirky:claude-prompt%3Aquirky-session%3Apermission-1',

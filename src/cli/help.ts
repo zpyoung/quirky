@@ -136,6 +136,23 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'orchestration worker-list' && flag === 'terminal-state') {
     return '--terminal-state <state> Terminal accounting filter: active, reclaimable, retained, release_pending, release_unknown, or released'
   }
+  if (command.startsWith('orchestration ')) {
+    if (flag === 'full') {
+      return '--full                 Include the complete record'
+    }
+    if (flag === 'spec') {
+      return '--spec <text>          Inline task instructions'
+    }
+    if (flag === 'spec-file') {
+      return '--spec-file <path|->   Read task instructions from a file or stdin'
+    }
+    if (flag === 'keep-open') {
+      return '--keep-open            Keep the worker open after it finishes'
+    }
+    if (flag === 'interrupt') {
+      return '--interrupt            Request a stop of the worker’s current turn before delivery'
+    }
+  }
   if (command === 'skills get' && flag === 'full') {
     return '--full                 Print the full guide with bundled references'
   }

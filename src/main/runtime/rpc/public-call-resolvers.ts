@@ -3,6 +3,7 @@ import { UiRunActionParams } from '../../../shared/public-rpc/public-methods/ui'
 import { AutomationId } from '../../../shared/rpc-contract/automation-params'
 import { ProfileDelete } from '../../../shared/rpc-contract/browser-params'
 import { LinearCommentDelete } from '../../../shared/rpc-contract/linear-agent-access-params'
+import { ApprovalAnswerParams } from '../../../shared/rpc-contract/orchestration-approval-params'
 import { ResetParams } from '../../../shared/rpc-contract/orchestration-params'
 import { ProjectGroupSelector } from '../../../shared/rpc-contract/repo-params'
 import {
@@ -15,6 +16,7 @@ import { FileDelete, FileWrite } from '../../../shared/rpc-contract/files-mutati
 import { GitBulkPaths, GitFilePath } from '../../../shared/rpc-contract/git-params'
 import { WorktreeRemove } from '../../../shared/rpc-contract/worktree-params'
 import { workstreamCloseCommitParams } from '../../../shared/fork-workstreams/workstream-rpc-contract'
+import { escapeTerminalControlCharacters } from '../../../shared/terminal-control-character-escape'
 import { requireWorkstreamService } from './methods/fork-workstreams/workstreams'
 import type { RpcContext } from './core'
 import {
@@ -256,6 +258,16 @@ registerParamsPreviewer('orchestration.reset', (params) => {
   return parsed.data.tasks
     ? ['deletes every orchestration task and dispatch on this host; messages are kept']
     : ['deletes every orchestration message on this host']
+})
+
+registerParamsPreviewer('orchestration.approvalAnswer', (params) => {
+  const parsed = ApprovalAnswerParams.safeParse(params)
+  if (!parsed.success) {
+    return genericEffect('orchestration.approvalAnswer')
+  }
+  const { dispatch, decision } = parsed.data
+  const worker = escapeTerminalControlCharacters(dispatch.slice(0, 128), true)
+  return [`sends a one-time ${decision} decision for the pending permission prompt on ${worker}`]
 })
 
 registerParamsPreviewer('skills.delete', (params) => {

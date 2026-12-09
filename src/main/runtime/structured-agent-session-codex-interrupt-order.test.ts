@@ -246,6 +246,75 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
+it('does not reach the provider when a coordinator interrupt loses admission after acceptance', async () => {
+  await send('look around')
+  await vi.waitFor(() => expect(answers).toBe(1))
+  turns.start()
+  await vi.waitFor(() => expect(host.currentWork(SESSION)?.activeTurnId()).toBe('turn-1'))
+
+  const admitInterrupt = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+  const result = await host.cancel(CALLER, {
+    envelope: envelope('agentSession.cancel', { turnId: 'turn-1' }),
+    turnId: 'turn-1',
+    admitInterrupt
+  })
+
+  expect(result).toMatchObject({ ok: true, value: { cancelled: false } })
+  expect(interrupts).toBe(0)
+  expect(host.currentWork(SESSION)?.activeTurnId()).toBe('turn-1')
+})
+
+it('does not provide a stall sample while a tool runs or a provider question is pending', async () => {
+  await send('look around')
+  await vi.waitFor(() => expect(answers).toBe(1))
+  turns.start()
+  await vi.waitFor(() => expect(host.currentWork(SESSION)?.activeTurnId()).toBe('turn-1'))
+  const item = { type: 'commandExecution', id: 'tool', command: 'build', source: 'agent' }
+  handlers?.onNotification?.('item/started', {
+    threadId: THREAD,
+    turnId: 'turn-1',
+    item: { ...item, status: 'inProgress' }
+  })
+  await vi.waitFor(async () =>
+    expect((await host.journalSnapshot(SESSION)).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          body: expect.objectContaining({ kind: 'tool-call', state: 'running' })
+        })
+      ])
+    )
+  )
+  expect(host.readTurnProgress(SESSION)).toBeNull()
+  handlers?.onNotification?.('item/completed', {
+    threadId: THREAD,
+    turnId: 'turn-1',
+    item: { ...item, status: 'completed', exitCode: 0 }
+  })
+  await vi.waitFor(() => expect(host.readTurnProgress(SESSION)?.turnId).toBe('turn-1'))
+  handlers?.onServerRequest?.({
+    id: 'question',
+    method: 'item/tool/requestUserInput',
+    params: {
+      itemId: 'question-item',
+      threadId: THREAD,
+      turnId: 'turn-1',
+      questions: [
+        {
+          id: 'q',
+          header: 'Input',
+          question: 'Continue?',
+          options: [
+            { label: 'Yes', description: 'Continue' },
+            { label: 'No', description: 'Wait' }
+          ]
+        }
+      ]
+    }
+  })
+  await vi.waitFor(() => expect(host.currentWork(SESSION)?.hasActionablePrompt()).toBe(true))
+  expect(host.readTurnProgress(SESSION)).toBeNull()
+})
+
 describe("a Codex Stop answered before Codex's turn/completed (interrupted)", () => {
   it.each([
     ['names the running turn', 'turn-1'],
