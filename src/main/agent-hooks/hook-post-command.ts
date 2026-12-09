@@ -24,8 +24,8 @@ export function buildPosixHookMetadataCacheLines(): string[] {
     `  quirky_hook_metadata=$(${PACK_HOOK_METADATA}) && [ -n "$quirky_hook_metadata" ] || return 1`,
     '  [ -n "$quirky_hook_meta_file" ] || return 0',
     '  [ -d "${quirky_hook_meta_file%/*}" ] || mkdir -m 700 "${quirky_hook_meta_file%/*}" 2>/dev/null || return 0',
-    // Rename so a concurrent event never reads half a line.
-    `  printf '%s %s\\n' "$quirky_hook_metadata" "$quirky_hook_meta_key" 2>/dev/null > "$quirky_hook_meta_file.$$" && mv -f "$quirky_hook_meta_file.$$" "$quirky_hook_meta_file" 2>/dev/null`,
+    // Rename so a concurrent event never reads half a line; umask 077 because the line carries the launch token.
+    `  (umask 077 && printf '%s %s\\n' "$quirky_hook_metadata" "$quirky_hook_meta_key" 2>/dev/null > "$quirky_hook_meta_file.$$") && mv -f "$quirky_hook_meta_file.$$" "$quirky_hook_meta_file" 2>/dev/null`,
     '  return 0',
     '}'
   ]
