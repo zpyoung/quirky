@@ -32,8 +32,8 @@ describe('forwardGuestShortcutInput address bar focus handoff', () => {
         type: 'keyDown',
         key: 'l',
         code: 'KeyL',
-        meta: true,
-        control: false,
+        meta: process.platform === 'darwin',
+        control: process.platform !== 'darwin',
         alt: false,
         shift: false
       }

@@ -187,8 +187,11 @@ describe('rich Markdown alternate browser click', () => {
   it('opens an external link in Quirky on a plain click when Link routing is on', () => {
     routing.settings = { openLinksInApp: true, openLinksInAppModifierInverts: false }
     expect(clickLink({ shiftKey: false, modKey: false })).toBe(true)
-    expect(createBrowserTab).toHaveBeenCalledWith('wt-1', 'https://example.com/docs', {
-      activate: true
+    expect(openOwnedBrowser).toHaveBeenCalledWith({
+      workspaceId: 'wt-1',
+      url: 'https://example.com/docs',
+      intent: { kind: 'url' },
+      linkContext: { linkIntent: null, canReveal: expect.any(Function) }
     })
     expect(openUrl).not.toHaveBeenCalled()
   })
