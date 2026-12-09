@@ -42,6 +42,7 @@ import { remoteRpcResultExceedsContentBudget } from '../../../shared/remote-rpc-
 
 export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends RuntimeHeadlessTabGroups {
   protected abstract getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo>
+  abstract notifyBranchRenamed(repoId: string): void
   protected abstract resolveMobileMarkdownWorktreeId(
     ...args: Parameters<
       QuirkyRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']

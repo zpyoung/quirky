@@ -5564,7 +5564,8 @@
           "95bf974a1a": "{{value0}} script",
           "9e52effffd": "New {{value0}} script",
           "e4a51dc4b3": "Run {{value0}} from {{value1}}?",
-          "02b0ede5ad": "{{value0}}'s {{value1}} changed — run the new version?"
+          "02b0ede5ad": "{{value0}}'s {{value1}} changed — run the new version?",
+          "sharedArchiveFolder": "This script runs in the folder shared by all workspaces for this project:"
         },
         "PendingWorktreeRow": {
           "af21e953d1": "Cancel worktree creation",

@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
 import { useAppStore } from '@/store'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
+import { getConnectionIdFromState } from '@/lib/connection-owner-resolution'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { GitScmReply } from '../../../../../shared/git-graph-types'
 import { refreshGitStatusForWorktree } from '../git-status-refresh'
@@ -239,7 +240,7 @@ export function WorktreeScmBranchPicker({
           target: client.owner,
           worktreeId: worktree.id,
           worktreePath: worktree.path,
-          connectionId: state.getConnectionId(worktree.id) ?? undefined,
+          connectionId: getConnectionIdFromState(state, worktree.id) ?? undefined,
           pushTarget: worktree.pushTarget,
           deps: state,
           request: { admissionTier: 'interactive' }
