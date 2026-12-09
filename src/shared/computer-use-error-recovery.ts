@@ -19,6 +19,11 @@ export function computerUseErrorRecoveryData(
         'Do not retry the same `quirky computer ... --app <web app>` command unchanged.',
         'If the desired browser is not listed, start it with `quirky computer launch-app <browser>` so it opens in the background. Then retry `quirky computer list-apps --json` and `quirky computer list-windows --app <browser> --json`.'
       )
+    case 'app_launch_failed':
+      return recoverWith(
+        'Run `quirky computer list-apps --json` to check whether the app started anyway.',
+        'If it is not listed, ask the user to open the app, then retry with its exact name or bundle ID.'
+      )
     case 'app_blocked':
       return recoverWith(
         'Do not continue with this app through computer-use; choose a non-sensitive target or ask the user to handle it manually.'
@@ -50,7 +55,7 @@ export function computerUseErrorRecoveryData(
         )
       }
       return recoverWith(
-        'Nothing was sent. For editable fields use `set-value`, or `type-text --element-index` where `quirky computer capabilities --json` lists `actions.typeTextElement`.',
+        'Nothing was sent. For editable fields use `set-value`.',
         FOREGROUND_ONLY_WITH_CONSENT
       )
     case 'background_unavailable':

@@ -70,6 +70,7 @@ export type {
   BrowserSnapshotRef,
   BrowserPasskeyRequest,
   BrowserSnapshotResult,
+  BrowserTabAnnotationsResult,
   BrowserTabCreateResult,
   BrowserTabCurrentResult,
   BrowserTabInfo,

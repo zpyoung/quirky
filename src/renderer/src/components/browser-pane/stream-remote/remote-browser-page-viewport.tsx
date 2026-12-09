@@ -50,7 +50,9 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerUp,
   handleRemoteContextMenu,
   handleRemoteScreenshotKeyDown,
-  handleRemoteScreenshotPaste
+  handleRemoteScreenshotPaste,
+  handleRemotePointerMove,
+  annotateOverlays
 }: {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   imageRef: React.RefObject<HTMLImageElement | null>
@@ -78,6 +80,8 @@ export function RemoteBrowserPageViewport({
   handleRemoteContextMenu: (event: React.MouseEvent<HTMLImageElement>) => void
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
   handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLImageElement>) => void
+  handleRemotePointerMove: ((event: React.PointerEvent<HTMLImageElement>) => void) | undefined
+  annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const remoteFrameStyle = useMemo(() => getRemoteBrowserFrameStyle(frameMetadata), [frameMetadata])
   // Why: hosts clear the error when a re-attempt starts; hold it until this pane's command settles.
@@ -122,6 +126,7 @@ export function RemoteBrowserPageViewport({
           style={remoteFrameStyle}
           className="absolute top-0 left-0 max-w-none cursor-default bg-white outline-none"
           onPointerDown={handleRemotePointerDown}
+          onPointerMove={handleRemotePointerMove}
           onPointerUp={handleRemotePointerUp}
           onContextMenu={handleRemoteContextMenu}
           onKeyDown={handleRemoteScreenshotKeyDown}
@@ -159,6 +164,7 @@ export function RemoteBrowserPageViewport({
       {isBlankBrowserUrl(browserTab.url) ? (
         <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
       ) : null}
+      {annotateOverlays}
       {showRemoteFailureOverlay && loadError ? (
         <BrowserLoadFailureOverlay
           loadError={loadError}

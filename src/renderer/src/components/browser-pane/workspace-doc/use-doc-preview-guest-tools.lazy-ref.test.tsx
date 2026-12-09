@@ -18,6 +18,8 @@ vi.mock('@/lib/browser-uuid', () => ({
   }
 }))
 
+const cancelMarkup = vi.hoisted(() => vi.fn())
+
 vi.mock('@/hooks/useShortcutLabel', () => ({ useShortcutLabel: () => 'Cmd+G' }))
 vi.mock('@/components/browser-pane/annotate/guest-annotation-viewport-bridge', () => ({
   syncGuestAnnotationViewportBridge: vi.fn()
@@ -29,10 +31,10 @@ vi.mock('@/components/browser-pane/annotate/use-browser-page-grab-annotations', 
   useBrowserPageGrabAnnotations: () => ({})
 }))
 vi.mock('@/components/browser-pane/annotate/use-browser-page-markup-capture', () => ({
-  useBrowserPageMarkupCapture: () => ({})
+  useBrowserPageMarkupCapture: () => ({ isActive: false, cancel: cancelMarkup })
 }))
 vi.mock('@/components/browser-pane/annotate/useGrabMode', () => ({
-  useGrabMode: () => ({ active: false })
+  useGrabMode: () => ({ state: 'idle' })
 }))
 
 const { useDocPreviewGuestTools } = await import('./use-doc-preview-guest-tools')
@@ -48,8 +50,9 @@ function Host(): null {
     grantId: 'grant-1',
     webviewRef: { current: null },
     containerRef: { current: null },
-    toolsReady: true
-  } as unknown as Parameters<typeof useDocPreviewGuestTools>[0])
+    toolsReady: true,
+    isActive: true
+  })
   return null
 }
 

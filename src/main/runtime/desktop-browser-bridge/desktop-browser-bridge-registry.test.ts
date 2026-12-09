@@ -2,7 +2,10 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { DesktopBrowserBridgeEvent } from '../../../shared/desktop-browser-bridge-protocol'
+import {
+  DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
+  type DesktopBrowserBridgeEvent
+} from '../../../shared/desktop-browser-bridge-protocol'
 import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from '../../../shared/desktop-browser-bridge-file-transfer-protocol'
 import {
   DesktopBrowserBridgeRegistry,
@@ -89,6 +92,35 @@ describe('--expect-url through the desktop bridge', () => {
     )
 
     await expect(routing).rejects.toMatchObject({ code: 'browser_expected_url_mismatch', data })
+  })
+})
+
+describe('tab annotations through the desktop bridge', () => {
+  it('never sends them to an older desktop, which would drop its whole bridge', async () => {
+    const registry = new DesktopBrowserBridgeRegistry()
+    const emit = vi.fn(() => {
+      throw new Error('unsupported request')
+    })
+    registry.attach({
+      connectionId: 'new',
+      pairedDeviceId: 'd',
+      capabilities: [DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY],
+      emit
+    })
+    registry.attach({ connectionId: 'old', pairedDeviceId: 'd', emit })
+
+    await expect(
+      routeDesktopBrowserBridgeRpc({
+        method: 'browser.tabAnnotations',
+        params: { page: 'page-1' },
+        caller: { kind: 'local-cli' },
+        hostEnabled: true,
+        registry,
+        localBrowserAvailable: false,
+        resolveWorkspace: async (selector) => ({ id: selector })
+      })
+    ).rejects.toMatchObject({ code: 'desktop_browser_bridge_not_forwarded' })
+    expect(emit).not.toHaveBeenCalled()
   })
 })
 

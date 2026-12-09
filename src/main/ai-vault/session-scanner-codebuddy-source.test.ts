@@ -68,7 +68,7 @@ describe('scanAiVaultSessions — CodeBuddy transcripts', () => {
       cwd: '/repo/app',
       title: 'Fix the flaky test',
       model: 'glm-5.3-flash',
-      resumeCommand: "cd '/repo/app' && codebuddy --resume 'codebuddy-session'",
+      resumeCommand: "cd '/repo/app' 2>/dev/null; codebuddy --resume 'codebuddy-session'",
       filePath: join(roots.codebuddyProjectsDir, 'project', 'codebuddy-session.jsonl')
     })
     expect(codebuddy?.messageCount).toBe(2)

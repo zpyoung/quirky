@@ -72,7 +72,19 @@ function deniesRemoteCliDrivenClipboardRead(permission: string, webContentsId?: 
 export function forgetBrowserSessionPartitionConfiguration(partition: string): void {
   configuredPartitions.delete(partition)
 }
-const handleWillDownload = (
+/** A blank popup whose opener-started first load became this download would linger empty. */
+const closeDownloadOnlyPopup = (guest: Electron.WebContents, item: Electron.DownloadItem): void => {
+  try {
+    // Electron emits no did-fail-load for the download's ERR_ABORTED, so the load stays pending.
+    if (browserManager.isPopupInitialNavigationTo(guest, item.getURL())) {
+      guest.close()
+    }
+  } catch {
+    // A finalized item or a popup torn down mid-check leaves the window as it was.
+  }
+}
+
+export const handleWillDownload = (
   event: Electron.Event,
   item: Electron.DownloadItem,
   webContents: Electron.WebContents
@@ -84,9 +96,11 @@ const handleWillDownload = (
   ) {
     event.preventDefault()
     console.info('[desktop-browser-bridge] refused a download from a page an SSH host drives')
+    closeDownloadOnlyPopup(webContents, item)
     return
   }
   browserManager.handleGuestWillDownload({ guestWebContentsId: webContents.id, item })
+  closeDownloadOnlyPopup(webContents, item)
 }
 
 /**

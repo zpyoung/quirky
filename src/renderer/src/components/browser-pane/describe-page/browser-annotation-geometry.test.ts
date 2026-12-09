@@ -1,29 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import type { BrowserGrabPayload } from '../../../../../shared/browser-grab-types'
+import { makeAnnotation } from '@/store/slices/browser-annotation-test-fixture'
 import {
   applyBrowserAnnotationViewportReport,
   createBrowserAnnotationPayload,
   getBrowserOverlayAnchor,
-  getLiveBrowserAnnotationRect
+  getLiveBrowserAnnotationRect,
+  INITIAL_BROWSER_OVERLAY_VIEWPORT,
+  type BrowserOverlayAnchor
 } from './browser-annotation-geometry'
 
 function payload(overrides: Partial<BrowserGrabPayload['target']> = {}): BrowserGrabPayload {
+  const fixture = makeAnnotation('page').payload
   return {
+    ...fixture,
     target: {
-      selector: 'button',
-      tagName: 'BUTTON',
-      textSnippet: 'Go',
-      isFixed: false,
+      ...fixture.target,
       rectPage: { x: 100, y: 200, width: 40, height: 20 },
       rectViewport: { x: 10, y: 20, width: 40, height: 20 },
-      accessibility: { accessibleName: 'Go' },
       ...overrides
     },
-    nearbyText: [],
-    ancestorPath: [],
-    page: { url: 'https://example.com', title: 'Example', scrollX: 5, scrollY: 15 },
-    screenshot: { dataUrl: 'data:image/png;base64,xx', width: 1, height: 1 }
-  } as unknown as BrowserGrabPayload
+    page: { ...fixture.page, scrollX: 5, scrollY: 15 },
+    screenshot: { mimeType: 'image/png', dataUrl: 'data:image/png;base64,xx', width: 1, height: 1 }
+  }
 }
 
 /** Anchor for a target of the given viewport box, inside a pane of the given size. */
@@ -31,15 +30,13 @@ function anchorFor(
   rect: { x: number; y: number; width: number; height: number },
   paneWidth: number,
   paneHeight: number
-): ReturnType<typeof getBrowserOverlayAnchor> {
+): BrowserOverlayAnchor {
   const pane = {
     getBoundingClientRect: () => ({ left: 0, top: 0, width: paneWidth, height: paneHeight })
   }
-  return getBrowserOverlayAnchor(payload({ isFixed: true, rectViewport: rect }), pane, pane, {
-    scrollX: 0,
-    scrollY: 0,
-    version: 0
-  })
+  const fixed = payload({ isFixed: true, rectViewport: rect })
+  fixed.page.viewportWidth = paneWidth
+  return getBrowserOverlayAnchor(fixed, pane, pane, INITIAL_BROWSER_OVERLAY_VIEWPORT)
 }
 
 describe('browser annotation composer placement', () => {
@@ -85,25 +82,19 @@ describe('browser annotation composer placement', () => {
 describe('browser annotation geometry', () => {
   it('uses the viewport rect for fixed targets and scroll-adjusts flowing targets', () => {
     const fixed = payload({ isFixed: true })
-    expect(getLiveBrowserAnnotationRect(fixed, { scrollX: 99, scrollY: 99, version: 2 })).toEqual(
-      fixed.target.rectViewport
-    )
+    expect(
+      getLiveBrowserAnnotationRect(fixed, { guest: { scrollX: 99, scrollY: 99 }, version: 2 })
+    ).toEqual(fixed.target.rectViewport)
 
     const flowing = payload({ isFixed: false })
-    expect(getLiveBrowserAnnotationRect(flowing, { scrollX: 30, scrollY: 40, version: 1 })).toEqual(
-      {
-        ...flowing.target.rectViewport,
-        x: 70,
-        y: 160
-      }
-    )
-    expect(getLiveBrowserAnnotationRect(flowing, { scrollX: 30, scrollY: 40, version: 0 })).toEqual(
-      {
-        ...flowing.target.rectViewport,
-        x: 95,
-        y: 185
-      }
-    )
+    expect(
+      getLiveBrowserAnnotationRect(flowing, { guest: { scrollX: 30, scrollY: 40 }, version: 1 })
+    ).toEqual({ ...flowing.target.rectViewport, x: 70, y: 160 })
+    expect(getLiveBrowserAnnotationRect(flowing, INITIAL_BROWSER_OVERLAY_VIEWPORT)).toEqual({
+      ...flowing.target.rectViewport,
+      x: 95,
+      y: 185
+    })
   })
 
   it('strips screenshot bytes from persisted annotation payloads', () => {
@@ -122,10 +113,12 @@ describe('browser annotation card follows the live element', () => {
 
   it('uses the guest-measured box over the click-time one after a box inside the page scrolls', () => {
     // Window scroll did not move, so the click-time math alone would leave the card in place.
-    const viewport = applyBrowserAnnotationViewportReport(
-      { scrollX: 0, scrollY: 0, version: 0 },
-      { scrollX: 5, scrollY: 15, target: { x: 10, y: 300, width: 40, height: 20 } }
-    )
+    const viewport = applyBrowserAnnotationViewportReport(INITIAL_BROWSER_OVERLAY_VIEWPORT, {
+      scrollX: 5,
+      scrollY: 15,
+      viewportWidth: 900,
+      target: { x: 10, y: 300, width: 40, height: 20 }
+    })
     expect(getLiveBrowserAnnotationRect(clicked, viewport)).toEqual({
       x: 10,
       y: 300,
@@ -142,8 +135,13 @@ describe('browser annotation card follows the live element', () => {
 
   it('follows the element after a pane resize reflows it', () => {
     const viewport = applyBrowserAnnotationViewportReport(
-      { scrollX: 5, scrollY: 15, version: 1 },
-      { scrollX: 5, scrollY: 15, target: { x: 200, y: 20, width: 300, height: 20 } }
+      { version: 1, guest: { scrollX: 5, scrollY: 15 } },
+      {
+        scrollX: 5,
+        scrollY: 15,
+        viewportWidth: 600,
+        target: { x: 200, y: 20, width: 300, height: 20 }
+      }
     )
     const pane = box(0, 0, 600, 900)
     expect(getBrowserOverlayAnchor(clicked, pane, pane, viewport)).toEqual({
@@ -155,15 +153,12 @@ describe('browser annotation card follows the live element', () => {
 
   it('converts guest pixels to pane pixels when the page is zoomed', () => {
     // 120% page zoom: the guest lays out 1000 CSS pixels across a 1200-pixel-wide view.
-    const viewport = applyBrowserAnnotationViewportReport(
-      { scrollX: 0, scrollY: 0, version: 0 },
-      {
-        scrollX: 0,
-        scrollY: 0,
-        viewportWidth: 1000,
-        target: { x: 100, y: 50, width: 50, height: 10 }
-      }
-    )
+    const viewport = applyBrowserAnnotationViewportReport(INITIAL_BROWSER_OVERLAY_VIEWPORT, {
+      scrollX: 0,
+      scrollY: 0,
+      viewportWidth: 1000,
+      target: { x: 100, y: 50, width: 50, height: 10 }
+    })
     const pane = box(0, 0, 1200, 900)
     expect(getBrowserOverlayAnchor(clicked, pane, pane, viewport)).toEqual({
       x: 150,
@@ -177,8 +172,9 @@ describe('browser annotation card follows the live element', () => {
       isFixed: true,
       rectViewport: { x: 100, y: 40, width: 100, height: 20 }
     })
+    fixed.page.viewportWidth = 900
     const pane = box(0, 0, 900, 310)
-    const viewport = { scrollX: 0, scrollY: 0, version: 0 }
+    const viewport = INITIAL_BROWSER_OVERLAY_VIEWPORT
     // 250 pixels below the target: too shallow for the assumed 240-pixel card plus margin.
     expect(getBrowserOverlayAnchor(fixed, pane, pane, viewport).side).toBe('right')
     expect(getBrowserOverlayAnchor(fixed, pane, pane, viewport, 200).side).toBe('bottom')
@@ -187,10 +183,7 @@ describe('browser annotation card follows the live element', () => {
   it('keeps the same viewport state when a report changes nothing', () => {
     const target = { x: 1, y: 2, width: 3, height: 4 }
     const report = { scrollX: 1, scrollY: 2, viewportWidth: 800, target }
-    const first = applyBrowserAnnotationViewportReport(
-      { scrollX: 0, scrollY: 0, version: 0 },
-      report
-    )
+    const first = applyBrowserAnnotationViewportReport(INITIAL_BROWSER_OVERLAY_VIEWPORT, report)
     expect(first.version).toBe(1)
     expect(applyBrowserAnnotationViewportReport(first, { ...report, target: { ...target } })).toBe(
       first
@@ -200,6 +193,6 @@ describe('browser annotation card follows the live element', () => {
       scrollY: 2,
       viewportWidth: 800
     })
-    expect(released).toEqual({ scrollX: 1, scrollY: 2, viewportWidth: 800, version: 2 })
+    expect(released).toEqual({ guest: { scrollX: 1, scrollY: 2, viewportWidth: 800 }, version: 2 })
   })
 })

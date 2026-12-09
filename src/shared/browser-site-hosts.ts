@@ -6,11 +6,6 @@ const CHROME_SHAPED_TOP_LEVEL_DOMAINS = ['coupang.com', 'danawa.com', 'ssg.com']
 const TEAMS_DOMAINS = ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'] as const
 const TEAMS_HOSTS = new Set<string>(TEAMS_DOMAINS)
 
-export const BROWSER_HEADER_REWRITE_HOSTS = {
-  exact: TEAMS_DOMAINS,
-  domains: [...CHROME_SHAPED_SITE_DOMAINS, ...CHROME_SHAPED_TOP_LEVEL_DOMAINS]
-}
-
 function matchesDomain(hostname: string, domains: readonly string[]): boolean {
   return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`))
 }

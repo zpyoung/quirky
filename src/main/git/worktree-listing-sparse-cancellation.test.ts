@@ -21,6 +21,7 @@ vi.mock('./worktree-list-reader', () => ({
   readWorktreeList: vi.fn()
 }))
 
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../lib/worktree-background-fs-semaphore'
 import { annotateSparseCheckoutStatus } from './worktree-listing'
 
 function listedWorktree(index: number): GitWorktreeInfo {
@@ -42,7 +43,7 @@ beforeEach(() => {
 })
 
 describe('sparse worktree listing cancellation', () => {
-  it('rejects while eight probes are pending and claims no more rows after they settle', async () => {
+  it('rejects while the background probe slots are pending and claims no more rows after they settle', async () => {
     const rows = Array.from({ length: 32 }, (_, index) => listedWorktree(index))
     const controller = new AbortController()
     const reason = new Error('Listing closed')
@@ -60,8 +61,9 @@ describe('sparse worktree listing cancellation', () => {
     )
 
     try {
-      await nextTurn()
-      expect(sparseProbe).toHaveBeenCalledTimes(8)
+      await vi.waitFor(() =>
+        expect(sparseProbe).toHaveBeenCalledTimes(BACKGROUND_WORKTREE_FS_CONCURRENCY)
+      )
       expect(sparseProbe).toHaveBeenCalledWith('/repo', rows[0]?.path, {
         signal: controller.signal,
         wslDistro: 'Ubuntu'
@@ -69,13 +71,13 @@ describe('sparse worktree listing cancellation', () => {
       controller.abort(reason)
       await nextTurn()
       expect(outcome).toHaveBeenCalledExactlyOnceWith(reason)
-      expect(sparseProbe).toHaveBeenCalledTimes(8)
+      expect(sparseProbe).toHaveBeenCalledTimes(BACKGROUND_WORKTREE_FS_CONCURRENCY)
     } finally {
       releases.splice(0).forEach((release) => release())
     }
     await observed
     await nextTurn()
-    expect(sparseProbe).toHaveBeenCalledTimes(8)
+    expect(sparseProbe).toHaveBeenCalledTimes(BACKGROUND_WORKTREE_FS_CONCURRENCY)
     expect(outcome).toHaveBeenCalledExactlyOnceWith(reason)
     expect(rows.every((row) => row.isSparse === undefined)).toBe(true)
   })

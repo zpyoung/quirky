@@ -30,9 +30,11 @@ function answerWhenProxyReady(
 
 export function installElectronProxyRequestGuard(
   session: Session,
-  shouldBlock?: RequestBlock
+  shouldBlock?: RequestBlock,
+  onRequest?: (details: RequestDetails) => void
 ): void {
-  session.webRequest.onBeforeRequest((details, callback) =>
+  session.webRequest.onBeforeRequest((details, callback) => {
+    onRequest?.(details)
     answerWhenProxyReady(session, details, callback, shouldBlock)
-  )
+  })
 }

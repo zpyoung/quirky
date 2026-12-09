@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { readFile, rm } from 'node:fs/promises'
+import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getSecretStore, hasSecretStore } from '../../shared/secret-store'
 import { writeSecureFile } from '../../shared/secure-file'
@@ -122,4 +122,37 @@ export async function writeSessionCookieSnapshot(
 
 export async function removeSessionCookieSnapshot(filePath: string): Promise<void> {
   await rm(filePath, { force: true })
+}
+
+export function sessionCookieClearMarkerPath(filePath: string): string {
+  return `${filePath}.cleared`
+}
+
+export async function hasSessionCookieSnapshotFile(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath)
+    return true
+  } catch (error) {
+    return !(isRecord(error) && error.code === 'ENOENT')
+  }
+}
+
+export async function hasSessionCookieClearMarker(filePath: string): Promise<boolean> {
+  try {
+    await access(sessionCookieClearMarkerPath(filePath))
+    return true
+  } catch (error) {
+    return !(isRecord(error) && error.code === 'ENOENT')
+  }
+}
+
+export async function writeSessionCookieClearMarker(filePath: string): Promise<void> {
+  writeSecureFile(
+    sessionCookieClearMarkerPath(filePath),
+    JSON.stringify({ format: SNAPSHOT_FORMAT, cleared: true })
+  )
+}
+
+export async function removeSessionCookieClearMarker(filePath: string): Promise<void> {
+  await rm(sessionCookieClearMarkerPath(filePath), { force: true })
 }

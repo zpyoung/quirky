@@ -57,9 +57,7 @@ describe('DesktopScriptProviderClient actions', () => {
       actionName: 'setValue',
       verification: {
         state: 'verified',
-        property: 'value',
-        expected: 'changed',
-        actualPreview: 'changed'
+        property: 'value'
       }
     })
   })
@@ -94,7 +92,6 @@ describe('DesktopScriptProviderClient actions', () => {
       verification: {
         state: 'unverified',
         reason: 'value_mismatch',
-        expected: 'changed',
         actualPreview: 'unchanged'
       }
     })

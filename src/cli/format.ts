@@ -10,6 +10,7 @@ export {
   formatBrowserProfileList,
   formatScreenshot,
   formatSnapshot,
+  formatTabAnnotations,
   formatTabList,
   formatTabListWithProfiles,
   formatTabProfileClone,

@@ -29,6 +29,7 @@ import type {
 
 import { RuntimeTerminalDriverController } from '../../runtime-terminal-driver-controller'
 import { RuntimeEdgeCommandController } from '../../runtime-edge-command-controller'
+import { readSavedBrowserPageAnnotations } from '../../browser/browser-tab-annotations'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../runtime-browser-page-registry'
 
@@ -179,6 +180,7 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
       getAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment()
     },
     browserHost: {
+      getRuntimeId: () => this.getRuntimeId(),
       getAgentBrowserBridge: () => this.agentBrowserBridge,
       resolveWorktreeSelector: (selector) =>
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveWorktreeSelector(selector),
@@ -207,6 +209,8 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
               )
             : (this.store?.getRepos() ?? []).some((repo) => repo.id === getRepoIdFromWorktreeId(id))
         }),
+      readBrowserPageAnnotations: (browserPageId) =>
+        readSavedBrowserPageAnnotations(this.store, browserPageId),
       retireRuntimeOwnedBrowserSessionTab: (worktreeId, browserPageId) =>
         this.retireRuntimeOwnedBrowserSessionTab(worktreeId, browserPageId),
       serveBrowserTabs: this.serveBrowserTabs

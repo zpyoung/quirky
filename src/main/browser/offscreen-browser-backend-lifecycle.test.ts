@@ -78,6 +78,8 @@ import { installDocPreviewGuestPolicy, isWorkspaceDocPageId } from './doc-previe
 import { mintDocPreviewGrant } from './doc-preview-grant-registry'
 import { buildDocPreviewUrl } from '../../shared/doc-preview-scheme'
 
+const idleBridgeQueries = { isRoutedPage: () => false, holdsPageNetworkState: () => false }
+
 /** The real door's answer, so the backend is tested against the refusal it will actually get. */
 function registerOffscreenGuestLikeBrowserManager({
   browserPageId
@@ -213,7 +215,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     })
     const onPageClosed = vi.fn(() => ownerRetirementBlocked)
     const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
+      getAgentBrowserBridge: () => ({ onPageClosed, ...idleBridgeQueries })
     })
 
     await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
@@ -243,7 +245,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     })
     const onPageClosed = vi.fn(() => ownerRetirementBlocked)
     const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
+      getAgentBrowserBridge: () => ({ onPageClosed, ...idleBridgeQueries })
     })
 
     await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
@@ -265,7 +267,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     }
     const onPageClosed = vi.fn(async () => {})
     const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
+      getAgentBrowserBridge: () => ({ onPageClosed, ...idleBridgeQueries })
     })
 
     await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
@@ -280,7 +282,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     }
     const onPageClosed = vi.fn(async () => {})
     const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
+      getAgentBrowserBridge: () => ({ onPageClosed, ...idleBridgeQueries })
     })
 
     await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
@@ -303,7 +305,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     })
     const onPageClosed = vi.fn(() => ownerRetirementBlocked)
     const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
+      getAgentBrowserBridge: () => ({ onPageClosed, ...idleBridgeQueries })
     })
 
     await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
@@ -332,7 +334,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     })
     const onPageClosed = vi.fn(() => ownerRetirementBlocked)
     const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
+      getAgentBrowserBridge: () => ({ onPageClosed, ...idleBridgeQueries })
     })
 
     await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
@@ -370,7 +372,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
         })
     )
     const backend = new OffscreenBrowserBackend(browserManager as never, {
-      getAgentBrowserBridge: () => ({ onPageClosed })
+      getAgentBrowserBridge: () => ({ onPageClosed, ...idleBridgeQueries })
     })
 
     for (let index = 0; index < 6; index++) {
@@ -419,6 +421,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     }
     const backend = new OffscreenBrowserBackend(browserManager as never, {
       getAgentBrowserBridge: () => ({
+        ...idleBridgeQueries,
         onPageClosed: vi.fn(async () => {
           throw new Error('daemon gone')
         })

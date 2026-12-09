@@ -142,6 +142,7 @@ import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-sess
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
 import {
+  AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
   AiVaultPrepareSessionResumeParams,
   AiVaultSessionTitlesParams
@@ -188,6 +189,13 @@ import {
 } from './avatar-params'
 import { CertificateProceed } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
+import {
+  GrabAwait,
+  GrabCaptureSelection,
+  GrabSetMode,
+  GrabTarget,
+  GrabViewportBridge
+} from './browser-grab-params'
 import { BrowserIdentitySet, ProfileCreate } from './browser-identity-params'
 import { Screenshot, Snapshot } from './browser-observation-params'
 import {
@@ -216,6 +224,7 @@ import {
   MouseButton,
   MouseWheel,
   MouseXY,
+  ProfileClearCookies,
   ProfileDelete,
   ProfileImportFromBrowser,
   Screencast,
@@ -431,6 +440,7 @@ import {
   IssuesList as IssuesListOfGitlabParams,
   JobTrace,
   MergeMr,
+  MergeRequestsList,
   RepoSelector as RepoSelectorOfGitlabParams,
   ResolveMRDiscussion,
   RetryJob,
@@ -952,6 +962,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSessionAttachment.uploadStart': AttachmentUploadStartParams,
   'agentTeams.prepareLaunch': AgentTeamsPrepareLaunch,
   'agentTeams.tmuxCompat': AgentTeamsTmuxCompat,
+  'aiVault.deleteSession': AiVaultDeleteSessionParams,
   'aiVault.listSessions': AiVaultListSessionsParams,
   'aiVault.prepareSessionResume': AiVaultPrepareSessionResumeParams,
   'aiVault.resolveSessionTitles': AiVaultSessionTitlesParams,
@@ -1021,6 +1032,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.geolocation': Geolocation,
   'browser.get': Get,
   'browser.goto': Goto,
+  'browser.grab.await': GrabAwait,
+  'browser.grab.cancel': GrabTarget,
+  'browser.grab.captureSelection': GrabCaptureSelection,
+  'browser.grab.extractHover': GrabTarget,
+  'browser.grab.setMode': GrabSetMode,
+  'browser.grab.viewportBridge': GrabViewportBridge,
+  'browser.grab.watch': GrabTarget,
   'browser.highlight': Highlight,
   'browser.hover': Element,
   'browser.identity.get': null,
@@ -1039,7 +1057,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
   'browser.pdf': BrowserTarget,
+  'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
+  'browser.profileClearGoogleCookies': ProfileClearCookies,
   'browser.profileCreate': ProfileCreate,
   'browser.profileDelete': ProfileDelete,
   'browser.profileDetectBrowsers': null,
@@ -1065,6 +1085,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.storage.session.clear': ExpectUrlBrowserTarget,
   'browser.storage.session.get': StorageKey,
   'browser.storage.session.set': StorageKeyValue,
+  'browser.tabAnnotations': BrowserTarget,
   'browser.tabClose': TabClose,
   'browser.tabCreate': BrowserTabCreateParams,
   'browser.tabCurrent': TabCurrent,
@@ -1262,7 +1283,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.listAssignableUsers': RepoSelectorOfGitlabParams,
   'gitlab.listIssues': IssuesListOfGitlabParams,
   'gitlab.listLabels': RepoSelectorOfGitlabParams,
-  'gitlab.listMRs': WorkItemsListOfGitlabParams,
+  'gitlab.listMRs': MergeRequestsList,
   'gitlab.listWorkItems': WorkItemsListOfGitlabParams,
   'gitlab.mergeMR': MergeMr,
   'gitlab.rateLimit': GitLabRateLimit,

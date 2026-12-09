@@ -16,7 +16,10 @@ const fake = vi.hoisted(() => ({
 }))
 vi.mock('node:fs/promises', () => ({ stat: fake.stat }))
 vi.mock('node:fs', () => ({ realpathSync: (path: string) => path }))
-vi.mock('../git/repo', () => ({ isGitRepoAsync: fake.git, getGitRepoRootAsync: fake.root }))
+vi.mock('../git/repo', () => ({
+  inspectGitRepoAccessAsync: async (path: string) => ({ isRepo: await fake.git(path) }),
+  getGitRepoRootAsync: fake.root
+}))
 vi.mock('../worktree-root-preparation', () => ({ prepareLocalWorktreeRootForRepo: fake.prepare }))
 vi.mock('./registered-worktree-roots-cache', () => ({
   invalidateAuthorizedRootsCache: fake.invalidate

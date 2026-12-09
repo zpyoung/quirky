@@ -89,9 +89,10 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
   awaitGrabSelection(
     browserTabId: string,
     opId: string,
-    guest: Electron.WebContents
+    guest: Electron.WebContents,
+    signal?: AbortSignal
   ): Promise<BrowserGrabResult> {
-    return this.grabSessionController.awaitGrabSelection(browserTabId, opId, guest)
+    return this.grabSessionController.awaitGrabSelection(browserTabId, opId, guest, signal)
   }
 
   /** Cancel an active grab operation for the given tab. */

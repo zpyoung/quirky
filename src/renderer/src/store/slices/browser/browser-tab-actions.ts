@@ -13,6 +13,7 @@ import {
   findWorkspace
 } from '../browser-page-records'
 import { getBrowserSessionProfileHostId } from './browser-host-state'
+import { resolveNewBrowserTabProfile } from './browser-new-tab-profile'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/browser-page-mount-admission'
 import {
@@ -66,24 +67,26 @@ export function createBrowserTabActions(
       ) {
         admitBrowserPageMount(page.id)
       }
-      // Why: with no explicit profile, inherit the user's default so a Settings preference applies to new tabs.
-      const sessionProfileId =
+      // Why: with no explicit profile, Settings decides, so the profile scope applies to every way a tab opens.
+      const { sessionProfileId, sessionPartition } =
         options?.sessionProfileId !== undefined
-          ? options.sessionProfileId
-          : (get().defaultBrowserSessionProfileIdByHostId[
+          ? options
+          : resolveNewBrowserTabProfile(
+              get(),
+              worktreeId,
               getBrowserSessionProfileHostId(
                 get(),
                 worktreeId,
                 options?.browserRuntimeEnvironmentId
               )
-            ] ?? get().defaultBrowserSessionProfileId)
+            )
       const browserTab = buildWorkspaceFromPage(
         workspaceId,
         worktreeId,
         page,
         [page.id],
         sessionProfileId,
-        options?.sessionPartition
+        sessionPartition
       )
 
       const admitLinkPageMount = (): void => {

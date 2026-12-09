@@ -1,3 +1,4 @@
+import type * as QuirkydBrowserProviderModule from './quirkyd-browser-provider'
 import type { ProcessSpec } from '@quirky/process-host/process-spec'
 import { existsSync } from 'node:fs'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -39,7 +40,11 @@ vi.mock('@quirky/process-host', async (importOriginal) => ({
   spawnProcess: spawnProcessMock
 }))
 
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
+import {
+  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+  BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
+} from '../../shared/browser-runtime-capabilities'
 import { BROWSER_SIDECAR_OWNER_ENV } from '../../shared/browser-sidecar-lifetime'
 import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-ozone-platform'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
@@ -47,10 +52,24 @@ import { startQuirkydBrowserProvider } from './quirkyd-browser-startup'
 import { resolveQuirkydBrowserProvider } from './quirkyd-browser-provider'
 import {
   createRuntimeBrowserCommands,
+  runtimeBrowserCommandsFactorySupportsEngineCapability,
   setRuntimeBrowserCommandsFactory
 } from '../runtime/runtime-browser-commands-factory'
 
 vi.mock('./quirkyd-browser-provider', () => ({ resolveQuirkydBrowserProvider: vi.fn() }))
+
+vi.mock('electron', () => ({ app: { getPath: () => harnessRoot }, ipcMain: {} }))
+vi.mock('../browser/browser-manager', () => ({ browserManager: {} }))
+vi.mock('../browser/browser-cookie-import', () => ({
+  detectInstalledBrowsers: () => [{ family: 'chrome', profiles: [], selectedProfile: 'Default' }],
+  importCookiesFromBrowser: async () => ({ ok: true, summary: {} })
+}))
+import { browserSessionRegistry } from '../browser/browser-session-registry'
+import { browserProfileRpcFixture } from '../runtime/browser/browser-profile-rpc-test-fixture'
+
+const actual = await vi.importActual<typeof QuirkydBrowserProviderModule>(
+  './quirkyd-browser-provider'
+)
 
 const FAKE_SIDECAR = join(import.meta.dirname, '__fixtures__', 'fake-quirkyd-electron-sidecar.cjs')
 const INSTALLED_EXECUTABLE = join('/Applications', 'Quirky.app', 'Contents', 'MacOS', 'Quirky')
@@ -73,6 +92,7 @@ const AGENT_BROWSER_ENVIRONMENT_KEYS = [
 type SidecarRequest = { method: string; params: Record<string, unknown>; authToken: string | null }
 
 const host: RuntimeBrowserCommandHost = {
+  getRuntimeId: () => 'owner',
   getAgentBrowserBridge: () => null,
   // Why an id distinct from the selector: it proves the registry fences on the
   // resolved worktree id, not on whatever string the caller passed.
@@ -493,7 +513,9 @@ describe('ElectronServeBrowserProcess command routing', () => {
       browserPageId: string
     }
 
-    await commands.browserTabCurrent({ worktree: 'wt-a' })
+    await expect(commands.browserTabCurrent({ worktree: 'wt-a' })).resolves.toMatchObject({
+      tab: { browserPageId: created.browserPageId, worktreeId: 'id-wt-a' }
+    })
 
     const request = (await browserRequests()).at(-1)
     expect(request?.method).toBe('browser.tabShow')
@@ -638,3 +660,75 @@ it('forwards tab commands through startup to the Electron sidecar', async () => 
     await startup.stop()
   }
 })
+
+// Subprocess forwarding contract; executed by CI or an admitted QA machine.
+it.each([false, true])(
+  'forwards owner stamps and renegotiates per-profile cookie clear support (Google clear first: %s)',
+  async (googleFirst) => {
+    const [capability, otherCapability] = googleFirst
+      ? [BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY, BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY]
+      : [BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY, BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY]
+    const commandHost = {
+      ...host,
+      getRuntimeBrowserPageRegistry: () => new RuntimeBrowserPageRegistry()
+    }
+    browserSessionRegistry.configureForQuirkyProfile({
+      quirkyProfileId: 'fixture',
+      profileDirectory: harnessRoot
+    })
+    const owner = browserProfileRpcFixture('S2').profiles
+    const list = await owner.browserProfileList()
+    const imported = await owner.browserProfileImportFromBrowser({
+      profileId: 'default',
+      browserFamily: 'chrome'
+    })
+    await setControl({
+      capabilities: [['browser.headless.v1', capability]],
+      results: { 'browser.profileList': list, 'browser.profileImportFromBrowser': imported }
+    })
+    vi.mocked(resolveQuirkydBrowserProvider).mockImplementation((options) =>
+      actual.resolveQuirkydBrowserProvider({
+        ...options,
+        resolveInstalledElectronExecutable: async () => INSTALLED_EXECUTABLE
+      })
+    )
+    const startup = startQuirkydBrowserProvider({ userDataPath: harnessRoot })
+    await startup.ready
+    try {
+      expect(runtimeBrowserCommandsFactorySupportsEngineCapability(capability)).toBe(true)
+      expect(runtimeBrowserCommandsFactorySupportsEngineCapability(otherCapability)).toBe(false)
+      const commands = createRuntimeBrowserCommands(commandHost)
+      await commands.browserTabList({})
+      expect(await commands.browserProfileList()).toEqual(list)
+      expect(
+        await commands.browserProfileImportFromBrowser({
+          profileId: 'default',
+          browserFamily: 'chrome'
+        })
+      ).toMatchObject({ ok: true, executorRuntimeId: 'S2' })
+      const clearParams = { profileId: 'default', executorRuntimeId: 'S1' }
+      if (googleFirst) {
+        await commands.browserProfileClearGoogleCookies(clearParams)
+      } else {
+        await commands.browserProfileClearCookies(clearParams)
+      }
+      expect((await browserRequests()).at(-1)).toMatchObject({
+        method: googleFirst ? 'browser.profileClearGoogleCookies' : 'browser.profileClearCookies',
+        params: clearParams
+      })
+    } finally {
+      await startup.stop()
+    }
+    expect(runtimeBrowserCommandsFactorySupportsEngineCapability(capability)).toBe(false)
+    await setControl({ capabilities: [['browser.headless.v1', otherCapability]] })
+    const restarted = startQuirkydBrowserProvider({ userDataPath: harnessRoot })
+    await restarted.ready
+    try {
+      expect(runtimeBrowserCommandsFactorySupportsEngineCapability(capability)).toBe(false)
+      expect(runtimeBrowserCommandsFactorySupportsEngineCapability(otherCapability)).toBe(true)
+      await createRuntimeBrowserCommands(commandHost).browserTabList({})
+    } finally {
+      await restarted.stop()
+    }
+  }
+)

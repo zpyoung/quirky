@@ -47,6 +47,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserProceedCertificate',
   'browserTabShow',
   'browserTabCurrent',
+  'browserTabAnnotations',
   'browserTabSwitch',
   'browserHover',
   'browserDrag',
@@ -92,6 +93,13 @@ const BROWSER_COMMAND_NAMES = [
   'browserClipboardWrite',
   'browserDialogAccept',
   'browserDialogDismiss',
+  'browserGrabSetMode',
+  'browserGrabAwait',
+  'browserGrabCancel',
+  'browserGrabCaptureSelection',
+  'browserGrabExtractHover',
+  'browserGrabViewportBridge',
+  'browserGrabWatch',
   'browserStorageLocalGet',
   'browserStorageLocalSet',
   'browserStorageLocalClear',
@@ -111,7 +119,9 @@ const BROWSER_COMMAND_NAMES = [
   'browserProfileDelete',
   'browserProfileDetectBrowsers',
   'browserProfileImportFromBrowser',
+  'browserProfileClearGoogleCookies',
   'browserProfileClearDefaultCookies',
+  'browserProfileClearCookies',
   'browserTabClose'
 ] as const satisfies readonly (keyof RuntimeBrowserCommands)[]
 

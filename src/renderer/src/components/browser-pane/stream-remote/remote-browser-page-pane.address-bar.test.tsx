@@ -6,6 +6,7 @@ import { useAppStore } from '@/store'
 import type { BrowserPage } from '../../../../../shared/browser-workspace-types'
 import { requestBrowserFocus } from '../host-guest/browser-focus'
 import { REMOTE_BROWSER_STREAM_LIVE } from './remote-browser-stream-status'
+import type * as RemoteBrowserInputModule from './use-remote-browser-page-input'
 
 // The streamed pane's runtime machinery — stream, input, wheel, context menu, markup — is inert
 // here: this suite is about the chrome the pane wraps around it, which owns focus and the URL field.
@@ -70,20 +71,15 @@ vi.mock('./use-remote-browser-page-stream', () => ({
   useRemoteBrowserPageStream: () => ({ reconnectRemoteStream: vi.fn() })
 }))
 
-vi.mock('./use-remote-browser-page-input', () => ({
-  useRemoteBrowserPageInputQueue: () => ({
-    enqueueRemoteInput: vi.fn(),
-    clearPendingRemoteWheel: vi.fn(),
-    resetRemoteInputQueue: vi.fn(),
-    pendingRemoteWheelRef: { current: null },
-    remoteWheelFrameRef: { current: null },
-    remoteWheelInFlightRef: { current: false }
-  }),
+vi.mock('./use-remote-browser-page-input', async (importOriginal) => ({
+  ...(await importOriginal<typeof RemoteBrowserInputModule>()),
   useRemoteBrowserPageInput: () => ({
     getRemoteImagePoint: () => null,
     handleRemotePointerDown: vi.fn(),
     handleRemotePointerUp: vi.fn(),
-    handleRemoteScreenshotKeyDown: vi.fn()
+    handleRemotePointerMove: undefined,
+    handleRemoteScreenshotKeyDown: vi.fn(),
+    handleRemoteScreenshotPaste: vi.fn()
   })
 }))
 

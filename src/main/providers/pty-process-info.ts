@@ -11,6 +11,8 @@ export type PtyProcessInfo = {
   title: string
   /** Owning worktree when the provider can report it authoritatively. */
   worktreeId?: string
+  /** The QUIRKY_PANE_KEY the PTY's environment exported, when the host reports it. */
+  paneKey?: string
   /** Trusted QUIRKY_TERMINAL_HANDLE exported into this PTY, when known. */
   terminalHandle?: string
   /** Exact WSL owner reported by the PTY provider; null means native Windows. */

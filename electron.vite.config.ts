@@ -10,11 +10,10 @@ import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-view
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry-points'
+import { createSandboxedScriptBundlesPlugin } from './config/build-plugins/sandboxed-script-bundles'
 import { createPlainNodeEntryGuardPlugin } from './config/build-plugins/plain-node-entry-guard'
 import { createDevServeConfig } from './config/build-plugins/dev-serve-config'
 import { resolveBuildSourceCommit } from './config/scripts/build-source-commit.mjs'
-import { BROWSER_HEADER_REWRITE_HOSTS } from './src/shared/browser-site-hosts'
-import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from './src/shared/browser-subframe-unload'
 
 const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'stream-json',
@@ -232,16 +231,13 @@ export const electronViteConfig: UserConfig = {
           createMainBootstrapPlugin(),
           createPlainNodeEntryGuardPlugin(),
           createProcessHostDevRebuildPlugin(),
-          createDarkBuildMarkerPlugin()
+          createDarkBuildMarkerPlugin(),
+          createSandboxedScriptBundlesPlugin()
         ]
       }
     },
     define: {
       QUIRKY_BUILD_COMMIT: QUIRKY_BUILD_COMMIT_LITERAL,
-      QUIRKY_BROWSER_SUBFRAME_UNLOAD: JSON.stringify({
-        ...BROWSER_HEADER_REWRITE_HOSTS,
-        channel: BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL
-      }),
       ...DARK_BUILD_DEFINES
     },
     // Why: @xterm/headless declares "exports": null in package.json, which

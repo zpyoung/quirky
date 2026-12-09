@@ -6,6 +6,7 @@ import { mapGraphQLReactionGroups, type GitHubGraphQLReactionGroup } from '../..
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../rate-limit'
 import { assertRateLimitBudget } from './../lookup/pr-lookup-rate-limit'
 import { REVIEW_THREADS_QUERY } from './pr-review-threads-query'
+import { hasVisibleReviewBody } from './review-body-visibility'
 /**
  * Get all comments on a PR — both top-level conversation comments and inline
  * review comments (including suggestions). Uses GraphQL for review threads
@@ -107,6 +108,7 @@ export async function getPRComments(
         startLine: number | null
         originalLine: number | null
         originalStartLine: number | null
+        diffSide?: string | null
         comments: {
           nodes: {
             id: string
@@ -166,7 +168,7 @@ export async function getPRComments(
         // Why: leave undefined when the payload is incomplete so the REST review summaries stay in use.
         graphQLReviewSummaries = pullRequest
           ? (pullRequest.reviews?.nodes ?? [])
-              .filter((review) => review.body?.trim())
+              .filter((review) => hasVisibleReviewBody(review.body))
               .map((review): PRComment => ({
                 id: review.databaseId,
                 author: review.author?.login ?? 'ghost',
@@ -197,6 +199,7 @@ export async function getPRComments(
               threadId: thread.id,
               isResolved: thread.isResolved,
               isOutdated: thread.line == null,
+              side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
               // Why: GitHub nulls line/startLine when the commented code is outdated (e.g. force-push); originalLine preserves the original numbers.
               line: thread.line ?? thread.originalLine ?? undefined,
               startLine: thread.startLine ?? thread.originalStartLine ?? undefined
@@ -223,7 +226,7 @@ export async function getPRComments(
         reviewSummaries = graphQLReviewSummaries
       } else if (reviewsResult.status === 'fulfilled') {
         reviewSummaries = (JSON.parse(reviewsResult.value.stdout) as RESTReview[])
-          .filter((r) => r.body?.trim())
+          .filter((r) => hasVisibleReviewBody(r.body))
           .map((r): PRComment => ({
             id: r.id,
             author: r.user?.login ?? 'ghost',

@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { getShortcutPlatform } from '@/hooks/useShortcutLabel'
+import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
@@ -8,6 +9,7 @@ import {
   getNativeClipboardChordCommand
 } from '@/components/terminal-pane/terminal-clipboard-event-paste'
 import { iterateBrowserTextInsertionChunks } from '../../../../../shared/browser-text-insertion-chunks'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings'
 import { assertClipboardTextWithinLimitWithYield } from '../../../../../shared/clipboard-text'
 import { isEditableKeyboardTarget } from '../host-guest/browser-keyboard'
 import {
@@ -42,6 +44,7 @@ type RemoteKeyboardInput =
     }
 
 export function useRemoteBrowserPageKeyboard({
+  pickerAvailable,
   runtimeTarget,
   lifecycle,
   runtimeWorktree,
@@ -52,6 +55,7 @@ export function useRemoteBrowserPageKeyboard({
   scheduleRemoteTabInfoRefresh,
   setPaneNotice
 }: {
+  pickerAvailable: boolean
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
@@ -191,10 +195,20 @@ export function useRemoteBrowserPageKeyboard({
     if (isEditableKeyboardTarget(event.target)) {
       return
     }
-    const clipboardCommand = getNativeClipboardChordCommand(
-      event,
-      getShortcutPlatform() === 'darwin'
-    )
+    const platform = getShortcutPlatform()
+    // Leave the annotation chord for the window shortcut handler.
+    if (
+      pickerAvailable &&
+      keybindingMatchesAction(
+        'browser.annotateElement',
+        event.nativeEvent,
+        platform,
+        useAppStore.getState().keybindings
+      )
+    ) {
+      return
+    }
+    const clipboardCommand = getNativeClipboardChordCommand(event, platform === 'darwin')
     // Why: forwarding the chord would paste the host's clipboard; the native paste event carries ours.
     if (clipboardCommand === 'paste') {
       return

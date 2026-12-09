@@ -7,9 +7,10 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
 
   var shadow = host.attachShadow({ mode: 'closed' });
 
-  // Visual container for highlight/label — pointer-events:none so clicks go to host
+  // The top layer paints the outline above modal dialogs, popovers and fullscreen elements.
   var overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483647;';
+  overlay.popover = 'manual';
+  overlay.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;';
   shadow.appendChild(overlay);
 
   // Why: the highlight uses a white border with a dark outer shadow so it
@@ -67,15 +68,50 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
     // Temporarily hide the overlay to hit-test the element underneath
     host.style.pointerEvents = 'none';
     var el = document.elementFromPoint(e.clientX, e.clientY);
-    host.style.pointerEvents = 'all';
+    // Document hit-testing stops at a shadow host; closed roots stay opaque.
+    // Page code can shadow shadowRoot (e.g. a form control named "shadowRoot"); keep the deepest real hit.
+    try {
+      while (el && el.shadowRoot) {
+        var inner = el.shadowRoot.elementFromPoint(e.clientX, e.clientY);
+        if (!inner || inner === el) break;
+        el = inner;
+      }
+    } catch (err) {
+    } finally {
+      host.style.pointerEvents = 'all';
+    }
     if (el) {
       requestAnimationFrame(function() { updateHighlight(el); });
     }
   }
 
-  // Why: mousemove on the host (not document) because the host is the
-  // full-viewport click catcher that receives all pointer events.
-  host.addEventListener('mousemove', onPointerMove);
+  // Later top-layer content stacks above the outline until it is shown again.
+  function raiseOverlay(e) {
+    if (e.type === 'toggle' && e.newState !== 'open') return;
+    overlay.hidePopover();
+    overlay.showPopover();
+  }
+
+  // Top-layer content covers the host and a modal dialog makes it inert, so the page gets that input directly.
+  var PRESS_EVENTS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick', 'auxclick', 'click', 'contextmenu'];
+  function onPress(e) {
+    // Page-scripted clicks and keyboard activation (click detail 0, contextmenu button -1) keep their default.
+    if (!e.isTrusted || (e.type === 'click' && e.detail === 0) || (e.type === 'contextmenu' && e.button === -1)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if ((e.type === 'click' || e.type === 'contextmenu') && grab.onPick) grab.onPick(e);
+  }
+
+  function stopPointerInput() {
+    window.removeEventListener('mousemove', onPointerMove, true);
+    PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
+  }
+
+  overlay.showPopover();
+  window.addEventListener('toggle', raiseOverlay, true);
+  window.addEventListener('fullscreenchange', raiseOverlay, true);
+  window.addEventListener('mousemove', onPointerMove, true);
+  PRESS_EVENTS.forEach(function(type) { window.addEventListener(type, onPress, true); });
 
   var selectedAttribute = ${JSON.stringify(BROWSER_GRAB_SELECTED_ATTRIBUTE)};
   var selectedEl = null;
@@ -83,6 +119,7 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
   var previousSelectedValue = null;
   var frozenFrame = 0;
   var frozenResizeObserver = null;
+  var frozenShadowRoots = [];
 
   function refreshFrozenHighlight() {
     frozenFrame = 0;
@@ -100,6 +137,10 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
 
   function stopTrackingSelection() {
     window.removeEventListener('scroll', scheduleFrozenHighlight, true);
+    frozenShadowRoots.forEach(function(root) {
+      root.removeEventListener('scroll', scheduleFrozenHighlight, true);
+    });
+    frozenShadowRoots = [];
     window.removeEventListener('resize', scheduleFrozenHighlight, true);
     if (frozenResizeObserver) frozenResizeObserver.disconnect();
     frozenResizeObserver = null;
@@ -116,8 +157,7 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
     previousSelectedValue = null;
   }
 
-  // Store state for awaitClick/finalize/teardown access
-  window.__quirkyGrab = {
+  var grab = window.__quirkyGrab = {
     host: host,
     extractPayload: extractPayload,
     getCurrentElement: function() { return currentEl; },
@@ -126,7 +166,7 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
     // lets the cursor return to normal and prevents the crosshair from showing
     // over the dropdown menu's area in the webview.
     freezeHighlight: function(selectionId) {
-      host.removeEventListener('mousemove', onPointerMove);
+      stopPointerInput();
       host.style.pointerEvents = 'none';
       host.style.cursor = 'default';
       // Why: the outline must follow the element after the click — page and inner-box
@@ -140,6 +180,10 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
       selectedEl.setAttribute(selectedAttribute, selectionId);
       highlightBox.style.transition = 'none';
       window.addEventListener('scroll', scheduleFrozenHighlight, true);
+      frozenShadowRoots = shadowRootsAbove(selectedEl);
+      frozenShadowRoots.forEach(function(root) {
+        root.addEventListener('scroll', scheduleFrozenHighlight, true);
+      });
       window.addEventListener('resize', scheduleFrozenHighlight, true);
       if (typeof ResizeObserver === 'function') {
         frozenResizeObserver = new ResizeObserver(scheduleFrozenHighlight);
@@ -150,8 +194,12 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
         }
       }
     },
+    // Set by awaitClick to receive the next pick.
+    onPick: null,
     cleanup: function() {
-      host.removeEventListener('mousemove', onPointerMove);
+      stopPointerInput();
+      window.removeEventListener('toggle', raiseOverlay, true);
+      window.removeEventListener('fullscreenchange', raiseOverlay, true);
       stopTrackingSelection();
       try { host.remove(); } catch(e) {}
       delete window.__quirkyGrab;

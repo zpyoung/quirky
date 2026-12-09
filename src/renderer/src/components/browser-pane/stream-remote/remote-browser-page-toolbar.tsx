@@ -1,4 +1,4 @@
-import { MessageSquarePlus, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -8,7 +8,8 @@ import type { BrowserAddressBarEditSessionBinding } from '../assemble-chrome/use
 import type { BrowserPageDocLocation } from '../../../../../shared/browser-workspace-types'
 import { RemoteRuntimeEgressIndicator } from '../assemble-chrome/browser-egress-indicator'
 import { MarkupDrawButton } from '../annotate/MarkupDrawButton'
-import type { MarkupModeController } from '../annotate/useMarkupMode'
+import { BrowserAnnotateSplitButton } from '../assemble-chrome/browser-annotate-split-button'
+import type { RemoteBrowserAnnotateTools } from './use-remote-browser-page-annotate'
 
 export function RemoteBrowserPageToolbar({
   runtimeEnvironmentId,
@@ -22,9 +23,8 @@ export function RemoteBrowserPageToolbar({
   busy,
   loading,
   loadFailed,
-  markup,
-  frameUrl,
-  isActive,
+  pickerAvailable,
+  annotateTools,
   onBack,
   onForward,
   onReload
@@ -41,9 +41,8 @@ export function RemoteBrowserPageToolbar({
   busy: boolean
   loading: boolean
   loadFailed: boolean
-  markup: MarkupModeController
-  frameUrl: string | null
-  isActive: boolean
+  pickerAvailable: boolean
+  annotateTools: RemoteBrowserAnnotateTools
   onBack: () => void
   onForward: () => void
   onReload: () => void
@@ -104,38 +103,23 @@ export function RemoteBrowserPageToolbar({
         </Tooltip>
       }
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7 opacity-50"
-            aria-disabled="true"
-            aria-label={translate(
-              'auto.components.browser.pane.BrowserPane.deb5293610',
-              'Browser annotations unavailable in remote runtime'
-            )}
-            onClick={(event) => {
-              event.preventDefault()
-            }}
-          >
-            <MessageSquarePlus className="size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
-          {translate(
-            'auto.components.browser.pane.BrowserPane.8b7e6d1f5a',
-            'Browser annotations are only available in local browser tabs.'
-          )}
-        </TooltipContent>
-      </Tooltip>
-      <MarkupDrawButton
-        onClick={() => (markup.isActive ? markup.cancel() : void markup.start())}
-        disabled={!frameUrl}
-        active={markup.isActive}
-        surfaceActive={isActive}
-        className="h-7 w-7"
-      />
+      {pickerAvailable ? (
+        <BrowserAnnotateSplitButton
+          tools={annotateTools.tools}
+          markup={annotateTools.markup}
+          notes={annotateTools.notes}
+          compact
+          showTourAnchors={false}
+        />
+      ) : (
+        <MarkupDrawButton
+          onClick={annotateTools.markup.onToggle}
+          disabled={annotateTools.markup.disabled}
+          active={annotateTools.markup.active}
+          surfaceActive={annotateTools.markup.canShowDiscoveryHint}
+          className="h-7 w-7"
+        />
+      )}
     </BrowserNavigationControlRow>
   )
 }

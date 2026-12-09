@@ -28,6 +28,7 @@ export class RuntimeBrowserCommandTargets {
       | 'getAuthoritativeWindow'
       | 'retireRuntimeOwnedBrowserSessionTab'
       | 'serveBrowserTabs'
+      | 'getOffscreenBrowserBackend'
     >
   ) {}
 

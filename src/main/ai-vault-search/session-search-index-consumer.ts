@@ -7,9 +7,10 @@ import {
   type TranscriptReadOutcome,
   type TranscriptReadStart
 } from '../ai-vault/session-transcript-consumers'
+import type { SessionFileCandidate } from '../ai-vault/session-scanner-types'
 import { fileIdentity } from './session-search-file-cursor'
 import type { SessionSearchFileWrite } from './session-search-index-writer'
-import type { SessionSearchStore } from './session-search-store'
+import type { SessionSearchResumableCursor, SessionSearchStore } from './session-search-store'
 
 // File-read assumptions are checked by session-search-transcript-dependencies.test.ts.
 export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
@@ -31,7 +32,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   pi: true,
   omp: true,
   'prime-agent': true,
-  droid: true,
+  droid: false, // A .settings.json sidecar supplies model and tokens.
   cline: false, // A .messages.json sidecar supplies messages.
   devin: false, // sessions.db supplies metadata.
   kimi: false, // agents/main/wire.jsonl supplies messages.
@@ -57,10 +58,15 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
 export class SessionSearchIndexConsumer implements TranscriptConsumer {
   constructor(private readonly store: SessionSearchStore) {}
 
+  resumableOffset(candidate: SessionFileCandidate): number | null {
+    return this.store.resumableCursor(candidate)?.byteOffset ?? null
+  }
+
   beginRead(start: TranscriptReadStart): TranscriptReadConsumer | null {
     const { candidate } = start
+    // Covered at this exact stat, the index holds every byte: a replace or an append, such as a
+    // second agent's fold of a shared transcript, has nothing to add.
     if (
-      start.mode === 'replace' &&
       SELF_CONTAINED_TRANSCRIPT_AGENTS[candidate.agent] &&
       (candidate.file.sidecar === undefined || candidate.file.sidecar === 'none') &&
       this.store.coversTranscript(candidate)
@@ -78,33 +84,49 @@ export class SessionSearchIndexConsumer implements TranscriptConsumer {
         return null
       }
     }
-    const write = this.store.beginWrite(
-      candidate,
-      start.mode,
-      start.previousByteOffset,
-      start.identity
-    )
+    // A restart dropped the parser's resume point; append past our cursor once the reread proves the prefix.
+    const resume = start.mode === 'replace' ? this.provableCursor(start) : null
+    const write = resume
+      ? this.store.beginWrite(candidate, 'append', resume.byteOffset, start.identity)
+      : this.store.beginWrite(candidate, start.mode, start.previousByteOffset, start.identity)
     if (!write) {
       // A closed store, a candidate outside the retention window, or a row that
       // moved under this read. Only a row that exists has anything to record.
       this.store.setFileState(candidate.file.path, 'due')
       return null
     }
-    return new SessionSearchReadConsumer(this.store, start, write)
+    return new SessionSearchReadConsumer(this.store, start, write, resume)
+  }
+
+  private provableCursor(start: TranscriptReadStart): SessionSearchResumableCursor | null {
+    if (!start.prefixOffsets) {
+      return null
+    }
+    const cursor = this.store.resumableCursor(start.candidate)
+    return cursor && start.prefixOffsets.has(cursor.byteOffset) ? cursor : null
   }
 }
 
 class SessionSearchReadConsumer implements TranscriptReadConsumer {
   private failed = false
+  private prefixProven = false
 
   constructor(
     private readonly store: SessionSearchStore,
     private readonly start: TranscriptReadStart,
-    private readonly write: SessionSearchFileWrite
+    private readonly write: SessionSearchFileWrite,
+    private readonly resume: SessionSearchResumableCursor | null = null
   ) {}
 
+  prefixReached(offset: number, digest: string): void {
+    if (this.resume?.byteOffset === offset) {
+      this.prefixProven = digest === this.resume.prefixHash
+    }
+  }
+
   message(message: TranscriptMessage): void {
-    if (this.failed) {
+    // Until the prefix is proven, messages belong to rows this index already holds.
+    if (this.failed || (this.resume && !this.prefixProven)) {
       return
     }
     try {
@@ -128,6 +150,12 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
       return
     }
     const { candidate } = this.start
+    if (this.resume && !this.prefixProven && !outcome.incomplete) {
+      // A rewritten or unreached prefix leaves stale rows; the next pass replaces them.
+      this.write.discard()
+      this.store.setFileState(candidate.file.path, 'due')
+      return
+    }
     let committed = false
     try {
       // An incomplete read's rows are not the whole span, so the cursor must not

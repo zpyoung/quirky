@@ -119,6 +119,7 @@ describe('checks panel concrete content', () => {
       checks: [],
       checksError: null,
       checksLoading: false,
+      gitLabPipelineCheck: null,
       claimedCommentResolutionRef: { current: null },
       commentResolutionLaunchAcceptedRef: { current: false },
       comments: [],

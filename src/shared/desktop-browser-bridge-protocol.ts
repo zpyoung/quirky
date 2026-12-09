@@ -19,10 +19,14 @@ export const DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY = 'browser.desktopBridge.c
 export const DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY = 'browser.desktopBridge.expect-url.v1'
 export const DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY =
   'browser.desktopBridge.tab-create-focus.v1'
+/** Older desktops drop the attachment on methods outside their allowlist. */
+export const DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY =
+  'browser.desktopBridge.tab-annotations.v1'
 
 export const DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES: Readonly<
   Record<string, string | undefined>
 > = {
+  'browser.tabAnnotations': DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   'browser.upload': DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY,
   'browser.download': DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
 }
@@ -45,6 +49,7 @@ export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.tabList',
   'browser.tabCurrent',
   'browser.tabShow',
+  'browser.tabAnnotations',
   'browser.tabSwitch',
   'browser.tabCreate',
   'browser.tabClose',
@@ -164,3 +169,22 @@ export const DesktopBrowserBridgeResultParams = z.discriminatedUnion('ok', [
   })
 ])
 export type DesktopBrowserBridgeResultParams = z.infer<typeof DesktopBrowserBridgeResultParams>
+
+// Routed tabs can still display local files; those remain off-limits to hosts.
+// Allow chrome-error: so hosts can navigate away from failed loads.
+const HOST_REACHABLE_DOCUMENT_PROTOCOLS = new Set([
+  'http:',
+  'https:',
+  'about:',
+  'blob:',
+  'data:',
+  'chrome-error:'
+])
+
+export function isHostReachableDocument(url: string): boolean {
+  try {
+    return HOST_REACHABLE_DOCUMENT_PROTOCOLS.has(new URL(url).protocol)
+  } catch {
+    return url === ''
+  }
+}

@@ -96,6 +96,11 @@ export function filterProjectTableRowsBySelectedRepos(
   selectedRepoIds: ReadonlySet<string>
 ): GitHubProjectTable {
   const rows = table.rows.filter((row) => {
+    // drafts and restricted items belong to the Project, not a repository; keyed on kind so an
+    // older host's content-less Issue/PR rows stay hidden
+    if (row.itemType === 'DRAFT_ISSUE' || row.itemType === 'REDACTED') {
+      return true
+    }
     const resolution = resolveSelectedProjectRowRepo({
       row,
       lookupSlugMatches,

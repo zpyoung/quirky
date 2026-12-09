@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 
 type FullDiskAccessNudgeToastProps = {
   promptCount: number
@@ -32,15 +32,14 @@ export function FullDiskAccessNudgeToast({
   onClose,
   onDontShowAgain
 }: FullDiskAccessNudgeToastProps): React.JSX.Element {
-  const t = useTranslate()
   const title =
     promptCount > 1
-      ? t(
+      ? translate(
           'auto.hooks.useMacosTccPromptNotice.titleMany',
           'macOS interrupted your agents {{count}}×',
           { count: promptCount }
         )
-      : t('auto.hooks.useMacosTccPromptNotice.titleOne', 'macOS just interrupted an agent')
+      : translate('auto.hooks.useMacosTccPromptNotice.titleOne', 'macOS just interrupted an agent')
 
   return (
     <div className="@container relative w-[26rem] max-w-full rounded-lg border border-border bg-popover px-3.5 py-3.5 text-popover-foreground shadow-floating">
@@ -50,7 +49,7 @@ export function FullDiskAccessNudgeToast({
         className="absolute top-2 right-2 size-7"
         data-close-button
         onClick={onClose}
-        aria-label={t('auto.hooks.useMacosTccPromptNotice.close', 'Close')}
+        aria-label={translate('auto.hooks.useMacosTccPromptNotice.close', 'Close')}
       >
         <X className="size-3.5" />
       </Button>
@@ -59,7 +58,7 @@ export function FullDiskAccessNudgeToast({
         <div className="min-w-0 space-y-1 pr-6">
           <div className="text-[13.5px] leading-snug font-semibold">{title}</div>
           <p className="text-[12.5px] leading-snug text-muted-foreground">
-            {t(
+            {translate(
               'auto.hooks.useMacosTccPromptNotice.subtitle',
               'Full Disk Access stops these file prompts.'
             )}
@@ -77,14 +76,14 @@ export function FullDiskAccessNudgeToast({
           className="h-auto min-h-8 max-w-full whitespace-normal"
           onClick={onEnable}
         >
-          {t('auto.hooks.useMacosTccPromptNotice.enable', 'Turn on Full Disk Access')}
+          {translate('auto.hooks.useMacosTccPromptNotice.enable', 'Turn on Full Disk Access')}
         </Button>
         <button
           type="button"
           className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
           onClick={onDontShowAgain}
         >
-          {t('auto.hooks.useMacosTccPromptNotice.dismiss', "Don't show again")}
+          {translate('auto.hooks.useMacosTccPromptNotice.dismiss', "Don't show again")}
         </button>
       </div>
     </div>

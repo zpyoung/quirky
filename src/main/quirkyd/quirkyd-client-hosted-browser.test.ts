@@ -296,6 +296,12 @@ it('keeps the engine’s own per-workspace current tab where no desktop page is 
     tab: { browserPageId: 'engine-page' }
   })
   expect(engine.browserTabCurrent).toHaveBeenCalledWith({ worktree: 'id:wt-a' })
+  await expect(commands.browserTabAnnotations({ worktree: 'id:wt-a' })).resolves.toMatchObject({
+    tab: { browserPageId: 'engine-page' }
+  })
+  await expect(commands.browserTabAnnotations({ worktree: 'id:wt-c' })).rejects.toMatchObject({
+    code: 'browser_annotations_unavailable'
+  })
   await startup.stop()
 })
 

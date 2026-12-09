@@ -76,7 +76,9 @@ describe('computer RPC methods', () => {
     computerMocks.openComputerUsePermissions.mockReturnValue(result)
 
     await expect(call('computer.permissions', { id: 'accessibility' })).resolves.toBe(result)
-    expect(computerMocks.openComputerUsePermissions).toHaveBeenCalledWith('accessibility')
+    expect(computerMocks.openComputerUsePermissions).toHaveBeenCalledWith('accessibility', {
+      skipGranted: false
+    })
   })
 
   it('returns computer-use permission status', async () => {

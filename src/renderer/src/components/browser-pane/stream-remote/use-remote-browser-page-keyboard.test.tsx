@@ -9,14 +9,22 @@ import { useRemoteBrowserPageKeyboard } from './use-remote-browser-page-keyboard
 const callRuntimeRpc = vi.hoisted(() => vi.fn(async () => ({})))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc }))
 vi.mock('@/hooks/useShortcutLabel', () => ({ getShortcutPlatform: () => 'linux' }))
+vi.mock('@/store', () => ({
+  useAppStore: { getState: () => ({ keybindings: { 'browser.annotateElement': ['Alt+K'] } }) }
+}))
 
 const { lifecycle } = createHarness()
 lifecycle.tokens.setRemotePage('page-a')
 
-function StreamedFrame(): React.JSX.Element {
+function StreamedFrame({
+  pickerAvailable = false
+}: {
+  pickerAvailable?: boolean
+}): React.JSX.Element {
   const { enqueueRemoteInput } = useRemoteBrowserPageInputQueue()
   const { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste } =
     useRemoteBrowserPageKeyboard({
+      pickerAvailable,
       runtimeTarget: () => ({ kind: 'environment', environmentId: 'environment-a' }),
       lifecycle,
       runtimeWorktree: 'worktree-a',
@@ -69,6 +77,21 @@ describe('streamed browser page keyboard input', () => {
       ['browser.keyboardInsertText', { worktree: 'worktree-a', page: 'page-a', text: 'XYZ' }],
       ['browser.keypress', { worktree: 'worktree-a', page: 'page-a', key: 'b' }]
     ])
+  })
+
+  it('leaves the remapped annotation shortcut to the pane only when its picker is available', async () => {
+    const { rerender } = render(<StreamedFrame pickerAvailable />)
+    const shortcut = { key: 'k', code: 'KeyK', altKey: true }
+
+    expect(fireEvent.keyDown(screen.getByTestId('frame'), shortcut)).toBe(true)
+    rerender(<StreamedFrame />)
+    expect(fireEvent.keyDown(screen.getByTestId('frame'), shortcut)).toBe(false)
+
+    await waitFor(() =>
+      expect(sentInput()).toEqual([
+        ['browser.keypress', { worktree: 'worktree-a', page: 'page-a', key: 'Alt+k' }]
+      ])
+    )
   })
 
   it('splits a large paste so no request exceeds the runtime socket frame', async () => {

@@ -13,12 +13,13 @@ import {
 } from './browser-popup-new-tab-intent'
 import { openPopupInSystemBrowser } from './browser-popup-system-browser'
 import { SAFE_POPUP_WINDOW_OPTIONS, safeOrigin } from './browser-manager-types'
-import type { PopupChildWindowOptions } from './popup-origin-bar-window'
-import { discardPopupChildWindow, popupChildOpener } from './browser-popup-child-replacement'
 import { BrowserManagerNavigation } from './browser-manager-navigation'
-import { allowNativeBrowserPopup, isNativeBrowserPopupRequest } from './browser-popup-native-window'
 import { isBrowserRouteGuestPopup } from './browser-route-guest-popup-ownership'
 import { requestBrowserExternalAppLaunch } from './browser-external-app-launch'
+import {
+  buildManagedGuestChildPopupResponse,
+  resolveGuestNoOpenerPopup
+} from './browser-guest-noopener-popup'
 
 export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavigation {
   protected installGuestPopupPolicy(guest: Electron.WebContents): () => void {
@@ -44,6 +45,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       const observed = gesture.consume()
       const initiatedByDesktopUser = observed?.byAgent === false
       const request = { url, frameName, disposition, postBody }
+      const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, features })
+      const canReroute = !noOpener.preserveSandbox
       const ownerContext = this.resolvePopupOwnerContext(guest.id)
       const browserTabId = ownerContext?.browserTabId ?? null
       const externalUrl = normalizeExternalBrowserUrl(url)
@@ -53,56 +56,44 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         )
       }
       if (
+        canReroute &&
         externalUrl &&
         isSystemBrowserChordPopupRequest({ disposition, postBody }, systemBrowserChord)
       ) {
         openExternal(externalUrl)
         return { action: 'deny' }
       }
-      if (this.openNewTabPopup(guest, request, observed)) {
+      if (
+        canReroute &&
+        this.openNewTabPopup(guest, request, observed, noOpener.isGuestNoOpener ? null : undefined)
+      ) {
         return { action: 'deny' }
       }
 
       // Why: file URLs are fine for in-pane previews, but must not spawn native child windows targeting local paths.
       const canOpenAsChild = normalizeBrowserPopupUrl(url) !== null
       if (browserTabId && canOpenAsChild) {
-        const popupOptions = initiatedByDesktopUser
-          ? SAFE_POPUP_WINDOW_OPTIONS
-          : { ...SAFE_POPUP_WINDOW_OPTIONS, show: false }
-        const openAsTabWithoutOpener = (
-          options: PopupChildWindowOptions
-        ): Electron.WebContents | null =>
-          this.openNewTabPopup(guest, request, observed, popupChildOpener(options))
-            ? discardPopupChildWindow(options, url)
-            : null
-        if (isNativeBrowserPopupRequest({ disposition, features, frameName })) {
-          return allowNativeBrowserPopup({
-            opener: guest,
-            options: popupOptions,
-            background: disposition === 'background-tab',
-            canPresent: () => Boolean(this.resolvePopupOwnerContext(guest.id)),
-            onCreated: (options) =>
-              openAsTabWithoutOpener(options) ??
-              this.createPopupChildWindowWithOriginBar(guest, url, options)
-          })
-        }
-        // Why: OAuth may request size/position, but content must not create deceptive or inescapable native chrome.
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: popupOptions,
-          // Why: default child windows lack an address bar; host in an Quirky origin-bar window so the destination is verifiable.
-          createWindow: (options: PopupChildWindowOptions) =>
-            openAsTabWithoutOpener(options) ??
-            this.createPopupChildWindowWithOriginBar(guest, url, {
-              ...options,
-              show: popupOptions.show,
-              // Link-created contents have no inherited session until we bind the opener's jar.
-              webPreferences: { ...options.webPreferences, session: guest.session }
-            })
-        }
-      } else if (externalUrl && !postBody && initiatedByDesktopUser) {
+        return buildManagedGuestChildPopupResponse({
+          guest,
+          url,
+          frameName,
+          disposition,
+          features,
+          referrer,
+          noOpener,
+          baseOptions: initiatedByDesktopUser
+            ? SAFE_POPUP_WINDOW_OPTIONS
+            : { ...SAFE_POPUP_WINDOW_OPTIONS, show: false },
+          hasOwner: () => Boolean(this.resolvePopupOwnerContext(guest.id)),
+          tryOpenAsTabWithoutOpener: (childOpener) =>
+            this.openNewTabPopup(guest, request, observed, childOpener),
+          createChildWindow: (options) =>
+            this.createPopupChildWindowWithOriginBar(guest, url, options)
+        })
+      } else if (canReroute && externalUrl && !postBody && initiatedByDesktopUser) {
         openExternal(externalUrl)
       } else if (
+        !canReroute ||
         externalUrl ||
         !this.requestExternalAppLaunch(guest, url, () => referrer.url || null)
       ) {
@@ -146,15 +137,21 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     observed: ObservedBrowserGuestGesture | null,
     childOpener?: Electron.WebFrameMain | null
   ): boolean {
-    const owner = this.resolvePopupOwnerContext(guest.id)
-    const url =
-      normalizeExternalBrowserUrl(request.url) ??
-      (isLocalFileLinkFromLocalPage(guest, request.url) ? request.url : null)
     const tabRequest =
       childOpener === undefined
         ? isNewBrowserTabPopupIntent(request)
         : childOpener === null && isBrowserTabPopupRequest(request)
-    if (!owner || !url || !tabRequest) {
+    if (!tabRequest) {
+      return false
+    }
+    const owner = this.resolvePopupOwnerContext(guest.id)
+    if (!owner) {
+      return false
+    }
+    const url =
+      normalizeExternalBrowserUrl(request.url) ??
+      (isLocalFileLinkFromLocalPage(guest, request.url) ? request.url : null)
+    if (!url) {
       return false
     }
     const downloading = this.isAwaitingDownloadFrom(guest.id, owner.rootGuestWebContentsId)

@@ -1,22 +1,13 @@
 import type { IpcRenderer } from 'electron'
+import { isHeaderRewriteSiteHost } from '../shared/browser-site-hosts'
+import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser-subframe-unload'
 
 const { ipcRenderer }: { ipcRenderer: Pick<IpcRenderer, 'send'> } = require('electron')
 
-declare const QUIRKY_BROWSER_SUBFRAME_UNLOAD: {
-  exact: readonly string[]
-  domains: readonly string[]
-  channel: string
-}
-
-if (!process.isMainFrame) {
-  const hostname = location.hostname.toLowerCase()
-  const { exact, domains, channel } = QUIRKY_BROWSER_SUBFRAME_UNLOAD
-  if (
-    exact.includes(hostname) ||
-    domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`))
-  ) {
-    window.addEventListener('pagehide', () => ipcRenderer.send(channel))
-  }
+if (!process.isMainFrame && isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
+  window.addEventListener('pagehide', () =>
+    ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
+  )
 }
 
 let reportedVisibility: DocumentVisibilityState | undefined

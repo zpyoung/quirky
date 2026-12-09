@@ -19,6 +19,8 @@ export type QuirkydBrowserProvider = {
   factory: RuntimeBrowserCommandsFactory
   isAvailable(): boolean
   identity?(): RuntimeBrowserIdentity | null
+  /** Engine-served capabilities, such as the cookie clears, that an older browser engine lacks. */
+  supportsEngineCapability?(capability: string): boolean
   stop(): Promise<void>
 }
 
@@ -180,6 +182,7 @@ async function startElectronServeProvider(
   return {
     kind: 'electron',
     identity: () => processHandle.identity(),
+    supportsEngineCapability: (capability) => processHandle.supportsEngineCapability(capability),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),
     stop: async () => {

@@ -90,8 +90,12 @@ export class BrowserGrabSessionController {
   awaitGrabSelection(
     browserTabId: string,
     opId: string,
-    guest: Electron.WebContents
+    guest: Electron.WebContents,
+    signal?: AbortSignal
   ): Promise<BrowserGrabResult> {
+    if (signal?.aborted) {
+      return Promise.resolve({ opId, kind: 'cancelled', reason: 'user' })
+    }
     // Why: only one active grab operation per tab prevents race conditions
     // where a late click from a previous operation resolves the wrong Promise.
     const existing = this.activeGrabOps.get(browserTabId)
@@ -168,21 +172,24 @@ export class BrowserGrabSessionController {
         }
       }
 
-      // Why: only cancel on main-frame navigations. Subframe navigations
-      // (e.g., iframe ads loading) should not spuriously cancel the grab.
+      // Subframe loads and in-place URL updates (scroll spies) keep the overlay's document.
       const handleNavigation = (
         _event: unknown,
         _url: unknown,
-        _isInPlace: unknown,
+        isInPlace: boolean,
         isMainFrame: boolean
       ): void => {
-        if (isMainFrame) {
+        if (isMainFrame && !isInPlace) {
           settleOnce({ opId, kind: 'cancelled', reason: 'navigation' })
         }
       }
 
       const handleDestroyed = (): void => {
         settleOnce({ opId, kind: 'cancelled', reason: 'evicted' })
+      }
+
+      const handleAbort = (): void => {
+        settleOnce({ opId, kind: 'cancelled', reason: 'user' })
       }
 
       const timeoutId = setTimeout(() => {
@@ -198,6 +205,7 @@ export class BrowserGrabSessionController {
       guest.on('destroyed', handleDestroyed)
 
       const cleanup = (preserveOverlay?: boolean): void => {
+        signal?.removeEventListener('abort', handleAbort)
         try {
           guest.off('did-start-navigation', handleNavigation)
           guest.off('destroyed', handleDestroyed)
@@ -213,7 +221,7 @@ export class BrowserGrabSessionController {
         }
         try {
           if (!guest.isDestroyed()) {
-            void guest.executeJavaScript(buildGuestOverlayScript('teardown'))
+            void guest.executeJavaScript(buildGuestOverlayScript('teardown')).catch(() => {})
           }
         } catch {
           // Best-effort overlay removal
@@ -228,6 +236,7 @@ export class BrowserGrabSessionController {
         cleanup
       }
       this.activeGrabOps.set(browserTabId, op)
+      signal?.addEventListener('abort', handleAbort, { once: true })
       void awaitGuestClick()
     })
   }

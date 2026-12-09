@@ -29,6 +29,19 @@ export type GitObjectQuarantine = {
   run: <T>(command: (env: GitObjectQuarantineEnv | undefined) => Promise<T>) => Promise<T>
 }
 
+/** A Git that exited with a status ended on its own; a deadline, abort or overflow kill has no status. */
+export function exitedWithStatus(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'number' &&
+    // A signalled or killed child can still carry a numeric code from some runners.
+    !('signal' in error && error.signal) &&
+    !('killed' in error && error.killed === true)
+  )
+}
+
 // Why inside `objects/` with a `tmp_objdir` prefix: that is where Git puts its own
 // quarantine dirs, it is on the Git host for native, WSL and SSH alike, and
 // `git gc` (2.35+) expires stale `tmp_*` dirs too.

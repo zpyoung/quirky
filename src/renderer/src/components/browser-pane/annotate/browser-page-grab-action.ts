@@ -1,9 +1,10 @@
 import type { MutableRefObject } from 'react'
 import type {
-  BrowserGrabPayload,
-  BrowserGrabScreenshot
+  BrowserExtractHoverResult,
+  BrowserGrabPayload
 } from '../../../../../shared/browser-grab-types'
 import { formatGrabPayloadAsText } from './GrabConfirmationSheet'
+import { translate } from '@/i18n/i18n'
 import type { GrabModeHook } from './useGrabMode'
 import type { BrowserPageGrabToastState, GrabIntent } from '../describe-page/browser-page-types'
 
@@ -31,18 +32,37 @@ export function runBrowserGrabActionShortcut({
   if (grabIntent === 'annotate') {
     return
   }
+  const operationToken = grab.getOperationToken()
+  const toolTargetId = toolTargetIdRef.current
   const copyFromPayload = (payload: BrowserGrabPayload): void => {
+    if (!grab.isCurrentOperationToken(operationToken)) {
+      return
+    }
     if (key === 'c') {
       const text = formatGrabPayloadAsText(payload)
       void window.api.ui.writeClipboardText(text)
       recordFeatureInteraction('browser-grab')
-      showGrabToast('Copied', 'success', payload)
+      showGrabToast(
+        translate(
+          'auto.components.browser.pane.annotate.use.browser.page.grab.annotations.0c7b9b2b7a',
+          'Copied'
+        ),
+        'success',
+        payload
+      )
     } else {
       const dataUrl = payload.screenshot?.dataUrl
       if (dataUrl?.startsWith('data:image/png;base64,')) {
         void window.api.ui.writeClipboardImage(dataUrl)
         recordFeatureInteraction('browser-grab')
-        showGrabToast('Screenshotted', 'success', payload)
+        showGrabToast(
+          translate(
+            'auto.components.browser.pane.annotate.use.browser.page.grab.annotations.c937229f19',
+            'Screenshotted'
+          ),
+          'success',
+          payload
+        )
       } else {
         showGrabToast('No screenshot available', 'error', payload)
       }
@@ -67,30 +87,39 @@ export function runBrowserGrabActionShortcut({
   } else {
     // armed/awaiting — extract hovered element via IPC without clicking
     void (async () => {
-      let result: Awaited<ReturnType<typeof window.api.browser.extractHoverPayload>>
+      let result: BrowserExtractHoverResult
       try {
-        result = await window.api.browser.extractHoverPayload({
-          browserPageId: toolTargetIdRef.current
+        result = await grab.transport.extractHoverPayload({
+          browserPageId: toolTargetId
         })
       } catch {
+        if (!grab.isCurrentOperationToken(operationToken)) {
+          return
+        }
         // Why: the guest can be destroyed or the IPC channel torn down mid-shortcut; surface it like a miss instead of an unhandled rejection.
         showGrabToast('Could not read the hovered element', 'error')
+        return
+      }
+      if (!grab.isCurrentOperationToken(operationToken)) {
         return
       }
       if (!result.ok) {
         showGrabToast('No element hovered', 'error')
         return
       }
-      const payload = result.payload as BrowserGrabPayload
+      let payload = result.payload
 
       if (key === 's') {
         try {
-          const ssResult = await window.api.browser.captureSelectionScreenshot({
-            browserPageId: toolTargetIdRef.current,
+          const ssResult = await grab.transport.captureSelectionScreenshot({
+            browserPageId: toolTargetId,
             rect: payload.target.rectViewport
           })
+          if (!grab.isCurrentOperationToken(operationToken)) {
+            return
+          }
           if (ssResult.ok) {
-            payload.screenshot = ssResult.screenshot as BrowserGrabScreenshot
+            payload = { ...payload, screenshot: ssResult.screenshot }
           }
         } catch {
           // Screenshot failure is non-fatal for the copy flow

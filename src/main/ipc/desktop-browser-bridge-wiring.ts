@@ -9,8 +9,10 @@ import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
-  isDesktopBrowserBridgeMethod
+  isDesktopBrowserBridgeMethod,
+  isHostReachableDocument
 } from '../../shared/desktop-browser-bridge-protocol'
 import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from '../../shared/desktop-browser-bridge-file-transfer-protocol'
 import { DesktopBrowserBridgeHostFiles } from '../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
@@ -28,10 +30,7 @@ import {
   DesktopBrowserBridgeManager,
   type DesktopBrowserBridgeCandidate
 } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
-import {
-  executeDesktopBrowserBridgeRequest,
-  isHostReachableDocument
-} from '../browser/desktop-browser-bridge/desktop-browser-bridge-executor'
+import { executeDesktopBrowserBridgeRequest } from '../browser/desktop-browser-bridge/desktop-browser-bridge-executor'
 import { rendererResolveRemoteCliWorkspace } from '../browser/desktop-browser-bridge/desktop-browser-bridge-renderer-scope'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -145,6 +144,7 @@ export function installDesktopBrowserBridge(options: {
             DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
           ]

@@ -6,11 +6,7 @@ import { CLI_MAIN_ENTRY_NAMES } from './plain-node-entry-guard'
 export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   index: resolve('src/main/index.ts'),
   // Why: sandboxed webview preloads cannot load Rollup helper chunks.
-  'browser-window-close-preload': resolve('src/preload/browser-window-close.ts'),
-  'browser-passkey-request-preload': resolve('src/preload/browser-passkey-request.ts'),
-  'browser-session-frame-preload': resolve('src/preload/browser-session-frame.ts'),
   'doc-preview-link-preload': resolve('src/preload/doc-preview-link.ts'),
-  'browser-offscreen-page-preload': resolve('src/preload/browser-offscreen-page.ts'),
   'daemon-entry': resolve('src/main/daemon/daemon-entry.ts'),
   'plugin-host-entry': resolve('src/main/plugins/plugin-host-entry.ts'),
   'computer-sidecar': resolve('src/main/computer/sidecar-entry.ts'),

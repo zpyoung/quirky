@@ -43,7 +43,8 @@ describe('default-session proxy request guard', () => {
       () => new Promise<void>((resolve) => (finishWrite = resolve))
     )
     resetSessionProxyApplicationForTests(proxySession)
-    installElectronProxyRequestGuard(proxySession as never)
+    const onRequest = vi.fn()
+    installElectronProxyRequestGuard(proxySession as never, undefined, onRequest)
 
     const applying = applyProxySettingsToSession(
       proxySession,
@@ -52,12 +53,14 @@ describe('default-session proxy request guard', () => {
     )
     const callback = vi.fn()
     request(callback)
+    expect(onRequest).toHaveBeenCalledOnce()
     expect(callback).not.toHaveBeenCalled()
 
     await vi.waitFor(() => expect(proxySession.setProxy).toHaveBeenCalledOnce())
     finishWrite?.()
     await applying
     await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({}))
+    expect(onRequest).toHaveBeenCalledOnce()
   })
 
   it('does not release a held request if the next proxy transition starts as its wait settles', async () => {

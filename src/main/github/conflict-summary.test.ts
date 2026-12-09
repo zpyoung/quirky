@@ -427,7 +427,32 @@ describe('getPRConflictSummary caching', () => {
 
     expect(spawnCount('merge-tree')).toBe(2)
     expect(scratchFolderPrefixes).toEqual([])
-    expect(gitExecFileAsyncMock.mock.calls.filter(([, options]) => options?.env)).toEqual([])
+    for (const [, options] of gitExecFileAsyncMock.mock.calls) {
+      expect(options?.env ?? {}).not.toHaveProperty('GIT_OBJECT_DIRECTORY')
+    }
+  })
+
+  it('reads conflict-preview Git offline and ignores partial output from a killed merge-tree', async () => {
+    mockGitDispatch({
+      'merge-tree': () =>
+        Promise.reject(
+          Object.assign(new Error('timed out'), {
+            killed: true,
+            signal: 'SIGTERM',
+            stdout: 'tree-oid\u0000src/partial.ts\u0000'
+          })
+        )
+    })
+
+    await expect(deriveSummary('head-oid-1')).resolves.toBeUndefined()
+
+    const probes = gitExecFileAsyncMock.mock.calls.filter(([argv]) =>
+      ['merge-base', 'rev-list', 'merge-tree'].includes(argv[0])
+    )
+    expect(probes.length).toBeGreaterThan(0)
+    for (const [, options] of probes) {
+      expect(options?.env).toMatchObject({ GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' })
+    }
   })
 
   it('runs the legacy merge-tree fallback against the scratch object store too', async () => {
@@ -455,7 +480,7 @@ describe('getPRConflictSummary caching', () => {
         ([argv]) => argv[0] === 'merge-tree' && !argv.includes('--merge-base')
       )
       expect(legacy).toHaveLength(2)
-      expect(legacy[0]?.[1]?.env).toBeUndefined()
+      expect(legacy[0]?.[1]?.env).not.toHaveProperty('GIT_OBJECT_DIRECTORY')
       expect(legacy[1]?.[1]?.env).toMatchObject({
         GIT_OBJECT_DIRECTORY: expect.stringContaining(
           join(commonDir, 'objects', 'tmp_objdir-quirky-merge-tree-')

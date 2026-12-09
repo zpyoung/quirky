@@ -18,6 +18,7 @@ import { registerTypstLanguage } from './monaco-languages/register-typst'
 import { registerVueLanguage } from './monaco-languages/register-vue'
 import { installMonacoDelayerCancellationGuard } from './monaco-delayer-cancellation-guard'
 import { installMonacoDiffEditorDisposalGuard } from './monaco-diff-editor-disposal'
+import { installMonacoDiffViewportTokenization } from './monaco-diff-viewport-tokenization'
 import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview-options'
 import { installMonacoContextMenuPaste } from '@/components/editor/install-monaco-context-menu-paste'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
@@ -91,6 +92,7 @@ runMonacoSetupSteps([
   ['shell Markdown alias registration', () => registerShellMarkdownAliases(monaco)],
   ['delayer cancellation guard', installMonacoDelayerCancellationGuard],
   ['diff editor disposal guard', () => installMonacoDiffEditorDisposalGuard(monaco)],
+  ['diff viewport tokenization', () => installMonacoDiffViewportTokenization(monaco)],
   ['peek references preview options', installMonacoPeekReferencesPreviewOptions],
   // Why: Monaco's built-in context-menu Paste reads navigator.clipboard, which is blocked in
   // Quirky's sandboxed renderer. Route it through the trusted IPC bridge so right-click Paste

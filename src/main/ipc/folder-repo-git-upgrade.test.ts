@@ -35,9 +35,9 @@ vi.mock('../git/repo', async (importOriginal) => {
   const actual = await importOriginal<typeof GitRepo>()
   return {
     ...actual,
-    isGitRepoAsync: (path: string) => {
+    inspectGitRepoAccessAsync: (path: string) => {
       gitProbes.push(path)
-      return trackGitCheck(actual.isGitRepoAsync(path))
+      return trackGitCheck(actual.inspectGitRepoAccessAsync(path))
     },
     getGitRepoRootAsync: (path: string) => trackGitCheck(actual.getGitRepoRootAsync(path))
   }

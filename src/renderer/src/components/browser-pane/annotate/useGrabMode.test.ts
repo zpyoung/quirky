@@ -66,7 +66,7 @@ describe('useGrabMode', () => {
         browser: {
           setGrabMode,
           awaitGrabSelection: vi.fn(() => new Promise(() => {})),
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })
@@ -102,7 +102,7 @@ describe('useGrabMode', () => {
         browser: {
           setGrabMode: vi.fn(async () => ({ ok: false, reason: 'injection-failed' })),
           awaitGrabSelection: vi.fn(),
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })
@@ -131,7 +131,7 @@ describe('useGrabMode', () => {
       enabled ? pendingEnable : ({ ok: true } as const)
     )
     const awaitGrabSelection = vi.fn(() => new Promise(() => {}))
-    const cancelGrab = vi.fn()
+    const cancelGrab = vi.fn(async () => true)
     vi.doMock('react', () => harness.react)
     vi.doMock('@/hooks/useMountedRef', () => ({
       useMountedRef: () => ({ current: true })
@@ -172,7 +172,7 @@ describe('useGrabMode', () => {
     const harness = createReactHookHarness()
     const setGrabMode = vi.fn(async () => ({ ok: true }))
     const awaitGrabSelection = vi.fn(() => new Promise(() => {}))
-    const cancelGrab = vi.fn()
+    const cancelGrab = vi.fn(async () => true)
     vi.doMock('react', () => harness.react)
     vi.doMock('@/hooks/useMountedRef', () => ({
       useMountedRef: () => ({ current: true })
@@ -241,7 +241,7 @@ describe('useGrabMode', () => {
           setGrabMode: vi.fn(async () => ({ ok: true })),
           awaitGrabSelection,
           captureSelectionScreenshot,
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })
@@ -291,7 +291,7 @@ describe('useGrabMode', () => {
         browser: {
           setGrabMode,
           awaitGrabSelection: vi.fn(() => new Promise(() => {})),
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })
@@ -344,7 +344,7 @@ describe('useGrabMode', () => {
         browser: {
           setGrabMode,
           awaitGrabSelection: vi.fn(() => new Promise(() => {})),
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })

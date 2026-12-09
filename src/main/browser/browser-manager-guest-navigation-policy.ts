@@ -2,7 +2,7 @@ import {
   normalizeBrowserNavigationUrl,
   toSecureCertificateEndpoint
 } from '../../shared/browser-url'
-import { isChromiumInternalErrorUrl } from './browser-manager-types'
+import { isChromiumInternalErrorUrl, isStartedByOwnPage } from './browser-manager-types'
 import {
   BrowserManagerGuestPopupPolicy,
   isLocalFileLinkFromLocalPage
@@ -71,7 +71,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
       }
-      this.updatePendingNavigationForRedirect(guest.id, url)
+      this.updatePendingNavigationForRedirect(
+        guest.id,
+        url,
+        isStartedByOwnPage(guest, event.initiator)
+      )
       void this.retargetTabIdentity(guest, url)
     }
 
@@ -149,7 +153,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       }
       // Why: getURL() still reports the previous committed URL until this navigation commits, so
       // every UA writer must read the in-flight target or they disagree about the tab's host.
-      this.startPendingNavigation(guest.id, url)
+      this.startPendingNavigation(guest.id, url, isStartedByOwnPage(guest, event.initiator))
       void this.presentTabIdentityAtNavigationStart(guest, url, isInPlace)
       this.certificateTrustController?.onMainFrameNavigationStarted(guest.id)
       // Why: a pre-registration failure belongs only to its own nav; a replacement nav must not replay it.

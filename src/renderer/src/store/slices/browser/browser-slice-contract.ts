@@ -1,4 +1,8 @@
 import type { StateCreator } from 'zustand'
+import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser-profile-scope'
+
+/** What a new tab opens on; a partition only when it must not be derived from the profile. */
+export type NewBrowserTabProfile = { sessionProfileId: string | null; sessionPartition?: string }
 import type { AppState } from '../../types'
 import type {
   BrowserCertificateFailure,
@@ -14,10 +18,7 @@ import type {
 } from '../../../../../shared/browser-workspace-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session-state-types'
 import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-doc-history'
-import type {
-  BrowserAnnotationIntent,
-  BrowserPageAnnotation
-} from '../../../../../shared/browser-grab-types'
+import type { BrowserPageAnnotation } from '../../../../../shared/browser-grab-types'
 import type {
   BrowserPageConversionLeg,
   BrowserPageConversionTarget
@@ -120,6 +121,19 @@ export type BrowserCookieImportExecutionResult = BrowserCookieImportResult & {
   executionMachine: 'client' | 'remote'
   executionRemoteEnvironment: boolean
 }
+
+/** A page browsing through an SSH host keeps cookies in that host's jar, not the profile's. */
+export type BrowserSshPageCookieImportRoute = {
+  sshTargetId: string
+  hostLabel: string
+}
+
+/** The jar a page's own import fills; Settings imports (no route) follow the Settings host instead. */
+export type BrowserPageCookieImportRoute =
+  | { kind: 'local' }
+  | ({ kind: 'ssh' } & BrowserSshPageCookieImportRoute)
+  /** A server's page this desktop hosts: its jar depends on the page's profile and network host. */
+  | { kind: 'client-host'; environmentId: string; browserPageId: string; hostLabel: string }
 
 export type BrowserSlice = {
   browserTabsByWorktree: Record<string, BrowserWorkspace[]>
@@ -224,7 +238,7 @@ export type BrowserSlice = {
   updateBrowserPageAnnotation: (
     pageId: string,
     annotationId: string,
-    patch: { comment: string; intent: BrowserAnnotationIntent }
+    patch: Pick<BrowserPageAnnotation, 'comment' | 'intent' | 'imagePaths'>
   ) => void
   deleteBrowserPageAnnotation: (pageId: string, annotationId: string) => void
   clearBrowserPageAnnotations: (pageId: string) => void
@@ -253,13 +267,33 @@ export type BrowserSlice = {
     error: string | null
   } | null
   /** Loads one host's profiles; defaults to the host Browser settings is showing. */
-  fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void>
+  fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void | {
+    hostId: ExecutionHostId
+    environmentId: string
+    pairingRevision: number | undefined
+    profiles: BrowserSessionProfile[]
+    executorRuntimeId?: string
+  }>
+  /** Creates on hostId's browser, or the Settings host's when omitted. */
   createBrowserSessionProfile: (
     scope: 'isolated' | 'imported',
-    label: string
+    label: string,
+    hostId?: ExecutionHostId
   ) => Promise<BrowserSessionProfile | null>
   deleteBrowserSessionProfile: (profileId: string) => Promise<boolean>
-  importCookiesToProfile: (profileId: string) => Promise<BrowserCookieImportExecutionResult>
+  /** A repo's or workspace's own local profile, at once; a placeholder until main first creates it. */
+  ensureManagedBrowserSessionProfile: (
+    owner: ManagedBrowserProfileOwner,
+    label: string
+  ) => NewBrowserTabProfile
+  /** A removed repo's or workspace's own profile goes with it, whichever host ran the removal. */
+  deleteManagedBrowserSessionProfile: (owner: ManagedBrowserProfileOwner) => Promise<void>
+  /** Managed profiles main has not finished creating; their pages must not mount on any other partition. */
+  managedBrowserProfileStatusById: Record<string, 'pending' | 'failed'>
+  importCookiesToProfile: (
+    profileId: string,
+    pageRoute?: BrowserPageCookieImportRoute | null
+  ) => Promise<BrowserCookieImportExecutionResult>
   clearBrowserSessionImportState: () => void
   detectedBrowsers: {
     family: string
@@ -275,9 +309,17 @@ export type BrowserSlice = {
   importCookiesFromBrowser: (
     profileId: string,
     browserFamily: string,
-    browserProfile?: string
+    browserProfile?: string,
+    pageRoute?: BrowserPageCookieImportRoute | null
   ) => Promise<BrowserCookieImportExecutionResult>
-  clearDefaultSessionCookies: () => Promise<boolean>
+  /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
+  clearBrowserProfileCookies: (target: {
+    hostId: ExecutionHostId
+    profileId: string
+    pairingRevision?: number
+    /** The paired server advertises browser.profile-cookie-clear.v1. */
+    serverClearsAnyProfile?: boolean
+  }) => Promise<boolean>
   browserUrlHistory: BrowserHistoryEntry[]
   /** A load or route change counts one visit; a title or icon refresh (bump: false) only renames the row. */
   addBrowserHistoryEntry: (
@@ -303,9 +345,7 @@ export type BrowserSlice = {
   /** The page whose history view is open; it opens what you pick in that page. */
   browserHistoryPageId: string | null
   setBrowserHistoryPageId: (pageId: string | null) => void
-  defaultBrowserSessionProfileId: string | null
-  defaultBrowserSessionProfileIdByHostId: Partial<Record<ExecutionHostId, string | null>>
-  setDefaultBrowserSessionProfileId: (profileId: string | null) => void
+  setDefaultBrowserSessionProfileId: (profileId: string | null) => Promise<void>
 }
 
 type BrowserStateCreator = StateCreator<AppState, [], [], BrowserSlice>

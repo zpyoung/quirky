@@ -1,19 +1,17 @@
-import type { AutomationPrecheck, AutomationSchedulePreset } from '../../shared/automations-types'
+import type { AutomationSchedulePreset } from '../../shared/automations-types'
 import {
   normalizeTaskSourceContext,
   type TaskSourceContext
 } from '../../shared/task-source-context'
 import type { TuiAgent } from '../../shared/tui-agent'
-import {
-  DEFAULT_AUTOMATION_PRECHECK_TIMEOUT_SECONDS,
-  MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS
-} from '../../shared/automation-precheck'
 import { buildAutomationRrule } from '../../shared/automation-schedule-occurrences'
-import { isValidAutomationSchedule } from '../../shared/automation-schedule-parsing'
+import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
+import { isKnownTimeZone, unknownTimeZoneMessage } from '../../shared/automation-timezone'
+import { getAutomationScheduleInputError } from '../../shared/automation-schedule-parsing'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import {
-  getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../flags'
 import { RuntimeClientError } from '../runtime-client'
@@ -69,6 +67,22 @@ function getOptionalDayFlag(flags: Map<string, string | boolean>): number | unde
     throw new RuntimeClientError('invalid_argument', '--day must be an integer from 0 to 6')
   }
   return day
+}
+
+function requirePromptText(prompt: string): string {
+  if (!prompt.trim()) {
+    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
+  }
+  return prompt
+}
+
+export function getPromptFlag(flags: Map<string, string | boolean>): string {
+  return requirePromptText(getRequiredStringFlag(flags, 'prompt'))
+}
+
+export function getOptionalPromptFlag(flags: Map<string, string | boolean>): string | undefined {
+  const prompt = getOptionalStringFlag(flags, 'prompt')
+  return prompt === undefined ? undefined : requirePromptText(prompt)
 }
 
 export function getProviderFlag(flags: Map<string, string | boolean>): TuiAgent {
@@ -159,8 +173,13 @@ export function getScheduleFlag(
         dayOfWeek
       })
     : raw
-  if (!isValidAutomationSchedule(rrule)) {
-    throw new RuntimeClientError('invalid_argument', `Invalid automation trigger: ${raw}`)
+  const scheduleError = getAutomationScheduleInputError(
+    rrule,
+    `Invalid automation trigger: ${raw}.`,
+    TRIGGER_REFUSAL_HINTS
+  )
+  if (scheduleError) {
+    throw new RuntimeClientError('invalid_argument', scheduleError)
   }
   return { rrule, dtstart: Date.now() }
 }
@@ -217,35 +236,9 @@ export function getReuseSessionFlag(flags: Map<string, string | boolean>): boole
   return undefined
 }
 
-export function getPrecheckFlag(
-  flags: Map<string, string | boolean>
-): AutomationPrecheck | null | undefined {
-  const hasPrecheck = flags.has('precheck')
-  const timeoutSeconds = getOptionalPositiveIntegerFlag(flags, 'precheck-timeout')
-  if (!hasPrecheck) {
-    if (timeoutSeconds !== undefined) {
-      throw new RuntimeClientError('invalid_argument', '--precheck-timeout requires --precheck')
-    }
-    return undefined
-  }
-  const value = flags.get('precheck')
-  if (typeof value !== 'string') {
-    throw new RuntimeClientError('invalid_argument', '--precheck requires a command')
-  }
-  const command = value.trim()
-  if (!command) {
-    return null
-  }
-  if (timeoutSeconds !== undefined && timeoutSeconds > MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `--precheck-timeout must be at most ${MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS} seconds`
-    )
-  }
-  return {
-    command,
-    timeoutSeconds: timeoutSeconds ?? DEFAULT_AUTOMATION_PRECHECK_TIMEOUT_SECONDS
-  }
+export function getBaseBranchFlag(flags: Map<string, string | boolean>): string | null | undefined {
+  const value = getOptionalStringFlagAllowingEmpty(flags, 'base-branch')
+  return value === undefined ? undefined : value.trim() || null
 }
 
 export function getSourceContextFlag(
@@ -305,4 +298,12 @@ export function getWorkspaceModeFlag(
     'invalid_argument',
     '--workspace-mode must be existing or new-per-run'
   )
+}
+
+export function getTimezoneFlag(flags: Map<string, string | boolean>): string | undefined {
+  const timezone = getOptionalStringFlag(flags, 'timezone')
+  if (timezone !== undefined && !isKnownTimeZone(timezone)) {
+    throw new RuntimeClientError('invalid_argument', unknownTimeZoneMessage(timezone))
+  }
+  return timezone
 }

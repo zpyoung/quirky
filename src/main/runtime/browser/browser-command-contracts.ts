@@ -8,6 +8,7 @@ import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserSessionTabSelectionOptions } from '../browser-tab-create-publication'
 import type { ServeBrowserTabs } from '../serve-browser-tabs'
 import type { BrowserTabBarEntry } from './browser-tab-listing'
+import type { BrowserPageAnnotation } from '../../../shared/browser-grab-types'
 
 export type BrowserCommandTargetParams = {
   worktree?: string
@@ -26,6 +27,7 @@ export type ResolvedBrowserPageWebContents = {
 }
 
 export type RuntimeBrowserCommandHost = {
+  getRuntimeId(): string
   getAgentBrowserBridge(): AgentBrowserBridge | null
   resolveWorktreeSelector(selector: string): Promise<{
     id: string
@@ -57,6 +59,8 @@ export type RuntimeBrowserCommandHost = {
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
   /** The tab bar's browser tabs, loaded or not, from the published session snapshot. */
   readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[]
+  /** A page's unsent notes; see readSavedBrowserPageAnnotations. */
+  readBrowserPageAnnotations?(browserPageId: string): BrowserPageAnnotation[]
   /** True when a runtime-owned session row for that page existed and was retired. */
   retireRuntimeOwnedBrowserSessionTab?(worktreeId: string, browserPageId: string): boolean | void
   /** Saved tabs on a host with no window; opened and start do nothing with one, hasStartable reads them either way. */

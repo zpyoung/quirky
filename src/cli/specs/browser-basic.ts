@@ -220,6 +220,12 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
     notes: TAB_TYPE_NOTES
   },
   {
+    path: ['tab', 'annotations'],
+    summary: "Show the notes the user left on a browser tab and hasn't sent yet",
+    usage: 'quirky tab annotations [--page <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
+  },
+  {
     path: ['tab', 'current'],
     summary: 'Show the current browser tab',
     usage:

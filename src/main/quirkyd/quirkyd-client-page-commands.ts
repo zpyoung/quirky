@@ -32,6 +32,10 @@ import {
   yieldClientPageSelection,
   type BrowserEngineTabs
 } from '../runtime/browser/browser-client-page-queries'
+import {
+  findListedBrowserTab,
+  readBrowserTabAnnotations
+} from '../runtime/browser/browser-tab-annotations'
 
 /** Sends a call to the engine; `name` defaults to the member the proxy was asked for. */
 type Forward = (args: unknown[], name?: string) => unknown
@@ -148,6 +152,16 @@ export function quirkydClientPageCommand(
         profileId: profile.id,
         profileLabel: profile.label
       }
+    }
+  }
+  if (name === 'browserTabAnnotations') {
+    return async (...args: Parameters<RuntimeBrowserCommands['browserTabAnnotations']>) => {
+      const { page, worktree } = args[0] ?? {}
+      // The engine's active flags are global, so a worktree's current tab needs its own query.
+      const tab = page
+        ? findListedBrowserTab((await logicalTabs().browserTabList({ worktree })).tabs, page)
+        : (await logicalTabs().browserTabCurrent({ worktree })).tab
+      return readBrowserTabAnnotations(host, tab)
     }
   }
   const query = LOGICAL_TAB_QUERIES.find((candidate) => candidate === name)

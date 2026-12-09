@@ -145,27 +145,25 @@ export class ElectronServeBrowserProcess {
       // Why: startup checks membership before invoking dynamically resolved commands.
       has: (_target, property) => typeof property === 'string' && property !== 'then',
       get: (_target, property) => {
-        if (property === 'then') {
-          return undefined
-        }
-        if (typeof property !== 'string') {
+        if (property === 'then' || typeof property !== 'string') {
           return undefined
         }
         return (...args: unknown[]) => this.invoke(host, property, args)
       }
     })
   }
+
+  supportsEngineCapability(capability: string): boolean {
+    return this.isAvailable() && this.sidecarCapabilities.includes(capability)
+  }
+
   isAvailable(): boolean {
     return this.metadata !== null && isProcessAlive(this.metadata.pid)
   }
 
   identity(): RuntimeBrowserIdentity | null {
     const { metadata } = this
-    if (
-      !metadata ||
-      !this.isAvailable() ||
-      !this.sidecarCapabilities.includes(BROWSER_SIDECAR_IDENTITY_CAPABILITY)
-    ) {
+    if (!metadata || !this.supportsEngineCapability(BROWSER_SIDECAR_IDENTITY_CAPABILITY)) {
       return null
     }
     return electronSidecarIdentity((method, params) =>

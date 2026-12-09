@@ -3,7 +3,6 @@ import type { AgentHookInstallStatus } from '../../shared/agent-hook-types'
 import {
   createManagedCommandMatcher,
   removeManagedCommands,
-  wrapPosixHookCommand,
   type HookDefinition
 } from '../agent-hooks/installer-utils'
 import {
@@ -11,7 +10,7 @@ import {
   writeHooksJsonRemote,
   writeManagedScriptRemote
 } from '../agent-hooks/installer-utils-remote'
-import { COPILOT_EVENTS } from './copilot-managed-hook-definitions'
+import { COPILOT_EVENTS, getPosixManagedCommand } from './copilot-managed-hook-definitions'
 import { getManagedScript } from './copilot-managed-script'
 
 function getRemoteManagedHookDefinition(command: string): HookDefinition {
@@ -59,9 +58,7 @@ export async function installCopilotHooksRemote(
       const cleaned = removeManagedCommands(current, isManagedCommand)
       nextHooks[eventName] = [
         ...cleaned,
-        getRemoteManagedHookDefinition(
-          wrapPosixHookCommand(remoteScriptPath, { QUIRKY_COPILOT_HOOK_EVENT: eventName })
-        )
+        getRemoteManagedHookDefinition(getPosixManagedCommand(remoteScriptPath, eventName))
       ]
     }
 

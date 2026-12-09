@@ -1,4 +1,5 @@
 import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
+import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from './runner'
 import { addWorktree, unsetWorktreeCreationBase } from './worktree-add'
 import type {
@@ -34,18 +35,18 @@ export async function addSparseWorktree(
     // Why: `worktree add --no-checkout` writes no files, so these are the calls that
     // actually materialize the deep path and need the long-path escape hatch.
     const longPathArgs = windowsLongPathGitArgs(worktreePath)
-    await gitExecFileAsync(
-      ['sparse-checkout', 'init', '--cone'],
-      gitExecOptions(worktreePath, options)
-    )
-    await gitExecFileAsync(
-      [...longPathArgs, 'sparse-checkout', 'set', '--', ...directories],
-      gitExecOptions(worktreePath, options)
-    )
-    await gitExecFileAsync(
-      [...longPathArgs, 'checkout', branch],
-      gitExecOptions(worktreePath, options)
-    )
+    const [checkoutWorkersArgs] = await Promise.all([
+      checkoutWorkersGitArgs(worktreePath, options),
+      gitExecFileAsync(['sparse-checkout', 'init', '--cone'], gitExecOptions(worktreePath, options))
+    ])
+    await gitExecFileAsync([...longPathArgs, 'sparse-checkout', 'set', '--', ...directories], {
+      ...gitExecOptions(worktreePath, options),
+      admissionClass: 'checkout'
+    })
+    await gitExecFileAsync([...checkoutWorkersArgs, ...longPathArgs, 'checkout', branch], {
+      ...gitExecOptions(worktreePath, options),
+      admissionClass: 'checkout'
+    })
     return addResult
   } catch (error) {
     const wrapped: SparseWorktreeCreateError =

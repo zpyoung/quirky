@@ -1,13 +1,11 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { translate } from '@/i18n/i18n'
-import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { useAppStore } from '@/store'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './BrowserAddressBar'
 import { BrowserChromeToolbar } from './browser-chrome-toolbar'
-import { BrowserImportHintButton } from './BrowserImportHintButton'
 import { BrowserReloadControl } from './browser-reload-control'
 import { BrowserToolbarMenu } from './BrowserToolbarMenu'
+import { BrowserOpenSourceFileButton, BrowserPageStateChips } from './browser-address-chips'
 import { SshEgressIndicator } from './browser-egress-indicator'
 import { destroyPersistentWebview } from '../host-guest/webview-registry'
 import { getLocalBrowserHtmlFile } from '../describe-page/browser-file-url'
@@ -15,7 +13,6 @@ import {
   canOpenBrowserFileInWorkspaceEditor,
   openBrowserFileSource
 } from '../navigate/browser-file-editor-open'
-import type { GrabModeHook } from '../annotate/useGrabMode'
 import type {
   BrowserPageConversionOrigin,
   BrowserViewportPresetId
@@ -25,7 +22,11 @@ import {
   returnAcrossBrowserPageConversion
 } from '@/lib/browser-page-conversion-history'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
-import type { GrabIntent } from '../describe-page/browser-page-types'
+import type {
+  BrowserChromeElementTools,
+  BrowserChromeMarkupTool,
+  BrowserChromeNoteActions
+} from './browser-annotate-split-button'
 
 /** Binds the shared browser chrome to a browsing page: an editable address bar and session tools. */
 export function BrowserPageToolbar({
@@ -55,15 +56,11 @@ export function BrowserPageToolbar({
   navigateToUrl,
   addressBarInputRef,
   dismissAddressBarSuggestionsRef,
-  grab,
-  grabIntent,
-  startGrabIntent,
+  elementTools,
   isBlankTab,
-  markupIsActive,
-  markupStart,
-  markupCancel,
-  grabElementShortcut,
-  browserAnnotationsLength,
+  markup,
+  notes,
+  onOpenFind,
   currentBrowserUrl,
   externalUrl
 }: {
@@ -95,28 +92,17 @@ export function BrowserPageToolbar({
   navigateToUrl: (url: string) => void
   addressBarInputRef: RefObject<HTMLInputElement | null>
   dismissAddressBarSuggestionsRef: RefObject<(() => void) | null>
-  grab: GrabModeHook
-  grabIntent: GrabIntent
-  startGrabIntent: (intent: GrabIntent) => void
+  elementTools: BrowserChromeElementTools
   isBlankTab: boolean
-  markupIsActive: boolean
-  markupStart: () => Promise<void>
-  markupCancel: () => void
-  grabElementShortcut: string
-  browserAnnotationsLength: number
+  markup: BrowserChromeMarkupTool
+  notes: BrowserChromeNoteActions
+  onOpenFind: () => void
   currentBrowserUrl: string
   externalUrl: string | null
 }): React.JSX.Element {
-  const annotateElementShortcut = useShortcutLabel('browser.annotateElement')
   const browserTourStep = useAppStore((state) =>
     state.activeContextualTourId === 'browser' ? state.activeContextualTourStepIndex : null
   )
-  const pinnedStage =
-    browserTourStep === 0
-      ? ('grab' as const)
-      : browserTourStep === 1
-        ? ('annotate' as const)
-        : undefined
   const localHtmlFilePath = getLocalBrowserHtmlFile(currentBrowserUrl)?.filePath ?? null
   // Why the URL check first: every other page skips the workspace-owner lookup on each store write.
   const canOpenSourceFile = useAppStore(
@@ -130,7 +116,7 @@ export function BrowserPageToolbar({
   return (
     <BrowserChromeToolbar
       showTourAnchors
-      pinnedStage={pinnedStage}
+      pinAnnotateLabel={browserTourStep === 0}
       controls={{
         canGoBack: canGoBack || Boolean(convertedFrom),
         canGoForward: canGoForward || Boolean(convertedTo),
@@ -171,6 +157,17 @@ export function BrowserPageToolbar({
           inputRef={addressBarInputRef}
           dismissSuggestionsRef={dismissAddressBarSuggestionsRef}
           leadingIcon={<SshEgressIndicator worktreeId={worktreeId} />}
+          trailing={
+            <>
+              <BrowserPageStateChips
+                browserPageId={browserPageId}
+                url={currentBrowserUrl}
+                viewportPresetId={viewportPresetId}
+                isActive={isActive}
+              />
+              {openSourceFile ? <BrowserOpenSourceFileButton onOpen={openSourceFile} /> : null}
+            </>
+          }
           loading={loading}
           loadFailed={loadFailed}
         />
@@ -189,53 +186,25 @@ export function BrowserPageToolbar({
           onHardReload={() => runReloadTrigger('hard-reload')}
         />
       }
-      importControl={(compact) => (
-        <BrowserImportHintButton profileId={sessionProfileId} compact={compact} />
-      )}
-      elementTools={{
-        activeIntent: grab.state !== 'idle' ? grabIntent : null,
-        onStartIntent: startGrabIntent,
-        disabled: isBlankTab || markupIsActive,
-        grabShortcutLabel: grabElementShortcut,
-        annotateShortcutLabel: annotateElementShortcut,
-        annotationCount: browserAnnotationsLength
-      }}
-      markup={{
-        active: markupIsActive,
-        disabled: isBlankTab || grab.state !== 'idle',
-        onToggle: () => (markupIsActive ? markupCancel() : void markupStart()),
-        canShowDiscoveryHint: isActive
-      }}
-      viewSource={{
-        onSelect: () => void window.api.browser.openDevTools({ browserPageId }),
-        label: translate(
-          'auto.components.browser.pane.BrowserPane.ec75d0c412',
-          'Open browser devtools'
-        )
-      }}
-      openExternal={{
-        onSelect: () => {
-          if (!externalUrl) {
-            return
-          }
-          void window.api.shell.openUrl(externalUrl)
-        },
-        label: translate(
-          'auto.components.browser.pane.BrowserPane.0f41bf80c7',
-          'Open in default browser'
-        ),
-        disabled: !externalUrl
-      }}
-      // oxlint-disable-next-line react-doctor/no-unstable-nested-components -- BrowserChromeToolbar calls this as a function, so BrowserToolbarMenu stays one stable component.
+      elementTools={elementTools}
+      markup={markup}
+      notes={notes}
       overflowMenu={(overflow) => (
         <BrowserToolbarMenu
           currentProfileId={sessionProfileId}
           workspaceId={workspaceId}
+          worktreeId={worktreeId}
           browserPageId={browserPageId}
           viewportPresetId={viewportPresetId}
           onDestroyWebview={() => destroyPersistentWebview(browserPageId)}
           isActive={isActive}
-          onOpenSourceFile={openSourceFile}
+          isBlankTab={isBlankTab}
+          pageActions={{
+            onFind: onOpenFind,
+            onHardReload: () => runReloadTrigger('hard-reload'),
+            onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),
+            onOpenExternal: externalUrl ? () => void window.api.shell.openUrl(externalUrl) : null
+          }}
           overflow={overflow}
         />
       )}

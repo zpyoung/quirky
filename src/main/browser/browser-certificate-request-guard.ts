@@ -3,6 +3,7 @@ import type { Session } from 'electron'
 import { toSecureCertificateEndpoint } from '../../shared/browser-url'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { MAX_CERTIFICATE_GRANTS, type CertificateTrustGrant } from './browser-certificate-challenge'
+import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
 
 type CertificateIdentity = Pick<
   CertificateTrustGrant,
@@ -47,9 +48,20 @@ export class BrowserCertificateRequestGuard {
     if (this.guardedSessions.has(session)) {
       return
     }
-    // Installing at the first grant would miss redirects of requests already in flight.
-    installElectronProxyRequestGuard(session, (details) =>
-      this.shouldBlockRequest(session, details)
+    // Install before navigation: Chromium caches continuations across guests in a session.
+    installElectronProxyRequestGuard(
+      session,
+      (details) => this.shouldBlockRequest(session, details),
+      (details) => {
+        if (details.resourceType === 'mainFrame') {
+          reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
+        }
+      }
+    )
+    // Observe navigation without keeping the blocking user-agent hook installed.
+    session.webRequest.onSendHeaders(
+      { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] },
+      (details) => reportBrowserSessionWebRequest(session, 'onSendHeaders', details)
     )
     this.guardedSessions.add(session)
   }
@@ -59,6 +71,7 @@ export class BrowserCertificateRequestGuard {
       return
     }
     session.webRequest.onBeforeRequest(null)
+    session.webRequest.onSendHeaders(null)
     this.acceptedIdentityBySession.delete(session)
     for (const [webContentsId, grantSession] of this.grantSessionByGuestId) {
       if (grantSession === session) {

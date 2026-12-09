@@ -1,7 +1,4 @@
-import {
-  appendGitConfigEnv,
-  gitCredentialPromptGuardEnv
-} from '../../../shared/git-credential-prompt-env'
+import { gitCredentialPromptGuardEnv } from '../../../shared/git-credential-prompt-env'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../shared/git-output-locale'
 
 export function gitOptionalLocksDisabledEnv(
@@ -14,10 +11,15 @@ export function gitOptionalLocksDisabledEnv(
 }
 
 /**
- * Append git config via the GIT_CONFIG_COUNT/KEY_n/VALUE_n env protocol (git >= 2.31),
- * composing with any count already in `env` so we never clobber a caller's config.
+ * Git 2.45+ skips partial-clone lazy fetches. On any Git an empty allow list names no transport,
+ * so an older Git's lazy fetch child is refused before it connects or scans alternates.
  */
-export { appendGitConfigEnv }
+export const OFFLINE_GIT_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' }
+
+/** For reads that must never reach a remote. */
+export function offlineGitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, ...OFFLINE_GIT_ENV }
+}
 
 /**
  * Pin Quirky-spawned git to untranslated English output so stderr/progress parsers

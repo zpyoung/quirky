@@ -46,7 +46,20 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
       body: await client.page.screenshot({ path: testInfo.outputPath('toolbar.png') }),
       contentType: 'image/png'
     })
-    const draw = client.page.getByRole('button', { name: 'Draw on screenshot', exact: true })
+    const markupOptions = client.page.getByRole('button', {
+      name: 'More annotate tools',
+      exact: true
+    })
+    const draw = client.page.getByRole('menuitemcheckbox', {
+      name: 'Draw on screenshot',
+      exact: true
+    })
+    const primaryTool = client.page.getByRole('button', {
+      name: 'Annotate page element',
+      exact: true
+    })
+    await expect(markupOptions).toBeEnabled()
+    await markupOptions.click()
     await expect(draw).toBeEnabled()
     await draw.click()
     const overlay = client.page.locator('[data-quirky-markup-overlay]')
@@ -115,11 +128,12 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
     )
     await waitForRenderedClientWebview(client.page, target, 'guest was not restored after copying')
 
+    await markupOptions.click()
     await draw.click()
     await expect(overlay).toBeVisible()
     await overlay.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(overlay).toHaveCount(0)
-    await expect(draw).toHaveAttribute('aria-pressed', 'false')
+    await expect(primaryTool).toHaveAttribute('aria-pressed', 'false')
     await waitForRenderedClientWebview(
       client.page,
       target,

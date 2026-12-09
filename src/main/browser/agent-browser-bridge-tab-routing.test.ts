@@ -54,6 +54,7 @@ import { AgentBrowserBridge } from './agent-browser-bridge'
 import { runWithActiveRpcCaller } from '../runtime/rpc/rpc-active-caller'
 import {
   answerAgentBrowserCommands,
+  createSucceedWith,
   mockBrowserManager,
   mockWebContents,
   overrideBridgeWebContentsLookup,
@@ -62,6 +63,8 @@ import {
 } from './agent-browser-bridge-test-harness'
 
 overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdMock)
+
+const succeedWith = createSucceedWith(execFileMock, stdinWrites)
 
 describe('AgentBrowserBridge', () => {
   let bridge: AgentBrowserBridge

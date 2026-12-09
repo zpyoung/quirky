@@ -13,8 +13,7 @@ import type {
 } from '../../shared/browser-workspace-types'
 import {
   applyPendingBrowserCookieImports,
-  clearPendingBrowserCookieImport,
-  setPendingBrowserCookieImport
+  clearPendingBrowserCookieImport
 } from './browser-session-cookie-staging'
 import {
   BROWSER_SESSION_META_FILE_NAME,
@@ -40,9 +39,11 @@ import { retireProxySessionApplication } from '../network/proxy-settings'
 import { invalidateBrowserSessionProxyApplication } from './browser-session-proxy'
 import { retireFailedBrowserSessionProfile } from './browser-session-profile-retirement'
 import {
+  clearWithSessionCookieSnapshotReset,
   forgetBrowserSessionCookies,
   restoreBrowserSessionCookiesForPartition
 } from './browser-session-cookie-persistence'
+import { withCookieMutationLock } from './browser-cookie-import-clear'
 import { cancelBrowserWebAuthnAccountRequestsForSession } from './browser-webauthn-account-picker'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { markBrowserIdentityMigrationNoticePending } from './browser-identity-mode-store'
@@ -61,6 +62,8 @@ class BrowserSessionRegistry {
   private activeQuirkyProfileId = DEFAULT_LOCAL_QUIRKY_PROFILE_ID
   private metadataPathOverride: string | null = null
   private defaultPartition = QUIRKY_BROWSER_PARTITION
+  // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
+  onProfilesChanged: (() => void) | null = null
   onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
 
   constructor() {
@@ -156,16 +159,6 @@ class BrowserSessionRegistry {
     })
   }
 
-  setPendingCookieImport(partition: string, stagingDbPath: string): void {
-    setPendingBrowserCookieImport({
-      resolveMetadataPath: () => this.metadataPath,
-      defaultPartition: this.defaultPartition,
-      partition,
-      stagingDbPath
-    })
-  }
-
-  // Why: a degraded import still rewrites the live session, so an older staged DB must stop replaying over it.
   clearPendingCookieImport(partition: string): void {
     clearPendingBrowserCookieImport({
       resolveMetadataPath: () => this.metadataPath,
@@ -228,7 +221,8 @@ class BrowserSessionRegistry {
 
   async createProfile(
     scope: BrowserSessionProfileScope,
-    label: string
+    label: string,
+    owner?: BrowserSessionProfile['owner']
   ): Promise<BrowserSessionProfile | null> {
     // Why: the registry is also an IPC boundary, so runtime types alone cannot keep invalid values out of persisted metadata.
     if (scope !== 'isolated' && scope !== 'imported') {
@@ -242,7 +236,8 @@ class BrowserSessionRegistry {
       scope,
       partition,
       label,
-      source: null
+      source: null,
+      owner
     }
     try {
       await installBrowserSessionPartitionPolicies(profile)
@@ -253,6 +248,7 @@ class BrowserSessionRegistry {
     this.profiles.set(id, profile)
     this.persistProfiles()
     void restoreBrowserSessionCookiesForPartition(partition)
+    this.onProfilesChanged?.()
     return profile
   }
 
@@ -271,6 +267,7 @@ class BrowserSessionRegistry {
     } else {
       this.persistProfiles()
     }
+    this.onProfilesChanged?.()
     return updated
   }
 
@@ -283,6 +280,7 @@ class BrowserSessionRegistry {
     this.persistProfiles()
     forgetBrowserSitePermissions(profileId)
     forgetBrowserSiteDisplay(profileId)
+    this.onProfilesChanged?.()
     const meta = this.loadPersistedMeta()
     const pendingCookieImports = { ...meta.pendingCookieImports }
     delete pendingCookieImports[profile.partition]
@@ -324,25 +322,30 @@ class BrowserSessionRegistry {
     return true
   }
 
-  // Why: lets users undo a cookie import without deleting the default profile itself.
-  async clearDefaultSessionCookies(): Promise<boolean> {
+  /** Clears every cookie in one profile's own jar; false for an unknown profile or a failed clear. */
+  async clearProfileSessionCookies(profileId: string): Promise<boolean> {
+    const profile = this.profiles.get(profileId)
+    if (!profile) {
+      return false
+    }
     try {
       // Why: persist metadata before clearing storage so a mid-clear quit doesn't leave a stale "imported from X" badge.
-      const defaultProfile = this.profiles.get('default')
-      if (defaultProfile) {
-        this.profiles.set('default', { ...defaultProfile, source: null })
-      }
+      this.profiles.set(profileId, { ...profile, source: null })
       const meta = this.loadPersistedMeta()
       const pendingCookieImports = { ...meta.pendingCookieImports }
-      delete pendingCookieImports[this.defaultPartition]
+      delete pendingCookieImports[profile.partition]
       this.persistMeta({
-        defaultSource: null,
-        pendingCookieDbPath: null,
+        ...(profileId === 'default'
+          ? { defaultSource: null, pendingCookieDbPath: null }
+          : { profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') }),
         pendingCookieImports
       })
+      this.onProfilesChanged?.()
 
-      const sess = session.fromPartition(this.defaultPartition)
-      await sess.clearStorageData({ storages: ['cookies'] })
+      const sess = session.fromPartition(profile.partition)
+      await clearWithSessionCookieSnapshotReset(profile.partition, () =>
+        withCookieMutationLock(sess, () => sess.clearStorageData({ storages: ['cookies'] }))
+      )
       return true
     } catch {
       return false

@@ -80,7 +80,10 @@ function handle(method, params) {
   if (method === 'browser.tabList') {
     return { tabs: [...tabs.values()] }
   }
-  if (method === 'browser.tabShow' || method === 'browser.tabSwitch') {
+  if (method === 'browser.tabShow') {
+    return { tab: tabs.get(params.page) }
+  }
+  if (method === 'browser.tabSwitch') {
     activate(params.page)
     return { browserPageId: params.page }
   }
@@ -95,7 +98,7 @@ function handle(method, params) {
     }
     return { browserPageId: params.page, url: params.url, title: 'Fake page' }
   }
-  return { browserPageId: params.page ?? undefined, method }
+  return control().results?.[method] ?? { browserPageId: params.page ?? undefined, method }
 }
 
 const endpoint =

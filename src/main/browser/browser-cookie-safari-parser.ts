@@ -78,9 +78,8 @@ export function decodeSafariCookie(buf: Buffer): ValidatedCookie | null {
   if (buf.length < 48) {
     return null
   }
-  // Why: size comes from the file and could be attacker-controlled; clamp so readCString can't escape the subarray.
-  const size = Math.min(buf.readUInt32LE(0), buf.length)
-  if (size < 48) {
+  const size = buf.readUInt32LE(0)
+  if (size < 48 || size > buf.length) {
     return null
   }
 
@@ -100,9 +99,12 @@ export function decodeSafariCookie(buf: Buffer): ValidatedCookie | null {
   if (!name) {
     return null
   }
-  const value = readCString(buf, valueOffset, size) ?? ''
-  const path = readCString(buf, pathOffset, size) ?? '/'
-  const rawUrl = readCString(buf, urlOffset, size) ?? ''
+  const value = readCString(buf, valueOffset, size)
+  const path = readCString(buf, pathOffset, size)
+  const rawUrl = readCString(buf, urlOffset, size)
+  if (value === null || path === null || rawUrl === null) {
+    return null
+  }
 
   // Why: Safari stores the domain in the URL field, not as a separate domain column.
   const domain = rawUrl.startsWith('.') ? rawUrl : rawUrl || null

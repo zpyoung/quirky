@@ -17,7 +17,7 @@ const browserMocks = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: {
-    prependOnceListener: vi.fn(),
+    prependListener: vi.fn(),
     off: vi.fn(),
     getPath: browserMocks.appGetPathMock
   },
@@ -187,7 +187,8 @@ describe('browserManager', () => {
     expect(rendererSendMock).not.toHaveBeenCalled()
   })
 
-  it('keeps opener-dependent window.open popups in-app for every disposition', () => {
+  it('keeps opener-dependent popups in-app and recreates openerless guest popups without showing them', () => {
+    vi.useFakeTimers({ toFake: ['setImmediate'] })
     // Regression guard for the reverted #8332: gating the allow on
     // disposition === 'new-window' silently broke featureless window.open()
     // OAuth flows, whose returned handle must stay live. A named target that
@@ -195,6 +196,7 @@ describe('browserManager', () => {
     // real child window no matter which disposition Chromium reports.
     const guest = {
       id: 140,
+      session: { marker: 'synthetic-opener-session' },
       isDestroyed: vi.fn(() => false),
       isCurrentlyAudible: vi.fn(() => false),
       send: vi.fn(),
@@ -203,6 +205,7 @@ describe('browserManager', () => {
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
       prependListener: vi.fn(),
+      once: vi.fn(),
       off: guestOffMock,
       openDevTools: guestOpenDevToolsMock
     }
@@ -245,16 +248,38 @@ describe('browserManager', () => {
       }
     }
     // Chromium reports size/position features as a popup, with or without an opener.
-    for (const features of ['width=500,height=600', 'noopener,width=500,height=600']) {
-      expect(
-        handler({
-          url: 'https://sso.example.com/auth',
-          frameName: '',
-          features,
-          disposition: 'new-window'
-        })
-      ).toMatchObject({ action: 'allow' })
-    }
+    expect(
+      handler({
+        url: 'https://sso.example.com/auth',
+        frameName: '',
+        features: 'width=500,height=600',
+        disposition: 'new-window'
+      })
+    ).toMatchObject({ action: 'allow' })
+    openPopupWithOriginBarMock.mockReturnValueOnce({
+      contentWebContents: guest,
+      close: vi.fn(),
+      onClosed: vi.fn()
+    })
+    // Webview noopener popups bypass Chromium CreateNewWindow and open directly in Quirky.
+    expect(
+      handler({
+        url: 'https://sso.example.com/auth',
+        frameName: '',
+        features: 'noopener,width=500,height=600',
+        disposition: 'new-window'
+      })
+    ).toEqual({ action: 'deny' })
+    vi.runAllTimers()
+    expect(openPopupWithOriginBarMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        show: false,
+        loadInitialUrl: true,
+        webPreferences: expect.objectContaining({ session: guest.session })
+      }),
+      'https://sso.example.com/auth',
+      expect.any(Function)
+    )
     expect(shellOpenExternalMock).not.toHaveBeenCalled()
   })
 
@@ -655,6 +680,7 @@ describe('browserManager', () => {
     expect(openPopupWithOriginBarMock).toHaveBeenCalledWith(
       {
         ...options,
+        show: false,
         webPreferences: { ...options.webPreferences, session: guest.session }
       },
       'https://sso.example.com/auth?code=SECRET',

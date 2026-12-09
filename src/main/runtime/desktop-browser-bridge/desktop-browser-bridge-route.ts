@@ -103,7 +103,9 @@ export async function routeDesktopBrowserBridgeRpc(options: {
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       forwardedMethod === 'browser.tabCreate'
         ? 'The Quirky desktop sharing its browser cannot select a new tab. Update that desktop or drop --focus.'
-        : 'The Quirky desktop sharing its browser cannot exchange files with this host. Update that desktop.'
+        : forwardedMethod === 'browser.tabAnnotations'
+          ? 'The Quirky desktop sharing its browser cannot read tab notes. Update Quirky on that desktop.'
+          : 'The Quirky desktop sharing its browser cannot exchange files with this host. Update that desktop.'
     )
   }
   const result = await options.registry.forward(

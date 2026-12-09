@@ -2,11 +2,13 @@ import { readBrowserActionEffects } from '../shared/browser-action-effects'
 import { formatBrowserPasskeyRequest } from '../shared/browser-passkey-request'
 import { writeCliScreenshotTempFile } from './cli-screenshot-temp-file'
 import type { RuntimeRpcSuccess } from './runtime-client'
+import { formatBrowserAnnotationsAsMarkdown } from '../shared/browser-annotation-output'
 import type {
   BrowserPasskeyRequest,
   BrowserProfileListResult,
   BrowserScreenshotResult,
   BrowserSnapshotResult,
+  BrowserTabAnnotationsResult,
   BrowserTabCurrentResult,
   BrowserTabListResult,
   BrowserTabProfileCloneResult,
@@ -140,6 +142,13 @@ export function formatTabShow(result: BrowserTabShowResult | BrowserTabCurrentRe
     `profile: ${tab.profileLabel ?? tab.profileId ?? 'unknown'}`,
     ...(tab.openerBrowserPageId ? [`popup opened by: ${tab.openerBrowserPageId}`] : [])
   ].join('\n')
+}
+
+// The same text the tab's Copy button gives, so an agent reads what the user would send.
+export function formatTabAnnotations(result: BrowserTabAnnotationsResult): string {
+  return result.annotations.length > 0
+    ? formatBrowserAnnotationsAsMarkdown(result.annotations)
+    : `No unsent notes on tab ${result.tab.browserPageId}`
 }
 
 export function formatTabProfileShow(result: BrowserTabProfileShowResult): string {

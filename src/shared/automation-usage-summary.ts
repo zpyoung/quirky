@@ -1,3 +1,4 @@
+import { getAutomationRunLastRunAt } from './automation-run-last-run-at'
 import type { AutomationRun, AutomationRunStatus } from './automations-types'
 
 export type AutomationUsageSummary = {
@@ -60,6 +61,6 @@ export function summarizeAutomationRunUsage(
     totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
     lastRunStatus: latest?.status ?? null,
-    lastRunAt: latest ? (latest.dispatchedAt ?? latest.startedAt ?? latest.createdAt ?? null) : null
+    lastRunAt: latest ? (getAutomationRunLastRunAt(latest) ?? null) : null
   }
 }

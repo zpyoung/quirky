@@ -1,12 +1,13 @@
 import type { GitDiffResult } from '../../../shared/git-diff-compare-types'
 import type { GitRuntimeOptions } from '../git-runtime-options'
 import { buildDiffResult } from './diff-result'
-import { readGitBlobAtOidPath } from './git-blob-read'
+import { type BlobConversion, blobConversion, readGitBlobAtOidPath } from './git-blob-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
   readGitlinkOidFromTree,
-  readWorkingSubmoduleHead
+  readWorkingSubmoduleHead,
+  subprojectCommitText
 } from './submodule-gitlink-oid'
 
 /**
@@ -37,8 +38,8 @@ export async function buildSubmodulePointerDiff(
     rightOid = await readWorkingSubmoduleHead(submoduleWorktreePath, options)
   }
   return buildDiffResult(
-    leftOid ? `Subproject commit ${leftOid}\n` : '',
-    rightOid ? `Subproject commit ${rightOid}\n` : '',
+    leftOid ? subprojectCommitText(leftOid) : '',
+    rightOid ? subprojectCommitText(rightOid) : '',
     false,
     false,
     submodulePath
@@ -54,17 +55,31 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   innerPath: string,
   fromOid: string,
   toOid: string,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  mode: BlobConversion['mode']
 ): Promise<GitDiffResult> {
+  const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
   let originalContent = ''
   let modifiedContent = ''
   let originalIsBinary = false
   let modifiedIsBinary = false
   try {
-    const left = await readGitBlobAtOidPath(submoduleWorktreePath, fromOid, innerPath, options)
+    const left = await readGitBlobAtOidPath(
+      submoduleWorktreePath,
+      fromOid,
+      innerPath,
+      options,
+      conversion
+    )
     originalContent = left.content
     originalIsBinary = left.isBinary
-    const right = await readGitBlobAtOidPath(submoduleWorktreePath, toOid, innerPath, options)
+    const right = await readGitBlobAtOidPath(
+      submoduleWorktreePath,
+      toOid,
+      innerPath,
+      options,
+      conversion
+    )
     modifiedContent = right.content
     modifiedIsBinary = right.isBinary
   } catch {

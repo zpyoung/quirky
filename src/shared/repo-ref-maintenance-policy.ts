@@ -147,6 +147,8 @@ export type RepoRefMaintenanceOptions = {
   now?: () => number
   /** True while app-wide work this must not race is in flight (create, live agent, battery, quit). */
   isBusy?: () => boolean
+  /** True while app-wide work blocking lock-free pack-index writes is in flight; defaults to `isBusy`. */
+  isPackIndexBusy?: () => boolean
   /** Wraps one attempt so a host can trace it; must invoke and await `attempt`. */
   observe?: (attempt: (span: RefMaintenanceSpan) => Promise<void>) => Promise<void>
   quietPeriodMs?: number

@@ -57,15 +57,32 @@ describe('cookie-import Google disclosure footer', () => {
           browserPageId="page-1"
           menuOpen
           onMenuOpenChange={vi.fn()}
-          allProfiles={[]}
-          effectiveProfileId="default"
-          onSwitchProfile={vi.fn()}
-          onNewProfile={vi.fn()}
-          detectedBrowsers={DETECTED_BROWSERS}
-          onFetchDetectedBrowsers={vi.fn()}
-          browserSessionImportState={null}
-          onImportFromBrowser={vi.fn()}
-          onImportFromFile={vi.fn()}
+          profile={{
+            browserPageId: 'page-1',
+            allProfiles: [],
+            effectiveProfileId: 'default',
+            onSwitchProfile: vi.fn(),
+            onNewProfile: vi.fn()
+          }}
+          cookieImport={{
+            browserPageId: 'page-1',
+            effectiveProfileId: 'default',
+            detectedBrowsers: DETECTED_BROWSERS,
+            detectedBrowsersLoaded: true,
+            onFetchDetectedBrowsers: vi.fn(),
+            browserSessionImportState: null,
+            pageRoute: null,
+            pickerOpen: true,
+            onPickerOpenChange: vi.fn(),
+            onImportFromBrowser: vi.fn(),
+            onImportFromFile: vi.fn()
+          }}
+          pageActions={{
+            onFind: vi.fn(),
+            onHardReload: vi.fn(),
+            onOpenDevTools: vi.fn(),
+            onOpenExternal: null
+          }}
           viewportPresetId={null}
           onApplyViewportPreset={vi.fn()}
           siteDisplay={null}
@@ -73,14 +90,16 @@ describe('cookie-import Google disclosure footer', () => {
           onSetSiteColorScheme={vi.fn()}
           overflow={{
             triggerRef: createRef<HTMLButtonElement>(),
-            tools: [],
             deferUntilClose: vi.fn(),
             onMenuCloseAutoFocus: vi.fn()
           }}
         />
       )
     ],
-    ['browser toolbar hint', () => <BrowserImportHintButton profileId="default" />],
+    [
+      'browser toolbar hint',
+      () => <BrowserImportHintButton profileId="default" worktreeId="wt-1" />
+    ],
     [
       'Settings browser-use setup',
       () => (
@@ -165,7 +184,12 @@ function dropdownMenuStubs(): Record<string, unknown> {
 function popoverStubs(): Record<string, unknown> {
   const passthrough = ({ children }: { children?: ReactNode }): ReactNode => children
   const block = ({ children }: { children?: ReactNode }): ReactNode => <div>{children}</div>
-  return { Popover: passthrough, PopoverContent: block, PopoverTrigger: passthrough }
+  return {
+    Popover: passthrough,
+    PopoverAnchor: () => null,
+    PopoverContent: block,
+    PopoverTrigger: passthrough
+  }
 }
 
 function appStoreStub(): unknown {

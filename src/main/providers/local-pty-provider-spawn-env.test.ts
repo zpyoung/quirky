@@ -493,8 +493,8 @@ describe('LocalPtyProvider', () => {
     it('uses shell wrapper when MiMo home must survive shell startup', async () => {
       provider.configure({
         buildSpawnEnv: (_id, env) => {
-          env.MIMOCODE_HOME = '/tmp/quirky-mimocode-overlay'
-          env.QUIRKY_MIMOCODE_HOME = '/tmp/quirky-mimocode-overlay'
+          env.MIMOCODE_CONFIG_DIR = '/tmp/quirky-mimocode-overlay'
+          env.QUIRKY_MIMOCODE_CONFIG_DIR = '/tmp/quirky-mimocode-overlay'
           return env
         }
       })

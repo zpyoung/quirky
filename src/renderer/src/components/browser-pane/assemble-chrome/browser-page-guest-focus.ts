@@ -30,6 +30,10 @@ export function useWebviewGuestFocus(
           return false
         }
         try {
+          // Focus the window first so the close shortcut closes the new tab; never activate a background app.
+          if (document.hasFocus()) {
+            window.focus()
+          }
           webview.focus()
         } catch {
           // Why: WebViewElement.focus() reads null internals once the guest is destroyed (STA-3448).

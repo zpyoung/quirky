@@ -51,6 +51,11 @@ export function installClientHostedPaneApi(overrides?: {
         onDevToolsDockChanged: inert,
         proceedCertificate: vi.fn(async () => ({ ok: true })),
         publishClientPageMetadata: vi.fn(async () => ({ status: 'published', accepted: true })),
+        setAnnotationViewportBridge: vi.fn(async () => true),
+        onGrabModeToggle: inert,
+        onGrabActionShortcut: inert,
+        getPageSiteDisplay: vi.fn(async () => null),
+        sessionDetectBrowsers: vi.fn(async () => []),
         ...overrides?.browser
       },
       ui: {

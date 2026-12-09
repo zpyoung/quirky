@@ -110,14 +110,21 @@ function renderPane(overrides: Partial<PaneProps> = {}, attaches = true) {
   }
 }
 
-function drawButton(): HTMLButtonElement {
-  return screen.getByRole('button', { name: 'Draw on screenshot' })
+function primaryTool(): HTMLElement {
+  return screen.getByRole('button', { name: 'Annotate page element' })
+}
+function toolMenu(): HTMLElement {
+  return screen.getByRole('button', { name: 'More annotate tools' })
+}
+function selectDraw(): void {
+  fireEvent.keyDown(toolMenu(), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Draw on screenshot' }))
 }
 function overlay(): HTMLElement | null {
   return document.querySelector('[data-quirky-markup-overlay]')
 }
 async function startDrawing() {
-  fireEvent.click(drawButton())
+  selectDraw()
   await waitFor(() => expect(overlay()).not.toBeNull())
 }
 
@@ -130,10 +137,10 @@ describe('client-hosted screenshot markup', () => {
       })
     )
     const { webview } = renderPane()
-    fireEvent.click(drawButton())
+    selectDraw()
     expect(mocks.capture).toHaveBeenCalledWith({ kind: 'webview', webview })
     expect(webview.style.display).toBe('flex')
-    expect(drawButton().getAttribute('aria-pressed')).toBe('true')
+    expect(primaryTool().getAttribute('aria-pressed')).toBe('true')
     expect(overlay()).toBeNull()
 
     await act(async () => resolveCapture(image))
@@ -155,7 +162,7 @@ describe('client-hosted screenshot markup', () => {
     )
     await waitFor(() => expect(overlay()).toBeNull())
     expect(webview.style.display).toBe('flex')
-    expect(drawButton().getAttribute('aria-pressed')).toBe('false')
+    expect(primaryTool().getAttribute('aria-pressed')).toBe('false')
   })
 
   it.each(['Cancel', 'Escape', 'toggle'])('restores the guest after %s', async (action) => {
@@ -166,7 +173,7 @@ describe('client-hosted screenshot markup', () => {
     } else if (action === 'Escape') {
       fireEvent.keyDown(window, { key: 'Escape' })
     } else {
-      fireEvent.click(drawButton())
+      fireEvent.click(primaryTool())
     }
     expect(overlay()).toBeNull()
     expect(webview.style.display).toBe('flex')
@@ -176,11 +183,11 @@ describe('client-hosted screenshot markup', () => {
   it('returns to idle after a capture failure', async () => {
     mocks.capture.mockRejectedValue(new Error('guest capture failed'))
     const { webview } = renderPane()
-    fireEvent.click(drawButton())
+    selectDraw()
     await waitFor(() =>
       expect(mocks.error).toHaveBeenCalledWith('Could not capture the page to draw on.')
     )
-    expect(drawButton().getAttribute('aria-pressed')).toBe('false')
+    expect(primaryTool().getAttribute('aria-pressed')).toBe('false')
     expect(webview.style.display).toBe('flex')
     expect(overlay()).toBeNull()
   })
@@ -198,8 +205,9 @@ describe('client-hosted screenshot markup', () => {
       if (state === 'failed') {
         fireEvent(pane.webview, new Event('destroyed'))
       }
-      expect(drawButton().disabled).toBe(true)
-      fireEvent.click(drawButton())
+      expect(toolMenu()).toHaveProperty('disabled', true)
+      fireEvent.keyDown(toolMenu(), { key: 'Enter' })
+      expect(screen.queryByRole('menuitemcheckbox', { name: 'Draw on screenshot' })).toBeNull()
       expect(mocks.capture).not.toHaveBeenCalled()
     }
   )
@@ -214,9 +222,9 @@ describe('client-hosted screenshot markup', () => {
         })
       )
       const pane = renderPane()
-      fireEvent.click(drawButton())
+      selectDraw()
       if (action === 'cancel') {
-        fireEvent.click(drawButton())
+        fireEvent.click(primaryTool())
       }
       if (action === 'deactivate') {
         pane.update({ isActive: false })
@@ -237,8 +245,8 @@ describe('client-hosted screenshot markup', () => {
       expect(overlay()).toBeNull()
       if (action === 'loss') {
         // Guest loss clears the ref and detaches it; stale element styles aren't the UI contract.
-        expect(drawButton().disabled).toBe(true)
-        expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+        expect(toolMenu()).toHaveProperty('disabled', true)
+        expect(screen.getByText('This tab runs on your server')).toBeTruthy()
         expect(mocks.attach.mock.results[0].value.detach).toHaveBeenCalled()
       } else {
         expect(pane.webview.style.display).toBe('flex')
