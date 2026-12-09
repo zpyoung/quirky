@@ -138,7 +138,7 @@ export abstract class QuirkyRuntimeWithResolveExitWaiters extends QuirkyRuntimeW
     // would spin, so delivery keeps its own, blocked-blind, reading of the same ranking.
     const verdict = evaluateTuiIdle({ ...evidence, readTailBlockedReason: () => null })
     if (verdict.kind !== 'working') {
-      return isTuiIdleReadyVerdict(verdict)
+      return pty.lastAgentStatus !== 'working' && isTuiIdleReadyVerdict(verdict)
     }
     // A retained working hint can outlast a name-only repaint. Mid-turn mail still needs a current signal.
     const title = pty.lastOscTitle ?? ''

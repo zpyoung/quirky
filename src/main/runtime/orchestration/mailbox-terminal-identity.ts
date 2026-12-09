@@ -68,13 +68,15 @@ export abstract class QuirkyRuntimeWithMailboxTerminalIdentity extends QuirkyRun
   /** The panes Runs and Dispatches bind this terminal by: every window pane showing it, else the
    *  pane it records, unless another terminal holds or shares that pane (then no mail is typed). */
   private getMailboxPaneKeysForPty(pty: RuntimePtyWorktreeRecord): string[] {
+    if (this.graphStatus !== 'ready') {
+      return []
+    }
     const shownIn = this.getLeavesForPty(pty.ptyId)
     if (shownIn.length > 0) {
       return shownIn.map((leaf) => `${leaf.tabId}:${leaf.leafId}`)
     }
     if (
       this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID ||
-      this.graphStatus !== 'ready' ||
       !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
     ) {
       return []

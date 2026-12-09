@@ -18,6 +18,7 @@ import {
   PANE_KEY,
   pointerCount,
   PTY_ID,
+  publishMailboxPane,
   registerSecondPane,
   SECOND_LAUNCH_TOKEN,
   SECOND_LEAF_ID,
@@ -565,24 +566,36 @@ describe('orchestration notification mailbox consistency', () => {
       db.close()
     }
   )
-  it('submits a staged pointer once when a live PTY is cold-parked before Enter', async () => {
-    vi.useFakeTimers()
-    const db = new OrchestrationDb(':memory:')
-    const harness = createRuntime(db)
-    const run = createBoundRun(db, 'Cold-park Run')
-    const message = insertDirectRunMessage(db, run.id, 'Submit while parked')
+  it.each(['unmounted', 'reloading'] as const)(
+    'resumes the same staged pointer after a %s pane republishes custody',
+    async (beforeRepublish) => {
+      vi.useFakeTimers()
+      const db = new OrchestrationDb(':memory:')
+      const harness = createRuntime(db)
+      const run = createBoundRun(db, 'Cold-park Run')
+      const message = insertDirectRunMessage(db, run.id, 'Submit while parked')
 
-    await driveToLiveIdle(harness.runtime)
-    expect(pointerCount(harness.write)).toBe(1)
-    // Parking unmounts the renderer leaf but intentionally leaves the PTY alive.
-    harness.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+      await driveToLiveIdle(harness.runtime)
+      expect(pointerCount(harness.write)).toBe(1)
+      if (beforeRepublish === 'reloading') {
+        harness.runtime.markRendererReloading(1)
+      } else {
+        harness.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+      }
 
-    await vi.advanceTimersByTimeAsync(500)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)
 
-    expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
-    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-    db.close()
-  })
+      publishMailboxPane(harness.runtime, true)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(pointerCount(harness.write)).toBe(1)
+
+      expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      db.close()
+    }
+  )
 
   it('keeps a staged Enter deferred when a parked watcher republishes the leaf beside a decoy', async () => {
     vi.useFakeTimers()
@@ -675,6 +688,7 @@ describe('orchestration notification mailbox consistency', () => {
       expect(pointerCount(harness.write)).toBe(1)
       harness.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
       harness.runtime.onPtyData(PTY_ID, title, 3)
+      publishMailboxPane(harness.runtime, true)
 
       await vi.advanceTimersByTimeAsync(500)
 

@@ -99,6 +99,11 @@ export abstract class QuirkyRuntimeWithHasTerminalsForWorktree extends QuirkyRun
     // Why: the rebuilt graph decides whether an incarnation survived; do not stale proven process identities before that comparison.
     this.rendererGraphEpoch += 1
     this.graphStatus = 'reloading'
+    for (const leaf of this.leaves.values()) {
+      if (leaf.ptyId) {
+        this.orchestrationMailboxPointerDelivery.suspendPointerForMissingPane(leaf.ptyId)
+      }
+    }
     const revision = this.graphReloadLifecycle.begin(windowId)
     this.setTerminalSideEffectConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()

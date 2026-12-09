@@ -91,9 +91,9 @@ describe('headless orchestration mailbox pointer', () => {
 
   it('waits for a name-only idle pane to go quiet before typing the pointer', async () => {
     const { db, runtime, write, sendRunMail } = await coordinator()
-    sendRunMail()
     runtime.onPtyData(PTY_ID, '\x1b]0;⠋ Codex\x07working\n', Date.now())
     runtime.onPtyData(PTY_ID, '\x1b]0;Codex\x07still working\n', Date.now())
+    sendRunMail()
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     expect(pointerCount(write)).toBe(0)
 

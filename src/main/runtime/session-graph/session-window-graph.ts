@@ -222,9 +222,8 @@ export abstract class QuirkyRuntimeWithSyncWindowGraph extends QuirkyRuntimeWith
       if (!nextLeaves.has(oldLeafKey)) {
         const oldLeaf = this.leaves.get(oldLeafKey)
         if (oldLeaf?.ptyId && !nextPtyIds.has(oldLeaf.ptyId)) {
-          // A cold-parked PTY remains alive without a graph leaf; hold its
-          // staged Enter until a live idle frame authorizes submission.
-          this.orchestrationMailboxPointerDelivery.markPtyColdParked(oldLeaf.ptyId)
+          // Omission alone cannot authorize input; a parked watcher may republish the exact pane.
+          this.orchestrationMailboxPointerDelivery.suspendPointerForMissingPane(oldLeaf.ptyId)
         }
         const retainedIncarnation = oldLeaf?.ptyId
           ? this.handleByPtyIncarnation.get(oldLeaf.ptyId)

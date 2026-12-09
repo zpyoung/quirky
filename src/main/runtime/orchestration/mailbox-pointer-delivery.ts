@@ -194,14 +194,25 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   }
 
   observeAgentIdle(ptyId: string): void {
+    if (!this.state.hasFlight(ptyId)) {
+      return
+    }
     if (this.coldParkedPtys.has(ptyId)) {
       this.state.deferFlightUntilIdle(ptyId)
     }
-    this.state.takeDeferredEnter(ptyId)?.()
+    if (this.deps.getTerminal(ptyId)) {
+      this.state.takeDeferredEnter(ptyId)?.()
+    }
   }
 
   markPtyColdParked(ptyId: string): void {
     this.coldParkedPtys.add(ptyId)
+  }
+
+  suspendPointerForMissingPane(ptyId: string): void {
+    if (this.state.deferFlightUntilIdle(ptyId)) {
+      this.coldParkedPtys.add(ptyId)
+    }
   }
 
   clearPtyColdParked(ptyId: string): void {

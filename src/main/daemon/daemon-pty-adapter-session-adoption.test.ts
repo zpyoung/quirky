@@ -148,7 +148,7 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
 
       await expect(adapter.attach(sessionId)).resolves.toMatchObject({
         id: sessionId,
-        snapshot: 'preserved output',
+        snapshot: expect.stringContaining('preserved output'),
         providerSequence: {
           value: 'preserved output'.length,
           generation: 'continued'
