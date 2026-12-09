@@ -7,7 +7,8 @@ const restored: AgentStatusEntry = {
   prompt: '',
   updatedAt: 1,
   stateStartedAt: 1,
-  paneKey: 'tab::leaf'
+  paneKey: 'tab::leaf',
+  stateHistory: []
 }
 
 describe('frameAgentStatus', () => {
