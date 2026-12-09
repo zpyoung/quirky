@@ -28,6 +28,9 @@ import { translate } from '@/i18n/i18n'
 import { matchesRepositoryIdentitySearch } from './repository-identity-search'
 import { RepositoryWorktreeDefaultsSection } from './RepositoryWorktreeDefaultsSection'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
+import { RepositoryWorkspaceCleanupSection } from './RepositoryWorkspaceCleanupSection'
+import { getRepositoryWorkspaceCleanupSearchEntry } from './repository-workspace-cleanup-search'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import { RepositoryIssuesSection } from './RepositoryIssuesSection'
 import { REPOSITORY_ISSUES_SETTING_TITLE } from './repository-issues-search-entries'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../store/worktree-visibility-defaults-by-host'
@@ -36,11 +39,12 @@ export { matchesRepositoryIdentitySearch } from './repository-identity-search'
 
 type RepositoryPaneRepoUpdate = Omit<
   Partial<Repo>,
-  'sourceControlAi' | 'externalWorktreeVisibility' | 'ghAccount'
+  'sourceControlAi' | 'externalWorktreeVisibility' | 'ghAccount' | 'workspaceCleanupPolicy'
 > & {
   sourceControlAi?: Repo['sourceControlAi'] | null
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
   ghAccount?: GhAccountBinding | null
+  workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
 }
 
 type RepositoryPaneProps = {
@@ -349,6 +353,17 @@ export function RepositoryPane({
           </>
         ) : null}
       </section>
+    ) : null,
+    !isFolder &&
+    !isWebClientLocation() &&
+    (forceFullPaneForRepoMatch ||
+      matchesSettingsSearch(searchQuery, getRepositoryWorkspaceCleanupSearchEntry(repo))) ? (
+      <RepositoryWorkspaceCleanupSection
+        key={`workspace-cleanup:${selectedHostId}:${repo.id}`}
+        repo={repo}
+        updateRepo={updateSelectedRepo}
+        forceVisible={forceFullPaneForRepoMatch}
+      />
     ) : null,
     hooksSection,
     !isFolder &&

@@ -234,6 +234,7 @@ type SettingsSubsectionHeaderProps = {
   title: React.ReactNode
   description?: React.ReactNode
   action?: React.ReactNode
+  wrapAction?: boolean
   className?: string
 }
 
@@ -242,11 +243,14 @@ export function SettingsSubsectionHeader({
   title,
   description,
   action,
+  wrapAction = false,
   className
 }: SettingsSubsectionHeaderProps): React.JSX.Element {
   return (
-    <div className={cn('flex items-start justify-between gap-3', className)}>
-      <div className="space-y-1">
+    <div
+      className={cn('flex items-start justify-between gap-3', wrapAction && 'flex-wrap', className)}
+    >
+      <div className="min-w-0 flex-1 space-y-1">
         <h3 className="text-sm font-semibold">{title}</h3>
         {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
       </div>
@@ -265,7 +269,7 @@ type ColorFieldProps = {
 
 type NumberFieldProps = {
   label: string
-  description: string
+  description?: string
   /** undefined renders the field empty — pair it with `placeholder` and `onClear` for an unset state. */
   value: number | undefined
   defaultValue?: number
@@ -374,15 +378,20 @@ export function NumberField({
       className={className}
       label={label}
       description={
-        <>
-          {description}
-          {defaultValue !== undefined ? (
-            <span className="ml-1 text-muted-foreground/70">
-              {translate('auto.components.settings.SettingsFormControls.b661b034ec', '· Default:')}{' '}
-              {defaultValue}
-            </span>
-          ) : null}
-        </>
+        description || defaultValue !== undefined ? (
+          <>
+            {description}
+            {defaultValue !== undefined ? (
+              <span className="ml-1 text-muted-foreground/70">
+                {translate(
+                  'auto.components.settings.SettingsFormControls.b661b034ec',
+                  '· Default:'
+                )}{' '}
+                {defaultValue}
+              </span>
+            ) : null}
+          </>
+        ) : undefined
       }
       control={
         <div className="flex items-center gap-2">

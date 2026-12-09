@@ -1,6 +1,7 @@
 import { SessionHistorySettingsPane } from './SessionHistorySettingsPane'
 import { AutomationsSettingsPane } from './AutomationsSettingsPane'
 import { GeneralPane } from './GeneralPane'
+import { WorkspaceCleanupSettingsPane } from './workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { IntegrationsPane } from './IntegrationsPane'
 import { MobileSettingsPane } from './MobileSettingsPane'
 import { SettingsSetupGuidePane } from './SettingsSetupGuidePane'
@@ -53,6 +54,31 @@ export function renderGeneralSettingsSection(context: SettingsRenderContext): Re
       ) : null}
     </SettingsSection>
   )
+}
+
+export function renderWorkspaceCleanupSettingsSection(
+  context: SettingsRenderContext
+): React.JSX.Element | null {
+  const { model, navigation, view } = context
+  return model.showDesktopOnlySettings ? (
+    <SettingsSection
+      id="workspace-cleanup"
+      title={translate('components.settings.workspaceCleanup.title', 'Workspace Cleanup')}
+      description={translate(
+        'components.settings.workspaceCleanup.description',
+        "Remove workspaces you're done with. Before removing anything, Quirky checks again for unsaved work."
+      )}
+      searchEntries={navigation.getSectionSearchEntries('workspace-cleanup')}
+    >
+      {view.isSectionMounted('workspace-cleanup') ? (
+        <WorkspaceCleanupSettingsPane
+          hostScope={model.settingsHostScope}
+          settings={model.settings}
+          updateSettings={model.updateSettingsOrThrow}
+        />
+      ) : null}
+    </SettingsSection>
+  ) : null
 }
 
 export function renderIntegrationsSettingsSection(
