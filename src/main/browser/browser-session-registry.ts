@@ -13,8 +13,7 @@ import type {
 } from '../../shared/browser-workspace-types'
 import {
   applyPendingBrowserCookieImports,
-  clearPendingBrowserCookieImport,
-  setPendingBrowserCookieImport
+  clearPendingBrowserCookieImport
 } from './browser-session-cookie-staging'
 import {
   BROWSER_SESSION_META_FILE_NAME,
@@ -151,16 +150,6 @@ class BrowserSessionRegistry {
     })
   }
 
-  setPendingCookieImport(partition: string, stagingDbPath: string): void {
-    setPendingBrowserCookieImport({
-      resolveMetadataPath: () => this.metadataPath,
-      defaultPartition: this.defaultPartition,
-      partition,
-      stagingDbPath
-    })
-  }
-
-  // Why: a degraded import still rewrites the live session, so an older staged DB must stop replaying over it.
   clearPendingCookieImport(partition: string): void {
     clearPendingBrowserCookieImport({
       resolveMetadataPath: () => this.metadataPath,
