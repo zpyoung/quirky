@@ -10,7 +10,6 @@ import {
   measureTextControlPasteByteLengthWithYield,
   pasteTextIntoTextControl
 } from '@/lib/text-control-paste'
-import { DICTATION_FOCUS_INPUT_EVENT } from './dictation-control-events'
 import {
   DICTATION_TEXT_BLOCK_SELECTOR,
   dictationSeparators
