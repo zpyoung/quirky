@@ -18,6 +18,10 @@ import { isWebRuntimeSessionActive } from '@/runtime/web-runtime-session-environ
 import { launchAgentInWebHostTab } from '@/lib/launch-agent-web-host-tab'
 import { TUI_AGENT_CONFIG } from '../../../shared/tui-agent-config'
 import type { SessionOptionValue } from '../../../shared/native-chat-session-options'
+import {
+  agentLaunchOverridesToSessionOptionValues,
+  type AgentLaunchOverrides
+} from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { LaunchSource } from '../../../shared/agent-kind'
 import { resolveAgentLaunchExecutionContext } from '@/lib/launch-agent-execution-context'
@@ -59,6 +63,7 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   /** Explicit session options folded into the launch command. */
   sessionOptions?: Record<string, SessionOptionValue>
   includeSessionOptionCatalogDefaults?: boolean
+  launchOverrides?: AgentLaunchOverrides
   initialCwd?: string | null
   /** How to deliver the prompt: `draft` leaves it editable, `submit-after-ready` sends it once the TUI is ready. */
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
@@ -153,12 +158,15 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
   // Why: a followup-path agent gets its prompt pasted unsubmitted after start, so route it as a draft.
   const routePromptDelivery =
     hasPrompt && isFollowupPath && promptDelivery === 'auto-submit' ? 'draft' : promptDelivery
+  const pickerOptions = agentLaunchOverridesToSessionOptionValues(args.launchOverrides)
   const startupPlanBase = buildAgentLaunchStartupBase(store, {
     agent,
     executionContext,
-    agentArgs,
-    sessionOptions,
-    includeSessionOptionCatalogDefaults
+    agentArgs: args.launchOverrides?.agentArgs ?? agentArgs,
+    sessionOptions: pickerOptions ?? sessionOptions,
+    includeSessionOptionCatalogDefaults: args.launchOverrides
+      ? false
+      : includeSessionOptionCatalogDefaults
   })
   const { startupPlan, pasteDraftAfterLaunch, submitPastedPrompt } = planLaunchAgentStartupPrompt({
     base: startupPlanBase,
@@ -233,7 +241,9 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
       pastePromptAfterReady: pasteDraftAfterLaunch,
       submitPastedPrompt,
       agentArgs,
-      useLaunchOverrides: includeSessionOptionCatalogDefaults === false,
+      useLaunchOverrides:
+        args.launchOverrides !== undefined || includeSessionOptionCatalogDefaults === false,
+      ...(pickerOptions ? { pickerOptions } : {}),
       // Why: omission means terminal locally, but would let a paired host apply
       // its own default; send the client's resolved terminal choice explicitly.
       viewMode: 'terminal',
@@ -263,8 +273,10 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
       worktreeId,
       ...(groupId ? { groupId } : {}),
       prompt: trimmedPrompt,
-      ...(sessionOptions ? { sessionOptions } : {}),
       ...(agentArgs !== undefined ? { agentArgs } : {}),
+      ...(pickerOptions || sessionOptions
+        ? { sessionOptions: pickerOptions ?? sessionOptions }
+        : {}),
       ...(initialCwd?.trim() ? { cwd: initialCwd } : {}),
       // The same source main's window stamps on its own launches.
       launchSource: launchSource ?? 'tab_bar_quick_launch',

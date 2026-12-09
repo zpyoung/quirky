@@ -1,8 +1,4 @@
 import type { GlobalSettings } from './global-settings-types'
-import {
-  agentLaunchOverridesToSessionOptionValues,
-  inheritAgentLaunchOptions
-} from './fork-automation-launch-settings/agent-launch-overrides'
 import type { SessionOptionValue } from './native-chat-session-options'
 import type { TuiAgent } from './tui-agent'
 import { resolveTuiAgentLaunchArgs, resolveTuiAgentLaunchEnv } from './tui-agent-launch-defaults'
@@ -32,6 +28,7 @@ export type AgentStartupPlanInputs = {
   shell: AgentStartupShell | undefined
   isRemote: boolean
   sessionOptions?: Record<string, SessionOptionValue>
+  includeSessionOptionCatalogDefaults?: false
   sessionOptionsOverrideAgentArgs: boolean
 }
 
@@ -59,20 +56,14 @@ export function resolveAgentStartupPlanInputs(args: {
   shell: AgentStartupShell | undefined
   sessionOptions?: Record<string, SessionOptionValue> | undefined
 }): AgentStartupPlanInputs {
-  const { agent, settings, platform, isRemote } = args
-  const defaults = settings.agentLaunchDefaults?.[agent]
-  let sessionOptions = args.sessionOptions
-  if (defaults) {
-    const { model, ...optionValues } = sessionOptions ?? {}
-    sessionOptions = agentLaunchOverridesToSessionOptionValues(
-      inheritAgentLaunchOptions(
-        sessionOptions
-          ? { model: typeof model === 'string' ? model : undefined, optionValues }
-          : undefined,
-        defaults
-      )
-    )
-  }
+  const { agent, settings, platform, isRemote, sessionOptions: explicit } = args
+  const configured = isRemote ? undefined : settings.agentLaunchDefaults?.[agent]
+  const model = configured?.model
+  const useConfigured =
+    model !== undefined && (explicit?.model === undefined || explicit.model === model)
+  const sessionOptions: Record<string, SessionOptionValue> | undefined = useConfigured
+    ? { ...configured?.optionValues, model, ...explicit }
+    : explicit
   // A per-launch override wins over the Settings default; `null` is "no arguments", so this
   // tests for absence rather than falsiness.
   let agentArgs =
@@ -107,8 +98,9 @@ export function resolveAgentStartupPlanInputs(args: {
     shell,
     isRemote,
     ...(sessionOptions ? { sessionOptions } : {}),
+    ...(useConfigured ? { includeSessionOptionCatalogDefaults: false as const } : {}),
     // Why: session options are an explicit per-launch pick, so they outrank configured args —
     // without this the two spellings of the same flag both reach argv and the last one wins.
-    sessionOptionsOverrideAgentArgs: Boolean(sessionOptions)
+    sessionOptionsOverrideAgentArgs: typeof explicit?.model === 'string'
   }
 }

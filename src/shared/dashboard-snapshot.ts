@@ -1,5 +1,6 @@
 import type { AgentType, AgentWorkingMode } from './agent-status-types'
 import type { ExecutionHostId } from './execution-host'
+import type { AgentLaunchOptionSelection } from './fork-automation-launch-settings/agent-launch-overrides'
 import type { RepoIcon } from './repo-icon'
 import type { TuiAgent } from './tui-agent'
 
@@ -231,6 +232,8 @@ export type DashboardRevealAgentArgs = {
 export type DashboardSpawnAgentArgs = {
   worktreeId: string
   agent: TuiAgent
+  executionHostId?: ExecutionHostId
+  launchOverrides?: AgentLaunchOptionSelection
 }
 
 /** Puts a workspace to sleep from the dashboard: the main renderer owns the

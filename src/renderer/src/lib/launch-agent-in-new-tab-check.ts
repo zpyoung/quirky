@@ -6,10 +6,7 @@ import { planLaunchAgentStartupPrompt } from '@/lib/launch-agent-startup-prompt-
 import type { useAppStore } from '@/store'
 import type { SessionOptionValue } from '../../../shared/native-chat-session-options'
 import type { TuiAgent } from '../../../shared/tui-agent'
-import {
-  resolveTuiAgentLaunchArgs,
-  resolveTuiAgentLaunchEnv
-} from '../../../shared/tui-agent-launch-defaults'
+import { resolveAgentStartupPlanInputs } from '../../../shared/agent-startup-plan-inputs'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -27,19 +24,19 @@ export function buildAgentLaunchStartupBase(
   }
 ): AgentLaunchStartupBase {
   const { agent, executionContext } = args
-  return {
+  const inputs = resolveAgentStartupPlanInputs({
     agent,
-    cmdOverrides: store.settings?.agentCmdOverrides ?? {},
+    settings: store.settings ?? {},
     platform: executionContext.resolvedLaunchPlatform,
     shell: executionContext.queuedShell,
     isRemote: executionContext.isRemote,
-    agentArgs:
-      args.agentArgs !== undefined
-        ? args.agentArgs
-        : resolveTuiAgentLaunchArgs(agent, store.settings?.agentDefaultArgs),
-    agentEnv: resolveTuiAgentLaunchEnv(agent, store.settings?.agentDefaultEnv),
-    sessionOptions: args.sessionOptions,
-    includeSessionOptionCatalogDefaults: args.includeSessionOptionCatalogDefaults
+    agentArgs: args.agentArgs,
+    sessionOptions: args.sessionOptions
+  })
+  return {
+    ...inputs,
+    includeSessionOptionCatalogDefaults:
+      args.includeSessionOptionCatalogDefaults ?? inputs.includeSessionOptionCatalogDefaults
   }
 }
 

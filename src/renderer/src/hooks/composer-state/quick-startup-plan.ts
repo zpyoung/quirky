@@ -5,10 +5,11 @@ import type { AgentStartedTelemetry } from '@/lib/worktree-startup-payload'
 import type { WorktreeCreationRequest } from '@/lib/pending-worktree-creation'
 import type { AgentStartupPlan } from '@/lib/tui-agent-startup'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from '@/lib/tui-agent-startup'
+import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-startup-plan-inputs'
 import {
-  resolveTuiAgentLaunchArgs,
-  resolveTuiAgentLaunchEnv
-} from '../../../../shared/tui-agent-launch-defaults'
+  agentLaunchOverridesToSessionOptionValues,
+  type AgentLaunchOverrides
+} from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import {
   requireExecutionHostPlatform,
   type ExecutionHostPlatformFact
@@ -24,6 +25,7 @@ export type QuickComposerStartupInput = {
   launchHost: ExecutionHostPlatformFact
   shell: AgentStartupShell | null | undefined
   isRemote: boolean
+  launchOverrides?: AgentLaunchOverrides
 }
 
 export type QuickComposerStartup = {
@@ -34,19 +36,29 @@ export type QuickComposerStartup = {
 
 export function buildQuickComposerStartup(input: QuickComposerStartupInput): QuickComposerStartup {
   const { agent, draftPrompt, prompt, settings } = input
-  const draftLaunchPlan =
-    agent === null || !draftPrompt
+  const base =
+    agent === null
       ? null
-      : buildAgentDraftLaunchPlan({
+      : resolveAgentStartupPlanInputs({
           agent,
-          draft: draftPrompt,
-          cmdOverrides: settings?.agentCmdOverrides ?? {},
-          agentArgs: resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
-          agentEnv: resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
+          settings: settings ?? {},
           platform: requireExecutionHostPlatform(input.launchHost),
           shell: input.shell ?? undefined,
-          isRemote: input.isRemote
+          isRemote: input.isRemote,
+          agentArgs: input.launchOverrides?.agentArgs,
+          sessionOptions: agentLaunchOverridesToSessionOptionValues(input.launchOverrides)
         })
+  const includeSessionOptionCatalogDefaults = input.launchOverrides
+    ? false
+    : base?.includeSessionOptionCatalogDefaults
+  const draftLaunchPlan =
+    base && draftPrompt
+      ? buildAgentDraftLaunchPlan({
+          ...base,
+          draft: draftPrompt,
+          includeSessionOptionCatalogDefaults
+        })
+      : null
   let startupPlan: AgentStartupPlan | null = null
   if (draftLaunchPlan) {
     startupPlan = {
@@ -60,16 +72,11 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
         : {}),
       ...(draftLaunchPlan.env ? { env: draftLaunchPlan.env } : {})
     }
-  } else if (agent !== null) {
+  } else if (base) {
     startupPlan = buildAgentStartupPlan({
-      agent,
+      ...base,
       prompt,
-      cmdOverrides: settings?.agentCmdOverrides ?? {},
-      agentArgs: resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
-      agentEnv: resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
-      platform: requireExecutionHostPlatform(input.launchHost),
-      shell: input.shell ?? undefined,
-      isRemote: input.isRemote,
+      includeSessionOptionCatalogDefaults,
       allowEmptyPromptLaunch: true
     })
     if (startupPlan && draftPrompt) {

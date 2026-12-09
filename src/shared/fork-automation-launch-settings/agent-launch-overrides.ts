@@ -82,7 +82,7 @@ export function agentLaunchOverridesToSessionOptionValues(
   if (model) {
     return { ...optionValues, model }
   }
-  return optionValues?.permissionMode !== undefined
+  return typeof optionValues?.permissionMode === 'string'
     ? { permissionMode: optionValues.permissionMode }
     : undefined
 }
