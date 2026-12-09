@@ -105,7 +105,7 @@ it('rejects non-desktop client JSON without exposing its contents', async () => 
 })
 
 it('refreshes on authorization failure and awaits sealing a rotated refresh token', async () => {
-  const refreshes: Array<string | null> = []
+  const refreshes: (string | null)[] = []
   const sealed: GmailCredentials[] = []
   const fetch: GmailFetch = async (address, init) => {
     if (address.endsWith('/token')) {
@@ -150,6 +150,6 @@ it('will not use a refreshed grant for a different mailbox', async () => {
       return Response.json({ labels: [] })
     }
   })
-  await expect(client.listLabels()).rejects.toThrow('do not match')
+  await expect(client.listLabels()).rejects.toThrow('no longer match the connected account')
   expect(mailboxRead).toBe(false)
 })

@@ -26,6 +26,15 @@ export function unfold(value: string): string | null {
   return unfolded
 }
 
+export function parseMessageId(value: string): string | null {
+  const id = unfold(value)?.trim()
+  if (!id || id.length > 250 || !id.startsWith('<') || !id.endsWith('>')) {
+    return null
+  }
+  const at = id.indexOf('@')
+  return at > 1 && dotAtom.test(id.slice(1, at)) && dotAtom.test(id.slice(at + 1, -1)) ? id : null
+}
+
 /** Only one well-formed angle address or bare dot-atom per entry. No groups or obsolete routes. */
 export function mailboxes(value: string): string[] {
   const input = unfold(value)
@@ -73,7 +82,7 @@ export function mailboxes(value: string): string[] {
     } else if (char === '<' && angle === undefined) {
       const end = input.indexOf('>', i + 1)
       const phrase = token.replace(/"(?:[^"\\]|\\.)*"/g, '')
-      if (end === -1 || /[@:;<>\[\]\\]/.test(phrase)) {
+      if (end === -1 || /[@:;<>[\]\\]/.test(phrase)) {
         return []
       }
       const address = bareMailbox(input.slice(i + 1, end).trim())
@@ -126,12 +135,15 @@ export type GmailProviderMessage = z.infer<typeof gmailMessage>
 export type GmailMessage = {
   id: string
   threadId: string
+  /** Original RFC Message-ID covered by verified inbound authentication; null otherwise. */
+  signedMessageId: string | null
   from: string | null
   to: string[]
   labelIds: string[]
   subject: string
   text: string
   receivedAt: number
+  /** The From domain authorized the message, or Gmail reports it as sent by this account. */
   senderVerified: boolean
   isOwner: boolean
 }
@@ -163,13 +175,12 @@ export function messageAddresses(message: GmailProviderMessage) {
 export function messageDetails(
   message: GmailProviderMessage,
   owner: string
-): Omit<GmailMessage, 'text'> | null {
+): Omit<GmailMessage, 'text' | 'senderVerified' | 'signedMessageId'> | null {
   if (message.labelIds.some((label) => IGNORED_LABELS.includes(label))) {
     return null
   }
   const { from, to } = messageAddresses(message)
-  // Gmail exposes no exact-mailbox authentication for ordinary inbound mail. Even a real DMARC
-  // result only authenticates a domain. SENT is a server label, not an email header.
+  // Receiver-side domain authentication, including gmail.com DKIM, is not individual mailbox proof.
   const isOwner = message.labelIds.includes('SENT') && from === owner
   if (isOwner && uniqueHeader(message.payload, BOT_REPLY_HEADER) === '1') {
     return null
@@ -182,7 +193,6 @@ export function messageDetails(
     labelIds: message.labelIds,
     subject: unfold(uniqueHeader(message.payload, 'Subject') ?? '')?.trim() ?? '',
     receivedAt: Number(message.internalDate),
-    senderVerified: isOwner,
     isOwner
   }
 }
