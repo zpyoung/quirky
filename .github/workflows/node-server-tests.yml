@@ -223,6 +223,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
+      - name: TEMP measure the route-prefix chunk sweep (port-voice, revert before merge)
+        if: ${{ !cancelled() }}
+        run: node config/scripts/tmp-port-voice-chunk-sweep.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: quirkyd-mobile-web-bundle
