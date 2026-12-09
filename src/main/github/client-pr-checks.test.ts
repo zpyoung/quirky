@@ -329,6 +329,27 @@ describe('getPRChecks', () => {
     ])
   })
 
+  it('keeps a failing status that shares its name with a passing check run', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      graphQLChecksResponse({
+        contexts: [
+          graphQLCheckRun({ databaseId: 88, name: 'test' }),
+          graphQLStatusContext({ context: 'test', state: 'FAILURE', targetUrl: null }),
+          graphQLStatusContext({ context: 'build', state: 'EXPECTED', targetUrl: null })
+        ]
+      })
+    )
+
+    const checks = await getPRChecks('/repo-root', 42, 'head-oid')
+
+    expect(checks.map(({ name, status, conclusion }) => ({ name, status, conclusion }))).toEqual([
+      { name: 'test', status: 'completed', conclusion: 'success' },
+      { name: 'test', status: 'completed', conclusion: 'failure' },
+      { name: 'build', status: 'queued', conclusion: 'pending' }
+    ])
+  })
+
   it('surfaces an action_required check suite that has no check run', async () => {
     getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
     ghExecFileAsyncMock.mockResolvedValueOnce(
@@ -559,6 +580,26 @@ describe('getPRChecks', () => {
         url: 'https://example.com/lint',
         workflowRunId: undefined
       }
+    ])
+  })
+
+  it('reads ERROR and EXPECTED gh pr checks states as failed and pending', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock
+      .mockRejectedValueOnce(new Error('GraphQL rollup failed'))
+      .mockRejectedValueOnce(new Error('REST details failed'))
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify([
+          { name: 'ci', state: 'ERROR', link: '' },
+          { name: 'required', state: 'EXPECTED', link: '' }
+        ])
+      })
+
+    const checks = await getPRChecks('/repo-root', 42, 'stale-head')
+
+    expect(checks.map(({ name, status, conclusion }) => ({ name, status, conclusion }))).toEqual([
+      { name: 'ci', status: 'completed', conclusion: 'failure' },
+      { name: 'required', status: 'queued', conclusion: 'pending' }
     ])
   })
 

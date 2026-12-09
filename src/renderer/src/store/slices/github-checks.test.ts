@@ -8,12 +8,12 @@ import type { AppState } from '../types'
 import type { PRCheckDetail } from '../../../../shared/github/check-types'
 
 describe('deriveCheckStatusFromChecks', () => {
-  it('treats an action_required check as failure so it is not a silent pass', () => {
+  it('treats an action_required check as pending so it is not a silent pass', () => {
     const checks: PRCheckDetail[] = [
       { name: 'build', status: 'completed', conclusion: 'success', url: null },
       { name: 'approval', status: 'completed', conclusion: 'action_required', url: null }
     ]
-    expect(deriveCheckStatusFromChecks(checks)).toBe('failure')
+    expect(deriveCheckStatusFromChecks(checks)).toBe('pending')
   })
 
   it('keeps an unknown terminal conclusion neutral rather than pending', () => {

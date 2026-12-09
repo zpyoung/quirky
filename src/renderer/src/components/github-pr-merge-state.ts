@@ -1,3 +1,4 @@
+import { getProviderChecksOutcome } from '../../../shared/provider-check-summary'
 import type { CheckStatus, ProviderCheckSummary } from '../../../shared/github/pull-request-types'
 import {
   canShowGitHubPRAutoMergeControl,
@@ -30,9 +31,13 @@ const SUCCESS_TONE =
 const WARNING_TONE = 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-200'
 const DANGER_TONE = 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-200'
 
-function checksState(item: GitHubPRMergeStateInput): CheckStatus | 'none' | undefined {
+function checksState(
+  item: GitHubPRMergeStateInput
+): CheckStatus | 'none' | 'cancelled' | undefined {
   if (item.checksSummary) {
-    return item.checksSummary.state
+    return item.checksStatus
+      ? getProviderChecksOutcome(item.checksSummary, item.checksStatus)
+      : getProviderChecksOutcome(item.checksSummary)
   }
   return item.checksStatus
 }
@@ -231,29 +236,35 @@ export function presentGitHubPRMergeState(
     item.mergeStateStatus === 'HAS_HOOKS'
   ) {
     const checkState = checksState(item)
+    const cancelledLabel = translate(
+      'auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0',
+      'Cancelled'
+    )
     const checkStatus =
-      checkState === 'failure'
-        ? {
-            label: translate('auto.components.github.pr.merge.state.87fa36ac83', 'Checks failed'),
-            tone: DANGER_TONE,
-            tooltip: translate(
-              'auto.components.github.pr.merge.state.1432ecff30',
-              'GitHub says this PR can merge, but some checks failed'
-            )
-          }
-        : checkState === 'pending'
+      checkState === 'cancelled'
+        ? { label: cancelledLabel, tone: MUTED_TONE, tooltip: cancelledLabel }
+        : checkState === 'failure'
           ? {
-              label: translate(
-                'auto.components.github.pr.merge.state.4e2507176b',
-                'Checks pending'
-              ),
-              tone: WARNING_TONE,
+              label: translate('auto.components.github.pr.merge.state.87fa36ac83', 'Checks failed'),
+              tone: DANGER_TONE,
               tooltip: translate(
-                'auto.components.github.pr.merge.state.9bd983ce8f',
-                'GitHub says this PR can merge, but checks are still running'
+                'auto.components.github.pr.merge.state.1432ecff30',
+                'GitHub says this PR can merge, but some checks failed'
               )
             }
-          : null
+          : checkState === 'pending'
+            ? {
+                label: translate(
+                  'auto.components.github.pr.merge.state.4e2507176b',
+                  'Checks pending'
+                ),
+                tone: WARNING_TONE,
+                tooltip: translate(
+                  'auto.components.github.pr.merge.state.9bd983ce8f',
+                  'GitHub says this PR can merge, but checks are still running'
+                )
+              }
+            : null
     return {
       label: checkStatus?.label ?? 'Able to merge',
       tone: checkStatus?.tone ?? SUCCESS_TONE,

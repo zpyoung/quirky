@@ -20,6 +20,7 @@ import {
   mapRestCheckRun,
   mapRestCommitStatus,
   mapGraphQLPRChecksResponse,
+  withoutShadowedStatuses,
   getPendingApprovalCheckSuiteName,
   getPendingApprovalCheckSuiteUrl
 } from './pr-checks-response-mapping'
@@ -57,7 +58,6 @@ export async function getPRChecksViaRestFallback(
       check_runs?: RestCheckRun[]
     }
     const checkRuns = (checkRunData.check_runs ?? []).map(mapRestCheckRun)
-    const checkRunNames = new Set(checkRuns.map((check) => check.name))
 
     let legacyStatuses: PRCheckDetail[] = []
     try {
@@ -73,9 +73,12 @@ export async function getPRChecksViaRestFallback(
       const statusData = JSON.parse(statusResult.stdout) as {
         statuses?: RestCommitStatus[]
       }
-      legacyStatuses = (statusData.statuses ?? [])
-        .map(mapRestCommitStatus)
-        .filter((check): check is PRCheckDetail => check !== null && !checkRunNames.has(check.name))
+      legacyStatuses = withoutShadowedStatuses(
+        checkRuns,
+        (statusData.statuses ?? [])
+          .map(mapRestCommitStatus)
+          .filter((check): check is PRCheckDetail => check !== null)
+      )
     } catch (err) {
       // Why: REST fallback is already degraded; keep the richer check-run rows if legacy-status enrichment fails.
       console.warn('getPRChecks REST status fallback failed:', err)

@@ -3,7 +3,8 @@ import type {
   GitHubRepositoryIdentity,
   PRConflictSummary,
   PRMergeableState,
-  PRReviewDecision
+  PRReviewDecision,
+  ProviderCheckSummary
 } from './github/pull-request-types'
 import type { GitLabProjectRef } from './gitlab-types'
 
@@ -23,6 +24,7 @@ export type HostedReviewInfo = {
   state: HostedReviewState
   url: string
   status: CheckStatus
+  checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null
