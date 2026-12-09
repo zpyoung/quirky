@@ -295,6 +295,9 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
   async exec(command: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
     // Why: strip target/session flags from passthrough so a caller can't override Quirky's selected page or CDP proxy.
     const args = stripAgentBrowserTargetArgs(parseShellArgs(command.trim()))
+    if (args[0] === '') {
+      throw new BrowserError('invalid_argument', 'Put the browser command first.')
+    }
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
