@@ -40,6 +40,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         const lease = acquireElectronDebugger(wc)
         let releaseFocusGuard = (): void => {}
         try {
+          await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
           releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
           // Why: the hit test below can activate the element, and access may be revoked meanwhile.
           assertRemoteCliBrowserAccess(target.webContentsId)
@@ -50,6 +51,11 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               : { x, y, adjusted: false, handled: false }
           // Why: land the tap as one atomic op — separate move/down/up CLI calls visibly hover and can miss small controls.
           // Why: mobile-emulated BrowserViews can ignore CDP mouse clicks, so the runtime may already have activated DOM controls.
+          await this.browserManager.showAgentPointer(wc, {
+            type: 'mousePressed',
+            x: point.x,
+            y: point.y
+          })
           if (!point.handled) {
             await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
               type: 'mousePressed',

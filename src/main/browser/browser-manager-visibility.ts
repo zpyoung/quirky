@@ -1,10 +1,31 @@
 import { rendererPublicationThrottle } from '../window/renderer-publication-throttle'
 import { BrowserManagerState } from './browser-manager-state'
 import { focusGuardUnavailableError, guardPaneFocusForAgentInput } from './agent-input-focus-guard'
+import {
+  BrowserAgentActivity,
+  type AgentCommandLease,
+  type AgentPointerInput
+} from './browser-agent-activity'
 
 export abstract class BrowserManagerVisibility extends BrowserManagerState {
   // Why: page id -> active capture count; the renderer hears only the first hold and the last release.
   private readonly capturePaintHolds = new Map<string, number>()
+  protected readonly agentActivity = new BrowserAgentActivity({
+    pageIdForGuest: (guestWebContentsId) =>
+      this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId),
+    rendererForPage: (browserPageId) => this.resolveRendererForBrowserTab(browserPageId),
+    worktreeForPage: (browserPageId) => this.worktreeIdByTabId.get(browserPageId) ?? null
+  })
+
+  /** Holds the page's agent marking for one queued command, from queueing until it settles. */
+  beginAgentCommand(browserPageId: string): AgentCommandLease {
+    return this.agentActivity.beginCommand(browserPageId)
+  }
+
+  // Show the agent's pointer landing before the input it precedes reaches the page.
+  showAgentPointer(guest: Electron.WebContents, input: AgentPointerInput): Promise<void> {
+    return this.agentActivity.showPointer(guest, input)
+  }
 
   // Why: only pixel capture needs a drawn guest. One-way so a minimized or throttled desktop renderer
   // can't stall the capture; the capture itself retries until the page produces a frame.
