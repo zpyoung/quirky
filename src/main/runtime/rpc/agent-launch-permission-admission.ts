@@ -1,7 +1,10 @@
 import { isAgentChatPermissionMode } from '../../../shared/agent-chat-permission-mode'
 import { InvalidArgumentError, type RpcContext } from './core'
 
-export function assertRpcLaunchPermissionMode(context: RpcContext, mode: unknown): void {
+export function assertRpcLaunchPermissionMode(
+  context: Pick<RpcContext, 'caller' | 'pairedDeviceId' | 'clientKind'>,
+  mode: unknown
+): void {
   if (mode === undefined) {
     return
   }
