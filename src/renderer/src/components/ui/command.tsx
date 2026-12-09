@@ -79,6 +79,7 @@ function CommandDialog({
           )}
         />
         <DialogPrimitive.Content
+          data-slot="command-dialog-content"
           // Why: matches the DialogContent recipe — translucent surface, solid
           // 14% border, dual shadow, and 2xl backdrop blur. bg-popover equals
           // the canvas in dark mode (#171717 vs #0a0a0a) and the previous
