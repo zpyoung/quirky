@@ -30,7 +30,10 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('./browser-renderer-trust', () => ({ isTrustedBrowserRenderer: () => true }))
+vi.mock('./browser-renderer-trust', () => ({
+  isTrustedBrowserMainFrame: (event: { sender: TestRenderer; senderFrame: object | null }) =>
+    event.senderFrame === event.sender.mainFrame
+}))
 vi.mock('../browser/extensions/browser-extension-sessions', () => ({
   browserExtensionProfileForId: () => mocks.state.profile
 }))

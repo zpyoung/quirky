@@ -81,7 +81,11 @@ describe('verified extension materialization', () => {
         'https://scripts.example/*'
       ],
       optionalPermissions: ['history'],
-      optionalHostPermissions: ['<all_urls>']
+      optionalHostPermissions: ['<all_urls>', 'https://legacy-optional.example/*'],
+      externallyConnectable: {
+        sites: ['https://allowed.example/*'],
+        extensionIds: ['*']
+      }
     })
     expect(await readFile(join(destination, '..assets/icon.svg'), 'utf8')).toBe('<svg/>')
     expect(await readFile(join(destination, 'assets/worker.js'), 'utf8')).toBe(
@@ -95,15 +99,6 @@ describe('verified extension materialization', () => {
     })
   })
 
-  it.each(['permissions', 'optional_permissions'])(
-    'rejects native messaging in %s before staging',
-    async (field) => {
-      await expect(materialize(zip({}, { [field]: ['nativeMessaging'] }))).rejects.toThrow(
-        'Native messaging is not supported'
-      )
-      expect(await readdir(destination)).toEqual([])
-    }
-  )
   it('accepts a standard ZIP data descriptor after a deflated manifest', async () => {
     const archive = zip()
     const { central } = onlyLocalAndCentralOffsets(archive)

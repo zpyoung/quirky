@@ -30,6 +30,7 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prepareProfile'), partition: z.string().min(1).max(256) }),
   z.object({ kind: z.literal('list'), profileId }),
   z.object({ kind: z.literal('prepareInstall'), profileId, id }),
+  z.object({ kind: z.literal('prepareUpdate'), profileId, id }),
   z.object({ kind: z.literal('prepareImport'), token, id }),
   z.object({ kind: z.literal('cancelImport'), token }),
   z.object({ kind: z.literal('approveInstall'), token }),
@@ -125,8 +126,9 @@ async function prepareInstall(
   sender: WebContents,
   profile: BrowserExtensionProfile,
   extensionId: string,
-  importSignal?: AbortSignal
+  options: { importSignal?: AbortSignal; updating?: boolean } = {}
 ): Promise<BrowserExtensionApproval | null> {
+  const { importSignal, updating } = options
   pendingBySender.get(sender)?.abort()
   const controller = new AbortController()
   let directory: string | undefined
@@ -154,14 +156,17 @@ async function prepareInstall(
   pendingBySender.set(sender, pending)
   importSignal?.addEventListener('abort', pending.abort, { once: true })
   try {
-    if ((await profile.list()).some((extension) => extension.id === extensionId)) {
+    importSignal?.throwIfAborted()
+    const existing = (await profile.list()).find((extension) => extension.id === extensionId)
+    if (existing && !updating) {
       settle()
       return null
     }
+    if (!existing && updating) {
+      throw new Error('The installed browser extension changed')
+    }
     controller.signal.throwIfAborted()
-    const staging = join(dirname(profile.root), 'staging')
-    await mkdir(staging, { recursive: true, mode: 0o700 })
-    directory = await mkdtemp(join(staging, 'incoming-'))
+    directory = await createBrowserExtensionStage()
     controller.signal.throwIfAborted()
     const metadata = await prepareWebStoreExtension(extensionId, directory, controller.signal)
     controller.signal.throwIfAborted()
@@ -212,7 +217,9 @@ async function handleRequest(sender: WebContents, raw: unknown): Promise<Browser
     ) {
       return { ok: false }
     }
-    const approval = await prepareInstall(sender, batch.profile, request.id, batch.signal)
+    const approval = await prepareInstall(sender, batch.profile, request.id, {
+      importSignal: batch.signal
+    })
     return approval ? { ok: true, approval } : { ok: true, alreadyInstalled: true }
   }
   if (request.kind === 'approveInstall' || request.kind === 'cancelInstall') {
@@ -224,14 +231,8 @@ async function handleRequest(sender: WebContents, raw: unknown): Promise<Browser
     install.settle()
     try {
       if (request.kind === 'approveInstall') {
-        const {
-          token: _token,
-          optionalPermissions: _optionalPermissions,
-          optionalHostPermissions: _optionalHostPermissions,
-          id: extensionId,
-          ...metadata
-        } = install.approval
-        await install.profile.install(extensionId, install.directory, metadata)
+        const { token: _token, id: extensionId, previousVersion, ...metadata } = install.approval
+        await install.profile.install(extensionId, install.directory, metadata, previousVersion)
         return { ok: true, entries: await install.profile.list() }
       }
       return { ok: true }
@@ -243,9 +244,14 @@ async function handleRequest(sender: WebContents, raw: unknown): Promise<Browser
   if (!profile) {
     return { ok: false }
   }
-  if (request.kind === 'prepareInstall') {
-    const approval = await prepareInstall(sender, profile, request.id)
-    return approval ? { ok: true, approval } : { ok: false }
+  if (request.kind === 'prepareInstall' || request.kind === 'prepareUpdate') {
+    const updating = request.kind === 'prepareUpdate'
+    const approval = await prepareInstall(sender, profile, request.id, { updating })
+    return approval
+      ? { ok: true, approval }
+      : updating
+        ? { ok: true, upToDate: true }
+        : { ok: false }
   }
   if (request.kind === 'setEnabled') {
     await profile.setEnabled(request.id, request.enabled)

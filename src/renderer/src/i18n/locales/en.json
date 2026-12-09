@@ -759,8 +759,6 @@
         "installDescription": "This extension can run in the {{profile}} browser profile. Only install extensions you trust.",
         "siteAccess": "Requested site access",
         "apiAccess": "Requested browser permissions",
-        "optionalSiteAccess": "Optional site access",
-        "optionalApiAccess": "Optional browser permissions",
         "install": "Install",
         "removeTitle": "Remove browser extension?",
         "removeDescription": "Remove {{name}} from the {{profile}} browser profile.",

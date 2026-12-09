@@ -43,6 +43,9 @@ vi.mock('../browser/extensions/browser-extension-sessions', () => ({
   browserExtensionProfileForId: (id: string) =>
     id === 'destination' && destinationCurrent ? destination : null
 }))
+vi.mock('../persistence/loading-store/user-data-path', () => ({
+  getCanonicalUserDataPath: () => temp
+}))
 vi.mock('../browser/extensions/package/web-store-download', () => ({
   downloadWebStoreCrx: download
 }))

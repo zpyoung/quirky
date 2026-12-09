@@ -57,7 +57,9 @@ export function BrowserExtensionApprovalContent({
     <>
       <DialogHeader>
         <DialogTitle>
-          {translate('settings.browser.extensions.installTitle', 'Install browser extension?')}
+          {approval.previousVersion
+            ? translate('settings.browser.extensions.updateTitle', 'Update browser extension?')
+            : translate('settings.browser.extensions.installTitle', 'Install browser extension?')}
         </DialogTitle>
         <DialogDescription>
           {translate(
@@ -77,28 +79,16 @@ export function BrowserExtensionApprovalContent({
         </p>
       ) : null}
       <p className="break-words text-sm font-medium">
-        {approval.name} ({approval.version})
+        {approval.name}{' '}
+        {approval.previousVersion
+          ? translate('settings.browser.extensions.updateVersion', '({{previous}} → {{next}})', {
+              previous: approval.previousVersion,
+              next: approval.version
+            })
+          : `(${approval.version})`}
       </p>
       <p className="break-all font-mono text-xs text-muted-foreground">{approval.id}</p>
-      <ExtensionAccess
-        label={translate('settings.browser.extensions.siteAccess', 'Requested site access')}
-        values={approval.hostPermissions}
-      />
-      <ExtensionAccess
-        label={translate('settings.browser.extensions.apiAccess', 'Requested browser permissions')}
-        values={approval.permissions}
-      />
-      <ExtensionAccess
-        label={translate('settings.browser.extensions.optionalSiteAccess', 'Optional site access')}
-        values={approval.optionalHostPermissions}
-      />
-      <ExtensionAccess
-        label={translate(
-          'settings.browser.extensions.optionalApiAccess',
-          'Optional browser permissions'
-        )}
-        values={approval.optionalPermissions}
-      />
+      <BrowserExtensionAccessReview access={approval} />
       <DialogFooter>
         {onStop ? (
           <Button variant="ghost" onClick={onStop}>
@@ -111,33 +101,11 @@ export function BrowserExtensionApprovalContent({
             : translate('settings.browser.extensions.cancel', 'Cancel')}
         </Button>
         <Button onClick={onApprove}>
-          {translate('settings.browser.extensions.install', 'Install')}
+          {approval.previousVersion
+            ? translate('settings.browser.extensions.update', 'Update')
+            : translate('settings.browser.extensions.install', 'Install')}
         </Button>
       </DialogFooter>
     </>
-  )
-}
-
-function ExtensionAccess({
-  label,
-  values
-}: {
-  label: string
-  values?: string[]
-}): React.JSX.Element | null {
-  if (!values?.length) {
-    return null
-  }
-  return (
-    <div className="space-y-1">
-      <p className="text-sm font-medium">{label}</p>
-      <ul className="space-y-1 break-all pl-4 font-mono text-xs text-muted-foreground">
-        {values.map((value) => (
-          <li key={value} className="list-disc">
-            {value}
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }

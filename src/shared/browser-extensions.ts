@@ -20,8 +20,7 @@ export type BrowserExtensionEntry = BrowserExtensionPackage & {
 export type BrowserExtensionApproval = BrowserExtensionPackage & {
   id: string
   token: string
-  optionalPermissions?: string[]
-  optionalHostPermissions?: string[]
+  previousVersion?: string
 }
 
 export type BrowserExtensionRequest =
@@ -39,6 +38,7 @@ export type BrowserExtensionReply =
   | { ok: true; entries: BrowserExtensionEntry[] }
   | { ok: true; approval: BrowserExtensionApproval }
   | { ok: true; alreadyInstalled: true }
+  | { ok: true; upToDate: true }
   | { ok: true }
   | { ok: false }
 
