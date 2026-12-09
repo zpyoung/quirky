@@ -36,6 +36,14 @@ async function exercise(
   await mkdir(join(directory, 'scripts'), { recursive: true, mode: 0o700 })
   const report = Promise.withResolvers<unknown>()
   const proofs: string[] = []
+  const protocolStatuses: number[] = []
+  const handleProtocol = ses.protocol.handle.bind(ses.protocol)
+  ses.protocol.handle = (scheme, handler) =>
+    handleProtocol(scheme, async (request) => {
+      const response = await handler(request)
+      protocolStatuses.push(response.status)
+      return response
+    })
   const menuReady = Promise.withResolvers<void>()
   ses.serviceWorkers.on('console-message', (_event, details) => {
     if (details.message.startsWith(WORKER_EVENT_PROOF_PREFIX)) {
@@ -209,7 +217,9 @@ async function exercise(
     await delay(10)
   }
   if (!sent) {
-    throw new Error(`Command event stream missing (${proofs.join(', ')})`)
+    throw new Error(
+      `Command event stream missing (${proofs.join(', ')}); requests ${protocolStatuses.join(', ')}; workers ${JSON.stringify(ses.serviceWorkers.getAllRunning())}`
+    )
   }
   await Promise.race([
     menuReady.promise,

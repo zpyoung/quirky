@@ -10,6 +10,7 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
   let current = true
   let version = 1
   let nativeScript = `${scope}unrelated.js`
+  let running = true
   const worker = {
     scope,
     get scriptURL() {
@@ -20,7 +21,10 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
   }
   const startWorkerForScope = vi.fn(async () => worker)
   const browser = {
-    getAllRunning: () => ({ [version]: { scriptUrl: nativeScript, scope, renderProcessId: 4 } }),
+    getAllRunning: (): Record<number, Electron.ServiceWorkerInfo> =>
+      running
+        ? { [version]: { versionId: version, scriptUrl: nativeScript, scope, renderProcessId: 4 } }
+        : {},
     getWorkerFromVersionID: (requested) => (requested === version ? worker : undefined),
     startWorkerForScope
   } satisfies Omit<ServiceWorkers, 'on' | 'off'>
@@ -52,7 +56,10 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
   proof(nonce)
   expect(subscribe(nonce).status).toBe(409)
   nativeScript = `${scope}worker.js`
+  running = false
   proof(nonce)
+  expect(subscribe(nonce).status).toBe(409)
+  running = true
   expect(events.open({ nonce, events: ['contextMenus.onClicked'] }, {}).status).toBe(403)
   const first = subscribe(nonce)
   expect(first.status).toBe(200)

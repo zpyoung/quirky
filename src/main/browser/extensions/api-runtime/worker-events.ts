@@ -87,7 +87,8 @@ export class ExtensionWorkerEvents {
       return
     }
     const native = this.workers.getAllRunning()[details.versionId]
-    if (!native || !this.matches(native.scope, native.scriptUrl)) {
+    // A top-level listener may run before Chromium publishes the running worker.
+    if (native && !this.matches(native.scope, native.scriptUrl)) {
       return
     }
     if (this.proofs.size >= MAX_PENDING) {
@@ -138,12 +139,21 @@ export class ExtensionWorkerEvents {
     // worker observer can attest that the shim ran in this Session's exact worker version.
     const digest = createHash('sha256').update(nonce).digest('hex')
     const proof = this.proofs.get(digest)
-    this.proofs.delete(digest)
     if (!proof || proof.expires < Date.now()) {
+      this.proofs.delete(digest)
       return new Response(null, { status: 409, headers })
     }
-    const worker = this.workers.getWorkerFromVersionID(proof.version)
-    if (!worker || worker.isDestroyed() || !this.matches(worker.scope, worker.scriptURL)) {
+    const native = this.workers.getAllRunning()[proof.version]
+    const worker = native ? this.workers.getWorkerFromVersionID(proof.version) : undefined
+    if (!native || !worker) {
+      return new Response(null, { status: 409, headers })
+    }
+    this.proofs.delete(digest)
+    if (
+      worker.isDestroyed() ||
+      !this.matches(native.scope, native.scriptUrl) ||
+      !this.matches(worker.scope, worker.scriptURL)
+    ) {
       return new Response(null, { status: 403, headers })
     }
     this.closeChannel()
