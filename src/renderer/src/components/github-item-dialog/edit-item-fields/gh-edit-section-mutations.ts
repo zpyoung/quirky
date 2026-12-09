@@ -231,9 +231,11 @@ export function runGHEditAssigneeToggle({
   run,
   setLocalAssignees,
   patchProjectRowIfNeeded,
+  publishAssigneeChange,
   onMutated
 }: GHEditMutationBase & {
   login: string
+  publishAssigneeChange?: (login: string, assigned: boolean) => void
   localAssignees: string[]
   assigneesItemKey: string
   editedAssigneesItemKeyRef: { current: string | null }
@@ -271,6 +273,7 @@ export function runGHEditAssigneeToggle({
       },
       onSuccess: () => {
         useAppStore.getState().recordFeatureInteraction('github-tasks')
+        publishAssigneeChange?.(login, false)
         onMutated()
       },
       onError: (err) => toast.error(err)
@@ -294,6 +297,7 @@ export function runGHEditAssigneeToggle({
     },
     onSuccess: () => {
       useAppStore.getState().recordFeatureInteraction('github-tasks')
+      publishAssigneeChange?.(login, true)
       onMutated()
     },
     onRevert: () => {

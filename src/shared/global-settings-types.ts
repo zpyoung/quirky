@@ -48,6 +48,7 @@ import type {
   TaskViewPresetId
 } from './ui-chrome-types'
 import type { WorktreeVisibilityDefaults } from './repo-types'
+import type { WorkspaceCleanupRules } from './workspace-cleanup-policy'
 import type { ApprovalCategory } from './public-rpc/public-method-spec'
 import type { SavedPeer } from './consult/consult-saved-peer'
 
@@ -68,6 +69,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
   worktreeVisibilityDefaults?: WorktreeVisibilityDefaults
+  /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
+  workspaceCleanupPolicy?: WorkspaceCleanupRules
+  /** Host-owned, off by default: trash the Claude Code transcripts of workspaces that no longer exist. */
+  deleteAgentTranscriptsWithWorkspace?: boolean
   /** Per-host overrides keyed by ExecutionHostId. Effective value for a
    *  host-varying setting is `host override ?? client default`. */
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
@@ -309,6 +314,10 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  Renderer-writable only: omitted from the SettingsUpdate RPC schema so a worker
    *  cannot raise its own cap via `quirky settings update`. */
   nestedWorkerMaxDepth?: number
+  /** Release a settled worker after its grace period unless kept open. */
+  orchestrationWorkerAutoReleaseEnabled?: boolean
+  /** User opt-in for an attested coordinator to answer scoped worker approvals. */
+  orchestrationCoordinatorWorkerApprovals?: boolean
   /** Settings > Peers. Renderer-writable only, like `nestedWorkerMaxDepth`, so an agent cannot
    *  add a peer through `quirky settings update`. */
   consultPeers?: SavedPeer[]

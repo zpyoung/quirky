@@ -9,6 +9,7 @@ import {
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { DeleteWorktreeDirtyChangeHint } from './DeleteWorktreeDirtyChangeHint'
+import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree-at-risk-local-files'
 import type {
   DeleteWorktreeChangeCheckState,
   DeleteWorktreeDirtyChangePreview
@@ -22,6 +23,7 @@ type DeleteWorktreeLineageNoticeProps = {
   dirtyChangeCountsByWorktreeId: ReadonlyMap<string, number>
   dirtyChangePreviewsByWorktreeId: ReadonlyMap<string, DeleteWorktreeDirtyChangePreview>
   changeCheckStatesByWorktreeId?: ReadonlyMap<string, DeleteWorktreeChangeCheckState>
+  atRiskLocalFilesByIdentity?: ReadonlyMap<string, WorktreeAtRiskLocalFiles>
 }
 
 export function DeleteWorktreeLineageNotice({
@@ -30,7 +32,8 @@ export function DeleteWorktreeLineageNotice({
   repoMap,
   dirtyChangeCountsByWorktreeId,
   dirtyChangePreviewsByWorktreeId,
-  changeCheckStatesByWorktreeId
+  changeCheckStatesByWorktreeId,
+  atRiskLocalFilesByIdentity
 }: DeleteWorktreeLineageNoticeProps): JSX.Element | null {
   const projects = useAppStore((s) => s.projects)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
@@ -85,8 +88,8 @@ export function DeleteWorktreeLineageNotice({
           {/* Why: long nowrap paths can otherwise give this grid child an
              intrinsic width wider than the modal. */}
           <div className="mt-2 min-w-0 max-w-full space-y-1 overflow-hidden rounded-sm border border-border/60 bg-background/60 px-2 py-1.5">
-            {descendants.slice(0, 4).map((child) => (
-              <div key={child.id} className="min-w-0 overflow-hidden">
+            {descendants.map((child) => (
+              <div key={getWorktreeHostIdentity(child)} className="min-w-0 overflow-hidden">
                 <div className="truncate font-medium text-foreground">
                   {child.displayName}
                   {projectLabels.has(child.id) ? (
@@ -95,6 +98,7 @@ export function DeleteWorktreeLineageNotice({
                 </div>
                 <div className="truncate text-muted-foreground">{child.path}</div>
                 <DeleteWorktreeDirtyChangeHint
+                  atRiskLocalFiles={atRiskLocalFilesByIdentity?.get(getWorktreeHostIdentity(child))}
                   checkState={changeCheckStatesByWorktreeId?.get(
                     child.hostId ? getWorktreeHostIdentity(child) : child.id
                   )}
@@ -107,15 +111,6 @@ export function DeleteWorktreeLineageNotice({
                 />
               </div>
             ))}
-            {descendants.length > 4 ? (
-              <div className="text-muted-foreground">
-                +{descendants.length - 4}{' '}
-                {translate(
-                  'auto.components.sidebar.DeleteWorktreeLineageNotice.ad407c2d55',
-                  'more'
-                )}
-              </div>
-            ) : null}
           </div>
         </div>
       </div>

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { getBranchConflictKind } from './repo-branch-conflict'
+import { getBranchConflictKind, resolveBranchNamespace } from './repo-branch-conflict'
 
 describe('branch conflict real Git contract', () => {
   const tempPaths: string[] = []
@@ -45,5 +45,35 @@ describe('branch conflict real Git contract', () => {
 
     git('branch', 'local-only', head)
     await expect(getBranchConflictKind(repoPath, 'local-only')).resolves.toBe('local')
+  })
+
+  it('flattens only the slashes blocked by local and remote ancestors', async () => {
+    const repoPath = mkdtempSync(join(tmpdir(), 'quirky-branch-namespace-'))
+    tempPaths.push(repoPath)
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: repoPath, encoding: 'utf8' })
+    git('init', '--quiet')
+    git(
+      '-c',
+      'user.name=Quirky',
+      '-c',
+      'user.email=quirky@example.test',
+      '-c',
+      'commit.gpgSign=false',
+      '-c',
+      'core.hooksPath=/dev/null',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'seed'
+    )
+    git('branch', 'team')
+    git('remote', 'add', 'origin', 'https://example.test/repo.git')
+    git('update-ref', 'refs/remotes/origin/team-feature', git('rev-parse', 'HEAD').trim())
+    await expect(
+      resolveBranchNamespace('team/feature/fix/tests', (branch) =>
+        getBranchConflictKind(repoPath, branch, undefined, {}, undefined, true)
+      )
+    ).resolves.toEqual({ branch: 'team-feature-fix/tests', conflict: null })
   })
 })

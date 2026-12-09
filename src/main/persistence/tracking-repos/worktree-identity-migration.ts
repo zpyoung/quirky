@@ -11,6 +11,34 @@ import {
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repoint'
 
+export function hasWorktreeMigrationDestination(
+  state: PersistedState,
+  worktreeId: string
+): boolean {
+  const workspaceKey = worktreeWorkspaceKey(worktreeId)
+  const ownsKey = (value: unknown): boolean =>
+    !!value &&
+    typeof value === 'object' &&
+    (Object.hasOwn(value, worktreeId) || Object.hasOwn(value, workspaceKey))
+  const hasSession = (session: WorkspaceSessionState | undefined): boolean =>
+    !!session &&
+    (session.activeWorktreeId === worktreeId ||
+      session.activeWorkspaceKey === workspaceKey ||
+      Object.values(session).some(ownsKey))
+  return (
+    ownsKey(state.worktreeLineageById) ||
+    ownsKey(state.workspaceLineageByChildKey) ||
+    Object.values(state.worktreeLineageById).some((row) => row.parentWorktreeId === worktreeId) ||
+    Object.values(state.workspaceLineageByChildKey).some(
+      (row) => row.parentWorkspaceKey === workspaceKey
+    ) ||
+    hasSession(state.workspaceSession) ||
+    Object.values(state.workspaceSessionsByHostId ?? {}).some(hasSession) ||
+    Object.values(state.mobileClientTabSelectionsByDeviceId ?? {}).some(ownsKey) ||
+    Object.values(state.ui ?? {}).some(ownsKey)
+  )
+}
+
 /**
  * Re-keys every worktreeId-keyed record in `state` from `oldWorktreeId` to `newWorktreeId`. Mutates `state` in place;
  * returns whether anything changed so the caller can gate its save. No-op when the ids match.

@@ -118,11 +118,16 @@ export function collapseGroupLayout(
   } else {
     delete nextLayoutByWorktree[worktreeId]
   }
+  const currentActiveGroupId = activeGroupIdByWorktree[worktreeId]
   return {
     layoutByWorktree: nextLayoutByWorktree,
     activeGroupIdByWorktree: {
       ...activeGroupIdByWorktree,
-      [worktreeId]: siblingId ?? fallbackGroupId ?? activeGroupIdByWorktree[worktreeId]
+      // Why: an active group other than the closed one keeps focus.
+      [worktreeId]:
+        currentActiveGroupId === undefined || currentActiveGroupId === groupId
+          ? (siblingId ?? fallbackGroupId ?? currentActiveGroupId)
+          : currentActiveGroupId
     }
   }
 }

@@ -15,6 +15,7 @@ import type {
   GitHubProjectMutationResult
 } from '../../../../../shared/github/project-result-types'
 import { translate } from '@/i18n/i18n'
+import { errorMessage } from '../../../../../shared/error-message'
 
 function getRuntimeTarget(target: RuntimeClientTarget) {
   return target.kind === 'environment' ? target : null
@@ -33,7 +34,7 @@ export function CommentsList({
   host?: string
   comments: PRComment[]
   sourceTarget: RuntimeClientTarget
-  onChange: (next: PRComment[]) => void
+  onChange: (update: (current: PRComment[]) => PRComment[]) => void
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3">
@@ -71,30 +72,39 @@ export function CommentsList({
                 toast.error(res.error.message)
                 return
               }
-              onChange(comments.filter((x) => x.id !== c.id))
+              onChange((current) => current.filter((x) => x.id !== c.id))
             }}
             onEdit={async (next) => {
-              const target = getRuntimeTarget(sourceTarget)
-              const args = {
-                owner,
-                repo,
-                ...(host ? { host } : {}),
-                commentId: c.id,
-                body: next
-              }
-              const res = target
-                ? await callRuntimeRpc<GitHubProjectMutationResult>(
-                    target,
-                    'github.project.updateIssueCommentBySlug',
-                    args,
-                    { timeoutMs: 30_000 }
+              let failure: string
+              try {
+                const target = getRuntimeTarget(sourceTarget)
+                const args = {
+                  owner,
+                  repo,
+                  ...(host ? { host } : {}),
+                  commentId: c.id,
+                  body: next
+                }
+                const res = target
+                  ? await callRuntimeRpc<GitHubProjectMutationResult>(
+                      target,
+                      'github.project.updateIssueCommentBySlug',
+                      args,
+                      { timeoutMs: 30_000 }
+                    )
+                  : await window.api.gh.updateIssueCommentBySlug(args)
+                if (res.ok) {
+                  onChange((current) =>
+                    current.map((x) => (x.id === c.id ? { ...x, body: next } : x))
                   )
-                : await window.api.gh.updateIssueCommentBySlug(args)
-              if (!res.ok) {
-                toast.error(res.error.message)
-                return
+                  return true
+                }
+                failure = res.error.message
+              } catch (error) {
+                failure = errorMessage(error)
               }
-              onChange(comments.map((x) => (x.id === c.id ? { ...x, body: next } : x)))
+              toast.error(failure)
+              return false
             }}
           />
         ))
@@ -112,9 +122,10 @@ function CommentRow({
   repo: string
   comment: PRComment
   onDelete: () => void | Promise<void>
-  onEdit: (next: string) => void | Promise<void>
+  onEdit: (next: string) => Promise<boolean>
 }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState(comment.body)
   return (
     <div className="rounded border border-border/50 bg-muted/20 p-3">
@@ -124,6 +135,7 @@ function CommentRow({
           <button
             type="button"
             className="hover:underline"
+            disabled={saving}
             onClick={() => {
               setDraft(comment.body)
               setEditing(true)
@@ -140,6 +152,7 @@ function CommentRow({
         <div className="flex flex-col gap-2">
           <textarea
             autoFocus
+            disabled={saving}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
@@ -147,14 +160,20 @@ function CommentRow({
           <div className="flex gap-2">
             <Button
               size="sm"
+              disabled={saving}
               onClick={() => {
-                setEditing(false)
-                void onEdit(draft)
+                setSaving(true)
+                void onEdit(draft).then((saved) => {
+                  setSaving(false)
+                  if (saved) {
+                    setEditing(false)
+                  }
+                })
               }}
             >
               {translate('auto.components.github.project.slug.dialog.Comments.c3e829b4d9', 'Save')}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            <Button size="sm" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>
               {translate(
                 'auto.components.github.project.slug.dialog.Comments.c0e576e96b',
                 'Cancel'

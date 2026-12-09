@@ -15,6 +15,7 @@ const RPC_TO_RUNTIME_COMMAND = {
   'git.abortRebase': 'abortRuntimeGitRebase',
   'git.checkout': 'checkoutRuntimeGitBranch',
   'git.localBranches': 'listRuntimeGitLocalBranches',
+  'git.localBaseBranchSync': 'syncRuntimeLocalBaseBranch',
   'git.blame': 'getRuntimeGitBlame',
   'git.diff': 'getRuntimeGitDiff',
   'git.branchDiff': 'getRuntimeGitBranchDiff',

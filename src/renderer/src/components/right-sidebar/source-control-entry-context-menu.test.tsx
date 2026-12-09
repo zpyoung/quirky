@@ -197,7 +197,8 @@ describe('SourceControlEntryContextMenu', () => {
       runtimeEnvironmentId: 'env-2',
       ownerUnresolved: false,
       workspace: { workspaceId: 'worktree-1' },
-      command: 'zed'
+      command: 'zed',
+      subject: 'path'
     })
   })
 

@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
     openDoc: vi.fn(),
     sendMessage: vi.fn(),
     callConsult: vi.fn(),
+    callRuntimeRpc: vi.fn(),
     consultServed: { value: false },
     journalItems,
     referenceDetails: vi.fn((..._args: unknown[]) => ({})),
@@ -44,6 +45,11 @@ const mocks = vi.hoisted(() => {
     sessions
   }
 })
+
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  callRuntimeRpc: mocks.callRuntimeRpc
+}))
 
 vi.mock('@/store', async () => {
   const { useSyncExternalStore } = await import('react')
@@ -233,6 +239,7 @@ function setState(ws: Workstream | null, extra: Record<string, unknown> = {}): v
   mocks.state = {
     activeWorkstreamDashboardId: ws ? ws.id : 'gone',
     workstreamsById: ws ? { [ws.id]: ws } : {},
+    stalledWorkersById: {},
     workstreamDashboardTab: 'dashboard',
     setWorkstreamDashboardTab: mocks.setWorkstreamDashboardTab,
     runtimeStatusByEnvironmentId: new Map(),
@@ -298,6 +305,7 @@ beforeEach(() => {
   mocks.consultServed.value = false
   mocks.callConsult.mockResolvedValue({})
   mocks.runWorkstreamMutation.mockResolvedValue({})
+  mocks.callRuntimeRpc.mockReset().mockResolvedValue(null)
   mocks.sendMessage.mockReturnValue({
     clientMessageId: 'msg-1',
     outcome: Promise.resolve('recorded')
@@ -320,6 +328,7 @@ afterEach(() => {
     act(() => root.unmount())
   }
   document.body.innerHTML = ''
+  vi.useRealTimers()
 })
 
 describe('WorkstreamDashboardPage', () => {
@@ -342,6 +351,53 @@ describe('WorkstreamDashboardPage', () => {
     expect(byTestId(container, 'docked-composer')).toHaveLength(1)
     expect(byTestId(container, 'liaison-down-banner')).toHaveLength(0)
     expect(byTestId(container, 'chat-session')).toHaveLength(0)
+  })
+
+  it('counts down to the worker’s deadline and clears it when kept open', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-09T10:00:00.000Z'))
+    const ws = workstream()
+    setState(ws)
+    mocks.sessions = [
+      {
+        sessionId: 'worker-a',
+        paneKey: 'worker-pane',
+        workspaceKey: ws.home.workspaceKey,
+        hostId: 'local',
+        label: 'Tax worker',
+        agent: 'claude',
+        phase: 'done'
+      }
+    ]
+    let kept = false
+    mocks.callRuntimeRpc.mockImplementation(async (_target, method) => {
+      switch (method) {
+        case 'orchestration.workerKeepOpen':
+          kept = true
+          return { autoClose: { kept } }
+        case 'orchestration.workerAutoClose':
+          return kept
+            ? { autoClose: { kept } }
+            : { autoClose: { kept, closesAt: '2026-12-09T10:01:30.000Z' } }
+        default:
+          return null
+      }
+    })
+    const container = await renderPage()
+    const worker = byTestId(container, 'team-worker')[0]
+    expect(worker.textContent).toContain('Closes in 1:30')
+
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(worker.textContent).toContain('Closes in 1:29')
+
+    await act(async () => {
+      const keep = Array.from(worker.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Keep open'
+      )
+      keep?.click()
+    })
+    expect(worker.textContent).not.toContain('Closes in')
+    expect(worker.textContent).toContain('Allow auto-close')
   })
 
   it('renders the liaison chat on the Liaison tab', async () => {

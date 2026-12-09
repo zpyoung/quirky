@@ -76,6 +76,7 @@ export function isCapturedRepoCurrent(
   return (
     current !== undefined &&
     current.path === repo.path &&
+    (current.kind ?? 'git') === (repo.kind ?? 'git') &&
     (current.connectionId ?? null) === (repo.connectionId ?? null) &&
     (current.executionHostId ?? null) === (repo.executionHostId ?? null)
   )

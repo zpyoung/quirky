@@ -55,5 +55,6 @@ describe('federated worker stop capability', () => {
       'Connected server linux cannot prove the worker stop outcome.'
     )
     expect(callOrchestrationWorkerServer).toHaveBeenCalledTimes(1)
+    expect(callOrchestrationWorkerServer.mock.calls[0]?.[1]).toBe('status.get')
   })
 })

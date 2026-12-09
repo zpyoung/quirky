@@ -5,6 +5,7 @@ import {
 import { escapeRegex } from './string-utils'
 import type { JiraIssueKeyCasing } from './ui-chrome-types'
 import { JIRA_ISSUE_KEY_PATTERN } from './jira-issue-url'
+import { foldLatinAccents } from './latin-accent-folding'
 
 function normalizeApostrophes(input: string): string {
   return input.replace(/[‘’]/g, "'")
@@ -23,7 +24,7 @@ function stripDanglingDisplayApostrophes(input: string): string {
 }
 
 export function slugifyForWorkspaceName(input: string): string {
-  const normalized = removeIntraWordApostrophes(input)
+  const normalized = removeIntraWordApostrophes(foldLatinAccents(input))
     .trim()
     .toLowerCase()
     .replace(/[\\/]+/g, '-')

@@ -194,17 +194,19 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     ...createAgentsViewPreferenceActions(set),
 
     collapsedGroups: new Set<string>(),
-    toggleCollapsedGroup: (key) =>
-      set((s) => {
-        const next = new Set(s.collapsedGroups)
-        if (next.has(key)) {
-          next.delete(key)
-        } else {
-          next.add(key)
-        }
-        window.api.ui.set({ collapsedGroups: [...next] }).catch(console.error)
-        return { collapsedGroups: next }
-      }),
+    setCollapsedGroups: (keys) => {
+      window.api.ui.set({ collapsedGroups: [...keys] }).catch(console.error)
+      set({ collapsedGroups: keys })
+    },
+    toggleCollapsedGroup: (key) => {
+      const next = new Set(get().collapsedGroups)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      get().setCollapsedGroups(next)
+    },
 
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,

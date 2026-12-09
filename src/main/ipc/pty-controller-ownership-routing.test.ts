@@ -183,7 +183,7 @@ describe('registerPtyHandlers', () => {
   it('seeds the title of a session adopted by subscriber-driven attach', async () => {
     const daemonPtyId = 'repo-1::/tmp/wt@@title-handoff'
     const localProvider = createAgentClaimProvider({})
-    localProvider.attach.mockResolvedValueOnce({ lastTitle: '⠋ Claude' })
+    localProvider.attach.mockResolvedValueOnce({ id: daemonPtyId, lastTitle: '⠋ Claude' })
     setLocalPtyProvider(localProvider as never)
     const seedTerminalRestoreTail = vi.fn()
     const controller = registerAgentClaimController({ seedTerminalRestoreTail })

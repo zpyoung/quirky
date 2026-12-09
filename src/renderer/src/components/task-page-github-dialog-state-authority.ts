@@ -1,4 +1,5 @@
 import type { GitHubWorkItem } from '../../../shared/github/work-item-types'
+import type { GitHubAssignableUser } from '../../../shared/github/pull-request-types'
 import type { GitHubOwnerRepo } from '../../../shared/github/pull-request-types'
 import {
   getTaskSourceCacheScope,
@@ -6,6 +7,8 @@ import {
 } from '../../../shared/task-source-context'
 import {
   deleteLastConfirmedClientValue,
+  getConfirmedListSnapshot,
+  setConfirmedListSnapshot,
   getLastConfirmedClientValue,
   getTaskPageGitHubMutationQueryKey,
   markTaskPageGitHubFamiliesDirty,
@@ -13,6 +16,37 @@ import {
   setLastConfirmedClientValue,
   taskPageGitHubItemKey
 } from './task-page-github-work-item-mutation-registry'
+
+/**
+ * A confirmed dialog assignee change would otherwise be lost to a search-lagged
+ * Tasks refetch, so record it in the existing assignee snapshot (one login at a
+ * time, so overlapping toggles compose) and return the users to patch into the
+ * Tasks cache.
+ */
+export function publishTaskPageGitHubDialogAssigneeChange(args: {
+  repoId: string
+  itemId: string
+  user: GitHubAssignableUser
+  assigned: boolean
+  baseUsers: readonly GitHubAssignableUser[]
+  sourceContext?: TaskSourceContext | null
+}): GitHubAssignableUser[] {
+  const sourceScope =
+    args.sourceContext?.provider === 'github' ? getTaskSourceCacheScope(args.sourceContext) : null
+  const current = getConfirmedListSnapshot(sourceScope, args.repoId, args.itemId, 'assignees')
+  const login = args.user.login.toLowerCase()
+  const kept = (current ?? args.baseUsers).filter((user) => user.login.toLowerCase() !== login)
+  const next = args.assigned ? [...kept, args.user] : kept
+  setConfirmedListSnapshot(sourceScope, args.repoId, args.itemId, 'assignees', next)
+  const queryKey = getTaskPageGitHubMutationQueryKey()
+  if (queryKey !== null) {
+    markTaskPageGitHubFamiliesDirty(queryKey, taskPageGitHubItemKey(args.repoId, args.itemId), [
+      'assignees'
+    ])
+  }
+  notifyTaskPageGitHubMutationRegistry()
+  return next
+}
 
 function markStateFamilyDirty(repoId: string, itemId: string): void {
   const queryKey = getTaskPageGitHubMutationQueryKey()

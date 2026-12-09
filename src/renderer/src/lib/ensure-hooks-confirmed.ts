@@ -112,7 +112,8 @@ async function confirmScriptContent(
   scriptKind: HookScriptKind,
   scriptContent: string,
   hostId?: ExecutionHostId,
-  isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK
+  isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
+  reviewOnly = false
 ): Promise<'run' | 'skip'> {
   if (isCancelled()) {
     return 'skip'
@@ -125,7 +126,10 @@ async function confirmScriptContent(
   if (isCancelled()) {
     return 'skip'
   }
-  const existingHash = state.trustedQuirkyHooks[repoId]?.[scriptKind]?.contentHash
+  const uniqueRepo = state.repos.filter((repo) => repo.id === repoId).length === 1
+  const existingHash = uniqueRepo
+    ? state.trustedQuirkyHooks[repoId]?.[scriptKind]?.contentHash
+    : undefined
   if (existingHash === contentHash) {
     return 'run'
   }
@@ -150,6 +154,8 @@ async function confirmScriptContent(
       scriptContent,
       contentHash,
       previouslyApproved,
+      allowRepoWide: uniqueRepo,
+      reviewOnly,
       ...(scriptKind === 'archive' && repo && isFolderRepo(repo)
         ? { sharedFolder: repo.path }
         : {}),
@@ -283,14 +289,15 @@ export async function ensureHooksConfirmed(
   scriptKind: HookScriptKind,
   hostId?: ExecutionHostId,
   runtimeOwnerEnvironmentId?: string | null,
-  isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK
+  isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
+  inspection?: { baseRef?: string; onApprovedHash?: (hash: string) => void; reviewOnly?: boolean }
 ): Promise<'run' | 'skip'> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled()) {
       return 'skip'
     }
     const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
-    if (canUseRepoWideTrust(state, repoId)) {
+    if (!inspection && canUseRepoWideTrust(state, repoId)) {
       return 'run'
     }
 
@@ -328,7 +335,8 @@ export async function ensureHooksConfirmed(
         }
         const result = await checkRuntimeHooks(
           hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
-          repoId
+          repoId,
+          scriptKind === 'setup' ? inspection?.baseRef : undefined
         )
         if (result.status === 'error') {
           return 'skip'
@@ -346,6 +354,38 @@ export async function ensureHooksConfirmed(
       return 'skip'
     }
 
-    return confirmScriptContent(state, repoId, scriptKind, scriptContent, hostId, isCancelled)
+    const decision = await confirmScriptContent(
+      state,
+      repoId,
+      scriptKind,
+      scriptContent,
+      hostId,
+      isCancelled,
+      inspection?.reviewOnly
+    )
+    if (decision === 'run' && scriptContent && inspection?.onApprovedHash) {
+      inspection.onApprovedHash(await hashQuirkyHookScript(scriptContent))
+    }
+    return isCancelled() ? 'skip' : decision
+  })
+}
+
+export async function confirmSharedFolderArchive(
+  state: AppState,
+  workspaceName: string,
+  content: string
+): Promise<string | undefined> {
+  return enqueueTrustPrompt(async () => {
+    const hash = await hashQuirkyHookScript(content)
+    const { promise, resolve } = Promise.withResolvers<boolean>()
+    state.openModal('confirm-quirky-yaml-hooks', {
+      repoName: workspaceName,
+      scriptKind: 'archive',
+      scriptContent: content,
+      localFolderArchive: true,
+      onResolve: (decision: 'run' | 'skip') => resolve(decision === 'run'),
+      [MODAL_DISMISSED_KEY]: () => resolve(false)
+    })
+    return (await promise) ? hash : undefined
   })
 }

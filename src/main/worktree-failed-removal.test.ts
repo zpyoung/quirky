@@ -159,10 +159,12 @@ describe('a delete that fails after Git dropped the registration', () => {
     await expect(startFailingRemoval({ cleanupPushTargetRemote })).rejects.toThrow(GIT_ERROR)
     await _settlePendingWorktreeRemovalsForTests()
 
-    expect(deleteBranchOfUnregisteredWorktree).toHaveBeenCalledWith('/work/repo', checkout, {
-      name: 'feature',
-      head: 'abc'
-    })
+    expect(deleteBranchOfUnregisteredWorktree).toHaveBeenCalledWith(
+      '/work/repo',
+      checkout,
+      { name: 'feature', head: 'abc' },
+      { deleteBranch: true }
+    )
     expect(cleanupPushTargetRemote).toHaveBeenCalledTimes(1)
     expect(await readdir(checkout)).toEqual(['node_modules'])
     expect(await listRows()).toEqual([mainWorktree, leftoverRow()])
