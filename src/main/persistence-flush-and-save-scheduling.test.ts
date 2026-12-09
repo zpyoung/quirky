@@ -23,6 +23,7 @@ import type { WorkspaceSessionState } from '../shared/workspace-session-state-ty
 import { _resetTracerForTests, setActiveSink } from './observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './persistence/loading-store/pty-binding-span'
 import { useKeyedJsonCacheTestWorker } from './sqlite/keyed-json-cache-test-worker'
+import { readKeyedJsonRows } from './sqlite/keyed-json-row-cache'
 
 const writeCache = useKeyedJsonCacheTestWorker()
 vi.mock('./sqlite/keyed-json-row-cache-worker', () => ({
@@ -340,15 +341,19 @@ describe('Store', () => {
       store.updateUI({ sidebarWidth: 411 })
       vi.advanceTimersByTime(1000)
       await store.waitForPendingWrite()
+      await store['runtime'].activeViewPreference.waitForPendingWrite()
       const stateBefore = readPersistedStateJson(dataFile())
       expect((readDataFile() as { githubCache?: unknown }).githubCache).toBeUndefined()
 
+      const location = { path: join(testState.dir, 'quirky-github-cache.db'), version: 1 }
       store.setGitHubCache({ pr: { 'o/r#1': { fetchedAt: 123 } as never }, issue: {} })
       vi.advanceTimersByTime(179_999)
-      expect((await createStore()).getGitHubCache().pr['o/r#1']).toBeUndefined()
+      expect(readKeyedJsonRows(location)).toBeNull()
       vi.advanceTimersByTime(1)
       await store['runtime'].pendingGithubCacheWrite
-      expect((await createStore()).getGitHubCache().pr['o/r#1']).toEqual({ fetchedAt: 123 })
+      expect(readKeyedJsonRows(location)?.rows).toEqual([
+        { key: 'pr:o/r#1', value: { fetchedAt: 123 } }
+      ])
 
       expect(readPersistedStateJson(dataFile())).toBe(stateBefore)
     } finally {
