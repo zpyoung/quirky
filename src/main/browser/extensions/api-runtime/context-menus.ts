@@ -357,6 +357,7 @@ export class ExtensionContextMenus {
         break
     }
     await this.persist()
+    return undefined
   }
 
   visible(target: ContextMenuTarget): VisibleExtensionMenu[] {

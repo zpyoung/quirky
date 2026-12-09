@@ -47,6 +47,7 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
           }
           const listeners = subscribers.get(payload.event)
           if (listeners) {
+            // Changes during a listener must not mutate this dispatch.
             for (const listener of [...listeners]) {
               deliver(listener, payload.args)
             }
