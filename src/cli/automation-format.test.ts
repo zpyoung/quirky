@@ -101,6 +101,14 @@ describe('formatAutomationShow reports the saved setup choice', () => {
   })
 })
 
+describe('automation names stay on one line', () => {
+  it('collapses line breaks in a listed name', () => {
+    const output = formatAutomationList({ automations: [automation({ name: 'Nightly\n  sweep' })] })
+
+    expect(output.split('\n')[0]).toContain('  Nightly sweep  ')
+  })
+})
+
 describe('formatAutomationList reports each row host', () => {
   it('names the orphan issue so the list explains why a row cannot run', () => {
     const output = formatAutomationList({

@@ -64,7 +64,9 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'Use --source-context with a JSON TaskSourceContext when task/provider data should come from a specific host/account; pass null on edit to clear it.',
       'Use --workspace to run in an existing worktree. With --repo or a project target, the automation creates a new worktree per run; with no target, a local create runs in the current Quirky worktree unless you pass --workspace-mode new-per-run.',
       'Use --setup run|skip for repository setup on new-per-run automations. Explicit choices override the repository setup policy and need a host running current Quirky. When omitted on create, no choice is saved.',
-      'Use --precheck to run a bounded command before scheduled runs; exit code 0 continues, anything else records a skipped run.',
+      'Use --precheck to run a command only before scheduled runs; exit code 0 continues, any other exit, error, or timeout skips the run.',
+      'Use --precheck-timeout <seconds> to set the time limit (default 60 seconds). Skips appear in Quirky run history and quirky automations runs --id <automation-id> as skipped_precheck.',
+      'Run now in Quirky and quirky automations run intentionally bypass the precheck so you can test or override the scheduled condition.',
       'Use --model and optional --effort for structured launch settings.',
       'On edit, pass inherit to --model or --effort to clear that saved value.',
       'Use --reuse-session only with existing-workspace automations to submit later runs to the previous live automation session when it is still available. Use --fresh-session to disable reuse.',
@@ -124,6 +126,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       'Use the full automation UUID from quirky automations list; shortened prefixes are not accepted.',
+      'Like Run now in Quirky, this manually starts a run without executing the precheck; prechecks gate scheduled runs only.',
       'A queued or dispatching run has been accepted but may not have a workspace or terminal yet. Use quirky automations runs --id <automation-id> to follow its progress.'
     ],
     examples: [
