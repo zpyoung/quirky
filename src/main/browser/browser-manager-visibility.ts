@@ -50,12 +50,26 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
   /** Holds the page's agent marking for one queued command, from queueing until it settles. */
   beginAgentCommand(browserPageId: string): AgentCommandLease {
     const lease = this.agentActivity.beginCommand(browserPageId)
+    if (!lease.agent) {
+      return lease
+    }
+    this.leadAgentOnPage(browserPageId)
+    return {
+      ...lease,
+      run: (execute) =>
+        lease.run(() => {
+          this.leadAgentOnPage(browserPageId)
+          return execute()
+        })
+    }
+  }
+
+  private leadAgentOnPage(browserPageId: string): void {
     const guestId =
       this.webContentsIdByTabId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
-    if (lease.agent && guestId !== null) {
+    if (guestId !== null) {
       this.leadAgent(resolveBrowserRouteGuestPopupOpener(guestId) ?? guestId)
     }
-    return lease
   }
 
   private leadAgent(guestId: number): void {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
+import { encodeBrowserScreencastUpdateViewport } from '../../../shared/browser-screencast-protocol'
 import type {
   BrowserScreencastOptions,
   BrowserScreencastSession
@@ -24,7 +25,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../../browser/browser-screencast-stream', () => ({ startBrowserScreencast }))
 
-function createSession() {
+function createSession(): BrowserScreencastSession {
   let close!: () => void
   const done = new Promise<void>((resolve) => {
     close = resolve
@@ -33,7 +34,8 @@ function createSession() {
     stop: vi.fn(() => close()),
     done,
     updateViewport: async () => {},
-    updateFrameBudget: async () => {}
+    firstLane: { stop: () => {}, updateFrameBudget: async () => {} },
+    openLane: async () => ({ stop: () => {}, updateFrameBudget: async () => {} })
   }
 }
 
@@ -55,9 +57,7 @@ describe('screencast ownership', () => {
     async (pairedDeviceId) => {
       vi.useFakeTimers()
       const session = createSession()
-      const updateFrameBudget = vi
-        .spyOn(session, 'updateFrameBudget')
-        .mockRejectedValueOnce(new Error('screencast restart failed'))
+      vi.spyOn(session, 'openLane').mockRejectedValueOnce(new Error('screencast lane failed'))
       const updateViewport = vi.spyOn(session, 'updateViewport')
       startBrowserScreencast.mockResolvedValue(session)
       const commands = new RuntimeBrowserCommands(createSinglePageBrowserCommandsHost())
@@ -74,8 +74,7 @@ describe('screencast ownership', () => {
             { ...params, maxWidth: 640, viewportWidth: 640, viewportHeight: 480 },
             { sendBinary: failedSend, pairedDeviceId }
           )
-        ).rejects.toThrow('screencast restart failed')
-        expect(updateFrameBudget).toHaveBeenCalled()
+        ).rejects.toThrow('screencast lane failed')
         expect(updateViewport).toHaveBeenLastCalledWith(
           expect.objectContaining({ viewportWidth: 1200, viewportHeight: 800 })
         )
@@ -106,12 +105,14 @@ describe('screencast ownership', () => {
     const started = new Promise<void>((resolve) => {
       updateStarted = resolve
     })
-    vi.spyOn(session, 'updateFrameBudget').mockImplementationOnce(
+    vi.spyOn(session, 'openLane').mockImplementationOnce(
       () =>
-        new Promise<void>((_resolve, reject) => {
-          rejectUpdate = reject
-          updateStarted()
-        })
+        new Promise<Awaited<ReturnType<BrowserScreencastSession['openLane']>>>(
+          (_resolve, reject) => {
+            rejectUpdate = reject
+            updateStarted()
+          }
+        )
     )
     startBrowserScreencast.mockResolvedValueOnce(session).mockResolvedValueOnce(replacementSession)
     const guest = createStreamedGuest()
@@ -156,13 +157,22 @@ describe('screencast ownership', () => {
       const started = new Promise<void>((resolve) => {
         updateStarted = resolve
       })
-      vi.spyOn(session, 'updateFrameBudget').mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            finishUpdate = resolve
+      let newerLaneFrame: BrowserScreencastOptions['onFrame'] | undefined
+      const lane = { stop: () => {}, updateFrameBudget: async () => {} }
+      vi.spyOn(session, 'openLane')
+        .mockImplementationOnce((_budget, { onFrame }) => {
+          if (firstReady === 'older') {
+            newerLaneFrame = onFrame
+          }
+          return new Promise((resolve) => {
+            finishUpdate = () => resolve(lane)
             updateStarted()
           })
-      )
+        })
+        .mockImplementationOnce(async (_budget, { onFrame }) => {
+          newerLaneFrame = onFrame
+          return lane
+        })
       startBrowserScreencast.mockResolvedValue(session)
       const commands = new RuntimeBrowserCommands(createSinglePageBrowserCommandsHost())
       const device = { pairedDeviceId: 'phone-1' }
@@ -194,7 +204,9 @@ describe('screencast ownership', () => {
         const newerJoin = commands.browserScreencast(
           {
             ...reconnectParams,
-            ...(firstReady === 'older' ? { viewportWidth: 640, viewportHeight: 480 } : {})
+            ...(firstReady === 'older'
+              ? { viewportWidth: 640, viewportHeight: 480 }
+              : { maxWidth: 800 })
           },
           {
             ...device,
@@ -213,7 +225,7 @@ describe('screencast ownership', () => {
         const older = await olderJoin
         await older.session.done
         const frame = new Uint8Array([1, 2, 3])
-        startBrowserScreencast.mock.calls[0]?.[1].onFrame(frame)
+        newerLaneFrame?.(frame)
         expect(olderSend).not.toHaveBeenCalled()
         expect(newerSend).toHaveBeenCalledWith(frame, { dropWhenBacklogged: true })
         expect(session.stop).not.toHaveBeenCalled()
@@ -295,23 +307,93 @@ describe('screencast ownership', () => {
     }
   })
 
-  it('accepts startup callbacks before the stream promise is returned', async () => {
+  it('replays the first lane frame produced before the first viewer is registered', async () => {
     const session = createSession()
     const startupFrame = new Uint8Array([4, 5, 6])
     const send = vi.fn(() => true)
     startBrowserScreencast.mockImplementation((_guest, options) => {
       expect(options.onFrame(startupFrame)).toBe(true)
-      options.onError?.('startup notification')
       expect(send).not.toHaveBeenCalled()
       return Promise.resolve(session)
     })
     const commands = new RuntimeBrowserCommands(createSinglePageBrowserCommandsHost())
     const stream = await commands.browserScreencast(params, { sendBinary: send })
 
-    expect(session.stop).not.toHaveBeenCalled()
-    startBrowserScreencast.mock.calls[0]?.[1].onFrame(startupFrame)
-    expect(send).toHaveBeenCalledWith(startupFrame, { dropWhenBacklogged: true })
+    expect(send).toHaveBeenCalledExactlyOnceWith(startupFrame, { dropWhenBacklogged: true })
     stream.session.stop()
     await stream.session.done
+  })
+
+  it('coalesces viewport bursts and correlates the latest failure and retry', async () => {
+    const session = createSession()
+    const first = Promise.withResolvers<void>()
+    const update = vi
+      .spyOn(session, 'updateViewport')
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error('metrics not applied'))
+    startBrowserScreencast.mockResolvedValueOnce(session)
+    const emit = vi.fn()
+    const remove = vi.fn()
+    let deliver: (bytes: Uint8Array) => void = () => {}
+    const commands = new RuntimeBrowserCommands(createSinglePageBrowserCommandsHost())
+    const stream = await commands.browserScreencast(
+      { ...params, binaryControl: 1 },
+      {
+        sendBinary: () => true,
+        emit,
+        registerBinaryMessageHandler: (handler) => {
+          deliver = handler
+          return remove
+        }
+      }
+    )
+    try {
+      expect(stream.ready.binaryControl).toBe(true)
+      for (const [width, requestId] of [
+        [700, 1],
+        [750, 2],
+        [800, 3]
+      ] as const) {
+        deliver(
+          encodeBrowserScreencastUpdateViewport({
+            viewportWidth: width,
+            viewportHeight: 600,
+            requestId
+          })
+        )
+      }
+      first.resolve()
+      await vi.waitFor(() =>
+        expect(emit).toHaveBeenCalledExactlyOnceWith({
+          type: 'viewportUpdateFailed',
+          requestId: 3,
+          message: 'metrics not applied'
+        })
+      )
+      expect(update.mock.calls.map(([viewport]) => viewport.viewportWidth)).toEqual([700, 800])
+
+      deliver(
+        encodeBrowserScreencastUpdateViewport({
+          viewportWidth: 800,
+          viewportHeight: 600,
+          requestId: 4
+        })
+      )
+      await vi.waitFor(() =>
+        expect(emit).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            type: 'viewportUpdated',
+            requestId: 4,
+            viewportWidth: 800,
+            viewportHeight: 600
+          })
+        )
+      )
+    } finally {
+      first.resolve()
+      stream.session.stop()
+      await stream.session.done
+    }
+    expect(remove).toHaveBeenCalledOnce()
   })
 })

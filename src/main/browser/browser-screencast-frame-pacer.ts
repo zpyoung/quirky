@@ -1,20 +1,19 @@
 import { Buffer } from 'node:buffer'
-import type { WebContents } from 'electron'
 import {
   BrowserScreencastOpcode,
   encodeBrowserScreencastFrame,
   type BrowserScreencastFrameMetadata
 } from '../../shared/browser-screencast-protocol'
-import { sendDebuggerCommand } from './browser-screencast-debugger-command'
+import type { GuestSessionCdpSender } from './guest-frame-input-sessions'
 import type {
   BrowserScreencastOptions,
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
 
-const BACKPRESSURE_RETRY_MS = 50
+const BACKPRESSURE_RETRY_MS = 16
 
 type BrowserScreencastFramePacerDeps = {
-  dbg: WebContents['debugger']
+  sendCommand: GuestSessionCdpSender
   options: BrowserScreencastOptions
   isClosed: () => boolean
   isStopping: () => boolean
@@ -51,7 +50,7 @@ function sameFrameGeometry(
 export function createBrowserScreencastFramePacer(
   deps: BrowserScreencastFramePacerDeps
 ): BrowserScreencastFramePacer {
-  const { dbg, options, isClosed, isStopping } = deps
+  const { sendCommand, options, isClosed, isStopping } = deps
   const readZoom = (metadata: BrowserScreencastFrameMetadata): void => {
     const zoom = deps.readZoomFactor()
     if (Number.isFinite(zoom) && zoom > 0 && zoom !== 1) {
@@ -76,7 +75,7 @@ export function createBrowserScreencastFramePacer(
     }
     // Why: CDP only sends the next frame after ACK; delaying ACK for
     // throttled frames applies back-pressure before Chromium/base64 work piles up.
-    void sendDebuggerCommand(dbg, 'Page.screencastFrameAck', { sessionId }).catch(() => {})
+    void sendCommand('Page.screencastFrameAck', { sessionId }).catch(() => {})
   }
 
   const clearDuplicateAcks = (ackPending: boolean): void => {

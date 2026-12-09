@@ -279,6 +279,7 @@ import {
 } from './browser-params'
 import {
   PagePromptAnswer,
+  ScreencastAck,
   ScreencastReclaimForDesktop,
   ScreencastUnsubscribe
 } from './browser-screencast-params'
@@ -1144,6 +1145,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.profileList': null,
   'browser.reload': Reload,
   'browser.screencast': Screencast,
+  'browser.screencast.ack': ScreencastAck,
   'browser.screencast.reclaimForDesktop': ScreencastReclaimForDesktop,
   'browser.screencast.unsubscribe': ScreencastUnsubscribe,
   'browser.screenshot': Screenshot,

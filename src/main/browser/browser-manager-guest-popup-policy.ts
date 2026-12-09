@@ -27,8 +27,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     // Why: a fresh input marks a click, which bypasses the page-initiated tab budget.
     const gesture = trackBrowserGuestInputGesture(guest, undefined, {
       onActivatingInput: (byAgent) => {
-        creditBrowserViewerInput(guest)
-        if (!byAgent) {
+        const byViewer = creditBrowserViewerInput(guest)
+        if (!byAgent || byViewer) {
           this.releaseAgentLead(guest.id)
         }
       },

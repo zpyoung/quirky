@@ -329,7 +329,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
               deviceScaleFactor: override.deviceScaleFactor,
               mobile: override.mobile
             })
-          : dbg.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+          : sendGuestCdpCommand(guest, 'Emulation.clearDeviceMetricsOverride', {})
     )
     // Why record before any further await: a debugger detach clears the metrics, and its handler
     // must land after this write, not be overwritten by it.

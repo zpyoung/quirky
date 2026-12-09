@@ -1,3 +1,4 @@
+import type { RpcContext } from './rpc/core'
 import type { BrowserScreencastResult, RuntimeBrowserDriverState } from '../../shared/runtime-types'
 import { BrowserError } from '../browser/browser-error'
 import { revokeBrowserViewerFilesForPage } from '../browser/browser-viewer-files'
@@ -87,6 +88,7 @@ export class RuntimeBrowserScreencastController {
       clientKind?: 'mobile' | 'runtime'
       clientCapabilities?: readonly string[]
       sendBinary?: RpcBinarySender
+      registerBinaryMessageHandler?: RpcContext['registerBinaryMessageHandler']
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
     }
@@ -164,6 +166,7 @@ export class RuntimeBrowserScreencastController {
           pairedDeviceId: options.pairedDeviceId,
           clientKind: options.clientKind,
           clientCapabilities: options.clientCapabilities,
+          registerBinaryMessageHandler: options.registerBinaryMessageHandler,
           canTransferFiles: (browserPageId) => this.deps.getDriver(browserPageId).kind !== 'mobile'
         }
       )

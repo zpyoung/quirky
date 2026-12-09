@@ -6,6 +6,7 @@ import {
   type CapturePaintHold
 } from './guest-paint-hold'
 import { assertRemoteCliPageAccess, readRemoteCliAdmittedPage } from './remote-cli-page-admission'
+import { captureOffscreenPage } from './offscreen-page-viewport-capture-gate'
 
 export type { CapturePaintHold }
 
@@ -291,7 +292,14 @@ export async function captureScreenshot(
     // Why: capturePage is only a best-effort fallback for a page that never answered.
     const fallback = await readRemoteCliAdmittedPage(webContents.id, () =>
       withTimeout(
-        holdPaintUntilSettled(holdPaint, () => webContents.capturePage()),
+        captureOffscreenPage(
+          webContents,
+          () => {
+            assertRemoteCliPageAccess(webContents.id)
+            return holdPaintUntilSettled(holdPaint, () => webContents.capturePage())
+          },
+          { native: true, signal: AbortSignal.timeout(FALLBACK_CAPTURE_TIMEOUT_MS) }
+        ),
         FALLBACK_CAPTURE_TIMEOUT_MS,
         SCREENSHOT_TIMEOUT_MESSAGE
       )

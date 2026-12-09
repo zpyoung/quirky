@@ -24,14 +24,13 @@ import {
   resolveRemoteBrowserStreamFailure
 } from './remote-browser-stream-errors'
 import {
-  areRemoteViewportSizesNear,
   RemoteBrowserOperationTokens,
   type RemoteBrowserStreamSubscription,
-  type RemoteBrowserStreamToken,
-  type RemoteBrowserViewportSize
+  type RemoteBrowserStreamToken
 } from './remote-browser-stream-tokens'
 export type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'
 import type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'
+import { RemoteBrowserViewportUpdateTracker } from './remote-browser-viewport-update-tracker'
 
 // Owns the remote browser screencast lifecycle for one pane: opening the stream, self-healing a
 // dropped one with bounded backoff, restarting it after a viewport change, and tearing everything
@@ -42,7 +41,12 @@ export class RemoteBrowserStreamLifecycle {
   readonly hostContextMenus = new RemoteBrowserHostContextMenus()
   private readonly restartScheduler: RemoteBrowserStreamRestartScheduler
   private subscription: RemoteBrowserStreamSubscription | null = null
-  private streamViewportSize: RemoteBrowserViewportSize | null = null
+  supportsPositionedPointer = false
+  private readonly viewportUpdates = new RemoteBrowserViewportUpdateTracker((token) => {
+    if (this.tokens.isCurrentStreamToken(token)) {
+      void this.deps.syncViewport(token.remotePageId).catch(() => {})
+    }
+  })
   private readonly liveness = new RemoteBrowserStreamLiveness()
   private status: RemoteBrowserStreamStatus = REMOTE_BROWSER_STREAM_IDLE
 
@@ -67,7 +71,7 @@ export class RemoteBrowserStreamLifecycle {
   }
 
   forgetStreamViewportSize(): void {
-    this.streamViewportSize = null
+    this.viewportUpdates.reset()
   }
 
   // Opens the stream for the active pane and returns the teardown for that attempt.
@@ -134,26 +138,29 @@ export class RemoteBrowserStreamLifecycle {
     }
   }
 
-  // Why: the runtime stream validates frames against its start viewport, so a resize needs a fresh
-  // subscription or the new-size frames get rejected.
-  // Returns whether a restart was started.
+  get isViewportUpdatePending(): boolean {
+    return this.viewportUpdates.pendingConfirmation
+  }
+
   restartForViewport(pageId: string): boolean {
-    const current = this.subscription
-    const nextViewportSize = this.deps.readViewportSize()
-    if (
-      !current ||
-      current.token.remotePageId !== pageId ||
-      !nextViewportSize ||
-      areRemoteViewportSizesNear(this.streamViewportSize, nextViewportSize) ||
-      !this.tokens.isCurrentStreamToken(current.token)
-    ) {
-      return false
-    }
+    return this.viewportUpdates.requestUpdate({
+      current: this.subscription,
+      pageId,
+      nextViewportSize: this.deps.readViewportSize(),
+      deviceScaleFactor: this.deps.getDeviceScaleFactor(),
+      isCurrentSubscription: (current) =>
+        this.subscription === current && this.tokens.isCurrentStreamToken(current.token),
+      onFallback: (current) => this.reopenForViewport(current)
+    })
+  }
+
+  private reopenForViewport(current: RemoteBrowserStreamSubscription): void {
+    const pageId = current.token.remotePageId
     // Why: cancel() cannot recall a retry already dispatched into an await. Bumping the operation
     // generation — as every other supersession site does — makes that attempt's own token guard
     // fail, so it cannot subscribe concurrently with the restart below.
     this.retireInFlightWork()
-    this.streamViewportSize = null
+    this.viewportUpdates.reset()
     // Why: without a token the .then/.catch below would mutate busy/remoteError on behalf of a
     // restart that a newer operation has already replaced.
     const restartToken = this.tokens.createOperationToken(pageId)
@@ -188,7 +195,6 @@ export class RemoteBrowserStreamLifecycle {
         // A resize during a blip tears down a live subscription and never reaches the budget.
         this.setStatus(remoteBrowserStreamStopped(failure.message))
       })
-    return true
   }
 
   // Drops every handle this pane holds on a runtime page that is gone.
@@ -204,7 +210,8 @@ export class RemoteBrowserStreamLifecycle {
     this.tokens.supersedeStream()
     this.tokens.releaseStreamToken()
     this.hostContextMenus.setSubscription(null)
-    this.streamViewportSize = null
+    this.supportsPositionedPointer = false
+    this.viewportUpdates.reset()
     this.liveness.clear()
     this.restartScheduler.cancel()
     this.session.cancelTabInfoRefresh()
@@ -217,9 +224,11 @@ export class RemoteBrowserStreamLifecycle {
     this.tokens.supersedeStream()
     this.tokens.releaseStreamToken()
     this.hostContextMenus.setSubscription(null)
+    this.supportsPositionedPointer = false
     this.liveness.clear()
     const previous = this.subscription
     this.subscription = null
+    this.viewportUpdates.clearPending()
     this.restartScheduler.cancel()
     return previous
   }
@@ -262,7 +271,7 @@ export class RemoteBrowserStreamLifecycle {
     if (!tokens.isCurrent(operationToken)) {
       return null
     }
-    this.streamViewportSize = viewportSize
+    this.viewportUpdates.setConfirmed(viewportSize)
     const token = tokens.claimStreamToken(operationToken, pageId)
     // Treated as a drop rather than announced directly, so a hung host spends the same budget and
     // ends at the same 'stopped' with a reconnect as a host that refuses outright.
@@ -289,6 +298,7 @@ export class RemoteBrowserStreamLifecycle {
             // 'live' carries no notice, so a toast the retry already healed cannot survive
             // (STA-3483).
             this.liveness.markReady()
+            this.supportsPositionedPointer = event.positionedPointer === true
             this.hostContextMenus.setSubscription(event.contextMenus ? event.subscriptionId : null)
             this.setStatus(REMOTE_BROWSER_STREAM_LIVE)
             deps.applyTabInfo(event.tab)
@@ -317,7 +327,18 @@ export class RemoteBrowserStreamLifecycle {
             this.setStatus(remoteBrowserStreamStopped(remoteBrowserStreamLostNotice()))
           },
           onPageMissing: () => deps.closeMissingRemotePage(pageId),
-          onFrame: (bytes) => deps.handleFrameBytes(token, bytes),
+          onFrame: (bytes) => {
+            this.viewportUpdates.confirmFromFrame(token, bytes)
+            deps.handleFrameBytes(token, bytes)
+          },
+          onViewportUpdated: (event) => {
+            this.viewportUpdates.confirmFromEvent(token, event)
+          },
+          onViewportUpdateFailed: (event) => {
+            if (this.viewportUpdates.failFromEvent(token, event)) {
+              this.handleStreamClosed(token, true)
+            }
+          },
           onClosed: () => this.handleStreamClosed(token, true),
           javaScriptDialog: new RemoteBrowserJavaScriptDialog(deps),
           pagePrompts: deps.pagePromptAsks
@@ -325,7 +346,7 @@ export class RemoteBrowserStreamLifecycle {
             : undefined
         }
       )
-      return { token, unsubscribe: subscription.unsubscribe }
+      return { token, ...subscription }
     } catch (error) {
       if (tokens.isCurrentStreamToken(token)) {
         this.liveness.clear()
@@ -354,7 +375,8 @@ export class RemoteBrowserStreamLifecycle {
     this.subscription = null
     this.tokens.releaseStreamToken()
     this.hostContextMenus.setSubscription(null)
-    this.streamViewportSize = null
+    this.supportsPositionedPointer = false
+    this.viewportUpdates.reset()
     // Why: navigation recreates the screencast stream; keep the last frame during restart so panes
     // don't flash the loading placeholder.
     if (!restart) {

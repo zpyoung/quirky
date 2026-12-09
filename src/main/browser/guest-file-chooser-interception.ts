@@ -3,6 +3,7 @@ import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { runOutsideRemoteCliBrowserScope } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { withTimeout as rejectAfterTimeout } from './cdp-screenshot'
+import { registerFileChooserFrameCoverage } from './file-chooser-frame-coverage'
 
 const pendingInterceptions = new WeakMap<WebContents, Promise<void>>()
 
@@ -78,12 +79,41 @@ export async function interceptFileChooser(
     releaseTurn()
     throw error
   }
+  const enableIn = async (session: string | undefined): Promise<void> => {
+    await sendGuestCdpCommand(wc, 'Page.enable', {}, session)
+    if (!abandoned) {
+      await sendGuestCdpCommand(
+        wc,
+        'Page.setInterceptFileChooserDialog',
+        cancel ? { enabled: true, cancel: true } : { enabled: true },
+        session
+      )
+    }
+  }
+  const enableWithDeadline = (enabled: Promise<unknown>): Promise<unknown> =>
+    rejectAfterTimeout(
+      enabled,
+      PAGE_REPLY_TIMEOUT_MS,
+      'The page is not responding, so Quirky did not send the input.'
+    )
+  const enabling = new Map<string, Promise<unknown>>()
+  const unregister = registerFileChooserFrameCoverage(wc, async (session) => {
+    let pending = enabling.get(session)
+    if (!pending && !sessionIds.includes(session)) {
+      sessionIds.push(session)
+      pending = enableWithDeadline(enableIn(session))
+      enabling.set(session, pending)
+    }
+    await pending
+  })
   let released = false
   const release = async (): Promise<void> => {
     if (released) {
       return
     }
     released = true
+    abandoned = true
+    unregister()
     try {
       if (wc.isDestroyed()) {
         return
@@ -115,27 +145,8 @@ export async function interceptFileChooser(
   }
   try {
     // Both wait on the renderer. Release follows any sent enable in order; abandon stops later ones.
-    await rejectAfterTimeout(
-      Promise.all(
-        sessionIds.map(async (sessionId) => {
-          // Chromium reports choosers only with Page on; a page with no agent session may not have it.
-          await sendGuestCdpCommand(wc, 'Page.enable', {}, sessionId)
-          if (abandoned) {
-            return
-          }
-          await sendGuestCdpCommand(
-            wc,
-            'Page.setInterceptFileChooserDialog',
-            cancel ? { enabled: true, cancel: true } : { enabled: true },
-            sessionId
-          )
-        })
-      ),
-      PAGE_REPLY_TIMEOUT_MS,
-      'The page is not responding, so Quirky did not send the input.'
-    )
+    await enableWithDeadline(Promise.all(sessionIds.map(enableIn)))
   } catch (error) {
-    abandoned = true
     await release()
     throw error
   }

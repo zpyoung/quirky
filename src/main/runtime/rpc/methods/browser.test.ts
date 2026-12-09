@@ -219,6 +219,7 @@ describe('browser RPC methods', () => {
       {
         connectionId: 'conn-1',
         sendBinary,
+        registerBinaryMessageHandler: undefined,
         signal: undefined,
         emit: expect.any(Function)
       }

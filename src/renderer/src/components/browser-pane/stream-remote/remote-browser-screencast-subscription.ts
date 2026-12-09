@@ -1,4 +1,9 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
+import type { BrowserScreencastViewportUpdate } from '../../../../../shared/browser-screencast-protocol'
+import {
+  createRemoteBrowserScreencastControl,
+  type ScreencastBinarySender
+} from './remote-browser-screencast-control'
 import type {
   BrowserScreencastReadyResult,
   BrowserScreencastResult
@@ -15,7 +20,9 @@ import { showRemoteBrowserDownloadNotice } from './remote-browser-download-notic
 import type {
   BrowserScreencastContextMenuResult,
   BrowserScreencastDriverResult,
-  BrowserScreencastPointer
+  BrowserScreencastPointer,
+  BrowserScreencastViewportUpdatedResult,
+  BrowserScreencastViewportUpdateFailedResult
 } from '../../../../../shared/runtime-browser-contracts'
 import type { BrowserAgentPointerPoint } from '../../../../../shared/browser-agent-activity-contract'
 import type { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
@@ -29,7 +36,7 @@ export type RemoteBrowserScreencastSubscribe = (
     onError?: (error: { code: string; message: string }) => void
     onClose?: () => void
   }
-) => Promise<{ unsubscribe: () => void }>
+) => Promise<{ unsubscribe: () => void } & ScreencastBinarySender>
 
 export type RemoteBrowserScreencastRequest = {
   environmentId: string
@@ -61,6 +68,8 @@ function recordE2eScreencastSubscribe(): void {
 export type RemoteBrowserScreencastEvents = {
   isCurrent: () => boolean
   onReady: (event: BrowserScreencastReadyResult) => void
+  onViewportUpdated?: (event: BrowserScreencastViewportUpdatedResult) => void
+  onViewportUpdateFailed?: (event: BrowserScreencastViewportUpdateFailedResult) => void
   onDriver?: (event: BrowserScreencastDriverResult) => void
   onPointer?: (pointer: BrowserScreencastPointer) => void
   onAgentCursor?: (point: BrowserAgentPointerPoint | null) => void
@@ -83,13 +92,17 @@ export async function openRemoteBrowserScreencastStream(
   subscribe: RemoteBrowserScreencastSubscribe,
   request: RemoteBrowserScreencastRequest,
   events: RemoteBrowserScreencastEvents
-): Promise<{ unsubscribe: () => void }> {
+): Promise<{
+  unsubscribe: () => void
+  updateViewport: (viewport: BrowserScreencastViewportUpdate) => Promise<boolean> | null
+}> {
   recordE2eScreencastSubscribe()
   const dialogPage: RemoteBrowserDialogPage = {
     target: { kind: 'environment', environmentId: request.environmentId },
     worktree: request.worktree,
     pageId: request.pageId
   }
+  const control = createRemoteBrowserScreencastControl(dialogPage.target, events.isCurrent)
   const subscription = await subscribe(
     {
       selector: request.environmentId,
@@ -110,6 +123,8 @@ export async function openRemoteBrowserScreencastStream(
         downloads: 1,
         driverEvents: 1,
         pointerEvents: 1,
+        frameAck: 1,
+        binaryControl: 1,
         ...(events.pagePrompts ? { pagePrompts: 1 } : {}),
         ...(events.onAgentCursor ? { agentCursor: 1 } : {}),
         ...(events.onContextMenu ? { contextMenus: 1 } : {}),
@@ -121,8 +136,12 @@ export async function openRemoteBrowserScreencastStream(
       timeoutMs: 15_000
     },
     {
-      onResponse: (response) => dispatchScreencastResponse(response, events, dialogPage),
-      onBinary: (bytes) => events.onFrame(bytes),
+      onResponse: (response) =>
+        dispatchScreencastResponse(response, events, dialogPage, control.onReady),
+      onBinary: (bytes) => {
+        control.noteFrame(bytes)
+        events.onFrame(bytes)
+      },
       onError: (error) => {
         if (!events.isCurrent()) {
           return
@@ -134,14 +153,18 @@ export async function openRemoteBrowserScreencastStream(
         events.onTransportError(error.message)
       },
       onClose: () => {
+        control.dispose()
         events.pagePrompts?.closeAll()
         events.javaScriptDialog.close()
         events.onClosed()
       }
     }
   )
+  control.attach(subscription)
   return {
+    updateViewport: control.updateViewport,
     unsubscribe: () => {
+      control.dispose()
       events.javaScriptDialog.close()
       events.pagePrompts?.closeAll()
       subscription.unsubscribe()
@@ -152,7 +175,8 @@ export async function openRemoteBrowserScreencastStream(
 function dispatchScreencastResponse(
   response: RuntimeRpcResponse<unknown>,
   events: RemoteBrowserScreencastEvents,
-  dialogPage: RemoteBrowserDialogPage
+  dialogPage: RemoteBrowserDialogPage,
+  onReady: (event: BrowserScreencastReadyResult) => void
 ): void {
   if (!events.isCurrent()) {
     return
@@ -170,6 +194,7 @@ function dispatchScreencastResponse(
   }
   const event = response.result as BrowserScreencastResult
   if (event.type === 'ready') {
+    onReady(event)
     events.onReady(event)
     if (event.driver) {
       events.onDriver?.({
@@ -178,6 +203,10 @@ function dispatchScreencastResponse(
         driver: event.driver
       })
     }
+  } else if (event.type === 'viewportUpdated') {
+    events.onViewportUpdated?.(event)
+  } else if (event.type === 'viewportUpdateFailed') {
+    events.onViewportUpdateFailed?.(event)
   } else if (event.type === 'end') {
     events.pagePrompts?.closeAll()
     events.onEnded()

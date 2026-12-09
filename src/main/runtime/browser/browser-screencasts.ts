@@ -2,6 +2,9 @@ import type { BrowserScreencastResult } from '../../../shared/runtime-types'
 import { BrowserError } from '../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { startBrowserScreencast } from '../../browser/browser-screencast-stream'
+import { attachScreencastBinaryControl } from './browser-screencast-binary-control'
+import type { RpcContext } from '../rpc/core'
+import type { BrowserScreencastViewport } from '../../browser/browser-screencast-stream-types'
 import { watchGuestPointer } from '../../browser/browser-guest-pointer-watch'
 import { askScreencastViewerPagePrompts } from './browser-screencast-page-prompts'
 import { watchInjectedGuestContextMenus } from '../../browser/browser-guest-context-menu-target'
@@ -12,13 +15,20 @@ import { rendererPublicationThrottle } from '../../window/renderer-publication-t
 import { mintBrowserScreencastSubscriptionId } from '../browser-screencast-subscription-id'
 import {
   cancelScreencastSubscriberFrameRetry,
-  deliverScreencastSubscriberFrame
+  deliverScreencastSubscriberFrame,
+  flushScreencastSubscriberFrame
 } from '../browser-screencast-subscriber-frame-delivery'
+import { INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY } from '../browser-screencast-ghost-subscriber-eviction'
 import {
-  INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY,
-  screencastSubscriberIsGhost
-} from '../browser-screencast-ghost-subscriber-eviction'
-import { isRemoteRuntimeBinaryFrameWithinLimit } from '../../../shared/remote-runtime-memory-limits'
+  applyScreencastLaneFrameBudget,
+  joinScreencastLane,
+  leaveScreencastLane,
+  screencastLaneViewers
+} from './browser-screencast-page-lanes'
+import {
+  createBrowserScreencastFrameCredit,
+  registerBrowserScreencastFrameCredit
+} from './browser-screencast-frame-credit'
 import type { BrowserScreencastSession } from '../../browser/browser-screencast-stream-types'
 import type { RpcBinarySender } from '../rpc/rpc-binary-sender'
 import { getRuntimeDesktopSurface } from '../runtime-desktop-surface'
@@ -26,7 +36,6 @@ import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
 import {
-  applySharedScreencastFrameBudget,
   normalizeScreencastViewport,
   normalizeScreencastFrameBudget,
   hasScreencastViewportSize
@@ -35,7 +44,8 @@ import type {
   BrowserScreencastParams,
   BrowserScreencastStartResult,
   ActiveBrowserScreencastSubscriber,
-  ActiveBrowserScreencastPage
+  ActiveBrowserScreencastPage,
+  ScreencastLaneFrames
 } from './browser-screencast-contracts'
 
 const SCREEN_LOCKED_NOTICE = 'The host screen is locked. Unlock it, then reconnect to the page.'
@@ -61,6 +71,7 @@ export class RuntimeBrowserScreencasts {
     stream: {
       sendBinary: RpcBinarySender
       emit?: (event: BrowserScreencastResult) => void
+      registerBinaryMessageHandler?: RpcContext['registerBinaryMessageHandler']
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
       clientCapabilities?: readonly RuntimeCapability[]
@@ -98,14 +109,15 @@ export class RuntimeBrowserScreencasts {
     if (!active) {
       createdPageStream = true
       const subscribers = new Map<string, ActiveBrowserScreencastSubscriber>()
+      const firstFrames: ScreencastLaneFrames = { subscriptionIds: new Set(), lastFrame: null }
       const pendingRecord: Omit<ActiveBrowserScreencastPage, 'started'> = {
         format: params.format,
         session: null,
         stopping: false,
         subscribers,
         viewportOwnerSubscriptionId: null,
-        appliedBudget: budget,
-        lastFrame: null
+        viewportMutation: 0,
+        lanes: []
       }
       // Why: guest frames come from the window's compositor, which a throttled hidden window stops.
       const win = this.host.getAvailableAuthoritativeWindow()
@@ -132,25 +144,9 @@ export class RuntimeBrowserScreencasts {
         ...budget,
         ...viewport,
         holdPaint: () => browserManager.holdPaintForCapture(guest.id),
-        onFrame: (bytes) => {
-          pendingRecord.lastFrame = isRemoteRuntimeBinaryFrameWithinLimit(bytes) ? bytes : null
-          const ghosts: string[] = []
-          for (const [subscriptionId, subscriber] of pendingRecord.subscribers) {
-            // A slow viewer drops this frame without stalling every other viewer.
-            deliverScreencastSubscriberFrame(subscriber, bytes)
-            if (screencastSubscriberIsGhost(subscriber.delivery)) {
-              ghosts.push(subscriptionId)
-            }
-          }
-          // Evicting after the fan-out keeps a teardown that stops the session from cutting the
-          // remaining viewers out of this frame.
-          for (const subscriptionId of ghosts) {
-            if (pendingRecord.session) {
-              this.leaveScreencastSubscriber(pendingRecord, subscriptionId, pendingRecord.session)
-            }
-          }
-          return true
-        },
+        ...screencastLaneViewers(pendingRecord, firstFrames, (id, session) =>
+          this.leaveScreencastSubscriber(pendingRecord, id, session)
+        ),
         onEvent: (event) => {
           for (const subscriber of pendingRecord.subscribers.values()) {
             subscriber.emit?.(event)
@@ -166,6 +162,9 @@ export class RuntimeBrowserScreencasts {
               : undefined
         }
       })
+      const firstLane = started.then((session) => session.firstLane)
+      void firstLane.catch(() => {})
+      pendingRecord.lanes.push({ opened: firstLane, frames: firstFrames, appliedBudget: budget })
       const record: ActiveBrowserScreencastPage = Object.assign(pendingRecord, { started })
       active = record
       this.activeScreencastsByPageId.set(browserPageId, record)
@@ -188,15 +187,26 @@ export class RuntimeBrowserScreencasts {
           pendingRecord.stopContextMenuWatch?.()
           for (const subscriber of pendingRecord.subscribers.values()) {
             cancelScreencastSubscriberFrameRetry(subscriber)
+            subscriber.stopBinaryControl?.()
             subscriber.stopObservingDownloads?.()
             subscriber.stopViewerEvents?.()
             subscriber.resolveDone()
           }
           pendingRecord.subscribers.clear()
-          pendingRecord.lastFrame = null
+          for (const lane of pendingRecord.lanes) {
+            lane.frames.subscriptionIds.clear()
+            lane.frames.lastFrame = null
+          }
+          pendingRecord.lanes.length = 0
         })
         .catch(() => {})
     }
+    const page = active
+    const lane = joinScreencastLane(page, budget, (frames) =>
+      screencastLaneViewers(page, frames, (id, session) =>
+        this.leaveScreencastSubscriber(page, id, session)
+      )
+    )
     const subscriber: ActiveBrowserScreencastSubscriber = {
       sendBinary: stream.sendBinary,
       emit: stream.emit,
@@ -204,6 +214,7 @@ export class RuntimeBrowserScreencasts {
       resolveDone: resolveSubscriberDone,
       viewport,
       budget,
+      lane,
       pendingFrame: null,
       pendingFrameRetry: null,
       pairedDeviceId: stream.pairedDeviceId,
@@ -214,7 +225,19 @@ export class RuntimeBrowserScreencasts {
       ...(params.contextMenus === 1 && stream.pairedDeviceId ? { takesContextMenus: true } : {}),
       delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY
     }
+    if (params.frameAck === 1) {
+      const credit = createBrowserScreencastFrameCredit({
+        onCreditAvailable: () => flushScreencastSubscriberFrame(subscriber)
+      })
+      subscriber.frameCredit = credit
+      subscriber.stopFrameCredit = registerBrowserScreencastFrameCredit(
+        subscriptionId,
+        stream.pairedDeviceId,
+        credit
+      )
+    }
     active.subscribers.set(subscriptionId, subscriber)
+    lane.frames.subscriptionIds.add(subscriptionId)
     // Why: normalizeScreencastViewport keeps undefined dimensions, so a sizeless
     // subscriber taking ownership would clear the emulation for every viewer.
     if (hasScreencastViewportSize(viewport)) {
@@ -225,35 +248,36 @@ export class RuntimeBrowserScreencasts {
       session = await active.started
     } catch (error) {
       active.subscribers.get(subscriptionId)?.stopObservingDownloads?.()
+      cancelScreencastSubscriberFrameRetry(subscriber)
       active.subscribers.delete(subscriptionId)
+      lane.frames.subscriptionIds.delete(subscriptionId)
       resolveSubscriberDone()
       throw error
     }
     try {
+      const ownsViewport = active.viewportOwnerSubscriptionId === subscriptionId
       if (!createdPageStream) {
-        const ownsViewport = active.viewportOwnerSubscriptionId === subscriptionId
         if (ownsViewport) {
-          await session.updateViewport(viewport)
+          await this.updateViewport(active, session, viewport, subscriptionId)
         }
-        await applySharedScreencastFrameBudget(active, session)
-        if (
-          !ownsViewport &&
-          !active.stopping &&
-          active.subscribers.has(subscriptionId) &&
-          !subscriber.delivery.hasDeliveredFrame &&
-          subscriber.pendingFrame === null &&
-          active.lastFrame !== null
-        ) {
-          deliverScreencastSubscriberFrame(subscriber, active.lastFrame)
-        }
+        await lane.opened
+        await applyScreencastLaneFrameBudget(active, lane)
+      }
+      if (
+        (createdPageStream || !ownsViewport) &&
+        !active.stopping &&
+        active.subscribers.has(subscriptionId) &&
+        !subscriber.delivery.hasDeliveredFrame &&
+        subscriber.pendingFrame === null &&
+        lane.frames.lastFrame !== null
+      ) {
+        deliverScreencastSubscriberFrame(subscriber, lane.frames.lastFrame)
       }
     } catch (error) {
       this.leaveScreencastSubscriber(active, subscriptionId, session)
       throw error
     }
-    // Why: a device that force-quit and reconnected arrives on a fresh socket, so the
-    // connection-keyed replacement upstream cannot see its old subscription. Run this after the
-    // joiner has fully joined — the page then never empties mid-replacement and stops the stream.
+    // A reconnect arrives on a new socket; preserve the page until the replacement has joined.
     if (stream.pairedDeviceId !== undefined && active.subscribers.has(subscriptionId)) {
       for (const [candidateId, candidate] of active.subscribers) {
         if (candidateId === subscriptionId) {
@@ -263,6 +287,15 @@ export class RuntimeBrowserScreencasts {
           this.leaveScreencastSubscriber(active, candidateId, session)
         }
       }
+    }
+    if (params.binaryControl === 1) {
+      subscriber.stopBinaryControl = attachScreencastBinaryControl(
+        active,
+        subscriptionId,
+        subscriber,
+        stream.registerBinaryMessageHandler,
+        (next) => this.updateViewport(active, session, next, subscriptionId)
+      )
     }
     return {
       subscriptionId,
@@ -337,7 +370,9 @@ export class RuntimeBrowserScreencasts {
       session: {
         done: subscriberDone,
         stop: () => this.leaveScreencastSubscriber(active, subscriptionId, session),
-        updateViewport: session.updateViewport
+        updateViewport: async (next) => {
+          await this.updateViewport(active, session, next, subscriptionId)
+        }
       },
       ready: {
         type: 'ready',
@@ -345,11 +380,40 @@ export class RuntimeBrowserScreencasts {
         browserPageId,
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
+        ...(params.binaryControl === 1 ? { positionedPointer: true } : {}),
+        ...(subscriber.frameCredit ? { frameAck: true } : {}),
+        ...(subscriber.stopBinaryControl ? { binaryControl: true } : {}),
         ...(params.contextMenus === 1 && stream.emit && stream.pairedDeviceId
           ? { contextMenus: true }
           : {})
       }
     }
+  }
+
+  private async updateViewport(
+    active: Pick<
+      ActiveBrowserScreencastPage,
+      'stopping' | 'subscribers' | 'viewportOwnerSubscriptionId' | 'viewportMutation'
+    >,
+    session: BrowserScreencastSession,
+    viewport: BrowserScreencastViewport,
+    subscriptionId: string
+  ): Promise<boolean> {
+    const subscriber = active.subscribers.get(subscriptionId)
+    if (!subscriber || active.stopping) {
+      return false
+    }
+    const mutation = ++active.viewportMutation
+    subscriber.viewport = viewport
+    active.viewportOwnerSubscriptionId = subscriptionId
+    if (!session.isViewportApplied?.(viewport)) {
+      await session.updateViewport(viewport)
+    }
+    return (
+      !active.stopping &&
+      active.viewportMutation === mutation &&
+      active.subscribers.has(subscriptionId)
+    )
   }
 
   // Explicit stops, ghost eviction and reconnect replacement must share the same teardown.
@@ -358,8 +422,9 @@ export class RuntimeBrowserScreencasts {
       ActiveBrowserScreencastPage,
       | 'subscribers'
       | 'viewportOwnerSubscriptionId'
+      | 'viewportMutation'
       | 'stopping'
-      | 'appliedBudget'
+      | 'lanes'
       | 'stopContextMenuWatch'
     >,
     subscriptionId: string,
@@ -370,7 +435,9 @@ export class RuntimeBrowserScreencasts {
       return
     }
     active.subscribers.delete(subscriptionId)
+    subscriber.lane.frames.subscriptionIds.delete(subscriptionId)
     cancelScreencastSubscriberFrameRetry(subscriber)
+    subscriber.stopBinaryControl?.()
     subscriber.stopObservingDownloads?.()
     if (subscriber.takesContextMenus && active.stopContextMenuWatch) {
       let hasContextViewer = false
@@ -393,7 +460,7 @@ export class RuntimeBrowserScreencasts {
       )
       active.viewportOwnerSubscriptionId = fallback?.[0] ?? null
       if (fallback) {
-        void session.updateViewport(fallback[1].viewport).catch(() => {})
+        void this.updateViewport(active, session, fallback[1].viewport, fallback[0]).catch(() => {})
       }
     }
     if (active.subscribers.size === 0) {
@@ -401,8 +468,6 @@ export class RuntimeBrowserScreencasts {
       session.stop()
       return
     }
-    // Why: a departed subscriber's caps would otherwise pin the shared stream for
-    // the rest of its life, long after the client that asked for them is gone.
-    void applySharedScreencastFrameBudget(active, session).catch(() => {})
+    leaveScreencastLane(active, subscriber.lane)
   }
 }
