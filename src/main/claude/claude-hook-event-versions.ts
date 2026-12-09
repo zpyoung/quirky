@@ -40,12 +40,15 @@ export function parseClaudeCliVersion(output: string | null | undefined): string
   return version && isValidAppVersion(version) ? version : null
 }
 
-// A launcher in Command (`npx claude`, `op run -- claude`) answers `--version` with its own
-// version; only Claude's own `x.y.z (Claude Code)` line may pick the hook events.
+// A launcher in Command (`npx claude`, `op run -- claude`) can print its own version among other
+// output, so Claude's `x.y.z (Claude Code)` line wins; output that is nothing but a version is a
+// wrapper that strips the suffix, and losing the newer hook events for it costs more.
 export function parseClaudeCliVersionOutput(output: string | null | undefined): string | null {
-  const version = output?.match(
-    /\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)[ \t]+\(Claude Code\)/i
-  )?.[1]
+  const version =
+    output?.match(
+      /\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)[ \t]+\(Claude Code\)/i
+    )?.[1] ??
+    output?.trim().match(/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/)?.[1]
   return version && isValidAppVersion(version) ? version : null
 }
 
