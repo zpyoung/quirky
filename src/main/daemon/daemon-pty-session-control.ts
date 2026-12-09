@@ -106,25 +106,30 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     id: string,
     opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
   ): Promise<void> {
-    if (opts.keepHistory && this.disconnectOnlyPromise) {
-      throw new Error('Cannot keep history after daemon disconnect has started')
-    }
-    if (opts.keepHistory) {
-      // outside the spawn lock, which adopting the session's history takes itself
-      await this.ensureConnected(opts.deadlineMs)
-      await this.adoptListedSessionForSleep(id, opts.deadlineMs).catch(() => {})
-    }
-    const shutdown = this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
     if (!opts.keepHistory) {
-      await shutdown
+      await this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
       return
     }
+    if (this.disconnectOnlyPromise) {
+      throw new Error('Cannot keep history after daemon disconnect has started')
+    }
+    const shutdown = this.shutdownKeepingHistory(id, opts)
     this.keepHistoryShutdowns.add(shutdown)
     try {
       await shutdown
     } finally {
       this.keepHistoryShutdowns.delete(shutdown)
     }
+  }
+
+  private async shutdownKeepingHistory(
+    id: string,
+    opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
+  ): Promise<void> {
+    // Adoption takes the spawn lock itself, so it must run before the final checkpoint and kill.
+    await this.ensureConnected(opts.deadlineMs)
+    await this.adoptListedSessionForSleep(id, opts.deadlineMs).catch(() => {})
+    await this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
   }
 
   protected async shutdownWithHistoryLock(
