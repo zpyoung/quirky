@@ -266,9 +266,12 @@ describe('AppearancePane', () => {
     expect(languageTrigger).not.toBeNull()
     expect(advancedTrigger).toBeDefined()
     expect(advancedTrigger?.getAttribute('aria-expanded')).toBe('false')
+    // collapsed Advanced content stays mounted but hidden, so search can reveal its rows
     expect(
-      container.querySelector('button[role="switch"][aria-label="Titlebar App Name"]')
-    ).toBeNull()
+      container
+        .querySelector('button[role="switch"][aria-label="Titlebar App Name"]')
+        ?.closest('[hidden]')
+    ).not.toBeNull()
   })
 
   it('keeps Advanced closed when searching for language', async () => {
@@ -462,14 +465,18 @@ describe('AppearancePane', () => {
     mocks.state.settingsSearchQuery = ''
     const collapsedContainer = await renderAppearancePane(getDefaultSettings('/tmp'))
     expect(
-      collapsedContainer.querySelector('button[role="switch"][aria-label="Show Tasks Button"]')
-    ).toBeNull()
+      collapsedContainer
+        .querySelector('button[role="switch"][aria-label="Show Tasks Button"]')
+        ?.closest('[hidden]')
+    ).not.toBeNull()
 
     mocks.state.settingsSearchQuery = 'tasks'
     const searchedContainer = await renderAppearancePane(getDefaultSettings('/tmp'))
-    expect(
-      searchedContainer.querySelector('button[role="switch"][aria-label="Show Tasks Button"]')
-    ).not.toBeNull()
+    const searchedToggle = searchedContainer.querySelector(
+      'button[role="switch"][aria-label="Show Tasks Button"]'
+    )
+    expect(searchedToggle).not.toBeNull()
+    expect(searchedToggle?.closest('[hidden]')).toBeNull()
   })
 
   it('shows and updates the menu bar icon preference only on desktop macOS', async () => {

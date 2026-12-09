@@ -534,7 +534,7 @@ describe('Store', () => {
     }
   )
 
-  // UI writes persist the normalized ['status', 'unread'] form; fresh profiles keep ['status'].
+  // UI writes persist the normalized ['status', 'unread', 'tags'] form.
   it.each([
     ['raw', false],
     ['normalized', true]
@@ -569,7 +569,7 @@ describe('Store', () => {
       const reloaded = createStore()
       vi.advanceTimersByTime(10_000)
       await reloaded.waitForPendingWrite()
-      expect(reloaded.getUI().worktreeCardProperties).toEqual(['status', 'unread'])
+      expect(reloaded.getUI().worktreeCardProperties).toEqual(['status', 'unread', 'tags'])
       expect(completeWrite).not.toHaveBeenCalled()
       expect(selectiveWrite).not.toHaveBeenCalled()
       expect(readPersistedStateJson()).toBe(settled)

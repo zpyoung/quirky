@@ -44,7 +44,6 @@ export function SettingsGroup({
   )
   const card = (
     <div
-      id={id}
       data-settings-group-card=""
       className={cn(
         'overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs has-[>[data-settings-group-body]:empty]:hidden',
@@ -56,7 +55,7 @@ export function SettingsGroup({
     </div>
   )
   return (
-    <section data-settings-group="" className={cn('space-y-3', className)}>
+    <section id={id} data-settings-group="" className={cn('space-y-3', className)}>
       {title ? (
         <SettingsGroupHeader
           title={title}

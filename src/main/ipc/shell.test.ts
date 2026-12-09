@@ -670,6 +670,8 @@ describe('registerShellHandlers', () => {
       'rejects the unsupported SSH launcher %s',
       async (command) => {
         sshTargets.set('ssh-1', createSshTarget())
+        // main only honors a raw command it already knows, so the custom launcher is a saved app
+        settings.openInApplications = [{ id: 'custom', label: 'Custom', command }]
         const handler = getHandler('shell:openInExternalEditor')
 
         await expect(

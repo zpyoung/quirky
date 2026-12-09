@@ -217,7 +217,7 @@ describe('Chat settings page', () => {
     expect(names?.closest('[data-slot="card"]')).toBeNull()
     const appearanceCard = screen
       .getByRole('spinbutton', { name: 'Text size' })
-      .closest('[data-slot="card"]')
+      .closest('[data-settings-group-card], [data-slot="card"]')
     const namesCard = screen
       .getByRole('switch', { name: 'Name chats automatically' })
       .closest('[data-slot="card"]')

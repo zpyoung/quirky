@@ -56,6 +56,7 @@ function NavigationHarness({
     | 'setRepoHooksMap'
     | 'settingsSearchQuery'
     | 'setSettingsSearchQuery'
+    | 'setHighlightedSettingsTarget'
   > = {
     activeSectionId,
     setActiveSectionId,
@@ -64,7 +65,8 @@ function NavigationHarness({
     repos: [],
     setRepoHooksMap: vi.fn(),
     settingsSearchQuery: '',
-    setSettingsSearchQuery: vi.fn()
+    setSettingsSearchQuery: vi.fn(),
+    setHighlightedSettingsTarget: vi.fn()
   }
   const interactions = {
     contentScrollRef,

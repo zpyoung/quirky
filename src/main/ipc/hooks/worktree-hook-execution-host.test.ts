@@ -31,6 +31,7 @@ vi.mock('../../workspace-hook-inspection', () => ({
 }))
 vi.mock('../../issue-command-file', () => ({
   readIssueCommand: mocks.localRead,
+  readIssueCommandWithTrust: mocks.localRead,
   writeIssueCommand: mocks.localWrite
 }))
 vi.mock('../../project-runtime-git-options', () => ({
