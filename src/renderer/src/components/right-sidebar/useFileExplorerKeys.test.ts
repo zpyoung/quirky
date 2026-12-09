@@ -4,8 +4,8 @@ import { shouldIgnoreFileExplorerKeyTarget } from './useFileExplorerKeys'
 class FakeHTMLElement {
   isContentEditable = false
 
-  classList = {
-    contains: (): boolean => false
+  matches(): boolean {
+    return false
   }
 
   constructor(

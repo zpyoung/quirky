@@ -132,7 +132,7 @@ describe('hovered workspace delete', () => {
 
   it('rejects hovered rows while an editable control has focus', () => {
     class EditableElement {
-      classList = { contains: () => false }
+      matches = () => false
       isContentEditable = false
       closest = () => this
     }
