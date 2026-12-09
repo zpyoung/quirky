@@ -1,5 +1,8 @@
 import { buildProcessBoundaryGround } from '../../shared/terminal-mode-reset-profiles'
-import { closesAppOsc133Zone } from '../../shared/terminal-osc133-command-finished'
+import {
+  closesAppOsc133Zone,
+  withOsc133Output
+} from '../../shared/terminal-osc133-command-finished'
 import type { TerminalOwner } from '../../shared/terminal-owner'
 import { TerminalArmedInputModes } from './terminal-armed-input-modes'
 
@@ -113,7 +116,7 @@ export class TerminalShellLifecycleScanner {
     // stay correct because a partial one always left a non-empty scanTail.
     if (this.scanTail.length === 0 && !chunk.includes('\x1b') && !chunk.includes('\x9b')) {
       if (chunk.length > 0) {
-        this.adjacentMarkers = ''
+        this.adjacentMarkers = withOsc133Output(this.adjacentMarkers, chunk, 0, chunk.length)
       }
       return events
     }
@@ -126,7 +129,10 @@ export class TerminalShellLifecycleScanner {
     let outputEnd = 0
     while ((match = SEQUENCE_RE.exec(input)) !== null) {
       const oscPayload = match[1]
-      const markersBefore = match.index > outputEnd ? '' : this.adjacentMarkers
+      const markersBefore =
+        match.index > outputEnd
+          ? withOsc133Output(this.adjacentMarkers, input, outputEnd, match.index)
+          : this.adjacentMarkers
       outputEnd = match.index + match[0].length
       this.adjacentMarkers =
         oscPayload === undefined ? '' : (markersBefore + oscPayload.slice(0, 1)).slice(-2)
@@ -221,7 +227,12 @@ export class TerminalShellLifecycleScanner {
       }
     }
     if (input.length - this.scanTail.length > outputEnd) {
-      this.adjacentMarkers = ''
+      this.adjacentMarkers = withOsc133Output(
+        this.adjacentMarkers,
+        input,
+        outputEnd,
+        input.length - this.scanTail.length
+      )
     }
     return events
   }
