@@ -361,6 +361,7 @@ describe('rich markdown key handler', () => {
           {
             id: 'heading-1',
             label: 'Heading',
+            englishLabel: 'Heading',
             aliases: [],
             icon: { kind: 'text', value: 'H' },
             group: 'Basic blocks',

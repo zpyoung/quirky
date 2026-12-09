@@ -1,4 +1,4 @@
-import { getChangedRanges } from '@tiptap/core'
+import { getChangedRanges, getExtensionField } from '@tiptap/core'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import CodeBlockLowlight, {
   type CodeBlockLowlightOptions
@@ -215,7 +215,7 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightO
     return { ...CodeBlockLowlight.options }
   },
   addKeyboardShortcuts() {
-    // Why: Tiptap's Mod-Alt-c conflicts with Orca keybindings (editor.copyContext, fileExplorer.copyPath) and AltGr+C.
+    // Why: Tiptap's Mod-Alt-c conflicts with Quirky keybindings and AltGr+C.
     const addBaseShortcuts = getExtensionField<
       NonNullable<typeof CodeBlock.config.addKeyboardShortcuts>
     >(CodeBlock, 'addKeyboardShortcuts', this)

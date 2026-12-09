@@ -13,7 +13,7 @@ export function getMarkdownPreviewAnchorScrollTop(
   return Math.max(0, bounds.top - viewport.top + container.scrollTop - offset)
 }
 
-function decodeMarkdownPreviewAnchor(rawAnchor: string): string {
+export function decodeMarkdownPreviewAnchor(rawAnchor: string): string {
   try {
     return decodeURIComponent(rawAnchor)
   } catch {
