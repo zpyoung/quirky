@@ -12,6 +12,9 @@ import {
 import { probeAgentProcessPresence } from '../../../shared/agent-process-presence-probe'
 import { AgentHookServerLifecycle } from './server-lifecycle'
 
+const CLAUDE_CONTINUATION_SCAN_INTERVAL_MS = 5_000
+const MAX_CONTINUATION_SCAN_ENTRIES = 256
+
 export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecycle {
   private readonly presenceChecks = new WeakMap<
     AgentHookEventPayload,
@@ -22,6 +25,8 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
     }
   >()
   private readonly claudeContinuations = new ClaudeSessionContinuationTracker()
+  // the continuation scan reads transcripts synchronously on the main thread, so it runs at most once per pane per window
+  private readonly continuationScannedAtByPaneKey = new Map<string, number>()
 
   /** A live hook proves its own process alive; only another process's hook casts doubt on the owner. */
   checkAgentPresenceAfterHook(event: AgentHookEventPayload, row: AgentHookEventPayload): void {
@@ -167,6 +172,19 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
     const row = this.state.lastStatusByPaneKey.get(paneKey)
     if (!row || row.connectionId !== null) {
       return
+    }
+    const now = Date.now()
+    const scannedAt = this.continuationScannedAtByPaneKey.get(paneKey)
+    if (scannedAt !== undefined && now - scannedAt < CLAUDE_CONTINUATION_SCAN_INTERVAL_MS) {
+      return
+    }
+    this.continuationScannedAtByPaneKey.delete(paneKey)
+    this.continuationScannedAtByPaneKey.set(paneKey, now)
+    if (this.continuationScannedAtByPaneKey.size > MAX_CONTINUATION_SCAN_ENTRIES) {
+      const oldest = this.continuationScannedAtByPaneKey.keys().next().value
+      if (oldest !== undefined) {
+        this.continuationScannedAtByPaneKey.delete(oldest)
+      }
     }
     const next = resolvePaneClaudeContinuation(
       this.claudeContinuations,
