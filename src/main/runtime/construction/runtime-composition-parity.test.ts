@@ -74,16 +74,6 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
     reason: 'Pairs with attestAgentHookCompatibilityAuthority.'
   },
   {
-    wiring: 'ctor:getPairedDeviceName',
-    missingOn: 'quirkyd',
-    reason: 'Unwired gap (follow-up): client-hosted browser rows show no paired-device name.'
-  },
-  {
-    wiring: 'ctor:orchestrationEnvironmentTransport',
-    missingOn: 'quirkyd',
-    reason: 'Cross-environment orchestration dials paired environments from the desktop only.'
-  },
-  {
     wiring: 'rpc-option:exposeNetworkByDefault',
     missingOn: 'quirkyd',
     reason: 'quirkyd pins its bind host instead, so exposure never widens itself.'
@@ -180,6 +170,10 @@ const SPREAD_SOURCES: Record<string, { file: string; anchor: string }> = {
   codexStructuredLaunchHomeResolvers: {
     file: 'src/main/startup/codex-launch-preparation.ts',
     anchor: 'codexStructuredLaunchHomeResolvers = {'
+  },
+  'pairedEnvironments.runtimeOptions': {
+    file: 'src/main/quirkyd/quirkyd-paired-environment-options.ts',
+    anchor: 'runtimeOptions: {'
   },
   'accountLaunch?.runtimeDeps': {
     file: 'src/main/quirkyd/quirkyd-account-services.ts',

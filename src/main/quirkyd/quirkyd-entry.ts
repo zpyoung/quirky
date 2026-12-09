@@ -220,6 +220,9 @@ async function startQuirkydRuntime(
   })
 
   const { loadAgentSessionClaimSigner } = await import('../runtime/agent-session-claim-identity')
+  const { createQuirkydPairedEnvironmentOptions } =
+    await import('./quirkyd-paired-environment-options')
+  const pairedEnvironments = createQuirkydPairedEnvironmentOptions()
   const runtime = new QuirkyRuntimeService(profileStore, stats, {
     // Why persistent: the terminal daemon outlives quirkyd, so a per-process key would make a
     // restarted quirkyd unable to recognise (and adopt) the agent PTYs it already owns.
@@ -237,6 +240,8 @@ async function startQuirkydRuntime(
     // Why lazy: a daemon swap replaces the provider after construction, so an eager
     // reference would freeze the pre-daemon one.
     getLocalProvider: () => getLocalPtyProvider(),
+    // Why: a headless host is a Run home too; it places workers on its own paired servers.
+    ...pairedEnvironments.runtimeOptions,
     // Why the daemon predicate and not a constant: quirkyd now spawns the terminal daemon, so
     // its PTYs DO survive an quirkyd restart — but only while a daemon that owns fresh
     // sessions is installed. A failed or degraded launch has to answer false, and this reads
@@ -364,6 +369,7 @@ async function startQuirkydRuntime(
     webClientRoot: resolveQuirkydWebClientRoot(options.webClientRoot),
     ...quirkydWsPortOptions(options.port)
   })
+  pairedEnvironments.bindRpc(rpc)
   // Stops first: no RPC may write while the rest of the runtime is torn down.
   registerCleanup(() => rpc.stop())
   await rpc.start()
