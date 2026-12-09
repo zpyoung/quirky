@@ -74,6 +74,9 @@ it('keeps a chat agent alive with no client and replays output on reconnect', as
       ])
     })
     await expect(second.request('shutdownIfIdle', undefined)).resolves.toEqual({ retiring: false })
+    await expect(
+      second.request('shutdown', { killSessions: true, preserveLiveRelays: true })
+    ).resolves.toEqual({ relaysKept: true })
 
     const secondEvents: unknown[] = []
     second.onEvent((frame) => secondEvents.push(frame))

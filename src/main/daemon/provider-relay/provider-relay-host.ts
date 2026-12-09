@@ -62,6 +62,7 @@ function validSpec(spec: ProviderRelaySpawnSpec | undefined): spec is ProviderRe
 /** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
+  private readonly starting = new Set<string>()
   private readonly expiries = new Map<ProviderRelay, ReturnType<typeof setTimeout>>()
   private ready: Promise<PreparedRelayHost> | null = null
   private disposed = false
@@ -77,9 +78,9 @@ export class ProviderRelayHost {
     return this.daemonInstance !== null
   }
 
-  /** Running agents plus ended ones whose output no client has acked yet (bounded by expiry). */
+  /** Includes launches that are in flight and ended agents whose output remains. */
   get liveCount(): number {
-    return this.relays.size
+    return this.relays.size + this.starting.size
   }
 
   get runningCount(): number {
@@ -92,7 +93,8 @@ export class ProviderRelayHost {
 
   async spawn(
     spec: ProviderRelaySpawnSpec | undefined,
-    chatKey: unknown
+    chatKey: unknown,
+    clientStillConnected: () => boolean
   ): Promise<ProviderRelaySpawnResult> {
     if (!this.supported || this.disposed || !this.options.acceptsWork()) {
       return { refused: 'unavailable' }
@@ -103,8 +105,29 @@ export class ProviderRelayHost {
     if (this.staleFor(spec)) {
       return { refused: 'stale-bundle' }
     }
+    if (this.starting.has(chatKey) || this.hasRelayForChatKey(chatKey)) {
+      return {
+        spawnError: { code: 'RELAY_ALREADY_STARTED', message: 'Chat already has this relay launch' }
+      }
+    }
+    this.starting.add(chatKey)
+    this.options.onLiveCountChanged()
+    try {
+      return await this.spawnReserved(spec, chatKey, clientStillConnected)
+    } finally {
+      if (this.starting.delete(chatKey)) {
+        this.options.onLiveCountChanged()
+      }
+    }
+  }
+
+  private async spawnReserved(
+    spec: ProviderRelaySpawnSpec,
+    chatKey: string,
+    clientStillConnected: () => boolean
+  ): Promise<ProviderRelaySpawnResult> {
     const { directory, journal, spawn } = await this.prepare()
-    if (this.disposed || !this.options.acceptsWork()) {
+    if (this.disposed || !this.options.acceptsWork() || !clientStillConnected()) {
       return { refused: 'unavailable' }
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
@@ -126,15 +149,23 @@ export class ProviderRelayHost {
       onDetached: () => this.expireWhenAbandoned(relay)
     })
     this.relays.set(relayId, relay)
+    this.starting.delete(chatKey)
     this.options.onLiveCountChanged()
     const result = await started
     // Shutdown during the launch closes this agent; the caller must not be told it runs.
-    if (this.disposed || !this.options.acceptsWork()) {
-      this.remove(relay)
-      return { refused: 'unavailable' }
+    if (
+      this.disposed ||
+      !this.options.acceptsWork() ||
+      !clientStillConnected() ||
+      !this.registered(relay)
+    ) {
+      if (this.registered(relay)) {
+        await this.close(relayId, undefined)
+      }
+      return { spawnError: { code: 'RELAY_LAUNCH_ENDED', message: 'Relay stopped during startup' } }
     }
     if ('spawnError' in result) {
-      this.remove(relay)
+      await this.close(relayId, undefined)
       return result
     }
     const { pid } = result
@@ -192,7 +223,19 @@ export class ProviderRelayHost {
   }
 
   list(): ProviderRelayListResult {
-    return { relays: [...this.relays.values()].map((relay) => relay.info()) }
+    return {
+      relays: Array.from(this.relays.values(), (relay) => relay.info()),
+      pendingChatKeys: Array.from(this.starting)
+    }
+  }
+
+  private hasRelayForChatKey(chatKey: string): boolean {
+    for (const relay of this.relays.values()) {
+      if (relay.chatKey === chatKey) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Every caller waits for the same cleanup, so a second shutdown path can't overtake the first. */

@@ -223,6 +223,8 @@ export class StructuredAgentSessionHost {
       resolveRecovery: (sessionId) => this.runtimeState.resolveRecovery(sessionId),
       serialize: (sessionId, task) => this.serialize(sessionId, task),
       hasSession: this.hasSession,
+      reattachRelay: (id) =>
+        agentStart.reattachStructuredAgentSessionRelay(this.attachContext(), id),
       // The restorer returns on `hasSession` in this same step, so this never overwrites a live entry.
       onReadable: this.conversationDelivery.adoptOpened,
       onUnopened: (sessionId) => this.tabs.markUnopened(sessionId)
@@ -384,7 +386,9 @@ export class StructuredAgentSessionHost {
 
   /** Make one persisted session addressable again; see `structured-agent-session-reveal`. */
   revealSession = (sessionId: string): Promise<HostTypes.StructuredAgentSessionReveal> =>
-    reveal.revealStructuredAgentSession(this.deps, sessionId, this.lifetime.conversation)
+    reveal.revealStructuredAgentSession(this.deps, sessionId, this.lifetime.conversation, (id) =>
+      agentStart.reattachStructuredAgentSessionRelay(this.attachContext(), id)
+    )
 
   private serialize = this.tasks.serialize.bind(this.tasks)
 

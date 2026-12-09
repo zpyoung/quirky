@@ -94,7 +94,12 @@ export type ProviderRelayInfo = {
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
-export type ProviderRelayListResult = { relays: ProviderRelayInfo[]; daemonInstance?: string }
+export type ProviderRelayListResult = {
+  relays: ProviderRelayInfo[]
+  daemonInstance?: string
+  /** Present when a census can also prove that a launch key is not awaiting admission. */
+  pendingChatKeys?: string[]
+}
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */
 export type ProviderRelayDataEvent = {

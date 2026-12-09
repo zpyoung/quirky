@@ -15,6 +15,7 @@ import { releaseLeaseOfEndedStructuredAgentSessionChild } from './structured-age
 import {
   holdClosedStructuredAgentSessionSends,
   closeStructuredAgentSessionConversationUnderSerialize,
+  parkRelayAdoptionUnderSerialize,
   stopStructuredAgentSessionAgentUnderSerialize,
   type StructuredAgentSessionCloseCause,
   type StructuredAgentSessionLifetimeContext,
@@ -41,6 +42,8 @@ import {
 } from './structured-agent-session-failure-text'
 import { recordStructuredAgentSessionStartFailure } from './structured-agent-session-start-failure-row'
 import { structuredAgentSessionFailureWordsContext } from './structured-agent-session-send-preparation'
+import { AgentSessionRelayAdoptionError } from './structured-agent-session-acquisition-errors'
+import { restorableAgentSessionRelay } from '../../../shared/agent-session-record'
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<
   typeof createStructuredAgentSessionConversationLifetime
@@ -211,8 +214,24 @@ export function createStructuredAgentSessionConversationLifetime(host: {
     expired: StructuredAgentSessionProviderChildIdentity | null
   ): void => {
     void serialize(sessionId, async () => {
-      const child = sessions.get(sessionId)?.child
-      if (!expired || !child || child.phase !== 'starting' || !sameProviderChild(child, expired)) {
+      const session = sessions.get(sessionId)
+      const child = session?.child
+      if (
+        !expired ||
+        !session ||
+        !child ||
+        child.phase !== 'starting' ||
+        !sameProviderChild(child, expired)
+      ) {
+        return
+      }
+      const record = deps().store.getRecord(sessionId)
+      if (
+        record &&
+        restorableAgentSessionRelay(record) &&
+        (await deps().adapter.detachForRestart?.(sessionId, child.fence)) === true
+      ) {
+        await parkRelayAdoptionUnderSerialize(host.context(), sessionId, session, child)
         return
       }
       await stopStructuredAgentSessionAgentUnderSerialize(host.context(), sessionId, {
@@ -246,6 +265,12 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         const session = sessions.get(sessionId)
         const child = session?.child
         if (!session || !child || child.close || !sameProviderChild(child, failed)) {
+          return
+        }
+        if (
+          error instanceof AgentSessionRelayAdoptionError &&
+          (await parkRelayAdoptionUnderSerialize(host.context(), sessionId, session, child))
+        ) {
           return
         }
         const failure = providerStartupFailureFact(error)

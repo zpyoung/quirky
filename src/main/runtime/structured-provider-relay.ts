@@ -1,0 +1,248 @@
+import { randomUUID } from 'node:crypto'
+import type { AgentSessionOwnerProbe } from '../../shared/agent-session-lease-adjudication'
+import {
+  restorableAgentSessionRelay,
+  type AgentSessionProcessIdentity,
+  type AgentSessionRecord
+} from '../../shared/agent-session-record'
+import { isDaemonTerminalAdmissionClosed } from '../daemon/daemon-provider-state'
+import type { ProviderRelayInfo } from '../daemon/daemon-provider-relay-protocol'
+import { endpointIsProvenDead, probeSocketConnect } from '../daemon/daemon-endpoint-probe'
+import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
+import { getDaemonSocketPath } from '../daemon/daemon-spawner'
+import {
+  AgentSessionAcquisitionExitUnprovenError,
+  AgentSessionRelayAdoptionError
+} from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
+import {
+  AgentSessionPreSpawnError,
+  type StructuredAgentSessionAcquireInput
+} from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { connectProviderRelayChannel } from '../provider-relay/connect-provider-relay-channel'
+import type { ProviderRelayChannel } from '../provider-relay/provider-relay-channel'
+import { providerRelaySpawnSpec } from '../provider-relay/provider-relay-spawn-spec'
+import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import type { AgentSessionRecordStore } from './agent-session-record-store'
+
+export function desktopOwnsChatRelays(): boolean {
+  return process.type === 'browser'
+}
+
+function relayChatKey(sessionId: string, spawnToken: string): string {
+  return `${sessionId}:${spawnToken}`
+}
+
+async function connectKnownRelayDaemon(protocolVersion: number, clientId?: string) {
+  return connectProviderRelayChannel(protocolVersion, clientId).catch(async (error: unknown) => {
+    const socketPath = getDaemonSocketPath(getDaemonRuntimeDir(), protocolVersion)
+    if (endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+      return null
+    }
+    throw error
+  })
+}
+
+async function listedOwner(
+  channel: ProviderRelayChannel,
+  sessionId: string,
+  process: AgentSessionProcessIdentity
+): Promise<ProviderRelayInfo | undefined> {
+  const placement = process.relay
+  if (!placement || channel.daemonInstance !== placement.daemonInstance) {
+    return undefined
+  }
+  const listing = await channel.list()
+  if (listing.daemonInstance !== placement.daemonInstance) {
+    throw new Error('Provider relay census came from a different daemon start')
+  }
+  return listing.relays.find(
+    (relay) =>
+      relay.relayId === placement.relayId &&
+      relay.chatKey === relayChatKey(sessionId, process.spawnToken) &&
+      relay.pid === process.pid
+  )
+}
+
+/** The inventory includes ended agents whose uncollected output still belongs to the chat. */
+export async function probeStructuredProviderRelay(
+  record: AgentSessionRecord
+): Promise<AgentSessionOwnerProbe | null> {
+  const process = record.lease.ownerProcess
+  if (!process?.relay || !desktopOwnsChatRelays()) {
+    return null
+  }
+  const channel = await connectKnownRelayDaemon(process.relay.protocolVersion)
+  if (!channel) {
+    return null
+  }
+  try {
+    return (await listedOwner(channel, record.sessionId, process))
+      ? { outcome: 'identity-matched', matchedOn: ['provider-relay'], relay: process.relay }
+      : null
+  } finally {
+    channel.disconnect()
+  }
+}
+
+export function openStructuredProviderRelay(
+  store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>
+) {
+  return async (input: StructuredAgentSessionAcquireInput, launch: ProviderProcessLaunch) => {
+    const { sessionId } = input.identity
+    const lease = store.getRecord(sessionId)?.lease
+    const owner = lease?.ownerProcess
+    if (owner?.relay) {
+      if (lease?.runtimeFence !== input.fence || owner.spawnToken !== input.spawnToken) {
+        throw new AgentSessionRelayAdoptionError('Provider relay reservation moved before attach')
+      }
+      const channel = await connectProviderRelayChannel(owner.relay.protocolVersion).catch(
+        (error: unknown) => {
+          throw new AgentSessionRelayAdoptionError(error)
+        }
+      )
+      if (!channel) {
+        throw new AgentSessionRelayAdoptionError('Provider relay is unavailable for adoption')
+      }
+      try {
+        const row = await listedOwner(channel, sessionId, owner)
+        if (!row) {
+          throw new Error('Provider relay no longer matches the recorded owner')
+        }
+        return {
+          channel,
+          relayId: row.relayId,
+          pid: owner.pid,
+          process: owner,
+          fromSeq: 0,
+          knownReleasedThrough: row.ackedSeq,
+          reattaching: true
+        }
+      } catch (error) {
+        channel.disconnect()
+        throw new AgentSessionRelayAdoptionError(error)
+      }
+    }
+
+    if (isDaemonTerminalAdmissionClosed() || !launch.cwd) {
+      return null
+    }
+    // No relay command was sent: a missing or older host is safe to launch directly on.
+    const clientId = randomUUID()
+    const channel = await connectProviderRelayChannel(undefined, clientId).catch(() => null)
+    if (!channel?.supportsKeptSpawns) {
+      channel?.disconnect()
+      return null
+    }
+    let submitted = false
+    try {
+      const spec = providerRelaySpawnSpec(launch)
+      await store.transitionHandoff(sessionId, (record) => {
+        const lease = record.lease
+        if (
+          lease.runtimeFence !== input.fence ||
+          lease.reservedSpawnToken !== input.spawnToken ||
+          lease.ownerProcess !== null ||
+          lease.claimStatus !== 'reserved' ||
+          lease.pendingRelay
+        ) {
+          throw new Error('Provider relay reservation moved before launch')
+        }
+        return {
+          ...record,
+          lease: {
+            ...lease,
+            pendingRelay: {
+              protocolVersion: channel.protocolVersion,
+              daemonInstance: channel.daemonInstance,
+              clientId
+            }
+          }
+        }
+      })
+      input.signal?.throwIfAborted()
+      submitted = true
+      const result = await channel.spawn(spec, relayChatKey(sessionId, input.spawnToken))
+      if ('refused' in result) {
+        await store.transitionHandoff(sessionId, (record) => {
+          if (
+            record.lease.runtimeFence !== input.fence ||
+            record.lease.reservedSpawnToken !== input.spawnToken
+          ) {
+            throw new Error('Provider relay reservation moved after refusal')
+          }
+          return { ...record, lease: { ...record.lease, pendingRelay: undefined } }
+        })
+        channel.disconnect()
+        return null
+      }
+      if ('spawnError' in result) {
+        throw Object.assign(new Error(result.spawnError.message), { code: result.spawnError.code })
+      }
+      if (result.daemonInstance !== channel.daemonInstance) {
+        throw new Error('Provider relay spawn came from a different daemon start')
+      }
+      return { channel, relayId: result.relayId, pid: result.pid, fromSeq: 0, reattaching: false }
+    } catch (error) {
+      // A timed-out or disconnected reply is not proof the agent never started.
+      channel.disconnect()
+      throw submitted
+        ? new AgentSessionAcquisitionExitUnprovenError(error)
+        : new AgentSessionPreSpawnError(error)
+    }
+  }
+}
+
+/** Reconciles a spawn with no committed conversation. No work could have been handed to it. */
+export async function probeIncompleteProviderRelay(
+  record: AgentSessionRecord,
+  stop = false
+): Promise<AgentSessionOwnerProbe | null> {
+  const { lease } = record
+  const owner = lease.ownerProcess
+  const route =
+    lease.pendingRelay ?? (!restorableAgentSessionRelay(record) ? owner?.relay : undefined)
+  if (!route || !lease.reservedSpawnToken || !desktopOwnsChatRelays()) {
+    return null
+  }
+  // Replacing an unconfirmed launch's control connection fences its old requests before census.
+  const channel = await connectKnownRelayDaemon(
+    route.protocolVersion,
+    stop ? lease.pendingRelay?.clientId : undefined
+  )
+  if (!channel || channel.daemonInstance !== route.daemonInstance) {
+    channel?.disconnect()
+    return null
+  }
+  const unknown: AgentSessionOwnerProbe = {
+    outcome: 'indeterminate',
+    reason: 'relay launch is unresolved'
+  }
+  try {
+    const chatKey = relayChatKey(record.sessionId, lease.reservedSpawnToken)
+    let listing = await channel.list()
+    if (listing.daemonInstance !== route.daemonInstance) {
+      return unknown
+    }
+    const row = listing.relays.find((relay) => relay.chatKey === chatKey)
+    if (row) {
+      if (!stop || (owner && (row.relayId !== owner.relay?.relayId || row.pid !== owner.pid))) {
+        return unknown
+      }
+      await channel.close(row.relayId)
+      listing = await channel.list()
+      if (
+        listing.daemonInstance !== route.daemonInstance ||
+        listing.relays.some((relay) => relay.relayId === row.relayId)
+      ) {
+        return unknown
+      }
+      return owner ? { outcome: 'exit-observed' } : { outcome: 'reservation-unused' }
+    }
+    if (stop && !owner && listing.pendingChatKeys && !listing.pendingChatKeys.includes(chatKey)) {
+      return { outcome: 'reservation-unused' }
+    }
+    return owner ? null : unknown
+  } finally {
+    channel.disconnect()
+  }
+}

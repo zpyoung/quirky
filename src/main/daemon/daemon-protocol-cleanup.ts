@@ -1,6 +1,7 @@
 import { unlinkSync } from 'node:fs'
 import { DaemonClient } from './client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
+import { endpointIsProvenDead, probeSocketConnect } from './daemon-endpoint-probe'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
@@ -19,13 +20,15 @@ export type OrphanedDaemonCleanupResult = {
   killedCount: number
   /** Running chat relays ended by cleanup, separate from the PTY count. */
   killedRelayCount?: number
+  preservedLiveRelays?: true
 }
 
 export async function cleanupDaemonForProtocol(
   runtimeDir: string,
   protocolVersion: number,
   /** When set, stop only if the authenticated endpoint owner is this pid; never fall back to a pid kill. */
-  expectedOwnerPid?: number
+  expectedOwnerPid?: number,
+  { preserveLiveRelays = false }: { preserveLiveRelays?: boolean } = {}
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
@@ -68,9 +71,20 @@ export async function cleanupDaemonForProtocol(
     })
 
     // Use the single-shot `shutdown` RPC (kills all sessions then exits) to avoid racing per-session `kill` calls against the daemon exiting.
-    await client.request('shutdown', { killSessions: true }).catch(() => {
-      // Daemon exits immediately after the RPC, so the socket may close before the reply arrives; treat as success.
-    })
+    const reply = await client
+      .request<{ relaysKept?: true }>('shutdown', {
+        killSessions: true,
+        ...(preserveLiveRelays && client.getDaemonIdentity()?.providerRelayKeep
+          ? { preserveLiveRelays: true }
+          : {})
+      })
+      .catch(() => {
+        // A socket can close before the reply. Endpoint exit below still has to prove shutdown.
+        return undefined
+      })
+    if (reply?.relaysKept === true) {
+      return { cleaned: false, killedCount: 0, preservedLiveRelays: true }
+    }
     didRequestShutdown = true
   } catch (error) {
     if (expectedOwnerPid !== undefined) {
@@ -80,6 +94,11 @@ export async function cleanupDaemonForProtocol(
         : new DaemonEndpointOwnershipError(
             'Daemon cleanup aborted: the expected daemon could not be verified'
           )
+    }
+    if (preserveLiveRelays) {
+      return endpointIsProvenDead(await probeSocketConnect(socketPath))
+        ? { cleaned: false, killedCount: 0 }
+        : { cleaned: false, killedCount: 0, preservedLiveRelays: true }
     }
     // Previous-protocol daemons may be wedged or too old for the RPC path; fall back to PID cleanup (only unlinks a live socket after proving the process is killed).
     const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion)

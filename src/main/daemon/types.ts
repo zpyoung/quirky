@@ -233,6 +233,7 @@ export type ShutdownRequest = {
   type: 'shutdown'
   payload: {
     killSessions: boolean
+    preserveLiveRelays?: true
   }
 }
 

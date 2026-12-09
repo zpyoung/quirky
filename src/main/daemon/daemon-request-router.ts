@@ -191,6 +191,9 @@ export class DaemonRequestRouter {
       case 'asyncIoHealth':
         return this.health.handle(request)
       case 'shutdown':
+        if (request.payload.preserveLiveRelays === true && this.options.relays.liveCount > 0) {
+          return { relaysKept: true }
+        }
         return this.shutdown(clientId, request.id, request.payload.killSessions)
     }
     throw new Error(`Unknown request type: ${(request as { type: string }).type}`)

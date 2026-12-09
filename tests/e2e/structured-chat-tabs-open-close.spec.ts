@@ -3,7 +3,8 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost } from './helpers/host-structured-chat'
+import { SUPPORTED, test } from './helpers/structured-claude-stub'
 import { resolveCliCommand } from '../../src/shared/node-cli-command-resolution'
 import { claudeSessionIdForQuirkySession } from '../../src/main/claude/claude-structured-session-id'
 
@@ -74,10 +75,10 @@ test.describe('structured chat tabs', () => {
       })
     }, buildFakeAgentCommandOverride(claudeStub.command))
 
-    const first = await createChatOnHost(page, worktreeId)
+    const first = await createChatOnHost(page, worktreeId, 'claude')
     const firstTab = await waitForChatTab(page, worktreeId, first)
     await expect(tabInStrip(page, firstTab)).toBeVisible()
-    const second = await createChatOnHost(page, worktreeId)
+    const second = await createChatOnHost(page, worktreeId, 'claude')
     const secondTab = await waitForChatTab(page, worktreeId, second)
     await expect(tabInStrip(page, secondTab)).toBeVisible()
     await expect(tabInStrip(page, firstTab)).toBeVisible()

@@ -35,7 +35,7 @@ export function answerProviderRelayRequest(
   switch (request.type) {
     case 'relaySpawn':
       return relays
-        .spawn(request.payload?.spec, request.payload?.chatKey)
+        .spawn(request.payload?.spec, request.payload?.chatKey, () => !socket.destroyed)
         .then((spawned) => ('relayId' in spawned ? { ...spawned, ...instance } : spawned))
     case 'relayAttach':
       if (!client.streamSocket) {
