@@ -6,6 +6,7 @@ import {
 import { BrowserError } from '../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { ipcMain } from 'electron'
+import { browserManager } from '../../browser/browser-manager'
 import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 
@@ -86,6 +87,16 @@ export class RuntimeBrowserTabClose {
       if (activeEntry) {
         tabId = activeEntry[0]
       }
+    }
+
+    // Popups are windows, not renderer tabs; close them as the page's own window.close() would.
+    const popupPageId = tabId ?? bridge.getActivePageId(worktreeId)
+    if (
+      popupPageId &&
+      bridge.getRegisteredTabs(worktreeId).has(popupPageId) &&
+      (await browserManager.closePopupPage(popupPageId))
+    ) {
+      return { closed: true }
     }
 
     // Why: headless serve has no renderer to ask, so destroy the offscreen page directly.

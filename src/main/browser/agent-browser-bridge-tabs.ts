@@ -26,7 +26,10 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     if (browserPageId) {
       this.browserManager.beginAgentCommand(browserPageId).end()
     }
+    this.watchPopupClose(webContentsId)
   }
+
+  protected abstract watchPopupClose(webContentsId: number): void
 
   // A person's pick never pulls an agent off the tab it is driving; it applies once that tab goes idle.
   private selectForPerson(webContentsId: number, worktreeId?: string): void {
@@ -110,7 +113,8 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     worktreeId: string,
     excludedWebContentsId?: number
   ): number | null {
-    for (const [, wcId] of this.getRegisteredTabs(worktreeId)) {
+    // A closing tab's popups close with it, so only tabs can take over.
+    for (const [, wcId] of this.registeredTabsWithoutPopups(worktreeId)) {
       if (wcId === excludedWebContentsId) {
         continue
       }
@@ -150,19 +154,18 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     this.selectForPerson(webContentsId, worktreeId)
     this.options.onTabsChanged?.(worktreeId)
   }
-  getRegisteredTabs(worktreeId?: string): Map<string, number> {
-    const all = this.browserManager.getWebContentsIdByTabId()
-    if (!worktreeId) {
-      return all
-    }
-
-    const filtered = new Map<string, number>()
-    for (const [tabId, wcId] of all) {
-      if (this.browserManager.getWorktreeIdForTab(tabId) === worktreeId) {
-        filtered.set(tabId, wcId)
+  getRegisteredTabs(
+    worktreeId?: string,
+    popupPages = this.browserManager.getPopupPages()
+  ): Map<string, number> {
+    const tabs = this.registeredTabsWithoutPopups(worktreeId)
+    // Popups list after the tabs and share their opener's scope.
+    for (const popup of popupPages) {
+      if (tabs.has(popup.openerBrowserPageId)) {
+        tabs.set(popup.browserPageId, popup.webContentsId)
       }
     }
-    return filtered
+    return tabs
   }
 
   // ── Tab management ──
@@ -176,7 +179,11 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
 
   tabList(worktreeId?: string): BrowserTabListResult {
     this.applyHeldPersonSelections(worktreeId)
-    const tabs = this.getRegisteredTabs(worktreeId)
+    const popupPages = this.browserManager.getPopupPages()
+    const tabs = this.getRegisteredTabs(worktreeId, popupPages)
+    const popupOpeners = new Map(
+      popupPages.map((popup) => [popup.browserPageId, popup.openerBrowserPageId])
+    )
     // Why: use the per-worktree active tab so listing matches command routing, but read-only — discovery must not mutate active-tab state.
     let activeWcId =
       (worktreeId && this.activeWebContentsPerWorktree.get(worktreeId)) ?? this.activeWebContentsId
@@ -192,6 +199,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
       if (firstLiveWcId === null) {
         firstLiveWcId = wcId
       }
+      const openerBrowserPageId = popupOpeners.get(tabId)
       const loadError = this.browserManager.getBrowserPageLoadError(tabId)
       const certificateFailure = this.browserManager.getBrowserPageCertificateFailure(tabId)
       result.push({
@@ -203,7 +211,8 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
         title: wc.getTitle() ?? '',
         active: wcId === activeWcId,
         loadError,
-        certificateFailure
+        certificateFailure,
+        ...(openerBrowserPageId ? { openerBrowserPageId } : {})
       })
     }
     // Why: with no active tab yet, show the first live tab as active without mutating state — keeps `tab list` side-effect free.
