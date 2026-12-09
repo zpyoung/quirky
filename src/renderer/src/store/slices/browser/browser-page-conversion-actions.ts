@@ -1,3 +1,9 @@
+import {
+  discardKagiPrivateInitialNavigation,
+  queueKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
+import { createBrowserUuid } from '@/lib/browser-uuid'
+import { getBrowserPageRuntimeEnvironmentId } from '@/components/browser-pane/describe-page/browser-page-url-display'
 import type {
   BrowserSlice,
   BrowserSliceGet,
@@ -43,59 +49,82 @@ export function createBrowserPageConversionActions(
               )
             : null
       )
+      const newPageId = createBrowserUuid()
+      let queuedKagiPageId: string | null = null
+      // Why: carry an explicit Kagi session search once for a local document-to-web conversion without persisting the token.
+      if (target.kind === 'web' && !options?.leg && oldPageForOwnership?.docLocation) {
+        const runtimeEnvironmentId = getBrowserPageRuntimeEnvironmentId(
+          { ...oldPageForOwnership, browserRuntimeEnvironmentId: declaredOwnership },
+          runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(get(), oldPageForOwnership.worktreeId)
+        )
+        if (!runtimeEnvironmentId) {
+          queueKagiPrivateInitialNavigation(newPageId, target.url)
+          queuedKagiPageId = newPageId
+        }
+      }
       let converted: BrowserPage | null = null
       let docPageIdToRelease: string | null = null
       let remotePageToClose: { worktreeId: string; handle: RemoteBrowserPageHandle } | null = null
-      set((s) => {
-        const plan = planBrowserPageConversion(s, pageId, target, options)
-        if (!plan) {
-          return s
+      const discardQueuedKagiNavigation = (): void => {
+        if (queuedKagiPageId) {
+          discardKagiPrivateInitialNavigation(queuedKagiPageId)
         }
-        converted = plan.newPage
-        // Why collected rather than released inside the reducer: revoking is main-process work, and
-        // it must happen exactly once even if a later set() retries the reducer.
-        if (plan.oldPage.docLocation) {
-          docPageIdToRelease = plan.oldPage.id
-        }
-        const remoteHandle = s.remoteBrowserPageHandlesByPageId[plan.oldPage.id]
-        if (remoteHandle) {
-          remotePageToClose = { worktreeId: plan.oldPage.worktreeId, handle: remoteHandle }
-        }
-        const nextRemoteBrowserPageHandlesByPageId = { ...s.remoteBrowserPageHandlesByPageId }
-        delete nextRemoteBrowserPageHandlesByPageId[plan.oldPage.id]
-        const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
-        const nextBrowserAnnotationMarkerIdsByPageId = { ...s.browserAnnotationMarkerIdsByPageId }
-        delete nextBrowserAnnotationsByPageId[plan.oldPage.id]
-        delete nextBrowserAnnotationMarkerIdsByPageId[plan.oldPage.id]
-        const nextBrowserCertificateFailuresByPageId = { ...s.browserCertificateFailuresByPageId }
-        delete nextBrowserCertificateFailuresByPageId[plan.oldPage.id]
-        return {
-          browserPagesByWorkspace: {
-            ...s.browserPagesByWorkspace,
-            [plan.workspace.id]: plan.nextPages
-          },
-          browserTabsByWorktree: {
-            ...s.browserTabsByWorktree,
-            [plan.workspace.worktreeId]: (
-              s.browserTabsByWorktree[plan.workspace.worktreeId] ?? []
-            ).map((tab) => (tab.id === plan.workspace.id ? plan.nextWorkspace : tab))
-          },
-          pendingAddressBarFocusByPageId: Object.fromEntries(
-            Object.entries(s.pendingAddressBarFocusByPageId).filter(
-              ([pendingPageId]) => pendingPageId !== plan.oldPage.id
-            )
-          ),
-          pendingAddressBarFocusByTabId: Object.fromEntries(
-            Object.entries(s.pendingAddressBarFocusByTabId).filter(
-              ([pendingPageId]) => pendingPageId !== plan.oldPage.id
-            )
-          ),
-          remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
-          browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
-          browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
-          browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
-        }
-      })
+      }
+      try {
+        set((s) => {
+          const plan = planBrowserPageConversion(s, pageId, target, { ...options, newPageId })
+          if (!plan) {
+            return s
+          }
+          converted = plan.newPage
+          // Why collected rather than released inside the reducer: revoking is main-process work, and
+          // it must happen exactly once even if a later set() retries the reducer.
+          if (plan.oldPage.docLocation) {
+            docPageIdToRelease = plan.oldPage.id
+          }
+          const remoteHandle = s.remoteBrowserPageHandlesByPageId[plan.oldPage.id]
+          if (remoteHandle) {
+            remotePageToClose = { worktreeId: plan.oldPage.worktreeId, handle: remoteHandle }
+          }
+          const nextRemoteBrowserPageHandlesByPageId = { ...s.remoteBrowserPageHandlesByPageId }
+          delete nextRemoteBrowserPageHandlesByPageId[plan.oldPage.id]
+          const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
+          const nextBrowserAnnotationMarkerIdsByPageId = { ...s.browserAnnotationMarkerIdsByPageId }
+          delete nextBrowserAnnotationsByPageId[plan.oldPage.id]
+          delete nextBrowserAnnotationMarkerIdsByPageId[plan.oldPage.id]
+          const nextBrowserCertificateFailuresByPageId = { ...s.browserCertificateFailuresByPageId }
+          delete nextBrowserCertificateFailuresByPageId[plan.oldPage.id]
+          return {
+            browserPagesByWorkspace: {
+              ...s.browserPagesByWorkspace,
+              [plan.workspace.id]: plan.nextPages
+            },
+            browserTabsByWorktree: {
+              ...s.browserTabsByWorktree,
+              [plan.workspace.worktreeId]: (
+                s.browserTabsByWorktree[plan.workspace.worktreeId] ?? []
+              ).map((tab) => (tab.id === plan.workspace.id ? plan.nextWorkspace : tab))
+            },
+            pendingAddressBarFocusByPageId: Object.fromEntries(
+              Object.entries(s.pendingAddressBarFocusByPageId).filter(
+                ([pendingPageId]) => pendingPageId !== plan.oldPage.id
+              )
+            ),
+            pendingAddressBarFocusByTabId: Object.fromEntries(
+              Object.entries(s.pendingAddressBarFocusByTabId).filter(
+                ([pendingPageId]) => pendingPageId !== plan.oldPage.id
+              )
+            ),
+            remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
+            browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
+            browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
+          }
+        })
+      } catch (error) {
+        discardQueuedKagiNavigation()
+        throw error
+      }
       // Why the casts: the assignments happen inside set()'s callback, which TS's flow analysis does
       // not track, so the initializers' null narrowing would otherwise read these as never.
       const newPage = converted as BrowserPage | null
@@ -104,7 +133,18 @@ export function createBrowserPageConversionActions(
         handle: RemoteBrowserPageHandle
       } | null
       if (!newPage) {
+        discardQueuedKagiNavigation()
         return null
+      }
+      discardKagiPrivateInitialNavigation(pageId)
+      if (
+        queuedKagiPageId &&
+        getBrowserPageRuntimeEnvironmentId(
+          newPage,
+          runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(get(), newPage.worktreeId)
+        ) !== null
+      ) {
+        discardQueuedKagiNavigation()
       }
       if (remoteClose) {
         closeRemoteBrowserPageInOwningEnvironment(

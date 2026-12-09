@@ -5,6 +5,7 @@ import type { PtyIncarnationId } from '../../shared/pty-incarnation'
 import { DaemonPtySessionInventory } from './daemon-pty-session-inventory'
 import {
   CLEAN_DISCONNECT_PROTOCOL_VERSION,
+  countLiveDaemonSessions,
   type ListSessionsResult,
   type ShutdownIfIdleResult
 } from './types'
@@ -135,7 +136,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       let liveSessions: number | null = null
       try {
         const inventory = await this.client.request<ListSessionsResult>('listSessions', undefined)
-        liveSessions = inventory.sessions.filter((session) => session.isAlive).length
+        liveSessions = countLiveDaemonSessions(inventory)
       } catch {
         liveSessions = null
       }

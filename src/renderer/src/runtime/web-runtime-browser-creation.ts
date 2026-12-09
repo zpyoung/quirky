@@ -45,6 +45,7 @@ export async function createWebRuntimeSessionBrowserTab(
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
+  let materializedPageId: string | undefined
   try {
     stageWebRuntimeBrowserCreation(context)
     const placementPreference = args.placementPreference ?? 'auto'
@@ -204,7 +205,8 @@ export async function createWebRuntimeSessionBrowserTab(
     }
     // Why: materialization means the snapshot has taken ownership of these rows, so nothing
     // downstream may still unwind them as an optimistic stage.
-    return completeWebRuntimeBrowserCreation(context)
+    completeWebRuntimeBrowserCreation(context)
+    materializedPageId = created.browserPageId
   } catch (error) {
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
@@ -255,6 +257,10 @@ export async function createWebRuntimeSessionBrowserTab(
     }
     return finishWebRuntimeBrowserCreationFailure(context, failure, error)
   }
+  if (materializedPageId) {
+    args.onMaterialized?.(materializedPageId)
+  }
+  return true
 }
 
 registerPairedBrowserTabCreator(createWebRuntimeSessionBrowserTab)

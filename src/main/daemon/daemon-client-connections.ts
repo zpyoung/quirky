@@ -29,6 +29,7 @@ type DaemonClientConnectionOptions = {
     entryPath: string | null
     appVersion: string | null
     spawnerExecPath: string | null
+    providerRelay?: true
   }
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
@@ -166,6 +167,7 @@ export class DaemonClientConnections {
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,
+                ...(identity.providerRelay ? { providerRelay: true } : {}),
                 ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
                 ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
                 ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})

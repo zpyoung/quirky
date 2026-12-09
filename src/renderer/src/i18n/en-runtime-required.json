@@ -341,7 +341,9 @@
             "e7ca5a098c": "success"
           },
           "BrowserToolbarMenu": {
-            "6aa42813e4": "Imported {{value0}} cookies from {{value1}}{{value2}}."
+            "2293adf620": "Import Cookies",
+            "6aa42813e4": "Imported {{value0}} cookies from {{value1}}{{value2}}.",
+            "eb280bfb11": "From {{value0}}"
           }
         },
         "profile": {
@@ -629,6 +631,42 @@
       "hostPicker": {
         "moreHosts_one": "{{count}} more host. Search by name to find it.",
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
+      },
+      "importFromQuirky": {
+        "error": {
+          "keychainDenied": "Access to the Quirky Dev keychain item was denied, so secrets were not imported.",
+          "secretsNotDecrypted": "The Quirky Dev keychain password could not decrypt its secrets, so they were not imported.",
+          "sourceIncompatible": "Quirky Dev's data could not be read by this version of Quirky.",
+          "sourceMissing": "Quirky Dev data was not found on this Mac.",
+          "writeFailed": "The import failed and everything it wrote was rolled back."
+        },
+        "offer": {
+          "close": "Close",
+          "description": "Quirky found Quirky Dev on this Mac. You can bring over your repos, worktrees, settings, keybindings, automations and linked accounts. Quirky Dev is only read and stays unchanged, and automations arrive paused.",
+          "import": "Import from Quirky Dev",
+          "keychainNote": "macOS will ask once for access to Quirky Dev's keychain item so Quirky can re-encrypt your saved secrets.",
+          "notNow": "Not now",
+          "reload": "Reload Quirky",
+          "running": "Importing...",
+          "title": "Import your setup from Quirky Dev?"
+        },
+        "report": {
+          "copiedFiles": "Copied files and account folders: {{value0}}",
+          "done": "Import finished.",
+          "failed": "Import did not finish.",
+          "imported": "Imported",
+          "keychainFallback": "Secrets were unlocked with the fallback Quirky Dev keychain item.",
+          "keychainPrimary": "Secrets were unlocked with the Quirky Dev keychain item.",
+          "leftOut": "Left out because Quirky no longer supports them: {{value0}}",
+          "notImported": "Not imported by this version: {{value0}}",
+          "nothingNew": "Nothing new to import.",
+          "skippedSecrets": "Secrets skipped: {{value0}}"
+        },
+        "settings": {
+          "description": "Bring over anything new from Quirky Dev. Items you removed in Quirky stay removed, and nothing in Quirky is deleted.",
+          "running": "Importing...",
+          "title": "Import from Quirky Dev"
+        }
       },
       "linear-issue-attribute-filter-dropdowns": {
         "optionsFromTeam": "Options from {{team}}"
@@ -1238,6 +1276,7 @@
           "4af9a17947": "kagi"
         },
         "BrowserProfileRow": {
+          "2d4bea7f35": "Default cookies cleared.",
           "7df818977e": "From",
           "b5c0479e21": "Unmodified user agent",
           "d420c43729": "Imported {{value0}} cookies from {{value1}}{{value2}} into {{value3}}."
@@ -1428,6 +1467,11 @@
         "MobileEmulatorSdkStatus": {
           "536026130e": "Emulator SDKs",
           "dde0ec1cd8": "Toolchains Quirky uses to run emulators. Android works on any OS via the Android SDK; iOS Simulators need Xcode on macOS."
+        },
+        "MobileEmulatorSettingsPane": {
+          "143961d031": "Default Device",
+          "b2fd62ea75": "Default device for new emulator tabs and agent attach commands. Auto-select prefers an already running device.",
+          "f62a1bb759": "Quirky will auto-select an emulator device after devices are detected."
         },
         "MobileNetworkInterfaceSection": {
           "1dc87a7fbc": "Tailscale",
@@ -3071,6 +3115,9 @@
     "hooks": {
       "ipc": {
         "events": {
+          "browserStateIpcBridge": {
+            "docPreviewLinkFailed": "Could not open this link in Quirky Browser."
+          },
           "os": {
             "markdown": {
               "file": {
@@ -3093,6 +3140,7 @@
         "nativeDropTempCopyFailed_other": "Quirky couldn't copy {{count}} dropped files."
       },
       "useIpcEvents": {
+        "56d3ec4203": "Failed to create untitled markdown file.",
         "60428567b4": "Local terminal reveal is unavailable while a remote runtime is active",
         "f6300deb8b": "New Browser Tab"
       },
@@ -3181,6 +3229,31 @@
   "browser": {
     "clientHosted": {
       "popupBlocked": "Popup blocked: {{origin}}"
+    },
+    "cookieImport": {
+      "notice": {
+        "importedCount_one": "Imported {{countLabel}} cookie",
+        "importedCount_other": "Imported {{countLabel}} cookies"
+      }
+    },
+    "loadFailure": {
+      "cantLoadPage": "Can't load this page",
+      "dnsDescription": "Check the address for typos.",
+      "dnsTitle": "Couldn't find {{host}}",
+      "notRunningDescription": "Start the dev server for this address.",
+      "notRunningSshDescription": "Start the dev server on the workspace's SSH host.",
+      "notRunningTitle": "Nothing is running on {{host}} yet",
+      "offlineTitle": "You're offline",
+      "refusedDescription": "The site may be down, or the address may be wrong.",
+      "refusedTitle": "{{host}} refused to connect",
+      "resetTitle": "The connection to {{host}} was interrupted",
+      "routeDownDescription": "This page loads through the workspace's SSH host, which isn't connected right now.",
+      "routeDownTitle": "Can't reach the SSH host",
+      "timeoutTitle": "{{host}} took too long to respond",
+      "waiting": "Reloads when the server responds",
+      "waitingForHost": "Reloads when the SSH host reconnects",
+      "waitingForNetwork": "Reloads when you're back online",
+      "waitingForServer": "Reloads when the server starts"
     },
     "sshEgress": {
       "localChip": "This device"

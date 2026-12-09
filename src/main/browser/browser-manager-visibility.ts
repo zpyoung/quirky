@@ -1,43 +1,65 @@
+import { webContents } from 'electron'
 import { rendererPublicationThrottle } from '../window/renderer-publication-throttle'
 import { BrowserManagerState } from './browser-manager-state'
 import { focusGuardUnavailableError, guardPaneFocusForAgentInput } from './agent-input-focus-guard'
 
 export abstract class BrowserManagerVisibility extends BrowserManagerState {
-  // Why: page id -> active capture count; the renderer hears only the first hold and the last release.
-  private readonly capturePaintHolds = new Map<string, number>()
+  private readonly capturePaintHolds = new Map<Electron.WebContents, Map<string, number>>()
+
+  // Why: non-capture commands only need the guest itself unthrottled; host paint stays parked.
+  holdGuestActive(guestWebContentsId: number): () => void {
+    const guest = webContents.fromId(guestWebContentsId)
+    return guest && !guest.isDestroyed() ? rendererPublicationThrottle.acquire(guest) : () => {}
+  }
 
   // Why: only pixel capture needs a drawn guest. One-way so a minimized or throttled desktop renderer
   // can't stall the capture; the capture itself retries until the page produces a frame.
   holdPaintForCapture(guestWebContentsId: number): () => void {
+    const releaseGuestThrottle = this.holdGuestActive(guestWebContentsId)
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
     const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
     if (!browserPageId || !renderer || renderer.isDestroyed()) {
-      return () => {}
+      return releaseGuestThrottle
     }
-    const holds = this.capturePaintHolds.get(browserPageId) ?? 0
-    this.capturePaintHolds.set(browserPageId, holds + 1)
+    let pageHolds = this.capturePaintHolds.get(renderer)
+    if (!pageHolds) {
+      pageHolds = new Map()
+      this.capturePaintHolds.set(renderer, pageHolds)
+    }
+    const holds = pageHolds.get(browserPageId) ?? 0
+    pageHolds.set(browserPageId, holds + 1)
     if (holds === 0) {
-      renderer.send('browser:capturePaintHold', { browserPageId, held: true })
+      sendPaintHold(renderer, browserPageId, true)
     }
     // Why: a throttled renderer applies the parking change late, which every retry would pay for.
-    const releaseThrottle = rendererPublicationThrottle.acquire(renderer)
+    let releaseThrottle = (): void => {}
     let released = false
-    return () => {
+    const release = (): void => {
       if (released) {
         return
       }
       released = true
-      releaseThrottle()
-      const remaining = (this.capturePaintHolds.get(browserPageId) ?? 1) - 1
+      const remaining = (pageHolds.get(browserPageId) ?? 1) - 1
       if (remaining > 0) {
-        this.capturePaintHolds.set(browserPageId, remaining)
-        return
+        pageHolds.set(browserPageId, remaining)
+      } else {
+        pageHolds.delete(browserPageId)
+        if (pageHolds.size === 0) {
+          this.capturePaintHolds.delete(renderer)
+        }
+        sendPaintHold(renderer, browserPageId, false)
       }
-      this.capturePaintHolds.delete(browserPageId)
-      if (!renderer.isDestroyed()) {
-        renderer.send('browser:capturePaintHold', { browserPageId, held: false })
-      }
+      releaseThrottle()
+      releaseGuestThrottle()
     }
+    try {
+      // Lift throttling so capture retries do not wait on delayed parking changes.
+      releaseThrottle = rendererPublicationThrottle.acquire(renderer)
+    } catch (error) {
+      release()
+      throw error
+    }
+    return release
   }
 
   // Why: an agent press moves Chromium focus into the guest; its pane puts the user's focus back.
@@ -49,4 +71,14 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     }
     return guardPaneFocusForAgentInput(renderer, browserPageId)
   }
+}
+
+// A paint hint must not fail the capture or command it accompanies; disposed frames throw.
+function sendPaintHold(renderer: Electron.WebContents, browserPageId: string, held: boolean): void {
+  if (renderer.isDestroyed()) {
+    return
+  }
+  try {
+    renderer.send('browser:capturePaintHold', { browserPageId, held })
+  } catch {}
 }
