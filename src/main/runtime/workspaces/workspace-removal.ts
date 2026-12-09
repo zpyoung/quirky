@@ -221,11 +221,12 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
         }
         if (
           (await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
-          (force === true &&
-            process.platform === 'win32' &&
-            (isWindowsAbsolutePathLike(canonicalWorktreePath) ||
-              !!localWorktreeGitOptions.wslDistro) &&
-            removedMeta &&
+          ((registeredWorktree.prunable === true ||
+            (force === true &&
+              process.platform === 'win32' &&
+              (isWindowsAbsolutePathLike(canonicalWorktreePath) ||
+                !!localWorktreeGitOptions.wslDistro) &&
+              removedMeta)) &&
             (await isLocalRuntimeWorktreePathMissing(
               canonicalWorktreePath,
               localWorktreeGitOptions

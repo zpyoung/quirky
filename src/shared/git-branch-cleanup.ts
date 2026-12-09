@@ -1,5 +1,6 @@
 import type { GitCapabilityCache } from './git-capability-cache'
 import { isUnsupportedMergeTreeWriteTreeError } from './git-merge-tree-capability'
+import { worktreeBaseRefFamily } from './worktree/base-ref'
 
 export type GitBranchCleanupExecOptions = {
   stdin?: string
@@ -55,51 +56,173 @@ export async function getBranchCleanupTargetRefs(
   runGit: GitBranchCleanupExec,
   branchName: string
 ): Promise<string[]> {
-  const [rawBranchBase, originHead, headSymbolicRef] = await Promise.all([
+  const [rawBranchBase, originHead, headSymbolicRef, upstreamRef, pushRef] = await Promise.all([
     readOptionalGitStdout(runGit, ['config', '--get', `branch.${branchName}.base`]),
     readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']),
-    readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'HEAD'])
+    readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'HEAD']),
+    readOptionalGitStdout(runGit, [
+      'rev-parse',
+      '--symbolic-full-name',
+      '--verify',
+      '--quiet',
+      '--end-of-options',
+      `${branchName}@{upstream}`
+    ]),
+    readOptionalGitStdout(runGit, [
+      'rev-parse',
+      '--symbolic-full-name',
+      '--verify',
+      '--quiet',
+      '--end-of-options',
+      `${branchName}@{push}`
+    ])
   ])
   const selfRef = `refs/heads/${branchName}`
   const candidates: string[] = []
-  // a reused or renamed branch can record itself as its base; it is never its own merge target
-  const baseIsSelf =
-    rawBranchBase === branchName ||
-    rawBranchBase === selfRef ||
-    (rawBranchBase === 'HEAD' && headSymbolicRef === selfRef)
-  if (!baseIsSelf) {
-    addCandidateRef(candidates, rawBranchBase)
+  const branchBase =
+    rawBranchBase &&
+    rawBranchBase !== 'HEAD' &&
+    !rawBranchBase.startsWith('refs/') &&
+    !rawBranchBase.startsWith('-')
+      ? ((await readOptionalGitStdout(runGit, [
+          'rev-parse',
+          '--symbolic-full-name',
+          '--verify',
+          '--quiet',
+          rawBranchBase
+        ])) ?? rawBranchBase)
+      : rawBranchBase
+  const addBase = (ref: string | null): void => {
+    if (
+      ref &&
+      ref !== branchName &&
+      worktreeBaseRefFamily(ref) !== branchName &&
+      ref !== upstreamRef &&
+      ref !== pushRef &&
+      !(ref === 'HEAD' && headSymbolicRef === selfRef)
+    ) {
+      addCandidateRef(candidates, ref)
+    }
   }
-  addCandidateRef(candidates, originHead)
+  addBase(branchBase)
+  addBase(originHead)
   if (headSymbolicRef !== selfRef) {
     addCandidateRef(candidates, 'HEAD')
   }
   return candidates
 }
 
+function matchRefPattern(pattern: string, ref: string): string | null {
+  const star = pattern.indexOf('*')
+  if (star === -1) {
+    return pattern === ref ? '' : null
+  }
+  const prefix = pattern.slice(0, star)
+  const suffix = pattern.slice(star + 1)
+  return star === pattern.lastIndexOf('*') &&
+    ref.startsWith(prefix) &&
+    ref.endsWith(suffix) &&
+    ref.length >= prefix.length + suffix.length
+    ? ref.slice(prefix.length, ref.length - suffix.length)
+    : null
+}
+
+function fetchRefspecForTarget(refspecs: string[], target: string): string | null {
+  const sources = new Set<string>()
+  for (const spec of refspecs) {
+    const [source, destination, extra] = spec.replace(/^\+/, '').split(':')
+    if (
+      !source?.startsWith('refs/') ||
+      !destination ||
+      extra !== undefined ||
+      source.includes('*') !== destination.includes('*')
+    ) {
+      continue
+    }
+    const capture = matchRefPattern(destination, target)
+    if (capture !== null) {
+      sources.add(source.replace('*', () => capture))
+    }
+  }
+  const [source] = sources
+  if (
+    !source ||
+    sources.size !== 1 ||
+    source.includes('*') ||
+    refspecs.some((spec) => spec.startsWith('^') && matchRefPattern(spec.slice(1), source) !== null)
+  ) {
+    return null
+  }
+  return `+${source}:${target}`
+}
+
 export async function refreshBranchCleanupTargetRefs(
   runGit: GitBranchCleanupExec,
   targetRefs: readonly string[]
-): Promise<void> {
+): Promise<string[]> {
+  if (targetRefs.length === 0) {
+    return []
+  }
   const remotesStdout = await readOptionalGitStdout(runGit, ['remote'])
   const remotes = (remotesStdout ?? '')
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((remote) => remote && !remote.startsWith('-'))
     .sort((left, right) => right.length - left.length)
-  const fetchedRemotes = new Set<string>()
-
-  for (const targetRef of targetRefs) {
-    const remote = remotes.find((candidate) => targetRef.startsWith(`refs/remotes/${candidate}/`))
-    if (!remote || fetchedRemotes.has(remote)) {
+  const targetsByRemote = new Map<string, Set<string>>()
+  for (const target of targetRefs) {
+    const remote = remotes.find((name) => target.startsWith(`refs/remotes/${name}/`))
+    if (remote) {
+      const targets = targetsByRemote.get(remote) ?? new Set<string>()
+      targets.add(target)
+      targetsByRemote.set(remote, targets)
+    }
+  }
+  const refreshedRefs: string[] = []
+  for (const [remote, targets] of targetsByRemote) {
+    const configured = await readOptionalGitStdout(runGit, [
+      'config',
+      '--get-all',
+      `remote.${remote}.fetch`
+    ])
+    if (!configured) {
       continue
     }
-    fetchedRemotes.add(remote)
-    // Why: deleting a worktree often follows a PR merge. Refresh the saved base
-    // before deciding a local branch is unpublished, but keep network failures
-    // non-fatal so offline cleanup preserves today's safe behavior.
-    await readOptionalGitStdout(runGit, ['fetch', '--prune', remote])
+    const refspecs = configured.split(/\s+/)
+    const mappings = [...targets].flatMap((target) => {
+      const refspec = fetchRefspecForTarget(refspecs, target)
+      return refspec ? [{ target, refspec }] : []
+    })
+    if (!mappings.length) {
+      continue
+    }
+    // a broad fetch can leave a stale target outside the remote's current refspecs
+    const fetch = async (batch: typeof mappings): Promise<void> => {
+      await runGit([
+        'fetch',
+        '--no-tags',
+        '--no-prune',
+        '--refmap=',
+        remote,
+        ...batch.map(({ refspec }) => refspec)
+      ])
+      refreshedRefs.push(...batch.map(({ target }) => target))
+    }
+    try {
+      await fetch(mappings)
+    } catch (error) {
+      const stderr =
+        typeof error === 'object' && error !== null && 'stderr' in error ? error.stderr : ''
+      const message =
+        typeof stderr === 'string' && stderr ? stderr : error instanceof Error ? error.message : ''
+      if (mappings.length > 1 && message.includes("couldn't find remote ref")) {
+        for (const mapping of mappings) {
+          await fetch([mapping]).catch(() => {})
+        }
+      }
+    }
   }
+  return refreshedRefs
 }
 
 async function resolveCommitOid(runGit: GitBranchCleanupExec, ref: string): Promise<string | null> {
@@ -213,15 +336,11 @@ async function computeStablePatchId(
 
 async function branchNetPatchMatchesTargetSquashCommit(
   runGit: GitBranchCleanupExec,
+  mergeBase: string,
   targetOid: string,
   branchRef: string,
   capabilities: GitCapabilityCache
 ): Promise<boolean> {
-  const mergeBase = await readOptionalGitStdout(runGit, ['merge-base', targetOid, branchRef])
-  if (!mergeBase) {
-    return false
-  }
-
   const branchPatchId = await computeStablePatchId(
     runGit,
     await readOptionalGitRawStdout(runGit, ['diff', mergeBase, branchRef])
@@ -267,34 +386,28 @@ async function branchNetPatchMatchesTargetSquashCommit(
   return false
 }
 
-async function branchHasNetFileChanges(
-  runGit: GitBranchCleanupExec,
-  targetOid: string,
-  branchRef: string
-): Promise<boolean> {
-  const mergeBase = await readOptionalGitStdout(runGit, ['merge-base', targetOid, branchRef])
-  if (!mergeBase) {
-    return true
-  }
-  return Boolean(
-    await readOptionalGitRawStdout(runGit, ['diff', '--name-only', mergeBase, branchRef])
-  )
-}
-
 export async function branchHasNoUnmergedChangesOnAnyTarget(
   runGit: GitBranchCleanupExec,
   branchName: string,
   targetRefs: string[],
-  capabilities: GitCapabilityCache
+  capabilities: GitCapabilityCache,
+  knownBranchOid?: string
 ): Promise<boolean> {
-  const branchRef = `refs/heads/${branchName}`
+  const branchRef = knownBranchOid ?? `refs/heads/${branchName}`
 
   for (const targetRef of targetRefs) {
     const targetOid = await resolveCommitOid(runGit, targetRef)
     if (!targetOid) {
       continue
     }
-    if (!(await branchHasNetFileChanges(runGit, targetOid, branchRef))) {
+    const mergeBase = await readOptionalGitStdout(runGit, ['merge-base', targetOid, branchRef])
+    if (!mergeBase) {
+      continue
+    }
+    if (mergeBase === branchRef) {
+      return true
+    }
+    if (!(await readOptionalGitRawStdout(runGit, ['diff', '--name-only', mergeBase, branchRef]))) {
       // An unchanged tree does not prove empty or reverted commits were merged.
       try {
         await runGit(['merge-base', '--is-ancestor', branchRef, targetOid])
@@ -307,7 +420,13 @@ export async function branchHasNoUnmergedChangesOnAnyTarget(
     }
     if (await hasBranchOnlyMergeCommits(runGit, targetOid, branchRef)) {
       if (
-        await branchNetPatchMatchesTargetSquashCommit(runGit, targetOid, branchRef, capabilities)
+        await branchNetPatchMatchesTargetSquashCommit(
+          runGit,
+          mergeBase,
+          targetOid,
+          branchRef,
+          capabilities
+        )
       ) {
         return true
       }
@@ -325,21 +444,32 @@ export async function branchHasNoUnmergedChangesWithLazyTargetRefresh(
   runGit: GitBranchCleanupExec,
   branchName: string,
   targetRefs: string[],
-  capabilities: GitCapabilityCache
+  capabilities: GitCapabilityCache,
+  knownBranchOid?: string
 ): Promise<boolean> {
   // Why: an unrefreshed remote-tracking ref may no longer represent the remote's branch contents.
   const localTargetRefs = targetRefs.filter(isLocalTargetRef)
   const refreshDependentTargetRefs = targetRefs.filter((targetRef) => !isLocalTargetRef(targetRef))
   if (
-    await branchHasNoUnmergedChangesOnAnyTarget(runGit, branchName, localTargetRefs, capabilities)
+    await branchHasNoUnmergedChangesOnAnyTarget(
+      runGit,
+      branchName,
+      localTargetRefs,
+      capabilities,
+      knownBranchOid
+    )
   ) {
     return true
   }
-  await refreshBranchCleanupTargetRefs(runGit, targetRefs)
+  const refreshedTargetRefs = await refreshBranchCleanupTargetRefs(
+    runGit,
+    refreshDependentTargetRefs
+  )
   return branchHasNoUnmergedChangesOnAnyTarget(
     runGit,
     branchName,
-    refreshDependentTargetRefs,
-    capabilities
+    refreshedTargetRefs,
+    capabilities,
+    knownBranchOid
   )
 }

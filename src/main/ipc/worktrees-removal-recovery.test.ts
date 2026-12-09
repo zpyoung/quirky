@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as scopedRootsInvalidation from './registered-worktree-roots-scoped-invalidation'
 import * as authorizedRootsCache from './registered-worktree-roots-cache'
 import * as localWorktreeFilesystem from '../local-worktree-filesystem'
+import * as worktreeRemoval from '../git/worktree-removal'
 import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +13,6 @@ import { _resetTracerForTests, setActiveSink } from '../observability/tracer'
 import { agentHookServer } from '../agent-hooks/server'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import {
-  ORIGINAL_PLATFORM,
   setPlatform,
   listWorktreesMock,
   removeWorktreeMock,
@@ -334,7 +334,7 @@ describe('registerWorktreeHandlers', () => {
     }
   })
 
-  it('prunes git worktree tracking when removing an orphaned worktree', async () => {
+  it('unregisters only the orphan instead of pruning unrelated worktrees', async () => {
     mockKnownFeatureWorktree()
     const orphanError = Object.assign(new Error('git worktree remove failed'), {
       stderr: "fatal: '/workspace/feature-wt' is not a working tree"
@@ -343,9 +343,19 @@ describe('registerWorktreeHandlers', () => {
     getEffectiveHooksMock.mockReturnValue(null)
     gitExecFileAsyncMock.mockResolvedValue({ stdout: '', stderr: '' })
 
-    await handlers['worktrees:remove'](null, {
-      worktreeId: 'repo-1::/workspace/feature-wt'
-    })
+    const unregister = vi.spyOn(worktreeRemoval, 'removeMissingWorktreeRegistration')
+    try {
+      await handlers['worktrees:remove'](null, {
+        worktreeId: 'repo-1::/workspace/feature-wt'
+      })
+      expect(unregister).toHaveBeenCalledExactlyOnceWith(
+        '/workspace/repo',
+        '/workspace/feature-wt',
+        {}
+      )
+    } finally {
+      unregister.mockRestore()
+    }
 
     expect(scopedRootsInvalidation.invalidateAuthorizedRootsCacheForRepo).toHaveBeenCalledOnce()
     expect(scopedRootsInvalidation.invalidateAuthorizedRootsCacheForRepo).toHaveBeenCalledWith(
@@ -354,10 +364,7 @@ describe('registerWorktreeHandlers', () => {
     )
     expect(authorizedRootsCache.invalidateAuthorizedRootsCache).not.toHaveBeenCalled()
 
-    // Should have called git worktree prune to clean up stale tracking
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['worktree', 'prune'], {
-      cwd: '/workspace/repo'
-    })
+    expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(['worktree', 'prune'], expect.anything())
     expect(store.removeWorktreeMeta).toHaveBeenCalledWith(
       hostWorktreeTarget({ id: 'repo-1::/workspace/feature-wt', hostId: 'local' })
     )
@@ -423,9 +430,8 @@ describe('registerWorktreeHandlers', () => {
     }
   )
 
-  it('recovers forced Windows long-path worktree removal through local deletion and prune', async () => {
-    setPlatform('win32')
-    const parentDir = await mkdtemp(join(tmpdir(), 'quirky-ipc-long-path-'))
+  it('finishes a partial delete after Git drops its registration', async () => {
+    const parentDir = await mkdtemp(join(tmpdir(), 'quirky-ipc-partial-delete-'))
     const repoPath = join(parentDir, 'repo')
     const worktreePath = join(parentDir, 'feature-wt')
     await mkdir(worktreePath, { recursive: true })
@@ -436,10 +442,11 @@ describe('registerWorktreeHandlers', () => {
       .mockResolvedValueOnce(registeredWorktrees)
       .mockResolvedValue([])
     store.getWorktreeMeta.mockReturnValue(makeWorktreeMeta())
-    const longPathError = Object.assign(new Error('git worktree remove failed'), {
-      stderr: 'error: failed to delete deep/file.txt: Filename too long'
-    })
-    removeWorktreeMock.mockRejectedValue(longPathError)
+    removeWorktreeMock.mockRejectedValue(
+      Object.assign(new Error('git worktree remove failed'), {
+        stderr: 'error: failed to delete scratch.txt: Operation not permitted'
+      })
+    )
     const worktreeId = `repo-1::${worktreePath}`
 
     try {
@@ -449,15 +456,16 @@ describe('registerWorktreeHandlers', () => {
       })
 
       expect(result).toEqual({
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
         preservedBranch: { branchName: 'feature', head: 'feature' },
         catalogVersion: anyCatalogVersion
       })
-      if (ORIGINAL_PLATFORM === 'win32') {
-        await expect(lstat(worktreePath)).rejects.toMatchObject({ code: 'ENOENT' })
-      }
-      expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['worktree', 'prune'], {
-        cwd: '/workspace/repo'
-      })
+      await expect(lstat(worktreePath)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(
+        ['worktree', 'prune'],
+        expect.anything()
+      )
       expect(store.removeWorktreeMeta).toHaveBeenCalledWith(
         hostWorktreeTarget({ id: worktreeId, hostId: 'local' })
       )
@@ -469,8 +477,7 @@ describe('registerWorktreeHandlers', () => {
     }
   })
 
-  it('does not create a preserved-branch target when long-path recovery preserves branch by policy', async () => {
-    setPlatform('win32')
+  it('does not create a preserved-branch target when partial-delete recovery keeps the branch by policy', async () => {
     const registeredWorktrees = mockKnownFeatureWorktree()
     listWorktreesMock
       .mockResolvedValueOnce(registeredWorktrees)
@@ -479,7 +486,7 @@ describe('registerWorktreeHandlers', () => {
     store.getWorktreeMeta.mockReturnValue(makeWorktreeMeta({ preserveBranchOnDelete: true }))
     removeWorktreeMock.mockRejectedValue(
       Object.assign(new Error('git worktree remove failed'), {
-        stderr: 'error: failed to delete deep/file.txt: Filename too long'
+        stderr: 'error: failed to delete scratch.txt: Operation not permitted'
       })
     )
 
@@ -488,7 +495,11 @@ describe('registerWorktreeHandlers', () => {
       force: true
     })
 
-    expect(result).toEqual({ catalogVersion: anyCatalogVersion })
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'skipped',
+      catalogVersion: anyCatalogVersion
+    })
     await expect(
       handlers['worktrees:forceDeletePreservedBranch'](null, {
         worktreeId: 'repo-1::/workspace/feature-wt',
@@ -552,9 +563,11 @@ describe('registerWorktreeHandlers', () => {
   it.each([false, true])(
     'retries missing registration cleanup (prunable marker: %s)',
     async (prunableMarker) => {
-      setPlatform('win32')
+      if (!prunableMarker) {
+        setPlatform('win32')
+      }
       const missingWorktreePath = prunableMarker
-        ? 'C:\\workspace\\already-removed\\.git'
+        ? '/workspace/already-removed/.git'
         : 'C:\\workspace\\already-removed'
       const worktreeId = `repo-1::${missingWorktreePath}`
       const registeredWorktrees = mockKnownFeatureWorktree(missingWorktreePath).map((row) =>
@@ -571,22 +584,28 @@ describe('registerWorktreeHandlers', () => {
       })
 
       expect(result).toEqual({
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
         preservedBranch: { branchName: 'feature', head: 'feature' },
         catalogVersion: anyCatalogVersion
       })
       expect(runHookMock).not.toHaveBeenCalled()
       expect(killAllProcessesForWorktreeMock).not.toHaveBeenCalled()
       expect(removeWorktreeMock).not.toHaveBeenCalled()
-      expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['worktree', 'prune'], {
-        cwd: '/workspace/repo'
+      expect(listWorktreesMock).toHaveBeenCalledWith('/workspace/repo', {
+        skipSparseDetection: true
       })
+      expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(
+        ['worktree', 'prune'],
+        expect.anything()
+      )
       expect(store.removeWorktreeMeta).toHaveBeenCalledWith(
         hostWorktreeTarget({ id: worktreeId, hostId: 'local' })
       )
     }
   )
 
-  it('cleans a prunable Git-file row before archive or checkout teardown', async () => {
+  it('refuses a prunable Git-file row whose path still exists before archive or checkout teardown', async () => {
     const root = await mkdtemp(join(tmpdir(), 'quirky-prunable-ipc-'))
     const markerPath = join(root, '.git')
     await writeFile(markerPath, 'gitdir: /preserved/admin\n')
@@ -594,22 +613,20 @@ describe('registerWorktreeHandlers', () => {
     const rows = mockKnownFeatureWorktree(markerPath).map((row) =>
       row.path === markerPath ? { ...row, branch: 'refs/heads/feature', prunable: true } : row
     )
-    listWorktreesMock.mockResolvedValueOnce(rows).mockResolvedValue([])
+    listWorktreesMock.mockResolvedValue(rows)
+    getEffectiveHooksMock.mockReturnValue({ scripts: { archive: 'pnpm worktree:archive' } })
     try {
-      const result = await handlers['worktrees:remove'](null, { worktreeId })
-      expect(result).toEqual({
-        preservedBranch: { branchName: 'feature', head: 'feature' },
-        catalogVersion: anyCatalogVersion
-      })
+      await expect(handlers['worktrees:remove'](null, { worktreeId })).rejects.toThrow(
+        /git worktree repair.*git worktree prune/
+      )
       expect(runHookMock).not.toHaveBeenCalled()
       expect(killAllProcessesForWorktreeMock).not.toHaveBeenCalled()
       expect(removeWorktreeMock).not.toHaveBeenCalled()
-      expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['worktree', 'prune'], {
-        cwd: '/workspace/repo'
-      })
-      expect(store.removeWorktreeMeta).toHaveBeenCalledWith(
-        hostWorktreeTarget({ id: worktreeId, hostId: 'local' })
+      expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(
+        ['worktree', 'prune'],
+        expect.anything()
       )
+      expect(store.removeWorktreeMeta).not.toHaveBeenCalled()
       expect((await lstat(markerPath)).isFile()).toBe(true)
     } finally {
       await rm(root, { recursive: true, force: true })

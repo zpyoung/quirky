@@ -77,7 +77,7 @@ export async function deleteBranchAfterWorktreeRemoval(
       }
       throw new Error(`Could not resolve local branch "${branchName}".`)
     }
-    if (await localBranchHasNoUnmergedChanges(repoPath, branchName, options)) {
+    if (await localBranchHasNoUnmergedChanges(repoPath, branchName, liveHead, options)) {
       // checks the branch is free itself, so a checked-out branch is reported by its refusal
       await forceDeleteLocalBranch(repoPath, branchName, liveHead, runGit, options)
       return { branchDeleted: true, branchDeleteOutcome: 'deleted' }
@@ -155,6 +155,7 @@ async function forceDeleteBranchViaGit(
 async function localBranchHasNoUnmergedChanges(
   repoPath: string,
   branchName: string,
+  branchOid: string,
   options: GitWorktreeExecOptions
 ): Promise<boolean> {
   const quarantine = createLocalGitObjectQuarantine(repoPath, options)
@@ -171,7 +172,13 @@ async function localBranchHasNoUnmergedChanges(
   return withLocalGitCapabilityCacheForExecution(
     { cwd: repoPath, wslDistro: options.wslDistro, signal: options.signal },
     (capabilities) =>
-      branchHasNoUnmergedChangesWithLazyTargetRefresh(runGit, branchName, targetRefs, capabilities)
+      branchHasNoUnmergedChangesWithLazyTargetRefresh(
+        runGit,
+        branchName,
+        targetRefs,
+        capabilities,
+        branchOid
+      )
   )
 }
 
@@ -214,7 +221,10 @@ export async function forceDeleteLocalBranch(
     }
   } catch (error) {
     try {
-      await runGit(['update-ref', `refs/heads/${branchName}`, expectedHead, ''], repoPath)
+      const args = ['update-ref', '--no-deref', `refs/heads/${branchName}`, expectedHead, '']
+      await (options.signal
+        ? gitExecFileAsync(args, gitExecOptions(repoPath, { wslDistro: options.wslDistro }))
+        : runGit(args, repoPath))
     } catch (restoreError) {
       console.warn(
         `[git] Failed to restore local branch "${branchName}" after concurrent checkout`,

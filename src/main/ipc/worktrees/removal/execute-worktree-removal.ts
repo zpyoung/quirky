@@ -109,16 +109,14 @@ export async function executeWorktreeRemoval(
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false))
   }
 
-  // Ahead of the archive-hook gate below, and that ordering is right: both arms describe a
-  // registration with no checkout behind it — a row whose path IS a `.git` file, or a tree already
-  // gone from disk. There is nothing to archive, and running the hook would fail on the missing
-  // cwd and block a cleanup that has no user data to lose.
+  // Missing checkouts have nothing to archive; malformed rows must not touch the parent checkout.
   if (
     (await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
-    (args.force === true &&
-      process.platform === 'win32' &&
-      (isWindowsAbsolutePathLike(canonicalWorktreePath) || !!localWorktreeGitOptions.wslDistro) &&
-      removedMeta &&
+    ((registeredWorktree.prunable === true ||
+      (args.force === true &&
+        process.platform === 'win32' &&
+        (isWindowsAbsolutePathLike(canonicalWorktreePath) || !!localWorktreeGitOptions.wslDistro) &&
+        removedMeta)) &&
       (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions)))
   ) {
     const removalResult = await removeStaleLocalWorktreeRegistration({
