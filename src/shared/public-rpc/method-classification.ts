@@ -127,6 +127,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'plugins.list': UNSTABLE,
   'plugins.setEnabled': UNSTABLE,
 
+  'desktop.openWindowInBackground': internal('background desktop open requested by quirky open'),
   'network.browserTunnel': internal('browser network tunnel between the host and a client'),
 
   'notifications.registerPush': internal('mobile push registration'),

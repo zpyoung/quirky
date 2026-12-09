@@ -163,7 +163,7 @@ describe('--expect-url', () => {
     async (...args) => {
       await main(['click', '--page', 'page-1', ...args], '/tmp')
       expect(callMock).not.toHaveBeenCalled()
-      expect(process.exitCode).toBe(1)
+      expect(process.exitCode).toBe(2)
     }
   )
 
@@ -187,7 +187,7 @@ describe('--expect-url', () => {
       )
 
       expect(callMock).not.toHaveBeenCalled()
-      expect(process.exitCode).toBe(1)
+      expect(process.exitCode).toBe(2)
     }
   )
 

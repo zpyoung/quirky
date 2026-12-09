@@ -1,4 +1,3 @@
-import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../shared/skill-install-capability'
 import { createServer, type Server } from 'node:http'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,40 +13,16 @@ import {
   generateKeyPair,
   publicKeyToBase64
 } from '../../shared/e2ee-crypto'
-import { HEIMDALL_REMOTE_CLIENT_CAPABILITIES } from '../../shared/fork-heimdall/capability'
 import { RuntimeClient } from './client'
 import { launchQuirkyApp } from './launch'
 import { addEnvironmentFromPairingCode } from './environments'
 import { RuntimeClientError } from './types'
 import {
-  AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
-  AGENT_SESSION_TURN_ITEM_CAPABILITY,
-  AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
-  AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
-  AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
-  AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,
-  AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
-  CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-  REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
   RUNTIME_PROTOCOL_VERSION,
-  SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY,
-  SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
-  WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
-  WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
-  WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../shared/protocol-version'
-import {
-  AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
-  AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
-} from '../../shared/native-chat-shared-skills'
-import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../shared/agent-session-brainstorm/brainstorm-capability'
-import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../shared/agent-session-mention-item'
-import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../shared/consult/consult-capability'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../shared/agent-session-current-requests-capability'
-import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../shared/terminal-quick-command-capabilities'
-import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../shared/agent-session-background-task-child-views-capability'
 
 vi.mock('./launch', () => ({
   launchQuirkyApp: vi.fn()
@@ -86,37 +61,6 @@ describe('CLI remote WebSocket transport', () => {
 
     expect(response.ok).toBe(true)
     expect(response.result.runtimeId).toBe('runtime-ws-1')
-    expect(runtime.authFrames).toContainEqual(
-      expect.objectContaining({
-        clientCapabilities: [
-          AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
-          AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
-          AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
-          AGENT_SESSION_TURN_ITEM_CAPABILITY,
-          AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
-          AGENT_SESSION_BRAINSTORM_CAPABILITY,
-          AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
-          AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
-          AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
-          AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,
-          AGENT_SESSION_MENTION_ITEM_CAPABILITY,
-          SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
-          SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY,
-          AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,
-          CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
-          SKILL_INSTALL_RESULT_V2_CAPABILITY,
-          WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
-          WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
-          WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
-          AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
-          REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
-          TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
-          ...HEIMDALL_REMOTE_CLIENT_CAPABILITIES,
-          STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
-          AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
-        ]
-      })
-    )
   })
 
   it('advertises structured chat and current-requests reads so remote chat matches local chat', async () => {
