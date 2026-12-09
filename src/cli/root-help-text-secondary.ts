@@ -69,6 +69,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky account list [--json]',
   '  quirky account select --agent claude --account <id|email|system> [--json]',
   '  quirky host list [--json]',
+  '  quirky host rm --host ssh:<target-id> [--json]',
   '  quirky environment add --name <name> --pairing-code <code> [--json]',
   '  quirky environment list [--json]',
   '  quirky environment show --environment <selector> [--json]',

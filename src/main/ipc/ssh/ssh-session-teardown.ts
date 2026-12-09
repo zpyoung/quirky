@@ -7,7 +7,15 @@ import {
   invalidateConnectAttempt,
   isCurrentConnectAttempt
 } from './ssh-connect-attempt-registry'
-import { connectionManager, persistedStore, portForwardManager } from './ssh-ipc-context'
+import {
+  connectionManager,
+  getCurrentMainWindow,
+  persistedStore,
+  portForwardManager
+} from './ssh-ipc-context'
+import { broadcastSshTargetRemoved } from './ssh-renderer-broadcast'
+import { clearHostSettingOverride } from '../../../shared/host-setting-overrides'
+import { toSshExecutionHostId } from '../../../shared/execution-host'
 import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 import { errorMessage } from '../../../shared/error-message'
 import {
@@ -59,6 +67,20 @@ export async function removeRegisteredSshTarget(targetId: string): Promise<void>
       )
     }
   })
+  broadcastSshTargetRemoved(getCurrentMainWindow, targetId)
+  dropRemovedSshTargetDisplayLabel(targetId)
+}
+
+function dropRemovedSshTargetDisplayLabel(targetId: string): void {
+  const settings = persistedStore?.getSettings?.()
+  if (!settings) {
+    return
+  }
+  const current = settings.hostSettingOverrides
+  const next = clearHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel')
+  if (current && next !== current) {
+    persistedStore?.updateSettings?.({ hostSettingOverrides: next }, { notifyListeners: true })
+  }
 }
 
 export async function teardownSshTargetTransport(targetId: string): Promise<void> {
