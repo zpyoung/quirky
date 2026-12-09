@@ -3,14 +3,9 @@ import { resolveAgentStatusIdentity } from './agent-status-identity'
 import { sameAgentStatusTerminalOwner } from './agent-status-terminal-owner'
 import { normalizeAgentStatusPayload, type AgentMainAgentStatus } from './agent-status-types'
 import type { AgentHookSource } from './agent-hook-relay'
-import {
-  extractAgentProviderSession,
-  readPathFromKeys,
-  type AgentProviderSessionMetadata
-} from './agent-session-resume'
+import { readPaneProviderSession } from './agent-hook-listener/pane-provider-session'
 import { readClaudeBatchSettledRequests } from './agent-hook-listener/claude-settled-permission-requests'
 import { withClaudeToolRequestId } from './agent-hook-listener/claude-tool-request-identity'
-import { isGrokSubagentEvent } from './agent-hook-listener/providers/grok-tool-fields'
 import {
   canAcceptClaudeCompactCompletion,
   isClaudeCompactCompletionConsumed,
@@ -83,13 +78,7 @@ export function normalizeHookPayload(
     // verbatim through the shared transport rather than re-stated as a form field.
     // Scoped so another provider's unrelated `event` key cannot become an event name.
     (source === 'jcode' ? hookPayloadRecord.event : undefined)
-  // Codex child hooks expose the child's session_id on the parent's pane.
-  const providerSession =
-    source === 'codex' && readString(hookPayloadRecord, 'agent_id')
-      ? null
-      : source === 'grok' && isGrokSubagentEvent(hookPayloadRecord)
-        ? grokChildProviderSession(state, stampedPaneKey)
-        : extractAgentProviderSession(source, hookPayloadRecord)
+  const providerSession = readPaneProviderSession(state, source, stampedPaneKey, hookPayloadRecord)
   if (source === 'opencode' && record.opencodeTui === 1 && !providerSession) {
     return null
   }
@@ -347,44 +336,9 @@ export function normalizeHookPayload(
         }
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
-    ...(providerSession
-      ? {
-          providerSession: withAgentCwd(providerSession, source, previousStatus, hookPayloadRecord)
-        }
-      : {}),
+    ...(providerSession ? { providerSession } : {}),
     ...(providerSessionOnly ? { providerSessionOnly: true } : {}),
     ...dispatched.hostTurnSignals,
     payload: transportPayload
   }
-}
-
-/**
- * The folder the pane's agent started in. Only Claude/Codex hooks are known to report it
- * (Cursor's cwd is a shell command's).
- */
-function withAgentCwd(
-  providerSession: AgentProviderSessionMetadata,
-  source: AgentHookSource,
-  previous: AgentHookEventPayload | undefined,
-  hookPayload: Record<string, unknown>
-): AgentProviderSessionMetadata {
-  if (source !== 'claude' && source !== 'codex') {
-    return providerSession
-  }
-  const previousCwd = previous?.source === source ? previous.providerSession?.cwd : undefined
-  // Claude's hook cwd follows its Bash tool's `cd`; /clear and compact restart in the same process.
-  const keepsPreviousFolder =
-    previous?.providerSession?.id === providerSession.id ||
-    (source === 'claude' &&
-      hookPayload.hook_event_name === 'SessionStart' &&
-      (hookPayload.source === 'clear' || hookPayload.source === 'compact'))
-  const cwd =
-    previousCwd && keepsPreviousFolder ? previousCwd : readPathFromKeys(hookPayload, ['cwd'])
-  return cwd ? { ...providerSession, cwd } : providerSession
-}
-
-/** A Grok child's session id is its own; the only child row it emits restates the pane's session. */
-function grokChildProviderSession(state: HookListenerState, paneKey: string) {
-  const previous = state.lastStatusByPaneKey.get(paneKey)
-  return previous?.source === 'grok' ? (previous.providerSession ?? null) : null
 }

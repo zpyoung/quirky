@@ -542,4 +542,29 @@ describe('the main agent verdict from an inferred interrupt', () => {
     expect(cleared?.providerSession?.cwd).toBe('/repo/pkg')
     expect(resumedElsewhere?.providerSession?.cwd).toBe('/elsewhere')
   })
+
+  it('keeps the last Claude effort level across hooks that do not report one', () => {
+    const sessionId = '88888888-8888-4888-8888-888888888888'
+    normalizeAndAccept(state, 'claude', {
+      hook_event_name: 'PostToolUse',
+      session_id: sessionId,
+      tool_name: 'Bash',
+      effort: { level: 'high' }
+    })
+    const next = normalizeAndAccept(state, 'claude', {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: sessionId,
+      prompt: 'again'
+    })
+    const subagent = normalizeAndAccept(state, 'claude', {
+      hook_event_name: 'PostToolUse',
+      session_id: sessionId,
+      tool_name: 'Bash',
+      agent_id: 'child-1',
+      effort: { level: 'low' }
+    })
+
+    expect(next?.providerSession?.effort).toBe('high')
+    expect(subagent?.providerSession?.effort).toBe('high')
+  })
 })
