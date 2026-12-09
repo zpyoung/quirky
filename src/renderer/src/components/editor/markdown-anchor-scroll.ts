@@ -1,3 +1,4 @@
+import { scrollRichMarkdownElementIntoView } from './rich-markdown-viewport'
 import { MarkdownHeadingSlugger } from './markdown-heading-slug'
 import { motionSafeScrollBehavior } from '@/hooks/usePrefersReducedMotion'
 
@@ -17,7 +18,10 @@ export function scrollToAnchorInEditor(root: HTMLElement | null, anchor: string)
   const slugger = new MarkdownHeadingSlugger()
   for (const heading of headings) {
     if (slugger.slug(heading.textContent ?? '') === decoded) {
-      heading.scrollIntoView({ behavior: motionSafeScrollBehavior(), block: 'start' })
+      scrollRichMarkdownElementIntoView(heading, {
+        behavior: motionSafeScrollBehavior(),
+        block: 'start'
+      })
       return
     }
   }
