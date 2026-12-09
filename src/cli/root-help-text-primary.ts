@@ -162,6 +162,8 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  ports                     List the listening ports Quirky detected for a workspace',
   '',
   'Agents:',
+  '  agent installed           List the agent CLIs installed on this host',
+  '  agent models              List the model IDs an agent can launch with',
   '  agent launch              Start an agent in a worktree: a terminal agent, or a chat with --agent chat',
   '',
   'Files:',

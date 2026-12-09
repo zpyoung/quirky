@@ -33,5 +33,30 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
       'quirky agent launch --agent codex --model gpt-6-astra --effort high --prompt "Write the design doc" --json',
       'quirky agent launch --agent claude --worktree path:/projects/myapp --focus'
     ]
+  },
+  {
+    path: ['agent', 'installed'],
+    summary: 'List the agent CLIs installed on this host, with the IDs --agent takes',
+    usage: 'quirky agent installed [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: [
+      "Lists the agents Quirky detects on the host that can start: ones turned off in Settings are left out, and ones set up there with a custom command are included. Each `id` is what `quirky agent launch --agent` takes; `default` marks the user's default agent.",
+      '--worktree checks where that workspace runs agents, such as its SSH host.'
+    ],
+    examples: ['quirky agent installed --json', 'quirky agent installed --worktree active']
+  },
+  {
+    path: ['agent', 'models'],
+    summary: 'List the provider model IDs an agent can use at launch',
+    usage: 'quirky agent models --agent <id> [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree'],
+    notes: [
+      'Use a listed model ID with --model in `quirky agent launch`. Find agent IDs with `quirky agent installed`.',
+      'On the first query, Quirky waits for the provider to list models. JSON includes result.models[].id, the catalog origin and its timestamp.'
+    ],
+    examples: [
+      'quirky agent models --agent claude --json',
+      'quirky agent models --agent codex --worktree current'
+    ]
   }
 ]

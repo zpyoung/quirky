@@ -89,6 +89,8 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky terminal send [--terminal <handle>] [--text <text>] [--enter] [--interrupt] [--wait-submit <seconds>] [--retry-request <id>] [--json]',
   '  quirky terminal wait [--terminal <handle>] --for exit|tui-idle [--timeout-ms <ms>] [--json]',
   '  quirky agent launch --agent <id> [--worktree <selector>] [--prompt <text>] [--model <id>] [--effort <level>] [--focus] [--json]',
+  '  quirky agent installed [--worktree <selector>] [--json]',
+  '  quirky agent models --agent <id> [--worktree <selector>] [--json]',
   '  quirky terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--json]',
   '  quirky terminal split [--terminal <handle>] [--direction horizontal|vertical] [--json]',
   '  quirky terminal switch [--terminal <handle>] [--json]',
