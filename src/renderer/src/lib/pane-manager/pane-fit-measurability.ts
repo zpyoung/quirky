@@ -29,17 +29,17 @@ function hasPaneFitPixelBox(pane: ManagedPane): boolean {
   return rect.width >= MIN_PANE_FIT_WIDTH_PX && rect.height >= MIN_PANE_FIT_HEIGHT_PX
 }
 
-export function canMeasurePaneForFit(pane: ManagedPane): boolean {
+export function getMeasurablePaneFitDimensions(pane: ManagedPane): { cols: number; rows: number } | null {
   if (!hasPaneFitPixelBox(pane)) {
-    return false
+    return null
   }
   const dims = getProposedPaneDimensions(pane)
-  if (!dims) {
-    return false
-  }
-  // Why: worktree switches can briefly measure a near-zero overlay before
-  // fallback positioning lands. Fitting there pins the PTY at ~2 cols.
-  return dims.cols >= MIN_PANE_FIT_COLS && dims.rows >= MIN_PANE_FIT_ROWS
+  // A worktree switch can expose a transient near-zero layout box.
+  return dims && dims.cols >= MIN_PANE_FIT_COLS && dims.rows >= MIN_PANE_FIT_ROWS ? dims : null
+}
+
+export function canMeasurePaneForFit(pane: ManagedPane): boolean {
+  return getMeasurablePaneFitDimensions(pane) !== null
 }
 
 /** Why only the pixel box, not the fit floor: a pane held at the 50px divider

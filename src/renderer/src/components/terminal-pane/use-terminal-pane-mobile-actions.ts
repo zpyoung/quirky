@@ -1,9 +1,13 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useEffect } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { getMobileFitOverridePtyIds } from '@/lib/pane-manager/mobile-fit-overrides'
 import { getAllDrivers } from '@/lib/pane-manager/mobile-driver-state'
 import { refitAndRefreshAllTerminalPanes } from '@/lib/pane-manager/pane-manager-registry'
 import { restoreTerminalFitToDesktop, restoreTerminalFitsToDesktop } from './terminal-fit-restore'
+import { getMeasurablePaneFitDimensions } from '@/lib/pane-manager/pane-fit-measurability'
+import { isManagedPaneDisplayNone } from '@/lib/pane-manager/pane-display-visibility'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
+import type { PtyTransport } from './pty-transport-types'
 import {
   armPrimarySelectionNativePasteSuppression,
   isPrimarySelectionEnabled,
@@ -18,6 +22,19 @@ import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
 import { splitTerminalPaneWithInheritedCwd } from './terminal-pane-split-with-inherited-cwd'
 import type { TerminalPaneContextController } from './use-terminal-pane-context-actions'
 import { terminalDockLeafOwnsFocus } from './fork-terminal-dock/terminal-dock-controller-bridge'
+
+const restoredViewportClaimers = new Set<(ptyIds: ReadonlySet<string>) => void>()
+
+function claimRestoredViewport(pane: ManagedPane, transport: PtyTransport | undefined, ptyId: string): void {
+  if (!transport?.claimViewport || transport.getPtyId() !== ptyId ||
+      !isRemoteRuntimePtyId(ptyId) || isManagedPaneDisplayNone(pane)) {
+    return
+  }
+  const grid = getMeasurablePaneFitDimensions(pane)
+  if (grid) {
+    transport.claimViewport(grid.cols, grid.rows)
+  }
+}
 
 // Why: mirrors xterm's SelectionService.shouldForceSelection — a shifted click
 // (Option-click on Mac, via macOptionClickForcesSelection) is never forwarded
@@ -38,6 +55,21 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
     tabId,
     worktreeId
   } = controller
+  useEffect(() => {
+    const claim = (ptyIds: ReadonlySet<string>) => {
+      for (const pane of managerRef.current?.getPanes() ?? []) {
+        const transport = paneTransportsRef.current.get(pane.id)
+        const ptyId = transport?.getPtyId()
+        if (ptyId && ptyIds.has(ptyId)) {
+          claimRestoredViewport(pane, transport, ptyId)
+        }
+      }
+    }
+    restoredViewportClaimers.add(claim)
+    return () => {
+      restoredViewportClaimers.delete(claim)
+    }
+  }, [managerRef, paneTransportsRef])
   const getMobileOwnedTerminalPtyIds = useCallback((): string[] => {
     const ptyIds = new Set(getMobileFitOverridePtyIds())
     for (const [ptyId, driver] of getAllDrivers()) {
@@ -60,6 +92,7 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
       }
       const restored = await restoreTerminalFitToDesktop(ptyId, settingsRef.current ?? undefined)
       if (restored) {
+        claimRestoredViewport(pane, paneTransportsRef.current.get(pane.id), ptyId)
         scheduleRestoredTerminalRefit()
         // Why: after the overlay unmounts, refocus the reclaimed terminal instead of the removed
         // button/body — unless the composer owns focus for this pane, which it keeps.
@@ -77,7 +110,10 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
         getMobileOwnedTerminalPtyIds(),
         settingsRef.current ?? undefined
       )
-      if (restored) {
+      if (restored.size > 0) {
+        for (const claim of restoredViewportClaimers) {
+          claim(restored)
+        }
         scheduleRestoredTerminalRefit()
         if (!terminalDockLeafOwnsFocus(tabId, focusPane.leafId)) {
           focusPane.terminal.focus()
