@@ -1,5 +1,5 @@
 import type { SshConnectionState, SshConnectionStatus } from '../../../src/shared/ssh-types'
-import { QUIRKYD_RECLAIM_STALE_LOCK_FLAG } from '../../../src/shared/quirkyd-stale-lock-reclaim'
+import { QUIRKYD_RECLAIM_STALE_LOCK_FLAG } from '../../../src/shared/quirkyd-stale-lock-reclaim-flag'
 
 /**
  * What mobile stores for an SSH connection.

@@ -5,7 +5,9 @@
  */
 import { quotePosixShellUnlessPlain } from './shell-argument-quoting'
 
-export const QUIRKYD_RECLAIM_STALE_LOCK_FLAG = '--reclaim-stale-lock'
+import { QUIRKYD_RECLAIM_STALE_LOCK_FLAG } from './quirkyd-stale-lock-reclaim-flag'
+
+export { QUIRKYD_RECLAIM_STALE_LOCK_FLAG }
 export const QUIRKYD_STALE_LOCK_DATA_ROOT_FLAG = '--data-root'
 /**
  * Pins `--yes` to the record a dry run showed. Clients also grep a slot's bundle for it: a build
