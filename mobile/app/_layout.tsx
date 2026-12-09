@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
+import { startDeviceStore } from '../src/device-store/device-store'
 import { colors } from '../src/theme/mobile-theme'
 import { startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet } from '../src/theme/themed-styles'
@@ -206,7 +207,7 @@ export default function RootLayout() {
   // grey gap before the real screen appeared.
   const onNavigatorLayout = useCallback(async () => {
     await appearanceReady
-    await SplashScreen.hideAsync()
+    await SplashScreen.hideAsync().finally(startDeviceStore)
   }, [])
 
   return (
