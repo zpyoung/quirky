@@ -58,14 +58,9 @@ export function sortWorktrees(
       })
     )
   }
-  // Why lastOutputAt too: headless serve hosts only stamp lastActivityAt at creation, so live
-  // terminal output must still count as recency for mobile-only pairings.
+  // Match desktop's effectiveRecentActivity: terminal output never counts as activity.
   const recentActivity = (w: Worktree): number =>
-    recentActivityWithCreateGrace(
-      Math.max(finiteOr(w.lastActivityAt, 0), finiteOr(w.lastOutputAt, 0)),
-      w.createdAt,
-      now
-    )
+    recentActivityWithCreateGrace(finiteOr(w.lastActivityAt, 0), w.createdAt, now)
   const compareRecent = (a: Worktree, b: Worktree): number =>
     recentActivity(b) - recentActivity(a) ||
     compareSidebarText(a.displayName, b.displayName) ||

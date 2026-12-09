@@ -1,3 +1,5 @@
+import { orderMainWorktreeFirst } from '../../../src/shared/sidebar-list/section-order'
+import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
 import { prGroupOfPsLinkedPR } from '../../../src/shared/sidebar-list/workspace-review-facts'
 import {
   buildWorktreeOccurrencePlan,
@@ -106,10 +108,12 @@ function makeSection(
   }
 }
 
-// Why: the previous 10-minute lastOutputAt window was too strict — most
-// worktrees with idle terminal prompts had no recent output and were excluded.
-// Any worktree with live terminals or unread output counts as "active".
-export function isWorktreeActive(w: Worktree): boolean {
+// Idle prompts have no recent output; live terminals or unread output still count as active.
+export function isWorktreeActive(
+  w: Pick<Worktree, 'hasHostSidebarActivity' | 'status' | 'liveTerminalCount'> & {
+    unread?: boolean
+  }
+): boolean {
   if (w.hasHostSidebarActivity !== undefined) {
     return w.hasHostSidebarActivity
   }
@@ -174,14 +178,6 @@ function buildTagSections(worktrees: readonly Worktree[]): Section[] {
     .map(({ bucket, rows }) => makeSection(bucket.key, bucket.label ?? 'Untagged', rows))
 }
 
-function orderMainWorktreeFirst(worktrees: Worktree[]): Worktree[] {
-  const mainWorktrees = worktrees.filter((worktree) => worktree.isMainWorktree)
-  if (mainWorktrees.length === 0) {
-    return worktrees
-  }
-  return [...mainWorktrees, ...worktrees.filter((worktree) => !worktree.isMainWorktree)]
-}
-
 export function filterWorktrees(
   worktrees: Worktree[],
   filters: FilterState,
@@ -243,7 +239,9 @@ export function buildMobileWorkspacePlan(
       }
       if (groupMode === 'none') {
         if (canonicalGroupWorktrees.length > 0) {
-          sections.push(makeSection('all', 'All', canonicalGroupWorktrees))
+          sections.push(
+            makeSection('all', 'All', withFolderWorkspacesLast(canonicalGroupWorktrees))
+          )
         }
       } else if (groupMode === 'repo') {
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
@@ -293,7 +291,13 @@ export function buildMobileWorkspacePlan(
         for (const status of renderableWorkspaceStatuses) {
           const items = byStatus.get(status.id)
           if (items && items.length > 0) {
-            sections.push(makeSection(getWorkspaceStatusGroupKey(status.id), status.label, items))
+            sections.push(
+              makeSection(
+                getWorkspaceStatusGroupKey(status.id),
+                status.label,
+                withFolderWorkspacesLast(items)
+              )
+            )
           }
         }
       } else if (groupMode === 'pr-status') {
@@ -310,7 +314,13 @@ export function buildMobileWorkspacePlan(
         for (const groupKey of PR_GROUP_ORDER) {
           const items = byGroup.get(groupKey)
           if (items && items.length > 0) {
-            sections.push(makeSection(getPRLaneKey(groupKey), PR_GROUP_LABELS[groupKey], items))
+            sections.push(
+              makeSection(
+                getPRLaneKey(groupKey),
+                PR_GROUP_LABELS[groupKey],
+                withFolderWorkspacesLast(items)
+              )
+            )
           }
         }
       }
