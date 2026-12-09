@@ -9,7 +9,7 @@ import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile
 import { QuirkyLogoSettingsIcon } from '@/components/settings/quirky-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration-search'
 import { getPeersPaneSearchEntries } from '@/components/settings/peers-search'
-import { getVoicePaneSearchEntries } from '@/components/settings/voice-pane-search'
+import { getVoicePaneSearchEntries } from '@/components/settings/voice/voice-pane-search'
 import { getAvatarSettingsNavSections } from '@/components/settings/avatar-settings-nav-section'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/lib/settings-navigation-types'
