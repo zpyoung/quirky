@@ -292,7 +292,8 @@ describe('openComputerUsePermissions', () => {
       permissions: [
         { id: 'accessibility', status: 'not-granted' },
         { id: 'screenshots', status: 'not-granted' }
-      ]
+      ],
+      sessionLocked: false
     })
     // Argv is asserted exactly; the options belong to the shared spawn chokepoint these now run
     // through, which owns and tests them.
