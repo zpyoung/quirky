@@ -7,7 +7,8 @@
 
 import {
   AgentSessionRefusalError,
-  agentSessionRefusalError
+  agentSessionRefusalError,
+  type AgentSessionWireRefusal
 } from '../../../shared/agent-session-wire-refusals'
 import { agentSessionLeaseIsReleased } from '../../../shared/agent-session-lease-adjudication'
 import { createJournalOpenReadRefusals } from '../agent-session-journal/journal-open-failure'
@@ -59,7 +60,7 @@ export function createStructuredAgentSessionConversationLifetime(host: {
   closeStatus: (sessionId: string, options: { listed: boolean }) => void
   /** Child work the provider reported running and not over, recorded or not. */
   childWorkOpen: (sessionId: string) => boolean
-  reconcileLeases: (sessionId: string) => Promise<void>
+  reconcileLeases: (sessionId: string) => Promise<AgentSessionWireRefusal | null>
   forgetSubscribers: (sessionId: string) => void
 }) {
   let disposed = false
@@ -361,11 +362,13 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         await holdQueuedOnClose(sessionId)
         await stopAgent(sessionId, { cause: 'evict' })
         await releaseLeaseOfEndedStructuredAgentSessionChild(host.context(), sessionId)
-        await host.reconcileLeases(sessionId)
-        await runtimeState.resolveRecovery(sessionId)
+        const reconcileRefusal = await host.reconcileLeases(sessionId)
+        const recovery = await runtimeState.resolveRecovery(sessionId)
         const { store, adapter } = deps()
         const record = store.getRecord(sessionId)
         if (
+          reconcileRefusal !== null ||
+          recovery === 'unresolved' ||
           store.readOnly ||
           store.isSessionUnreadable(sessionId) ||
           adapter.hasOwnedAcquisition?.(sessionId) === true ||

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import {
-  type BotGmailBinding,
-  type BotGmailBindingInput,
-  type BotGmailSettings
+import type {
+  BotGmailBinding,
+  BotGmailBindingInput,
+  BotGmailSettings
 } from '../../../shared/bots/bot-gmail-config'
 import type { BotChannelThread, BotSessionRole } from '../../../shared/bots/bot-types'
 import type { BotGmailSendPlan } from '../../avatar/avatar-gate-bots'

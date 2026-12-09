@@ -142,6 +142,24 @@ function lastSummary(statuses: AgentSessionStatusEvent[]) {
   return last?.type === 'status' ? last.session : null
 }
 
+it('retains the retired chat for a purge retry until its provider history is gone', async () => {
+  await runningTurn()
+  await expect(
+    host.purgeConversation(SESSION, async () => {
+      if (closeCalls !== 1) {
+        throw new Error('provider was not stopped')
+      }
+      throw new Error('history is temporarily unavailable')
+    })
+  ).rejects.toThrow('history is temporarily unavailable')
+  expect(host.deps.store.getRecord(SESSION)?.sessionId).toBe(SESSION)
+  expect((await host.journalSnapshot(SESSION)).items).not.toHaveLength(0)
+
+  await host.purgeConversation(SESSION, async () => {})
+  expect(host.deps.store.getRecord(SESSION)).toBeUndefined()
+  await expect(host.journalSnapshot(SESSION)).rejects.toThrow()
+})
+
 describe('a turn cut short by closing its provider', () => {
   it("records the user's close of this chat as their cancellation", async () => {
     const statuses = await runningTurn()
