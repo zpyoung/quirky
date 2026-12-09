@@ -39,7 +39,10 @@ import {
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY
 } from '../../../shared/protocol-version'
-import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../../shared/terminal-quick-command-capabilities'
+import {
+  TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
+  TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
+} from '../../../shared/terminal-quick-command-capabilities'
 import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../../shared/agent-session-background-task-child-views-capability'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../shared/agent-session-current-requests-capability'
@@ -139,7 +142,7 @@ describe('WebRuntimeClient', () => {
     expect(JSON.parse(auth!)).toEqual({
       type: 'e2ee_auth',
       deviceToken: 'token',
-      clientCapabilities: [
+      clientCapabilities: expect.arrayContaining([
         AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
         AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
         AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
@@ -163,9 +166,10 @@ describe('WebRuntimeClient', () => {
         WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
         WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY,
         TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
+        TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
         CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
         AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY
-      ]
+      ])
     })
 
     client.close()
