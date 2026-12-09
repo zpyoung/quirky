@@ -28,6 +28,7 @@ function sameTarget(a: GitBlameTarget, b: GitBlameTarget): boolean {
     a.git.worktreeId === b.git.worktreeId &&
     a.git.worktreePath === b.git.worktreePath &&
     a.git.connectionId === b.git.connectionId &&
+    a.folderWorkspaceId === b.folderWorkspaceId &&
     a.relativePath === b.relativePath &&
     a.git.target.kind === b.git.target.kind &&
     (a.git.target.kind !== 'environment' ||
@@ -152,7 +153,12 @@ export function useMonacoGitBlame(
         return
       }
       const known = reusable && !invalidate ? previous?.result.headOid : undefined
-      void getRuntimeGitBlame(target.git, target.relativePath, known).then((result) => {
+      void getRuntimeGitBlame(
+        target.git,
+        target.relativePath,
+        known,
+        target.folderWorkspaceId
+      ).then((result) => {
         if (request !== generation) {
           return
         }

@@ -29,6 +29,11 @@ export const GitScmParams = z.object({
       mode: z.enum(['local', 'remote', 'create'])
     }),
     z.object({ kind: z.literal('repositories') }),
+    z.object({
+      kind: z.literal('blame-file'),
+      filePath: path,
+      knownHeadOid: text.max(72).optional()
+    }),
     z.object({ kind: z.literal('status') }),
     z.object({ kind: z.literal('file-diff'), ...file, staged: z.boolean() }),
     z.object({ kind: z.literal('commit-diff'), ...file, commit: oid, parent: oid.nullish() }),

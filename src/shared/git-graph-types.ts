@@ -1,4 +1,5 @@
 import type { GitCommitCompareResult, GitDiffResult } from './git-diff-compare-types'
+import type { GitBlameResult } from './git-blame-types'
 import type { GitHistoryItem, GitHistoryItemRef } from './git-history-types'
 import type { GitStatusResult } from './git-status-types'
 
@@ -24,6 +25,7 @@ export type GitScmOperation =
   | { kind: 'file-diff'; filePath: string; oldPath?: string; staged: boolean }
   | { kind: 'stage' | 'unstage'; filePath: string }
   | { kind: 'repositories' }
+  | { kind: 'blame-file'; filePath: string; knownHeadOid?: string }
   | {
       kind: 'commit-diff'
       commit: string
@@ -37,6 +39,7 @@ export type GitScmReply =
   | { kind: 'graph'; page: GitGraphPage }
   | { kind: 'details'; compare: GitCommitCompareResult; message: string }
   | { kind: 'repositories'; paths: string[] }
+  | { kind: 'blame-file'; blame: GitBlameResult }
   | { kind: 'branches'; current: string | null; local: string[]; remote: string[] }
   | { kind: 'status'; status: GitStatusResult }
   | { kind: 'file-diff'; diff: GitDiffResult }

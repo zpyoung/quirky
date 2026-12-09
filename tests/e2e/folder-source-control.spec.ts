@@ -51,7 +51,7 @@ test('Source Control discovers two repositories and opens their graph in the fol
       'git',
       [
         '-c',
-        'user.name=Folder Fixture Author',
+        `user.name=Folder author ${name}`,
         '-c',
         'user.email=folder@example.com',
         '-c',
@@ -76,4 +76,21 @@ test('Source Control discovers two repositories and opens their graph in the fol
   expect(await quirkyPage.evaluate(() => window.__store?.getState().activeWorktreeId)).toMatch(
     /^folder:/
   )
+  await quirkyPage.evaluate(
+    (filePath) => {
+      const state = window.__store?.getState()
+      if (!state?.activeWorktreeId) {
+        throw new Error('Folder workspace is not active')
+      }
+      state.openFile({
+        filePath,
+        relativePath: 'alpha/tracked.txt',
+        worktreeId: state.activeWorktreeId,
+        language: 'plaintext',
+        mode: 'edit'
+      })
+    },
+    path.join(folderPath, 'alpha', 'tracked.txt')
+  )
+  await expect(quirkyPage.getByText(/Folder author alpha,/)).toBeVisible()
 })

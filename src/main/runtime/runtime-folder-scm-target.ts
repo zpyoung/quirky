@@ -1,5 +1,5 @@
 import { realpath, readdir, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import {
   resolveFolderWorkspaceHost,
@@ -9,6 +9,7 @@ import { isDescendantOrEqual } from '../ipc/filesystem-path-containment'
 import { gitExecFileAsync } from '../git/runner'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import type { RuntimeStore } from './runtime-store-contract'
+import { normalizeRuntimeRelativePath } from './runtime-relative-paths'
 
 function folderCatalog(store: RuntimeStore) {
   return {
@@ -34,6 +35,36 @@ async function folderRoot(store: RuntimeStore, id: string) {
 async function gitWorkingRoot(path: string): Promise<string> {
   const { stdout } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], { cwd: path })
   return realpath(stdout.replace(/\r?\n$/, ''))
+}
+
+export async function resolveFolderScmFile(
+  store: RuntimeStore,
+  id: string,
+  filePath: string
+): Promise<{ gitRoot: string; filePath: string } | null> {
+  const { root } = await folderRoot(store, id)
+  const normalized = normalizeRuntimeRelativePath(filePath, root)
+  if (!normalized) {
+    return null
+  }
+  const path = join(root, normalized)
+  try {
+    const parent = await realpath(dirname(path))
+    if (!isDescendantOrEqual(parent, root)) {
+      return null
+    }
+    const gitRoot = await gitWorkingRoot(parent)
+    if (!isDescendantOrEqual(gitRoot, root) || !isDescendantOrEqual(parent, gitRoot)) {
+      return null
+    }
+    // Resolve the parent but not the last segment: blame reads the committed blob of a symlink, not its target.
+    return {
+      gitRoot,
+      filePath: join(relative(gitRoot, parent), normalized.slice(normalized.lastIndexOf('/') + 1))
+    }
+  } catch {
+    return null
+  }
 }
 
 export async function resolveFolderScmRepository(

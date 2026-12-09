@@ -30,8 +30,14 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session-st
 import type { GitScmOperation, GitScmReply, GitScmTarget } from '../../../shared/git-graph-types'
 import { createLocalGitProvider } from '../../providers/local-git-provider'
 import { localGitOptionsForTarget, requireRuntimeGitProvider } from '../runtime-git-command-target'
-import { listFolderScmRepositories, resolveFolderScmRepository } from '../runtime-folder-scm-target'
+import {
+  listFolderScmRepositories,
+  resolveFolderScmFile,
+  resolveFolderScmRepository
+} from '../runtime-folder-scm-target'
 import { runRuntimeScmOperation } from '../runtime-scm-commands'
+import { getGitBlame } from '../../git/source-control/git-blame'
+import { remoteRpcResultExceedsContentBudget } from '../../../shared/remote-rpc-content-budget'
 
 export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends RuntimeHeadlessTabGroups {
   protected abstract getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo>
@@ -266,8 +272,8 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     maxContentBytes?: number
   ): Promise<GitScmReply> {
     if ('worktree' in scope) {
-      if (command.kind === 'repositories') {
-        throw new Error('Select a folder workspace to list its repositories.')
+      if (command.kind === 'repositories' || command.kind === 'blame-file') {
+        throw new Error('Select a folder workspace for this Source Control action.')
       }
       const target = await this.resolveRuntimeGitTarget(scope.worktree)
       return runRuntimeScmOperation(
@@ -283,6 +289,22 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
       return {
         kind: 'repositories',
         paths: await listFolderScmRepositories(store, scope.folderWorkspaceId)
+      }
+    }
+    if (command.kind === 'blame-file') {
+      const file = await resolveFolderScmFile(store, scope.folderWorkspaceId, command.filePath)
+      if (!file) {
+        return { kind: 'blame-file', blame: { kind: 'unavailable' } }
+      }
+      const blame = await getGitBlame(file.gitRoot, file.filePath, { signal }, command.knownHeadOid)
+      return {
+        kind: 'blame-file',
+        blame:
+          blame.kind === 'ready' &&
+          maxContentBytes !== undefined &&
+          remoteRpcResultExceedsContentBudget(blame, maxContentBytes, ['headText'])
+            ? { kind: 'too-large' }
+            : blame
       }
     }
     if (!scope.repositoryPath) {
