@@ -1,5 +1,7 @@
 import { ipcMain } from 'electron'
 import type { GitDiffResult } from '../../../shared/git-diff-compare-types'
+import type { GitBlameResult } from '../../../shared/git-blame-types'
+import { getGitBlame } from '../../git/source-control/git-blame'
 import { getBranchDiff, getCommitDiff } from '../../git/status'
 import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
 import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
@@ -13,6 +15,24 @@ import { getConnectionExecutionHostId } from '../../../shared/execution-host'
 
 export function registerFilesystemGitDiffHandlers(context: FilesystemHandlerContext): void {
   const { store } = context
+  ipcMain.handle(
+    'git:blame',
+    async (
+      _event,
+      args: { worktreePath: string; filePath: string; knownHeadOid?: string; connectionId?: string }
+    ): Promise<GitBlameResult> => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
+      const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
+      return getGitBlame(
+        worktreePath,
+        filePath,
+        getLocalGitOptionsForRegisteredWorktree(store, args.worktreePath, worktreePath),
+        args.knownHeadOid
+      )
+    }
+  )
+
   ipcMain.handle(
     'git:branchDiff',
     async (

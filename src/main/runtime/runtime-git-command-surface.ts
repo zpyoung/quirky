@@ -6,10 +6,13 @@ type RuntimeGitCommandName =
   | 'checkRuntimeGitIgnoredPaths'
   | 'getRuntimeGitHistory'
   | 'getRuntimeGitConflictOperation'
+  | 'readRuntimeGitPausedOperation'
+  | 'updateRuntimeGitPausedOperation'
   | 'abortRuntimeGitMerge'
   | 'abortRuntimeGitRebase'
   | 'checkoutRuntimeGitBranch'
   | 'listRuntimeGitLocalBranches'
+  | 'getRuntimeGitBlame'
   | 'getRuntimeGitDiff'
   | 'getRuntimeGitBranchCompare'
   | 'getRuntimeGitCommitCompare'
@@ -49,10 +52,13 @@ export function installRuntimeGitCommandSurface(
     checkRuntimeGitIgnoredPaths: commands.checkRuntimeGitIgnoredPaths.bind(commands),
     getRuntimeGitHistory: commands.getRuntimeGitHistory.bind(commands),
     getRuntimeGitConflictOperation: commands.getRuntimeGitConflictOperation.bind(commands),
+    readRuntimeGitPausedOperation: commands.readRuntimeGitPausedOperation.bind(commands),
+    updateRuntimeGitPausedOperation: commands.updateRuntimeGitPausedOperation.bind(commands),
     abortRuntimeGitMerge: commands.abortRuntimeGitMerge.bind(commands),
     abortRuntimeGitRebase: commands.abortRuntimeGitRebase.bind(commands),
     checkoutRuntimeGitBranch: commands.checkoutRuntimeGitBranch.bind(commands),
     listRuntimeGitLocalBranches: commands.listRuntimeGitLocalBranches.bind(commands),
+    getRuntimeGitBlame: commands.getRuntimeGitBlame.bind(commands),
     getRuntimeGitDiff: commands.getRuntimeGitDiff.bind(commands),
     getRuntimeGitBranchCompare: commands.getRuntimeGitBranchCompare.bind(commands),
     getRuntimeGitCommitCompare: commands.getRuntimeGitCommitCompare.bind(commands),

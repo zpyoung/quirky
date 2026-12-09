@@ -367,6 +367,7 @@ import {
   FolderWorkspaceUpdate
 } from './folder-workspace-params'
 import {
+  GitBlame,
   GitBranchCompare,
   GitBranchDiff,
   GitBulkPaths,
@@ -390,8 +391,10 @@ import {
   GitStatusParams,
   GitSubmoduleStatus,
   GitTargetedRemote,
+  GitUpdatePausedOperation,
   WorktreeSelector as WorktreeSelectorOfGitParams
 } from './git-params'
+import { GitScmMutateParams, GitScmParams, GitSwitchLocalBranchParams } from './git-scm-params'
 import { BindableAccounts, ValidateAccountBinding } from './github-account-binding-params'
 import { CreateIssue, Issue, IssueComment, UpdateIssue } from './github-issue-params'
 import {
@@ -1210,6 +1213,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'folderWorkspace.update': FolderWorkspaceUpdate,
   'git.abortMerge': WorktreeSelectorOfGitParams,
   'git.abortRebase': WorktreeSelectorOfGitParams,
+  'git.blame': GitBlame,
   'git.branchCompare': GitBranchCompare,
   'git.branchDiff': GitBranchDiff,
   'git.bulkDiscard': GitBulkPaths,
@@ -1233,15 +1237,20 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
   'git.localBranches': WorktreeSelectorOfGitParams,
+  'git.pausedOperation': WorktreeSelectorOfGitParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
   'git.rebaseFromBase': GitRebaseFromBase,
   'git.remoteCommitUrl': GitRemoteCommitUrl,
   'git.remoteFileUrl': GitRemoteFileUrl,
+  'git.scm': GitScmParams,
+  'git.scmMutate': GitScmMutateParams,
   'git.stage': GitFilePath,
   'git.status': GitStatusParams,
   'git.submoduleStatus': GitSubmoduleStatus,
+  'git.switchLocalBranch': GitSwitchLocalBranchParams,
   'git.unstage': GitFilePath,
+  'git.updatePausedOperation': GitUpdatePausedOperation,
   'git.upstreamStatus': GitTargetedRemote,
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,

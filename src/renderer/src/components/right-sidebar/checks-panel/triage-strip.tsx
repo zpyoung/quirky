@@ -59,73 +59,79 @@ export function PRTriageStrip({
   const pendingCount = summary.pending
   const pipelineFailed = pipelineCheck ? getBrokenChecks([pipelineCheck]).length > 0 : false
 
-  if (resolvedReview?.mergeable === 'CONFLICTING') {
-    return (
-      <ConflictTriageStrip
-        reviewKind={reviewKind}
-        isResolvingConflictsWithAI={isResolvingConflictsWithAI}
-        onResolveConflictsWithAI={onResolveConflictsWithAI}
-        resolveConflictsDisabled={resolveConflictsDisabled}
-        resolveConflictsDisabledReason={resolveConflictsDisabledReason}
-      />
-    )
+  const hasConflict = resolvedReview?.mergeable === 'CONFLICTING'
+  const conflictStrip = hasConflict ? (
+    <ConflictTriageStrip
+      reviewKind={reviewKind}
+      isResolvingConflictsWithAI={isResolvingConflictsWithAI}
+      onResolveConflictsWithAI={onResolveConflictsWithAI}
+      resolveConflictsDisabled={resolveConflictsDisabled}
+      resolveConflictsDisabledReason={resolveConflictsDisabledReason}
+    />
+  ) : null
+
+  if (hasConflict && failingCount === 0 && !pipelineFailed) {
+    return <>{conflictStrip}</>
   }
 
   if (failingCount > 0 || pipelineFailed || cancelledOnly) {
     return (
-      <div className="border-b border-border px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <CircleX
-            className={cn(
-              'size-3.5 shrink-0',
-              pipelineFailed || failingCount > 0 ? 'text-destructive' : 'text-muted-foreground'
-            )}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[11px] font-medium text-foreground">
-              {pipelineCheck && pipelineFailed ? (
-                translate(
-                  'auto.components.right.sidebar.checks.panel.content.pipelineFailed',
-                  '{{name}} failed',
-                  { name: pipelineCheck.name }
-                )
-              ) : failingCount === 0 ? (
-                translate('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')
+      <>
+        {conflictStrip}
+        <div className="border-b border-border px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <CircleX
+              className={cn(
+                'size-3.5 shrink-0',
+                pipelineFailed || failingCount > 0 ? 'text-destructive' : 'text-muted-foreground'
+              )}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[11px] font-medium text-foreground">
+                {pipelineCheck && pipelineFailed ? (
+                  translate(
+                    'auto.components.right.sidebar.checks.panel.content.pipelineFailed',
+                    '{{name}} failed',
+                    { name: pipelineCheck.name }
+                  )
+                ) : failingCount === 0 ? (
+                  translate('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')
+                ) : (
+                  <>
+                    {failingCount}{' '}
+                    {translate(
+                      'auto.components.right.sidebar.checks.panel.content.b652f38caf',
+                      'failing check'
+                    )}
+                    {failingCount === 1 ? '' : 's'}
+                  </>
+                )}
+              </div>
+              <div className="truncate text-[10px] text-muted-foreground">
+                {translate(
+                  'auto.components.right.sidebar.checks.panel.content.5d4ebf9391',
+                  'Inspect details or start an AI fix pass.'
+                )}
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={isFixingChecksWithAI || fixChecksDisabled}
+              title={fixChecksDisabled ? fixChecksDisabledReason : undefined}
+              onClick={onFixChecksWithAI}
+            >
+              {isFixingChecksWithAI ? (
+                <RefreshCw className="size-3 animate-spin" />
               ) : (
-                <>
-                  {failingCount}{' '}
-                  {translate(
-                    'auto.components.right.sidebar.checks.panel.content.b652f38caf',
-                    'failing check'
-                  )}
-                  {failingCount === 1 ? '' : 's'}
-                </>
+                <Sparkles className="size-3" />
               )}
-            </div>
-            <div className="truncate text-[10px] text-muted-foreground">
-              {translate(
-                'auto.components.right.sidebar.checks.panel.content.5d4ebf9391',
-                'Inspect details or start an AI fix pass.'
-              )}
-            </div>
+              {translate('auto.components.right.sidebar.checks.panel.content.b45db92d0e', 'Fix')}
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={isFixingChecksWithAI || fixChecksDisabled}
-            title={fixChecksDisabled ? fixChecksDisabledReason : undefined}
-            onClick={onFixChecksWithAI}
-          >
-            {isFixingChecksWithAI ? (
-              <RefreshCw className="size-3 animate-spin" />
-            ) : (
-              <Sparkles className="size-3" />
-            )}
-            {translate('auto.components.right.sidebar.checks.panel.content.b45db92d0e', 'Fix')}
-          </Button>
         </div>
-      </div>
+      </>
     )
   }
 
@@ -224,7 +230,7 @@ export function ConflictTriageStrip({
   return (
     <div className="border-b border-border px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
-        <AlertTriangle className="size-3.5 shrink-0 text-amber-500" />
+        <AlertTriangle className="size-3.5 shrink-0 text-status-warning" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[11px] font-medium text-foreground">
             {translate(

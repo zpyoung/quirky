@@ -94,7 +94,8 @@ export const StatusBarItem = z.enum([
   'zcode',
   'ssh',
   'resource-usage',
-  'ports'
+  'ports',
+  'git-blame'
 ])
 
 export const WorkspaceStatusDefinition = z.object({
@@ -221,6 +222,7 @@ export const UiUpdateFields = z
     _grokStatusBarDefaultAdded: z.boolean().optional(),
     _cursorStatusBarDefaultAdded: z.boolean().optional(),
     _zcodeStatusBarDefaultAdded: z.boolean().optional(),
+    _gitBlameStatusBarDefaultAdded: z.boolean().optional(),
     statusBarVisible: z.boolean().optional(),
     usagePercentageDisplay: z.enum(['used', 'remaining']).optional(),
     statusBarUsageMode: z.enum(['verbose', 'compact']).optional(),
