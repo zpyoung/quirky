@@ -99,6 +99,14 @@ function namingAgent(id: AgentSessionFailureCopyId): Sentence {
   return (context, _fact, _surface, say) => say(id, agent(say, context))
 }
 
+/** Provider text as a failure sentence quotes it. */
+export function quotedProviderDetail(text: string): string {
+  return text
+    .slice(0, MAX_QUOTED_DETAIL_CHARS)
+    .trim()
+    .replace(/[.\s]+$/, '')
+}
+
 function quotingPersonDetail(
   say: AgentSessionFailureSay,
   lead: AgentSessionFailureCopyId,
@@ -106,13 +114,7 @@ function quotingPersonDetail(
   detail: ProviderDiagnostic | undefined,
   values: AgentSessionFailureCopyValues = {}
 ): string {
-  const quoted =
-    detail?.audience === 'person'
-      ? detail.text
-          .slice(0, MAX_QUOTED_DETAIL_CHARS)
-          .trim()
-          .replace(/[.\s]+$/, '')
-      : ''
+  const quoted = detail?.audience === 'person' ? quotedProviderDetail(detail.text) : ''
   return quoted ? say(quotedLead, { ...values, detail: quoted }) : say(lead, values)
 }
 
