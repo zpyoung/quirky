@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type {
   CodexManagedAccount,
   CodexRateLimitAccountsState,
@@ -14,6 +15,7 @@ import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { CodexConfigMirror } from './codex-config-mirror'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
+import { readStoredCodexCredentialState } from './managed-codex-auth-readiness'
 import {
   getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget,
@@ -32,6 +34,7 @@ type CodexAccountSelectionDependencies = {
   configMirror: CodexConfigMirror
   lifecycle: CodexAccountServiceLifecycle
   resolveSystemDefault: () => CodexSystemDefaultIdentity
+  assertHostOwnership: (home: string, id: string) => string
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => void
   discardResetAttempts: (accountId: string) => Promise<void>
 }
@@ -120,7 +123,8 @@ export class CodexAccountSelection {
   ): Promise<CodexRateLimitAccountsState> {
     let effectiveTarget = target
     if (accountId !== null) {
-      const accountTarget = getCodexSelectionTargetForAccount(this.requireAccount(accountId))
+      const account = this.requireAccount(accountId)
+      const accountTarget = getCodexSelectionTargetForAccount(account)
       const requestedTarget = normalizeCodexAccountSelectionTarget(target ?? accountTarget)
       const normalizedAccountTarget = normalizeCodexAccountSelectionTarget(accountTarget)
       if (
@@ -129,6 +133,13 @@ export class CodexAccountSelection {
           requestedTarget.wslDistro !== normalizedAccountTarget.wslDistro)
       ) {
         throw new Error('That Codex account belongs to a different runtime.')
+      }
+      if (normalizedAccountTarget.runtime === 'host') {
+        const home = this.dependencies.assertHostOwnership(account.managedHomePath, account.id)
+        const credentials = readStoredCodexCredentialState(join(home, 'auth.json'))
+        if (credentials === 'missing' || credentials === 'no-credential') {
+          throw new Error('Sign in to this Codex account again before selecting it.')
+        }
       }
       effectiveTarget = accountTarget
     }
@@ -145,16 +156,19 @@ export class CodexAccountSelection {
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     })
-    this.dependencies.configMirror.safeSyncToManagedHomes()
-    this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
-    if (
-      accountId === null &&
-      normalizeCodexAccountSelectionTarget(effectiveTarget).runtime === 'host'
-    ) {
-      this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
+    try {
+      this.dependencies.configMirror.safeSyncToManagedHomes()
+      this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
+      if (
+        accountId === null &&
+        normalizeCodexAccountSelectionTarget(effectiveTarget).runtime === 'host'
+      ) {
+        this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
+      }
+    } finally {
+      // A failed sync must not leave the outgoing account's quota under the saved selection.
+      this.startQuotaRefresh(outgoingAccountId, effectiveTarget)
     }
-
-    this.startQuotaRefresh(outgoingAccountId, effectiveTarget)
     return this.snapshot()
   }
 

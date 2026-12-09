@@ -187,7 +187,9 @@ export function AgentLaunchSettingsCatalog({
           description={historyDescription}
           checked={historySharing === true}
           disabled={historySharing === undefined}
-          onChange={(enabled) => save({ type: 'codex-history-sharing', enabled })}
+          onChange={() =>
+            save({ type: 'codex-history-sharing', enabled: historySharing === false })
+          }
         />
       </SearchableSetting>
       {renderPermissions({

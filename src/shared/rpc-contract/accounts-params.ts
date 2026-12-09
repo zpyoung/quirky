@@ -63,6 +63,24 @@ export const UpdateAccountPresentationParams = z.discriminatedUnion('type', [
   }).strict()
 ])
 
+const SignInId = z.uuid()
+export const HostAccountSignInParams = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('start'), id: SignInId, provider: z.enum(['claude', 'codex']) }),
+  z.strictObject({ type: z.literal('status'), id: SignInId }),
+  z.strictObject({ type: z.literal('cancel'), id: SignInId }),
+  z.strictObject({
+    type: z.literal('submit'),
+    id: SignInId,
+    code: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2048)
+      .regex(/^[^\s\p{Cc}]+$/u)
+  })
+])
+export type HostAccountSignInAction = z.input<typeof HostAccountSignInParams>
+
 export const CodexResetExpectedScope = z
   .object({
     target: CodexResetTarget,

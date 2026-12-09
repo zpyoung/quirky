@@ -1,4 +1,5 @@
 import { defineMethod, defineStreamingMethod } from '../core'
+import { rpcCallerOperationKey } from '../rpc-caller-identity'
 import {
   AddDataAccountParams,
   SelectDataAccountParams,
@@ -6,6 +7,7 @@ import {
   AccountsUnsubscribeParams,
   BeginClaudeSignInParams,
   FinishClaudeSignInParams,
+  HostAccountSignInParams,
   AddClaudeFromConfigDirParams,
   AddCodexFromHomeParams,
   ConsumeCodexResetCreditParams,
@@ -164,6 +166,27 @@ export const ACCOUNT_METHODS = [
     params: UpdateAccountPresentationParams,
     handler: async (params, { runtime }) =>
       runtime.updateAccountPresentation(params.provider, params)
+  }),
+  defineMethod({
+    name: 'accounts.hostSignIn',
+    permission: 'accounts-admin',
+    params: HostAccountSignInParams,
+    handler: async (params, { runtime, clientKind, caller }) => {
+      if (clientKind !== 'runtime' || caller?.kind !== 'paired-device') {
+        throw new Error('Only a paired desktop can add an account to this host.')
+      }
+      const owner = rpcCallerOperationKey(caller)
+      switch (params.type) {
+        case 'start':
+          return runtime.hostAccountSignIn.start(owner, params.id, params.provider)
+        case 'status':
+          return runtime.hostAccountSignIn.status(owner, params.id)
+        case 'submit':
+          return runtime.hostAccountSignIn.submit(owner, params.id, params.code)
+        case 'cancel':
+          return runtime.hostAccountSignIn.cancel(owner, params.id)
+      }
+    }
   }),
   defineMethod({
     name: 'accounts.addClaudeFromConfigDir',

@@ -2,6 +2,7 @@ import type { ClaudeAccountService } from '../claude-accounts/service'
 import { retireAtRestCommandContext } from '../native-chat/agent-session-wire/at-rest-command-context'
 import { hasAppEnvironment } from '../../shared/app-environment'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
+import { HostAccountSignIn } from './host-account-sign-in'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -65,6 +66,12 @@ export class RuntimeAccountController {
   }
 
   private readonly accountPresentationListeners = new Set<(snapshot: AccountsSnapshot) => void>()
+  readonly hostSignIn = new HostAccountSignIn(async (provider, channel) => {
+    const { claudeAccounts, codexAccounts } = this.requireServices()
+    return provider === 'claude'
+      ? { phase: 'signed-in', claude: await claudeAccounts.addAccountWithPastedCode(channel) }
+      : { phase: 'signed-in', codex: await codexAccounts.addAccountWithDeviceCode(channel) }
+  })
 
   async updateAccountPresentation(
     provider: 'claude' | 'codex',

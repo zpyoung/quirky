@@ -13,6 +13,8 @@ import {
 } from './claude-account-selection'
 import { runClaudeCommandProcess } from './claude-command-process'
 import { runClaudeLoginSession } from './claude-login-session'
+import { runClaudePastedCodeLogin } from './claude-pasted-code-login'
+import type { HostAccountSignInChannel } from '../../shared/host-account-sign-in'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
 
@@ -54,6 +56,33 @@ export class ClaudeAccountService {
     copyLink = false
   ): Promise<ClaudeRateLimitAccountsState> {
     return this.signInHidden({ runtime: target.runtime, wslDistro: target.wslDistro }, copyLink)
+  }
+
+  addAccountWithPastedCode(
+    channel: HostAccountSignInChannel
+  ): Promise<ClaudeRateLimitAccountsState> {
+    this.supersedePendingLogin()
+    return this.serializeMutation(async () => {
+      channel.signal.throwIfAborted()
+      const controller = new AbortController()
+      this.cancelPendingClaudeLogin = () => {
+        if (controller.signal.aborted) {
+          return false
+        }
+        controller.abort()
+        return true
+      }
+      try {
+        return await this.registration.signIn({ runtime: 'host' }, (folder) =>
+          runClaudePastedCodeLogin(folder, this.runLoginCommand, {
+            ...channel,
+            signal: AbortSignal.any([channel.signal, controller.signal])
+          })
+        )
+      } finally {
+        this.cancelPendingClaudeLogin = null
+      }
+    })
   }
 
   reauthenticateAccount(

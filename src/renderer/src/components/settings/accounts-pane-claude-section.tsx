@@ -23,6 +23,7 @@ import {
   withCopiedClaudeLink
 } from './claude-sign-in-link-menu'
 import { AccountPresentationMenu } from './AccountPresentationMenu'
+import { PairedAccountAddButton } from './PairedAccountAddButton'
 import { SavedAccountUsage } from './SavedAccountUsage'
 
 export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): React.JSX.Element {
@@ -57,13 +58,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
     claudeAccounts.accounts.some(
       (account) => account.email.toLowerCase() === systemDefaultEmail.toLowerCase()
     )
-  // Why: interactive `claude login` needs a desktop browser and
-  // would authenticate against this device, not the server.
-  const addDisabled =
-    isRemoteAccountScope ||
-    claudeAction !== 'idle' ||
-    wslCapabilitiesLoading ||
-    accountRuntimeUnavailable
+  const addDisabled = claudeAction !== 'idle' || wslCapabilitiesLoading || accountRuntimeUnavailable
   const addClaudeAccount = (copyLink: boolean): Promise<void> =>
     runClaudeAccountAction('adding', () =>
       withCopiedClaudeLink(
@@ -119,30 +114,45 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <ButtonGroup>
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => void addClaudeAccount(false)}
-                disabled={addDisabled}
-                className="gap-1.5"
-              >
-                {claudeAction === 'adding' ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <Plus className="size-3" />
-                )}
-                {translate('auto.components.settings.AccountsPane.b0e948a4f9', 'Add Account')}
-              </Button>
-              {canOfferClaudeSignInLink(accountRuntime.runtime) ? (
-                <ClaudeSignInLinkMenu
+            {accountOwner.kind === 'environment' ? (
+              <PairedAccountAddButton
+                key={accountOwner.environmentId}
+                target={accountOwner}
+                provider="claude"
+                host={accountRuntimeSentenceLabel}
+                disabled={claudeAction !== 'idle'}
+                onSignedIn={(result) => {
+                  if ('claude' in result) {
+                    void runClaudeAccountAction('adding', () => Promise.resolve(result.claude))
+                  }
+                }}
+              />
+            ) : (
+              <ButtonGroup>
+                <Button
                   variant="outline"
+                  size="xs"
+                  onClick={() => void addClaudeAccount(false)}
                   disabled={addDisabled}
-                  onCopyLink={() => void addClaudeAccount(true)}
-                />
-              ) : null}
-            </ButtonGroup>
-            {claudeAction === 'adding' ? (
+                  className="gap-1.5"
+                >
+                  {claudeAction === 'adding' ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Plus className="size-3" />
+                  )}
+                  {translate('auto.components.settings.AccountsPane.b0e948a4f9', 'Add Account')}
+                </Button>
+                {canOfferClaudeSignInLink(accountRuntime.runtime) ? (
+                  <ClaudeSignInLinkMenu
+                    variant="outline"
+                    disabled={addDisabled}
+                    onCopyLink={() => void addClaudeAccount(true)}
+                  />
+                ) : null}
+              </ButtonGroup>
+            )}
+            {!isRemoteAccountScope && claudeAction === 'adding' ? (
               <Button
                 variant="ghost"
                 size="xs"

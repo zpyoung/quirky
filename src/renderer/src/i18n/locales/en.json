@@ -20979,6 +20979,21 @@
     "removePath": "Remove {{name}}"
   },
   "accounts": {
+    "pairedSignIn": {
+      "olderHost": "Run {{command}} on the host to add an account.",
+      "title": "Sign in to {{provider}} on {{host}}",
+      "description": "The saved login stays on this host.",
+      "open": "Open sign-in page",
+      "openFailed": "The browser could not open the sign-in page.",
+      "deviceCode": "Enter this one-time code on the sign-in page:",
+      "code": "One-time sign-in code",
+      "continue": "Continue",
+      "codeFailed": "Could not send that code. Check the host connection and try again.",
+      "failed": "Sign-in did not complete. Check that the provider CLI is installed and signed-in accounts are supported on the host.",
+      "starting": "Starting sign-in on the host…",
+      "finishing": "Finishing sign-in on the host…",
+      "close": "Close"
+    },
     "presentation": {
       "actions": "Actions for {{account}}",
       "name": "Account name",
