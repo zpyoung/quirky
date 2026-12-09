@@ -78,9 +78,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
 export function sttWorkerEnv(options: { cpuOnly: boolean }): NodeJS.ProcessEnv {
   return {
     ...process.env,
-    ...(options.cpuOnly ? { TRANSCRIBE_BACKENDS: 'cpu' } : {}),
-    // Implicit Vulkan layers (overlays, capture tools) crash some drivers' compute (Handy #2049).
-    ...(process.platform === 'win32' ? { VK_LOADER_LAYERS_DISABLE: '~implicit~' } : {})
+    ...(options.cpuOnly ? { TRANSCRIBE_BACKENDS: 'cpu' } : {})
   }
 }
 

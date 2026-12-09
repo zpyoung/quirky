@@ -13,6 +13,7 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
   const modulePath = getSttWorkerPath()
   const child = forkProcess({
     modulePath,
+    args: [String(process.pid)],
     cwd: dirname(process.execPath),
     // Structured clone keeps feed audio a Float32Array.
     serialization: 'advanced',
