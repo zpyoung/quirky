@@ -11,7 +11,9 @@ import {
   disablePlugin,
   enablePlugin,
   getConfigEnablement,
+  installQuirkyStatusContent,
   parseHermesConfig,
+  removeQuirkyStatusContent,
   updateConfigContent
 } from './hermes-config-yaml'
 import {
@@ -96,7 +98,7 @@ export class HermesHookService {
       }
     }
 
-    const next = updateConfigContent(parsed.content, enablePlugin)
+    const next = installQuirkyStatusContent(parsed.content)
     if (next.content === null) {
       return {
         agent: 'hermes',
@@ -119,7 +121,7 @@ export class HermesHookService {
     const remotePluginDir = `${remoteRoot}/.hermes/plugins/${HERMES_PLUGIN_NAME}`
     try {
       const existing = await readTextFileRemote(sftp, remoteConfigPath)
-      const next = updateConfigContent(existing, enablePlugin)
+      const next = installQuirkyStatusContent(existing)
       if (next.content === null) {
         return {
           agent: 'hermes',
@@ -162,7 +164,7 @@ export class HermesHookService {
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
-    const next = updateConfigContent(parsed.content, disablePlugin)
+    const next = removeQuirkyStatusContent(parsed.content)
     if (next.content === null) {
       return {
         agent: 'hermes',

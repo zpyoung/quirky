@@ -737,6 +737,7 @@ describe('launch facts outside the tables', () => {
       QUIRKY_PANE_KEY: `${tabId}:${leafId}`,
       QUIRKY_TAB_ID: tabId
     })
+    expect(env.QUIRKY_AGENT_PANE).toBe(`${tabId}:${leafId}`)
   })
 })
 
