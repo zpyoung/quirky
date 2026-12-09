@@ -319,7 +319,8 @@ describe('the bundled native document', () => {
     // 61: desktop's Kitty keyboard tracker and the OSC 7501 responder, so the phone answers and encodes keys like a pane.
     // 68: desktop's contrast floor, word separators, Unicode width provider, scrollback and viewport limits.
     // 69: `surface-interaction-lifecycle` retires gestures when the pane is hidden or backgrounded.
-    expect(inputs).toHaveLength(69)
+    // 71: terminal typography and its display options stay inside the document.
+    expect(inputs).toHaveLength(71)
     expect(script).not.toContain('__commonJS')
     // `__esm` wrappers are esbuild's answer to a cycle, and a cycle would make a module's top level
     // run at first import rather than where the bundle places it.

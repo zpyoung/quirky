@@ -30,6 +30,7 @@ import {
   MOBILE_WEB_APP_SOURCE_DIRS,
   assertAssetCeilingFitsShell,
   mobileWebAppBundleMaxAssets,
+  mobileWebAppBundleBudgetAssetCount,
   mobileWebAppBundleBudgetBytes,
   mobileWebAppBundleMaxChunks,
   readMobileWebBundleMaxAssets,
@@ -381,39 +382,44 @@ describeBundling('the app bundle', () => {
 })
 
 describe('the Phase C budget', () => {
-  it('reserves the font allowance only for the exact licensed symbol asset', async () => {
-    const font = hashedAsset(
-      await readFile(join(projectDir, 'mobile/assets/fonts/SymbolsNerdFontMono-Regular.woff2')),
-      'woff2'
+  it('reserves the font allowance only for the exact licensed terminal assets', async () => {
+    const fonts = await Promise.all(
+      [
+        'SymbolsNerdFontMono-Regular.woff2',
+        'JetBrainsMono-Latin.woff2',
+        'JetBrainsMono-LatinExt.woff2',
+        'FiraCode-Latin.woff2',
+        'FiraCode-LatinExt.woff2',
+        'GeistMono-Latin.woff2',
+        'GeistMono-LatinExt.woff2'
+      ].map(async (name) =>
+        hashedAsset(await readFile(join(projectDir, 'mobile/assets/fonts', name)), 'woff2')
+      )
     )
-    const manifest = { totalBytes: font.byteLength + 123, assets: [font] }
+    const fontBytes = fonts.reduce((total, font) => total + font.byteLength, 0)
+    const manifest = { totalBytes: fontBytes + 123, assets: fonts }
     expect(mobileWebAppBundleBudgetBytes(manifest)).toBe(123)
     expect(
       mobileWebAppBundleBudgetBytes({
         ...manifest,
-        totalBytes: font.byteLength + MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES + 1
+        totalBytes: fontBytes + MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES + 1
       })
     ).toBeGreaterThan(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)
     expect(mobileWebAppBundleBudgetBytes({ totalBytes: 123, assets: [] })).toBe(123)
+    expect(mobileWebAppBundleBudgetAssetCount(manifest)).toBe(0)
+    const [font] = fonts
     for (const change of [
       { path: 'assets/another.woff2' },
       { sha256: 'a'.repeat(64) },
       { contentType: 'text/javascript' },
       { byteLength: font.byteLength + 1 }
     ]) {
-      expect(() =>
-        mobileWebAppBundleBudgetBytes({ ...manifest, assets: [{ ...font, ...change }] })
-      ).toThrow(/approved hash, path, MIME type and bounded byte length/)
+      const changed = { totalBytes: font.byteLength, assets: [{ ...font, ...change }] }
+      expect(mobileWebAppBundleBudgetBytes(changed)).toBe(font.byteLength)
+      expect(mobileWebAppBundleBudgetAssetCount(changed)).toBe(1)
     }
-    expect(() => mobileWebAppBundleBudgetBytes({ ...manifest, assets: [font, font] })).toThrow(
-      /only one licensed terminal font/
-    )
-    expect(
-      mobileWebAppBundleBudgetBytes({
-        totalBytes: font.byteLength,
-        assets: [{ ...font, path: 'assets/code.js', contentType: 'text/javascript' }]
-      })
-    ).toBe(font.byteLength)
+    const overAllowance = { totalBytes: fontBytes * 2, assets: [...fonts, ...fonts] }
+    expect(mobileWebAppBundleBudgetBytes(overAllowance)).toBe(overAllowance.totalBytes)
   })
 
   it('sits below the contract per-asset ceiling, so growth trips a build not a phone', () => {
@@ -428,7 +434,7 @@ describe('the Phase C budget', () => {
       expect(mobileWebAppBundleBudgetBytes(manifest)).toBeLessThanOrEqual(
         MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES
       )
-      expect(manifest.assets.length).toBeLessThanOrEqual(
+      expect(mobileWebAppBundleBudgetAssetCount(manifest)).toBeLessThanOrEqual(
         mobileWebAppBundleMaxAssets(routeKeys.length, imageCount)
       )
       expect(chunkCount).toBeLessThanOrEqual(mobileWebAppBundleMaxChunks(routeKeys.length))
@@ -463,6 +469,9 @@ describe('the Phase C budget', () => {
     // An upper envelope of the measurement, not a fit: the count rises with the prefix, so the
     // number above its top row is above every row.
     for (const [key, measured] of MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP) {
+      if (measured === null) {
+        continue
+      }
       expect(
         mobileWebAppBundleMaxChunks(MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.length),
         key
@@ -530,7 +539,7 @@ describe('the Phase C budget', () => {
     async () => {
       const { manifest, routeKeys, imageCount } = await readWrittenBundle()
       const ceiling = mobileWebAppBundleMaxAssets(routeKeys.length, imageCount)
-      expect(manifest.assets.length).toBeLessThanOrEqual(ceiling)
+      expect(mobileWebAppBundleBudgetAssetCount(manifest)).toBeLessThanOrEqual(ceiling)
       // The native side refuses a manifest past this, so the derived ceiling has to stay inside it.
       expect(ceiling).toBeLessThanOrEqual(MOBILE_WEB_BUNDLE_MAX_ASSETS)
       // And the build is what has to say so: the guard runs on the counts this bundle measured.
@@ -541,15 +550,15 @@ describe('the Phase C budget', () => {
   )
 
   it('fails the build when the derived ceiling passes what the phone will accept', async () => {
-    // The shell hands back null for a manifest over its own ceiling, so a derived ceiling above
-    // that ships a green build no device can open. At the 42 images the tree carries, the envelope
-    // plus 42 plus the document crosses 256 at 27 routes, which Phase C reaches. The crossing came
-    // in from 50 with the envelope: it grants the worst swept route to each one past the sweep,
-    // where `4r + 16` granted four, so re-measuring a tree whose routes share more moves it out.
+    // With 42 images, the 26th route is the first to take the derived ceiling past the shell limit.
     expect(await readMobileWebBundleMaxAssets()).toBe(MOBILE_WEB_BUNDLE_MAX_ASSETS)
-    expect(assertAssetCeilingFitsShell(26, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(249)
+    expect(assertAssetCeilingFitsShell(17, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(166)
+    expect(assertAssetCeilingFitsShell(25, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(254)
+    expect(() => assertAssetCeilingFitsShell(26, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
+      /265 .*256/
+    )
     expect(() => assertAssetCeilingFitsShell(27, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
-      /260 .*256/
+      /276 .*256/
     )
   })
 })

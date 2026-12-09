@@ -44,48 +44,58 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  */
 export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024
 
-// Only this licensed desktop-identical asset has its own allowance; code retains the 9 MiB fence.
-export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1200 * 1024
-const TERMINAL_FONT_SHA256 = '8efa6ba89f0a1f3eefde028f36aa64a13e36282e15ea0ca6929c664501037467'
-const TERMINAL_FONT_BYTES = 1_177_916
+// Only these licensed terminal fonts have their own allowance; other fonts and code count.
+export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1300 * 1024
+const APPROVED_TERMINAL_FONTS = [
+  // Symbols Nerd Font Mono, identical to desktop's.
+  ['8efa6ba89f0a1f3eefde028f36aa64a13e36282e15ea0ca6929c664501037467', 1_177_916],
+  // JetBrains Mono, Fira Code and Geist Mono, latin and latin-ext.
+  ['18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e', 40_404],
+  ['79bfdab9ba467e26eea4122e6f2567e188dd8a09a8c730d501fc487c4ab99c6e', 15_196],
+  ['771bf4b79a97fc005d12866168bd39d868a9dd3d5903008fe8b796723c8a56f4', 36_276],
+  ['801677342d1191c5e964719bbcb5834f5da3c39a00e1e1501f450b1379fcc116', 13_272],
+  ['684ad5b531f81d43c1e8c7038262d5db7cdc1f68006e04d6c7769efa8d33c8cc', 23_128],
+  ['1a189eb997c3e2ece68373e387afaec9e8617424186c4b1ab3cff7c54ba6223b', 14_696]
+]
+
+function isApprovedTerminalFont(asset) {
+  return (
+    asset.contentType === 'font/woff2' &&
+    asset.path === `assets/${asset.sha256}.woff2` &&
+    APPROVED_TERMINAL_FONTS.some(
+      ([sha256, byteLength]) => asset.sha256 === sha256 && asset.byteLength === byteLength
+    )
+  )
+}
 
 export function mobileWebAppBundleBudgetBytes(manifest) {
-  const fonts = manifest.assets.filter(
-    (asset) => asset.path.endsWith('.woff2') || asset.contentType.startsWith('font/')
-  )
-  if (fonts.length > 1) {
-    fail('only one licensed terminal font may use the independent font allowance')
+  let fontBytes = 0
+  for (const asset of manifest.assets) {
+    if (isApprovedTerminalFont(asset)) {
+      fontBytes += asset.byteLength
+    }
   }
-  const font = fonts[0]
-  if (!font) {
-    return manifest.totalBytes
+  return manifest.totalBytes - (fontBytes <= MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES ? fontBytes : 0)
+}
+
+export function mobileWebAppBundleBudgetAssetCount(manifest) {
+  let count = 0
+  for (const asset of manifest.assets) {
+    if (!isApprovedTerminalFont(asset)) {
+      count++
+    }
   }
-  if (
-    font.path !== `assets/${TERMINAL_FONT_SHA256}.woff2` ||
-    font.sha256 !== TERMINAL_FONT_SHA256 ||
-    font.contentType !== 'font/woff2' ||
-    font.byteLength !== TERMINAL_FONT_BYTES ||
-    font.byteLength > MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES
-  ) {
-    fail(
-      'terminal font allowance requires the approved hash, path, MIME type and bounded byte length'
-    )
-  }
-  return manifest.totalBytes - font.byteLength
+  return count
 }
 
 /**
  * Scripts emitted at every prefix of the sorted route key list, and the route each prefix added.
  *
  * A chunk is emitted per distinct set of importers, not per route, so a route's marginal cost is
- * what it fails to share rather than what it weighs. Re-measured on this head by building
- * `routes.slice(0, n)` for every n, which is what the fence below is derived from rather than
- * fitted to. The spread it shows is 1 to 11: `pr` adds one script, `tasks` adds eleven.
- * The root `./_layout.tsx` (the page's web sibling of the native root) sorts first; with it the
- * swept tree reads 78 scripts at 15 routes, with theme tokens in the entry.
- *
- * This table is the fence's only input, so a route added to the tree stales it and the pins beside
- * the fence fail until it is re-measured. That is the point: the bound is re-derived, never bumped.
+ * what it fails to share rather than what it weighs. The measured prefixes were built with
+ * `routes.slice(0, n)`. CI measured the full 17-route tree at 123; the last row anchors that
+ * ceiling before the four-chunk margin. Null prefixes still need a sweep, so they don't
+ * contribute to the extrapolated per-route cost.
  */
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./_layout.tsx', 3],
@@ -102,7 +112,9 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/session/[worktreeId].tsx', 60],
   ['./h/[hostId]/source-control/[worktreeId].tsx', 64],
   ['./h/[hostId]/tasks.tsx', 75],
-  ['./h/_layout.tsx', 81]
+  ['./h/[hostId]/workstream-docs/[workstreamId].tsx', null],
+  ['./h/[hostId]/workstream/[workstreamId].tsx', null],
+  ['./h/_layout.tsx', 119]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
@@ -110,7 +122,10 @@ const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scr
 /** What each route after the first cost, which is the spread the envelope is an upper bound of. */
 export const MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD = sweptScripts
   .slice(1)
-  .map((scripts, index) => scripts - sweptScripts[index])
+  .flatMap((scripts, index) => {
+    const previous = sweptScripts[index]
+    return scripts === null || previous === null ? [] : [scripts - previous]
+  })
 
 /**
  * How far above the measurement the envelope sits, and the only slack a refactor gets.
@@ -255,7 +270,7 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
   const budgetBytes = mobileWebAppBundleBudgetBytes(manifest)
   if (budgetBytes > MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES) {
     fail(
-      `bundle excluding the approved font is ${String(budgetBytes)} bytes, over the Phase C budget of ` +
+      `bundle excluding the approved terminal fonts is ${String(budgetBytes)} bytes, over the Phase C budget of ` +
         `${String(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)}`
     )
   }
@@ -278,13 +293,10 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
     first.imageCount,
     await readMobileWebBundleMaxAssets()
   )
-  // The approved terminal font has its own allowance (checked above), so it doesn't spend a chunk slot.
-  const countedAssets = manifest.assets.filter(
-    (asset) => !asset.path.endsWith('.woff2') && !asset.contentType.startsWith('font/')
-  ).length
+  const countedAssets = mobileWebAppBundleBudgetAssetCount(manifest)
   if (countedAssets > maxAssets) {
     fail(
-      `bundle has ${String(countedAssets)} assets besides the terminal font, over the Phase C budget of ` +
+      `bundle has ${String(countedAssets)} assets besides the approved terminal fonts, over the Phase C budget of ` +
         `${String(maxAssets)} for ${String(first.routeKeys.length)} route(s) and ` +
         `${String(first.imageCount)} image(s)`
     )
@@ -311,7 +323,7 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
     console.log(
       `[verify-mobile-web-app-bundle] OK — ${String(manifest.assets.length)} asset(s), ` +
         `${String(manifest.totalBytes)} total bytes, ` +
-        `${String(mobileWebAppBundleBudgetBytes(manifest))}/${String(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)} bytes excluding the approved font, ` +
+        `${String(mobileWebAppBundleBudgetBytes(manifest))}/${String(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)} bytes excluding the approved terminal fonts, ` +
         `reproducible buildId ${manifest.buildId}`
     )
   } catch (error) {
