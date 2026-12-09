@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from '../quirky-runtime'
+import { MessageWake } from '../runtime-message-waiters'
 import { LEGACY_RUN_ID, OrchestrationDb } from './db'
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from './db/dispatch-context/dispatch-circuit-breaker'
 import { makePaneKey } from '../../../shared/stable-pane-id'
@@ -278,7 +279,7 @@ describe('STA-4604 worker PTY exit escalation reaches the coordinator', () => {
       })
       runtime.onPtyExit(WORKER_PTY_ID, 137)
 
-      await expect(waiting).resolves.toBe('notified')
+      await expect(waiting).resolves.toBeInstanceOf(MessageWake)
       // Why: waitForMessage resolves off the notification alone, so without this the test
       // would pass on a notify with no message behind it.
       expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toEqual([
@@ -449,9 +450,13 @@ describe('STA-4604 worker PTY exit escalation reaches the coordinator', () => {
       })
       const task = db.createTask({ spec: 'work outliving its coordinator', runId: run.id })
       createRootDispatch(db, task.id, workerHandle, WORKER_PANE_KEY)
-      // Rebinding the pane to a newer Run clears the old Run's coordinator_handle.
-      db.createRun({
+      const newer = db.createRun({
         objective: 'newer run on the same coordinator pane',
+        coordinatorHandle,
+        coordinatorPaneKey: COORDINATOR_PANE_KEY
+      })
+      db.bindRun({
+        runId: newer.id,
         coordinatorHandle,
         coordinatorPaneKey: COORDINATOR_PANE_KEY
       })

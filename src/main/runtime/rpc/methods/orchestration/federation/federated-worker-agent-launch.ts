@@ -14,6 +14,7 @@ import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import { WORKER_START_VOCABULARY } from '../../orchestration-worker-start-mode'
 import type { WorkerSetupReceipt } from '../worker/worker-topology'
+import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import { resolveWorkerWorktreeName } from '../worker/worker-worktree-creation'
 import {
   appendFederationSetupEffect,
@@ -79,7 +80,7 @@ export async function launchFederatedWorkerAgent(args: {
           dispatchId: params.dispatchId,
           stage: 'worktree_creating'
         })
-        const setupDecision = params.setup ?? 'run'
+        const setupDecision = resolveWorkerSetupDecision(params.setup, params.setupSource)
         const result = await runtime.createManagedWorktree({
           repoSelector: repo,
           ...(await resolveWorkerWorktreeName(runtime, repo, params.name)),

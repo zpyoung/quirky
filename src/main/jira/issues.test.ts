@@ -276,7 +276,9 @@ describe('Jira issue operations', () => {
     const { searchIssues } = await import('./issues')
 
     await expect(searchIssues('project = ALP', 20, 'all')).rejects.toThrow('Service Unavailable')
-    expect(clearTokenMock).toHaveBeenCalledWith('site-1')
+    expect(clearTokenMock).toHaveBeenCalledWith(
+      expect.objectContaining({ site: expect.objectContaining({ id: 'site-1' }) })
+    )
   })
 
   it('paginates Jira project search results before sorting them', async () => {
@@ -858,7 +860,9 @@ describe('Jira issue operations', () => {
       const { getProjectStatusOrder } = await import('./issues')
 
       await expect(getProjectStatusOrder('ALP', 'site-1')).rejects.toThrow('Unauthorized')
-      expect(clearTokenMock).toHaveBeenCalledWith('site-1')
+      expect(clearTokenMock).toHaveBeenCalledWith(
+        expect.objectContaining({ site: expect.objectContaining({ id: 'site-1' }) })
+      )
     })
 
     it('falls back to an empty order on operational errors', async () => {

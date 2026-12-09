@@ -9,6 +9,18 @@ import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rp
 import { mayAwaitApproval } from '../rpc/public-contract-gate'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../rpc/rpc-caller-scope'
 
+// Why: a caller abort must not interrupt a saved Linear key or workspace mid-write; issue writes keep
+// the signal and report linear_write_unconfirmed when they can't confirm.
+const LINEAR_SETTINGS_METHODS = new Set([
+  'linear.connect',
+  'linear.disconnect',
+  'linear.selectWorkspace'
+])
+
+export function forwardsLinearCallerAbort(method: string): boolean {
+  return method.startsWith('linear.') && !LINEAR_SETTINGS_METHODS.has(method)
+}
+
 // Why: layout.subscribe is an internal method, yet `quirky layout get` reads its stream over the local socket.
 const LOCAL_SOCKET_STREAMING_METHODS: ReadonlySet<string> = new Set(['layout.subscribe'])
 
@@ -20,12 +32,7 @@ export function streamsOnLocalSocket(method: string): boolean {
 }
 
 // Why: short calls that stop on disconnect without long-poll keepalives or admission slots.
-const DISCONNECT_FORWARDED_METHODS = new Set([
-  'browser.eval',
-  'browser.openUrl',
-  'linear.commentEdit',
-  'linear.commentDelete'
-])
+const DISCONNECT_FORWARDED_METHODS = new Set(['browser.eval', 'browser.openUrl'])
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
   // Why: Unix socket dispatch is one-shot and auths via the shared token from the 0o600 metadata file. See §3.1.
@@ -76,7 +83,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       }
       return await this.dispatcher.dispatch(request, {
         signal:
-          longPoll || awaitsApproval || DISCONNECT_FORWARDED_METHODS.has(request.method)
+          longPoll ||
+          awaitsApproval ||
+          DISCONNECT_FORWARDED_METHODS.has(request.method) ||
+          forwardsLinearCallerAbort(request.method)
             ? context?.signal
             : undefined,
         callerScope

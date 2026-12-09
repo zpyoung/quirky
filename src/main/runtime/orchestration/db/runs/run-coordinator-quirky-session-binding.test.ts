@@ -118,6 +118,13 @@ describe('Run binding by Quirky session id', () => {
     const generation = db.getRunRaw(xFirst.id)?.consumer_generation ?? 0
 
     const xSecond = createChatRun(CHAT_X_ID, 'x second')
+    expect(db.getCoordinatedRun(chat(CHAT_X_ID), xFirst.id)?.id).toBe(xFirst.id)
+    db.bindRun({
+      runId: xSecond.id,
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorQuirkySessionId: CHAT_X_ID
+    })
 
     expect(db.getCurrentRunForCoordinator(chat(CHAT_X_ID))?.id).toBe(xSecond.id)
     expect(db.getCurrentRunForCoordinator(chat(CHAT_Y_ID))?.id).toBe(yRun.id)
@@ -289,7 +296,8 @@ describe('Run binding by Quirky session id', () => {
     const last = db.createRun({ objective: 'last', ...bind })
     const stray = [strayMail(last.id, worker.terminalHandle)]
 
-    db.createRun({ objective: 'next', ...bind })
+    const next = db.createRun({ objective: 'next', ...bind })
+    db.bindRun({ runId: next.id, ...bind })
 
     for (const id of stray) {
       expect(db.getMessageById(id)?.to_handle).toBe(`run:${last.id}`)

@@ -73,7 +73,8 @@ export class RuntimeHostedReviewCommands {
     fallbackPRNumber?: number | null,
     acceptMergedFallbackPR?: boolean,
     currentHeadOid?: string | null,
-    reason?: GitHubPRRefreshReason
+    reason?: GitHubPRRefreshReason,
+    linkedPRUrl?: string
   ): Promise<PRRefreshOutcome> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const lookupOptions: GitHubPRBranchLookupOptions = {
@@ -87,6 +88,9 @@ export class RuntimeHostedReviewCommands {
     }
     if (typeof currentHeadOid === 'string' && currentHeadOid.trim().length > 0) {
       lookupOptions.currentHeadOid = currentHeadOid.trim()
+    }
+    if (linkedPRUrl) {
+      lookupOptions.linkedPRUrl = linkedPRUrl
     }
     const lookupOptionArgs: [] | [GitHubPRBranchLookupOptions] =
       Object.keys(lookupOptions).length > 0 ? [lookupOptions] : []

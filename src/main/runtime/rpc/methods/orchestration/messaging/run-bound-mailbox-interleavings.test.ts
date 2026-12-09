@@ -146,7 +146,7 @@ describe('Run binding during Dispatch checks', () => {
         runDelivery = result.delivery.id
       }
       if (phase === 'before') {
-        runDelivery = deliveryId(await check({ run: run.id }))
+        readRun()
       } else {
         state.db.db.prepare('UPDATE messages SET to_handle = ? WHERE id = ?').run('term_lead', last)
         const route = state.db.routeUnreadDirectMessagesToDispatchMailbox.bind(state.db)
@@ -158,20 +158,21 @@ describe('Run binding during Dispatch checks', () => {
           }
         )
       }
-      const result = await check({ ack })
+      const result = await check({ ack, unread: true })
       expect(result).toMatchObject({
         runId: run.id,
         deliveryId: runDelivery,
         acknowledged: ack,
-        replayed: true
+        replayed: true,
+        deliveryAcknowledged: true
       })
       expect(state.db.hasOutstandingMailboxDelivery(`dispatch:${dispatch.id}`)).toBe(false)
       for (const id of ids.slice(0, -1)) {
         expect(state.db.getMessageById(id)).toMatchObject({ read: 1, run_id: dispatch.run_id })
       }
       expect(state.db.getMessageById(last)).toMatchObject({ read: 0, run_id: dispatch.run_id })
-      expect(await check({ ack })).toMatchObject({ deliveryId: runDelivery, replayed: true })
-      const tail = await check({ ack: runDelivery })
+      expect(await check({ ack })).toMatchObject({ acknowledged: ack, messages: [] })
+      const tail = await check({ ack: runDelivery, unread: true })
       expect(tail).toMatchObject({ runId: dispatch.run_id, messages: [{ id: last }], count: 1 })
       expect(await check({ ack: deliveryId(tail) })).toMatchObject({ count: 0 })
       expect(state.db.getMessageById(last)?.read).toBe(1)

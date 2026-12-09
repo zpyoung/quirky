@@ -11,6 +11,26 @@ import type { useWorkItemSourceState } from './use-work-item-source-state'
 
 type FieldState = ReturnType<typeof useWorkItemSourceState>
 
+/**
+ * Last known `glab` availability per preflight context. The preflight status is one app-wide slot:
+ * opening the composer for a different host/workspace context invalidates it until the async probe
+ * returns, which hid the GitLab source on some opens and showed it on others. Remembering the last
+ * answer per context keeps GitLab steady while a fresh probe runs.
+ */
+const lastKnownGlabByContext = new Map<string, boolean>()
+
+export function resolveLocalGitlabAvailable(args: {
+  preflightStatusCurrent: boolean
+  glabInstalled: boolean | undefined
+  contextKey: string
+  lastKnown: ReadonlyMap<string, boolean>
+}): boolean {
+  if (args.preflightStatusCurrent && args.glabInstalled !== undefined) {
+    return args.glabInstalled
+  }
+  return args.lastKnown.get(args.contextKey) === true
+}
+
 export function useSmartWorkspaceFieldAvailability({
   props,
   state,
@@ -22,6 +42,7 @@ export function useSmartWorkspaceFieldAvailability({
   refreshPreflightStatus,
   linearStatus,
   linearStatusChecked,
+  linearStatusPending,
   checkLinearConnection,
   jiraSourceConnected
 }: {
@@ -37,13 +58,26 @@ export function useSmartWorkspaceFieldAvailability({
   refreshPreflightStatus: () => Promise<void>
   linearStatus: { connected?: boolean }
   linearStatusChecked: boolean
+  /** The searched host's Linear status is still loading. */
+  linearStatusPending: boolean
   checkLinearConnection: () => Promise<void>
   jiraSourceConnected: boolean
 }) {
   const { disabled, textOnly, repoBackedSourcesDisabled, branchesEnabled, value } = props
   const { mode: storedMode, setMode, setDebouncedQuery } = state
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
-  const localGitlabAvailable = preflightStatusCurrent && preflightStatus?.glab?.installed === true
+  const glabInstalled = preflightStatusCurrent ? preflightStatus?.glab?.installed : undefined
+  useEffect(() => {
+    if (glabInstalled !== undefined) {
+      lastKnownGlabByContext.set(expectedPreflightContextKey, glabInstalled)
+    }
+  }, [expectedPreflightContextKey, glabInstalled])
+  const localGitlabAvailable = resolveLocalGitlabAvailable({
+    preflightStatusCurrent,
+    glabInstalled,
+    contextKey: expectedPreflightContextKey,
+    lastKnown: lastKnownGlabByContext
+  })
   const gitlabSourceAvailable = repoBackedSearchTargets.some((target) =>
     canUseGitLabSmartSource({
       localGitlabAvailable,
@@ -81,9 +115,17 @@ export function useSmartWorkspaceFieldAvailability({
     }
     return item.id !== 'text' || props.typedTextEnabled === true
   })
-  const mode = availableModes.some((item) => item.id === storedMode)
-    ? storedMode
-    : (availableModes[0]?.id ?? 'text')
+  // Why: an unknown status is not a disconnect; keep a chosen GitLab tab until the glab probe settles.
+  // Why: likewise keep a chosen Linear tab until the searched host's status settles.
+  const mode =
+    availableModes.some((item) => item.id === storedMode) ||
+    (storedMode === 'gitlab' &&
+      !preflightStatusCurrent &&
+      !textOnly &&
+      !repoBackedSourcesDisabled) ||
+    (storedMode === 'linear' && linearStatusPending && !textOnly)
+      ? storedMode
+      : (availableModes[0]?.id ?? 'text')
   useEffect(() => {
     if (storedMode !== mode) {
       setMode(mode)

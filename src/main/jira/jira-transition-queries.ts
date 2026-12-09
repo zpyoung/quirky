@@ -48,7 +48,7 @@ export async function listTransitions(
     }))
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.site.id)
+      clearToken(entry)
       throw error
     }
     console.warn('[jira] listTransitions failed:', error)
@@ -130,7 +130,7 @@ export async function getProjectStatusOrder(
     return { statusIdsByColumn, ...(boardColumns.length ? { columns: boardColumns } : {}) }
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.site.id)
+      clearToken(entry)
       throw error
     }
     console.warn('[jira] getProjectStatusOrder failed:', error)

@@ -5,42 +5,27 @@ reconstructing flags. In particular, preserve the exact executable, worker
 handle, Task ID, and Dispatch ID, and keep any other flag it carries (an older
 Quirky host adds `--dispatch-capability`).
 
-## Heartbeat
-
-Send heartbeats only at the cadence required by the live preamble. Skip them
-while blocked inside `ask` or `check --wait`; those calls are liveness signals.
-
-```text
-QUIRKY orchestration send --from <worker_handle> --type heartbeat --subject "alive" --task-id <task_id> --dispatch-id <dispatch_id> --phase "<investigating|implementing|reviewing|waiting>"
-```
-
-Use typed lifecycle flags, not a hand-written JSON payload. A heartbeat proves
-liveness, never completion.
-
 ## Ask and resume
 
-Use Quirky `ask` whenever the coordinator must answer. Never open a local question
-TUI the coordinator cannot answer.
+Use Quirky `ask` when a coordinator must answer. End your turn after recording
+the question; Quirky wakes you with the answer. Don't open a local question TUI.
 
 ```text
-QUIRKY orchestration ask --from <worker_handle> --question "<question>" --options "<choice-a>,<choice-b>" --timeout-ms 600000
+QUIRKY orchestration ask --from <worker_handle> --question "<question>" --options "<choice-a>,<choice-b>"
 
 QUIRKY orchestration ask --from <worker_handle> --resume <message_id> --timeout-ms 600000
 ```
 
-Each wait defaults to 600000 ms (10 minutes). `--timeout-ms` accepts a positive
-integer up to 1800000 ms (30 minutes); larger values are rejected before creating
-or resuming a question. For decisions that take longer, resume the same question
-after each timeout.
+`--wait`, `--timeout-ms` and `--resume` select the blocking form. Its default
+wait is ten minutes, and `--timeout-ms` accepts a positive integer up to 1800000.
 
 A timeout or disconnect leaves the original question pending. Resume its
 message ID; do not create a duplicate question.
 
 ## Reading coordinator follow-ups
 
-The coordinator steers a running worker with `send --to dispatch:<id>`. That
-enqueue is durable but does not interrupt you, so nothing arrives unless you
-look:
+The coordinator steers a worker with `send --to dispatch:<id>`. Mail can wake
+you or steer a running turn. Read it with:
 
 ```text
 QUIRKY orchestration check --terminal <worker_handle> --json
@@ -51,13 +36,11 @@ run — and once more immediately before `worker_done`, so a redirect or a
 cancellation lands before the Task settles. `check` names its caller with
 `--terminal`, never `--from`. Stop checking after `worker_done`.
 
-Process every message in the batch, then acknowledge it with the returned
-`deliveryId`, which also reads the next batch; repeat until `count` is 0. An
-unacknowledged batch replays and hides newer mail:
-
-```text
-QUIRKY orchestration check --terminal <worker_handle> --ack <delivery_id> --json
-```
+Plain `check` marks the returned batch handled; repeat to drain more mail.
+Use `--peek` for non-consuming inspection. When a host requires acknowledgment,
+the current CLI acknowledges the batch after writing it to stdout. If an
+older client left an already-processed batch outstanding, run `check --ack
+<delivery_id>` before checking again.
 
 Do not use `run-use` to check your Dispatch's mail or bind the Run you work for.
 You may resume a separate Run when your coordinator directs a handoff, but you
@@ -82,9 +65,9 @@ QUIRKY orchestration reply --from <worker_handle> --id <message_id> --body "<ans
 ```
 
 Their questions, escalations, and `worker_done` arrive in your own `check`, next
-to your coordinator's mail. Their heartbeats go to the Run instead, and the Run
-also gets a status copy of each escalation. Answer their questions with `reply`, and wait for
-every helper's `worker_done` before sending yours. After you settle, a helper
+to your coordinator's mail. The Run gets an informational copy of each
+escalation. Answer helper questions with `reply` and account for each helper
+before sending your own `worker_done`. After you settle, a helper
 still running reports to your coordinator's Run.
 
 In a workstream, helpers count toward its worker cap and can never take the

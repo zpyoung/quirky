@@ -183,9 +183,13 @@ export function useWorktreeCardSecondaryDetails({
           }
         }
         return
-      case 'gitlab':
-        void updateWorktreeMeta(worktree.id, { linkedGitLabMR: null }, options)
+      case 'gitlab': {
+        const result = await updateWorktreeMeta(worktree.id, { linkedGitLabMR: null }, options)
+        if (!result.ok) {
+          toast.error(result.error)
+        }
         break
+      }
       case 'unsupported':
       case undefined:
         break

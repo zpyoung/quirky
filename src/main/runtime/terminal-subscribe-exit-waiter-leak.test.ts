@@ -16,7 +16,7 @@ import type { RuntimeTerminalWait } from '../../shared/runtime-types'
 type RuntimeInternals = {
   recordPtyWorktree: (ptyId: string, worktreeId: string, state?: { connected?: boolean }) => unknown
   handleByPtyId: Map<string, string>
-  terminalWaiters: { get: (handle: string) => ReadonlySet<unknown> | undefined }
+  terminalWaiters: { forPty: (ptyId: string) => readonly unknown[] }
 }
 
 function internals(runtime: QuirkyRuntimeService): RuntimeInternals {
@@ -30,8 +30,8 @@ function registerLivePty(runtime: QuirkyRuntimeService, ptyId: string, handle: s
   internals(runtime).handleByPtyId.set(ptyId, handle)
 }
 
-function waiterCount(runtime: QuirkyRuntimeService, handle: string): number {
-  return internals(runtime).terminalWaiters.get(handle)?.size ?? 0
+function waiterCount(runtime: QuirkyRuntimeService, ptyId: string): number {
+  return internals(runtime).terminalWaiters.forPty(ptyId).length
 }
 
 describe('terminal.subscribe exit-waiter leak regression', () => {
@@ -48,13 +48,13 @@ describe('terminal.subscribe exit-waiter leak regression', () => {
     const settled: Promise<RuntimeTerminalWait | 'aborted'> = wait.catch(() => 'aborted' as const)
     await Promise.resolve()
 
-    expect(waiterCount(runtime, 'handle-live')).toBe(1)
+    expect(waiterCount(runtime, 'pty-live')).toBe(1)
 
     // Simulate detachStream / connection close aborting the slot's controller.
     controller.abort()
     await expect(settled).resolves.toBe('aborted')
 
-    expect(waiterCount(runtime, 'handle-live')).toBe(0)
+    expect(waiterCount(runtime, 'pty-live')).toBe(0)
   })
 
   it('leaks an unsignalled exit-waiter across reconnects (documents the bug the fix prevents)', async () => {
@@ -68,7 +68,7 @@ describe('terminal.subscribe exit-waiter leak regression', () => {
     await Promise.resolve()
 
     // Nothing frees them short of real PTY exit — they accumulate.
-    expect(waiterCount(runtime, 'handle-live')).toBe(3)
+    expect(waiterCount(runtime, 'pty-live')).toBe(3)
   })
 
   it('does not leak when many signalled subscribes churn (reconnect simulation)', async () => {
@@ -85,6 +85,6 @@ describe('terminal.subscribe exit-waiter leak regression', () => {
       await settled
     }
 
-    expect(waiterCount(runtime, 'handle-live')).toBe(0)
+    expect(waiterCount(runtime, 'pty-live')).toBe(0)
   })
 })

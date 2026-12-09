@@ -9,6 +9,7 @@ import {
   getLegacyStatusListingOrder,
   type HookListenerState
 } from '../../../shared/agent-hook-listener/listener-state'
+import { claudeHasRequestAwaitingUser } from '../../../shared/agent-hook-listener/claude-tool-request-identity'
 import type {
   AgentHookAuthorityEvidence,
   AgentHookProviderSessionIdentity,
@@ -24,12 +25,14 @@ import { structuredStatusLegacyEvent } from './server-structured-status-row'
 import { sessionInfoService } from '../../fork-session-info/session-info-service'
 import { PaneTimers } from './program-status/pane-timers'
 import { ProgramStatusFacetStore } from './program-status/facet-store'
+import { WorkerTerminalToolCalls } from './worker-terminal-tool-calls'
 
 // Why: the listing counter starts at 1, so an unassigned row must sort last — never above every ordered row.
 const UNORDERED_STATUS_ROW = Number.MAX_SAFE_INTEGER
 
 export abstract class AgentHookServerListeners extends AgentHookServerState {
   protected cliWriterExecutionMatches: CliWriterExecutionMatches | null = null
+  protected readonly workerTerminalToolCalls = new WorkerTerminalToolCalls()
 
   setCliWriterExecutionMatcher(...args: Parameters<typeof cliWriterExecutionMatcher>): void {
     this.cliWriterExecutionMatches = cliWriterExecutionMatcher(...args)
@@ -163,6 +166,7 @@ export abstract class AgentHookServerListeners extends AgentHookServerState {
   }
 
   protected emitStatusDropped(paneKey: string): void {
+    this.workerTerminalToolCalls.clear(paneKey)
     for (const listener of this.statusDropListeners) {
       // Why: matches every other fan-out here — one throwing subscriber must not strand the rest.
       try {
@@ -241,6 +245,24 @@ export abstract class AgentHookServerListeners extends AgentHookServerState {
       }
     }
     return rows
+  }
+
+  /** Live hook evidence, not the last tool name projected for display. */
+  readWorkerTerminalHookBlock(paneKey: string): 'prompt' | 'tool' | null {
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    if (
+      claudeHasRequestAwaitingUser(this.state, paneKey) ||
+      (row &&
+        !row.restoredUnconfirmed &&
+        (row.payload.state === 'waiting' || row.payload.interactivePrompt))
+    ) {
+      return 'prompt'
+    }
+    return this.workerTerminalToolCalls.hasOpen(paneKey) ||
+      this.state.claudeOpenToolUsesByPaneKey.get(paneKey)?.some((entry) => entry.kind === 'tool') ||
+      (row && !row.restoredUnconfirmed && row.hookEventName === 'PreToolUse')
+      ? 'tool'
+      : null
   }
 
   getHydratedAuthorityCommitments(): readonly AgentHookAuthorityEvidence[] {

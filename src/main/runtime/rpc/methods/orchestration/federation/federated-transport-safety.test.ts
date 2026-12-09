@@ -3,6 +3,7 @@ import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY
 } from '../../../../../../shared/protocol-version'
 import { QuirkyRuntimeService } from '../../../../quirky-runtime'
@@ -272,15 +273,35 @@ describe('federated transport safety', () => {
       beginWorkerStop: () => ({ disposition: 'stopping', worker: { state: 'stopping' } }),
       reconcileFederatedWorkerStop: () => ({ state: 'stopped' })
     }
-    const callOrchestrationWorkerServer = vi.fn(async (_selector, method: string) =>
-      method === 'status.get'
-        ? runtimeStatus([ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY])
-        : { state: 'stopped', alreadySettled: false, processAction: 'closed_agent_terminal' }
+    const resolveServer = vi
+      .fn()
+      .mockReturnValueOnce(server)
+      .mockReturnValue({ ...server, pairingRevision: 74 })
+    const callOrchestrationWorkerServer = vi.fn(
+      async (...args: Parameters<QuirkyRuntimeService['callOrchestrationWorkerServer']>) => {
+        switch (args[1]) {
+          case 'status.get':
+            return runtimeStatus([
+              ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY,
+              ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY
+            ])
+          case 'orchestration.federationShow':
+            return { keptOpen: false }
+          case 'orchestration.federationStop':
+            return {
+              state: 'stopped',
+              alreadySettled: false,
+              processAction: 'closed_agent_terminal'
+            }
+          default:
+            throw new Error(`Unexpected relay method ${args[1]}`)
+        }
+      }
     )
     const runtime = {
       getOrchestrationDb: () => db,
       getRuntimeId: () => 'runtime-home',
-      resolveOrchestrationWorkerServer: () => server,
+      resolveOrchestrationWorkerServer: resolveServer,
       callOrchestrationWorkerServer
     } as unknown as QuirkyRuntimeService
     const method = ORCHESTRATION_WORKER_STOP_METHODS.find(
@@ -292,8 +313,14 @@ describe('federated transport safety', () => {
       orchestrationMutation: { requestId: 'request-stop' }
     } as never)
 
+    expect(callOrchestrationWorkerServer.mock.calls.map((call) => call[1])).toEqual([
+      'status.get',
+      'orchestration.federationShow',
+      'orchestration.federationStop'
+    ])
+
     for (const call of callOrchestrationWorkerServer.mock.calls) {
-      expect((call as unknown[])[5]).toEqual({ expectedEnvironmentPairingRevision: 73 })
+      expect(call[5]).toEqual({ expectedEnvironmentPairingRevision: 73 })
     }
   })
 })
@@ -310,6 +337,8 @@ function federatedDispatch(): FederatedDispatchRow {
     remote_terminal_handle: null,
     to_home_imported_sequence: 0,
     to_home_acknowledged_sequence: 0,
+    home_auto_release_at: null,
+    home_auto_release_state: null,
     created_at: '2026-08-27 00:00:00',
     updated_at: '2026-08-27 00:00:00'
   }

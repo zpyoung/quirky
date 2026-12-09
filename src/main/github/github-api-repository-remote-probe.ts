@@ -4,6 +4,8 @@ import {
   type GitHubRemoteIdentityProbeOptions,
   type LocalGitExecOptions
 } from './gh-utils'
+import { shouldProbeGitRemote } from '../git/remote-name-listing'
+import { resolveOriginWithStandIn } from '../git/origin-stand-in-remote'
 import {
   getEnterpriseGitHubRepoSlug,
   getEnterpriseGitHubRepoSlugForRemote
@@ -52,6 +54,13 @@ export async function getGitHubApiRepositoryForRemote(
   localGitOptions: LocalGitExecOptions = {},
   probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubApiRepository | null> {
+  // Why: skip remotes the listing says are absent; origin stays unconditional so its absence is definitive.
+  if (
+    remoteName !== 'origin' &&
+    !(await shouldProbeGitRemote(repoPath, remoteName, connectionId, localGitOptions))
+  ) {
+    return null
+  }
   // Why: generic PR resolution prefers upstream, but this API represents the
   // caller-selected remote exactly (#7331).
   const requireVerifiedSshProbe = probeOptions.requireVerifiedSshProbe === true
@@ -123,10 +132,14 @@ export async function getGitHubApiRepositoryForRemote(
   }
 }
 
+/** The repo origin names; a project whose origin is missing or a local path reads its stand-in remote. */
 export async function getOriginGitHubApiRepository(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubApiRepository | null> {
-  return getGitHubApiRepositoryForRemote(repoPath, 'origin', connectionId, localGitOptions)
+  return resolveOriginWithStandIn(repoPath, connectionId, localGitOptions, (name) =>
+    getGitHubApiRepositoryForRemote(repoPath, name, connectionId, localGitOptions, probeOptions)
+  )
 }
