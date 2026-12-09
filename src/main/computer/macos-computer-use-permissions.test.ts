@@ -3,6 +3,10 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  fakeSpawnDispatch,
+  type FakeSpawnOutcome
+} from '../../shared/__fixtures__/fake-spawned-child'
+import {
   openComputerUsePermissions,
   resetComputerUsePermissions
 } from './macos-computer-use-permissions'
@@ -22,6 +26,8 @@ const helperInfoPlistPath = join(helperAppPath, 'Contents', 'Info.plist')
 // The tccutil reset and the bundle-id read now run through `runProcess`, so the fake child has to
 // be one that promise settles on: stdout, then `close`.
 const plistBuddyStdout = vi.hoisted(() => ({ value: 'com.example.quirky.computer-use\n' }))
+// The status probe spawns the helper directly and reads its JSON from stdout.
+const helperStatusStdout = vi.hoisted(() => ({ value: '' }))
 let monotonicOffset = 0
 const gate = vi.hoisted((): { current: PermissionStatusGate | null } => ({ current: null }))
 
@@ -79,8 +85,14 @@ function fakeChild(stdout: string): Record<string, unknown> {
 
 vi.mock('child_process', () => ({
   execFileSync: vi.fn(),
-  spawn: vi.fn((file: string) =>
-    fakeChild(file === '/usr/libexec/PlistBuddy' ? plistBuddyStdout.value : '')
+  spawn: vi.fn((file: string, args?: readonly string[]) =>
+    fakeChild(
+      file === '/usr/libexec/PlistBuddy'
+        ? plistBuddyStdout.value
+        : args?.includes('--permission-status')
+          ? helperStatusStdout.value
+          : ''
+    )
   ),
   spawnSync: vi.fn()
 }))
@@ -269,9 +281,7 @@ describe('openComputerUsePermissions', () => {
 
   it('resets stale macOS TCC grants for the helper bundle id', async () => {
     resolveHelperAppPathMock.mockReturnValue('/Applications/Quirky Computer Use.app')
-    vi.mocked(readFile).mockResolvedValueOnce(
-      '{"accessibility":"not-granted","screenshots":"not-granted"}'
-    )
+    mockPermissionStatus('{"accessibility":"not-granted","screenshots":"not-granted"}')
     vi.mocked(spawnSync).mockReturnValue({ status: 0 } as ReturnType<typeof spawnSync>)
 
     await expect(resetComputerUsePermissions()).resolves.toEqual({
@@ -317,7 +327,7 @@ describe('setup helper launch window', () => {
   beforeEach(() => {
     vi.mocked(spawn)
       .mockReset()
-      .mockImplementation(fakeSpawnDispatch(() => ({})))
+      .mockImplementation(statusAwareSpawnDispatch(() => ({})))
     vi.mocked(spawnSync).mockClear()
     vi.mocked(mkdtemp).mockResolvedValue(permissionStatusTempDir)
     vi.mocked(stat).mockResolvedValue({} as Awaited<ReturnType<typeof stat>>)
@@ -388,9 +398,7 @@ describe('setup helper launch window', () => {
     await openComputerUsePermissions('accessibility')
     const statusLaunches = vi
       .mocked(spawn)
-      .mock.calls.filter(
-        ([, args]) => Array.isArray(args) && args.includes('--permission-status-file')
-      )
+      .mock.calls.filter(([, args]) => Array.isArray(args) && args.includes('--permission-status'))
     expect(statusLaunches).toHaveLength(1)
   })
 
@@ -434,7 +442,7 @@ describe('setup helper launch window', () => {
       if (program === '/usr/bin/open') {
         spawnedAt.push(performance.now())
       }
-      return fakeSpawnDispatch(() => ({}))(program, Array.isArray(args) ? args : [])
+      return statusAwareSpawnDispatch(() => ({}))(program, Array.isArray(args) ? args : [])
     })
     await openComputerUsePermissions('accessibility')
     // Timers truncate fractional delays, so this one would fire half a millisecond early.
@@ -464,7 +472,7 @@ describe('setup helper launch window', () => {
       if (program === '/usr/bin/open') {
         spawnedAt.push(performance.now())
       }
-      return fakeSpawnDispatch(() => ({}))(program, Array.isArray(args) ? args : [])
+      return statusAwareSpawnDispatch(() => ({}))(program, Array.isArray(args) ? args : [])
     })
     await openComputerUsePermissions('accessibility')
     pkillDelayMs = 0
@@ -479,7 +487,7 @@ describe('setup helper launch window', () => {
     mockPermissionStatus('{"accessibility":"granted","screenshots":"granted"}')
     await gate.current!.read()
     vi.mocked(spawn).mockImplementation(
-      fakeSpawnDispatch((program, args) =>
+      statusAwareSpawnDispatch((program, args) =>
         program === '/usr/bin/tccutil' && args[1] === 'ScreenCapture' ? { code: 1 } : {}
       )
     )
@@ -496,7 +504,17 @@ describe('setup helper launch window', () => {
 
 function mockPermissionStatus(json: string): void {
   vi.mocked(spawnSync).mockReturnValue({ status: 0 } as ReturnType<typeof spawnSync>)
-  vi.mocked(readFile).mockResolvedValue(json)
+  helperStatusStdout.value = json
+}
+
+function statusAwareSpawnDispatch(
+  resolve: (program: string, args: readonly string[]) => FakeSpawnOutcome
+): ReturnType<typeof fakeSpawnDispatch> {
+  return fakeSpawnDispatch((program, args) =>
+    args.includes('--permission-status')
+      ? { stdout: helperStatusStdout.value }
+      : resolve(program, args)
+  )
 }
 
 function setPlatform(platform: NodeJS.Platform): void {
