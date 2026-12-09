@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { View, Text, ScrollView, TextInput, Pressable } from 'react-native'
 import { hostOs } from '../platform/host-os'
 import {
@@ -70,6 +71,8 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
     keyboardLift
   } = controller
   const accessoryBarKeepsKeyboard = useKeyboardPersistingTaps('always')
+  // An unmounting Pressable never fires onPressOut, so a held key would outlive its strip.
+  useEffect(() => stopAccessoryRepeat, [stopAccessoryRepeat])
   return (
     !activeMarkdownTab &&
     !activeFileTab &&
@@ -197,9 +200,7 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
                   if (!key.repeatable) {
                     return
                   }
-                  const input = createTerminalLiveAccessoryInput(key)
-                  void handleAccessoryKey(input)
-                  startAccessoryRepeat(input)
+                  startAccessoryRepeat(createTerminalLiveAccessoryInput(key))
                 }}
                 onPressOut={() => {
                   if (key.repeatable) {
