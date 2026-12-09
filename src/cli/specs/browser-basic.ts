@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
+import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser-wait-timeout'
 
 const TAB_TYPE_NOTES = [
   'Without --type, or with --type browser, this acts on browser tabs only. Any other --type works on that type of tab (terminal, editor, markdown, chat) or on every type (all), across every workspace unless --worktree is given.',
@@ -108,6 +109,9 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
       'fn',
       'state',
       'worktree'
+    ],
+    notes: [
+      `With a condition, --timeout is how long to wait for it (default ${BROWSER_WAIT_DEFAULT_TIMEOUT_MS} ms). Without one, --timeout is a plain pause.`
     ]
   },
   {

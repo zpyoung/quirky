@@ -14,6 +14,7 @@ import { BROWSER_SIDECAR_OWNER_ENV } from '../../shared/browser-sidecar-lifetime
 import { electronIsolatedProfileSwitches } from '../../shared/electron-isolated-profile-switches'
 import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-ozone-platform'
 import { sendQuirkydSidecarRequest } from './quirkyd-sidecar-runtime-client'
+import { browserWaitRequestTimeoutMs } from '../../shared/browser-wait-timeout'
 import { electronServeEnvironment } from './electron-serve-browser-environment'
 import {
   createElectronSidecarProfile,
@@ -247,7 +248,12 @@ export class ElectronServeBrowserProcess {
 
     let result: unknown
     try {
-      result = await sendQuirkydSidecarRequest(metadata, rpcMethod, params)
+      result = await sendQuirkydSidecarRequest(
+        metadata,
+        rpcMethod,
+        params,
+        method === 'browserWait' ? browserWaitRequestTimeoutMs(params.timeout) : undefined
+      )
     } catch (error) {
       if (
         targetPage &&
