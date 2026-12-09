@@ -9,27 +9,42 @@
 // `app.asar`. See `cli/appimage-payload-removal.ts` for the same bug at a call site short enough to
 // use the process-global flag.
 
-import { rm as nodeRm } from 'node:fs/promises'
+import * as nodeFsPromises from 'node:fs/promises'
 import { createRequire } from 'node:module'
 
-type Rm = typeof nodeRm
+type FsPromises = typeof nodeFsPromises
 
-let resolvedRm: Rm | undefined
+let resolvedPromises: FsPromises | undefined
 
-function resolveRm(): Rm {
+function nativePromises(): FsPromises {
+  if (resolvedPromises) {
+    return resolvedPromises
+  }
   try {
     // Why require and not an import: `original-fs` only exists inside Electron, so vitest, the
     // `quirky` CLI and the plain-node entrypoints must resolve `node:fs/promises` instead — and there
     // the shim does not exist either, so plain `fs` is already asar-transparent.
-    const originalFs = createRequire(__filename)('original-fs') as { promises?: { rm?: Rm } }
-    return typeof originalFs.promises?.rm === 'function' ? originalFs.promises.rm : nodeRm
+    const originalFs = createRequire(__filename)('original-fs') as { promises?: FsPromises }
+    resolvedPromises =
+      typeof originalFs.promises?.rm === 'function' ? originalFs.promises : nodeFsPromises
   } catch {
-    return nodeRm
+    resolvedPromises = nodeFsPromises
   }
+  return resolvedPromises
 }
 
+// Why no gate: callers pass OS-listed paths (explorer and files.* mutations), which name an archive
+// itself, never an entry inside one.
 /** `fs.promises.rm` that sees a `*.asar` as the file it is rather than as a directory. */
-export const rm: Rm = (path, options) => {
-  resolvedRm ??= resolveRm()
-  return resolvedRm(path, options)
-}
+export const rm: FsPromises['rm'] = (path, options) => nativePromises().rm(path, options)
+
+/** `fs.promises.copyFile` that copies a `*.asar` as the file it is. */
+export const copyFile: FsPromises['copyFile'] = (src, dest, mode) =>
+  nativePromises().copyFile(src, dest, mode)
+
+/** `fs.promises.lstat` that reports a `*.asar` as a file. */
+export const lstat: FsPromises['lstat'] = (path, options) => nativePromises().lstat(path, options)
+
+/** `fs.promises.realpath` that resolves a `*.asar` as a file. */
+export const realpath: FsPromises['realpath'] = (path, options) =>
+  nativePromises().realpath(path, options)

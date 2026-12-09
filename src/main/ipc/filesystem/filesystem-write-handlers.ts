@@ -1,5 +1,6 @@
 import { ipcMain, shell } from 'electron'
-import { lstat, rm } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
+import { rm } from '../../asar-transparent-fs'
 import type { SshMutationExpectation } from '../../../shared/ssh-types'
 import { assertSshMutationExpectation } from '../../ssh/connection/ssh-connection-generation'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
