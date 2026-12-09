@@ -489,6 +489,7 @@ describe('useSourceControlHostedReviewCreation', () => {
         activeRepoPath: '/repo',
         activeWorktreeId: 'wt-1',
         branchName: 'fix-readme-typo',
+        currentHeadOid: null,
         effectiveBaseRef: 'main',
         fallbackGitHubPRNumber: null,
         getHostedReviewCreationEligibility: getEligibility,
