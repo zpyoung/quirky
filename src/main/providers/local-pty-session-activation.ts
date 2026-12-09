@@ -76,11 +76,13 @@ export function activateLocalPtySession(args: {
 
   const emitIngressData = (emission: PtyIngressEmission): void => {
     const sequenceChars = emission.rawEndSeq - emission.rawStartSeq
+    const { onData } = getOptions()
     if (emission.transformed || sequenceChars !== emission.data.length) {
-      getOptions().onData?.(id, emission.data, Date.now(), sequenceChars, true)
+      onData?.(id, emission.data, Date.now(), sequenceChars, true)
     } else {
-      getOptions().onData?.(id, emission.data, Date.now())
+      onData?.(id, emission.data, Date.now())
     }
+    const runtimeFed = onData ? true : undefined
     for (const cb of dataListeners) {
       cb(
         emission.transformed || sequenceChars !== emission.data.length
@@ -89,9 +91,10 @@ export function activateLocalPtySession(args: {
               data: emission.data,
               sequenceChars,
               seq: emission.rawEndSeq,
-              transformed: true
+              transformed: true,
+              runtimeFed
             }
-          : { id, data: emission.data }
+          : { id, data: emission.data, runtimeFed }
       )
     }
   }
@@ -150,9 +153,10 @@ export function activateLocalPtySession(args: {
     // Why: release the master ptmx fd on natural exit, else a clean exit leaks the fd until GC. See docs/fix-pty-fd-leak.md.
     destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
     ptyReportsChildExitStatus.delete(id)
-    getOptions().onExit?.(id, exitCode, incarnationId, cause)
+    const { onExit } = getOptions()
+    onExit?.(id, exitCode, incarnationId, cause)
     for (const cb of exitListeners) {
-      cb({ id, code: exitCode, incarnationId, cause })
+      cb({ id, code: exitCode, incarnationId, cause, runtimeFed: onExit ? true : undefined })
     }
   })
   if (onExitDisposable) {

@@ -1,3 +1,5 @@
+import type { PtyMainBufferSnapshot } from '../../shared/pty-main-buffer-snapshot'
+import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import type {
   AgentProviderSessionMetadata,
@@ -84,7 +86,7 @@ export type PtyApi = {
     isAlternateScreen?: boolean
     replay?: string
     sessionExpired?: boolean
-    coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
+    coldRestore?: TerminalColdRestore
     startupCwdFallback?: { kind: 'worktree'; cwd: string }
     agentResumeUnavailable?: true
     /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
@@ -181,29 +183,7 @@ export type PtyApi = {
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
-  ) => Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    seq?: number
-    /** Start of main's pending renderer-delivery queue at snapshot time
-     *  (equals `seq` when empty) — bounds the renderer's post-restore
-     *  duplicate window. */
-    pendingDeliveryStartSeq?: number
-    source?: 'headless' | 'renderer'
-    alternateScreen?: boolean
-    /** Authoritative normal buffer paired with an alternate-screen frame. */
-    scrollbackAnsi?: string
-    /** Trailing incomplete escape the emulator ingested; the restorer must
-     *  write it after its post-replay resets, last before live chunks. */
-    pendingEscapeTailAnsi?: string
-    /** Effective kitty flags the snapshot owner proved at `seq`. Absent means
-     *  unknown; consumers must not turn that into a known `0`. */
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null>
+  ) => Promise<PtyMainBufferSnapshot | null>
   getRendererDeliveryDebugSnapshot: () => Promise<{
     pendingPtyCount: number
     pendingChars: number

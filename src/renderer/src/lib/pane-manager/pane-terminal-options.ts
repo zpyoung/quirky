@@ -24,6 +24,10 @@ export function resolveTerminalBoldBrightColors(value: boolean | undefined): boo
   return value !== false
 }
 
+export function resolveTerminalScrollOnUserInput(value: boolean | undefined): boolean {
+  return value !== false
+}
+
 export function resolveTerminalCursorInactiveStyle(
   cursorStyle: TerminalCursorStyle | undefined
 ): TerminalCursorInactiveStyle {
@@ -31,6 +35,12 @@ export function resolveTerminalCursorInactiveStyle(
   // extra strokes in blurred panes; only block cursors benefit from outline.
   return (cursorStyle ?? 'block') === 'block' ? 'outline' : (cursorStyle ?? 'block')
 }
+
+// xterm only hands CSI 14t/16t to the capability reply handler when these window ops are enabled.
+export const PANE_TERMINAL_WINDOW_OPTIONS = {
+  getWinSizePixels: true,
+  getCellSizePixels: true
+} as const
 
 export function buildDefaultTerminalOptions(): ITerminalOptions {
   const cursorStyle: TerminalCursorStyle = 'block'
@@ -51,6 +61,7 @@ export function buildDefaultTerminalOptions(): ITerminalOptions {
     // terminal, so a small multiplier keeps row-per-wheel movement familiar.
     scrollSensitivity: DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
     fastScrollSensitivity: DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
+    scrollOnUserInput: true,
     allowTransparency: false,
     // Initial value only; applyTerminalAppearance re-gates by background luminance (#7934) before any content paints.
     minimumContrastRatio: LIGHT_BG_MIN_CONTRAST,

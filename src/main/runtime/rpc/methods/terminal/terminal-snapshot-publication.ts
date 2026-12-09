@@ -100,6 +100,7 @@ type SnapshotVariableMeta = Pick<
   | 'kittyKeyboardFlags'
   | 'alternateScreen'
   | 'terminalOwner'
+  | 'lastTitle'
 >
 
 /** Narrowed to the one method this reads, so a caller can hand it a buffer source and nothing else. */
@@ -130,6 +131,7 @@ export type MobileSnapshotByteBudget = {
     | 'kittyKeyboardFlags'
     | 'alternateScreen'
     | 'terminalOwner'
+    | 'lastTitle'
     | 'truncatedByByteBudget'
   >
 }
@@ -188,6 +190,7 @@ function budgetedPublication(
     kittyKeyboardFlags: serialized.kittyKeyboardFlags,
     alternateScreen: serialized.alternateScreen,
     terminalOwner: serialized.terminalOwner,
+    lastTitle: serialized.lastTitle,
     data
   }
 }

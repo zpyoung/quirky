@@ -55,6 +55,7 @@ export class Session {
       scrollback: opts.scrollback,
       wslDistro: opts.wslDistro,
       historySeedChunks: opts.historySeedChunks,
+      historySeedAfterContent: opts.historySeedAfterContent,
       subprocess: this.subprocess,
       isAlive: () => !this._disposed && this._state !== 'exited'
     })
@@ -101,6 +102,10 @@ export class Session {
 
   get shellState(): ShellReadyState {
     return this.shellReady.state
+  }
+
+  get historySeedShellPosition(): string | undefined {
+    return this.output.historySeedShellPosition
   }
 
   get historySeeded(): boolean | undefined {

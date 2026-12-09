@@ -112,7 +112,13 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       ...(onParsed ? { onParsed } : {}),
       // Why: every scheduler write claims one child so a split delivery is credited only after all children parse or discard.
       ackCredit: takeCurrentTerminalDeliveryCredit() ?? undefined,
-      onBackgroundBacklogDropped: session.markHiddenOutputRestoreNeeded,
+      onBackgroundBacklogDropped: (dropped) => {
+        session.markHiddenOutputRestoreNeeded()
+        // xterm never parses the dropped chunks, so their pixel-size queries need the scan
+        for (const chunk of dropped) {
+          session.respondToDiscardedPixelSizeQueries(chunk.data)
+        }
+      },
       latencySensitive:
         !foreground || parseHiddenStartupOutput
           ? true

@@ -60,6 +60,7 @@ import type { HostScopedWorktreeKey } from '../../../shared/worktree/host-qualif
 import { RuntimeConstructionServices } from './runtime-construction-services'
 
 export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServices {
+  protected abstract claimIdleShellPromptForPty(ptyId: string): Promise<boolean>
   protected readonly runtimeId = randomUUID()
 
   protected readonly startedAt = Date.now()
@@ -335,7 +336,8 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     (ptyId) => this.getPtyAgent(ptyId),
     (ptyId, data, inputKind) =>
       this.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
-      writeRefused('provider_cannot_settle')
+      writeRefused('provider_cannot_settle'),
+    (ptyId) => this.claimIdleShellPromptForPty(ptyId)
   )
 
   // Why one source: every tui-idle site must read the same evidence, or they rank one pane differently.

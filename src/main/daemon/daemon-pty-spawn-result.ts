@@ -5,6 +5,7 @@ import { retireUnexpectedAttachOnlySpawn } from './daemon-attach-only-retirement
 import { DaemonPtySpawnRequest, type DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import { providerSequenceFromCreateOrAttach } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from './daemon-history-recovery-freeze'
+import { coldRestoreWithShellPosition } from './cold-restore-payload-cache'
 import { getRecoveredHistorySeedSegments } from './terminal-history-seed-segments'
 import { SessionNotFoundError, type CreateOrAttachResult } from './types'
 import type { PtySpawnResult } from '../providers/pty-provider-contract'
@@ -103,26 +104,19 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     let pid = typeof result.pid === 'number' && result.pid > 0 ? result.pid : null
 
     // Why: check sticky cache first — StrictMode double-mounts call spawn twice; the second call (isNew=false) must still return cached cold restore data.
-    const cachedRestore = this.coldRestoreCache.get(sessionId)
-    if (cachedRestore) {
-      // Why: wake-after-sleep lands here too; sleep dropped active tracking + the history writer, so re-register both or the next sleep/wake restores a blank terminal.
-      this.activeSessionIds.add(sessionId)
-      if (this.historyManager && !historyRecovery.identityChanged) {
-        const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-        if (historyRecovery.unreadableSessionId === sessionId) {
-          this.historyManager.suspendSession(sessionId, recoveryFreeze)
-        } else {
-          this.historyManager.reopenSession(sessionId, recoveryFreeze)
-        }
-      }
+    const cachedRestore = this.recoverCachedColdRestore(sessionId, result, historyRecovery)
+    if (cachedRestore?.kind === 'cold') {
       return finalizeSpawnResult({
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,
-        coldRestore: cachedRestore,
+        coldRestore: cachedRestore.payload,
         ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
         ...(!result.isNew ? { isReattach: true } : {})
       })
+    }
+    if (cachedRestore?.kind === 'live') {
+      restoreInfo = null
     }
 
     // Why: the probe→createOrAttach gap is racy — the session can exit in between, so re-detect to match the unprobed restore path.
@@ -162,6 +156,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         this.initialCwds.set(sessionId, effectiveCwd)
       }
     } else if (
+      !cachedRestore &&
       !historyRecovery.identityChanged &&
       !result.isNew &&
       result.historySeeded === false
@@ -176,7 +171,9 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
 
     // Cold restore: daemon made a new session but disk history shows an unclean shutdown → return saved scrollback.
     if (restoreInfo && (result.isNew || result.historySeeded === false)) {
-      const coldRestore = this.buildColdRestorePayload(restoreInfo)
+      const recovered = this.buildColdRestorePayload(restoreInfo)
+      const coldRestore =
+        recovered && coldRestoreWithShellPosition(recovered, result.historySeedShellPosition)
       const canReanchorHistory =
         !historySeedSegments || historySeedSegments.length === 0 || result.historySeeded === true
       // Why: registerWriter (not openSession) avoids deleting checkpoint.json — the only recovery data if the revived daemon crashes before the next tick.

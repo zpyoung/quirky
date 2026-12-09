@@ -9,6 +9,12 @@ __quirky_ready_marker=""
 __quirky_has_feature ready && __quirky_ready_marker=1
 unset _quirky_shell_features
 unset -f __quirky_has_feature
+# A system bashrc may already run ble.sh; it never exports this state, so exported copies are inherited.
+for __quirky_ble_var in _ble_attached _ble_decode_bind_state; do
+  [[ -n "${!__quirky_ble_var+set}" ]] || continue
+  case "$(declare -p "$__quirky_ble_var" 2>/dev/null)" in "declare -x"*) unset "$__quirky_ble_var" ;; esac
+done
+unset __quirky_ble_var
 [[ -f /etc/profile ]] && source /etc/profile
 if [[ -f "$HOME/.bash_profile" ]]; then
   source "$HOME/.bash_profile"
@@ -174,6 +180,21 @@ if [[ -n "${QUIRKY_CLAUDE_PROFILE_POINTER:-}" && -n "${__quirky_claude_binary:-}
 fi
 unset __quirky_claude_binary
 
+__quirky_osc133_cwd_report() {
+  if [[ "$PWD" != "${__quirky_cwd_reported-}" ]]; then
+    __quirky_cwd_reported=$PWD
+    local LC_ALL=C __quirky_e= __quirky_c __quirky_i
+    for (( __quirky_i = 0; __quirky_i < ${#PWD}; __quirky_i++ )); do
+      __quirky_c=${PWD:__quirky_i:1}
+      case $__quirky_c in
+        [A-Za-z0-9/._~-]) __quirky_e+=$__quirky_c ;;
+        *) builtin printf -v __quirky_c '%d' "'$__quirky_c"; builtin printf -v __quirky_c '%%%02X' $(( __quirky_c & 255 )); __quirky_e+=$__quirky_c ;;
+      esac
+    done
+    __quirky_cwd_encoded=$__quirky_e
+  fi
+  builtin printf '\033]7;file://localhost%s\007' "${__quirky_cwd_encoded-}"
+}
 # Why: emit OSC 133 C/D so terminal-command-lifecycle can drop stale agent
 # status when the foreground command exits — mirrors the zsh daemon wrapper.
 # Without this, bash users (default on most Linux distros) keep a stuck
@@ -182,6 +203,7 @@ __quirky_initializing_wrapper=1
 __quirky_osc133_precmd() {
   local exit_code=$?
   __quirky_in_prompt_command=1
+  __quirky_osc133_cwd_report
   if [[ -n "${__quirky_in_command:-}" ]]; then
     printf "\033]133;D;%s\007" "$exit_code"
     unset __quirky_in_command
@@ -252,8 +274,17 @@ __quirky_osc133_epilogue() {
   trap '__quirky_osc133_preexec' DEBUG
   # Readline renders PS1 after entering raw mode; prompt hooks still run in cooked mode.
   if [[ -n "$__quirky_ready_marker" ]]; then
-    PS1="${PS1-}"'\[\e]777;quirky-shell-ready\a\]'
-    __quirky_ready_marker=""
+    # Attached ble.sh (0.3+) discards Bash's own prompt output and owns the TTY, so print directly.
+    if [[ -n "${_ble_attached-}" ]]; then
+      # Its first render runs this before the key decoder attaches; wait for a later prompt.
+      if [[ "${_ble_decode_bind_state:-none}" != none ]]; then
+        printf "\033]777;quirky-shell-ready\007"
+        __quirky_ready_marker=""
+      fi
+    else
+      PS1="${PS1-}"'\[\e]777;quirky-shell-ready\a\]'
+      __quirky_ready_marker=""
+    fi
   fi
 }
 # Finish bash-preexec's deferred install now; composing PROMPT_COMMAND would strand its install string.
@@ -403,8 +434,6 @@ __quirky_finish_legacy_prompt_dispatch() {
       eval "$__quirky_suffix_part"
     done
   fi
-  trap '__quirky_osc133_preexec' DEBUG
-  unset __quirky_in_legacy_prompt_wrapper
 }
 __quirky_normalize_prompt_command() {
   [[ -z "${__quirky_prompt_command_normalized:-}" ]] || return 0
@@ -426,7 +455,8 @@ __quirky_normalize_prompt_command() {
     __quirky_prompt_status_variable="__quirky_prompt_status_$$"
     __quirky_prompt_status_capture_command="$__quirky_prompt_status_variable=\$?"
     __quirky_prompt_status_value="\${$__quirky_prompt_status_variable}"
-    PROMPT_COMMAND="$__quirky_prompt_status_capture_command; __quirky_prompt_status=$__quirky_prompt_status_value"'; __quirky_prompt_had_functrace=""; if [[ -o functrace ]]; then __quirky_prompt_had_functrace=1; set +T; fi; __quirky_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__quirky_prompt_had_functrace" ]] || set -T; unset __quirky_prompt_had_functrace; __quirky_run_prompt_command_array; __quirky_finish_legacy_prompt_dispatch'
+    # Why: a changed DEBUG trap misses the capture command, and bash <= 4.3 reverts traps set in functions.
+    PROMPT_COMMAND="$__quirky_prompt_status_capture_command; __quirky_in_legacy_prompt_wrapper=1; __quirky_prompt_status=$__quirky_prompt_status_value"'; __quirky_prompt_had_functrace=""; if [[ -o functrace ]]; then __quirky_prompt_had_functrace=1; set +T; fi; __quirky_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__quirky_prompt_had_functrace" ]] || set -T; unset __quirky_prompt_had_functrace; __quirky_run_prompt_command_array; __quirky_finish_legacy_prompt_dispatch; trap __quirky_osc133_preexec DEBUG; unset __quirky_in_legacy_prompt_wrapper'
   fi
 }
 __quirky_prepend_prompt_command() {

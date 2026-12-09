@@ -9,6 +9,7 @@ import {
 import type { PtyDataMeta } from '../pty-dispatcher'
 import {
   DEFAULT_DA1_RESPONSE,
+  replyTerminalPixelSizeQuery,
   sendTerminalOscColorQueryReplies
 } from '../terminal-capability-replies'
 
@@ -134,7 +135,13 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
         session.sendDesktopQueryReplyImmediate(`\x1b[${row};${col}R`)
       } else if (sequence === '\x1b[c' || sequence === '\x1b[0c') {
         session.sendDesktopQueryReplyImmediate(DEFAULT_DA1_RESPONSE)
-      } else {
+      } else if (
+        !replyTerminalPixelSizeQuery(
+          session.pane.terminal,
+          session.sendDesktopQueryReplyImmediate,
+          sequence
+        )
+      ) {
         unansweredQueryData += sequence
       }
     }

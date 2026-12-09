@@ -29,7 +29,7 @@ export type WriteTerminalOutputOptions = {
   onParsed?: TerminalOutputParsedCallback
   /** Parse-deferred delivery ACK (terminal-pty-ack-gate). MUST be invoked when the chunk is parsed OR discarded by any drop path; fire-once, so double invocation is safe but omission permanently shrinks main's in-flight window. */
   ackCredit?: () => void
-  onBackgroundBacklogDropped?: () => void
+  onBackgroundBacklogDropped?: (dropped: readonly { data: string }[]) => void
   latencySensitive?: boolean
   forceForegroundRefresh?: boolean
   followupForegroundRefresh?: boolean
@@ -70,7 +70,7 @@ export type QueueEntry = {
   chunks: QueueChunk[]
   chunkIndex: number
   queuedChars: number
-  onBackgroundBacklogDropped?: () => void
+  onBackgroundBacklogDropped?: (dropped: readonly { data: string }[]) => void
   backgroundBacklogDropped: boolean
   highPriority: boolean
   foregroundHold: boolean
@@ -235,7 +235,8 @@ export function registerTerminalBacklogRecovery(
   }
 }
 
-export function discardTerminalOutput(terminal: TerminalOutputTarget): void {
+/** Drops queued writes and returns the ones xterm never received. */
+export function discardTerminalOutput(terminal: TerminalOutputTarget): readonly { data: string }[] {
   exposeDebugApi()
   const entry = queuedByTerminal.get(terminal)
   if (entry) {
@@ -248,4 +249,5 @@ export function discardTerminalOutput(terminal: TerminalOutputTarget): void {
   // Why: cancel the watch without masquerading as parse progress; replay guards use real completions to tell slow from wedged.
   cancelTerminalWriteStallWatch(terminal)
   recordQueueDebugPressure()
+  return entry ? entry.chunks.slice(entry.chunkIndex) : []
 }

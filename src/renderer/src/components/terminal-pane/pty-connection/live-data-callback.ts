@@ -60,7 +60,6 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         return
       }
     }
-    session.respondToTerminalPixelSizeQueries(data)
     observeTerminalBracketedPasteModeOutput(session.pane.terminal, data)
     // Why: under main side-effect authority these facts arrive via pty:sideEffect; byte-scanning here would double-fire. Remote PTYs / kill-switch-off keep this path.
     if (!session.mainSideEffectAuthority) {
@@ -89,6 +88,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
     // Post-restore reconciliation: drop chunks the snapshot covers, force a fresh restore for unmappable seq gaps; runs after byte observers, before any xterm write.
     const reconciliation = session.reconcileChunkAgainstRestoredSnapshot(data, meta)
     if (reconciliation.action === 'drop-duplicate') {
+      session.respondToDiscardedPixelSizeQueries(data)
       return
     }
     if (reconciliation.action === 'force-fresh-restore') {
@@ -101,6 +101,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         // Why: capture in-flight BEFORE the mark — on a visible pane the mark starts the restore synchronously and must not flag itself.
         const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
         session.markHiddenOutputRestoreNeeded()
+        session.respondToDiscardedPixelSizeQueries(data)
         if (restoreWasInFlight) {
           session.hiddenOutputRestoreFreshSnapshotNeeded = true
         }
@@ -125,14 +126,22 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       : session.getHiddenRendererDataAfterOrderedSeq(rendererData, rendererMeta)
     if (orderedRendererData === null) {
       // Why: renderer filtering can't map cleaned text back to raw seq offsets; rebuild from main instead of risking stale bytes.
+      session.respondToDiscardedPixelSizeQueries(rendererData)
       session.markHiddenOutputRestoreNeeded()
       session.schedulePendingStartupCommandDelivery()
       return
     }
-    if (!foreground && orderedRendererData.length === 0) {
-      session.recordRendererOrderedSeq(rendererMeta)
-      session.schedulePendingStartupCommandDelivery()
-      return
+    if (!foreground) {
+      if (orderedRendererData.length < rendererData.length) {
+        session.respondToDiscardedPixelSizeQueries(
+          rendererData.slice(0, rendererData.length - orderedRendererData.length)
+        )
+      }
+      if (orderedRendererData.length === 0) {
+        session.recordRendererOrderedSeq(rendererMeta)
+        session.schedulePendingStartupCommandDelivery()
+        return
+      }
     }
     // Keep source order aligned with sibling producers; xterm's async write buffer made the old inversion latent.
     if (pendingForegroundQuery?.oscColorQueryData) {
@@ -163,9 +172,12 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         }
         session.queueLiveChunkDuringRestore(orderedRendererData, rendererMeta)
         session.requestHiddenOutputRestoreIfNeeded()
-      } else if (session.hiddenOutputRestoreInFlight) {
-        session.hiddenOutputRestoreNeeded = true
-        session.hiddenOutputRestoreFreshSnapshotNeeded = true
+      } else {
+        session.respondToDiscardedPixelSizeQueries(orderedRendererData)
+        if (session.hiddenOutputRestoreInFlight) {
+          session.hiddenOutputRestoreNeeded = true
+          session.hiddenOutputRestoreFreshSnapshotNeeded = true
+        }
       }
       // Why: hidden chunks with a restore already latched are dropped; the reveal snapshot covers their bytes.
     } else {
