@@ -279,6 +279,7 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
           launchOpts,
           effectiveLaunchConfig,
           launchToken,
+          adoptedStablePane,
           presentation,
           opts,
           tabId,
