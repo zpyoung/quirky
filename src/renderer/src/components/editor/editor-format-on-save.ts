@@ -13,7 +13,6 @@ import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffe
 import type { EditorFormatResult } from '../../../../shared/editor-formatter'
 import type { AppStoreApi } from './editor-save-queue'
 import type { EditorSaveTrigger } from './editor-save-disk-precondition'
-import { hasEditorBytesDraft } from './editor-bytes-documents'
 import { adoptEditorSaveText } from './editor-save-text-transform'
 
 export function editorFormatOnSave(
@@ -28,7 +27,6 @@ export function editorFormatOnSave(
   if (
     store.getState().settings?.editorFormatOnSave !== true ||
     trigger === 'restart' ||
-    hasEditorBytesDraft(file.id) ||
     !worktreeId
   ) {
     return null
