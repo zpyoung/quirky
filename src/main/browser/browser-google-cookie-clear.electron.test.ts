@@ -41,7 +41,7 @@ it('clears Google paths/partitions and preserves other sites across a graceful E
       import { browserSessionRegistry as registry } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-session-registry.ts'))}
       import { loadBrowserSessionMeta, persistBrowserSessionMeta } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-session-meta-store.ts'))}
       import { resolveChromiumCookiesPath } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/chromium-cookie-path.ts'))}
-      import { clearGoogleCookiesFromPartition } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/cookies/browser-google-cookie-clear.ts'))}
+      import { clearGoogleCookiesFromPartition } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-google-cookie-clear.ts'))}
       app.setPath('userData', ${JSON.stringify(join(root, 'user-data'))})
       const deadline = setTimeout(() => app.exit(2), 30000)
       async function run() {

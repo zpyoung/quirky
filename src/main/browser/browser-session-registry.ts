@@ -42,6 +42,7 @@ import {
   forgetBrowserSessionCookies,
   restoreBrowserSessionCookiesForPartition
 } from './browser-session-cookie-persistence'
+import { withCookieMutationLock } from './browser-cookie-import-clear'
 import { cancelBrowserWebAuthnAccountRequestsForSession } from './browser-webauthn-account-picker'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { markBrowserIdentityMigrationNoticePending } from './browser-identity-mode-store'
@@ -339,7 +340,7 @@ class BrowserSessionRegistry {
 
       const sess = session.fromPartition(this.defaultPartition)
       await clearWithSessionCookieSnapshotReset(this.defaultPartition, () =>
-        sess.clearStorageData({ storages: ['cookies'] })
+        withCookieMutationLock(sess, () => sess.clearStorageData({ storages: ['cookies'] }))
       )
       return true
     } catch {

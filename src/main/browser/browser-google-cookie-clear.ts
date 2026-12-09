@@ -3,7 +3,7 @@ import { browserSessionRegistry } from './browser-session-registry'
 import { session, type Cookies } from 'electron'
 import type { GoogleCookieClearResult } from '../../shared/browser-google-cookie-clear'
 import { withCookieMutationLock } from './browser-cookie-import-clear'
-import { clearWithSessionCookieSnapshotReset } from './browser-session-cookie-persistence'
+import { clearPartialWithSessionCookieSnapshot } from './browser-session-cookie-persistence'
 import {
   cookieRemovalUrl,
   isNonTransplantableCookieDomain,
@@ -47,13 +47,22 @@ export async function clearGoogleCookies(
   })
 }
 
-export function clearGoogleCookiesFromPartition(
+export async function clearGoogleCookiesFromPartition(
   partition: string,
   validate?: () => void
 ): Promise<GoogleCookieClearResult> {
-  return clearWithSessionCookieSnapshotReset(partition, () =>
-    clearGoogleCookies(session.fromPartition(partition), validate)
+  const target = session.fromPartition(partition)
+  // A clear revoked midway (the profile or route changed) reports 'unverified' and persists nothing.
+  const { result, persisted } = await clearPartialWithSessionCookieSnapshot(
+    partition,
+    {
+      match: (cookie) => isNonTransplantableCookieDomain(cookie.domain),
+      shouldPersist: (live) => live !== 'unverified'
+    },
+    () => clearGoogleCookies(target, validate)
   )
+  // The saved session cookies may still sign Google back in on restart: not a success.
+  return persisted || (result !== 'cleared' && result !== 'empty') ? result : 'unverified'
 }
 
 export function clearGoogleCookiesForRuntimeProfile(
