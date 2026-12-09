@@ -66,6 +66,7 @@ export function renderProjectSettingsSections(context: SettingsRenderContext): R
                   : undefined
               }
               removalScope={getSettingsProjectRemovalScope(settingsProject)}
+              removalSetups={settingsProject.setups}
               isLocalWindowsProject={
                 getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
                 terminal.isWindowsTerminalHost
