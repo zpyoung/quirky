@@ -59,7 +59,8 @@ export function agentLaunchOverridesToSessionOptionValues(
 ): Record<string, SessionOptionValue> | undefined {
   const model = overrides?.model?.trim()
   if (!model) {
-    return undefined
+    const permission = overrides?.optionValues?.permissionMode
+    return typeof permission === 'string' ? { permissionMode: permission } : undefined
   }
   return {
     ...normalizedOptionValues(overrides?.optionValues),

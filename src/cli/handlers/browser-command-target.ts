@@ -1,5 +1,6 @@
 import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/runtime-types'
+import { readCopiedTabField } from '../copied-tab-reference'
 import { getOptionalStringFlag, getPresentStringFlag } from '../flags'
 import type { RuntimeClient } from '../runtime-client'
 import { RuntimeClientError } from '../runtime/types'
@@ -62,7 +63,8 @@ async function getBrowserPageTarget(
   cwd: string,
   client: RuntimeClient
 ): Promise<BrowserCliTarget> {
-  const page = getOptionalStringFlag(flags, 'page')
+  const pageFlag = getOptionalStringFlag(flags, 'page')
+  const page = pageFlag ? (readCopiedTabField(pageFlag, 'browserPageId') ?? pageFlag) : undefined
   if (!page) {
     return { worktree: await getBrowserWorktreeSelector(flags, cwd, client) }
   }

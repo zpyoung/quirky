@@ -128,6 +128,8 @@ export abstract class RuntimeWorkspaceCatalog extends QuirkyRuntimeWithReadKitty
       store,
       scanRepo: (repo, projectRuntimeByRepoId) =>
         this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
+      getCachedRows: (repo) =>
+        this.worktreeScanCache.get(`${repo.id}\0${getRepoExecutionHostId(repo)}`)?.result.worktrees,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
         listRuntimeFolderWorkspaces(store, repo, repoOwnerCount)
     }

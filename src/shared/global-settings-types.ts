@@ -18,6 +18,7 @@ import type { TerminalCustomTheme } from './terminal-custom-themes'
 import type { UiLanguage } from './ui-language'
 import type { GlobalWindowsRuntimeDefault } from './project-execution-runtime'
 import type { PersistedNativeChatSessionOptions } from './native-chat-session-options'
+import type { AgentLaunchDefaults } from './agent-launch-picker-defaults'
 import type { AgentChatPermissionMode } from './agent-chat-permission-mode'
 import type { ComputerAwakeMode } from './computer-awake-mode'
 import type { CommitMessageAiSettings } from './commit-message-ai-types'
@@ -48,6 +49,7 @@ import type {
   TaskViewPresetId
 } from './ui-chrome-types'
 import type { WorktreeVisibilityDefaults } from './repo-types'
+import type { WorkspaceCleanupRules } from './workspace-cleanup-policy'
 import type { ApprovalCategory } from './public-rpc/public-method-spec'
 import type { SavedPeer } from './consult/consult-saved-peer'
 
@@ -68,6 +70,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
   worktreeVisibilityDefaults?: WorktreeVisibilityDefaults
+  /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
+  workspaceCleanupPolicy?: WorkspaceCleanupRules
+  /** Host-owned, off by default: trash the Claude Code transcripts of workspaces that no longer exist. */
+  deleteAgentTranscriptsWithWorkspace?: boolean
   /** Per-host overrides keyed by ExecutionHostId. Effective value for a
    *  host-varying setting is `host override ?? client default`. */
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
@@ -473,6 +479,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   }
   /** Per-agent default CLI arguments appended after the binary/path and before prompts. */
   agentDefaultArgs?: Partial<Record<TuiAgent, string>>
+  agentLaunchDefaults?: AgentLaunchDefaults
   /** Per-agent launch environment defaults used when yolo mode is exposed as env. */
   agentDefaultEnv?: Partial<Record<TuiAgent, Record<string, string>>>
   /** One-shot guard for adding yolo-mode default args to untouched agent launch profiles. */

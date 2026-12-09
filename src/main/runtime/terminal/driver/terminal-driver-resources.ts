@@ -189,7 +189,7 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
           return scoped
         }
         try {
-          return await this.resolveWorktreeSelector(selector)
+          return await this.resolveWorkspaceSelector(selector)
         } catch (error) {
           const id = selector.startsWith('id:') ? selector.slice(3) : null
           if (

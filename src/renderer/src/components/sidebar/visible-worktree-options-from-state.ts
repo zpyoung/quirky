@@ -72,6 +72,7 @@ export function buildVisibleWorktreeOptionsFromState(
     alwaysShowDefaultBranchWorkspace: filters.alwaysShowDefaultBranchWorkspace,
     workspaceTagFilter: filters.workspaceTagFilter,
     repoMap,
+    repos: state.repos,
     workspaceActivity: {
       ...selectWorkspaceActivityFilterInputs(state),
       workspaceActivityWindow,

@@ -3,8 +3,8 @@ import type { TabGroup } from '../../../../../shared/tab-types'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { isPaneColumnSplitDropNoOp } from '../pane-column-split-drop-no-op'
 import {
-  collapseGroupLayout,
   buildSplitNode,
+  removeGroupLayoutLeaf,
   replaceLeaf
 } from '../../../../../shared/workspace-layout/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
@@ -62,7 +62,6 @@ export function createTabsDropActions(
 
         let nextGroups = state.groupsByWorktree[worktreeId] ?? []
         let nextLayoutByWorktree = state.layoutByWorktree
-        let nextActiveGroupIdByWorktree = state.activeGroupIdByWorktree
         let resolvedTargetGroupId = target.groupId
 
         if (target.splitDirection) {
@@ -89,10 +88,6 @@ export function createTabsDropActions(
           nextLayoutByWorktree = {
             ...nextLayoutByWorktree,
             [worktreeId]: replaceLeaf(currentLayout, target.groupId, replacement)
-          }
-          nextActiveGroupIdByWorktree = {
-            ...nextActiveGroupIdByWorktree,
-            [worktreeId]: newGroupId
           }
         }
 
@@ -146,20 +141,21 @@ export function createTabsDropActions(
 
         if (sourceOrder.length === 0) {
           nextGroups = nextGroups.filter((group) => group.id !== sourceGroup.id)
-          const collapsedState = collapseGroupLayout(
-            nextLayoutByWorktree,
-            nextActiveGroupIdByWorktree,
-            worktreeId,
-            sourceGroup.id,
-            resolvedTargetGroupId
-          )
-          nextLayoutByWorktree = collapsedState.layoutByWorktree
-          nextActiveGroupIdByWorktree = collapsedState.activeGroupIdByWorktree
-        } else {
-          nextActiveGroupIdByWorktree = {
-            ...nextActiveGroupIdByWorktree,
-            [worktreeId]: resolvedTargetGroupId
+          const currentLayout = nextLayoutByWorktree[worktreeId]
+          if (currentLayout) {
+            const collapsed = removeGroupLayoutLeaf(currentLayout, sourceGroup.id)
+            nextLayoutByWorktree = { ...nextLayoutByWorktree }
+            if (collapsed) {
+              nextLayoutByWorktree[worktreeId] = collapsed
+            } else {
+              delete nextLayoutByWorktree[worktreeId]
+            }
           }
+        }
+        // Why: the dropped tab is the target's active tab, so the target takes focus even when the emptied source's layout sibling is another group.
+        const nextActiveGroupIdByWorktree = {
+          ...state.activeGroupIdByWorktree,
+          [worktreeId]: resolvedTargetGroupId
         }
 
         const nextUnifiedTabsByWorktree = {

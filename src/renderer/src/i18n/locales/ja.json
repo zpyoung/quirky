@@ -684,6 +684,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} のワークツリー（ローカル {{value1}} がチェックアウトされている場所）に未コミットの変更があります。コミット、stash、または破棄してから、ローカル {{value1}} を手動で更新してください。",
           "localBaseRefRefreshFailedDetailDirty": "ローカル {{value0}} がチェックアウトされているワークツリーに未コミットの変更があります。コミット、stash、または破棄してから、ローカル {{value0}} を手動で更新してください。",
           "localBaseRefRefreshFailedDetailNotFastForward": "ローカル {{value0}} が存在しないか、リモートのベースからクリーンに fast-forward できません。手動で更新する前に、ローカルにのみ存在するコミットがないか確認してください。",
+          "createMissingBaseHelp": "初回コミットを作成するか（例: main）、作成元で既存のブランチを選んで再試行してください。",
+          "createPreparationNeedsInput": "ワークツリーの準備には追加の入力が必要です。",
+          "createPreparationTimedOut": "ワークツリーの準備がタイムアウトしました。",
+          "localBaseDisableCheck": "チェックを停止",
+          "localBaseOnlyCommits": "ローカルの {{branch}} にはリモートのベースにないコミットが {{count}} 件あります。",
+          "localBaseShallowHistory": "このシャロークローンには共通の履歴がありません。ローカルのベースを更新する前に git fetch --unshallow を実行してください。",
+          "localBaseSync": "同期",
+          "localBaseSyncCheck": "再確認",
+          "localBaseSyncCheckedOut": "ベースブランチは使用中です。同期する前に別のブランチに切り替えてください。",
+          "localBaseSyncPending": "ローカルのベースブランチを確認しています…",
+          "localBaseSyncRefused": "ローカルのベースを同期できませんでした。現在の先端コミットを確認して再試行してください。",
+          "localBaseSyncRestored": "ローカルのベースを復元しました。バックアップ {{branch}} は保持されています。",
+          "localBaseSyncSaved": "ローカルコミットは {{branch}} にあります。",
+          "localBaseSyncUnconfirmed": "同期結果を確認できませんでした。再試行する前にブランチとバックアップを確認してください。",
+          "localBaseSyncUndo": "元に戻す",
+          "reopenCreateComposer": "再度開く",
           "localBaseRefRefreshFailedDetailError": "ローカル {{value0}} の更新中に Git がエラーを返しました。ロックされた refs や異常なワークツリー状態がないか確認し、ローカル {{value0}} を手動で更新してください。",
           "0216895fb5": "ブランチの削除に失敗しました",
           "19db0085fb": "ローカルブランチが削除されました",
@@ -706,6 +722,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "ワークスペースの命名エラーを消すには、リモートランタイムを更新してください。",
                   "877e3638d8": "このワークスペースにリンクされた Issue を変更するには、リモートランタイムを更新してください",
                   "4367540861": "リモートランタイムを更新して Linear Issue をリンクする",
                   "github": {
@@ -3110,6 +3127,8 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "mergedStatus": "マージ済み",
+            "unchangedStatus": "新しいコミットなし",
             "3828408538": "{{value0}} を削除",
             "352f15d6fc": "最終アクティブ",
             "cbf2f664e2": "削除",
@@ -3229,9 +3248,15 @@
             "volatileLocalContextBlocker": "揮発性のローカルコンテキスト",
             "recentVisibleContextBlocker": "最近表示したタブ",
             "liveAgentBlocker": "アクティブな Agent",
+            "workstreamMemberBlocker": "オープンなワークストリーム内",
+            "avatarHeldBlocker": "アバターが保持中",
+            "openPrBlocker": "オープンなプルリクエスト",
             "sshDisconnectedBlocker": "リモート利用不可",
             "gitStatusErrorBlocker": "Git 状態を利用できません",
             "dirtyFilesBlocker": "変更済みファイル",
+            "ignoredFilesBlocker": "無視されたローカルファイル",
+            "ignoredFilesNamed": "無視されたファイル: {{value0}}",
+            "ignoredFilesUnchecked": "無視されたファイルは完全には確認されていません",
             "unknownBaseBlocker": "未プッシュのコミットを確認できませんでした",
             "dismissedBlocker": "無視済み"
           },
@@ -3244,6 +3269,12 @@
                 }
               }
             }
+          },
+          "reasonSentence": {
+            "merged": "ベースブランチにマージ済み",
+            "orchestrationWorker": "ワーカーは解放済みで、作業は反映済み",
+            "automationRun": "オートメーションの実行が完了",
+            "unchanged": "ベースブランチからの変更なし"
           }
         }
       },
@@ -5251,6 +5282,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "エラーを消す",
           "aed1623b1e": "閉じる",
           "eab8b45238": "コピーエラー",
           "a23b22d16f": "コピーしました",
@@ -5444,6 +5476,7 @@
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "ホストを選択…",
           "projects": "プロジェクト",
           "92154beb7e": "新規ワークスペース",
           "49f62c5665": "ワークスペースボード",
@@ -5713,6 +5746,9 @@
           "fed49903c9": "{{value0}} ライブ {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "子ワークツリーを作成…",
+          "copySubmenu": "コピー",
+          "relationshipsSubmenu": "ワークツリーの親子関係",
           "c39c37676a": "グループを作成し、このプロジェクトをそのグループに移動します。",
           "6664418e98": "新規プロジェクトグループ",
           "e091caab15": "プロジェクトが見つかりませんでした",
@@ -5748,12 +5784,30 @@
           "deleteWithDescendants": "子孫と一緒に削除…"
         },
         "WorktreeList": {
+          "hideProject": "プロジェクトを非表示",
+          "showProject": "プロジェクトを表示",
+          "hiddenProjects": "非表示のプロジェクト",
+          "projectVisibilityFailed": "プロジェクトの表示設定を変更できませんでした。ホストの接続とバージョンを確認してください。",
+          "collapseProjects": "すべてのプロジェクトを折りたたむ",
+          "expandProjects": "すべてのプロジェクトを展開する",
+          "refreshProjectGroup": "プロジェクトを更新",
+          "refreshingProjectGroup": "{{group}} を更新中…",
+          "projectGroupScanFailed": "プロジェクトグループをスキャンできませんでした。",
+          "projectGroupScanIncomplete": "フォルダーのスキャンが途中で停止しました。一部のプロジェクトが見つかっていない可能性があります。",
+          "noNewProjects": "新しいプロジェクトは見つかりませんでした。",
+          "projectGroupRefreshPartial": "一部のプロジェクトをグループに追加できませんでした。",
+          "projectGroupRefreshed": "{{group}} にプロジェクトを追加しました。",
+          "placeProjectGroup": "グループの位置を変更",
+          "placeGroupFirst": "プロジェクトの前",
+          "placeGroupAfter": "{{project}} の後",
+          "projectGroupOrderFailed": "グループの順序を変更できませんでした。ホストの接続とバージョンを確認してください。",
           "d880ea0744": "グループを作成し、このプロジェクトをそのグループに移動します。",
           "bc1460beb3": "サイドバーに表示されるグループ名を更新します。",
           "13757c053c": "新規プロジェクトグループ",
           "f9dc6cc5d3": "プロジェクトグループの名前を変更",
           "370c6a55dd": "フィルターをクリアする",
           "b7acbf038b": "ワークスペースが見つかりません",
+          "discovering": "ワークスペースを検出しています…",
           "0c6ee14f23": "子供",
           "5fc9d1891b": "削除中…",
           "c83968f87f": "プロジェクトの削除",
@@ -5790,6 +5844,8 @@
           "failedNestWorkspace": "ワークスペースをネストできませんでした",
           "sidebarRowMissing": "対象はもう存在しません",
           "failedUnnestWorkspace": "ワークスペースの展開に失敗しました",
+          "groupCreateFailed": "グループの作成に失敗しました",
+          "groupCreateFailedDesc": "Quirky はプロジェクトのホストに新しいグループを確認できませんでした。再接続後にグループを確認してからもう一度お試しください。",
           "groupRenameFailed": "グループ名の変更に失敗しました",
           "groupRenameFailedDesc": "Quirky はグループのホストに新規名前を確認できませんでした。再接続後、グループを再確認してください。",
           "hostRepairRequired": "Re-pair required"
@@ -5843,8 +5899,10 @@
           "remoteEditorUnsupportedDetail": "VS Code、Cursor、Zed のいずれかを選択するか、アプリをローカルで使用してください。",
           "remotePathInvalid": "このパスは SSH ホストでは無効です。",
           "remotePathInvalidDetail": "ワークスペースを更新してから、もう一度お試しください。",
-          "remoteLaunchFailed": "エディターでパスを開けませんでした。",
-          "remoteLaunchFailedDetail": "このマシンで設定されているエディターのコマンドを確認してください。",
+          "pathLaunchFailed": "エディターでパスを開けませんでした。",
+          "pathLaunchFailedDetail": "このマシンで設定されているエディターのコマンドを確認してください。",
+          "pathNotFound": "ファイルまたはフォルダーが見つかりません。移動または削除された可能性があります。",
+          "pathInvalid": "パスは有効なローカルパスではありません。",
           "wsl": "WSL",
           "remoteEditorHint": "SSH ホスト上のフォルダーを開くことができるのは VS Code、Cursor、Zed のみです。"
         },
@@ -6433,6 +6491,10 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview": "確認するブランチ {{count}} 件",
+                "branchesToReview_one": "確認するブランチ {{count}} 件",
+                "branchesToReview_other": "確認するブランチ {{count}} 件",
+                "review": "確認",
                 "a3cdd9d9e6": "Git では、マージされていないコミットが含まれる可能性があるため、{{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Quirky はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
                 "a3cdd9d9e6_one": "マージされていないコミットが含まれている可能性があるため、Git は {{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Quirky はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
                 "a3cdd9d9e6_other": "Git では、マージされていないコミットが含まれる可能性があるため、{{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Quirky はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
@@ -6457,6 +6519,7 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
+          "keptReason": "マージされていないコミットを含む可能性があるため、Git はこれらのブランチを保持しました。",
           "c4bf8e7eaf": "保持されているブランチを確認する",
           "f21976c9a8": "強制的に削除するローカルブランチを選択します。選択されていないブランチはリポジトリに残ります。",
           "38c947f7c5": "すべて選択",
@@ -6474,7 +6537,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} のワークツリースキャンが失敗しました",
           "retry": "スキャンを再試行します",
-          "retained": "既存のワークツリーは、スキャンが成功するまで保持されます。警告アイコンをクリックして再試行してください。",
+          "retained": "既存のワークツリーは、スキャンが成功するまで保持されます。",
           "xcodeLicense": "Apple 開発者ツールは、Git を実行する前にライセンスへの同意が必要です。",
           "developerTools": "Apple コマンドライン開発者ツールが見つからないか、使用できません。",
           "architectureMismatch": "Git 関連の実行可能ファイルは、CPU アーキテクチャがこの実行ホストと互換性がないため、実行できませんでした。ホストアーキテクチャ用の Git と関連ツールをインストールします。",
@@ -18541,6 +18604,78 @@
     },
     "workspace": {
       "cleanup": {
+        "confirm": {
+          "back": "戻る",
+          "deletePermanently": "完全に削除",
+          "localFilesSection": "ローカルファイルは失われます",
+          "retryDescription": "{{name}} とそのローカルファイルは完全に削除されます。",
+          "showMore": "さらに {{count}} 件を表示",
+          "title": "{{count}} 件のワークスペースを削除しますか？",
+          "title_other": "{{count}} 件のワークスペースを削除しますか？"
+        },
+        "deleting": {
+          "progress": "{{total}} 件中 {{done}} 件を削除済み",
+          "runInBackground": "バックグラウンドで実行",
+          "statusDeleted": "削除済み",
+          "statusDeleting": "削除中…",
+          "statusFailed": "削除できませんでした",
+          "statusWaiting": "待機中",
+          "title": "{{count}} 件のワークスペースを削除中",
+          "title_other": "{{count}} 件のワークスペースを削除中",
+          "unconfirmed": "削除を確認できませんでした。更新して確認してください。"
+        },
+        "done": {
+          "button": "完了",
+          "failedLine": "{{count}} 件を削除できませんでした。",
+          "failedLine_other": "{{count}} 件を削除できませんでした。",
+          "singleTitle": "{{total}} 件中 {{deleted}} 件のワークスペースを削除しました",
+          "title": "{{total}} 件中 {{deleted}} 件のワークスペースを削除しました"
+        },
+        "footer": {
+          "delete": "{{count}} 件のワークスペースを削除",
+          "delete_other": "{{count}} 件のワークスペースを削除",
+          "selected": "{{count}} 件選択中",
+          "waitForDelete": "現在の削除が終わるまでお待ちください。"
+        },
+        "group": {
+          "cannotDelete": "削除不可",
+          "empty": "ここにワークスペースはありません。",
+          "label": "ワークスペースのグループ",
+          "localFiles": "ローカルファイルあり",
+          "nothingLocal": "ローカルの変更なし",
+          "selected": "{{count}} 件選択中"
+        },
+        "review": {
+          "checking": "変更を確認中",
+          "refresh": "更新",
+          "title": "ワークスペースを確認",
+          "updatesAvailable": "更新があります。更新する"
+        },
+        "row": {
+          "avatarHeld": "アバターが使用中のため削除できません。",
+          "couldntCheck": "変更を確認できませんでした",
+          "mainCheckout": "プロジェクトのメインチェックアウトは削除できません。",
+          "notGit": "Git ワークスペースではありません。代わりにプロジェクトを Quirky から削除してください。",
+          "projectOnHost": "{{project}} · {{host}}",
+          "reviewLabel": "レビュー",
+          "signalsLabel": "シグナル",
+          "sizeLabel": "サイズ",
+          "statusLabel": "ステータス",
+          "uncommittedFiles": "未コミットのファイル {{count}} 件",
+          "uncommittedFiles_other": "未コミットのファイル {{count}} 件",
+          "unreachable": "{{host}} に接続できません。削除するには再接続するか、Quirky から削除してください。",
+          "workstreamMember": "進行中のワークストリームに属するワークスペースは削除できません。"
+        },
+        "runCard": {
+          "dismiss": "閉じる",
+          "progress": "{{done}}/{{total}}",
+          "show": "表示",
+          "title": "ワークスペースを削除中"
+        },
+        "selectAll": {
+          "all": "{{count}} 件をすべて選択",
+          "partial": "{{total}} 件中 {{selected}} 件を選択中"
+        },
         "presentationFixtures": {
           "reviewAlphaCleanup": "アルファクリーンアップを確認する"
         },
@@ -18549,6 +18684,23 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "copyPath": "パスをコピー",
+          "gitNotChecked": "未確認",
+          "ignoreTooltip": "無視: 一括削除でスキップ",
+          "lastActive": "最終アクティブ：{{value0}}",
+          "pathLabel": "パス",
+          "projectNamed": "プロジェクト: {{value0}}",
+          "restoreFailed": "{{value0}} の無視を解除できませんでした",
+          "selectionVanishedCount": "選択した {{count}} 件のワークスペースはすでに存在しません。",
+          "selectionVanishedCount_other": "選択した {{count}} 件のワークスペースはすでに存在しません。",
+          "selectionWithheldCount": "選択した {{count}} 件のワークスペースは現在のフィルターで非表示になっているため、選択を解除しました。",
+          "selectionWithheldCount_other": "選択した {{count}} 件のワークスペースは現在のフィルターで非表示になっているため、選択を解除しました。",
+          "sortAscending": "昇順",
+          "sortDescending": "降順",
+          "stopIgnoring": "無視を解除",
+          "stopIgnoringNamed": "{{value0}} の無視を解除",
+          "workspaceCount": "{{count}} 件のワークスペース",
+          "workspaceCount_other": "{{count}} 件のワークスペース",
           "noSizes": "ワークスペースのサイズはまだ測定されていません。",
           "noSizesDescription": "サイズは、ディスク使用量が測定された後に表示されます。",
           "measureSizes": "スキャン",
@@ -18797,6 +18949,10 @@
           "checkingDetails": "確認中…",
           "unavailableDetails": "詳細を利用できません"
         }
+      },
+      "atRiskLocalFiles": {
+        "namesAndMore": "{{names}} など",
+        "namesWithCount": "{{names}} +{{value0}}"
       }
     },
     "agentSessionContinuation": {
@@ -18856,6 +19012,241 @@
       }
     },
     "settings": {
+      "repository": {
+        "workspaceCleanup": {
+          "custom": "カスタム",
+          "description": "{{name}} 専用のルールです。「グローバルを使用」は「設定 / ワークスペースのクリーンアップ」に従います。",
+          "globalDefault": "グローバルのデフォルト: {{rules}}",
+          "keywordCleanup": "クリーンアップ",
+          "keywordDelete": "削除",
+          "keywordMerged": "マージ済み",
+          "off": "オフ",
+          "rules": "クリーンアップのルール",
+          "rulesDescription": "このプロジェクトに適用するワークスペースのクリーンアップのルールです。",
+          "title": "ワークスペースのクリーンアップ",
+          "useGlobal": "グローバルを使用",
+          "usingGlobal": "グローバルを使用中: {{rules}}"
+        }
+      },
+      "workspaceCleanup": {
+        "activity": {
+          "archived": "アーカイブ済み",
+          "chatsDeletedCount": "{{count}} 件の履歴をゴミ箱に移動",
+          "chatsDeletedCount_one": "{{count}} 件の履歴をゴミ箱に移動",
+          "chatsDeletedCount_other": "{{count}} 件の履歴をゴミ箱に移動",
+          "chatsDeleted": "削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました",
+          "chatsDeleted_one": "削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました",
+          "chatsDeleted_other": "削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました",
+          "chatsFailed": "{{count}} 件の履歴をゴミ箱に移動できませんでした",
+          "chatsFailed_one": "{{count}} 件の履歴をゴミ箱に移動できませんでした",
+          "chatsFailed_other": "{{count}} 件の履歴をゴミ箱に移動できませんでした",
+          "deleted": "削除済み",
+          "empty": "クリーンアップはまだ実行されていません。",
+          "failed": "失敗 · {{count}}",
+          "failedCount": "{{count}} 件が失敗",
+          "kept": "保持 · {{count}}",
+          "keptCount": "{{count}} 件を保持",
+          "loadFailed": "アクティビティを読み込めませんでした: {{error}}",
+          "notListed": "保持された他の {{count}} 個のワークスペースは一覧に表示されていません。",
+          "notListed_other": "保持された他の {{count}} 個のワークスペースは一覧に表示されていません。",
+          "nothingRemoved": "クリーンアップ対象なし",
+          "removed": "削除 · {{count}}",
+          "removedCount": "{{count}} 件を削除",
+          "showMore": "さらに {{count}} 件を表示",
+          "title": "アクティビティ",
+          "unfinished": "完了できませんでした",
+          "waiting": "非アクティブ: {{elapsed}} / {{after}} 日"
+        },
+        "automatic": {
+          "off": "オフ",
+          "offDetail": "スケジュールに従ってワークスペースを削除するには、ルールをオンにしてください。",
+          "on": "オン",
+          "runNow": "今すぐルールを実行",
+          "running": "ルールに一致するものを削除中…",
+          "runningButton": "実行中…",
+          "title": "自動クリーンアップ"
+        },
+        "change": {
+          "apply": "適用",
+          "description": "この変更により、さらに {{count}} 件のワークスペースがルールに一致します。削除前にもう一度確認します。",
+          "description_one": "この変更により、さらに {{count}} 件のワークスペースがルールに一致します。削除前にもう一度確認します。",
+          "description_other": "この変更により、さらに {{count}} 件のワークスペースがルールに一致します。削除前にもう一度確認します。",
+          "title": "{{rule}} を変更しますか？"
+        },
+        "chatHistory": {
+          "confirmDescription": "Quirky は、今日より前に削除したものも含め、存在しなくなったワークスペースの Claude Code の履歴をゴミ箱に移動します。現在も存在するワークスペースの履歴は保持されます。",
+          "confirmTitle": "削除済みワークスペースの Claude Code の履歴をゴミ箱に移動しますか？",
+          "deleteWithWorkspace": "削除済みワークスペースの Claude Code の履歴をゴミ箱に移動",
+          "deleteWithWorkspaceDescription": "ディスク容量を空けるため、削除済みワークスペースの Claude Code の履歴を自動的にゴミ箱に移動します。",
+          "title": "チャット履歴",
+          "unsupported": "この設定を使うには、{{host}} の Quirky を更新してください。",
+          "updateFailed": "{{host}} の設定を更新できませんでした。"
+        },
+        "description": "使い終わったワークスペースを削除します。削除する前に、Quirky は未保存の作業がないか再度確認します。",
+        "disableIgnoredFiles": {
+          "description": "これらのクリーンアップのルールを使用するプロジェクトでは、Git の無視対象ファイルがあっても自動クリーンアップが止まらなくなります。.env やローカル設定などのファイルが削除される可能性があり、復元できません。",
+          "matches": "保護を無効にすると、ピン留めしない限り、さらに {{count}} 件のワークスペースがクリーンアップルールに一致します。",
+          "matches_one": "保護を無効にすると、ピン留めしない限り、さらに {{count}} 件のワークスペースがクリーンアップルールに一致します。",
+          "matches_other": "保護を無効にすると、ピン留めしない限り、さらに {{count}} 件のワークスペースがクリーンアップルールに一致します。",
+          "noMatches": "現在、追加で一致するワークスペースはありません。この設定は、これらのルールを使用するプロジェクトの今後のクリーンアップに影響します。",
+          "title": "Git の無視対象ファイルの保護をオフにしますか？",
+          "turnOff": "保護をオフにする"
+        },
+        "enable": {
+          "cancel": "キャンセル",
+          "description": "現在 {{count}} 件のワークスペースがこのルールに一致します。削除前にもう一度確認します。",
+          "description_one": "現在 {{count}} 件のワークスペースがこのルールに一致します。削除前にもう一度確認します。",
+          "description_other": "現在 {{count}} 件のワークスペースがこのルールに一致します。削除前にもう一度確認します。",
+          "summary": "{{count}} 個が削除されます",
+          "title": "{{rule}} をオンにしますか？",
+          "turnOn": "オンにする"
+        },
+        "keep": {
+          "activeWorkspace": "現在開いています",
+          "agentRunning": "Agent が実行中",
+          "archiveScript": "アーカイブスクリプトあり",
+          "archiveUnavailable": "アーカイブを利用できません",
+          "avatarHeld": "アバターが使用中",
+          "folderWorkspaceSibling": "このワークスペースの別のリポジトリが使用中",
+          "gitUnknown": "Git の状態を読み取れませんでした",
+          "ignoredFiles": "無視されたファイル",
+          "noRuleMatched": "一致するルールなし",
+          "notRemovable": "メインワークスペースまたはフォルダープロジェクト",
+          "openPr": "オープン中のプルリクエスト",
+          "pinned": "ピン留め済み",
+          "projectOff": "このプロジェクトのクリーンアップはオフ",
+          "recentlyActive": "過去 1 時間以内に使用",
+          "removing": "削除処理中",
+          "rulesOff": "有効なルールなし",
+          "terminalRunning": "ターミナルでプロセスが実行中",
+          "terminalUnknown": "ターミナルの状態が不明",
+          "uncommittedChanges": "未コミットの変更",
+          "unpushedCommits": "未プッシュのコミット",
+          "unsavedEditorChanges": "エディターの未保存の変更",
+          "waiting": "待機中",
+          "withDetail": "{{cause}} · {{detail}}",
+          "workstreamMember": "進行中のワークストリームに所属"
+        },
+        "manual": {
+          "description": "すべてのワークスペースを表示し、削除するものを選びます。",
+          "label": "選んだワークスペースを削除",
+          "review": "ワークスペースを確認",
+          "title": "手動クリーンアップ"
+        },
+        "pinAndKeep": {
+          "description": "確定すると、選択したワークスペースがピン留めされます。ピン留めしたワークスペースは、ピン留めを解除するまで自動クリーンアップの対象外になります。",
+          "label": "ピン留めして保持",
+          "named": "{{name}} をピン留めして保持"
+        },
+        "pinFailed": "{{name}} を保持できませんでした。",
+        "previewFailed": "この変更に一致するワークスペースを確認できませんでした。",
+        "protection": {
+          "alwaysKeptLabel": "常に保持",
+          "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット。",
+          "keepIgnoredFiles": "Git の無視対象ファイルがあるワークスペースを保持",
+          "keepIgnoredFilesDescription": ".env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
+          "title": "保護"
+        },
+        "reason": {
+          "automationRun": "オートメーションの実行",
+          "inactive": "非アクティブ",
+          "merged": "マージ済み",
+          "mergedNumber": "{{label}} · #{{number}}",
+          "orchestrationWorker": "オーケストレーションのワーカー",
+          "unchanged": "変更なし"
+        },
+        "retry": "再試行",
+        "rules": {
+          "advancedDescription": "オートメーションとオーケストレーションのワーカーのワークスペース",
+          "archive": "アーカイブ",
+          "archiveDescription": "アーカイブするとディスク容量を解放し、ワークスペースはサイドバーに残ります。",
+          "automationRuns": "完了したオートメーションのワークスペースを削除",
+          "automationRunsDescription": "オートメーションの実行で作成されたワークスペース（実行の完了後）。",
+          "branchNote": "マージ済みのブランチはワークスペースと一緒に削除されます。未マージのブランチは保持されます。",
+          "checkFailed": "一致するワークスペースを確認できませんでした。",
+          "checking": "一致するワークスペースを確認中…",
+          "days": "日",
+          "delete": "削除",
+          "deleteDescription": "削除するとワークスペースとそのフォルダーを削除します。",
+          "hideMatches": "非表示",
+          "inactive": "非アクティブなワークスペースを削除",
+          "inactiveCleanUp": "非アクティブなワークスペースをクリーンアップ",
+          "inactiveDescription": "{{count}} 日間アクティビティがありません。",
+          "inactiveDescription_other": "{{count}} 日間アクティビティがありません。",
+          "inactiveFor": "非アクティブの期間",
+          "matchesCount": "現在 {{count}} 個のワークスペースが一致",
+          "matchesCount_other": "現在 {{count}} 個のワークスペースが一致",
+          "merged": "マージ済みのワークスペースを削除",
+          "mergedDescription": "PR がマージされ、ワークスペースのすべての内容がそれに含まれています。",
+          "orchestrationWorkers": "解放されたオーケストレーションワーカーのワークスペースを削除",
+          "orchestrationWorkersDescription": "オーケストレーションのワーカーが使用したワークスペース（コーディネーターが解放した後）。",
+          "recommended": "推奨",
+          "showMatches": "表示",
+          "then": "その後",
+          "unchanged": "変更のないワークスペースを削除",
+          "unchangedDescription": "デフォルトブランチに含まれないコミットや未コミットの変更がありません。"
+        },
+        "rulesLoadFailed": "このホストのクリーンアップのルールを読み込めませんでした: {{error}}",
+        "runFailed": "クリーンアップを実行できませんでした。",
+        "search": {
+          "activityDescription": "各クリーンアップの実行で削除・保持されたもの。",
+          "automatic": "自動",
+          "automaticDescription": "自動クリーンアップがオンかどうか、次回の実行時刻、今すぐルールを実行。",
+          "automations": "オートメーション",
+          "chat": "チャット",
+          "cleanUp": "整理",
+          "cleanUpNow": "今すぐクリーンアップ",
+          "cleanup": "クリーンアップ",
+          "days": "日",
+          "delete": "削除",
+          "diskSpace": "ディスク容量",
+          "envFile": ".env",
+          "history": "履歴",
+          "inactiveDescription": "一定の日数アクティビティがありません。",
+          "manual": "手動",
+          "orchestration": "オーケストレーション",
+          "protection": "保護",
+          "pullRequest": "PR",
+          "runRulesNow": "今すぐルールを実行",
+          "runs": "実行",
+          "schedule": "スケジュール",
+          "stale": "古い",
+          "transcripts": "会話履歴"
+        },
+        "status": {
+          "inUnderAMinute": "1 分以内",
+          "justNow": "たった今",
+          "lastRunChats": "前回の実行（{{when}}）で削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました。",
+          "lastRunChats_one": "前回の実行（{{when}}）で削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました。",
+          "lastRunChats_other": "前回の実行（{{when}}）で削除済みワークスペースの履歴 {{count}} 件をゴミ箱に移動しました。",
+          "lastRunFailed": "前回の実行（{{when}}）を完了できませんでした: {{error}}",
+          "lastRunFreed": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除し、{{size}} を解放しました。",
+          "lastRunFreed_other": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除し、{{size}} を解放しました。",
+          "lastRunNothing": "前回の実行（{{when}}）では何も削除されませんでした。",
+          "lastRunRemoved": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除しました。",
+          "lastRunRemoved_other": "前回の実行（{{when}}）で {{count}} 個のワークスペースを削除しました。",
+          "nextRun": "次回の実行: {{when}}。"
+        },
+        "summary": {
+          "automationRuns": "オートメーションのワークスペース",
+          "inactive": "非アクティブを削除",
+          "inactiveCleanUp": "非アクティブをクリーンアップ",
+          "merged": "マージ済みを削除",
+          "off": "オフ",
+          "orchestrationWorkers": "オーケストレーションのワーカー",
+          "unchanged": "変更なしを削除"
+        },
+        "title": "ワークスペースのクリーンアップ",
+        "trigger": {
+          "cli": "CLI から",
+          "hourly": "毎時",
+          "runNow": "今すぐルールを実行",
+          "settings": "ルールの変更後",
+          "startup": "起動時"
+        },
+        "unsupportedHost": "このホストでは自動クリーンアップのない Quirky バージョンが動作しています。これらの設定を使用するには、このホストの Quirky を更新してください。",
+        "updateFailed": "クリーンアップのルールを保存できませんでした。"
+      },
       "TerminalInteraction": {
         "copyTrimsGutter": "コピー時に余白をトリミングする",
         "copyTrimsGutterDescription": "左側のガターをドロップすると、Agent の出力が後ろに描画されるため、コピーされたテキストはインデントされません。選択した行ごとに共有されるインデントのみが削除されます。",
@@ -19660,11 +20051,35 @@
     }
   },
   "sidebar": {
+    "baseRefNotNow": "今はしない",
+    "setupImport": {
+      "review": "セットアップスクリプトを確認",
+      "skipped": "インポート対象外：{{fields}}",
+      "cancel": "キャンセル",
+      "save": "スクリプトを保存"
+    },
+    "groupScripts": {
+      "title": "フォルダーワークスペースのスクリプト",
+      "description": "スクリプトはグループのホスト上にあるワークスペースフォルダーで実行されます。作成時にはセットアップが実行され、アーカイブの実行前には確認が表示されます。",
+      "notSaved": "ホストはスクリプトを保存しませんでした。",
+      "archiveConfirmation": "このスクリプトは共有フォルダーで実行されます。ワークスペースを削除してもフォルダーは削除されません。"
+    },
+    "hookApproval": {
+      "approve": "承認",
+      "reviewArchive": "アーカイブスクリプトを確認",
+      "reviewDescription": "承認すると、今後のワークスペース操作でコマンドの実行が許可されます。今すぐ実行されることはありません。",
+      "futureVersions": "{{repo}} の今後の quirky.yaml を信頼する"
+    },
     "revealFiltered": {
       "title": "隠されたワークスペースを明らかにしますか?",
       "description": "アクティブなワークスペースはサイドバーに表示されません。これを表示すると、それを非表示にしているフィルターのみが調整されます。",
       "confirm": "フィルターを調整して明らかにする",
       "cancel": "フィルタを保持する"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} 件待機中",
+      "hideIdleChildren": "待機中の子 Agent {{count}} 件を非表示",
+      "showIdleChildren": "待機中の子 Agent {{count}} 件を表示"
     }
   },
   "editor": {
@@ -19921,7 +20336,9 @@
   },
   "common": {
     "retry": "再試行",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "close": "閉じる",
+    "delete": "削除"
   },
   "fileExplorer": {
     "root": {
@@ -20266,6 +20683,11 @@
     "inspectionOnly": "検査のみ · ファイルの行順は変更されません"
   },
   "worktree": {
+    "delete": {
+      "allVerb": "すべて削除",
+      "batchTitle": "{{count}} 個のワークスペースを削除しますか?",
+      "singleTitle": "{{name}} を削除しますか?"
+    },
     "nestedRemoval": {
       "refreshFailed": "ワークスペースリストを更新できませんでした",
       "review": "ネストされたワークツリーと共に削除…",
@@ -20279,6 +20701,16 @@
       "deleting": "削除中…",
       "confirm": "一覧表示されたすべてのワークツリーを削除",
       "preservedBranches": "一部のネストされたワークツリーブランチは保持されました"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "リポジトリからアーカイブスクリプトを手動で実行するか、プロジェクト設定 › フックを確認してください。",
+      "failedExited": "削除前にアーカイブスクリプトが失敗しました (終了コード {{exitCode}})。",
+      "failedHowToRun": "削除はそのまま続行されました。リポジトリからアーカイブスクリプトを手動で実行するか、プロジェクト設定 › フックを確認してください。",
+      "failedToStart": "アーカイブスクリプトは実行されませんでした。削除前に開始または完了できませんでした。",
+      "checkoutMissing": "アーカイブスクリプトは実行されませんでした。ワークツリーのチェックアウトは既に存在しませんでした。",
+      "checkoutMissingHowToRun": "クリーンアップがまだ必要な場合は、リポジトリからアーカイブスクリプトを手動で実行してください。",
+      "notAttempted": "アーカイブスクリプトは実行されませんでした。未登録のワークツリーのチェックアウトを直接削除しました。",
+      "skipped": "アーカイブスクリプトは実行されませんでした。削除前にスキップされました。"
     }
   },
   "mediaPreview": {
@@ -20308,7 +20740,13 @@
     "preferenceSaveFailed": "削除の設定を保存できませんでした",
     "alwaysForceDelete": "常に強制削除",
     "moreActions": "その他の強制削除オプション",
-    "alwaysForceDeleteTooltip": "今後のすべてのワークスペース削除に適用されます。"
+    "alwaysForceDeleteTooltip": "今後のすべてのワークスペース削除に適用されます。",
+    "detachedCommitsWorkspaceTitle": "ワークスペースを削除しました。コミットは保存されました",
+    "detachedCommitsWorktreeTitle": "ワークツリーを削除しました。コミットは保存されました",
+    "detachedCommitsDescription": "未プッシュのコミットはこの新しいブランチにあります。",
+    "detachedCommitsNotSavedTitle": "ワークスペースを削除しましたが、コミットは保存されませんでした",
+    "detachedCommitsNotSavedDescription": "Quirky は未プッシュのコミットをブランチに保存できませんでした。次のコマンドで復元できます: {{command}}",
+    "copyCommitId": "コミット ID をコピー"
   },
   "workspace": {
     "links": {

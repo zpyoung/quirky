@@ -400,18 +400,29 @@ describe('computeVisibleWorktreeIds', () => {
     expect(result).toEqual([feature.id])
   })
 
-  it('keeps an empty-branch git main visible when default branch workspaces are hidden', () => {
-    const detached = makeWorktree('detached')
-    detached.isMainWorktree = true
-    detached.branch = ''
+  it('keeps detached and offline main checkouts visible when hiding default branches', () => {
+    const detached = { ...makeWorktree('detached'), isMainWorktree: true, branch: '' }
+    const offline: Worktree = {
+      ...makeWorktree('offline', 'repo2'),
+      hostId: 'ssh:offline',
+      isMainWorktree: true,
+      branch: '',
+      head: ''
+    }
 
     const result = computeVisibleWorktreeIds(
-      { repo1: [detached] },
-      [detached.id],
-      visibleOptions({ hideDefaultBranchWorkspace: true })
+      { repo1: [detached], repo2: [offline] },
+      [detached.id, offline.id],
+      visibleOptions({
+        hideDefaultBranchWorkspace: true,
+        repoMap: new Map(repoMap).set('repo2', {
+          ...makeRepo('repo2', 'Repo 2', '#111'),
+          connectionId: 'offline'
+        })
+      })
     )
 
-    expect(result).toEqual([detached.id])
+    expect(result).toEqual([detached.id, offline.id])
   })
 
   it('filters worktrees to a selected SSH host scope', () => {

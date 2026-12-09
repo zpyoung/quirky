@@ -21,6 +21,7 @@ function repo(
     executionHostId,
     projectGroupId: undefined,
     projectGroupOrder: undefined,
+    hiddenAt: undefined,
     ...(repoIcon ? { repoIcon } : {})
   }
 }

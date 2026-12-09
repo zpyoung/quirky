@@ -14,7 +14,7 @@ import {
   useWslRuntimeForActiveProject
 } from './helpers/wsl-golden-stub-agent'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { getTerminalContent } from './helpers/terminal'
+import { getTerminalContent, waitForTerminalOutput } from './helpers/terminal'
 import type { BuiltInWindowsTerminalShell } from '../../src/shared/windows-terminal-shell'
 
 // Covers the Windows-only tab-bar launch path that the default-shell test misses.
@@ -47,6 +47,29 @@ for (const { id, menuItemName } of GOLDEN_STUB_AGENTS) {
     expect(await getTerminalContent(quirkyPage)).toContain(GOLDEN_STUB_READY_MARKER)
   })
 }
+
+test('New agent sends the selected Codex model and effort to the terminal', async ({
+  quirkyPage
+}, testInfo) => {
+  await openWorkspaceTerminal(quirkyPage)
+  await configureGoldenStubAgent(quirkyPage, { agent: 'codex' })
+  await quirkyPage.getByRole('button', { name: 'New tab' }).click({ force: true })
+  await quirkyPage.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+  const picker = quirkyPage.locator('[data-agent-launch-picker]')
+  await picker.getByRole('button', { name: 'Codex', exact: true }).click()
+  await picker.getByRole('radio', { name: 'GPT-5.5', exact: true }).click()
+  await picker
+    .getByRole('radiogroup', { name: 'Effort', exact: true })
+    .getByRole('radio', { name: 'High', exact: true })
+    .click()
+  await testInfo.attach('agent launch picker', {
+    body: await picker.screenshot(),
+    contentType: 'image/png'
+  })
+  await picker.getByRole('button', { name: 'Done', exact: true }).click()
+  await waitForTerminalOutput(quirkyPage, '[GOLDEN_STUB_MODEL] gpt-5.5', 20_000)
+  await waitForTerminalOutput(quirkyPage, '[GOLDEN_STUB_EFFORT] high', 20_000)
+})
 
 // Suite-level skipping avoids launching Electron for each unsupported case.
 test.describe('Windows runtimes', () => {

@@ -1,3 +1,5 @@
+import { sanitizeWorktreeBranchName } from '../ipc/worktree-logic'
+import { resolveBranchNamespace } from '../git/repo-branch-conflict'
 import type { Repo } from '../../shared/repo-types'
 import { WorktreeCreateCollisionError } from '../../shared/new-workspace/worktree-create-collision'
 import type { CreateWorktreeArgs } from '../../shared/worktree/create-types'
@@ -35,6 +37,9 @@ import { runtimePathExists } from './runtime-worktree-filesystem'
 import { findPendingWorktreeRemovalConflict } from '../worktree-removal-table'
 import type { RuntimeStore } from './runtime-store-contract'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
+import type { WorktreeCreatePathClaim } from '../worktree-create-in-flight'
+import type { RemoteTrackingBase } from './runtime-remote-fetch-controller'
+import { resolveWorktreeBranchReuse } from '../git/worktree-branch-reuse'
 
 export type RuntimeLocalWorktreeCreateCandidate = {
   effectiveRequestedName: string
@@ -58,8 +63,10 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   username: string
   store?: RuntimeStore
   baseBranch: string
+  remoteTrackingBase?: RemoteTrackingBase | null
   localWorktreeGitOptions: { wslDistro?: string }
   hostedReviewExecutionContext?: HostedReviewExecutionOptions
+  pathClaim: WorktreeCreatePathClaim
 }): Promise<RuntimeLocalWorktreeCreateCandidate> {
   const sanitizedName = sanitizeWorktreeName(args.request.name)
   let effectiveRequestedName = args.request.name
@@ -85,6 +92,16 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
         )
       : null
   const isRetiredName = retiredNameRegistry ? createRetiredNameLookup(retiredNameRegistry) : null
+  const explicitReuse =
+    args.request.branchIntent === 'reuse'
+      ? await resolveWorktreeBranchReuse(
+          args.repo.path,
+          args.request.branchNameOverride,
+          args.remoteTrackingBase,
+          args.localWorktreeGitOptions
+        )
+      : undefined
+  const allowImplicitReuse = args.request.branchIntent !== 'create-new'
   for (let suffix = 1, attempts = 0; attempts < WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS; suffix += 1) {
     effectiveSanitizedName = shouldRetireGeneratedName
       ? getGeneratedWorktreeCreateCandidate(
@@ -102,19 +119,21 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       continue
     }
     attempts += 1
-    branchName = await resolveCreateBranchName(
-      args.repo.path,
-      selectedExistingLocalBranchName ??
-        getBranchNameOverrideCandidate(args.request.branchNameOverride, suffix),
-      effectiveSanitizedName,
-      args.settings,
-      args.username,
-      args.localWorktreeGitOptions
-    )
-    const tryExistingBranch = async (): Promise<boolean> => {
+    branchName =
+      explicitReuse?.branch ??
+      (await resolveCreateBranchName(
+        args.repo.path,
+        selectedExistingLocalBranchName ??
+          getBranchNameOverrideCandidate(args.request.branchNameOverride, suffix),
+        sanitizeWorktreeBranchName(effectiveRequestedName, effectiveSanitizedName),
+        args.settings,
+        args.username,
+        args.localWorktreeGitOptions
+      ))
+    const tryExistingBranch = async (candidate = branchName): Promise<boolean> => {
       checkoutExistingBranch = await canCheckoutExistingLocalBranch(
         args.repo.path,
-        branchName,
+        candidate,
         args.baseBranch,
         args.localWorktreeGitOptions
       )
@@ -123,16 +142,27 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
     const preferExistingBranch = Boolean(
       args.request.branchNameOverride || selectedExistingLocalBranchName
     )
-    checkoutExistingBranch = preferExistingBranch && (await tryExistingBranch())
-    branchConflictKind = checkoutExistingBranch
-      ? null
-      : await getBranchConflictKind(
+    checkoutExistingBranch =
+      explicitReuse?.checkoutExisting ??
+      (allowImplicitReuse && preferExistingBranch && (await tryExistingBranch()))
+    if (explicitReuse || checkoutExistingBranch) {
+      branchConflictKind = null
+    } else {
+      const resolution = await resolveBranchNamespace(branchName, (candidate) =>
+        getBranchConflictKind(
           args.repo.path,
-          branchName,
-          args.baseBranch,
+          candidate,
+          allowImplicitReuse ? args.baseBranch : undefined,
           args.localWorktreeGitOptions,
-          preferExistingBranch ? undefined : tryExistingBranch
+          !allowImplicitReuse || (preferExistingBranch && candidate === branchName)
+            ? undefined
+            : () => tryExistingBranch(candidate),
+          true
         )
+      )
+      branchName = resolution.branch
+      branchConflictKind = resolution.conflict
+    }
     if (checkoutExistingBranch && !selectedExistingLocalBranchName) {
       selectedExistingLocalBranchName = branchName
     }
@@ -173,7 +203,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
         continue
       }
     }
-    if (!checkoutExistingBranch && !selectedReviewConflictMatched) {
+    if (!explicitReuse && !checkoutExistingBranch && !selectedReviewConflictMatched) {
       let existingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
       try {
         existingPR = await getLocalGitHubPrForBranch(
@@ -193,7 +223,8 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
     // Why the pending check: Quirky still owns this path until its background removal settles.
     if (
       !findPendingWorktreeRemovalConflict(args.repo.path, { worktreePath }) &&
-      !(await runtimePathExists(worktreePath))
+      !(await runtimePathExists(worktreePath)) &&
+      args.pathClaim.claim(worktreePath)
     ) {
       worktreePathResolved = true
       break

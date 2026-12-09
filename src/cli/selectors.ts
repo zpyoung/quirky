@@ -8,6 +8,7 @@ import { parseWslUncPath } from '../shared/wsl-paths'
 import type { RuntimeClient } from './runtime-client'
 import { RuntimeClientError } from './runtime/types'
 import { getOptionalStringFlag, getRequiredStringFlag } from './flags'
+import { resolveCopiedTerminalReference } from './copied-tab-reference'
 import {
   getCallerExecutionHostId,
   resolveCallerPaneWorktreeSelector,
@@ -106,7 +107,8 @@ export async function resolveCurrentWorktreeSelector(
 
 export async function resolveCurrentWorktreeSelection(
   cwd: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  createContext?: { inferRepo: boolean; callerWorktreeId?: string }
 ): Promise<HostScopedWorktreeSelection> {
   assertLocalCwdWorktreeSelector('current', client)
 
@@ -120,7 +122,8 @@ export async function resolveCurrentWorktreeSelection(
   const selection = selectEnclosingWorktreeSelectionOnHost(
     worktrees.result.worktrees,
     cwd,
-    getCallerExecutionHostId()
+    getCallerExecutionHostId(),
+    createContext
   )
   if (!selection) {
     throw new RuntimeClientError(
@@ -203,7 +206,7 @@ export async function getTerminalHandle(
 ): Promise<string> {
   const explicit = getOptionalStringFlag(flags, 'terminal')
   if (explicit) {
-    return explicit
+    return resolveCopiedTerminalReference(client, explicit)
   }
   const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
   const response = await client.call<{ handle: string }>('terminal.resolveActive', {

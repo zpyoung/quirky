@@ -41,6 +41,8 @@ describe('CandidateRow', () => {
         <CandidateRow
           identity={getWorkspaceCleanupCandidateIdentity(candidate)}
           candidate={candidate}
+          group="nothing-local"
+          repo={null}
           expanded={false}
           last
           lastActivityLabel="1d ago"
@@ -53,6 +55,7 @@ describe('CandidateRow', () => {
           }}
           selected
           onIgnore={vi.fn()}
+          onRestore={vi.fn()}
           onRemove={vi.fn()}
           onToggleExpanded={vi.fn()}
           onToggleSelected={vi.fn()}
@@ -65,7 +68,7 @@ describe('CandidateRow', () => {
     expect(container?.textContent).not.toContain('Status unavailable')
   })
 
-  it('shows factual status, disk size, activity, and git state before expansion', () => {
+  it('shows status, disk size, and review facts in expanded details', () => {
     const candidate = makeCandidate({ tier: 'ready' })
 
     act(() => {
@@ -73,20 +76,23 @@ describe('CandidateRow', () => {
         <CandidateRow
           identity={getWorkspaceCleanupCandidateIdentity(candidate)}
           candidate={candidate}
-          expanded={false}
+          group="nothing-local"
+          repo={null}
+          expanded
           last
           lastActivityLabel="1d ago"
           sizeLabel="4.00 MB"
           workspaceStatusLabel="In progress"
           reviewInfo={{
-            hasReview: false,
-            label: null,
-            provider: null,
-            state: null,
-            title: null
+            hasReview: true,
+            label: 'PR #1',
+            provider: 'github',
+            state: 'merged',
+            title: 'Some change'
           }}
           selected
           onIgnore={vi.fn()}
+          onRestore={vi.fn()}
           onRemove={vi.fn()}
           onToggleExpanded={vi.fn()}
           onToggleSelected={vi.fn()}
@@ -97,8 +103,8 @@ describe('CandidateRow', () => {
 
     expect(container?.textContent).toContain('In progress')
     expect(container?.textContent).toContain('4.00 MB')
-    expect(container?.textContent).toContain('1d')
-    expect(container?.textContent).toContain('Clean')
+    expect(container?.textContent).toContain('1d ago')
+    expect(container?.textContent).toContain('PR #1')
   })
 
   it('uses an external-link action to open the workspace', () => {
@@ -109,6 +115,8 @@ describe('CandidateRow', () => {
         <CandidateRow
           identity={getWorkspaceCleanupCandidateIdentity(candidate)}
           candidate={candidate}
+          group="nothing-local"
+          repo={null}
           expanded={false}
           last
           lastActivityLabel="1d ago"
@@ -121,6 +129,7 @@ describe('CandidateRow', () => {
           }}
           selected
           onIgnore={vi.fn()}
+          onRestore={vi.fn()}
           onRemove={vi.fn()}
           onToggleExpanded={vi.fn()}
           onToggleSelected={vi.fn()}
@@ -143,6 +152,8 @@ describe('CandidateRow', () => {
         <CandidateRow
           identity={getWorkspaceCleanupCandidateIdentity(candidate)}
           candidate={candidate}
+          group="nothing-local"
+          repo={null}
           expanded={false}
           last
           lastActivityLabel="1d ago"
@@ -156,6 +167,7 @@ describe('CandidateRow', () => {
           }}
           selected
           onIgnore={vi.fn()}
+          onRestore={vi.fn()}
           onRemove={vi.fn()}
           onToggleExpanded={vi.fn()}
           onToggleSelected={vi.fn()}
@@ -172,7 +184,7 @@ describe('CandidateRow', () => {
   it.each([
     ['deleting' as const, 'Deleting…'],
     ['queued' as const, 'Queued for deletion']
-  ])('replaces the status pill with the %s state', (deletionPhase, label) => {
+  ])('shows the %s state on the second line', (deletionPhase, label) => {
     const candidate = makeCandidate()
 
     act(() => {
@@ -180,6 +192,8 @@ describe('CandidateRow', () => {
         <CandidateRow
           identity={getWorkspaceCleanupCandidateIdentity(candidate)}
           candidate={candidate}
+          group="nothing-local"
+          repo={null}
           deletionPhase={deletionPhase}
           expanded={false}
           last
@@ -194,6 +208,7 @@ describe('CandidateRow', () => {
           }}
           selected
           onIgnore={vi.fn()}
+          onRestore={vi.fn()}
           onRemove={vi.fn()}
           onToggleExpanded={vi.fn()}
           onToggleSelected={vi.fn()}
@@ -218,6 +233,8 @@ describe('CandidateRow', () => {
               key={candidate.executionHostId}
               identity={getWorkspaceCleanupCandidateIdentity(candidate)}
               candidate={candidate}
+              group="nothing-local"
+              repo={null}
               expanded={false}
               last={false}
               lastActivityLabel="1d ago"
@@ -230,6 +247,7 @@ describe('CandidateRow', () => {
               }}
               selected={false}
               onIgnore={vi.fn()}
+              onRestore={vi.fn()}
               onRemove={vi.fn()}
               onToggleExpanded={vi.fn()}
               onToggleSelected={vi.fn()}
@@ -245,82 +263,6 @@ describe('CandidateRow', () => {
     expect(localName).not.toBe(remoteName)
     expect(container?.querySelector(`[aria-label="Select ${localName}"]`)).not.toBeNull()
     expect(container?.querySelector(`[aria-label="Select ${remoteName}"]`)).not.toBeNull()
-    expect(container?.querySelector(`[aria-label="Host: builder"]`)).not.toBeNull()
-  })
-
-  it('colors the review pill by state the way the PR page and item dialog do', () => {
-    const states = [
-      { state: 'merged' as const, label: 'PR #1', tone: 'text-purple-', muted: false },
-      { state: 'closed' as const, label: 'PR #2', tone: 'text-destructive', muted: false },
-      { state: 'open' as const, label: 'PR #3', tone: 'text-agent-done-text', muted: false },
-      { state: 'draft' as const, label: 'PR #4', tone: 'text-muted-foreground', muted: true }
-    ]
-
-    for (const { state, label, tone, muted } of states) {
-      const candidate = makeCandidate()
-
-      act(() => {
-        root?.render(
-          <CandidateRow
-            identity={getWorkspaceCleanupCandidateIdentity(candidate)}
-            candidate={candidate}
-            expanded={false}
-            last
-            lastActivityLabel="1d ago"
-            reviewInfo={{
-              hasReview: true,
-              label,
-              provider: 'github',
-              state,
-              title: 'Some change'
-            }}
-            selected={false}
-            onIgnore={vi.fn()}
-            onRemove={vi.fn()}
-            onToggleExpanded={vi.fn()}
-            onToggleSelected={vi.fn()}
-            onView={vi.fn()}
-          />
-        )
-      })
-
-      const pill = container?.querySelector(`[aria-label*="${label}"]`)
-      expect(pill?.className).toContain(tone)
-      if (!muted) {
-        expect(pill?.className).not.toContain('text-muted-foreground')
-      }
-    }
-  })
-
-  it('leaves a review with an unfetched state neutral', () => {
-    const candidate = makeCandidate()
-
-    act(() => {
-      root?.render(
-        <CandidateRow
-          identity={getWorkspaceCleanupCandidateIdentity(candidate)}
-          candidate={candidate}
-          expanded={false}
-          last
-          lastActivityLabel="1d ago"
-          reviewInfo={{
-            hasReview: true,
-            label: 'PR #9',
-            provider: 'github',
-            state: 'unknown',
-            title: null
-          }}
-          selected={false}
-          onIgnore={vi.fn()}
-          onRemove={vi.fn()}
-          onToggleExpanded={vi.fn()}
-          onToggleSelected={vi.fn()}
-          onView={vi.fn()}
-        />
-      )
-    })
-
-    const pill = container?.querySelector('[aria-label*="PR #9"]')
-    expect(pill?.className).toContain('text-muted-foreground')
+    expect(container?.textContent).toContain('builder')
   })
 })

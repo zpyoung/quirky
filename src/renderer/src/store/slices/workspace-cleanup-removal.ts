@@ -26,6 +26,8 @@ export type WorkspaceCleanupFailure = {
   displayName: string
   message: string
   canDeleteAnyway?: boolean
+  /** True while the removal call is still in flight after timing out. */
+  provisional?: boolean
 }
 export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]

@@ -35,7 +35,7 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>
 }))
 
-vi.mock('@/components/agent/AgentCombobox', () => ({
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
   default: () => <button type="button">Agent picker</button>
 }))
 

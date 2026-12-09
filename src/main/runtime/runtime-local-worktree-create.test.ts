@@ -387,7 +387,14 @@ describe('runtime create Git priority', () => {
         options
       )
       expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'main', options)
-      expect(mocks.branchConflict).toHaveBeenCalledWith('/repo', 'app', 'main', options, undefined)
+      expect(mocks.branchConflict).toHaveBeenCalledWith(
+        '/repo',
+        'app',
+        'main',
+        options,
+        undefined,
+        true
+      )
       expect(mocks.githubPr).toHaveBeenCalledWith('/repo', 'app', routing)
       expect(mocks.remoteBase).toHaveBeenCalledWith('/repo', 'main', options)
       expect(mocks.hasBase).toHaveBeenCalledWith('/repo', 'main', options)
@@ -663,7 +670,14 @@ describe('runtime create base without a tracking ref', () => {
 
     expect(settledAtNaming).toEqual([true])
     expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'origin/main', {})
-    expect(mocks.branchConflict).toHaveBeenCalledWith('/repo', 'app', 'origin/main', {}, undefined)
+    expect(mocks.branchConflict).toHaveBeenCalledWith(
+      '/repo',
+      'app',
+      'origin/main',
+      {},
+      undefined,
+      true
+    )
   })
 
   it('keeps the not-found error when the fetch works but the tracking ref is still missing', async () => {
@@ -705,7 +719,7 @@ describe('runtime create base without a tracking ref', () => {
       mocks.canCheckout.mock.invocationCallOrder[0]
     )
     expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'main', {})
-    expect(mocks.branchConflict).toHaveBeenCalledWith('/repo', 'app', 'main', {}, undefined)
+    expect(mocks.branchConflict).toHaveBeenCalledWith('/repo', 'app', 'main', {}, undefined, true)
   })
 
   it("keeps the network error when the fetch fails and there's no local branch", async () => {

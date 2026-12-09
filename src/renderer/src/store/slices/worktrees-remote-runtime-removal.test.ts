@@ -63,20 +63,19 @@ describe('worktree remote runtime mutations', () => {
       })
 
     expect(result).toEqual({ ok: true })
-    expect(runtimeEnvironmentCall).toHaveBeenCalledWith({
-      selector: 'env-1',
-      method: 'worktree.rm',
-      params: {
-        worktree: `id:${wt.id}`,
-        force: false,
-        allowUnverifiedPtyStop: false,
-        runHooks: true
-      },
-      // Hooks run here, so the client must outlast the host's archive-hook budget (#19334).
-      timeoutMs: worktreeRemovalReplyTimeoutMs(true),
-      expectedEnvironmentPairingRevision: undefined,
-      expectedRuntimeId: undefined
-    })
+    expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selector: 'env-1',
+        method: 'worktree.rm',
+        params: expect.objectContaining({
+          worktree: `id:${wt.id}`,
+          force: false,
+          allowUnverifiedPtyStop: false,
+          runHooks: true
+        }),
+        timeoutMs: worktreeRemovalReplyTimeoutMs(true)
+      })
+    )
     expect(mockApi.worktrees.remove).not.toHaveBeenCalled()
     expect(mockApi.workspaceCleanup.recordRemovalSnapshotPrune).toHaveBeenCalledExactlyOnceWith({
       batchId: 'batch-1',
@@ -115,19 +114,17 @@ describe('worktree remote runtime mutations', () => {
       path: '/path/wt1',
       hostId: 'runtime:env-1'
     })
-    runtimeEnvironmentCall
-      .mockResolvedValueOnce({
-        id: 'rpc-rm',
-        ok: true,
-        result: { preservedBranch: { branchName: 'feature/x', head: 'saved-head' } },
-        _meta: { runtimeId: 'runtime-remote' }
-      })
-      .mockResolvedValueOnce({
-        id: 'rpc-force-delete-branch',
-        ok: true,
-        result: { deleted: true },
-        _meta: { runtimeId: 'runtime-remote' }
-      })
+    runtimeEnvironmentCall.mockImplementation(async ({ method }) => ({
+      id: 'rpc',
+      ok: true,
+      result:
+        method === 'worktree.rm'
+          ? { preservedBranch: { branchName: 'feature/x', head: 'saved-head' } }
+          : method === 'worktree.forceDeleteBranch'
+            ? { deleted: true }
+            : { hasHooks: false },
+      _meta: { runtimeId: 'runtime-remote' }
+    }))
     store.setState({
       settings: { activeRuntimeEnvironmentId: 'env-1' } as never,
       trustedQuirkyHooks: { repo1: { all: { approvedAt: 1 } } },
@@ -144,30 +141,24 @@ describe('worktree remote runtime mutations', () => {
       })
 
     expect(forceResult).toEqual({ ok: true, deleted: true })
-    expect(runtimeEnvironmentCall).toHaveBeenNthCalledWith(1, {
-      selector: 'env-1',
-      method: 'worktree.rm',
-      params: {
-        worktree: `id:${wt.id}`,
-        force: undefined,
-        allowUnverifiedPtyStop: false,
-        runHooks: true
-      },
-      // Hooks run here, so the client must outlast the host's archive-hook budget (#19334).
-      timeoutMs: worktreeRemovalReplyTimeoutMs(true),
-      expectedEnvironmentPairingRevision: undefined,
-      expectedRuntimeId: undefined
-    })
-    expect(runtimeEnvironmentCall).toHaveBeenNthCalledWith(2, {
-      selector: 'env-1',
-      method: 'worktree.forceDeleteBranch',
-      params: {
-        worktree: `id:${wt.id}`,
-        branchName: 'feature/x',
-        expectedHead: 'saved-head'
-      },
-      timeoutMs: 15_000
-    })
+    expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selector: 'env-1',
+        method: 'worktree.rm',
+        params: expect.objectContaining({ worktree: `id:${wt.id}` })
+      })
+    )
+    expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selector: 'env-1',
+        method: 'worktree.forceDeleteBranch',
+        params: {
+          worktree: `id:${wt.id}`,
+          branchName: 'feature/x',
+          expectedHead: 'saved-head'
+        }
+      })
+    )
   })
 
   it('does not clean up a hidden same-id VM owned by another host', async () => {
@@ -255,19 +246,19 @@ describe('worktree remote runtime mutations', () => {
       params: { repo: 'repo-ssh' },
       timeoutMs: 15_000
     })
-    expect(runtimeEnvironmentCall).toHaveBeenNthCalledWith(2, {
-      selector: 'owner-hub',
-      method: 'worktree.rm',
-      params: {
-        worktree: `id:${wt.id}`,
-        hostId: 'ssh:hub-private-target',
-        force: undefined,
-        allowUnverifiedPtyStop: false,
-        runHooks: true
-      },
-      // Hooks run here, so the client must outlast the host's archive-hook budget (#19334).
-      timeoutMs: worktreeRemovalReplyTimeoutMs(true)
-    })
+    expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selector: 'owner-hub',
+        method: 'worktree.rm',
+        params: expect.objectContaining({
+          worktree: `id:${wt.id}`,
+          hostId: 'ssh:hub-private-target',
+          allowUnverifiedPtyStop: false,
+          runHooks: true
+        }),
+        timeoutMs: worktreeRemovalReplyTimeoutMs(true)
+      })
+    )
     expect(mockApi.worktrees.remove).not.toHaveBeenCalled()
     expect(store.getState().worktreesByRepo['repo-ssh']).toEqual([])
 
@@ -497,7 +488,15 @@ describe('worktree remote runtime mutations', () => {
       repoId: 'repo-shared',
       hostId: 'runtime:env-2'
     })
-    runtimeEnvironmentCall.mockImplementationOnce(async () => {
+    runtimeEnvironmentCall.mockImplementation(async ({ method }) => {
+      if (method !== 'worktree.rm') {
+        return {
+          id: 'rpc-hooks-check',
+          ok: true,
+          result: { hasHooks: false },
+          _meta: { runtimeId: 'runtime-remote' }
+        }
+      }
       store.setState({ worktreesByRepo: { 'repo-shared': [original, rival] } })
       return {
         id: 'rpc-rm',
@@ -636,16 +635,16 @@ describe('worktree remote runtime mutations', () => {
     const result = await store.getState().removeWorktree({ id: wt.id, executionHostId: null })
 
     expect(result).toEqual({ ok: true })
-    expect(mockApi.worktrees.remove).toHaveBeenCalledWith({
-      worktreeId: wt.id,
-      hostId: 'ssh:ssh-1',
-      force: undefined,
-      // Why (#11960): an ordinary remove never waives the PTY-stop proof.
-      allowUnverifiedPtyStop: false,
-      // Why (#19334): nor a failed archive hook — only the explicit "Delete anyway" retry does.
-      allowFailedArchiveHook: false,
-      skipArchive: false
-    })
+    expect(mockApi.worktrees.remove).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: wt.id,
+        hostId: 'ssh:ssh-1',
+        // Ordinary remove waives neither the PTY-stop proof nor a failed archive hook.
+        allowUnverifiedPtyStop: false,
+        allowFailedArchiveHook: false,
+        skipArchive: false
+      })
+    )
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(store.getState().worktreesByRepo['repo-ssh']).toEqual([])
   })

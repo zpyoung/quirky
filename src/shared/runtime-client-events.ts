@@ -11,9 +11,12 @@ import type { RuntimeNavigationTarget } from './runtime-navigation'
 import type { WorktreeSortOrderUpdate } from './worktree/sort-order-update'
 import type { SidebarInputsChangedEvent } from './sidebar-list/sidebar-inputs-feed-contract'
 import type { BrowserClientHostRequestEvent } from './browser-client-host-request-protocol'
+import type { WorkspaceCleanupRun } from './workspace-cleanup-run'
 
 export type RuntimeClientEvent =
   | { type: 'reposChanged' }
+  /** A host's cleanup run ended; old clients drop the unknown type. */
+  | { type: 'workspaceCleanupRunFinished'; run: Omit<WorkspaceCleanupRun, 'rows'> }
   | { type: 'issuesChanged'; projectKeys: string[]; revision: number }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
   | { type: 'workspaceViewChanged' }

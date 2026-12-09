@@ -2,11 +2,13 @@
 // Any pane connect that runs while the marker is set waits here, and the clear
 // that marks the workspace awake resumes every waiting connect.
 const sleepingWorktreeIds = new Set<string>()
-const tearingDownWorktreeIds = new Set<string>()
+const teardownCountByWorktreeId = new Map<string, number>()
+const wakeRequestedDuringTeardown = new Set<string>()
 const wakeListenersByWorktreeId = new Map<string, Set<() => void>>()
 
 export function markWorktreeSleepIntent(worktreeId: string): void {
   sleepingWorktreeIds.add(worktreeId)
+  wakeRequestedDuringTeardown.delete(worktreeId)
 }
 
 /**
@@ -18,16 +20,32 @@ export async function withWorktreeSleepTeardown<T>(
   worktreeId: string,
   teardown: () => Promise<T>
 ): Promise<T> {
-  tearingDownWorktreeIds.add(worktreeId)
+  teardownCountByWorktreeId.set(worktreeId, (teardownCountByWorktreeId.get(worktreeId) ?? 0) + 1)
   try {
     return await teardown()
   } finally {
-    tearingDownWorktreeIds.delete(worktreeId)
+    const remaining = (teardownCountByWorktreeId.get(worktreeId) ?? 1) - 1
+    if (remaining > 0) {
+      teardownCountByWorktreeId.set(worktreeId, remaining)
+    } else {
+      teardownCountByWorktreeId.delete(worktreeId)
+      if (wakeRequestedDuringTeardown.delete(worktreeId)) {
+        clearWorktreeSleepIntent(worktreeId)
+      }
+    }
   }
 }
 
+export function requestWorktreeWake(worktreeId: string | null): void {
+  if (worktreeId && teardownCountByWorktreeId.has(worktreeId)) {
+    wakeRequestedDuringTeardown.add(worktreeId)
+    return
+  }
+  clearWorktreeSleepIntent(worktreeId)
+}
+
 export function clearWorktreeSleepIntent(worktreeId: string | null): void {
-  if (!worktreeId || tearingDownWorktreeIds.has(worktreeId)) {
+  if (!worktreeId || teardownCountByWorktreeId.has(worktreeId)) {
     return
   }
   if (!sleepingWorktreeIds.delete(worktreeId)) {
@@ -48,7 +66,8 @@ export function clearWorktreeSleepIntent(worktreeId: string | null): void {
 // Why: a purged worktree must not wake its panes; they are being unmounted.
 export function forgetWorktreeSleepIntent(worktreeId: string): void {
   sleepingWorktreeIds.delete(worktreeId)
-  tearingDownWorktreeIds.delete(worktreeId)
+  teardownCountByWorktreeId.delete(worktreeId)
+  wakeRequestedDuringTeardown.delete(worktreeId)
   wakeListenersByWorktreeId.delete(worktreeId)
 }
 

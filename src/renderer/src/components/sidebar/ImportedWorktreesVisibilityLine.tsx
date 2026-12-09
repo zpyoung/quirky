@@ -10,7 +10,10 @@ import { getExternalWorktreeParentPath } from '../../../../shared/external-workt
 import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
 import { translate } from '@/i18n/i18n'
 
-export type ImportedWorktreesVisibilityPlacement = 'repo-group' | 'pinned-fallback'
+export type ImportedWorktreesVisibilityPlacement =
+  | 'repo-group'
+  | 'pinned-fallback'
+  | 'outside-project'
 
 export type ImportedWorktreeVisibilityPreview = {
   id?: string
@@ -107,8 +110,9 @@ export default function ImportedWorktreesVisibilityLine({
     return null
   }
 
+  // away from its project's own group the line has to name the project
   const lineText =
-    placement === 'pinned-fallback'
+    placement !== 'repo-group'
       ? `Hiding ${hiddenCount} discovered ${worktreeNoun} in ${repoScopeLabel}`
       : `Hiding ${hiddenCount} discovered ${worktreeNoun}`
 

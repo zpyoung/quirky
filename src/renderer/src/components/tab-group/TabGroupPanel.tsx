@@ -20,6 +20,7 @@ import { useEditorGroupFileDropOwner } from '../editor/use-editor-group-file-dro
 import { cn } from '@/lib/utils'
 import { useHiddenSessionTabGuard } from '@/fork-workstreams/use-hidden-session-tab-guard'
 import { PluginMainTab } from '../plugin-tab/PluginMainTab'
+import { isFocusKeepingPress } from '@/lib/focus-keeping-press'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -267,7 +268,12 @@ export default function TabGroupPanel({
             } ${isFocused ? '' : 'opacity-95'}`
           : ''
       }`}
-      onPointerDown={commands.focusGroup}
+      onPointerDown={(event) => {
+        // Why: a focus-keeping press (a tab's close X) must not make this pane active before it closes.
+        if (!isFocusKeepingPress(event.target)) {
+          commands.focusGroup()
+        }
+      }}
       // Why: keyboard/AT focus can enter a split group without a pointer event, so sync group focus to DOM focus for global shortcuts.
       onFocusCapture={commands.focusGroup}
     >

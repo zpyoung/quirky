@@ -8,6 +8,7 @@ import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-ref'
 type GitExecOptions = {
   wslDistro?: string
   admissionTier?: GitAdmissionTier
+  signal?: AbortSignal
 }
 
 /**

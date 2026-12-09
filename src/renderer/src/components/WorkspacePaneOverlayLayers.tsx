@@ -4,6 +4,7 @@ import { RetainedBrowserPaneOverlayLayer } from './browser-pane/assemble-chrome/
 import EmulatorPaneOverlayLayer from './emulator-pane/EmulatorPaneOverlayLayer'
 import StructuredAgentSessionPaneOverlayLayer from './native-chat/StructuredAgentSessionPaneOverlayLayer'
 import AiVaultSessionDropLayer from './tab-group/AiVaultSessionDropLayer'
+import type { HiddenTerminalPrewarm } from './terminal-pane/terminal-pane-types'
 
 /**
  * The retained pane hosts for one workspace: terminal, browser, emulator and structured-chat
@@ -15,6 +16,7 @@ export function WorkspacePaneOverlayLayers({
   worktreePath,
   isVisible,
   shouldMeasureHiddenWorktree,
+  hiddenTerminalPrewarm = null,
   shouldColdParkTerminalPanes,
   isForceParked,
   activityTerminalPortals,
@@ -27,6 +29,7 @@ export function WorkspacePaneOverlayLayers({
   worktreePath: string
   isVisible: boolean
   shouldMeasureHiddenWorktree: boolean
+  hiddenTerminalPrewarm?: HiddenTerminalPrewarm | null
   shouldColdParkTerminalPanes: boolean
   isForceParked: boolean
   activityTerminalPortals: ActivityTerminalPortalTarget[]
@@ -46,6 +49,7 @@ export function WorkspacePaneOverlayLayers({
         coldParkTerminalPanes={shouldColdParkTerminalPanes}
         isForceParked={isForceParked}
         shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
+        hiddenTerminalPrewarm={hiddenTerminalPrewarm}
         activityTerminalPortals={activityTerminalPortals}
         backgroundMountTabIds={backgroundMountTabIds}
         activationDeferredMountTabIds={activationDeferredMountTabIds}

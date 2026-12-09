@@ -25,6 +25,7 @@ import { QUIRKY_BROWSER_BLANK_URL } from '../../../../shared/constants'
 import { redactKagiSessionToken } from '../../../../shared/browser-url'
 import type { BrowserTab as BrowserTabState } from '../../../../shared/browser-workspace-types'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
+import { keepFocusPressProps } from '@/lib/focus-keeping-press'
 import { getLiveBrowserUrl } from '../browser-pane/describe-page/live-browser-url-registry'
 import type { TabDragItemData } from '../tab-group/useTabDragSplit'
 import {
@@ -276,6 +277,7 @@ export default function BrowserTab({
               ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
               : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
           }`}
+          {...keepFocusPressProps}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
@@ -373,7 +375,23 @@ export default function BrowserTab({
               {toggleAudioMutedLabel}
             </DropdownMenuItem>
           ) : null}
-          <CopyTabIdMenuItem unifiedTabId={dragData.unifiedTabId} />
+          <CopyTabIdMenuItem
+            unifiedTabId={dragData.unifiedTabId}
+            target={() => {
+              const state = useAppStore.getState()
+              const pages = state.browserPagesByWorkspace[tab.id]
+              const page = pages?.find(({ id }) => id === tab.activePageId) ?? pages?.[0]
+              const pageId = page?.id ?? tab.activePageId ?? tab.pageIds?.[0]
+              return {
+                kind: 'browser',
+                browserPageId: pageId
+                  ? (state.remoteBrowserPageHandlesByPageId[pageId]?.remotePageId ??
+                    page?.remoteBrowserPageId ??
+                    pageId)
+                  : null
+              }
+            }}
+          />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
             <X className="size-3.5" />

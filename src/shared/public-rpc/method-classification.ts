@@ -79,6 +79,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'files.rename': legacyDestructive('file', 'file-overwrite-delete'),
   'files.copy': legacyDestructive('file', 'file-overwrite-delete'),
 
+  'workspaceCleanup.runNow': legacyDestructive('workspace', 'workspace-delete'),
   'worktree.rm': legacyDestructive('worktree', 'workspace-delete'),
   'workstream.closeCommit': legacyDestructive('workstream', 'workspace-delete'),
   'worktree.forceDeleteBranch': legacyDestructive('worktree', 'workspace-delete'),
@@ -177,6 +178,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'terminal.': legacy('terminal'),
   'terminalDaemon.': legacy('terminal-daemon'),
   'workstream.': legacy('workstream'),
+  'workspaceCleanup.': legacy('workspace'),
   'worktree.': legacy('worktree'),
   'worktreeTag.': legacy('worktree'),
 

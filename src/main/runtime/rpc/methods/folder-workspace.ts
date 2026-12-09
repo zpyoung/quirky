@@ -3,8 +3,8 @@ import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-work
 import { resolveRpcWorkspaceCreatorProvenance } from '../workspace-creator-context'
 import {
   FolderWorkspaceCreate,
+  FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
-  FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../shared/rpc-contract/folder-workspace-params'
 
@@ -44,8 +44,9 @@ export const FOLDER_WORKSPACE_METHODS = [
   defineMethod({
     name: 'folderWorkspace.delete',
     permission: 'workspace',
-    params: FolderWorkspaceSelector,
-    handler: async (params, { runtime }) => runtime.deleteFolderWorkspace(params.folderWorkspaceId)
+    params: FolderWorkspaceDelete,
+    handler: async (params, { runtime }) =>
+      runtime.deleteFolderWorkspace(params.folderWorkspaceId, params)
   }),
   defineMethod({
     name: 'folderWorkspace.getPathStatus',

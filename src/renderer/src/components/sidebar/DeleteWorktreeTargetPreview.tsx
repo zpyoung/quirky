@@ -1,9 +1,9 @@
 import { useId, type JSX } from 'react'
 import { LoaderCircle } from 'lucide-react'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { DeleteWorktreeDirtyChangeHint } from './DeleteWorktreeDirtyChangeHint'
+import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree-at-risk-local-files'
 import type {
   DeleteWorktreeChangeCheckState,
   DeleteWorktreeDirtyChangePreview
@@ -50,7 +50,8 @@ export function DeleteWorktreeTargetPreview({
   deleteStateByWorktreeId,
   dirtyChangeCountsByWorktreeId,
   dirtyChangePreviewsByWorktreeId,
-  changeCheckStatesByWorktreeId
+  changeCheckStatesByWorktreeId,
+  atRiskLocalFilesByIdentity
 }: {
   isBatchDelete: boolean
   worktree: Worktree | null
@@ -61,12 +62,13 @@ export function DeleteWorktreeTargetPreview({
   dirtyChangeCountsByWorktreeId: ReadonlyMap<string, number>
   dirtyChangePreviewsByWorktreeId: ReadonlyMap<string, DeleteWorktreeDirtyChangePreview>
   changeCheckStatesByWorktreeId?: ReadonlyMap<string, DeleteWorktreeChangeCheckState>
+  atRiskLocalFilesByIdentity?: ReadonlyMap<string, WorktreeAtRiskLocalFiles>
 }): JSX.Element | null {
   const targetIdPrefix = useId()
   const collisionIds = getCollisionIds(collisionWorktrees)
   if (isBatchDelete) {
     return (
-      <ScrollArea className="max-h-48 rounded-md border border-border/70 bg-muted/35 text-xs">
+      <div className="rounded-md border border-border bg-muted/35 text-xs">
         <div className="space-y-1 px-3 py-2" role="list">
           {worktrees.map((item, index) => {
             const itemDeleteState = getDeleteStateForWorktreeHost(item, deleteStateByWorktreeId)
@@ -99,6 +101,9 @@ export function DeleteWorktreeTargetPreview({
                     ) : null}
                     <DeleteWorktreeDirtyChangeHint
                       key={getWorktreeHostIdentity(item)}
+                      atRiskLocalFiles={atRiskLocalFilesByIdentity?.get(
+                        getWorktreeHostIdentity(item)
+                      )}
                       checkState={changeCheckStatesByWorktreeId?.get(
                         item.hostId ? getWorktreeHostIdentity(item) : item.id
                       )}
@@ -123,7 +128,7 @@ export function DeleteWorktreeTargetPreview({
             )
           })}
         </div>
-      </ScrollArea>
+      </div>
     )
   }
 
@@ -155,6 +160,7 @@ export function DeleteWorktreeTargetPreview({
       ) : null}
       <DeleteWorktreeDirtyChangeHint
         key={getWorktreeHostIdentity(worktree)}
+        atRiskLocalFiles={atRiskLocalFilesByIdentity?.get(getWorktreeHostIdentity(worktree))}
         checkState={changeCheckStatesByWorktreeId?.get(
           worktree.hostId ? getWorktreeHostIdentity(worktree) : worktree.id
         )}
