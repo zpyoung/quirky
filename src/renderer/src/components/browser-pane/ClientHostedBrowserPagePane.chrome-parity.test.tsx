@@ -5,6 +5,7 @@ import type {
   BrowserCertificateFailure,
   BrowserPage
 } from '../../../../shared/browser-workspace-types'
+import type { BrowserApi } from '../../../../preload/api/browser-api'
 import type {
   BrowserContextMenuRequestedEvent,
   BrowserPermissionDeniedEvent
@@ -34,6 +35,7 @@ vi.mock('./browser-client-page-renderer-installation', () => ({
 
 import { useAppStore } from '@/store'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { makeAnnotation } from '@/store/slices/browser-annotation-test-fixture'
 import { installClientHostedPaneApi, paneChannel } from './client-hosted-browser-pane-test-rig'
 import { ClientHostedBrowserPagePane } from './ClientHostedBrowserPagePane'
 
@@ -385,6 +387,47 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     )
 
     expect(toastMocks.message).not.toHaveBeenCalled()
+  })
+
+  it('clears a matching guest draft on a same-URL document navigation', async () => {
+    const setGrabMode = vi.fn<BrowserApi['setGrabMode']>().mockResolvedValue({ ok: true })
+    const awaitGrabSelection = vi.fn<BrowserApi['awaitGrabSelection']>(async ({ opId }) => ({
+      opId,
+      kind: 'selected',
+      payload: makeAnnotation('page-a').payload
+    }))
+    const setAnnotationViewportBridge = vi
+      .fn<BrowserApi['setAnnotationViewportBridge']>()
+      .mockResolvedValue(true)
+    Object.assign(window.api.browser, {
+      setGrabMode,
+      awaitGrabSelection,
+      setAnnotationViewportBridge,
+      captureSelectionScreenshot: async () => ({ ok: false, reason: 'fixture' })
+    })
+    const { webview } = renderPane()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Annotate page element' }))
+    await screen.findByRole('textbox', { name: 'Annotation comment' })
+    expect(setGrabMode).toHaveBeenCalledWith({ browserPageId: 'page-a', enabled: true })
+    expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browserPageId: 'page-a', emitViewport: true })
+    )
+
+    fireEvent(
+      webview,
+      Object.assign(new Event('did-start-navigation'), {
+        isInPlace: false,
+        isMainFrame: true,
+        url: 'https://example.internal/app'
+      })
+    )
+
+    expect(screen.queryByRole('textbox', { name: 'Annotation comment' })).toBeNull()
+    expect(setGrabMode).toHaveBeenLastCalledWith({ browserPageId: 'page-a', enabled: false })
+    expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browserPageId: 'page-a', enabled: false })
+    )
   })
 })
 

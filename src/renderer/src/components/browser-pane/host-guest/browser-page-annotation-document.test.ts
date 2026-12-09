@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX } from '../../../../../shared/browser-annotation-viewport-bridge'
 import { createBrowserMockApi, createTestStore } from '@/store/slices/browser-slice-test-harness'
 import { makeAnnotation } from '@/store/slices/browser-annotation-test-fixture'
 import { syncGuestAnnotationViewportBridge } from '../annotate/guest-annotation-viewport-bridge'
@@ -9,7 +8,7 @@ import { createBrowserPageWebviewNavigationHandlers } from './browser-page-webvi
 afterEach(() => vi.unstubAllGlobals())
 
 function createHarness() {
-  const setAnnotationViewportBridge = vi.fn().mockResolvedValue(undefined)
+  const setAnnotationViewportBridge = vi.fn().mockResolvedValue(true)
   vi.stubGlobal('window', {
     api: {
       ...createBrowserMockApi(vi.fn()),
@@ -24,7 +23,6 @@ function createHarness() {
   store.getState().addBrowserPageAnnotation(makeAnnotation(pageId))
   const ref = <T>(current: T) => ({ current })
   const cancelCapture = vi.fn()
-  const setBrowserOverlayViewport = vi.fn()
   const url = ref<string | null>('https://example.com/')
   const webviewFixture = {
     getURL: () => url.current ?? '',
@@ -35,7 +33,7 @@ function createHarness() {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these factories only use the guest methods explicitly supplied by this fixture.
   const webview = webviewFixture as unknown as Electron.WebviewTag
-  const invalidateBrowserAnnotationDocumentRef = ref(() => {
+  const invalidateBrowserAnnotationDocument = (): void => {
     store.getState().invalidateBrowserPageAnnotationGeometry(pageId)
     cancelCapture()
     syncGuestAnnotationViewportBridge({
@@ -49,7 +47,7 @@ function createHarness() {
       surfaceActive: true,
       token: 'token'
     })
-  })
+  }
   const navigation = createBrowserPageWebviewNavigationHandlers({
     webview,
     browserTabId: pageId,
@@ -59,23 +57,20 @@ function createHarness() {
     activeLoadFailureRef: ref(null),
     lastKnownWebviewUrlRef: url,
     recoveryNavigationValidationRef: ref(null),
-    invalidateBrowserAnnotationDocumentRef,
+    invalidateBrowserAnnotationDocument,
     onUpdatePageStateRef: ref(vi.fn()),
     onSetUrlRef: ref((id: string, nextUrl: string) =>
       store.getState().setBrowserPageUrl(id, nextUrl)
     ),
-    setBrowserOverlayViewport,
     setAddressBarValue: vi.fn(),
-    addBrowserHistoryEntryRef: ref(vi.fn()),
-    annotationViewportBridgeTokenRef: ref('token')
+    addBrowserHistoryEntryRef: ref(vi.fn())
   })
   return {
     store,
     pageId,
     navigation,
     cancelCapture,
-    setAnnotationViewportBridge,
-    setBrowserOverlayViewport
+    setAnnotationViewportBridge
   }
 }
 
@@ -94,34 +89,6 @@ function navigationEvent(
 }
 
 describe('browser annotation document boundaries', () => {
-  it('still accepts token-authenticated live target reports', () => {
-    const h = createHarness()
-    const report = JSON.stringify({
-      scrollX: 0,
-      scrollY: 0,
-      viewportWidth: 900,
-      target: { x: 40, y: 120, width: 120, height: 30 }
-    })
-    h.navigation.handleAnnotationViewportMessage({
-      message: `${BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX}wrong:${report}`
-    })
-    expect(h.setBrowserOverlayViewport).not.toHaveBeenCalled()
-
-    h.navigation.handleAnnotationViewportMessage({
-      message: `${BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX}token:${report}`
-    })
-    expect(h.setBrowserOverlayViewport).toHaveBeenCalledOnce()
-    expect(
-      h.setBrowserOverlayViewport.mock.calls[0][0]({ scrollX: 0, scrollY: 0, version: 0 })
-    ).toEqual({
-      scrollX: 0,
-      scrollY: 0,
-      viewportWidth: 900,
-      target: { x: 40, y: 120, width: 120, height: 30 },
-      version: 1
-    })
-  })
-
   it('retains the exact saved notes on a same-URL reload', () => {
     const h = createHarness()
     const saved = h.store.getState().browserAnnotationsByPageId[h.pageId]
@@ -129,7 +96,6 @@ describe('browser annotation document boundaries', () => {
     expect(h.store.getState().browserAnnotationsByPageId[h.pageId]).toBe(saved)
     expect(h.store.getState().browserAnnotationMarkerIdsByPageId[h.pageId]).toBeUndefined()
     expect(h.cancelCapture).toHaveBeenCalledOnce()
-    expect(h.setBrowserOverlayViewport).toHaveBeenCalledWith({ scrollX: 0, scrollY: 0, version: 0 })
     expect(h.setAnnotationViewportBridge).toHaveBeenLastCalledWith(
       expect.objectContaining({ enabled: false, emitViewport: false, markers: [] })
     )

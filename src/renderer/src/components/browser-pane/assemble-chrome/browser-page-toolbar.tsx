@@ -1,9 +1,8 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { useAppStore } from '@/store'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './BrowserAddressBar'
-import { BrowserChromeToolbar, type BrowserChromeNoteActions } from './browser-chrome-toolbar'
+import { BrowserChromeToolbar } from './browser-chrome-toolbar'
 import { BrowserReloadControl } from './browser-reload-control'
 import { BrowserToolbarMenu } from './BrowserToolbarMenu'
 import { BrowserOpenSourceFileButton, BrowserPageStateChips } from './browser-address-chips'
@@ -14,7 +13,6 @@ import {
   canOpenBrowserFileInWorkspaceEditor,
   openBrowserFileSource
 } from '../navigate/browser-file-editor-open'
-import type { GrabModeHook } from '../annotate/useGrabMode'
 import type {
   BrowserPageConversionOrigin,
   BrowserViewportPresetId
@@ -24,7 +22,11 @@ import {
   returnAcrossBrowserPageConversion
 } from '@/lib/browser-page-conversion-history'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
-import type { GrabIntent } from '../describe-page/browser-page-types'
+import type {
+  BrowserChromeElementTools,
+  BrowserChromeMarkupTool,
+  BrowserChromeNoteActions
+} from './browser-annotate-split-button'
 
 /** Binds the shared browser chrome to a browsing page: an editable address bar and session tools. */
 export function BrowserPageToolbar({
@@ -54,15 +56,9 @@ export function BrowserPageToolbar({
   navigateToUrl,
   addressBarInputRef,
   dismissAddressBarSuggestionsRef,
-  grab,
-  grabIntent,
-  startGrabIntent,
+  elementTools,
   isBlankTab,
-  markupIsActive,
-  markupStart,
-  markupCancel,
-  grabElementShortcut,
-  browserAnnotationsLength,
+  markup,
   notes,
   onOpenFind,
   currentBrowserUrl,
@@ -96,21 +92,14 @@ export function BrowserPageToolbar({
   navigateToUrl: (url: string) => void
   addressBarInputRef: RefObject<HTMLInputElement | null>
   dismissAddressBarSuggestionsRef: RefObject<(() => void) | null>
-  grab: GrabModeHook
-  grabIntent: GrabIntent
-  startGrabIntent: (intent: GrabIntent) => void
+  elementTools: BrowserChromeElementTools
   isBlankTab: boolean
-  markupIsActive: boolean
-  markupStart: () => Promise<void>
-  markupCancel: () => void
-  grabElementShortcut: string
-  browserAnnotationsLength: number
+  markup: BrowserChromeMarkupTool
   notes: BrowserChromeNoteActions
   onOpenFind: () => void
   currentBrowserUrl: string
   externalUrl: string | null
 }): React.JSX.Element {
-  const annotateElementShortcut = useShortcutLabel('browser.annotateElement')
   const browserTourStep = useAppStore((state) =>
     state.activeContextualTourId === 'browser' ? state.activeContextualTourStepIndex : null
   )
@@ -197,20 +186,8 @@ export function BrowserPageToolbar({
           onHardReload={() => runReloadTrigger('hard-reload')}
         />
       }
-      elementTools={{
-        activeIntent: grab.state !== 'idle' ? grabIntent : null,
-        onStartIntent: startGrabIntent,
-        disabled: isBlankTab || markupIsActive,
-        grabShortcutLabel: grabElementShortcut,
-        annotateShortcutLabel: annotateElementShortcut,
-        annotationCount: browserAnnotationsLength
-      }}
-      markup={{
-        active: markupIsActive,
-        disabled: isBlankTab || grab.state !== 'idle',
-        onToggle: () => (markupIsActive ? markupCancel() : void markupStart()),
-        canShowDiscoveryHint: isActive
-      }}
+      elementTools={elementTools}
+      markup={markup}
       notes={notes}
       overflowMenu={(overflow) => (
         <BrowserToolbarMenu

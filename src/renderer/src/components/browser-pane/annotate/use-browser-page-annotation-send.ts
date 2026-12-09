@@ -13,13 +13,7 @@ import {
   useNotesInFlightVersion
 } from '@/lib/notes-send-in-flight'
 
-export function useBrowserPageAnnotationSend({
-  browserTabId,
-  worktreeId
-}: {
-  browserTabId: string
-  worktreeId: string
-}): {
+export type BrowserPageAnnotationSend = {
   browserAnnotations: BrowserPageAnnotation[]
   browserAnnotationsPrompt: string
   includePageDetails: boolean
@@ -41,7 +35,15 @@ export function useBrowserPageAnnotationSend({
   handleBrowserAnnotationsSentToAgent: () => void
   handleBrowserAnnotationsHandedOff: (delivered: Promise<unknown>) => void
   activeGroupId: string | undefined
-} {
+}
+
+export function useBrowserPageAnnotationSend({
+  browserTabId,
+  worktreeId
+}: {
+  browserTabId: string
+  worktreeId: string
+}): BrowserPageAnnotationSend {
   const browserAnnotations = useAppStore(
     (s) => s.browserAnnotationsByPageId[browserTabId] ?? EMPTY_BROWSER_ANNOTATIONS
   )

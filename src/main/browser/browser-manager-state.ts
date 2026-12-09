@@ -150,7 +150,14 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected readonly shortcutForwardingCleanupByTabId = new Map<string, () => void>()
   protected readonly mouseWheelZoomCleanupByTabId = new Map<string, () => void>()
   protected readonly targetUrlCleanupByTabId = new Map<string, () => void>()
-  protected readonly annotationViewportBridgeOpsByTabId = new Map<string, Promise<unknown>>()
+  protected readonly annotationViewportBridgeOpsByTabId = new Map<
+    string,
+    {
+      tail: Promise<unknown>
+      latestEnable?: Promise<boolean>
+      latestByToken: Map<string, Promise<boolean>>
+    }
+  >()
   protected readonly worktreeIdByTabId = new Map<string, string>()
   protected readonly policyAttachedGuestIds = new Set<number>()
   protected readonly offscreenGuestIds = new Set<number>()

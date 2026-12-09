@@ -26,7 +26,7 @@ function createHarness(startUrl: string) {
     webview,
     browserTabId: TAB_ID,
     browserTabUrl: startUrl,
-    invalidateBrowserAnnotationDocumentRef: ref(vi.fn()),
+    invalidateBrowserAnnotationDocument: vi.fn(),
     recoveryNavigationValidationRef: ref(null),
     activeLoadFailureRef: ref(null),
     // Why the destination, not the current document: Quirky-driven navigations set this ref before
@@ -37,9 +37,7 @@ function createHarness(startUrl: string) {
     onUpdatePageStateRef,
     addBrowserHistoryEntryRef: ref(vi.fn()),
     faviconUrlRef,
-    setAddressBarValue: vi.fn(),
-    annotationViewportBridgeTokenRef: ref('token'),
-    setBrowserOverlayViewport: vi.fn()
+    setAddressBarValue: vi.fn()
   })
   const navigateTo = (url: string): void => {
     navigation.handleDidStartNavigation({

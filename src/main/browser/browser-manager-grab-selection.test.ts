@@ -365,6 +365,27 @@ describe('browserManager grab operations', () => {
       expect(result1.opId).toBe('op-1')
     })
 
+    it('aborts only the selection owned by the disconnecting viewer', async () => {
+      const payload = makeValidGrabPayload()
+      guestExecuteJavaScriptMock.mockResolvedValueOnce(payload).mockResolvedValueOnce(payload)
+      const firstViewer = new AbortController()
+      const secondViewer = new AbortController()
+      const first = browserManager.awaitGrabSelection('tab-1', 'op-1', guest, firstViewer.signal)
+      const replacement = browserManager.awaitGrabSelection(
+        'tab-1',
+        'op-2',
+        guest,
+        secondViewer.signal
+      )
+
+      firstViewer.abort()
+      expect(browserManager.hasActiveGrabOp('tab-1')).toBe(true)
+      secondViewer.abort()
+
+      expect(await first).toEqual({ opId: 'op-1', kind: 'cancelled', reason: 'user' })
+      expect(await replacement).toEqual({ opId: 'op-2', kind: 'cancelled', reason: 'user' })
+    })
+
     it('replacement op skips teardown injection to preserve overlay', async () => {
       // Why: when replacing an op, the old op's cleanup must NOT inject the
       // teardown script because the new op reuses the already-armed overlay.

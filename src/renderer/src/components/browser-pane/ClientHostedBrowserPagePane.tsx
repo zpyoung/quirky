@@ -2,11 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserPageFeedbackBadge } from './assemble-chrome/browser-page-feedback-badge'
 import { BrowserLinkStatusBubble } from './assemble-chrome/browser-link-status-bubble'
 import { useAppStore } from '@/store'
-import type {
-  BrowserLoadError,
-  BrowserPage as BrowserPageState
-} from '../../../../shared/browser-workspace-types'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/runtime-browser-placement'
+import type { BrowserLoadError } from '../../../../shared/browser-workspace-types'
 import {
   readBrowserClientPageGuestMetadataIfLive,
   createBrowserClientPageLoadFailureHandler
@@ -22,9 +18,10 @@ import { useClientHostedBrowserIntroTour } from './use-client-hosted-browser-int
 import { ClientHostedBrowserUnavailableNotice } from './client-hosted-browser-unavailable-notice'
 import { watchBrowserClientPageGuestLoss } from './host-guest/browser-client-page-guest-loss'
 import { useRestoredClientHostedRecoveryWindow } from './restored-client-hosted-recovery-window'
-import { useClientHostedBrowserMarkup } from './annotate/use-client-hosted-browser-markup'
+import { useClientHostedBrowserAnnotate } from './annotate/use-client-hosted-browser-annotate'
 import BrowserFind from './assemble-chrome/BrowserFind'
 import { BrowserNavigationControlRow } from './assemble-chrome/browser-navigation-control-row'
+import { BrowserAnnotateSplitButton } from './assemble-chrome/browser-annotate-split-button'
 import BrowserAddressBar from './assemble-chrome/BrowserAddressBar'
 import { BrowserPageContextMenu } from './assemble-chrome/browser-page-context-menu'
 import { useBrowserPageChromeFocus } from './assemble-chrome/use-browser-page-chrome-focus'
@@ -45,11 +42,7 @@ import { resolveActiveBrowserLoadFailure } from './navigate/browser-load-failure
 import { createGuestHistoryVisitCounter } from './client-hosted-guest-history'
 import { consumeBrowserPageDeferredNavigation } from './navigate/browser-page-deferred-navigation'
 import { getBrowserDisplayTitle, toDisplayUrl } from './describe-page/browser-page-url-display'
-import type {
-  BrowserChromeShortcutScope,
-  BrowserPageUrlSetter,
-  BrowserTabPageState
-} from './describe-page/browser-page-types'
+import type { ClientHostedBrowserPagePaneProps } from './describe-page/browser-page-types'
 import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from './host-guest/browser-page-viewport'
 import { BrowserDevToolsDock } from './devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from './devtools-dock/browser-devtools-docked-pages'
@@ -64,18 +57,7 @@ export function ClientHostedBrowserPagePane({
   chromeShortcutScope,
   onUpdatePageState,
   onSetUrl
-}: {
-  browserTab: BrowserPageState
-  workspaceId: string
-  runtimeEnvironmentId: string
-  worktreeId: string
-  /** Null while the tab is still an optimistic stage: the host mints the placement, not this client. */
-  placement: RuntimeBrowserClientPlacement | null
-  isActive: boolean
-  chromeShortcutScope: BrowserChromeShortcutScope
-  onUpdatePageState: (tabId: string, updates: BrowserTabPageState) => void
-  onSetUrl: BrowserPageUrlSetter
-}): React.JSX.Element {
+}: ClientHostedBrowserPagePaneProps): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const devToolsPageFlex = useBrowserDevToolsDockPageFlex(browserTab.id)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
@@ -164,6 +146,29 @@ export function ClientHostedBrowserPagePane({
   })
   const runDeferredNavigation = useEffectEvent(navigateToUrl)
 
+  const unavailable = Boolean(attachmentError) || restoredPageUnrecovered
+  const showFailureOverlay = !attachmentError && Boolean(browserTab.loadError)
+  const showNewTab = isBlankBrowserUrl(browserTab.url)
+  const {
+    bindGuest: bindAnnotationGuest,
+    banner,
+    tools,
+    overlays
+  } = useClientHostedBrowserAnnotate({
+    browserTab,
+    workspaceId,
+    worktreeId,
+    runtimeEnvironmentId,
+    placement,
+    isActive,
+    chromeShortcutScope,
+    webviewRef,
+    viewportRef,
+    unavailable,
+    showFailureOverlay,
+    showNewTab
+  })
+
   useLayoutEffect(() => {
     const viewport = viewportRef.current
     // Wait for host adoption before attaching an optimistic page the registry has not seen.
@@ -221,6 +226,7 @@ export function ClientHostedBrowserPagePane({
     })
     webviewRef.current = webview
     setAttachmentError(null)
+    const unbindAnnotationDocument = bindAnnotationGuest(webview, attachedMetadata.url)
     // Reconcile restored failures once; failed navigations this session may never commit a URL.
     activeLoadFailureRef.current = resolveActiveBrowserLoadFailure(
       activeLoadFailureRef.current,
@@ -290,6 +296,7 @@ export function ClientHostedBrowserPagePane({
       webview.removeEventListener('did-navigate-in-page', syncNavigation)
       webview.removeEventListener('page-title-updated', syncNavigation)
       webview.removeEventListener('did-fail-load', onFailLoad)
+      unbindAnnotationDocument()
       guestLoss.dispose()
       publisher.dispose()
       forgetBrowserClientPageMetadataReports(browserTab.id)
@@ -315,20 +322,9 @@ export function ClientHostedBrowserPagePane({
     browserHostGeneration,
     pageHostGeneration,
     runtimeEnvironmentId,
-    setAddressBarValueFromPage
+    setAddressBarValueFromPage,
+    bindAnnotationGuest
   ])
-
-  const showFailureOverlay = !attachmentError && Boolean(browserTab.loadError)
-
-  const markup = useClientHostedBrowserMarkup({
-    webviewRef,
-    browserPageId: browserTab.id,
-    runtimeEnvironmentId,
-    placement,
-    isActive,
-    unavailable: Boolean(attachmentError) || restoredPageUnrecovered,
-    showFailureOverlay
-  })
 
   // Why the unrecovered case reads not-loading: nothing is coming, and a loading cue nobody
   // will ever stop is the one state this pane must not sit in.
@@ -383,16 +379,17 @@ export function ClientHostedBrowserPagePane({
           reloadLabel={reload.reloadButtonLabel}
           reloadShowsStop={reload.reloadButtonLabelKind === 'stop'}
         >
-          {markup.drawButton}
+          <BrowserAnnotateSplitButton {...tools} compact showTourAnchors={false} />
         </BrowserNavigationControlRow>
       </div>
+      {banner}
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
           ref={viewportRef}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
           style={devToolsPageFlex === null ? undefined : { flex: devToolsPageFlex }}
         >
-          {markup.overlay}
+          {overlays}
           <BrowserPageFeedbackBadge ref={zoom.feedbackBadgeRef} />
           <BrowserFind
             isOpen={findOpen}
@@ -408,14 +405,14 @@ export function ClientHostedBrowserPagePane({
               onRetry={() => reload.runReloadTrigger('reload')}
             />
           ) : null}
-          {attachmentError || restoredPageUnrecovered ? (
+          {unavailable ? (
             <ClientHostedBrowserUnavailableNotice
               runtimeEnvironmentId={runtimeEnvironmentId}
               worktreeId={worktreeId}
               lastCommittedUrl={browserTab.url}
               placementHostClientId={browserHostClientId}
             />
-          ) : isBlankBrowserUrl(browserTab.url) ? (
+          ) : showNewTab ? (
             <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={navigateToUrl} serversElsewhere />
           ) : null}
         </div>

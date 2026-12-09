@@ -6,8 +6,13 @@ import { BrowserPageDownloadList } from '../navigate/browser-page-download-list'
 import { BrowserPageChromeBanners } from './browser-page-chrome-banners'
 import type { useBrowserPageReloadActions } from '../navigate/use-browser-page-reload-actions'
 import type { useBrowserPageNavigationDownloads } from '../navigate/use-browser-page-navigation-downloads'
-import type { useBrowserPageGrabAnnotations } from '../annotate/use-browser-page-grab-annotations'
-import type { useBrowserPageAnnotationSend } from '../annotate/use-browser-page-annotation-send'
+import type { BrowserPageGrabAnnotations } from '../annotate/use-browser-page-grab-annotations'
+import type { BrowserPageAnnotationSend } from '../annotate/use-browser-page-annotation-send'
+import type {
+  BrowserChromeElementTools,
+  BrowserChromeMarkupTool,
+  BrowserChromeNoteActions
+} from './browser-annotate-split-button'
 
 export function BrowserPageChromeHeader({
   chromeHeaderRef,
@@ -24,11 +29,10 @@ export function BrowserPageChromeHeader({
   grab,
   grabAnnotations,
   annotationSend,
+  elementTools,
+  notes,
   onOpenFind,
-  markupIsActive,
-  markupStart,
-  markupCancel,
-  grabElementShortcut,
+  markup,
   currentBrowserUrl,
   externalUrl,
   isBlankTab,
@@ -47,13 +51,12 @@ export function BrowserPageChromeHeader({
   reload: ReturnType<typeof useBrowserPageReloadActions>
   nav: ReturnType<typeof useBrowserPageNavigationDownloads>
   grab: GrabModeHook
-  grabAnnotations: ReturnType<typeof useBrowserPageGrabAnnotations>
-  annotationSend: ReturnType<typeof useBrowserPageAnnotationSend>
+  grabAnnotations: BrowserPageGrabAnnotations
+  annotationSend: BrowserPageAnnotationSend
+  elementTools: BrowserChromeElementTools
+  notes: BrowserChromeNoteActions
   onOpenFind: () => void
-  markupIsActive: boolean
-  markupStart: () => Promise<void>
-  markupCancel: () => void
-  grabElementShortcut: string
+  markup: BrowserChromeMarkupTool
   currentBrowserUrl: string
   externalUrl: string | null
   isBlankTab: boolean
@@ -89,19 +92,10 @@ export function BrowserPageChromeHeader({
         navigateToUrl={nav.navigateToUrl}
         addressBarInputRef={addressBarInputRef}
         dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}
-        grab={grab}
-        grabIntent={grabAnnotations.grabIntent}
-        startGrabIntent={grabAnnotations.startGrabIntent}
+        elementTools={elementTools}
         isBlankTab={isBlankTab}
-        markupIsActive={markupIsActive}
-        markupStart={markupStart}
-        markupCancel={markupCancel}
-        grabElementShortcut={grabElementShortcut}
-        browserAnnotationsLength={annotationSend.browserAnnotations.length}
-        notes={{
-          onCopyAll: annotationSend.handleCopyBrowserAnnotations,
-          onClear: annotationSend.handleClearBrowserAnnotations
-        }}
+        markup={markup}
+        notes={notes}
         onOpenFind={onOpenFind}
         currentBrowserUrl={currentBrowserUrl}
         externalUrl={externalUrl}
@@ -115,23 +109,8 @@ export function BrowserPageChromeHeader({
       <BrowserPageChromeBanners
         resourceNotice={resourceNotice}
         setResourceNotice={setResourceNotice}
-        grab={grab}
-        grabIntent={grabAnnotations.grabIntent}
-        pendingAnnotationPayload={grabAnnotations.pendingAnnotationPayload}
-        browserAnnotationsLength={annotationSend.browserAnnotations.length}
-        annotationBannerSendOpen={annotationSend.annotationBannerSendOpen}
-        handleAnnotationBannerSendOpenChange={annotationSend.handleAnnotationBannerSendOpenChange}
+        tools={{ grab, grabAnnotations, annotationSend }}
         worktreeId={worktreeId}
-        activeGroupId={annotationSend.activeGroupId}
-        browserAnnotationsPrompt={annotationSend.browserAnnotationsPrompt}
-        includePageDetails={annotationSend.includePageDetails}
-        handleIncludePageDetailsChange={annotationSend.handleIncludePageDetailsChange}
-        handleBrowserAnnotationsSentToAgent={annotationSend.handleBrowserAnnotationsSentToAgent}
-        handleBrowserAnnotationsHandedOff={annotationSend.handleBrowserAnnotationsHandedOff}
-        handleCopyBrowserAnnotations={annotationSend.handleCopyBrowserAnnotations}
-        browserAnnotationsCopied={annotationSend.browserAnnotationsCopied}
-        handleClearBrowserAnnotations={annotationSend.handleClearBrowserAnnotations}
-        setPendingAnnotationPayload={grabAnnotations.setPendingAnnotationPayload}
       />
     </div>
   )

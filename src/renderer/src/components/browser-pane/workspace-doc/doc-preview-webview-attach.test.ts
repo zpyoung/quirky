@@ -23,7 +23,7 @@ it('restores pointer input when a drag ends after attaching a document preview',
     onLoadFailed: vi.fn(),
     onNavigated: vi.fn(),
     onTitleUpdated: vi.fn(),
-    onViewportMessage: vi.fn()
+    onGuestDocumentEvent: vi.fn()
   })
 
   try {

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import {
   BrowserChromeToolbar,
-  type BrowserChromeElementTools
+  type BrowserChromeElementTools,
+  type BrowserChromeNoteActions
 } from '@/components/browser-pane/assemble-chrome/browser-chrome-toolbar'
 import { BrowserReloadControl } from '@/components/browser-pane/assemble-chrome/browser-reload-control'
 import { translate } from '@/i18n/i18n'
@@ -26,6 +27,7 @@ export function DocPreviewToolbar({
   onOpenSource,
   onOpenExternally,
   elementTools,
+  notes,
   markupActive,
   onToggleMarkup,
   markupDisabled
@@ -43,6 +45,7 @@ export function DocPreviewToolbar({
   onOpenSource: () => void
   onOpenExternally: () => void
   elementTools: BrowserChromeElementTools
+  notes: BrowserChromeNoteActions
   markupActive: boolean
   onToggleMarkup: () => void
   markupDisabled: boolean
@@ -81,6 +84,7 @@ export function DocPreviewToolbar({
         />
       }
       elementTools={elementTools}
+      notes={notes}
       markup={{
         active: markupActive,
         disabled: markupDisabled,

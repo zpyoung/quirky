@@ -193,21 +193,40 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
     options: BrowserAnnotationViewportBridgeOptions,
     resolveGuest: () => Electron.WebContents | null
   ): Promise<boolean> {
-    const prev = this.annotationViewportBridgeOpsByTabId.get(browserTabId) ?? Promise.resolve()
-    const next = prev
+    let pending = this.annotationViewportBridgeOpsByTabId.get(browserTabId)
+    if (!pending) {
+      pending = { tail: Promise.resolve(), latestByToken: new Map() }
+      this.annotationViewportBridgeOpsByTabId.set(browserTabId, pending)
+    }
+    const queue = pending
+    const next = queue.tail
       .catch(() => {})
       .then(() => {
-        // A newer document invalidation retires geometry still waiting in the queue.
-        if (this.annotationViewportBridgeOpsByTabId.get(browserTabId) !== next) {
+        // A disable supersedes updates from its own viewer, not a new owner's enable.
+        if (
+          this.annotationViewportBridgeOpsByTabId.get(browserTabId) !== queue ||
+          queue.latestByToken.get(options.token) !== next ||
+          (options.enabled && queue.latestEnable !== next)
+        ) {
           return false
         }
         return this.doSetAnnotationViewportBridgeImpl(options, resolveGuest)
       })
-    this.annotationViewportBridgeOpsByTabId.set(browserTabId, next)
+    queue.tail = next
+    queue.latestByToken.set(options.token, next)
+    if (options.enabled) {
+      queue.latestEnable = next
+    }
     try {
       return await next
     } finally {
-      if (this.annotationViewportBridgeOpsByTabId.get(browserTabId) === next) {
+      if (queue.latestByToken.get(options.token) === next) {
+        queue.latestByToken.delete(options.token)
+      }
+      if (
+        queue.tail === next &&
+        this.annotationViewportBridgeOpsByTabId.get(browserTabId) === queue
+      ) {
         this.annotationViewportBridgeOpsByTabId.delete(browserTabId)
       }
     }

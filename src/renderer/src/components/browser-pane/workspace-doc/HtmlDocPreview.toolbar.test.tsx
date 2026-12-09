@@ -190,6 +190,24 @@ function button(container: HTMLDivElement, label: string): HTMLButtonElement {
   return element as HTMLButtonElement
 }
 
+async function openPreviewOptions(container: HTMLDivElement): Promise<void> {
+  await act(async () => {
+    button(container, 'Preview options').dispatchEvent(
+      new window.PointerEvent('pointerdown', { bubbles: true, button: 0 })
+    )
+  })
+}
+
+function previewOption(label: string): HTMLElement {
+  const option = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent?.trim() === label
+  )
+  if (!option) {
+    throw new Error(`Missing preview option: ${label}`)
+  }
+  return option
+}
+
 describe('HtmlDocPreview browser chrome', () => {
   let container: HTMLDivElement
   let root: Root
@@ -451,22 +469,8 @@ describe('HtmlDocPreview browser chrome', () => {
   it('copies the absolute path the owning machine spells, not the workspace-relative one', async () => {
     await renderPreview(container, root)
 
-    await act(async () => {
-      // Why not click(): the Radix trigger opens on pointerdown, which happy-dom does not synthesize.
-      button(container, 'Preview options').dispatchEvent(
-        new window.PointerEvent('pointerdown', { bubbles: true, button: 0 })
-      )
-    })
-    const absoluteCopy = [...document.querySelectorAll('[role="menuitem"]')].find(
-      (item) =>
-        item.textContent?.includes('Copy file path') &&
-        !item.textContent.includes('Copy relative path')
-    )
-    expect(absoluteCopy).toBeDefined()
-
-    await act(async () => {
-      ;(absoluteCopy as HTMLElement).click()
-    })
+    await openPreviewOptions(container)
+    await act(async () => previewOption('Copy file path').click())
 
     expect(clipboard.writes).toEqual([ABSOLUTE_PATH])
   })
@@ -525,27 +529,14 @@ describe('HtmlDocPreview browser chrome', () => {
   })
 
   describe('tools', () => {
-    it('offers the same tool cluster the browsing pane does', async () => {
-      await renderPreview(container, root)
-
-      for (const label of [
-        'Grab page element',
-        'Annotate page element',
-        'Draw on screenshot',
-        'Open source file',
-        'Open with default app',
-        'Preview options'
-      ]) {
-        expect(button(container, label)).not.toBeNull()
-      }
-    })
-
     // Why: cookies land in a browsing session, and a preview reads workspace disk over a grant —
     // there is no session for an import to reach.
     it('hides cookie import, which a preview has no session for', async () => {
       await renderPreview(container, root)
 
-      expect(container.querySelector('button[aria-label="Import cookies from browser"]')).toBeNull()
+      await openPreviewOptions(container)
+      expect(document.querySelector('[role="menu"]')?.textContent).toContain('Copy file path')
+      expect(document.querySelector('[role="menu"]')?.textContent).not.toMatch(/Import Cookies/i)
     })
 
     // The picker is driven through main, which resolves the page to whichever guest is rendering
@@ -554,7 +545,7 @@ describe('HtmlDocPreview browser chrome', () => {
       await renderPreview(container, root)
 
       await act(async () => {
-        button(container, 'Grab page element').click()
+        button(container, 'Annotate page element').click()
       })
 
       expect(grabCalls).toEqual([{ browserPageId: 'preview-1', enabled: true }])
@@ -563,9 +554,8 @@ describe('HtmlDocPreview browser chrome', () => {
     it('opens the document source as its own editor tab', async () => {
       await renderPreview(container, root)
 
-      await act(async () => {
-        button(container, 'Open source file').click()
-      })
+      await openPreviewOptions(container)
+      await act(async () => previewOption('Open source file').click())
 
       expect(store.openedFiles).toEqual([
         expect.objectContaining({
@@ -582,9 +572,8 @@ describe('HtmlDocPreview browser chrome', () => {
     it('downloads a runtime-owned document before handing it to the OS', async () => {
       await renderPreview(container, root)
 
-      await act(async () => {
-        button(container, 'Open with default app').click()
-      })
+      await openPreviewOptions(container)
+      await act(async () => previewOption('Open with default app').click())
 
       expect(store.downloads).toEqual([ABSOLUTE_PATH])
       expect(osOpens).toEqual([])
@@ -607,20 +596,8 @@ describe('HtmlDocPreview browser chrome', () => {
   it('still offers the workspace-relative path the hidden editor header used to copy', async () => {
     await renderPreview(container, root)
 
-    await act(async () => {
-      // Why not click(): the Radix trigger opens on pointerdown, which happy-dom does not synthesize.
-      button(container, 'Preview options').dispatchEvent(
-        new window.PointerEvent('pointerdown', { bubbles: true, button: 0 })
-      )
-    })
-    const relativeCopy = [...document.querySelectorAll('[role="menuitem"]')].find((item) =>
-      item.textContent?.includes('Copy relative path')
-    )
-    expect(relativeCopy).toBeDefined()
-
-    await act(async () => {
-      ;(relativeCopy as HTMLElement).click()
-    })
+    await openPreviewOptions(container)
+    await act(async () => previewOption('Copy relative path').click())
 
     expect(clipboard.writes).toEqual([ENTRY_RELATIVE_PATH])
   })

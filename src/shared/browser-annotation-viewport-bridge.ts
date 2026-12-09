@@ -114,8 +114,10 @@ ${COMPOSED_TREE_SCRIPT}
 
   const existing = globalThis[stateKey];
   if (!enabled) {
-    cleanup(existing);
-    delete globalThis[stateKey];
+    if (existing?.token === token) {
+      cleanup(existing);
+      delete globalThis[stateKey];
+    }
     return true;
   }
 
@@ -276,6 +278,7 @@ ${COMPOSED_TREE_SCRIPT}
   };
 
   if (existing && existing.requestUpdate) {
+    existing.token = token;
     existing.emitViewport = emitViewport;
     updateMarkers(existing, markers);
     existing.requestUpdate();
@@ -283,6 +286,7 @@ ${COMPOSED_TREE_SCRIPT}
   }
 
   const state = {
+    token,
     raf: 0,
     emitViewport,
     host: null,

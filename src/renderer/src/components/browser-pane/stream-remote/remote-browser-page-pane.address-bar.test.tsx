@@ -73,11 +73,8 @@ vi.mock('./use-remote-browser-page-stream', () => ({
 vi.mock('./use-remote-browser-page-input', () => ({
   useRemoteBrowserPageInputQueue: () => ({
     enqueueRemoteInput: vi.fn(),
-    clearPendingRemoteWheel: vi.fn(),
-    resetRemoteInputQueue: vi.fn(),
-    pendingRemoteWheelRef: { current: null },
-    remoteWheelFrameRef: { current: null },
-    remoteWheelInFlightRef: { current: false }
+    clearPendingRemoteInput: vi.fn(),
+    resetRemoteInputQueue: vi.fn()
   }),
   useRemoteBrowserPageInput: () => ({
     getRemoteImagePoint: () => null,

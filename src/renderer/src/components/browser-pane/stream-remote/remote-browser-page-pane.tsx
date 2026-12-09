@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/protocol-version'
+import { BROWSER_GRAB_RUNTIME_CAPABILITY } from '../../../../../shared/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
@@ -10,8 +11,6 @@ import { useBrowserPageChromeFocus } from '../assemble-chrome/use-browser-page-c
 import { useBrowserAddressBarEditSession } from '../assemble-chrome/use-browser-address-bar-edit-session'
 import { useElementGuestFocus } from '../assemble-chrome/browser-page-guest-focus'
 import { consumeBrowserPageDeferredNavigation } from '../navigate/browser-page-deferred-navigation'
-import { useMarkupMode, type MarkupCaptureContext } from '../annotate/useMarkupMode'
-import { deliverMarkupToClipboard } from '../annotate/markup-clipboard-delivery'
 import {
   isRemoteBrowserStreamBusy,
   remoteBrowserStreamNotice
@@ -38,6 +37,7 @@ import {
 } from './remote-browser-page-context-menu'
 import { RemoteBrowserPageToolbar } from './remote-browser-page-toolbar'
 import { RemoteBrowserPageViewport } from './remote-browser-page-viewport'
+import { useRemoteBrowserPageAnnotate } from './use-remote-browser-page-annotate'
 
 export function RemoteBrowserPagePane({
   browserTab,
@@ -128,14 +128,8 @@ export function RemoteBrowserPagePane({
     }
   }, [remoteCertificateEnvironmentId, certificateChallengeId])
 
-  const {
-    enqueueRemoteInput,
-    clearPendingRemoteWheel,
-    resetRemoteInputQueue,
-    pendingRemoteWheelRef,
-    remoteWheelFrameRef,
-    remoteWheelInFlightRef
-  } = useRemoteBrowserPageInputQueue()
+  const { inputQueue, enqueueRemoteInput, clearPendingRemoteInput, resetRemoteInputQueue } =
+    useRemoteBrowserPageInputQueue()
 
   const {
     lifecycle,
@@ -165,9 +159,34 @@ export function RemoteBrowserPagePane({
     isActive,
     setPaneNotice,
     setPaneBusy,
-    clearPendingRemoteWheel,
+    clearPendingRemoteInput,
     resetRemoteInputQueue
   })
+  const canProbeGrab = isActive && !stagedPage && streamStatus.kind === 'live'
+  const [grabCapabilityEnvironmentId, setGrabCapabilityEnvironmentId] = useState<string | null>(
+    null
+  )
+  useEffect(() => {
+    if (!canProbeGrab) {
+      return
+    }
+    let cancelled = false
+    void runtimeEnvironmentSupportsCapability(runtimeEnvironmentId, BROWSER_GRAB_RUNTIME_CAPABILITY)
+      .then((supported) => {
+        if (!cancelled) {
+          setGrabCapabilityEnvironmentId(supported ? runtimeEnvironmentId : null)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGrabCapabilityEnvironmentId(null)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [canProbeGrab, runtimeEnvironmentId])
+  const grabSupported = grabCapabilityEnvironmentId === runtimeEnvironmentId
 
   // Derived, never stored. The stream's own notice wins over an incidental one: while the stream is
   // down every input RPC fails as a matter of course, and those failures must not overwrite the
@@ -183,6 +202,15 @@ export function RemoteBrowserPagePane({
   const remoteError =
     paneNotice?.kind === 'direct' ? paneNotice.text : (streamNotice ?? paneNotice?.text ?? null)
 
+  const remotePageTarget = {
+    runtimeTarget,
+    lifecycle,
+    runtimeWorktree,
+    createRemoteOperationToken,
+    isCurrentRemoteOperationToken,
+    closeMissingRemotePage
+  }
+
   const {
     applyRemoteTabInfo,
     scheduleRemoteTabInfoRefresh,
@@ -190,16 +218,11 @@ export function RemoteBrowserPagePane({
     navigateToUrl,
     submitAddressBar
   } = useRemoteBrowserPageNavigation({
+    ...remotePageTarget,
     browserTab,
     stagedPage,
     addressBarValue,
     setAddressBarValueFromPage,
-    lifecycle,
-    runtimeWorktree,
-    runtimeTarget,
-    createRemoteOperationToken,
-    isCurrentRemoteOperationToken,
-    closeMissingRemotePage,
     onSetUrl,
     onUpdatePageState,
     setPaneNotice,
@@ -255,7 +278,7 @@ export function RemoteBrowserPagePane({
     applyTabInfo: applyRemoteTabInfo,
     clearStreamFrame,
     closeMissingRemotePage,
-    clearPendingRemoteWheel,
+    clearPendingRemoteInput,
     setPaneNotice,
     setPaneBusy,
     setFrameUrl,
@@ -263,84 +286,77 @@ export function RemoteBrowserPagePane({
   })
 
   const {
+    markup,
+    pickerAvailable,
+    annotateTools,
+    annotateBanner,
+    annotateOverlays,
+    pagePointerOwned
+  } = useRemoteBrowserPageAnnotate({
+    browserTab,
+    workspaceId,
+    worktreeId,
+    isActive,
+    chromeShortcutScope,
+    busy,
+    frameUrl,
+    stagedPage,
+    grabSupported,
+    imageRef,
+    remoteViewportRef,
+    runtimeEnvironmentId,
+    remotePageId:
+      remotePageHandle?.environmentId === runtimeEnvironmentId
+        ? remotePageHandle.remotePageId
+        : null,
+    runtimeWorktree,
+    inputQueue
+  })
+
+  const {
     getRemoteImagePoint,
     handleRemotePointerDown,
     handleRemotePointerUp,
+    handleRemotePointerMove,
     handleRemoteScreenshotKeyDown
   } = useRemoteBrowserPageInput({
+    ...remotePageTarget,
     busy,
+    pickerAvailable,
+    pagePointerOwned,
+    inputQueue,
     imageRef,
     remoteViewportRef,
     remoteCssViewportSizeRef,
     remoteViewportSizeRef,
     frameMetadata,
-    runtimeTarget,
-    lifecycle,
-    runtimeWorktree,
     enqueueRemoteInput,
-    createRemoteOperationToken,
-    isCurrentRemoteOperationToken,
-    closeMissingRemotePage,
     scheduleRemoteTabInfoRefresh,
     setPaneNotice
   })
 
   useRemoteBrowserPageWheel({
+    ...remotePageTarget,
     busy,
     imageRef,
     remoteViewportRef,
     frameUrl,
-    runtimeTarget,
-    lifecycle,
-    runtimeWorktree,
     getRemoteImagePoint,
-    enqueueRemoteInput,
-    createRemoteOperationToken,
-    isCurrentRemoteOperationToken,
-    closeMissingRemotePage,
+    inputQueue,
     scheduleRemoteTabInfoRefresh,
-    setPaneNotice,
-    pendingRemoteWheelRef,
-    remoteWheelFrameRef,
-    remoteWheelInFlightRef
-  })
-
-  const { contextMenu, setContextMenu, handleRemoteContextMenu } = useRemoteBrowserPageContextMenu({
-    busy,
-    browserTabUrl: browserTab.url,
-    imageRef,
-    runtimeTarget,
-    lifecycle,
-    runtimeWorktree,
-    getRemoteImagePoint,
-    enqueueRemoteInput,
-    createRemoteOperationToken,
-    isCurrentRemoteOperationToken,
-    closeMissingRemotePage,
-    mountedRef,
     setPaneNotice
   })
 
-  // Why: markup snapshots the displayed screencast <img> (no injection), so it works on remote panes even though element-grab doesn't.
-  const markup = useMarkupMode({
-    getCaptureContext: useCallback((): MarkupCaptureContext | null => {
-      const element = imageRef.current
-      if (!element || !remoteViewportRef.current) {
-        return null
-      }
-      // Why the image's box: the frame is letterboxed, and the pane's shape would distort it.
-      const rect = element.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) {
-        return null
-      }
-      return {
-        source: { kind: 'image', element },
-        cssWidth: rect.width,
-        cssHeight: rect.height,
-        outputScale: window.devicePixelRatio || 1
-      }
-    }, []),
-    onDeliver: deliverMarkupToClipboard
+  const { contextMenu, setContextMenu, handleRemoteContextMenu } = useRemoteBrowserPageContextMenu({
+    ...remotePageTarget,
+    busy,
+    pagePointerOwned,
+    browserTabUrl: browserTab.url,
+    imageRef,
+    getRemoteImagePoint,
+    enqueueRemoteInput,
+    mountedRef,
+    setPaneNotice
   })
 
   return (
@@ -398,13 +414,13 @@ export function RemoteBrowserPagePane({
         busy={busy}
         loading={browserTab.loading}
         loadFailed={browserTab.loadError !== null}
-        markup={markup}
-        frameUrl={frameUrl}
-        isActive={isActive}
+        pickerAvailable={pickerAvailable}
+        annotateTools={annotateTools}
         onBack={() => void runRemoteNavigation('browser.back')}
         onForward={() => void runRemoteNavigation('browser.forward')}
         onReload={() => void runRemoteNavigation('browser.reload')}
       />
+      {annotateBanner}
       <RemoteBrowserPageViewport
         remoteViewportRef={remoteViewportRef}
         imageRef={imageRef}
@@ -430,6 +446,8 @@ export function RemoteBrowserPagePane({
         handleRemotePointerUp={handleRemotePointerUp}
         handleRemoteContextMenu={handleRemoteContextMenu}
         handleRemoteScreenshotKeyDown={handleRemoteScreenshotKeyDown}
+        handleRemotePointerMove={handleRemotePointerMove}
+        annotateOverlays={annotateOverlays}
       />
     </div>
   )

@@ -49,7 +49,7 @@ function mount(invalidateBeforePendingEffect = false, browserAnnotationsLength =
     .mockReturnValueOnce(selection.promise)
     .mockReturnValue(new Promise(() => {}))
   const captureSelectionScreenshot = vi.fn().mockReturnValue(screenshot.promise)
-  const cancelGrab = vi.fn().mockResolvedValue(undefined)
+  const cancelGrab = vi.fn().mockResolvedValue(true)
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
@@ -71,7 +71,7 @@ function mount(invalidateBeforePendingEffect = false, browserAnnotationsLength =
       isActive: false,
       grab,
       containerRef,
-      webviewRef,
+      guestSurfaceRef: webviewRef,
       setBrowserOverlayViewport,
       browserAnnotationsLength
     })

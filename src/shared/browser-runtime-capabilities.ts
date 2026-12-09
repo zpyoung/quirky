@@ -5,6 +5,8 @@ export const BROWSER_HEADLESS_RUNTIME_CAPABILITY = 'browser.headless.v1' as cons
 export const BROWSER_IDENTITY_RUNTIME_CAPABILITY = 'browser.identity.v1' as const
 export const BROWSER_SCREENCAST_RUNTIME_CAPABILITY = 'browser.screencast.v1' as const
 export const BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY = 'browser.certificate-trust.v1' as const
+// The element picker for streamed pages; only hosts that render pages can run it.
+export const BROWSER_GRAB_RUNTIME_CAPABILITY = 'browser.grab.v1' as const
 // Why: older hosts discard browser.tabCreate's page field, so clients may only
 // treat a preallocated page ID as canonical when this is advertised.
 export const BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY =
@@ -24,7 +26,7 @@ export const BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY =
 export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY =
   'network.browserTunnel.window.v2' as const
 
-// Headless, identity and certificate trust are host-conditional, so getStatus adds them itself.
+// Capabilities that depend on this host's browser backend are added by getStatus.
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,

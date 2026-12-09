@@ -15,6 +15,7 @@ import { BROWSER_CORE_METHODS } from './browser-core'
 import { BROWSER_IDENTITY_METHODS } from './browser-identity-rpc'
 import { BROWSER_EXTRA_METHODS } from './browser-extras'
 import { BROWSER_SCREENCAST_METHODS } from './browser-screencast'
+import { BROWSER_GRAB_METHODS } from './browser-grab'
 import { BROWSER_CLIENT_HOST_METHODS } from './browser-client-host'
 import { DESKTOP_BROWSER_BRIDGE_RPC_METHODS } from './desktop-browser-bridge'
 import { BROWSER_CLIENT_FILE_CHANNEL_METHODS } from './browser-client-file-channel'
@@ -127,6 +128,7 @@ export const ALL_RPC_METHODS = [
   ...BROWSER_CORE_METHODS,
   ...BROWSER_IDENTITY_METHODS,
   ...BROWSER_SCREENCAST_METHODS,
+  ...BROWSER_GRAB_METHODS,
   ...BROWSER_EXTRA_METHODS,
   ...BROWSER_CLIENT_HOST_METHODS,
   ...DESKTOP_BROWSER_BRIDGE_RPC_METHODS,

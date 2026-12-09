@@ -21,7 +21,9 @@ import { browserAnnotationLimitMessage } from './browser-annotation-limit-messag
 import {
   createBrowserAnnotationId,
   createBrowserAnnotationPayload,
-  DEFAULT_BROWSER_ANNOTATION_PRIORITY
+  DEFAULT_BROWSER_ANNOTATION_PRIORITY,
+  forgetBrowserOverlayTarget,
+  mapGuestRectToContainer
 } from '../describe-page/browser-annotation-geometry'
 import { useBrowserPageAnnotationViewportTracking } from './use-browser-page-annotation-viewport-tracking'
 import { runBrowserGrabActionShortcut } from './browser-page-grab-action'
@@ -47,22 +49,10 @@ const annotationAddedGrabToastMessage = (): string =>
     'Annotation added'
   )
 
-export function useBrowserPageGrabAnnotations({
-  browserTabId,
-  toolTargetId = browserTabId,
-  isActive,
-  grab,
-  containerRef,
-  trackingContainer,
-  trackingScroller,
-  webviewRef,
-  setBrowserOverlayViewport,
-  browserAnnotationsLength
-}: BrowserPageGrabAnnotationsOptions): {
+export type BrowserPageGrabAnnotations = {
   grabIntent: GrabIntent
   startGrabIntent: (nextIntent: GrabIntent) => void
   pendingAnnotationPayload: BrowserGrabPayload | null
-  setPendingAnnotationPayload: Dispatch<SetStateAction<BrowserGrabPayload | null>>
   grabToast: BrowserPageGrabToastState | null
   setGrabToast: Dispatch<SetStateAction<BrowserPageGrabToastState | null>>
   grabToastTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | undefined>
@@ -78,7 +68,20 @@ export function useBrowserPageGrabAnnotations({
   handleCancelPendingBrowserAnnotation: () => void
   cancelPendingBrowserCapture: () => void
   handleGrabActionShortcut: (key: 'c' | 's') => void
-} {
+}
+
+export function useBrowserPageGrabAnnotations({
+  browserTabId,
+  toolTargetId = browserTabId,
+  isActive,
+  grab,
+  containerRef,
+  trackingContainer,
+  trackingScroller,
+  guestSurfaceRef,
+  setBrowserOverlayViewport,
+  browserAnnotationsLength
+}: BrowserPageGrabAnnotationsOptions): BrowserPageGrabAnnotations {
   const mountedRef = useMountedRef()
   const toolTargetIdRef = useRef(toolTargetId)
   const grabToastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -101,6 +104,13 @@ export function useBrowserPageGrabAnnotations({
     grabRef.current = grab
     grabPayloadRef.current = grab.payload
   }, [browserAnnotationsLength, grab, grabIntent, pendingAnnotationPayload, toolTargetId])
+
+  useLayoutEffect(() => {
+    if (grab.state !== 'confirming' && pendingAnnotationPayload !== null) {
+      pendingAnnotationPayloadRef.current = null
+      setPendingAnnotationPayload(null)
+    }
+  }, [grab.state, pendingAnnotationPayload])
   // Why: Radix fires onOpenChange(false) before onSelect, so this flag lets onOpenChange skip the rearm that would clear the payload first.
   const grabMenuActionTakenRef = useRef(false)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
@@ -130,14 +140,15 @@ export function useBrowserPageGrabAnnotations({
       let below = true
       const containerRect = containerRef.current?.getBoundingClientRect()
       if (payload) {
-        const rect = payload.target.rectViewport
-        const webview = webviewRef.current
-        const webviewRect = webview?.getBoundingClientRect()
-        const offsetX = (webviewRect?.left ?? 0) - (containerRect?.left ?? 0)
-        const offsetY = (webviewRect?.top ?? 0) - (containerRect?.top ?? 0)
-        x = offsetX + rect.x + rect.width / 2
-        const elementBottom = offsetY + rect.y + rect.height
-        const elementTop = offsetY + rect.y
+        const rect = mapGuestRectToContainer(
+          payload.target.rectViewport,
+          containerRect,
+          guestSurfaceRef.current?.getBoundingClientRect(),
+          payload.page.viewportWidth
+        )
+        x = rect.x + rect.width / 2
+        const elementBottom = rect.y + rect.height
+        const elementTop = rect.y
         const containerHeight = containerRect?.height ?? 0
         // Show below the element unless it's too close to the bottom edge
         below = elementBottom + 52 < containerHeight
@@ -150,20 +161,17 @@ export function useBrowserPageGrabAnnotations({
       setGrabToast({ message, type, x, y, below, payload: payload ?? null })
       grabToastTimerRef.current = setTimeout(() => dismissGrabToast(), 2000)
     },
-    [containerRef, dismissGrabToast, mountedRef, webviewRef]
+    [containerRef, dismissGrabToast, guestSurfaceRef, mountedRef]
   )
 
   // The picker supports clipboard copying and independently dismissible annotation drafts.
   useEffect(() => {
-    if (grab.state !== 'confirming' || !grab.payload) {
+    if (grab.state !== 'confirming' || !grab.payload || grabPayloadRef.current !== grab.payload) {
       return
     }
     if (grabIntent === 'annotate') {
       // The store refuses notes past the cap, so say so before the user writes one.
-      if (
-        grabPayloadRef.current === grab.payload &&
-        isBrowserAnnotationPageFull(browserAnnotationsLengthRef.current)
-      ) {
+      if (isBrowserAnnotationPageFull(browserAnnotationsLengthRef.current)) {
         showGrabToast(browserAnnotationLimitMessage(), 'error', grab.payload)
         return
       }
@@ -172,9 +180,7 @@ export function useBrowserPageGrabAnnotations({
         grabPayloadRef.current === grab.payload ? grab.payload : null
       )
       // The live box measured for the previous selection must not place this one's card.
-      setBrowserOverlayViewport((current) =>
-        current.target ? { ...current, target: undefined } : current
-      )
+      setBrowserOverlayViewport(forgetBrowserOverlayTarget)
       return
     }
     if (!grab.contextMenu) {
@@ -211,15 +217,23 @@ export function useBrowserPageGrabAnnotations({
       if (nextIntent === 'annotate') {
         recordFeatureInteraction('browser-annotations')
       }
+      const current = grabRef.current
+      const sameIntent = grabIntentRef.current === nextIntent
+      grabIntentRef.current = nextIntent
       setGrabIntent(nextIntent)
-      if (nextIntent === 'copy') {
+      if (sameIntent || nextIntent === 'copy') {
+        pendingAnnotationPayloadRef.current = null
         setPendingAnnotationPayload(null)
+        clearTimeout(grabToastTimerRef.current)
+        setGrabToast(null)
       }
-      if (grab.state === 'idle' || grab.state === 'error' || grabIntent === nextIntent) {
-        grab.toggle()
+      if (sameIntent || current.state === 'idle' || current.state === 'error') {
+        current.toggle()
+      } else if (current.state === 'confirming') {
+        current.rearm()
       }
     },
-    [grab, grabIntent, recordFeatureInteraction]
+    [recordFeatureInteraction]
   )
 
   // C / S copy the hovered element without clicking: extract via IPC while armed/awaiting, else use the captured payload.
@@ -227,15 +241,15 @@ export function useBrowserPageGrabAnnotations({
     (key: 'c' | 's'): void => {
       runBrowserGrabActionShortcut({
         key,
-        grabIntent,
-        grab,
+        grabIntent: grabIntentRef.current,
+        grab: grabRef.current,
         grabPayloadRef,
         toolTargetIdRef,
         recordFeatureInteraction,
         showGrabToast
       })
     },
-    [grab, grabIntent, recordFeatureInteraction, showGrabToast]
+    [recordFeatureInteraction, showGrabToast]
   )
 
   const handleGrabCopy = useCallback(() => {
@@ -313,7 +327,6 @@ export function useBrowserPageGrabAnnotations({
     grabIntent,
     startGrabIntent,
     pendingAnnotationPayload,
-    setPendingAnnotationPayload,
     grabToast,
     setGrabToast,
     grabToastTimerRef,

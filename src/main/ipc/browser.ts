@@ -8,11 +8,11 @@ import {
   resolveTabRegistrationWaiters
 } from './browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
+import { registerBrowserGrabHandlers } from './browser-grab-ipc'
 import {
   disposeGrabModeStateForPage,
-  registerBrowserGrabHandlers,
   resetGrabModeState
-} from './browser-grab-ipc'
+} from '../browser/browser-grab-mode-sequencer'
 import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
 import type { BrowserCertificateProceedResult } from '../../shared/browser-workspace-types'
 import {

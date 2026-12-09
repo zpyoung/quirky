@@ -15,6 +15,7 @@ import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../shared/account-runti
 import {
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_RUNTIME_CAPABILITY,
   BROWSER_HEADLESS_RUNTIME_CAPABILITY,
   BROWSER_IDENTITY_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
@@ -135,11 +136,12 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     // Why not static: a blob kind is advertised only once this build installs it, since an
     // unadvertised kind is refused by the sender rather than staged and silently never applied.
     capabilities.push(...advertisedQuirkydMigrationBlobCapabilities())
-    // Why: certificate proceed is owned by the browser-hosting process for both
-    // desktop webviews and offscreen pages. Advertise whenever either backend
-    // can host a page so remote clients can surface Proceed Anyway (Unsafe).
+    // Both features act on a guest that this runtime itself renders.
     if (canBrowse) {
-      capabilities.push(BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY)
+      capabilities.push(
+        BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+        BROWSER_GRAB_RUNTIME_CAPABILITY
+      )
     }
     if (getManagedServerActions()) {
       capabilities.push(MANAGED_SERVER_RUNTIME_CAPABILITY)

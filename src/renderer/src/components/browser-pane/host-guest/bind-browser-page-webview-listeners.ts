@@ -51,16 +51,13 @@ export function bindBrowserPageWebviewListeners({
     setGuestRecoveryGeneration,
     focusAddressBarNow,
     syncNavigationState,
-    syncBrowserAnnotationViewportBridge,
+    annotationViewportBridge,
     faviconUrlRef,
     addressBarInputRef,
     lastKnownWebviewUrlRef,
-    invalidateBrowserAnnotationDocumentRef,
     onSetUrlRef,
-    setBrowserOverlayViewport,
     setAddressBarValue,
     addBrowserHistoryEntryRef,
-    annotationViewportBridgeTokenRef,
     initialBrowserUrlRef,
     validateVisibleGuestRegistrationRef,
     retryGuestRecoveryRef,
@@ -87,7 +84,7 @@ export function bindBrowserPageWebviewListeners({
       setGuestRecoveryGeneration,
       focusAddressBarNow,
       syncNavigationState,
-      syncBrowserAnnotationViewportBridge
+      syncBrowserAnnotationViewportBridge: annotationViewportBridge.sync
     })
 
   const { handleDidStopLoading, handleFailLoad } = createBrowserPageWebviewLoadingHandlers({
@@ -113,13 +110,12 @@ export function bindBrowserPageWebviewListeners({
     handleFullDidNavigate,
     handleDidNavigateInPage,
     handleTitleUpdate,
-    handleFaviconUpdate,
-    handleAnnotationViewportMessage
+    handleFaviconUpdate
   } = createBrowserPageWebviewNavigationHandlers({
     webview,
     browserTabId,
     browserTabUrl,
-    invalidateBrowserAnnotationDocumentRef,
+    invalidateBrowserAnnotationDocument: annotationViewportBridge.invalidateDocument,
     recoveryNavigationValidationRef,
     activeLoadFailureRef,
     lastKnownWebviewUrlRef,
@@ -128,19 +124,25 @@ export function bindBrowserPageWebviewListeners({
     onUpdatePageStateRef,
     addBrowserHistoryEntryRef,
     faviconUrlRef,
-    setAddressBarValue,
-    annotationViewportBridgeTokenRef,
-    setBrowserOverlayViewport
+    setAddressBarValue
   })
 
   const unsubscribeSystemResumed = subscribeBrowserSystemResume(guestRecovery.validateAfterResume)
   validateVisibleGuestRegistrationRef.current = guestRecovery.validateAfterResume
   retryGuestRecoveryRef.current = guestRecovery.retryRecovery
+  const handleRenderProcessGone = (): void => {
+    annotationViewportBridge.invalidateDocument()
+    guestRecovery.recoverRenderer()
+  }
+  const handleDestroyed = (): void => {
+    annotationViewportBridge.invalidateDocument()
+    handleGuestDestroyed()
+  }
 
   webview.addEventListener('did-attach', handleDidAttach)
   webview.addEventListener('dom-ready', handleDomReady)
-  webview.addEventListener('render-process-gone', guestRecovery.recoverRenderer)
-  webview.addEventListener('destroyed', handleGuestDestroyed)
+  webview.addEventListener('render-process-gone', handleRenderProcessGone)
+  webview.addEventListener('destroyed', handleDestroyed)
   webview.addEventListener('focus', dismissAddressBarSuggestions)
   webview.addEventListener('did-start-navigation', handleDidStartNavigation)
   webview.addEventListener('did-redirect-navigation', handleDidRedirectNavigation)
@@ -156,7 +158,7 @@ export function bindBrowserPageWebviewListeners({
   webview.addEventListener('page-title-updated', handleTitleUpdate)
   webview.addEventListener('page-favicon-updated', handleFaviconUpdate)
   webview.addEventListener('did-fail-load', handleFailLoad)
-  webview.addEventListener('console-message', handleAnnotationViewportMessage)
+  webview.addEventListener('console-message', annotationViewportBridge.handleViewportMessage)
 
   if (needsInitialNavigation) {
     // Why: set src only after listeners attach so a fast localhost failure isn't missed.
@@ -182,8 +184,8 @@ export function bindBrowserPageWebviewListeners({
     discardKagiPrivateInitialNavigation(browserTabId)
     webview.removeEventListener('did-attach', handleDidAttach)
     webview.removeEventListener('dom-ready', handleDomReady)
-    webview.removeEventListener('render-process-gone', guestRecovery.recoverRenderer)
-    webview.removeEventListener('destroyed', handleGuestDestroyed)
+    webview.removeEventListener('render-process-gone', handleRenderProcessGone)
+    webview.removeEventListener('destroyed', handleDestroyed)
     webview.removeEventListener('focus', dismissAddressBarSuggestions)
     webview.removeEventListener('did-start-navigation', handleDidStartNavigation)
     webview.removeEventListener('did-redirect-navigation', handleDidRedirectNavigation)
@@ -194,7 +196,7 @@ export function bindBrowserPageWebviewListeners({
     webview.removeEventListener('page-title-updated', handleTitleUpdate)
     webview.removeEventListener('page-favicon-updated', handleFaviconUpdate)
     webview.removeEventListener('did-fail-load', handleFailLoad)
-    webview.removeEventListener('console-message', handleAnnotationViewportMessage)
+    webview.removeEventListener('console-message', annotationViewportBridge.handleViewportMessage)
     container.removeEventListener('dragover', onContainerDragOver)
     container.removeEventListener('drop', onContainerDrop)
     unsubscribeSystemResumed()

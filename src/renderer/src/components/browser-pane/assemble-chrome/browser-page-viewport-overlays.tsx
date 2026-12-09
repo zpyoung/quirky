@@ -21,8 +21,8 @@ import type { GrabModeHook } from '../annotate/useGrabMode'
 import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
 import { retryBrowserTabLoad } from '../describe-page/browser-page-url-display'
 import type { BrowserTabPageState } from '../describe-page/browser-page-types'
-import type { useBrowserPageAnnotationSend } from '../annotate/use-browser-page-annotation-send'
-import type { useBrowserPageGrabAnnotations } from '../annotate/use-browser-page-grab-annotations'
+import type { BrowserPageAnnotationSend } from '../annotate/use-browser-page-annotation-send'
+import type { BrowserPageGrabAnnotations } from '../annotate/use-browser-page-grab-annotations'
 
 export function BrowserPageViewportOverlays({
   markup,
@@ -39,6 +39,7 @@ export function BrowserPageViewportOverlays({
   sshRouted,
   autoRetry,
   isBlankTab,
+  navigateToUrl,
   containerRef,
   markupPortalContainer,
   markupControlsContainer,
@@ -63,6 +64,7 @@ export function BrowserPageViewportOverlays({
   sshRouted: boolean
   autoRetry: Omit<BrowserLoadFailureAutoRetry, 'loading'>
   isBlankTab: boolean
+  navigateToUrl: (url: string) => void
   containerRef: RefObject<HTMLDivElement | null>
   markupPortalContainer: HTMLDivElement | null
   markupControlsContainer: HTMLDivElement | null
@@ -70,8 +72,8 @@ export function BrowserPageViewportOverlays({
   worktreeId: string
   importProfileId: string | null
   grab: GrabModeHook
-  annotationSend: ReturnType<typeof useBrowserPageAnnotationSend>
-  grabAnnotations: ReturnType<typeof useBrowserPageGrabAnnotations>
+  annotationSend: BrowserPageAnnotationSend
+  grabAnnotations: BrowserPageGrabAnnotations
 }): React.JSX.Element {
   return (
     <>
@@ -83,7 +85,7 @@ export function BrowserPageViewportOverlays({
         markupPortalContainer={markupPortalContainer}
         markupControlsContainer={markupControlsContainer}
         containerRef={containerRef}
-        webviewRef={webviewRef}
+        guestSurfaceRef={webviewRef}
         browserOverlayViewport={browserOverlayViewport}
         worktreeId={worktreeId}
         currentUrl={browserTab.url}
