@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import type { AntigravityAccountState } from '../../shared/antigravity-account-types'
+import type {
+  AntigravityAccountEdit,
+  AntigravityAccountState,
+  AntigravityAccountUsageRefresh
+} from '../../shared/antigravity-account-types'
+import type { ProviderRateLimits } from '../../shared/rate-limit-types'
 import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
@@ -24,6 +29,7 @@ function matches(account: StoredAntigravityAccount, current: AntigravityNativeCr
 
 export class AntigravityAccountService {
   private mutation: Promise<unknown> = Promise.resolve()
+  private nativeSelectionRevision = 0
 
   constructor(
     private readonly store: AntigravityAccountStore,
@@ -74,6 +80,8 @@ export class AntigravityAccountService {
       }
       parseAntigravityNativeCredential(selected.credentials)
       if (!current || !matches(selected, current)) {
+        this.nativeSelectionRevision++
+        // Even a failed write can briefly change the account used by an in-flight quota read.
         await this.backend.write(selected.credentials, current?.contents ?? null)
       }
       const readback = await this.backend.read()
@@ -100,7 +108,7 @@ export class AntigravityAccountService {
       if (!account) {
         throw new Error('Antigravity account was not found.')
       }
-      if (vault.selectedAccountId === id || (current && matches(account, current))) {
+      if (current && matches(account, current)) {
         throw new Error('Select another Antigravity account before removing this account.')
       }
       const readback = await this.backend.read()
@@ -109,15 +117,87 @@ export class AntigravityAccountService {
       if (!latestAccount) {
         throw new Error('Antigravity account snapshots changed; refresh before retrying.')
       }
-      if (latest.selectedAccountId === id || (readback && matches(latestAccount, readback))) {
+      if (readback && matches(latestAccount, readback)) {
         throw new Error('Select another Antigravity account before removing this account.')
       }
       if (readback) {
         this.updateSnapshot(latest, readback)
       }
       latest.accounts = latest.accounts.filter((entry) => entry.id !== id)
+      if (latest.selectedAccountId === id) {
+        latest.selectedAccountId = null
+      }
       this.store.write(latest)
       return this.state({ vault: latest, current: readback })
+    })
+  }
+
+  editAccount(id: string, edit: AntigravityAccountEdit): Promise<AntigravityAccountState> {
+    return this.serialize(async () => {
+      const { vault, current } = await this.reconcile()
+      const index = vault.accounts.findIndex((account) => account.id === id)
+      const account = vault.accounts[index]
+      if (!account) {
+        throw new Error('Antigravity account was not found.')
+      }
+      if (edit.kind === 'rename') {
+        if (edit.displayName) {
+          account.displayName = edit.displayName
+        } else {
+          delete account.displayName
+        }
+      } else {
+        const otherIndex = index + (edit.direction === 'up' ? -1 : 1)
+        const neighbor = vault.accounts[otherIndex]
+        if (!neighbor) {
+          return this.state({ vault, current })
+        }
+        vault.accounts[index] = neighbor
+        vault.accounts[otherIndex] = account
+      }
+      this.store.write(vault)
+      return this.state({ vault, current })
+    })
+  }
+
+  async refreshUsage(
+    fetchUsage: () => Promise<ProviderRateLimits>
+  ): Promise<AntigravityAccountUsageRefresh> {
+    const before = await this.serialize(async () => {
+      const { vault, current } = await this.reconcile()
+      const state = this.state({ vault, current })
+      if (!state.currentAccount?.subject) {
+        throw new Error(
+          'Sign in with agy on this host before refreshing Antigravity account usage.'
+        )
+      }
+      return {
+        identity: state.currentAccount,
+        accountId: state.activeAccountId,
+        revision: this.nativeSelectionRevision
+      }
+    })
+    const limits = await fetchUsage()
+    return this.serialize(async () => {
+      const { vault, current } = await this.reconcile()
+      if (
+        before.revision !== this.nativeSelectionRevision ||
+        before.identity.subject !== current?.identity?.subject ||
+        before.identity.authMethod !== current?.authMethod
+      ) {
+        throw new Error('The native account changed while reading usage. Refresh usage again.')
+      }
+      const account = vault.accounts.find((entry) => entry.id === before.accountId)
+      if (
+        account &&
+        limits.status === 'ok' &&
+        limits.buckets?.length &&
+        (!account.usage || limits.updatedAt >= account.usage.updatedAt)
+      ) {
+        account.usage = { buckets: limits.buckets, updatedAt: limits.updatedAt }
+        this.store.write(vault)
+      }
+      return { state: this.state({ vault, current }), limits }
     })
   }
 
@@ -173,6 +253,7 @@ export class AntigravityAccountService {
         ? (vault.accounts.find((entry) => matches(entry, current))?.id ?? null)
         : null,
       selectedAccountId: vault.selectedAccountId,
+      terminalAccountSettings: true,
       currentAccount: current
         ? {
             email: current.identity?.email ?? null,

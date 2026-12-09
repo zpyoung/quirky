@@ -14,6 +14,13 @@ export const AntigravityAccountMutationParams = z
   })
   .strict()
 
+export const AntigravityAccountEditParams = AntigravityAccountMutationParams.extend({
+  edit: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('rename'), displayName: z.string().trim().max(80) }),
+    z.strictObject({ kind: z.literal('move'), direction: z.enum(['up', 'down']) })
+  ])
+})
+
 export const AntigravityChatSignInFlowParams = z.strictObject({
   flowId: z.string().min(1).max(64)
 })

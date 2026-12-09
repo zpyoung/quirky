@@ -78,7 +78,8 @@ function parseResetsAt(value: unknown): number | null {
     return null
   }
   const parsed = new Date(text).getTime()
-  return Number.isFinite(parsed) ? parsed : null
+  // agy uses a zero-value timestamp for windows without a scheduled reset.
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
 /**
@@ -157,9 +158,7 @@ function parseGroups(groups: unknown): AntigravityUsageBucket[] {
 /**
  * Reads the usage payload out of an agy print-mode envelope.
  *
- * Returns null when the envelope is not a successful usage reply, which the caller reports as an
- * unreadable quota rather than as an empty one — "no buckets" and "agy did not answer" are
- * different states and only the first is safe to draw as 0% used.
+ * An explicit empty group list is a successful reply with no quota. Malformed buckets are not.
  */
 export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageReading | null {
   if (!isRecord(value)) {
@@ -182,8 +181,7 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
     return null
   }
   const buckets = parseGroups(data.groups)
-  if (buckets.length === 0) {
-    return null
+  if (!Array.isArray(data.groups) || (data.groups.length > 0 && buckets.length === 0)) {
   }
   const windowsOf = (minutes: number): AntigravityUsageBucket[] =>
     buckets.filter((bucket) => bucket.windowMinutes === minutes)

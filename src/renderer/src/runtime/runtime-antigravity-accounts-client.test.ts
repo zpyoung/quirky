@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import {
+  callAntigravityAccounts,
+  editAntigravityAccount,
+  refreshAntigravityAccountUsage
+} from './runtime-antigravity-accounts-client'
 import { assertRuntimeEnvironmentCapability, callRuntimeRpc } from './runtime-rpc-client'
 
 vi.mock('./runtime-rpc-client', () => ({
@@ -76,5 +80,19 @@ describe('Antigravity account execution-host routing', () => {
       { runtime: 'wsl', wslDistro: 'Debian' },
       { timeoutMs: 20_000 }
     )
+  })
+
+  it('refuses new terminal account settings on a paired host without their capability', async () => {
+    const owner = { kind: 'environment', environmentId: 'host-a' } as const
+    const target = { runtime: 'host' } as const
+    vi.mocked(assertRuntimeEnvironmentCapability).mockRejectedValue(new Error('old host'))
+    await expect(
+      editAntigravityAccount(owner, target, 'account-a', {
+        kind: 'rename',
+        displayName: 'Work'
+      })
+    ).rejects.toThrow('old host')
+    await expect(refreshAntigravityAccountUsage(owner, target)).rejects.toThrow('old host')
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

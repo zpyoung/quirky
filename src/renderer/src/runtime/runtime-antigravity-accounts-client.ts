@@ -1,10 +1,13 @@
 import type {
+  AntigravityAccountEdit,
   AntigravityAccountState,
-  AntigravityAccountTarget
+  AntigravityAccountTarget,
+  AntigravityAccountUsageRefresh
 } from '../../../shared/antigravity-account-types'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
-  ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY
+  ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_TERMINAL_ACCOUNT_SETTINGS_CAPABILITY
 } from '../../../shared/account-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { assertRuntimeEnvironmentCapability, callRuntimeRpc } from './runtime-rpc-client'
@@ -29,6 +32,41 @@ export async function callAntigravityAccounts(
     action === 'List' || action === 'AddCurrent' ? target : { target, accountId },
     { timeoutMs: 20_000 }
   )
+}
+
+async function assertTerminalAccountSettingsHost(owner: RuntimeClientTarget): Promise<void> {
+  if (owner.kind === 'environment') {
+    await assertRuntimeEnvironmentCapability(
+      owner.environmentId,
+      ANTIGRAVITY_TERMINAL_ACCOUNT_SETTINGS_CAPABILITY,
+      'This execution host does not support the new Antigravity account settings. Update Quirky on that host.'
+    )
+  }
+}
+
+export async function editAntigravityAccount(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget,
+  accountId: string,
+  edit: AntigravityAccountEdit
+): Promise<AntigravityAccountState> {
+  await assertTerminalAccountSettingsHost(owner)
+  return callRuntimeRpc(
+    owner,
+    'accounts.antigravityEdit',
+    { target, accountId, edit },
+    {
+      timeoutMs: 20_000
+    }
+  )
+}
+
+export async function refreshAntigravityAccountUsage(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget
+): Promise<AntigravityAccountUsageRefresh> {
+  await assertTerminalAccountSettingsHost(owner)
+  return callRuntimeRpc(owner, 'accounts.antigravityRefreshUsage', target, { timeoutMs: 55_000 })
 }
 
 async function assertChatSignInHost(owner: RuntimeClientTarget): Promise<void> {

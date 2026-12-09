@@ -143,6 +143,7 @@ import {
   AiVaultSessionTitlesParams
 } from './ai-vault-params'
 import {
+  AntigravityAccountEditParams,
   AntigravityAccountMutationParams,
   AntigravityAccountTargetParams,
   AntigravityChatSignInCompleteParams,
@@ -848,7 +849,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityChatSignInComplete': AntigravityChatSignInCompleteParams,
   'accounts.antigravityChatSignInStart': null,
   'accounts.antigravityChatSignInSubscribe': null,
+  'accounts.antigravityEdit': AntigravityAccountEditParams,
   'accounts.antigravityList': AntigravityAccountTargetParams,
+  'accounts.antigravityRefreshUsage': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
   'accounts.antigravitySelect': AntigravityAccountMutationParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,

@@ -5,12 +5,17 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AntigravityAccountsSection } from './AntigravityAccountsSection'
-import { callAntigravityAccounts } from '@/runtime/runtime-antigravity-accounts-client'
+import {
+  callAntigravityAccounts,
+  refreshAntigravityAccountUsage
+} from '@/runtime/runtime-antigravity-accounts-client'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { AntigravityAccountState } from '../../../../shared/antigravity-account-types'
+import { TooltipProvider } from '../ui/tooltip'
 
 vi.mock('@/runtime/runtime-antigravity-accounts-client', () => ({
   callAntigravityAccounts: vi.fn(),
+  refreshAntigravityAccountUsage: vi.fn(),
   callAntigravityChatSignIn: vi.fn(),
   subscribeAntigravityChatSignIn: vi.fn()
 }))
@@ -65,6 +70,7 @@ const changedState: AntigravityAccountState = {
 beforeEach(() => {
   vi.mocked(callAntigravityAccounts).mockReset().mockResolvedValue(state)
   vi.mocked(callRuntimeRpc).mockReset()
+  vi.mocked(refreshAntigravityAccountUsage).mockReset()
 })
 
 afterEach(() => cleanup())
@@ -166,5 +172,61 @@ describe('native Antigravity Accounts', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Readback failed')
     expect(screen.queryByText('Native account')).toBeNull()
     expect(screen.getByText(/The native account changed/)).toBeTruthy()
+  })
+
+  it('keeps the named pool gauge on the saved account after observing a different native login', async () => {
+    const limits = {
+      ...usage.rateLimits.antigravity,
+      provider: 'antigravity',
+      status: 'ok',
+      buckets: [
+        {
+          name: 'Claude and GPT models',
+          usedPercent: 76,
+          windowMinutes: 10_080,
+          resetsAt: null,
+          resetDescription: null
+        }
+      ]
+    } as const
+    const lastKnown = {
+      ...state,
+      terminalAccountSettings: true as const,
+      accounts: [
+        {
+          ...state.accounts[0],
+          displayName: 'Work',
+          usage: { updatedAt: limits.updatedAt, buckets: [...limits.buckets] }
+        }
+      ]
+    }
+    vi.mocked(callAntigravityAccounts).mockResolvedValue({
+      ...state,
+      terminalAccountSettings: true
+    })
+    vi.mocked(refreshAntigravityAccountUsage).mockResolvedValue({
+      state: lastKnown,
+      limits: { ...limits, buckets: [...limits.buckets] }
+    })
+    render(
+      <TooltipProvider>
+        <AntigravityAccountsSection owner={owner} target={target} label="This device" />
+      </TooltipProvider>
+    )
+    await screen.findByText('Native account')
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh usage' }))
+    await screen.findByText('Work')
+    vi.mocked(callAntigravityAccounts).mockResolvedValue({
+      ...lastKnown,
+      activeAccountId: changedState.activeAccountId,
+      currentAccount: changedState.currentAccount
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh accounts' }))
+    await screen.findByText('second@example.invalid')
+    expect(screen.getByRole('progressbar', { name: 'Claude and GPT models' })).toHaveAttribute(
+      'aria-valuenow',
+      '76'
+    )
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 })
