@@ -18,6 +18,16 @@ describe('planSourceControlCommitMessageGeneration', () => {
     })
   })
 
+  it('describes OMP file delivery in dry-run plans', () => {
+    const result = planSourceControlCommitMessageGeneration({
+      agentId: 'omp',
+      model: 'gpt-5.5',
+      thinkingLevel: 'low'
+    })
+
+    expect(result.ok && result.delivery).toContain('temporary file attachment')
+  })
+
   it('rejects command templates that render empty input', () => {
     expect(
       planSourceControlCommitMessageGeneration({
