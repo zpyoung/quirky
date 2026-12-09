@@ -41,6 +41,9 @@ vi.mock('fs/promises', () =>
   createFsPromisesModuleMock({ lstatMock, realpathMock, readFileMock, statMock, rmMock })
 )
 
+// Status reads one config snapshot first; the ordered runner queue here belongs to the status call.
+vi.mock('./source-control/stamped-git-config', () => ({ readStampedGitConfig: async () => null }))
+
 vi.mock('fs', () => ({
   existsSync: existsSyncMock
 }))
@@ -300,10 +303,13 @@ describe('getSubmoduleStatus', () => {
   it('runs status inside the submodule worktree and returns inner entries', async () => {
     readFileMock.mockResolvedValue('gitdir: /repo/flutter_mine/.git\n')
     existsSyncMock.mockReturnValue(false)
-    gitExecFileAsyncMock.mockResolvedValueOnce({
-      stdout:
-        '1 .M N... 100644 100644 100644 ce013625030ba8dba906f756967f9e9ca394464a ce013625030ba8dba906f756967f9e9ca394464a lib/main.dart\n'
-    })
+    gitExecFileAsyncMock.mockImplementation((args: string[]) =>
+      Promise.resolve({
+        stdout: args.includes('status')
+          ? '1 .M N... 100644 100644 100644 ce013625030ba8dba906f756967f9e9ca394464a ce013625030ba8dba906f756967f9e9ca394464a lib/main.dart\n'
+          : ''
+      })
+    )
 
     const result = await getSubmoduleStatus('/repo', 'flutter_mine')
 

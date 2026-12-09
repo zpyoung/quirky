@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { resolveWorktreeHostPath } from '../../../shared/git-metadata-path'
 import type { GitRuntimeOptions } from '../git-runtime-options'
-import { resolveGitDir } from './resolve-git-dir'
+import { resolveGitCommonDir, resolveGitDir } from './resolve-git-dir'
 
 /**
  * Subprocess-free proof of every input one working-tree file diff is built from:
@@ -73,6 +73,46 @@ export async function readWorktreeDiffStamp(
   includeWorkingTree: boolean,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<WorktreeDiffStamp | null> {
+  return readStamp(worktreePath, filePath, includeWorkingTree ? [filePath] : [], options)
+}
+
+/** Stamp one read spanning several working files, such as a whole-worktree numstat; host paths stamp settings files. */
+export async function readWorktreePathsDiffStamp(
+  worktreePath: string,
+  filePaths: readonly string[],
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {},
+  hostFilePaths: readonly string[] = []
+): Promise<WorktreeDiffStamp | null> {
+  return readStamp(worktreePath, [filePaths, hostFilePaths], filePaths, options, hostFilePaths)
+}
+
+/** Stamp files by absolute host path (for example Git config); null when any cannot be stamped. */
+export async function readHostFilesStamp(
+  filePaths: readonly string[]
+): Promise<WorktreeDiffStamp | null> {
+  const capturedAtMs = Date.now()
+  try {
+    const components = await Promise.all(filePaths.map(readWorkingTreeComponent))
+    return {
+      value: JSON.stringify([filePaths, ...components.map((component) => component.text)]),
+      newestTimestampMs: Math.max(
+        Number.NEGATIVE_INFINITY,
+        ...components.map((component) => component.timestampMs)
+      ),
+      capturedAtMs
+    }
+  } catch {
+    return null
+  }
+}
+
+async function readStamp(
+  worktreePath: string,
+  readIdentity: unknown,
+  workingTreePaths: readonly string[],
+  options: Pick<GitRuntimeOptions, 'wslDistro'>,
+  hostFilePaths: readonly string[] = []
+): Promise<WorktreeDiffStamp | null> {
   const capturedAtMs = Date.now()
   try {
     // Git can run in the distro against a raw Linux worktree path while Node stats it through Win32.
@@ -84,7 +124,7 @@ export async function readWorktreeDiffStamp(
     // Why still pass options: the host spelling above only encodes the distro when it lands on a
     // UNC share, so a drvfs-spelled worktree needs it again to resolve a non-drvfs gitdir pointer.
     const gitDir = await resolveGitDir(hostWorktreePath, options)
-    const [head, index, gitmodules, workingTree] = await Promise.all([
+    const [head, index, gitmodules, ...workingTree] = await Promise.all([
       readHeadComponent(gitDir),
       // Over-invalidates on purpose: git run outside Quirky (a terminal `git status`/`git add`)
       // can refresh a stat-dirty index and rewrite this file without changing a single blob,
@@ -93,20 +133,23 @@ export async function readWorktreeDiffStamp(
       // pre-staging diff.
       readFileStampComponent(path.join(gitDir, 'index')),
       readFileStampComponent(path.join(hostWorktreePath, '.gitmodules')),
-      includeWorkingTree
-        ? readWorkingTreeComponent(path.join(hostWorktreePath, filePath))
-        : Promise.resolve(ABSENT)
+      ...(workingTreePaths.length > 0
+        ? workingTreePaths.map((filePath) =>
+            readWorkingTreeComponent(path.join(hostWorktreePath, filePath))
+          )
+        : [Promise.resolve(ABSENT)]),
+      ...hostFilePaths.map(readWorkingTreeComponent)
     ])
     if (!head) {
       return null
     }
-    const components = [head, index, gitmodules, workingTree]
+    const components = [head, index, gitmodules, ...workingTree]
     return {
       // Why JSON: a path or a ref can contain any separator character, and an ambiguous
       // join is a stamp collision — two different states that compare equal.
       value: JSON.stringify([
         worktreePath,
-        filePath,
+        readIdentity,
         ...components.map((component) => component.text)
       ]),
       newestTimestampMs: Math.max(...components.map((component) => component.timestampMs)),
@@ -127,14 +170,13 @@ export async function readWorktreeDiffStamp(
  * moves, and the recorded "no loose ref" marker still catches the ref appearing.
  */
 async function readHeadComponent(gitDir: string): Promise<StampComponent | null> {
-  const [head, commonDirEntry] = await Promise.all([
+  const [head, commonDir] = await Promise.all([
     readTrimmedFile(path.join(gitDir, 'HEAD')),
-    readTrimmedFile(path.join(gitDir, 'commondir'))
+    resolveGitCommonDir(gitDir)
   ])
   if (!head) {
     return null
   }
-  const commonDir = commonDirEntry ? path.resolve(gitDir, commonDirEntry) : gitDir
   const refName = head.match(/^ref:\s*(.+?)\s*$/)?.[1]
   if (!refName || !isSafeRefName(refName)) {
     // Detached HEAD already holds the object id; an unrecognized HEAD is covered by its own text.
@@ -186,7 +228,7 @@ async function readTrimmedFile(filePath: string): Promise<string | null> {
   }
 }
 
-async function readFileStampComponent(filePath: string): Promise<StampComponent> {
+export async function readFileStampComponent(filePath: string): Promise<StampComponent> {
   try {
     const stats = await stat(filePath)
     return {

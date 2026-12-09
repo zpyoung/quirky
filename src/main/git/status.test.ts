@@ -168,8 +168,10 @@ describe('getStatus', () => {
       expect(result.entries[0]?.conflictKind).toBe('deleted_by_us')
       // The conflict-marker probes still travel through the distro spelling.
       expect(
-        probed.filter((target) =>
-          target.startsWith('//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature/')
+        probed.filter(
+          (target) =>
+            target.startsWith('//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature/') &&
+            !target.endsWith('/index.lock')
         )
       ).toHaveLength(4)
     } finally {
@@ -580,7 +582,7 @@ describe('getStatus', () => {
         'diff',
         '-z',
         '--numstat',
-        '-M'
+        '--no-renames'
       ],
       expect.objectContaining({
         cwd: '/repo',

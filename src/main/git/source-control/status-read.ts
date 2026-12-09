@@ -4,7 +4,6 @@ import type {
   GitStatusResult,
   GitUpstreamStatus
 } from '../../../shared/git-status-types'
-import { StatusPorcelainParser } from '../../../shared/git-status-porcelain-parser'
 import { resolveGitStatusLimit } from '../../../shared/git-status-limit'
 import { stableInFlightKey } from '../../../shared/in-flight-promise-dedupe'
 import {
@@ -14,7 +13,8 @@ import {
 } from '../../../shared/git-status-line-stats-cache'
 import { resolveWorktreeHostPath } from '../../../shared/git-metadata-path'
 import { readGitCommandFailureStderr } from '../../../shared/git-command-failure-text'
-import { gitOptionalLocksDisabledEnv, gitStreamStdout } from '../runner'
+import { readStatusPorcelain } from './status-porcelain-stream'
+import { waitForIndexLockRelease } from './status-index-lock-wait'
 import {
   findExistingWorktreeSymlinkPaths,
   getSafeRelativePath
@@ -143,58 +143,23 @@ async function runGetStatus(
   // Why: a bad limit (negative/fractional/NaN) breaks early-stop; require a valid non-negative int (0 disables the cap).
   const limit = resolveGitStatusLimit(options.limit)
 
+  // Inside the shared lease, so callers arriving during the wait join this read.
+  await waitForIndexLockRelease(worktreePath, options)
   // Why: detectConflictOperation and git status are independent, so run them concurrently to save I/O latency.
   const conflictPromise = detectConflictOperation(worktreePath, options)
-  // Why: core.quotePath=false keeps non-ASCII paths as raw UTF-8, not octal escapes, so entry.path is readable and lookups match.
-  const statusArgs = [
-    '-c',
-    'core.quotePath=false',
-    'status',
-    '--porcelain=v2',
-    '--branch',
-    '--untracked-files=all'
-  ]
-  if (options.includeIgnored) {
-    statusArgs.push('--ignored=matching')
-  }
-
-  // Why: stream + parse and stop at `limit` so a huge un-ignored folder can't buffer enough to crash the process.
-  const parser = new StatusPorcelainParser()
-  let didHitLimit = false
-  // Why: attach rejection ownership before awaiting marker I/O, so a fast Git failure cannot become unhandled.
-  const statusSettlementPromise = Promise.allSettled([
-    (async () => {
-      const result = await gitStreamStdout(statusArgs, {
-        cwd: worktreePath,
-        wslDistro: options.wslDistro,
-        admissionTier: options.admissionTier,
-        preferWslDirectGit: true,
-        // Why: status polling is read-like; disable optional locks to avoid racing terminal Git on index.lock.
-        env: gitOptionalLocksDisabledEnv(),
-        signal: options.signal,
-        onStdout: (chunk) => parser.update(chunk, limit)
-      })
-      if (!result.stoppedEarly) {
-        parser.finish()
-      }
-      return result
-    })()
-  ])
+  const statusReadPromise = readStatusPorcelain(worktreePath, options, limit)
   const conflictOperation = await conflictPromise
-
-  try {
-    const [statusResult] = await statusSettlementPromise
-    if (statusResult.status === 'rejected') {
-      throw statusResult.reason
-    }
-    didHitLimit = statusResult.value.stoppedEarly
+  const { parser, stoppedEarly, error: statusError } = await statusReadPromise
+  let didHitLimit = false
+  if (statusError === undefined) {
+    didHitLimit = stoppedEarly
     statusSucceeded = true
-  } catch (error) {
+  } else {
     // Why: an aborted scan must reject, not resolve as an empty result.
     if (options.signal?.aborted) {
-      throw error
+      throw statusError
     }
-    readError = describeStatusReadError(error)
+    readError = describeStatusReadError(statusError)
   }
 
   let entries: GitStatusEntry[] = []
