@@ -85,6 +85,16 @@ describe('TrustDialogStatusObserver', () => {
     expect(published).toEqual(expected)
   })
 
+  // Codex 0.172's startup trust screen ends on `esc back` instead of `esc quit`.
+  it('reads the Codex folder-trust screen whose footer ends on esc back', async () => {
+    const { published, recording, write } = await pane('codex-0-158-0-trustprompt', 'codex')
+    const escBack = recording.replace('\x1b[2m quit', '\x1b[2m back')
+    expect(escBack).not.toBe(recording)
+    await write(escBack, 1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(published).toEqual(['waiting'])
+  })
+
   it('ignores the dialog wording quoted in ordinary output', async () => {
     const { published, write } = await pane('codex-0-158-0-trustprompt', 'codex')
     const reply = [

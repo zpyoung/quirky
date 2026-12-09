@@ -13,7 +13,7 @@ const TRUST_KEYWORD_CARRY_CHARS = 'trust'.length - 1
 const TRUST_DIALOG_PAINT_BYTES = 4096
 // A live dialog ends on its key footer with the trust choice just above; quoted dialog text in a reply does not.
 const TRUST_DIALOG_FOOTER_RE =
-  /^(?:enter to confirm \u00b7 esc to cancel|enter continue \u00b7 esc quit)$/
+  /^(?:enter to confirm \u00b7 esc to cancel|enter continue \u00b7 esc (?:quit|back))$/
 const TRUST_DIALOG_CHOICE_RE =
   /^(?:[\u276f\u203a]\s*)?(?:\d+\.\s*)?(?:yes, i trust this folder|trust and continue)$/
 const TRUST_DIALOG_CHOICE_ROWS = 6
