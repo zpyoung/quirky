@@ -136,7 +136,10 @@ describe('registerZoomIpcBridge', () => {
     })
 
     const requestViewerZoom = vi.fn(() => viewerTakesZoom)
-    vi.doMock('@/components/editor/viewer-zoom-request', () => ({ requestViewerZoom }))
+    vi.doMock('@/components/editor/viewer-zoom-request', () => ({
+      requestViewerZoom,
+      requestFrontDialogViewerZoom: () => false
+    }))
     vi.doMock('@/lib/ui-zoom', () => ({ applyUIZoom }))
     vi.doMock('@/lib/zoom-events', () => ({ dispatchZoomLevelChanged }))
     vi.doMock('../store', () => ({
