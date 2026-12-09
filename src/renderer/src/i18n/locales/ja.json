@@ -19151,6 +19151,11 @@
       "description": "アクティブなワークスペースはサイドバーに表示されません。これを表示すると、それを非表示にしているフィルターのみが調整されます。",
       "confirm": "フィルターを調整して明らかにする",
       "cancel": "フィルタを保持する"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} 件待機中",
+      "hideIdleChildren": "待機中の子エージェント {{count}} 件を非表示",
+      "showIdleChildren": "待機中の子エージェント {{count}} 件を表示"
     }
   },
   "editor": {

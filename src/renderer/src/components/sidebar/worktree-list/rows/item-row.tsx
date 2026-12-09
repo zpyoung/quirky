@@ -210,6 +210,7 @@ export function renderWorktreeItemRow(
         inProjectGroupLooseSection={isLooseProjectGroupTopRow(itemRow.sectionKey, nested)}
         renameRowKey={itemRow.rowKey}
         lineageChildCount={itemRow.lineageChildCount}
+        lineageChildWorktreeIds={itemRow.lineageChildWorktreeIds}
         lineageCollapsed={itemRow.lineageCollapsed}
         lineageChildren={lineageChildren}
         lineageChildrenStyle={lineageChildrenStyle}
