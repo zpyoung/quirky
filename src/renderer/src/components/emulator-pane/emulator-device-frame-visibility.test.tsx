@@ -78,6 +78,7 @@ async function renderFrame(isActive: boolean): Promise<void> {
       <EmulatorDeviceFrame
         previewUrl="http://127.0.0.1:3100/stream.mjpeg"
         wsUrl="ws://127.0.0.1:3100/ws"
+        worktreeId="wt-1"
         loading={false}
         isLive={true}
         visualOrientation="portrait"

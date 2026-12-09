@@ -1,4 +1,3 @@
-import { mockPanePtyArgs } from './pty-connection-test-connect-mock-pane'
 import { bindPtyConnectionTestMocks } from './pty-connection-mocks.spec'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
@@ -276,7 +275,7 @@ export function registerPtyConnectionColdRestoreAgentResumeTests(): void {
         restoredPtyIdByLeafId: { [LEAF_1]: 'lost-pty' }
       })
 
-      const binding = connectPanePty(...mockPanePtyArgs(pane, manager, deps))
+      const binding = connectPanePty(pane as never, manager as never, deps as never)
       await flushAsyncTicks(20)
       await vi.advanceTimersByTimeAsync(70)
 
@@ -326,14 +325,12 @@ export function registerPtyConnectionColdRestoreAgentResumeTests(): void {
       })
       transportFactoryQueue.push(replacement)
       connectPanePty(
-        ...mockPanePtyArgs(
-          createPane(1),
-          createManager(1),
-          createDeps({
-            restoredLeafId: LEAF_1,
-            restoredPtyIdByLeafId: { [LEAF_1]: 'fresh-pty' }
-          })
-        )
+        createPane(1) as never,
+        createManager(1) as never,
+        createDeps({
+          restoredLeafId: LEAF_1,
+          restoredPtyIdByLeafId: { [LEAF_1]: 'fresh-pty' }
+        }) as never
       )
       await flushAsyncTicks(20)
       await vi.advanceTimersByTimeAsync(70)

@@ -63,7 +63,6 @@ export const ptyStreamAndSerializationApi = {
         background?: boolean
         droppedOutput?: boolean
         midEscape?: true | 'unknown'
-        midEscape?: true | 'unknown'
       }
     ) => callback(data)
     ipcRenderer.on('pty:data', listener)

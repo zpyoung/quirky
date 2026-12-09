@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../daemon/headless-emulator'
-import { projectTerminalVisibleLines } from './quirky-runtime-terminal-projection'
+import { projectTerminalVisibleLines } from '../daemon/terminal-screen-projection'
 import { isQoderComposerReady } from './qoder-terminal-readiness'
 
 const RULE = '─'.repeat(78)
