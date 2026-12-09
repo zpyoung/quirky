@@ -34,6 +34,7 @@ import type { ProcessedAgentStatusChunk } from '../../../shared/agent-status-osc
 import type { RuntimeTerminalAgentPresenceOptions } from '../runtime-terminal-agent-presence'
 import type { resolveTerminalOrchestrationCliCommand } from '../orchestration/cli-command'
 import type { OrchestrationMailboxLeaf } from '../orchestration/mailbox-owner'
+import type { PtyLaneMailboxTarget } from '../terminal/query/pty-terminal-summary'
 import type { OrchestrationMailboxPointerSubmitTarget } from '../orchestration/mailbox-pointer-submit'
 import type { WriteSettlement } from '../../../shared/pty-write-settlement'
 import type { StructuredPointerTarget } from '../orchestration/structured-mailbox-pointer-delivery'
@@ -103,6 +104,9 @@ export abstract class RuntimeConstructionServices {
     agent: TuiAgent
   ): TuiIdleHookTurn | null
   protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
+  protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
+  protected abstract clearWaitBlockedStamp(ptyId: string): void
+  protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
   protected abstract headlessTerminals: Map<string, RuntimeHeadlessTerminal>
   protected abstract readHeadlessVisibleTerminalState(
@@ -125,6 +129,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract getPtyTitleDisplayClear(
     ptyId: string | null | undefined
   ): TitleDisplayClear | null
+  protected abstract flushPendingWaitBlockedCheck(ptyId: string): void
   protected abstract makeDecorativeTitleGateKey(rawTitle: string, normalizedTitle: string): string
   protected abstract refreshTerminalSideEffectConsumerAvailability(): void
   protected abstract resolveNativeChatLaunchDraftOwner(handle: string): {
@@ -222,6 +227,10 @@ export abstract class RuntimeConstructionServices {
   abstract getTerminalProcessIncarnation(handle: string): string | null
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
+  protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
+  protected abstract getOrchestrationMailboxLeafForHandle(handle: string): OrchestrationMailboxLeaf
+  protected abstract getPtyLaneMailboxTarget(leafKey: string): PtyLaneMailboxTarget | null
+  protected abstract hasMailboxTerminalHandle(handle: string): boolean
   protected abstract checkDeliverySettledAndArmRecheck(leaf: {
     tabId: string
     leafId: string

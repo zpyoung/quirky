@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/fork-automation-launch-settings/automation-launch-overrides-migration'
 import {
   isRunnableAutomationSchedule,
+  isValidAutomationSchedule,
   tryParseAutomationRrule
 } from '../../../../shared/automation-schedule-parsing'
 import type { AutomationDraft } from './AutomationEditorDialog'
@@ -38,8 +39,9 @@ export function buildAutomationEditDraft(automation: Automation): AutomationDraf
     customSchedule: hasCustomSchedule ? automation.rrule : '',
     savedSchedule: automation.rrule,
     missedRunGraceMinutes: String(automation.missedRunGraceMinutes),
+    // Why: a preset with a dropped part (e.g. INTERVAL=2) opens as the cadence that runs, but still warns.
     scheduleWarning:
-      schedule || hasCustomSchedule
+      hasCustomSchedule || (schedule && isValidAutomationSchedule(automation.rrule))
         ? null
         : 'This automation has an unsupported saved schedule. Pick a supported schedule before saving changes.'
   }

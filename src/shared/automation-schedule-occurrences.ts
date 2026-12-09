@@ -1,10 +1,20 @@
 import type { AutomationSchedulePreset } from './automations-types'
-import { parseSchedule, type ParsedRrule } from './automation-schedule-parsing'
-import { cronMatches, floorToMinute, startOfLocalDay } from './automation-cron-occurrence'
+import {
+  parseSchedule,
+  type ParsedCron,
+  type ParsedRrule,
+  type ParsedSchedule
+} from './automation-schedule-parsing'
+import {
+  addLocalDays,
+  cronDateMatches,
+  cronMatches,
+  floorToMinute,
+  startOfLocalDay
+} from './automation-cron-occurrence'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-const HOUR_MS = 60 * 60 * 1000
 const MINUTE_MS = 60 * 1000
+const DAY_MS = 24 * 60 * MINUTE_MS
 // Why: valid cron expressions like Feb 29 can have an 8-year gap across non-leap centuries.
 const CRON_SCAN_DAYS = 9 * 366
 const CRON_SCAN_MINUTES = CRON_SCAN_DAYS * 24 * 60
@@ -23,19 +33,90 @@ function dayMatches(rule: ParsedRrule, timestamp: number): boolean {
   return rule.byDay.includes(code)
 }
 
-function scanDayCandidates(rule: ParsedRrule, anchor: number, direction: 1 | -1): number | null {
+/** The nearest time after `anchor` (direction 1) or at or before it (-1) that `timesOn` names. */
+function scanDayCandidates(
+  anchor: number,
+  direction: 1 | -1,
+  days: number,
+  timesOn: (day: number) => number[]
+): number | null {
   let day = startOfLocalDay(anchor)
-  for (let i = 0; i < 370; i += 1) {
-    const candidate = atLocalTime(day, rule.byHour, rule.byMinute)
-    if (dayMatches(rule, candidate)) {
-      if (direction === 1 && candidate > anchor) {
-        return candidate
-      }
-      if (direction === -1 && candidate <= anchor) {
-        return candidate
+  for (let i = 0; i < days; i += 1) {
+    let nearest: number | null = null
+    for (const candidate of timesOn(day)) {
+      const inRange = direction === 1 ? candidate > anchor : candidate <= anchor
+      if (inRange && (nearest === null || (candidate - nearest) * direction < 0)) {
+        nearest = candidate
       }
     }
-    day += direction * DAY_MS
+    if (nearest !== null) {
+      return nearest
+    }
+    day = addLocalDays(day, direction)
+  }
+  return null
+}
+
+function rruleTimesOn(rule: ParsedRrule, day: number): number[] {
+  const candidate = atLocalTime(day, rule.byHour, rule.byMinute)
+  return dayMatches(rule, candidate) ? [candidate] : []
+}
+
+// Why: a fixed time resolves as an RRULE time does (RFC 5545): a fall-back repeat fires once, on
+// its first pass, and a time spring-forward skips fires the gap's length later.
+function fixedCronTimesOn(rule: ParsedCron, day: number): number[] {
+  if (!cronDateMatches(rule, day)) {
+    return []
+  }
+  const times: number[] = []
+  for (const hour of rule.hours) {
+    for (const minute of rule.minutes) {
+      times.push(atLocalTime(day, hour, minute))
+    }
+  }
+  return times
+}
+
+function timesOnDay(rule: ParsedSchedule): (day: number) => number[] {
+  return rule.kind === 'cron'
+    ? (day) => fixedCronTimesOn(rule, day)
+    : (day) => rruleTimesOn(rule, day)
+}
+
+function hourlyMatches(rule: ParsedRrule, timestamp: number): boolean {
+  return new Date(timestamp).getMinutes() === rule.byMinute
+}
+
+// Why: walk absolute minutes; recomposing local fields can't address the second pass of a fall-back hour.
+function nextMatchingMinute(
+  dtstart: number,
+  after: number,
+  matches: (timestamp: number) => boolean
+): number {
+  let candidate = floorToMinute(Math.max(dtstart, after))
+  if (candidate <= after || candidate < dtstart) {
+    candidate += MINUTE_MS
+  }
+  for (let i = 0; i < CRON_SCAN_MINUTES; i += 1) {
+    if (matches(candidate)) {
+      return candidate
+    }
+    candidate += MINUTE_MS
+  }
+  throw new Error('Unable to compute next automation run.')
+}
+
+function latestMatchingMinute(
+  dtstart: number,
+  now: number,
+  matches: (timestamp: number) => boolean
+): number | null {
+  let candidate = floorToMinute(now)
+  for (let i = 0; i < CRON_SCAN_MINUTES && candidate >= dtstart; i += 1) {
+    if (matches(candidate)) {
+      return candidate
+    }
+    candidate -= MINUTE_MS
   }
   return null
 }
@@ -88,36 +169,18 @@ export function nextAutomationOccurrenceAfter(
   after: number
 ): number {
   const rule = parseSchedule(rrule)
-  if (rule.kind === 'cron') {
-    let candidate = floorToMinute(Math.max(dtstart, after))
-    if (candidate <= after) {
-      candidate += MINUTE_MS
-    }
-    if (candidate < dtstart) {
-      candidate = floorToMinute(dtstart)
-      if (candidate < dtstart) {
-        candidate += MINUTE_MS
-      }
-    }
-    for (let i = 0; i < CRON_SCAN_MINUTES; i += 1) {
-      if (cronMatches(rule, candidate)) {
-        return candidate
-      }
-      candidate += MINUTE_MS
-    }
-    throw new Error('Unable to compute next automation run.')
+  if (rule.kind === 'cron' && !rule.fixedTime) {
+    return nextMatchingMinute(dtstart, after, (candidate) => cronMatches(rule, candidate))
   }
-  if (rule.freq === 'HOURLY') {
-    const start = Math.max(dtstart, after)
-    const base = new Date(start)
-    base.setMinutes(rule.byMinute, 0, 0)
-    let candidate = base.getTime()
-    if (candidate <= after || candidate < dtstart) {
-      candidate += HOUR_MS
-    }
-    return candidate
+  if (rule.kind === 'rrule' && rule.freq === 'HOURLY') {
+    return nextMatchingMinute(dtstart, after, (candidate) => hourlyMatches(rule, candidate))
   }
-  const candidate = scanDayCandidates(rule, Math.max(dtstart - 1, after), 1)
+  const candidate = scanDayCandidates(
+    Math.max(dtstart - 1, after),
+    1,
+    CRON_SCAN_DAYS,
+    timesOnDay(rule)
+  )
   if (candidate === null) {
     throw new Error('Unable to compute next automation run.')
   }
@@ -133,25 +196,14 @@ export function latestAutomationOccurrenceAtOrBefore(
     return null
   }
   const rule = parseSchedule(rrule)
-  if (rule.kind === 'cron') {
-    let candidate = floorToMinute(now)
-    for (let i = 0; i < CRON_SCAN_MINUTES && candidate >= dtstart; i += 1) {
-      if (cronMatches(rule, candidate)) {
-        return candidate
-      }
-      candidate -= MINUTE_MS
-    }
-    return null
+  if (rule.kind === 'cron' && !rule.fixedTime) {
+    return latestMatchingMinute(dtstart, now, (candidate) => cronMatches(rule, candidate))
   }
-  if (rule.freq === 'HOURLY') {
-    const base = new Date(now)
-    base.setMinutes(rule.byMinute, 0, 0)
-    let candidate = base.getTime()
-    if (candidate > now) {
-      candidate -= HOUR_MS
-    }
-    return candidate >= dtstart ? candidate : null
+  if (rule.kind === 'rrule' && rule.freq === 'HOURLY') {
+    return latestMatchingMinute(dtstart, now, (candidate) => hourlyMatches(rule, candidate))
   }
-  const candidate = scanDayCandidates(rule, now, -1)
+  // Back to dtstart and no further; the two spare days cover partial ends and short DST days.
+  const days = Math.min(CRON_SCAN_DAYS, Math.ceil((now - dtstart) / DAY_MS) + 2)
+  const candidate = scanDayCandidates(now, -1, days, timesOnDay(rule))
   return candidate !== null && candidate >= dtstart ? candidate : null
 }

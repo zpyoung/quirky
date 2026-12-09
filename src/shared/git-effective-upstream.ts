@@ -1,3 +1,4 @@
+import { getGitCurrentBranchName } from './git-current-branch'
 import { isNoUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from './git-status-types'
 import {
@@ -26,10 +27,6 @@ export type EffectiveGitUpstream =
       branchName: string
       isConfiguredUpstream: false
     }
-
-function hasMultipleSlashSegments(refName: string): boolean {
-  return refName.includes('/') && refName.indexOf('/') !== refName.lastIndexOf('/')
-}
 
 async function splitRemoteBranchNameByKnownRemote(
   runGit: GitCommandRunner,
@@ -61,38 +58,32 @@ async function splitRemoteBranchNameByKnownRemote(
   }
 }
 
-async function getCurrentBranchName(runGit: GitCommandRunner): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(['symbolic-ref', '--quiet', '--short', 'HEAD'])
-    const branchName = stdout.trim()
-    return branchName || null
-  } catch {
-    return null
-  }
-}
-
 async function getConfiguredUpstream(
   runGit: GitCommandRunner
 ): Promise<EffectiveGitUpstream | null> {
   try {
-    const { stdout } = await runGit(['rev-parse', '--abbrev-ref', 'HEAD@{u}'])
-    const upstreamName = stdout.trim()
+    // Why: --abbrev-ref prints remotes/origin/main when a local branch or tag is named origin/main,
+    // so split the full ref and keep Git's unambiguous short name for revision arguments.
+    const { stdout } = await runGit([
+      'rev-parse',
+      '--symbolic-full-name',
+      'HEAD@{u}',
+      '--abbrev-ref',
+      'HEAD@{u}'
+    ])
+    const [fullName = '', upstreamName = ''] = stdout.split(/\r?\n/).map((line) => line.trim())
     if (!upstreamName) {
       return null
     }
-    const parsed = splitRemoteBranchName(upstreamName)
-    if (!parsed) {
-      return {
-        upstreamName,
-        remoteName: null,
-        branchName: upstreamName,
-        isConfiguredUpstream: true
-      }
-    }
+    const localBranchName = stripRefPrefix(fullName, 'refs/heads/')
+    const parsed =
+      localBranchName === null
+        ? splitRemoteBranchName(stripRefPrefix(fullName, 'refs/remotes/') ?? upstreamName)
+        : null
     return {
       upstreamName,
-      remoteName: parsed.remoteName,
-      branchName: parsed.branchName,
+      remoteName: parsed?.remoteName ?? null,
+      branchName: parsed?.branchName ?? localBranchName ?? upstreamName,
       isConfiguredUpstream: true
     }
   } catch (error) {
@@ -101,6 +92,10 @@ async function getConfiguredUpstream(
     }
     throw error
   }
+}
+
+function stripRefPrefix(refName: string, prefix: string): string | null {
+  return refName.startsWith(prefix) ? refName.slice(prefix.length) : null
 }
 
 async function remoteTrackingRefExists(
@@ -127,9 +122,12 @@ async function resolveEffectiveGitUpstreamForBranch(
       currentBranchName &&
       configured.remoteName === 'origin' &&
       configured.branchName !== currentBranchName &&
-      hasMultipleSlashSegments(configured.upstreamName)
+      configured.branchName.includes('/')
     ) {
-      const parsed = await splitRemoteBranchNameByKnownRemote(runGit, configured.upstreamName)
+      const parsed = await splitRemoteBranchNameByKnownRemote(
+        runGit,
+        `${configured.remoteName}/${configured.branchName}`
+      )
       if (parsed) {
         configured = { ...configured, ...parsed }
       }
@@ -187,7 +185,7 @@ export async function resolveEffectiveGitUpstream(
   execGit: GitCommandRunner
 ): Promise<EffectiveGitUpstream | null> {
   const runGit = createGitConfigSnapshotRunner(execGit)
-  return resolveEffectiveGitUpstreamForBranch(runGit, await getCurrentBranchName(runGit))
+  return resolveEffectiveGitUpstreamForBranch(runGit, await getGitCurrentBranchName(runGit))
 }
 
 export async function getEffectiveGitUpstreamStatus(
@@ -195,7 +193,7 @@ export async function getEffectiveGitUpstreamStatus(
   getBehindCommitsArePatchEquivalent?: (upstreamName: string) => Promise<boolean>
 ): Promise<GitUpstreamStatus> {
   const runGit = createGitConfigSnapshotRunner(execGit)
-  const currentBranchName = await getCurrentBranchName(runGit)
+  const currentBranchName = await getGitCurrentBranchName(runGit)
   const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName)
   if (!upstream) {
     const hasConfiguredPushTarget = currentBranchName

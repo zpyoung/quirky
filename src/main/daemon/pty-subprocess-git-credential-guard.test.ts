@@ -129,7 +129,6 @@ describe('createPtySubprocess', () => {
     const spawnEnv = spawnMock.mock.calls.at(-1)?.[2]?.env as Record<string, string>
     expect(spawnEnv.GIT_TERMINAL_PROMPT).toBe('0')
     expect(spawnEnv.GCM_INTERACTIVE).toBe('never')
-    expect(Object.values(spawnEnv)).toContain('credential.interactive')
-    expect(Object.values(spawnEnv)).toContain('credential.guiPrompt')
+    expect(spawnEnv.GIT_CONFIG_COUNT).toBe(process.env.GIT_CONFIG_COUNT)
   })
 })

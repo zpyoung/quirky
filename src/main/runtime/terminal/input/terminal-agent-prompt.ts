@@ -1,4 +1,5 @@
-import { QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermission } from '../wait/terminal-wait-permission'
+import { agentPromptObservationSignal } from './agent-prompt-signals'
+import { QuirkyRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pane-agent-identity'
 import type { RuntimeAgentPromptWriteOptions } from '../../runtime-terminal-contracts'
 import type {
   RuntimeTerminalPromptDelivery,
@@ -17,7 +18,10 @@ import {
   getTerminalPasteIngestMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '../../../../shared/agent-prompt-injection'
-import type { AgentPromptWaitTextCache } from '../../agent-prompt-submission-verification'
+import type {
+  AgentPromptActivity,
+  AgentPromptWaitTextCache
+} from '../../agent-prompt-submission-verification'
 import {
   isTerminalSendSettlementAgent,
   resolveAgentPromptEffectTimeoutMs,
@@ -25,7 +29,7 @@ import {
 } from '../../agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/tui-agent-config'
 
-export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermission {
+export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRuntimeWithTitlelessPaneAgentIdentity {
   protected abstract createAgentPromptRenderGate(
     ptyId: string,
     pasteIngestMs: number
@@ -38,7 +42,8 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
   ): Promise<{ submits: number; prompt?: RuntimeTerminalPromptDelivery }> {
-    assertAgentPromptRequestActive(options.signal)
+    const observationSignal = agentPromptObservationSignal(options)
+    assertAgentPromptRequestActive(observationSignal)
     this.assertAgentPromptGeneration(ptyId, generation)
     const permissionBaseline = this.getAgentPromptActivity(handle, ptyId)
     this.assertAgentPromptPermissionSafe(permissionBaseline, permissionBaseline)
@@ -62,12 +67,40 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
     const preSubmitBaseline = submitWithPaste
       ? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
       : undefined
+    const incarnationId = pty?.incarnationId
+    const lifecycleSignal = this.getPtyLifecycleSignal(ptyId)
+    const deliverySignal = options.signal
+      ? AbortSignal.any([options.signal, lifecycleSignal])
+      : lifecycleSignal
+    const admissionSignal = observationSignal
+      ? AbortSignal.any([observationSignal, deliverySignal])
+      : deliverySignal
+    const assertWritable = (signal: AbortSignal): void => {
+      assertAgentPromptRequestActive(signal)
+      this.assertAgentPromptGeneration(ptyId, generation)
+      this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+      if (incarnationId != null && this.ptysById.get(ptyId)?.incarnationId !== incarnationId) {
+        throw new Error('terminal_handle_stale')
+      }
+      if (this.isPtyStopRequested(ptyId)) {
+        throw new Error('terminal_not_writable')
+      }
+    }
+    const beforeWrite = async (signal: AbortSignal): Promise<void> => {
+      assertWritable(signal)
+      await waitForAgentPromptPromise(
+        Promise.resolve().then(() => {
+          assertWritable(signal)
+          return options.beforeWrite?.(ptyId)
+        }),
+        signal
+      )
+      assertWritable(signal)
+    }
+    let baseline: AgentPromptActivity
     try {
-      assertAgentPromptRequestActive(options.signal)
-      this.assertAgentPromptGeneration(ptyId, generation)
-      await options.beforeWrite?.(ptyId)
-      assertAgentPromptRequestActive(options.signal)
-      this.assertAgentPromptGeneration(ptyId, generation)
+      await beforeWrite(admissionSignal)
+      assertWritable(admissionSignal)
       this.assertAgentPromptPermissionSafe(
         permissionBaseline,
         this.getAgentPromptActivity(handle, ptyId)
@@ -79,56 +112,58 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
       if (!this.ptyController?.write(ptyId, initialWrite, options.inputKind)) {
         throw new Error('terminal_not_writable')
       }
-    } catch (error) {
-      renderGate?.dispose()
-      throw error
-    }
-
-    if (submitWithPaste) {
-      // The Enter was part of the paste frame; waiting here would only delay receipt settlement.
-      renderGate?.dispose()
-    } else if (renderGate) {
-      try {
-        await waitForAgentPromptPromise(renderGate.wait(), options.signal)
-      } finally {
-        renderGate.dispose()
-      }
-    } else if (options.composerReady) {
-      await waitForAgentPromptDelay(
-        AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS + pasteIngestMs,
-        options.signal
-      )
-    } else {
-      const agent = this.getPtyAgent(ptyId)
-      const submitDelayMs = options.promptForSchedule
-        ? resolveAgentPromptSubmitDelayForAgent(writeHostPlatform, options.promptForSchedule, agent)
-        : getAgentPromptSubmitDelayMs(writeHostPlatform, pasteByteLength)
-      await waitForAgentPromptDelay(submitDelayMs, options.signal)
-    }
-    assertAgentPromptRequestActive(options.signal)
-    this.assertAgentPromptGeneration(ptyId, generation)
-    if (!submitWithPaste) {
-      try {
-        await options.beforeWrite?.(ptyId)
-      } catch (error) {
-        if (options.suffixFailureError) {
-          throw new Error(options.suffixFailureError)
+      if (!submitWithPaste) {
+        // Once paste is accepted, only host cancellation can suppress its first Enter.
+        if (renderGate) {
+          await waitForAgentPromptPromise(renderGate.wait(), deliverySignal)
+        } else if (options.composerReady) {
+          await waitForAgentPromptDelay(
+            AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS + pasteIngestMs,
+            deliverySignal
+          )
+        } else {
+          const agent = this.getPtyAgent(ptyId)
+          const submitDelayMs = options.promptForSchedule
+            ? resolveAgentPromptSubmitDelayForAgent(
+                writeHostPlatform,
+                options.promptForSchedule,
+                agent
+              )
+            : getAgentPromptSubmitDelayMs(writeHostPlatform, pasteByteLength)
+          await waitForAgentPromptDelay(submitDelayMs, deliverySignal)
         }
-        throw error
+        try {
+          await beforeWrite(deliverySignal)
+        } catch (error) {
+          if (options.suffixFailureError) {
+            throw new Error(options.suffixFailureError)
+          }
+          throw error
+        }
       }
-      assertAgentPromptRequestActive(options.signal)
-      this.assertAgentPromptGeneration(ptyId, generation)
-    }
-    const baseline = preSubmitBaseline ?? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
-    this.assertAgentPromptPermissionSafe(permissionBaseline, baseline)
-    if (!submitWithPaste) {
-      if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
+      assertWritable(deliverySignal)
+      baseline = preSubmitBaseline ?? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
+      this.assertAgentPromptPermissionSafe(permissionBaseline, baseline)
+      if (
+        !submitWithPaste &&
+        !this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)
+      ) {
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
       }
+    } catch (error) {
+      this.assertAgentPromptGeneration(ptyId, generation)
+      throw error
+    } finally {
+      renderGate?.dispose()
     }
     const submits =
       options.composerReady && !submitWithPaste
-        ? 1 + (await this.resubmitAgentPromptAfterRetryDelay(ptyId, generation, options))
+        ? 1 +
+          (await this.resubmitAgentPromptAfterRetryDelay(ptyId, generation, {
+            ...options,
+            signal: admissionSignal,
+            beforeWrite: () => beforeWrite(admissionSignal)
+          }))
         : 1
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
     if (!options.acceptQueued || !options.requestId) {
@@ -136,7 +171,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
         baseline,
         readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
         timeoutMs: effectTimeoutMs,
-        signal: options.signal
+        signal: observationSignal
       })
       return { submits }
     }
@@ -193,7 +228,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
             evidence
           ),
         allowOutputEvidence: false,
-        signal: options.signal,
+        signal: observationSignal,
         timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
       })
       this.forgetAgentPromptRequest(ptyId, generation, options.requestId)

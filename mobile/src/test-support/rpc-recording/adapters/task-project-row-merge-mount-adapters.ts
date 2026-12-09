@@ -75,7 +75,7 @@ function githubDetailPayload(): Record<string, unknown> {
     reviewDecision: null,
     reviewRequests: [],
     latestReviews: [],
-    headSha: 'head-sha',
+    headSha: 'a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5',
     baseSha: 'base-sha',
     pullRequestId: 'PR_kwDO',
     checks: [],

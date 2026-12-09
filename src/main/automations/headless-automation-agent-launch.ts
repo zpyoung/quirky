@@ -206,14 +206,22 @@ async function sendToReusableSession(
   }
 }
 
-/** The run's pane handle while that pane still holds the run's own PTY; null otherwise. */
-export function runOwnHandle(runtime: QuirkyRuntimeService, run: AutomationRun): string | null {
+/** The run's pane handle while that pane still holds the run's own live PTY; null otherwise. */
+export function runOwnHandle(
+  runtime: Pick<
+    QuirkyRuntimeService,
+    'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
+  >,
+  run: AutomationRun
+): string | null {
   const handle = run.terminalPaneKey
     ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey)
     : null
+  // A closed pane's handle still resolves to its PTY for exit waits; only the exit verdict tells.
   return handle &&
     run.terminalPtyId &&
-    runtime.getTerminalPtyIdForHandle(handle) === run.terminalPtyId
+    runtime.getTerminalPtyIdForHandle(handle) === run.terminalPtyId &&
+    runtime.getPtyLivenessVerdict(run.terminalPtyId)?.status !== 'exited'
     ? handle
     : null
 }

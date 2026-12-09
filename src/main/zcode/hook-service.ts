@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-types'
 import {
@@ -20,11 +21,13 @@ import {
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
 import {
   applyZCodeManagedHooks,
+  getZCodeAppCliSettingsPath,
   getZCodeConfigPath,
   getZCodeManagedCommand,
   getZCodeManagedScriptFileName,
   getZCodeManagedScriptPath,
   getZCodePosixManagedScriptFileName,
+  getZCodeRemoteAppCliSettingsPath,
   getZCodeRemoteConfigPath,
   getZCodeRemoteManagedCommand,
   isZCodeHooksEnabled,
@@ -34,9 +37,10 @@ import {
   type ZCodeConfig
 } from './hook-settings'
 import {
-  parseZCodeConfigText,
   readZCodeConfigSource,
-  serializeZCodeConfig
+  serializeZCodeConfig,
+  toZCodeConfigSource,
+  type ZCodeConfigSource
 } from './hook-config-json'
 
 function getManagedScript(target: 'local' | 'posix' = 'local'): string {
@@ -104,36 +108,92 @@ function buildStatus(
   return { ...base, state: 'partial', managedHooksPresent: true, detail: reasons.join('; ') }
 }
 
+/** Null source means the file exists but could not be read or parsed. */
+type ZCodeHookFile = { path: string; source: ZCodeConfigSource | null; readError?: string }
+
+// zcode-app-cli creates setting.json on first launch and migrates config.json into it; a stub would pre-empt that.
+function withExistingSettingsFile(config: ZCodeHookFile, settings: ZCodeHookFile): ZCodeHookFile[] {
+  return settings.source?.text === null || settings.path === config.path
+    ? [config]
+    : [config, settings]
+}
+
+function readLocalHookFiles(): ZCodeHookFile[] {
+  const read = (path: string): ZCodeHookFile => ({ path, source: readZCodeConfigSource(path) })
+  return withExistingSettingsFile(read(getZCodeConfigPath()), read(getZCodeAppCliSettingsPath()))
+}
+
+function readHookFileStatus(
+  { path, source }: ZCodeHookFile,
+  scriptFileName: string
+): AgentHookInstallStatus {
+  return source
+    ? buildStatus(source.config, path, scriptFileName)
+    : zcodeHookError(path, `Could not read ZCode ${basename(path)}`)
+}
+
+// Upstream ZCode and zcode-app-cli each read only their own file, so both must carry the hooks.
+function combineHookFilePair(
+  config: AgentHookInstallStatus,
+  settings: AgentHookInstallStatus
+): AgentHookInstallStatus {
+  // Either file carrying hooks must keep uninstall cleanup in play, even if the other is broken.
+  const managedHooksPresent = config.managedHooksPresent || settings.managedHooksPresent
+  if (config.state === 'error' || config.state === settings.state) {
+    return { ...config, managedHooksPresent }
+  }
+  if (settings.state === 'error') {
+    return { ...settings, managedHooksPresent }
+  }
+  const incomplete =
+    config.state === 'partial' || settings.state === 'installed' ? config : settings
+  return {
+    ...incomplete,
+    state: 'partial',
+    managedHooksPresent: true,
+    detail: incomplete.detail ?? 'Quirky hooks are missing from this file'
+  }
+}
+
+// Lists every file Quirky edits so status discloses setting.json too.
+function combineHookFileStatuses(statuses: AgentHookInstallStatus[]): AgentHookInstallStatus {
+  const combined = statuses.reduce(combineHookFilePair)
+  const additionalConfigPaths = statuses
+    .map((status) => status.configPath)
+    .filter((path) => path !== combined.configPath)
+  return additionalConfigPaths.length > 0 ? { ...combined, additionalConfigPaths } : combined
+}
+
 export class ZCodeHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getZCodeManagedScriptPath(), getManagedScript())
   }
 
   getStatus(): AgentHookInstallStatus {
-    const configPath = getZCodeConfigPath()
-    const source = readZCodeConfigSource(configPath)
-    if (!source) {
-      return zcodeHookError(configPath, 'Could not read ZCode config.json')
-    }
-    return buildStatus(source.config, configPath, getZCodeManagedScriptFileName())
+    const scriptFileName = getZCodeManagedScriptFileName()
+    return combineHookFileStatuses(
+      readLocalHookFiles().map((file) => readHookFileStatus(file, scriptFileName))
+    )
   }
 
   install(): AgentHookInstallStatus {
-    const configPath = getZCodeConfigPath()
     const scriptPath = getZCodeManagedScriptPath()
-    const source = readZCodeConfigSource(configPath)
-    if (!source) {
-      return zcodeHookError(configPath, 'Could not read ZCode config.json')
-    }
-
     const scriptFileName = getZCodeManagedScriptFileName()
     const command = getZCodeManagedCommand(scriptPath)
-    const nextConfig = applyZCodeManagedHooks(source.config, command, scriptFileName)
-    // Why: write the script first so config.json never points at a missing file.
-    writeManagedScript(scriptPath, getManagedScript())
-    writeHooksJson(configPath, nextConfig, {
-      serialized: serializeZCodeConfig(source.text, nextConfig)
-    })
+    const files = readLocalHookFiles()
+    // Why: write the script first so no config points at a missing file.
+    if (files.some((file) => file.source)) {
+      writeManagedScript(scriptPath, getManagedScript())
+    }
+    for (const { path, source } of files) {
+      if (!source) {
+        continue
+      }
+      const nextConfig = applyZCodeManagedHooks(source.config, command, scriptFileName)
+      writeHooksJson(path, nextConfig, {
+        serialized: serializeZCodeConfig(source.text, nextConfig)
+      })
+    }
     return this.getStatus()
   }
 
@@ -143,46 +203,57 @@ export class ZCodeHookService {
     // Why: remote-Windows is out of scope; process.platform describes the local box, not the host.
     const remoteScriptFileName = getZCodePosixManagedScriptFileName()
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.quirky/agent-hooks/${remoteScriptFileName}`
+    // Per-file so an unreadable setting.json still lets config.json install, matching local install().
+    const readRemote = async (path: string): Promise<ZCodeHookFile> => {
+      try {
+        const text = await readTextFileRemote(sftp, path)
+        return { path, source: toZCodeConfigSource(text, `remote ZCode ${basename(path)}`) }
+      } catch (err) {
+        return { path, source: null, readError: err instanceof Error ? err.message : String(err) }
+      }
+    }
     try {
-      const body = await readTextFileRemote(sftp, remoteConfigPath)
-      const config = body === null ? {} : parseZCodeConfigText(body, 'remote ZCode config.json')
-      if (!config) {
-        return zcodeHookError(remoteConfigPath, 'Could not parse remote ZCode config.json')
-      }
-
+      const [config, settings] = await Promise.all([
+        readRemote(remoteConfigPath),
+        readRemote(getZCodeRemoteAppCliSettingsPath(remoteHome))
+      ])
+      const files = withExistingSettingsFile(config, settings)
       const command = getZCodeRemoteManagedCommand(remoteScriptPath)
-      const nextConfig = applyZCodeManagedHooks(config, command, remoteScriptFileName)
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
-      await writeHooksJsonRemote(sftp, remoteConfigPath, nextConfig, {
-        serialized: serializeZCodeConfig(body, nextConfig)
-      })
-
-      return {
-        agent: 'zcode',
-        state: 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail: null
+      if (files.some((file) => file.source)) {
+        await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
       }
+      const statuses: AgentHookInstallStatus[] = []
+      for (const { path, source, readError } of files) {
+        if (!source) {
+          statuses.push(
+            zcodeHookError(path, readError ?? `Could not parse remote ZCode ${basename(path)}`)
+          )
+          continue
+        }
+        const nextConfig = applyZCodeManagedHooks(source.config, command, remoteScriptFileName)
+        await writeHooksJsonRemote(sftp, path, nextConfig, {
+          serialized: serializeZCodeConfig(source.text, nextConfig)
+        })
+        statuses.push(buildStatus(nextConfig, path, remoteScriptFileName))
+      }
+      return combineHookFileStatuses(statuses)
     } catch (err) {
       return zcodeHookError(remoteConfigPath, err instanceof Error ? err.message : String(err))
     }
   }
 
   remove(): AgentHookInstallStatus {
-    const configPath = getZCodeConfigPath()
-    const source = readZCodeConfigSource(configPath)
-    if (!source) {
-      return zcodeHookError(configPath, 'Could not read ZCode config.json')
-    }
-    const { config: nextConfig, changed } = removeZCodeManagedHooks(
-      source.config,
-      getZCodeManagedScriptFileName()
-    )
-    if (changed) {
-      writeHooksJson(configPath, nextConfig, {
-        serialized: serializeZCodeConfig(source.text, nextConfig)
-      })
+    const scriptFileName = getZCodeManagedScriptFileName()
+    for (const { path, source } of readLocalHookFiles()) {
+      if (!source) {
+        continue
+      }
+      const { config: nextConfig, changed } = removeZCodeManagedHooks(source.config, scriptFileName)
+      if (changed) {
+        writeHooksJson(path, nextConfig, {
+          serialized: serializeZCodeConfig(source.text, nextConfig)
+        })
+      }
     }
     return this.getStatus()
   }

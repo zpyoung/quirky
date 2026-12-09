@@ -1,9 +1,15 @@
+import { PI_SUBAGENT_START_EVENT } from './agent-hook-listener/providers/pi-subagent-start-event'
 import type { AgentHookEventPayload } from './agent-hook-listener/listener-event'
 import type { AgentMainAgentStatus } from './agent-status-types'
 import { foldMainAgentWithRowChildWork } from './agent-hook-row-child-work-fold'
 
 const INTERRUPTED_DONE_LATE_WORKING_SUPPRESSION_MS = 15_000
-const TOOL_PROGRESS_HOOK_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PostToolUseFailure'])
+const TOOL_PROGRESS_HOOK_EVENTS = new Set([
+  'PreToolUse',
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PostToolBatch'
+])
 
 export function isToolProgressWorkingAfterInterrupt(next: AgentHookEventPayload): boolean {
   if (next.payload.state !== 'working') {
@@ -137,7 +143,9 @@ export function resolveCancelVerdictLatch(
     incoming.payload.state === 'working' &&
     (incoming.isReplay === true ||
       isToolProgressWorkingAfterInterrupt(incoming) ||
-      (incoming.hasExplicitPrompt !== true && withinWindow))
+      (incoming.hasExplicitPrompt !== true &&
+        incoming.hookEventName !== PI_SUBAGENT_START_EVENT &&
+        withinWindow))
   ) {
     return HOLD
   }

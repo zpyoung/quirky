@@ -1,8 +1,9 @@
 import { win32 } from 'node:path'
 import { GROK_CHAT_HISTORY_FILE } from '../../shared/grok-session-paths'
-import { OMP_SESSION_ARTIFACT_DIR_PATTERN } from '../ai-vault/session-scanner-omp-subagent-transcripts'
+import { GROK_AGENT_TRANSCRIPTS_DIR } from '../../shared/grok-agent-host-paths'
+import { isOmpConversationDirectory } from '../ai-vault/session-scanner-omp-subagent-transcripts'
 
-export type SessionIdLookupAgent = 'claude' | 'codex' | 'grok' | 'omp'
+export type SessionIdLookupAgent = 'claude' | 'codex' | 'grok' | 'grok-agent-host' | 'omp'
 
 /** How one agent names a session's transcript file, for lookup by session id. */
 export type SessionFileIdLayout = {
@@ -32,6 +33,17 @@ export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileId
       win32.basename(path) === GROK_CHAT_HISTORY_FILE && win32.basename(win32.dirname(path)) === id,
     directoryPredicate: (name, depth, wanted) => depth === 0 || (depth === 1 && wanted(name))
   },
+  // `<projects>/<slug>/agent-transcripts/<id>/<id>.jsonl`
+  'grok-agent-host': {
+    fileMatchesId: (path, id) =>
+      win32.basename(path) === `${id}.jsonl` &&
+      win32.basename(win32.dirname(path)) === id &&
+      win32.basename(win32.dirname(win32.dirname(path))) === GROK_AGENT_TRANSCRIPTS_DIR,
+    directoryPredicate: (name, depth, wanted) =>
+      depth === 0 ||
+      (depth === 1 && name === GROK_AGENT_TRANSCRIPTS_DIR) ||
+      (depth === 2 && wanted(name))
+  },
   // `<sessions>/<cwd dir>/<ISO stamp>_<id>.jsonl`
   omp: {
     fileMatchesId: (path, id) => {
@@ -41,6 +53,6 @@ export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileId
     // Why: a session's subagent transcripts live in its same-named `<stamp>_<uuid>/`
     // artifact dir, and one can end in `_<session id>` too — so descending would let
     // it win the suffix match over its own parent. Same prune as AI Vault discovery.
-    directoryPredicate: (name, depth) => depth === 0 || !OMP_SESSION_ARTIFACT_DIR_PATTERN.test(name)
+    directoryPredicate: isOmpConversationDirectory
   }
 }

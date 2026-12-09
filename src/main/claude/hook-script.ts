@@ -4,7 +4,10 @@ import { buildHookProcessCapture } from '../agent-hooks/hook-process-capture'
  *  mirroring the same split under src/main/cursor/. */
 import type { AgentHookSource } from '../../shared/agent-hook-relay'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installer-utils'
-import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
+import {
+  buildPosixAgentHookPostCommand,
+  buildPosixHookMetadataCacheLines
+} from '../agent-hooks/hook-post-command'
 import {
   buildPosixGrokReplayGuardLines,
   buildWindowsGrokReplayGuardLines
@@ -14,7 +17,8 @@ import {
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildWindowsHookStdinDrainEpilogue,
+  POSIX_HOOK_STDIN_EXEC
 } from '../agent-hooks/hook-stdin-contract'
 
 // Why: a backgrounded session runs in a daemon worker that inherited the dispatching
@@ -63,7 +67,7 @@ export function getManagedScript(
     '#!/bin/sh',
     // Why: Claude-compatible permission hooks fail closed on empty stdout (#14818).
     'printf "{}\\n"',
-    ...buildPosixHookPayloadCapture(),
+    ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
     ...(options.skipWhenGrokImportsClaude ? buildPosixGrokReplayGuardLines() : []),
     ...buildPosixHookSpoolLines(source),
     ...(options.skipWhenDevinImportsClaude
@@ -90,8 +94,9 @@ export function getManagedScript(
     '  spool_hook_event',
     '  exit 0',
     'fi',
+    ...buildPosixHookMetadataCacheLines(),
     // Why: keep full hook JSON off the command line and avoid IDS-friendly URL-encoded paths.
-    ...buildPosixAgentHookPostCommand(source).map((line, index, lines) =>
+    ...buildPosixAgentHookPostCommand(source, { cachedMetadata: true }).map((line, index, lines) =>
       index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
     ),
     'exit 0',

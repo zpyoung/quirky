@@ -44,6 +44,7 @@ import {
   resetWorktreeRemovalState
 } from './remove-worktree-test-harness'
 
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../lib/worktree-background-fs-semaphore'
 import { listWorktrees, WORKTREE_LIST_TIMEOUT_MS } from './worktree'
 
 const mockGitCommands = createGitCommandMocker(gitExecFileAsyncMock)
@@ -142,23 +143,23 @@ describe('listWorktrees', () => {
       completed = true
     })
 
-    for (let attempt = 0; pendingProbeResolves.length < 8 && attempt < 50; attempt += 1) {
-      await Promise.resolve()
-    }
-    expect(pendingProbeResolves).toHaveLength(8)
+    await vi.waitFor(() =>
+      expect(pendingProbeResolves).toHaveLength(BACKGROUND_WORKTREE_FS_CONCURRENCY)
+    )
 
     // Why: each probe may chain extra microtasks after stat (e.g. core.sparseCheckout
     // config reads). Drain until the list settles, not a fixed microtask budget.
-    for (let attempt = 0; !completed && attempt < 100; attempt += 1) {
-      pendingProbeResolves.splice(0).forEach((resolve) => resolve())
-      await Promise.resolve()
-      await Promise.resolve()
-    }
-    expect(completed).toBe(true)
+    await vi.waitFor(
+      () => {
+        pendingProbeResolves.splice(0).forEach((resolve) => resolve())
+        expect(completed).toBe(true)
+      },
+      { timeout: 5_000, interval: 5 }
+    )
 
     const worktrees = await listPromise
 
-    expect(maxActiveProbes).toBeLessThanOrEqual(8)
+    expect(maxActiveProbes).toBeLessThanOrEqual(BACKGROUND_WORKTREE_FS_CONCURRENCY)
     expect(statMock).toHaveBeenCalledTimes(worktreeCount)
     expect(worktrees).toHaveLength(worktreeCount)
     expect(worktrees[17]).toMatchObject({

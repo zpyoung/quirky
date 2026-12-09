@@ -265,6 +265,7 @@ describe('QuirkyRuntimeService', () => {
       'squash',
       null,
       prRepo,
+      null,
       localGitOptions
     )
     expect(setGitHubPRAutoMergeMock).toHaveBeenCalledWith(
@@ -274,6 +275,7 @@ describe('QuirkyRuntimeService', () => {
       'squash',
       null,
       prRepo,
+      null,
       localGitOptions
     )
     expect(updateGitHubPRStateMock).toHaveBeenCalledWith(

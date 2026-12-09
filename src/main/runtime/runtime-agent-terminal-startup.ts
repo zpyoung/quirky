@@ -33,7 +33,7 @@ import {
 } from './agent-launch-scope-runtime'
 import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../shared/tui-agent-startup-shell'
-import { isTuiAgentEnabled } from '../../shared/tui-agent-selection'
+import { assertTuiAgentLaunchEnabled } from '../agent-launch/disabled-agent-launch-refusal'
 import { hostAgentLaunchMetadata } from '../agent-launch/agent-launch-metadata'
 
 /** No launch command could be built for a requested `startupAgent`. */
@@ -107,9 +107,7 @@ export async function resolveAgentTerminalCreateOptions(
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    if (!isTuiAgentEnabled(opts.startupAgent, store.getSettings().disabledTuiAgents)) {
-      throw new Error(`Agent ${opts.startupAgent} is disabled. Choose an enabled agent.`)
-    }
+    assertTuiAgentLaunchEnabled(opts.startupAgent, store.getSettings().disabledTuiAgents)
   }
   if (!launchAgent || !store) {
     return opts

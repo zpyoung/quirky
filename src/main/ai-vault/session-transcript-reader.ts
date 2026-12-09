@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readTranscriptSlice } from '../native-chat/wsl-transcript-fs-access'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import { parseAgentSessionFile } from './session-scanner-agent-parser'
@@ -8,7 +9,14 @@ import {
   type SessionParseResumePoint
 } from './session-parse-cache-store'
 import { TranscriptMessageChannel } from './session-transcript-channel'
+import { hasTranscriptConsumers, transcriptResumableOffsets } from './session-transcript-consumers'
 import { mergeSkippedTranscriptRecords } from './session-transcript-record-budget'
+import { throwIfAiVaultScanCancelled } from './ai-vault-scan-cancellation'
+
+type TranscriptSessionEnrichment = {
+  /** Complete consumer metadata before committing; the returned fold stays unmodified. */
+  sessionForConsumers?: (session: AiVaultSession | null) => Promise<AiVaultSession | null>
+}
 
 const NEWLINE_BYTE = 0x0a
 
@@ -56,14 +64,16 @@ export function requestWholeTranscriptRead(path: string): void {
  * grew and the recorded offset still sits on a line boundary. Anything else
  * (a rewrite, a truncation, a platform change) re-reads the whole file.
  */
-export async function readResumableTranscript(args: {
-  candidate: SessionFileCandidate
-  platform: NodeJS.Platform
-  resume: SessionParseResumePoint | null
-  stateFactory: (messages: TranscriptMessageChannel) => ResumableSessionParseState
-  stats?: TranscriptReadStats
-  signal?: AbortSignal
-}): Promise<ResumableTranscriptRead> {
+export async function readResumableTranscript(
+  args: TranscriptSessionEnrichment & {
+    candidate: SessionFileCandidate
+    platform: NodeJS.Platform
+    resume: SessionParseResumePoint | null
+    stateFactory: (messages: TranscriptMessageChannel) => ResumableSessionParseState
+    stats?: TranscriptReadStats
+    signal?: AbortSignal
+  }
+): Promise<ResumableTranscriptRead> {
   const { file } = args.candidate
   const resume = args.resume
   const canResume =
@@ -94,18 +104,32 @@ export async function readResumableTranscript(args: {
     }
   }
 
+  // Hash only for consumers: they compare prefixes after a restart drops this resume point.
+  const prefixHash = canResume
+    ? (resume.prefixHash?.copy() ?? null)
+    : hasTranscriptConsumers()
+      ? createHash('sha256')
+      : null
+  const prefixOffsets =
+    !canResume && prefixHash ? nonEmpty(transcriptResumableOffsets(args.candidate)) : undefined
   channel.beginRead({
     candidate: args.candidate,
     mode: canResume ? 'append' : 'replace',
     previousByteOffset: startOffset,
     // Read by a consumer during the read, not here: the fold has decoded
     // nothing yet at this point of a whole-file read.
-    identity: () => state.identity?.() ?? null
+    identity: () => state.identity?.() ?? null,
+    prefixOffsets
   })
   try {
     const readResult = await consumeCompleteJsonlLines({
       path: file.path,
       start: startOffset,
+      prefixHash,
+      prefixCheckpoints: prefixOffsets && {
+        offsets: prefixOffsets,
+        reached: (offset, digest) => channel.prefixReached(offset, digest)
+      },
       onLine: (line) => state.consumeLine(line),
       // Bound: the optional hooks are declared as methods, so a parser written
       // with method syntax must not lose `this` on the way into the reader.
@@ -131,7 +155,16 @@ export async function readResumableTranscript(args: {
     }
 
     const session = await displayState.finalize(args.platform)
-    channel.finishRead({ session, byteOffset: readResult.consumedThrough, incomplete: false })
+    const consumerSession = args.sessionForConsumers
+      ? await args.sessionForConsumers(session)
+      : session
+    throwIfAiVaultScanCancelled(args.signal)
+    channel.finishRead({
+      session: consumerSession,
+      byteOffset: readResult.consumedThrough,
+      incomplete: false,
+      prefixHash: readResult.prefixHash?.copy().digest('hex')
+    })
     return {
       session,
       resume: {
@@ -145,7 +178,8 @@ export async function readResumableTranscript(args: {
         skippedRecords: mergeSkippedTranscriptRecords(
           canResume ? resume.skippedRecords : [],
           readResult.skippedRecords
-        )
+        ),
+        prefixHash: readResult.prefixHash ?? null
       }
     }
   } catch (error) {
@@ -164,12 +198,14 @@ export async function readResumableTranscript(args: {
  * (whole-JSON documents, Kimi's state doc, OpenCode). There is no cursor to
  * keep, so every read is a whole-file `replace`.
  */
-export async function readWholeTranscript(args: {
-  candidate: SessionFileCandidate
-  platform: NodeJS.Platform
-  stats?: TranscriptReadStats
-  signal?: AbortSignal
-}): Promise<AiVaultSession | null> {
+export async function readWholeTranscript(
+  args: TranscriptSessionEnrichment & {
+    candidate: SessionFileCandidate
+    platform: NodeJS.Platform
+    stats?: TranscriptReadStats
+    signal?: AbortSignal
+  }
+): Promise<AiVaultSession | null> {
   const { file } = args.candidate
   if (args.stats) {
     args.stats.fullParses++
@@ -179,7 +215,15 @@ export async function readWholeTranscript(args: {
   channel.beginRead({ candidate: args.candidate, mode: 'replace', previousByteOffset: 0 })
   try {
     const session = await parseAgentSessionFile(args.candidate, args.platform, channel, args.signal)
-    channel.finishRead({ session, byteOffset: file.sizeBytes ?? 0, incomplete: false })
+    const consumerSession = args.sessionForConsumers
+      ? await args.sessionForConsumers(session)
+      : session
+    throwIfAiVaultScanCancelled(args.signal)
+    channel.finishRead({
+      session: consumerSession,
+      byteOffset: file.sizeBytes ?? 0,
+      incomplete: false
+    })
     return session
   } catch (error) {
     channel.finishRead({
@@ -190,6 +234,10 @@ export async function readWholeTranscript(args: {
     })
     throw error
   }
+}
+
+function nonEmpty(offsets: ReadonlySet<number>): ReadonlySet<number> | undefined {
+  return offsets.size > 0 ? offsets : undefined
 }
 
 // A resume point is only valid if it still sits just past a line break;

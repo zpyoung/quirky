@@ -568,19 +568,16 @@ describeBinaryCompatibility('real Git binary compatibility', () => {
     await runGit(['-C', worktree, 'update-ref', '-d', backupRef, backupOid])
   })
 
-  it('degrades indexed credential config safely at the Git 2.31 boundary', async () => {
-    const guardEnv = gitCredentialPromptGuardEnv({}, 'linux')
-    await expect(runGit(['status', '--short'], guardEnv)).resolves.toBeDefined()
-
-    try {
-      const result = await runGit(['config', '--get', 'credential.interactive'], guardEnv)
-      expect(supports(2, 31)).toBe(true)
-      expect(result.stdout.trim()).toBe('false')
-    } catch {
-      // Git 2.25 ignores the indexed variables rather than rejecting commands;
-      // the scalar prompt guards still provide the baseline fail-fast behavior.
-      expect(supports(2, 31)).toBe(false)
-    }
+  it('keeps git usable when an agent scrubs credential-shaped env names', async () => {
+    const sensitiveEnvPattern = /KEY|PASSWORD|SECRET|TOKEN/i
+    const scrubbed = Object.fromEntries(
+      Object.entries(gitCredentialPromptGuardEnv({}, 'linux')).filter(
+        ([key]) => !sensitiveEnvPattern.test(key)
+      )
+    )
+    expect(scrubbed.GIT_TERMINAL_PROMPT).toBe('0')
+    expect(scrubbed.GCM_INTERACTIVE).toBe('never')
+    await expect(runGit(['status', '--short'], scrubbed)).resolves.toBeDefined()
   })
 
   // Why pin this: --verify swallows --end-of-options but --symbolic-full-name echoes

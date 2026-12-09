@@ -112,7 +112,7 @@ async function deleteAlreadyMergedBranchAfterSafeDeleteFailure(
 ): Promise<boolean> {
   const quarantine = createLocalGitObjectQuarantine(repoPath, options)
   const runGit = (args: string[], execOptions?: GitBranchCleanupExecOptions) => {
-    const run = (env: NodeJS.ProcessEnv | undefined) =>
+    const run = (env?: NodeJS.ProcessEnv) =>
       gitExecFileAsync(args, {
         ...gitExecOptions(repoPath, options),
         ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),

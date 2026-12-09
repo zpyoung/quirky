@@ -17,7 +17,11 @@ import { useMobileDiffReviewSendActions } from './use-mobile-diff-review-send-ac
 import { pasteMobileNativeChatImagePaths } from './mobile-native-chat-image-send'
 
 vi.mock('react-native', () => ({ Keyboard: { dismiss: vi.fn() } }))
-vi.mock('../platform/haptics', () => ({ triggerError: vi.fn(), triggerSuccess: vi.fn() }))
+vi.mock('../platform/haptics', () => ({
+  triggerError: vi.fn(),
+  triggerSelection: vi.fn(),
+  triggerSuccess: vi.fn()
+}))
 vi.mock('expo-clipboard', () => ({ getStringAsync: async () => 'pasted text' }))
 // Reached through the media seam, which the paste hook now holds instead of the picker modules.
 vi.mock('./mobile-image-source-picker', () => ({
@@ -177,7 +181,18 @@ function mountSendSites(client: ReturnType<typeof clientFixture>, handle = 'term
         imagePaths: ['/tmp/picture.png'],
         followedByText: true
       }),
-    'diff review': () => diff.sendPromptToTerminal(handle, []),
+    'diff review': () =>
+      diff.sendPromptToTerminal(handle, [
+        {
+          id: 'note',
+          worktreeId: 'wt',
+          filePath: 'a.ts',
+          lineNumber: 1,
+          body: 'note',
+          createdAt: 1,
+          side: 'modified'
+        }
+      ]),
     programmatic: () => client.sendRequest('terminal.send')
   }
 }

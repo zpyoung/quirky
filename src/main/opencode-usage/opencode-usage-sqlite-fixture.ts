@@ -104,6 +104,16 @@ export type OpenCodeUsageFixtureSession = {
  */
 export type OpenCodeUsageFixtureGeneration = 'v1' | 'migrated' | 'v2-only'
 
+/** Assistant rows record the model ACP sessions never write to `session.model`. */
+export type OpenCodeUsageFixtureAssistantMessage = {
+  sessionId: string
+  timeCreated?: number
+} & (
+  | { model: string }
+  /** Replaces the serialized message, e.g. to store malformed JSON. */
+  | { rawData: string }
+)
+
 export type OpenCodeUsageFixtureSpec = {
   generation: OpenCodeUsageFixtureGeneration
   /** Rows in the legacy `session` table; ignored for `v2-only`. */
@@ -112,6 +122,8 @@ export type OpenCodeUsageFixtureSpec = {
   v2Sessions?: readonly OpenCodeUsageFixtureSession[]
   /** Build `session_v2` without the token/cost columns; ignored for `v1`. */
   v2WithoutTokenColumns?: boolean
+  /** Inserted into `session_message`; ignored for `v1`. */
+  assistantMessages?: readonly OpenCodeUsageFixtureAssistantMessage[]
   /** `project.worktree`, the repo root OpenCode recorded for the project. */
   worktree?: string
 }
@@ -192,6 +204,23 @@ export function writeOpenCodeUsageDatabase(dbPath: string, spec: OpenCodeUsageFi
       for (const session of spec.v2Sessions ?? []) {
         insertSession(db, 'session_v2', session, !spec.v2WithoutTokenColumns)
       }
+      const insertMessage = db.prepare(
+        `INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data)
+         VALUES (?, ?, 'assistant', ?, ?, ?, ?)`
+      )
+      ;(spec.assistantMessages ?? []).forEach((message, index) => {
+        const created = message.timeCreated ?? OPENCODE_USAGE_FIXTURE_EPOCH_MS + index
+        insertMessage.run(
+          `msg-${index}`,
+          message.sessionId,
+          index,
+          created,
+          created,
+          'rawData' in message
+            ? message.rawData
+            : JSON.stringify({ model: { id: message.model, providerID: 'anthropic' } })
+        )
+      })
     }
   } finally {
     db.close()

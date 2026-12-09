@@ -17,6 +17,7 @@ import { PRTriageStrip } from './triage-strip'
 import { ConflictingFilesSection, MergeConflictNotice } from './conflict-summary'
 import { ChecksList } from './checks-list'
 import { PRCommentsList } from './comments-list'
+import { openAnnotationLocation } from '@/components/editor/check-annotation-open'
 import { translate } from '@/i18n/i18n'
 import { HostedReviewSitterPanel } from '@/fork-hosted-review-sitter/HostedReviewSitterPanel'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -53,6 +54,7 @@ export function ChecksPanelActiveContent({
     detachedHeadDisplay,
     editingTitle,
     getGitLabProjectRef,
+    gitLabPipelineCheck,
     handleAddPRComment,
     handleCancelEdit,
     handleDeleteComment,
@@ -99,8 +101,11 @@ export function ChecksPanelActiveContent({
     return null
   }
   const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
+  // a failed GitLab parent leads even when its partial job list passes; failed jobs keep their Fix
   const shouldShowReviewTriageStrip =
-    activeConflictReview !== null || getBrokenChecks(checks).length > 0
+    activeConflictReview !== null ||
+    (gitLabPipelineCheck !== null && getBrokenChecks([gitLabPipelineCheck]).length > 0) ||
+    getBrokenChecks(checks).length > 0
   const hostedReviewModifierHintDestination = resolveChecksPanelHostedReviewModifierDestination(
     settings,
     Boolean(activeWorktreeId)
@@ -209,6 +214,7 @@ export function ChecksPanelActiveContent({
           review={activeConflictReview ?? activeReview}
           reviewKind={reviewShortLabel}
           checks={checks}
+          pipelineCheck={gitLabPipelineCheck}
           isResolvingConflictsWithAI={isResolvingConflictsWithAI}
           onResolveConflictsWithAI={() => void handleResolveConflictsWithAI()}
           resolveConflictsDisabled={Boolean(aiActionDisabledReason)}
@@ -230,9 +236,10 @@ export function ChecksPanelActiveContent({
         </>
       )}
       {/* Why: with merge conflicts and no checks fetched, "No checks configured" is misleading — checks can't run until conflicts resolve. */}
-      {!(activeConflictReview && checks.length === 0 && !checksLoading) && (
+      {!(activeConflictReview && checks.length === 0 && !gitLabPipelineCheck && !checksLoading) && (
         <ChecksList
           checks={checks}
+          pipelineCheck={gitLabPipelineCheck}
           checksError={checksError}
           checksLoading={checksLoading}
           checkDetailsContextKey={stateRequestKey}
@@ -261,6 +268,17 @@ export function ChecksPanelActiveContent({
         onEditComment={pr ? handleEditComment : undefined}
         onDeleteComment={pr ? handleDeleteComment : undefined}
         onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
+        onOpenLocation={
+          activeWorktree
+            ? (path, line) =>
+                openAnnotationLocation({
+                  worktreeId: activeWorktree.id,
+                  executionHostId: activeWorktree.hostId,
+                  path,
+                  line
+                })
+            : undefined
+        }
       />
       <SourceControlAgentActionDialog
         open={sourceControlAiActionsVisible && agentComposerState !== null}

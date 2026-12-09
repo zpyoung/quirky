@@ -38,7 +38,7 @@ describe('submodule path cache', () => {
     gitStreamStdoutMock.mockReset()
     gitExecFileAsyncMock.mockImplementation((_args: string[], options?: { cwd?: string }) =>
       Promise.resolve({
-        stdout: `submodule.lib.path ${String(options?.cwd ?? 'repo').replace(/^.*[/\\\\]/, '')}-lib\n`
+        stdout: `submodule.lib.path\n${String(options?.cwd ?? 'repo').replace(/^.*[/\\\\]/, '')}-lib\0`
       })
     )
   })
@@ -94,13 +94,21 @@ describe('submodule path cache', () => {
     expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(callsBeforeRetainedRead + 1)
   })
 
+  it('keeps spaces inside a submodule path', async () => {
+    gitExecFileAsyncMock.mockResolvedValueOnce({
+      stdout: 'submodule.my lib.path\nvendor/my lib/\0submodule.b.path\nb\0'
+    })
+
+    await expect(listSubmodulePaths('/spaced-repo')).resolves.toEqual(['vendor/my lib', 'b'])
+  })
+
   it('does not cache an aborted .gitmodules read before an immediate retry', async () => {
     const controller = new AbortController()
     const abortError = new Error('cancelled')
     controller.abort(abortError)
     gitExecFileAsyncMock
       .mockRejectedValueOnce(abortError)
-      .mockResolvedValueOnce({ stdout: 'submodule.lib.path vendor/lib\n' })
+      .mockResolvedValueOnce({ stdout: 'submodule.lib.path\nvendor/lib\0' })
 
     await expect(listSubmodulePaths('/repo', { signal: controller.signal })).rejects.toBe(
       abortError
@@ -122,7 +130,7 @@ describe('submodule path cache', () => {
     const oldRead = listSubmodulePaths('/repo')
     expect(resolveOldRead).toBeTypeOf('function')
     clearSubmodulePathsCacheForTests()
-    resolveOldRead?.({ stdout: 'submodule.lib.path old-lib\n' })
+    resolveOldRead?.({ stdout: 'submodule.lib.path\nold-lib\0' })
 
     await expect(oldRead).resolves.toEqual(['old-lib'])
     expect(getSubmodulePathsCacheCountForTests()).toBe(0)
@@ -137,7 +145,7 @@ describe('submodule path cache', () => {
         modulePath = 'feature-lib'
         return Promise.resolve({ stdout: '' })
       }
-      return Promise.resolve({ stdout: `submodule.lib.path ${modulePath}\n` })
+      return Promise.resolve({ stdout: `submodule.lib.path\n${modulePath}\0` })
     })
     const runtime = { wslDistro: 'Ubuntu' }
 
@@ -169,7 +177,7 @@ describe('submodule path cache', () => {
         return Promise.resolve({ stdout: '' })
       }
       if (args[0] === 'config' && args.includes('.gitmodules')) {
-        return Promise.resolve({ stdout: `submodule.lib.path ${modulePath}\n` })
+        return Promise.resolve({ stdout: `submodule.lib.path\n${modulePath}\0` })
       }
       return Promise.resolve({ stdout: '' })
     })
@@ -195,7 +203,7 @@ describe('submodule path cache', () => {
         return Promise.resolve({ stdout: '' })
       }
       return Promise.resolve({
-        stdout: modulePath ? `submodule.lib.path ${modulePath}\n` : ''
+        stdout: modulePath ? `submodule.lib.path\n${modulePath}\0` : ''
       })
     })
 
@@ -219,7 +227,7 @@ describe('submodule path cache', () => {
       }
       if (args[0] === 'config' && args.includes('.gitmodules')) {
         return Promise.resolve({
-          stdout: recreated ? 'submodule.lib.path recreated-lib\n' : ''
+          stdout: recreated ? 'submodule.lib.path\nrecreated-lib\0' : ''
         })
       }
       return Promise.resolve({ stdout: '' })

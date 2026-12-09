@@ -615,18 +615,14 @@ describe('QuirkyRuntimeService', () => {
     }
   })
 
-  it('allows only one exclusive mailbox waiter and supports explicit cancellation', async () => {
+  it('lets mailbox waiters share a handle and cancels them together', async () => {
     const runtime = new QuirkyRuntimeService(store)
-    const first = runtime.waitForMessage('run:run_1', {
-      timeoutMs: 5000,
-      exclusive: true
-    })
+    const first = runtime.waitForMessage('run:run_1', { timeoutMs: 5000 })
+    const second = runtime.waitForMessage('run:run_1', { timeoutMs: 5000 })
 
-    await expect(
-      runtime.waitForMessage('run:run_1', { timeoutMs: 5000, exclusive: true })
-    ).resolves.toBe('waiter_exists')
     runtime.cancelMessageWaiters('run:run_1')
     await expect(first).resolves.toBe('cancelled')
+    await expect(second).resolves.toBe('cancelled')
   })
 
   it('rejects leaf PTY waits when the request signal aborts', async () => {

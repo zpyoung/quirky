@@ -15,6 +15,7 @@ import {
   recordPtySurfaceClaim,
   SURFACE_CLAIM_WITHOUT_STANDING
 } from '../../pty-recorded-surface-topology'
+import { followExportedPaneKeys } from './exported-pane-key-follow'
 
 export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
   protected abstract nextTitleObservationSequence(): number
@@ -27,6 +28,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
 
   protected abstract invalidatePtyIncarnationHandle(ptyId: string): void
 
+  /** Date changed inventory titles once so reconciliation cannot masquerade as new shell evidence. */
   protected recordPtyWorktree(
     ptyId: string,
     worktreeId: string,
@@ -38,6 +40,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         | 'preview'
         | 'tabId'
         | 'paneKey'
+        | 'spawnPaneKey'
         | 'surfaceRecordedAtGraphSequence'
         | 'title'
         | 'connectionId'
@@ -83,10 +86,12 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
           this.graphSequence,
           state.surfaceRecordedAtGraphSequence ?? this.graphSequence
         ),
+        ...(state.spawnPaneKey ? { spawnPaneKey: state.spawnPaneKey } : {}),
         launchConfig: null,
         launchToken: null,
         launchIncarnationId: null,
         launchAgent: null,
+        launchCommandAgent: null,
         launchedAgent: null,
         agentSessionOwners: (state.agentSessionOwners ?? []).map(cloneAgentSessionOwnerBinding),
         foregroundAgent: null,
@@ -106,6 +111,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         controllerTitle: null,
         title: state.title ?? null,
         titleUpdatedAt: titleObservedAt,
+        titleObservedAtEpochMs: titleObservedAt !== null ? Date.now() : null,
         lastOutputAt: state.lastOutputAt ?? null,
         tailBuffer: [],
         tailTranscriptBuffer: [],
@@ -183,6 +189,9 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         state.surfaceRecordedAtGraphSequence ?? SURFACE_CLAIM_WITHOUT_STANDING
       )
     }
+    if (state.spawnPaneKey !== undefined) {
+      pty.spawnPaneKey = state.spawnPaneKey
+    }
     if (state.connected !== undefined) {
       pty.connected = state.connected
       pty.disconnectedAt = state.connected ? null : (pty.disconnectedAt ?? Date.now())
@@ -193,15 +202,26 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
     if (state.preview !== undefined && state.preview.length > 0) {
       pty.preview = state.preview
     }
-    if (state.title !== undefined && state.title !== null && state.title.length > 0) {
+    if (
+      state.title !== undefined &&
+      state.title !== null &&
+      state.title.length > 0 &&
+      state.title !== pty.title
+    ) {
       const observedAt = this.nextTitleObservationSequence()
       pty.title = state.title
       pty.titleUpdatedAt = observedAt
+      pty.titleObservedAtEpochMs = Date.now()
       this.setPtyManagementTitleFromObservedTitle(pty, state.title, observedAt)
     }
     // Why: recordPtyWorktree is the common lifecycle point for every path that resolves a PTY's worktree (renderer restore, controller list).
     advertisedUrlWatcher.bindPty(ptyId, worktreeId)
     return pty
+  }
+
+  /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
+  protected followExportedPaneKeys(): void {
+    followExportedPaneKeys(this.ptysById.values(), (pty) => pty.paneKey ?? null)
   }
 
   protected makeRuntimePaneKey(

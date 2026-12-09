@@ -21,6 +21,9 @@ vi.mock('./runner', () => ({
   translateWslOutputPaths: translateWslOutputPathsMock
 }))
 
+// Keep the ordered runner queues; worktree-checkout-progress-real-git covers the checkout.workers read.
+vi.mock('./checkout-workers-git-args', () => ({ checkoutWorkersGitArgs: async () => [] }))
+
 import { addWorktree, WORKTREE_ADD_TIMEOUT_MS } from './worktree'
 import { registerWorktreeSuiteHooks } from './worktree-test-harness'
 
@@ -79,7 +82,7 @@ describe('addWorktree', () => {
       [['worktree', 'list', '--porcelain'], { cwd: '/repo' }],
       [['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'], { cwd: '/repo' }],
       [['symbolic-ref', '-q', 'HEAD'], { cwd: '/repo' }],
-      [ownerFastForwardArgs('remote-main'), { cwd: '/repo' }],
+      [ownerFastForwardArgs('remote-main'), { cwd: '/repo', admissionClass: 'checkout' }],
       [['rev-parse', '--verify', 'refs/heads/main^{commit}'], { cwd: '/repo' }]
     ])
     expect(checkoutGitMock.mock.calls).toEqual([
@@ -93,7 +96,7 @@ describe('addWorktree', () => {
           '/repo-feature',
           'refs/remotes/origin/main'
         ],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       ],
       [
         [

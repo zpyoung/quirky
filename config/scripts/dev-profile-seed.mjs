@@ -58,6 +58,29 @@ export function getDefaultSeedSource(env = process.env) {
   return path.join(getAppDataDir(env), 'quirky')
 }
 
+/**
+ * Picks where a dev profile about to launch seeds from, or null to start it empty.
+ * `request` is null when nothing was asked, '0' for a fresh profile, '' or '1' for the default
+ * source, or a profile directory. Unasked, only a per-worktree profile seeds, and only when the
+ * default source has state to copy.
+ */
+export function resolveDevProfileSeedSource({ profileKind, request, env = process.env }) {
+  if (request === '0') {
+    return null
+  }
+  if (request === '' || request === '1') {
+    return getDefaultSeedSource(env)
+  }
+  if (request) {
+    return path.resolve(request)
+  }
+  if (profileKind !== 'worktree') {
+    return null
+  }
+  const defaultSource = getDefaultSeedSource(env)
+  return profileHasState(defaultSource) ? defaultSource : null
+}
+
 async function readProfileStateDatabaseDomains(databasePath) {
   const { DatabaseSync } = await import('node:sqlite')
   // Why readOnly: the source may belong to a running Quirky; a reader never writes its pages.

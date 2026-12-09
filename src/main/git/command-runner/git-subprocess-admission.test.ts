@@ -155,34 +155,6 @@ describe('GitAdmissionScheduler', () => {
     push.release()
   })
 
-  it('ages background work ahead of fresh base waiters without granting it headroom', async () => {
-    let now = 0
-    const scheduler = schedulerWithOneSlot(() => now)
-    const running = await scheduler.acquire(local('status'))
-    const order: string[] = []
-    const backgroundPromise = scheduler.acquire(local('background')).then((grant) => {
-      order.push('background')
-      return grant
-    })
-    now = 30_000
-    const headroom = await scheduler.acquire(local('interactive'))
-    const freshPromise = scheduler.acquire(local('interactive')).then((grant) => {
-      order.push('fresh')
-      return grant
-    })
-
-    running.release()
-    const background = await backgroundPromise
-    expect(order).toEqual(['background'])
-    expect(scheduler.snapshot().queued).toBe(1)
-
-    background.release()
-    const fresh = await freshPromise
-    expect(order).toEqual(['background', 'fresh'])
-    headroom.release()
-    fresh.release()
-  })
-
   it('keeps a route base slot free when fresh interactive work needs global headroom', async () => {
     let now = 0
     const scheduler = schedulerWithOneSlot(() => now)

@@ -28,6 +28,7 @@ import {
   AutomationRunCompletionWatcher,
   type AutomationRunTerminalObserver
 } from './run-completion-watcher'
+import { createCoalescingKeyedRunner } from '../../shared/coalescing-keyed-runner'
 import { createAutomationRunWriter, type AutomationRunWriter } from './automation-run-writer'
 import { reportAutomationScheduleDrift } from './schedule-drift-report'
 import {
@@ -38,6 +39,7 @@ import {
   recordUnevaluableAutomation,
   WSL_MOVE_OWNED_BY_HOST
 } from './dispatch-refusal'
+import { AutomationWakeGate } from './automation-wake-settle'
 import type {
   AutomationsChangedPayload,
   PublishAutomationsChanged
@@ -47,13 +49,15 @@ import { recordAutomationRunEnd } from '../needs-you/sources/automation-run'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
+const MANUAL_RUN_CANCELLED_ERROR = 'Quirky cancelled this run before it launched.'
+
 export class AutomationService {
   private readonly store: Store
   private readonly tickMs: number
   private timer: ReturnType<typeof setInterval> | null = null
   private webContents: AutomationRendererChannel | null = null
   private rendererReady = false
-  private evaluating = false
+  private readonly duePasses = createCoalescingKeyedRunner<void>()
   private stopped = false
   private dispatchGeneration = 0
   private readonly claudeUsage: ClaudeUsageStore | null
@@ -70,6 +74,7 @@ export class AutomationService {
    *  runtime servers. Quirky's own automation traffic parks queued external
    *  probes behind this lease, whichever transport carried it. */
   externalProbePriority: (<T>(run: () => T) => T) | null = null
+  readonly wakeGate = new AutomationWakeGate()
 
   constructor(
     store: Store,
@@ -80,6 +85,9 @@ export class AutomationService {
       allowRemoteHostScheduling?: boolean
       headlessDispatcher?: HeadlessAutomationDispatcher
       terminalObserver?: AutomationRunTerminalObserver
+      isHostQuitting?: () => boolean
+      /** False while asleep, in a dark wake, or just woken; scheduled passes wait for it. */
+      wakeSettled?: () => boolean
       onAutomationsChanged?: PublishAutomationsChanged
     } = {}
   ) {
@@ -89,6 +97,9 @@ export class AutomationService {
     this.codexUsage = opts.codexUsage ?? null
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
     this.headlessDispatcher = opts.headlessDispatcher ?? null
+    if (opts.wakeSettled) {
+      this.wakeGate.settled = opts.wakeSettled
+    }
     this.publish = opts.onAutomationsChanged ?? null
     this.runs = createAutomationRunWriter(store, this.publish)
     this.completionWatcher = opts.terminalObserver
@@ -96,7 +107,8 @@ export class AutomationService {
           observer: opts.terminalObserver,
           readRun: (automationId, runId) =>
             this.store.listAutomationRuns(automationId).find((entry) => entry.id === runId) ?? null,
-          markDispatchResult: (result) => this.markDispatchResult(result)
+          markDispatchResult: (result) => this.markDispatchResult(result),
+          isHostQuitting: opts.isHostQuitting
         })
       : null
   }
@@ -160,7 +172,32 @@ export class AutomationService {
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const target = this.resolveTarget(automation)
     const run = await this.runs.createRun(automation, Date.now(), 'manual')
-    return await this.requestDispatch(automation, run, target, generation)
+    // The saved pending row is the acknowledgement; the lane owns execution behind earlier launches.
+    void this.requestDispatch(automation, run, target, generation)
+      .catch((error: unknown) => this.recordFailedLaunch(run, generation, error))
+      .catch((writeError: unknown) =>
+        console.error('[automations] could not record a failed launch', writeError)
+      )
+    return run
+  }
+
+  /** Only an unlaunched run fails; a flush error after launch is not a launch failure. A run a
+   *  stop or a newer generation cancelled says so instead of staying queued. */
+  private async recordFailedLaunch(run: AutomationRun, generation: number, error: unknown) {
+    const current = this.store.listAutomationRuns(run.automationId).find((r) => r.id === run.id)
+    if (current?.status !== 'pending' && current?.status !== 'dispatching') {
+      return
+    }
+    const cancelled =
+      error instanceof AutomationDispatchCancelledError ||
+      this.stopped ||
+      generation !== this.dispatchGeneration
+    const message = cancelled
+      ? MANUAL_RUN_CANCELLED_ERROR
+      : error instanceof Error
+        ? error.message
+        : String(error)
+    await this.markDispatchResult({ runId: run.id, status: 'dispatch_failed', error: message })
   }
 
   /** The run-history row doc:94 pairs with the typed refusal an execute fence throws. */
@@ -229,14 +266,19 @@ export class AutomationService {
     })
   }
 
-  private async evaluateDueRuns(): Promise<void> {
-    if (this.evaluating || this.stopped) {
-      return
-    }
-    this.evaluating = true
-    const generation = this.dispatchGeneration
-    try {
-      const now = Date.now()
+  /** A tick during a pass queues one more pass at that tick's time; later ticks replace it, so a pass spanning two or more ticks catches up only the newest one. */
+  private evaluateDueRuns(): Promise<void> {
+    const now = Date.now()
+    return this.duePasses('due', 'due', async () => {
+      if (this.stopped) {
+        return
+      }
+      // A run started in a dark wake is cut off by the next sleep.
+      const wakeGateDelayMs = this.wakeGate.admit(this.store, now, this.tickMs)
+      if (wakeGateDelayMs === null) {
+        return
+      }
+      const generation = this.dispatchGeneration
       for (const automation of this.store.listAutomations()) {
         if (this.stopped || generation !== this.dispatchGeneration) {
           break
@@ -247,7 +289,7 @@ export class AutomationService {
         // Isolated per record (#16303): an unreadable schedule throws out of the
         // occurrence math, and an uncaught throw here skipped every later due row.
         try {
-          await this.evaluateAutomation(automation, now)
+          await this.evaluateAutomation(automation, now, wakeGateDelayMs)
         } catch (error) {
           if (
             !(error instanceof AutomationDispatchCancelledError) &&
@@ -259,12 +301,14 @@ export class AutomationService {
           }
         }
       }
-    } finally {
-      this.evaluating = false
-    }
+    }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }
 
-  private async evaluateAutomation(listed: Automation, now: number): Promise<void> {
+  private async evaluateAutomation(
+    listed: Automation,
+    now: number,
+    wakeGateDelayMs: number
+  ): Promise<void> {
     const generation = this.dispatchGeneration
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const scheduledFor = this.store.getLatestAutomationOccurrence(automation, now)
@@ -272,7 +316,7 @@ export class AutomationService {
       await this.runs.advanceNextRun(automation.id, now)
       return
     }
-    if (missedBeyondGrace({ automation, scheduledFor, now, tickMs: this.tickMs })) {
+    if (missedBeyondGrace({ automation, scheduledFor, now, wakeGateDelayMs })) {
       await recordMissedRun({ runs: this.runs, automation, scheduledFor })
       await this.runs.advanceNextRun(automation.id, now)
       return

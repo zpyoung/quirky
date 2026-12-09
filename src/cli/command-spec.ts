@@ -15,6 +15,8 @@ export type CommandSpec = {
   // Why: a value-less boolean flag would otherwise swallow the next positional; only the spec knows
   // which of its flags are presence flags, as the global set cannot name per-command ones.
   booleanFlags?: string[]
+  // Why: a global switch name (e.g. `--group`) can carry a value for one command; this exempts it.
+  valueFlags?: string[]
   positionalArgs?: string[]
   variadicPositional?: boolean
   examples?: string[]

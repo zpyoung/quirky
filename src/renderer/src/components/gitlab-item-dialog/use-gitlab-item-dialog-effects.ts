@@ -1,4 +1,5 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: GitLab item dialogs reset draft/provider state and hydrate details from GitLab IPC when the selected item identity changes. */
+import { translate } from '@/i18n/i18n'
 import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
 import { useEffect } from 'react'
 import type { GitLabWorkItem, GitLabWorkItemDetails } from '../../../../shared/gitlab-types'
@@ -29,7 +30,13 @@ export function useGitLabItemDetailsEffect(
           return
         }
         if (!data) {
-          setError('Item not found.')
+          // main returns null for any failed read, not only a missing item
+          setError(
+            translate(
+              'auto.components.GitLabItemDialog.itemLoadFailed',
+              'Could not load this item. Refresh to try again.'
+            )
+          )
           return
         }
         setDetails(data as GitLabWorkItemDetails)

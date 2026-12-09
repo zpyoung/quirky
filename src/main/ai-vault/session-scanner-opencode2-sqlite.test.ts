@@ -298,7 +298,7 @@ describe('parseOpenCode2SqliteSession', () => {
       }
     ])
     expect(session!.resumeCommand).toBe(
-      "cd '/repo' && opencode2 --standalone --session 'session_1'"
+      "cd '/repo' 2>/dev/null; opencode2 --standalone --session 'session_1'"
     )
   })
 

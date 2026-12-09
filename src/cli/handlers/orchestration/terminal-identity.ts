@@ -9,6 +9,9 @@ import {
 } from '../../../shared/agent-session-caller-env'
 import { sessionAddressForHost } from '../../session-caller-flags'
 
+// --worktree/--terminal name the command's target, possibly on another host; only the caller's cwd scopes inference.
+const callerScopeFlags = (): Map<string, string | boolean> => new Map()
+
 /**
  * The caller's terminal handle, or `undefined` when an injected agent session id names the caller:
  * the orchestration envelope carries that id and the host binds the caller param to it, so nothing
@@ -54,9 +57,9 @@ export async function resolveOrchestrationTerminalHandle(
     throw structuredSessionRefusal(flagName)
   }
   if (flagName === 'from') {
-    return await resolveImplicitOrchestrationSender(flags, cwd, client)
+    return await resolveImplicitOrchestrationSender(cwd, client)
   }
-  return await getTerminalHandle(flags, cwd, client)
+  return await getTerminalHandle(callerScopeFlags(), cwd, client)
 }
 
 /**
@@ -198,14 +201,15 @@ export async function resolveCoordinatorTerminalHandle(
 }
 
 async function resolveImplicitOrchestrationSender(
-  flags: Map<string, string | boolean>,
   cwd: string,
   client: RuntimeClient
 ): Promise<string> {
   try {
     // Unambiguous: naming the sender is an identity claim, so an arbitrary pick would let this
     // command speak as a sibling worker.
-    return await getTerminalHandle(flags, cwd, client, { requireUnambiguous: true })
+    return await getTerminalHandle(callerScopeFlags(), cwd, client, {
+      requireUnambiguous: true
+    })
   } catch (err) {
     if (!isNoActiveTerminalError(err)) {
       throw err

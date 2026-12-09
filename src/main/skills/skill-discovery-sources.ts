@@ -224,6 +224,14 @@ export function buildSkillDiscoverySources(
         'repo',
         ['agent-skills'],
         'opencode'
+      ),
+      source(
+        `repo-prime-agent-${stablePathId(repoPath)}`,
+        `${label} .prime/agent`,
+        pathApi.join(repoPath, '.prime', 'agent', 'skills'),
+        'repo',
+        ['agent-skills'],
+        'prime-agent'
       )
     )
   }

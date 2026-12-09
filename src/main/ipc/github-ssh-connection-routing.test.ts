@@ -65,10 +65,17 @@ describe('registerGitHubHandlers', () => {
       }
     )
 
-    expect(mergePRMock).toHaveBeenCalledWith('/workspace/repo', 42, 'squash', 'openclaw-2', {
-      owner: 'acme',
-      repo: 'quirky'
-    })
+    expect(mergePRMock).toHaveBeenCalledWith(
+      '/workspace/repo',
+      42,
+      'squash',
+      'openclaw-2',
+      {
+        owner: 'acme',
+        repo: 'quirky'
+      },
+      null
+    )
   })
 
   it('threads SSH connectionId through pull request auto-merge', async () => {
@@ -97,7 +104,8 @@ describe('registerGitHubHandlers', () => {
       {
         owner: 'acme',
         repo: 'quirky'
-      }
+      },
+      null
     )
   })
 })
