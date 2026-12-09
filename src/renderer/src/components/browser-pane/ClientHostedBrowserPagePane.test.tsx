@@ -486,6 +486,85 @@ describe('ClientHostedBrowserPagePane', () => {
       }
     })
   })
+
+  it('keeps a restored destination intact while a freshly mounted guest is still at about:blank', async () => {
+    const { webview, setUrl, setTitle } = createWebview()
+    mocks.attach.mockReturnValue(retainedAttachment(webview))
+    const onUpdatePageState = vi.fn()
+    const onSetUrl = vi.fn()
+    const restoredTab = {
+      ...page(),
+      url: 'https://restored.internal/dashboard',
+      title: 'Dashboard',
+      loading: true
+    }
+
+    render(
+      <ClientHostedBrowserPagePane
+        browserTab={restoredTab}
+        workspaceId="workspace-a"
+        chromeShortcutScope="focused"
+        runtimeEnvironmentId="environment-a"
+        worktreeId="worktree-a"
+        placement={PLACEMENT}
+        isActive
+        onUpdatePageState={onUpdatePageState}
+        onSetUrl={onSetUrl}
+      />
+    )
+
+    expect(onSetUrl).not.toHaveBeenCalled()
+    expect(mocks.publishMetadata).not.toHaveBeenCalled()
+    expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe(
+      'https://restored.internal/dashboard'
+    )
+
+    act(() =>
+      webview.dispatchEvent(
+        Object.assign(new Event('did-start-navigation'), {
+          isMainFrame: true,
+          isInPlace: false,
+          url: 'https://restored.internal/dashboard'
+        })
+      )
+    )
+    expect(mocks.publishMetadata).not.toHaveBeenCalled()
+
+    act(() =>
+      webview.dispatchEvent(
+        Object.assign(new Event('did-fail-load'), {
+          errorCode: -106,
+          errorDescription: 'ERR_INTERNET_DISCONNECTED',
+          validatedURL: 'https://restored.internal/dashboard',
+          isMainFrame: true
+        })
+      )
+    )
+    act(() => webview.dispatchEvent(new Event('did-stop-loading')))
+
+    expect(onSetUrl).not.toHaveBeenCalled()
+    expect(mocks.publishMetadata).not.toHaveBeenCalled()
+    expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe(
+      'https://restored.internal/dashboard'
+    )
+
+    setUrl('https://restored.internal/dashboard')
+    setTitle('Dashboard')
+    act(() => webview.dispatchEvent(new Event('did-navigate')))
+
+    expect(onSetUrl).toHaveBeenCalledWith('page-a', 'https://restored.internal/dashboard', {
+      preserveLoadError: true
+    })
+    await vi.waitFor(() => expect(mocks.publishMetadata).toHaveBeenCalledTimes(1))
+    expect(mocks.publishMetadata).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          url: 'https://restored.internal/dashboard',
+          title: 'Dashboard'
+        })
+      })
+    )
+  })
 })
 
 describe('ClientHostedBrowserPagePane address bar parity', () => {
