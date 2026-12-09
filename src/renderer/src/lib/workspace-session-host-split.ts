@@ -149,7 +149,12 @@ function assignKeyedByResolvedWorktree(
 export function splitWorkspaceSessionByHost(
   state: WorkspaceSessionState,
   hostIdByWorktreeId: HostIdByWorktreeId,
-  options: { worktreeIdByTabId?: Map<string, string> } = {}
+  options: {
+    worktreeIdByTabId?: Map<string, string>
+    /** Hosts whose rows this write speaks for in full: a field it carries replaces theirs even when
+     *  none of their workspaces has an entry left, or main's fieldwise patch keeps the stale rows. */
+    emptyContainerHostIds?: readonly ExecutionHostId[]
+  } = {}
 ): HostSessionSlices {
   // Template carries only the global fields; per-field assigners add the rest.
   // Why: copy only own-keys so a partial patch (where most globals are absent)
@@ -192,6 +197,10 @@ export function splitWorkspaceSessionByHost(
     // Seed it on 'local' so merge reproduces the field instead of dropping it.
     if (ownership !== 'global' && ownership !== 'hostPrivate') {
       localSlice[field] ??= Array.isArray(value) ? [] : {}
+      for (const hostId of options.emptyContainerHostIds ?? []) {
+        const slice = ensureSlice(slices, hostId, templates)
+        Object.assign(slice, { [field]: slice[field] ?? (Array.isArray(value) ? [] : {}) })
+      }
     }
     switch (ownership) {
       case 'global':
