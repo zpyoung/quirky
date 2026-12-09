@@ -1,15 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, listWorktreesStrictMock, removeLocalWorktreePathMock } = vi.hoisted(
-  () => ({
-    gitExecFileAsyncMock: vi.fn(),
-    listWorktreesStrictMock: vi.fn(),
-    removeLocalWorktreePathMock: vi.fn()
-  })
-)
-
-vi.mock('./git/runner', () => ({
-  gitExecFileAsync: gitExecFileAsyncMock
+const {
+  listWorktreesStrictMock,
+  removeLocalWorktreePathMock,
+  deleteBranchOfUnregisteredWorktreeMock,
+  removeMissingWorktreeRegistrationMock,
+  isWorktreePathMissingMock
+} = vi.hoisted(() => ({
+  listWorktreesStrictMock: vi.fn(),
+  removeLocalWorktreePathMock: vi.fn(),
+  deleteBranchOfUnregisteredWorktreeMock: vi.fn(),
+  removeMissingWorktreeRegistrationMock: vi.fn(),
+  isWorktreePathMissingMock: vi.fn()
 }))
 
 vi.mock('./local-worktree-filesystem', () => ({
@@ -20,356 +22,142 @@ vi.mock('./git/worktree', () => ({
   listWorktreesStrict: listWorktreesStrictMock
 }))
 
+vi.mock('./git/worktree-removal', () => ({
+  deleteBranchOfUnregisteredWorktree: deleteBranchOfUnregisteredWorktreeMock,
+  removeMissingWorktreeRegistration: removeMissingWorktreeRegistrationMock
+}))
+
+vi.mock('./worktree-removal-safety', () => ({
+  assertWorktreeDoesNotContainRegisteredWorktree: vi.fn(),
+  isWorktreePathMissing: isWorktreePathMissingMock
+}))
+
 import {
   recoverPartialLocalWorktreeRemoval,
   removeStaleLocalWorktreeRegistration
 } from './local-worktree-removal-recovery'
 
-async function withPlatform<T>(platform: NodeJS.Platform, fn: () => Promise<T>): Promise<T> {
-  const original = process.platform
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  try {
-    return await fn()
-  } finally {
-    Object.defineProperty(process, 'platform', { configurable: true, value: original })
-  }
-}
+const registeredWorktree = { branch: 'refs/heads/feature', head: 'abc123' }
 
 describe('recoverPartialLocalWorktreeRemoval', () => {
   beforeEach(() => {
-    gitExecFileAsyncMock.mockReset()
-    listWorktreesStrictMock.mockReset()
-    removeLocalWorktreePathMock.mockReset()
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: '', stderr: '' })
-    listWorktreesStrictMock.mockResolvedValue([])
-    removeLocalWorktreePathMock.mockResolvedValue(undefined)
+    listWorktreesStrictMock.mockReset().mockResolvedValue([])
+    removeLocalWorktreePathMock.mockReset().mockResolvedValue(undefined)
+    deleteBranchOfUnregisteredWorktreeMock.mockReset().mockResolvedValue({})
   })
 
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it('recovers Git for Windows partial filesystem deletion failures', async () => {
-    await withPlatform('win32', async () => {
-      const error = Object.assign(new Error('git worktree remove failed'), {
-        stderr: "error: failed to delete 'C:/repo/worktree/delete-e2e-held-cwd': Permission denied"
-      })
-
-      const result = await recoverPartialLocalWorktreeRemoval({
-        error,
-        force: true,
-        canonicalWorktreePath: 'C:/repo/worktree/delete-e2e-held-cwd',
-        repoPath: 'C:/repo',
-        localWorktreeGitOptions: {},
-        registeredWorktree: { branch: 'refs/heads/delete-e2e-held-cwd', head: 'abc123' },
-        deleteBranch: true,
-        closeWatcher: vi.fn().mockResolvedValue(undefined)
-      })
-
-      expect(removeLocalWorktreePathMock).toHaveBeenCalledWith(
-        'C:/repo/worktree/delete-e2e-held-cwd',
-        {}
-      )
-      expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['worktree', 'prune'], {
-        cwd: 'C:/repo'
-      })
-      expect(result).toEqual({
-        preservedBranch: {
-          branchName: 'delete-e2e-held-cwd',
-          head: 'abc123'
-        }
-      })
+  function recover(overrides: Record<string, unknown> = {}) {
+    return recoverPartialLocalWorktreeRemoval({
+      error: new Error('git worktree remove failed'),
+      force: false,
+      canonicalWorktreePath: '/work/feature',
+      repoPath: '/repo',
+      localWorktreeGitOptions: {},
+      registeredWorktree,
+      deleteBranch: true,
+      closeWatcher: vi.fn().mockResolvedValue(undefined),
+      ...overrides
     })
+  }
+
+  it('finishes a delete Git left half-done once Git no longer lists the checkout', async () => {
+    const closeWatcher = vi.fn().mockResolvedValue(undefined)
+
+    await recover({ closeWatcher })
+
+    expect(closeWatcher).toHaveBeenCalledWith('/work/feature')
+    expect(removeLocalWorktreePathMock).toHaveBeenCalledWith('/work/feature', {})
+    expect(deleteBranchOfUnregisteredWorktreeMock).toHaveBeenCalledWith(
+      '/repo',
+      '/work/feature',
+      { name: 'feature', head: 'abc123' },
+      { deleteBranch: true }
+    )
   })
 
-  it('finishes a clean non-force deletion after Git leaves a Windows directory behind', async () => {
-    await withPlatform('win32', async () => {
-      const error = Object.assign(new Error('git worktree remove failed'), {
-        stderr:
-          "error: failed to delete 'C:/repo/worktree/delete-e2e-held-cwd': Directory not empty"
-      })
+  it('leaves a checkout alone while Git still lists it', async () => {
+    listWorktreesStrictMock.mockResolvedValue([{ path: '/work/feature' }])
 
-      const result = await recoverPartialLocalWorktreeRemoval({
-        error,
-        force: false,
-        canonicalWorktreePath: 'C:/repo/worktree/delete-e2e-held-cwd',
-        repoPath: 'C:/repo',
-        localWorktreeGitOptions: {},
-        registeredWorktree: { branch: 'refs/heads/delete-e2e-held-cwd', head: 'abc123' },
-        deleteBranch: true,
-        closeWatcher: vi.fn().mockResolvedValue(undefined)
-      })
+    await expect(recover()).resolves.toBeUndefined()
 
-      expect(removeLocalWorktreePathMock).toHaveBeenCalledWith(
-        'C:/repo/worktree/delete-e2e-held-cwd',
-        {}
-      )
-      expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['worktree', 'prune'], {
-        cwd: 'C:/repo'
-      })
-      expect(result).toEqual({
-        preservedBranch: {
-          branchName: 'delete-e2e-held-cwd',
-          head: 'abc123'
-        }
-      })
-    })
+    expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
   })
 
-  it('does not recursively delete while watcher teardown remains unconfirmed', async () => {
-    await withPlatform('win32', async () => {
-      const watcherError = new Error('file watcher process did not exit after termination deadline')
+  it('leaves an orphan error to the proven-orphan cleanup', async () => {
+    await expect(
+      recover({ error: new Error("fatal: '/work/feature' is not a working tree") })
+    ).resolves.toBeUndefined()
 
-      await expect(
-        recoverPartialLocalWorktreeRemoval({
-          error: new Error('git worktree remove failed'),
-          force: true,
-          canonicalWorktreePath: 'C:/repo/worktree/feature',
-          repoPath: 'C:/repo',
-          localWorktreeGitOptions: {},
-          registeredWorktree: { branch: 'refs/heads/feature', head: 'abc123' },
-          deleteBranch: true,
-          closeWatcher: vi.fn().mockRejectedValue(watcherError)
-        })
-      ).rejects.toBe(watcherError)
-
-      expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
-      expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
-    })
+    expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
   })
 
-  it('recovers localized Windows failures after Git already removed the registration', async () => {
-    await withPlatform('win32', async () => {
-      const result = await recoverPartialLocalWorktreeRemoval({
-        error: Object.assign(new Error('git worktree remove failed'), {
-          stderr: "Fehler: 'C:/repo/worktree/feature' konnte nicht gelöscht werden"
-        }),
-        force: false,
-        canonicalWorktreePath: 'C:/repo/worktree/feature',
-        repoPath: 'C:/repo',
-        localWorktreeGitOptions: {},
-        registeredWorktree: { branch: 'refs/heads/feature', head: 'abc123' },
-        deleteBranch: false,
-        closeWatcher: vi.fn().mockResolvedValue(undefined)
-      })
+  it('refuses to recover while Git holds a lock', async () => {
+    await expect(
+      recover({ registeredWorktree: { ...registeredWorktree, locked: true } })
+    ).rejects.toThrow('Worktree is locked by Git')
 
-      expect(removeLocalWorktreePathMock).toHaveBeenCalledWith('C:/repo/worktree/feature', {})
-      expect(result).toEqual({})
-    })
+    expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
   })
 
-  it('does not recover unrelated localized failures while Git still owns the row', async () => {
-    await withPlatform('win32', async () => {
-      listWorktreesStrictMock.mockResolvedValue([
-        {
-          path: 'C:/repo/worktree/feature',
-          head: 'abc123',
-          branch: 'refs/heads/feature',
-          isBare: false,
-          isMainWorktree: false
-        }
-      ])
+  it('does not delete files while watcher teardown is unconfirmed', async () => {
+    const watcherError = new Error('file watcher did not exit')
 
-      await expect(
-        recoverPartialLocalWorktreeRemoval({
-          error: Object.assign(new Error('git worktree remove failed'), {
-            stderr: 'Fehler: unerwarteter Git-Zustand'
-          }),
-          force: false,
-          canonicalWorktreePath: 'C:/repo/worktree/feature',
-          repoPath: 'C:/repo',
-          localWorktreeGitOptions: {},
-          registeredWorktree: { branch: 'refs/heads/feature', head: 'abc123' },
-          deleteBranch: false,
-          closeWatcher: vi.fn().mockResolvedValue(undefined)
-        })
-      ).resolves.toBeUndefined()
-      expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
-    })
-  })
+    await expect(recover({ closeWatcher: vi.fn().mockRejectedValue(watcherError) })).rejects.toBe(
+      watcherError
+    )
 
-  it('does not recover partial filesystem deletion wording off Windows', async () => {
-    await withPlatform('linux', async () => {
-      const error = Object.assign(new Error('git worktree remove failed'), {
-        stderr: "error: failed to delete 'C:/repo/worktree/delete-e2e-held-cwd': Permission denied"
-      })
-
-      await expect(
-        recoverPartialLocalWorktreeRemoval({
-          error,
-          force: true,
-          canonicalWorktreePath: 'C:/repo/worktree/delete-e2e-held-cwd',
-          repoPath: 'C:/repo',
-          localWorktreeGitOptions: {},
-          registeredWorktree: { branch: 'refs/heads/delete-e2e-held-cwd', head: 'abc123' },
-          deleteBranch: true,
-          closeWatcher: vi.fn().mockResolvedValue(undefined)
-        })
-      ).resolves.toBeUndefined()
-      expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
-    })
-  })
-
-  it('does not recover a locked registration after a filesystem removal failure', async () => {
-    await withPlatform('win32', async () => {
-      const registeredWorktree = {
-        branch: 'refs/heads/feature',
-        head: 'abc123',
-        locked: true,
-        lockReason: 'active agent'
-      }
-      const closeWatcher = vi.fn().mockResolvedValue(undefined)
-
-      await expect(
-        recoverPartialLocalWorktreeRemoval({
-          error: Object.assign(new Error('git worktree remove failed'), {
-            stderr: 'error: failed to delete deep/file.txt: Filename too long'
-          }),
-          force: true,
-          canonicalWorktreePath: 'C:/workspaces/feature',
-          repoPath: 'C:/repo',
-          localWorktreeGitOptions: {},
-          registeredWorktree,
-          deleteBranch: true,
-          closeWatcher
-        })
-      ).rejects.toThrow('Worktree is locked by Git. Lock reason: active agent')
-
-      expect(closeWatcher).not.toHaveBeenCalled()
-      expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
-      expect(listWorktreesStrictMock).not.toHaveBeenCalled()
-      expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
-    })
-  })
-
-  it.each([
-    "error: failed to delete 'C:/repo/worktree/feature': Directory not empty",
-    'error: failed to delete deep/file.txt: Filename too long'
-  ])(
-    'does not recover a recognized Windows failure while Git still owns the row: %s',
-    async (stderr) => {
-      await withPlatform('win32', async () => {
-        listWorktreesStrictMock.mockResolvedValue([
-          {
-            path: 'C:/repo/worktree/feature',
-            head: 'abc123',
-            branch: 'refs/heads/feature',
-            isBare: false,
-            isMainWorktree: false
-          }
-        ])
-        const closeWatcher = vi.fn().mockResolvedValue(undefined)
-
-        await expect(
-          recoverPartialLocalWorktreeRemoval({
-            error: Object.assign(new Error('git worktree remove failed'), { stderr }),
-            force: true,
-            canonicalWorktreePath: 'C:/repo/worktree/feature',
-            repoPath: 'C:/repo',
-            localWorktreeGitOptions: { wslDistro: 'Ubuntu' },
-            registeredWorktree: { branch: 'refs/heads/feature', head: 'abc123' },
-            deleteBranch: true,
-            closeWatcher
-          })
-        ).resolves.toBeUndefined()
-
-        expect(listWorktreesStrictMock).toHaveBeenCalledWith('C:/repo', { wslDistro: 'Ubuntu' })
-        expect(closeWatcher).not.toHaveBeenCalled()
-        expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
-      })
-    }
-  )
-
-  it('does not recover when structural registration verification fails', async () => {
-    await withPlatform('win32', async () => {
-      listWorktreesStrictMock.mockRejectedValue(new Error('git list failed'))
-      const closeWatcher = vi.fn().mockResolvedValue(undefined)
-
-      await expect(
-        recoverPartialLocalWorktreeRemoval({
-          error: Object.assign(new Error('git worktree remove failed'), {
-            stderr: "error: failed to delete 'C:/repo/worktree/feature': Directory not empty"
-          }),
-          force: true,
-          canonicalWorktreePath: 'C:/repo/worktree/feature',
-          repoPath: 'C:/repo',
-          localWorktreeGitOptions: {},
-          registeredWorktree: { branch: 'refs/heads/feature', head: 'abc123' },
-          deleteBranch: true,
-          closeWatcher
-        })
-      ).resolves.toBeUndefined()
-
-      expect(closeWatcher).not.toHaveBeenCalled()
-      expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
-    })
+    expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
   })
 })
 
 describe('removeStaleLocalWorktreeRegistration', () => {
   beforeEach(() => {
-    gitExecFileAsyncMock.mockReset()
-    listWorktreesStrictMock.mockReset()
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: '', stderr: '' })
-    listWorktreesStrictMock.mockResolvedValue([])
+    listWorktreesStrictMock.mockReset().mockResolvedValue([])
+    removeMissingWorktreeRegistrationMock.mockReset().mockResolvedValue(undefined)
+    isWorktreePathMissingMock.mockReset().mockResolvedValue(true)
   })
 
-  it('prunes and strictly verifies on the selected WSL host without deleting files or branches', async () => {
-    const options = { wslDistro: 'Ubuntu' }
-    const result = await removeStaleLocalWorktreeRegistration({
-      canonicalWorktreePath: '/home/dev/feature/.git',
-      repoPath: '/home/dev/repo',
-      localWorktreeGitOptions: options,
-      registeredWorktree: { branch: 'refs/heads/feature', head: 'abc123' },
-      deleteBranch: true
-    })
-    expect(result).toEqual({ preservedBranch: { branchName: 'feature', head: 'abc123' } })
-    expect(gitExecFileAsyncMock).toHaveBeenCalledExactlyOnceWith(['worktree', 'prune'], {
-      cwd: '/home/dev/repo',
-      wslDistro: 'Ubuntu'
-    })
-    expect(listWorktreesStrictMock).toHaveBeenCalledExactlyOnceWith('/home/dev/repo', options)
-    expect(removeLocalWorktreePathMock).not.toHaveBeenCalled()
+  const args = {
+    canonicalWorktreePath: '/work/feature',
+    repoPath: '/repo',
+    localWorktreeGitOptions: {},
+    registeredWorktree,
+    deleteBranch: true
+  }
+
+  it('unregisters only that worktree and keeps the branch', async () => {
+    const result = await removeStaleLocalWorktreeRegistration(args)
+
+    expect(removeMissingWorktreeRegistrationMock).toHaveBeenCalledExactlyOnceWith(
+      '/repo',
+      '/work/feature',
+      {}
+    )
+    expect(result.preservedBranch).toEqual({ branchName: 'feature', head: 'abc123' })
   })
 
-  it('does not override a locked missing registration', async () => {
+  it('refuses a checkout that still exists on disk', async () => {
+    isWorktreePathMissingMock.mockResolvedValue(false)
+
+    await expect(removeStaleLocalWorktreeRegistration(args)).rejects.toThrow('still exists on disk')
+    expect(removeMissingWorktreeRegistrationMock).not.toHaveBeenCalled()
+  })
+
+  it('does not override a locked registration', async () => {
     await expect(
       removeStaleLocalWorktreeRegistration({
-        canonicalWorktreePath: 'C:/workspaces/feature',
-        repoPath: 'C:/repo',
-        localWorktreeGitOptions: {},
-        registeredWorktree: {
-          branch: 'refs/heads/feature',
-          head: 'abc123',
-          locked: true,
-          lockReason: 'active agent'
-        },
-        deleteBranch: true
+        ...args,
+        registeredWorktree: { ...registeredWorktree, locked: true, lockReason: 'active agent' }
       })
     ).rejects.toThrow('Worktree is locked by Git')
-
-    expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
+    expect(removeMissingWorktreeRegistrationMock).not.toHaveBeenCalled()
   })
 
-  it('does not report success when prune leaves the registration behind', async () => {
-    listWorktreesStrictMock.mockResolvedValue([
-      {
-        path: 'C:/workspaces/feature',
-        head: 'abc123',
-        branch: 'refs/heads/feature',
-        isBare: false,
-        isMainWorktree: false
-      }
-    ])
+  it('does not report success when Git still lists the registration', async () => {
+    listWorktreesStrictMock.mockResolvedValue([{ path: '/work/feature' }])
 
-    await expect(
-      removeStaleLocalWorktreeRegistration({
-        canonicalWorktreePath: 'C:/workspaces/feature',
-        repoPath: 'C:/repo',
-        localWorktreeGitOptions: {},
-        registeredWorktree: { branch: 'refs/heads/feature', head: 'abc123' },
-        deleteBranch: true
-      })
-    ).rejects.toThrow('Git still has stale worktree registration')
+    await expect(removeStaleLocalWorktreeRegistration(args)).rejects.toThrow(
+      'Git still has stale worktree registration'
+    )
   })
 })
