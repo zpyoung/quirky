@@ -10,6 +10,7 @@ import {
 const memory = new Map<string, string>()
 
 function state(customTitle: string | undefined, withAgent = true): AppState {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sync reads only the fields below.
   return {
     tabsByWorktree: { wt: [{ id: 'tab-1', worktreeId: 'wt', customTitle }] },
     terminalLayoutsByTabId: {},
@@ -27,7 +28,6 @@ function state(customTitle: string | undefined, withAgent = true): AppState {
           }
         }
       : {}
-    // SAFETY: the sync reads only the fields above.
   } as unknown as AppState
 }
 

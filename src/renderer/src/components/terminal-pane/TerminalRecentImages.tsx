@@ -121,7 +121,7 @@ function TerminalImageChip({
           <span className="truncate">{name}</span>
         </Button>
       </HoverCardTrigger>
-      <HoverCardContent side="bottom" align="end" className="p-3">
+      <HoverCardContent side="bottom" align="end">
         <TerminalImagePreview image={image} name={name} open={open} />
       </HoverCardContent>
     </HoverCard>

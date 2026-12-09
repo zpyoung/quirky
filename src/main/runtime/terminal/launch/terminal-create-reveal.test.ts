@@ -40,7 +40,7 @@ describe('revealCreatedTerminal without a window to reveal into', () => {
 describe('revealCreatedTerminal for a background create', () => {
   function revealBackground(overrides: Partial<RevealArgs> = {}) {
     const reveal = vi.fn(async () => ({ tabId: 'tab-1' }))
-    // SAFETY: only revealTerminalSession is read by a background reveal.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only revealTerminalSession is read by a background reveal.
     const notifier = { revealTerminalSession: reveal } as unknown as RevealArgs['notifier']
     const result = revealCreatedTerminal(
       revealArgs({ notifier, presentation: 'background', ...overrides })
