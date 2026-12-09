@@ -33,6 +33,7 @@ export function AutomationsPageListPanel({
     projectHostSetups,
     repoMap,
     worktreeMap,
+    repoForRow,
     sshConnectionStates,
     runtimeStatusByEnvironmentId
   } = store
@@ -89,14 +90,14 @@ export function AutomationsPageListPanel({
     }
     const projects = new Set<string>()
     for (const row of list.visibleRows) {
-      const repo = store.repoForRow(row)
+      const repo = repoForRow(row)
       if (!repo) {
         return null
       }
       projects.add(JSON.stringify([getRepoExecutionHostId(repo), repo.id]))
     }
     return projects.size
-  }, [catalogComplete, list.externalAutomationEntries.length, list.visibleRows, store.repoForRow])
+  }, [catalogComplete, list.externalAutomationEntries.length, list.visibleRows, repoForRow])
   const loadError =
     railPage && hostCatalog.resolution.effective.kind === 'all'
       ? (automationHostLoadSummaryMessage(failedHostCount, totalHostCount) ??
@@ -152,7 +153,7 @@ export function AutomationsPageListPanel({
       relativeNow={relativeNow}
       repoMap={repoMap}
       worktreeMap={worktreeMap}
-      repoForRow={store.repoForRow}
+      repoForRow={repoForRow}
       worktreeForRow={store.worktreeForRow}
       projectHostSetups={projectHostSetups}
       sshConnectionStates={sshConnectionStates}

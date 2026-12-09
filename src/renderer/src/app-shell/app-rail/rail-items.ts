@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import {
   Activity,
   BookOpen,
@@ -16,8 +17,7 @@ import {
   Repeat2,
   Smartphone,
   Terminal,
-  Workflow,
-  type LucideIcon
+  Workflow
 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import {
@@ -29,7 +29,7 @@ import {
 } from './dock-layout'
 
 export type RailItem = {
-  icon: LucideIcon
+  icon: ComponentType<{ size?: number; className?: string }>
   label: string
   badge?: number
 }
@@ -37,7 +37,6 @@ export type RailItem = {
 export type RailToolItem = RailItem & {
   id: DockToolId
   canOpenAsPage?: boolean
-  canConfigureShortcut?: boolean
 }
 export type RailPageItem = RailItem & { id: RailPageId }
 

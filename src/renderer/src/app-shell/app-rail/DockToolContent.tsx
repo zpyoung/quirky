@@ -44,9 +44,6 @@ export function DockToolContent({
   scrollAnchorRef
 }: DockToolContentProps) {
   const worktreeId = useAppStore((state) => state.activeWorktreeId)
-  const fromPairedHost = useAppStore((state) =>
-    worktreeId ? Boolean(state.getKnownWorktreeById(worktreeId)?.runtimeOwnerEnvironmentId) : false
-  )
   if (id === 'worktrees') {
     return (
       <Sidebar
@@ -60,11 +57,7 @@ export function DockToolContent({
     return visible ? <HeimdallPage compact /> : null
   }
   if (id === 'loops') {
-    return (
-      <LoopsPanel
-        hostReportsLoops={!fromPairedHost && typeof window.api?.loops?.list === 'function'}
-      />
-    )
+    return <LoopsPanel visible={visible} />
   }
   const panel = isPluginPanelTabKey(id) ? id : SIDEBAR_PANEL[id]
   if (!panel) {

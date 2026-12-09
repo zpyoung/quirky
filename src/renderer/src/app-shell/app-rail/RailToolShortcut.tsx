@@ -32,10 +32,11 @@ export function RailToolShortcut({ item, close }: { item: RailToolItem; close: (
   const binding = layout.shortcuts.find(({ id }) => id === item.id)?.binding ?? null
 
   useEffect(() => {
-    if (recording) {
-      window.api.ui.setShortcutRecorderFocused(true)
-      return () => window.api.ui.setShortcutRecorderFocused(false)
+    if (!recording) {
+      return undefined
     }
+    window.api.ui.setShortcutRecorderFocused(true)
+    return () => window.api.ui.setShortcutRecorderFocused(false)
   }, [recording])
 
   function capture(id: DockToolId, input: KeybindingInput): void {

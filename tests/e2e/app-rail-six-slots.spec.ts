@@ -133,6 +133,10 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('checkbox', { name: 'Select rail-sample.md', exact: true }).click()
     await expect(page.getByText('1 selected', { exact: true })).toBeVisible()
     await capture(page, testInfo, 'artifacts-selection')
+    const search = page.getByPlaceholder('Search artifacts')
+    await search.fill('unmatched artifact')
+    await expect(page.getByText('No matching artifacts', { exact: true })).toBeVisible()
+    await capture(page, testInfo, 'artifacts-empty')
     await railPage(page, 'artifacts').click()
     await expect(bottom).toBeVisible()
     await railPage(page, 'automations').click()
@@ -143,7 +147,14 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.locator('[data-dock-page]')).toHaveCount(0)
     await expect(bottom).toBeVisible()
 
-    await tool(page, 'issues').dragTo(page.locator('[data-rail-group="right-top"]'))
+    const transfer = await page.evaluateHandle(() => new DataTransfer())
+    await tool(page, 'issues').dispatchEvent('dragstart', { dataTransfer: transfer })
+    await expect(page.locator('[data-rail-drop-target]')).toHaveCount(6)
+    await capture(page, testInfo, 'workspace-dragging')
+    await page
+      .locator('[data-rail-group="right-top"]')
+      .dispatchEvent('drop', { dataTransfer: transfer })
+    await transfer.dispose()
     await expect(
       page.locator('[data-rail-group="right-top"]').locator('[data-rail-tool="issues"]')
     ).toBeVisible()

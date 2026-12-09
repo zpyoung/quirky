@@ -1,7 +1,10 @@
 import { memo, Suspense, useCallback, useEffect, useRef } from 'react'
+import { ArrowLeft } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { selectWorkstreamHasDashboard } from '@/fork-workstreams/workstream-selectors'
 import Sidebar from '../components/Sidebar'
 import RightSidebar from '../components/right-sidebar'
@@ -23,6 +26,7 @@ import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { DesktopRailWorkspace } from './app-rail/DesktopRailWorkspace'
 import { closeDesktopRailPage } from './app-rail/desktop-dock-navigation'
 import { RailPageModeProvider } from '@/components/rail-page/rail-page-mode'
+import { RailPageBand, RailPageHeader } from '@/components/rail-page/RailPage'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
@@ -115,6 +119,15 @@ function WorkstreamDashboardRoute(): React.JSX.Element | null {
   return hostCannotServeDashboard ? null : <WorkstreamDashboardPage />
 }
 
+function BackToDock() {
+  return (
+    <Button size="xs" variant="ghost" onClick={closeDesktopRailPage}>
+      <ArrowLeft />
+      {translate('fork.heimdall.page.back', 'Back')}
+    </Button>
+  )
+}
+
 function ActivePage({
   layout,
   rail = false
@@ -125,6 +138,17 @@ function ActivePage({
   const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
   const issuesPageData = useAppStore((s) => s.issuesPageData)
   const activePluginPage = useAppStore((s) => s.activePluginPage)
+  const pluginTitle = usePluginPanelsStore((s) => {
+    if (activeView === 'plugin-page' && activePluginPage) {
+      for (const plugin of s.plugins) {
+        const panel = plugin.panels.find(({ tabKey }) => tabKey === activePluginPage)
+        if (panel) {
+          return panel.title
+        }
+      }
+    }
+    return null
+  })
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
@@ -134,14 +158,29 @@ function ActivePage({
       {activeView === 'artifacts' ? <ArtifactsPage /> : null}
       {activeView === 'plugins' ? <PluginsPage onClose={closeDesktopRailPage} /> : null}
       {activeView === 'plugin-page' && activePluginPage ? (
-        <PluginPanel key={activePluginPage} tabKey={activePluginPage} />
+        <>
+          {rail ? (
+            <RailPageHeader
+              title={pluginTitle ?? translate('appRail.pages.plugins', 'Plugins')}
+              actions={<BackToDock />}
+            />
+          ) : null}
+          <PluginPanel key={activePluginPage} tabKey={activePluginPage} />
+        </>
       ) : null}
       {activeView === 'heimdall' ? <HeimdallPage /> : null}
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
       {/* Why: a persisted 'ledger' view predates Issues and opens the same page. */}
       {activeView === 'issues' || activeView === 'ledger' ? (
-        <IssuesPage {...issuesPageData} />
+        <>
+          {rail ? (
+            <RailPageBand>
+              <BackToDock />
+            </RailPageBand>
+          ) : null}
+          <IssuesPage {...issuesPageData} />
+        </>
       ) : null}
       {activeView === 'workstreams-archive' ? <WorkstreamArchivePage /> : null}
       {activeView === 'workstream-dashboard' ? <WorkstreamDashboardRoute /> : null}
