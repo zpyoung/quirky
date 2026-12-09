@@ -166,10 +166,10 @@ export abstract class QuirkyRuntimeWithNotifySshStateChanged extends QuirkyRunti
     this.emitClientEvent({ type: 'worktreesChanged', repoId })
   }
 
-  /** A background removal started or ended; every client refetches and reads the `removing` marker. */
+  /** A background removal started or ended; callers invalidate Git scans separately when Git mutated. */
   publishWorktreeRemovalChange(repoId: string): void {
     this.invalidateResolvedWorktreeCache()
-    this.notifyWorktreesChanged(repoId)
+    this.notifyWorktreesChanged(repoId, { invalidateGitScans: false })
   }
 
   // Why: structural catalog changes require a fresh Git scan; renderer metadata edits do not.

@@ -117,6 +117,7 @@ export const resolveWorktreeScanCacheTtlMs = importedValues.exportedResolveWorkt
 export const reviewHeadRemoteRefComponent = importedValues.exportedReviewHeadRemoteRefComponent
 export const rm = importedValues.exportedRm
 export const runHook = importedValues.exportedRunHook
+export const runResolvedHook = importedValues.exportedRunResolvedHook
 export const setRuntimeBrowserCommandsFactory =
   importedValues.exportedSetRuntimeBrowserCommandsFactory
 export const setRuntimeBrowserUnavailableCause =

@@ -230,7 +230,7 @@ describe('archive hook removal gate', () => {
     hookRun.resolve({ success: true, output: '', exitCode: 0 })
     await siblingAccepted
     expect(sibling).toHaveBeenCalledTimes(1)
-    await expect(removal).resolves.toEqual({})
+    await expect(removal).resolves.toEqual({ archiveHookRan: true })
   })
 
   it('joins a desktop removal of the same worktree accepted while this one waited', async () => {

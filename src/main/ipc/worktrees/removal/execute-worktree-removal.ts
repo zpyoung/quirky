@@ -13,12 +13,17 @@ import {
 } from '../../../providers/ssh-host-not-served-error'
 import { resolveWorktreeRemovalMetadata } from '../../../worktree-removal-repo-owner'
 import { isPrunableGitFileWorktree } from '../../../worktree-prunable-git-file'
-import { findRegisteredDeletableWorktree } from '../../../worktree-removal-safety'
+import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../nested-worktree-removal-plan'
+import { isCheckoutMissingGitLink } from '../../../git/prunable-worktree-registration-removal'
 import { removeStaleLocalWorktreeRegistration } from '../../../local-worktree-removal-recovery'
 import { resolveWorktreeRemovalHomeForHost } from '../../../worktree-removal-execution-host-route'
-import { getEffectiveHooks, runHook } from '../../../hooks'
-import type { ArchiveHookOverride } from '../../../../shared/worktree/archive-hook-removal-gate'
+import { getEffectiveHooks, runHook, runResolvedHook } from '../../../hooks'
+import { captureApprovedArchive } from '../../../archive-hook-approval'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../../shared/worktree/archive-hook-removal-gate'
 import { gateWorktreeRemovalOnArchiveHook } from '../../../worktree-archive-hook-gate'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import {
@@ -61,11 +66,12 @@ export async function executeWorktreeRemoval(
     : await listGitWorktreesStrict(repo.path)
   const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
   const removedPushTarget = removedMeta?.pushTarget
-  const registeredWorktree = findRegisteredDeletableWorktree(
+  const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
     repo.path,
     worktreePath,
     registeredWorktrees,
-    resolveWorktreeRemovalHomeForHost(removalHostId)
+    resolveWorktreeRemovalHomeForHost(removalHostId),
+    localWorktreeGitOptions
   )
   if (args.expectedCheckout) {
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
@@ -106,16 +112,14 @@ export async function executeWorktreeRemoval(
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false))
   }
 
-  // Ahead of the archive-hook gate below, and that ordering is right: both arms describe a
-  // registration with no checkout behind it — a row whose path IS a `.git` file, or a tree already
-  // gone from disk. There is nothing to archive, and running the hook would fail on the missing
-  // cwd and block a cleanup that has no user data to lose.
+  // Missing checkouts have nothing to archive; malformed rows must not touch the parent checkout.
   if (
     (await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
-    (args.force === true &&
-      process.platform === 'win32' &&
-      (isWindowsAbsolutePathLike(canonicalWorktreePath) || !!localWorktreeGitOptions.wslDistro) &&
-      removedMeta &&
+    ((registeredWorktree.prunable === true ||
+      (args.force === true &&
+        process.platform === 'win32' &&
+        (isWindowsAbsolutePathLike(canonicalWorktreePath) || !!localWorktreeGitOptions.wslDistro) &&
+        removedMeta)) &&
       (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions)))
   ) {
     const removalResult = await removeStaleLocalWorktreeRegistration({
@@ -148,44 +152,63 @@ export async function executeWorktreeRemoval(
     )
     invalidateAuthorizedRootsCache()
     notifyWorktreesChanged(mainWindow, repoId)
-    return removalResult ?? {}
+    return getEffectiveHooks(repo)?.scripts.archive
+      ? { ...removalResult, archiveHookSkipped: { reason: 'checkout-missing' } }
+      : (removalResult ?? {})
   }
 
-  const hooks = getEffectiveHooks(repo)
-
-  const archiveScript = hooks?.scripts.archive
+  const captured =
+    args.approvedArchiveHash !== undefined
+      ? captureApprovedArchive(repo, args.approvedArchiveHash)
+      : undefined
+  const archiveScript = captured ? captured.command : getEffectiveHooks(repo)?.scripts.archive
 
   // Precondition, not an advisory (#19334): both branches below stop PTYs and delete the
   // checkout, so a hook failure has to throw here — before either is reached.
   let archiveHookOverride: ArchiveHookOverride | undefined
-  if (archiveScript && !args.skipArchive) {
-    await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
-      const result = await runHook(
-        'archive',
-        canonicalWorktreePath,
-        repo,
-        undefined,
-        localWorktreeGitOptions
-      )
-      archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
-        worktreePath: canonicalWorktreePath,
-        result,
-        allowFailure: args.allowFailedArchiveHook === true
+  let archiveHookRan = false
+  let archiveHookSkipped: ArchiveHookSkipped | undefined
+  if (archiveScript) {
+    if (args.skipArchive || captured?.approved === false) {
+      archiveHookSkipped = { reason: 'skipped' }
+    } else if (await isCheckoutMissingGitLink(canonicalWorktreePath)) {
+      archiveHookSkipped = { reason: 'checkout-missing' }
+    } else {
+      await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
+        const result = captured
+          ? await runResolvedHook('archive', canonicalWorktreePath, repo, archiveScript)
+          : await runHook(
+              'archive',
+              canonicalWorktreePath,
+              repo,
+              undefined,
+              localWorktreeGitOptions
+            )
+        archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
+          worktreePath: canonicalWorktreePath,
+          result,
+          allowFailure: args.allowFailedArchiveHook === true
+        })
+        archiveHookRan = !archiveHookOverride
       })
-    })
+    }
   }
 
-  const result = await removeRegisteredLocalWorktree(
+  return removeRegisteredLocalWorktree(
     context,
     args,
     repo,
     repoId,
-    canonicalWorktreePath,
+    registeredWorktree,
     removalHostId,
     removedPushTarget,
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
-    deleteBranch
+    deleteBranch,
+    {
+      ...(archiveHookOverride ? { archiveHookOverride } : {}),
+      ...(archiveHookRan ? { archiveHookRan: true as const } : {}),
+      ...(archiveHookSkipped ? { archiveHookSkipped } : {})
+    }
   )
-  return archiveHookOverride ? { ...result, archiveHookOverride } : result
 }

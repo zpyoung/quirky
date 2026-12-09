@@ -249,10 +249,12 @@ describe('web worktree preload API', () => {
     const { installWebPreloadApi } = await import('./web-preload-api')
     installWebPreloadApi()
 
+    const approvedFolderArchiveHash = 'a'.repeat(64)
     await globals.window.api.worktrees.remove({
       worktreeId: 'repo-1::/workspace/locked',
       force: true,
-      skipArchive: false
+      skipArchive: false,
+      approvedFolderArchiveHash
     })
     await globals.window.api.worktrees.remove({
       worktreeId: 'repo-1::/workspace/dirty',
@@ -266,6 +268,7 @@ describe('web worktree preload API', () => {
         params: {
           worktree: 'id:repo-1::/workspace/locked',
           force: true,
+          approvedFolderArchiveHash,
           runHooks: true
         }
       },

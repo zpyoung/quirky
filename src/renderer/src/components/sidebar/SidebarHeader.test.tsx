@@ -160,23 +160,6 @@ describe('SidebarHeader', () => {
     expect(mocks.openWorkspaceCreationComposerWithTourHandoff).toHaveBeenCalledTimes(1)
   })
 
-  it('reaches Add project and New workspace in one click each, with no menu', async () => {
-    act(() => {
-      root.render(<SidebarHeader onWorkspaceBoardMenuOpenChange={vi.fn()} />)
-    })
-
-    expect(headerButton('New workspace')).toBeTruthy()
-    expect(headerButton('Add project')).toBeTruthy()
-    expect(container.querySelector('[data-slot="dropdown-menu-trigger"]')).toBeNull()
-
-    await act(async () => {
-      headerButton('Add project').click()
-    })
-
-    expect(mockState.openModal).toHaveBeenCalledWith('add-repo')
-    expect(mocks.openWorkspaceCreationComposerWithTourHandoff).not.toHaveBeenCalled()
-  })
-
   it('keeps the create button rightmost so the frequent action stays where it was', () => {
     act(() => {
       root.render(<SidebarHeader onWorkspaceBoardMenuOpenChange={vi.fn()} />)

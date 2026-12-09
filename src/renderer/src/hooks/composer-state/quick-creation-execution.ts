@@ -29,7 +29,7 @@ type QuickCreationExecutionInput = Pick<
   | 'settings'
   | 'sparseEnabled'
   | 'taskSourceContext'
->
+> & { selectedBranchIntent?: WorktreeCreationRequest['branchIntent'] }
 
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -38,6 +38,7 @@ import { useAppStore } from '@/store'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/host-workspace-status-columns'
 import { settleComposerSubmit } from '@/lib/composer-submit-cancellation'
 import { runBackgroundWorktreeCreation } from '@/lib/worktree-creation-flow'
+import type { ComposerCreateHandoff } from '@/lib/composer-create-handoff'
 import { translate } from '@/i18n/i18n'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/linked-work-item-context'
 import { buildQuickComposerStartup } from './quick-startup-plan'
@@ -64,6 +65,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
     resetForNextCreate,
     resolvedInitialWorkspaceStatus,
     selectedEphemeralVmRecipeId,
+    selectedBranchIntent,
     selectedRepoAgentLaunchFact,
     selectedRepoExecutionHostId,
     selectedRepoIsGit,
@@ -83,12 +85,15 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       workspaceNameSeed: string,
       workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
       repoId: string,
-      options?: QuickSubmitOptions
+      options?: QuickSubmitOptions,
+      handoff?: ComposerCreateHandoff
     ): Promise<void> => {
+      const isCancelled = handoff?.isCancelled ?? isSubmissionCancelled
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
-        workspaceNameSeed
+        workspaceNameSeed,
+        isCancelled
       )
 
       if (!prepared) {
@@ -139,7 +144,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
 
       const startupPolicySettlement = await settleComposerSubmit(
         persistSetupAgentStartupPolicy(),
-        isSubmissionCancelled
+        isCancelled
       )
 
       if (startupPolicySettlement.status === 'cancelled') {
@@ -219,6 +224,10 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         linkedLinearIssueWorkspaceId,
         linkedLinearIssueOrganizationUrlKey,
         branchNameOverride: effectiveBranchNameOverride,
+        branchIntent:
+          smartGitHubResolution.kind === 'none' && selectedRepoIsGit
+            ? selectedBranchIntent
+            : undefined,
         parentWorktreeId,
         // A lane's host-only column applies only when creating on that host.
         workspaceStatus:
@@ -256,7 +265,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         setupOnly: options?.setupOnly === true
       })
 
-      if (isSubmissionCancelled()) {
+      if (isCancelled()) {
         return
       }
 
@@ -264,7 +273,13 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         clearNewWorkspaceDraft()
       }
 
-      runBackgroundWorktreeCreation(request)
+      if (handoff) {
+        if (handoff.start(request)) {
+          return
+        }
+      } else {
+        runBackgroundWorktreeCreation(request)
+      }
 
       if (createMultiple) {
         resetForNextCreate()
@@ -289,6 +304,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       prepareQuickSubmit,
       resetForNextCreate,
       resolvedInitialWorkspaceStatus,
+      selectedBranchIntent,
       selectedEphemeralVmRecipeId,
       selectedRepoAgentLaunchFact,
       selectedRepoExecutionHostId,

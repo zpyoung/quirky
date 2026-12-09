@@ -33,6 +33,7 @@ import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
 import { TAG_COMMAND_SPECS } from './tag'
+import { WORKSPACE_CLEANUP_COMMAND_SPECS } from './workspace-cleanup'
 import { REVIEW_COMMAND_SPECS } from './review'
 import { AVATAR_COMMAND_SPECS } from './avatar'
 import { PAIR_COMMAND_SPECS } from './pair'
@@ -49,6 +50,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
+  ...WORKSPACE_CLEANUP_COMMAND_SPECS,
   ...REVIEW_COMMAND_SPECS,
   ...AVATAR_COMMAND_SPECS,
   ...PAIR_COMMAND_SPECS,

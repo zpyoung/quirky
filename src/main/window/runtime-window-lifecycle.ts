@@ -47,6 +47,7 @@ export function registerRuntimeWindowLifecycle(
     worktreeRemoteBranchConflict: (event) => send('worktree:remoteBranchConflict', event),
     reposChanged: () => send('repos:changed'),
     automationsChanged: (payload) => send('automations:changed', payload),
+    workspaceCleanupRunFinished: (run) => send('workspaceCleanup:runFinished', run),
     issuesChanged: (payload) => send(ISSUES_CHANGED_IPC_CHANNEL, payload),
     activateWorktree: (
       repoId,

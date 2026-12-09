@@ -5,6 +5,7 @@ import { TOGGLE_TERMINAL_PANE_EXPAND_EVENT } from '@/constants/terminal'
 import { NeedsYouTitlebarCount } from '../components/needs-you/NeedsYouTitlebarCount'
 import { useShortcutLabel } from '../hooks/useShortcutLabel'
 import { useAppStore } from '../store'
+import { selectActiveTerminalChromeState } from '../store/active-terminal-chrome-selector'
 import { hasCustomTitleBar } from './app-window-chrome'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 
@@ -34,12 +35,13 @@ export function RightSidebarToggle(): React.JSX.Element {
 /** The titlebar's center/right strip: the tab-strip portal slot and the trailing chrome buttons. */
 export function TitlebarMainStrip({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const handleToggleExpand = (): void => {
-    if (!layout.effectiveActiveTabId) {
+    const { effectiveActiveTabId } = selectActiveTerminalChromeState(useAppStore.getState())
+    if (!effectiveActiveTabId) {
       return
     }
     window.dispatchEvent(
       new CustomEvent(TOGGLE_TERMINAL_PANE_EXPAND_EVENT, {
-        detail: { tabId: layout.effectiveActiveTabId }
+        detail: { tabId: effectiveActiveTabId }
       })
     )
   }

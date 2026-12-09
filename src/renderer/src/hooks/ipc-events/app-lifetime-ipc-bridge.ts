@@ -3,6 +3,7 @@ import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pendin
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/runtime-host-status'
 import { getTabIdsAwaitingHostHydrationRemount } from '@/lib/parked-terminal-host-hydration'
 import { emitAutomationsChangedWindowEvent } from '@/lib/automations-changed-window-event'
+import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/lib/workspace-cleanup-run-finished-window-event'
 import { createBackgroundSleepingAgentWakeDispatcher } from '@/lib/wake-sleeping-agents-in-background'
 import { remoteRuntimeTerminalColorPush } from '@/runtime/remote-runtime-terminal-color-push'
 import { resetAgentHookCompletionNotificationCoordinators } from '../agent-hook-completion-notifications'
@@ -62,6 +63,13 @@ export function installAppLifetimeIpcEvents(): () => void {
   unsubs.push(
     window.api.automations.onChanged((payload) => emitAutomationsChangedWindowEvent(payload))
   )
+  if (window.api.workspaceCleanup?.onRunFinished) {
+    unsubs.push(
+      window.api.workspaceCleanup.onRunFinished((run) =>
+        emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId: null, run })
+      )
+    )
+  }
 
   const worktreeRuntime = createWorktreeEventRuntime(unsubs, isRuntimeEnvironmentActive)
   const statusApi = window.api.runtimeEnvironments

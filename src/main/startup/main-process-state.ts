@@ -17,6 +17,7 @@ import type { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
 import type { AgentAwakeService } from '../agent-awake-service'
 import type { CrashReportStore } from '../crash-reporting/crash-report-store'
 import type { AutomationService } from '../automations/service'
+import type { WorkspaceCleanupRunner } from '../workspace-cleanup-runner'
 import type { HeimdallKernelService } from '../fork-heimdall/kernel-service'
 import type { LoopService } from '../fork-loops/loop-service'
 import type { PluginService } from '../plugins/plugin-service'
@@ -96,6 +97,7 @@ export const mainProcessState = {
   watcherShutdownPromise: null as Promise<void> | null,
   watcherShutdownDone: false,
   automations: null as AutomationService | null,
+  workspaceCleanupRunner: null as WorkspaceCleanupRunner | null,
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null initializer to the slot's type, the idiom every sibling field uses.
   heimdall: null as HeimdallKernelService | null,
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null initializer to the slot's type, the idiom every sibling field uses.

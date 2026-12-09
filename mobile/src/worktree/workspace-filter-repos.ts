@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId } from '../../../src/shared/execution-host'
+import { isRepoHidden } from '../../../src/shared/hidden-projects'
 import { repoColor } from './repo-color'
 import { buildSectionRepoMap, type SectionRepo, type Worktree } from './workspace-list-sections'
 
@@ -30,7 +31,7 @@ export function buildFilterRepos(
   const seen = new Set<string>()
   return repos.flatMap((repo) => {
     const key = `${getRepoExecutionHostId(repo)}|${repo.id}`
-    if (seen.has(key)) {
+    if (isRepoHidden(repo) || seen.has(key)) {
       return []
     }
     seen.add(key)

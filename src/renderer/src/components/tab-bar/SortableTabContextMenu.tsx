@@ -181,7 +181,14 @@ export function SortableTabContextMenu({
             ? translate('auto.components.tab.bar.SortableTabContextMenu.417722e9c2', 'Unpin Tab')
             : translate('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
         </DropdownMenuItem>
-        <CopyTabIdMenuItem unifiedTabId={unifiedTabId} />
+        <CopyTabIdMenuItem
+          unifiedTabId={unifiedTabId}
+          target={
+            nativeChat
+              ? { kind: 'chat', quirkySessionId: nativeChat.sessionId }
+              : { kind: 'terminal', terminalTabId: tab.id }
+          }
+        />
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => !isPinned && onClose(tab.id)} disabled={isPinned}>
           <X className="size-3.5" />

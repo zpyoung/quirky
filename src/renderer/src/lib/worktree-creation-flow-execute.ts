@@ -9,10 +9,7 @@ import {
   prepareRequestForCreate
 } from '@/lib/ephemeral-vm-worktree-creation'
 import { getProvisionedRootCreateOptions } from '@/lib/provisioned-root-create-options'
-import {
-  formatWorkspaceCreateError,
-  getWorkspaceCreateErrorToastMessage
-} from '@/lib/workspace-create-error-format'
+import { formatWorkspaceCreateError } from '@/lib/workspace-create-error-format'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { WorktreeCreationRequest } from '@/lib/pending-worktree-creation'
 import { resolveBackendDraftStartup } from '@/lib/worktree-draft-startup-view-mode'
@@ -100,6 +97,8 @@ export async function executeWorktreeCreation(
         {
           setupOnly: preparedRequest.setupOnly,
           ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
+          ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
+          approvedSetupHash: preparedRequest.approvedSetupHash,
           executionHostId: creationHostId,
           ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),
           ...(preparedRequest.displayNameKind
@@ -133,12 +132,12 @@ export async function executeWorktreeCreation(
     if (preparedRequest.ephemeralVmRuntimeId) {
       await cleanupEphemeralVmRuntimeForFailedCreate(preparedRequest)
     }
-    const message = getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error))
+    const { message, help } = formatWorkspaceCreateError(error)
     // Why: an error must stay on the same creation surface that owns the faux
     // tab strip, rather than falling back to stale previous-workspace tabs.
     useAppStore.getState().updatePendingWorktreeCreation(creationId, {
       status: 'error',
-      error: message,
+      error: help ? `${message}\n${help}` : message,
       ...(preparedRequest.ephemeralVmRecipe ? { request } : {})
     })
     // Why: only toast when the panel isn't already showing this error (the user
@@ -178,6 +177,8 @@ export async function executeWorktreeCreation(
   if (shouldActivateOnCompletion && !structuredLaunch) {
     try {
       activation = activateAndRevealWorktree(worktree.id, {
+        worktreeCreationId: creationId,
+        ...(startupOpt ? { createNewTerminalForStartup: true } : {}),
         sidebarRevealBehavior: 'auto',
         ...onCreationHost,
         ...(windowStartup.agent !== null ? { agent: windowStartup.agent } : {}),
@@ -204,7 +205,7 @@ export async function executeWorktreeCreation(
         // Startup terminal ids and stamped agent tabs are the only safe primary
         // ids when activation returned no result.
         primaryTabId = verifiedLaunchTabId
-      } else if (existingTabs.length === 0) {
+      } else if (existingTabs.length === 0 || startupOpt) {
         try {
           primaryTabId = ensureWorktreeHasInitialTerminal(
             useAppStore.getState(),
@@ -214,7 +215,11 @@ export async function executeWorktreeCreation(
             preparedRequest.issueCommand,
             defaultTabs,
             // Activation failed before providing its promised surface, so recovery must seed one.
-            { ...onCreationHost, ...(backendSpawned && { backendStartupTerminalSpawned: true }) }
+            {
+              ...onCreationHost,
+              ...(backendSpawned ? { backendStartupTerminalSpawned: true } : {}),
+              ...(startupOpt ? { createNewTerminalForStartup: true } : {})
+            }
           )
         } catch (recoveryError) {
           console.error('worktree create: recovery seed failed', worktree.id, recoveryError)
@@ -254,6 +259,7 @@ export async function executeWorktreeCreation(
           {
             activateCreatedTabs: false,
             ...onCreationHost,
+            ...(startupOpt ? { createNewTerminalForStartup: true } : {}),
             ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
             ...(backendSpawned ? { backendStartupTerminalSpawned: true } : {})
           }

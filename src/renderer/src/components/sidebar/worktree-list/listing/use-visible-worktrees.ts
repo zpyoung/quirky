@@ -59,6 +59,7 @@ export function useVisibleSidebarWorktrees(args: {
   const workspaceReview = useWorkspaceReviewFilter(filterState)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
+  const repos = useAppStore((s) => s.repos)
   // Why: skip the clock entirely when the epoch is the opt-out sentinel, so a
   // sleeping-workspaces list cannot evict the sample the live lists share.
   const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
@@ -133,6 +134,7 @@ export function useVisibleSidebarWorktrees(args: {
       showArchivedWorkspaces,
       onlyWorktreeKeys,
       repoMap,
+      repos,
       workspaceHostScope,
       visibleWorkspaceHostIds,
       defaultHostId,
@@ -168,6 +170,7 @@ export function useVisibleSidebarWorktrees(args: {
     visibleWorkspaceHostIds,
     defaultHostId,
     repoMap,
+    repos,
     tabsByWorktree,
     ptyIdsByTabId,
     browserTabsByWorktree,

@@ -6,7 +6,7 @@ import type { SidebarFeedCatalog } from './sidebar-feed-rows'
 
 /** A repo as a served catalog or a host's repo.list names it, before the builder reads it. */
 export type SidebarCatalogRepo = ProjectSectionRepo &
-  Partial<Pick<Repo, 'badgeColor' | 'projectGroupId' | 'projectGroupOrder'>>
+  Partial<Pick<Repo, 'badgeColor' | 'projectGroupId' | 'projectGroupOrder' | 'hiddenAt'>>
 
 function catalogRepo(repo: SidebarCatalogRepo): Repo {
   return {
@@ -17,6 +17,7 @@ function catalogRepo(repo: SidebarCatalogRepo): Repo {
     addedAt: repo.addedAt ?? 0,
     ...(repo.connectionId !== undefined ? { connectionId: repo.connectionId } : {}),
     ...(repo.executionHostId ? { executionHostId: repo.executionHostId } : {}),
+    ...(repo.hiddenAt !== undefined ? { hiddenAt: repo.hiddenAt } : {}),
     ...(repo.projectGroupId ? { projectGroupId: repo.projectGroupId } : {}),
     ...(repo.projectGroupOrder !== undefined ? { projectGroupOrder: repo.projectGroupOrder } : {})
   }

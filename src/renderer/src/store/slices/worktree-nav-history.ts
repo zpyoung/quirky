@@ -93,7 +93,7 @@ function isSimpleViewEntry(
 }
 
 // Why: view entries count as live unconditionally — findWorktreeById can't resolve page sentinels.
-function isViewEntry(entry: WorktreeNavHistoryEntry): entry is WorktreeNavHistoryViewEntry {
+export function isViewEntry(entry: WorktreeNavHistoryEntry): entry is WorktreeNavHistoryViewEntry {
   return isSimpleViewEntry(entry) || typeof entry === 'object'
 }
 
@@ -148,7 +148,7 @@ function isLiveEntry(entry: WorktreeNavHistoryEntry, state: WorkspaceCatalog): b
   return findWorktreeById(state.worktreesByRepo, entry) !== undefined
 }
 
-function appendHistoryEntry(
+export function appendHistoryEntry(
   s: { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number },
   entry: WorktreeNavHistoryEntry
 ): { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number } {

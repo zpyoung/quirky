@@ -299,7 +299,7 @@ export class RuntimeProjectHostSetupController {
       const updated = store.updateRepo(
         repo,
         resolveImportedFolderProjectLink(
-          folderRemote,
+          { id: repo.id, gitRemoteIdentity: folderRemote.gitRemoteIdentity },
           args.projectId,
           existingProject?.providerIdentity ?? args.projectProviderIdentity
         )

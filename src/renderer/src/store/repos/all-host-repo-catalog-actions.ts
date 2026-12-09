@@ -181,6 +181,8 @@ export function createAllHostRepoCatalogActions(
           if (catalogResult.ok) {
             if (!applyCatalog(catalogResult.catalog, fence)) {
               failed = true
+            } else {
+              await options?.onHostLoaded?.(hostId)
             }
           } else {
             failed = true

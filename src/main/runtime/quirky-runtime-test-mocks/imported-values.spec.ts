@@ -40,7 +40,14 @@ import * as gitRunner from '../../git/runner'
 import { WORKTREE_PROCESS_SWEEP_TIMEOUT_MS } from '../worktree-teardown'
 import { WORKTREE_TEARDOWN_RPC_MARGIN_MS } from '../worktree-teardown-deadline'
 import { clearSubmodulePathsCacheForTests, listSubmodulePaths } from '../../git/status'
-import { getEffectiveHooks, hasHooksFile, loadHooks, parseQuirkyYaml, runHook } from '../../hooks'
+import {
+  getEffectiveHooks,
+  hasHooksFile,
+  loadHooks,
+  parseQuirkyYaml,
+  runHook,
+  runResolvedHook
+} from '../../hooks'
 import { createSetupRunnerScript, resolveSetupRunnerShell } from '../../worktree-runner-script'
 import {
   getEffectiveHooksFromConfig,
@@ -218,6 +225,7 @@ export const exportedResolveWorktreeScanCacheTtlMs = resolveWorktreeScanCacheTtl
 export const exportedReviewHeadRemoteRefComponent = reviewHeadRemoteRefComponent
 export const exportedRm = rm
 export const exportedRunHook = runHook
+export const exportedRunResolvedHook = runResolvedHook
 export const exportedSetRuntimeBrowserCommandsFactory = setRuntimeBrowserCommandsFactory
 export const exportedSetRuntimeBrowserUnavailableCause = setRuntimeBrowserUnavailableCause
 export const exportedSetRuntimeDesktopSurface = setRuntimeDesktopSurface

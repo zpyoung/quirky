@@ -1,12 +1,16 @@
+import { sortWorkspaceDescendantsFirst } from '@/lib/strict-descendant-path-index'
 import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
   WorkspaceCleanupRemoveOptions,
   WorkspaceCleanupRemoveResult
-} from '@/store/slices/workspace-cleanup'
+} from '@/store/slices/workspace-cleanup-removal'
 import {
+  areWorkspaceCleanupBlockersProvisional,
   getSkippedAncestorMessage,
-  isStrictWorkspaceCleanupDescendant,
+  getWorkspaceCleanupCandidatePathKey,
+  hasStrictWorkspaceCleanupAncestorIn,
+  WorkspaceCleanupBlockerIndex,
   type SkippedWorkspaceCleanupAncestor
 } from './workspace-cleanup-ancestor-skips'
 import {
@@ -29,12 +33,15 @@ type WorkspaceCleanupRemoveCandidates = (
 
 type PostBatchLateSettlementState = {
   skippedAncestors: SkippedWorkspaceCleanupAncestor[]
-  failedCandidates: WorkspaceCleanupCandidate[]
+  blockerIndex: WorkspaceCleanupBlockerIndex
   failures: WorkspaceCleanupFailure[]
+  supersededTimeouts: WeakSet<WorkspaceCleanupFailure>
   provisionallyBlocked: Set<WorkspaceCleanupCandidate>
   removeCandidates: WorkspaceCleanupRemoveCandidates | null
   removalTimeoutMs: number
   removalSettlementGraceMs: number
+  canRetryAncestor?: (identity: string) => boolean
+  onRowStarted: ((candidate: WorkspaceCleanupCandidate) => void) | undefined
 }
 
 export type PostBatchLateSettlementResultReporter = (
@@ -48,49 +55,66 @@ export type PostBatchLateSettlementReporterSelector = (
 
 export function createPostBatchLateSettlementReporter({
   skippedAncestors,
-  failedCandidates,
   provisionallyBlocked,
   removeCandidates,
   removalTimeoutMs,
   removalSettlementGraceMs,
-  reportResult
+  reportResult,
+  canRetryAncestor,
+  onRowStarted
 }: {
   skippedAncestors: readonly SkippedWorkspaceCleanupAncestor[]
-  failedCandidates: readonly WorkspaceCleanupCandidate[]
   provisionallyBlocked: ReadonlySet<WorkspaceCleanupCandidate>
   removeCandidates: WorkspaceCleanupRemoveCandidates
   removalTimeoutMs: number
   removalSettlementGraceMs: number
   reportResult: PostBatchLateSettlementResultReporter
+  canRetryAncestor?: (identity: string) => boolean
+  /** Fires when an unblocked ancestor's automatic delete starts, so its row starts a new generation. */
+  onRowStarted?: (candidate: WorkspaceCleanupCandidate) => void
 }): PostBatchLateSettlementReporterSelector {
-  // Why: detached IPC promises can outlive the dialog; retain only unresolved
-  // blockers and provisional skips, not the completed batch's result arrays.
+  // Detached IPC may outlive the dialog; retain unresolved blockers/skips, never completed result arrays.
   const retainedSkippedAncestors = skippedAncestors
     .filter((entry) => entry.provisional)
     .map((entry) => ({ ...entry, failure: { ...entry.failure } }))
-  const retainedCandidates = failedCandidates.filter(
-    (candidate) =>
-      provisionallyBlocked.has(candidate) &&
-      retainedSkippedAncestors.some(
-        (entry) =>
-          getWorkspaceCleanupCandidateIdentity(entry.candidate) ===
-            getWorkspaceCleanupCandidateIdentity(candidate) ||
-          isStrictWorkspaceCleanupDescendant(entry.candidate, candidate)
+  const blockerIndex = new WorkspaceCleanupBlockerIndex()
+  const retainedCandidates = new Set<WorkspaceCleanupCandidate>()
+  const retainedCandidateIdentities = new Set<string>()
+  if (retainedSkippedAncestors.length > 0) {
+    const ancestorPaths = new Set(
+      retainedSkippedAncestors.map(({ candidate }) =>
+        getWorkspaceCleanupCandidatePathKey(candidate)
       )
-  )
+    )
+    for (const { candidate } of retainedSkippedAncestors) {
+      retainedCandidates.add(candidate)
+    }
+    for (const candidate of provisionallyBlocked) {
+      if (
+        retainedCandidates.has(candidate) ||
+        hasStrictWorkspaceCleanupAncestorIn(candidate, ancestorPaths)
+      ) {
+        retainedCandidates.add(candidate)
+        retainedCandidateIdentities.add(getWorkspaceCleanupCandidateIdentity(candidate))
+        blockerIndex.add(candidate)
+      }
+    }
+  }
   const state: PostBatchLateSettlementState = {
     skippedAncestors: retainedSkippedAncestors,
-    failedCandidates: retainedCandidates,
+    blockerIndex,
     failures: retainedSkippedAncestors.map((entry) => entry.failure),
-    provisionallyBlocked: new Set(retainedCandidates),
+    supersededTimeouts: new WeakSet(),
+    provisionallyBlocked: retainedCandidates,
     removeCandidates,
     removalTimeoutMs,
-    removalSettlementGraceMs
+    removalSettlementGraceMs,
+    canRetryAncestor,
+    onRowStarted
   }
   let reconcileChain: Promise<void> = Promise.resolve()
   const reportLateSettlement: WorkspaceCleanupLateSettlementReporter = (candidate, result) => {
-    // Why: queue reconciliation before reporting so a presentation-layer error
-    // cannot suppress ancestor retries; the report still runs synchronously.
+    // Queue reconciliation before synchronous reporting so presentation errors cannot suppress ancestor retries.
     reconcileChain = reconcileChain
       .then(async () => {
         const reconciled = await reconcilePostBatchLateSettlement(
@@ -99,8 +123,11 @@ export function createPostBatchLateSettlementReporter({
           result,
           reportLateSettlement
         )
-        if (reconciled.result.removedIds.length > 0 || reconciled.result.failures.length > 0) {
-          reportResult(reconciled.result, reconciled.pendingSettlementFailures)
+        const failures = reconciled.result.failures.filter(
+          (failure) => !state.supersededTimeouts.has(failure)
+        )
+        if (reconciled.result.removedIds.length > 0 || failures.length > 0) {
+          reportResult({ ...reconciled.result, failures }, reconciled.pendingSettlementFailures)
         }
       })
       .catch((error: unknown) => {
@@ -108,9 +135,6 @@ export function createPostBatchLateSettlementReporter({
       })
     reportResult(result)
   }
-  const retainedCandidateIdentities = new Set(
-    retainedCandidates.map((candidate) => getWorkspaceCleanupCandidateIdentity(candidate))
-  )
   const reportWithoutReconciliation: WorkspaceCleanupLateSettlementReporter = (
     _candidate,
     result
@@ -133,13 +157,11 @@ async function reconcilePostBatchLateSettlement(
   pendingSettlementFailures?: ReadonlySet<WorkspaceCleanupFailure>
 }> {
   const settledIdentity = getWorkspaceCleanupCandidateIdentity(settledCandidateIdentity)
-  const settledCandidate = state.failedCandidates.find(
-    (candidate) => getWorkspaceCleanupCandidateIdentity(candidate) === settledIdentity
-  )
+  const settledCandidate = state.blockerIndex.findByIdentity(settledIdentity)
   if (settledCandidate) {
     state.provisionallyBlocked.delete(settledCandidate)
     if (lateResult.failures.length === 0) {
-      removeArrayEntry(state.failedCandidates, settledCandidate)
+      state.blockerIndex.remove(settledCandidate)
     }
   }
 
@@ -147,39 +169,38 @@ async function reconcilePostBatchLateSettlement(
   const removedIdentities: string[] = []
   const lateFailures: WorkspaceCleanupFailure[] = []
   const pendingSettlementFailures = new Set<WorkspaceCleanupFailure>()
-  const findBlockingDescendants = (
-    candidate: WorkspaceCleanupCandidate
-  ): WorkspaceCleanupCandidate[] =>
-    state.failedCandidates.filter((failedCandidate) =>
-      isStrictWorkspaceCleanupDescendant(candidate, failedCandidate)
-    )
 
   const { unblocked, updatedFailures } = reclassifySkippedWorkspaceCleanupAncestors({
     skippedAncestors: state.skippedAncestors,
-    findBlockingDescendants,
+    blockerIndex: state.blockerIndex,
     provisionallyBlocked: state.provisionallyBlocked,
-    failedCandidates: state.failedCandidates,
     failures: state.failures
   })
   lateFailures.push(...updatedFailures)
 
-  // Why: deepest descendants first so a failed parent re-blocks its ancestors
-  // before those ancestors are retried.
-  unblocked.sort((a, b) => b.path.length - a.path.length)
-  for (const ancestor of unblocked) {
-    const blockers = findBlockingDescendants(ancestor)
-    if (blockers.length > 0) {
-      const provisional = blockers.every((blocker) => state.provisionallyBlocked.has(blocker))
+  // Retry deepest descendants first so failed parents block ancestors before their retries.
+  for (const ancestor of sortWorkspaceDescendantsFirst(unblocked)) {
+    if (state.canRetryAncestor?.(getWorkspaceCleanupCandidateIdentity(ancestor)) === false) {
+      state.blockerIndex.add(ancestor)
+      continue
+    }
+    const blockers = state.blockerIndex.findDescendants(ancestor)
+    if (blockers?.size) {
+      const provisional = areWorkspaceCleanupBlockersProvisional(
+        blockers,
+        state.provisionallyBlocked
+      )
       const failure: WorkspaceCleanupFailure = {
         worktreeId: ancestor.worktreeId,
         executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
         displayName: ancestor.displayName,
+        ...(provisional ? { provisional: true } : {}),
         message: getSkippedAncestorMessage(provisional)
       }
       if (provisional) {
         state.provisionallyBlocked.add(ancestor)
       }
-      state.failedCandidates.push(ancestor)
+      state.blockerIndex.add(ancestor)
       state.skippedAncestors.push({ candidate: ancestor, failure, provisional })
       state.failures.push(failure)
       lateFailures.push(failure)
@@ -192,11 +213,12 @@ async function reconcilePostBatchLateSettlement(
     }
     let removal: Promise<WorkspaceCleanupRemoveResult>
     try {
+      state.onRowStarted?.(ancestor)
       removal = removeCandidates([ancestor.worktreeId], {
         approvedCandidates: [ancestor]
       })
     } catch (error: unknown) {
-      state.failedCandidates.push(ancestor)
+      state.blockerIndex.add(ancestor)
       lateFailures.push({
         worktreeId: ancestor.worktreeId,
         executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
@@ -212,12 +234,16 @@ async function reconcilePostBatchLateSettlement(
     )
     if (outcome.status === 'unresolved') {
       const timeoutFailure = getWorkspaceCleanupTimeoutFailure(ancestor)
-      state.failedCandidates.push(ancestor)
+      state.blockerIndex.add(ancestor)
       state.provisionallyBlocked.add(ancestor)
       lateFailures.push(timeoutFailure)
       pendingSettlementFailures.add(timeoutFailure)
       const tracker = trackWorkspaceCleanupLateSettlement(outcome.settlement, ancestor, () => {})
-      tracker.detach(reportLateSettlement)
+      tracker.detach((candidate, result) => {
+        // This result can reach Browse before an accumulated timeout from the same retry.
+        state.supersededTimeouts.add(timeoutFailure)
+        reportLateSettlement(candidate, result)
+      })
       continue
     }
     const result =
@@ -239,7 +265,7 @@ async function reconcilePostBatchLateSettlement(
     removedIds.push(...result.removedIds)
     removedIdentities.push(...(result.removedIdentities ?? []))
     if (result.failures.length > 0) {
-      state.failedCandidates.push(ancestor)
+      state.blockerIndex.add(ancestor)
       lateFailures.push(...result.failures)
     }
   }
@@ -256,18 +282,11 @@ function releaseSettledPostBatchState(state: PostBatchLateSettlementState): void
   if (state.skippedAncestors.some((entry) => entry.provisional)) {
     return
   }
-  // Why: once no provisional ancestor can change, remaining late settlements
-  // only report themselves and must not pin removal or candidate state.
+  // Once ancestor state cannot change, remaining settlements report independently without retaining batch/candidate state.
   state.skippedAncestors.length = 0
-  state.failedCandidates.length = 0
+  state.blockerIndex.clear()
   state.failures.length = 0
   state.provisionallyBlocked.clear()
   state.removeCandidates = null
-}
-
-function removeArrayEntry<T>(entries: T[], entry: T): void {
-  const index = entries.indexOf(entry)
-  if (index !== -1) {
-    entries.splice(index, 1)
-  }
+  state.onRowStarted = undefined
 }

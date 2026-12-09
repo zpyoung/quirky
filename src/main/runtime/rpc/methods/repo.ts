@@ -6,7 +6,11 @@ import {
   includesQualifiedSearchRefs,
   projectRepoSearchRefsForClient
 } from './repo-search-ref-projection'
-import { RepoSelector, RepoShow } from '../../../../shared/rpc-contract/github-repo-target-params'
+import {
+  RepoHooksCheck,
+  RepoSelector,
+  RepoShow
+} from '../../../../shared/rpc-contract/github-repo-target-params'
 import { hostQualifiedRepoSelector } from '../../runtime-repo-selector'
 import {
   projectRepoResultVisibilityForClient,
@@ -287,8 +291,8 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.hooksCheck',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.checkRepoHooks(params.repo)
+    params: RepoHooksCheck,
+    handler: async (params, { runtime }) => runtime.checkRepoHooks(params.repo, params.setupBaseRef)
   }),
   defineMethod({
     name: 'repo.setupScriptImports',
