@@ -58,6 +58,15 @@ import { retainUnretainedQuirkydMigrationSources } from '../../ssh/quirkyd-migra
 import { reconcileManagedQuirkydSshTargets } from '../../ssh/quirkyd-retained-source'
 import { installQuirkydMigrationScrollbackRetention } from '../../ssh/quirkyd-migration-scrollback-retention-wiring'
 import { getAppEnvironment } from '../../../shared/app-environment'
+import {
+  onLastBridgedTerminalExit,
+  retryMoveAfterLastBridgedExit
+} from '../../ssh/legacy-relay/legacy-relay-move-retry'
+import {
+  getSshHostServerStatus,
+  isSshHostKeptForBridgedTerminals
+} from '../../ssh/ssh-host-server-status'
+import { connectTarget } from './ssh-connect-flow'
 import { registerLegacyRelayBridgeIpc } from '../../ssh/legacy-relay/legacy-relay-bridge-ipc'
 import {
   disposeDesktopBrowserBridge,
@@ -144,6 +153,18 @@ export function registerSshHandlers(
     connection: (targetId) => connectionManager?.getConnection(targetId) ?? null,
     runtime: () => runtime ?? null
   })
+  // COMPAT(legacy-relay-bridge): the move waited only on those terminals; finish it.
+  onLastBridgedTerminalExit(
+    (targetId) =>
+      void retryMoveAfterLastBridgedExit(targetId, {
+        waitingOnBridgedTerminals: (id) =>
+          connectionManager?.getState(id)?.status === 'connected' &&
+          isSshHostKeptForBridgedTerminals(getSshHostServerStatus(id)),
+        connectInFlight: (id) => connectInFlight.get(id)?.promise,
+        connect: (id) => connectTarget(id, { quiet: true })
+      })
+  )
+
 
   if (runtime) {
     installDesktopBrowserBridge({
