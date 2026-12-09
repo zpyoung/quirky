@@ -81,13 +81,26 @@ async function readRemoteUrls(
   }
 }
 
+const LIVE_REMOTE_HEAD_TIMEOUT_MS = 10_000
+
 async function readLiveRemoteDefaultBranch(
   runGit: GitCommandRunner,
   repository: string
 ): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const { stdout } = await runGit(['ls-remote', '--symref', '--', repository, 'HEAD'])
-    for (const line of stdout.split(/\r?\n/)) {
+    // an unreachable or credential-prompting remote must not stall Push; null falls back to local refs.
+    const timedOut = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), LIVE_REMOTE_HEAD_TIMEOUT_MS)
+    })
+    const result = await Promise.race([
+      runGit(['ls-remote', '--symref', '--', repository, 'HEAD']),
+      timedOut
+    ])
+    if (result === null) {
+      return null
+    }
+    for (const line of result.stdout.split(/\r?\n/)) {
       const match = /^ref:\s+refs\/heads\/(.+?)\s+HEAD$/.exec(line.trim())
       if (match?.[1]) {
         return match[1]
@@ -96,6 +109,8 @@ async function readLiveRemoteDefaultBranch(
     return null
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
 }
 
