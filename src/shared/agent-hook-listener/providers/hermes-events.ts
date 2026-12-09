@@ -36,6 +36,23 @@ const HERMES_TURN_LIFECYCLE_EVENTS = new Set<unknown>([
   'post_llm_call'
 ])
 
+// Hermes' post-turn memory/skill review fires tool hooks with no turn of its own.
+function admitsHermesEvent(state: HookListenerState, paneKey: string, eventName: unknown): boolean {
+  if (eventName === 'pre_llm_call') {
+    state.hermesTurnByPaneKey.set(paneKey, { ended: false })
+    return true
+  }
+  const turn = state.hermesTurnByPaneKey.get(paneKey)
+  if (eventName === 'post_llm_call' || eventName === 'on_session_end') {
+    if (turn) {
+      turn.ended = true
+    }
+    return true
+  }
+  const isToolEvent = eventName === 'pre_tool_call' || eventName === 'post_tool_call'
+  return !(isToolEvent && turn?.ended)
+}
+
 export function normalizeHermesEvent(
   state: HookListenerState,
   eventName: unknown,
@@ -49,6 +66,9 @@ export function normalizeHermesEvent(
     return null
   }
   if (HERMES_TURN_LIFECYCLE_EVENTS.has(eventName) && hookPayload.platform === 'subagent') {
+    return null
+  }
+  if (!admitsHermesEvent(state, paneKey, eventName)) {
     return null
   }
 
