@@ -19,6 +19,7 @@ import {
   bareMailbox,
   BOT_REPLY_HEADER,
   gmailMessage,
+  messageAddresses,
   messageDetails,
   messageText,
   type GmailMessage
@@ -52,6 +53,8 @@ export type GmailLabel = { id: string; name: string }
 export type GmailPollInput = {
   cursor: GmailCursor | null
   filter?: GmailFilter
+  /** If provided, skip other senders before fetching bodies; the account itself is still classified. */
+  allowedInboundSenders?: readonly string[]
   onMessage: (message: GmailMessage) => Promise<void>
   signal?: AbortSignal
 }
@@ -124,7 +127,13 @@ export class GmailClient {
   }
 
   /** Null starts now; a failed callback leaves the previous cursor usable for replay. */
-  async poll({ cursor, filter, onMessage, signal }: GmailPollInput): Promise<GmailCursor> {
+  async poll({
+    cursor,
+    filter,
+    allowedInboundSenders,
+    onMessage,
+    signal
+  }: GmailPollInput): Promise<GmailCursor> {
     const accountEmail = this.#credentials.accountEmail
     const checkedAt = Date.now()
     if (!cursor) {
@@ -138,16 +147,32 @@ export class GmailClient {
     const subject = filter?.subject?.trim().toLowerCase()
     const label = filter?.label?.trim()
     const labelId = label ? await this.#labelId(label, signal) : undefined
+    let allowed: Set<string> | undefined
+    if (allowedInboundSenders) {
+      allowed = new Set()
+      for (const entry of allowedInboundSenders) {
+        const mailbox = filterMailbox(entry)
+        if (mailbox) {
+          allowed.add(mailbox)
+        }
+      }
+    }
     const seen = new Set<string>()
     const deliver = async (id: string, after?: bigint): Promise<void> => {
       if (seen.has(id)) {
         return
       }
       seen.add(id)
-      if (after !== undefined) {
+      if (after !== undefined || allowed) {
         const metadata = await this.#message(id, 'metadata', signal)
-        if (!metadata || BigInt(metadata.historyId) <= after) {
+        if (!metadata || (after !== undefined && BigInt(metadata.historyId) <= after)) {
           return
+        }
+        if (allowed) {
+          const { from } = messageAddresses(metadata)
+          if (from !== accountEmail && (!from || !allowed.has(from))) {
+            return
+          }
         }
       }
       const message = await this.#message(id, 'full', signal)
@@ -162,16 +187,17 @@ export class GmailClient {
       ) {
         return
       }
-      let senderVerified = details.isOwner
+      let signedMessageId: string | null = null
       if (
         !details.labelIds.includes('SENT') &&
         details.from &&
         message.payload.headers?.some(({ name }) => /^(dkim-signature|arc-seal)$/i.test(name))
       ) {
-        senderVerified = await this.#verifyInbound(
+        signedMessageId = await this.#verifyInbound(
           message,
           details.from,
           recipient ?? accountEmail,
+          Boolean(subject),
           signal
         )
       }
@@ -180,7 +206,12 @@ export class GmailClient {
         return (await this.#request(path, attachmentResult, { signal })).data
       })
       assertActive(signal)
-      await onMessage({ ...details, text, senderVerified })
+      await onMessage({
+        ...details,
+        text,
+        signedMessageId,
+        senderVerified: details.isOwner || signedMessageId !== null
+      })
     }
     const latest = await this.#pollHistory(cursor.historyId, labelId, deliver, signal)
     if (latest !== null) {
@@ -243,14 +274,15 @@ export class GmailClient {
     { id, threadId }: GmailMessageRef,
     from: string,
     recipient: string,
+    subjectFiltered: boolean,
     signal?: AbortSignal
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const query = new URLSearchParams({ format: 'raw', fields: 'id,threadId,raw' })
     const message = await gmailFind(() =>
       this.#request(`messages/${id}`, rawMessage, { query, signal })
     )
     if (!message) {
-      return false
+      return null
     }
     if (message.id !== id || message.threadId !== threadId) {
       throw new Error('Google returned a different Gmail message than requested.')
@@ -259,6 +291,7 @@ export class GmailClient {
       Buffer.from(message.raw, 'base64url'),
       from,
       recipient,
+      subjectFiltered,
       this.#resolveTxt
     )
   }

@@ -4,6 +4,7 @@ import {
   bareMailbox,
   BOT_REPLY_HEADER,
   messageAddresses,
+  parseMessageId,
   unfold,
   uniqueHeader,
   type GmailProviderMessage
@@ -88,7 +89,7 @@ function mime(reply: ReplyContent): string {
     bareMailbox(accountEmail) !== accountEmail ||
     bareMailbox(recipient) !== recipient ||
     !gmailId.safeParse(threadId).success ||
-    !validMessageId(inReplyTo) ||
+    parseMessageId(inReplyTo) !== inReplyTo ||
     unfold(subject) !== subject
   ) {
     throw new Error('Gmail reply needs a valid mailbox, thread, subject and parent Message-ID.')
@@ -114,14 +115,6 @@ function mime(reply: ReplyContent): string {
       ''
     ].join('\r\n')
   ).toString('base64url')
-}
-
-function validMessageId(id: string): boolean {
-  return (
-    id.length <= 250 &&
-    !/\s/.test(id) &&
-    /^<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9.-]+>$/.test(id)
-  )
 }
 
 function subjectHeader(subject: string): string {

@@ -52,7 +52,8 @@ const history = (ids: string[], historyId = next) => ({
 
 function clientFor(
   route: (resource: string, url: URL, init?: RequestInit) => Response | Promise<Response>,
-  resolveTxt?: GmailResolveTxt
+  resolveTxt?: GmailResolveTxt,
+  accountEmail = owner
 ) {
   const fetch: GmailFetch = async (address, init) => {
     const url = new URL(address)
@@ -60,34 +61,50 @@ function clientFor(
       return Response.json({ access_token: 'fixture-access', expires_in: 3600 })
     }
     if (url.pathname.endsWith('/profile')) {
-      return Response.json({ emailAddress: owner, historyId: next })
+      return Response.json({ emailAddress: accountEmail, historyId: next })
     }
     return route(url.pathname.split('/users/me/')[1], url, init)
   }
-  return new GmailClient(credentials, { fetch, ...(resolveTxt && { resolveTxt }) })
+  return new GmailClient(
+    { ...credentials, accountEmail },
+    { fetch, ...(resolveTxt && { resolveTxt }) }
+  )
 }
 
 describe('Gmail polling', () => {
   it('accepts directly signed or Google-sealed aligned mail, not forged results or changed content', async () => {
+    const consumerOwner = 'ada@gmail.com'
+    const authoredId = '<review@vendors.example>'
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 1024 })
     const pem = privateKey.export({ type: 'pkcs8', format: 'pem' })
     const dnsKey = `v=DKIM1; k=rsa; p=${publicKey.export({ type: 'spki', format: 'der' }).toString('base64')}`
     const headerList = 'from:to:message-id:subject'
-    const original = (sender: string, to = owner) =>
+    const original = (sender: string, to = consumerOwner) =>
       [
         `From: ${sender}`,
         `To: ${to}`,
-        'Message-ID: <review@vendors.example>',
+        `Message-ID: ${authoredId}`,
         'Subject: Vendor update',
         '',
         'Please review the update.',
         ''
       ].join('\r\n')
-    const signed = async (text: string, signingDomain: string, maxBodyLength?: number) => {
+    const signed = async (
+      text: string,
+      signingDomain: string,
+      maxBodyLength?: number,
+      headers = headerList
+    ) => {
       const { signatures, errors } = await dkimSign(text, {
         strict: true,
         signatureData: [
-          { signingDomain, selector: 'approved', privateKey: pem, headerList, maxBodyLength }
+          {
+            signingDomain,
+            selector: 'approved',
+            privateKey: pem,
+            headerList: headers,
+            maxBodyLength
+          }
         ]
       })
       expect(errors).toEqual([])
@@ -111,6 +128,7 @@ describe('Gmail polling', () => {
     )
     const raw = new Map([
       ['direct', direct],
+      ['direct-reinserted', direct],
       ['google', google],
       ['google-dkim', await seal('google.com', 'dkim=pass header.d=vendors.example')],
       [
@@ -143,8 +161,22 @@ describe('Gmail polling', () => {
       ['wrong-recipient', await signed(original(vendor, 'other@example.com'), 'vendors.example')],
       ['unsigned-body-tail', await signed(original(vendor), 'vendors.example', 5)],
       ['changed-body', direct.replace('Please review', 'Please delete')],
+      ['changed-id', direct.replace(authoredId, '<forged@vendors.example>')],
+      ['duplicate-subject', `Subject: Vendor update\r\n${direct}`],
+      [
+        'unsigned-subject',
+        (
+          await signed(
+            original(vendor).replace('Vendor update', 'Unrelated'),
+            'vendors.example',
+            undefined,
+            'from:to:message-id'
+          )
+        ).replace('Unrelated', 'Vendor update')
+      ],
+      ['duplicate-id', `Message-ID: <forged@vendors.example>\r\n${direct}`],
       ['duplicate-from', `From: ${vendor}\r\n${direct}`],
-      ['inbound-owner-claim', await signed(original(owner), 'example.com')]
+      ['inbound-owner-claim', await signed(original(consumerOwner), 'gmail.com')]
     ])
     const client = clientFor(
       (path, url) => {
@@ -152,7 +184,7 @@ describe('Gmail polling', () => {
           return Response.json(history([...raw.keys()]))
         }
         const id = path.slice('messages/'.length)
-        const from = id === 'inbound-owner-claim' ? owner : vendor
+        const from = id === 'inbound-owner-claim' ? consumerOwner : vendor
         const wire = raw.get(id) ?? ''
         const item = message(id, [
           ['From', from],
@@ -167,8 +199,11 @@ describe('Gmail polling', () => {
                 payload: {
                   ...item.payload,
                   headers: item.payload.headers.map((header) =>
-                    header.name === 'To' && id === 'wrong-recipient'
-                      ? { ...header, value: 'other@example.com' }
+                    header.name === 'To'
+                      ? {
+                          ...header,
+                          value: id === 'wrong-recipient' ? 'other@example.com' : consumerOwner
+                        }
                       : header
                   ),
                   body: { data: bodyData(wire.split('\r\n\r\n')[1] ?? '') }
@@ -177,13 +212,15 @@ describe('Gmail polling', () => {
         )
       },
       async (name) => {
-        expect(name).toMatch(/^approved\._domainkey\.(google\.com|vendors\.example|example\.com)$/)
+        expect(name).toMatch(/^approved\._domainkey\.(google\.com|vendors\.example|gmail\.com)$/)
         return [[dnsKey]]
-      }
+      },
+      consumerOwner
     )
     const received: GmailMessage[] = []
     await client.poll({
-      cursor,
+      cursor: { ...cursor, accountEmail: consumerOwner },
+      filter: { subject: 'update' },
       onMessage: async (mail) => {
         received.push(mail)
       }
@@ -191,14 +228,61 @@ describe('Gmail polling', () => {
     expect(
       received
         .filter((mail) => mail.senderVerified)
-        .map(({ id, from, isOwner }) => [id, from, isOwner])
+        .map(({ id, from, isOwner, signedMessageId }) => [id, from, isOwner, signedMessageId])
     ).toEqual([
-      ['direct', vendor, false],
-      ['google', vendor, false],
-      ['google-dkim', vendor, false],
-      ['inbound-owner-claim', owner, false]
+      ['direct', vendor, false, authoredId],
+      ['direct-reinserted', vendor, false, authoredId],
+      ['google', vendor, false, authoredId],
+      ['google-dkim', vendor, false, authoredId],
+      ['inbound-owner-claim', consumerOwner, false, authoredId]
     ])
+    expect(
+      received.filter((mail) => !mail.senderVerified).every((mail) => mail.signedMessageId === null)
+    ).toBe(true)
     expect(received.map(({ id }) => id)).toEqual([...raw.keys()])
+  })
+
+  it('skips full and raw messages and body attachments for senders outside the allowlist', async () => {
+    const client = clientFor((path, url) => {
+      if (path === 'labels') {
+        return Response.json({ labels: [{ id: 'Label_1', name: 'vendors' }] })
+      }
+      if (path === 'history') {
+        return Response.json(history(['unrelated', 'vendor', 'owner']))
+      }
+      if (path === 'messages/unrelated') {
+        expect(url.searchParams.get('format')).toBe('metadata')
+        return Response.json(
+          message('unrelated', [['From', `\"${vendor}\" <elsewhere@vendors.example>`]], ['Label_1'])
+        )
+      }
+      if (path === 'messages/vendor') {
+        return Response.json(message('vendor', [['From', vendor]], ['Label_1']))
+      }
+      if (path === 'messages/owner') {
+        return Response.json(message('owner', [['From', owner]], ['SENT', 'Label_1']))
+      }
+      throw new Error('unexpected Gmail request')
+    })
+    const received: string[] = []
+    const onMessage = async ({ id }: GmailMessage) => {
+      received.push(id)
+    }
+    await client.poll({
+      cursor,
+      filter: { label: 'vendors' },
+      allowedInboundSenders: [vendor],
+      onMessage
+    })
+    expect(received).toEqual(['vendor', 'owner'])
+    received.length = 0
+    await client.poll({
+      cursor,
+      filter: { label: 'vendors' },
+      allowedInboundSenders: [],
+      onMessage
+    })
+    expect(received).toEqual(['owner'])
   })
 
   it('keeps sender claims separate from mailbox authority and excludes the bot’s own replies', async () => {

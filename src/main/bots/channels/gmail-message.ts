@@ -26,6 +26,15 @@ export function unfold(value: string): string | null {
   return unfolded
 }
 
+export function parseMessageId(value: string): string | null {
+  const id = unfold(value)?.trim()
+  if (!id || id.length > 250 || !id.startsWith('<') || !id.endsWith('>')) {
+    return null
+  }
+  const at = id.indexOf('@')
+  return at > 1 && dotAtom.test(id.slice(1, at)) && dotAtom.test(id.slice(at + 1, -1)) ? id : null
+}
+
 /** Only one well-formed angle address or bare dot-atom per entry. No groups or obsolete routes. */
 export function mailboxes(value: string): string[] {
   const input = unfold(value)
@@ -126,6 +135,8 @@ export type GmailProviderMessage = z.infer<typeof gmailMessage>
 export type GmailMessage = {
   id: string
   threadId: string
+  /** Original RFC Message-ID covered by verified inbound authentication; null otherwise. */
+  signedMessageId: string | null
   from: string | null
   to: string[]
   labelIds: string[]
@@ -164,12 +175,12 @@ export function messageAddresses(message: GmailProviderMessage) {
 export function messageDetails(
   message: GmailProviderMessage,
   owner: string
-): Omit<GmailMessage, 'text' | 'senderVerified'> | null {
+): Omit<GmailMessage, 'text' | 'senderVerified' | 'signedMessageId'> | null {
   if (message.labelIds.some((label) => IGNORED_LABELS.includes(label))) {
     return null
   }
   const { from, to } = messageAddresses(message)
-  // Only the provider's SENT label can elevate this to the owner's individual identity.
+  // Receiver-side domain authentication, including gmail.com DKIM, is not individual mailbox proof.
   const isOwner = message.labelIds.includes('SENT') && from === owner
   if (isOwner && uniqueHeader(message.payload, BOT_REPLY_HEADER) === '1') {
     return null
