@@ -3,7 +3,10 @@ import { resolveAgentStatusIdentity } from './agent-status-identity'
 import { sameAgentStatusTerminalOwner } from './agent-status-terminal-owner'
 import { normalizeAgentStatusPayload, type AgentMainAgentStatus } from './agent-status-types'
 import type { AgentHookSource } from './agent-hook-relay'
-import { readPaneProviderSession } from './agent-hook-listener/pane-provider-session'
+import {
+  readHookStatusAdmissionSession,
+  readPaneProviderSession
+} from './agent-hook-listener/pane-provider-session'
 import { readClaudeBatchSettledRequests } from './agent-hook-listener/claude-settled-permission-requests'
 import { withClaudeToolRequestId } from './agent-hook-listener/claude-tool-request-identity'
 import {
@@ -78,7 +81,14 @@ export function normalizeHookPayload(
     // verbatim through the shared transport rather than re-stated as a form field.
     // Scoped so another provider's unrelated `event` key cannot become an event name.
     (source === 'jcode' ? hookPayloadRecord.event : undefined)
-  const providerSession = readPaneProviderSession(state, source, stampedPaneKey, hookPayloadRecord)
+  const providerSession = readPaneProviderSession(
+    state,
+    source,
+    stampedPaneKey,
+    hookPayloadRecord,
+    eventName
+  )
+  const statusAdmissionSession = readHookStatusAdmissionSession(source, hookPayloadRecord)
   if (source === 'opencode' && record.opencodeTui === 1 && !providerSession) {
     return null
   }
@@ -175,7 +185,7 @@ export function normalizeHookPayload(
         agentPresence: previousStatus.providerSessionOnly ? undefined : previousStatus.agentPresence
       },
       incoming: source,
-      incomingSession: providerSession?.id,
+      incomingSession: statusAdmissionSession ?? providerSession?.id,
       now: Date.now()
     }).inheritedFromActivePane
   ) {
@@ -337,6 +347,7 @@ export function normalizeHookPayload(
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
     ...(providerSession ? { providerSession } : {}),
+    ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
     ...(providerSessionOnly ? { providerSessionOnly: true } : {}),
     ...dispatched.hostTurnSignals,
     payload: transportPayload

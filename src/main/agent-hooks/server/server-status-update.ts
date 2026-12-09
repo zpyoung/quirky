@@ -1,4 +1,5 @@
 import { deriveCliWriterTopology } from './cli-writer-observation'
+import { hasSeparateHookSessionAdmission } from '../../../shared/agent-hook-listener/pane-provider-session'
 import { transitionHookPresence } from '../../../shared/agent-hook-presence-transition'
 import {
   reconcileRemoteCodexState,
@@ -125,7 +126,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
             }
           : undefined,
       incoming: terminalOwnedPayload.payload.agentType,
-      incomingSession: terminalOwnedPayload.providerSession?.id,
+      incomingSession:
+        terminalOwnedPayload.statusAdmissionSession ?? terminalOwnedPayload.providerSession?.id,
       now
     })
     if (
@@ -190,7 +192,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
       ((stateReconciledPayload.payload.agentType === 'codex' &&
         stateReconciledPayload.toolAgentId) ||
         (origin === 'hook' &&
-          stateReconciledPayload.payload.agentType === 'copilot' &&
+          (stateReconciledPayload.payload.agentType === 'copilot' ||
+            hasSeparateHookSessionAdmission(stateReconciledPayload.payload.agentType)) &&
           this.sameTerminalOwner(previous, stateReconciledPayload)))
         ? previous
         : undefined

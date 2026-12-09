@@ -8,14 +8,43 @@ import {
 import { readFirstString } from './interactive-tool'
 import type { HookListenerState } from './listener-state'
 import { isGrokSubagentEvent } from './providers/grok-tool-fields'
+import { readFirstTranscriptRecord } from './transcript-reader'
 import { readString } from './tool-input-preview'
+
+/** Hooks that name the pane's own Hermes session; tool and review hooks may come from a helper. */
+function isHermesRootSessionEvent(eventName: unknown): boolean {
+  return (
+    eventName === 'on_session_start' ||
+    eventName === 'on_session_reset' ||
+    eventName === 'pre_llm_call'
+  )
+}
+
+/** Agents whose helper sessions share the pane: resume identity comes only from root evidence, while
+ *  status admission still compares whichever session a hook names. */
+export function hasSeparateHookSessionAdmission(
+  source: string | undefined
+): source is 'hermes' | 'antigravity' {
+  return source === 'hermes' || source === 'antigravity'
+}
+
+/** The session id a hook names for itself, for comparing owners; never a resume identity. */
+export function readHookStatusAdmissionSession(
+  source: AgentHookSource,
+  hookPayload: Record<string, unknown>
+): string | undefined {
+  return hasSeparateHookSessionAdmission(source)
+    ? extractAgentProviderSession(source, hookPayload)?.id
+    : undefined
+}
 
 /** The provider session a hook names for its pane; child agents' hooks never name their own. */
 export function readPaneProviderSession(
   state: HookListenerState,
   source: AgentHookSource,
   paneKey: string,
-  hookPayload: Record<string, unknown>
+  hookPayload: Record<string, unknown>,
+  eventName?: unknown
 ): AgentProviderSessionMetadata | null {
   if (
     source === 'copilot' &&
@@ -31,9 +60,31 @@ export function readPaneProviderSession(
     const previous = state.lastStatusByPaneKey.get(paneKey)
     return previous?.source === 'grok' ? (previous.providerSession ?? null) : null
   }
+  if (
+    source === 'hermes' &&
+    (!isHermesRootSessionEvent(eventName) ||
+      typeof hookPayload.platform !== 'string' ||
+      !['cli', 'tui', 'desktop', 'acp'].includes(hookPayload.platform))
+  ) {
+    return null
+  }
   const providerSession = extractAgentProviderSession(source, hookPayload)
   if (!providerSession) {
     return null
+  }
+  if (source === 'antigravity') {
+    const transcriptPath = readPathFromKeys(hookPayload, ['transcriptPath', 'transcript_path'])
+    const origin = transcriptPath ? readFirstTranscriptRecord(transcriptPath) : undefined
+    if (
+      typeof origin !== 'object' ||
+      origin === null ||
+      !('source' in origin) ||
+      origin.source !== 'USER_EXPLICIT' ||
+      !('type' in origin) ||
+      origin.type !== 'USER_INPUT'
+    ) {
+      return null
+    }
   }
   const continued = continuedProviderSession(
     state,
