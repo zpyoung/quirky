@@ -1,17 +1,17 @@
-import { titleShowsNoAgent } from '../../../shared/agent-detection'
+import { titleShowsNoAgent } from './agent-detection'
 import {
   isClaudeIdentityFrameTitle,
   resolveExplicitTerminalTitleAgentType
-} from '../../../shared/terminal-title-agent-type'
+} from './terminal-title-agent-type'
 import {
   resolveCompatibleAgentTypeForOwner,
   shareCompatibleTitleIdentityGroup
-} from '../../../shared/agent-title-owner'
-import { isOpenCodeNativeTitle } from '../../../shared/opencode-terminal-title'
-import { resolvePaneAgentOwnerRecord } from '../../../shared/pane-agent-owner'
-import type { TerminalAgent } from '../../../shared/terminal-agent'
-import type { TuiAgent } from '../../../shared/tui-agent'
-import { agentTypeToIconAgent } from './agent-status'
+} from './agent-title-owner'
+import { isOpenCodeNativeTitle } from './opencode-terminal-title'
+import { resolvePaneAgentOwnerRecord } from './pane-agent-owner'
+import type { TerminalAgent } from './terminal-agent'
+import type { TuiAgent } from './tui-agent'
+import { agentTypeToIconAgent } from './agent-type-icon-agent'
 
 /**
  * Resolves wrapper-compatible signal identity against the pane owner.
@@ -29,11 +29,7 @@ export function resolveSignalAgentForLaunchOwner(
   )
 }
 
-/**
- * Probe-free evidence a launched agent exited: title shows no agent, no live
- * hook remains, and either the hook completed or observed activity vanished.
- * Vanished-activity is local-only — remote rows also drop on transport blips.
- */
+/** Without probes, missing title/hook plus completion or vanished local activity proves exit. Remote activity loss can be transport blips and must not count. */
 export function resolveLaunchedAgentExitEvidence(args: {
   title: string
   defaultTitle?: string
@@ -77,7 +73,7 @@ export function resolveTabAgentFromSignals(args: {
   launchAgent?: TuiAgent
 }): TerminalAgent | null {
   const launchAgent = args.launchAgent ?? null
-  // Durable focused-pane owner (launch intent → hook → session); focused-pane-scoped so a sibling can't re-own the focused title (would mislabel a Pi pane as OMP).
+  /** Focused-pane ownership follows launch → hook → session; sibling ownership cannot reinterpret this title (e.g. Pi as OMP). */
   const ownerRecord = resolvePaneAgentOwnerRecord({
     launchAgent,
     hookAgent: args.hookAgent,
@@ -111,13 +107,12 @@ export function resolveTabAgentFromSignals(args: {
   )
   const sleepingSessionAgent = args.sleepingSessionAgent ?? null
 
-  // Title carries identity only as a reuse override (names a DIFFERENT-group agent) or a legacy standalone id when no hook — same-group titles say nothing (OMP wraps Pi), so the record wins.
+  /** Titles identify only different-group reuse or legacy hookless agents; same-group titles (OMP wrapping Pi) defer to durable records. */
   const rawTitleAgent = resolveExplicitTerminalTitleAgentType(args.title)
   const explicitTitleAgent = resolveSignalAgentForLaunchOwner(rawTitleAgent, owner, ownerIsLaunch)
   const priorIdentity = idleFocusedIdentity ?? launchAgent
   const nativeOpenCodeTitle = explicitTitleAgent === 'opencode' && isOpenCodeNativeTitle(args.title)
-  // Why: a "claude" token in another agent's task text is a mention, not identity, so it must
-  // not take a pane from its known owner — only a title that PRESENTS Claude may (#8940).
+  // A task mentioning claude cannot take another agent’s pane; only titles presenting Claude establish identity (#8940).
   const titleClaimsIdentity =
     explicitTitleAgent !== 'claude' || isClaudeIdentityFrameTitle(args.title)
   // Why: native OpenCode titles can reclaim stale launch intent before any observed hook signal.
@@ -153,10 +148,6 @@ export function resolveTabAgentFromSignals(args: {
     processShellForeground: args.processShellForeground
   })
   const activeLaunchAgent = launchedAgentExited ? null : launchAgent
-  // Exit evidence also retires hibernation occupancy; a stale sleeping record must not
-  // repopulate the tab icon after /exit has returned the pane to a local shell.
-  const activeSleepingSessionAgent =
-    launchedAgentExited || processProvesShell ? null : sleepingSessionAgent
   // Why: re-own the foreground process within its title-identity group so OMP's nested pi (shell → omp → pi) can't flip an OMP-owned tab's icon.
   const processAgent = resolveSignalAgentForLaunchOwner(args.processAgent, owner, ownerIsLaunch)
   return (
@@ -164,9 +155,44 @@ export function resolveTabAgentFromSignals(args: {
     processAgent ??
     titleAgent ??
     idleFocusedIdentity ??
-    activeSleepingSessionAgent ??
+    sleepingSessionAgent ??
     activeLaunchAgent ??
     liveSiblingIdentity ??
     idleSiblingIdentity
   )
+}
+
+/** A hook, completion or process, or a title naming the launched agent (any agent when none was launched), arms exit clearing. */
+export function hasObservedTabAgentSignal(args: {
+  title: string
+  launchAgent?: TuiAgent | null
+  hookAgent?: TerminalAgent | null
+  siblingHookAgent?: TerminalAgent | null
+  hasCompletedHook: boolean
+  processAgent?: TerminalAgent | null
+}): boolean {
+  const explicitTitleAgent = resolveExplicitTerminalTitleAgentType(args.title)
+  const fallbackAgentSignal = args.launchAgent
+    ? explicitTitleAgent === args.launchAgent
+    : Boolean(explicitTitleAgent || args.siblingHookAgent)
+  return Boolean(
+    args.hookAgent || args.hasCompletedHook || args.processAgent || fallbackAgentSignal
+  )
+}
+
+/** One-shot read without useTabAgent's observation history or OSC 133;D, so local-only exit clearing does not apply. */
+export function resolveTabAgentFromSignalSnapshot(
+  args: Omit<
+    Parameters<typeof resolveTabAgentFromSignals>[0],
+    'hasObservedAgentSignal' | 'isRemote' | 'processShellForeground'
+  >
+): TerminalAgent | null {
+  return resolveTabAgentFromSignals({
+    ...args,
+    hasObservedAgentSignal: hasObservedTabAgentSignal({
+      ...args,
+      hasCompletedHook: Boolean(args.focusedCompletedHookAgent)
+    }),
+    isRemote: true
+  })
 }
