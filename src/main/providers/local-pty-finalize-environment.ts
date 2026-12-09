@@ -73,6 +73,7 @@ export function finalizeLocalPtySpawnEnvironment(args: {
   // config below may name features for this shell.
   delete env.QUIRKY_SHELL_FEATURES
   delete env[POSIX_SHELL_STARTUP_COMMAND_ENV]
+  const userShellArgs = !spawn.command && !spawn.launchAgent ? spawn.terminalShellArgs : undefined
   // Why captured now: the launch env below prefixes XDG_DATA_DIRS.
   const fishLaunch = {
     inheritedXdgDataDirs: env.XDG_DATA_DIRS,
@@ -108,7 +109,7 @@ export function finalizeLocalPtySpawnEnvironment(args: {
     Object.keys(shellLaunch.env).map((key) => [key, env[key]])
   )
   Object.assign(env, shellLaunch.env)
-  plan.shellArgs = shellLaunch.args ?? plan.shellArgs
+  plan.shellArgs = userShellArgs ?? shellLaunch.args ?? plan.shellArgs
   plan.shellReadyLaunch = spawn.command ? shellLaunch : null
   return historyResult
 }

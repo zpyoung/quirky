@@ -1,3 +1,4 @@
+import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../../shared/remote-viewer-clipboard-env'
 import { describe, expect, it } from 'vitest'
 import {
   applyCodexRemoteViewerClipboardEnv,
@@ -13,6 +14,7 @@ describe('applyCodexRemoteViewerClipboardEnv', () => {
       inheritedEnv: {}
     })
     expect(env.SSH_CONNECTION).toBe(CODEX_REMOTE_VIEWER_SSH_CONNECTION)
+    expect(env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBe('1')
   })
 
   it('leaves a local Codex launch alone', () => {
@@ -23,12 +25,14 @@ describe('applyCodexRemoteViewerClipboardEnv', () => {
       inheritedEnv: {}
     })
     expect(env.SSH_CONNECTION).toBeUndefined()
+    expect(env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBeUndefined()
   })
 
   it.each([undefined, 'claude'] as const)('leaves a %s launch alone', (launchAgent) => {
     const env: Record<string, string> = {}
     applyCodexRemoteViewerClipboardEnv(env, { launchAgent, viewerIsRemote: true, inheritedEnv: {} })
     expect(env.SSH_CONNECTION).toBeUndefined()
+    expect(env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBe('1')
   })
 
   it('never overrides an SSH session the launch already carries', () => {

@@ -30,6 +30,7 @@ import { applyScrubSafeAgentEnvAliases } from '../../../shared/agent-hook-scrub-
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { PtySubprocessOptions } from '../pty-subprocess'
 import { QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/quirkyd-managed-launch-env'
+import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/remote-viewer-clipboard-env'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'QUIRKY_PANE_KEY',
@@ -40,6 +41,8 @@ const PANE_IDENTITY_ENV_KEYS = [
   'QUIRKY_WSL_CLI_DIR',
   'JCODE_RUNTIME_DIR',
   // A server's own launch marker; a user's `quirkyd` in this shell is not client-managed.
+  // Per-viewer: a Quirky started from a remote viewer's pane must not mark its own local panes.
+  REMOTE_VIEWER_CLIPBOARD_ENV,
   QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV
 ] as const
 const WINDOWS_PATH_ENV_KEY_RE = /^path$/i

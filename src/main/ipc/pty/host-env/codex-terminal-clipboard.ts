@@ -1,18 +1,15 @@
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import {
+  CODEX_REMOTE_VIEWER_SSH_CONNECTION,
+  REMOTE_VIEWER_CLIPBOARD_ENV
+} from '../../../../shared/remote-viewer-clipboard-env'
 
-/**
- * Codex (rust-v0.162.1 `clipboard_copy.rs`) copies to the clipboard of the machine it
- * runs on and sends OSC 52 to the terminal only when SSH_TTY, SSH_CONNECTION or TMUX
- * is set. SSH_CONNECTION is the least side-effectful trigger: TMUX makes Codex shell
- * out to tmux and wrap OSC 52 in tmux passthrough, and SSH_TTY names a tty device.
- * Syntactically valid (client ip/port, server ip/port) for tools that parse it.
- */
-export const CODEX_REMOTE_VIEWER_SSH_CONNECTION = '127.0.0.1 0 127.0.0.1 0'
+export { CODEX_REMOTE_VIEWER_SSH_CONNECTION }
 
 /**
  * Makes an Quirky-launched Codex copy through the viewer's terminal (OSC 52) when the
  * viewer is on another machine, so selection copy and Ctrl+C reach the user's clipboard.
- * Scoped to Codex launches: bare shells keep their real SSH posture. (#23530)
+ * The fake SSH session is scoped to Codex launches: bare shells keep their real SSH posture.
  */
 export function applyCodexRemoteViewerClipboardEnv(
   env: Record<string, string>,
@@ -22,7 +19,12 @@ export function applyCodexRemoteViewerClipboardEnv(
     inheritedEnv?: NodeJS.ProcessEnv
   }
 ): void {
-  if (options.launchAgent !== 'codex' || !options.viewerIsRemote) {
+  if (!options.viewerIsRemote) {
+    return
+  }
+  // Why every shell: the codex wrapper reads this marker to cover Codex started by hand.
+  env[REMOTE_VIEWER_CLIPBOARD_ENV] = '1'
+  if (options.launchAgent !== 'codex') {
     return
   }
   const inherited = options.inheritedEnv ?? process.env
