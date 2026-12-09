@@ -37,7 +37,7 @@ export function startHostWorktreeRefresh({
   appState
 }: HostWorktreeRefreshArgs): () => void {
   let stale = false
-  let eventStreamReady = false
+  let needsReconnectRead = false
 
   const refreshOnForeground = (): void => {
     if (appState.currentState !== 'active') {
@@ -78,18 +78,18 @@ export function startHostWorktreeRefresh({
       if (event.type === 'ready') {
         // Every ready: a change between the last read and this subscription sent no notice.
         sidebarFeed?.refresh()
-        const replayedAfterReconnect = eventStreamReady
-        eventStreamReady = true
+        const replayedAfterReconnect = needsReconnectRead
+        needsReconnectRead = true
         if (replayedAfterReconnect) {
           // Why: client events are not queued while disconnected, so re-read both snapshots after replay.
-          void fetchWorktrees()
+          void fetchWorktrees({ queueIfInFlight: true })
           void fetchRepoMetadata({ force: true, queueIfInFlight: true })
           void syncViewSettings({ resend: true })
         }
         return
       }
       if (event.type === 'end' || event.type === 'error') {
-        eventStreamReady = false
+        needsReconnectRead = true
         return
       }
       if (event.type === 'sidebarInputsChanged') {
@@ -101,7 +101,7 @@ export function startHostWorktreeRefresh({
       } else if (event.type === 'workspaceViewChanged') {
         void syncViewSettings()
       } else if (event.type === 'worktreesChanged') {
-        void fetchWorktrees()
+        void fetchWorktrees({ queueIfInFlight: true })
       } else if (event.type === 'worktreeRowsChanged' && appState.currentState === 'active') {
         void fetchWorktrees({ queueIfInFlight: true })
       } else if (event.type === 'sshStateChanged') {

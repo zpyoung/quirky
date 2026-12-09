@@ -76,7 +76,7 @@ export function useHostScreenIdentity(args: {
     setShowPinnedInGroups(false)
     repoMetadataFetchedAtRef.current = 0
     // Why: useState initializer runs only on first mount, so re-seed the cache when Expo Router reuses this screen for a new hostId.
-    const freshCache = hostId ? (getCachedWorktrees(hostId) as Worktree[] | null) : null
+    const freshCache = hostId ? (getCachedWorktrees(hostId, { allowStale: true }) as Worktree[] | null) : null
     setCatalogError(null)
     if (freshCache) {
       setWorktrees(freshCache)
