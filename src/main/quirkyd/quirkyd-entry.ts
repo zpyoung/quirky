@@ -42,7 +42,7 @@ import {
   type AiVaultSearchSettings
 } from '../../shared/ai-vault-search-settings'
 import { stampRuntimeSourceEnv } from '../../shared/runtime-source-env'
-import { adoptWslHostLoginEnvironment } from './quirkyd-wsl-host-login-environment'
+import { adoptWslHostLoginEnvironmentLogged } from './quirkyd-wsl-host-login-environment'
 import { installQuirkydProcessErrorGuards } from './quirkyd-process-error-guards'
 import { quirkydWsPortOptions } from './quirkyd-ws-port-policy'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
@@ -98,14 +98,17 @@ async function startQuirkydRuntime(
   registerCleanup: (cleanup: QuirkydRuntimeCleanup) => void
 ): Promise<Pick<QuirkydHandle, 'readiness'>> {
   // Started first so the login-shell probe overlaps the imports and store startup below.
-  const loginEnvironment = adoptWslHostLoginEnvironment().then(
-    (names) => {
-      if (names.length > 0) {
-        console.info(`[quirkyd] adopted login-shell variables: ${names.join(', ')}`)
-      }
-    },
-    (error: unknown) => console.warn('[quirkyd] could not adopt login-shell variables:', error)
-  )
+  const loginEnvironment = adoptWslHostLoginEnvironmentLogged()
+  const { startQuirkydDaemon, stopQuirkydDaemon } = await import('./quirkyd-daemon-supervision')
+  // The daemon and its PTYs inherit the adopted login env and nothing later startup writes, so it
+  // spawns as soon as that lands, in parallel with the imports, stores and hook server.
+  const daemonStartup = loginEnvironment.then(() => startQuirkydDaemon())
+  // Observed now: an early abort may never reach the await below.
+  void daemonStartup.catch(() => {})
+  // Registered first so it runs last: it must also cover an import that throws mid-spawn. Why
+  // disconnect and not shut down: the daemon must outlive this process, or a restart goes back to
+  // killing every running terminal.
+  registerCleanup(() => daemonStartup.catch(() => {}).then(() => stopQuirkydDaemon()))
   const { QuirkyRuntimeService } = await import('../runtime/quirky-runtime')
   const { QuirkyRuntimeRpcServer } = await import('../runtime/runtime-rpc')
   const { registerHeadlessPtyRuntime } = await import('../ipc/pty/register-headless-runtime')
@@ -116,7 +119,6 @@ async function startQuirkydRuntime(
   const { servePublishMode } = await import('../server/serve-pairing-readiness')
   const { buildQuirkydServeReadiness } = await import('./quirkyd-serve-readiness')
   const { createQuirkydProfileStateStartup } = await import('./quirkyd-profile-state-startup')
-  const { startQuirkydDaemon, stopQuirkydDaemon } = await import('./quirkyd-daemon-supervision')
   const { daemonOwnsFreshPersistentPtys } = await import('../daemon/daemon-provider-state')
   const { collectQuirkydHealth } = await import('./quirkyd-health')
   // Why importable here: the singleton's module tree never reaches Electron, and quirkyd supplies
@@ -138,13 +140,11 @@ async function startQuirkydRuntime(
     | undefined
   let uninstallHookStatusRepublish = (): void => {}
   let uninstallObservedStatusIdentity = (): void => {}
-  // Cleanups run in reverse: RPC, then recovery and watchers, then the final flush, then daemon.
+  // Cleanups run in reverse: RPC, then recovery and watchers, then the final flush; the daemon
+  // disconnect, registered above, runs last.
   registerCleanup(() => agentHookServer.stop())
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
-  // Why disconnect and not shut down: the daemon must outlive this process, or an quirkyd
-  // restart goes back to killing every running terminal.
-  registerCleanup(() => stopQuirkydDaemon())
   registerCleanup(async () => {
     // A SQLite-backed quirkyd has no JSON mirror to absorb a debounced write after SIGTERM.
     if (profileStoreForShutdown) {
@@ -197,7 +197,7 @@ async function startQuirkydRuntime(
   // Why before the runtime and the PTY handlers: `setLocalPtyProvider` installs the daemon
   // adapter as THE local provider, and the registry's contract is that it lands before
   // registerPtyHandlers so the IPC layer routes through the daemon from the first call.
-  await startQuirkydDaemon()
+  await daemonStartup
 
   // Why a holder and not a direct reference: the index is installed after the runtime is
   // constructed, and the deps hook is only ever called later, from an RPC.
