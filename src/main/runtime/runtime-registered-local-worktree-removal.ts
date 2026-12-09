@@ -5,7 +5,7 @@ import { gateWorktreeRemovalOnArchiveHook } from '../worktree-archive-hook-gate'
 import type { Repo } from '../../shared/repo-types'
 import { assertWorktreeUnlockedForRemoval } from '../../shared/worktree/removal'
 import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
-import { gitExecFileAsync } from '../git/runner'
+import { removeMissingWorktreeRegistration } from '../git/worktree-removal'
 import { assertWorktreeCleanForRemoval, listWorktreesStrict, removeWorktree } from '../git/worktree'
 import { getWorktreeSharedLinkPaths } from '../git/worktree-shared-directories'
 import { runHook, getEffectiveHooks } from '../hooks'
@@ -21,7 +21,7 @@ import {
   isOrphanedWorktreeError
 } from '../ipc/worktree-logic'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../local-orphaned-worktree-cleanup'
-import { recoverLocalWindowsWorktreeRemoval } from '../local-worktree-removal-recovery'
+import { recoverPartialLocalWorktreeRemoval } from '../local-worktree-removal-recovery'
 import { findRegisteredDeletableWorktree } from '../worktree-removal-safety'
 import { CLIENT_REMOVAL_HOME } from '../worktree-removal-home-guard'
 import type { RuntimeStore } from './runtime-store-contract'
@@ -224,7 +224,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
         refreshed.head
       )
     } catch (error) {
-      const recovered = await recoverLocalWindowsWorktreeRemoval({
+      const recovered = await recoverPartialLocalWorktreeRemoval({
         error,
         force: args.force,
         canonicalWorktreePath: canonicalPath,
@@ -244,7 +244,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
           localOptions,
           args.closeWatchers
         )
-        await gitExecFileAsync(['worktree', 'prune'], { cwd: repo.path, ...localOptions }).catch(
+        await removeMissingWorktreeRegistration(repo.path, canonicalPath, localOptions).catch(
           () => {}
         )
         await cleanupRemovedWorktreePushTarget(args)

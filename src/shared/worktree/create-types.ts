@@ -215,11 +215,30 @@ export type WorktreeCreateBaseFallback = {
 export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
+  /** Set when the branch was created to hold a detached checkout's unpushed commits. */
+  reason?: 'detached-commits'
 }
+
+export type WorktreeBranchDeleteOutcome =
+  | 'deleted'
+  | 'skipped'
+  | 'preserved'
+  | 'checked-out'
+  | 'not-found'
+  | 'detached'
 
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Whether the worktree's local branch was deleted. Additive, older hosts omit it. */
+  branchDeleted?: boolean
+  /** Why the local branch was deleted or kept. Additive, older hosts omit it. */
+  branchDeleteOutcome?: WorktreeBranchDeleteOutcome
+  /** Non-fatal host warning returned on removal. Additive, older hosts omit it. */
+  warning?: string
+  /** The detached HEAD whose unpushed commits could not be saved on a branch; `warning` holds the
+   *  recovery command. Additive, older hosts omit it. */
+  unsavedDetachedHead?: string
   preservedBranch?: PreservedWorktreeBranch
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when a FAILED archive hook was explicitly waived for this removal (#19334). */

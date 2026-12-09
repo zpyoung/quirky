@@ -70,6 +70,27 @@ async function readWorktreeAdminDirectories(
   return [{ gitDir: commonDir, isMain: true }, ...linked]
 }
 
+/** Recheck that a previously resolved admin directory still points back to the same worktree path. */
+export async function doesLinkedWorktreeAdminMatchPath(
+  adminDir: string,
+  worktreePath: string,
+  options: GitAdminReadOptions = {},
+  // a staged copy keeps resolving a relative pointer against the directory it was moved from
+  pointerBaseDir = adminDir
+): Promise<boolean> {
+  const hostPath = resolveWorktreeHostPath(worktreePath, options)
+  if (!hostPath) {
+    return false
+  }
+  const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
+  const target = gitdir && resolveGitMetadataPath(pointerBaseDir, gitdir, options)
+  return (
+    !!target &&
+    path.basename(target) === '.git' &&
+    hostPathKey(path.dirname(target)) === hostPathKey(hostPath)
+  )
+}
+
 /** A missing checkout still has a backlink in its owning repository's administration. */
 export async function findLinkedWorktreeGitDirectory(
   repoPath: string,

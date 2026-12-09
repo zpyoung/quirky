@@ -227,10 +227,10 @@ async function finishInterruptedLocalWorktreeRemoval(
     result = await finishUnregisteredWorktreeRemoval(
       repo.path,
       record.worktreePath,
-      record.deleteBranch && record.branch ? { name: record.branch, head: record.head } : null,
+      record.branch ? { name: record.branch, head: record.head } : null,
       // Again after the teardown's waits: a folder may have appeared at the path meanwhile.
       () => assertUnregisteredCheckoutGone(record.worktreePath),
-      localOptions
+      { ...localOptions, deleteBranch: record.deleteBranch }
     )
     removed = true
   } finally {

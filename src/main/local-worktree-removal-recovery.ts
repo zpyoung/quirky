@@ -2,12 +2,20 @@ import type { RemoveWorktreeResult } from '../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../shared/worktree/types'
 import { assertWorktreeUnlockedForRemoval } from '../shared/worktree/removal'
 import { areWorktreePathsEqual } from './git/worktree-path-comparison'
-import { formatWorktreeRemovalError } from './ipc/worktree-logic'
-import { gitExecFileAsync } from './git/runner'
+import { formatWorktreeRemovalError, isOrphanedWorktreeError } from './ipc/worktree-logic'
 import { listWorktreesStrict, type GitWorktreeExecOptions } from './git/worktree'
+import { normalizeLocalBranchRef } from './git/worktree-operation-options'
+import {
+  deleteBranchOfUnregisteredWorktree,
+  removeMissingWorktreeRegistration
+} from './git/worktree-removal'
 import { removeLocalWorktreePath } from './local-worktree-filesystem'
+import {
+  assertWorktreeDoesNotContainRegisteredWorktree,
+  isWorktreePathMissing
+} from './worktree-removal-safety'
 
-type LocalWindowsRemovalRecoveryArgs = {
+type LocalPartialRemovalRecoveryArgs = {
   error: unknown
   force: boolean
   canonicalWorktreePath: string
@@ -19,7 +27,7 @@ type LocalWindowsRemovalRecoveryArgs = {
 }
 
 type StaleLocalWorktreeRegistrationArgs = Omit<
-  LocalWindowsRemovalRecoveryArgs,
+  LocalPartialRemovalRecoveryArgs,
   'error' | 'force' | 'closeWatcher'
 >
 
@@ -27,27 +35,28 @@ function preservedBranchResult(
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head'>,
   deleteBranch: boolean
 ): RemoveWorktreeResult {
-  if (!deleteBranch || !registeredWorktree.branch || !registeredWorktree.head) {
-    return {}
+  const branchName = normalizeLocalBranchRef(registeredWorktree.branch)
+  if (!branchName) {
+    return { branchDeleted: false, branchDeleteOutcome: 'detached' }
+  }
+  if (!deleteBranch) {
+    return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
   return {
-    preservedBranch: {
-      branchName: registeredWorktree.branch.replace(/^refs\/heads\//, ''),
-      head: registeredWorktree.head
-    }
+    branchDeleted: false,
+    branchDeleteOutcome: 'preserved',
+    ...(registeredWorktree.head
+      ? { preservedBranch: { branchName, head: registeredWorktree.head } }
+      : {})
   }
 }
 
-function staleRegistrationRecoveryError(
-  error: unknown,
-  canonicalWorktreePath: string,
-  force: boolean
-): Error {
+function staleRegistrationRecoveryError(error: unknown, canonicalWorktreePath: string): Error {
   return new Error(
     `${formatWorktreeRemovalError(
       error,
       canonicalWorktreePath,
-      force
+      true
     )} Git still has stale worktree registration. Retry deletion after resolving the Git registration error.`
   )
 }
@@ -55,8 +64,7 @@ function staleRegistrationRecoveryError(
 async function verifyGitWorktreeRegistrationRemoved(
   repoPath: string,
   localWorktreeGitOptions: GitWorktreeExecOptions,
-  canonicalWorktreePath: string,
-  force: boolean
+  canonicalWorktreePath: string
 ): Promise<void> {
   try {
     const remainingWorktrees = await listWorktreesStrict(repoPath, localWorktreeGitOptions)
@@ -68,40 +76,45 @@ async function verifyGitWorktreeRegistrationRemoved(
       throw new Error('Git still reports the worktree registration after cleanup.')
     }
   } catch (error) {
-    throw staleRegistrationRecoveryError(error, canonicalWorktreePath, force)
+    throw staleRegistrationRecoveryError(error, canonicalWorktreePath)
   }
 }
 
-async function removeRequiredGitWorktreeRegistration(
-  args: StaleLocalWorktreeRegistrationArgs,
-  forceForError = true
+export function staleExistingWorktreeGuidance(worktreePath: string): string {
+  return `Worktree at ${worktreePath} still exists on disk without a valid .git link. Run 'git worktree repair', or 'git worktree prune' if the folder is no longer a worktree.`
+}
+
+export async function removeStaleLocalWorktreeRegistration(
+  args: StaleLocalWorktreeRegistrationArgs
 ): Promise<RemoveWorktreeResult> {
   assertWorktreeUnlockedForRemoval(args.registeredWorktree)
+  if (!(await isWorktreePathMissing(args.canonicalWorktreePath))) {
+    throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
+  }
 
   let result: RemoveWorktreeResult | undefined
   let removalError: unknown
   try {
-    await gitExecFileAsync(['worktree', 'prune'], {
-      cwd: args.repoPath,
-      ...args.localWorktreeGitOptions
-    })
+    await removeMissingWorktreeRegistration(
+      args.repoPath,
+      args.canonicalWorktreePath,
+      args.localWorktreeGitOptions
+    )
     result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
     removalError = error
   }
 
-  // Why: Git prune exits successfully while retaining locked registrations;
-  // a failed remove can also have detached the row before filesystem cleanup.
+  // the targeted removal respects locks taken after listing, so verify the row is gone
   try {
     await verifyGitWorktreeRegistrationRemoved(
       args.repoPath,
       args.localWorktreeGitOptions,
-      args.canonicalWorktreePath,
-      forceForError
+      args.canonicalWorktreePath
     )
   } catch (verificationError) {
     throw removalError
-      ? staleRegistrationRecoveryError(removalError, args.canonicalWorktreePath, forceForError)
+      ? staleRegistrationRecoveryError(removalError, args.canonicalWorktreePath)
       : verificationError
   }
   // Why: if Git detached the row before reporting its filesystem error, keep
@@ -109,51 +122,61 @@ async function removeRequiredGitWorktreeRegistration(
   return result ?? preservedBranchResult(args.registeredWorktree, args.deleteBranch)
 }
 
-export async function recoverLocalWindowsWorktreeRemoval(
-  args: LocalWindowsRemovalRecoveryArgs
+export async function recoverPartialLocalWorktreeRemoval(
+  args: LocalPartialRemovalRecoveryArgs
 ): Promise<RemoveWorktreeResult | undefined> {
   // Why: recovery can recursively delete the remaining directory, so a Git
   // lock must reject the attempt before classification or any side effects.
   assertWorktreeUnlockedForRemoval(args.registeredWorktree)
 
-  if (!(await isRecoverableWindowsFilesystemRemovalFailure(args))) {
+  if (!(await isRecoverablePartialRemovalFailure(args))) {
     return undefined
   }
 
-  // Why: this error means Git accepted removal and started deleting the path;
-  // finish that partial success with Windows retries, then verify Git metadata.
-  // Why: Windows recovery recursively deletes the remaining directory, so it
-  // must fail closed while a watcher process may still own a native handle.
+  // Git deregisters before its recursive delete, so a missing row proves removal started.
+  // The watcher must close first: recovery recursively deletes what Git left behind.
   await args.closeWatcher(args.canonicalWorktreePath)
   try {
     await removeLocalWorktreePath(args.canonicalWorktreePath, args.localWorktreeGitOptions)
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, args.canonicalWorktreePath, args.force))
   }
-  return removeRequiredGitWorktreeRegistration(args, args.force)
+  const { branch, head } = args.registeredWorktree
+  const branchName = normalizeLocalBranchRef(branch)
+  // same merge-proof policy as a normal delete: merged branches go, unmerged ones are preserved
+  return deleteBranchOfUnregisteredWorktree(
+    args.repoPath,
+    args.canonicalWorktreePath,
+    branchName ? { name: branchName, head } : null,
+    { ...args.localWorktreeGitOptions, deleteBranch: args.deleteBranch }
+  )
 }
 
-async function isRecoverableWindowsFilesystemRemovalFailure(
-  args: LocalWindowsRemovalRecoveryArgs
+async function isRecoverablePartialRemovalFailure(
+  args: LocalPartialRemovalRecoveryArgs
 ): Promise<boolean> {
-  if (process.platform !== 'win32' || typeof args.error !== 'object' || args.error === null) {
+  // English orphan errors mean Git refused before deleting; the proven-orphan cleanup owns those.
+  if (
+    typeof args.error !== 'object' ||
+    args.error === null ||
+    isOrphanedWorktreeError(args.error)
+  ) {
     return false
   }
 
+  let worktrees: GitWorktreeInfo[]
   try {
-    const worktrees = await listWorktreesStrict(args.repoPath, args.localWorktreeGitOptions)
-    // Why: error prose can be localized or ambiguous. Only a missing Git row
-    // proves removal started and makes recursive Windows cleanup safe.
-    return !worktrees.some((worktree) =>
-      areWorktreePathsEqual(worktree.path, args.canonicalWorktreePath)
-    )
+    worktrees = await listWorktreesStrict(args.repoPath, args.localWorktreeGitOptions)
   } catch {
     return false
   }
-}
-
-export async function removeStaleLocalWorktreeRegistration(
-  args: StaleLocalWorktreeRegistrationArgs
-): Promise<RemoveWorktreeResult> {
-  return removeRequiredGitWorktreeRegistration(args)
+  // Localized error text cannot prove removal started; require the Git row to be absent.
+  if (
+    worktrees.some((worktree) => areWorktreePathsEqual(worktree.path, args.canonicalWorktreePath))
+  ) {
+    return false
+  }
+  // a worktree registered inside the checkout during Git's delete must not be removed with it
+  assertWorktreeDoesNotContainRegisteredWorktree(args.canonicalWorktreePath, worktrees)
+  return true
 }

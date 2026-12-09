@@ -7,7 +7,11 @@ import { withSpan } from '../observability/tracer'
 import { parseWslPath } from '../wsl'
 import { gitExecFileAsync } from './runner'
 import { runWithGitReadCacheInvalidation } from './status'
-import { deleteBranchAfterWorktreeRemoval } from './worktree-branch-removal'
+import { deleteBranchAfterWorktreeRemoval, localBranchExists } from './worktree-branch-removal'
+import {
+  preserveDetachedHeadAfterWorktreeRemoval,
+  readDetachedHeadBeforeRemoval
+} from './detached-worktree-head-preservation'
 import { invalidateWslLinkedWorktreeGitRouting } from './wsl-linked-worktree-git-routing'
 import type { RemoveWorktreeOptions } from './worktree-operation-options'
 import { getErrorCode, gitExecOptions, normalizeLocalBranchRef } from './worktree-operation-options'
@@ -17,6 +21,9 @@ import { bumpWorktreeScanGeneration, listWorktrees } from './worktree-scan-cache
 import { invalidateSparseCheckoutState } from './worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
+import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+
+export { localBranchExists, removeMissingWorktreeRegistration }
 
 const branchCleanupQueueByRepo = new Map<string, Promise<void>>()
 
@@ -59,6 +66,8 @@ async function performRemoveWorktree(
     )
   const branchName = normalizeLocalBranchRef(removedWorktree?.branch ?? '')
   const branchHead = removedWorktree?.head ?? ''
+  // failed-creation rollback discards its checkout; user deletes keep detached commits
+  let detachedHead = branchName || options.forceBranchDelete ? '' : branchHead
 
   // Why: callers outside the IPC/runtime preflight must not bypass Git's lock contract or rely on localized stderr after side effects.
   assertWorktreeUnlockedForRemoval(removedWorktree)
@@ -80,15 +89,22 @@ async function performRemoveWorktree(
   }
   args.push(worktreePath)
   await runUnderWorktreeDeleteLimit(async () => {
+    detachedHead = await readDetachedHeadBeforeRemoval(worktreePath, detachedHead, options)
     await gitExecFileAsync(args, execOptions)
     await removeCheckoutLeftByGit(worktreePath, options)
   })
 
   if (!branchName) {
-    return {}
+    return detachedHead
+      ? runKeyedSerializedOperation(branchCleanupQueueByRepo, repoPath, () =>
+          withSpan('worktree.remove.detached_head_preserve', () =>
+            preserveDetachedHeadAfterWorktreeRemoval(repoPath, worktreePath, detachedHead, options)
+          )
+        )
+      : { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   if (options.deleteBranch === false) {
-    return {}
+    return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
 
   return deleteBranchOfRemovedWorktree(repoPath, branchName, branchHead, options)
@@ -112,9 +128,8 @@ function deleteBranchOfRemovedWorktree(
 }
 
 /**
- * Finishes a removal whose checkout Git no longer registers and is gone from disk: stale admin
- * records, then the branch. Deletes no files: Quirky removes a checkout only through Git.
- * `assertCheckoutGone` refuses while anything is still at the path.
+ * Finishes a removal whose checkout is gone from disk: unregisters that one worktree, then the
+ * branch. Deletes no files. `assertCheckoutGone` refuses while anything is still at the path.
  */
 export async function finishUnregisteredWorktreeRemoval(
   repoPath: string,
@@ -124,15 +139,15 @@ export async function finishUnregisteredWorktreeRemoval(
   options: RemoveWorktreeOptions = {}
 ): Promise<RemoveWorktreeResult> {
   await assertCheckoutGone()
-  await gitExecFileAsync(['worktree', 'prune'], gitExecOptions(repoPath, options)).catch(
-    (error: unknown) => console.warn(`[git] worktree prune failed in ${repoPath}`, error)
+  await removeMissingWorktreeRegistration(repoPath, worktreePath, options).catch((error: unknown) =>
+    console.warn(`[git] unregistering ${worktreePath} failed`, error)
   )
   return deleteBranchOfUnregisteredWorktree(repoPath, worktreePath, branch, options)
 }
 
 /**
  * The branch step of a removal once Git no longer registers the checkout, whatever is left on disk:
- * merged only, as `removeWorktree` does. Prunes nothing and deletes no files.
+ * proven-merged only, as `removeWorktree` does. Unregisters nothing and deletes no files.
  */
 export async function deleteBranchOfUnregisteredWorktree(
   repoPath: string,
@@ -141,8 +156,14 @@ export async function deleteBranchOfUnregisteredWorktree(
   options: RemoveWorktreeOptions = {}
 ): Promise<RemoveWorktreeResult> {
   try {
-    if (!branch?.name || !(await localBranchExists(repoPath, branch.name, options))) {
-      return {}
+    if (!branch?.name) {
+      return { branchDeleted: false, branchDeleteOutcome: 'detached' }
+    }
+    if (options.deleteBranch === false) {
+      return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
+    }
+    if (!(await localBranchExists(repoPath, branch.name, options))) {
+      return { branchDeleted: false, branchDeleteOutcome: 'not-found' }
     }
     return await withRepoRefMaintenancePaused('worktree-remove', () =>
       deleteBranchOfRemovedWorktree(repoPath, branch.name, branch.head, options)
@@ -150,22 +171,6 @@ export async function deleteBranchOfUnregisteredWorktree(
   } finally {
     invalidateSparseCheckoutState(repoPath, worktreePath)
     bumpWorktreeScanGeneration(repoPath)
-  }
-}
-
-async function localBranchExists(
-  repoPath: string,
-  branchName: string,
-  options: RemoveWorktreeOptions
-): Promise<boolean> {
-  try {
-    await gitExecFileAsync(
-      ['show-ref', '--verify', '--quiet', '--', `refs/heads/${branchName}`],
-      gitExecOptions(repoPath, options)
-    )
-    return true
-  } catch {
-    return false
   }
 }
 

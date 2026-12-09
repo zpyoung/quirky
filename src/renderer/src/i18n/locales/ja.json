@@ -19712,7 +19712,13 @@
     "preferenceSaveFailed": "削除の設定を保存できませんでした",
     "alwaysForceDelete": "常に強制削除",
     "moreActions": "その他の強制削除オプション",
-    "alwaysForceDeleteTooltip": "今後のすべてのワークスペース削除に適用されます。"
+    "alwaysForceDeleteTooltip": "今後のすべてのワークスペース削除に適用されます。",
+    "detachedCommitsWorkspaceTitle": "ワークスペースを削除しました。コミットは保存されました",
+    "detachedCommitsWorktreeTitle": "ワークツリーを削除しました。コミットは保存されました",
+    "detachedCommitsDescription": "未プッシュのコミットはこの新しいブランチにあります。",
+    "detachedCommitsNotSavedTitle": "ワークスペースを削除しましたが、コミットは保存されませんでした",
+    "detachedCommitsNotSavedDescription": "Quirky は未プッシュのコミットをブランチに保存できませんでした。次のコマンドで復元できます: {{command}}",
+    "copyCommitId": "コミット ID をコピー"
   },
   "workspace": {
     "links": {

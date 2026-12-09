@@ -19712,7 +19712,13 @@
     "preferenceSaveFailed": "Impossible d'enregistrer la préférence de suppression",
     "alwaysForceDelete": "Toujours forcer la suppression",
     "moreActions": "Plus d'options de suppression forcée",
-    "alwaysForceDeleteTooltip": "S'applique à toutes les futures suppressions d'espace de travail."
+    "alwaysForceDeleteTooltip": "S'applique à toutes les futures suppressions d'espace de travail.",
+    "detachedCommitsWorkspaceTitle": "Espace de travail supprimé, commits conservés",
+    "detachedCommitsWorktreeTitle": "Worktree supprimé, commits conservés",
+    "detachedCommitsDescription": "Ses commits non poussés sont sur cette nouvelle branche.",
+    "detachedCommitsNotSavedTitle": "Espace de travail supprimé, mais ses commits n'ont pas été conservés",
+    "detachedCommitsNotSavedDescription": "Quirky n'a pas pu conserver ses commits non poussés sur une branche. Récupérez-les avec : {{command}}",
+    "copyCommitId": "Copier l'ID du commit"
   },
   "workspace": {
     "links": {

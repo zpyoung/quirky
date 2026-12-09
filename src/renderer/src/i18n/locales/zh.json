@@ -19712,7 +19712,13 @@
     "preferenceSaveFailed": "无法保存删除偏好设置",
     "alwaysForceDelete": "始终强制删除",
     "moreActions": "更多强制删除选项",
-    "alwaysForceDeleteTooltip": "适用于今后所有工作区删除操作。"
+    "alwaysForceDeleteTooltip": "适用于今后所有工作区删除操作。",
+    "detachedCommitsWorkspaceTitle": "工作区已删除，提交已保存",
+    "detachedCommitsWorktreeTitle": "工作树已删除，提交已保存",
+    "detachedCommitsDescription": "其未推送的提交位于这个新分支上。",
+    "detachedCommitsNotSavedTitle": "工作区已删除，但其提交未能保存",
+    "detachedCommitsNotSavedDescription": "Quirky 无法将其未推送的提交保存在分支上。可用以下命令恢复：{{command}}",
+    "copyCommitId": "复制提交 ID"
   },
   "workspace": {
     "links": {

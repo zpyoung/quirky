@@ -19712,7 +19712,13 @@
     "preferenceSaveFailed": "삭제 환경설정을 저장하지 못했습니다",
     "alwaysForceDelete": "항상 강제 삭제",
     "moreActions": "추가 강제 삭제 옵션",
-    "alwaysForceDeleteTooltip": "이후 모든 워크스페이스 삭제에 적용됩니다."
+    "alwaysForceDeleteTooltip": "이후 모든 워크스페이스 삭제에 적용됩니다.",
+    "detachedCommitsWorkspaceTitle": "워크스페이스를 삭제했습니다. 커밋은 저장되었습니다",
+    "detachedCommitsWorktreeTitle": "워크트리를 삭제했습니다. 커밋은 저장되었습니다",
+    "detachedCommitsDescription": "푸시되지 않은 커밋은 이 새 브랜치에 있습니다.",
+    "detachedCommitsNotSavedTitle": "워크스페이스를 삭제했지만 커밋은 저장되지 않았습니다",
+    "detachedCommitsNotSavedDescription": "Quirky가 푸시되지 않은 커밋을 브랜치에 보관하지 못했습니다. 다음 명령으로 복구하세요: {{command}}",
+    "copyCommitId": "커밋 ID 복사"
   },
   "workspace": {
     "links": {
