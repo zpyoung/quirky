@@ -13,6 +13,7 @@ import {
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
 import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/runtime-environment-registry-root'
+import { readDocPreviewTerminalFile } from './doc-preview-terminal-file-reader'
 
 const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
 
@@ -97,6 +98,14 @@ function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewRea
       }
 }
 
+export type RuntimeDocPreviewReadParams = {
+  worktree: string
+  relativePath: string
+  entryRelativePath: string
+  implicitRootRelativePath: string | null
+  authorizedRootRelativePaths: string[]
+}
+
 async function readRuntimeDocPreviewFile(
   environmentId: string,
   worktreeSelector: string,
@@ -140,6 +149,35 @@ function notFoundOutcome(message = 'Not found'): DocPreviewReadOutcome {
   return { ok: false, status: 404, reason: 'unreadable', message }
 }
 
+function runtimeWorkspaceReadParams(
+  grant: DocPreviewGrant,
+  absolutePath: string
+): RuntimeDocPreviewReadParams | null {
+  if (grant.owner.kind !== 'runtime') {
+    return null
+  }
+  const { worktreeRoot, worktreeSelector } = grant.owner
+  const worktreeRelativePath = toRuntimeWorktreeRelativePath(worktreeRoot, absolutePath)
+  const authority = resolveDocPreviewAuthorityPaths(grant)
+  const entryRelativePath = authority.entryPath
+    ? toRuntimeWorktreeRelativePath(worktreeRoot, authority.entryPath)
+    : null
+  if (!worktreeRelativePath || !entryRelativePath) {
+    return null
+  }
+  return {
+    worktree: worktreeSelector,
+    relativePath: worktreeRelativePath,
+    entryRelativePath,
+    implicitRootRelativePath: authority.implicitRootPath
+      ? toRuntimeWorktreeRelativeDirectoryPath(worktreeRoot, authority.implicitRootPath)
+      : null,
+    authorizedRootRelativePaths: authority.authorizedRootPaths
+      .map((root) => toRuntimeWorktreeRelativeDirectoryPath(worktreeRoot, root))
+      .filter((root): root is string => root !== null)
+  }
+}
+
 /** Reads one in-grant path over the same channel the editor uses for that owner. */
 export async function readDocPreviewFile(
   grant: DocPreviewGrant,
@@ -164,35 +202,26 @@ export async function readDocPreviewFile(
       return notFoundOutcome(SSH_HOST_NOT_SERVED_MESSAGE)
     }
     const runtimeOwner = grant.owner
-    const worktreeRelativePath = toRuntimeWorktreeRelativePath(
-      runtimeOwner.worktreeRoot,
-      absolutePath
-    )
-    const authority = resolveDocPreviewAuthorityPaths(grant)
-    const entryRelativePath = authority.entryPath
-      ? toRuntimeWorktreeRelativePath(runtimeOwner.worktreeRoot, authority.entryPath)
-      : null
-    const implicitRootRelativePath = authority.implicitRootPath
-      ? toRuntimeWorktreeRelativeDirectoryPath(
-          runtimeOwner.worktreeRoot,
-          authority.implicitRootPath
-        )
-      : null
-    const authorizedRootRelativePaths = authority.authorizedRootPaths
-      .map((root) => toRuntimeWorktreeRelativeDirectoryPath(runtimeOwner.worktreeRoot, root))
-      .filter((root): root is string => root !== null)
-    if (!worktreeRelativePath || !entryRelativePath) {
+    const terminalRead =
+      runtimeOwner.fileAccess === 'terminal-artifact'
+        ? await readDocPreviewTerminalFile(grant, absolutePath)
+        : null
+    if (terminalRead && 'preview' in terminalRead) {
+      return toOutcome(terminalRead.preview, contentType)
+    }
+    const params = terminalRead?.workspaceParams ?? runtimeWorkspaceReadParams(grant, absolutePath)
+    if (!params) {
       // Why: files.read is worktree-scoped, so a doc outside the worktree has no client-side channel.
       return notFoundOutcome()
     }
     return toOutcome(
       await readRuntimeDocPreviewFile(
         runtimeOwner.environmentId,
-        runtimeOwner.worktreeSelector,
-        worktreeRelativePath,
-        entryRelativePath,
-        implicitRootRelativePath,
-        authorizedRootRelativePaths
+        params.worktree,
+        params.relativePath,
+        params.entryRelativePath,
+        params.implicitRootRelativePath,
+        params.authorizedRootRelativePaths
       ),
       contentType
     )
