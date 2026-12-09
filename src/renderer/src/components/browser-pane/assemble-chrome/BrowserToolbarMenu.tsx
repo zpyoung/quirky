@@ -10,6 +10,7 @@ import {
   getBrowserViewportPreset
 } from '../../../../../shared/browser-viewport-presets'
 import { BrowserToolbarMenuDropdown } from './browser-toolbar-menu-dropdown'
+import { useBrowserPageCookieImport } from './use-browser-page-cookie-import'
 import { BrowserToolbarProfileDialogs } from './browser-toolbar-profile-dialogs'
 import { translate } from '@/i18n/i18n'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-folded-tools'
@@ -17,6 +18,7 @@ import type { BrowserChromeOverflowMenuProps } from './browser-chrome-folded-too
 type BrowserToolbarMenuProps = {
   currentProfileId: string | null
   workspaceId: string
+  worktreeId: string
   browserPageId: string
   viewportPresetId: BrowserViewportPresetId | null
   onDestroyWebview: () => void
@@ -29,6 +31,7 @@ type BrowserToolbarMenuProps = {
 export function BrowserToolbarMenu({
   currentProfileId,
   workspaceId,
+  worktreeId,
   browserPageId,
   viewportPresetId,
   onDestroyWebview,
@@ -37,12 +40,12 @@ export function BrowserToolbarMenu({
   overflow
 }: BrowserToolbarMenuProps): React.JSX.Element {
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
-  const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
+  const { sshRoute, detectedBrowsers, fetchDetectedBrowsers } =
+    useBrowserPageCookieImport(worktreeId)
   const switchBrowserTabProfile = useAppStore((s) => s.switchBrowserTabProfile)
   const createBrowserSessionProfile = useAppStore((s) => s.createBrowserSessionProfile)
   const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
   const importCookiesToProfile = useAppStore((s) => s.importCookiesToProfile)
-  const fetchDetectedBrowsers = useAppStore((s) => s.fetchDetectedBrowsers)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
   const setBrowserPageViewportPreset = useAppStore((s) => s.setBrowserPageViewportPreset)
   const browserCookieTourStepActive = useAppStore(
@@ -182,7 +185,12 @@ export function BrowserToolbarMenu({
     browserFamily: string,
     browserProfile?: string
   ): Promise<void> => {
-    const result = await importCookiesFromBrowser(effectiveProfileId, browserFamily, browserProfile)
+    const result = await importCookiesFromBrowser(
+      effectiveProfileId,
+      browserFamily,
+      browserProfile,
+      sshRoute
+    )
     if (result.ok) {
       const browser = detectedBrowsers.find((b) => b.family === browserFamily)
       emitBrowserCookieImportToast(
@@ -213,7 +221,7 @@ export function BrowserToolbarMenu({
   }
 
   const handleImportFromFile = async (): Promise<void> => {
-    const result = await importCookiesToProfile(effectiveProfileId)
+    const result = await importCookiesToProfile(effectiveProfileId, sshRoute)
     if (result.ok) {
       emitBrowserCookieImportToast(
         result.summary,
@@ -239,6 +247,7 @@ export function BrowserToolbarMenu({
         onSwitchProfile={handleSwitchProfile}
         onNewProfile={() => setNewProfileDialogOpen(true)}
         detectedBrowsers={detectedBrowsers}
+        sshRoute={sshRoute}
         onFetchDetectedBrowsers={() => void fetchDetectedBrowsers()}
         browserSessionImportState={browserSessionImportState}
         onImportFromBrowser={(browserFamily, browserProfile) =>

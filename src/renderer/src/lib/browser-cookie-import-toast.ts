@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import type { BrowserCookieImportSummary } from '../../../shared/browser-workspace-types'
 import { isHandledWireDiscriminant } from '../../../shared/handled-wire-discriminant'
 import { translate } from '@/i18n/i18n'
+import { parseExecutionHostId } from '../../../shared/execution-host'
 
 type CookieImportWarning = NonNullable<BrowserCookieImportSummary['warning']>
 type CookieImportWarningCode = CookieImportWarning['code']
@@ -77,6 +78,7 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
 // Why: structurally matches BrowserCookieImportExecutionResult so call sites pass the store
 // result straight through. 'client' = this desktop ran the import; 'remote' = the paired runtime.
 export type BrowserCookieImportExecution = {
+  executionHostId?: string
   executionHostLabel: string
   executionMachine: 'client' | 'remote'
   executionRemoteEnvironment: boolean
@@ -84,9 +86,19 @@ export type BrowserCookieImportExecution = {
 
 // Why: for a remote environment the same Import control silently runs on either machine, so the
 // success toast must say where the cookies were read and stored. Local imports need no location.
+function isSshPageImport(execution: BrowserCookieImportExecution): boolean {
+  return parseExecutionHostId(execution.executionHostId)?.kind === 'ssh'
+}
+
 function cookieImportLocationDescription(execution: BrowserCookieImportExecution): string | null {
   if (!execution.executionRemoteEnvironment) {
     return null
+  }
+  // Why: an SSH page's jar belongs to its host, not to one workspace.
+  if (isSshPageImport(execution)) {
+    return translate('browser.cookieImport.sshPage.stored', 'Stored in the browser for {{host}}.', {
+      host: execution.executionHostLabel
+    })
   }
   return execution.executionMachine === 'client'
     ? translate(
@@ -111,24 +123,30 @@ function emitGoogleCookieImportWarning(
   // Why: the sign-in must happen in the jar the import populated — the named workspace for a
   // remote environment, any Quirky browser locally. Client-hosted pages render on this desktop, so
   // say that or the instruction reads as "go to the other machine".
-  const message = !execution.executionRemoteEnvironment
+  const message = isSshPageImport(execution)
     ? translate(
-        'auto.lib.browser.cookie.import.toast.googleCookiesSkippedLocal',
-        'Google cookies were not imported. Open a browser in Quirky with this profile, then sign into Google.'
+        'browser.cookieImport.sshPage.googleCookiesSkipped',
+        'Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google.',
+        { host: execution.executionHostLabel }
       )
-    : execution.executionMachine === 'client'
+    : !execution.executionRemoteEnvironment
       ? translate(
-          'auto.lib.browser.cookie.import.toast.googleCookiesSkippedClientHosted',
-          'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile — it opens on this device — then sign into Google.',
-          { value0: execution.executionHostLabel }
+          'auto.lib.browser.cookie.import.toast.googleCookiesSkippedLocal',
+          'Google cookies were not imported. Open a browser in Quirky with this profile, then sign into Google.'
         )
-      : // Why: not the legacy googleCookiesSkipped key — reworded copy must not inherit the old
-        // catalog entry, which i18next prefers over the inline default.
-        translate(
-          'auto.lib.browser.cookie.import.toast.googleCookiesSkippedRemoteWorkspace',
-          'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile, then sign into Google.',
-          { value0: execution.executionHostLabel }
-        )
+      : execution.executionMachine === 'client'
+        ? translate(
+            'auto.lib.browser.cookie.import.toast.googleCookiesSkippedClientHosted',
+            'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile — it opens on this device — then sign into Google.',
+            { value0: execution.executionHostLabel }
+          )
+        : // Why: not the legacy googleCookiesSkipped key — reworded copy must not inherit the old
+          // catalog entry, which i18next prefers over the inline default.
+          translate(
+            'auto.lib.browser.cookie.import.toast.googleCookiesSkippedRemoteWorkspace',
+            'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile, then sign into Google.',
+            { value0: execution.executionHostLabel }
+          )
   toast.warning(message, { duration: 12000 })
 }
 

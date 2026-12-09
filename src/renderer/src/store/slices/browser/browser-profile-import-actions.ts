@@ -10,6 +10,7 @@ import {
   browserImportStateForHostUpdate,
   retainCookieImportExecutionHost
 } from './browser-host-state'
+import { importSshPageCookies } from './browser-ssh-page-cookie-import'
 
 function remoteCookieImportUnavailable(): BrowserCookieImportResult {
   return {
@@ -29,7 +30,12 @@ export function createBrowserProfileImportActions(
   'importCookiesToProfile' | 'clearBrowserSessionImportState' | 'fetchDetectedBrowsers'
 > {
   return {
-    importCookiesToProfile: async (profileId) => {
+    importCookiesToProfile: async (profileId, sshRoute?) => {
+      if (sshRoute) {
+        return importSshPageCookies(get, sshRoute, () =>
+          window.api.browser.sessionImportCookies({ profileId, sshTargetId: sshRoute.sshTargetId })
+        )
+      }
       const initialState = get()
       const hostId = getBrowserSettingsHostId(initialState)
       const executionHostLabel = selectExecutionHostDisplayLabel(initialState, hostId)

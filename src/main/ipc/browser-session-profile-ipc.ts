@@ -5,13 +5,15 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { browserSessionRegistry } from '../browser/browser-session-registry'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../browser/paired-runtime-browser-client-host-runtime'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { detectInstalledBrowsers, pickCookieFile } from '../browser/browser-cookie-import'
 import {
-  pickCookieFile,
-  importCookiesFromFile,
-  detectInstalledBrowsers,
-  selectBrowserProfile,
-  importCookiesFromBrowser
-} from '../browser/browser-cookie-import'
+  browserCookieImportSource,
+  cookieFileImportSource
+} from '../browser/browser-route-partition-cookie-import'
+import {
+  importCookieFileIntoSshRoutePartition,
+  importCookiesIntoSshRoutePartition
+} from '../browser/browser-ssh-route-cookie-import'
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfile,
@@ -95,25 +97,34 @@ export function registerBrowserSessionProfileHandlers(): void {
 
   ipcMain.handle(
     'browser:session:importCookies',
-    async (event, args: { profileId: string }): Promise<BrowserCookieImportResult> => {
+    async (
+      event,
+      args: { profileId: string; sshTargetId?: unknown }
+    ): Promise<BrowserCookieImportResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return { ok: false, reason: 'Not authorized' }
+      }
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const sshTargetId = sshRouteTargetId(args)
+      if (sshTargetId) {
+        return importCookieFileIntoSshRoutePartition(
+          { sshTargetId, browserProfileId: args.profileId },
+          () => pickCookieFile(parent)
+        )
       }
       const profile = browserSessionRegistry.getProfile(args.profileId)
       if (!profile) {
         return { ok: false, reason: 'Session profile not found.' }
       }
 
-      const parent = BrowserWindow.fromWebContents(event.sender)
-      const filePath = await pickCookieFile(parent)
-      if (!filePath) {
-        return { ok: false, reason: 'canceled' }
+      const source = await cookieFileImportSource(() => pickCookieFile(parent))
+      if ('reason' in source) {
+        return source
       }
-
-      const result = await importCookiesFromFile(filePath, profile.partition)
+      const result = await source.importInto(profile.partition)
       if (result.ok) {
         browserSessionRegistry.updateProfileSource(args.profileId, {
-          browserFamily: 'manual',
+          ...source.badge,
           importedAt: Date.now()
         })
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
@@ -174,53 +185,39 @@ export function registerBrowserSessionProfileHandlers(): void {
     'browser:session:importFromBrowser',
     async (
       event,
-      args: { profileId: string; browserFamily: string; browserProfile?: string }
+      args: {
+        profileId: string
+        browserFamily: string
+        browserProfile?: string
+        sshTargetId?: unknown
+      }
     ): Promise<BrowserCookieImportResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return { ok: false, reason: 'Not authorized' }
+      }
+      const sshTargetId = sshRouteTargetId(args)
+      if (sshTargetId) {
+        return importCookiesIntoSshRoutePartition({
+          sshTargetId,
+          browserProfileId: args.profileId,
+          browserFamily: args.browserFamily,
+          browserProfile: args.browserProfile
+        })
       }
       const profile = browserSessionRegistry.getProfile(args.profileId)
       if (!profile) {
         return { ok: false, reason: 'Session profile not found.' }
       }
-
-      // Why: browserProfile comes from the renderer and is used to construct
-      // a filesystem path. Reject traversal characters to prevent a compromised
-      // renderer from reading arbitrary files via the cookie import pipeline.
-      if (
-        args.browserProfile &&
-        (/[/\\]/.test(args.browserProfile) || args.browserProfile.includes('..'))
-      ) {
-        return { ok: false, reason: 'Invalid browser profile name.' }
+      // Why: browserProfile comes from the renderer and is used to construct a filesystem path;
+      // the source resolver rejects traversal so a compromised renderer cannot read arbitrary files.
+      const source = browserCookieImportSource(args)
+      if ('reason' in source) {
+        return source
       }
-
-      const browsers = detectInstalledBrowsers()
-      let browser = browsers.find((b) => b.family === args.browserFamily)
-      if (!browser) {
-        return { ok: false, reason: 'Browser not found on this system.' }
-      }
-
-      // Why: if the user selected a non-default profile from the picker,
-      // resolve the cookies path for that specific profile.
-      if (args.browserProfile && args.browserProfile !== browser.selectedProfile) {
-        const reselected = selectBrowserProfile(browser, args.browserProfile)
-        if (!reselected) {
-          return {
-            ok: false,
-            reason: `No cookies database found for profile "${args.browserProfile}".`
-          }
-        }
-        browser = reselected
-      }
-
-      const result = await importCookiesFromBrowser(browser, profile.partition)
+      const result = await source.importInto(profile.partition)
       if (result.ok) {
-        const profileName =
-          browser.profiles.find((p) => p.directory === browser.selectedProfile)?.name ??
-          browser.selectedProfile
         browserSessionRegistry.updateProfileSource(args.profileId, {
-          browserFamily: browser.family,
-          profileName,
+          ...source.badge,
           importedAt: Date.now()
         })
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
@@ -228,6 +225,13 @@ export function registerBrowserSessionProfileHandlers(): void {
       return result
     }
   )
+}
+
+/** A page routed through an SSH host names its host, so the import lands in that host's jar. */
+function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
+  return typeof args.sshTargetId === 'string' && args.sshTargetId.length > 0
+    ? args.sshTargetId
+    : null
 }
 
 type DetectedBrowserPickerEntry = {

@@ -27,6 +27,7 @@ import {
 import { BrowserCookieImportDisclosure } from '@/components/BrowserCookieImportDisclosure'
 import { BrowserCookieImportMachineNotice } from '@/components/BrowserCookieImportMachineNotice'
 import { useAppStore } from '@/store'
+import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { formatOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import { BROWSER_FAMILY_LABELS } from '../../../../../shared/constants'
 import type {
@@ -55,6 +56,8 @@ type BrowserToolbarMenuDropdownProps = {
   onSwitchProfile: (profileId: string | null) => void
   onNewProfile: () => void
   detectedBrowsers: DetectedBrowserEntry[]
+  /** Set when the page browses through an SSH host, whose jar the import fills. */
+  sshRoute: BrowserSshPageCookieImportRoute | null
   onFetchDetectedBrowsers: () => void
   browserSessionImportState: { profileId: string; status: string } | null | undefined
   onImportFromBrowser: (browserFamily: string, browserProfile?: string) => void
@@ -73,6 +76,7 @@ export function BrowserToolbarMenuDropdown({
   onSwitchProfile,
   onNewProfile,
   detectedBrowsers,
+  sshRoute,
   onFetchDetectedBrowsers,
   browserSessionImportState,
   onImportFromBrowser,
@@ -129,7 +133,7 @@ export function BrowserToolbarMenuDropdown({
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
             <DropdownMenuSubContent>
-              <BrowserCookieImportMachineNotice />
+              <BrowserCookieImportMachineNotice sshRoute={sshRoute} />
               {detectedBrowsers.map((browser) =>
                 browser.profiles.length > 1 ? (
                   <DropdownMenuSub key={browser.family}>

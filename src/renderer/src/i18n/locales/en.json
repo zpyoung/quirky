@@ -67,6 +67,14 @@
     "toolbar": {
       "profile": "Profile"
     },
+    "cookieImport": {
+      "sshPage": {
+        "label": "Browsers on this device",
+        "destination": "Imports into the browser for {{host}}.",
+        "stored": "Stored in the browser for {{host}}.",
+        "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
+      }
+    },
     "googleCookieClear": {
       "heading": "Google Cookies",
       "signInKeyword": "sign-in",
