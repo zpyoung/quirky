@@ -20293,6 +20293,13 @@
       "label": "Request waiting for your answer"
     },
     "chat": {
+      "reply": {
+        "action": "Reply to message",
+        "toAuthor": "Replying to {{author}}",
+        "toSelf": "Replying to your message",
+        "dismiss": "Remove reply quote",
+        "sentQuote": "Replied to: {{quote}}"
+      },
       "view": {
         "loadingOlderMessages": "Loading older messages",
         "loadOlderMessages": "Load older messages",
