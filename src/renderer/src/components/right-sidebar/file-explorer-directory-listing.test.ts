@@ -6,7 +6,11 @@ vi.mock('@/runtime/runtime-file-mutation-client', () => ({
 }))
 vi.mock('./file-explorer-operation-owner', () => ({
   getFileExplorerOperationOwner: () => ({ kind: 'local' }),
-  getFileExplorerOperationRoute: () => ({ settings: null, connectionId: null }),
+  getFileExplorerOperationRoute: () => ({
+    target: { kind: 'local' },
+    settings: null,
+    connectionId: null
+  }),
   getFileExplorerOwnerUnresolvedMessage: () => 'unresolved'
 }))
 
@@ -42,7 +46,7 @@ it('preserves the host directory classification with default Quick Open preferen
   ])
   const { entries } = await readFileExplorerDirectory('wt-1', '/w', '/w')
   expect(entries).toEqual([{ name: 'linked', isDirectory: true, isSymlink: true }])
-  expect(readRuntimeDirectory).toHaveBeenLastCalledWith(expect.anything(), '/w', undefined)
+  expect(readRuntimeDirectory).toHaveBeenLastCalledWith(expect.anything(), '/w', {})
 })
 
 describe('keepOpenedDirectoryLinks', () => {

@@ -17,6 +17,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { translate } from '@/i18n/i18n'
 import { createPdfDocumentLoader, type PdfDocumentLoader } from './pdf-document-loader'
 import { createPdfViewerSession } from './pdf-viewer-session'
+import { useViewerPendingFocus, type ViewerFocusPane } from './use-viewer-pending-focus'
 import {
   applyPdfScalePreference,
   stepPdfScalePreference,
@@ -34,7 +35,12 @@ const SCALE_STEP = 1.25
 const SCALE_BOUNDS = { min: MIN_SCALE, max: MAX_SCALE, step: SCALE_STEP }
 
 type PdfViewerProps = {
+  /** Base64 bytes, for git blobs, diffs and the web client. */
   content: string
+  /** An quirky-media URL pdf.js reads by range; wins over `content`. */
+  src?: string
+  /** The file's size, which pdf.js needs to read `src` by range. */
+  byteSize?: number
   filePath: string
   // Why: callers that do not have an owner identity (for example diff and
   // conflict panes) must not persist a preference under a path-only key.
@@ -42,6 +48,8 @@ type PdfViewerProps = {
   // Why: absent means "no scroll memory" — the diff and conflict-review callers
   // mount several viewers on one path, so a shared key would cross-write.
   scrollCacheKey?: string | null
+  /** The editor pane this viewer fills; it takes the focus an open hands to that pane. */
+  focusPane?: ViewerFocusPane | null
 }
 
 export default function PdfViewer(props: PdfViewerProps): JSX.Element {
@@ -55,13 +63,17 @@ export default function PdfViewer(props: PdfViewerProps): JSX.Element {
 
 function PdfDocumentViewer({
   content,
+  src,
+  byteSize,
   filePath,
   preferenceKey = null,
-  scrollCacheKey = null
+  scrollCacheKey = null,
+  focusPane = null
 }: PdfViewerProps): JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const viewerDivRef = useRef<HTMLDivElement>(null)
+  useViewerPendingFocus(focusPane, containerRef)
   const loaderRef = useRef<PdfDocumentLoader | null>(null)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
@@ -110,7 +122,7 @@ function PdfDocumentViewer({
           viewerDiv,
           doc,
           scrollCacheKey,
-          scalePreference: scalePreferenceRef.current,
+          getScalePreference: () => scalePreferenceRef.current,
           scaleBounds: SCALE_BOUNDS,
           onScaleChanging: setScale,
           onWheelZoom: recordScalePreference
@@ -138,9 +150,9 @@ function PdfDocumentViewer({
   }, [filePath, preferenceKey, recordScalePreference, scrollCacheKey])
 
   useEffect(() => {
-    loaderRef.current?.load(cleanedContent)
+    loaderRef.current?.load(src ? { url: src, length: byteSize } : { base64: cleanedContent })
     // Why: owner changes must load again even when the bytes are identical.
-  }, [cleanedContent, filePath, preferenceKey, scrollCacheKey])
+  }, [byteSize, cleanedContent, filePath, preferenceKey, scrollCacheKey, src])
 
   const closeFindBar = useCallback(() => {
     const eventBus = eventBusRef.current
@@ -200,13 +212,15 @@ function PdfDocumentViewer({
         <div style={{ all: 'revert' }}>
           <div
             ref={containerRef}
+            // Why: explicit so an open can focus it for PageUp/PageDown; 0 keeps Chromium's scroller Tab stop.
+            tabIndex={0}
             style={{
               position: 'absolute',
               inset: '0',
               overflow: 'auto',
               background: 'var(--pdf-viewer-bg, #e4e4e7)'
             }}
-            className="scrollbar-editor dark:[--pdf-viewer-bg:#18181b]"
+            className="scrollbar-editor outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid dark:[--pdf-viewer-bg:#18181b]"
           >
             <div ref={viewerDivRef} className="pdfViewer" />
           </div>

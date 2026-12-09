@@ -8,6 +8,7 @@ import type {
 } from '../../shared/native-file-drop-preparation'
 import type { SshMutationExpectation } from '../../shared/ssh-types'
 import type { LocalFileAccess } from '../../shared/local-file-access'
+import type { RemoteFilePreviewAddress } from '../../shared/remote-file-preview-address'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
@@ -54,13 +55,28 @@ export const fsApi = {
     connectionId?: string
     includeLocalLogMetadata?: boolean
     access?: LocalFileAccess
+    rangePreview?: boolean
   }): Promise<{
     content: string
     isBinary: boolean
     isImage?: boolean
+    mediaUrl?: string
+    size?: number
     mimeType?: string
     fileIdentity?: string
   }> => ipcRenderer.invoke('fs:readFile', args),
+  readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
+    ipcRenderer.invoke('fs:readPreviewRange', args),
+  grantRuntimeFilePreview: (
+    args: RemoteFilePreviewAddress
+  ): Promise<{
+    content: string
+    isBinary: true
+    mimeType: string
+    mediaUrl: string
+    isImage?: true
+    size?: number
+  } | null> => ipcRenderer.invoke('fs:grantRuntimeFilePreview', args),
   readLocalLogTail: (args: LocalLogTailReadArgs): Promise<LocalLogTailReadResult> =>
     ipcRenderer.invoke('fs:readLocalLogTail', args),
   startLocalLogTail: (args: LocalLogTailWatchArgs): Promise<void> =>

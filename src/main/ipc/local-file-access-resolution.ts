@@ -1,4 +1,4 @@
-import { dirname, extname, isAbsolute, resolve } from 'node:path'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'
 import type { Store } from '../persistence'
 import type { LocalFileAccess } from '../../shared/local-file-access'
@@ -8,7 +8,7 @@ import {
   type ResolveAuthorizedPathOptions
 } from './filesystem-auth'
 import { isDescendantOrEqual } from './filesystem-path-containment'
-import { PREVIEWABLE_BINARY_MIME_TYPES } from './filesystem/filesystem-file-content-inspection'
+import { filePreviewForPath } from '../../shared/file-preview-kind'
 import { getDefaultFloatingWorkspacePath } from './floating-workspace-directory'
 import {
   isDeviceNamespacePath,
@@ -61,8 +61,7 @@ export async function resolveUserNamedRegularFile(
 
 // Why every previewable type but PDF: chat shows these in an <img>, which renders no PDF.
 function isChatImage(filePath: string): boolean {
-  const extension = extname(filePath).toLowerCase()
-  return Boolean(PREVIEWABLE_BINARY_MIME_TYPES[extension]) && extension !== '.pdf'
+  return filePreviewForPath(filePath)?.kind === 'image'
 }
 
 // Why the resolved path: `NUL.png\.` and `COM1.png\x\..` resolve to a device name.

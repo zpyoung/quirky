@@ -7,7 +7,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { FloatingSplitTabCloseButton } from '@/components/floating-terminal/floating-split-tab-close-button'
 import EditorViewToggle, {
   CSV_VIEW_MODE_METADATA,
-  NOTEBOOK_VIEW_MODE_METADATA
+  NOTEBOOK_VIEW_MODE_METADATA,
+  SVG_VIEW_MODE_METADATA
 } from './EditorViewToggle'
 import type { EditorToggleValue } from './EditorViewToggle'
 import type { EditorHeaderOpenFileState } from './editor-header'
@@ -32,6 +33,7 @@ type EditorPanelHeaderProps = {
   isMarkdown: boolean
   isCsv: boolean
   isNotebook: boolean
+  isSvg?: boolean
   hasEditorToggle: boolean
   availableEditorToggleModes: readonly EditorToggleValue[]
   effectiveToggleValue: EditorToggleValue
@@ -68,6 +70,7 @@ export function EditorPanelHeader({
   isMarkdown,
   isCsv,
   isNotebook,
+  isSvg = false,
   hasEditorToggle,
   availableEditorToggleModes,
   effectiveToggleValue,
@@ -280,7 +283,13 @@ export function EditorPanelHeader({
           modes={availableEditorToggleModes}
           onChange={onEditorToggleChange}
           metadataOverride={
-            isCsv ? CSV_VIEW_MODE_METADATA : isNotebook ? NOTEBOOK_VIEW_MODE_METADATA : undefined
+            isCsv
+              ? CSV_VIEW_MODE_METADATA
+              : isNotebook
+                ? NOTEBOOK_VIEW_MODE_METADATA
+                : isSvg
+                  ? SVG_VIEW_MODE_METADATA
+                  : undefined
           }
         />
       )}

@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/runtime-types'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
+import { BINARY_PROBE_BYTES } from '../../../shared/binary-buffer'
 import type {
   RuntimeFileDownloadResult,
   RuntimeFileOperationArgs,
@@ -19,12 +20,15 @@ import {
 } from './runtime-file-routing'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 import { chatScratchFileAddress } from './runtime-chat-scratch-file-address'
+import { readRemoteRangePreview } from './runtime-file-range-preview'
 import { isAgentSessionAttachmentStorePath } from '../../../shared/agent-session-attachments'
+import { decodeSvgBase64, isSvgFilePath } from '../../../shared/svg-document'
 import type { LocalFileAccess } from '../../../shared/local-file-access'
 import { readRuntimeTerminalArtifactContent } from './runtime-terminal-artifact-read'
 import {
   pagedTextFileResult,
   pinRemoteFileAddress,
+  readRemoteBinaryFile,
   readRemoteFileInChunks,
   readRemoteFilePreview
 } from './runtime-paged-file-read'
@@ -43,7 +47,26 @@ export function localAccess(
   return access && !connectionId ? { access } : {}
 }
 
-export async function readRuntimeFileContent({
+/** SVG opens as editable markup; hosts send it as image bytes, or as a URL if a viewer asks. */
+export async function readRuntimeFileContent(
+  args: RuntimeFileReadArgs
+): Promise<RuntimeReadableFileContent> {
+  if (!isSvgFilePath(args.filePath)) {
+    return readRuntimeFileContentAsStored(args)
+  }
+  const result = await readRuntimeFileContentAsStored({ ...args, pageOversizedBinary: false })
+  const markup = result.isBinary && result.content ? decodeSvgBase64(result.content) : null
+  if (markup === null) {
+    return result
+  }
+  return {
+    content: markup,
+    isBinary: false,
+    ...(result.fileIdentity ? { fileIdentity: result.fileIdentity } : {})
+  }
+}
+
+async function readRuntimeFileContentAsStored({
   target,
   filePath,
   relativePath,
@@ -61,7 +84,9 @@ export async function readRuntimeFileContent({
       filePath,
       connectionId,
       includeLocalLogMetadata,
-      ...localAccess(connectionId, access)
+      ...localAccess(connectionId, access),
+      // A viewer reads images and PDFs by URL; baseline checks keep base64.
+      ...(pageOversizedBinary && !connectionId ? { rangePreview: true } : {})
     })
   }
   if (terminalArtifactGrantId) {
@@ -84,6 +109,11 @@ export async function readRuntimeFileContent({
     worktree: scratch?.worktreeSelector ?? toRuntimeWorktreeSelector(worktreeId),
     relativePath: readPath
   })
+  // Baseline checks discard binary content, so only readers that render bytes mint a stream.
+  const rangePreview = pageOversizedBinary ? await readRemoteRangePreview(remote) : null
+  if (rangePreview) {
+    return rangePreview
+  }
   let result: RuntimeFileReadResult
   try {
     result = await callRuntimeRpc<RuntimeFileReadResult>(
@@ -101,9 +131,13 @@ export async function readRuntimeFileContent({
     // Match the exact typed error so an unrelated failure can't spoof the fallback.
     if (err instanceof RuntimeRpcCallError && err.message === 'binary_file') {
       // Why: baseline checks call this too and discard binary content, so paging is opt-in.
-      return readRemoteFilePreview(remote, { pageOversized: pageOversizedBinary === true })
+      return readRemoteBinaryFile(remote, { pageOversized: pageOversizedBinary === true })
     }
     throw err
+  }
+  // Hosts before content sniffing send an unlisted binary as text; NUL is git's binary signal.
+  if (result.content.slice(0, BINARY_PROBE_BYTES).includes('\0')) {
+    return { content: '', isBinary: true }
   }
   if (result.truncated) {
     // Why: files.read stops at 512 KiB to fit one reply; a truncated payload saved as

@@ -42,6 +42,7 @@ export function EditorEditFileSurface({
   monacoLanguage,
   isMarkdown,
   isMermaid,
+  isSvg = false,
   isCsv,
   isNotebook,
   mdViewMode,
@@ -74,6 +75,7 @@ export function EditorEditFileSurface({
   monacoLanguage: string
   isMarkdown: boolean
   isMermaid: boolean
+  isSvg?: boolean
   isCsv: boolean
   isNotebook: boolean
   mdViewMode: MarkdownViewMode
@@ -128,7 +130,7 @@ export function EditorEditFileSurface({
     )
   }
   if (fileContent.isBinary) {
-    if (fileContent.mediaUrl) {
+    if (fileContent.mediaUrl && !fileContent.isImage) {
       return (
         <MediaViewer
           key={fileContent.mediaUrl}
@@ -148,10 +150,13 @@ export function EditorEditFileSurface({
       return (
         <ImageViewer
           content={fileContent.content}
+          src={fileContent.mediaUrl}
+          byteSize={fileContent.size}
           filePath={activeFile.filePath}
           mimeType={fileContent.mimeType}
           preferenceKey={pdfPreferenceKey}
           scrollCacheKey={pdfViewStateKey}
+          focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
         />
       )
     }
@@ -274,6 +279,13 @@ export function EditorEditFileSurface({
       handleContentChange={handleContentChange}
       handleDirtyStateHint={handleDirtyStateHint}
       monacoEditor={monacoEditor}
+    />
+  ) : isSvg && mdViewMode === 'rich' ? (
+    <ImageViewer
+      key={activeFile.id}
+      svgSource={currentContent}
+      filePath={activeFile.filePath}
+      mimeType="image/svg+xml"
     />
   ) : isMermaid && mdViewMode === 'rich' ? (
     <MermaidViewer key={activeFile.id} content={currentContent} filePath={activeFile.filePath} />

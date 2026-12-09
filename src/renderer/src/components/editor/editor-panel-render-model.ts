@@ -6,6 +6,7 @@ import {
   canOpenMarkdownPreview,
   getDefaultMarkdownViewMode,
   getEditorToggleModes,
+  getEditorViewLanguage,
   getMarkdownViewModes
 } from './markdown-preview-controls'
 import { getEditorHeaderOpenFileState } from './editor-header'
@@ -69,7 +70,9 @@ export function getEditorPanelRenderModel({
   // tokenization (e.g. jsonl stays colorized); only viewer selection is forced
   // to a plain source rendering here.
   const rawReadOnly = activeFile.mode === 'edit' && activeFile.readOnly === true
-  const viewerLanguage = rawReadOnly ? 'plaintext' : resolvedLanguage
+  const viewerLanguage = rawReadOnly
+    ? 'plaintext'
+    : getEditorViewLanguage(activeFile.filePath, resolvedLanguage)
   const worktreeEntries = gitStatusEntries ?? []
   const branchEntries = gitBranchEntries ?? []
   const matchingWorktreeEntry =
@@ -194,6 +197,7 @@ export function getEditorPanelRenderModel({
     openFileState,
     isMarkdown: viewerLanguage === 'markdown',
     isMermaid: viewerLanguage === 'mermaid',
+    isSvg: viewerLanguage === 'svg',
     isCsv: viewerLanguage === 'csv' || viewerLanguage === 'tsv',
     isNotebook: viewerLanguage === 'notebook',
     // Why: the preview renders the on-disk file, so diff surfaces only get it

@@ -85,6 +85,10 @@ export const NOTEBOOK_VIEW_MODE_METADATA: Partial<Record<MarkdownViewMode, ViewM
   }
 }
 
+export const SVG_VIEW_MODE_METADATA: Partial<Record<MarkdownViewMode, ViewModeMetadata>> = {
+  rich: DEFAULT_VIEW_MODE_METADATA.preview
+}
+
 type EditorViewToggleProps = {
   value: EditorToggleValue
   modes: readonly EditorToggleValue[]
