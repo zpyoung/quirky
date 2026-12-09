@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { BotsGetResult } from '../../../../shared/rpc-contract/bots-params'
+import { BotSlackSettings } from './BotSlackSettings'
 import {
   clearBotSchedule,
   confirmBotSchedule,
@@ -134,6 +135,9 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
           </span>
         </div>
       </Group>
+      {detail.slack === undefined ? null : (
+        <BotSlackSettings key={bot.id} botId={bot.id} settings={detail.slack} />
+      )}
       <Group title={translate('components.avatar.bots.danger', 'Delete')}>
         {confirmingDelete ? (
           <div className="flex flex-col gap-2">

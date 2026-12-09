@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BOT_ONLY_RULE_VERBS } from '../bots/bot-rule-verbs'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
 import {
@@ -421,9 +422,15 @@ const IN_HOST_VERBS = [
           message: 'An action rule covers what its verb settles; it takes no itemId or coversKinds'
         }
       )
-      .refine((rule) => rule.action === undefined || VERBS_BY_NAME.has(rule.action.verb), {
-        message: 'An action rule must name a catalog verb'
-      })
+      .refine(
+        (rule) =>
+          rule.action === undefined ||
+          VERBS_BY_NAME.has(rule.action.verb) ||
+          (rule.scope.kind === 'bot' && Object.hasOwn(BOT_ONLY_RULE_VERBS, rule.action.verb)),
+        {
+          message: 'An action rule must name a catalog verb; bot-only verbs need bot scope'
+        }
+      )
       .refine((rule) => rule.action?.verb !== 'settings.set', {
         message: 'settings.set always holds for the user; no rule can cover it'
       })

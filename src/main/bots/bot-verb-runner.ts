@@ -48,6 +48,10 @@ export type BotAskPort = {
   openAsks(itemId: string): string[]
 }
 
+type BotChannelVerbs = {
+  slackReply(role: BotSessionRole & { sessionId: string }, text: string): Promise<void>
+}
+
 function refuse(message: string): AvatarGateError {
   return new AvatarGateError('avatar_verb_refused', message)
 }
@@ -62,6 +66,7 @@ export class BotVerbRunner {
     private readonly runtime: BotRuntime,
     private readonly asks: BotAskPort,
     private readonly logUpdate: (botId: string, body: Record<string, unknown>) => void,
+    private readonly channels?: BotChannelVerbs,
     private readonly now: () => number = Date.now
   ) {}
 
@@ -153,6 +158,14 @@ export class BotVerbRunner {
   ): Promise<unknown> {
     const { store } = this.runtime
     switch (verb) {
+      case 'bot_slack_reply': {
+        const { text } = BOT_VERB_ARGS.bot_slack_reply.parse(args)
+        if (this.channels === undefined) {
+          throw refuse('Slack is not available on this host.')
+        }
+        await this.channels.slackReply(role, text)
+        return { posted: true }
+      }
       case 'bot_item_open': {
         const { title, status } = BOT_VERB_ARGS.bot_item_open.parse(args)
         const chat = store.getChat(role.chatId)

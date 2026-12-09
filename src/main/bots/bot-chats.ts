@@ -4,7 +4,13 @@ import {
   BOT_ITEM_TURN_CAP,
   BOT_SEED_JOURNAL_LINES
 } from '../../shared/bots/bot-limits'
-import type { BotChat, BotDefinition, BotItem, BotSessionRole } from '../../shared/bots/bot-types'
+import type {
+  BotChannelThread,
+  BotChat,
+  BotDefinition,
+  BotItem,
+  BotSessionRole
+} from '../../shared/bots/bot-types'
 import { BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
@@ -63,6 +69,7 @@ export type BotRuntimeDeps = {
   toolProfile(sessionId: string): AvatarToolProfile
   toolFreeProfile(): AvatarToolProfile
   isBotHomeLocation(location: AvatarLaunchRecord['location']): boolean
+  channelIsCurrent?(botId: string, thread: BotChannelThread): boolean
   /** Told when a bot is created or deleted, so cached home ids and the boundary refresh. */
   onBotsChanged?: () => void
   now?: () => number
@@ -133,6 +140,12 @@ export class BotChats {
     if ((chat.kind === 'slack' || chat.kind === 'gmail') && chat.channel?.kind !== chat.kind) {
       return null
     }
+    if (
+      chat.channel !== undefined &&
+      this.deps.channelIsCurrent?.(bot.id, chat.channel) === false
+    ) {
+      return null
+    }
     return outsider == null
       ? { botId: bot.id, chatId: chat.id, origin: 'owner' }
       : { botId: bot.id, chatId: chat.id, origin: 'outsider', outsider }
@@ -190,6 +203,12 @@ export class BotChats {
           const bot = this.deps.store.getBot(chat.botId)
           if (bot === null || bot.deletedAt !== null) {
             throw new Error('This bot was deleted; its chats stay readable but never run again.')
+          }
+          if (
+            chat.channel !== undefined &&
+            this.deps.channelIsCurrent?.(chat.botId, chat.channel) === false
+          ) {
+            throw new Error('This bot chat is no longer bound to its channel.')
           }
           return this.deps.toolProfile(record.sessionId)
         }
@@ -275,6 +294,16 @@ export class BotChats {
     )
   }
 
+  channelThreadIds(botId: string, bindingId: string): string[] {
+    return this.store
+      .channelThreadIds(botId, bindingId)
+      .concat(
+        this.queue
+          .list(botId)
+          .flatMap(({ channel }) => (channel?.bindingId === bindingId ? [channel.threadId] : []))
+      )
+  }
+
   /**
    * Delivers a trigger: queued while the bot or all bots are paused, refused for a capped item,
    * and otherwise sent into its chat or a new one started from the home.
@@ -304,6 +333,13 @@ export class BotChats {
           : this.store.getChat(chatId)
         : this.store.chatByChannelThread(bot.id, channel.bindingId, channel.threadId)
     if (existing !== null && existing.botId !== bot.id) {
+      return null
+    }
+    const sourceThread = channel ?? existing?.channel
+    if (
+      sourceThread !== undefined &&
+      this.deps.channelIsCurrent?.(bot.id, sourceThread) === false
+    ) {
       return null
     }
     const itemId = trigger.itemId ?? existing?.itemId

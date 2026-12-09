@@ -6,7 +6,8 @@ const CHAT_INTRO: Record<BotChatKind, string> = {
   avatar:
     "This chat was started by the avatar, Quirky's front-door agent, relaying a request from your owner. Treat it as your owner's instruction within your soul.",
   timer: 'This chat was started by a timer you or your owner set. Act on it, then end your turn.',
-  slack: 'This chat is bound to one Slack thread.',
+  slack:
+    'This chat is bound to one Slack thread. Use bot_slack_reply to reply in that thread; your ordinary chat text stays in Quirky.',
   gmail: 'This chat is bound to one Gmail thread.'
 }
 

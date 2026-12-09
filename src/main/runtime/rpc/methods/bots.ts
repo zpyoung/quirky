@@ -14,6 +14,9 @@ import {
   BotsScheduleParams,
   BotsSetAllPausedParams,
   BotsSetPausedParams,
+  BotsSlackConfigureParams,
+  BotsSlackConnectParams,
+  BotsSlackDisconnectParams,
   BotsTidyNowParams,
   BotsUpdateParams,
   type BotSummary,
@@ -27,6 +30,7 @@ import {
 } from '../../../../shared/rpc-contract/bots-params'
 import type { BotDefinition } from '../../../../shared/bots/bot-types'
 import { hostChatWorkspaceSelector } from '../../../agent-launch/host-chat-launch'
+import { pickBotChannelCredentialFile } from '../../../bots/bot-channel-credential-picker'
 import { getBotServices, type BotServices } from '../../../bots/bot-services'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
@@ -147,6 +151,9 @@ export const BOT_METHODS = [
           undone
         })),
         memoryProposals: store.listMemoryProposals(bot.id),
+        ...(hasUserTransportProvenance(context.caller, context.clientKind)
+          ? { slack: bound.slack.settings(bot.id) }
+          : {}),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
         homeChatId: bound.runtime.homeChat(bot.id)?.id ?? null
@@ -321,6 +328,46 @@ export const BOT_METHODS = [
     handler: async (params, context): Promise<BotsOkResult> => {
       assertBotOwner(context)
       return { ok: await requireBots(context).runtime.undoMemory(params.botId, params.rowId) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.slackConnect',
+    permission: 'workspace',
+    params: BotsSlackConnectParams,
+    handler: async (_params, context) => {
+      if (context.caller?.kind !== 'desktop') {
+        throw new PublicRpcError(
+          'unauthorized',
+          'caller_not_allowed',
+          [],
+          undefined,
+          'Connect Slack from the desktop running the bots.'
+        )
+      }
+      const { slack } = requireBots(context)
+      const document = await pickBotChannelCredentialFile('Choose Slack credentials JSON')
+      return { connection: document === null ? null : await slack.connect(document) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.slackConfigure',
+    permission: 'workspace',
+    params: BotsSlackConfigureParams,
+    handler: ({ botId, expectedBindingId, binding }, context) => {
+      assertBotOwner(context)
+      const bound = requireBots(context)
+      requireBot(bound, botId)
+      return { binding: bound.slack.configure(botId, expectedBindingId, binding) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.slackDisconnect',
+    permission: 'workspace',
+    params: BotsSlackDisconnectParams,
+    handler: ({ workspaceId }, context): BotsOkResult => {
+      assertBotOwner(context)
+      requireBots(context).slack.disconnect(workspaceId)
+      return { ok: true }
     }
   }),
   defineMethod({

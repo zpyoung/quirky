@@ -15,6 +15,7 @@ import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avat
 import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
 import { AVATAR_BOT_VERBS } from '../../shared/avatar/avatar-bot-verbs'
 import { findBotVerb, isBotInHostVerb } from '../../shared/bots/bot-verbs'
+import { OUTSIDER_RULE_VERBS } from '../../shared/bots/bot-rule-verbs'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
 import { runAsBotSession, type GateBotPort } from './avatar-gate-bots'
 import {
@@ -73,16 +74,6 @@ const VERBS_FIND_ARGS = z.object({ need: z.string(), limit: z.number().optional(
 const AVATAR_BOT_VERB_NAMES: ReadonlySet<string> = new Set(
   AVATAR_BOT_VERBS.map((verb) => verb.name)
 )
-const OUTSIDER_RULE_VERBS: Readonly<Partial<Record<string, true>>> = {
-  bot_item_open: true,
-  bot_item_update: true,
-  bot_item_close: true,
-  bot_ask: true,
-  bot_wait: true,
-  bot_remind: true,
-  bot_wait_cancel: true,
-  bot_report: true
-}
 const NO_RULE_CONTEXT: AvatarRuleContext = { workstreamId: null, repoId: null, projectId: null }
 
 /**
@@ -191,6 +182,7 @@ export class AvatarGate implements AvatarGateServices {
       const rule = effectiveActionRule(rules, frame.verb.name, context)
       const outsiderException =
         frame.verb.name === 'bot_remember' ||
+        frame.verb.name === 'bot_slack_reply' ||
         (Object.hasOwn(OUTSIDER_RULE_VERBS, frame.verb.name) &&
           rule?.scope.kind === 'bot' &&
           rule.action?.effect === 'allow')

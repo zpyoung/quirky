@@ -195,6 +195,9 @@ import {
   BotsMemoryUndoParams,
   BotsSetAllPausedParams,
   BotsSetPausedParams,
+  BotsSlackConfigureParams,
+  BotsSlackConnectParams,
+  BotsSlackDisconnectParams,
   BotsUpdateParams
 } from './bots-params'
 import { CertificateProceed } from './browser-core-params'
@@ -1044,6 +1047,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.scheduleConfirm': BotsDeleteParams,
   'bots.setAllPaused': BotsSetAllPausedParams,
   'bots.setPaused': BotsSetPausedParams,
+  'bots.slackConfigure': BotsSlackConfigureParams,
+  'bots.slackConnect': BotsSlackConnectParams,
+  'bots.slackDisconnect': BotsSlackDisconnectParams,
   'bots.tidyNow': BotsDeleteParams,
   'bots.update': BotsUpdateParams,
   'browser.back': BrowserTarget,

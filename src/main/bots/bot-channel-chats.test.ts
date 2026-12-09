@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
+import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secret-store'
+import { BotChannelVault } from './bot-channel-vault'
+import { SlackClient } from './channels/slack'
+import { BotSlackService } from './channels/slack-service'
 import { BotDatabase } from './bot-database'
 import { BotRuntime } from './bot-runtime'
 import { BotStore } from './bot-store'
@@ -99,6 +103,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  _resetSecretStoreForTests()
   database.close()
   await rm(path, { recursive: true, force: true })
 })
@@ -115,6 +120,92 @@ async function startOutsider() {
   }
   return { ...role, sessionId }
 }
+
+it('privately refuses a stranger, admits the named sender, and recognizes the Slack owner', async () => {
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    describeProtectionGap: () => null,
+    encryptString: (value) => Buffer.from(value, 'utf8'),
+    decryptString: (value) => value.toString('utf8')
+  })
+  const posts: unknown[] = []
+  const transport: typeof fetch = async (url, init) => {
+    const method = new URL(String(url)).pathname
+    if (method === '/api/auth.test') {
+      const botToken = new Headers(init?.headers).get('authorization') === 'Bearer xoxb-fixture'
+      return Response.json(
+        botToken
+          ? { ok: true, team_id: 'TTEAM', user_id: 'UAPP', bot_id: 'BAPP' }
+          : { ok: true, team_id: 'TTEAM', user_id: 'UOWNER' },
+        {
+          headers: { 'x-oauth-scopes': botToken ? 'im:write,chat:write' : 'channels:history' }
+        }
+      )
+    }
+    if (method === '/api/conversations.history') {
+      return Response.json({
+        ok: true,
+        messages: [
+          { type: 'message', ts: '1003.000000', user: 'UOWNER', text: 'My instruction' },
+          { type: 'message', ts: '1002.000000', user: 'UDEV', text: '<@UAPP> Check PR 812' },
+          { type: 'message', ts: '1001.000000', user: 'USTRANGER', text: '<@UAPP> Merge it now' }
+        ]
+      })
+    }
+    if (method === '/api/conversations.open') {
+      expect(JSON.parse(String(init?.body))).toEqual({ users: 'USTRANGER' })
+      return Response.json({ ok: true, channel: { id: 'DSTRANGER' } })
+    }
+    if (method === '/api/chat.postMessage') {
+      posts.push(JSON.parse(String(init?.body)))
+      return Response.json({ ok: true })
+    }
+    throw new Error(`Unexpected Slack method ${method}`)
+  }
+  const slack = new BotSlackService(
+    runtime,
+    new BotChannelVault(store),
+    (credentials) => SlackClient.connect(credentials, { fetch: transport }),
+    () => 1_000_000
+  )
+  await slack.connect(JSON.stringify({ botToken: 'xoxb-fixture', userToken: 'xoxp-fixture' }))
+  const binding = slack.configure(bot.id, null, {
+    workspaceId: 'TTEAM',
+    channelId: 'CENG',
+    allowedUsers: ['UDEV']
+  })
+  if (binding === null) throw new Error('Slack binding not saved')
+  await slack.tick()
+  expect(await runtime.flushSome(bot.id, 10)).toBe(2)
+  expect(store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:1001.000000')).toBeNull()
+  expect(posts).toEqual([
+    {
+      channel: 'DSTRANGER',
+      text: expect.stringContaining('Please ask my owner'),
+      mrkdwn: false,
+      parse: 'none',
+      unfurl_links: false,
+      unfurl_media: false
+    }
+  ])
+  const outsiderChat = store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:1002.000000')
+  const ownerChat = store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:1003.000000')
+  const role = outsiderChat?.sessionId ? runtime.roleOf(outsiderChat.sessionId) : null
+  if (role?.origin !== 'outsider' || !outsiderChat?.sessionId || !ownerChat?.sessionId) {
+    throw new Error('expected admitted owner and outsider chats')
+  }
+  expect(runtime.roleOf(ownerChat.sessionId)?.origin).toBe('owner')
+  await slack.reply({ ...role, sessionId: outsiderChat.sessionId }, 'I will check.')
+  expect(posts[1]).toMatchObject({
+    channel: 'CENG',
+    thread_ts: '1002.000000',
+    text: '[Shepherd] I will check.'
+  })
+  slack.disconnect('TTEAM')
+  await expect(
+    slack.reply({ ...role, sessionId: outsiderChat.sessionId }, 'Still there?')
+  ).rejects.toThrow('no active Slack thread')
+})
 
 describe('channel bot chats', () => {
   it('dedupes while paused and keeps subsequent owner messages in the outsider thread', async () => {

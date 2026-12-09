@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { z } from 'zod'
 import { BOTS_CAPABILITY } from '../../../../shared/bots/bot-capability'
+import type { BotSlackBindingInput } from '../../../../shared/bots/bot-slack-config'
 import type {
   BotsCreateParams,
   BotsGetResult,
@@ -186,6 +187,22 @@ export function reviewBotMemory(
 
 export function undoBotMemory(botId: string, rowId: string): Promise<unknown> {
   return mutate('bots.memoryUndo', { botId, rowId })
+}
+
+export function connectBotSlack(): Promise<unknown> {
+  return mutate('bots.slackConnect', {})
+}
+
+export function configureBotSlack(
+  botId: string,
+  expectedBindingId: string | null,
+  binding: BotSlackBindingInput | null
+): Promise<unknown> {
+  return mutate('bots.slackConfigure', { botId, expectedBindingId, binding })
+}
+
+export function disconnectBotSlack(workspaceId: string): Promise<unknown> {
+  return mutate('bots.slackDisconnect', { workspaceId })
 }
 
 export function tidyBotNow(botId: string): Promise<{ ok: boolean; result?: string }> {

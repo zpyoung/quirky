@@ -432,6 +432,7 @@ export async function planRpcCall(
   }
   return {
     call,
+    resolved,
     reasons,
     liftedRuleId: lift?.ruleId ?? null,
     liftedReasons: lift?.reasons ?? [],

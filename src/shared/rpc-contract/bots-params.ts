@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { BOT_INSTRUCTIONS_MAX, BOT_NAME_MAX } from '../bots/bot-limits'
+import { SlackBindingInput, type BotSlackSettings } from '../bots/bot-slack-config'
 import {
   BOT_CHANNEL_VALUES,
   type BotChat,
@@ -49,6 +50,7 @@ export type BotsGetResult = {
   journal: string[]
   history: BotMemoryHistoryEntry[]
   memoryProposals?: BotMemoryProposal[]
+  slack?: BotSlackSettings
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
   homeChatId: string | null
@@ -94,6 +96,14 @@ export const BotsScheduleParams = BotId
 export const BotsItemResumeParams = z.object({ itemId: NonEmpty }).strict()
 export const BotsMemoryUndoParams = z.object({ botId: NonEmpty, rowId: NonEmpty }).strict()
 export const BotsMemoryReviewParams = BotId.extend({ proposalId: NonEmpty, accept: z.boolean() })
+export const BotsSlackConnectParams = z.object({}).strict()
+export const BotsSlackConfigureParams = BotId.extend({
+  expectedBindingId: z.uuid().nullable(),
+  binding: SlackBindingInput.nullable()
+})
+export const BotsSlackDisconnectParams = z
+  .object({ workspaceId: SlackBindingInput.shape.workspaceId })
+  .strict()
 export const BotsTidyNowParams = BotId
 export const BotsHomeChatParams = BotId
 export type BotsHomeChatResult = { sessionId: string; tabId: string | null; worktreeId: string }

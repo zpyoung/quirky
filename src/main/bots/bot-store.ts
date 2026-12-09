@@ -121,6 +121,17 @@ export class BotStore extends BotSideStore {
     return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
   }
 
+  channelThreadIds(botId: string, bindingId: string): string[] {
+    return this.database
+      .connection()
+      .prepare('SELECT thread_id FROM bot_channel_chats WHERE bot_id = ? AND binding_id = ?')
+      .all(botId, bindingId)
+      .flatMap((row) => {
+        const id = typeof row === 'object' && row !== null ? Reflect.get(row, 'thread_id') : null
+        return typeof id === 'string' ? [id] : []
+      })
+  }
+
   retireChannelSession(chat: BotChat): BotChat {
     const sessionId = chat.sessionId
     return this.database.write((db) => {
