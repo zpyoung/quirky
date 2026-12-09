@@ -5,6 +5,7 @@ import { colors } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
+import { SideRailOnTopContext } from '../layout/side-rail'
 
 /**
  * Web sibling: the page's host stack, with the push and pop slide the native stack has.
@@ -108,7 +109,9 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
             motion={leaving ? 'exit' : entering ? 'enter' : null}
             onSettled={settle}
           >
-            {descriptor?.render()}
+            <SideRailOnTopContext.Provider value={route.key === topKey}>
+              {descriptor?.render()}
+            </SideRailOnTopContext.Provider>
           </StackScreen>
         )
       })}

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored } from './mirrored-storage-keys'
 import { TERMINAL_TEXT_SCALES } from '../terminal/terminal-text-scales'
+import { HOST_SIDEBAR_MIN_WIDTH } from '../layout/responsive-layout-metrics'
 
 const PINS_PREFIX = 'quirky:pins:'
 // Consent to the push service is separate from the old socket notification choice.
@@ -166,29 +167,21 @@ export async function saveDisabledTerminalLiveInputHandles(
 
 const SIDEBAR_WIDTH_KEY = 'quirky:hostSidebarWidth'
 
-// Bounds for the draggable host worktree-list sidebar on tablet/foldable
-// layouts (mirrors the desktop's resizable sidebar). The caller additionally
-// caps the max against the window so the detail pane keeps usable space.
-export const HOST_SIDEBAR_MIN_WIDTH = 280
+// Caller also caps this tablet/foldable sidebar against the window to preserve detail space.
+export { HOST_SIDEBAR_MIN_WIDTH }
 export const HOST_SIDEBAR_MAX_WIDTH = 560
-export const HOST_SIDEBAR_DEFAULT_WIDTH = 340
 
 export function clampHostSidebarWidth(width: number): number {
-  if (!Number.isFinite(width)) {
-    return HOST_SIDEBAR_DEFAULT_WIDTH
-  }
   return Math.min(HOST_SIDEBAR_MAX_WIDTH, Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(width)))
 }
 
-export async function loadHostSidebarWidth(): Promise<number> {
+// Null until the user drags the sidebar; the layout then sizes it from the window.
+export async function loadHostSidebarWidth(): Promise<number | null> {
   try {
-    const raw = await AsyncStorage.getItem(SIDEBAR_WIDTH_KEY)
-    if (raw === null) {
-      return HOST_SIDEBAR_DEFAULT_WIDTH
-    }
-    return clampHostSidebarWidth(Number(raw))
+    const width = Number((await AsyncStorage.getItem(SIDEBAR_WIDTH_KEY)) ?? Number.NaN)
+    return Number.isFinite(width) ? clampHostSidebarWidth(width) : null
   } catch {
-    return HOST_SIDEBAR_DEFAULT_WIDTH
+    return null
   }
 }
 

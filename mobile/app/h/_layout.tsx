@@ -6,7 +6,12 @@ import { themedStyleSheet } from '../../src/theme/themed-styles'
 import { useMobileColorScheme } from '../../src/theme/use-mobile-color-scheme'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import {
-  HOST_SIDEBAR_DEFAULT_WIDTH,
+  defaultHostSidebarWidth,
+  SPLIT_DETAIL_MIN_WIDTH
+} from '../../src/layout/responsive-layout-metrics'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useReleasedSideRail } from '../../src/layout/side-safe-area'
+import {
   HOST_SIDEBAR_MAX_WIDTH,
   HOST_SIDEBAR_MIN_WIDTH,
   loadHostSidebarWidth,
@@ -18,9 +23,8 @@ import { HostStack } from '../../src/navigation/host-stack'
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/page-owns-host-area'
+import { useReportedPageLocation } from '../../src/mobile-web-shell/page-location-report'
 
-// Keep at least this much room for the detail pane when resizing the sidebar.
-const MIN_DETAIL_WIDTH = 320
 const RESIZE_EDGE_WIDTH = 24
 
 // Clamp a sidebar width to the bounds and to the current window, so a width
@@ -28,7 +32,7 @@ const RESIZE_EDGE_WIDTH = 24
 function clampSidebarToWindow(width: number, windowWidth: number): number {
   const hardMax = Math.max(
     HOST_SIDEBAR_MIN_WIDTH,
-    Math.min(HOST_SIDEBAR_MAX_WIDTH, windowWidth - MIN_DETAIL_WIDTH)
+    Math.min(HOST_SIDEBAR_MAX_WIDTH, windowWidth - SPLIT_DETAIL_MIN_WIDTH)
   )
   return Math.min(hardMax, Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(width)))
 }
@@ -40,7 +44,12 @@ export default function HostGroupLayout() {
   const { hostId, action } = useGlobalSearchParams<{ hostId?: string; action?: string }>()
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [sidebarWidth, setSidebarWidth] = useState(HOST_SIDEBAR_DEFAULT_WIDTH)
+  // Keep the dragged width and clamp per render so a fold cannot shrink it for good.
+  const [savedSidebarWidth, setSidebarWidth] = useState<number | null>(null)
+  const sidebarWidth = clampSidebarToWindow(
+    savedSidebarWidth ?? defaultHostSidebarWidth(windowWidth),
+    windowWidth
+  )
 
   // Refs keep the once-created PanResponder reading live values without
   // re-creating its handlers on every width/window change.
@@ -55,7 +64,7 @@ export default function HostGroupLayout() {
     let stale = false
     void loadHostSidebarWidth().then((saved) => {
       if (!stale) {
-        setSidebarWidth(clampSidebarToWindow(saved, windowWidthRef.current))
+        setSidebarWidth(saved)
       }
     })
     return () => {
@@ -63,22 +72,21 @@ export default function HostGroupLayout() {
     }
   }, [])
 
-  // Re-clamp when the window shrinks (fold, rotation, split-screen) so the
-  // detail pane keeps at least MIN_DETAIL_WIDTH.
-  useEffect(() => {
-    setSidebarWidth((current) => clampSidebarToWindow(current, windowWidth))
-  }, [windowWidth])
-
+  // Host screens are pages that draw in the Duo's status-bar rail; the native sidebar pads itself.
+  useReleasedSideRail(Platform.OS !== 'web')
+  const railLeft = useSafeAreaInsets().left
   const hideSidebar = useCallback(() => setSidebarOpen(false), [])
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])
   const [hostAreaServing, setHostAreaServing] = useState(false)
   const pageOwnsHostArea = usePageOwnsHostArea()
+  useReportedPageLocation()
   // One owner: the page only with its init fact; natively all but a host route its page is serving.
   const sidebarDrawnHere =
     Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === `/h/${hostId}` && hostAreaServing)
   const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere
   const detailHasContent = !!hostId && pathname !== `/h/${hostId}`
-  const canCollapseSidebar = showSidebar && detailHasContent
+  // Only the page's session header can reveal it again; a native sidebar beside a page detail could never come back.
+  const canCollapseSidebar = Platform.OS === 'web' && showSidebar && detailHasContent
 
   // Why: the base host route's detail pane is only a placeholder, so a hidden
   // sidebar there would leave nothing useful.
@@ -123,12 +131,13 @@ export default function HostGroupLayout() {
     <HostProtocolGate hostId={hostId}>
       <View style={styles.row}>
         {showSidebar && sidebarOpen ? (
-          <View style={[styles.sidebar, { width: sidebarWidth }]}>
+          <View style={[styles.sidebar, { width: sidebarWidth, paddingLeft: railLeft }]}>
             <HostScreen
               embedded
               hostId={hostId}
               action={action}
               onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+              actionsInRail={!detailHasContent}
             />
             {/* Dedicated drag handle straddling the right border — see resizer note. */}
             <View style={styles.resizeHandle} {...resizer.panHandlers} />

@@ -94,9 +94,16 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
       Paths: { cache: 'file:///cache' }
     }),
     'lucide-react-native': () => ({ X: 'Icon' }),
-    'react-native-safe-area-context': () => ({
-      useSafeAreaInsets: () => ({ bottom: 8, left: 0, right: 0, top: 44 })
-    }),
+    'react-native-safe-area-context': async () => {
+      const { createContext } = await import('react')
+      return {
+        useSafeAreaInsets: () => ({ bottom: 8, left: 0, right: 0, top: 44 }),
+        useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
+        SafeAreaFrameContext: createContext(null),
+        SafeAreaInsetsContext: createContext(null),
+        SafeAreaProvider: ({ children }: { children: unknown }) => children
+      }
+    },
     'expo-router': () => ({
       router: { replace: vi.fn() },
       useRouter: () => ({
@@ -107,7 +114,12 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
       // Read by the pop latch, which clears on the route this shell is mounted at changing.
       usePathname: () => dependencies.pathname,
       // The screen's own place on the stack, which is where the iOS swipe-back is taken away.
-      useNavigation: () => ({ setOptions: dependencies.setScreenOptions }),
+      useNavigation: () => ({
+        setOptions: dependencies.setScreenOptions,
+        dispatch: dependencies.dispatch,
+        isFocused: () => dependencies.screenFocused
+      }),
+      useNavigationContainerRef: () => ({ getRootState: () => dependencies.rootState }),
       useFocusEffect: (effect: () => undefined | (() => void)) => React.useEffect(effect, [effect])
     }),
     // A component rather than a host string: the React key is what makes a retry a rebuilt WebView,
@@ -184,7 +196,8 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
         reportPageBackClaim: dependencies.reportPageBackClaim,
         pageReady: dependencies.pageReady,
         pageFrame: dependencies.pageFrame,
-        backClaimed: dependencies.backClaimed
+        backClaimed: dependencies.backClaimed,
+        ownsHostArea: dependencies.ownsHostArea
       })
     })
   }

@@ -38,13 +38,16 @@ export type HostScreenProps = {
   hostId?: string
   action?: string
   onHideSidebar?: () => void
+  // The detail pane is empty, so a side rail beside it may carry the sidebar's actions.
+  actionsInRail?: boolean
 }
 
 export function useHostScreenController({
   embedded = false,
   hostId: hostIdProp,
   action: actionProp,
-  onHideSidebar
+  onHideSidebar,
+  actionsInRail = false
 }: HostScreenProps = {}) {
   const params = useLocalSearchParams<{ hostId: string; action?: string; notice?: string }>()
   const hostId = hostIdProp ?? params.hostId
@@ -184,6 +187,7 @@ export function useHostScreenController({
     noticeParam,
     now,
     onHideSidebar,
+    actionsInRail,
     reconnectAttempts,
     routeNotice,
     router,
