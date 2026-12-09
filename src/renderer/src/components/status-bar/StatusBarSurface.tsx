@@ -17,6 +17,7 @@ import {
 import { StatusBarUsageEmptyCta } from './StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './StatusBarUsageChangeNotices'
 import { UpdateStatusSegment } from './UpdateStatusSegment'
+import { AgentCliUpdateStatusSegment } from './AgentCliUpdateStatusSegment'
 import { SkillUpdateStatusSegment } from './SkillUpdateStatusSegment'
 import { NativeChatResumeStatusSegment } from './NativeChatResumeStatusSegment'
 import { AvatarStatusSegment } from '../avatar/AvatarStatusSegment'
@@ -300,6 +301,7 @@ export function StatusBarSurface({
             <CaffeinateStatusSegment iconOnly={segmentsIconOnly} />
           ) : null}
           <RemoteServerUpdateStatusSegment iconOnly={segmentsIconOnly} />
+          <AgentCliUpdateStatusSegment iconOnly={segmentsIconOnly} />
           <SkillUpdateStatusSegment iconOnly={segmentsIconOnly} />
           <NativeChatResumeStatusSegment iconOnly={segmentsIconOnly} />
           <AvatarStatusSegment iconOnly={segmentsIconOnly} />

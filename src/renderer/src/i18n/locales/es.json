@@ -1,4 +1,26 @@
 {
+  "agentCliUpdate": {
+    "title": "Actualizaciones de CLI de agentes",
+    "updating": "Actualizando CLI de agentes",
+    "updatingAgent": "Actualizando {{agent}}…",
+    "thisComputer": "Este equipo",
+    "offline": "Sin conexión",
+    "none": "No hay actualizaciones disponibles para las CLI de agentes.",
+    "update": "Actualizar",
+    "running": "Actualizando…",
+    "retry": "Reintentar",
+    "instructions": "Instrucciones",
+    "copy": "Copiar",
+    "copyFailed": "No se pudo copiar el comando de actualización.",
+    "timedOut": "El actualizador no terminó a tiempo.",
+    "unverified": "No se pudo verificar la versión instalada después de la actualización.",
+    "busy": "Hay otra CLI actualizándose en este equipo.",
+    "unavailable": "Ya no se puede actualizar esta CLI aquí. Comprueba la instalación.",
+    "failed": "No se pudo completar la actualización de la CLI.",
+    "updated": "{{agent}} está al día en {{host}}",
+    "updatedVersion": "{{agent}} se actualizó en {{host}}",
+    "failedOnHost": "No se completó la actualización de {{agent}} en {{host}}"
+  },
   "scmBranch": {
     "changing": "Cambiando de rama…",
     "create": "Crear rama {{branch}}",

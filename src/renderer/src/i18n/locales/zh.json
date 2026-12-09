@@ -1,4 +1,26 @@
 {
+  "agentCliUpdate": {
+    "title": "智能体 CLI 更新",
+    "updating": "正在更新智能体 CLI",
+    "updatingAgent": "正在更新 {{agent}}…",
+    "thisComputer": "此电脑",
+    "offline": "离线",
+    "none": "没有可用的智能体 CLI 更新。",
+    "update": "更新",
+    "running": "正在更新…",
+    "retry": "重试",
+    "instructions": "查看说明",
+    "copy": "复制",
+    "copyFailed": "无法复制更新命令。",
+    "timedOut": "更新未在规定时间内完成。",
+    "unverified": "无法验证更新后安装的版本。",
+    "busy": "此主机正在更新另一个 CLI。",
+    "unavailable": "此处已无法更新此 CLI。请检查安装。",
+    "failed": "未能完成 CLI 更新。",
+    "updated": "{{host}} 上的 {{agent}} 已是最新版本",
+    "updatedVersion": "{{host}} 上的 {{agent}} 已更新",
+    "failedOnHost": "未能在 {{host}} 上完成 {{agent}} 更新"
+  },
   "scmBranch": {
     "changing": "正在切换分支…",
     "create": "创建分支 {{branch}}",

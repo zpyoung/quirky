@@ -99,6 +99,7 @@ import {
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams
 } from './accounts-params'
+import { AgentCliUpdateRunParams } from './agent-cli-update-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch-settings-params'
 import {
@@ -106,6 +107,7 @@ import {
   AgentMentionRenameParams,
   AgentMentionSendParams
 } from './agent-mention-params'
+import { AgentSendParams, AgentWaitParams } from './agent-send-wait-params'
 import {
   AttachmentReadParams,
   AttachmentUploadAppendParams,
@@ -877,6 +879,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
+  'agent.send': AgentSendParams,
+  'agent.wait': AgentWaitParams,
+  'agentCliUpdate.check': null,
+  'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentMention.list': AgentMentionListParams,
   'agentMention.rename': AgentMentionRenameParams,
   'agentMention.send': AgentMentionSendParams,

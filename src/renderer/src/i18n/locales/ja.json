@@ -1,4 +1,26 @@
 {
+  "agentCliUpdate": {
+    "title": "Agent CLI の更新",
+    "updating": "Agent CLI を更新中",
+    "updatingAgent": "{{agent}} を更新中…",
+    "thisComputer": "このコンピューター",
+    "offline": "オフライン",
+    "none": "利用可能な Agent CLI の更新はありません。",
+    "update": "更新",
+    "running": "更新中…",
+    "retry": "再試行",
+    "instructions": "手順",
+    "copy": "コピー",
+    "copyFailed": "更新コマンドをコピーできませんでした。",
+    "timedOut": "制限時間内に更新が完了しませんでした。",
+    "unverified": "更新後のバージョンを確認できませんでした。",
+    "busy": "このホストでは別の CLI を更新中です。",
+    "unavailable": "ここではこの CLI を更新できなくなりました。インストールを確認してください。",
+    "failed": "CLI の更新を完了できませんでした。",
+    "updated": "{{host}} の {{agent}} は最新です",
+    "updatedVersion": "{{host}} の {{agent}} を更新しました",
+    "failedOnHost": "{{host}} の {{agent}} の更新が完了しませんでした"
+  },
   "scmBranch": {
     "changing": "ブランチを切り替え中…",
     "create": "ブランチ {{branch}} を作成",
