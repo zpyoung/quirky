@@ -19,14 +19,18 @@ export async function readCollection<T>(
   load: (entry: LinearClientForWorkspace) => Promise<LinearCollectionResult<T>>,
   force = false
 ): Promise<LinearCollectionResult<T>> {
-  return coalesce(
+  const entries = getClients(workspaceId)
+  if (entries.length === 0) {
+    return { items: [] }
+  }
+  // Resolve mutable default/all selections before sharing an in-flight request.
+  const scopedKey = JSON.stringify([
     key,
+    entries.map(({ workspace }) => [workspace.id, workspace.credentialRevision ?? 0])
+  ])
+  return coalesce(
+    scopedKey,
     async () => {
-      const entries = getClients(workspaceId)
-      if (entries.length === 0) {
-        return { items: [] }
-      }
-
       const results = await Promise.all(
         entries.map(async (entry) => {
           await acquire()
