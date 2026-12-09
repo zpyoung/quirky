@@ -69,7 +69,7 @@ export function applyAgentLaunchPermissionArgs(
   args: string
 ): string {
   if (!launchPermissionChoices(agent, false, true).some(({ value }) => value === permissionMode)) {
-    return args
+    throw new Error(`Unsupported launch permission mode for ${agent}.`)
   }
   const parsed = tokenizeStartupCommand(args, 'posix')
   if (!parsed.ok) {
