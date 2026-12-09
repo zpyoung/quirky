@@ -22,6 +22,7 @@ vi.mock('../selectors', () => ({ getTerminalHandle: getTerminalHandleMock }))
 import { ORCHESTRATION_HANDLERS } from './orchestration'
 import { RuntimeClientError } from '../runtime-client'
 import { printResult } from '../format'
+import { ORCHESTRATION_WORKER_APPROVALS_RUNTIME_CAPABILITY } from '../../shared/orchestration-runtime-capabilities'
 
 afterEach(() => {
   getTerminalHandleMock.mockReset()
@@ -458,6 +459,28 @@ describe('orchestration timeout flag validation', () => {
     })
   })
 
+  it('uses a non-consuming legacy RPC encoding for --ack without an explicit read', async () => {
+    process.env.QUIRKY_TERMINAL_HANDLE = 'term_worker'
+    callMock.mockResolvedValue({
+      result: {
+        acknowledged: 'delivery_old',
+        count: 1,
+        messages: [{ id: 'next', from_handle: 'a' }]
+      }
+    })
+    vi.mocked(printResult).mockClear()
+    await invokeCheck(new Map([['ack', 'delivery_old']]))
+    expect(callMock).toHaveBeenCalledWith(
+      'orchestration.check',
+      expect.objectContaining({ ack: 'delivery_old', ackOnly: true, peek: true, unread: false })
+    )
+    expect(printResult).toHaveBeenCalledWith(
+      expect.objectContaining({ result: expect.objectContaining({ count: 0, messages: [] }) }),
+      true,
+      expect.any(Function)
+    )
+  })
+
   it('filters already-read rows from a peek response for pre-peek runtimes', async () => {
     process.env.QUIRKY_TERMINAL_HANDLE = 'term_worker'
     callMock.mockResolvedValue({
@@ -753,4 +776,52 @@ describe('orchestration timeout flag validation', () => {
     ).rejects.toMatchObject({ code: 'invalid_argument' })
     expect(callMock).not.toHaveBeenCalled()
   })
+})
+
+describe('orchestration approval-answer', () => {
+  it.each([false, true])(
+    'never silently answers against an incapable host (supported=%s)',
+    async (supported) => {
+      callMock.mockReset()
+      callMock
+        .mockResolvedValueOnce({
+          result: {
+            capabilities: supported ? [ORCHESTRATION_WORKER_APPROVALS_RUNTIME_CAPABILITY] : []
+          }
+        })
+        .mockResolvedValueOnce({
+          result: { dispatchId: 'ctx_1', approvalId: 'item_1', decision: 'deny' }
+        })
+      const result = ORCHESTRATION_HANDLERS['orchestration approval-answer']({
+        flags: new Map<string, string | boolean>([
+          ['from', 'term_coord'],
+          ['dispatch', 'ctx_1'],
+          ['prompt', 'item_1'],
+          ['decision', 'deny'],
+          ['reason', 'The user did not authorize this change.'],
+          ['yes', true]
+        ]),
+        client: { call: callMock },
+        cwd: '/repo',
+        json: true
+      } as never)
+      if (!supported) {
+        await expect(result).rejects.toMatchObject({ code: 'incompatible_runtime' })
+        expect(callMock).toHaveBeenCalledTimes(1)
+        return
+      }
+      await result
+      expect(callMock).toHaveBeenLastCalledWith(
+        'orchestration.approvalAnswer',
+        {
+          from: 'term_coord',
+          dispatch: 'ctx_1',
+          prompt: 'item_1',
+          decision: 'deny',
+          reason: 'The user did not authorize this change.'
+        },
+        { publicContract: true, confirm: true, timeoutMs: 130_000 }
+      )
+    }
+  )
 })

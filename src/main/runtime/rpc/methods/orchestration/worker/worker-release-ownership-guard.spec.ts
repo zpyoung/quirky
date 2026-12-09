@@ -9,15 +9,14 @@ export function registerWorkerReleaseOwnershipGuardTests(): void {
     beforeEach(() => harness.setup())
     afterEach(() => harness.cleanup())
 
-    it('does not release a terminal the user took over', async () => {
+    it('preserves a kept-open pane after its agent exits', async () => {
       const { dispatchId } = await harness.startSettledWorker('succeeded')
-      const takeover = (await harness.call('orchestration.workerTerminalUserInput', {
-        paneKey: harness.workerPaneKey
-      })) as { changed: number }
-      expect(takeover.changed).toBe(1)
-      expect(harness.db.getWorkerTerminalResourceByOwner(dispatchId)?.ownership_state).toBe(
-        'user_owned'
-      )
+      await expect(
+        harness.call('orchestration.workerKeepOpen', {
+          paneKey: harness.workerPaneKey,
+          keep: true
+        })
+      ).resolves.toEqual({ autoClose: { kept: true } })
 
       // The agent process later exits on its own; the user's pane and scrollback remain.
       harness.inspectProcessLiveness.mockResolvedValue('exited')
@@ -26,9 +25,9 @@ export function registerWorkerReleaseOwnershipGuardTests(): void {
       })) as { state: string; reason?: string; archive: unknown }
 
       expect(receipt.state).toBe('retained')
-      expect(receipt.reason).toBe('user_takeover')
+      expect(receipt.reason).toBe('user_kept')
       const after = harness.db.getWorkerTerminalResourceByOwner(dispatchId)
-      expect(after?.ownership_state).toBe('user_owned')
+      expect(after?.ownership_state).toBe('owned')
       expect(after?.release_state).not.toBe('released')
     })
 

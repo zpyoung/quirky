@@ -9,6 +9,7 @@ import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../dispatch-context/dispatch-ci
 import type { OrchestrationDb } from '../orchestration-db'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import { dispatchReportMailbox } from '../../dispatch-report-mailbox'
 
 export function listLegacyWorkerTerminalRecoveryRows(
   this: OrchestrationDb,
@@ -37,7 +38,8 @@ export function listLegacyWorkerTerminalRecoveryRows(
 export function reconcileMissingWorkerTerminal(
   this: OrchestrationDb,
   dispatchId: string,
-  reason: string
+  reason: string,
+  report?: { notify: (to: string, type: string) => void }
 ): WorkerDispatchRow {
   this.db.exec('BEGIN IMMEDIATE')
   try {
@@ -104,7 +106,30 @@ export function reconcileMissingWorkerTerminal(
         updated_at: new Date().toISOString()
       }
     })
+    const run =
+      report && activeDispatch && !stopWasPending ? this.getRun(dispatch.run_id) : undefined
+    const to =
+      run?.legacy === 1
+        ? this.getActiveCoordinatorRun()?.coordinator_handle
+        : run
+          ? dispatchReportMailbox(this, dispatch)
+          : undefined
+    if (to) {
+      this.insertMessage({
+        from: dispatch.assignee_handle ?? `dispatch:${dispatchId}`,
+        to,
+        runId: dispatch.run_id,
+        type: 'escalation',
+        priority: 'high',
+        subject: 'Worker lost during restart recovery',
+        body: `${reason} Inspect with quirky orchestration worker-show --dispatch ${dispatchId}.`,
+        payload: JSON.stringify({ dispatchId, taskId: dispatch.task_id })
+      })
+    }
     this.db.exec('COMMIT')
+    if (to && report) {
+      queueMicrotask(() => report.notify(to, 'escalation'))
+    }
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {
     this.db.exec('ROLLBACK')

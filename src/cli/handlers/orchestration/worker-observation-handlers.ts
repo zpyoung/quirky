@@ -19,7 +19,29 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
     }>('orchestration.workerShow', {
       dispatch: getRequiredStringFlag(flags, 'dispatch')
     })
-    printResult(result, json, (value) => {
+    const { dispatch, worker, projection, observation } = result.result
+    const shown = flags.has('full')
+      ? result
+      : {
+          ...result,
+          result: {
+            dispatch: dispatch && {
+              id: dispatch.id,
+              taskId: dispatch.taskId,
+              status: dispatch.status
+            },
+            worker: {
+              state: worker.state,
+              stage: worker.stage,
+              agentTerminalHandle: worker.agentTerminalHandle
+            },
+            projection,
+            observation:
+              observation &&
+              ('agentWait' in observation ? { agentWait: observation.agentWait } : {})
+          }
+        }
+    printResult(shown, json, (value) => {
       const lines = [
         `${value.dispatch?.id ?? 'unknown'} task=${value.dispatch?.taskId ?? 'unknown'} [${value.worker.state}] stage=${value.worker.stage}`
       ]

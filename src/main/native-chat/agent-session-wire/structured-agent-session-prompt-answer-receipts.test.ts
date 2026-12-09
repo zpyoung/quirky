@@ -192,6 +192,24 @@ describe('a prompt answer', () => {
     expect(answerPrompt).toHaveBeenCalledOnce()
   })
 
+  it('leaves the prompt unanswered if the worker is reassigned before provider commit', async () => {
+    const prompt = await seeded()
+    const id = opId()
+    let assigned = true
+    answerPrompt.mockImplementationOnce(async ({ commit }) => {
+      assigned = false
+      await commit()
+    })
+    expect(
+      await host.respondToPrompt(CALLER, { ...answer(prompt, id), canCommit: () => assigned })
+    ).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', details: { reason: 'promptGone' } }
+    })
+    expect(await resolution(prompt.itemId)).toBe('pending')
+    expect(receipt(id)).toEqual({ verdict: 'absent' })
+  })
+
   it('delivers once for the same id twice, in turn or at once', async () => {
     const prompt = await seeded()
     const params = answer(prompt, opId())

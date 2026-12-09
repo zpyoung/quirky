@@ -222,8 +222,14 @@ export function resolveChildDispatchDepth(
   return childDepth
 }
 
-// A worker dispatch is live until its worker has settled or been released.
-const LIVE_WORKER_STATES_SQL = "('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')"
+export const LIVE_WORKER_STATES: ReadonlySet<string> = new Set([
+  'starting',
+  'ready',
+  'start_unknown',
+  'stopping',
+  'stop_unknown'
+])
+const LIVE_WORKER_STATES_SQL = `(${[...LIVE_WORKER_STATES].map((state) => `'${state}'`).join(', ')})`
 
 /**
  * Worker dispatches of this Run that still hold a worker: local rows by worker state, and

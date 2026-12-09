@@ -71,6 +71,15 @@ import { selectRuntimeHookAgentRowForPane } from './runtime-mobile-agent-status-
 import type { TerminalAgent } from '../../shared/terminal-agent'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { installHostConsults } from '../native-chat/consult/consult-runtime-wiring'
+import {
+  reconcileRestartedChatWorkers,
+  resumeProvenLostWorker
+} from './orchestration/worker-restart-recovery'
+import type {
+  LegacyWorkerRecoveryCandidate,
+  LegacyWorkerTerminalRecoveryResult,
+  TerminalWorkspaceLaunchScope
+} from './runtime-legacy-worker-terminal-recovery-types'
 
 // Switch point: a window-fed build keeps no sidebar facts layer.
 const QuirkyRuntimeSidebarBase: typeof QuirkyRuntimeWithAgentTransitions =
@@ -83,6 +92,37 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
   override async ensureStructuredAgentSessionHost(): Promise<void> {
     await super.ensureStructuredAgentSessionHost()
     installHostConsults(this)
+  }
+
+  override async reconcileLegacyWorkerTerminals(
+    options: { connectionId?: string; materializeRenderer?: boolean } = {}
+  ): Promise<LegacyWorkerTerminalRecoveryResult> {
+    const result = await super.reconcileLegacyWorkerTerminals(options)
+    if (!options.connectionId && !options.materializeRenderer) {
+      this.legacyWorkerRecovery.trackBackgroundWork(
+        reconcileRestartedChatWorkers(this).catch((error: unknown) => {
+          console.warn('[orchestration] chat worker restart reconciliation failed', error)
+        })
+      )
+    }
+    return result
+  }
+
+  protected async resumeLostOrchestrationWorker(
+    candidate: LegacyWorkerRecoveryCandidate,
+    scope: TerminalWorkspaceLaunchScope
+  ): Promise<boolean> {
+    const record = this.legacyWorkerRecoveryPersistence.takeResumeRecord(candidate)
+    if (!record || this.store?.getSettings().nativeChatResumeWorkOnRestart !== true) {
+      return false
+    }
+    const launch = this.resolveMobileSessionResumeCommand(scope, record)
+    if (!launch) {
+      return false
+    }
+    return resumeProvenLostWorker(this, candidate, () =>
+      this.createTerminal(`id:${scope.id}`, { ...launch, surfaceOwner: false })
+    )
   }
 
   /** This runtime as its sidebar facts layer; null unless built with QUIRKY_SIDEBAR_INPUTS=main. */
@@ -197,7 +237,7 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
             this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId) ??
             (this.tabs.get(leaf.tabId)?.title?.trim() || null)
         }),
-      isSettledForDelivery: (pane) => this.isAgentSettledForDelivery(pane),
+      isSettledForDelivery: (pane) => this.isAgentSettledForDelivery(pane.ptyId),
       confirmAgentRunning: async (pane) =>
         pane.agent === 'claude' || pane.agent === 'codex'
           ? this.isTerminalRunningSettledPromptAgent(pane.terminalHandle)
