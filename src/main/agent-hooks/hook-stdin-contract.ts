@@ -101,6 +101,12 @@ export const POSIX_HOOK_JSON_STDIN: PosixHookStdinReader = {
   prelude: POSIX_HOOK_JSON_STDIN_PRELUDE
 }
 
+/** Same bytes as the default reader; the capture subshell becomes cat itself instead of forking it. */
+export const POSIX_HOOK_STDIN_EXEC: PosixHookStdinReader = {
+  reader: `if [ -x /bin/cat ]; then exec /bin/cat 2>/dev/null; fi; ${POSIX_HOOK_STDIN_READER}`,
+  prelude: []
+}
+
 // Why: every POSIX hook must own stdin before any no-op exit; sharing this
 // prelude prevents agent templates from inventing different drain semantics.
 export function buildPosixHookPayloadCapture(
