@@ -179,10 +179,10 @@ export function useBrowserPageChromeFocus({
     }
     return window.api.ui.onFocusBrowserAddressBar(({ browserPageId }) => {
       if (browserPageId === browserTabId) {
-        focusAddressBarNow()
+        startAddressBarFocusGrab()
       }
     })
-  }, [browserTabId, focusAddressBarNow, isActive])
+  }, [browserTabId, isActive, startAddressBarFocusGrab])
 
   // Why: the IPC above only fires while the page itself holds focus; from chrome the chord
   // never leaves the renderer, and capture beats the workspace or an embedded editor to it.
@@ -192,6 +192,13 @@ export function useBrowserPageChromeFocus({
     }
     const shortcutPlatform = getShortcutPlatform()
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest('[data-shortcut-recorder-active]') !== null)
+      ) {
+        return
+      }
       if (
         !keybindingMatchesAction('browser.focusAddressBar', event, shortcutPlatform, keybindings)
       ) {
@@ -204,11 +211,11 @@ export function useBrowserPageChromeFocus({
       // Why: every mounted pane registers this same capture listener on window, and
       // stopPropagation would still let each of them grab focus in turn.
       event.stopImmediatePropagation()
-      focusAddressBarNow()
+      startAddressBarFocusGrab()
     }
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [chromeShortcutScope, focusAddressBarNow, keybindings, workspaceId])
+  }, [chromeShortcutScope, keybindings, startAddressBarFocusGrab, workspaceId])
 
   /**
    * Focuses the page, waiting for a new tab's guest to attach first. Returns a canceller that

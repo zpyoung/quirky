@@ -1,5 +1,15 @@
 import { useCallback, useRef, type MouseEvent } from 'react'
 
+/** Relinquish DOM focus from a <webview> guest before moving focus to chrome controls. */
+export function blurFocusedWebview(): void {
+  if (
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement.tagName === 'WEBVIEW'
+  ) {
+    document.activeElement.blur()
+  }
+}
+
 /**
  * Browser-style mouse selection for the address bar: the click that focuses it selects the whole
  * URL, a double-click selects a word, and a triple-click selects everything again.
@@ -16,6 +26,7 @@ export function useBrowserAddressBarClickSelect(): {
     // Why: Chromium treats a press inside a selection as a text drag, so it neither places a caret
     // nor picks a double-click word; clear the old or click-made selection first.
     if (pressFocusedRef.current) {
+      blurFocusedWebview()
       // Focus first: a press that focuses the bar would restore the selection being cleared.
       input.focus()
       input.setSelectionRange(0, 0)

@@ -104,6 +104,9 @@ export function forwardGuestShortcutInput(
     keybindingMatchesAction('browser.focusAddressBar', input, process.platform, keybindings)
   ) {
     // Why: the address bar lives in renderer chrome, not the guest page; forward so the pane owning it can focus its input.
+    if (typeof renderer.focus === 'function') {
+      renderer.focus()
+    }
     renderer.send('ui:focusBrowserAddressBar', { browserPageId: browserTabId })
   } else if (
     page &&
