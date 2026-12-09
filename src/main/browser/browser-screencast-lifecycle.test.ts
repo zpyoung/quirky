@@ -52,7 +52,7 @@ describe('browser screencast lifecycle', () => {
       data: Buffer.from('live-frame').toString('base64'),
       metadata: {}
     })
-    expect(onFrame).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(onFrame).toHaveBeenCalledOnce())
 
     await session.updateViewport({
       viewportWidth: 800,
@@ -123,6 +123,7 @@ describe('browser screencast lifecycle', () => {
       })
     }
     emitFrame(1)
+    await vi.waitFor(() => expect(onFrame).toHaveBeenCalledOnce())
     emitFrame(2)
     // Why: the new interval only takes effect if the pacer reads it live off the shared
     // options; a pinned creator interval would let both frames straight through.

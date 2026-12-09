@@ -263,17 +263,9 @@ describe('CdpWsProxy under a host command', () => {
   it('lets go of a button whose own release failed to land', async () => {
     const page = holdPage()
     const client = await connect(endpoint)
-    const send = mock.webContents.debugger.sendCommand.getMockImplementation()
-    mock.webContents.debugger.sendCommand.mockImplementationOnce(async () => ({}))
-    mock.webContents.debugger.sendCommand.mockImplementationOnce(async () => {
-      throw new Error('target closed')
-    })
-
     await sendAndReceive(client, { id: 14, method: MOUSE, params: pressed })
+    mock.webContents.debugger.sendCommand.mockRejectedValueOnce(new Error('target closed'))
     const failed = await sendAndReceive(client, { id: 15, method: MOUSE, params: released })
-    if (send) {
-      mock.webContents.debugger.sendCommand.mockImplementation(send)
-    }
     page.revoke()
     await page.release()
 

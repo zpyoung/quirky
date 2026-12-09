@@ -95,6 +95,7 @@ const storeState = {
   settings: { activeRuntimeEnvironmentId: 'env-1' },
   keybindings: {},
   browserAnnotationsByPageId: {} as Record<string, unknown[]>,
+  browserAnnotationMarkerIdsByPageId: {},
   activeGroupIdByWorktree: {} as Record<string, string>,
   agentSendPopoverTargetMode: null,
   openAgentSendPopoverTargetMode: () => undefined,

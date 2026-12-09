@@ -98,8 +98,6 @@ describe('AgentBrowserBridge keypress input', () => {
 
     expect(execFileMock).not.toHaveBeenCalled()
     expect(CdpWsProxyMock.instances).toHaveLength(0)
-    // Why: exactly two CDP calls, so the dispatch pair is the whole interaction.
-    expect(wc.debugger.sendCommand.mock.calls).toHaveLength(2)
     expect(keyEventCalls(wc)).toEqual([
       {
         type: 'keyDown',

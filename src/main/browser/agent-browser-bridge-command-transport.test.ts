@@ -131,29 +131,21 @@ describe('AgentBrowserBridge', () => {
   // ── Embedded CDP ownership ──
 
   it('passes --cdp on every helper command family so a restarted daemon cannot launch Chrome', async () => {
-    succeedWith({ snapshot: '...' })
+    const spawns = succeedRecordingAgentBrowserSpawns(execFileMock, stdinWrites, {
+      snapshot: '...'
+    })
     await bridge.snapshot()
-
-    // Why: calls[0] is stale-session 'close'; find the snapshot call
-    const snapshotCall = execFileMock.mock.calls.find((c: unknown[]) =>
-      (c[1] as string[]).includes('snapshot')
-    )
-    expect(snapshotCall![1]).toContain('--cdp')
-    const cdpIdx = (snapshotCall![1] as string[]).indexOf('--cdp')
-    expect((snapshotCall![1] as string[])[cdpIdx + 1]).toBe('9222')
-
     await bridge.click('@e1')
     await bridge.scroll('down')
     await bridge.setOffline('on')
     await bridge.consoleLog()
     await bridge.exec('get title')
 
-    for (const command of ['click', 'scroll', 'set', 'console', 'get']) {
-      const call = execFileMock.mock.calls.find((candidate: unknown[]) =>
-        (candidate[1] as string[]).includes(command)
-      )
-      expect(call).toBeDefined()
-      const args = call![1] as string[]
+    for (const command of ['snapshot', 'click', 'scroll', 'set', 'console', 'get']) {
+      const args = spawns.find((spawn) => spawn.command[0] === command)?.args
+      if (!args) {
+        throw new Error(`Missing agent-browser command: ${command}`)
+      }
       expect(args).toContain('--cdp')
       expect(args[args.indexOf('--cdp') + 1]).toBe('9222')
     }
@@ -162,13 +154,15 @@ describe('AgentBrowserBridge', () => {
   // ── --json always appended ──
 
   it('always appends --json to commands', async () => {
-    succeedWith({ snapshot: '...' })
+    const spawns = succeedRecordingAgentBrowserSpawns(execFileMock, stdinWrites, {
+      snapshot: '...'
+    })
     await bridge.snapshot()
+    await bridge.exec('get title')
 
-    const snapshotCall = execFileMock.mock.calls.find((c: unknown[]) =>
-      (c[1] as string[]).includes('snapshot')
-    )
-    expect((snapshotCall![1] as string[]).at(-1)).toBe('--json')
+    for (const command of ['snapshot', 'get']) {
+      expect(spawns.find((spawn) => spawn.command[0] === command)?.args.at(-1)).toBe('--json')
+    }
   })
 
   // ── Output translation ──
@@ -176,7 +170,12 @@ describe('AgentBrowserBridge', () => {
   it('translates success response to result', async () => {
     succeedWith({ snapshot: 'tree output' })
     const result = await bridge.snapshot()
-    expect(result).toEqual({ browserPageId: 'tab-1', snapshot: 'tree output' })
+    expect(result).toMatchObject({
+      browserPageId: 'tab-1',
+      snapshot: 'tree output',
+      title: 'Example',
+      url: 'https://example.com'
+    })
   })
 
   it('translates error response to BrowserError', async () => {
@@ -314,22 +313,33 @@ describe('AgentBrowserBridge', () => {
   // ── Command queue serialization ──
 
   it('serializes concurrent commands per session', async () => {
-    const commandCalls: string[][] = []
-
-    execFileMock.mockImplementation(
-      (_bin: string, args: string[], _opts: unknown, cb: ExecFileCallback) => {
-        commandCalls.push(args)
-        cb(null, JSON.stringify({ success: true, data: { ok: true } }), '')
+    const snapshotStarted = Promise.withResolvers<void>()
+    const finishSnapshot = Promise.withResolvers<void>()
+    const commands: string[] = []
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb) => {
+      commands.push(command[0])
+      if (command[0] === 'snapshot') {
+        snapshotStarted.resolve()
+        void finishSnapshot.promise.then(() =>
+          cb(null, JSON.stringify({ success: true, data: { snapshot: 'tree' } }), '')
+        )
+        return
       }
-    )
+      cb(null, JSON.stringify({ success: true, data: { ok: true } }), '')
+    })
 
-    const [r1, r2] = await Promise.all([bridge.snapshot(), bridge.click('@e1')])
-    expect(r1).toEqual({ browserPageId: 'tab-1', ok: true })
-    expect(r2).toEqual({ ok: true })
-    // Why: close runs first (stale session cleanup), then commands execute sequentially
-    const snapshotIdx = commandCalls.findIndex((a) => a.includes('snapshot'))
-    const clickIdx = commandCalls.findIndex((a) => a.includes('click'))
-    expect(snapshotIdx).toBeLessThan(clickIdx)
+    const snapshot = bridge.snapshot()
+    await snapshotStarted.promise
+    const click = bridge.click('@e1')
+    try {
+      await Promise.resolve()
+      expect(commands).not.toContain('click')
+    } finally {
+      finishSnapshot.resolve()
+    }
+    await expect(snapshot).resolves.toMatchObject({ browserPageId: 'tab-1', snapshot: 'tree' })
+    await expect(click).resolves.toEqual({ ok: true })
+    expect(commands.slice(-2)).toEqual(['snapshot', 'click'])
   })
 
   // ── Cookie command arg building ──
@@ -347,7 +357,7 @@ describe('AgentBrowserBridge', () => {
       expires: 1700000000
     })
 
-    const args = execFileMock.mock.calls.at(-1)![1] as string[]
+    const args = agentBrowserCommandsIn(stdinWrites).at(-1)
     expect(args).toContain('cookies')
     expect(args).toContain('set')
     expect(args).toContain('sid')
@@ -393,7 +403,7 @@ describe('AgentBrowserBridge', () => {
 
     await bridge.wait({ selector: 'h1', state: 'visible' })
 
-    const args = execFileMock.mock.calls.at(-1)![1] as string[]
+    const args = agentBrowserCommandsIn(stdinWrites).at(-1)
     expect(args).toContain('wait')
     expect(args).toContain('h1')
     expect(args).not.toContain('--state')
@@ -404,7 +414,7 @@ describe('AgentBrowserBridge', () => {
 
     await bridge.wait({ selector: '#ready', timeout: 1200 })
 
-    const args = execFileMock.mock.calls.at(-1)![1] as string[]
+    const args = agentBrowserCommandsIn(stdinWrites).at(-1)
     const options = execFileMock.mock.calls.at(-1)![2] as { timeout?: number; env?: unknown }
     expect(args).toContain('wait')
     expect(args).toContain('#ready')

@@ -86,10 +86,9 @@ describe('useBrowserChromeToolFold', () => {
 
   it('folds just enough tools to give the address its minimum width', () => {
     let folded = -1
-    layout.rowWidth = 300
+    layout.rowWidth = 260
     render(<Host onFolded={(count) => (folded = count)} />)
-    expect(folded).toBe(expectedFolded(300))
-    expect(folded).toBeGreaterThan(0)
+    expect(folded).toBe(1)
   })
 
   it('unfolds as the row widens and refolds as it narrows', () => {

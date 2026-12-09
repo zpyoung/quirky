@@ -504,7 +504,7 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     const { webview } = renderPane()
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'More annotate tools' }), { key: 'Enter' })
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Annotate page element' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /^Annotate page element\b/ }))
     const comment = await screen.findByRole('textbox', { name: 'Annotation comment' })
     fireEvent.change(comment, { target: { value: 'Keep this note' } })
     fireEvent.keyDown(screen.getByRole('toolbar', { name: 'Browser annotation tools' }), {
