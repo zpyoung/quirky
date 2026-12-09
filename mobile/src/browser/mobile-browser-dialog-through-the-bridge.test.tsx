@@ -169,6 +169,36 @@ async function openPaneOverTheBridge() {
 }
 
 describe('the pane keeps its dialog card until the page is unblocked', () => {
+  it('sends an edited prompt response to the page through the bridge', async () => {
+    const pane = await openPaneOverTheBridge()
+    try {
+      const stream = pane.rpc.streams.find((entry) => entry.method === 'browser.screencast')
+      await act(async () => {
+        stream?.emit({
+          type: 'dialog',
+          dialogType: 'prompt',
+          message: 'Name?',
+          defaultPromptText: 'default'
+        })
+        await pane.flush()
+      })
+      const input = nodesOfType(pane.renderer.root, 'TextInput').find(
+        (node) => node.props.accessibilityLabel === 'Prompt response'
+      )
+      expect(input?.props.value).toBe('default')
+      act(() => input?.props.onChangeText('phone'))
+      pressButton(pane.renderer, 'OK')
+      await pane.flush()
+      expect(pane.rpc.requests.at(-1)).toMatchObject({
+        method: 'browser.dialogAccept',
+        params: { text: 'phone' }
+      })
+      await pane.answerFromTheHost(true)
+    } finally {
+      act(() => pane.renderer.unmount())
+    }
+  })
+
   it('raises the second dialog and answers the confirm with OK', async () => {
     const pane = await openPaneOverTheBridge()
     await act(async () => {

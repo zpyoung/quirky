@@ -1,4 +1,5 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -60,7 +61,10 @@ type MobileBrowserPaneViewProps = {
   reloadPage: () => void
   renderedFrameSource: { uri: string } | null
   selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
-  sendDialogCommand: (method: 'browser.dialogDismiss' | 'browser.dialogAccept') => Promise<void>
+  sendDialogCommand: (
+    method: 'browser.dialogDismiss' | 'browser.dialogAccept',
+    promptText?: string
+  ) => Promise<void>
   sendKeyboardText: () => Promise<void>
   sendKeypress: (key: string) => Promise<void>
   setAddressFocused: Dispatch<SetStateAction<boolean>>
@@ -118,6 +122,10 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     togglePointerModifier,
     zoom
   } = props
+  const [promptAnswer, setPromptAnswer] = useState<{ occurrence: number; text: string } | null>(
+    null
+  )
+  const promptText = promptAnswer?.occurrence === dialog?.occurrence ? promptAnswer?.text : undefined
   return (
     <View ref={setRootViewRef} style={styles.root}>
       <View style={styles.toolbar}>
@@ -247,13 +255,25 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           </View>
         ) : null}
         {!renderedFrameSource || busy || error ? (
-          <View pointerEvents="none" style={styles.overlay}>
+          <View pointerEvents={error && !busy ? 'auto' : 'none'} style={styles.overlay}>
             {/* Why: a stream can report ready and then deliver no frames, so key the
                 indicator off actually having pixels or it clears into a blank pane. */}
             {busy || (!renderedFrameSource && !error) ? (
               <ActivityIndicator size="small" color={colors.textSecondary} />
             ) : null}
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            {error ? (
+              <>
+                <Text style={styles.errorText}>{error}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={controlsDisabled || busy}
+                  onPress={reloadPage}
+                  style={styles.dialogButton}
+                >
+                  <Text style={styles.dialogButtonText}>Retry</Text>
+                </Pressable>
+              </>
+            ) : null}
           </View>
         ) : null}
         {dialog ? (
@@ -261,6 +281,15 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
             <View style={styles.dialogCard}>
               <Text style={styles.dialogTitle}>Browser Dialog</Text>
               <Text style={styles.dialogMessage}>{dialog.message}</Text>
+              {dialog.dialogType === 'prompt' ? (
+                <TextInput
+                  accessibilityLabel="Prompt response"
+                  style={styles.keyboardInput}
+                  value={promptText ?? dialog.defaultPromptText}
+                  onChangeText={(text) => setPromptAnswer({ occurrence: dialog.occurrence, text })}
+                  editable={dialog.pending === undefined}
+                />
+              ) : null}
               {/* The page is still blocked, so the buttons stay live and the card says why. */}
               {dialog.error ? <Text style={styles.dialogError}>{dialog.error}</Text> : null}
               <View style={styles.dialogActions}>
@@ -285,7 +314,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
                     pressed && styles.dialogButtonPressed,
                     dialog.pending !== undefined && styles.dialogButtonDisabled
                   ]}
-                  onPress={() => void sendDialogCommand('browser.dialogAccept')}
+                  onPress={() =>
+                    void sendDialogCommand(
+                      'browser.dialogAccept',
+                      dialog.dialogType === 'prompt' ? promptText : undefined
+                    )
+                  }
                 >
                   <Text style={[styles.dialogButtonText, styles.dialogButtonPrimaryText]}>OK</Text>
                 </Pressable>
