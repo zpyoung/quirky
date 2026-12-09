@@ -8,6 +8,7 @@ import {
   DEFAULT_WORKSPACE_CLEANUP_SORT,
   type WorkspaceCleanupFilterState
 } from '../../../../shared/workspace-cleanup-filter-model'
+import { getWorkspaceCleanupGroup } from '../../../../shared/workspace-cleanup-groups'
 import { CandidateRow } from './workspace-cleanup-candidate-row'
 import { WorkspaceCleanupCandidateList } from './workspace-cleanup-candidate-list'
 import { FACET_NOW, makeNamedFacets } from './workspace-cleanup-facet.test.fixture'
@@ -24,7 +25,6 @@ vi.mock('@/components/ui/tooltip', () => ({
 let root: Root | null = null
 let container: HTMLDivElement | null = null
 
-// One row per bucket the retired tab partition used to hide behind a tab.
 const FLEET: WorkspaceCleanupFacets[] = [
   makeNamedFacets('ready-one', {
     candidate: { tier: 'ready' },
@@ -56,6 +56,8 @@ function renderRows(
             key={row.identity}
             identity={row.identity}
             candidate={row.candidate}
+            group={getWorkspaceCleanupGroup(row.candidate)}
+            repo={null}
             reviewInfo={row.review}
             expanded={false}
             last={index === rows.length - 1}
@@ -64,6 +66,7 @@ function renderRows(
             workspaceStatusLabel={row.workspaceStatusLabel}
             selected={false}
             onIgnore={vi.fn()}
+            onRestore={vi.fn()}
             onRemove={vi.fn()}
             onForgetLocally={onForgetLocally}
             onToggleExpanded={vi.fn()}
@@ -77,8 +80,7 @@ function renderRows(
 }
 
 function renderedNames(): string[] {
-  // Buttons share `text-sm font-medium`, so scope to the row's name span.
-  return [...(container?.querySelectorAll('span.truncate.text-sm.font-medium') ?? [])].map(
+  return [...(container?.querySelectorAll('[data-workspace-cleanup-row-name]') ?? [])].map(
     (node) => node.textContent ?? ''
   )
 }
@@ -145,19 +147,11 @@ describe('workspace cleanup flat list', () => {
     renderRows([disconnected], onForgetLocally)
 
     expect(container?.querySelector('[aria-label^="Select disconnected"]')).toBeNull()
-    const forgetButton = container?.querySelector<HTMLElement>('[aria-label="Remove from Quirky"]')
-    expect(forgetButton).not.toBeNull()
+    const forgetButton = [...(container?.querySelectorAll('button') ?? [])].find((button) =>
+      button.textContent?.includes('Remove from Quirky')
+    )
+    expect(forgetButton).not.toBeUndefined()
     act(() => forgetButton?.click())
     expect(onForgetLocally).toHaveBeenCalledWith(disconnected.candidate)
-  })
-
-  it('shows status and disk-size facts without expanding a row', () => {
-    renderRows(query().rows)
-
-    expect(container?.textContent).toContain('In progress')
-    expect(container?.textContent).toContain('4.00 MB')
-    expect(container?.textContent).toContain('Not measured')
-    const sizedRows = [...(container?.querySelectorAll('[aria-label^="Size on disk"]') ?? [])]
-    expect(sizedRows).toHaveLength(FLEET.length)
   })
 })

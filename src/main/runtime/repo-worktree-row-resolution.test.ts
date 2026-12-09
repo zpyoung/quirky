@@ -69,6 +69,22 @@ function createDeps(repos: Repo[]): RepoWorktreeRowDeps & {
 }
 
 describe('host-qualified scoped worktree resolution', () => {
+  it('keeps known Git rows if the scan rejects, but not after a confirmed empty scan', async () => {
+    const owner = repo('local-repo', '/repo')
+    const deps = createDeps([owner])
+    const row = gitWorktree('/repo/retained')
+    deps.getCachedRows = () => [row]
+    deps.scanRepo.mockRejectedValueOnce(new Error('Git timed out'))
+    const rows = await resolveRepoWorktreeRows(deps, owner, deps.metaById, new Map())
+    expect(rows.map(({ branch, path }) => ({ branch, path }))).toEqual([
+      { branch: row.branch, path: row.path }
+    ])
+    deps.scanRepo.mockResolvedValueOnce({ ok: true, worktrees: [] })
+    await expect(resolveRepoWorktreeRows(deps, owner, deps.metaById, new Map())).resolves.toEqual(
+      []
+    )
+  })
+
   it('projects cross-repository lineage by scanning only related repos on the selected host', async () => {
     const childRepo = repo('child-repo', '/child-repo', { executionHostId: 'local' })
     const parentRepo = repo('parent-repo', '/parent-repo', { executionHostId: 'local' })

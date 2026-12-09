@@ -3,7 +3,6 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../../../../shared/repo-types'
 import { makeDetectedResult } from '@/store/slices/worktrees-detected-listing-fixtures'
@@ -26,11 +25,7 @@ async function render(): Promise<HTMLDivElement> {
   const root = createRoot(container)
   roots.push(root)
   await act(async () => {
-    root.render(
-      <TooltipProvider>
-        <RepoScanUnavailableIndicator repo={repo} />
-      </TooltipProvider>
-    )
+    root.render(<RepoScanUnavailableIndicator repo={repo} />)
   })
   return container
 }
@@ -76,15 +71,16 @@ describe('RepoScanUnavailableIndicator', () => {
     expect(container.querySelector('button')).toBeNull()
   })
 
-  it('marks a failed scan and re-runs it on click', async () => {
-    const fetchWorktrees = vi.fn(async () => true)
+  it('shows Git diagnostics and retries only on the retry action', async () => {
+    // untyped because the slice type is overloaded; the indicator only awaits it
+    const fetchWorktrees = vi.fn().mockResolvedValue(true)
     useAppStore.setState({
-      fetchWorktrees: fetchWorktrees as never,
+      fetchWorktrees,
       detectedWorktreesByRepo: {
         [repo.id]: makeDetectedResult(repo.id, [], {
           authoritative: false,
           source: 'metadata-fallback',
-          unavailableReason: 'wsl.exe host failure (distro "kali-linux"): WSL_E_DISTRO_NOT_FOUND'
+          unavailableReason: 'fatal: not a git repository'
         })
       }
     })
@@ -93,10 +89,16 @@ describe('RepoScanUnavailableIndicator', () => {
     const button = container.querySelector('button')
 
     expect(button?.getAttribute('aria-label')).toContain('Worktree scan failed for repo')
-    expect(button?.className).toContain('text-destructive')
+    expect(fetchWorktrees).not.toHaveBeenCalled()
     await act(async () => {
       button?.click()
     })
+    expect(document.body.textContent).toContain('fatal: not a git repository')
+    expect(fetchWorktrees).not.toHaveBeenCalled()
+    const retry = [...document.querySelectorAll('button')].find(
+      (item) => item.textContent === 'Retry scan'
+    )
+    await act(async () => retry?.click())
     expect(fetchWorktrees).toHaveBeenCalledWith(repo.id, { executionHostId: 'local' })
   })
 })

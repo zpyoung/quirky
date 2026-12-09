@@ -1,3 +1,6 @@
+import { homedir } from 'node:os'
+import { normalizeWorkspaceDirInput } from '../../../shared/worktree/workspace-dir-input'
+import { expandFloatingWorkspaceHomePath } from '../restoring-sessions/floating-workspace-normalization'
 import type { GlobalSettings, QuirkyWorkspaceLayout } from '../../../shared/global-settings-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
 import {
@@ -14,6 +17,26 @@ import {
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
 } from '../../../shared/tui-agent-launch-defaults'
+
+export function normalizeWorkspaceDirSetting(
+  settings: Partial<GlobalSettings>,
+  defaults?: GlobalSettings
+): Partial<GlobalSettings> {
+  if (typeof settings.workspaceDir !== 'string') {
+    return settings
+  }
+  const workspaceDir = expandFloatingWorkspaceHomePath(
+    normalizeWorkspaceDirInput(settings.workspaceDir),
+    homedir()
+  )
+  if (workspaceDir === settings.workspaceDir) {
+    return settings
+  }
+  const history = defaults
+    ? buildWorkspaceDirHistoryForUpdate({ ...defaults, ...settings }, { workspaceDir })
+    : null
+  return { ...settings, workspaceDir, ...(history ? { workspaceDirHistory: history } : {}) }
+}
 
 export function buildWorkspaceDirHistoryForUpdate(
   current: GlobalSettings,

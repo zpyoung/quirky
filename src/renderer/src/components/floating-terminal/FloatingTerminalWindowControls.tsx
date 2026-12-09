@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from 'react'
-import { Maximize2, MessageSquare, Minimize2, Minus } from 'lucide-react'
+import { useCallback } from 'react'
+import { Bot, Maximize2, MessageSquare, Minimize2, Minus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -16,6 +16,10 @@ import {
 } from '../../../../shared/tui-agent-selection'
 import { translate } from '@/i18n/i18n'
 import { useOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import type { TuiAgent } from '../../../../shared/tui-agent'
 
 type FloatingTerminalWindowControlsProps = {
   maximized: boolean
@@ -55,63 +59,65 @@ export function FloatingTerminalWindowControls({
     isTuiAgentEnabled(defaultTuiAgent, disabledTuiAgents)
       ? defaultTuiAgent
       : null
-  const defaultAgentLabel = useMemo(
-    () =>
-      defaultAgent
-        ? (getAgentCatalog().find((agent) => agent.id === defaultAgent)?.label ?? defaultAgent)
-        : null,
-    [defaultAgent]
+  const defaultAgentLabel = defaultAgent
+    ? (getAgentCatalog().find(({ id }) => id === defaultAgent)?.label ?? defaultAgent)
+    : null
+
+  const launchDefaultChat = useCallback(
+    (engine?: TuiAgent, launchOverrides?: AgentLaunchOverrides) => {
+      void launchChatInNewTab({
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        ...(engine ? { engine } : {}),
+        ...(launchOverrides ? { launchOverrides } : {}),
+        launchSource: 'shortcut'
+      }).then((outcome) => {
+        if (outcome.kind === 'refused') {
+          toast.error(chatLaunchRefusalText(outcome.reason))
+        }
+      })
+    },
+    []
   )
 
-  const launchDefaultChat = useCallback(() => {
-    void launchChatInNewTab({
-      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      launchSource: 'shortcut'
-    }).then((outcome) => {
-      if (outcome.kind === 'refused') {
-        toast.error(chatLaunchRefusalText(outcome.reason))
-      }
-    })
-  }, [])
-
-  const launchDefaultAgent = useCallback(() => {
-    if (!defaultAgent) {
-      return
-    }
-    // Why: the shared launcher owns the startup plan, the route and the tab identity, so this
-    // button stays one more caller of it rather than a second copy of new-agent-tab startup.
-    const result = launchAgentInNewTab({
-      requestId: newAgentLaunchRequestId(),
-      requestedSurface: 'terminal',
-      agent: defaultAgent,
-      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      launchSource: 'shortcut',
-      // Why: `agent-auto-ack-targets` relies on the floating panel's active tab never becoming the
-      // global `activeTabId`; activating here would also flip the main view off an open editor.
-      // This selects within the floating group below instead.
-      activate: false
-    })
-    if (!result) {
-      toast.error(
-        translate(
-          'auto.components.floating.terminal.FloatingTerminalWindowControls.82da3701e7',
-          'Could not build launch command for {{value0}}.',
-          { value0: defaultAgentLabel ?? defaultAgent }
+  const launchDefaultAgent = useCallback(
+    (agent: TuiAgent, launchOverrides?: AgentLaunchOverrides) => {
+      // Why: the shared launcher owns the startup plan, the route and the tab identity, so this
+      // button stays one more caller of it rather than a second copy of new-agent-tab startup.
+      const result = launchAgentInNewTab({
+        requestId: newAgentLaunchRequestId(),
+        requestedSurface: 'terminal',
+        agent,
+        ...(launchOverrides ? { launchOverrides } : {}),
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        launchSource: 'shortcut',
+        // Why: `agent-auto-ack-targets` relies on the floating panel's active tab never becoming the
+        // global `activeTabId`; activating here would also flip the main view off an open editor.
+        // This selects within the floating group below instead.
+        activate: false
+      })
+      if (!result) {
+        toast.error(
+          translate(
+            'auto.components.floating.terminal.FloatingTerminalWindowControls.82da3701e7',
+            'Could not build launch command for {{value0}}.',
+            { value0: getAgentCatalog().find(({ id }) => id === agent)?.label ?? agent }
+          )
         )
-      )
-      return
-    }
-    if (result.surface.kind !== 'local-terminal') {
-      return
-    }
-    // Why: the floating panel renders its visible tab from the unified group's
-    // activeTabId. setActiveTabForWorktree only writes activeTabIdByWorktree, so
-    // the new agent tab would be appended but never selected/focused. activateTab
-    // selects it within the group, matching the empty-state tab creators.
-    setActiveTabForWorktree(FLOATING_TERMINAL_WORKTREE_ID, result.surface.tabId)
-    activateTab(result.surface.tabId)
-    focusTerminalTabSurface(result.surface.tabId)
-  }, [activateTab, defaultAgent, defaultAgentLabel, setActiveTabForWorktree])
+        return
+      }
+      if (result.surface.kind !== 'local-terminal') {
+        return
+      }
+      // Why: the floating panel renders its visible tab from the unified group's
+      // activeTabId. setActiveTabForWorktree only writes activeTabIdByWorktree, so
+      // the new agent tab would be appended but never selected/focused. activateTab
+      // selects it within the group, matching the empty-state tab creators.
+      setActiveTabForWorktree(FLOATING_TERMINAL_WORKTREE_ID, result.surface.tabId)
+      activateTab(result.surface.tabId)
+      focusTerminalTabSurface(result.surface.tabId)
+    },
+    [activateTab, setActiveTabForWorktree]
+  )
 
   return (
     <div className="flex items-center gap-1 px-2" data-floating-terminal-no-drag>
@@ -127,7 +133,7 @@ export function FloatingTerminalWindowControls({
                 'auto.components.floating.terminal.FloatingTerminalWindowControls.openChat',
                 'Open Chat in floating workspace'
               )}
-              onClick={launchDefaultChat}
+              onClick={() => launchDefaultChat()}
             >
               <MessageSquare className="size-3.5" />
             </Button>
@@ -152,7 +158,7 @@ export function FloatingTerminalWindowControls({
                 'Open {{value0}} in floating workspace',
                 { value0: defaultAgentLabel ?? defaultAgent }
               )}
-              onClick={launchDefaultAgent}
+              onClick={() => launchDefaultAgent(defaultAgent)}
             >
               <AgentIcon agent={defaultAgent} size={14} />
             </Button>
@@ -166,6 +172,21 @@ export function FloatingTerminalWindowControls({
           </TooltipContent>
         </Tooltip>
       ) : null}
+      <AgentLaunchPicker
+        worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
+        value={{ agent: defaultAgent }}
+        allowChat
+        triggerIcon={<Bot className="size-3.5" />}
+        ariaLabel="Configure a new agent in the floating workspace"
+        triggerClassName={controlButtonClassName}
+        onValueChange={(pick) => {
+          if (pick.agent === 'chat') {
+            launchDefaultChat(pick.engine, pick.overrides)
+          } else if (isTuiAgent(pick.agent)) {
+            launchDefaultAgent(pick.agent, pick.overrides)
+          }
+        }}
+      />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

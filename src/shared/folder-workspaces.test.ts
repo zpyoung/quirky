@@ -10,6 +10,19 @@ const folderGroup = {
 } as unknown as ProjectGroup
 
 describe('normalizeFolderWorkspaces host attribution', () => {
+  it('keeps an explicit folder path under a group with no parent folder', () => {
+    expect(
+      normalizeFolderWorkspaces(
+        [
+          { id: 'saved', projectGroupId: 'group-1', folderPath: '/tmp/imported' },
+          { id: 'missing-path', projectGroupId: 'group-1' },
+          { id: 'missing-group', projectGroupId: 'deleted-group', folderPath: '/tmp/orphan' }
+        ],
+        [{ ...folderGroup, parentPath: null }]
+      )
+    ).toEqual([expect.objectContaining({ id: 'saved', folderPath: '/tmp/imported' })])
+  })
+
   it('drops a stored executionHostId instead of round-tripping it', () => {
     const [workspace] = normalizeFolderWorkspaces(
       [

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { useState } from 'react'
 import type { AppState } from '@/store/types'
 import type { LocalBaseRefUpdateSuggestion } from '../../../../shared/worktree/base-ref-drift-types'
 import { Button } from '../ui/button'
@@ -19,7 +20,7 @@ function toastId(suggestion: LocalBaseRefUpdateSuggestion): string {
   return `local-base-ref-update-suggestion:${suggestion.baseRef}:${suggestion.localBranch}`
 }
 
-const inspectSettingsDismissals = new Set<string>()
+const temporaryDismissals = new Set<string>()
 
 // Why: sonner crams its built-in `action`/`cancel` buttons into the same
 // center-aligned flex row as the title + multi-line description, which pinches
@@ -34,6 +35,7 @@ function SuggestionToastBody({
   deps: SuggestionToastDeps
 }): React.JSX.Element {
   const { updateSettings, getSettings, openSettingsPage, openSettingsTarget } = deps
+  const [saving, setSaving] = useState(false)
   const commitNoun =
     suggestion.behind === 1
       ? translate('auto.components.sidebar.local.base.ref.suggestion.toast.commit', 'commit')
@@ -41,6 +43,7 @@ function SuggestionToastBody({
   const keepLocalMainUpToDateTitle = getKeepLocalMainUpToDateTitle()
 
   const turnOn = (): void => {
+    setSaving(true)
     void Promise.resolve(updateSettings({ refreshLocalBaseRefOnWorktreeCreate: true }))
       .then(() => {
         if (getSettings()?.refreshLocalBaseRefOnWorktreeCreate !== true) {
@@ -70,6 +73,7 @@ function SuggestionToastBody({
           }
         )
       })
+      .finally(() => setSaving(false))
   }
 
   const openSetting = (): void => {
@@ -82,7 +86,7 @@ function SuggestionToastBody({
     })
     // Why: opening Settings is informational, not a decline; Sonner still calls
     // onDismiss for this programmatic close, so skip the one-time decline flag.
-    inspectSettingsDismissals.add(id)
+    temporaryDismissals.add(id)
     toast.dismiss(id)
   }
 
@@ -110,10 +114,19 @@ function SuggestionToastBody({
           )}
         </button>
       </p>
-      <div className="flex justify-end">
-        {/* No explicit Dismiss: the toast is persistent and sonner's close (X)
-            already backs the user out and persists the decline. */}
-        <Button size="sm" onClick={turnOn}>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={saving}
+          onClick={() => {
+            temporaryDismissals.add(toastId(suggestion))
+            toast.dismiss(toastId(suggestion))
+          }}
+        >
+          {translate('sidebar.baseRefNotNow', 'Not now')}
+        </Button>
+        <Button size="sm" disabled={saving} onClick={turnOn}>
           {translate(
             'auto.components.sidebar.local.base.ref.suggestion.toast.34a03a6565',
             'Keep {{value0}} up to date',
@@ -149,7 +162,7 @@ export function showLocalBaseRefUpdateSuggestionToast(
       // Fires for the close (X) button and swipe; the in-body buttons handle their
       // own dismissal since they are not sonner's native action/cancel controls.
       onDismiss: () => {
-        if (inspectSettingsDismissals.delete(toastId(suggestion))) {
+        if (temporaryDismissals.delete(toastId(suggestion))) {
           return
         }
         if (deps.getSettings()?.refreshLocalBaseRefOnWorktreeCreate === true) {

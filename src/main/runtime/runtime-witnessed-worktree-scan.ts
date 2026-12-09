@@ -57,8 +57,8 @@ async function scanRuntimeWorktreesWithMutationWitness(
   let scan: RuntimeWorktreeScanResult
   try {
     scan = await scanRepo(repo)
-  } catch {
-    scan = { ok: false, worktrees: [] }
+  } catch (error) {
+    scan = { ok: false, worktrees: [], error }
   }
   return {
     ...scan,

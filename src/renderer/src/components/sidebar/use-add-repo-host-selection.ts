@@ -31,6 +31,7 @@ export function useAddRepoHostSelection({
 }): {
   hostOptions: ReturnType<typeof useSidebarHostScopeOptions>['hostOptions']
   selectedHostId: ExecutionHostId | null
+  hostSelectionReady: boolean
   /** The host the picker shows: the chosen one, even while it is still coming up. */
   displayedHostId: ExecutionHostId | null
   selectedParsedHost: ReturnType<typeof parseExecutionHostId>
@@ -68,6 +69,7 @@ export function useAddRepoHostSelection({
   const [selectedAddProjectHostId, setSelectedAddProjectHostId] =
     useState<ExecutionHostId>(LOCAL_EXECUTION_HOST_ID)
   const [hostSelectorOpen, setHostSelectorOpen] = useState(false)
+  const [hostSelectionReady, setHostSelectionReady] = useState(false)
   const previousOpenRef = useRef(false)
   const pairedWebRuntimeHost = isWebClient
     ? selectableHostOptions.find((host) => host.kind === 'runtime' && canSelectAddRepoHost(host))
@@ -122,6 +124,7 @@ export function useAddRepoHostSelection({
       setHostSelectorOpen(false)
     }
     previousOpenRef.current = isOpen
+    setHostSelectionReady(isOpen)
   }, [
     hostOptions,
     isOpen,
@@ -230,6 +233,7 @@ export function useAddRepoHostSelection({
   return {
     hostOptions: selectableHostOptions,
     selectedHostId,
+    hostSelectionReady: isOpen && hostSelectionReady,
     displayedHostId,
     selectedParsedHost,
     hostSelectorOpen,

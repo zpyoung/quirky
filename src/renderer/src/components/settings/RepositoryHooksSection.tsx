@@ -12,6 +12,9 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/hook-command-source-policy'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { Button } from '@/components/ui/button'
+import { ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
+import { isFolderRepo } from '../../../../shared/repo-kind'
 import { SearchableSetting } from './SearchableSetting'
 import { getRepositoryLocalCommandsSectionId } from './repository-settings-targets'
 import {
@@ -105,6 +108,22 @@ export function RepositoryHooksSection({
     hasSharedScript
   })
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
+  const approvedForRepo = useAppStore(
+    (state) =>
+      Boolean(state.trustedQuirkyHooks[repo.id]?.all) &&
+      state.repos.filter((row) => row.id === repo.id).length === 1
+  )
+  const reviewHook = (kind: 'setup' | 'archive'): void => {
+    void ensureHooksConfirmed(
+      useAppStore.getState,
+      repo.id,
+      kind,
+      selectedHostId,
+      undefined,
+      undefined,
+      { reviewOnly: true }
+    )
+  }
 
   return (
     <section ref={flushScriptDraftOnUnmount} className="space-y-6">
@@ -122,6 +141,20 @@ export function RepositoryHooksSection({
           )}
         </p>
       </div>
+      {hasSharedScript && !approvedForRepo ? (
+        <div className="flex flex-wrap gap-2">
+          {hasSharedSetupScript ? (
+            <Button size="sm" variant="outline" onClick={() => reviewHook('setup')}>
+              {translate('sidebar.setupImport.review', 'Review setup script')}
+            </Button>
+          ) : null}
+          {hasSharedArchiveScript ? (
+            <Button size="sm" variant="outline" onClick={() => reviewHook('archive')}>
+              {translate('sidebar.hookApproval.reviewArchive', 'Review archive script')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <SearchableSetting
         title={translate(
           'auto.components.settings.RepositoryHooksSection.52b31baf02',
@@ -214,20 +247,22 @@ export function RepositoryHooksSection({
           }
         />
       ) : null}
-      <SearchableSetting
-        title={translate(
-          'auto.components.settings.RepositoryHooksSection.13394103bd',
-          'Custom GitHub Issue Command'
-        )}
-        description={translate(
-          'auto.components.settings.RepositoryHooksSection.2cc27dc12b',
-          'Optional per-user override for the linked-issue command.'
-        )}
-        forceVisible={forceVisible}
-        keywords={['github issue command', 'issue command', 'workflow', 'agent', 'github']}
-      >
-        <RepositoryIssueCommandSetting {...issueCommand} />
-      </SearchableSetting>
+      {!isFolderRepo(repo) ? (
+        <SearchableSetting
+          title={translate(
+            'auto.components.settings.RepositoryHooksSection.13394103bd',
+            'Custom GitHub Issue Command'
+          )}
+          description={translate(
+            'auto.components.settings.RepositoryHooksSection.2cc27dc12b',
+            'Optional per-user override for the linked-issue command.'
+          )}
+          forceVisible={forceVisible}
+          keywords={['github issue command', 'issue command', 'workflow', 'agent', 'github']}
+        >
+          <RepositoryIssueCommandSetting {...issueCommand} />
+        </SearchableSetting>
+      ) : null}
       <SearchableSetting
         title={translate('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced')}
         description={translate(

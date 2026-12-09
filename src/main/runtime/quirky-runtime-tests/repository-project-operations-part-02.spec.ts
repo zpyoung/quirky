@@ -31,7 +31,9 @@ import { normalizeRuntimePathSeparators } from '../../../shared/cross-platform-p
 
 describe('QuirkyRuntimeService', () => {
   it('adopts public clone repos into host-qualified project setup', async () => {
-    const destination = await mkdtemp(join(tmpdir(), 'quirky-runtime-project-clone-'))
+    const destination = await realpath(
+      await mkdtemp(join(tmpdir(), 'quirky-runtime-project-clone-'))
+    )
     const clonePath = join(destination, 'quirky')
     const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
     const repos: Record<string, unknown>[] = []
@@ -101,7 +103,9 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('keeps project clone repos split by runtime host on the same clone path', async () => {
-    const destination = await mkdtemp(join(tmpdir(), 'quirky-runtime-project-clone-'))
+    const destination = await realpath(
+      await mkdtemp(join(tmpdir(), 'quirky-runtime-project-clone-'))
+    )
     const clonePath = join(destination, 'quirky')
     const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
     const repos: Record<string, unknown>[] = [
@@ -315,7 +319,7 @@ describe('QuirkyRuntimeService', () => {
 
   it('drops a same-path negative submodule cache before runtime cloneRepo', async () => {
     const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
-    const destination = await mkdtemp(join(tmpdir(), 'quirky-runtime-reclone-'))
+    const destination = await realpath(await mkdtemp(join(tmpdir(), 'quirky-runtime-reclone-')))
     const clonePath = join(destination, 'reclone')
     const added: Record<string, unknown>[] = []
     const cloneStore = {

@@ -226,7 +226,7 @@ describe('showDeleteWorktreeFailureToast', () => {
       nestedRemovalTarget: { id: 'repo::/parent', executionHostId: 'local' }
     })
     const body = renderToastBody('error')
-    expect(body.textContent).toContain('Delete with nested worktrees…')
+    expect(body.textContent).toContain('Delete all')
     expect(vi.mocked(toast.error).mock.calls.at(-1)?.[1]?.duration).toBe(Infinity)
   })
 })

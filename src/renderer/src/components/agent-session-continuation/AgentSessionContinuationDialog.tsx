@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2, MessageSquarePlus } from 'lucide-react'
-import AgentCombobox from '@/components/agent/AgentCombobox'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -53,6 +55,7 @@ export function AgentSessionContinuationDialog({
   const settings = useAppStore((state) => state.settings)
   const [detectedAgents, setDetectedAgents] = useState<TuiAgent[]>([])
   const [selectedAgent, setSelectedAgent] = useState<TuiAgent | null>(null)
+  const [launchOverrides, setLaunchOverrides] = useState<AgentLaunchOverrides>()
   const [contextMode, setContextMode] = useState<AgentSessionContinuationContextMode>('focused')
   const [detecting, setDetecting] = useState(true)
   const [detectionFailed, setDetectionFailed] = useState(false)
@@ -78,6 +81,7 @@ export function AgentSessionContinuationDialog({
     setDetectionFailed(false)
     setDetectedAgents([])
     setSelectedAgent(null)
+    setLaunchOverrides(undefined)
     setContextMode('focused')
     void detectAgentSessionContinuationAgents(request.worktreeId)
       .then((detected) => {
@@ -134,6 +138,7 @@ export function AgentSessionContinuationDialog({
     setStarting(true)
     const launched = await launchAgentSessionContinuation({
       agent: selectedAgent,
+      ...(launchOverrides ? { launchOverrides } : {}),
       prompt,
       worktreeId: request.worktreeId,
       groupId: request.groupId,
@@ -200,12 +205,16 @@ export function AgentSessionContinuationDialog({
             <label className="text-xs font-medium">
               {translate('components.agentSessionContinuation.agent', 'Agent')}
             </label>
-            <AgentCombobox
-              agents={agents}
-              value={selectedAgent}
-              onValueChange={setSelectedAgent}
-              allowNarrowTrigger
-              triggerClassName="min-w-0 w-full"
+            <AgentLaunchPicker
+              agents={agents.length ? agents : undefined}
+              worktreeId={request?.worktreeId}
+              value={{ agent: selectedAgent, overrides: launchOverrides }}
+              onValueChange={(pick) => {
+                if (isTuiAgent(pick.agent)) {
+                  setSelectedAgent(pick.agent)
+                  setLaunchOverrides(pick.overrides)
+                }
+              }}
             />
             {detecting ? (
               <p className="text-[11px] text-muted-foreground">

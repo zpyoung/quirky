@@ -16,13 +16,23 @@ vi.mock('./runner', () => ({
 }))
 
 import { removeWorktree } from './worktree'
+import { createGitCallReader, createGitCommandMocker } from './remove-worktree-test-harness'
 import { registerWorktreeSuiteHooks } from './worktree-test-harness'
 
 registerWorktreeSuiteHooks()
 
 describe('removeWorktree', () => {
-  const beforeRemoval =
-    'worktree /repo\nHEAD abc123\nbranch refs/heads/main\n\nworktree /repo-feature\nHEAD def456\nbranch refs/heads/feature/test\n'
+  const main = 'worktree /repo\nHEAD abc123\nbranch refs/heads/main\n'
+  const beforeRemoval = `${main}\nworktree /repo-feature\nHEAD def456\nbranch refs/heads/feature/test\n`
+  const mockGit = createGitCommandMocker(gitExecFileAsyncMock)
+  const calls = createGitCallReader(gitExecFileAsyncMock)
+  const deleteRef = 'git update-ref --no-deref -d refs/heads/feature/test def456'
+  const merged = {
+    'git worktree list --porcelain -z': { stdout: beforeRemoval },
+    'git rev-parse --verify --quiet refs/heads/feature/test^{commit}': { stdout: 'def456\n' },
+    'git rev-parse --verify --quiet HEAD^{commit}': { stdout: 'abc123\n' },
+    'git merge-base abc123 def456': { stdout: 'def456\n' }
+  }
 
   // Why: removal argv carries core.longpaths on Windows; pin a non-Windows default for exact argv.
   let platformSpy: MockInstance<() => NodeJS.Platform>
@@ -38,71 +48,74 @@ describe('removeWorktree', () => {
     platformSpy.mockRestore()
   })
 
-  it('uses safe `branch -d` and preserves a branch with unmerged commits', async () => {
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: beforeRemoval }) // list before
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree remove
-    // Git refuses to delete an unmerged branch with `-d`.
-    gitExecFileAsyncMock.mockRejectedValueOnce(new Error('not fully merged')) // branch -d
-
-    // Should not throw — the unmerged branch is preserved, not force-deleted.
-    await expect(removeWorktree('/repo', '/repo-feature', false)).resolves.toEqual({
-      preservedBranch: { branchName: 'feature/test', head: 'def456' }
+  it('preserves a branch whose commits are pushed but not merged into its base', async () => {
+    mockGit({
+      ...merged,
+      'git config --get branch.feature/test.base': { stdout: 'origin/renamed\n' },
+      'git rev-parse --symbolic-full-name --verify --quiet origin/renamed': {
+        stdout: 'refs/remotes/origin/renamed\n'
+      },
+      'git rev-parse --symbolic-full-name --verify --quiet --end-of-options feature/test@{upstream}':
+        {
+          stdout: 'refs/remotes/origin/renamed\n'
+        },
+      'git remote': { stdout: 'origin\n' },
+      'git rev-parse --verify --quiet refs/remotes/origin/renamed^{commit}': {
+        stdout: 'def456\n'
+      },
+      'git merge-base def456 def456': { stdout: 'def456\n' },
+      'git merge-base abc123 def456': { stdout: 'common\n' },
+      'git diff --name-only common def456': { stdout: 'unmerged.txt\n' },
+      'git cherry abc123 def456': { stdout: '+ def456\n' }
     })
 
-    const calls = gitExecFileAsyncMock.mock.calls.map((call) => call[0])
-    expect(calls).toContainEqual(['branch', '-d', '--', 'feature/test'])
-    expect(calls).not.toContainEqual(['branch', '-D', '--', 'feature/test'])
+    await expect(removeWorktree('/repo', '/repo-feature')).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature/test', head: 'def456' }
+    })
+    expect(calls()).not.toContain(deleteRef)
+    expect(calls()).not.toContain('git branch -D -- feature/test')
+    expect(calls()).not.toContain('git branch -d -- feature/test')
   })
 
-  it('deletes the branch when `branch -d` succeeds (fully merged)', async () => {
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: beforeRemoval }) // list before
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree remove
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // branch -d succeeds
+  it('deletes only the proven merged branch tip', async () => {
+    mockGit(merged)
 
-    await removeWorktree('/repo', '/repo-feature', false)
-
-    expect(gitExecFileAsyncMock.mock.calls.map((call) => call[0])).toContainEqual([
-      'branch',
-      '-d',
-      '--',
-      'feature/test'
-    ])
+    await expect(removeWorktree('/repo', '/repo-feature')).resolves.toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
+    expect(calls()).toContain(deleteRef)
   })
 
   it('reuses known removed worktree metadata instead of relisting before removal', async () => {
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree remove
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // branch -d succeeds
+    mockGit(merged)
 
-    await removeWorktree('/repo', '/repo-feature', false, {
-      knownRemovedWorktree: {
-        branch: 'refs/heads/feature/test',
-        head: 'def456'
+    await expect(
+      removeWorktree('/repo', '/repo-feature', false, {
+        knownRemovedWorktree: { branch: 'refs/heads/feature/test', head: 'def456' }
+      })
+    ).resolves.toEqual({ branchDeleted: true, branchDeleteOutcome: 'deleted' })
+
+    expect(calls()[0]).toBe('git worktree remove /repo-feature')
+    expect(calls()).not.toContain('git worktree list --porcelain -z')
+    expect(calls()).toContain(deleteRef)
+  })
+
+  it('keeps a proven merged branch reserved by another worktree without pruning', async () => {
+    mockGit({
+      ...merged,
+      'git worktree list --porcelain': {
+        stdout: `${main}\nworktree /repo-stale\nHEAD def456\nbranch refs/heads/feature/test\nprunable gitdir file points to non-existent location\n`
       }
     })
 
-    expect(gitExecFileAsyncMock.mock.calls.map((call) => call[0])).toEqual([
-      ['worktree', 'remove', '/repo-feature'],
-      ['branch', '-d', '--', 'feature/test']
-    ])
-  })
-
-  it('prunes and retries branch deletion only when Git reports a checked-out branch', async () => {
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: beforeRemoval }) // list before
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree remove
-    gitExecFileAsyncMock.mockRejectedValueOnce(
-      new Error("error: cannot delete branch 'feature/test' used by worktree at '/repo-stale'")
-    ) // branch -d hits stale worktree metadata
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree prune
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // branch -d retry succeeds
-
-    await expect(removeWorktree('/repo', '/repo-feature', false)).resolves.toEqual({})
-
-    expect(gitExecFileAsyncMock.mock.calls.map((call) => call[0])).toEqual([
-      ['worktree', 'list', '--porcelain', '-z'],
-      ['worktree', 'remove', '/repo-feature'],
-      ['branch', '-d', '--', 'feature/test'],
-      ['worktree', 'prune'],
-      ['branch', '-d', '--', 'feature/test']
-    ])
+    await expect(removeWorktree('/repo', '/repo-feature')).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'checked-out'
+    })
+    expect(calls()).not.toContain(deleteRef)
+    expect(calls()).not.toContain('git worktree prune')
   })
 })

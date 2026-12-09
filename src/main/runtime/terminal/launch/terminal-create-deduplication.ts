@@ -162,7 +162,7 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
       launchOverrides?: AgentLaunchOverrides
     }
   ): Promise<RuntimeTerminalCreate> {
-    const worktree = await this.resolveWorktreeSelector(worktreeSelector)
+    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     // Why: `getRepo(id)` is host-blind; the same repo id on two hosts must build the launch for the
     // host that owns this worktree (#11163).
     const resolution = resolveWorktreeLaunchHost(this.store?.getRepos() ?? [], worktree)

@@ -1,6 +1,8 @@
 import { Check, ChevronsUpDown, GitBranchPlus } from 'lucide-react'
 import { useState } from 'react'
-import AgentCombobox from '@/components/agent/AgentCombobox'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import type { AgentLaunchOverrides } from '../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -47,7 +49,8 @@ type HandoffDestinationControlsProps = {
   onRelationshipChange: (relationship: ForkHandoffRelationship) => void
   agents: AgentCatalogEntry[]
   selectedAgent: TuiAgent | null
-  onAgentChange: (agent: TuiAgent | null) => void
+  launchOverrides?: AgentLaunchOverrides
+  onAgentChange: (agent: TuiAgent | null, overrides?: AgentLaunchOverrides) => void
   detectingAgents: boolean
   agentDetectionFailed: boolean
 }
@@ -69,6 +72,7 @@ export function HandoffDestinationControls({
   onRelationshipChange,
   agents,
   selectedAgent,
+  launchOverrides,
   onAgentChange,
   detectingAgents,
   agentDetectionFailed
@@ -222,13 +226,15 @@ export function HandoffDestinationControls({
         <Label id="handoff-agent-label" className="text-xs">
           {translate('components.agentSessionContinuation.forkSessionHandoff.agent', 'Agent')}
         </Label>
-        <AgentCombobox
-          agents={agents}
-          value={selectedAgent}
-          onValueChange={onAgentChange}
-          allowBlankTerminal={false}
-          allowNarrowTrigger
-          triggerClassName="w-full min-w-0"
+        <AgentLaunchPicker
+          agents={agents.length ? agents : undefined}
+          worktreeId={targetWorktreeId || null}
+          value={{ agent: selectedAgent, overrides: launchOverrides }}
+          onValueChange={(pick) => {
+            if (isTuiAgent(pick.agent)) {
+              onAgentChange(pick.agent, pick.overrides)
+            }
+          }}
         />
         <AgentAvailabilityMessage
           detecting={detectingAgents}

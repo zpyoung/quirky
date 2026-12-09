@@ -2,44 +2,61 @@ import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cle
 import type { WorktreeDeleteState } from '@/store/slices/worktree-helpers'
 import {
   getWorkspaceCleanupCandidateIdentity,
-  getWorkspaceCleanupIdentityWorktreeId,
   resolveWorkspaceCleanupRemovalHostId
 } from '../../../../shared/workspace-cleanup-host-identity'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceCleanupDeletionPhase } from './workspace-cleanup-candidate-row'
+
+export function updateWorkspaceCleanupDeletionPhases(
+  current: Record<string, WorkspaceCleanupDeletionPhase>,
+  ownedIdentities: readonly string[],
+  phase: WorkspaceCleanupDeletionPhase | null
+): Record<string, WorkspaceCleanupDeletionPhase> {
+  const next = { ...current }
+  for (const identity of ownedIdentities) {
+    if (phase === null) {
+      delete next[identity]
+    } else if (next[identity]) {
+      next[identity] = phase
+    }
+  }
+  return next
+}
 
 export function getWorkspaceCleanupDeletionPhaseByIdentity(
   candidates: readonly WorkspaceCleanupCandidate[],
   cleanupPhases: Readonly<Record<string, WorkspaceCleanupDeletionPhase>>,
   genericPhasesByDeleteStateKey: Readonly<Record<string, WorkspaceCleanupDeletionPhase>>
 ): Record<string, WorkspaceCleanupDeletionPhase> {
-  const cleanupWorktreeIds = new Set(
-    Object.keys(cleanupPhases).map(getWorkspaceCleanupIdentityWorktreeId)
-  )
   const phases = { ...cleanupPhases }
+  let bareIdCounts: Map<string, number> | undefined
+  for (const { worktreeId } of candidates) {
+    if (genericPhasesByDeleteStateKey[worktreeId]) {
+      bareIdCounts ??= new Map()
+      bareIdCounts.set(worktreeId, (bareIdCounts.get(worktreeId) ?? 0) + 1)
+    }
+  }
   for (const candidate of candidates) {
-    if (cleanupWorktreeIds.has(candidate.worktreeId)) {
+    const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+    if (cleanupPhases[identity]) {
       continue
     }
     const hostId = resolveWorkspaceCleanupRemovalHostId(candidate)
     const phase =
       (hostId
         ? genericPhasesByDeleteStateKey[composeWorktreeHostIdentity(hostId, candidate.worktreeId)]
-        : undefined) ?? genericPhasesByDeleteStateKey[candidate.worktreeId]
+        : undefined) ??
+      (bareIdCounts?.get(candidate.worktreeId) === 1
+        ? genericPhasesByDeleteStateKey[candidate.worktreeId]
+        : undefined)
     if (phase) {
-      phases[getWorkspaceCleanupCandidateIdentity(candidate)] = phase
+      phases[identity] = phase
     }
   }
   return phases
 }
 
-/**
- * In-flight delete phases keyed by host-qualified identity.
- *
- * `deleteStateByWorktreeId` is keyed by bare id, so a row whose delete-state
- * names a host is re-keyed onto that host — otherwise two hosts sharing an id
- * would show each other's progress (STA-4343).
- */
+/** Re-key bare-ID delete state to its named host so colliding workspace rows cannot show another host's progress (STA-4343). */
 export function selectWorkspaceCleanupDeletionPhases(s: {
   deleteStateByWorktreeId: Record<string, WorktreeDeleteState>
 }): Record<string, WorkspaceCleanupDeletionPhase> {

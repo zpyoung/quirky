@@ -1,7 +1,12 @@
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { SUBMODULE_DIRTY_REMOVAL_DETAIL } from '../../shared/worktree/removal'
+import { resolveWorktreeHostPath } from '../../shared/git-metadata-path'
+import { isWorktreePathMissing } from '../worktree-removal-safety'
+import {
+  SUBMODULE_DIRTY_REMOVAL_DETAIL,
+  SUBMODULE_REMOVAL_REFUSAL
+} from '../../shared/worktree/removal'
 import { gitExecFileAsync } from './runner'
+import { resolveGitDir } from './source-control/resolve-git-dir'
 import type { WorktreeRemovalPreflightOptions } from './worktree-operation-options'
 import { WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS, gitExecOptions } from './worktree-operation-options'
 
@@ -18,6 +23,17 @@ export async function assertWorktreeCleanForRemoval(
   }
 
   const { ignoredUntrackedPaths = [], ...gitOptions } = options
+  const execution = {
+    ...gitExecOptions(worktreePath, gitOptions),
+    timeout: gitOptions.timeout ?? WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS
+  }
+  // a failed probe leaves the decision to Git, which re-checks on delete
+  const hasSubmoduleCheckout = async (): Promise<boolean> =>
+    containsSubmoduleCheckout(
+      resolveWorktreeHostPath(worktreePath, gitOptions) ?? worktreePath,
+      execution,
+      await resolveGitDir(worktreePath, gitOptions)
+    ).catch(() => false)
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
   const { stdout } = await gitExecFileAsync(
     [
@@ -39,11 +55,15 @@ export async function assertWorktreeCleanForRemoval(
     ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths)
     : null
   if (blockingEntries ? blockingEntries.length === 0 : !stdout.trim()) {
+    // Git refuses these even when clean; refuse before teardown instead of after terminals stop.
+    if (await hasSubmoduleCheckout()) {
+      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+    }
     return
   }
 
   const blockingStatus = blockingEntries ? blockingEntries.join('\n') : stdout
-  if (await hasPopulatedSubmodule(worktreePath, gitOptions)) {
+  if (await hasSubmoduleCheckout()) {
     // Why: Force Delete also destroys the submodules' never-pushed commits, which the parent's
     // status cannot show, so the refusal must say submodules. Status lines go after the detail
     // because the formatter prefers stdout over the message.
@@ -59,36 +79,27 @@ export async function assertWorktreeCleanForRemoval(
   })
 }
 
-/** Git's main submodule refusal test: a `.gitmodules` path whose directory holds a `.git`. */
-async function hasPopulatedSubmodule(
-  worktreePath: string,
-  gitOptions: Omit<WorktreeRemovalPreflightOptions, 'ignoredUntrackedPaths'>
+/** Git's own refusal test: submodule repositories under the admin directory, or a gitlink checked out with its `.git`. */
+async function containsSubmoduleCheckout(
+  hostWorktreePath: string,
+  execution: Parameters<typeof gitExecFileAsync>[1],
+  adminDirectory: string
 ): Promise<boolean> {
-  try {
-    const { stdout } = await gitExecFileAsync(
-      ['config', '-z', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'],
-      {
-        ...gitExecOptions(worktreePath, gitOptions),
-        timeout: gitOptions.timeout ?? WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS
-      }
-    )
-    const paths = stdout
-      .split('\0')
-      .map((entry) => entry.slice(entry.indexOf('\n') + 1))
-      .filter(Boolean)
-    const populated = await Promise.all(
-      paths.map((path) =>
-        stat(join(worktreePath, path, '.git')).then(
-          () => true,
-          () => false
-        )
-      )
-    )
-    return populated.includes(true)
-  } catch {
-    // No .gitmodules exits non-zero. Any failure keeps the plain dirty refusal, which still blocks.
-    return false
+  if (!(await isWorktreePathMissing(join(adminDirectory, 'modules')))) {
+    return true
   }
+  const { stdout: index } = await gitExecFileAsync(['ls-files', '--stage', '-z'], execution)
+  for (const entry of index.split('\0')) {
+    if (
+      entry.startsWith('160000 ') &&
+      !(await isWorktreePathMissing(
+        join(hostWorktreePath, entry.slice(entry.indexOf('\t') + 1), '.git')
+      ))
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /** The `git status --porcelain -z` entries that genuinely block removal:
