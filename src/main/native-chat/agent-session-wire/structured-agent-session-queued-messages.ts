@@ -200,7 +200,7 @@ export async function maybeQueueStructuredAgentSessionSend(
     !shouldQueueStructuredAgentSessionSend({
       journal: ctx.journal,
       record: context.deps.store.getRecord(ctx.sessionId),
-      unattended: params.userSend !== true && params.personsMessage !== true,
+      unattended: params.body.from?.kind === 'agent',
       work: contextStructuredAgentSessionCurrentWork(ctx)
     })
   ) {
