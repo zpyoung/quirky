@@ -11,7 +11,13 @@ import {
   listUserSshConfigHostSummaries,
   resolveUserSshConfigHost
 } from '../../ssh/config/ssh-config-host-picker'
-import { getManagedQuirkydFenceEnvironmentId } from '../../../shared/managed-quirkyd-ssh-owner'
+import {
+  getManagedQuirkydClaimEnvironmentIds,
+  getManagedQuirkydFenceEnvironmentId
+} from '../../../shared/managed-quirkyd-ssh-owner'
+import { getAppEnvironment } from '../../../shared/app-environment'
+import { readSavedRuntimeEnvironmentIds } from '../runtime-environments/runtime-environment-saved-ids'
+import { listPendingManagedQuirkydMigrations } from '../../managed-server/lifecycle/quirkyd-managed-migration-status'
 import { closeQuirkydManagedTunnel } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
 import { rotateSshProviderAuthority } from '../../ssh/ssh-provider-authority'
 import {
@@ -24,7 +30,7 @@ import {
   isRuntimeOwnedSshTarget
 } from '../../ssh/connection/ssh-connection-store'
 import { connectionManager, getCurrentMainWindow } from './ssh-ipc-context'
-import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
+import { runTargetLifecycle, targetLifecycleInFlight } from './ssh-target-lifecycle-queue'
 import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-ssh-access'
 import { removeRegisteredSshTarget } from './ssh-session-teardown'
 import { notifyReposChanged } from '../repos/repos-changed-notification'
@@ -98,13 +104,38 @@ function assertNotRuntimeOwned(targetId: string, action: string): void {
   }
 }
 
-/** Removing a managed host would strand its server; Stop proves the exit, Forget skips a dead host. */
-export function assertNotManagedServerHost(targetId: string): void {
+/**
+ * Removing a managed host would strand its server; Stop proves the exit, Forget skips a dead host.
+ * The caller holds the target lifecycle, so a running deploy has saved or released its claim.
+ */
+async function assertNotManagedServerHost(targetId: string): Promise<void> {
   const target = getSshTargetRegistryStore()!.getTarget(targetId)
-  if (target && isManagedQuirkydSshTarget(target)) {
-    throw new Error(
-      'Quirky runs on this host. Use Stop… under Settings › Quirky on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
+  if (target && isManagedQuirkydSshTarget(target) && !isAbandonedQuirkydClaim(target)) {
+    throw managedServerHostRemovalError()
+  }
+}
+
+function managedServerHostRemovalError(): Error {
+  return new Error(
+    'Quirky runs on this host. Use Stop… under Settings › Quirky on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
+  )
+}
+
+/** A claim naming no saved server or pending move has no Stop or Forget left to free it. */
+function isAbandonedQuirkydClaim(target: SshTarget): boolean {
+  const userDataPath = getAppEnvironment().getPath('userData')
+  // an interrupted first setup has never written the registry
+  const savedIds = readSavedRuntimeEnvironmentIds(userDataPath, { requireStoreFile: false })
+  if (!savedIds || getManagedQuirkydClaimEnvironmentIds(target).some((id) => savedIds.has(id))) {
+    return false
+  }
+  try {
+    return !listPendingManagedQuirkydMigrations(userDataPath).some(
+      (migration) => migration.sshTargetId === target.id
     )
+  } catch {
+    // an unreadable migration journal keeps the host fenced
+    return false
   }
 }
 
@@ -145,8 +176,13 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
 
 async function removeSshTarget(id: string): Promise<void> {
   assertNotRuntimeOwned(id, 'removed')
-  assertNotManagedServerHost(id)
-  await removeRegisteredSshTarget(id)
+  const target = getSshTargetRegistryStore()!.getTarget(id)
+  // queueing would wait out a whole deploy; a claim still being worked on is not abandoned
+  if (target && isManagedQuirkydSshTarget(target) && targetLifecycleInFlight.has(id)) {
+    throw managedServerHostRemovalError()
+  }
+  // rechecked for every host: a deploy queued ahead can claim one that is direct right now
+  await removeRegisteredSshTarget(id, () => assertNotManagedServerHost(id))
   requestDesktopBrowserBridgeReconcile()
 }
 

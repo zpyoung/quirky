@@ -24,7 +24,10 @@ import { SshTargetForm, EMPTY_FORM, type EditingTarget } from './SshTargetForm'
 import { getEditingTargetForSshTarget } from './ssh-target-draft'
 import { buildSshTargetSavePayload } from './ssh-target-save-payload'
 import { HostRemoveDialog } from '../sidebar/HostRemoveDialog'
-import { isManagedServerSshHost, SshManagedHostRemoveDialog } from './SshManagedHostRemoveDialog'
+import {
+  refusesManagedSshHostRemoval,
+  SshManagedHostRemoveDialog
+} from './SshManagedHostRemoveDialog'
 import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import { resolveSshHostRemoval } from '../sidebar/ssh-host-remove-resolution'
 import { getAllWorktreesFromState } from '@/store/selectors'
@@ -180,16 +183,16 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
     requestPlainRemove: (target: { id: string; label: string }) => void
   ): void => {
     const stored = targets.find((candidate) => candidate.id === target.id)
-    if (stored && isManagedServerSshHost(stored)) {
-      setManagedHostRemoveLabel(target.label)
-      return
-    }
     const resolution = resolveSshHostRemoval({
       targetId: target.id,
       repos: useAppStore.getState().repos,
       worktrees: getAllWorktreesFromState(useAppStore.getState()),
       sshConnectionStates: useAppStore.getState().sshConnectionStates
     })
+    if (stored && refusesManagedSshHostRemoval(stored, resolution.workspaceCount > 0)) {
+      setManagedHostRemoveLabel(target.label)
+      return
+    }
     if (resolution.workspaceCount > 0) {
       setHostRemoveTarget({ targetId: target.id, label: target.label })
       return

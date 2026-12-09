@@ -1,15 +1,22 @@
-import { listEnvironments } from '../../../shared/runtime-environment-store'
+import { readEnvironmentStoreRecords } from '../../../shared/runtime-environment-store-records'
 
-/** Every server id still saved; null when the registry can't prove which servers were removed, so
- *  callers must not clean anything up. */
-export function readSavedRuntimeEnvironmentIds(userDataPath: string): Set<string> | null {
+/** Every server id still saved, including newer-format and overlay-hidden ones; null when the
+ *  registry can't prove which servers were removed, so callers must not clean anything up.
+ *  `requireStoreFile: false` reads a never-written registry as saving nothing. */
+export function readSavedRuntimeEnvironmentIds(
+  userDataPath: string,
+  { requireStoreFile = true }: { requireStoreFile?: boolean } = {}
+): Set<string> | null {
   try {
-    // A missing or unreadable registry reads as "no servers", which proves nothing was removed.
-    return new Set(
-      listEnvironments(userDataPath, { requireStoreFile: true }).map(
-        (environment) => environment.id
-      )
-    )
+    // raw records, not the listing: newer-format and overlay-hidden servers are still saved
+    const records = readEnvironmentStoreRecords(userDataPath, { requireStoreFile })
+    if (records.unreadable.some((record) => record.id === undefined)) {
+      return null
+    }
+    return new Set([
+      ...records.environments.map((environment) => environment.id),
+      ...records.unreadable.map((record) => record.id ?? '')
+    ])
   } catch {
     return null
   }

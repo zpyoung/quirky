@@ -5,7 +5,11 @@ const mocks = vi.hoisted(() => {
   const state: { target?: SshTarget } = {}
   return {
     handle: vi.fn(),
-    remove: vi.fn(),
+    removedIds: [] as string[],
+    remove: vi.fn(async (id: string, prepare?: () => Promise<void>) => {
+      await prepare?.()
+      mocks.removedIds.push(id)
+    }),
     state,
     addTarget: vi.fn(),
     updateTarget: vi.fn(),
@@ -26,6 +30,15 @@ vi.mock('../../ssh/targets/ssh-target-registry', () => ({
   setSshTargetMutations: mocks.setMutations
 }))
 vi.mock('./ssh-session-teardown', () => ({ removeRegisteredSshTarget: mocks.remove }))
+vi.mock('../runtime-environments/runtime-environment-saved-ids', () => ({
+  readSavedRuntimeEnvironmentIds: () => new Set(['environment-1', 'request-1'])
+}))
+vi.mock('../../managed-server/lifecycle/quirkyd-managed-migration-status', () => ({
+  listPendingManagedQuirkydMigrations: () => []
+}))
+vi.mock('../../../shared/app-environment', () => ({
+  getAppEnvironment: () => ({ getPath: () => '/user-data' })
+}))
 vi.mock('../../managed-server/lifecycle/quirkyd-managed-tunnel', () => ({
   closeQuirkydManagedTunnel: mocks.closeTunnel
 }))
@@ -49,6 +62,7 @@ const target: SshTarget = { id: 'ssh-1', label: 'host', host: 'host', port: 22, 
 describe('SSH target CRUD against managed quirkyd targets', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.removedIds.length = 0
     mocks.state.target = { ...target, quirkydFence: { environmentId: 'environment-1' } }
     registerSshTargetCrudHandlers()
   })
@@ -93,7 +107,7 @@ describe('SSH target CRUD against managed quirkyd targets', () => {
     await expect(handler('ssh:removeTarget')(null, { id: 'ssh-1' })).rejects.toThrow(
       'Quirky runs on this host'
     )
-    expect(mocks.remove).not.toHaveBeenCalled()
+    expect(mocks.removedIds).toEqual([])
   })
 
   it('gives paired clients the same rules: a managed host is refused there too', async () => {
@@ -101,7 +115,7 @@ describe('SSH target CRUD against managed quirkyd targets', () => {
     await expect(mutations.remove('ssh-1')).rejects.toThrow('Settings › Quirky on your SSH hosts')
     mutations.update('ssh-1', { host: 'elsewhere', generation: 9 })
     expect(mocks.updateTarget).toHaveBeenCalledWith('ssh-1', { host: 'elsewhere' })
-    expect(mocks.remove).not.toHaveBeenCalled()
+    expect(mocks.removedIds).toEqual([])
   })
 
   it('never lets the renderer write a provisioning intent', () => {
