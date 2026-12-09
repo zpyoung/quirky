@@ -48,7 +48,6 @@ type SettingsRowProps = {
   labelId?: string
   /** When true, top-align label/description and control. Useful for tall control columns. */
   alignTop?: boolean
-  id?: string
 }
 
 /** Two-column row grammar: left min-w-0 label+description, right shrink-0 control. */
@@ -59,8 +58,7 @@ export function SettingsRow({
   control,
   className,
   labelId,
-  alignTop,
-  id
+  alignTop
 }: SettingsRowProps): React.JSX.Element {
   return (
     <div
