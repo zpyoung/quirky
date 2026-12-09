@@ -5,8 +5,13 @@ import type { StoreApi } from 'zustand'
 import type { AppState } from '@/store'
 import { createEditorModelRegistry } from '@/lib/editor-model-registry'
 import { makeWorktree } from '@/store/slices/worktrees-slice-test-fixtures'
+import type { FileContent } from './editor-panel-content-types'
 import { createEditorStore } from './editor-autosave-controller-test-fixture'
-import { applyEditorBufferText, withRecordDiskText } from './editor-buffer-adapter'
+import {
+  applyEditorBufferText,
+  updateStaleEditorText,
+  withRecordDiskText
+} from './editor-buffer-adapter'
 import { editorTabModelUri } from './editor-save-disk-precondition'
 import { attachClosedEditorTabCleanup } from './closed-editor-tab-controller'
 import { attachModelLifetimeView } from './editor-model-lifetime-fixture'
@@ -147,5 +152,49 @@ describe('a kept dirty record owns its model', () => {
     } finally {
       detach()
     }
+  })
+})
+
+const loaded: FileContent = { content: '# Title\n\nold', isBinary: false }
+const other: FileContent = { content: 'other', isBinary: false }
+
+describe('updateStaleEditorText', () => {
+  it('replaces the stale entry with the saved text', () => {
+    const cache = { tab: loaded, other }
+    const next = updateStaleEditorText(cache, 'tab', '# Title\n\nnew')
+    expect(next.tab).toEqual({ content: '# Title\n\nnew', isBinary: false })
+    expect(next.other).toBe(other)
+    expect(cache.tab).toBe(loaded)
+  })
+
+  it('keeps the same cache when the saved text already matches', () => {
+    const cache = { tab: loaded }
+    expect(updateStaleEditorText(cache, 'tab', loaded.content)).toBe(cache)
+  })
+
+  it('returns the same cache when the entry is not loaded', () => {
+    const cache = { other }
+    expect(updateStaleEditorText(cache, 'tab', 'new')).toBe(cache)
+  })
+
+  it.each<[string, FileContent, string | undefined]>([
+    ['no saved text', loaded, undefined],
+    ['a binary read', { content: '', isBinary: true }, 'new'],
+    ['a failed read', { content: '', isBinary: false, loadError: 'EACCES' }, 'new'],
+    [
+      'a partial CSV preview',
+      {
+        content: 'a,b',
+        isBinary: false,
+        csvPreview: {
+          readArgs: { target: { kind: 'local' }, filePath: '/tmp/a.csv' },
+          snapshot: { size: 3, isDirectory: false, mtime: 1 }
+        }
+      },
+      'new'
+    ]
+  ])('deletes the entry for %s', (_label, entry, savedContent) => {
+    const next = updateStaleEditorText({ tab: entry, other }, 'tab', savedContent)
+    expect(next).toEqual({ other })
   })
 })

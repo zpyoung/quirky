@@ -68,7 +68,8 @@ export function rebaselineAfterEditorWrite(state: AppState, fileId: string, cont
       state.setExternalMutation(sibling.id, null)
     }
     if (!recordDirty) {
-      notifyEditorFileCacheStale(sibling.id)
+      // Why: a view of this record was captured by the save, so its text can stand in while the disk read refreshes.
+      notifyEditorFileCacheStale(sibling.id, content)
     }
   }
 }

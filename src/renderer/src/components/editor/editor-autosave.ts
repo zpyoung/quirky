@@ -15,14 +15,15 @@ export const QUIRKY_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'quirky:editor-external-
 export const QUIRKY_EDITOR_SAVE_FILE_EVENT = 'quirky:editor-save-file'
 export const QUIRKY_EDITOR_SAVE_AND_CLOSE_EVENT = 'quirky:save-and-close'
 export const QUIRKY_EDITOR_FILE_SAVED_EVENT = 'quirky:editor-file-saved'
-// Why: a sibling's baseline moved without its cached text, so the panel drops that cache.
+// Why: a sibling's baseline moved, so the panel refreshes that cache.
 export const QUIRKY_EDITOR_FILE_CACHE_STALE_EVENT = 'quirky:editor-file-cache-stale'
 
-export function notifyEditorFileCacheStale(fileId: string): void {
+export function notifyEditorFileCacheStale(fileId: string, savedContent?: string): void {
   window.dispatchEvent(
-    new CustomEvent<{ fileId: string }>(QUIRKY_EDITOR_FILE_CACHE_STALE_EVENT, {
-      detail: { fileId }
-    })
+    new CustomEvent<{ fileId: string; savedContent?: string }>(
+      QUIRKY_EDITOR_FILE_CACHE_STALE_EVENT,
+      { detail: { fileId, savedContent } }
+    )
   )
 }
 export const QUIRKY_EDITOR_REQUEST_CMD_SAVE_EVENT = 'quirky:editor-request-cmd-save'

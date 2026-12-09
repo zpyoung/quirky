@@ -44,6 +44,40 @@ export function applyEditorBufferText(
   }
 }
 
+/** A save supplies complete text, never fresh metadata for a failed, binary or partial read. */
+function savedEditorText(
+  loaded: FileContent | undefined,
+  content: string
+): FileContent | undefined {
+  if (!loaded || loaded.isBinary || loaded.loadError || loaded.csvPreview) {
+    return undefined
+  }
+  return loaded.content === content ? loaded : { ...loaded, content }
+}
+
+/** Refresh a stale sibling without unmounting its editor when a successful save supplied its text. */
+export function updateStaleEditorText(
+  cache: Record<string, FileContent>,
+  fileId: string,
+  savedContent?: string
+): Record<string, FileContent> {
+  const loaded = cache[fileId]
+  if (!loaded) {
+    return cache
+  }
+  const saved = typeof savedContent === 'string' ? savedEditorText(loaded, savedContent) : undefined
+  if (saved === loaded) {
+    return cache
+  }
+  const next = { ...cache }
+  if (saved) {
+    next[fileId] = saved
+  } else {
+    delete next[fileId]
+  }
+  return next
+}
+
 /**
  * Panel content sync: a write landed `content` on disk for the record whose views were `viewIds`,
  * so every other view of it this panel has loaded now reads that disk text. Without it a view's
@@ -57,19 +91,14 @@ export function withRecordDiskText(
 ): Record<string, FileContent> {
   let next = prev
   for (const viewId of viewIds) {
-    const loaded = prev[viewId]
-    if (
-      viewId === savedViewId ||
-      !loaded ||
-      loaded.isBinary ||
-      loaded.loadError ||
-      loaded.csvPreview ||
-      loaded.content === content
-    ) {
+    if (viewId === savedViewId) {
       continue
     }
-    next = next === prev ? { ...prev } : next
-    next[viewId] = { ...loaded, content }
+    const saved = savedEditorText(prev[viewId], content)
+    if (saved && saved !== prev[viewId]) {
+      next = next === prev ? { ...prev } : next
+      next[viewId] = saved
+    }
   }
   return next
 }
