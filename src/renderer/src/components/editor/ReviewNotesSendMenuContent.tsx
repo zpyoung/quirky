@@ -176,7 +176,7 @@ export function ReviewNotesSendMenuContent({
         { explicitTarget: true }
       )
     },
-    [hasPrompt, runNotesSend, worktreeId, prompt, onPromptDelivered, launchSource]
+    [hasPrompt, runNotesSend, worktreeId, prompt, onPromptDelivered]
   )
 
   return (
