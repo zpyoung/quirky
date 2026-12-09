@@ -157,6 +157,7 @@ export function isSynchronizedOutputHeld(terminal: unknown): boolean {
 /** Paints an unpaused viewport now: a replacement canvas is blank until it paints, and a DEC 2026 frame parsed before a scheduled paint would hold it blank until the frame closes. */
 export function paintReplacementCanvasNow(terminal: unknown): boolean {
   const service = getRenderService(terminal)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the optional rows count is read, behind typeof guards.
   const rows = (terminal as TerminalWithRenderService | null)?.rows
   if (!service || service._isPaused === true || typeof rows !== 'number' || rows < 1) {
     return false
