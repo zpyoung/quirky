@@ -21,6 +21,7 @@ import {
   type WorkspaceCleanupReason
 } from '../../shared/workspace-cleanup'
 import type { Store } from '../persistence'
+import { readWorkspaceCleanupHold } from '../workspace-cleanup-holds'
 import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchestration-workers'
 import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import {
@@ -70,6 +71,10 @@ export async function buildWorkspaceCleanupCandidate(args: {
   }
   if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
     blockers.push('open-pr')
+  }
+  const hold = readWorkspaceCleanupHold(worktree.id)
+  if (hold) {
+    blockers.push(hold)
   }
 
   const localContext = buildWorkspaceCleanupLocalContext(worktree)

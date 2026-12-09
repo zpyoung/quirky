@@ -3173,6 +3173,8 @@
             "volatileLocalContextBlocker": "Contexte local volatil",
             "recentVisibleContextBlocker": "Onglets visités récemment",
             "liveAgentBlocker": "Agent actif",
+            "workstreamMemberBlocker": "Dans un workstream ouvert",
+            "avatarHeldBlocker": "Retenu par l’avatar",
             "openPrBlocker": "Pull request ouverte",
             "sshDisconnectedBlocker": "Distant indisponible",
             "gitStatusErrorBlocker": "État Git indisponible",

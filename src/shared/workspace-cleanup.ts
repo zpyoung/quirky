@@ -53,6 +53,8 @@ export type WorkspaceCleanupBlocker =
   | 'recent-visible-context'
   | 'live-agent'
   | 'open-pr'
+  | 'workstream-member'
+  | 'avatar-held'
   | 'ssh-disconnected'
   | 'git-status-error'
   | 'dirty-files'
@@ -188,6 +190,8 @@ const LEGACY_WORKSPACE_CLEANUP_HARD_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocke
   'volatile-local-context',
   'live-agent',
   'recent-visible-context',
+  'workstream-member',
+  'avatar-held',
   'ssh-disconnected',
   'git-status-error',
   'dirty-files',
@@ -199,6 +203,8 @@ const LEGACY_WORKSPACE_CLEANUP_HARD_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocke
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
   'folder-repo',
+  'workstream-member',
+  'avatar-held',
   'ssh-disconnected'
 ])
 

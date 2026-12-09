@@ -3065,6 +3065,8 @@
             "volatileLocalContextBlocker": "揮発性のローカルコンテキスト",
             "recentVisibleContextBlocker": "最近表示したタブ",
             "liveAgentBlocker": "アクティブな Agent",
+            "workstreamMemberBlocker": "オープンなワークストリーム内",
+            "avatarHeldBlocker": "アバターが保持中",
             "openPrBlocker": "オープンなプルリクエスト",
             "sshDisconnectedBlocker": "リモート利用不可",
             "gitStatusErrorBlocker": "Git 状態を利用できません",

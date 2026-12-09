@@ -56,6 +56,16 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
         'auto.components.workspace.cleanup.candidateRow.liveAgentBlocker',
         'Active agent'
       )
+    case 'workstream-member':
+      return translate(
+        'auto.components.workspace.cleanup.candidateRow.workstreamMemberBlocker',
+        'In an open workstream'
+      )
+    case 'avatar-held':
+      return translate(
+        'auto.components.workspace.cleanup.candidateRow.avatarHeldBlocker',
+        'Held by the avatar'
+      )
     case 'open-pr':
       return translate(
         'auto.components.workspace.cleanup.candidateRow.openPrBlocker',

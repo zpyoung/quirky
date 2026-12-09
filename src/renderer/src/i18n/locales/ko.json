@@ -3065,6 +3065,8 @@
             "volatileLocalContextBlocker": "휘발성 로컬 문맥",
             "recentVisibleContextBlocker": "최근 방문한 탭",
             "liveAgentBlocker": "활성 에이전트",
+            "workstreamMemberBlocker": "열린 워크스트림에 속함",
+            "avatarHeldBlocker": "아바타가 보류 중",
             "openPrBlocker": "열린 풀 리퀘스트",
             "sshDisconnectedBlocker": "원격을 사용할 수 없음",
             "gitStatusErrorBlocker": "Git 상태를 사용할 수 없음",

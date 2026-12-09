@@ -3371,6 +3371,8 @@
             "volatileLocalContextBlocker": "Volatile local context",
             "recentVisibleContextBlocker": "Recently visited tabs",
             "liveAgentBlocker": "Active agent",
+            "workstreamMemberBlocker": "In an open workstream",
+            "avatarHeldBlocker": "Held by the avatar",
             "openPrBlocker": "Open pull request",
             "sshDisconnectedBlocker": "Remote unavailable",
             "gitStatusErrorBlocker": "Git status unavailable",

@@ -3065,6 +3065,8 @@
             "volatileLocalContextBlocker": "易变本地上下文",
             "recentVisibleContextBlocker": "最近访问的标签页",
             "liveAgentBlocker": "活动智能体",
+            "workstreamMemberBlocker": "属于未关闭的工作流",
+            "avatarHeldBlocker": "由头像保留",
             "openPrBlocker": "存在未关闭的拉取请求",
             "sshDisconnectedBlocker": "远程不可用",
             "gitStatusErrorBlocker": "Git 状态不可用",
