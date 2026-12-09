@@ -4,7 +4,7 @@ import { GET_SIZE_PROTOCOL_VERSION } from './daemon-protocol-version'
 import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
 import { FinalCheckpointWaitExpiredError } from './daemon-pty-lifecycle-errors'
 import { DaemonPtySessionInput } from './daemon-pty-session-input'
-import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
+import { remainingDaemonRequestTimeoutMs, teardownReadBudgetMs } from './daemon-request-deadline'
 import type { ColdRestoreInfo } from './history-reader'
 import { SessionNotFoundError, type ListSessionsResult } from './types'
 import type { PtySpawnResult } from '../providers/pty-provider-contract'
@@ -12,6 +12,8 @@ import type { PtySpawnResult } from '../providers/pty-provider-contract'
 export const LIVENESS_PROBE_TIMEOUT_MS = 2_000
 
 const MAX_TOMBSTONES = 1000
+// A busy daemon must not eat the final checkpoint's share of the Sleep deadline.
+const LIVE_SLEEP_CWD_BUDGET_MS = 1_500
 
 export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
   async attach(id: string): Promise<Pick<PtySpawnResult, 'providerSequence' | 'lastTitle'> | void> {
@@ -129,9 +131,18 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     // Why: sleep/exact-stop kills the live PTY before the periodic checkpoint may run.
     // Force a final snapshot so wake can restore the pane users left.
     if (opts.keepHistory) {
+      const sleepCwd = await this.readLiveSleepCwd(id, opts.deadlineMs)
       const committed = await this.runExclusiveCheckpoint(
         async () => {
-          await this.checkpointSessions([id], { final: true, teardown: true })
+          // set inside: a caller past its deadline leaves this checkpoint running without it
+          if (sleepCwd) {
+            this.sleepShellCwds.set(id, sleepCwd)
+          }
+          try {
+            await this.checkpointSessions([id], { final: true, teardown: true })
+          } finally {
+            this.sleepShellCwds.delete(id)
+          }
         },
         { callerDeadlineMs: opts.deadlineMs }
       )
@@ -226,6 +237,28 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
       return result.cwd ?? ''
     } catch {
       return ''
+    }
+  }
+
+  /**
+   * A native shell's folder at Sleep (OSC 7, else its process's cwd). Bash prints no OSC 7, so
+   * without this the checkpoint keeps the spawn folder and Wake opens there (e.g. on a Linux host).
+   */
+  private async readLiveSleepCwd(id: string, deadlineMs?: number): Promise<string | null> {
+    const budget = teardownReadBudgetMs(LIVE_SLEEP_CWD_BUDGET_MS, deadlineMs)
+    if (budget <= 0 || !this.activeSessionIds.has(id)) {
+      return null
+    }
+    try {
+      const { cwd } = await this.client.request<{ cwd: string | null }>(
+        'getCwd',
+        { sessionId: id },
+        budget
+      )
+      // A removed folder reads back from /proc as `<path> (deleted)`, which no shell can return to.
+      return cwd && !cwd.endsWith(' (deleted)') ? cwd : null
+    } catch {
+      return null
     }
   }
 
