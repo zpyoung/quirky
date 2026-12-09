@@ -155,7 +155,7 @@ export class DaemonRequestRouter {
       case 'shutdownIfIdle':
         return this.shutdownIfIdle(clientId, request.id)
       case 'getSnapshot':
-        return this.getSnapshot(request.payload.sessionId, request.payload.scrollbackRows)
+        return this.getSnapshot(request.payload)
       case 'getSize':
         return { size: this.options.host.getAppliedSize(request.payload.sessionId) }
       case 'takePendingOutput':
@@ -226,13 +226,20 @@ export class DaemonRequestRouter {
     return { retiring }
   }
 
-  private async getSnapshot(sessionId: string, requestedRows: unknown): Promise<unknown> {
+  private async getSnapshot({
+    sessionId,
+    scrollbackRows: requestedRows,
+    visibleProjection
+  }: Extract<DaemonRequest, { type: 'getSnapshot' }>['payload']): Promise<unknown> {
     const startedAt = performance.now()
     const scrollbackRows =
       typeof requestedRows === 'number' && Number.isFinite(requestedRows)
         ? Math.max(0, Math.min(50_000, Math.floor(requestedRows)))
         : undefined
-    const snapshot = await this.options.host.getSettledSnapshot(sessionId, { scrollbackRows })
+    const snapshot = await this.options.host.getSettledSnapshot(sessionId, {
+      scrollbackRows,
+      ...(visibleProjection === true ? { visibleProjection } : {})
+    })
     const snapshotMs = performance.now() - startedAt
     if (snapshotMs >= 25) {
       recordDaemonStreamBacklogEvent('slowGetSnapshot', {

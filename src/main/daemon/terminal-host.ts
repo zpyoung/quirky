@@ -3,7 +3,13 @@ import type { PtyFencedTerminationRequest } from '../../shared/pty-fenced-termin
 import type { Session } from './session'
 import type { PtyProcessInspectionOptions } from '../providers/pty-process-inspection'
 import { SessionNotFoundError } from './types'
-import type { SessionInfo, TakePendingOutputResult, TerminalSnapshot } from './types'
+import type {
+  SessionInfo,
+  TakePendingOutputResult,
+  TerminalSnapshot,
+  TerminalSnapshotReadOptions,
+  TerminalVisibleProjectionSnapshot
+} from './types'
 import type { CreateOrAttachResult } from './terminal-host-create-contract'
 import type { TerminalHostOptions } from './terminal-host-options'
 import { disposeTerminalHostSessions, killLiveSessionGroupsSync } from './terminal-host-disposal'
@@ -293,8 +299,8 @@ export class TerminalHost {
 
   async getSettledSnapshot(
     sessionId: string,
-    opts: { scrollbackRows?: number } = {}
-  ): Promise<TerminalSnapshot | null> {
+    opts: TerminalSnapshotReadOptions = {}
+  ): Promise<TerminalSnapshot | TerminalVisibleProjectionSnapshot | null> {
     return getSettledTerminalHostSnapshot(this.sessions.get(sessionId), opts)
   }
 

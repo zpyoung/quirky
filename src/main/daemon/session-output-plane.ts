@@ -4,7 +4,13 @@ import { HeadlessEmulator } from './headless-emulator'
 import { StartupDeviceAttributesQueryFilter } from './startup-device-attributes-responder'
 import { normalizePtySize } from './daemon-pty-size'
 import type { PtyIngressEmission } from '../../shared/pty-startup-ingress'
-import type { PendingOutputRecord, TakePendingOutputResult, TerminalSnapshot } from './types'
+import type {
+  PendingOutputRecord,
+  TakePendingOutputResult,
+  TerminalSnapshot,
+  TerminalVisibleProjectionSnapshot
+} from './types'
+import { projectTerminalVisibleLines } from './terminal-screen-projection'
 import type { TerminalOwner } from '../../shared/terminal-owner'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
@@ -182,6 +188,19 @@ export class SessionOutputPlane {
       ...(this.historySeedShellPosition
         ? { historySeedShellPosition: this.historySeedShellPosition }
         : {}),
+      outputSequence: this._outputSequence
+    }
+  }
+
+  getVisibleProjection(): TerminalVisibleProjectionSnapshot | null {
+    if (this.disposed) {
+      return null
+    }
+    const terminalOwner = this.readTerminalOwner?.()
+    return {
+      ...this.emulator.getSnapshotMetadata(),
+      visibleProjection: projectTerminalVisibleLines(this.emulator),
+      ...(terminalOwner ? { terminalOwner } : {}),
       outputSequence: this._outputSequence
     }
   }

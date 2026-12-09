@@ -22,6 +22,7 @@ const REQUEST_BINARY_STREAM_BY_DEFAULT = process.env.QUIRKY_DAEMON_BINARY_STREAM
 export type DaemonHelloOutcome = {
   identity: DaemonEndpointIdentity | null
   streamFraming: DaemonStreamFraming
+  visibleProjectionSnapshots: boolean
   /** Bytes after the hello line in the same read; the socket's next reader must start with them. */
   remainder: Buffer
 }
@@ -100,7 +101,13 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             requestBinaryStream && response.streamFraming === BINARY_STREAM_FRAMING
               ? BINARY_STREAM_FRAMING
               : 'ndjson'
-          finish(undefined, { identity, streamFraming, remainder })
+          finish(undefined, {
+            identity,
+            streamFraming,
+            visibleProjectionSnapshots:
+              role === 'control' && response.visibleProjectionSnapshots === true,
+            remainder
+          })
         } else {
           finish(
             new DaemonProtocolError(addNodePtyRecoveryHint(response.error ?? 'Hello rejected'))

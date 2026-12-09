@@ -3,7 +3,7 @@ import { QuirkyRuntimeWithStopRequestedPtyIds } from '../../construction/runtime
 import { RuntimeSubscriptionRegistry } from '../../runtime-subscription-registry'
 import { RuntimeMobileNotificationController } from '../../runtime-mobile-notification-controller'
 import type {
-  ProviderBufferAcquisition,
+  ProviderBufferAcquisitions,
   RuntimeHeadlessTerminal,
   RuntimePtyTitleTrackerEntry,
   RuntimePtyWorktreeRecord,
@@ -61,7 +61,7 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
     Set<TerminalKittyKeyboardModeTracker>
   >()
 
-  protected providerBufferAcquisitionsByPtyId = new Map<string, ProviderBufferAcquisition>()
+  protected providerBufferAcquisitionsByPtyId = new Map<string, ProviderBufferAcquisitions>()
 
   protected providerVisibleStateByPtyId = new Map<string, RuntimeVisibleTerminalState>()
 

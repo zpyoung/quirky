@@ -7,6 +7,7 @@ import type {
   IPtyProvider,
   PtyBackgroundStreamEvent,
   PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions,
   PtySpawnOptions,
   PtySpawnResult
 } from '../providers/pty-provider-contract'
@@ -187,9 +188,13 @@ export class DaemonPtyRouter implements IPtyProvider {
 
   async getBufferSnapshot(
     id: string,
-    opts?: { scrollbackRows?: number }
+    opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null> {
     return await this.adapterFor(id).getBufferSnapshot(id, opts)
+  }
+
+  supportsVisibleProjectionSnapshot(id: string): boolean {
+    return this.adapterFor(id).supportsVisibleProjectionSnapshot()
   }
 
   canProvideAuthoritativeBufferSnapshot(id: string): boolean {

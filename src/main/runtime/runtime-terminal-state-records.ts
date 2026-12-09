@@ -169,6 +169,12 @@ export type ProviderBufferAcquisition = {
   timedOut: boolean
 }
 
+/** ANSI and visible-projection captures are kept apart because a projection cannot be replayed. */
+export type ProviderBufferAcquisitions = {
+  ansi?: ProviderBufferAcquisition
+  visible?: ProviderBufferAcquisition
+}
+
 export type RuntimeTerminalBufferSnapshot = {
   data: string
   frameRestoreAnsi?: string

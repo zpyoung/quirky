@@ -1,6 +1,9 @@
 import { QuirkyRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal-osc-link-ranges'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
+import type {
+  PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions
+} from '../../../providers/pty-provider-contract'
 import type { RuntimeTerminalWriteOptions } from '../../runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/pty-write-settlement'
 import type { DriverState } from '../../quirky-runtime-core'
@@ -31,7 +34,7 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
   } | null>
   protected abstract serializeProviderTerminalBuffer(
     ptyId: string,
-    opts?: { scrollbackRows?: number },
+    opts?: PtyProviderBufferSnapshotOptions,
     wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
   ): Promise<PtyProviderBufferSnapshot | null>
   protected abstract writeTerminalInputChunks(
