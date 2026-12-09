@@ -206,6 +206,7 @@ export function TerminalPaneRecoveryPortals({
         if (!recoveryState || recoveryState.reason === 'ownership') {
           return null
         }
+        const awaitingSignIn = recoveryState.reason === 'ssh-sign-in'
         return createPortal(
           <DelayedRemoteRuntimeReconnectBanner
             // Why per pane, not per epoch: a Reconnect click opens a new epoch and must not hide the banner again.
@@ -224,9 +225,26 @@ export function TerminalPaneRecoveryPortals({
                   .finally(retry)
                 return
               }
+              const signInEnvironmentId = awaitingSignIn
+                ? paneTransportsRef.current.get(pane.id)?.getRuntimeEnvironmentId?.()
+                : null
+              if (signInEnvironmentId) {
+                // a rejected password must not re-dial into a second prompt; the control-ready
+                // revival starts the pane once sign-in succeeds
+                void window.api.runtimeEnvironments
+                  .connect({ selector: signInEnvironmentId })
+                  .then((response) => {
+                    if (response.ok) {
+                      retry()
+                    }
+                  })
+                  .catch(() => undefined)
+                return
+              }
               retry()
             }}
             pairingRefused={pairingRefusedEnvironmentId !== null}
+            awaitingSignIn={awaitingSignIn}
             onOpenReplacedServerSettings={serverReplaced ? openReplacedServerSettings : null}
           />,
           pane.container,

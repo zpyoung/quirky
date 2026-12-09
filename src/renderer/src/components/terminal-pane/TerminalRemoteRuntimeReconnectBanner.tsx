@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, ServerOff } from 'lucide-react'
+import { KeyRound, Loader2, ServerOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { PtyTransportRecoveryState } from './pty-transport-types'
@@ -36,23 +36,33 @@ export function TerminalRemoteRuntimeReconnectBanner({
   phase,
   onReconnect,
   pairingRefused = false,
+  awaitingSignIn = false,
   onOpenReplacedServerSettings = null
 }: {
   phase: VisibleRecoveryPhase
   onReconnect: () => void
   /** The pane's managed server refuses this desktop and pairing again over SSH failed. */
   pairingRefused?: boolean
+  /** Main refused because the SSH host is waiting for the user to sign in; it resumes after. */
+  awaitingSignIn?: boolean
   /** Opens Settings on the pane's server when its host now runs another server: Forget, then Connect. */
   onOpenReplacedServerSettings?: (() => void) | null
 }): React.JSX.Element {
-  const retrying = phase !== 'disconnected' && !pairingRefused
+  const signingIn = awaitingSignIn && !pairingRefused
+  const retrying = phase !== 'disconnected' && !pairingRefused && !signingIn
   const serverReplaced = pairingRefused && onOpenReplacedServerSettings !== null
 
   return (
     <div
       className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex justify-center"
       data-terminal-remote-runtime-reconnect-banner={
-        serverReplaced ? 'server-replaced' : pairingRefused ? 'pairing-refused' : phase
+        serverReplaced
+          ? 'server-replaced'
+          : pairingRefused
+            ? 'pairing-refused'
+            : signingIn
+              ? 'ssh-sign-in'
+              : phase
       }
     >
       <div
@@ -63,6 +73,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
         <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
           {retrying ? (
             <Loader2 className="size-4 animate-spin" />
+          ) : signingIn ? (
+            <KeyRound className="size-4" />
           ) : (
             <ServerOff className="size-4" />
           )}
@@ -79,15 +91,20 @@ export function TerminalRemoteRuntimeReconnectBanner({
                     'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.pairingRefusedTitle',
                     'This host no longer accepts this computer'
                   )
-                : retrying
+                : signingIn
                   ? translate(
-                      'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.retryingTitle',
-                      'Reconnecting to remote runtime'
+                      'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.signInTitle',
+                      'Waiting for SSH sign-in'
                     )
-                  : translate(
-                      'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedTitle',
-                      'Remote runtime disconnected'
-                    )}
+                  : retrying
+                    ? translate(
+                        'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.retryingTitle',
+                        'Reconnecting to remote runtime'
+                      )
+                    : translate(
+                        'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedTitle',
+                        'Remote runtime disconnected'
+                      )}
           </div>
           <div className="mt-0.5 text-xs leading-5 text-muted-foreground">
             {serverReplaced
@@ -100,15 +117,20 @@ export function TerminalRemoteRuntimeReconnectBanner({
                     'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.pairingRefusedBody',
                     "Quirky couldn't pair with it again over SSH. Nothing on the host was stopped. Reconnect to try again."
                   )
-                : retrying
+                : signingIn
                   ? translate(
-                      'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.retryingBody',
-                      'Quirky is retrying automatically. This terminal will resume if the connection returns.'
+                      'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.signInBody',
+                      'This terminal continues by itself once you sign in to the host.'
                     )
-                  : translate(
-                      'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
-                      'Automatic retries stopped. Reconnect to resume this terminal session.'
-                    )}
+                  : retrying
+                    ? translate(
+                        'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.retryingBody',
+                        'Quirky is retrying automatically. This terminal will resume if the connection returns.'
+                      )
+                    : translate(
+                        'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
+                        'Automatic retries stopped. Reconnect to resume this terminal session.'
+                      )}
           </div>
         </div>
         {!retrying ? (
@@ -121,10 +143,15 @@ export function TerminalRemoteRuntimeReconnectBanner({
                   'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.serverReplacedButton',
                   'Open server settings'
                 )
-              : translate(
-                  'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.reconnectButton',
-                  'Reconnect'
-                )}
+              : signingIn
+                ? translate(
+                    'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.signInButton',
+                    'Sign in'
+                  )
+                : translate(
+                    'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.reconnectButton',
+                    'Reconnect'
+                  )}
           </Button>
         ) : null}
       </div>
@@ -140,7 +167,7 @@ export function DelayedRemoteRuntimeReconnectBanner({
   epoch: number
 }): React.JSX.Element | null {
   const revealed = useRemoteRuntimeRecoveryBannerRevealed(
-    props.phase === 'disconnected' || Boolean(props.pairingRefused)
+    props.phase === 'disconnected' || Boolean(props.awaitingSignIn) || Boolean(props.pairingRefused)
   )
   return revealed ? <TerminalRemoteRuntimeReconnectBanner key={epoch} {...props} /> : null
 }
