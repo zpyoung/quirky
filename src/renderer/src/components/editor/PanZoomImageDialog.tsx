@@ -18,7 +18,7 @@ import { usePanZoomViewport } from './use-pan-zoom-viewport'
 
 type PanZoomImageDialogProps = Omit<
   React.ComponentProps<typeof DialogContent>,
-  'children' | 'className' | 'showCloseButton' | 'onOpenAutoFocus' | 'size'
+  'children' | 'className' | 'showCloseButton' | 'onOpenAutoFocus' | 'size' | 'surface'
 > & {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -90,7 +90,7 @@ export function PanZoomImageDialog({
         aria-describedby={undefined}
         {...contentProps}
         showCloseButton={false}
-        className="h-[90dvh] w-[90vw] max-w-[90vw] overflow-hidden sm:max-w-[90vw]"
+        surface="media"
         onOpenAutoFocus={(event) => {
           // Dialogs without triggers need an explicit opener for focus restoration.
           openerRef.current = document.activeElement
@@ -151,18 +151,25 @@ function PanZoomImageCanvas({
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const imageSrc = src && src !== failedSrc ? src : null
   const content = size ?? (loaded && loaded.src === imageSrc ? loaded.size : null)
-  const panZoom = usePanZoomViewport({ content })
+  // Fitted images stay clear of the toolbar row above them.
+  const panZoom = usePanZoomViewport({
+    content,
+    fitPadding: 96,
+    actualSizeClickZoom: 2,
+    zoomedDragPans: true,
+    onClickOutsideContent: onClose
+  })
 
   return (
     <>
-      {/* Anchor to dialog edges so padding cannot frame the canvas. */}
       <PanZoomImageSurface
         panZoom={panZoom}
         src={imageSrc}
         alt={title}
         content={content}
-        className="absolute inset-0 bg-background"
+        className="absolute inset-0"
         background={background}
+        backdrop
         fallback={fallback}
         onLoad={(event) => {
           const { naturalWidth: width, naturalHeight: height } = event.currentTarget
@@ -174,11 +181,13 @@ function PanZoomImageCanvas({
       />
       {/* These dialogs can open outside the app tooltip provider. */}
       <TooltipProvider>
-        <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start gap-3">
+        {/* Below the titlebar, clear of native window controls. */}
+        <div className="pointer-events-none absolute inset-x-3 top-12 flex items-start gap-3">
           {showTitle ? (
             <span
               aria-hidden
-              className="min-w-0 truncate rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground shadow-xs"
+              // A hit target, so a click on the title never reaches the canvas and closes it.
+              className="pointer-events-auto min-w-0 truncate rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground shadow-xs"
             >
               {title}
             </span>
