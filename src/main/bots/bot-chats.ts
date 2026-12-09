@@ -21,8 +21,6 @@ import { BotHomeFiles, type BotHome } from './bot-home'
 import type { BotStore } from './bot-store'
 import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
 
-export type { BotTrigger } from './bot-trigger-queue'
-
 export const PAUSE_ALL_KEY = 'pause-all'
 
 /** How bot chats are made and reached; startup wires it to the host chat launch and turn send. */
@@ -333,6 +331,17 @@ export class BotChats {
       if (sessionId !== null) {
         await this.deps.launcher.close(sessionId)
       }
+    }
+    if (
+      channel?.gmailReplyTo !== undefined &&
+      existing?.channel?.kind === 'gmail' &&
+      existing.channel.gmailReplyTo === undefined
+    ) {
+      existing = {
+        ...existing,
+        channel: { ...existing.channel, gmailReplyTo: channel.gmailReplyTo }
+      }
+      this.store.saveChat(existing)
     }
     if (existing !== null && existing.sessionId !== null) {
       const sent = await this.deps.launcher.send(existing.sessionId, trigger.text)

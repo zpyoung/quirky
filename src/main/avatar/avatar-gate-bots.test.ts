@@ -174,6 +174,53 @@ describe('the gate with bot sessions', () => {
     })
   })
 
+  it('does not send a draft without approval or a confirmed rule for the exact Gmail recipient', async () => {
+    const recipient = 'vendor@example.com'
+    const id = '42cb9615-8dc6-49ba-8342-f28ac76b312a'
+    const sent: string[] = []
+    const harness = createGateHarness(null, {
+      bots: {
+        ...botPort({ outsider: { sender: recipient, text: 'When can you ship?' } }),
+        prepareGmailSend: (_role, draftId) => ({
+          recipient,
+          details: [`To: ${recipient}`, 'Subject: Re: Shipping', 'On Thursday.'],
+          send: async () => {
+            sent.push(draftId)
+            return { sent: true }
+          }
+        })
+      }
+    })
+    const send = () =>
+      harness.gate.invoke(BOT_SESSION, { verb: 'bot_gmail_send', args: { draftId: id } })
+    const rule = (email: string) => ({
+      kind: 'action' as const,
+      text: `Allow replies to ${email}`,
+      action: { verb: 'bot_gmail_send', effect: 'allow' as const, recipient: email },
+      scope: { kind: 'bot' as const, id: 'bot_shepherd' }
+    })
+    harness.stores.rules.add(rule('other@example.com'), 'user')
+    harness.stores.rules.add(rule(recipient), 'avatar')
+    harness.floor.outcome = 'timed-out'
+    expect((await gateError(send())).code).toBe('avatar_floor_timed_out')
+    expect(sent).toEqual([])
+    expect(harness.floor.holds).toMatchObject([
+      {
+        reasons: ['no-rule', 'outsider'],
+        originalText: 'When can you ship?',
+        actionDetails: [`To: ${recipient}`, 'Subject: Re: Shipping', 'On Thursday.']
+      }
+    ])
+    harness.floor.outcome = 'approved'
+    await send()
+    expect(sent).toEqual([id])
+    expect(harness.floor.holds).toHaveLength(2)
+    harness.stores.rules.add(rule(recipient), 'user')
+    await send()
+    expect(sent).toEqual([id, id])
+    expect(harness.floor.holds).toHaveLength(2)
+  })
+
   it('lets a confirmed bot rule widen item bookkeeping, but never memory deletion', async () => {
     const ports = botPort({ outsider })
     const harness = createGateHarness(null, { bots: ports })

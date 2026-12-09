@@ -88,7 +88,11 @@ function ruleFieldText(fields: AvatarRuleFields): React.JSX.Element[] {
 /** What an action rule matches and limits: its pattern, its condition and its fixed limits. */
 export function AvatarRuleFieldList({ rule }: { rule: AvatarRule }): React.JSX.Element | null {
   const fields = avatarRuleFields(rule)
-  if (fields === null) {
+  const recipient =
+    rule.action?.verb === 'bot_gmail_send' && rule.action.effect === 'allow'
+      ? rule.action.recipient
+      : undefined
+  if (fields === null && recipient === undefined) {
     return null
   }
   return (
@@ -96,7 +100,16 @@ export function AvatarRuleFieldList({ rule }: { rule: AvatarRule }): React.JSX.E
       data-testid="avatar-rule-fields"
       className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
     >
-      {ruleFieldText(fields)}
+      {fields === null ? null : ruleFieldText(fields)}
+      {recipient === undefined ? null : (
+        <span className="break-all">
+          {translate(
+            'components.avatar.rules.gmailRecipient',
+            'Send Gmail replies without asking only to {{recipient}}',
+            { recipient }
+          )}
+        </span>
+      )}
     </div>
   )
 }

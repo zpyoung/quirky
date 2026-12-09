@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { botChannelThreadSchema } from '../../shared/bots/bot-schema'
 import { BOT_ASKER_VALUES, BOT_CHAT_KIND_VALUES } from '../../shared/bots/bot-types'
-import type { BotExternalChannel } from '../../shared/bots/bot-types'
+import type { BotChannelThread, BotExternalChannel } from '../../shared/bots/bot-types'
 import type { BotSideStore } from './bot-side-store'
 
 export const QUEUE_KEY_PREFIX = 'queue:'
@@ -37,6 +37,7 @@ export type BotChannelDelivery = {
   text: string
   title: string
   owner: boolean
+  gmailReplyTo?: BotChannelThread['gmailReplyTo']
 }
 
 /** Each bot's triggers that wait while it is paused, or after a wake failed, kept in `bots.db`. */
