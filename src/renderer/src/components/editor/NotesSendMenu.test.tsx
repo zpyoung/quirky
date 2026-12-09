@@ -290,7 +290,7 @@ describe('NotesSendMenu', () => {
     })
 
     expect(findByType(tree, 'button').props.disabled).toBe(true)
-    expect(findByType(tree, 'button').props.title).toBe('All notes sent')
+    expect(findByType(tree, 'button').props['aria-description']).toBe('All notes sent')
     expect(storeMocks.openAgentSendPopoverTargetMode).not.toHaveBeenCalled()
   })
 
@@ -300,13 +300,13 @@ describe('NotesSendMenu', () => {
       disabledTooltip: 'Note already sent'
     })
 
-    expect(findByType(tree, 'button').props.title).toBe('Note already sent')
+    expect(findByType(tree, 'button').props['aria-description']).toBe('Note already sent')
   })
 
   it('opens and closes target mode with the default scope', () => {
     const onDelivered = vi.fn()
     const tree = renderMenu({ onDelivered })
-    expect(findByType(tree, 'button').props.title).toBe('Send notes to an agent')
+    expect(findByType(tree, 'button').props['aria-label']).toBe('Send notes to an agent')
     const dropdown = findByType(tree, 'DropdownMenu')
 
     ;(dropdown.props.onOpenChange as (open: boolean) => void)(true)
@@ -558,7 +558,7 @@ describe('NotesSendMenu notes in flight', () => {
 
     const tree = renderMenu({ scopes: scopeOf([noteA]), disabledTooltip: 'Note already sent' })
 
-    expect(findByType(tree, 'button').props.title).toBe('Sending…')
+    expect(findByType(tree, 'button').props['aria-description']).toBe('Sending…')
   })
 
   // A failed new chat's Retry delivers them after the send's own callback is gone.

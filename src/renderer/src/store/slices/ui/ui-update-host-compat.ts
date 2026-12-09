@@ -5,6 +5,7 @@ import {
   WORKTREE_TAGS_RUNTIME_CAPABILITY
 } from '../../../../../shared/worktree-runtime-capabilities'
 import { omitUiFieldsUnsupportedByOlderHost } from '../../../../../shared/workspace-view/workspace-view-ui'
+import { BOTS_CAPABILITY } from '../../../../../shared/bots/bot-capability'
 import {
   readCachedRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
@@ -27,24 +28,30 @@ async function uiUpdateForPairedHost(update: UiUpdate): Promise<UiUpdate> {
   if (!environment) {
     return update
   }
-  const [supportsTags, supportsViewActivityFilters, supportsNotificationsMute] = await Promise.all([
-    runtimeEnvironmentSupportsCapability(environment.id, WORKTREE_TAGS_RUNTIME_CAPABILITY).catch(
-      () => false
-    ),
-    probeHostSupportsViewActivityFilters(environment.id),
-    'notificationsMutedByWorktree' in update
-      ? runtimeEnvironmentSupportsCapability(
-          environment.id,
-          UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY
-        ).catch(() => false)
-      : Promise.resolve(true)
-  ])
-  return omitUiFieldsUnsupportedByOlderHost(
+  const [supportsTags, supportsViewActivityFilters, supportsNotificationsMute, supportsBots] =
+    await Promise.all([
+      runtimeEnvironmentSupportsCapability(environment.id, WORKTREE_TAGS_RUNTIME_CAPABILITY).catch(
+        () => false
+      ),
+      probeHostSupportsViewActivityFilters(environment.id),
+      'notificationsMutedByWorktree' in update
+        ? runtimeEnvironmentSupportsCapability(
+            environment.id,
+            UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY
+          ).catch(() => false)
+        : Promise.resolve(true),
+      update.rightSidebarTab === 'bots'
+        ? runtimeEnvironmentSupportsCapability(environment.id, BOTS_CAPABILITY).catch(() => false)
+        : Promise.resolve(true)
+    ])
+  const trimmed = omitUiFieldsUnsupportedByOlderHost(
     update,
     supportsTags,
     supportsViewActivityFilters,
     supportsNotificationsMute
   )
+  // a host without bots rejects the whole write over an unknown tab
+  return supportsBots ? trimmed : { ...trimmed, rightSidebarTab: 'avatar' }
 }
 
 /** The last answer each paired host gave, so a transient probe failure keeps that answer. */

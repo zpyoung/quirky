@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 import { writeEncryptedCredential } from '../integration-credential-file'
 import { readCredentialFileProtection } from '../credential-file-protection'
 import type { SecretAtRestProtection } from '../../shared/secret-at-rest-protection'
@@ -28,7 +28,7 @@ export function getCredentialError(siteId: string): string | undefined {
 }
 
 function getQuirkyDir(): string {
-  return join(homedir(), '.quirky')
+  return join(resolveRuntimeHome(), '.quirky')
 }
 
 function getSiteFilePath(): string {

@@ -136,25 +136,34 @@ export function requireSingleDocWorkspace(
  */
 export async function readDocPreviewRenderedText(
   page: Page,
-  selector: string
+  selector: string,
+  entryFileName?: string
 ): Promise<string | null> {
-  return page.evaluate(async (targetSelector) => {
-    const guest = document.querySelector('webview[src^="quirky-preview://"]') as {
-      executeJavaScript?: (code: string) => Promise<unknown>
-    } | null
-    if (!guest?.executeJavaScript) {
-      return null
-    }
-    try {
-      const text = await guest.executeJavaScript(
-        `document.querySelector(${JSON.stringify(targetSelector)})?.textContent ?? null`
-      )
-      return typeof text === 'string' ? text : null
-    } catch {
-      // Why: the guest rejects until it is attached and dom-ready; the caller polls.
-      return null
-    }
-  }, selector)
+  return page.evaluate(
+    async ({ targetSelector, entryFileName }) => {
+      const guestSelector = entryFileName
+        ? `webview[src^="quirky-preview://"][src$=${JSON.stringify(`/${encodeURIComponent(entryFileName)}`)}]`
+        : 'webview[src^="quirky-preview://"]'
+      const guest = document.querySelector(guestSelector)
+      if (
+        !guest ||
+        !('executeJavaScript' in guest) ||
+        typeof guest.executeJavaScript !== 'function'
+      ) {
+        return null
+      }
+      try {
+        const text: unknown = await guest.executeJavaScript(
+          `document.querySelector(${JSON.stringify(targetSelector)})?.textContent ?? null`
+        )
+        return typeof text === 'string' ? text : null
+      } catch {
+        // Why: the guest rejects until it is attached and dom-ready; the caller polls.
+        return null
+      }
+    },
+    { targetSelector: selector, entryFileName }
+  )
 }
 
 /**

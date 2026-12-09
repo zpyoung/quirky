@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 
 export const LEGACY_WORKSPACE_ID = 'legacy'
 
 function getQuirkyDir(): string {
-  return join(homedir(), '.quirky')
+  return join(resolveRuntimeHome(), '.quirky')
 }
 
 function getLegacyTokenPath(): string {

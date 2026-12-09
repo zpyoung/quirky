@@ -21,18 +21,27 @@ import {
   type FileWriteResult
 } from '../../../shared/file-write-disk-precondition'
 import { writeRemoteFileIfUnchanged } from './runtime-file-write-disk-precondition'
+import { writeRemoteFileStaged } from './runtime-staged-file-save'
 
-/** Refuses a save the host's frame cap would reject by dropping the whole connection. */
-function assertRemoteWriteFitsOneRequest(content: string): void {
+/** Null when the content fits one request; otherwise the refusal an older host's frame cap needs. */
+function remoteWriteTooLargeError(content: string): Error | null {
   // Why: one UTF-16 unit escapes to at most 6 bytes, so most saves skip encoding.
   if (content.length * 6 + 2 <= REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES) {
-    return
+    return null
   }
   const bytes = new TextEncoder().encode(JSON.stringify(content)).length
-  if (bytes > REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES) {
-    throw new Error(
-      `File is too large to save to a remote Quirky server (${Math.ceil(bytes / 1024)} KB; the limit is ${REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES / 1024} KB).`
-    )
+  return bytes > REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES
+    ? new Error(
+        `File is too large to save to a remote Quirky server (${Math.ceil(bytes / 1024)} KB; the limit is ${REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES / 1024} KB).`
+      )
+    : null
+}
+
+/** Refuses a save the host's frame cap would reject by dropping the whole connection. */
+export function assertRemoteWriteFitsOneRequest(content: string): void {
+  const tooLarge = remoteWriteTooLargeError(content)
+  if (tooLarge) {
+    throw tooLarge
   }
 }
 
@@ -60,11 +69,14 @@ export async function writeRuntimeFile(
   filePath: string,
   content: string,
   access?: LocalFileAccess,
-  diskPrecondition?: FileWriteDiskPrecondition
+  diskPrecondition?: FileWriteDiskPrecondition,
+  /** Runs at the last moment before the bytes are sent; throwing aborts the write. */
+  beforeSend?: () => void
 ): Promise<FileWriteResult> {
   const remoteArgs = getRemoteFileArgs(context, filePath)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
+    beforeSend?.()
     return parseFileWriteResult(
       await window.api.fs.writeFile(
         withSshMutationExpectation(context, {
@@ -77,14 +89,36 @@ export async function writeRuntimeFile(
       )
     )
   }
-  assertRemoteWriteFitsOneRequest(content)
+  const tooLarge = remoteWriteTooLargeError(content)
+  if (tooLarge) {
+    const target = remoteArgs.target
+    const location = withSshMutationExpectation(context, {
+      worktree: remoteArgs.worktreeSelector,
+      relativePath: remoteArgs.relativePath
+    })
+    return writeRemoteFileStaged(
+      target,
+      location,
+      content,
+      diskPrecondition,
+      () => tooLarge,
+      beforeSend
+    )
+  }
   const params = withSshMutationExpectation(context, {
     worktree: remoteArgs.worktreeSelector,
     relativePath: remoteArgs.relativePath,
     content
   })
   if (!diskPrecondition) {
-    await callRuntimeFileMutation(remoteArgs.target, 'files.write', params, 15_000)
+    await callRuntimeFileMutation(
+      remoteArgs.target,
+      'files.write',
+      params,
+      15_000,
+      undefined,
+      beforeSend
+    )
     return FILE_WRITE_OK
   }
   return writeRemoteFileIfUnchanged(
@@ -92,7 +126,8 @@ export async function writeRuntimeFile(
     filePath,
     content,
     params,
-    diskPrecondition
+    diskPrecondition,
+    beforeSend
   )
 }
 
@@ -192,7 +227,8 @@ export async function copyRuntimePath(
 export async function deleteRuntimePath(
   context: RuntimeFileOperationArgs,
   targetPath: string,
-  recursive?: boolean
+  recursive?: boolean,
+  options?: { permanent?: boolean }
 ): Promise<void> {
   const remoteArgs = getRemoteFileArgs(context, targetPath)
   if (!remoteArgs) {
@@ -201,7 +237,8 @@ export async function deleteRuntimePath(
       withSshMutationExpectation(context, {
         targetPath,
         connectionId: context.connectionId,
-        recursive
+        recursive,
+        ...(options?.permanent === true ? { permanent: true } : {})
       })
     )
     return

@@ -1,5 +1,5 @@
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
-import { createAvatarToolServer } from './avatar-tool'
+import { createAvatarToolServer, createBotToolServer } from './avatar-tool'
 import type { AvatarGate } from './avatar-gate'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
 
@@ -9,7 +9,8 @@ import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
  */
 export type AvatarToolProfile = {
   tools: []
-  mcpServers: { quirky: McpSdkServerConfigWithInstance }
+  /** The in-process `quirky` server, or none for a tool-free run such as a bot's tidy-up. */
+  mcpServers: { quirky?: McpSdkServerConfigWithInstance }
   strictMcpConfig: true
   settingSources: []
 }
@@ -32,6 +33,24 @@ export function avatarToolProfile(
     strictMcpConfig: true,
     settingSources: []
   }
+}
+
+/** A fresh profile for one launch of a bot chat: the same lockdown, over the bot catalog. */
+export function botToolProfile(
+  sessionId: string,
+  gate: Pick<AvatarGate, 'invoke'>
+): AvatarToolProfile {
+  return {
+    tools: [],
+    mcpServers: { quirky: createBotToolServer(sessionId, gate) },
+    strictMcpConfig: true,
+    settingSources: []
+  }
+}
+
+/** A profile with no tools at all, for a bot's tidy-up: Quirky writes the files from its reply. */
+export function toolFreeProfile(): AvatarToolProfile {
+  return { tools: [], mcpServers: {}, strictMcpConfig: true, settingSources: [] }
 }
 
 /**

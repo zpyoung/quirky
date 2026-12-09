@@ -15,9 +15,10 @@ import {
   marked
 } from 'marked'
 import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
+import { findProseUrlEnd } from '../../../../shared/prose-url-boundary'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
-const EXTENDED_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
+const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
 
 function expandColumns(text: string, startColumn = 0): number {
   let column = startColumn
@@ -41,7 +42,7 @@ function sliceBeforeOuterQuote(source: string): string {
   let contentIndent = 0
   let outerQuoteLine = /^>/
   for (const [index, line] of lines.entries()) {
-    const item = EXTENDED_LIST_ITEM.exec(line)
+    const item = TIPTAP_LIST_ITEM.exec(line)
     const lineIndent = expandColumns(/^\s*/.exec(line)?.[0] ?? '')
     if (item && (index === 0 || lineIndent < contentIndent)) {
       contentIndent = getItemContentIndent(item)
@@ -57,12 +58,11 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
-class BlockquoteListTokenizer extends Tokenizer {
-  // Why: Marked's blockquote() lazy continuation calls `this.list(newText)!` (still so in
-  // v18), skipping the registered extended-marker (a., iii)) tokenizers, then reads `.raw`.
+class RichMarkdownTokenizer extends Tokenizer {
+  // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
-    if (token || !EXTENDED_LIST_ITEM.test(source)) {
+    if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token
     }
     const listSource = sliceBeforeOuterQuote(source)
@@ -73,6 +73,13 @@ class BlockquoteListTokenizer extends Tokenizer {
       }
     }
     return undefined
+  }
+
+  // GFM ends a bare url only at whitespace; end it at CJK prose punctuation as chat does.
+  url(source: string): Tokens.Link | undefined {
+    const token = super.url(source)
+    const end = token ? findProseUrlEnd(token.raw) : -1
+    return end === -1 ? token : super.url(source.slice(0, end))
   }
 }
 
@@ -107,8 +114,7 @@ export function createTiptapMarkedFacade(): typeof marked {
       super({
         ...registry.defaults,
         ...options,
-        tokenizer:
-          options?.tokenizer ?? registry.defaults.tokenizer ?? new BlockquoteListTokenizer(),
+        tokenizer: options?.tokenizer ?? registry.defaults.tokenizer ?? new RichMarkdownTokenizer(),
         extensions: registry.defaults.extensions
       })
     }

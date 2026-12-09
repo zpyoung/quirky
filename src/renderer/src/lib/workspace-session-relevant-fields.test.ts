@@ -40,7 +40,8 @@ describe('SESSION_RELEVANT_FIELDS', () => {
     clientHostedBrowserCloseIntentsByEnvironment: true,
     pairedTerminalTabCloseIntentsByEnvironment: true,
     pendingReconnectPtyIdByTabId: true,
-    deferredSshSessionIdsByTabId: true
+    deferredSshSessionIdsByTabId: true,
+    strandedEditorDrafts: true
   }
 
   it('contains every key of WorkspaceSessionSnapshot', () => {

@@ -1,6 +1,6 @@
 import { realpath, rename } from 'node:fs/promises'
 import { dirname, normalize } from 'node:path'
-import { assertNoClobberRenameDestinationAvailable } from '../shared/filesystem-rename-collision'
+import { assertNoClobberRenameDestinationAvailable } from './filesystem-rename-collision'
 
 // Why: parent scope covers native Unicode aliases without guessing each filesystem's collation.
 const pendingRenamesByParent = new Map<string, Promise<void>>()

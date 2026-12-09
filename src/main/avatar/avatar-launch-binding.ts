@@ -6,7 +6,7 @@ import type { AvatarToolProfile } from './avatar-engine-launch'
 export const AVATAR_TOOL_FULL_NAME = 'mcp__quirky__quirky'
 
 export const AVATAR_TOOL_DENY_REASON =
-  'The avatar has one tool, `quirky`. Every other tool is refused.'
+  'This session has one tool, `quirky`. Every other tool is refused.'
 
 /** Where a session's record says it runs, as the launch resolution sees it. */
 export type AvatarLaunchRecord = {
@@ -26,31 +26,55 @@ export type AvatarLaunchBinding = {
   observeInit(sessionId: string, reportedTools: unknown): void
 }
 
-let binding: AvatarLaunchBinding | null = null
+const bindings: { avatar: AvatarLaunchBinding | null; bot: AvatarLaunchBinding | null } = {
+  avatar: null,
+  bot: null
+}
+
+function liveBindings(): AvatarLaunchBinding[] {
+  return [bindings.avatar, bindings.bot].filter(
+    (binding): binding is AvatarLaunchBinding => binding !== null
+  )
+}
 
 export function bindAvatarLaunch(next: AvatarLaunchBinding | null): void {
-  binding = next
+  bindings.avatar = next
 }
 
-/** The avatar's profile for this launch, or null when the session isn't the avatar's. */
+/** The bot runtime's binding: bot sessions get the same one-tool profile over the bot catalog. */
+export function bindBotLaunch(next: AvatarLaunchBinding | null): void {
+  bindings.bot = next
+}
+
+/**
+ * The gated profile for this launch: the avatar's or a bot's, or null for any other session. The
+ * avatar answers first, and a session in either home that may not launch throws.
+ */
 export function resolveAvatarToolProfile(record: AvatarLaunchRecord): AvatarToolProfile | null {
-  return binding?.profileFor(record) ?? null
+  for (const binding of liveBindings()) {
+    const profile = binding.profileFor(record)
+    if (profile !== null) {
+      return profile
+    }
+  }
+  return null
 }
 
+/** Whether a session runs under the gate with the one `quirky` tool: the avatar's or a bot's. */
 export function isAvatarSession(sessionId: string): boolean {
-  return binding?.isAvatarSession(sessionId) ?? false
+  return liveBindings().some((binding) => binding.isAvatarSession(sessionId))
 }
 
-/** Hands a root `system/init` frame of an avatar session to the probe. Any other frame is ignored. */
+/** Hands a root `system/init` frame of a gated session to its probe. Any other frame is ignored. */
 export function observeAvatarInitFrame(sessionId: string, message: Record<string, unknown>): void {
   if (
-    binding === null ||
     message.type !== 'system' ||
     message.subtype !== 'init' ||
-    typeof message.parent_tool_use_id === 'string' ||
-    !binding.isAvatarSession(sessionId)
+    typeof message.parent_tool_use_id === 'string'
   ) {
     return
   }
-  binding.observeInit(sessionId, message.tools)
+  liveBindings()
+    .find((binding) => binding.isAvatarSession(sessionId))
+    ?.observeInit(sessionId, message.tools)
 }

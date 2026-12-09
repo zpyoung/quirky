@@ -116,6 +116,14 @@ export const PAIRED_DESKTOP_METHODS = [
   'avatar.setEnabled',
   'avatar.state',
   'avatar.thread',
+  // Bots run on the Mac; the phone lists them, reads a bot's items and chats, and answers there.
+  'bots.get',
+  'bots.homeChat',
+  'bots.item',
+  'bots.itemResume',
+  'bots.list',
+  'bots.setAllPaused',
+  'bots.setPaused',
   // Needs you answers and cancels reach the host that owns the item; the phone reads each host's ledger.
   'needsYou.answer',
   'needsYou.cancel',

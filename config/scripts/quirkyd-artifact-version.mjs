@@ -1,13 +1,22 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { QUIRKYD_VERSION, quirkydArtifactFilenames } from '../../src/shared/quirkyd-artifacts.ts'
+import {
+  QUIRKYD_VERSION,
+  quirkydArtifactFilenames,
+  quirkydStandaloneArtifactFilenames
+} from '../../src/shared/quirkyd-artifacts.ts'
 import { readQuirkydMobileWebAssetFilenames } from './quirkyd-mobile-web-bundle.mjs'
 
-/** The runtime enters through `.runtime-node`'s executableSha256 string, never its bytes (design D2). */
-export function computeQuirkydFullVersion(artifactDir, { target, agentBrowserFilename }) {
+export function computeQuirkydFullVersion(
+  artifactDir,
+  { target, agentBrowserFilename, standalone = false }
+) {
   const hash = createHash('sha256')
-  for (const filename of quirkydArtifactFilenames(
+  const artifactFilenames = standalone
+    ? quirkydStandaloneArtifactFilenames
+    : quirkydArtifactFilenames
+  for (const filename of artifactFilenames(
     target,
     readQuirkydMobileWebAssetFilenames(artifactDir)
   )) {

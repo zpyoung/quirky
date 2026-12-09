@@ -1,6 +1,7 @@
 import { Markdown } from '@tiptap/markdown'
 import { registerRichMarkdownBlockSource } from './rich-markdown-block-source'
 import { preserveLiteralMarkdownSource } from './rich-markdown-literal-serialization'
+import { preserveLiteralProseEntities } from './rich-markdown-prose-entities'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 
 export const RichMarkdownExtension = Markdown.extend({
@@ -23,6 +24,7 @@ export function createRichMarkdownExtension(
   return RichMarkdownExtension.extend({
     onBeforeCreate(event) {
       this.parent?.(event)
+      preserveLiteralProseEntities(this.editor)
       preserveLiteralMarkdownSource(this.editor, codec, htmlSuperscriptLinks)
       registerRichMarkdownBlockSource(this.editor, codec, htmlSuperscriptLinks)
     }

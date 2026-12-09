@@ -70,6 +70,11 @@ export async function main(
   argv = process.argv.slice(2),
   cwd = resolveInvocationCwd()
 ): Promise<void> {
+  // Interpreter mode is needed at exec, not when the CLI starts other processes.
+  if (process.versions.bun && process.env.BUN_BE_BUN === '1') {
+    delete process.env.BUN_BE_BUN
+    delete process.env.QUIRKY_TERMINAL_HOST_BIN
+  }
   // Why: version audits use the bundled launcher; Electron intercepts direct binary version flags.
   if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')) {
     const version = readQuirkyCliVersion()

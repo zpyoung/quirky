@@ -25,7 +25,8 @@ const SCOPE_LABELS: Readonly<Record<RuleScope['kind'], string>> = {
   global: 'Everywhere',
   project: 'Project',
   repo: 'Repo',
-  workstream: 'Workstream'
+  workstream: 'Workstream',
+  bot: 'Bot'
 }
 
 function scopeLabel(scope: RuleScope): string {

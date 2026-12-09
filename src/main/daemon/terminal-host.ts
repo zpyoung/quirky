@@ -127,11 +127,12 @@ export class TerminalHost {
 
   private handleSessionExit(sessionId: string, generation: string | undefined): void {
     const session = this.sessions.get(sessionId)
-    if (session) {
+    const exitCode = session?.exitCode
+    if (session && exitCode != null) {
       pruneRetiredPtyIncarnations(this.retiredIncarnations)
       this.retiredIncarnations.set(sessionId, {
         incarnationId: session.incarnationId,
-        code: session.exitCode ?? 0,
+        code: exitCode,
         expiresAt: Date.now() + REMOTE_FOREGROUND_TOMBSTONE_RETENTION_MS
       })
     }

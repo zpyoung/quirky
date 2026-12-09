@@ -1,0 +1,218 @@
+import type { z } from 'zod'
+import { avatarTargetSchema } from '../../shared/avatar/avatar-schema'
+import { avatarTargetKey, type AvatarTarget } from '../../shared/avatar/avatar-types'
+import { botDraftSchema } from '../../shared/bots/bot-schema'
+import type { BotDraft, BotUsage } from '../../shared/bots/bot-types'
+import { createTimeOrderedId } from '../time-ordered-id'
+import type { BotDatabase } from './bot-database'
+
+export function parseJson(text: unknown): unknown {
+  if (typeof text !== 'string') {
+    return undefined
+  }
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+export function rowsOf<T>(schema: z.ZodType<T, unknown>, rows: unknown[], column: string): T[] {
+  return rows.flatMap((row) => {
+    if (typeof row !== 'object' || row === null) {
+      return []
+    }
+    const parsed = schema.safeParse(parseJson(Reflect.get(row, column)))
+    return parsed.success ? [parsed.data] : []
+  })
+}
+
+/** One memory change Quirky made, kept outside the home so Undo can't be rewritten by a bot. */
+export type BotMemoryHistoryRow = {
+  id: string
+  botId: string
+  at: number
+  kind: 'tidy-up' | 'remember' | 'forget' | 'undo' | 'owner'
+  before: string
+  after: string
+  summary: string
+  undone: boolean
+  /** Lines a tidy-up filed into topic files or the archive, by topic, so Undo can take them out. */
+  filed?: Record<string, string[]>
+}
+
+/**
+ * The records around a bot's work in `bots.db`: targets it started, usage, drafts, memory
+ * history and settings such as pause-all and queued triggers.
+ */
+export class BotSideStore {
+  constructor(
+    protected readonly database: BotDatabase,
+    protected readonly now: () => number = Date.now
+  ) {}
+
+  // targets a bot started, which it may steer without holding
+
+  touchTarget(botId: string, target: AvatarTarget): void {
+    const at = this.now()
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_targets (bot_id, target_key, target_json, first_ms, last_ms) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(bot_id, target_key) DO UPDATE SET last_ms = excluded.last_ms`
+        )
+        .run(botId, avatarTargetKey(target), JSON.stringify(target), at, at)
+    )
+  }
+
+  ownsTarget(botId: string, target: AvatarTarget): boolean {
+    return (
+      this.database
+        .connection()
+        .prepare('SELECT 1 FROM bot_targets WHERE bot_id = ? AND target_key = ?')
+        .get(botId, avatarTargetKey(target)) !== undefined
+    )
+  }
+
+  listTargets(botId: string): AvatarTarget[] {
+    return rowsOf(
+      avatarTargetSchema,
+      this.database
+        .connection()
+        .prepare('SELECT target_json FROM bot_targets WHERE bot_id = ? ORDER BY last_ms DESC')
+        .all(botId),
+      'target_json'
+    )
+  }
+
+  // usage
+
+  addUsage(botId: string, delta: { turns?: number; wakes?: number }): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_usage (bot_id, turns, wakes, updated_ms) VALUES (?, ?, ?, ?)
+           ON CONFLICT(bot_id) DO UPDATE SET turns = turns + excluded.turns,
+             wakes = wakes + excluded.wakes, updated_ms = excluded.updated_ms`
+        )
+        .run(botId, delta.turns ?? 0, delta.wakes ?? 0, this.now())
+    )
+  }
+
+  usage(botId: string): BotUsage {
+    const row = this.database
+      .connection()
+      .prepare('SELECT turns, wakes, updated_ms FROM bot_usage WHERE bot_id = ?')
+      .get(botId)
+    const field = (name: string): number => {
+      const value = typeof row === 'object' && row !== null ? Reflect.get(row, name) : 0
+      return typeof value === 'number' ? value : 0
+    }
+    return { botId, turns: field('turns'), wakes: field('wakes'), updatedAt: field('updated_ms') }
+  }
+
+  // drafts
+
+  saveDraft(draft: BotDraft): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_drafts (id, state, created_ms, draft_json) VALUES (?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET state = excluded.state, draft_json = excluded.draft_json`
+        )
+        .run(draft.id, draft.state, draft.createdAt, JSON.stringify(draft))
+    )
+  }
+
+  getDraft(id: string): BotDraft | null {
+    const row = this.database
+      .connection()
+      .prepare('SELECT draft_json FROM bot_drafts WHERE id = ?')
+      .get(id)
+    return rowsOf(botDraftSchema, row === undefined ? [] : [row], 'draft_json')[0] ?? null
+  }
+
+  listPendingDrafts(): BotDraft[] {
+    return rowsOf(
+      botDraftSchema,
+      this.database
+        .connection()
+        .prepare(`SELECT draft_json FROM bot_drafts WHERE state = 'pending' ORDER BY created_ms`)
+        .all(),
+      'draft_json'
+    )
+  }
+
+  // memory history
+
+  addMemoryHistory(row: Omit<BotMemoryHistoryRow, 'id' | 'at' | 'undone'>): BotMemoryHistoryRow {
+    const at = this.now()
+    const saved: BotMemoryHistoryRow = {
+      ...row,
+      id: createTimeOrderedId('bmem_', at),
+      at,
+      undone: false
+    }
+    this.saveMemoryHistory(saved)
+    return saved
+  }
+
+  saveMemoryHistory(row: BotMemoryHistoryRow): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_memory_history (id, bot_id, at_ms, row_json) VALUES (?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET row_json = excluded.row_json`
+        )
+        .run(row.id, row.botId, row.at, JSON.stringify(row))
+    )
+  }
+
+  listMemoryHistory(botId: string, limit = 50): BotMemoryHistoryRow[] {
+    const rows = this.database
+      .connection()
+      .prepare(
+        'SELECT row_json FROM bot_memory_history WHERE bot_id = ? ORDER BY at_ms DESC LIMIT ?'
+      )
+      .all(botId, limit)
+    return rows.flatMap((row) => {
+      const parsed =
+        typeof row === 'object' && row !== null ? parseJson(Reflect.get(row, 'row_json')) : null
+      return isHistoryRow(parsed) ? [parsed] : []
+    })
+  }
+
+  // settings: pause all, tidy-up state
+
+  getSetting(key: string): unknown {
+    const row = this.database
+      .connection()
+      .prepare('SELECT value_json FROM bot_settings WHERE key = ?')
+      .get(key)
+    return typeof row === 'object' && row !== null
+      ? parseJson(Reflect.get(row, 'value_json'))
+      : undefined
+  }
+
+  setSetting(key: string, value: unknown): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_settings (key, value_json) VALUES (?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`
+        )
+        .run(key, JSON.stringify(value))
+    )
+  }
+}
+
+function isHistoryRow(value: unknown): value is BotMemoryHistoryRow {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof Reflect.get(value, 'id') === 'string' &&
+    typeof Reflect.get(value, 'botId') === 'string' &&
+    typeof Reflect.get(value, 'before') === 'string' &&
+    typeof Reflect.get(value, 'after') === 'string'
+  )
+}

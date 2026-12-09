@@ -1037,7 +1037,6 @@
       },
       "file": {
         "preview": {
-          "pairedOutsideWorktree": "워크스페이스 외부의 파일은 아직 페어링된 서버에서 미리 볼 수 없습니다.",
           "webClientUnavailable": "문서 미리보기는 웹 클라이언트에서 사용할 수 없습니다."
         }
       },
@@ -1127,7 +1126,9 @@
         "nativeDropUnresolvedPaths": "Quirky가 삭제된 파일의 경로를 읽을 수 없습니다.",
         "nativeDropTempCopyFailed": "Quirky가 드롭한 파일 {{count}}개를 복사하지 못했습니다.",
         "nativeDropTempCopyFailed_one": "Quirky가 드롭한 파일 {{count}}개를 복사하지 못했습니다.",
-        "nativeDropTempCopyFailed_other": "Quirky가 드롭한 파일 {{count}}개를 복사하지 못했습니다."
+        "nativeDropTempCopyFailed_other": "Quirky가 드롭한 파일 {{count}}개를 복사하지 못했습니다.",
+        "hostMismatch": "이 편집기는 다른 호스트에 있습니다. 원본 워크스페이스에서 파일을 여세요.",
+        "workspaceOpenFailed": "{{fileName}}을(를) 열 수 없습니다. 원본 워크스페이스에서 열고 다시 시도하세요."
       },
       "useIpcEvents": {
         "0e3cf53060": "브라우저 탭 {{value0}}을(를) 찾을 수 없습니다",
@@ -5674,15 +5675,16 @@
           "sshTargetNotFoundDetail": "Refresh workspaces or reconnect the host, then try again.",
           "sshTargetInvalid": "SSH host configuration is incomplete.",
           "sshTargetInvalidDetail": "Edit or reconnect the SSH host, then try again.",
-          "sshAliasRequired": "VS Code needs an SSH config alias for this host.",
+          "sshAliasRequired": "이 편집기에는 이 호스트에 대한 SSH 구성 별칭이 필요합니다.",
           "sshAliasRequiredDetail": "Add a Host alias for {{host}}:{{port}} to your local SSH config, reconnect the workspace, then try again.",
           "remoteEditorUnsupported": "This app cannot open SSH workspaces.",
-          "remoteEditorUnsupportedDetail": "Choose VS Code or use the app locally.",
+          "remoteEditorUnsupportedDetail": "VS Code, Cursor 또는 Zed를 선택하거나 앱을 로컬에서 사용하세요.",
           "remotePathInvalid": "Path is not valid for the SSH host.",
           "remotePathInvalidDetail": "Refresh the workspace before trying again.",
-          "remoteLaunchFailed": "Could not open the path in VS Code.",
-          "remoteLaunchFailedDetail": "이 컴퓨터에 구성된 VS Code 명령을 확인하세요.",
-          "wsl": "WSL"
+          "remoteLaunchFailed": "편집기에서 경로를 열 수 없습니다.",
+          "remoteLaunchFailedDetail": "이 컴퓨터에 구성된 편집기 명령을 확인하세요.",
+          "wsl": "WSL",
+          "remoteEditorHint": "VS Code, Cursor, Zed만 SSH 호스트의 폴더를 열 수 있습니다."
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "읽지 않음:",
@@ -12393,8 +12395,7 @@
           "FileExplorer": {
             "79b1537dd3": "파일을 찾아보려면 워크스페이스를 선택하세요.",
             "4da4d89845": "탐색기로 돌아가기",
-            "6ed5ce817b": "검색",
-            "2f4483d6c4": "이 필터와 일치하는 파일이 없습니다"
+            "6ed5ce817b": "검색"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "새 폴더",
@@ -12442,8 +12443,7 @@
             "31b4c3195d": "추가 탐색기 작업",
             "d95e30fe28": "탐색기 새로 고침",
             "6026b16950": "모두 축소",
-            "693cbeadd0": "검색",
-            "c1f3f3ec70": "파일 내용 검색"
+            "693cbeadd0": "검색"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "이 워크스페이스에는 파일이 없습니다.",
@@ -12561,16 +12561,6 @@
             "1004af16ab": "{{value0}} 복사",
             "153d3a8026": "워크스페이스 호스트를 알 수 없음"
           },
-          "Search": {
-            "1abfb25a66": "파일에서 검색하려면 입력하세요.",
-            "d56d140747": "검색하려면 Enter를 누르세요.",
-            "0b8104eaf2": "파일",
-            "4107975b3a": "~에",
-            "6aeda362ed": "결과",
-            "98c8435e36": "검색할 워크스페이스를 선택하세요",
-            "1ec640c9c7": "일치",
-            "dcc294f28d": "(결과가 잘림)"
-          },
           "SearchFilters": {
             "01e4671ccf": "제외할 파일(예: *.min.js, dist/**)",
             "0a6412a895": "제외할 파일",
@@ -12580,7 +12570,7 @@
           "SearchHeader": {
             "6234a5ef85": "정규식 사용",
             "4567e6e0b6": "전체 단어 일치",
-            "464ae3974f": "대소문자 일치",
+            "464ae3974f": "대소문자 구분",
             "693cbeadd0": "검색"
           },
           "SearchQueryRow": {
@@ -13656,16 +13646,6 @@
             "description": "\"{{value0}}\"이(가) 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
             "remoteDescription": "\"{{value0}}\"이(가) {{value2}}에서 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
             "confirm": "삭제"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "파일 찾기",
-            "4d5a6b2a49": "파일 필터 지우기",
-            "7a9fb1e6aa": "내용"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "이름",
-            "b3c8f1a902": "이름으로 파일 필터링",
-            "f8a2c4d1e0": "탐색기 검색 모드"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "파일 로드 중…",
@@ -15144,16 +15124,9 @@
         },
         "ImageViewer": {
           "3c9217f5a6": "확대",
-          "6c89c73d9f": "확대/축소 재설정",
           "be27304574": "축소",
-          "77bfc9b35a": "팝업으로 이미지 열기",
           "3ef9551ba2": "미리보기 로드 중...",
           "d9d2944855": "파일 미리보기를 로드하지 못했습니다."
-        },
-        "ImageViewerPopup": {
-          "0ef78475e7": "닫으려면 Esc를 누르세요.",
-          "535f4e2b56": "닫기",
-          "9e27b2ecaf": "전체 크기 이미지 미리보기"
         },
         "IpynbViewer": {
           "859bf9fc21": "셀 실행",
@@ -15273,7 +15246,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "다이어그램 오류:",
-          "expand": "다이어그램 확대"
+          "expand": "다이어그램 확대",
+          "invalidSyntax": "유효하지 않은 Mermaid 구문"
         },
         "MonacoEditor": {
           "68cb83f4a7": "선택한 텍스트에 메모 추가",
@@ -15360,7 +15334,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "링크 삭제",
           "cdfe166f6f": "링크 수정",
-          "bfc813e909": "링크 열기",
           "7b0b945fdc": "링크를 붙여넣거나 입력하세요…",
           "copyLink": "링크 복사"
         },
@@ -15603,6 +15576,9 @@
             }
           }
         },
+        "staleViewEdit": {
+          "rejected": "파일이 다른 보기에서 변경되어 이 보기에서 최근에 입력한 내용이 삭제되었습니다."
+        },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "붙여넣기 내용이 너무 큽니다.",
           "stopped": "큰 페이스트는 완성되기 전에 멈췄습니다.",
@@ -15665,7 +15641,16 @@
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
             },
             "sectionStale": {
-              "notice": "This file changed on disk since this section loaded."
+              "notice": "이 섹션을 불러온 이후 디스크의 파일이 변경되었습니다."
+            },
+            "notUtf8": {
+              "notice": "{{name}}은(는) UTF-8 텍스트가 아니어서 자동 저장이 일시 중지되었습니다. 직접 저장하면 UTF-8로 다시 쓰이며 유효한 UTF-8이 아닌 문자는 대체됩니다.",
+              "refused": "이 파일은 UTF-8 텍스트가 아니어서 저장되지 않았습니다.",
+              "confirm": {
+                "title": "{{name}}을(를) UTF-8로 저장할까요?",
+                "description": "이 파일은 UTF-8 텍스트가 아닙니다. UTF-8로 저장하면 유효한 UTF-8이 아닌 문자가 �로 대체되며 원래 바이트는 복구할 수 없습니다.",
+                "action": "UTF-8로 저장"
+              }
             }
           }
         },
@@ -17397,6 +17382,9 @@
           "running": "가져오는 중...",
           "import": "Orca Dev에서 가져오기"
         }
+      },
+      "railPage": {
+        "closeSearch": "검색 닫기"
       },
       "useHostedReviewActions": {
         "mergeHeadFenceTitle": "head 확인 없이 병합할까요?",
@@ -19203,6 +19191,26 @@
       "searching": "검색 중…",
       "searchFailed": "검색을 완료하지 못했습니다. 다시 시도하세요.",
       "refreshFailed": "미리보기 업데이트에 실패했습니다. 이전 버전을 표시합니다. 현재 내용은 소스 보기에서 확인하세요."
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "디스크에서 다시 불러오기 · 자동 다시 불러오기 일시 중지됨",
+      "ariaLabelPaused": "디스크에서 다시 불러오기, 자동 다시 불러오기 일시 중지됨",
+      "noChanges": "디스크에 변경 사항 없음",
+      "readFailed": "{{value0}}을(를) 읽을 수 없습니다",
+      "retry": "다시 시도",
+      "fileDeleted": "디스크에서 파일이 삭제됨",
+      "cannotCheckDirty": "저장하지 않은 편집이 있어 디스크와 비교할 수 없습니다",
+      "changedOnDisk": "디스크에서 변경됨",
+      "editsKept": "{{value0}}의 저장하지 않은 편집은 유지됩니다",
+      "openTab": "탭 열기",
+      "paletteTitle": "디스크에서 파일 다시 불러오기",
+      "paletteDescription": "활성 파일을 디스크에서 읽고 변경된 경우 다시 불러옵니다.",
+      "verbs": {
+        "reloadFile": "파일 다시 불러오기",
+        "reloadFromDisk": "디스크에서 다시 불러오기",
+        "refreshFile": "파일 새로 고침",
+        "revertFile": "파일 되돌리기"
+      }
     }
   },
   "featureTips": {
@@ -19294,10 +19302,10 @@
       "status": "PR #{{number}} 연결 해제됨"
     },
     "discard": {
-      "deleteUntrackedFileDescription": "이 추적되지 않는 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
-      "deleteUntrackedFilesDescription": "이 {{count}}개의 추적되지 않는 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "restoreStagedVersionDescription": "이렇게 하면 마지막 단계 버전이 복원되고 삭제가 취소됩니다. 이 작업은 취소할 수 없습니다.",
       "unstagedChangesDescription": "이렇게 하면 단계가 지정되지 않은 변경 사항이 이 파일로 되돌아갑니다. 이 작업은 취소할 수 없습니다.",
+      "deleteUntrackedFileDescription": "이 추적되지 않는 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
+      "deleteUntrackedFilesDescription": "이 {{count}}개의 추적되지 않는 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "unstagedSelectionIncludingUntrackedDescription": "스테이징되지 않은 변경 사항을 되돌리고 이 선택 항목의 추적되지 않는 파일을 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다.",
       "unstagedFilesIncludingUntrackedDescription": "스테이징되지 않은 변경 사항을 되돌리고 이 {{count}}개 파일 중 추적되지 않는 파일을 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다."
     }
@@ -19426,17 +19434,51 @@
       "full": "저장소 루트",
       "viewing": "보기: {{path}}",
       "back": "{{path}}(으)로 돌아가기",
-      "searchScope": "검색 범위: 작업 공간 파일",
       "retry": "다시 시도",
       "omittedFiles": "희소 체크아웃에서 제외된 파일은 검색되지 않습니다.",
       "viewOnly": "희소 체크아웃 · 보기를 바꿔도 체크아웃된 파일은 변경되지 않습니다.",
       "sparseStatus": "스파스 체크아웃",
       "scopeDetails": "스파스 체크아웃 범위 안내",
       "scopeExplanation": "폴더 선택은 표시 범위만 바꾸며 체크아웃된 파일은 바꾸지 않습니다. 저장소 루트에는 루트와 상위 폴더에 체크아웃된 파일도 표시됩니다.",
-      "searchExplanation": "이름 검색은 현재 보고 있는 폴더를 필터링합니다. 내용 검색은 전체 워크스페이스를 검색합니다. 스파스 체크아웃에서 제외된 파일은 검색하지 않습니다.",
-      "findInFolder": "{{path}}에서 찾기",
       "folderLoadError": "이 폴더를 불러오지 못했습니다:",
-      "emptyFolder": "이 폴더에 파일이 없습니다"
+      "emptyFolder": "이 폴더에 파일이 없습니다",
+      "combinedSearchExplanation": "디스크에 있는 파일을 검색합니다."
+    },
+    "trashFailed": {
+      "titleTrash": "'{{name}}'을(를) 휴지통으로 이동하지 못했습니다. 영구적으로 삭제하시겠습니까?",
+      "description": "이 작업은 되돌릴 수 없습니다.",
+      "confirm": "영구 삭제"
+    },
+    "combinedSearch": {
+      "files": "파일",
+      "filesIn": "{{path}}의 파일",
+      "text": "텍스트",
+      "textInWorkspace": "워크스페이스의 텍스트",
+      "showAll": "{{count}}개 모두 표시",
+      "noResults": "결과 없음",
+      "refine": "일치하는 항목이 너무 많음",
+      "searching": "검색 중…",
+      "noFiles": "파일 없음",
+      "noMatches": "일치 항목 없음",
+      "textMatchCountTruncated": "텍스트 일치 {{count}}+개",
+      "textMatchCount_one": "텍스트 일치 {{count}}개",
+      "textMatchCount_other": "텍스트 일치 {{count}}개",
+      "textMatchCount": "텍스트 일치 {{count}}개",
+      "searchTextFor": "텍스트에서 “{{query}}” 검색",
+      "searchFailed": "검색에 실패했습니다",
+      "fileOptionCollapsed_one": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsed_other": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsed": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsedWithFolder": "{{name}}, {{folder}}, 일치 {{count}}개, 접힘",
+      "fileOptionExpanded_one": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpanded_other": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpanded": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpandedWithFolder": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
+      "matchOption": "{{line}}번째 줄: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -19670,7 +19712,18 @@
     }
   },
   "fileSearch": {
-    "failed": "검색에 실패했습니다. 다시 시도하세요."
+    "failed": "검색에 실패했습니다. 다시 시도하세요.",
+    "filters": {
+      "toggle": "검색 세부 정보 전환",
+      "active": "{{count}}개 활성",
+      "includeSummary": "포함: {{patterns}}",
+      "excludeSummary": "제외: {{patterns}}"
+    },
+    "unavailable": "여기서는 사용할 수 없음",
+    "includePatternTooLong": "포함 패턴이 너무 깁니다",
+    "excludePatternTooLong": "제외 패턴이 너무 깁니다",
+    "textTooLong": "검색 텍스트가 너무 깁니다",
+    "textTimedOut": "검색 시간이 초과되었습니다"
   },
   "csv": {
     "detectingDelimiter": "분리자 감지 중…",
@@ -19722,9 +19775,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "미디어 파일을 재생할 수 없습니다. 파일을 사용할 수 없거나 지원하지 않는 코덱일 수 있습니다.",
-    "openFailed": "기본 앱에서 파일을 열 수 없습니다.",
-    "openDefault": "기본 앱에서 열기"
+    "unavailable": "미디어 파일을 재생할 수 없습니다. 파일을 사용할 수 없거나 지원하지 않는 코덱일 수 있습니다."
   },
   "projectBoard": {
     "noColumnField": "이 보드 보기에는 그룹화할 단일 선택 또는 반복 필드가 없어 Quirky가 대신 항목을 나열합니다.",
