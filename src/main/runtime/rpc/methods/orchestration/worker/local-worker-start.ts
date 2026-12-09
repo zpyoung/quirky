@@ -4,6 +4,7 @@ import { waitForWorkerAgentReady } from '../../../../launched-agent-composer-rea
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { workerStartupBlockedMessage } from './worker-startup-blocked-message'
 import type { OrchestrationDb } from '../../../../orchestration/db'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { DispatchContextRow, RunRow, TaskRow } from '../../../../orchestration/types'
 import type {
   OrchestrationCallerIdentity,
