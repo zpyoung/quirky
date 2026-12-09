@@ -22,10 +22,7 @@ import type {
   StagedExternalImportSource
 } from '../../shared/filesystem-import-result-types'
 import { importOneSource } from './filesystem-import-local'
-import {
-  stagedRuntimeUploadByteLength,
-  stageOneSourceForRuntimeUpload
-} from './filesystem-runtime-upload-staging'
+import { stageOneSourceForRuntimeUpload } from './filesystem-runtime-upload-staging'
 import { streamExternalFileToRuntime } from './runtime-upload-file-stream'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
 import { sweepAbandonedRuntimeUploadTempPath } from './runtime-upload-temp-sweep'

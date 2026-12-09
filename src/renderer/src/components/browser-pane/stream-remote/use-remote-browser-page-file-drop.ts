@@ -124,11 +124,9 @@ export function useRemoteBrowserPageFileDrop({
               throw new Error('The browser page changed before the files arrived.')
             }
           }))
-        if (readyToDrop) {
-          await finishRemoteBrowserFiles(callRuntimeRpc, request, true)
-        } else {
-          await finishRemoteBrowserFiles(callRuntimeRpc, request, false).catch(() => undefined)
-        }
+        await (readyToDrop
+          ? finishRemoteBrowserFiles(callRuntimeRpc, request, true)
+          : finishRemoteBrowserFiles(callRuntimeRpc, request, false).catch(() => undefined))
       } catch (error) {
         void finishRemoteBrowserFiles(callRuntimeRpc, request, false).catch(() => undefined)
         if (destination.isCurrent()) {

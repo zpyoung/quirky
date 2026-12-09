@@ -25,6 +25,8 @@ import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-bro
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
 
 import { useMobileBrowserCommands } from './use-mobile-browser-commands'
+import { BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 const TAP_SLOP = 16
 const SCROLL_START_SLOP = 22
 const LONG_PRESS_MS = 550
@@ -89,6 +91,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
   const rightClickSentRef = useRef(false)
   const lastWheelRef = useRef({ dx: 0, dy: 0, at: 0 })
   const wheelGestureIdRef = useRef(0)
+  const gates = useOptionalHostProtocolGates()
   const {
     mapTouchPoint,
     sendDialogCommand,
@@ -106,6 +109,9 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     pageParams,
     pointerModifiers,
     sendBrowserRequest,
+    supportsFileChooserNotice: gates?.hostCapabilities.includes(
+      BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY
+    ),
     setDialog,
     setError,
     setKeyboardValue,

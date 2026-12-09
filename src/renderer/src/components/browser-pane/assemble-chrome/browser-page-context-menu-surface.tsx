@@ -43,7 +43,8 @@ export function BrowserPageContextMenuSurface({
     if (items.length === 0) {
       return
     }
-    const current = items.findIndex((item) => item === document.activeElement)
+    const active = document.activeElement
+    const current = active instanceof HTMLButtonElement ? items.indexOf(active) : -1
     let next: number
     if (event.key === 'ArrowDown') {
       next = (current + 1) % items.length

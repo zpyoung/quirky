@@ -191,10 +191,7 @@ describe('remote RPC replies over the encrypted channel', () => {
     const otherDevice = server['deviceRegistry']!.addDevice('another-desktop', 'runtime')
     const encrypted = connectEncryptedChannel()
     const prefix = '{"id":"big","ok":true,"result":"'
-    const result =
-      'a'.repeat(RUNTIME_RPC_STAGED_REPLY_PART_CHARS - prefix.length - 1) +
-      '🎉' +
-      'b'.repeat(REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - RUNTIME_RPC_STAGED_REPLY_PART_CHARS)
+    const result = `${'a'.repeat(RUNTIME_RPC_STAGED_REPLY_PART_CHARS - prefix.length - 1)}🎉${'b'.repeat(REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - RUNTIME_RPC_STAGED_REPLY_PART_CHARS)}`
     vi.spyOn(server['dispatcher'], 'dispatchStreaming').mockImplementation(
       async (request, reply) => {
         reply(

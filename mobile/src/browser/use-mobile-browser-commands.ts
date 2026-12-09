@@ -48,6 +48,7 @@ type MobileBrowserCommandArgs = {
   pageParams: () => BrowserPageParams | null
   pointerModifiers: BrowserPointerModifier[]
   sendBrowserRequest: SendBrowserRequest
+  supportsFileChooserNotice?: boolean
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
   setError: Dispatch<SetStateAction<string | null>>
   setKeyboardValue: Dispatch<SetStateAction<string>>
@@ -65,6 +66,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     pageParams,
     pointerModifiers,
     sendBrowserRequest,
+    supportsFileChooserNotice,
     setDialog,
     setError,
     setKeyboardValue,
@@ -127,7 +129,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
             y: point.y,
             button,
             modifiers: pointerModifiers,
-            fileChooserRefusal: 1,
+            ...(supportsFileChooserNotice ? { fileChooserRefusal: 1 } : {}),
             ...(button === 'left'
               ? {
                   radius: computeBrowserTouchClickRadiusCss(
@@ -141,7 +143,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
           },
           { timeoutMs: 5_000 }
         )
-        if (!response.ok && response.error.code === 'browser_file_chooser_opened') {
+        if (response?.ok === false && response.error.code === 'browser_file_chooser_opened') {
           onToast(response.error.message, 3000)
           return
         }
@@ -164,7 +166,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         const downReply = await browserPointerDown.request(client, { ...base, button })
         browserPointerDown.interpret(downReply)
         const upReply = await browserPointerUp.request(client, { ...base, button })
-        if (!upReply.ok && upReply.error.code === 'browser_file_chooser_opened') {
+        if (upReply?.ok === false && upReply.error.code === 'browser_file_chooser_opened') {
           onToast(upReply.error.message, 3000)
           return
         }
@@ -175,7 +177,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         // actionable failures still surface through navigation/stream errors.
       }
     },
-    [client, onToast, pageParams, pointerModifiers]
+    [client, onToast, pageParams, pointerModifiers, supportsFileChooserNotice]
   )
 
   const togglePointerModifier = useCallback((modifier: BrowserPointerModifier) => {

@@ -155,24 +155,19 @@ export function useRemoteBrowserPageKeyboard({
     lastCopyWriteRef.current = { text }
     // Why: delete only once the text is on our clipboard, so a failed write never loses it.
     if (cutPending && isCurrentRemoteOperationToken(operationToken)) {
-      if (requestId) {
-        await callRuntimeRpc(
-          target,
-          'browser.pageMenu.action',
-          { ...params, action: 'finishCut', requestId },
-          rpcOptions
-        )
-      } else {
-        await callRuntimeRpc(
-          target,
-          'browser.eval',
-          {
-            ...params,
-            expression: buildRemoteCutDeleteExpression(cutId)
-          },
-          rpcOptions
-        )
-      }
+      await (requestId
+        ? callRuntimeRpc(
+            target,
+            'browser.pageMenu.action',
+            { ...params, action: 'finishCut', requestId },
+            rpcOptions
+          )
+        : callRuntimeRpc(
+            target,
+            'browser.eval',
+            { ...params, expression: buildRemoteCutDeleteExpression(cutId) },
+            rpcOptions
+          ))
     }
     return null
   }
@@ -208,26 +203,19 @@ export function useRemoteBrowserPageKeyboard({
             if (!isCurrentRemoteOperationToken(operationToken)) {
               return
             }
-            if (input.requestId) {
-              await callRuntimeRpc(
-                target,
-                'browser.pageMenu.action',
-                {
-                  ...params,
-                  action: 'pasteText',
-                  requestId: input.requestId,
-                  text
-                },
-                rpcOptions
-              )
-            } else {
-              await callRuntimeRpc(
-                target,
-                'browser.keyboardInsertText',
-                { ...params, text },
-                rpcOptions
-              )
-            }
+            await (input.requestId
+              ? callRuntimeRpc(
+                  target,
+                  'browser.pageMenu.action',
+                  { ...params, action: 'pasteText', requestId: input.requestId, text },
+                  rpcOptions
+                )
+              : callRuntimeRpc(
+                  target,
+                  'browser.keyboardInsertText',
+                  { ...params, text },
+                  rpcOptions
+                ))
           }
           return
         }
@@ -235,28 +223,19 @@ export function useRemoteBrowserPageKeyboard({
           return
         }
         if (input.method === 'pageEdit') {
-          if (input.requestId) {
-            await callRuntimeRpc(
-              target,
-              'browser.pageMenu.action',
-              {
-                ...params,
-                action: input.command,
-                requestId: input.requestId
-              },
-              rpcOptions
-            )
-          } else {
-            await callRuntimeRpc(
-              target,
-              'browser.eval',
-              {
-                ...params,
-                expression: buildRemotePageEditExpression(input.command)
-              },
-              rpcOptions
-            )
-          }
+          await (input.requestId
+            ? callRuntimeRpc(
+                target,
+                'browser.pageMenu.action',
+                { ...params, action: input.command, requestId: input.requestId },
+                rpcOptions
+              )
+            : callRuntimeRpc(
+                target,
+                'browser.eval',
+                { ...params, expression: buildRemotePageEditExpression(input.command) },
+                rpcOptions
+              ))
           return
         }
         const key =

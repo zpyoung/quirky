@@ -21,25 +21,19 @@ import { watchBrowserClientPageGuestLoss } from './host-guest/browser-client-pag
 import { useRestoredClientHostedRecoveryWindow } from './restored-client-hosted-recovery-window'
 import { useClientHostedBrowserAnnotate } from './annotate/use-client-hosted-browser-annotate'
 import BrowserFind from './assemble-chrome/BrowserFind'
-import { BrowserChromeToolbar } from './assemble-chrome/browser-chrome-toolbar'
+import { ClientHostedBrowserToolbar } from './client-hosted-browser-toolbar'
 import { RemoteHostBrowserControlBanner } from './assemble-chrome/remote-host-browser-control-banner'
-import { BrowserPageStateChips } from './assemble-chrome/browser-address-chips'
-import { BrowserReloadControl } from './assemble-chrome/browser-reload-control'
-import BrowserAddressBar from './assemble-chrome/BrowserAddressBar'
-import { BrowserToolbarMenu } from './assemble-chrome/BrowserToolbarMenu'
 import { BrowserPageContextMenu } from './assemble-chrome/browser-page-context-menu'
 import { useClientHostedBrowserProfileId } from './use-client-hosted-browser-profile-id'
 import { useBrowserPageChromeFocus } from './assemble-chrome/use-browser-page-chrome-focus'
 import { useBrowserAddressBarEditSession } from './assemble-chrome/use-browser-address-bar-edit-session'
 import { useBrowserPageFindShortcuts } from './assemble-chrome/use-browser-page-find-shortcuts'
 import { useWebviewGuestFocus } from './assemble-chrome/browser-page-guest-focus'
-import { RemoteRuntimeEgressIndicator } from './assemble-chrome/browser-egress-indicator'
 import { useBrowserPageWebviewShortcuts } from './host-guest/use-browser-page-webview-shortcuts'
 import { useBrowserPageZoomFeedback } from './host-guest/use-browser-page-zoom-feedback'
 import { isPageDocumentNavigationStart } from './host-guest/browser-page-webview-navigation-handlers'
 import { ClientHostedBrowserLoadFailure } from './client-hosted-browser-load-failure'
 import { useClientHostedPageUrlSubmission } from './navigate/use-client-hosted-page-url-submission'
-import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
 import { isBlankBrowserUrl } from '@/lib/browser-palette-search'
 import { BrowserNewTabPage } from './new-tab/BrowserNewTabPage'
 import { useBrowserPageReloadActions } from './navigate/use-browser-page-reload-actions'
@@ -511,89 +505,27 @@ export function ClientHostedBrowserPagePane({
         webviewRef={webviewRef}
         onReload={() => reload.reloadWebviewOrRecoverGuest(false)}
       />
-      <div data-contextual-tour-target="client-hosted-browser-controls">
-        <BrowserChromeToolbar
-          closeTabOwner={{ worktreeId, browserPageId: browserTab.id }}
-          controls={{
-            canGoBack: browserTab.canGoBack,
-            canGoForward: browserTab.canGoForward,
-            goBack: () => webviewRef.current?.goBack(),
-            goForward: () => webviewRef.current?.goForward(),
-            reload: () => reload.runReloadTrigger('button'),
-            navigate: navigateToUrl
-          }}
-          addressSlot={
-            <BrowserAddressBar
-              pageId={browserTab.id}
-              value={addressBarValue}
-              onChange={setAddressBarValue}
-              onSubmit={() => navigateToUrl(addressBarValue)}
-              onNavigate={navigateToUrl}
-              onOpenWorkspaceDoc={(docLocation) =>
-                convertBrowserPageToWorkspaceDoc(browserTab.id, docLocation)
-              }
-              inputRef={addressBarInputRef}
-              editSession={addressBarEditSession}
-              leadingIcon={
-                <RemoteRuntimeEgressIndicator
-                  runtimeEnvironmentId={runtimeEnvironmentId}
-                  presentation="client-hosted"
-                />
-              }
-              trailing={
-                <BrowserPageStateChips
-                  browserPageId={browserTab.id}
-                  url={browserTab.url}
-                  viewportPresetId={viewportPresetId}
-                  isActive={isActive}
-                />
-              }
-              loading={loading}
-              loadFailed={browserTab.loadError !== null}
-            />
-          }
-          reloadControl={
-            <BrowserReloadControl
-              menuOpen={reload.reloadMenuOpen}
-              onMenuOpenChange={reload.setReloadMenuOpen}
-              label={reload.reloadButtonLabel}
-              showStop={reload.reloadButtonLabelKind === 'stop'}
-              showShortcutHint={reload.reloadButtonLabelKind === 'reload'}
-              reloadShortcut={reload.reloadShortcut}
-              hardReloadShortcut={reload.hardReloadShortcut}
-              onPrimary={() => reload.runReloadTrigger('button')}
-              onReload={() => reload.runReloadTrigger('reload')}
-              onHardReload={() => reload.runReloadTrigger('hard-reload')}
-            />
-          }
-          elementTools={tools.tools}
-          markup={tools.markup}
-          notes={tools.notes}
-          overflowMenu={(overflow) => (
-            <BrowserToolbarMenu
-              currentProfileId={browserProfileId}
-              workspaceId={workspaceId}
-              worktreeId={worktreeId}
-              browserPageId={browserTab.id}
-              viewportPresetId={viewportPresetId}
-              onDestroyWebview={() => {}}
-              isActive={isActive}
-              isBlankTab={showNewTab}
-              pageActions={{
-                onFind: () => setFindOpen(true),
-                onHardReload: () => reload.runReloadTrigger('hard-reload'),
-                onOpenDevTools: () =>
-                  void window.api.browser.openDevTools({ browserPageId: browserTab.id }),
-                onOpenExternal: showNewTab
-                  ? null
-                  : () => void window.api.shell.openUrl(browserTab.url)
-              }}
-              clientHostEnvironmentId={runtimeEnvironmentId}
-              overflow={overflow}
-            />
-          )}
-        />
-      </div>
+      <ClientHostedBrowserToolbar
+        browserTab={browserTab}
+        workspaceId={workspaceId}
+        worktreeId={worktreeId}
+        runtimeEnvironmentId={runtimeEnvironmentId}
+        isActive={isActive}
+        address={{
+          value: addressBarValue,
+          onChange: setAddressBarValue,
+          inputRef: addressBarInputRef,
+          editSession: addressBarEditSession
+        }}
+        reload={reload}
+        tools={tools}
+        webviewRef={webviewRef}
+        browserProfileId={browserProfileId}
+        loading={loading}
+        showNewTab={showNewTab}
+        navigateToUrl={navigateToUrl}
+        openFind={() => setFindOpen(true)}
+      />
       {isActive ? <RemoteHostBrowserControlBanner browserPageId={browserTab.id} /> : null}
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div

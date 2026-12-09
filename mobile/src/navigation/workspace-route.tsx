@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host'
 import { firstParam } from './route-param-reader'
@@ -37,6 +37,11 @@ export function WorkspaceRoute({ children }: { children: ReactNode }) {
     desktopCapabilities: desktopGates?.hostCapabilities ?? NO_CAPABILITIES,
     executionHost
   })
+  const desktopCapabilities = desktopGates?.hostCapabilities
+  const workspaceServer = useMemo(
+    () => (server ? { ...server, desktopCapabilities } : null),
+    [server, desktopCapabilities]
+  )
   // Why: once the desktop has answered, a server it can't reach for this phone is a dead end, not a spinner.
   if (state === 'connected' && desktopGates && !desktopGates.statusPending && routeHost === null) {
     return <PageRouteUnavailableScreen hostId={hostId} message={UNREACHABLE_SERVER_MESSAGE} />
@@ -46,11 +51,9 @@ export function WorkspaceRoute({ children }: { children: ReactNode }) {
       {children}
     </WorkspaceExecutionHostContext.Provider>
   )
-  return server ? (
-    <WorkspaceServerContext.Provider
-      value={{ ...server, desktopCapabilities: desktopGates?.hostCapabilities }}
-    >
-      <HostStatusGatesContext.Provider value={server.gates}>
+  return workspaceServer ? (
+    <WorkspaceServerContext.Provider value={workspaceServer}>
+      <HostStatusGatesContext.Provider value={workspaceServer.gates}>
         {screens}
       </HostStatusGatesContext.Provider>
     </WorkspaceServerContext.Provider>

@@ -339,11 +339,9 @@ export async function finishBrowserViewerFiles(
       const handOff = (): void => {
         request.handedOff = true
       }
-      if (destination.kind === 'chooser') {
-        await settleBrowserViewerChooser(guest, destination.opened, files, check, handOff)
-      } else {
-        await deliverBrowserViewerDrop(guest, destination.point, files, check, handOff)
-      }
+      await (destination.kind === 'chooser'
+        ? settleBrowserViewerChooser(guest, destination.opened, files, check, handOff)
+        : deliverBrowserViewerDrop(guest, destination.point, files, check, handOff))
     })
     finished = true
   } finally {

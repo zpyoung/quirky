@@ -46,7 +46,9 @@ vi.mock('./mobile-browser-command-operations', () => {
 
 type Commands = ReturnType<typeof useMobileBrowserCommands>
 
-function mountCommands(): Commands {
+function mountCommands(
+  options: { supportsFileChooserNotice?: boolean; onToast?: (message: string) => void } = {}
+): Commands {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the operations module is mocked, so the client is only passed through and never called.
   const client = {} as RpcClient
   const held: { commands: Commands | null } = { commands: null }
@@ -64,10 +66,11 @@ function mountCommands(): Commands {
       frameMetadataRef: { current: null },
       keyboardValue: '',
       layoutRef: { current: null },
-      onToast: () => {},
+      onToast: options.onToast ?? (() => {}),
       pageParams,
       pointerModifiers: [],
       sendBrowserRequest,
+      supportsFileChooserNotice: options.supportsFileChooserNotice,
       setDialog: () => {},
       setError: () => {},
       setKeyboardValue: () => {},
@@ -114,6 +117,23 @@ describe('tap fallback', () => {
       await commands.sendPointerClick({ x: 10, y: 20 }, 'right')
     })
 
+    expect(sent).toEqual(['browser.mouseClick'])
+  })
+
+  it('tells the viewer the host refused a native picker without replaying the click', async () => {
+    const message = 'This phone cannot answer the browser file picker.'
+    clickReply.current = {
+      ok: false,
+      error: { code: 'browser_file_chooser_opened', message }
+    }
+    const onToast = vi.fn()
+    const commands = mountCommands({ supportsFileChooserNotice: true, onToast })
+
+    await act(async () => {
+      await commands.sendPointerClick({ x: 10, y: 20 }, 'left')
+    })
+
+    expect(onToast).toHaveBeenCalledWith(message, 3000)
     expect(sent).toEqual(['browser.mouseClick'])
   })
 
