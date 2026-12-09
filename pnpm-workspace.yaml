@@ -173,3 +173,4 @@ patchedDependencies:
   oxlint-plugin-anti-slop@0.1.2: config/patches/oxlint-plugin-anti-slop@0.1.2.patch
   monaco-editor@0.55.1: config/patches/monaco-editor@0.55.1.patch
   prosemirror-view@1.42.3: config/patches/prosemirror-view@1.42.3.patch
+  pdfjs-dist@6.3.289: config/patches/pdfjs-dist@6.3.289.patch
