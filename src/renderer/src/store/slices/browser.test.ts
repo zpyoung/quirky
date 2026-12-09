@@ -219,10 +219,12 @@ describe('createBrowserSlice annotations', () => {
   it('uses local browser profile defaults for client-local fallback pages', () => {
     const store = createTestStore()
     store.setState({
-      settings: settingsWithRuntime('env-1'),
-      defaultBrowserSessionProfileIdByHostId: {
-        local: 'local-profile',
-        'runtime:env-1': 'runtime-profile'
+      settings: {
+        ...settingsWithRuntime('env-1')!,
+        browserDefaultProfileIdByHostId: {
+          local: 'local-profile',
+          'runtime:env-1': 'runtime-profile'
+        }
       }
     })
 
@@ -248,8 +250,10 @@ describe('createBrowserSlice annotations', () => {
     store.setState({
       repos: [],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the browser keys are read.
-      settings: { browserProfileScope: 'repo' } as AppState['settings'],
-      defaultBrowserSessionProfileId: 'user-default'
+      settings: {
+        browserProfileScope: 'repo',
+        browserDefaultProfileIdByHostId: { local: 'user-default' }
+      } as AppState['settings']
     })
 
     const first = store.getState().createBrowserTab('repo-a::/a/one', 'about:blank')
