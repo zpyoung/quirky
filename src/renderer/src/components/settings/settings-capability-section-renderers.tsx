@@ -10,7 +10,7 @@ import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
 import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
 import { wslHostDistroForTarget } from '@/lib/wsl-host-account-owner'
 import { translate } from '@/i18n/i18n'
-import type { SettingsRenderContext } from './settings-render-context'
+import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 
 export function renderAgentsSettingsSection(context: SettingsRenderContext): React.JSX.Element {
   const { model, navigation, terminal, view } = context
@@ -149,6 +149,7 @@ export function renderDesktopCapabilitySettingsSections(
   context: SettingsRenderContext
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
+  const serverName = getSettingsHostServerName(model)
   return model.showDesktopOnlySettings ? (
     <>
       <SettingsSection
@@ -166,10 +167,18 @@ export function renderDesktopCapabilitySettingsSections(
       <SettingsSection
         id="voice"
         title={translate('auto.components.settings.Settings.5063bb47a5', 'Voice')}
-        description={translate(
-          'auto.components.settings.Settings.eb1176a14e',
-          'Local speech-to-text dictation with on-device models.'
-        )}
+        description={
+          serverName === null
+            ? translate(
+                'auto.components.settings.Settings.eb1176a14e',
+                'Local speech-to-text dictation with on-device models.'
+              )
+            : translate(
+                'components.settings.voice.localOnlyNotice',
+                'Local speech-to-text dictation with on-device models. These settings apply to this computer only; {{host}} keeps its own.',
+                { host: serverName }
+              )
+        }
         searchEntries={navigation.getSectionSearchEntries('voice')}
       >
         {view.isSectionMounted('voice') ? (

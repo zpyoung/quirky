@@ -18781,6 +18781,12 @@
         "navTitle": "对等方",
         "navDescription": "聊天可用于咨询或辩论的已命名模型。",
         "namePlaceholder": "审阅者"
+      },
+      "voice": {
+        "localOnlyNotice": "使用设备端模型的本地语音转文字听写。这些设置仅适用于此电脑；{{host}} 保留其自己的设置。"
+      },
+      "hostScope": {
+        "fallbackServerName": "此服务器"
       }
     },
     "agentChildRow": {

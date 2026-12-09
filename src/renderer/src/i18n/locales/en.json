@@ -19225,6 +19225,12 @@
         "navTitle": "Peers",
         "navDescription": "Named models a chat can consult or debate with.",
         "namePlaceholder": "reviewer"
+      },
+      "voice": {
+        "localOnlyNotice": "Local speech-to-text dictation with on-device models. These settings apply to this computer only; {{host}} keeps its own."
+      },
+      "hostScope": {
+        "fallbackServerName": "this server"
       }
     },
     "agentChildRow": {

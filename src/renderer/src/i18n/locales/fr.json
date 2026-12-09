@@ -18885,6 +18885,12 @@
         "navTitle": "Pairs",
         "navDescription": "Modèles nommés qu’un chat peut consulter ou avec lesquels il peut débattre.",
         "namePlaceholder": "relecteur"
+      },
+      "voice": {
+        "localOnlyNotice": "Dictée vocale locale avec des modèles sur l’appareil. Ces réglages s’appliquent à cet ordinateur uniquement ; {{host}} garde les siens."
+      },
+      "hostScope": {
+        "fallbackServerName": "ce serveur"
       }
     },
     "agentChildRow": {

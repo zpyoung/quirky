@@ -18717,6 +18717,12 @@
         "navTitle": "Pares",
         "navDescription": "Modelos con nombre con los que un chat puede consultar o debatir.",
         "namePlaceholder": "revisor"
+      },
+      "voice": {
+        "localOnlyNotice": "Dictado de voz a texto local con modelos en el dispositivo. Estos ajustes se aplican solo a este equipo; {{host}} mantiene los suyos."
+      },
+      "hostScope": {
+        "fallbackServerName": "este servidor"
       }
     },
     "onboarding": {

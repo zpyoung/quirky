@@ -18781,6 +18781,12 @@
         "navTitle": "ピア",
         "navDescription": "チャットが相談やディベートに使える名前付きモデルです。",
         "namePlaceholder": "レビュアー"
+      },
+      "voice": {
+        "localOnlyNotice": "オンデバイスモデルによるローカル音声入力です。この設定はこのコンピュータにのみ適用され、{{host}} は独自の設定を保持します。"
+      },
+      "hostScope": {
+        "fallbackServerName": "このサーバー"
       }
     },
     "agentChildRow": {
