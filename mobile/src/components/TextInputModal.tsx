@@ -11,6 +11,8 @@ type Props = {
   title: string
   message?: string
   defaultValue?: string
+  inputValue?: string
+  onChangeInput?: (value: string) => void
   placeholder?: string
   submitLabel?: string
   selectTextOnFocus?: boolean
@@ -27,6 +29,8 @@ export function TextInputModal({
   title,
   message,
   defaultValue = '',
+  inputValue,
+  onChangeInput,
   placeholder,
   submitLabel = 'Save',
   selectTextOnFocus = false,
@@ -37,7 +41,8 @@ export function TextInputModal({
   onAfterClose
 }: Props) {
   useMobileColorScheme()
-  const [value, setValue] = useState(defaultValue)
+  const [localValue, setValue] = useState(defaultValue)
+  const value = inputValue ?? localValue
   const [previousVisible, setPreviousVisible] = useState(visible)
   const [previousDefaultValue, setPreviousDefaultValue] = useState(defaultValue)
 
@@ -71,7 +76,7 @@ export function TextInputModal({
       <TextInput
         style={styles.input}
         value={value}
-        onChangeText={setValue}
+        onChangeText={onChangeInput ?? setValue}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
         autoFocus

@@ -1,3 +1,5 @@
+import { useMemo, useRef } from 'react'
+import { createDurableFieldStore } from '../device-store/durable-field-store'
 import { pendingSelectionTabId, withoutPendingHandle } from './pending-session-selection'
 import { discardClosedChatDraft } from './mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
@@ -14,6 +16,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     worktreeId,
     hostId,
     client,
+    connState,
     setTerminals,
     terminalsRef,
     setSessionTabs,
@@ -40,6 +43,19 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     fetchTerminals,
     showToast
   } = scope
+  const names = useMemo(() => createDurableFieldStore<string | null>({
+    namespace: 'terminal-name',
+    empty: null,
+    decode: (value) => typeof value === 'string' ? value : undefined
+  }), [])
+  const renameScope = renameTarget ? `${hostId}\0${worktreeId}\0${renameTarget.handle}` : null
+  const renameDraft = names.useValue(renameScope)
+  const renameInFlight = useRef(false)
+  function editRenameDraft(value: string): void {
+    if (renameScope) {
+      names.update(renameScope, () => value)
+    }
+  }
   // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
   function showCloseFailed(code?: string) {
     showToast(
@@ -50,11 +66,15 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     )
   }
   async function handleRenameTerminal(value: string) {
-    if (!client || !renameTarget) {
+    if (!renameTarget || !renameScope || renameInFlight.current) {
+      return
+    }
+    if (!client || connState !== 'connected') {
+      showToast('Reconnect to rename the terminal. Your name is kept as a draft.', 2400)
       return
     }
     const target = renameTarget
-    setRenameTarget(null)
+    renameInFlight.current = true
 
     try {
       const title = value.trim()
@@ -72,9 +92,15 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
           return next
         })
         scheduleDelayedAction(() => void fetchTerminals(), 300)
+        names.update(renameScope, (draft) => draft?.trim() === title ? null : draft, true)
+        setRenameTarget((current) => current?.handle === target.handle ? null : current)
+      } else {
+        showToast('Could not rename the terminal. Try again.', 2400)
       }
     } catch {
-      // Rename failed — refresh will restore the server title.
+      showToast('Could not confirm the rename. Check the terminal name before retrying.', 2400)
+    } finally {
+      renameInFlight.current = false
     }
   }
 
@@ -192,6 +218,8 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
   }
   return {
     handleRenameTerminal,
+    renameDraft,
+    editRenameDraft,
     handleCloseTerminal,
     handleCloseSessionTab
   }
