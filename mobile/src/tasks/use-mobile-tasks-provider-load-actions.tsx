@@ -84,7 +84,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       setJiraConnection((current) => reconcileJiraConnection(current, next))
     }
     if (requireConnected && !next.connected) {
-      throw new Error(next.credentialError ?? next.unavailableReason ?? 'Jira is not connected. Check again.')
+      throw new Error(
+        next.credentialError ?? next.unavailableReason ?? 'Jira is not connected. Check again.'
+      )
     }
   }, [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef])
 

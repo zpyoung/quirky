@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { TaskProviderLogo } from '../components/TaskProviderLogo'
+import { openExternalLink } from '../platform/external-link'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
@@ -61,7 +62,15 @@ export function MobileTasksJiraConnectDrawer({
   }
 
   return (
-    <BottomDrawer visible onClose={() => { if (!inFlight.current) onClose() }}>
+    <BottomDrawer
+      visible
+      contentScrollable
+      onClose={() => {
+        if (!inFlight.current) {
+          onClose()
+        }
+      }}
+    >
       <View style={styles.sheetHeader}>
         <View style={styles.sheetTitleRow}>
           <TaskProviderLogo provider="jira" size={16} color={colors.textPrimary} />
@@ -113,7 +122,9 @@ export function MobileTasksJiraConnectDrawer({
             <Pressable
               accessibilityRole="link"
               style={styles.inlineTextLink}
-              onPress={() => void Linking.openURL('https://id.atlassian.com/manage-profile/security/api-tokens')}
+              onPress={() =>
+                openExternalLink('https://id.atlassian.com/manage-profile/security/api-tokens')
+              }
             >
               <Text style={styles.inlineTextLinkText}>Manage Atlassian API tokens</Text>
             </Pressable>
