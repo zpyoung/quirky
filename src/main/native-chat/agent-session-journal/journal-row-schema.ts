@@ -108,6 +108,8 @@ export type JournalTombstoneRow = JournalRowBase & {
   stopEvent?: JournalStopEvent
   /** Present: not a removal but a person's Resume of the queue, on an id no item ever takes. */
   queueResume?: true
+  /** An epoch's synthetic Resume preserves a retained failed-turn hold. */
+  queueResumeKeepsFailure?: true
   /** Present: not a removal but a reopen that found waiting cards (`queued-message-pause.ts`), on
    *  an id no item ever takes. */
   queueReopen?: true

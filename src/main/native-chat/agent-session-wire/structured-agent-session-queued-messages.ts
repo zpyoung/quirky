@@ -122,7 +122,7 @@ export function nextStructuredQueuedMessage(
  * deviation from held-head backlog counting.
  */
 export function shouldQueueStructuredAgentSessionSend(
-  input: StructuredQueueGateInput & { journal: AgentSessionJournal }
+  input: StructuredQueueGateInput & { journal: AgentSessionJournal; unattended?: boolean }
 ): boolean {
   const hold = structuredQueueHold(input)
   if (hold === 'blocked') {
@@ -133,7 +133,11 @@ export function shouldQueueStructuredAgentSessionSend(
   if (hold !== null) {
     return true
   }
-  return oldestActionableQueuedMessage(input.journal, false) !== null
+  return (
+    oldestActionableQueuedMessage(input.journal, false) !== null ||
+    (input.unattended === true &&
+      input.journal.queuedMessages.pauses().some(({ reason }) => reason === 'failed'))
+  )
 }
 
 /**
@@ -196,6 +200,7 @@ export async function maybeQueueStructuredAgentSessionSend(
     !shouldQueueStructuredAgentSessionSend({
       journal: ctx.journal,
       record: context.deps.store.getRecord(ctx.sessionId),
+      unattended: params.userSend !== true && params.personsMessage !== true,
       work: contextStructuredAgentSessionCurrentWork(ctx)
     })
   ) {

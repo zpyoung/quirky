@@ -20355,6 +20355,7 @@
         "sendEnterTitle": "Send (Enter)",
         "removeAttachment": "Remove {{name}}",
         "queuePaused": "Paused",
+        "queuePausedAfterFailure": "Paused after the turn failed",
         "queueQueued": "Queued",
         "queueClearAll": "Clear all",
         "queueResume": "Resume",

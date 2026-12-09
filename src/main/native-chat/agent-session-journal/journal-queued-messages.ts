@@ -220,6 +220,7 @@ export class JournalQueuedMessages {
       epoch: state.epoch,
       marks: state.queuePauseMarks,
       latestAcceptedTurnSequence: state.latestAcceptedTurnSequence,
+      failedAt: state.queueFailure.failedAt,
       cards,
       reopenFloor: this.deps.reopenFloor()
     })

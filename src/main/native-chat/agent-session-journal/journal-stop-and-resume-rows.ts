@@ -47,12 +47,15 @@ export function buildJournalStopEventRow(
   }
 }
 
-export function buildJournalQueueResumeRow(input: RowPlace): JournalTombstoneRow {
+export function buildJournalQueueResumeRow(
+  input: RowPlace & { keepsFailure?: true }
+): JournalTombstoneRow {
   return {
     kind: 'tombstone',
     itemId: JOURNAL_QUEUE_RESUME_ITEM_ID,
     revision: 1,
     queueResume: true,
+    ...(input.keepsFailure ? { queueResumeKeepsFailure: true } : {}),
     ...journalRowBase(input.state.epoch, input.seq, input.fence, input.ts)
   }
 }
