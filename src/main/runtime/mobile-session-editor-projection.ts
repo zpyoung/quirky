@@ -74,6 +74,7 @@ function editorTab(
       sourceFileId: file.filePath,
       sourceFilePath: file.filePath,
       sourceRelativePath: file.relativePath,
+      ...(file.isUntitled === true ? { isUntitled: true as const } : {}),
       documentVersion: `file:${file.filePath}`
     }
   }

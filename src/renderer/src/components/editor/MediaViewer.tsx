@@ -1,37 +1,55 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { useEffect, useRef, useState } from 'react'
 import { translate } from '@/i18n/i18n'
-import { Button } from '@/components/ui/button'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
+import type { RuntimeFileReadArgs } from '@/runtime/runtime-file-client-types'
+import { BinaryFileDefaultAppButton } from './BinaryFileDefaultAppButton'
+import { mediaPlaybackPositionCache, setWithLRU } from '@/lib/scroll-cache'
 
 export default function MediaViewer({
   src,
   mimeType,
   filePath,
-  canOpenLocally
+  source,
+  playbackCacheKey = null
 }: {
   src: string
   mimeType: string
   filePath: string
-  canOpenLocally: boolean
+  /** Where the bytes were read from; a remote file is downloaded before the default app opens it. */
+  source?: RuntimeFileReadArgs
+  playbackCacheKey?: string | null
 }): React.JSX.Element {
   const mediaRef = useRef<HTMLMediaElement>(null)
   const [failed, setFailed] = useState(false)
-  const [openFailed, setOpenFailed] = useState(false)
   useEffect(() => {
     const media = mediaRef.current
-    // Strict Mode replays cleanup while retaining the DOM element.
-    if (media) {
-      media.src = src
+    if (!media) {
+      return
     }
+    const restorePosition = (): void => {
+      const saved = playbackCacheKey ? mediaPlaybackPositionCache.get(playbackCacheKey) : undefined
+      if (saved !== undefined && Number.isFinite(media.duration)) {
+        media.currentTime = Math.min(saved, media.duration)
+      }
+    }
+    media.addEventListener('loadedmetadata', restorePosition, { once: true })
+    // Strict Mode replays cleanup while retaining the DOM element.
+    media.src = src
     return () => {
-      if (!media) {
-        return
+      media.removeEventListener('loadedmetadata', restorePosition)
+      // Why: before metadata loads, currentTime is 0 and would clobber the saved position.
+      if (playbackCacheKey && Number.isFinite(media.duration)) {
+        if (media.ended) {
+          mediaPlaybackPositionCache.delete(playbackCacheKey)
+        } else {
+          setWithLRU(mediaPlaybackPositionCache, playbackCacheKey, media.currentTime)
+        }
       }
       media.pause()
       media.removeAttribute('src')
       media.load()
     }
-  }, [src])
+  }, [src, playbackCacheKey])
 
   const playerProps = {
     ref: (element: HTMLMediaElement | null): void => {
@@ -59,28 +77,9 @@ export default function MediaViewer({
           <video {...playerProps} className="max-h-full max-w-full" />
         )}
       </div>
-      {canOpenLocally && (
-        <div className="flex items-center justify-end gap-2 border-t px-3 py-2">
-          {openFailed && (
-            <p className="text-xs text-muted-foreground" role="alert">
-              {translate('mediaPreview.openFailed', 'Could not open this file in the default app.')}
-            </p>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={async () => {
-              try {
-                setOpenFailed(
-                  !(await window.api.shell.openFilePath(filePath, LOCAL_EXECUTION_HOST_ID))
-                )
-              } catch {
-                setOpenFailed(true)
-              }
-            }}
-          >
-            {translate('mediaPreview.openDefault', 'Open in Default App')}
-          </Button>
+      {source && !isPairedWebClientWindow() && (
+        <div className="flex items-center justify-end border-t px-3 py-2">
+          <BinaryFileDefaultAppButton source={source} />
         </div>
       )}
     </div>

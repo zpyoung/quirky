@@ -9,6 +9,7 @@ import { normalizeBrowserHistoryEntries } from '../../../shared/workspace-sessio
 import { normalizeWorkspaceDocHistoryEntries } from '../../../shared/workspace-doc-history'
 import type { AppState } from '../store'
 import type { OpenFile } from '../store/slices/editor'
+import { withStrandedEditorDrafts, type StrandedEditorDrafts } from './stranded-editor-drafts'
 import { buildPersistedUnifiedTabSessionData } from './workspace-session-unified-tabs'
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
@@ -65,6 +66,7 @@ export type WorkspaceSessionSnapshot = Pick<
     /** Optional so the many partial snapshot fixtures keep type-checking; see buildTerminalSessionData. */
     pendingReconnectPtyIdByTabId?: AppState['pendingReconnectPtyIdByTabId']
     deferredSshSessionIdsByTabId?: AppState['deferredSshSessionIdsByTabId']
+    strandedEditorDrafts?: AppState['strandedEditorDrafts']
   }
 
 // Why: shallow-equality gate for the debounced session writer; _exhaustive below keeps it in sync with the snapshot type.
@@ -104,7 +106,8 @@ export const SESSION_RELEVANT_FIELDS = [
   'clientHostedBrowserCloseIntentsByEnvironment',
   'pairedTerminalTabCloseIntentsByEnvironment',
   'pendingReconnectPtyIdByTabId',
-  'deferredSshSessionIdsByTabId'
+  'deferredSshSessionIdsByTabId',
+  'strandedEditorDrafts'
 ] as const satisfies readonly (keyof WorkspaceSessionSnapshot)[]
 
 type _MissingSessionField = Exclude<
@@ -120,7 +123,8 @@ export function buildEditorSessionData(
   editorDrafts: Record<string, string>,
   markdownFrontmatterVisible: Record<string, boolean>,
   activeFileIdByWorktree: Record<string, string | null>,
-  activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType>
+  activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType>,
+  strandedEditorDrafts: StrandedEditorDrafts = {}
 ): Pick<
   WorkspaceSessionState,
   | 'openFilesByWorktree'
@@ -143,6 +147,8 @@ export function buildEditorSessionData(
       isPreview: f.isPreview || undefined,
       runtimeEnvironmentId: f.runtimeEnvironmentId,
       externalSshTargetId: f.externalSshTargetId,
+      isUntitled: f.isUntitled || undefined,
+      deleteUntouchedOnClose: f.isUntitled ? f.deleteUntouchedOnClose : undefined,
       // Why: persist readOnly only when true; absence is the writable default on restore.
       ...(f.readOnly === true ? { readOnly: true } : {}),
       ...(f.readOnly === true && f.liveTail === true ? { liveTail: true } : {}),
@@ -195,7 +201,8 @@ export function buildEditorSessionData(
   )
 
   return {
-    openFilesByWorktree: byWorktree,
+    // Why: the window rebuilds this field wholesale, so drafts it could not restore are written back.
+    openFilesByWorktree: withStrandedEditorDrafts(byWorktree, strandedEditorDrafts),
     activeFileIdByWorktree: persistedActiveFileIdByWorktree,
     activeTabTypeByWorktree: persistedActiveTabTypeByWorktree,
     markdownFrontmatterVisible: persistedMarkdownFrontmatterVisible
@@ -314,7 +321,8 @@ export function buildWorkspaceSessionPayload(
       snapshot.editorDrafts,
       snapshot.markdownFrontmatterVisible,
       snapshot.activeFileIdByWorktree,
-      snapshot.activeTabTypeByWorktree
+      snapshot.activeTabTypeByWorktree,
+      snapshot.strandedEditorDrafts
     ),
     ...buildBrowserSessionData(
       snapshot.browserTabsByWorktree,

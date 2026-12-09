@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { registerPendingEditorFlush } from '../editor-pending-flush'
 import { QUIRKY_EDITOR_FILE_SAVED_EVENT } from '../editor-autosave'
+import { isEditorSavedEventFor } from '../editor-saved-event-view'
 import type { CsvTextDocument } from './csv-text-document'
 import { editCsvTextCells } from './csv-text-cell-edits'
 import type { CsvCellEditSession } from './csv-grid-interaction'
@@ -52,8 +53,7 @@ export function useCsvPendingCell({
       if (
         typeof detail !== 'object' ||
         detail === null ||
-        !('fileId' in detail) ||
-        detail.fileId !== fileId ||
+        !isEditorSavedEventFor(detail, fileId) ||
         !('content' in detail)
       ) {
         return

@@ -1,4 +1,3 @@
-import type { Dispatch, SetStateAction } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { shouldResetFileExplorerForVisibleWorktree } from './file-explorer-reset'
@@ -8,6 +7,7 @@ import type { DirCache } from './file-explorer-types'
 import { splitPathSegments } from './path-tree'
 
 type UseFileExplorerTreeLoadEffectsParams = {
+  workspaceKey: string | null
   visibleFilesWorktreePath: string | null
   displayRootPath?: string | null
   expanded: Set<string>
@@ -19,11 +19,13 @@ type UseFileExplorerTreeLoadEffectsParams = {
   refreshTree: () => Promise<unknown>
   resetAndLoad: () => void
   resetSelection: () => void
-  setNameFilterQuery: Dispatch<SetStateAction<string>>
+  /** Clears the query when one worktree moves to a new path, never on a first load or switch. */
+  clearNameFilter: () => void
 }
 
 /** Reset/retry/stale-dir loads for the currently visible worktree tree. */
 export function useFileExplorerTreeLoadEffects({
+  workspaceKey,
   visibleFilesWorktreePath,
   displayRootPath = visibleFilesWorktreePath,
   expanded,
@@ -35,7 +37,7 @@ export function useFileExplorerTreeLoadEffects({
   refreshTree,
   resetAndLoad,
   resetSelection,
-  setNameFilterQuery
+  clearNameFilter
 }: UseFileExplorerTreeLoadEffectsParams): void {
   const [completedStaleRefreshes, setCompletedStaleRefreshes] = useState(0)
   const staleRefreshRef = useRef<{
@@ -61,9 +63,11 @@ export function useFileExplorerTreeLoadEffects({
   const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
 
   const lastResetWorktreePathRef = useRef<string | null>(null)
+  const lastWorkspaceKeyRef = useRef<string | null>(null)
   useEffect(
     () => () => {
       lastResetWorktreePathRef.current = null
+      lastWorkspaceKeyRef.current = null
     },
     []
   )
@@ -81,12 +85,19 @@ export function useFileExplorerTreeLoadEffects({
     ) {
       return
     }
+    const firstLoad = lastResetWorktreePathRef.current === null
+    const sameWorktree = lastWorkspaceKeyRef.current === workspaceKey
     lastResetWorktreePathRef.current = visibleFilesWorktreePath
+    lastWorkspaceKeyRef.current = workspaceKey
+    // Why: the search pane is keyed by worktree, so a switch already opens the destination on its own
+    // draft or seed; only a new path under the same worktree leaves an old query behind.
+    if (!firstLoad && sameWorktree) {
+      clearNameFilter()
+    }
     resetSelection()
-    setNameFilterQuery('')
     resetAndLoad()
     clearFileExplorerUndoHistory()
-  }, [visibleFilesWorktreePath, resetSelection]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visibleFilesWorktreePath, workspaceKey, resetSelection]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Why: on app startup the file explorer loads before SSH providers are
   // registered, so readDir fails for remote worktrees. When the SSH

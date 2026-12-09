@@ -33,6 +33,8 @@ export type HostGrantedFile = {
   /** The host's canonical path; the grant is bound to it. */
   absolutePath: string
   grantId: string
+  /** The host re-grants this file only to the terminal that printed it, so a preview could not read it. */
+  readOnly?: true
   isDirectory: false
 }
 
@@ -122,6 +124,7 @@ export async function resolveHostWorkspaceFile(
         kind: 'grant',
         absolutePath: openTarget.absolutePath,
         grantId: openTarget.grantId,
+        ...(openTarget.readOnly ? { readOnly: true as const } : {}),
         isDirectory: false
       }
     }

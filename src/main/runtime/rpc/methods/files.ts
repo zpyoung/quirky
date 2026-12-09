@@ -1,12 +1,13 @@
 import { defineMethod, defineStreamingMethod } from '../core'
 import { runFileWatchStream } from './file-watch-stream-lifecycle'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
+import { dirListingPageCache } from './files-read-dir-page'
+import { FILE_STAGED_SAVE_METHODS } from './files-staged-save-methods'
 import {
   assertDirListingWithinRemoteBudget,
   remoteFileContentBudget
 } from './files-remote-content-budget'
 import { limitQuickOpenSearchReplyBySerializedBytes } from '../../../../shared/quick-open-transport-budget'
-import { compareDirEntries } from '../../../../shared/file-name-sort'
 import {
   FileOpen,
   FileWatch,
@@ -22,11 +23,13 @@ import {
   FilePathSearch,
   FileReadChunk,
   FileSearch,
+  FileDirRead,
   FileTreePath,
   FileUnwatch,
   ResolveTerminalPath,
   ServerDirectoryBrowse
 } from '../../../../shared/rpc-contract/files-params'
+import { limitSearchResultToContentBudget } from '../../../../shared/search-result-transport-budget'
 
 let filesWatchSubscriptionSeq = 0
 
@@ -153,29 +156,21 @@ export const FILE_METHODS = [
   defineMethod({
     name: 'files.readDir',
     permission: 'workspace',
-    params: FileTreePath,
-    handler: async (params, { runtime, clientKind, requestId }) => {
-      const entries =
+    params: FileDirRead,
+    handler: async (params, { runtime, clientKind, requestId, connectionId }) => {
+      const list = () =>
         params.followSymlinks === undefined
-          ? await runtime.readFileExplorerDir(params.worktree, params.relativePath)
-          : await runtime.readFileExplorerDir(params.worktree, params.relativePath, {
+          ? runtime.readFileExplorerDir(params.worktree, params.relativePath)
+          : runtime.readFileExplorerDir(params.worktree, params.relativePath, {
               followSymlinks: params.followSymlinks
             })
       const budget = remoteFileContentBudget(clientKind, requestId)
-      if (params.limit === undefined) {
-        return assertDirListingWithinRemoteBudget(entries, budget)
+      if (params.after === undefined && params.limit === undefined) {
+        return assertDirListingWithinRemoteBudget(await list(), budget)
       }
-      const after = params.after
-      const start = after ? entries.findIndex((entry) => compareDirEntries(entry, after) > 0) : 0
-      const offset = start < 0 ? entries.length : start
-      return {
-        entries: assertDirListingWithinRemoteBudget(
-          entries.slice(offset, offset + params.limit),
-          budget
-        ),
-        total: entries.length,
-        hasMore: offset + params.limit < entries.length
-      }
+      const page = await dirListingPageCache.readPage(connectionId, params, list)
+      assertDirListingWithinRemoteBudget(page.entries, budget)
+      return page
     }
   }),
   defineMethod({
@@ -185,23 +180,27 @@ export const FILE_METHODS = [
     handler: async (params, { runtime }) => runtime.browseServerDir(params.path)
   }),
   ...FILE_MUTATION_METHODS,
+  ...FILE_STAGED_SAVE_METHODS,
   defineMethod({
     name: 'files.search',
     permission: 'workspace',
     params: FileSearch,
-    handler: async (params, { runtime, signal }) =>
-      runtime.searchRuntimeFiles(
-        params.worktree,
-        {
-          query: params.query,
-          caseSensitive: params.caseSensitive,
-          wholeWord: params.wholeWord,
-          useRegex: params.useRegex,
-          includePattern: params.includePattern,
-          excludePattern: params.excludePattern,
-          maxResults: params.maxResults
-        },
-        { signal }
+    handler: async (params, { runtime, clientKind, requestId, signal }) =>
+      limitSearchResultToContentBudget(
+        await runtime.searchRuntimeFiles(
+          params.worktree,
+          {
+            query: params.query,
+            caseSensitive: params.caseSensitive,
+            wholeWord: params.wholeWord,
+            useRegex: params.useRegex,
+            includePattern: params.includePattern,
+            excludePattern: params.excludePattern,
+            maxResults: params.maxResults
+          },
+          { signal }
+        ),
+        remoteFileContentBudget(clientKind, requestId)
       )
   }),
   defineMethod({

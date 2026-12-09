@@ -1,6 +1,8 @@
-import { basename } from '@/lib/path'
 import { BINARY_PROBE_BYTES } from '../../../shared/binary-buffer'
-import { IMAGE_FILE_MIME_TYPES } from '../../../shared/image-file-extensions'
+import {
+  IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
+  filePreviewExtension
+} from '../../../shared/file-preview-kind'
 import type {
   RuntimeFilePreviewResult,
   RuntimeFileReadChunkResult
@@ -14,6 +16,7 @@ import {
 import { RuntimeRpcCallError } from './runtime-rpc-result'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { captureRuntimeEnvironmentRequestRevision } from './runtime-environment-revision'
+import { remoteFilePath, remoteFileRequest } from '../../../shared/remote-file-locator'
 
 // Why: under files.readChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
 const PAGED_READ_CHUNK_BYTES = 384 * 1024
@@ -104,6 +107,16 @@ export async function readFileInChunks(reader: ChunkedFileReader): Promise<Paged
   return { kind: 'ok', bytes }
 }
 
+/** A binary the host refused as text: only images and PDFs preview, so no other is fetched. */
+export async function readRemoteBinaryFile(
+  address: RuntimeRemoteFileAddress,
+  options: { pageOversized: boolean }
+): Promise<RuntimeFilePreviewResult> {
+  return previewableBinaryMimeType(remoteFilePath(address))
+    ? readRemoteFilePreview(address, options)
+    : { content: '', isBinary: true }
+}
+
 /** `files.readPreview`, falling back to a chunked read when the file is too large for one reply. */
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
@@ -111,15 +124,11 @@ export async function readRemoteFilePreview(
 ): Promise<RuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
   try {
-    return await callRuntimeRpc<RuntimeFilePreviewResult>(
-      remote.target,
-      'files.readPreview',
-      { worktree: remote.worktree, relativePath: remote.relativePath },
-      {
-        timeoutMs: 15_000,
-        expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
-      }
-    )
+    const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
+    return await callRuntimeRpc<RuntimeFilePreviewResult>(remote.target, method, params, {
+      timeoutMs: 15_000,
+      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
+    })
   } catch (error) {
     if (
       !options.pageOversized ||
@@ -132,7 +141,7 @@ export async function readRemoteFilePreview(
     if (paged.kind !== 'ok') {
       throw error
     }
-    return pagedFilePreviewResult(remote.relativePath, paged.bytes)
+    return pagedFilePreviewResult(remoteFilePath(remote), paged.bytes)
   }
 }
 
@@ -157,15 +166,9 @@ export function pagedTextFileResult(bytes: Uint8Array): RuntimeFilePreviewResult
   return { content: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes), isBinary: false }
 }
 
-/** Mirrors the host's RUNTIME_PREVIEWABLE_BINARY_MIME_TYPES, which drives `files.readPreview`. */
+/** The image/PDF previews the host's `files.readPreview` sends whole; one table for both sides. */
 export function previewableBinaryMimeType(relativePath: string): string | undefined {
-  const name = basename(relativePath)
-  const dot = name.lastIndexOf('.')
-  if (dot <= 0) {
-    return undefined
-  }
-  const extension = name.slice(dot).toLowerCase()
-  return extension === '.pdf' ? 'application/pdf' : IMAGE_FILE_MIME_TYPES[extension]
+  return IMAGE_AND_PDF_PREVIEW_MIME_TYPES[filePreviewExtension(relativePath)]
 }
 
 async function nullWhenUnsupported<TResult>(call: () => Promise<TResult>): Promise<TResult | null> {
@@ -198,7 +201,7 @@ function decodeChunk(contentBase64: unknown, bytesRead: unknown): Uint8Array {
   return bytes
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   const parts: string[] = []
   // Why: a multiple of 3, so slices join without padding; small enough for fromCharCode's args.
   const slice = 0x2000 * 3

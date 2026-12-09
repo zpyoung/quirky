@@ -5,6 +5,7 @@ import {
   type EditorRequestCmdSaveDetail
 } from './editor/editor-autosave'
 import { getEditorCmdSaveFileId } from './editor/editor-cmd-save-target'
+import { canToggleChangesModeForFile } from './editor/editor-panel-file-mode'
 import { isEventTargetInsideFloatingWorkspacePanel } from '@/lib/floating-workspace-terminal-actions'
 
 type EditorShortcutContext = {
@@ -22,6 +23,8 @@ export function handleTerminalWorkspaceEditorShortcut({
   matchShortcut,
   notifyTerminalCapture
 }: EditorShortcutContext): boolean {
+  const floatingPanelOwnsEvent = (): boolean =>
+    isEventTargetInsideFloatingWorkspacePanel(event.target) || floatingWorkspaceFocused
   // Save active editor file — fallback for when focus is outside the editor (tab bar/sidebar); editor-local handlers own save when the editor is focused.
   if (!event.repeat && matchShortcut('editor.save')) {
     const target = event.target as HTMLElement | null
@@ -30,9 +33,7 @@ export function handleTerminalWorkspaceEditorShortcut({
       target?.closest('textarea:not(.xterm-helper-textarea), input') !== null
     if (!inEditor) {
       const state = useAppStore.getState()
-      const floatingPanelOwnsEvent =
-        isEventTargetInsideFloatingWorkspacePanel(event.target) || floatingWorkspaceFocused
-      const requestedFileId = getEditorCmdSaveFileId(state, floatingPanelOwnsEvent)
+      const requestedFileId = getEditorCmdSaveFileId(state, floatingPanelOwnsEvent())
       if (requestedFileId) {
         event.preventDefault()
         notifyTerminalCapture('editor.save')
@@ -59,6 +60,23 @@ export function handleTerminalWorkspaceEditorShortcut({
       } else {
         const wrapOn = state.settings?.editorWordWrap !== false
         void state.updateSettings({ editorWordWrap: !wrapOn })
+      }
+      return true
+    }
+  }
+  // Why: keyboard path for the toolbar's Edit/Changes toggle (#11095).
+  if (matchShortcut('editor.toggleChangesView')) {
+    const state = useAppStore.getState()
+    const fileId = getEditorCmdSaveFileId(state, floatingPanelOwnsEvent())
+    const file = fileId ? state.openFiles.find((candidate) => candidate.id === fileId) : undefined
+    if (file && canToggleChangesModeForFile(file)) {
+      // Why: Monaco ignores defaultPrevented, so a chord like Mod+Z would also run its own command.
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) {
+        notifyTerminalCapture('editor.toggleChangesView')
+        const nextMode = state.editorViewMode[file.id] === 'changes' ? 'edit' : 'changes'
+        state.setEditorViewMode(file.id, nextMode)
       }
       return true
     }

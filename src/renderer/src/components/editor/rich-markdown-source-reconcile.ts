@@ -9,6 +9,7 @@ import {
   getUtf8ByteLengthForCodePoint,
   readUtf8CodePointAt
 } from '../../../../shared/utf8-byte-limits'
+import { detectDominantEol, restoreEol, toLf } from './markdown-line-endings'
 
 // Why: cap document size in UTF-16 code units (`.length`) since re-parse cost scales with length — the per-commit throwaway TipTap safety re-parse (~50-67ms here) must stay under the 300ms serialize debounce so it can't stall the main thread on slow/SSH hosts.
 const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
@@ -106,7 +107,7 @@ export function reconcileSerializedMarkdown({
 
   // Branch 6: prove reconciled bytes render-equal the editor's document — any fuzzy misplacement changes canonical output and is caught here → canonical fallback.
   const reparsed = roundTrip(reconciledLf)
-  if (reparsed === null || normalizeForSafety(reparsed) !== normalizeForSafety(editedLf)) {
+  if (reparsed === null || toLf(reparsed) !== toLf(editedLf)) {
     return restoreEol(editedLf, eol)
   }
 
@@ -116,30 +117,6 @@ export function reconcileSerializedMarkdown({
 
 function stripTrailingNewlines(lfText: string): string {
   return lfText.replace(/\n+$/, '')
-}
-
-function detectDominantEol(text: string): '\n' | '\r\n' {
-  if (!text.includes('\r')) {
-    return '\n'
-  }
-  const totalLf = (text.match(/\n/g) ?? []).length
-  const crlf = (text.match(/\r\n/g) ?? []).length
-  const lfOnly = totalLf - crlf
-  return crlf > 0 && crlf >= lfOnly ? '\r\n' : '\n'
-}
-
-function toLf(text: string): string {
-  return text.replace(/\r\n/g, '\n')
-}
-
-function restoreEol(lfText: string, eol: '\n' | '\r\n'): string {
-  // lfText is pure LF, so a blind LF→CRLF replace produces no mixed endings.
-  return eol === '\r\n' ? lfText.replace(/\n/g, '\r\n') : lfText
-}
-
-function normalizeForSafety(text: string): string {
-  // Why: compare exactly (only CRLF-normalized) — a trailing `\n\n` empty paragraph is semantic, so a lenient trimEnd would mask the trailing-block drift branch 6 must catch.
-  return text.replace(/\r\n/g, '\n')
 }
 
 function getUtf8OffsetsAtCodeUnitIndices(

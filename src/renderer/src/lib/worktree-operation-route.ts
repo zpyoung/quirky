@@ -295,17 +295,9 @@ function resolveOwnerRouteResult(
     return { kind: 'missing' }
   }
 
-  // Why no Active Server focus here: the client stamps every server row on arrival, so an
-  // unstamped row is never a server's.
-  const savedRuntimeIds = state.runtimeEnvironments?.map((environment) => environment.id.trim())
-  // Why: a found repo/worktree record is positive identity evidence, so keep terminal-owner
-  // parity with the folder branch below. Every stamped row already routed above, so an unstamped
-  // repo row here is a legacy pre-owner-projection row — local by construction, as
-  // getRepoExecutionHostId, main's resolveRepoOwnershipEvidence and Repo.executionHostId's own
-  // contract all agree. Without this, the legacy hydration gates fail a genuinely local git
-  // worktree closed whenever any unrelated runtime is saved — the #10251 symptom, for git
-  // worktrees (#16733). A repo row on its own is repo identity, not worktree identity (#16841),
-  // so a known worktree row — listed or currently detected — must back it.
+  // Every server row is stamped on arrival; focus cannot make an unstamped row remote.
+  const savedRuntimes = state.runtimeEnvironments
+  // A listed/detected worktree backed by an unstamped repo proves local identity, matching folder routing despite unrelated saved runtimes (#16733). Stamped rows routed above; a repo alone proves no worktree exists (#16841).
   const localOwnerRoute = hasKnownWorktree
     ? resolveUnstampedLocalWorktreeRoute(state, repoId)
     : null
@@ -314,9 +306,9 @@ function resolveOwnerRouteResult(
   }
   // Why: no saved runtime can publish a remote ownerless row; otherwise current detected presence affirms identity under the stamped-writer invariant.
   const mayBeLegacyLocal =
-    savedRuntimeIds === undefined ||
+    savedRuntimes === undefined ||
     (state.runtimeEnvironmentCatalogHydrated === true &&
-      (savedRuntimeIds.length === 0 || hasDetectedWorktree))
+      (savedRuntimes.length === 0 || hasDetectedWorktree))
   return mayBeLegacyLocal
     ? {
         kind: 'resolved',

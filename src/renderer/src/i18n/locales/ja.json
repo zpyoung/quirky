@@ -1037,7 +1037,6 @@
       },
       "file": {
         "preview": {
-          "pairedOutsideWorktree": "ワークスペース外のファイルは、ペアリングされたサーバーではまだプレビューできません。",
           "webClientUnavailable": "Web クライアントではドキュメントのプレビューを利用できません。"
         }
       },
@@ -1127,7 +1126,9 @@
         "nativeDropUnresolvedPaths": "Quirky はドロップされたファイルのパスを読み取ることができませんでした。",
         "nativeDropTempCopyFailed": "ドロップされた {{count}} 個のファイルを Quirky でコピーできませんでした。",
         "nativeDropTempCopyFailed_one": "ドロップされた {{count}} 個のファイルを Quirky でコピーできませんでした。",
-        "nativeDropTempCopyFailed_other": "ドロップされた {{count}} 個のファイルを Quirky でコピーできませんでした。"
+        "nativeDropTempCopyFailed_other": "ドロップされた {{count}} 個のファイルを Quirky でコピーできませんでした。",
+        "hostMismatch": "このエディターは別のホスト上にあります。元のワークスペースからファイルを開いてください。",
+        "workspaceOpenFailed": "{{fileName}} を開けませんでした。元のワークスペースから開いて、もう一度お試しください。"
       },
       "useIpcEvents": {
         "0e3cf53060": "ブラウザタブ {{value0}} が見つかりません",
@@ -5673,15 +5674,16 @@
           "sshTargetNotFoundDetail": "ワークスペースを更新するかホストに再接続してから、もう一度お試しください。",
           "sshTargetInvalid": "SSH ホストの設定が不完全です。",
           "sshTargetInvalidDetail": "SSH ホストを編集するか再接続してから、もう一度お試しください。",
-          "sshAliasRequired": "VS Code には、このホストの SSH 設定エイリアスが必要です。",
+          "sshAliasRequired": "このエディターには、このホストの SSH 設定エイリアスが必要です。",
           "sshAliasRequiredDetail": "ローカルの SSH 設定に {{host}}:{{port}} の Host エイリアスを追加し、ワークスペースを再接続してから、もう一度お試しください。",
           "remoteEditorUnsupported": "このアプリは SSH ワークスペースを開けません。",
-          "remoteEditorUnsupportedDetail": "VS Code を選択するか、このアプリをローカルで使用してください。",
+          "remoteEditorUnsupportedDetail": "VS Code、Cursor、Zed のいずれかを選択するか、アプリをローカルで使用してください。",
           "remotePathInvalid": "このパスは SSH ホストでは無効です。",
           "remotePathInvalidDetail": "ワークスペースを更新してから、もう一度お試しください。",
-          "remoteLaunchFailed": "VS Code でパスを開けませんでした。",
-          "remoteLaunchFailedDetail": "このマシンに設定されている VS Code のコマンドを確認してください。",
-          "wsl": "WSL"
+          "remoteLaunchFailed": "エディターでパスを開けませんでした。",
+          "remoteLaunchFailedDetail": "このマシンで設定されているエディターのコマンドを確認してください。",
+          "wsl": "WSL",
+          "remoteEditorHint": "SSH ホスト上のフォルダーを開くことができるのは VS Code、Cursor、Zed のみです。"
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "未読:",
@@ -12392,8 +12394,7 @@
           "FileExplorer": {
             "79b1537dd3": "ファイルを参照するワークスペースを選択",
             "4da4d89845": "エクスプローラーに戻る",
-            "6ed5ce817b": "検索",
-            "2f4483d6c4": "このフィルターに一致するファイルはありません"
+            "6ed5ce817b": "検索"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "新規フォルダー",
@@ -12441,8 +12442,7 @@
             "31b4c3195d": "エクスプローラーのその他の操作",
             "d95e30fe28": "エクスプローラーを更新する",
             "6026b16950": "すべて折りたたむ",
-            "693cbeadd0": "検索",
-            "c1f3f3ec70": "ファイル内容を検索"
+            "693cbeadd0": "検索"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "このワークスペースにはファイルがありません",
@@ -12559,16 +12559,6 @@
             "7550998473": "コピー",
             "1004af16ab": "{{value0}}をコピー",
             "153d3a8026": "ワークスペースのホストが不明です"
-          },
-          "Search": {
-            "1abfb25a66": "ファイル内を検索するために入力します",
-            "d56d140747": "Enterを押して検索します",
-            "0b8104eaf2": "ファイル",
-            "4107975b3a": "で",
-            "6aeda362ed": "結果",
-            "98c8435e36": "検索するワークスペースを選択",
-            "1ec640c9c7": "マッチ",
-            "dcc294f28d": "(結果は切り捨てられています)"
           },
           "SearchFilters": {
             "01e4671ccf": "除外するファイル (例: *.min.js、dist/**)",
@@ -13655,16 +13645,6 @@
             "description": "「{{value0}}」を削除します。削除すると、{{value1}} 自体のコマンドラインからも再開できなくなります。",
             "remoteDescription": "「{{value0}}」は {{value2}} から削除されます。削除後は {{value1}} 自身のコマンドラインからも再開できなくなります。",
             "confirm": "削除"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "ファイルを検索",
-            "4d5a6b2a49": "ファイルフィルターをクリア",
-            "7a9fb1e6aa": "内容"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "名前",
-            "b3c8f1a902": "ファイル名でフィルター",
-            "f8a2c4d1e0": "エクスプローラー検索モード"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "ファイルを読み込み中…",
@@ -15143,16 +15123,9 @@
         },
         "ImageViewer": {
           "3c9217f5a6": "ズームイン",
-          "6c89c73d9f": "ズームをリセットする",
           "be27304574": "ズームアウト",
-          "77bfc9b35a": "ポップアップで画像を開く",
           "3ef9551ba2": "プレビューを読み込んでいます…",
           "d9d2944855": "ファイルプレビューのロードに失敗しました"
-        },
-        "ImageViewerPopup": {
-          "0ef78475e7": "Escを押して閉じます",
-          "535f4e2b56": "閉じる",
-          "9e27b2ecaf": "フルサイズの画像プレビュー"
         },
         "IpynbViewer": {
           "859bf9fc21": "セルを実行する",
@@ -15272,7 +15245,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "図のエラー:",
-          "expand": "図を拡大"
+          "expand": "図を拡大",
+          "invalidSyntax": "無効な Mermaid 構文"
         },
         "MonacoEditor": {
           "68cb83f4a7": "選択したテキストにメモを追加する",
@@ -15359,7 +15333,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "リンクを削除する",
           "cdfe166f6f": "リンクを編集",
-          "bfc813e909": "リンクを開く",
           "7b0b945fdc": "リンクを貼り付けるか入力してください…",
           "copyLink": "リンクをコピー"
         },
@@ -15602,6 +15575,9 @@
             }
           }
         },
+        "staleViewEdit": {
+          "rejected": "ファイルが別のビューで変更されたため、このビューでの最近の入力は破棄されました。"
+        },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "貼り付け内容が大きすぎます。",
           "stopped": "大きなペーストは完成する前に止まりました。",
@@ -15664,7 +15640,16 @@
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
             },
             "sectionStale": {
-              "notice": "This file changed on disk since this section loaded."
+              "notice": "このセクションの読み込み後に、ディスク上のファイルが変更されました。"
+            },
+            "notUtf8": {
+              "notice": "{{name}} は UTF-8 テキストではないため、自動保存は一時停止しています。自分で保存すると UTF-8 で書き直され、UTF-8 として無効な文字は置き換えられます。",
+              "refused": "このファイルは UTF-8 テキストではないため、保存されませんでした。",
+              "confirm": {
+                "title": "{{name}} を UTF-8 で保存しますか？",
+                "description": "このファイルは UTF-8 テキストではありません。UTF-8 で保存すると、UTF-8 として無効な文字は � に置き換えられ、元のバイトは復元できません。",
+                "action": "UTF-8 で保存"
+              }
             }
           }
         },
@@ -17396,6 +17381,9 @@
           "running": "インポート中...",
           "import": "Orca Devからインポート"
         }
+      },
+      "railPage": {
+        "closeSearch": "検索を閉じる"
       },
       "useHostedReviewActions": {
         "mergeHeadFenceTitle": "head を確認せずにマージしますか？",
@@ -19201,6 +19189,26 @@
       "searching": "検索中…",
       "searchFailed": "検索を完了できませんでした。もう一度お試しください。",
       "refreshFailed": "プレビューの更新に失敗しました。以前のバージョンを表示しています。現在の内容はソース表示で確認してください。"
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "ディスクから再読み込み · 自動再読み込みは一時停止中",
+      "ariaLabelPaused": "ディスクから再読み込み、自動再読み込みは一時停止中",
+      "noChanges": "ディスク上に変更はありません",
+      "readFailed": "{{value0}} を読み込めませんでした",
+      "retry": "再試行",
+      "fileDeleted": "ファイルはディスクから削除されました",
+      "cannotCheckDirty": "未保存の編集があるため、ディスクと比較できません",
+      "changedOnDisk": "ディスク上で変更されました",
+      "editsKept": "{{value0}} の未保存の編集は保持されます",
+      "openTab": "タブを開く",
+      "paletteTitle": "ファイルをディスクから再読み込み",
+      "paletteDescription": "アクティブなファイルをディスクから読み込み、変更があれば再読み込みします。",
+      "verbs": {
+        "reloadFile": "ファイルを再読み込み",
+        "reloadFromDisk": "ディスクから再読み込み",
+        "refreshFile": "ファイルを更新",
+        "revertFile": "ファイルを元に戻す"
+      }
     }
   },
   "featureTips": {
@@ -19292,10 +19300,10 @@
       "status": "PR #{{number}} のリンクが解除されました"
     },
     "discard": {
-      "deleteUntrackedFileDescription": "この未追跡ファイルは完全に削除されます。この操作は元に戻せません。",
-      "deleteUntrackedFilesDescription": "これらの {{count}} 個の未追跡ファイルは完全に削除されます。この操作は元に戻せません。",
       "restoreStagedVersionDescription": "これにより、最後にステージングされたバージョンが復元され、削除が破棄されます。これを元に戻すことはできません。",
       "unstagedChangesDescription": "これにより、このファイルに対するステージングされていない変更が元に戻ります。これを元に戻すことはできません。",
+      "deleteUntrackedFileDescription": "この未追跡ファイルは完全に削除されます。この操作は元に戻せません。",
+      "deleteUntrackedFilesDescription": "これらの {{count}} 個の未追跡ファイルは完全に削除されます。この操作は元に戻せません。",
       "unstagedSelectionIncludingUntrackedDescription": "ステージングされていない変更を元に戻し、この選択内の未追跡ファイルを完全に削除します。この操作は元に戻せません。",
       "unstagedFilesIncludingUntrackedDescription": "ステージングされていない変更を元に戻し、これらの {{count}} 個のファイルに含まれる未追跡ファイルを完全に削除します。この操作は元に戻せません。"
     }
@@ -19424,17 +19432,46 @@
       "full": "リポジトリのルート",
       "viewing": "表示中: {{path}}",
       "back": "{{path}} に戻る",
-      "searchScope": "検索範囲: ワークスペースのファイル",
       "retry": "再試行",
       "omittedFiles": "スパースチェックアウトで除外されたファイルは検索されません。",
       "viewOnly": "スパースチェックアウト · 表示を変えてもチェックアウト済みのファイルは変わりません。",
       "sparseStatus": "スパースチェックアウト",
       "scopeDetails": "スパースチェックアウトの範囲について",
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
-      "searchExplanation": "「名前」は表示中のフォルダーを絞り込みます。「内容」はワークスペース全体を検索します。スパースチェックアウトで除外されたファイルは検索されません。",
-      "findInFolder": "{{path}} 内を検索",
       "folderLoadError": "このフォルダーを読み込めませんでした：",
-      "emptyFolder": "このフォルダーにはファイルがありません"
+      "emptyFolder": "このフォルダーにはファイルがありません",
+      "combinedSearchExplanation": "ディスク上にあるファイルが検索対象です。"
+    },
+    "trashFailed": {
+      "titleTrash": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
+      "description": "この操作は取り消せません。",
+      "confirm": "完全に削除"
+    },
+    "combinedSearch": {
+      "files": "ファイル",
+      "filesIn": "{{path}} 内のファイル",
+      "text": "テキスト",
+      "textInWorkspace": "ワークスペース内のテキスト",
+      "showAll": "すべて表示（{{count}} 件）",
+      "noResults": "結果なし",
+      "refine": "一致が多すぎます",
+      "searching": "検索中…",
+      "noFiles": "ファイルなし",
+      "noMatches": "一致なし",
+      "textMatchCountTruncated": "テキストの一致 {{count}}+ 件",
+      "textMatchCount_other": "テキストの一致 {{count}} 件",
+      "textMatchCount": "テキストの一致 {{count}} 件",
+      "searchTextFor": "テキストで「{{query}}」を検索",
+      "searchFailed": "検索に失敗しました",
+      "fileOptionCollapsed_other": "{{name}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionCollapsed": "{{name}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionCollapsedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionCollapsedWithFolder": "{{name}}、{{folder}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionExpanded_other": "{{name}}、一致 {{count}} 件、展開",
+      "fileOptionExpanded": "{{name}}、一致 {{count}} 件、展開",
+      "fileOptionExpandedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、展開",
+      "fileOptionExpandedWithFolder": "{{name}}、{{folder}}、一致 {{count}} 件、展開",
+      "matchOption": "{{line}} 行目: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -19668,7 +19705,18 @@
     }
   },
   "fileSearch": {
-    "failed": "検索失敗。もう一度お試しください"
+    "failed": "検索失敗。もう一度お試しください",
+    "filters": {
+      "toggle": "検索の詳細を切り替える",
+      "active": "{{count}} 件が有効",
+      "includeSummary": "含める: {{patterns}}",
+      "excludeSummary": "除外: {{patterns}}"
+    },
+    "includePatternTooLong": "含めるパターンが長すぎます",
+    "excludePatternTooLong": "除外するパターンが長すぎます",
+    "textTooLong": "検索テキストが長すぎます",
+    "unavailable": "ここでは利用できません",
+    "textTimedOut": "検索がタイムアウトしました"
   },
   "csv": {
     "detectingDelimiter": "デリミタを検出中…",
@@ -19720,9 +19768,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "このメディアファイルを再生できません。ファイルが利用できないか、コーデックが対応していない可能性があります。",
-    "openFailed": "既定のアプリでファイルを開けませんでした。",
-    "openDefault": "既定のアプリで開く"
+    "unavailable": "このメディアファイルを再生できません。ファイルが利用できないか、コーデックが対応していない可能性があります。"
   },
   "projectBoard": {
     "noColumnField": "このボードビューにはグループ化に使える単一選択フィールドまたは反復フィールドがないため、代わりに Quirky が項目を一覧表示します。",

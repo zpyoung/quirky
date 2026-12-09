@@ -121,7 +121,7 @@ async function addAndActivateRepo(quirkyPage: Page, repoPath: string): Promise<s
   await expect
     .poll(() => quirkyPage.evaluate(() => window.__store?.getState().rightSidebarTab))
     .toBe('source-control')
-  await expect(quirkyPage.getByRole('button', { name: 'Filter files by name' })).toBeVisible()
+  await expect(quirkyPage.getByRole('button', { name: 'Search files', exact: true })).toBeVisible()
 
   return worktreeId
 }

@@ -10,7 +10,7 @@ import type {
 } from '../../../shared/public-rpc/public-method-spec'
 import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
-import { isAvatarSession } from '../../avatar/avatar-session-identity'
+import { isGatedSession } from '../../avatar/avatar-session-identity'
 import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcContext, RpcMethod, RpcRequest, RpcStreamingMethod } from './core'
@@ -66,7 +66,7 @@ export function readCallerHint(raw: unknown): CallerHint {
 
 /** Admission refuses a hint naming the avatar; this keeps any other path from labeling a call as it. */
 function withoutAvatarSession(hint: CallerHint): CallerHint {
-  if (hint.agentSessionId === undefined || !isAvatarSession(hint.agentSessionId)) {
+  if (hint.agentSessionId === undefined || !isGatedSession(hint.agentSessionId)) {
     return hint
   }
   const { agentSessionId: _avatarSessionId, ...unattributed } = hint

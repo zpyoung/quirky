@@ -12,10 +12,13 @@ import { summarizeBenchmarkSamples } from './benchmark-sample-summary.mjs'
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const entry = join(root, 'src/renderer/src/components/editor/raw-markdown-html.ts')
 const source = await readFile(entry, 'utf8')
-const cachedProbe =
-  /if \(index > fenceProbe\) \{[\s\S]*?fenceMatch = fencePrefix.exec\(normalizedContent\)\n      \}/
+const cachedProbe = /if \(index > fenceProbe\) \{[\s\S]*?fenceLineStart = [^\n]*\n      \}/
 assert.match(source, cachedProbe)
-const oldProbe = String.raw`fenceMatch = normalizedContent.slice(index).match(/^\s*(\x60{3,}|~{3,})/)`
+// Same-line fence semantics as the cached probe, but rescanning the suffix on every line.
+const oldProbe = String.raw`fenceProbe = index + normalizedContent.slice(index).match(/^[^\S\n]*/)[0].length
+      fencePrefix.lastIndex = fenceProbe
+      fenceMatch = fencePrefix.exec(normalizedContent)
+      fenceLineStart = index`
 const temp = await mkdtemp(join(tmpdir(), 'quirky-rich-blank-bench-'))
 try {
   const scanners = {}

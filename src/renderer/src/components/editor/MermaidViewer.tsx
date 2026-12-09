@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { scrollTopCache, setWithLRU } from '@/lib/scroll-cache'
 import MermaidBlock from './MermaidBlock'
-import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
+import { useMermaidDiagramExpand } from './use-mermaid-diagram-expand'
 
 type MermaidViewerProps = {
   content: string
@@ -17,7 +17,7 @@ export default function MermaidViewer({
   filePath
 }: MermaidViewerProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null)
-  const isDark = useDocumentDarkTheme()
+  const expandDiagram = useMermaidDiagramExpand()
 
   // Why: Each viewing mode (source vs diagram) produces different DOM heights.
   // Mode-scoped keys prevent restoring a source-mode scroll position in diagram
@@ -94,7 +94,7 @@ export default function MermaidViewer({
         {/* Why: DOMPurify's SVG profile strips <foreignObject> elements that
            mermaid uses for HTML labels. Force SVG-native <text> labels so
            they survive sanitization — same fix as the markdown preview path. */}
-        <MermaidBlock content={content.trim()} isDark={isDark} htmlLabels={false} />
+        <MermaidBlock content={content.trim()} onExpand={expandDiagram} />
       </div>
     </div>
   )
