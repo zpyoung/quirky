@@ -142,6 +142,22 @@ export function readRemoteContextMenuResult(
   }
 }
 
+export function readRemoteBrowserEvalJson(result: unknown): unknown {
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !('result' in result) ||
+    typeof result.result !== 'string'
+  ) {
+    return null
+  }
+  try {
+    return JSON.parse(result.result)
+  } catch {
+    return null
+  }
+}
+
 export function readRemoteCssViewportSize(result: unknown): RemoteBrowserViewportSize | null {
   if (!result || typeof result !== 'object') {
     return null

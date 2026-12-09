@@ -41,6 +41,7 @@ export function RemoteBrowserPageViewport({
   keyboardProxyRef,
   feedbackBadgeRef,
   findOverlay,
+  selectPopup,
   inputBlocked,
   pagePointer,
   driverOverlay,
@@ -76,6 +77,7 @@ export function RemoteBrowserPageViewport({
   keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   findOverlay?: React.ReactNode
+  selectPopup?: React.ReactNode
   inputBlocked?: boolean
   pagePointer?: BrowserScreencastPointer | null
   driverOverlay?: React.ReactNode
@@ -213,6 +215,7 @@ export function RemoteBrowserPageViewport({
       {annotateOverlays}
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
       {findOverlay}
+      {selectPopup}
       {frameUrl && pointerOnFrame && !inputBlocked && pagePointer?.targetUrl ? (
         <div
           aria-hidden

@@ -380,10 +380,11 @@ export function RemoteBrowserPagePane({
     handleRemotePointerMove,
     handleRemoteScreenshotKeyDown,
     handleRemoteScreenshotPaste,
-    handleRemoteTextInput
+    handleRemoteTextInput,
+    selectPopup
   } = useRemoteBrowserPageInput({
     ...remotePageTarget,
-    busy: busy || inputBlocked,
+    busy: busy || inputBlocked || !isActive,
     pickerAvailable,
     pagePointerOwned,
     inputQueue,
@@ -542,6 +543,7 @@ export function RemoteBrowserPagePane({
             webviewRef={find.findTargetRef}
           />
         }
+        selectPopup={selectPopup}
         frameUrl={frameUrl}
         frameMetadata={frameMetadata}
         busy={busy}

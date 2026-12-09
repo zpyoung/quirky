@@ -25,6 +25,7 @@ import {
   type RemoteBrowserMouseButton,
   type RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
+import { useRemoteBrowserSelectPopup } from './remote-browser-select-popup'
 
 function pointerModifiers(
   event: React.PointerEvent,
@@ -117,6 +118,7 @@ export function useRemoteBrowserPageInput({
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
   handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
+  selectPopup: React.JSX.Element | null
 } {
   const heldPointer = useRef<{
     pointerId: number
@@ -124,25 +126,49 @@ export function useRemoteBrowserPageInput({
     token: RemoteBrowserOperationToken
     point: { x: number; y: number }
   } | null>(null)
+  const readCssViewport = useCallback(() => {
+    const image = imageRef.current
+    if (!image || !remoteViewportRef.current) {
+      return null
+    }
+    return resolveRemoteBrowserCssViewport({
+      cssViewportSize: remoteCssViewportSizeRef.current,
+      requestedViewportSize: remoteViewportSizeRef.current,
+      frameMetadata,
+      naturalSize: { width: image.naturalWidth, height: image.naturalHeight }
+    })
+  }, [frameMetadata, imageRef, remoteCssViewportSizeRef, remoteViewportRef, remoteViewportSizeRef])
+  const {
+    checkAfterDown,
+    readAfterUp,
+    closeForPageInput,
+    element: selectPopup
+  } = useRemoteBrowserSelectPopup({
+    busy,
+    imageRef,
+    keyboardProxyRef,
+    readCssViewport,
+    runtimeWorktree,
+    isCurrentRemoteOperationToken,
+    enqueueRemoteInput,
+    scheduleRemoteTabInfoRefresh,
+    setPaneNotice
+  })
   const getRemoteImagePoint = useCallback(
     (event: { clientX: number; clientY: number }): { x: number; y: number } | null => {
       const image = imageRef.current
-      if (!image || !remoteViewportRef.current) {
+      const cssViewport = readCssViewport()
+      if (!image || !cssViewport) {
         return null
       }
       return mapRemoteBrowserClientPoint({
         clientX: event.clientX,
         clientY: event.clientY,
         frameRect: image.getBoundingClientRect(),
-        cssViewport: resolveRemoteBrowserCssViewport({
-          cssViewportSize: remoteCssViewportSizeRef.current,
-          requestedViewportSize: remoteViewportSizeRef.current,
-          frameMetadata,
-          naturalSize: { width: image.naturalWidth, height: image.naturalHeight }
-        })
+        cssViewport
       })
     },
-    [frameMetadata, imageRef, remoteCssViewportSizeRef, remoteViewportRef, remoteViewportSizeRef]
+    [imageRef, readCssViewport]
   )
 
   const handleRemotePointerDown = (event: React.PointerEvent<HTMLImageElement>): void => {
@@ -181,6 +207,7 @@ export function useRemoteBrowserPageInput({
       if (!isCurrentRemoteOperationToken(operationToken)) {
         return
       }
+      closeForPageInput()
       try {
         const params = { worktree: runtimeWorktree, page: pageId }
         await callRuntimeRpc(
@@ -195,6 +222,9 @@ export function useRemoteBrowserPageInput({
           { ...params, button, ...(modifiers ? { modifiers } : {}) },
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
         )
+        if (button === 'left' && !pagePointerOwned && !modifiers) {
+          checkAfterDown({ target, pageId, operationToken })
+        }
       } catch (error) {
         if (isCurrentRemoteOperationToken(operationToken)) {
           if (isRemoteBrowserPageMissingError(error)) {
@@ -249,6 +279,9 @@ export function useRemoteBrowserPageInput({
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
         )
         scheduleRemoteTabInfoRefresh(operationToken, 250)
+        if (event.type !== 'pointercancel' && button === 'left') {
+          await readAfterUp(operationToken)
+        }
       } catch (error) {
         if (isCurrentRemoteOperationToken(operationToken)) {
           if (isRemoteBrowserPageMissingError(error)) {
@@ -278,7 +311,8 @@ export function useRemoteBrowserPageInput({
       isCurrentRemoteOperationToken,
       closeMissingRemotePage,
       scheduleRemoteTabInfoRefresh,
-      setPaneNotice
+      setPaneNotice,
+      closeForPageInput
     })
 
   const hoverRef = useRef<LatestRemoteBrowserInput<RemoteBrowserHoverMove> | null>(null)
@@ -314,7 +348,8 @@ export function useRemoteBrowserPageInput({
     handleRemotePointerMove,
     handleRemoteScreenshotKeyDown,
     handleRemoteScreenshotPaste,
-    handleRemoteTextInput
+    handleRemoteTextInput,
+    selectPopup
   }
 }
 
