@@ -2,6 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
+import type { LoopSnapshot } from '../../src/shared/fork-loops/loop-types'
+import { LOCAL_ARTIFACT_CHANNELS } from '../../src/shared/local-artifacts'
 import { expect, test } from './helpers/quirky-app'
 import {
   getActiveWorktreeId,
@@ -99,7 +101,10 @@ for (const theme of ['dark', 'light'] as const) {
     await capture(page, testInfo, 'loops-empty')
     await tool(page, 'session-info').click()
     await expect(page.locator('[data-dock-slot="bottom-right"]')).toBeVisible()
-    await page.getByRole('separator', { name: 'Resize left column' }).press('ArrowRight')
+    const leftResize = page.getByRole('separator', { name: 'Resize left column', exact: true })
+    const widthBeforeResize = Number(await leftResize.getAttribute('aria-valuenow'))
+    await leftResize.press('ArrowRight')
+    await expect(leftResize).toHaveAttribute('aria-valuenow', String(widthBeforeResize + 12))
     const leftWidth = await page
       .locator('[data-dock-slot="left-top"]')
       .evaluate((node) => node.getBoundingClientRect().width)
@@ -107,6 +112,32 @@ for (const theme of ['dark', 'light'] as const) {
     if (!id) {
       throw new Error('No seeded workspace opened')
     }
+    await page.evaluate((loop) => window.__store?.getState().applyLoopSnapshot(loop), {
+      id: 'acceptance-loop',
+      worktreeId: id,
+      name: 'Review changed files',
+      agent: 'codex',
+      preset: 'until-done',
+      config: {
+        promptSource: { kind: 'repeat', body: 'Review changed files.' },
+        pacing: { kind: 'on-idle' },
+        sessionPolicy: 'fresh',
+        done: {},
+        caps: { maxIterations: 5 },
+        noProgress: false,
+        checkpointCommits: false,
+        askBeforeNext: false,
+        resumeAtLimitReset: false
+      },
+      state: 'paused',
+      iterationsCompleted: 2,
+      detached: false,
+      skippedTicks: 0,
+      activeMs: 100,
+      recentIterations: []
+    } satisfies LoopSnapshot)
+    await expect(bottom.getByRole('button', { name: /Review changed files/ })).toContainText('2/5')
+    await capture(page, testInfo, 'loops-populated')
     const tabs = (await getWorktreeTabs(page, id)).map((tab) => tab.id)
     await capture(page, testInfo, 'workspace-default')
 
@@ -114,7 +145,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.locator('[data-dock-page]')).toBeVisible()
     await expect(bottom).not.toBeVisible()
     await expect(page.locator('[data-rail-stripe]')).toHaveCount(2)
-    await capture(page, testInfo, 'automations-page')
+    await capture(page, testInfo, 'automations-empty')
     await page.keyboard.press('Escape')
     await expect(bottom).toBeVisible()
     expect(
@@ -123,6 +154,36 @@ for (const theme of ['dark', 'light'] as const) {
         .evaluate((node) => node.getBoundingClientRect().width)
     ).toBe(leftWidth)
     expect((await getWorktreeTabs(page, id)).map((tab) => tab.id)).toEqual(tabs)
+
+    const automationName = 'Review changed files each morning'
+    await page.evaluate(async (name) => {
+      const repo = window.__store?.getState().repos[0]
+      if (!repo) {
+        throw new Error('No project for the automation fixture')
+      }
+      const result = await window.api.runtime.call({
+        method: 'automation.create',
+        params: {
+          name,
+          prompt: 'Review changed files.',
+          agentId: 'codex',
+          repo: `id:${repo.id}`,
+          workspaceMode: 'new_per_run',
+          reuseSession: false,
+          timezone: 'UTC',
+          rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+          dtstart: Date.now(),
+          enabled: false,
+          missedRunGraceMinutes: 720
+        }
+      })
+      if (!result.ok) {
+        throw new Error(result.error.message)
+      }
+    }, automationName)
+    await railPage(page, 'automations').click()
+    await expect(page.getByText(automationName, { exact: true })).toBeVisible()
+    await capture(page, testInfo, 'automations-populated')
 
     const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
     const activeProfileId = await page.evaluate(
@@ -135,7 +196,12 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByText('rail-sample.md', { exact: true })).toBeVisible()
     await capture(page, testInfo, 'artifacts-page')
     await page.getByRole('checkbox', { name: 'Select rail-sample.md', exact: true }).click()
-    await expect(page.getByText('1 selected', { exact: true })).toBeVisible()
+    await expect(
+      page
+        .locator('[data-dock-page]')
+        .getByRole('status')
+        .filter({ hasText: /^1 selected$/ })
+    ).toHaveCount(1)
     await capture(page, testInfo, 'artifacts-selection')
     const search = page.getByPlaceholder('Search artifacts')
     await search.fill('unmatched artifact')
@@ -150,6 +216,28 @@ for (const theme of ['dark', 'light'] as const) {
     await waitForSessionReady(page)
     await expect(page.locator('[data-dock-page]')).toHaveCount(0)
     await expect(bottom).toBeVisible()
+
+    const release = 'test:release-rail-artifact-listing'
+    await electronApp.evaluate(
+      ({ ipcMain }, { channel, releaseEvent }) => {
+        const { promise, resolve } = Promise.withResolvers<{ status: 'permission-denied' }>()
+        ipcMain.once(releaseEvent, () => resolve({ status: 'permission-denied' }))
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, () => promise)
+      },
+      { channel: LOCAL_ARTIFACT_CHANNELS.list, releaseEvent: release }
+    )
+    await railPage(page, 'artifacts').click()
+    await expect(page.getByText('Loading artifacts', { exact: true })).toBeVisible()
+    await capture(page, testInfo, 'artifacts-loading')
+    await electronApp.evaluate(({ ipcMain }, releaseEvent) => {
+      ipcMain.emit(releaseEvent)
+    }, release)
+    await expect(
+      page.getByText('Could not read the artifacts folder (permission denied).')
+    ).toBeVisible()
+    await capture(page, testInfo, 'artifacts-error')
+    await railPage(page, 'artifacts').click()
 
     const transfer = await page.evaluateHandle(() => new DataTransfer())
     await tool(page, 'issues').dispatchEvent('dragstart', { dataTransfer: transfer })
