@@ -5,6 +5,7 @@ import { IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS } from './session-termination-c
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { TerminalHost } from './terminal-host'
 import type { TuiAgent } from '../../shared/tui-agent'
+import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../shared/terminal-exit-cause'
 
 const killWithDescendantSweepMock = vi.hoisted(() => vi.fn())
 vi.mock('../pty-descendant-termination', () => ({
@@ -455,6 +456,28 @@ describe('TerminalHost', () => {
       lastSubprocess._onExitCb?.(137)
       await immediate
       expect(host.listSessions()).toHaveLength(0)
+    })
+
+    it('rejects a physical exit wait when contact with the host is lost', async () => {
+      const options = {
+        sessionId: 'session-1',
+        cols: 80,
+        rows: 24,
+        streamClient: { onData: vi.fn(), onExit: vi.fn() }
+      }
+      const first = await host.createOrAttach(options)
+      lastSubprocess.forceKill = vi.fn()
+      const killed = expect(host.kill(options.sessionId, { immediate: true })).rejects.toThrow(
+        'Unverified PTY process exit'
+      )
+      await Promise.resolve()
+      lastSubprocess._onExitCb?.(UNVERIFIED_PROCESS_EXIT_CODE)
+      const replace = host.createOrAttach(options)
+
+      await killed
+      const replacement = await replace
+      expect(replacement.isNew).toBe(true)
+      expect(replacement.incarnationId).not.toBe(first.incarnationId)
     })
 
     it('retains an immediate-kill session when physical exit times out', async () => {

@@ -1,5 +1,4 @@
-import { Suspense, useCallback, useMemo } from 'react'
-import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
+import { useCallback, useMemo } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store'
 import TabBar from '../tab-bar/TabBar'
@@ -13,7 +12,6 @@ import { getTabPaneBodyDroppableId, type HoveredTabInsertion } from './useTabDra
 import { tabGroupBodyAnchorName } from './tab-group-body-anchor'
 import { registerTabGroupBody } from './tab-group-body-geometry'
 import { observeTabGroupBodyGridSize } from '@/runtime/sync-runtime-graph'
-import { translate } from '@/i18n/i18n'
 import type { TabGroup } from '../../../../shared/tab-types'
 import type { ClientHostedBrowserRow } from '../../../../shared/client-hosted-browser-rows'
 import { useClientHostedBrowserRows } from '@/lib/pane-manager/client-hosted-browser-row-state'
@@ -22,9 +20,8 @@ import { useEditorGroupFileDropOwner } from '../editor/use-editor-group-file-dro
 import { cn } from '@/lib/utils'
 import { useHiddenSessionTabGuard } from '@/fork-workstreams/use-hidden-session-tab-guard'
 import { PluginMainTab } from '../plugin-tab/PluginMainTab'
+import { TabGroupEditorSlot } from './TabGroupEditorSlot'
 
-import { EditorRevealFlash } from './EditorRevealFlash'
-const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
 
@@ -348,29 +345,14 @@ export default function TabGroupPanel({
           activeTab.contentType !== 'browser' &&
           activeTab.contentType !== 'simulator' &&
           activeTab.contentType !== 'plugin' && (
-            // Why: a capture-phase owner, so Monaco never sees the drop and the file opens as a tab here.
-            <div ref={attachEditorFileDropOwner} className="absolute inset-0 flex min-h-0 min-w-0">
-              {/* Why: split groups render editor content in a plain relative pane body, not the legacy Terminal.tsx flex column. */}
-              <Suspense
-                fallback={
-                  <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-                    {translate(
-                      'auto.components.tab.group.TabGroupPanel.814fb04c43',
-                      'Loading editor...'
-                    )}
-                  </div>
-                }
-              >
-                <EditorPanel
-                  activeFileId={activeTab.entityId}
-                  activeViewStateId={activeTab.id}
-                  isVisible={isVisible}
-                  isCmdSaveOwner={isFocused}
-                  markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-                />
-              </Suspense>
-              <EditorRevealFlash viewStateId={activeTab.id} />
-            </div>
+            <TabGroupEditorSlot
+              activeFileId={activeTab.entityId}
+              activeViewStateId={activeTab.id}
+              isVisible={isVisible}
+              isFocused={isFocused}
+              markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+              attachEditorFileDropOwner={attachEditorFileDropOwner}
+            />
           )}
 
         {/* Why: every plugin tab in the group stays mounted so switching tabs never reloads its frame. */}

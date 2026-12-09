@@ -55,7 +55,7 @@ afterEach(() => {
 describe('handleRichMarkdownLinkShortcut', () => {
   it('opens the html-superscript action bubble for a citation NodeSelection', () => {
     const source = '<sup><a href="https://example.com">1</a></sup>'
-    const { editor, context, root } = createEditor(`See note ${source}.`)
+    const { editor, root } = createEditor(`See note ${source}.`)
     try {
       let citationPos = -1
       editor.state.doc.descendants((node, pos) => {
@@ -74,7 +74,6 @@ describe('handleRichMarkdownLinkShortcut', () => {
       const handled = handleRichMarkdownLinkShortcut({
         editor,
         event: keyEvent(),
-        htmlSuperscriptLinkContext: context,
         isEditing: false,
         isMac: true,
         root,
@@ -98,7 +97,7 @@ describe('handleRichMarkdownLinkShortcut', () => {
   })
 
   it('opens an editable markdown bubble when there is no link selection', () => {
-    const { editor, context, root } = createEditor('plain text')
+    const { editor, root } = createEditor('plain text')
     try {
       editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1)))
       const setLinkBubble = vi.fn()
@@ -107,7 +106,6 @@ describe('handleRichMarkdownLinkShortcut', () => {
       handleRichMarkdownLinkShortcut({
         editor,
         event: keyEvent(),
-        htmlSuperscriptLinkContext: context,
         isEditing: false,
         isMac: true,
         root,

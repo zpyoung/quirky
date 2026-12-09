@@ -379,7 +379,7 @@ describe('synthetic outcome payloads through real sidebar and header actions', (
         fireEvent.click(within(panel).getByRole('button', { name: '1 succeeded' }))
       }
       if (interaction === 'evicted') {
-        for (let index = 0; index < 21; index++) {
+        for (let index = 0; index < 65; index++) {
           setWithLRU(scrollTopCache, `ordinary-${index}`, index)
         }
       }

@@ -26,6 +26,8 @@ import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { MonacoMarkdownAnnotationOverlay } from './MonacoMarkdownAnnotationOverlay'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
+import { useEditorModelRekeyCarry } from './editor-model-rekey-carry'
+import { useNewModelLineEnding } from './editor-new-model-line-ending'
 
 type MonacoEditorProps = {
   fileId: string
@@ -46,6 +48,8 @@ type MonacoEditorProps = {
   markdownAnnotationsEnabled?: boolean
   conflictDecorationsEnabled?: boolean
   readOnly?: boolean
+  // Why: shows another tab's record read-only; never moves its cursor line or takes its reveals.
+  passiveMirror?: boolean
   liveTail?: boolean
   autoHeight?: boolean
 }
@@ -68,6 +72,7 @@ export default function MonacoEditor({
   markdownAnnotationsEnabled = false,
   conflictDecorationsEnabled = false,
   readOnly = false,
+  passiveMirror = false,
   liveTail = false,
   autoHeight = false
 }: MonacoEditorProps): React.JSX.Element {
@@ -109,6 +114,8 @@ export default function MonacoEditor({
     () => toEditorModelUri(filePath, modelOwnerKey),
     [filePath, modelOwnerKey]
   )
+  useEditorModelRekeyCarry(fileId, modelUri)
+  useNewModelLineEnding(mountedEditor, modelUri, fileId, language)
   const estimatedAutoHeight = useMemo(() => {
     if (!autoHeight) {
       return null
@@ -199,6 +206,7 @@ export default function MonacoEditor({
     modelOwnerKey,
     viewStateKey,
     viewStateId,
+    passiveMirror,
     worktreeId,
     autoHeight,
     autoHeightLineHeight,

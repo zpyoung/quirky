@@ -1,5 +1,7 @@
 import { PhysicalExitTracker } from '../../shared/physical-exit-tracker'
 import type { SubprocessHandle } from './session-subprocess-handle'
+import { isProvenProcessExit } from '../../shared/terminal-exit-cause'
+import type { TuiAgent } from '../../shared/tui-agent'
 import {
   IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS,
   SESSION_FORCE_KILL_RETRY_MS
@@ -25,7 +27,8 @@ export class SessionTerminationController {
   private killTimer: ReturnType<typeof setTimeout> | null = null
   private forceKillRequest: Promise<void> | null = null
   private subprocessDisposed = false
-  private readonly physicalExit = new PhysicalExitTracker()
+  private readonly exitNotice = new PhysicalExitTracker()
+  private exitCode: number | undefined
 
   constructor(private readonly deps: SessionTerminationControllerDeps) {}
 
@@ -45,8 +48,9 @@ export class SessionTerminationController {
     return this._isTerminating && !this.gaveUp
   }
 
-  markPhysicalExit(): void {
-    this.physicalExit.markExited()
+  recordExitNotice(code: number): void {
+    this.exitCode = code
+    this.exitNotice.markExited()
   }
 
   clearTerminating(): void {
@@ -96,6 +100,7 @@ export class SessionTerminationController {
     timeoutMs = IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS
   ): Promise<void> {
     if (this.deps.isExited()) {
+      this.assertExitVerified()
       return
     }
     if (!this.blocksProducerPause) {
@@ -206,7 +211,7 @@ export class SessionTerminationController {
       }
       if (attempt + 1 < SESSION_FORCE_KILL_MAX_ATTEMPTS) {
         try {
-          await this.physicalExit.waitForExit(
+          await this.exitNotice.waitForExit(
             SESSION_FORCE_KILL_RETRY_MS,
             () => new Error(`Retrying force-kill for PTY ${this.deps.sessionId}`)
           )
@@ -219,11 +224,17 @@ export class SessionTerminationController {
     throw lastError
   }
 
-  private waitForPhysicalExit(timeoutMs: number): Promise<void> {
-    // Why: timed-out destructive retries must detach from an unkillable child, else each retry stays retained until it exits.
-    return this.physicalExit.waitForExit(
+  private async waitForPhysicalExit(timeoutMs: number): Promise<void> {
+    await this.exitNotice.waitForExit(
       timeoutMs,
       () => new Error(`Timed out waiting for PTY process exit: ${this.deps.sessionId}`)
     )
+    this.assertExitVerified()
+  }
+
+  private assertExitVerified(): void {
+    if (this.exitCode !== undefined && !isProvenProcessExit(this.exitCode)) {
+      throw new Error(`Unverified PTY process exit: ${this.deps.sessionId}`)
+    }
   }
 }

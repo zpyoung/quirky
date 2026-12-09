@@ -32,7 +32,7 @@ test('@golden opens, edits, saves, and reopens a tracked file', async ({
   const explorer = quirkyPage.locator('[data-quirky-explorer-shell]')
   // Why: after save the row's full text is "README.md M" from the git badge.
   const readmeRow = explorer.locator('[data-file-explorer-row]').filter({
-    has: quirkyPage.locator('[data-file-explorer-row-name]').getByText(README_PATH, { exact: true })
+    has: quirkyPage.getByText(README_PATH, { exact: true })
   })
   await expect(readmeRow).toBeVisible({ timeout: 10_000 })
   await readmeRow.click()

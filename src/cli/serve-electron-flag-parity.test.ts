@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeServeModeArgv } from '../main/startup/serve-mode-argv'
+import { getServeOptions } from '../main/startup/serve-options'
 import { BOOLEAN_FLAGS } from './args'
 import { SERVE_COMMAND_SPECS } from './specs/serve'
 
@@ -7,27 +8,39 @@ import { SERVE_COMMAND_SPECS } from './specs/serve'
 // the main tsconfig cannot import the CLI project, so the parity check has to run from the CLI side.
 // It fails when `quirky serve` grows a flag that a direct `<binary> serve …` launch would silently drop (#12677).
 
-// Global flags with no `--serve-*` counterpart:
+// CLI flags with no `--serve-*` counterpart:
 // - help: a help launch is refused outright, not translated (see serve-mode-argv's HELP_FLAGS).
 // - pairing-code / environment: nothing in src/main reads them, so they ride through untouched.
 // - force: overrides the CLI's own pre-exec check; a direct `<binary> serve` launch has none to override.
 // - supervise: the CLI is the supervisor; a direct `<binary> serve` launch has no parent to restart it.
-const UNTRANSLATED_GLOBAL_FLAGS = new Set([
+// - bind: only quirkyd accepts it; Electron must refuse to start rather than ignore it.
+const UNTRANSLATED_FLAGS = new Set([
   'help',
   'pairing-code',
   'environment',
   'force',
-  'supervise'
+  'supervise',
+  'bind'
 ])
 
 const serveSpec = SERVE_COMMAND_SPECS.find((spec) => spec.path.join(' ') === 'serve')
 const translatedFlags = [...new Set(serveSpec?.allowedFlags ?? [])].filter(
-  (flag) => !UNTRANSLATED_GLOBAL_FLAGS.has(flag)
+  (flag) => !UNTRANSLATED_FLAGS.has(flag)
 )
 
 describe('serve flag parity between the CLI spec and the Electron argv rewrite', () => {
   it('has a serve spec to compare against', () => {
     expect(translatedFlags.length).toBeGreaterThan(0)
+  })
+
+  it.each([
+    { args: ['serve', '--bind', '127.0.0.1'] },
+    { args: ['--bind', '127.0.0.1', 'serve'] },
+    { args: ['--serve', '--serve-bind=127.0.0.1'] }
+  ])('rejects $args instead of starting Electron on its default bind', ({ args }) => {
+    const argv = normalizeServeModeArgv(['/AppRun', ...args])
+    expect(argv).toContain('--serve')
+    expect(() => getServeOptions(argv)).toThrow('--bind requires quirkyd')
   })
 
   it.each(translatedFlags)('rewrites CLI-form --%s into the --serve-* form', (flag) => {

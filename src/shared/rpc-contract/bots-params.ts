@@ -1,0 +1,91 @@
+import { z } from 'zod'
+import { BOT_INSTRUCTIONS_MAX, BOT_NAME_MAX } from '../bots/bot-limits'
+import {
+  BOT_CHANNEL_VALUES,
+  type BotChat,
+  type BotDefinition,
+  type BotDraft,
+  type BotItem,
+  type BotItemActivity,
+  type BotUsage,
+  type BotWait
+} from '../bots/bot-types'
+
+const NonEmpty = z.string().trim().min(1)
+const Empty = z.object({}).strict()
+const BotId = z.object({ botId: NonEmpty }).strict()
+
+/** One bot as the Bots section lists it. */
+export type BotSummary = {
+  bot: BotDefinition
+  openItems: number
+  needsYou: number
+  working: boolean
+  newestLine: string | null
+  lastActiveAt: number | null
+}
+
+export const BotsListParams = Empty
+export type BotsListResult = { bots: BotSummary[]; allPaused: boolean; drafts: BotDraft[] }
+
+export const BotsGetParams = BotId
+export type BotMemoryHistoryEntry = {
+  id: string
+  at: number
+  kind: string
+  summary: string
+  undone: boolean
+}
+export type BotsGetResult = {
+  bot: BotDefinition
+  allPaused: boolean
+  items: BotItem[]
+  chats: BotChat[]
+  waits: BotWait[]
+  usage: BotUsage
+  memory: string
+  journal: string[]
+  history: BotMemoryHistoryEntry[]
+  tidyUp: { lastSlot: number; lastResult: string } | null
+  queued: number
+  homeChatId: string | null
+}
+
+export const BotsItemParams = z.object({ itemId: NonEmpty }).strict()
+export type BotsItemResult = { item: BotItem; activity: BotItemActivity[]; waits: BotWait[] }
+
+/** Creating a bot sends exactly the words you were shown; a draft id marks the avatar's draft created. */
+export const BotsCreateParams = z
+  .object({
+    draftId: NonEmpty.optional(),
+    name: z.string().trim().min(1).max(BOT_NAME_MAX),
+    instructions: z.string().trim().min(1).max(BOT_INSTRUCTIONS_MAX),
+    channels: z.array(z.enum(BOT_CHANNEL_VALUES)).max(BOT_CHANNEL_VALUES.length),
+    template: NonEmpty.nullable().optional()
+  })
+  .strict()
+export type BotsCreateResult = { bot: BotDefinition }
+
+export const BotsDraftCancelParams = z.object({ draftId: NonEmpty }).strict()
+
+export const BotsUpdateParams = z
+  .object({
+    botId: NonEmpty,
+    name: z.string().trim().min(1).max(BOT_NAME_MAX).optional(),
+    instructions: z.string().trim().min(1).max(BOT_INSTRUCTIONS_MAX).optional(),
+    channels: z.array(z.enum(BOT_CHANNEL_VALUES)).max(BOT_CHANNEL_VALUES.length).optional(),
+    model: z.string().trim().min(1).nullable().optional()
+  })
+  .strict()
+export type BotsBotResult = { bot: BotDefinition }
+
+export const BotsSetPausedParams = z.object({ botId: NonEmpty, paused: z.boolean() }).strict()
+export const BotsSetAllPausedParams = z.object({ paused: z.boolean() }).strict()
+export const BotsDeleteParams = BotId
+export const BotsScheduleParams = BotId
+export const BotsItemResumeParams = z.object({ itemId: NonEmpty }).strict()
+export const BotsMemoryUndoParams = z.object({ botId: NonEmpty, rowId: NonEmpty }).strict()
+export const BotsTidyNowParams = BotId
+export const BotsHomeChatParams = BotId
+export type BotsHomeChatResult = { sessionId: string; tabId: string | null; worktreeId: string }
+export type BotsOkResult = { ok: boolean; result?: string }

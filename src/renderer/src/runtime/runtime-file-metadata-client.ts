@@ -4,6 +4,7 @@ import { assertLocalFilesystemFallbackAllowed, getRemoteFileArgs } from './runti
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../shared/local-file-access'
+import type { PathStat } from '../../../shared/path-stat'
 import { localAccess } from './runtime-file-read-client'
 
 export async function listRuntimeMarkdownDocuments(
@@ -29,7 +30,7 @@ export async function statRuntimePath(
   context: RuntimeFileOperationArgs,
   absolutePath: string,
   access?: LocalFileAccess
-): Promise<{ size: number; isDirectory: boolean; mtime: number }> {
+): Promise<PathStat> {
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
@@ -39,7 +40,7 @@ export async function statRuntimePath(
       ...localAccess(context.connectionId, access)
     })
   }
-  return callRuntimeRpc<{ size: number; isDirectory: boolean; mtime: number }>(
+  return callRuntimeRpc<PathStat>(
     remoteArgs.target,
     'files.stat',
     { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },

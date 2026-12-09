@@ -28,6 +28,7 @@ import { initializeTerminalScopes } from './terminal-scopes-runtime'
 import { isNativePtyException } from './daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './daemon-scope-death-watch'
 import { createDaemonShutdownDeadline } from './daemon-shutdown-deadline'
+import { consumeStandaloneTerminalHostEnvironment } from './pty-subprocess/standalone-terminal-host-path'
 
 export type ParsedDaemonArgs = {
   socketPath: string
@@ -110,6 +111,8 @@ export function parseArgs(argv: string[]): ParsedDaemonArgs {
 }
 
 async function main(): Promise<void> {
+  consumeStandaloneTerminalHostEnvironment()
+
   // Why: the parent captures daemon startup stderr then destroys its end of the
   // pipe once the daemon is ready. A later write here (e.g. the uncaughtException
   // console.error below) would then hit a broken pipe and emit 'error' on

@@ -11,6 +11,7 @@ import {
   quirkydNodeRuntimeRelativePath
 } from '../../shared/quirkyd-artifacts'
 import { NODE_RUNTIME_PIN, nodeRuntimeAsset } from '../../shared/node-runtime-pin'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 
 export class QuirkydBundledRuntimeError extends Error {}
 export const QUIRKYD_BUNDLED_LAUNCHER_ENV = 'QUIRKY_BUNDLED_LAUNCHER_CHANNEL'
@@ -56,17 +57,25 @@ export function resolveBundledQuirkydRuntime(directory: string): string | null {
 
 /** The running entry's real slot, resolved as the handoff does, so a symlinked quirkyd.js is checked. */
 export function resolveBundledQuirkydSlot(script = process.argv[1]): string {
-  return resolveQuirkydInstallRoot(script && realpathSync(script))
+  return resolveQuirkydInstallRoot(
+    isBunCompiledExecutable(script) ? script : script && realpathSync(script)
+  )
 }
 
-/** True only inside the pinned runtime a packaged slot names. */
+/** True only inside the compiled slot or the pinned Node runtime a slot names. */
 export function isRunningAsBundledQuirkydRuntime(directory: string): boolean {
+  if (isBunCompiledExecutable()) {
+    return directory === resolveQuirkydInstallRoot()
+  }
   const runtime = resolveBundledQuirkydRuntime(directory)
   return runtime !== null && realpathSync(process.execPath) === realpathSync(runtime)
 }
 
 /** Refuse an old or substituted runtime before the server opens any profile state. */
 export function assertQuirkydServerRuntime(): void {
+  if (isBunCompiledExecutable()) {
+    return
+  }
   if (Number(process.versions.node.split('.')[0]) < 18) {
     throw new QuirkydBundledRuntimeError('The Quirky server requires Node.js 18 or newer')
   }

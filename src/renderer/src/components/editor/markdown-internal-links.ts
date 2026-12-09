@@ -1,4 +1,5 @@
 import {
+  escapeLiteralPercent,
   filesystemPathHrefToFileUri,
   filesystemPathToFileUri,
   fileUriToFilesystemPath
@@ -25,6 +26,7 @@ export type MarkdownLinkTarget =
       relativePath: string
       line?: number
       column?: number
+      anchor?: string
     }
   | {
       kind: 'file'
@@ -80,6 +82,10 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
+function hasEmptyBasename(path: string): boolean {
+  return path === '' || path.endsWith('/') || path.endsWith('\\') || /^[A-Za-z]:$/.test(path)
+}
+
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
   try {
     if (isWindowsAbsolutePathLike(rawHref)) {
@@ -132,6 +138,12 @@ export function resolveMarkdownLinkTarget(
   let line = hashParsed?.line ?? undefined
   let column = hashParsed?.column ?? undefined
 
+  // A trailing :line with no file name before it is not a file link, even beside a #L anchor.
+  const trailingLine = extractTrailingLineCol(rawAbsolutePath)
+  if (trailingLine.line !== undefined && hasEmptyBasename(trailingLine.path)) {
+    return null
+  }
+
   let pathForClassification = rawAbsolutePath
   if (line === undefined) {
     const trailing = extractTrailingLineCol(rawAbsolutePath)
@@ -153,7 +165,12 @@ export function resolveMarkdownLinkTarget(
       absolutePath: pathForClassification,
       relativePath,
       line,
-      column
+      column,
+      // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
+      anchor:
+        hashParsed.line !== undefined || resolved.hash.length < 2
+          ? undefined
+          : resolved.hash.slice(1)
     }
   }
 
@@ -162,6 +179,8 @@ export function resolveMarkdownLinkTarget(
       ? computeRelativePath(pathForClassification, worktreeRoot)
       : undefined
 
+  // URL keeps a bare % from hrefs like 100%.md; the OS handoff needs it as %25.
+  resolved.pathname = escapeLiteralPercent(resolved.pathname)
   // Rebuild a file: URI without the line anchor so the OS handler gets a
   // clean path. Use the original resolved URL minus the hash as an
   // approximation; for trailing-colon paths there's no clean URL form,

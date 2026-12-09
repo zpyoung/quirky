@@ -22,8 +22,7 @@ const target: RichMarkdownAnnotationTarget = {
   lineNumber: 1,
   selectedText: 'abc',
   top: 0,
-  buttonTop: 0,
-  buttonLeft: 0
+  buttonTop: 0
 }
 const saved: DiffComment = {
   id: 'saved-note',

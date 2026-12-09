@@ -163,6 +163,10 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'editor.save': uiOnly('Save the active file.', EDITOR_LOCAL),
   'editor.markdownPreview': uiOnly('Show the markdown preview.', EDITOR_LOCAL),
   'editor.toggleWordWrap': uiOnly('Toggle word wrap in the editor.', EDITOR_LOCAL),
+  'editor.toggleChangesView': uiOnly(
+    'Toggle the active file between Edit and Changes.',
+    EDITOR_LOCAL
+  ),
   'editor.copyContext': uiOnly('Copy the editor selection with its file context.', EDITOR_LOCAL),
   'editor.previousChange': uiOnly('Go to the previous change in the editor.', EDITOR_LOCAL),
   'editor.nextChange': uiOnly('Go to the next change in the editor.', EDITOR_LOCAL),
@@ -189,6 +193,16 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
     'Delete the selected file.',
     'acts on the focused explorer selection; use `quirky file ...`',
     { destructive: { category: 'file-overwrite-delete' } }
+  ),
+
+  'fileExplorer.toggleDotfiles': uiOnly(
+    'Show or hide dotfiles in the file explorer.',
+    'focus-local to the file explorer; use `quirky file ...`'
+  ),
+
+  'fileExplorer.search': uiOnly(
+    'Search file names and contents in the workspace.',
+    'focus-local to the right panel; use `quirky file ...`'
   ),
 
   'settings.search': uiOnly(

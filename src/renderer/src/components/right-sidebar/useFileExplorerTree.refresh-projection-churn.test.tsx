@@ -173,7 +173,8 @@ describe('file explorer directory refresh churn', () => {
       refreshTree: vi.fn().mockResolvedValue('refreshed'),
       resetAndLoad: vi.fn(),
       resetSelection: vi.fn(),
-      setNameFilterQuery: vi.fn()
+      clearNameFilter: vi.fn(),
+      workspaceKey: 'workspace-1'
     }
     const hook = renderHook((props: typeof params) => useFileExplorerTreeLoadEffects(props), {
       initialProps: params

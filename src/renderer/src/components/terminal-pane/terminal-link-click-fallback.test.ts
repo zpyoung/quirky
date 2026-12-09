@@ -147,7 +147,7 @@ describe('createFilePathLinkProvider range bounds', () => {
     await flushAsyncWork()
 
     expect(opened).toBe(true)
-    expect(openFilePathMock).toHaveBeenCalledWith('/tmp/package.json', 'local')
+    expect(openFilePathMock).toHaveBeenCalledWith('/tmp/package.json', 'local', undefined)
     expect(openFileMock).not.toHaveBeenCalled()
   })
 
@@ -347,7 +347,8 @@ describe('createFilePathLinkProvider range bounds', () => {
 
     expect(openFilePathMock).toHaveBeenCalledWith(
       '/private/tmp/quirky-setup-e2e.hOW01f/workspaces/test-wt-5/mobile/packages/expo-two-way-audio/android/src/main/java/expo/modules/twowayaudio/ExpoTwoWayAudioLifeCycleListener.kt',
-      'local'
+      'local',
+      undefined
     )
     expect(preventDefault).toHaveBeenCalled()
     expect(stopPropagation).toHaveBeenCalled()
@@ -578,7 +579,7 @@ describe('createFilePathLinkProvider range bounds', () => {
       makeBufferLine('modules/twowaya'),
       makeBufferLine('udio/ExpoTwoWay'),
       makeBufferLine('AudioLifeCycleL'),
-      makeBufferLine('istener.kt')
+      makeBufferLine('istener.kt:12:3')
     ]
 
     const opened = openFilePathLinkAtBufferPosition(makeBuffer(rows), { x: 4, y: 12 }, 15, {
@@ -593,7 +594,8 @@ describe('createFilePathLinkProvider range bounds', () => {
     expect(opened).toBe(true)
     expect(openFilePathMock).toHaveBeenCalledWith(
       '/private/tmp/quirky-setup-e2e.hOW01f/workspaces/test-wt-5/mobile/packages/expo-two-way-audio/android/src/main/java/expo/modules/twowayaudio/ExpoTwoWayAudioLifeCycleListener.kt',
-      'local'
+      'local',
+      { line: 12, column: 3 }
     )
   })
 

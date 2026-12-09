@@ -207,7 +207,7 @@ export function findEditablePrimarySelectionPasteTarget(
   if (!(target instanceof Element)) {
     return null
   }
-  if (target.closest(INPUT_PROXY_SELECTOR)) {
+  if (target.closest(`${INPUT_PROXY_SELECTOR}, .rich-markdown-editor a`)) {
     return null
   }
 

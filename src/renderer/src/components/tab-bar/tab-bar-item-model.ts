@@ -6,6 +6,7 @@ import { resolveTerminalTabTitle } from '../../../../shared/tab-title-resolution
 import type { OpenFile } from '../../store/slices/editor'
 import { getEditorDisplayLabel } from '@/components/editor/editor-labels'
 import { normalizeRelativePath } from '@/lib/path'
+import { getPathDecoration } from '../../../../shared/git-path-decoration'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { getBrowserTabLabel } from './BrowserTab'
 import type { DropIndicator } from './drop-indicator'
@@ -73,7 +74,7 @@ export function resolveEditorTabGitStatus(
   if (file.relativePath === 'All Changes' || isVirtualEditorFile(file)) {
     return null
   }
-  return statusByRelativePath.get(normalizeRelativePath(file.relativePath)) ?? null
+  return getPathDecoration(statusByRelativePath, normalizeRelativePath(file.relativePath))
 }
 
 export function getTabDragLabel(item: TabBarItem, generatedTitlesEnabled: boolean): string {
@@ -305,7 +306,7 @@ export function buildTabStripLayoutKey(
         isExpanded: expandedPaneByTabId[item.id] === true,
         status:
           item.type === 'editor'
-            ? (statusByRelativePath.get(normalizeRelativePath(item.data.relativePath)) ?? null)
+            ? getPathDecoration(statusByRelativePath, normalizeRelativePath(item.data.relativePath))
             : null
       })
     )

@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { venvInterpreterSegments } from '../../shared/notebook-venv-location'
 
 const { runProcessMock } = vi.hoisted(() => ({ runProcessMock: vi.fn() }))
 vi.mock('@quirky/process-host', () => ({ runProcess: runProcessMock }))
@@ -46,6 +47,19 @@ describe('findWorkspaceInterpreters', () => {
       join('/repo/.conda/python.exe')
     ])
   })
+})
+
+it('stays inside the workspace root by whole segments, not by a ".." name prefix', () => {
+  const parent = resolve('/quirky-notebook-fixture')
+  const root = join(parent, 'demo')
+  const rootPython = join(root, '.venv', ...venvInterpreterSegments(false))
+  const parentPython = join(parent, '.venv', ...venvInterpreterSegments(false))
+  const find = (notebook: string, workspaceRoot = root): string[] =>
+    findWorkspaceInterpreters(notebook, workspaceRoot, 'darwin', existing(rootPython, parentPython))
+
+  expect(find(join(root, '..notes', 'book.ipynb'))).toEqual([rootPython])
+  expect(find(`${root}/../other/book.ipynb`)).toEqual([])
+  expect(find(join(root, 'notes', 'book.ipynb'), `${parent}/x/../demo`)).toEqual([rootPython])
 })
 
 describe('listPythonEnvironments', () => {

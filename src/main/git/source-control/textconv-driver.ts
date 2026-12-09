@@ -1,13 +1,15 @@
-import * as path from 'node:path'
 import type { GitRuntimeOptions } from '../git-runtime-options'
 import { gitReadOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 import { gitReportedPath } from './git-pathspec'
-import { PREVIEWABLE_BINARY_MIME_TYPES } from './previewable-binary-mime-types'
+import {
+  IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
+  filePreviewExtension
+} from '../../../shared/file-preview-kind'
 
 /** Image/PDF diffs preview the stored bytes, so a diff driver must not replace them. */
 export function isImageOrPdfPreviewPath(filePath: string): boolean {
-  return !!PREVIEWABLE_BINARY_MIME_TYPES[path.extname(filePath).toLowerCase()]
+  return !!IMAGE_AND_PDF_PREVIEW_MIME_TYPES[filePreviewExtension(filePath)]
 }
 
 /** Whether the path's `diff=<driver>` sets `textconv`; never rejects. */

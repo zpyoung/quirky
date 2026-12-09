@@ -6,6 +6,8 @@ import { WorktreeOpenInMenuItems } from '@/components/sidebar/WorktreeOpenInMenu
 import { FileExplorerToolbar } from './FileExplorerToolbar'
 import { visit, type ReactElementLike } from './file-explorer-element-tree-test-harness'
 
+vi.mock('@/hooks/useShortcutLabel', () => ({ useOptionalShortcutLabel: () => null }))
+
 function findRefreshButton(node: unknown): ReactElementLike {
   let found: ReactElementLike | null = null
   visit(node, (entry) => {
@@ -74,7 +76,11 @@ function findGitIgnoredMenuItem(node: unknown): ReactElementLike {
 function findDotfilesMenuItem(node: unknown): ReactElementLike {
   let found: ReactElementLike | null = null
   visit(node, (entry) => {
-    if (entry.type === DropdownMenuCheckboxItem && entry.props.children === 'Show Dotfiles') {
+    if (
+      entry.type === DropdownMenuCheckboxItem &&
+      (Array.isArray(entry.props.children) ? entry.props.children[0] : entry.props.children) ===
+        'Show Dotfiles'
+    ) {
       found = entry
     }
   })
@@ -172,6 +178,9 @@ function makeToolbar(overrides: Partial<Parameters<typeof FileExplorerToolbar>[0
     onToggleGitIgnoredFiles: vi.fn(),
     showDotfiles: true,
     onToggleDotfiles: vi.fn(),
+    searchOpen: false,
+    hasActiveSearchFilters: false,
+    onToggleSearch: vi.fn(),
     ...overrides
   })
 }
@@ -316,6 +325,7 @@ describe('FileExplorerToolbar', () => {
     const element = makeToolbar()
 
     expect(getToolbarButtonLabels(element)).toEqual([
+      'Search files',
       'Collapse All',
       'Refresh Explorer',
       'More Explorer Actions'
