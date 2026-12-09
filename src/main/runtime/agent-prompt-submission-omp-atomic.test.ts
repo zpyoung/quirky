@@ -67,6 +67,9 @@ type BundledWriter = {
   getPtyAgent: () => 'omp'
   getPtyWriteHostPlatform: () => 'linux'
   createAgentPromptRenderGate: () => null
+  getPtyLifecycleSignal: () => AbortSignal
+  assertLiveTerminalHandleTargetsPty: () => void
+  isPtyStopRequested: () => boolean
   ptysById: Map<string, { launchedAgent: 'omp'; launchAgent: null; foregroundAgent: null }>
   ptyController: { write: (ptyId: string, data: string) => boolean }
   writeTerminalAgentPrompt(
@@ -107,6 +110,7 @@ async function buildBundledWriter(): Promise<BundledWriterConstructor> {
   const exports: Record<string, unknown> = {}
   const module = { exports }
   runInNewContext(chunk.code, {
+    AbortSignal,
     Buffer,
     TextEncoder,
     exports: module.exports,
@@ -186,6 +190,9 @@ describe('OMP agent prompt submission', () => {
     runtime.getPtyAgent = () => 'omp'
     runtime.getPtyWriteHostPlatform = () => 'linux'
     runtime.createAgentPromptRenderGate = () => null
+    runtime.getPtyLifecycleSignal = () => new AbortController().signal
+    runtime.assertLiveTerminalHandleTargetsPty = () => {}
+    runtime.isPtyStopRequested = () => false
     // launch authority already retired and Bun is the foreground process, so only launchedAgent names OMP
     runtime.ptysById = new Map([
       [PTY_ID, { launchedAgent: 'omp', launchAgent: null, foregroundAgent: null }]

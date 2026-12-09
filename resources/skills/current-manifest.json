@@ -212,16 +212,16 @@
     {
       "name": "quirky-orchestration",
       "sourcePath": "skills/quirky-orchestration",
-      "packageDigest": "7b8d29d15b7b85df2060a17af08afde12e021d6df926d6346ed714d349da8325",
+      "packageDigest": "b2bd1355c9b0d8b92d08edd53303c13b3a45b0148354553b0128c6251e8832c2",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3394,
+          "size": 3599,
           "executable": false,
           "classification": "text",
-          "exactSha256": "a4c0bfee61772d73b8093b0859119770971d9924222f52762fa321f8e0a5ab15",
-          "textNormalizedSha256": "a4c0bfee61772d73b8093b0859119770971d9924222f52762fa321f8e0a5ab15",
-          "identitySha256": "a4c0bfee61772d73b8093b0859119770971d9924222f52762fa321f8e0a5ab15"
+          "exactSha256": "ea189adc7c2a259da55317096865c0a0ac497c4a3e07e8cca963d751eb7adc7d",
+          "textNormalizedSha256": "ea189adc7c2a259da55317096865c0a0ac497c4a3e07e8cca963d751eb7adc7d",
+          "identitySha256": "ea189adc7c2a259da55317096865c0a0ac497c4a3e07e8cca963d751eb7adc7d"
         }
       ]
     },

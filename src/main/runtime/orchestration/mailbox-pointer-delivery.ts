@@ -67,9 +67,6 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     if (!this.deps.getTerminalHandleForLeafKey(this.leafKey(leaf))) {
       return
     }
-    if (db.hasOutstandingMailboxDelivery?.(mailboxHandle)) {
-      return
-    }
     // Why the gate lives HERE and not at each caller: this method is the single point at
     // which this subsystem commits to typing the pointer into the pane, and it has four
     // callers (handle delivery, post-probe redelivery, flight settle, and the notification
@@ -118,11 +115,14 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     ) {
       return
     }
+    // An unacknowledged batch defers rather than suppresses: only mail outside it is news.
+    const outstanding = db.getOutstandingMailboxDelivery?.(mailboxHandle) ?? null
     const unread = selectOrchestrationPointerBatch({
       db,
       mailboxHandle,
       waiters,
-      reservedTypes: options.reservedTypes
+      reservedTypes: options.reservedTypes,
+      excludeIds: outstanding?.messageIds
     })
     if (unread.length === 0 || !leaf.writable || !leaf.ptyId) {
       return
@@ -158,6 +158,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       leaf,
       mailboxHandle,
       messages: unread,
+      ackDeliveryId: outstanding?.id,
       newestSequence,
       enterDelayMs: pointerEnterDelayMs(),
       leafKey: this.leafKey(leaf),

@@ -59,6 +59,26 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'skills install': {
     agent: '--agent <names>        Comma-separated install targets; default is detected agents'
   },
+  'orchestration send': {
+    to: '--to <address>         Recipient: run:<id>, dispatch:<id>, @group, term_..., or quirky_session_id:... (workers default to coordinator)',
+    run: '--run <run_id>         Run ID when not inferred from caller or recipient',
+    subject: '--subject <text>       Message subject (required)',
+    body: '--body <text>          Message body text',
+    type: '--type <type>          status (default), dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, or heartbeat',
+    priority: '--priority <level>     Message priority: normal, high, or urgent',
+    'thread-id': '--thread-id <id>       Thread or parent message ID',
+    payload:
+      '--payload <json>       Raw structured payload JSON (prefer --task-id/--dispatch-id/--outcome)',
+    'task-id': '--task-id <id>         Task this message is about',
+    'dispatch-id': '--dispatch-id <id>     Dispatch this message is about',
+    'dispatch-capability': '--dispatch-capability <token> Dispatch capability token (legacy hosts)',
+    outcome: '--outcome <result>     Required with --type worker_done: succeeded or failed',
+    'files-modified':
+      '--files-modified <csv> Comma-separated files changed, saved in the structured payload',
+    'report-path':
+      '--report-path <path>   Path of a longer report, saved in the structured payload',
+    phase: '--phase <text>         Current phase, saved in the structured payload'
+  },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
     read: '--read                 Mark the workspace read, clearing the unread dot'

@@ -288,6 +288,39 @@ describe('orchestration new-worktree workers', () => {
     expect(db.getDispatchContext(task.id)).toBeUndefined()
   })
 
+  describe('from a terminal in a worktree Quirky does not manage', () => {
+    beforeEach(() => {
+      vi.mocked(runtime.showManagedWorktree).mockRejectedValue(new Error('selector_not_found'))
+    })
+
+    it('creates a new-top-level worktree in the explicit repo', async () => {
+      mockCreatedWorktree()
+
+      const { result } = await startWorker({ worktree: 'new-top-level', repo: 'repo' })
+
+      expect(runtime.createManagedWorktree).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repoSelector: 'repo',
+          lineage: expect.objectContaining({ noParent: true, parentWorktree: undefined })
+        })
+      )
+      expect(result).toMatchObject({ state: 'ready' })
+    })
+
+    it.each([
+      ['new-child', { repo: 'repo' }],
+      ['new-top-level', {}]
+    ] as const)('refuses %s without a managed caller worktree', async (worktree, extra) => {
+      const createWorktree = vi.spyOn(runtime, 'createManagedWorktree')
+
+      await expect(startWorker({ worktree, ...extra })).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message: expect.stringContaining('could not be resolved to a git worktree Quirky manages')
+      })
+      expect(createWorktree).not.toHaveBeenCalled()
+    })
+  })
+
   it('injects the execution host CLI command without a Dispatch capability', async () => {
     mockCreatedWorktree()
     vi.mocked(runtime.getTerminalOrchestrationCliCommand).mockReturnValue('quirky-ide')
