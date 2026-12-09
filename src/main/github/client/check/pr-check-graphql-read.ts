@@ -45,7 +45,9 @@ function parseGraphQLErrors(
   payload: unknown
 ): { type?: unknown; message?: unknown; path?: unknown }[] {
   const errors =
-    typeof payload === 'object' && payload !== null ? Reflect.get(payload, 'errors') : undefined
+    typeof payload === 'object' && payload !== null
+      ? Object.getOwnPropertyDescriptor(payload, 'errors')?.value
+      : undefined
   return Array.isArray(errors) ? errors : []
 }
 

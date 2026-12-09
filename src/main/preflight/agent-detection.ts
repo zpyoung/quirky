@@ -153,8 +153,8 @@ const GH_NOT_LOGGED_IN = /no oauth token|not logged in|has expired/i
 const STORED_TOKEN_READ_TIMEOUT_MS = 2_000
 
 function readErrorField(error: unknown, field: string): unknown {
-  return typeof error === 'object' && error !== null && field in error
-    ? Reflect.get(error, field)
+  return typeof error === 'object' && error !== null
+    ? Object.getOwnPropertyDescriptor(error, field)?.value
     : undefined
 }
 
