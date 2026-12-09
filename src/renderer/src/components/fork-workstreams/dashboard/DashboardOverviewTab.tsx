@@ -87,6 +87,7 @@ export function DashboardOverviewTab({
     workstream.todos.length === 0 &&
     workstream.members.length === 0 &&
     (workstream.decisions ?? []).length === 0 &&
+    !stalledWorkers?.length &&
     !hasPipeline
   const liaisonUnavailable = liaisonState === 'stopped' || liaisonState === 'disabled'
 

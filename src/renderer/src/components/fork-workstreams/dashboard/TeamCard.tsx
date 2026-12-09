@@ -8,6 +8,8 @@ import type {
   OrchestratorState,
   WorkstreamStalledWorker
 } from '../../../../../shared/fork-workstreams/workstream-types'
+import { WorkerAutoCloseAction } from './WorkerAutoCloseAction'
+import { openWorkstreamSession } from '../workstream-session-navigation'
 
 const DOT_STATE_BY_PHASE: Record<WorkstreamMemberSession['phase'], AgentDotState> = {
   'needs-you': 'waiting',
@@ -69,7 +71,9 @@ export function TeamCard({
           {workers.map((worker) => {
             const stalled =
               worker.phase === 'working' &&
-              stalledWorkers?.some((entry) => entry.paneKey === worker.paneKey)
+              stalledWorkers?.some(
+                (entry) => entry.sessionId === worker.sessionId || entry.paneKey === worker.paneKey
+              )
             return (
               <li
                 key={worker.sessionId}
@@ -89,11 +93,26 @@ export function TeamCard({
                     ? translate('components.fork-workstreams.dashboard.teamStalled', 'Stalled')
                     : phaseLabel(worker.phase)}
                 </span>
+                <WorkerAutoCloseAction worker={worker} />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => openWorkstreamSession(worker)}
+                >
+                  {translate('components.fork-workstreams.dashboard.teamOpen', 'Open')}
+                </Button>
               </li>
             )
           })}
           {stalledWorkers
-            ?.filter((entry) => !workers.some((worker) => worker.paneKey === entry.paneKey))
+            ?.filter(
+              (entry) =>
+                !workers.some(
+                  (worker) =>
+                    entry.sessionId === worker.sessionId || entry.paneKey === worker.paneKey
+                )
+            )
             .map((worker) => (
               <li key={worker.dispatchId} className="flex items-center gap-2 py-1.5 text-sm">
                 <AgentStateDot state="waiting" />

@@ -16,6 +16,7 @@ type WorkerStall = {
   since: number
   runId?: string
   paneKey: string | null
+  sessionId?: string
 }
 const stallsByDb = new WeakMap<OrchestrationDb, Map<string, WorkerStall>>()
 const stallListeners = new Set<(db: OrchestrationDb, runId: string) => void>()
@@ -55,6 +56,7 @@ export function listStalledWorkers(db: OrchestrationDb, runId: string): Workstre
         dispatchId: stall.dispatchId,
         handle: stall.handle,
         paneKey: stall.paneKey,
+        ...(stall.sessionId ? { sessionId: stall.sessionId } : {}),
         quietMinutes: Math.floor((now - stall.since) / 60_000)
       })
     }
@@ -69,6 +71,8 @@ type TurnSample = {
   turnKey: string
   progress: string | number
   inTool?: boolean
+  /** A structured worker has no public renderer pane matching its dispatch. */
+  sessionId?: string
 }
 
 type Reader = () => TurnSample | null | undefined | Promise<TurnSample | null | undefined>
@@ -155,7 +159,8 @@ export class WorkerStallWatch {
       dispatchId,
       handle: sample.handle,
       since: watch.since,
-      paneKey: dispatch?.assignee_pane_key ?? null,
+      paneKey: sample.sessionId ? null : (dispatch?.assignee_pane_key ?? null),
+      ...(sample.sessionId ? { sessionId: sample.sessionId } : {}),
       ...(dispatch ? { runId: dispatch.run_id } : {})
     }
     let stalls = stallsByDb.get(db)

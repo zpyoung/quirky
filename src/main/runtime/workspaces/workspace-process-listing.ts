@@ -105,6 +105,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
                   db,
                   target: { kind: 'local', dispatch: worker.dispatch },
                   handle: worker.from,
+                  sessionId,
                   turnKey: turn.turnId,
                   progress: turn.providerActivityAt,
                   inTool: Boolean(status.toolName)

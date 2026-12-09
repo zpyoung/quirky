@@ -210,6 +210,7 @@ export type WorkstreamGetParams = { id: string }
 export type WorkstreamStalledWorker = {
   dispatchId: string
   paneKey: string | null
+  sessionId?: string
   quietMinutes: number
   handle: string | null
 }

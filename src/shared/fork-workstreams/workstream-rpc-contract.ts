@@ -178,6 +178,7 @@ export const workstreamGetResult = z.object({
       z.object({
         dispatchId: z.string(),
         paneKey: z.string().nullable(),
+        sessionId: z.string().optional(),
         quietMinutes: z.number().int().min(0),
         handle: z.string().nullable()
       })
