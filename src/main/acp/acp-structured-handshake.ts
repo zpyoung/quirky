@@ -112,8 +112,15 @@ export async function initializeAcpStructuredSession(
   }
   const childStops = kept ? NO_ACP_CHILD_STOPS : await probeAcpChildStops(connection, spec.dialect)
   assertStarting()
-  options.adoptSession(started.response, started.kind === 'new' ? 'new' : 'loaded')
-  liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
+  const keptOptions = connection.keptOptions
+  if (keptOptions) {
+    options.adoptKeptSession(keptOptions)
+  } else {
+    options.adoptSession(started.response, started.kind === 'new' ? 'new' : 'loaded')
+  }
+  liveLane.apply(
+    liveLane.translator.contextModels(keptOptions?.initial.models ?? started.response.models, now())
+  )
   const mode = launch.spec.permissionModeConfig
   if (mode && !kept) {
     // A refusal fails the start: the session would otherwise run another permission mode.

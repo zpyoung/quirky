@@ -8,6 +8,7 @@ import { ProviderRelayTransport } from '../provider-relay/provider-relay-transpo
 import type { StructuredProviderRelayPlacement } from '../runtime/structured-provider-relay'
 import type { AcpAgentConnectionOptions } from './acp-agent-connection'
 import { AcpConnectionClosedError } from './acp-errors'
+import { isAcpConfigUpdate, readAcpKeptOptions, type AcpKeptOptions } from './acp-kept-options'
 import { AcpSessionRuntime } from './acp-session-runtime'
 import type { AcpStructuredConnection } from './acp-structured-connection'
 import type { PromptResponse } from './generated/acp-protocol.generated'
@@ -31,6 +32,7 @@ export class AcpRelayConnection extends AcpSessionRuntime implements AcpStructur
   private readonly exits = new Set<(exit: ProviderProcessExit) => void>()
   private observedExit: ProviderProcessExit | undefined
   private priorPrompt?: Promise<PromptResponse>
+  private priorOptions?: AcpKeptOptions
 
   constructor(
     placement: StructuredProviderRelayPlacement,
@@ -67,9 +69,16 @@ export class AcpRelayConnection extends AcpSessionRuntime implements AcpStructur
     }
     relay = new ProviderRelayTransport(placement, {
       data: (seq, line, replayed) => {
-        const frame = replayed ? parsedFrame(line) : null
+        const configSeq = this.priorOptions?.config?.seq
+        const coveredOptions = configSeq !== undefined && seq <= configSeq
+        const frame = replayed || coveredOptions ? parsedFrame(line) : null
         // During replay, only the separate pending set may ask for a new answer.
-        if (!isProviderRecord(frame) || typeof frame.method !== 'string' || frame.id == null) {
+        const oldRequest =
+          replayed &&
+          isProviderRecord(frame) &&
+          typeof frame.method === 'string' &&
+          frame.id != null
+        if (!oldRequest && !(coveredOptions && isAcpConfigUpdate(frame, providerSessionId))) {
           input.write(`${line}\n`)
         }
         relay.taken(seq)
@@ -95,6 +104,7 @@ export class AcpRelayConnection extends AcpSessionRuntime implements AcpStructur
         if (!providerSessionId) {
           throw new Error('The kept ACP agent has no recorded session id')
         }
+        this.priorOptions = readAcpKeptOptions(attached.acpOptions, providerSessionId)
         const prompt = attached.acpPrompt
         const providerHasResult =
           prompt?.responseSeq !== undefined &&
@@ -114,6 +124,10 @@ export class AcpRelayConnection extends AcpSessionRuntime implements AcpStructur
 
   get keptPrompt(): Promise<PromptResponse> | undefined {
     return this.priorPrompt
+  }
+
+  get keptOptions(): AcpKeptOptions | undefined {
+    return this.priorOptions
   }
 
   get pid(): number {

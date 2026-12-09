@@ -198,6 +198,7 @@ export class ProviderRelay {
       pending: pending.map((record) => record.seq),
       maxClientRequestId: this.pending.maxClientRequestId,
       ...(this.pending.acpPrompt ? { acpPrompt: this.pending.acpPrompt } : {}),
+      ...(this.pending.acpOptions ? { acpOptions: this.pending.acpOptions } : {}),
       initializeResultSent: initializeResult !== null,
       stderrTail: this.options.managed.stderrTail(),
       exit: this.exitStatus,

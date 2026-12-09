@@ -3,6 +3,7 @@ import type {
   ProviderRelayRecord
 } from '../daemon-provider-relay-protocol'
 import { leadingJsonEnvelope, type LeadingProperty } from '../../../shared/json-rpc-record-prefix'
+import { ProviderRelayAcpOptionsTracker } from './provider-relay-acp-options'
 
 type JsonObject = Record<string, unknown>
 
@@ -79,8 +80,17 @@ export class ProviderRelayPendingRequests {
   maxClientRequestId: number | null = null
   initializeResult: string | null = null
   acpPrompt: ProviderRelayAttachResult['acpPrompt']
+  private readonly acpOptionTracker?: ProviderRelayAcpOptionsTracker
 
-  constructor(private readonly keepAcpPrompt = false) {}
+  constructor(private readonly keepAcpPrompt = false) {
+    if (keepAcpPrompt) {
+      this.acpOptionTracker = new ProviderRelayAcpOptionsTracker()
+    }
+  }
+
+  get acpOptions(): ProviderRelayAttachResult['acpOptions'] {
+    return this.acpOptionTracker?.snapshot
+  }
 
   get awaitingAcpPromptId(): number | undefined {
     const prompt = this.acpPrompt
@@ -127,11 +137,19 @@ export class ProviderRelayPendingRequests {
    */
   observeAgentLine(record: ProviderRelayRecord, live = true): void {
     const promptId = this.awaitingAcpPromptId
-    if (!this.mayClassify(record.line, promptId)) {
+    const readOptions = live && this.acpOptionTracker?.mayReadLine(record.line)
+    const classify = this.mayClassify(record.line, promptId)
+    if (!classify && !readOptions) {
       return
     }
     const message = parseObject(record.line)
     if (!message) {
+      return
+    }
+    if (readOptions) {
+      this.acpOptionTracker?.observeLine(message, record.seq)
+    }
+    if (!classify) {
       return
     }
     const { method, type } = message
@@ -289,6 +307,7 @@ export class ProviderRelayPendingRequests {
     if (typeof message.method === 'string') {
       if (typeof message.id === 'number' && Number.isSafeInteger(message.id)) {
         this.maxClientRequestId = Math.max(this.maxClientRequestId ?? message.id, message.id)
+        this.acpOptionTracker?.observeWrite(message.id, message.method, message.params)
         if (this.keepAcpPrompt && message.method === 'session/prompt') {
           this.acpPrompt = { requestId: message.id }
         }

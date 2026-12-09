@@ -156,6 +156,36 @@ describe('provider relay pending requests', () => {
     }
   })
 
+  it('keeps the ACP session’s initial and confirmed current options outside the acked spool', () => {
+    const pending = new ProviderRelayPendingRequests(true)
+    const write = (id: number, method: string, params: unknown) =>
+      pending.observeClientData(`${JSON.stringify({ id, method, params })}\n`)
+    const stdout = (seq: number, frame: unknown, live = true) =>
+      pending.observeAgentLine({ seq, line: JSON.stringify(frame) }, live)
+    const baseline = [{ id: 'model', currentValue: 'native-default' }]
+    const current = [{ id: 'model', currentValue: 'temporary-pick' }]
+    const update = (sessionId: string, configOptions: typeof baseline) => ({
+      method: 'session/update',
+      params: { sessionId, update: { sessionUpdate: 'config_option_update', configOptions } }
+    })
+    write(1, 'session/new', {})
+    stdout(1, { id: 1, result: { sessionId: 'native', configOptions: baseline } })
+    write(2, 'session/set_config_option', { sessionId: 'native' })
+    stdout(2, { id: 2, result: { configOptions: current } })
+    write(3, 'session/set_config_option', { sessionId: 'native' })
+    stdout(3, { id: 3, error: { code: -32603 }, result: null })
+    stdout(4, update('other-session', baseline))
+    stdout(5, update('native', baseline), false)
+    pending.clear()
+    expect(pending.acpOptions).toEqual({
+      sessionId: 'native',
+      initial: { configOptions: baseline },
+      config: { seq: 2, options: current }
+    })
+    stdout(6, update('native', baseline))
+    expect(pending.acpOptions?.config).toEqual({ seq: 6, options: baseline })
+  })
+
   it('matches a prompt result whose id follows the result object', () => {
     const pending = new ProviderRelayPendingRequests(true)
     pending.observeClientData('{"jsonrpc":"2.0","id":7,"method":"session/prompt","params":{}}\n')
