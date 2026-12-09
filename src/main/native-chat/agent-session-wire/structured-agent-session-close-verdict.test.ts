@@ -156,7 +156,7 @@ it('retains the retired chat for a purge retry until its provider history is gon
   expect((await host.journalSnapshot(SESSION)).items).not.toHaveLength(0)
 
   await host.purgeConversation(SESSION, async () => {})
-  expect(host.deps.store.getRecord(SESSION)).toBeUndefined()
+  expect(host.deps.store.getRecord(SESSION)).toBeNull()
   await expect(host.journalSnapshot(SESSION)).rejects.toThrow()
 })
 
