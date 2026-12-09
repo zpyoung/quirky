@@ -2,7 +2,6 @@ import { ipcMain } from 'electron'
 import { listQuickOpenFiles } from '../filesystem-list-files'
 import {
   isFileNameFilterQueryTooLarge,
-  pathMatchesFileNameFilterTokens,
   splitFileNameFilterTokens
 } from '../../../shared/file-name-filter-tokens'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
@@ -48,9 +47,7 @@ export function registerFilesystemSearchHandlers(context: FilesystemHandlerConte
           controller?.signal,
           args.maxResults,
           undefined,
-          nameFilterTokens.length > 0
-            ? (relativePath) => pathMatchesFileNameFilterTokens(relativePath, nameFilterTokens)
-            : undefined,
+          nameFilterTokens,
           args
         )
       } finally {

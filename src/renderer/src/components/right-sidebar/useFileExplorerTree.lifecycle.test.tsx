@@ -76,7 +76,7 @@ function StrictWrapper({ children }: PropsWithChildren) {
 }
 function renderVisibleTree(strict = false) {
   const resetSelection = vi.fn()
-  const setNameFilterQuery = vi.fn()
+  const clearNameFilter = vi.fn()
   const expanded = new Set<string>()
   return renderHook(
     ({ visible }) => {
@@ -92,7 +92,8 @@ function renderVisibleTree(strict = false) {
         refreshTree: tree.refreshTree,
         resetAndLoad: tree.resetAndLoad,
         resetSelection,
-        setNameFilterQuery
+        clearNameFilter,
+        workspaceKey: 'workspace-1'
       })
       return tree
     },

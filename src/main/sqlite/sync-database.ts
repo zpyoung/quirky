@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import type { backup, BackupOptions, DatabaseSync, SQLInputValue } from 'node:sqlite'
+import { classifySqliteReadFailure } from './sqlite-read-failure'
 import { hasNodeSqliteReaderApi } from './node-sqlite-reader-api'
 import { NodeSqliteStatement } from './node-sqlite-statement'
 import type { SqliteStatement } from './sqlite-statement'
@@ -23,6 +24,7 @@ const STATEMENT_CACHE_LIMIT = 256
 const AGGREGATE_STAR = /\(\s*\*\s*\)/g
 const PRAGMA_STATEMENT = /^\s*PRAGMA\b/i
 const SCHEMA_CHANGING_SQL = /\b(?:ALTER|CREATE|DROP|REINDEX|VACUUM|ATTACH|DETACH)\b/i
+const UNDER_BUN = Boolean(process.versions.bun)
 
 // Why: node:sqlite builds the first post-schema-change row from stale column names, so a reused
 // wildcard SELECT can drop a freshly added column; PRAGMAs are one-shot config, never hot-path.
@@ -71,6 +73,7 @@ export function isSqliteAvailable(): boolean {
 
 class SyncDatabase {
   private readonly db: DatabaseSync
+  private readonly readOnly: boolean
   private readonly statementCache = new Map<string, SqliteStatement>()
 
   constructor(path: SqlitePath, options: SyncDatabaseOptions = {}) {
@@ -78,10 +81,41 @@ class SyncDatabase {
       throw new Error(`SQLite database does not exist: ${String(path)}`)
     }
     const DatabaseSync = loadDatabaseSync()
-    this.db = new DatabaseSync(path, {
-      readOnly: options.readonly,
-      timeout: options.timeout
-    })
+    this.db = new DatabaseSync(path, { readOnly: options.readonly, timeout: options.timeout })
+    this.readOnly = options.readonly === true
+    if (UNDER_BUN && this.readOnly) {
+      this.bootstrapBunWalIndex(path, DatabaseSync, options.timeout)
+    }
+  }
+
+  private bootstrapBunWalIndex(
+    path: SqlitePath,
+    Database: typeof DatabaseSync,
+    timeout: number | undefined
+  ): void {
+    try {
+      this.db.exec('PRAGMA schema_version')
+    } catch (error) {
+      if (
+        classifySqliteReadFailure({ error, databaseFileExists: true }) !==
+          'wal-index-unavailable' ||
+        !existsSync(path)
+      ) {
+        return
+      }
+      // Keep a real read-only handle: a query-only writable handle also forbids TEMP tables.
+      let bootstrap: DatabaseSync | undefined
+      try {
+        bootstrap = new Database(path, { readOnly: false, timeout })
+        bootstrap.exec('PRAGMA schema_version')
+        // Attach while the writable connection still owns the newly created WAL index.
+        this.db.exec('PRAGMA schema_version')
+      } catch {
+        // On a read-only volume, let the original connection report its read error.
+      } finally {
+        bootstrap?.close()
+      }
+    }
   }
 
   exec(sql: string): void {
@@ -145,6 +179,20 @@ class SyncDatabase {
 
   close(): void {
     this.statementCache.clear()
+    if (UNDER_BUN) {
+      if (!this.readOnly) {
+        try {
+          this.db.exec('PRAGMA busy_timeout = 0; PRAGMA wal_checkpoint(TRUNCATE)')
+        } catch {
+          // Closing still releases the connection when it cannot checkpoint.
+        }
+      }
+      // Bun's uncollected statements defer sqlite3_close and can race macOS file retirement.
+      const bun: unknown = Reflect.get(globalThis, 'Bun')
+      if (bun && typeof bun === 'object' && 'gc' in bun && typeof bun.gc === 'function') {
+        bun.gc(true)
+      }
+    }
     this.db.close()
   }
 }

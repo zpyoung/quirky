@@ -10,6 +10,8 @@ type RuntimeFileCommandName =
   | 'resolveTerminalPath'
   | 'readTerminalArtifactFile'
   | 'readTerminalArtifactPreview'
+  | 'statTerminalArtifact'
+  | 'readTerminalArtifactChunk'
   | 'writeTerminalArtifactFile'
   | 'revokeTerminalFileGrantsForClient'
   | 'readFileExplorerDir'
@@ -19,6 +21,7 @@ type RuntimeFileCommandName =
   | 'readDocPreviewFile'
   | 'readDocPreviewChunk'
   | 'writeFileExplorerFile'
+  | 'formatFileExplorerText'
   | 'writeFileExplorerFileBase64'
   | 'writeFileExplorerFileBase64Chunk'
   | 'createFileExplorerFile'
@@ -33,6 +36,7 @@ type RuntimeFileCommandName =
   | 'listRuntimeMarkdownDocuments'
   | 'pathsExistRuntimeFiles'
   | 'statRuntimeFile'
+  | 'stagedFileSaves'
 
 export type RuntimeFileCommandSurface = Pick<RuntimeFileCommands, RuntimeFileCommandName>
 
@@ -50,6 +54,8 @@ export function installRuntimeFileCommandSurface(
     resolveTerminalPath: commands.resolveTerminalPath.bind(commands),
     readTerminalArtifactFile: commands.readTerminalArtifactFile.bind(commands),
     readTerminalArtifactPreview: commands.readTerminalArtifactPreview.bind(commands),
+    statTerminalArtifact: commands.statTerminalArtifact.bind(commands),
+    readTerminalArtifactChunk: commands.readTerminalArtifactChunk.bind(commands),
     writeTerminalArtifactFile: commands.writeTerminalArtifactFile.bind(commands),
     revokeTerminalFileGrantsForClient: commands.revokeTerminalFileGrantsForClient.bind(commands),
     readFileExplorerDir: commands.readFileExplorerDir.bind(commands),
@@ -59,6 +65,7 @@ export function installRuntimeFileCommandSurface(
     readDocPreviewFile: commands.readDocPreviewFile.bind(commands),
     readDocPreviewChunk: commands.readDocPreviewChunk.bind(commands),
     writeFileExplorerFile: commands.writeFileExplorerFile.bind(commands),
+    formatFileExplorerText: commands.formatFileExplorerText.bind(commands),
     writeFileExplorerFileBase64: commands.writeFileExplorerFileBase64.bind(commands),
     writeFileExplorerFileBase64Chunk: commands.writeFileExplorerFileBase64Chunk.bind(commands),
     createFileExplorerFile: commands.createFileExplorerFile.bind(commands),
@@ -72,6 +79,7 @@ export function installRuntimeFileCommandSurface(
     listRuntimeFiles: commands.listRuntimeFiles.bind(commands),
     listRuntimeMarkdownDocuments: commands.listRuntimeMarkdownDocuments.bind(commands),
     pathsExistRuntimeFiles: commands.pathsExistRuntimeFiles.bind(commands),
-    statRuntimeFile: commands.statRuntimeFile.bind(commands)
+    statRuntimeFile: commands.statRuntimeFile.bind(commands),
+    stagedFileSaves: commands.stagedFileSaves
   } satisfies RuntimeFileCommandSurface)
 }

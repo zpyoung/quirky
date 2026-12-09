@@ -112,6 +112,18 @@ function creationPolicyForRuntime(
   })
 }
 
+/** The policy for a workspace already known to run on this desktop; it reads no owner state. */
+export function getLocalClientCreationActionPolicy(
+  worktreeId: string | null
+): ClientCreationActionPolicy {
+  return resolveClientCreationActionPolicy({
+    surface: isPairedWebClientWindow() ? 'paired-web' : 'electron',
+    runtimeStatus: null,
+    floatingWorkspace: worktreeId === FLOATING_TERMINAL_WORKTREE_ID,
+    runtimeHostsPagesOnThisDesktop: false
+  })
+}
+
 /** The store fields that decide where a runtime's browser pages render. */
 export type RuntimeBrowserHostingState = {
   runtimeStatusByEnvironmentId?: ReadonlyMap<

@@ -1,3 +1,4 @@
+import { useCallback, useEffect } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor'
@@ -5,10 +6,15 @@ import { Button } from '@/components/ui/button'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../shared/constants'
 import { formatBytes } from '../status-bar/workspace-space-format'
 import { MarkdownPreview, RichMarkdownEditor } from './editor-lazy-views'
-import { extractFrontMatter, prependFrontMatter } from './markdown-frontmatter'
+import {
+  extractFrontMatter,
+  frontMatterRichEditing,
+  markdownFrontMatterInner
+} from './markdown-frontmatter'
 import { exceedsMarkdownRenderOverrideSizeLimit } from './markdown-rich-size-limit'
 import type { MarkdownRenderState } from './markdown-render-mode'
 import { RichMarkdownErrorBoundary } from './RichMarkdownErrorBoundary'
+import { usePendingMarkdownAnchor } from './usePendingMarkdownAnchor'
 import type { useMarkdownDocuments } from './useMarkdownDocuments'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
@@ -47,6 +53,25 @@ export function EditorMarkdownFileSurface({
   monacoEditor: React.JSX.Element
 }): React.JSX.Element {
   const setSizeOverride = useAppStore((s) => s.setMarkdownRichModeSizeOverride)
+  const pendingAnchor = usePendingMarkdownAnchor(
+    activeFile.id,
+    viewStateScopeId,
+    activeFile.worktreeId
+  )
+  const consumePendingMarkdownAnchor = useAppStore((s) => s.consumePendingMarkdownAnchor)
+  const settlePendingAnchor = useCallback(() => {
+    if (pendingAnchor) {
+      consumePendingMarkdownAnchor(pendingAnchor)
+    }
+  }, [consumePendingMarkdownAnchor, pendingAnchor])
+  const renderedMode = inlineMarkdownRenderState?.renderMode
+  const revealsAnchor = renderedMode === 'rich-editor' || renderedMode === 'preview'
+  useEffect(() => {
+    // Why: Monaco cannot reveal a heading; drop the anchor so it cannot jump a later rich render.
+    if (!revealsAnchor) {
+      settlePendingAnchor()
+    }
+  }, [revealsAnchor, settlePendingAnchor])
 
   if (activeFile.conflict?.conflictStatus === 'unresolved') {
     return <div className="h-full min-h-0">{monacoEditor}</div>
@@ -89,13 +114,13 @@ export function EditorMarkdownFileSurface({
   }
   if (renderMode === 'rich-editor') {
     const frontMatter = extractFrontMatter(currentContent)
-    const editorContent = frontMatter ? frontMatter.body : currentContent
-    const onContentChange = frontMatter
-      ? (body: string): void => handleContentChange(prependFrontMatter(frontMatter.raw, body))
+    const richEditing = frontMatter ? frontMatterRichEditing(frontMatter) : null
+    const editorContent = richEditing ? richEditing.body : currentContent
+    const onContentChange = richEditing
+      ? (body: string): void => handleContentChange(richEditing.join(body))
       : handleContentChange
-    const onSave = frontMatter
-      ? (body: string): Promise<boolean> =>
-          markdownDocuments.mdSave(prependFrontMatter(frontMatter.raw, body))
+    const onSave = richEditing
+      ? (body: string): Promise<boolean> => markdownDocuments.mdSave(richEditing.join(body))
       : markdownDocuments.mdSave
 
     return (
@@ -125,10 +150,12 @@ export function EditorMarkdownFileSurface({
                 frontMatter ? getMarkdownSourceLineOffset(frontMatter.raw) : 0
               }
               markdownReviewContent={currentContent}
+              pendingAnchor={pendingAnchor}
+              onPendingAnchorSettled={settlePendingAnchor}
               // Why: banner goes below the toolbar (inside the editor shell) so formatting controls stay at the top of the pane.
               headerSlot={
                 frontMatter && showMarkdownFrontmatter ? (
-                  <FrontMatterBanner raw={frontMatter.raw} />
+                  <FrontMatterBanner inner={markdownFrontMatterInner(frontMatter)} />
                 ) : null
               }
             />
@@ -142,7 +169,7 @@ export function EditorMarkdownFileSurface({
     return (
       <div className="flex h-full min-h-0 flex-col">
         {shouldExplainRichFallback ? (
-          <div className="border-b border-border/60 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-100">
+          <div className="border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             {richModeUnsupportedMessage}
           </div>
         ) : null}
@@ -156,6 +183,8 @@ export function EditorMarkdownFileSurface({
             sourceWorktreeId={activeFile.worktreeId}
             sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
             scrollCacheKey={`${editorViewStateKey}:preview`}
+            initialAnchor={pendingAnchor?.anchor ?? null}
+            onInitialAnchorSettled={settlePendingAnchor}
             showTableOfContents={showMarkdownTableOfContents}
             onCloseTableOfContents={onCloseMarkdownTableOfContents}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -168,12 +197,7 @@ export function EditorMarkdownFileSurface({
   return <div className="h-full min-h-0">{monacoEditor}</div>
 }
 
-function FrontMatterBanner({ raw }: { raw: string }): React.JSX.Element {
-  const inner = raw
-    .replace(/^(?:---|\+\+\+)\r?\n/, '')
-    .replace(/\r?\n(?:---|\+\+\+)\r?\n?$/, '')
-    .trim()
-
+function FrontMatterBanner({ inner }: { inner: string }): React.JSX.Element {
   return (
     <div className="border-b border-border/60 bg-muted/40 px-3 py-2">
       <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">

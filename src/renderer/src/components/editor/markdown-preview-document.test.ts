@@ -23,6 +23,14 @@ function elements(node: Nodes): Nodes[] {
   return [node, ...('children' in node ? node.children.flatMap(elements) : [])]
 }
 
+function highlightClasses(node: Nodes): string[] {
+  return elements(node).flatMap((child) =>
+    child.type === 'element' && Array.isArray(child.properties.className)
+      ? child.properties.className.map(String)
+      : []
+  )
+}
+
 describe('large Markdown preview documents', () => {
   it('rejects atomic blocks before allocating a copy of their trees', () => {
     const { tree } = parseMarkdownPreviewDocument(`\`\`\`text\n${'x'.repeat(32_769)}\n\`\`\``)
@@ -221,4 +229,21 @@ describe('large Markdown preview documents', () => {
     expect(capped?.matches).toHaveLength(MARKDOWN_PREVIEW_MAX_SEARCH_MATCHES)
     expect(capped?.truncated).toBe(true)
   })
+})
+
+describe('Markdown preview code highlighting', () => {
+  it.each(['powershell', 'ps1', 'pwsh'])(
+    'highlights a %s fence the rich editor already colors',
+    (language) => {
+      const { tree } = parseMarkdownPreviewDocument(
+        [`\`\`\`${language}`, 'Get-ChildItem -Path .', '```'].join('\n')
+      )
+      const block = tree.children[0]
+      if (!block) {
+        throw new Error('missing preview block')
+      }
+      const rendered = renderMarkdownPreviewBlock(block, 0)
+      expect(highlightClasses(rendered.tree)).toContain('hljs-built_in')
+    }
+  )
 })

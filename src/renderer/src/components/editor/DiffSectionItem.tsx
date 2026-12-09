@@ -27,7 +27,6 @@ export function DiffSectionItem({
   isBranchMode,
   sideBySide,
   isDark,
-  settings,
   sectionHeight,
   worktreeId,
   loadSection,
@@ -49,6 +48,10 @@ export function DiffSectionItem({
   handleSectionSaveRef
 }: DiffSectionItemProps): React.JSX.Element {
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
+  const terminalFontSize = useAppStore((s) => s.settings?.terminalFontSize)
+  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
+  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
+  const editorFontFamily = useAppStore((s) => resolveEditorFontFamily(s.settings))
   const addDiffComment = useAppStore((s) => s.addDiffComment)
   const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
   const updateDiffComment = useAppStore((s) => s.updateDiffComment)
@@ -72,10 +75,7 @@ export function DiffSectionItem({
       `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
     [section.contentGeneration, section.key, worktreeId]
   )
-  const diffEditorFontSize = computeDiffEditorFontSize(
-    settings?.terminalFontSize ?? 13,
-    editorFontZoomLevel
-  )
+  const diffEditorFontSize = computeDiffEditorFontSize(terminalFontSize ?? 13, editorFontZoomLevel)
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
   const diffEditorRef = useRef<monacoEditor.IStandaloneDiffEditor | null>(null)
@@ -337,9 +337,9 @@ export function DiffSectionItem({
           modelPathBase={modelPathBase}
           isEditable={isEditable}
           diffEditorFontSize={diffEditorFontSize}
-          diffWordWrap={settings?.diffWordWrap}
-          diffShowWhitespace={settings?.diffShowWhitespace}
-          editorFontFamily={resolveEditorFontFamily(settings)}
+          diffWordWrap={diffWordWrap}
+          diffShowWhitespace={diffShowWhitespace}
+          editorFontFamily={editorFontFamily}
           onRetrySection={retrySection}
           onLoadDeferredSection={loadDeferredSection ?? loadSection}
           onSaveLimitedDiff={() => void handleSectionSaveRef.current(index)}

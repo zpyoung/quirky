@@ -123,7 +123,9 @@ describe('rich markdown local images', () => {
     try {
       const img = host.querySelector('p img')
       expect(img).not.toBeNull()
-      expect((img!.parentElement as HTMLElement).style.display).toBe('inline-block')
+      // the wrapper stays inline so an SVG without a width doesn't collapse to 0x0
+      expect((img!.parentElement as HTMLElement).style.display).toBe('inline')
+      expect((img as HTMLElement).style.display).toBe('inline-block')
     } finally {
       editor.destroy()
     }

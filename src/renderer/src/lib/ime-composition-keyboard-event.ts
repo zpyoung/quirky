@@ -19,10 +19,15 @@ export function isImeOwnedKeyboardEvent<KeyEvent extends ImeKeyboardEvent>(
   )
 }
 
+/** True when `code` is the physical Enter key or unknown, as IMEs report for processed keys. */
+export function isEnterOrUnknownCode(code: string | undefined): boolean {
+  return !code || code === 'Unidentified' || code === 'Enter' || code === 'NumpadEnter'
+}
+
 type ImeEnterGestureEvent = Pick<
   ReactKeyboardEvent,
   'key' | 'keyCode' | 'nativeEvent' | 'preventDefault' | 'shiftKey'
-> & { altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }
+> & { altKey?: boolean; code?: string; ctrlKey?: boolean; metaKey?: boolean }
 
 /**
  * Why: the confirming Enter of a CJK composition arrives as two keydowns, and the
@@ -66,6 +71,9 @@ export function useImeEnterGestureOwnership(): {
     // user's own submit aimed past the IME. It must still ARM, and must never be swallowed.
     const hasChordModifier = (event: ImeEnterGestureEvent): boolean =>
       Boolean(event.altKey || event.ctrlKey || event.metaKey)
+    // Process/229 also reports IME mode keys like Hankaku/Zenkaku, which may never send keyup (#39289).
+    const isProcessedEnterKey = (event: ImeEnterGestureEvent): boolean =>
+      event.key === 'Process' && event.keyCode === 229 && isEnterOrUnknownCode(event.code)
     return {
       isComposing: () => stateRef.current.composing,
       ownsKeyDown: (event: ImeEnterGestureEvent): boolean => {
@@ -73,7 +81,7 @@ export function useImeEnterGestureOwnership(): {
           (isImeOwnedKeyboardEvent(event) || stateRef.current.composing) &&
           (isPlainEnter(event) ||
             (event.key === 'Enter' && event.keyCode === 229) ||
-            (event.key === 'Process' && event.keyCode === 229))
+            isProcessedEnterKey(event))
         if (markedEnter) {
           stateRef.current.pendingEnter = {}
           return true

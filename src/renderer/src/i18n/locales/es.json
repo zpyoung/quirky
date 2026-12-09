@@ -1053,7 +1053,6 @@
       },
       "file": {
         "preview": {
-          "pairedOutsideWorktree": "Los archivos fuera del espacio de trabajo aún no se pueden previsualizar en un servidor emparejado.",
           "webClientUnavailable": "Las vistas previas de documentos no están disponibles en el cliente web."
         }
       },
@@ -1126,7 +1125,9 @@
         "nativeDropUnresolvedPaths": "Quirky no pudo leer una ruta para los archivos soltados.",
         "nativeDropTempCopyFailed": "Quirky no pudo copiar {{count}} archivos soltados.",
         "nativeDropTempCopyFailed_one": "Quirky no pudo copiar {{count}} archivo soltado.",
-        "nativeDropTempCopyFailed_other": "Quirky no pudo copiar {{count}} archivos soltados."
+        "nativeDropTempCopyFailed_other": "Quirky no pudo copiar {{count}} archivos soltados.",
+        "hostMismatch": "Este editor está en otro host. Abre el archivo desde su espacio de trabajo de origen.",
+        "workspaceOpenFailed": "No se pudo abrir {{fileName}}. Ábrelo desde su espacio de trabajo de origen e inténtalo de nuevo."
       },
       "useIpcEvents": {
         "0e3cf53060": "Pestaña del navegador {{value0}} no encontrada",
@@ -5684,15 +5685,16 @@
           "sshTargetNotFoundDetail": "Refresh workspaces or reconnect the host, then try again.",
           "sshTargetInvalid": "SSH host configuration is incomplete.",
           "sshTargetInvalidDetail": "Edit or reconnect the SSH host, then try again.",
-          "sshAliasRequired": "VS Code needs an SSH config alias for this host.",
+          "sshAliasRequired": "Este editor necesita un alias de configuración SSH para este host.",
           "sshAliasRequiredDetail": "Add a Host alias for {{host}}:{{port}} to your local SSH config, reconnect the workspace, then try again.",
           "remoteEditorUnsupported": "This app cannot open SSH workspaces.",
-          "remoteEditorUnsupportedDetail": "Choose VS Code or use the app locally.",
+          "remoteEditorUnsupportedDetail": "Elige VS Code, Cursor o Zed, o usa la aplicación localmente.",
           "remotePathInvalid": "Path is not valid for the SSH host.",
           "remotePathInvalidDetail": "Refresh the workspace before trying again.",
-          "remoteLaunchFailed": "Could not open the path in VS Code.",
-          "remoteLaunchFailedDetail": "Comprueba el comando de VS Code configurado en este equipo.",
-          "wsl": "WSL"
+          "remoteLaunchFailed": "No se pudo abrir la ruta en el editor.",
+          "remoteLaunchFailedDetail": "Comprueba el comando del editor configurado en esta máquina.",
+          "wsl": "WSL",
+          "remoteEditorHint": "Sólo VS Code, Cursor y Zed pueden abrir carpetas en un host SSH."
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "No leído:",
@@ -12391,8 +12393,7 @@
           "FileExplorer": {
             "79b1537dd3": "Selecciona un espacio de trabajo para explorar archivos",
             "4da4d89845": "Volver al explorador",
-            "6ed5ce817b": "Buscar",
-            "2f4483d6c4": "No hay archivos que coincidan con este filtro"
+            "6ed5ce817b": "Buscar"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "Nueva carpeta",
@@ -12440,8 +12441,7 @@
             "31b4c3195d": "Más acciones del explorador",
             "d95e30fe28": "Actualizar explorador",
             "6026b16950": "Contraer todo",
-            "693cbeadd0": "Buscar",
-            "c1f3f3ec70": "Buscar en el contenido de los archivos"
+            "693cbeadd0": "Buscar"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "No hay archivos en este espacio de trabajo",
@@ -12558,16 +12558,6 @@
             "7550998473": "Copiar",
             "1004af16ab": "Copiar {{value0}}",
             "153d3a8026": "Host del espacio de trabajo desconocido"
-          },
-          "Search": {
-            "1abfb25a66": "Escriba para buscar en archivos",
-            "d56d140747": "Presione Enter para buscar",
-            "0b8104eaf2": "archivo",
-            "4107975b3a": "en",
-            "6aeda362ed": "resultado",
-            "98c8435e36": "Seleccione un espacio de trabajo para buscar",
-            "1ec640c9c7": "coincidencia",
-            "dcc294f28d": "(resultados truncados)"
           },
           "SearchFilters": {
             "01e4671ccf": "archivos a excluir (por ejemplo, *.min.js, dist/**)",
@@ -13654,16 +13644,6 @@
             "description": "\"{{value0}}\" se eliminará. Una vez eliminada, tampoco podrá reanudarse desde la línea de comandos propia de {{value1}}.",
             "remoteDescription": "\"{{value0}}\" se eliminará de {{value2}}. Una vez eliminada, tampoco se podrá reanudar desde la línea de comandos de {{value1}}.",
             "confirm": "Eliminar"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "Buscar archivos",
-            "4d5a6b2a49": "Borrar filtro de archivos",
-            "7a9fb1e6aa": "Contenido"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "Nombres",
-            "b3c8f1a902": "Filtrar archivos por nombre",
-            "f8a2c4d1e0": "Modo de búsqueda del explorador"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "Cargando archivos…",
@@ -15141,16 +15121,9 @@
         },
         "ImageViewer": {
           "3c9217f5a6": "Acercar",
-          "6c89c73d9f": "Restablecer zoom",
           "be27304574": "Alejar",
-          "77bfc9b35a": "Abrir imagen en ventana emergente",
           "3ef9551ba2": "Cargando vista previa...",
           "d9d2944855": "No se pudo cargar la vista previa del archivo"
-        },
-        "ImageViewerPopup": {
-          "0ef78475e7": "Presione Esc para cerrar",
-          "535f4e2b56": "Cerrar",
-          "9e27b2ecaf": "Vista previa de imagen a tamaño completo"
         },
         "IpynbViewer": {
           "859bf9fc21": "Ejecutar celda",
@@ -15270,7 +15243,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "Error de diagrama:",
-          "expand": "Ampliar diagrama"
+          "expand": "Ampliar diagrama",
+          "invalidSyntax": "Sintaxis de Mermaid no válida"
         },
         "MonacoEditor": {
           "68cb83f4a7": "Agregar nota sobre el texto seleccionado",
@@ -15357,7 +15331,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "Quitar enlace",
           "cdfe166f6f": "Editar enlace",
-          "bfc813e909": "Abrir enlace",
           "7b0b945fdc": "Pega o escribe un enlace…",
           "copyLink": "Copiar enlace"
         },
@@ -15600,6 +15573,9 @@
             }
           }
         },
+        "staleViewEdit": {
+          "rejected": "Se descartó lo que escribiste recientemente en esta vista porque el archivo cambió en otra vista."
+        },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "El contenido pegado es demasiado grande.",
           "stopped": "El pegado grande se detuvo antes de terminar.",
@@ -15653,6 +15629,15 @@
         },
         "editor": {
           "save": {
+            "notUtf8": {
+              "notice": "El autoguardado está en pausa para {{name}} porque no es texto UTF-8. Si lo guardas tú, se reescribe como UTF-8 y se reemplazan los caracteres que no son UTF-8 válido.",
+              "refused": "Este archivo no es texto UTF-8, así que no se guardó.",
+              "confirm": {
+                "title": "¿Guardar {{name}} como UTF-8?",
+                "description": "Este archivo no es texto UTF-8. Al guardarlo como UTF-8, los caracteres que no son UTF-8 válido se reemplazan por � y los bytes originales no se pueden recuperar.",
+                "action": "Guardar como UTF-8"
+              }
+            },
             "failure": {
               "notice": {
                 "8c59ce5075": "Failed to save the file. Please try again."
@@ -17412,6 +17397,9 @@
           "running": "Importando...",
           "import": "Importar desde Orca Dev"
         }
+      },
+      "railPage": {
+        "closeSearch": "Cerrar búsqueda"
       },
       "useHostedReviewActions": {
         "mergeHeadFenceTitle": "¿Fusionar sin comprobar el head?",
@@ -19281,17 +19269,51 @@
       "full": "Raíz del repositorio",
       "viewing": "Viendo: {{path}}",
       "back": "Volver a {{path}}",
-      "searchScope": "Ámbito: archivos del espacio de trabajo",
       "retry": "Reintentar",
       "omittedFiles": "Los archivos excluidos por el checkout disperso no se buscan.",
       "viewOnly": "Checkout disperso · Cambiar la vista no cambia los archivos extraídos.",
       "sparseStatus": "Checkout disperso",
       "scopeDetails": "Acerca del alcance del checkout disperso",
       "scopeExplanation": "El selector de carpetas cambia lo que ves, no los archivos del checkout. La raíz del repositorio incluye los archivos presentes en la raíz y en las carpetas superiores.",
-      "searchExplanation": "Nombres filtra la carpeta que estás viendo. Contenido busca en todo el espacio de trabajo. No se buscan los archivos omitidos por el checkout disperso.",
-      "findInFolder": "Buscar en {{path}}",
       "folderLoadError": "No se pudo cargar esta carpeta:",
-      "emptyFolder": "No hay archivos en esta carpeta"
+      "emptyFolder": "No hay archivos en esta carpeta",
+      "combinedSearchExplanation": "La búsqueda incluye los archivos en el disco."
+    },
+    "trashFailed": {
+      "titleTrash": "No se pudo mover '{{name}}' a la Papelera. ¿Eliminarlo permanentemente?",
+      "description": "Esto no se puede deshacer.",
+      "confirm": "Eliminar permanentemente"
+    },
+    "combinedSearch": {
+      "files": "Archivos",
+      "filesIn": "Archivos en {{path}}",
+      "text": "Texto",
+      "textInWorkspace": "Texto en el espacio de trabajo",
+      "showAll": "Mostrar los {{count}}",
+      "noResults": "Sin resultados",
+      "refine": "Demasiadas coincidencias",
+      "searching": "Buscando…",
+      "noFiles": "No hay archivos",
+      "noMatches": "Sin coincidencias",
+      "textMatchCountTruncated": "{{count}}+ coincidencias de texto",
+      "textMatchCount_one": "{{count}} coincidencia de texto",
+      "textMatchCount_other": "{{count}} coincidencias de texto",
+      "textMatchCount": "{{count}} coincidencias de texto",
+      "searchTextFor": "Buscar texto «{{query}}»",
+      "searchFailed": "Error en la búsqueda",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} coincidencia, contraído",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsed": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} coincidencia, contraído",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsedWithFolder": "{{name}}, {{folder}}, {{count}} coincidencias, contraído",
+      "fileOptionExpanded_one": "{{name}}, {{count}} coincidencia, expandido",
+      "fileOptionExpanded_other": "{{name}}, {{count}} coincidencias, expandido",
+      "fileOptionExpanded": "{{name}}, {{count}} coincidencias, expandido",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} coincidencia, expandido",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
+      "fileOptionExpandedWithFolder": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
+      "matchOption": "Línea {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -19351,6 +19373,26 @@
     },
     "fileLoad": {
       "hostUnresolved": "El host no pudo encontrar el espacio de trabajo de este archivo. Puede que se haya eliminado o que el host aún no lo conozca. Reintenta o cierra esta pestaña desde la barra de pestañas."
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "Recargar desde el disco · recarga automática en pausa",
+      "ariaLabelPaused": "Recargar desde el disco, recarga automática en pausa",
+      "noChanges": "No hay cambios en el disco",
+      "readFailed": "No se pudo leer {{value0}}",
+      "retry": "Reintentar",
+      "fileDeleted": "Archivo eliminado del disco",
+      "cannotCheckDirty": "No se puede comparar con el disco mientras haya cambios sin guardar",
+      "changedOnDisk": "Cambiado en el disco",
+      "editsKept": "Se conservan los cambios sin guardar de {{value0}}",
+      "openTab": "Abrir pestaña",
+      "paletteTitle": "Recargar archivo desde el disco",
+      "paletteDescription": "Lee el archivo activo desde el disco y lo recarga si cambió.",
+      "verbs": {
+        "reloadFile": "recargar archivo",
+        "reloadFromDisk": "recargar desde el disco",
+        "refreshFile": "actualizar archivo",
+        "revertFile": "revertir archivo"
+      }
     }
   },
   "accounts": {
@@ -19670,10 +19712,10 @@
   },
   "sourceControl": {
     "discard": {
-      "deleteUntrackedFileDescription": "Esto eliminará permanentemente este archivo sin seguimiento. No se puede deshacer.",
-      "deleteUntrackedFilesDescription": "Esto eliminará permanentemente estos {{count}} archivos sin seguimiento. No se puede deshacer.",
       "restoreStagedVersionDescription": "Esto restaurará la última versión preparada y descartará la eliminación. No se puede deshacer.",
       "unstagedChangesDescription": "Esto revertirá los cambios no preparados de este archivo. No se puede deshacer.",
+      "deleteUntrackedFileDescription": "Esto eliminará permanentemente este archivo sin seguimiento. No se puede deshacer.",
+      "deleteUntrackedFilesDescription": "Esto eliminará permanentemente estos {{count}} archivos sin seguimiento. No se puede deshacer.",
       "unstagedSelectionIncludingUntrackedDescription": "Esto revertirá los cambios no preparados y eliminará permanentemente cualquier archivo sin seguimiento de esta selección. No se puede deshacer.",
       "unstagedFilesIncludingUntrackedDescription": "Esto revertirá los cambios no preparados y eliminará permanentemente cualquier archivo sin seguimiento entre estos {{count}} archivos. No se puede deshacer."
     },
@@ -19695,7 +19737,18 @@
     }
   },
   "fileSearch": {
-    "failed": "La búsqueda falló. Reintenta."
+    "failed": "La búsqueda falló. Reintenta.",
+    "filters": {
+      "toggle": "Mostrar u ocultar detalles de búsqueda",
+      "active": "{{count}} activos",
+      "includeSummary": "Incluir: {{patterns}}",
+      "excludeSummary": "Excluir: {{patterns}}"
+    },
+    "includePatternTooLong": "El patrón de inclusión es demasiado largo",
+    "excludePatternTooLong": "El patrón de exclusión es demasiado largo",
+    "textTooLong": "El texto de búsqueda es demasiado largo",
+    "unavailable": "No disponible aquí",
+    "textTimedOut": "La búsqueda agotó el tiempo"
   },
   "csv": {
     "detectingDelimiter": "Detectando delimitador…",
@@ -19747,9 +19800,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible.",
-    "openFailed": "No se pudo abrir el archivo en la aplicación predeterminada.",
-    "openDefault": "Abrir en la aplicación predeterminada"
+    "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible."
   },
   "projectBoard": {
     "noColumnField": "Esta vista de tablero no tiene un campo de selección única ni de iteración para agrupar, así que Quirky muestra los elementos en una lista.",

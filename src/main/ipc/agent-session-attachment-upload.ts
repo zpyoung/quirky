@@ -3,8 +3,8 @@
 // renderer only the server path.
 
 import { randomUUID } from 'node:crypto'
-import { lstat } from 'node:fs/promises'
 import { basename } from 'node:path'
+import { lstat } from '../asar-transparent-fs'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,

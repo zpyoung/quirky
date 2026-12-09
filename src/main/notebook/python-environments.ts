@@ -1,5 +1,5 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import type { ProcessResult } from '@quirky/process-host/process-spec'
 import type {
@@ -37,7 +37,13 @@ export function findWorkspaceInterpreters(
       }
     }
     const fromRoot = rootPath === null ? '' : relative(rootPath, dir)
-    if (!fromRoot || fromRoot.startsWith('..') || isAbsolute(fromRoot) || dirname(dir) === dir) {
+    if (
+      !fromRoot ||
+      fromRoot === '..' ||
+      fromRoot.startsWith(`..${sep}`) ||
+      isAbsolute(fromRoot) ||
+      dirname(dir) === dir
+    ) {
       return interpreters
     }
   }

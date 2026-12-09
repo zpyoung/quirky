@@ -8,6 +8,7 @@ import {
   resolveActiveNativeChatSplitTarget,
   runActiveNativeChatSplit
 } from '@/components/native-chat/native-chat-layout-actions'
+import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { NativeChatSplitDirection } from '@/components/native-chat/native-chat-split-shortcut'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 
@@ -46,6 +47,8 @@ export type CmdJQuickActionContext = {
   openAddQuickCommand: () => void
   canSplitActiveChat?: boolean
   splitActiveChat?: (direction: NativeChatSplitDirection) => boolean
+  /** The active group's editor file that Reload File from Disk would act on, if any. */
+  activeEditorReloadFileId?: string | null
 }
 
 export function resolveCmdJActiveGroupId(
@@ -201,7 +204,12 @@ export function buildCmdJQuickActionContext(args: {
     openAddQuickCommand: args.openAddQuickCommand,
     canSplitActiveChat: canRunNativeChatSplitTarget(args.state, activeChatTarget),
     splitActiveChat: (direction) =>
-      runActiveNativeChatSplit(activeWorktreeId, activeGroupId, direction)
+      runActiveNativeChatSplit(activeWorktreeId, activeGroupId, direction),
+    activeEditorReloadFileId: resolveActiveEditorReloadFileId(
+      args.state,
+      activeWorktreeId,
+      activeGroupId
+    )
   }
 }
 

@@ -25,6 +25,7 @@ import { requireWorkstreamService } from '../runtime/rpc/methods/fork-workstream
 import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
 import { createFleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
 import { setWorkstreamAvatarRuleSource } from '../fork-workstreams/workstream-avatar-rules'
+import { avatarBotVerbs } from '../bots/bot-avatar-verbs-binding'
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import type { AvatarGate } from './avatar-gate'
@@ -259,6 +260,7 @@ export function startAvatar(
     session: avatar,
     hold,
     pass: (args) => pass.pass(args),
+    botVerbs: avatarBotVerbs,
     messageLiaison: createAvatarLiaisonMessenger({
       workstream: (workstreamId) => requireWorkstreamService(runtime).get(workstreamId).workstream,
       host: () => installedHost(runtime),

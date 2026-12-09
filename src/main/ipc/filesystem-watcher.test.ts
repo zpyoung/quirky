@@ -121,9 +121,9 @@ describe('registerFilesystemWatcherHandlers', () => {
     expect(subscribeParcelWatcher).not.toHaveBeenCalled()
 
     removal.release()
-    await expect(
-      handlers['fs:watchWorktree']({ sender }, { worktreePath: '/repo' })
-    ).resolves.toBeUndefined()
+    await expect(handlers['fs:watchWorktree']({ sender }, { worktreePath: '/repo' })).resolves.toBe(
+      'watching'
+    )
     expect(subscribeParcelWatcher).toHaveBeenCalledTimes(1)
   })
 
