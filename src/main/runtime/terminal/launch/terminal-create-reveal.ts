@@ -18,7 +18,6 @@ export function revealCreatedTerminal(args: {
   opts: dependencies.TerminalCreateOptions
   tabId: string
   leafId: string
-  adoptedStablePane: boolean
 }):
   | Pick<dependencies.RuntimeTerminalCreate, 'surface' | 'warning'>
   | Promise<Pick<dependencies.RuntimeTerminalCreate, 'surface' | 'warning'>> {
@@ -35,8 +34,7 @@ export function revealCreatedTerminal(args: {
     presentation,
     opts,
     tabId,
-    leafId,
-    adoptedStablePane
+    leafId
   } = args
   const reveal = notifier?.revealTerminalSession?.bind(notifier)
   const rememberLaunchRecipe = (): void => {
