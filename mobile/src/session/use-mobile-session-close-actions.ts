@@ -34,8 +34,18 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     scheduleDelayedAction,
     unsubscribeTerminal,
     subscribeToTerminal,
-    fetchTerminals
+    fetchTerminals,
+    showToast
   } = scope
+  // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
+  function showCloseFailed(code?: string) {
+    showToast(
+      code === 'runtime_unavailable'
+        ? "Couldn't close the tab. Quirky on your computer is still loading. Try again in a moment."
+        : "Couldn't close the tab. Try again.",
+      2400
+    )
+  }
   async function handleRenameTerminal(value: string) {
     if (!client || !renameTarget) {
       return
@@ -71,10 +81,11 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     }
 
     try {
-      const response = sessionTerminalClose.interpret(
-        await sessionTerminalClose.request(client, { terminal: target.handle })
-      )
-      if (response.accepted) {
+      const reply = await sessionTerminalClose.request(client, { terminal: target.handle })
+      const response = sessionTerminalClose.interpret(reply)
+      if (!response.accepted) {
+        showCloseFailed(reply.ok ? undefined : reply.error.code)
+      } else {
         unsubscribeTerminal(target.handle)
         terminalRefs.current.delete(target.handle)
         clearTerminalLiveInputDefault(target.handle)
@@ -98,7 +109,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
         }
       }
     } catch {
-      // Close failed — keep the local tab list unchanged.
+      showCloseFailed()
     }
   }
 
@@ -107,16 +118,17 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
       return
     }
     try {
-      const response = sessionTabClose.interpret(
-        await sessionTabClose.request(client, {
-          worktree: `id:${worktreeId}`,
-          tabId: tab.id,
-          // Why: a tapped tab close is explicit user intent; older hosts strip
-          // the unknown field and keep their legacy behavior.
-          reason: 'user'
-        })
-      )
-      if (response.accepted) {
+      const reply = await sessionTabClose.request(client, {
+        worktree: `id:${worktreeId}`,
+        tabId: tab.id,
+        // Why: a tapped tab close is explicit user intent; older hosts strip
+        // the unknown field and keep their legacy behavior.
+        reason: 'user'
+      })
+      const response = sessionTabClose.interpret(reply)
+      if (!response.accepted) {
+        showCloseFailed(reply.ok ? undefined : reply.error.code)
+      } else {
         if (tab.type === 'markdown') {
           setMarkdownDocs((prev) => {
             const doc = prev.get(tab.id)
@@ -166,7 +178,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
         }
       }
     } catch {
-      // Close failed — keep the authoritative session snapshot visible.
+      showCloseFailed()
     }
   }
   return {
