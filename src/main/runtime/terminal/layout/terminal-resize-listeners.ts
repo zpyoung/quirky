@@ -21,6 +21,7 @@ import { classifyWorkerTerminalProcessIncarnation } from '../../orchestration/wo
 import { parseWorkerTerminalHostScope } from '../../../../shared/worker-terminal-host-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../shared/orchestration-task-display'
+import { dispatchReportMailbox } from '../../orchestration/dispatch-report-mailbox'
 import { LOCAL_EXECUTION_HOST_ID, toSshExecutionHostId } from '../../../../shared/execution-host'
 
 export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyRuntimeWithApplyMobileDisplayMode {
@@ -99,7 +100,7 @@ export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyR
       const active = this._orchestrationDb.getActiveCoordinatorRun?.()
       const recipient =
         owningRun && owningRun.legacy !== 1
-          ? { to: `run:${owningRun.id}`, runId: owningRun.id }
+          ? { to: dispatchReportMailbox(this._orchestrationDb, dispatch), runId: owningRun.id }
           : active
             ? { to: active.coordinator_handle, runId: undefined }
             : null

@@ -54,6 +54,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'staged',
   'supervise',
   'tab',
+  'takeover-legacy',
   'tasks',
   'text-stdin',
   'unarchive',
@@ -111,4 +112,9 @@ export function findCliCommandIndex(
     index += takesNext ? 2 : 1
   }
   return -1
+}
+
+/** Only `=false` turns a global switch off; any other value keeps it on. */
+export function isCliSwitchValueOn(value: string): boolean {
+  return value !== 'false'
 }

@@ -45,6 +45,8 @@ export function createStartingWorkerDispatch(
     /** Who is dispatching, for nesting depth. Required so a new caller must decide. */
     creator: DispatchCreator
     maxDepth: number
+    /** A worker's own Dispatch that authorized this helper; it must still be the creator here. */
+    requiredCreatorDispatchId?: string
   }
 ): { dispatch: DispatchContextRow; worker: WorkerDispatchRow; task: TaskRow } {
   this.db.exec('BEGIN IMMEDIATE')
@@ -137,6 +139,16 @@ export function createStartingWorkerDispatch(
 
     const id = generateId('ctx')
     const creatorDispatchId = this.resolveCreatorDispatchId(params.creator)
+    if (
+      params.requiredCreatorDispatchId !== undefined &&
+      creatorDispatchId !== params.requiredCreatorDispatchId
+    ) {
+      throw new OrchestrationError(
+        'consumer_fenced',
+        `Dispatch ${params.requiredCreatorDispatchId} is no longer this caller's active work, so it cannot start a helper.`,
+        { effectsApplied: false }
+      )
+    }
     if (params.mutationReceipt) {
       this.db
         .prepare(
@@ -151,7 +163,7 @@ export function createStartingWorkerDispatch(
         )
     }
     // inside this write transaction, so two concurrent starts cannot both take the last slot
-    assertWorkstreamWorkerCapacity(this, task.run_id)
+    assertWorkstreamWorkerCapacity(this, task.run_id, { helper: creatorDispatchId !== null })
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,

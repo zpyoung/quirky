@@ -1,11 +1,7 @@
 import type { CommandHandler } from '../../dispatch'
 import { printResult } from '../../format'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getPresentStringFlag,
-  getRequiredStringFlag
-} from '../../flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../../flags'
+import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import {
   formatMessageReadOnlyTag,
   type OrchestrationMessageSummary as MessageSummary
@@ -23,7 +19,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       {
         id: getRequiredStringFlag(flags, 'id'),
         body: getRequiredStringFlag(flags, 'body'),
-        run: getOptionalStringFlag(flags, 'run'),
+        run: getPresentStringFlag(flags, 'run'),
         from
       }
     )
@@ -36,7 +32,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       messages: MessageSummary[]
       count: number
     }>('orchestration.inbox', {
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
+      limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal: getPresentStringFlag(flags, 'terminal')
     })
     printResult(result, json, (value) => {

@@ -58,17 +58,21 @@ describe('bundled skill guides', () => {
   // Why: the guides ship inside the binary, so an example the parser rejects is a shipped defect.
   it('only documents flags the CLI parser accepts', () => {
     expect(invocations.length).toBeGreaterThan(0)
-    const rejected = invocations.filter((invocation) => {
+    // A switch refuses a string value and a value flag needs one, so a flag passes in either form.
+    const accepts = (invocation: GuideInvocation, value: string | boolean): boolean => {
       try {
         validateCommandAndFlags(COMMAND_SPECS, {
           commandPath: invocation.command.split(' '),
-          flags: new Map([[invocation.flag, 'placeholder']])
+          flags: new Map([[invocation.flag, value]])
         })
-        return false
-      } catch {
         return true
+      } catch {
+        return false
       }
-    })
+    }
+    const rejected = invocations.filter(
+      (invocation) => !accepts(invocation, 'placeholder') && !accepts(invocation, true)
+    )
     expect(
       rejected.map((entry) => `${entry.guide}: ${entry.command} --${entry.flag} (${entry.snippet})`)
     ).toEqual([])
