@@ -8,7 +8,10 @@ import {
 } from '../browser-tab-create-publication'
 import { browserSessionRegistry } from '../../browser/browser-session-registry'
 import { BrowserError } from '../../browser/browser-error'
-import { waitForTabRegistration } from '../../ipc/browser-tab-registration-wait'
+import {
+  waitForTabFirstLoad,
+  waitForTabRegistration
+} from '../../ipc/browser-tab-registration-wait'
 import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import { createBrowserClientPage, openBrowserUrlOnClient } from './browser-client-page-opening'
@@ -29,10 +32,7 @@ export class RuntimeBrowserTabCreation {
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'serveBrowserTabs'
     >,
-    private readonly targets: Pick<
-      RuntimeBrowserCommandTargets,
-      'requireAgentBrowserBridge' | 'notifyRendererNavigation'
-    >
+    private readonly targets: Pick<RuntimeBrowserCommandTargets, 'requireAgentBrowserBridge'>
   ) {}
 
   async browserTabCreate(
@@ -149,7 +149,7 @@ export class RuntimeBrowserTabCreation {
       }
     }
 
-    const bridge = this.targets.requireAgentBrowserBridge()
+    this.targets.requireAgentBrowserBridge()
     publishCreatedBrowserSessionTab(this.host, {
       placementKind: 'renderer',
       browserPageId,
@@ -159,25 +159,9 @@ export class RuntimeBrowserTabCreation {
       targetGroupId: params.targetGroupId
     })
 
-    // Why: the webview loads about:blank first; route navigation through the bridge so its registered owner remains authoritative.
-    if (url && url !== 'about:blank') {
-      const navigate = async (): Promise<void> => {
-        // Nobody reads a new tab's effects, so its first load skips the settle.
-        const result = await bridge.goto(url, worktreeId, browserPageId, { reportEffects: false })
-        this.targets.notifyRendererNavigation(browserPageId, result.url, result.title)
-        if (!this.host.getAvailableAuthoritativeWindow() && worktreeId) {
-          this.host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
-        }
-      }
-      if (params.waitForRegistration === true) {
-        void navigate().catch(() => {})
-        return { browserPageId }
-      }
-      try {
-        await navigate()
-      } catch {
-        // Tab exists but navigation failed — caller can retry with explicit goto
-      }
+    // The guest loads the requested src on mount; a second navigation would resend the request.
+    if (url && url !== 'about:blank' && params.waitForRegistration === undefined) {
+      await waitForTabFirstLoad(browserPageId)
     }
 
     return { browserPageId }
