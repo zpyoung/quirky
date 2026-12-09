@@ -10,6 +10,7 @@ export type SlackMethod =
 
 const KNOWN_ERRORS: Record<string, true> = {
   account_inactive: true,
+  cannot_dm_user: true,
   channel_not_found: true,
   invalid_auth: true,
   invalid_cursor: true,

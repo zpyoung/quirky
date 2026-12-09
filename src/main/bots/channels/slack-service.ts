@@ -291,7 +291,27 @@ export class BotSlackService {
               known.add(message.threadId)
             }
           } else if (invoked) {
-            await client.sendPrivateRefusal(message, botName, signal)
+            try {
+              await client.sendPrivateRefusal(message, botName, signal)
+            } catch (error) {
+              if (
+                !(error instanceof SlackApiError) ||
+                ![
+                  'cannot_dm_user',
+                  'channel_not_found',
+                  'no_permission',
+                  'restricted_action',
+                  'user_not_found'
+                ].includes(error.code)
+              ) {
+                throw error
+              }
+              // Slack can forbid DMs to an external user; that must not stop the channel inbox.
+              console.warn('[bots] Slack refused a private reply', {
+                workspaceId,
+                reason: error.code
+              })
+            }
           }
         }
         signal.throwIfAborted()
