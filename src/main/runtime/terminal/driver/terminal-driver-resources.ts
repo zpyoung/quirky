@@ -32,6 +32,7 @@ import { RuntimeEdgeCommandController } from '../../runtime-edge-command-control
 import { readSavedBrowserPageAnnotations } from '../../browser/browser-tab-annotations'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../runtime-browser-page-registry'
+import { getBrowserHostRequestRegistry } from '../../browser-host/browser-host-request-registry'
 
 import { RuntimeBrowserDriverController } from '../../runtime-browser-driver-controller'
 import { RemoteDesktopTerminalFloor } from '../../remote-desktop-terminal-floor'
@@ -187,6 +188,7 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
       resolveBrowserWorkspace: (selector) =>
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
       getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
+      getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this),
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
       resolveBrowserNetworkExecutionHost: (worktree) =>
         this.resolveBrowserNetworkExecutionHostForWorktree(worktree),

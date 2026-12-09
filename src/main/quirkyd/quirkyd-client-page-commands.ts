@@ -20,6 +20,7 @@ import {
   retireRuntimeBrowserClientPage
 } from '../runtime/browser/browser-client-page-close'
 import {
+  BROWSER_HOST_UNAVAILABLE_MESSAGE,
   createBrowserClientPage,
   createBrowserPageOnPairedHost,
   DEFAULT_BROWSER_PROFILE_ID,
@@ -216,7 +217,11 @@ function createTab(
       params ?? {},
       quirkydBrowserProfileId(params?.profileId)
     ).catch((error: unknown) => {
-      if (error instanceof BrowserError && error.code === 'browser_host_unavailable') {
+      if (
+        error instanceof BrowserError &&
+        error.code === 'browser_host_unavailable' &&
+        error.message === BROWSER_HOST_UNAVAILABLE_MESSAGE
+      ) {
         throw hiddenEngineTabRefusal(hasEngine)
       }
       throw error

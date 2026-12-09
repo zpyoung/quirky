@@ -7,6 +7,7 @@ import { isRuntimeSubscriptionReplayResponse } from '../../../shared/runtime-sub
 import { admitSshConnectionState } from '../../../shared/ssh-retained-payload-admission'
 import { getRuntimeEnvironmentRevision } from './runtime-environment-revision'
 import { subscribeRuntimeEnvironment } from './runtime-environment-pairing-refresh'
+import { answerBrowserClientHostRequest } from './browser-client-host-request-answer'
 
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
@@ -20,18 +21,27 @@ export async function subscribeRuntimeClientEvents(
   // lost, not queued. The replay tag on the first post-reconnect response is
   // the renderer's only signal that mirrored event-derived state (e.g. the
   // per-environment SSH bucket) may have missed transitions and must resync.
-  onReplayedAfterReconnect?: () => void
+  onReplayedAfterReconnect?: () => void,
+  { hostsBrowserPages = false }: { hostsBrowserPages?: boolean } = {}
 ): Promise<RuntimeClientEventSubscription> {
   const handle = await subscribeRuntimeEnvironment(
     {
       selector: environmentId,
       method: 'runtime.clientEvents.subscribe',
+      ...(hostsBrowserPages ? { params: { browserHostRequests: true } } : {}),
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(environmentId)
     },
     {
       onResponse: (response) => {
-        handleRuntimeClientEventResponse(response, onEvent, onError, onReplayedAfterReconnect)
+        handleRuntimeClientEventResponse(
+          environmentId,
+          response,
+          onEvent,
+          onError,
+          onReplayedAfterReconnect,
+          hostsBrowserPages
+        )
       },
       onError
     }
@@ -40,10 +50,12 @@ export async function subscribeRuntimeClientEvents(
 }
 
 function handleRuntimeClientEventResponse(
+  environmentId: string,
   response: RuntimeRpcResponse<unknown>,
   onEvent: (event: RuntimeClientEvent) => void,
   onError: (error: unknown) => void,
-  onReplayedAfterReconnect?: () => void
+  onReplayedAfterReconnect: (() => void) | undefined,
+  hostsBrowserPages: boolean
 ): void {
   if (response.ok === false) {
     onError(response.error)
@@ -65,6 +77,16 @@ function handleRuntimeClientEventResponse(
     return
   }
   if (message.type === 'end') {
+    return
+  }
+  if (message.type === 'browserHostRequested') {
+    if (
+      hostsBrowserPages &&
+      typeof message.requestId === 'string' &&
+      message.requestId.length <= 256
+    ) {
+      void answerBrowserClientHostRequest(environmentId, message.requestId)
+    }
     return
   }
   if (message.type === 'sshStateChanged') {

@@ -3,7 +3,12 @@ import { BrowserError } from '../../browser/browser-error'
 import { browserNetworkExecutionHostKey } from '../../browser/browser-network-execution-route'
 import type { RuntimeNavigationTarget } from '../../../shared/runtime-navigation'
 import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../shared/browser-client-automation-protocol'
-import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../browser-host/browser-host-capability-selection'
+import {
+  BrowserHostAmbiguousError,
+  BROWSER_HOST_WEBVIEW_CAPABILITY
+} from '../browser-host/browser-host-capability-selection'
+import type { BrowserHostLease } from '../browser-host/browser-host-lease-records'
+import { BrowserHostUnresponsiveError } from '../browser-host/browser-host-request-registry'
 import {
   publishCreatedBrowserSessionTab,
   resolveBrowserTabCreateFocus
@@ -21,6 +26,7 @@ export type BrowserClientPageOpeningHost = Pick<
   | 'resolveBrowserWorkspace'
   | 'resolveBrowserNetworkExecutionHost'
   | 'getBrowserHostLeaseRegistry'
+  | 'getBrowserHostRequestRegistry'
   | 'getRuntimeBrowserPageRegistry'
   | 'markHeadlessBrowserSessionTabActive'
   | 'notifyHeadlessBrowserSessionTabsChanged'
@@ -42,7 +48,7 @@ export type BrowserClientPageCaller = { pairedDeviceId?: string; clientKind?: 'm
 export const DEFAULT_BROWSER_PROFILE_ID = 'default'
 
 export const BROWSER_HOST_UNAVAILABLE_MESSAGE =
-  "No paired Quirky desktop is hosting browser pages for this server. On a desktop paired with it, open a browser tab in one of this server's workspaces, then retry. The desktop needs an Quirky version that hosts this server's pages."
+  'No paired Quirky desktop is hosting browser pages for this server. Keep a paired desktop connected and set Settings › Browser › Remote server workspaces to "This device". On older desktops, open a browser tab in one of this server’s workspaces first.'
 
 /** Creates a page that renders on a paired desktop; this runtime owns its placement and rows. */
 export async function createBrowserClientPage(
@@ -147,13 +153,14 @@ export async function createBrowserPageOnPairedHost(
   params: Omit<BrowserClientPageCreateParams, 'placement'> & { worktree?: string },
   browserProfileId: string
 ): Promise<{ browserPageId: string }> {
-  const lease = selectPairedPageHost(host)
   const { worktree, ...rest } = params
+  const workspace = worktree ? await host.resolveBrowserWorkspace(worktree) : undefined
+  const lease = await acquirePairedPageHost(host, workspace?.id)
   return createBrowserClientPage(
     host,
     { ...rest, placement: { kind: 'client', browserHostClientId: lease.browserHostClientId } },
     {
-      worktree: worktree ? await host.resolveBrowserWorkspace(worktree) : undefined,
+      worktree: workspace,
       browserProfileId,
       caller: { pairedDeviceId: lease.pairedDeviceId, clientKind: 'runtime' }
     }
@@ -172,21 +179,81 @@ export function hasPairedPageHost(
   }
 }
 
-function selectPairedPageHost(
-  host: Pick<BrowserClientPageOpeningHost, 'getBrowserHostLeaseRegistry'>
-): { browserHostClientId: string; pairedDeviceId: string } {
+async function acquirePairedPageHost(
+  host: BrowserClientPageOpeningHost,
+  workspaceId: string | undefined
+): Promise<BrowserHostLease> {
   try {
-    return host
-      .getBrowserHostLeaseRegistry()
-      .select(undefined, [
-        BROWSER_HOST_WEBVIEW_CAPABILITY,
-        BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY
-      ])
+    return selectPairedPageHost(host)
   } catch (error) {
-    // Why reword only this code: the bare code names no action, the others name their own.
-    if (error instanceof Error && error.message === 'browser_host_unavailable') {
-      throw new BrowserError('browser_host_unavailable', BROWSER_HOST_UNAVAILABLE_MESSAGE)
+    if (error instanceof BrowserHostAmbiguousError) {
+      const workspaceHosts = new Set(
+        host
+          .getRuntimeBrowserPageRegistry()
+          .listPages(workspaceId)
+          .map((page) => page.placement.browserHostClientId)
+      )
+      let chosen: BrowserHostLease | undefined
+      for (const id of error.browserHostClientIds) {
+        const lease = selectPairedPageHost(host, id)
+        const sameWorkspace = workspaceHosts.has(id)
+        const chosenSameWorkspace = chosen && workspaceHosts.has(chosen.browserHostClientId)
+        if (
+          !chosen ||
+          (sameWorkspace && !chosenSameWorkspace) ||
+          (sameWorkspace === chosenSameWorkspace &&
+            lease.browserHostGeneration > chosen.browserHostGeneration)
+        ) {
+          chosen = lease
+        }
+      }
+      if (chosen) {
+        return chosen
+      }
+    } else if (!(error instanceof Error && error.message === 'browser_host_unavailable')) {
+      throw error
     }
-    throw error
   }
+  return requestPairedBrowserHost(host)
+}
+
+export async function requestPairedBrowserHost(
+  host: Pick<
+    BrowserClientPageOpeningHost,
+    'getBrowserHostLeaseRegistry' | 'getBrowserHostRequestRegistry'
+  >
+): Promise<BrowserHostLease> {
+  const requests = host.getBrowserHostRequestRegistry?.()
+  try {
+    if (requests?.hasVolunteer()) {
+      const requested = await requests.request()
+      const lease = selectPairedPageHost(host, requested.browserHostClientId)
+      if (lease.pairedDeviceId === requested.pairedDeviceId) {
+        return lease
+      }
+    }
+  } catch (error) {
+    if (error instanceof BrowserHostUnresponsiveError) {
+      throw new BrowserError(
+        'browser_host_unavailable',
+        'The paired desktop did not answer the request to host browser pages. Wake it and retry.'
+      )
+    }
+    if (!(error instanceof Error && error.message === 'browser_host_unavailable')) {
+      throw error
+    }
+  }
+  throw new BrowserError('browser_host_unavailable', BROWSER_HOST_UNAVAILABLE_MESSAGE)
+}
+
+function selectPairedPageHost(
+  host: Pick<BrowserClientPageOpeningHost, 'getBrowserHostLeaseRegistry'>,
+  browserHostClientId?: string
+): BrowserHostLease {
+  return host
+    .getBrowserHostLeaseRegistry()
+    .select(browserHostClientId, [
+      BROWSER_HOST_WEBVIEW_CAPABILITY,
+      BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY
+    ])
 }

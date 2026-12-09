@@ -1,6 +1,7 @@
 import { AVATAR_VERIFIED_HOLD_CAPABILITY } from './avatar/avatar-capability'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
 import { TERMINAL_IMAGE_VIEWER_CAPABILITY } from './terminal-image-viewer-capability'
+import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from './browser-client-host-request-protocol'
 import {
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY,
@@ -48,6 +49,8 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
+  // The renderer starts hosting when a server's page needs a desktop and none holds a lease.
+  BROWSER_CLIENT_HOST_REQUEST_CAPABILITY,
   // Why: only the renderer runs the retirement-proof ledger; CLI and mobile must keep full lists.
   SESSION_TABS_RETIREMENT_PROOF_DELTA_RUNTIME_CAPABILITY,
   // Main restores every tab-delta frame before the window or any other reader sees it.

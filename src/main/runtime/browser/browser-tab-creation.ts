@@ -11,7 +11,13 @@ import { BrowserError } from '../../browser/browser-error'
 import { waitForTabRegistration } from '../../ipc/browser-tab-registration-wait'
 import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
-import { createBrowserClientPage, openBrowserUrlOnClient } from './browser-client-page-opening'
+import {
+  createBrowserClientPage,
+  openBrowserUrlOnClient,
+  requestPairedBrowserHost,
+  DEFAULT_BROWSER_PROFILE_ID
+} from './browser-client-page-opening'
+import { normalizeBrowserNavigationUrl } from '../../../shared/browser-url'
 
 export class RuntimeBrowserTabCreation {
   constructor(
@@ -21,6 +27,7 @@ export class RuntimeBrowserTabCreation {
       | 'resolveBrowserWorkspace'
       | 'resolveBrowserNetworkExecutionHost'
       | 'getBrowserHostLeaseRegistry'
+      | 'getBrowserHostRequestRegistry'
       | 'getRuntimeBrowserPageRegistry'
       | 'getAvailableAuthoritativeWindow'
       | 'getOffscreenBrowserBackend'
@@ -92,6 +99,44 @@ export class RuntimeBrowserTabCreation {
     }
     // Why: headless serve has no renderer <webview>, so back the page with a main-process offscreen WebContents instead.
     if (caller?.opensPageLink || !this.host.getAvailableAuthoritativeWindow()) {
+      if (
+        worktree &&
+        !caller?.pairedDeviceId &&
+        !caller?.opensPageLink &&
+        !params.placement &&
+        !params.page &&
+        !params.profileId &&
+        this.host.getBrowserHostRequestRegistry?.().hasVolunteer()
+      ) {
+        const desktopUrl = normalizeBrowserNavigationUrl(url)
+        if (
+          desktopUrl === 'about:blank' ||
+          desktopUrl?.startsWith('https://') ||
+          desktopUrl?.startsWith('http://')
+        ) {
+          const lease = await requestPairedBrowserHost(this.host).catch((error: unknown) => {
+            if (!(error instanceof BrowserError && error.code === 'browser_host_unavailable')) {
+              throw error
+            }
+            return null
+          })
+          if (lease) {
+            return createBrowserClientPage(
+              this.host,
+              {
+                ...params,
+                url: desktopUrl,
+                placement: { kind: 'client', browserHostClientId: lease.browserHostClientId }
+              },
+              {
+                worktree,
+                browserProfileId: DEFAULT_BROWSER_PROFILE_ID,
+                caller: { pairedDeviceId: lease.pairedDeviceId, clientKind: 'runtime' }
+              }
+            )
+          }
+        }
+      }
       const offscreen = this.host.getOffscreenBrowserBackend()
       if (!offscreen) {
         throw new BrowserError('browser_error', 'This host does not support browser panes.')

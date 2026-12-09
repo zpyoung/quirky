@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { BrowserNetworkExecutionHost } from '../../../shared/browser-network-execution-host'
 import type { BrowserHostLeaseRegistry } from '../browser-host/browser-host-lease-registry'
 import type { RuntimeBrowserPageRegistry } from '../runtime-browser-page-registry'
+import type { BrowserHostRequestRegistry } from '../browser-host/browser-host-request-registry'
 import type { BrowserWindow } from 'electron'
 import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserSessionTabSelectionOptions } from '../browser-tab-create-publication'
@@ -45,6 +46,7 @@ export type RuntimeBrowserCommandHost = {
     hostId?: ExecutionHostId
   }): BrowserNetworkExecutionHost | Promise<BrowserNetworkExecutionHost>
   getBrowserHostLeaseRegistry(): BrowserHostLeaseRegistry
+  getBrowserHostRequestRegistry?(): BrowserHostRequestRegistry
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry
   getAuthoritativeWindow(): BrowserWindow
   getAvailableAuthoritativeWindow(): BrowserWindow | null
