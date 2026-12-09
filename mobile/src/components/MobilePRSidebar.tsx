@@ -38,6 +38,7 @@ type Props = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
+  hostId?: string
   gitBranch: string | null
   gitStatus: MobileGitStatusResult | null
   headSha: string | null
@@ -56,6 +57,7 @@ export function MobilePRSidebar({
   client,
   connState,
   worktreeId,
+  hostId,
   gitBranch,
   gitStatus,
   headSha,
@@ -132,6 +134,9 @@ export function MobilePRSidebar({
         client={client}
         connState={connState}
         worktreeId={worktreeId}
+        draftScope={hostId && state.kind === 'ready'
+          ? `${hostId}\0${prRepo?.host ?? ''}\0${prRepo?.owner ?? worktreeId}\0${prRepo?.repo ?? ''}\0${prNumber}`
+          : null}
         gitBranch={gitBranch}
         gitStatus={gitStatus}
         actions={actions}
@@ -154,6 +159,7 @@ function PrSidebarContent({
   client,
   connState,
   worktreeId,
+  draftScope,
   gitBranch,
   gitStatus,
   actions,
@@ -171,6 +177,7 @@ function PrSidebarContent({
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
+  draftScope: string | null
   gitBranch: string | null
   gitStatus: MobileGitStatusResult | null
   actions: MobilePrActions
@@ -242,6 +249,7 @@ function PrSidebarContent({
         data={state.data}
         client={client}
         worktreeId={worktreeId}
+        draftScope={draftScope}
         actions={actions}
         commentActions={commentActions}
         titleAction={titleAction}
@@ -259,6 +267,7 @@ function PrSidebarSections({
   data,
   client,
   worktreeId,
+  draftScope,
   actions,
   commentActions,
   titleAction,
@@ -270,6 +279,7 @@ function PrSidebarSections({
   data: Extract<PrSidebarState, { kind: 'ready' }>['data']
   client: RpcClient | null
   worktreeId: string
+  draftScope: string | null
   actions: MobilePrActions
   commentActions: MobilePrCommentActions
   titleAction: MobilePrTitleAction
@@ -316,6 +326,7 @@ function PrSidebarSections({
       <View style={styles.section}>
         <View style={styles.sectionBody}>
           <PRSidebarHeader
+            draftScope={draftScope}
             pr={data.pr}
             details={data.details}
             titleAction={titleAction}
@@ -349,6 +360,7 @@ function PrSidebarSections({
         triage={checksTriage}
       />
       <PRCommentsSection
+        draftScope={draftScope}
         details={data.details}
         prState={data.pr.state}
         prRepo={data.pr.prRepo ?? null}

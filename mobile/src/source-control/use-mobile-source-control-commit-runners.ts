@@ -1,4 +1,4 @@
-import { useCallback, type MutableRefObject } from 'react'
+import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { triggerError, triggerSuccess } from '../platform/haptics'
 import type { LoadStatusOptions } from './mobile-source-control-screen-state'
 import type {
@@ -27,7 +27,7 @@ type Params = {
   busyActionRef: MutableRefObject<string | null>
   setBusyAction: (next: string | null) => void
   setActionError: (next: string | null) => void
-  setCommitMessage: (next: string) => void
+  setCommitMessage: Dispatch<SetStateAction<string>>
   recordCommitFailure: RecordMobileCommitFailure
 }
 
@@ -104,7 +104,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         if (!mountedRef.current) {
           return false
         }
-        setCommitMessage('')
+        setCommitMessage((current) => current === commitMessage ? '' : current)
         triggerSuccess()
         await loadStatus({ preserveReadyOnFailure: true, force: true })
         return true
@@ -118,7 +118,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
         if (didCommit) {
-          setCommitMessage('')
+          setCommitMessage((current) => current === commitMessage ? '' : current)
           await loadStatus({
             preserveReadyOnFailure: true,
             clearActionErrorOnSuccess: false,

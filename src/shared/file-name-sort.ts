@@ -17,14 +17,15 @@ export function compareFileNames(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-/** Directories-first, then natural name order — the File Explorer listing contract. */
-export function sortDirEntries<T extends { name: string; isDirectory: boolean }>(
-  entries: T[]
-): T[] {
-  return entries.sort((a, b) => {
-    if (a.isDirectory !== b.isDirectory) {
-      return a.isDirectory ? -1 : 1
-    }
-    return compareFileNames(a.name, b.name)
-  })
+type DirectoryEntryName = { name: string; isDirectory: boolean }
+
+export function compareDirEntries(a: DirectoryEntryName, b: DirectoryEntryName): number {
+  if (a.isDirectory !== b.isDirectory) {
+    return a.isDirectory ? -1 : 1
+  }
+  return compareFileNames(a.name, b.name)
+}
+
+export function sortDirEntries<T extends DirectoryEntryName>(entries: T[]): T[] {
+  return entries.sort(compareDirEntries)
 }

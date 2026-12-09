@@ -41,7 +41,9 @@ export function MobileHostCard(props: {
     : credentialUnavailable
       ? { kind: 'warning', label: statusLabel }
       : props.verdict
-  const worktreeSummary = homeHostWorktreeSummary(props.worktreeInfo)
+  const worktreeSummary = credentialMissing || props.state === 'auth-failed'
+    ? null
+    : homeHostWorktreeSummary(props.worktreeInfo, undefined, connected)
   const display = useHostDisplay(props.host)
   const descriptorText = display.descriptorLine
   const connectionPathLabel =
@@ -61,7 +63,7 @@ export function MobileHostCard(props: {
     descriptorText,
     statusLabel,
     connectionPathLabel?.replace(' · ', ' via '),
-    connected ? worktreeSummary?.replace(' · ', ', ') : null,
+    worktreeSummary?.replace(' · ', ', '),
     credentialHint,
     verdictDetail
   ]
@@ -106,7 +108,7 @@ export function MobileHostCard(props: {
               {connectionPathLabel ? ` · ${connectionPathLabel}` : ''}
             </Text>
           </View>
-          {connected && worktreeSummary ? (
+          {worktreeSummary ? (
             <Text style={styles.worktreeMetaText} numberOfLines={1}>
               {worktreeSummary}
             </Text>

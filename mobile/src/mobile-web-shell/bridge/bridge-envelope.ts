@@ -177,7 +177,8 @@ const replyPartSchema = z.object({
 const BridgeClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     v: versionSchema,
-    type: z.literal('ready')
+    type: z.literal('ready'),
+    appInactiveFrames: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     v: versionSchema,
@@ -264,6 +265,7 @@ const BridgeHostMessageSchema = z.union([
   // One Back press, and nothing else: the shell pops what it pushed, so a frame naming where to go
   // back to would be naming a screen the page cannot see.
   z.object({ v: versionSchema, type: z.literal(BRIDGE_BACK_FRAME) }),
+  z.object({ v: versionSchema, type: z.literal('appInactive') }),
   z.object({
     v: versionSchema,
     type: z.literal('end'),

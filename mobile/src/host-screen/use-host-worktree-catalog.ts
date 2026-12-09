@@ -3,6 +3,8 @@ import { AppState } from 'react-native'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../src/shared/sidebar-inputs-switch'
 import { useFocusEffect } from 'expo-router'
 import { setCachedWorktrees } from '../cache/worktree-cache'
+import { saveScreenSnapshot } from '../cache/screen-snapshot'
+import { WORKSPACE_SNAPSHOT_KEY } from '../cache/workspace-snapshot'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { RpcIncompatibleReplyError } from '../transport/rpc-incompatible-reply-error'
@@ -109,6 +111,7 @@ export function useHostWorktreeCatalog(args: {
           // Why (#8498): overwrite the home-written cache with the confirmed snapshot so a reconnect/remount can't serve a stale list.
           if (hostId) {
             setCachedWorktrees(hostId, confirmed, { proven: true })
+            saveScreenSnapshot(hostId, WORKSPACE_SNAPSHOT_KEY, confirmed)
           }
           // Drop the optimistic active override once the host reports it active, so later desktop changes win.
           setOptimisticActiveWorktreeIdentity((pending) =>

@@ -31,6 +31,7 @@ export type PRCommentCardActions = {
   isDeleteBusy: (commentId: number) => boolean
   // Repo slug for the slug-addressed edit/delete RPCs; gates the affordances when absent.
   prRepo: PRCommentRepoSlug | null
+  draftScope?: string | null
 }
 
 const REACTION_EMOJI: Record<GitHubReactionContent, string> = {
@@ -159,6 +160,7 @@ export const PRCommentCard = memo(function PRCommentCard({
       {editOpen && actions ? (
         <View style={styles.composer}>
           <PRCommentComposer
+            draftScope={actions.draftScope ? `${actions.draftScope}\0edit:${comment.id}` : null}
             placeholder="Edit comment…"
             submitLabel="Save"
             submitting={editBusy}
@@ -241,6 +243,7 @@ export const PRCommentCard = memo(function PRCommentCard({
       {replyOpen && !editOpen && actions ? (
         <View style={styles.composer}>
           <PRCommentComposer
+            draftScope={actions.draftScope ? `${actions.draftScope}\0reply:${comment.id}` : null}
             placeholder="Write a reply…"
             submitLabel="Reply"
             submitting={replyBusy}

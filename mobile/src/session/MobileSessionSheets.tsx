@@ -89,6 +89,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     handleCreateBrowser,
     handleBrowserNavigationCommand,
     handleRenameTerminal,
+    renameDraft,
+    editRenameDraft,
     handleCloseTerminal,
     handleCloseSessionTab,
     bulkCloseActions,
@@ -388,6 +390,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         visible={renameTarget != null}
         title="Rename Terminal"
         defaultValue={renameTarget?.title || 'Terminal'}
+        inputValue={renameDraft ?? renameTarget?.title ?? 'Terminal'}
+        onChangeInput={editRenameDraft}
         placeholder="Terminal name"
         onSubmit={(value) => void handleRenameTerminal(value)}
         onCancel={() => setRenameTarget(null)}

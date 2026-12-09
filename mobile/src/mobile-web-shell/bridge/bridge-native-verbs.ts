@@ -19,6 +19,12 @@ import {
 } from './bridge-media-verbs'
 import { PAGE_STORAGE_MAX_KEY_CHARS } from '../page-storage-keys'
 import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../files/mobile-file-media'
+import {
+  BRIDGE_DEVICE_ROW_VERB,
+  deviceRowParamsSchema,
+  deviceRowReadSchema,
+  deviceRowWriteSchema
+} from './bridge-device-row'
 
 /**
  * The shell-answered request seam: what a `native.` method is, and every verb there is.
@@ -49,6 +55,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.audio.read',
   'native.audio.stop',
   'native.storage.read',
+  BRIDGE_DEVICE_ROW_VERB,
   'native.pdf.view'
 ] as const
 
@@ -164,6 +171,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   'native.storage.read': {
     params: storageReadParamsSchema,
     result: storageReadResultSchema
+  },
+  [BRIDGE_DEVICE_ROW_VERB]: {
+    params: deviceRowParamsSchema,
+    result: z.union([deviceRowReadSchema, deviceRowWriteSchema])
   },
   'native.pdf.view': {
     params: pdfViewParamsSchema,

@@ -41,6 +41,7 @@ type Props = {
   // Repo slug for the slug-addressed comment edit/delete RPCs; threaded into the
   // per-card actions so the edit/delete affordances can gate on its presence.
   prRepo?: GitHubPrRepoSlug | null
+  draftScope?: string | null
   // Interactive comment actions (reply/resolve/add/edit/delete). Absent (e.g.
   // non-PR) leaves the timeline read-only.
   actions?: MobilePrCommentActions
@@ -61,6 +62,7 @@ export function PRCommentsSection({
   details,
   prState,
   prRepo,
+  draftScope,
   actions,
   botAuthorOverrides
 }: Props) {
@@ -90,10 +92,11 @@ export function PRCommentsSection({
             isResolveBusy: actions.isResolveBusy,
             isEditBusy: actions.isEditBusy,
             isDeleteBusy: actions.isDeleteBusy,
-            prRepo: prRepo ?? null
+            prRepo: prRepo ?? null,
+            draftScope
           }
         : undefined,
-    [actions, isPr, prRepo]
+    [actions, draftScope, isPr, prRepo]
   )
   const canComment = isPr && actions !== undefined && canAddRootComment(prState)
 
@@ -218,6 +221,7 @@ export function PRCommentsSection({
             {canComment && actions ? (
               <View style={styles.rootComposer}>
                 <PRCommentComposer
+                  draftScope={draftScope ? `${draftScope}\0root` : null}
                   placeholder="Add a comment…"
                   submitLabel="Comment"
                   submitting={actions.isRootBusy}

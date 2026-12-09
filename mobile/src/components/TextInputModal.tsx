@@ -11,9 +11,12 @@ type Props = {
   title: string
   message?: string
   defaultValue?: string
+  inputValue?: string
+  onChangeInput?: (value: string) => void
   placeholder?: string
   submitLabel?: string
   selectTextOnFocus?: boolean
+  submitDisabled?: boolean
   allowEmpty?: boolean
   keyboardType?: KeyboardTypeOptions
   onSubmit: (value: string) => void
@@ -27,9 +30,12 @@ export function TextInputModal({
   title,
   message,
   defaultValue = '',
+  inputValue,
+  onChangeInput,
   placeholder,
   submitLabel = 'Save',
   selectTextOnFocus = false,
+  submitDisabled = false,
   allowEmpty = false,
   keyboardType,
   onSubmit,
@@ -37,7 +43,8 @@ export function TextInputModal({
   onAfterClose
 }: Props) {
   useMobileColorScheme()
-  const [value, setValue] = useState(defaultValue)
+  const [localValue, setValue] = useState(defaultValue)
+  const value = inputValue ?? localValue
   const [previousVisible, setPreviousVisible] = useState(visible)
   const [previousDefaultValue, setPreviousDefaultValue] = useState(defaultValue)
 
@@ -54,12 +61,12 @@ export function TextInputModal({
 
   function handleSubmit() {
     const trimmed = value.trim()
-    if (trimmed || allowEmpty) {
+    if (!submitDisabled && (trimmed || allowEmpty)) {
       onSubmit(trimmed)
     }
   }
 
-  const canSubmit = allowEmpty || value.trim().length > 0
+  const canSubmit = !submitDisabled && (allowEmpty || value.trim().length > 0)
 
   return (
     <BottomDrawer visible={visible} onClose={onCancel} onAfterClose={onAfterClose}>
@@ -71,7 +78,7 @@ export function TextInputModal({
       <TextInput
         style={styles.input}
         value={value}
-        onChangeText={setValue}
+        onChangeText={onChangeInput ?? setValue}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
         autoFocus

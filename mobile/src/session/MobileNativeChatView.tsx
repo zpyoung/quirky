@@ -134,6 +134,7 @@ type Props = ComposerTrayProps & {
   onMicPressIn?: () => void
   onMicPressOut?: () => void
   inputLockReason?: MobileNativeChatInputLockReason | null
+  queueOffline?: boolean
   /** Route-reported send failure (answer cards, permission replies, stop). Shares the
    *  inline banner with a rejected composer send, so one failure paints once. The
    *  route routes these here only while this view is mounted, and falls back to its
@@ -222,6 +223,7 @@ export function MobileNativeChatView({
   onMicPressIn,
   onMicPressOut,
   inputLockReason,
+  queueOffline = false,
   sendErrorMessage,
   onClearSendError,
   filePaths,
@@ -495,7 +497,7 @@ export function MobileNativeChatView({
           onMicPressIn={onMicPressIn}
           onMicPressOut={onMicPressOut}
           disabled={lockReason !== null}
-          sendDisabled={expandedPromptOwnsSend}
+          sendDisabled={expandedPromptOwnsSend && !queueOffline}
           placeholder={mobileNativeChatComposerPlaceholder(
             lockReason,
             turnIndicator?.afterStop,

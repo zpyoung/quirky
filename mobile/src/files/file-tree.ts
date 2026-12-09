@@ -1,7 +1,7 @@
 import { MEDIA_FILE_MIME_TYPES } from '../../../src/shared/media-file-extensions'
 // Pure tree projection for the mobile file explorer. Mobile mirrors desktop
 // browse semantics by flattening cached files.readDir results as folders open.
-import { compareFileNames } from '../../../src/shared/file-name-sort'
+import { compareDirEntries } from '../../../src/shared/file-name-sort'
 
 export type MobileDirEntry = {
   name: string
@@ -18,12 +18,15 @@ export type TreeNode = {
   depth: number
   kind: 'directory' | MobileFileKind
   isSymlink?: boolean
+  entryCount?: number
 }
 
 export type DirectoryState = {
   entries: MobileDirEntry[]
   loading?: boolean
   error?: string
+  total?: number
+  hasMore?: boolean
 }
 
 export type DirectoryCache = Record<string, DirectoryState | undefined>
@@ -36,7 +39,18 @@ export type InlineStatusNode = {
   message?: string
 }
 
-export type FileExplorerRow = TreeNode | InlineStatusNode
+export type FileExplorerRow = TreeNode | InlineStatusNode | {
+  id: string
+  relativePath: string
+  depth: number
+  kind: 'more'
+  loaded: number
+  total: number
+  loading?: boolean
+  error?: string
+}
+
+export const DIRECTORY_PAGE_SIZE = 500
 
 const DESKTOP_EXCLUDED_NAMES = new Set(['.git', 'node_modules'])
 const BINARY_EXTENSIONS = new Set([
@@ -77,21 +91,26 @@ function visitDirectory(
   const entries = state?.entries ?? []
   const visibleEntries = entries
     .filter(shouldIncludeMobileFileExplorerEntry)
-    .sort(compareDirectoryEntries)
+    .sort(compareDirEntries)
 
   for (const entry of visibleEntries) {
     const childPath = joinRelativePath(relativePath, entry.name)
-    rows.push(toTreeNode(entry, childPath, depth))
+    const node = toTreeNode(entry, childPath, depth)
+    const total = entry.isDirectory ? getDirectoryCacheState(cache, childPath)?.total : undefined
+    if (total !== undefined && total > DIRECTORY_PAGE_SIZE) {
+      node.entryCount = total
+    }
+    rows.push(node)
     if (entry.isDirectory && expanded.has(childPath)) {
       const childState = getDirectoryCacheState(cache, childPath)
-      if (childState?.loading) {
+      if (childState?.loading && !childState.hasMore) {
         rows.push({
           id: `loading:${childPath}`,
           relativePath: childPath,
           depth: depth + 1,
           kind: 'loading'
         })
-      } else if (childState?.error) {
+      } else if (childState?.error && !childState.hasMore) {
         rows.push({
           id: `error:${childPath}`,
           relativePath: childPath,
@@ -103,6 +122,18 @@ function visitDirectory(
         visitDirectory(childPath, depth + 1, cache, expanded, rows)
       }
     }
+  }
+  if (state?.hasMore) {
+    rows.push({
+      id: `more:${relativePath}`,
+      relativePath,
+      depth,
+      kind: 'more',
+      loaded: entries.length,
+      total: state.total ?? entries.length,
+      loading: state.loading,
+      error: state.error
+    })
   }
 }
 
@@ -117,11 +148,14 @@ function toTreeNode(entry: MobileDirEntry, relativePath: string, depth: number):
   }
 }
 
-function compareDirectoryEntries(a: MobileDirEntry, b: MobileDirEntry): number {
-  if (a.isDirectory !== b.isDirectory) {
-    return a.isDirectory ? -1 : 1
-  }
-  return compareFileNames(a.name, b.name)
+export function searchLoadedFiles(cache: DirectoryCache, needle: string): TreeNode[] {
+  return Object.entries(cache).flatMap(([directory, state]) =>
+    (state?.entries ?? []).flatMap((entry) =>
+      !entry.isDirectory && entry.name.toLowerCase().includes(needle)
+        ? [toTreeNode(entry, joinRelativePath(directory, entry.name), 0)]
+        : []
+    )
+  )
 }
 
 export function shouldIncludeMobileFileExplorerEntry(entry: MobileDirEntry): boolean {

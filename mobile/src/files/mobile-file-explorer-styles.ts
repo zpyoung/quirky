@@ -19,6 +19,15 @@ export const fileExplorerStyles = themedStyleSheet(() => ({
     gap: spacing.md,
     paddingHorizontal: spacing.md
   },
+  searchInput: {
+    flex: 1,
+    minWidth: 96,
+    minHeight: 36,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.input,
+    color: colors.textPrimary,
+    backgroundColor: colors.bgRaised
+  },
   backButton: {
     width: 36,
     height: 36,

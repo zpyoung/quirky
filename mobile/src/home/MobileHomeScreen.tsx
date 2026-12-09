@@ -174,6 +174,7 @@ export function MobileHomeScreen() {
           hostStates={data.hostStates}
           isWideLayout={isWideLayout}
           stats={data.stats}
+          statsLastKnown={data.statsLastKnown}
           worktreeInfo={data.worktreeInfo}
           onOpen={openHost}
           onLongPress={(host) => {

@@ -9,6 +9,10 @@ import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
+import { publishDeviceRows } from '../src/device-store/device-rows'
+import { processDeviceStore, startDeviceStore } from '../src/device-store/device-store'
+import { emitAppLeavingForeground } from '../src/device-store/app-foreground'
+import { useAppLeavesForeground } from '../src/mobile-web-shell/use-app-leaves-foreground'
 import { colors } from '../src/theme/mobile-theme'
 import { startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet } from '../src/theme/themed-styles'
@@ -34,6 +38,11 @@ import { recordMobileScreenVisit } from '../src/avatar/avatar-screen-context'
 // and ready to render. Without this the user sees a blank white/black frame
 // between the native splash and the first React paint.
 SplashScreen.preventAutoHideAsync()
+publishDeviceRows({
+  read: (hostId, table, key) => processDeviceStore().read(hostId, table, [key]),
+  write: (hostId, table, key, value) => processDeviceStore().write(hostId, table, [{ key, value }])
+})
+
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance()
 
@@ -49,6 +58,7 @@ Notifications.setNotificationHandler({
 })
 
 export default function RootLayout() {
+  useAppLeavesForeground(emitAppLeavingForeground)
   const colorScheme = useMobileColorScheme()
   const router = useRouter()
   const pathname = usePathname()
@@ -206,7 +216,7 @@ export default function RootLayout() {
   // grey gap before the real screen appeared.
   const onNavigatorLayout = useCallback(async () => {
     await appearanceReady
-    await SplashScreen.hideAsync()
+    await SplashScreen.hideAsync().finally(startDeviceStore)
   }, [])
 
   return (

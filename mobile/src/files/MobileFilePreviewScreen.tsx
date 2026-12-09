@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { DocumentEditDraftOffer } from '../components/DocumentEditDraftOffer'
+import { useDocumentEditDraft } from '../device-store/use-document-edit-draft'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaFrame } from 'react-native-safe-area-context'
 import { ChevronLeft, Save } from 'lucide-react-native'
@@ -212,6 +214,14 @@ export function MobileFilePreviewScreen({ route }: Props) {
   const isEditableTerminalArtifact =
     previewSource?.source === 'terminalArtifact' &&
     isEditableMobileTerminalArtifactPreview(preview, previewSource.readOnly === true)
+  const editDraft = useDocumentEditDraft({
+    hostId: previewParams?.hostId,
+    documentId: previewSource?.source === 'terminalArtifact' ? previewSourceKey : null,
+    base: draftSourceKeyRef.current === previewSourceKey ? savedContent : null,
+    content: draftContent,
+    editable: isEditableTerminalArtifact,
+    onRestore: setDraftContent
+  })
   const canSaveArtifact =
     isEditableTerminalArtifact &&
     draftSourceKeyRef.current === previewSourceKey &&
@@ -311,6 +321,10 @@ export function MobileFilePreviewScreen({ route }: Props) {
           ) : null}
         </View>
       </SafeAreaView>
+      {editDraft.offer !== null ? (
+        <DocumentEditDraftOffer content={editDraft.offer} canRestore={editDraft.canRestore}
+          onRestore={editDraft.restore} onDiscard={editDraft.discard} />
+      ) : null}
       <MobileFilePreviewBody
         preview={preview}
         client={client}
@@ -348,7 +362,7 @@ export function MobileFilePreviewScreen({ route }: Props) {
         confirmLabel="Discard"
         cancelLabel="Stay"
         destructive
-        onConfirm={discard}
+        onConfirm={() => { editDraft.discard(); discard() }}
         onCancel={stay}
       />
     </View>

@@ -142,8 +142,8 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         )
       }
       setShowCreateTask(false)
-      setCreateTitle('')
-      setCreateBody('')
+      setCreateTitle((current) => current === createTitle ? '' : current)
+      setCreateBody((current) => current === createBody ? '' : current)
       await loadTasks({ silent: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create task')
@@ -161,6 +161,8 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     linearTeams,
     loadTasks,
     provider,
+    setCreateTitle,
+    setCreateBody,
     taskStateHydrated,
     tasksSupported
   ])

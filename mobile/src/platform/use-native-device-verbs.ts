@@ -8,7 +8,10 @@ import { createNativeMediaVerbServer } from './native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './native-media-device'
 
 /** The storage read and the PDF viewer are served by the shell itself, before this dispatcher. */
-export type NativeDeviceVerb = Exclude<BridgeNativeVerb, 'native.storage.read' | 'native.pdf.view'>
+export type NativeDeviceVerb = Exclude<
+  BridgeNativeVerb,
+  'native.storage.read' | 'native.pdf.view' | 'native.store.row'
+>
 
 /**
  * Every `native.` verb this device serves, behind the one function the host dispatches to.

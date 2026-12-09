@@ -70,6 +70,8 @@ export const DocPreviewFileRead = FileOpen.extend({
 
 export const FileTreePath = WorktreeSelector.extend({
   followSymlinks: z.boolean().optional(),
+  limit: z.number().int().min(1).max(2000).optional(),
+  after: z.object({ name: z.string().min(1), isDirectory: z.boolean() }).optional(),
   relativePath: z
     .unknown()
     .transform((v) => (typeof v === 'string' ? v : ''))

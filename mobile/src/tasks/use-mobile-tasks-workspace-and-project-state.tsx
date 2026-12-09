@@ -1,5 +1,6 @@
 import type { RouteAndItemStateModel } from './use-mobile-tasks-route-and-item-state'
 import type { WorkspaceSshRecord } from './workspace-ssh-gate'
+import { useDurableTextField } from '../device-store/use-durable-text-field'
 import {
   type BaseRefSearchResult,
   type GitHubProjectPartialFailure,
@@ -84,7 +85,10 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [mutatingStatus, setMutatingStatus] = useState(false)
   const [linearStates, setLinearStates] = useState<LinearState[]>([])
   const [linearStatesLoading, setLinearStatesLoading] = useState(false)
-  const [linearCommentDraft, setLinearCommentDraft] = useState('')
+  const [linearCommentDraft, setLinearCommentDraft] = useDurableTextField(
+    'task-linear-comment',
+    model.hostId && model.actionItem?.provider === 'linear' ? `${model.hostId}\0${model.actionItem.key}` : null
+  )
   const [linearSubIssueTitle, setLinearSubIssueTitle] = useState('')
   const [taskStateHydrated, setTaskStateHydrated] = useState(false)
   const [runtimeTaskSettings, setRuntimeTaskSettings] = useState<RuntimeTaskSettings>({})
@@ -132,7 +136,10 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [projectRowDetailRefreshSeq, setProjectRowDetailRefreshSeq] = useState(0)
   const [projectTitleDraft, setProjectTitleDraft] = useState('')
   const [projectBodyDraft, setProjectBodyDraft] = useState('')
-  const [projectCommentDraft, setProjectCommentDraft] = useState('')
+  const [projectCommentDraft, setProjectCommentDraft] = useDurableTextField(
+    'task-project-comment',
+    model.hostId && projectRowItem ? `${model.hostId}\0${projectRowItem.id}` : null
+  )
   const [projectEditingCommentId, setProjectEditingCommentId] = useState<string | null>(null)
   const [projectEditingCommentDraft, setProjectEditingCommentDraft] = useState('')
   const [projectReviewersDraft, setProjectReviewersDraft] = useState('')

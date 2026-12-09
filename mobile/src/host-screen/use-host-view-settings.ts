@@ -56,11 +56,12 @@ const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 export function useHostViewSettings(args: {
   client: RpcClient | null
   connState: ConnectionState
+  hostId?: string
   state: HostScreenState
   /** What the host's status advertised; unknown counts as no tags support. */
   hostCapabilities?: readonly string[]
 }) {
-  const { client, connState, state, hostCapabilities = NO_HOST_CAPABILITIES } = args
+  const { client, connState, hostId, state, hostCapabilities = NO_HOST_CAPABILITIES } = args
   const hostSupportsTags = hostCapabilities.includes(WORKTREE_TAGS_RUNTIME_CAPABILITY)
   const hostSupportsViewActivityFilters = hostCapabilities.includes(
     WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
@@ -107,6 +108,9 @@ export function useHostViewSettings(args: {
         const read = uiRead?.accepted ? uiRead.value : undefined
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
         const ui = read as HostViewReads | undefined
+        if (hostId && ui) {
+          saveScreenSnapshot(hostId, WORKSPACE_VIEW_KEY, ui)
+        }
         // What the desktop had not answered when the read went out still shows as asked.
         const waiting =
           pendingChanges && ui
@@ -133,7 +137,7 @@ export function useHostViewSettings(args: {
         // Transient transport failure; retry on the next focus/connect.
       }
     },
-    [client, connState, applyViewState, pendingChanges]
+    [client, connState, hostId, applyViewState, pendingChanges]
   )
   // A refusal undoes the change by re-reading what the desktop holds.
   const refused = useCallback(() => {

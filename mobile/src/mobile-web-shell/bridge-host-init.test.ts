@@ -466,6 +466,21 @@ describe('init and state', () => {
     expect(bridge.frames().filter((frame) => frame.type === 'init')).toHaveLength(2)
   })
 
+  it('sends foreground exit only to the document that opted in', () => {
+    const bridge = harness()
+    bridge.host.receive(clientFrame({ type: 'ready' }))
+    bridge.host.sendAppInactive()
+    expect(bridge.last().type).toBe('init')
+
+    bridge.host.receive(clientFrame({ type: 'ready', appInactiveFrames: true }))
+    bridge.host.sendAppInactive()
+    expect(bridge.last().type).toBe('appInactive')
+
+    bridge.host.receive(clientFrame({ type: 'ready' }))
+    bridge.host.sendAppInactive()
+    expect(bridge.last().type).toBe('init')
+  })
+
   it('tells the shell the page spoke, on the first ask and on every re-ask', () => {
     const bridge = harness()
     expect(bridge.pageReadyCount()).toBe(0)

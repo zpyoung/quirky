@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import { saveScreenSnapshot } from '../cache/screen-snapshot'
+import { lastChatTabKey, readLastChatTab } from './mobile-last-chat-tab'
 import { worktreeActivate } from '../host-screen/host-screen-operations'
 import { headlessActivationNeedsHostRenderer } from '../worktree/worktree-activation-result'
 import { createInitialSessionAutoCreateState } from './use-initial-session-terminal-autocreate'
@@ -16,6 +18,10 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     setTerminals,
     terminalsRef,
     setSessionTabs,
+    sessionTabs,
+    sessionTabsRef,
+    activeSessionTabId,
+    activeSessionTabIdRef,
     appliedSnapshotMarkerRef,
     closedTabTombstonesRef,
     setTerminalsLoaded,
@@ -50,6 +56,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     sessionTabActionSheetKeyboardHideSubRef.current?.remove()
     sessionTabActionSheetKeyboardHideSubRef.current = null
     clearTerminalCache()
+    activeSessionTabIdRef.current = null
     activeHandleRef.current = null
     activeSessionTabTypeRef.current = null
     pendingSelectionRef.current = null
@@ -72,6 +79,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     setTerminals([])
     terminalsRef.current = []
     setSessionTabs([])
+    sessionTabsRef.current = []
     setActiveSessionTabId(null)
     clearPendingLiveInputCommit()
     setMarkdownDocs(new Map())
@@ -93,6 +101,35 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     bufferedTerminalDraftState.resetDrafts,
     worktreeId
   ])
+
+  useEffect(() => {
+    if (!hostId || created === '1' || connState === 'auth-failed' || appliedSnapshotMarkerRef.current.version >= 0) {
+      return
+    }
+    let stale = false
+    void readLastChatTab(hostId, worktreeId).then((tab) => {
+      if (!tab || stale || appliedSnapshotMarkerRef.current.version >= 0 || activeSessionTabIdRef.current) {
+        return
+      }
+      selectedSessionTabIdRef.current = tab.id
+      activeSessionTabIdRef.current = tab.id
+      activeSessionTabTypeRef.current = tab.type
+      sessionTabsRef.current = [tab]
+      setSessionTabs([tab])
+      setActiveSessionTabId(tab.id)
+    })
+    return () => { stale = true }
+  }, [hostId, worktreeId, created, connState])
+
+  useEffect(() => {
+    if (!hostId || connState !== 'connected' || appliedSnapshotMarkerRef.current.version < 0) {
+      return
+    }
+    const tab = sessionTabs.find((tab) => tab.id === activeSessionTabId)
+    saveScreenSnapshot(hostId, lastChatTabKey(worktreeId), tab?.type === 'agent-session'
+      ? { id: tab.id, title: tab.title, agent: tab.agent, sessionId: tab.sessionId }
+      : null)
+  }, [activeSessionTabId, connState, hostId, sessionTabs, worktreeId])
 
   // Every setTimeout goes through addTimer into `timers`, which the returned cleanup clears.
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup

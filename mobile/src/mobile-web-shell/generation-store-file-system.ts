@@ -34,6 +34,22 @@ export type GenerationFileSystem = {
   moveDirectory(fromUri: string, toUri: string): Promise<void>
 }
 
+export type GenerationFileListing = {
+  readonly name: string
+  readonly size: number
+  readonly modificationTime: number | null
+}
+
+export type DeviceStoreFileSystem = Pick<
+  GenerationFileSystem,
+  'list' | 'writeBytes' | 'fileExists' | 'delete'
+> & {
+  readBytes(uri: string): Promise<Uint8Array | null>
+  listFiles(uri: string): Promise<readonly GenerationFileListing[]>
+  summarizeDirectory(uri: string): Promise<{ size: number; entryCount: number }>
+  moveFile(fromUri: string, toUri: string): Promise<void>
+}
+
 const FILE_URI_PREFIX = 'file://'
 
 /**
@@ -51,7 +67,7 @@ export function generationDirectoryPath(uri: string): string {
   return decodeURIComponent(uri.slice(FILE_URI_PREFIX.length))
 }
 
-export function createExpoGenerationFileSystem(): GenerationFileSystem {
+export function createExpoGenerationFileSystem(): GenerationFileSystem & DeviceStoreFileSystem {
   const shell = requireOptionalNativeModule<{ generationStoreDirectory?: () => string }>(
     'QuirkyMobileWebShell'
   )
@@ -90,6 +106,31 @@ export function createExpoGenerationFileSystem(): GenerationFileSystem {
       // The throw is deliberate: iOS data protection and I/O errors reach the store as failures
       // rather than as a missing file.
       return file.exists ? await file.text() : null
+    },
+    async readBytes(uri) {
+      const file = new File(uri)
+      return file.exists ? await file.bytes() : null
+    },
+    async listFiles(uri) {
+      const directory = new Directory(uri)
+      return directory.exists
+        ? directory.list().flatMap((entry) =>
+            entry instanceof File
+              ? [{ name: entry.name, size: entry.size, modificationTime: entry.modificationTime }]
+              : []
+          )
+        : []
+    },
+    async summarizeDirectory(uri) {
+      const directory = new Directory(uri)
+      if (!directory.exists) {
+        return { size: 0, entryCount: 0 }
+      }
+      const info = directory.info()
+      return { size: info.size ?? 0, entryCount: info.files?.length ?? 0 }
+    },
+    async moveFile(fromUri, toUri) {
+      new File(fromUri).move(new File(toUri))
     },
     async fileExists(uri) {
       return new File(uri).exists

@@ -52,6 +52,7 @@ export type BridgeHost = {
    * every page older than the frame; the caller then leaves the key to the navigator.
    */
   sendBack: () => boolean
+  sendAppInactive: () => void
   /**
    * What this session has established about the Back key, for the host that takes over.
    *
@@ -113,6 +114,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   // Seeded from the session rather than started false: this host may be a rebuild taking over a
   // session that handshook with the one before it.
   let initSent = options.sessionEstablished
+  let appInactiveFrames = options.sessionBack?.appInactiveFrames === true
 
   const frames = createBridgeHostFrames({
     post: options.post,
@@ -263,6 +265,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     // re-asked `ready` from the document already being served is answered the same way.
     if (message.type === 'ready') {
       serving = true
+      appInactiveFrames = message.appInactiveFrames === true
       back.readReady()
       // Every time it is asked, not once: the page re-asks on a backoff, and each ask is answered
       // with the route the shell holds now. That is the whole repair path for a frame that never
@@ -354,7 +357,14 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       routes.publishColorScheme(next, deliverable())
     },
     sendBack: back.send,
-    readSessionBack: back.read,
+    sendAppInactive: () => {
+      if (appInactiveFrames && deliverable()) {
+        send({ v: BRIDGE_PROTOCOL_VERSION, type: 'appInactive' })
+      }
+    },
+    readSessionBack: () => appInactiveFrames
+      ? { ...back.read(), appInactiveFrames: true }
+      : back.read(),
     dispose
   }
 }
