@@ -474,4 +474,26 @@ describe('quirky help', () => {
     expect(callMock).not.toHaveBeenCalled()
     logSpy.mockRestore()
   })
+
+  it('lists the agent hooks, claude-teams and jira groups in root --help', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(['--help'], '/tmp/repo')
+    const rootHelp = String(logSpy.mock.calls[0][0])
+    for (const entry of ['  agent hooks ', '  claude-teams ', '  jira ']) {
+      expect(rootHelp).toContain(entry)
+    }
+
+    for (const args of [
+      ['agent', 'hooks', '--help'],
+      ['claude-teams', '--help'],
+      ['jira', '--help']
+    ]) {
+      logSpy.mockClear()
+      await main(args, '/tmp/repo')
+      expect(String(logSpy.mock.calls[0][0])).toContain(`quirky ${args.slice(0, -1).join(' ')}`)
+    }
+    expect(callMock).not.toHaveBeenCalled()
+    logSpy.mockRestore()
+  })
 })
