@@ -26,6 +26,7 @@ type MaybePausableRenderService = {
   _needsFullRefresh?: boolean
   _pausedResizeTask?: { flush?: () => void } | null
   refreshRows?: (start: number, end: number, sync?: boolean) => void
+  _renderDebouncer?: { _rowStart?: number; _rowEnd?: number }
   _renderer?: { value?: MaybeWebglRenderer | null } | MaybeWebglRenderer | null
 }
 
@@ -151,6 +152,34 @@ export function isSynchronizedOutputHeld(terminal: unknown): boolean {
     (core?.coreService?.decPrivateModes ?? core?._coreService?.decPrivateModes)
       ?.synchronizedOutput === true
   )
+}
+
+/** Paints an unpaused viewport now: a replacement canvas is blank until it paints, and a DEC 2026 frame parsed before a scheduled paint would hold it blank until the frame closes. */
+export function paintReplacementCanvasNow(terminal: unknown): boolean {
+  const service = getRenderService(terminal)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the optional rows count is read, behind typeof guards.
+  const rows = (terminal as TerminalWithRenderService | null)?.rows
+  if (!service || service._isPaused === true || typeof rows !== 'number' || rows < 1) {
+    return false
+  }
+  // This paint covers the full refresh attach queued; drop it first so the next frame repaints only what the paint itself requests (selection restore, later output).
+  const debouncer = service._renderDebouncer
+  const queued = debouncer && { start: debouncer._rowStart, end: debouncer._rowEnd }
+  if (debouncer) {
+    debouncer._rowStart = undefined
+    debouncer._rowEnd = undefined
+  }
+  try {
+    service.refreshRows(0, rows - 1, true)
+    return true
+  } catch {
+    // A pane disposed mid-rebuild keeps its scheduled refresh.
+    if (debouncer && queued) {
+      debouncer._rowStart = queued.start
+      debouncer._rowEnd = queued.end
+    }
+    return false
+  }
 }
 
 /**

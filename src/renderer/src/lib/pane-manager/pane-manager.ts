@@ -33,7 +33,11 @@ import {
   suspendPaneRendering
 } from './pane-rendering-control'
 import type { TerminalLeafId } from '../../../../shared/stable-pane-id'
-import { registerLivePaneManager, unregisterLivePaneManager } from './pane-manager-registry'
+import {
+  notePaneManagerVisibility,
+  registerLivePaneManager,
+  unregisterLivePaneManager
+} from './pane-manager-registry'
 import { releaseHiddenWebglRetention } from './terminal-webgl-hidden-retention'
 import { schedulePaneRevealPresent, schedulePaneRevealRepaint } from './pane-reveal-repaint'
 import { PaneIdentityRegistry } from './pane-identity-registry'
@@ -295,8 +299,22 @@ export class PaneManager {
     presentPaneViewports(this.panes.values())
   }
 
+  forEachInternalPane(visit: (pane: ManagedPaneInternal) => boolean | void): boolean {
+    for (const pane of this.panes.values()) {
+      if (visit(pane) === true) {
+        return true
+      }
+    }
+    return false
+  }
+
   setAtlasRecoveryVisible(visible: boolean): void {
     this.atlasRecoveryVisible = visible
+    notePaneManagerVisibility(this)
+  }
+
+  containsElement(element: Element): boolean {
+    return this.root.contains(element)
   }
 
   isVisibleForAtlasRecovery(): boolean {

@@ -350,6 +350,24 @@ describe('renderer breadcrumb IPC routing', () => {
     ])
   })
 
+  it('keeps poisoned-atlas reasons and outcomes separate', () => {
+    for (const data of [
+      { kind: 'webgl-atlas-poisoned', reason: 'blank-page-glyph', outcome: 'reset' },
+      { kind: 'webgl-atlas-poisoned', reason: 'blank-page-glyph', outcome: 'refused' }
+    ]) {
+      emitRendererBreadcrumb({ name: 'terminal_webgl_diagnostic', data })
+    }
+
+    expect(
+      recordCoalescedCrashBreadcrumbMock.mock.calls.map(
+        (call) => (call[0] as { coalesceKey: string }).coalesceKey
+      )
+    ).toEqual([
+      'terminal_webgl_diagnostic:webgl-atlas-poisoned:blank-page-glyph:reset',
+      'terminal_webgl_diagnostic:webgl-atlas-poisoned:blank-page-glyph:refused'
+    ])
+  })
+
   // Why: the renderer guard is once per tab-id/verdict, so one stale worktree
   // map can emit enough crumbs to evict the pre-crash trail.
   it('coalesces duplicate-tab-owner notices across tabs', () => {
