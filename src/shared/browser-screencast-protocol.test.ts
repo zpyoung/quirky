@@ -30,7 +30,7 @@ describe('browser screencast binary protocol', () => {
       ...update
     })
     expect(decodeBrowserScreencastFrame(wire)).toBeNull()
-    expect(decodeBrowserScreencastControlMessage(wire.subarray(0, wire.length - 1))).toBeNull()
+    expect(decodeBrowserScreencastControlMessage(wire.subarray(0, -1))).toBeNull()
   })
 
   it('round-trips frame metadata and image bytes', () => {

@@ -255,23 +255,23 @@ export class RuntimeBrowserScreencasts {
       throw error
     }
     try {
+      const ownsViewport = active.viewportOwnerSubscriptionId === subscriptionId
       if (!createdPageStream) {
-        const ownsViewport = active.viewportOwnerSubscriptionId === subscriptionId
         if (ownsViewport) {
           await this.updateViewport(active, session, viewport, subscriptionId)
         }
         await lane.opened
         await applyScreencastLaneFrameBudget(active, lane)
-        if (
-          !ownsViewport &&
-          !active.stopping &&
-          active.subscribers.has(subscriptionId) &&
-          !subscriber.delivery.hasDeliveredFrame &&
-          subscriber.pendingFrame === null &&
-          lane.frames.lastFrame !== null
-        ) {
-          deliverScreencastSubscriberFrame(subscriber, lane.frames.lastFrame)
-        }
+      }
+      if (
+        (createdPageStream || !ownsViewport) &&
+        !active.stopping &&
+        active.subscribers.has(subscriptionId) &&
+        !subscriber.delivery.hasDeliveredFrame &&
+        subscriber.pendingFrame === null &&
+        lane.frames.lastFrame !== null
+      ) {
+        deliverScreencastSubscriberFrame(subscriber, lane.frames.lastFrame)
       }
     } catch (error) {
       this.leaveScreencastSubscriber(active, subscriptionId, session)

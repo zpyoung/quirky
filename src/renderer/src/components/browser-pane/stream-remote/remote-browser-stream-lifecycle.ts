@@ -26,8 +26,7 @@ import {
 import {
   RemoteBrowserOperationTokens,
   type RemoteBrowserStreamSubscription,
-  type RemoteBrowserStreamToken,
-  type RemoteBrowserViewportSize
+  type RemoteBrowserStreamToken
 } from './remote-browser-stream-tokens'
 export type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'
 import type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'

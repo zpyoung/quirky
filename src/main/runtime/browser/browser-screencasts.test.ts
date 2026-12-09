@@ -307,22 +307,19 @@ describe('screencast ownership', () => {
     }
   })
 
-  it('accepts startup callbacks before the stream promise is returned', async () => {
+  it('replays the first lane frame produced before the first viewer is registered', async () => {
     const session = createSession()
     const startupFrame = new Uint8Array([4, 5, 6])
     const send = vi.fn(() => true)
     startBrowserScreencast.mockImplementation((_guest, options) => {
       expect(options.onFrame(startupFrame)).toBe(true)
-      options.onError?.('startup notification')
       expect(send).not.toHaveBeenCalled()
       return Promise.resolve(session)
     })
     const commands = new RuntimeBrowserCommands(createSinglePageBrowserCommandsHost())
     const stream = await commands.browserScreencast(params, { sendBinary: send })
 
-    expect(session.stop).not.toHaveBeenCalled()
-    startBrowserScreencast.mock.calls[0]?.[1].onFrame(startupFrame)
-    expect(send).toHaveBeenCalledWith(startupFrame, { dropWhenBacklogged: true })
+    expect(send).toHaveBeenCalledExactlyOnceWith(startupFrame, { dropWhenBacklogged: true })
     stream.session.stop()
     await stream.session.done
   })

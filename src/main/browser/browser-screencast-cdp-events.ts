@@ -134,7 +134,6 @@ export function createBrowserScreencastPageEventHandler(deps: {
     }
     if (method === 'Page.loadEventFired') {
       scheduleNavigationFrameCapture()
-      return
     }
   }
 }
