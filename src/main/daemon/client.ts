@@ -34,13 +34,14 @@ export type DaemonClientOptions = {
   socketPath: string
   tokenPath: string
   protocolVersion?: number
+  clientId?: string
 }
 
 export class DaemonClient {
   private socketPath: string
   private tokenPath: string
   private protocolVersion: number
-  private clientId = randomUUID()
+  private readonly clientId: string
 
   private controlSocket: Socket | null = null
   private streamSocket: Socket | null = null
@@ -70,6 +71,7 @@ export class DaemonClient {
     this.socketPath = opts.socketPath
     this.tokenPath = opts.tokenPath
     this.protocolVersion = opts.protocolVersion ?? PROTOCOL_VERSION
+    this.clientId = opts.clientId ?? randomUUID()
   }
 
   isConnected(): boolean {
