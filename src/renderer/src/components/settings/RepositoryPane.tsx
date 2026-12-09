@@ -3,6 +3,9 @@ import { useCallback, useRef, useState } from 'react'
 import type { QuirkyHooks, RepoHookSettings } from '../../../../shared/quirky-yaml-hook-types'
 import type { Project, ProjectUpdateArgs } from '../../../../shared/project-types'
 import type { Repo } from '../../../../shared/repo-types'
+import { isRepoHidden } from '../../../../shared/hidden-projects'
+import { setProjectHidden } from '../sidebar/HiddenProjectsSection'
+import { Button } from '@/components/ui/button'
 import { getRepoKindLabel, isFolderRepo } from '../../../../shared/repo-kind'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import { Label } from '../ui/label'
@@ -244,6 +247,15 @@ export function RepositoryPane({
                 )}
               </p>
             ) : null}
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => void setProjectHidden(repo, !isRepoHidden(repo))}
+            >
+              {isRepoHidden(repo)
+                ? translate('auto.components.sidebar.WorktreeList.showProject', 'Show project')
+                : translate('auto.components.sidebar.WorktreeList.hideProject', 'Hide project')}
+            </Button>
           </div>
           <RepositoryRemoveProjectButton
             repo={repo}

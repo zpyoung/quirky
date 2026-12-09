@@ -4,6 +4,11 @@ import {
 } from '../../../src/shared/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition } from '../../../src/shared/worktree/types'
 import {
+  indexHiddenProjects,
+  isRepoHidden,
+  type HiddenProjects
+} from '../../../src/shared/hidden-projects'
+import {
   DEFAULT_WORKSPACE_STATUSES,
   getWorkspaceStatus,
   getWorkspaceStatusGroupKey,
@@ -186,9 +191,16 @@ export function filterWorktrees(
   worktrees: Worktree[],
   filters: FilterState,
   search: string,
-  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map()
+  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
+  hiddenProjects?: HiddenProjects
 ): Worktree[] {
-  const result = filterWorkspaceRows(worktrees, filters, phoneRowFacts(repoHostIdByRepoId))
+  const result = filterWorkspaceRows(
+    worktrees,
+    hiddenProjects
+      ? { ...filters, filterRepoIds: hiddenProjects.filterIds(filters.filterRepoIds) }
+      : filters,
+    { ...phoneRowFacts(repoHostIdByRepoId), isInHiddenProject: hiddenProjects?.isHidden }
+  )
   const q = search.trim().toLowerCase()
   if (!q) {
     return result
@@ -218,12 +230,16 @@ export function buildMobileWorkspacePlan(
   showPinnedInGroups = false,
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map()
 ) {
-  const filtered = filterWorktrees(worktrees, filters, search, repoHostIdByRepoId)
+  const hiddenProjects = indexHiddenProjects(projectCatalog.repos, 'local')
+  const filterRepoIds = hiddenProjects.filterIds(filters.filterRepoIds)
+  const filtered = filterWorktrees(worktrees, filters, search, repoHostIdByRepoId, hiddenProjects)
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
-    filters.filterRepoIds.length > 0
-      ? worktrees.filter((w) => filters.filterRepoIds.includes(w.repoId))
-      : worktrees
+    worktrees.filter(
+      (row) =>
+        !hiddenProjects.isHidden(row) &&
+        (filterRepoIds.length === 0 || filterRepoIds.includes(row.repoId))
+    )
   )
   const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees)
   const projectIndex = buildProjectGroupingIndex(projectCatalog.grouping ?? undefined)
@@ -251,8 +267,9 @@ export function buildMobileWorkspacePlan(
         const placeholderRepoIds = projectCatalog.repos
           .filter(
             (repo) =>
+              !isRepoHidden(repo) &&
               !representedRepoIds.has(repo.id) &&
-              (filters.filterRepoIds.length === 0 || filters.filterRepoIds.includes(repo.id)) &&
+              (filterRepoIds.length === 0 || filterRepoIds.includes(repo.id)) &&
               (!query || repo.displayName.toLowerCase().includes(query))
           )
           .map((repo) => repo.id)

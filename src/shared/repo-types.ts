@@ -111,6 +111,7 @@ export type Repo = {
   worktreeVisibilitySourcePreferences?: WorktreeVisibilitySourcePreferences
   /** User permanently opted out of the new-external-worktree inbox for this repo. */
   externalWorktreeDiscoverySuppressedAt?: number
+  hiddenAt?: number
   /** Paths (relative to the primary checkout) that should be APFS clone-copied
    *  on macOS when possible, otherwise symlinked, into newly created worktrees.
    *  Undefined/empty means no shared paths are created for this repo. */

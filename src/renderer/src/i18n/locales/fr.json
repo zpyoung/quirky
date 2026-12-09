@@ -5731,6 +5731,10 @@
           "deleteWithDescendants": "Supprimer avec les descendants…"
         },
         "WorktreeList": {
+          "hideProject": "Masquer le projet",
+          "showProject": "Afficher le projet",
+          "hiddenProjects": "Projets masqués",
+          "projectVisibilityFailed": "Impossible de modifier la visibilité du projet. Vérifiez la connexion et la version de l’hôte.",
           "7a8b9c0d1e": "Mise à jour requise",
           "hostAuthNeeded": "Authentification requise",
           "hostDisconnected": "Déconnecté",

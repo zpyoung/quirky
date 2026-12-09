@@ -15,7 +15,7 @@ import {
   getFolderWorkspacePathStatusTitle
 } from './folder-workspace-path-status'
 import { toast } from 'sonner'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
 import {
   findFolderWorkspaceOwner,
   getRuntimeEnvironmentIdForFolderWorkspace
@@ -36,6 +36,7 @@ import {
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import { liftSidebarFiltersHidingWorktree } from './worktree-activation-sidebar-filters'
+import { indexHiddenProjects } from '../../../shared/hidden-projects'
 import { isFloatingWorkspaceId } from '../../../shared/floating-workspace-worktree'
 import { revealFloatingWorkspacePanel } from './floating-workspace-panel-reveal'
 import {
@@ -278,16 +279,23 @@ export function activateAndRevealWorktree(
     useAppStore.getState().queueTabInitialCwd(primaryTabId, opts.initialCwd)
   }
 
+  const inHiddenProject = indexHiddenProjects(
+    postActivationState.repos,
+    LOCAL_EXECUTION_HOST_ID
+  ).isHidden({
+    repoId: wt.repoId,
+    hostId: opts?.executionHostId ?? wt.hostId
+  })
   // 5. Explicit list requests leave the activity view only now that activation has committed.
-  if (opts?.showWorkspaceList) {
+  if (opts?.showWorkspaceList && !inHiddenProject) {
     state.setSidebarBody('workspaces')
   }
-  if (opts?.clearSidebarFilters !== false) {
+  if (!inHiddenProject && opts?.clearSidebarFilters !== false) {
     liftSidebarFiltersHidingWorktree(wt)
   }
 
   // 6. Reveal in sidebar
-  if (opts?.revealInSidebar !== false) {
+  if (!inHiddenProject && opts?.revealInSidebar !== false) {
     if (opts?.sidebarRevealBehavior || opts?.executionHostId) {
       state.revealWorktreeInSidebar(worktreeId, {
         ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),

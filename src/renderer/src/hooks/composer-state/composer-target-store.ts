@@ -6,6 +6,7 @@ import {
   resolveComposerActiveRepoId
 } from '@/lib/new-workspace-composer-repo'
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host-registry'
+import { isRepoHidden } from '../../../../shared/hidden-projects'
 import { getHostDisplayLabelOverrides } from '../../../../shared/host-setting-overrides'
 import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/task-source-context'
@@ -119,7 +120,14 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
 
   const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
 
-  const eligibleRepos = useMemo(() => getComposerEligibleRepos(repos), [repos])
+  const selectedProjectId = initialRepoId ?? (persistDraft ? newWorkspaceDraft?.repoId : null)
+  const eligibleRepos = useMemo(
+    () =>
+      getComposerEligibleRepos(repos).filter(
+        (repo) => !isRepoHidden(repo) || repo.id === selectedProjectId
+      ),
+    [repos, selectedProjectId]
+  )
 
   const hostOptions = useMemo(
     () =>

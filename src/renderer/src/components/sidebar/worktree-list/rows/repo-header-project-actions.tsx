@@ -5,6 +5,7 @@ import {
   CircleX,
   Ellipsis,
   Eye,
+  EyeOff,
   FolderInput,
   FolderTree,
   Plus,
@@ -28,6 +29,7 @@ import {
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { useSelectableProjectGroups } from '@/fork-workstreams/use-selectable-project-groups'
+import { setProjectHidden } from '../../HiddenProjectsSection'
 import { getRepositoryIconSectionId } from '@/components/settings/repository-settings-targets'
 import type { ProjectGroup } from '../../../../../../shared/project-group-types'
 import type { Repo } from '../../../../../../shared/repo-types'
@@ -177,6 +179,10 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
             {translate('auto.components.sidebar.WorktreeList.64e55f7f01', 'Remove from group')}
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem onSelect={() => void setProjectHidden(repo, true)}>
+          <EyeOff className="size-3.5" />
+          {translate('auto.components.sidebar.WorktreeList.hideProject', 'Hide project')}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => actions.onRemoveProject(repo)}>
           <Trash2 className="size-3.5" />

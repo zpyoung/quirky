@@ -187,6 +187,7 @@ export class RepoLifecycleOperations {
       agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
       sourceControlAi?: Repo['sourceControlAi'] | null
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
+      hiddenAt?: number | null
       ghAccount?: GhAccountBinding | null
     }
   ): Repo | null {

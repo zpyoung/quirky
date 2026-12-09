@@ -5969,6 +5969,10 @@
           "deleteWithDescendants": "Delete with Descendants…"
         },
         "WorktreeList": {
+          "hideProject": "Hide project",
+          "showProject": "Show project",
+          "hiddenProjects": "Hidden projects",
+          "projectVisibilityFailed": "Could not change project visibility. Check the host connection and version.",
           "7a8b9c0d1e": "Update required",
           "hostAuthNeeded": "Authentication needed",
           "hostDisconnected": "Disconnected",

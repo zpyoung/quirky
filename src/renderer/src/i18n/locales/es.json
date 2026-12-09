@@ -5591,6 +5591,10 @@
           "deleteWithDescendants": "Eliminar con Descendientes…"
         },
         "WorktreeList": {
+          "hideProject": "Ocultar proyecto",
+          "showProject": "Mostrar proyecto",
+          "hiddenProjects": "Proyectos ocultos",
+          "projectVisibilityFailed": "No se pudo cambiar la visibilidad del proyecto. Comprueba la conexión y la versión del host.",
           "d880ea0744": "Crea un grupo y mueve este proyecto a él.",
           "bc1460beb3": "Actualiza el nombre del grupo que se muestra en la barra lateral.",
           "13757c053c": "Nuevo grupo de proyecto",

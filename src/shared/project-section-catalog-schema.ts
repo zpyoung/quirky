@@ -39,6 +39,7 @@ const repoSchema = z.object({
   // Older desktops omit both; the project then lists ungrouped, as it did.
   projectGroupId: salvagedOptional('projectGroupId', z.string().nullable()),
   projectGroupOrder: salvagedOptional('projectGroupOrder', z.number()),
+  hiddenAt: salvagedOptional('hiddenAt', z.number().finite()),
   // Decoded where drawn (readMobileRepoIcon), so an arm this build lacks still keeps the row.
   repoIcon: z.unknown().optional()
 })

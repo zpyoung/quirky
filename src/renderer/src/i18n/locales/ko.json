@@ -5577,6 +5577,10 @@
           "deleteWithDescendants": "하위 항목과 함께 삭제…"
         },
         "WorktreeList": {
+          "hideProject": "프로젝트 숨기기",
+          "showProject": "프로젝트 표시",
+          "hiddenProjects": "숨긴 프로젝트",
+          "projectVisibilityFailed": "프로젝트 표시 설정을 변경할 수 없습니다. 호스트 연결과 버전을 확인하세요.",
           "d880ea0744": "그룹을 만들고 이 프로젝트를 그룹으로 이동하세요.",
           "bc1460beb3": "사이드바에 표시된 그룹 이름을 업데이트합니다.",
           "13757c053c": "새로운 프로젝트 그룹",

@@ -5577,6 +5577,10 @@
           "deleteWithDescendants": "与后代一起删除..."
         },
         "WorktreeList": {
+          "hideProject": "隐藏项目",
+          "showProject": "显示项目",
+          "hiddenProjects": "隐藏的项目",
+          "projectVisibilityFailed": "无法更改项目可见性。请检查主机连接和版本。",
           "d880ea0744": "创建一个组并将该项目移入其中。",
           "bc1460beb3": "更新侧栏中显示的组名称。",
           "13757c053c": "新项目组",
