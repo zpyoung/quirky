@@ -37,7 +37,8 @@ function getProjectViewCacheEntry<K, V>(cache: Map<K, V>, key: K): V | undefined
 // Why: plain module locals so HMR code swaps re-run capability probes instead of carrying a stale "unsupported" flag.
 const ownerTypeCache = new Map<string, GitHubProjectOwnerType | null>()
 // Why: keyed per owner (not a process-global flag) so one owner's capability gap doesn't poison others that DO support Issue.parent (bug-scan finding 2).
-const parentFieldRetriedByOwner = new Map<string, true>()
+export type OptionalProjectItemField = 'parent' | 'subIssuesSummary' | 'linkedPullRequests'
+const unsupportedItemFieldsByOwner = new Map<string, ReadonlySet<OptionalProjectItemField>>()
 const parentFieldWarningLoggedByOwner = new Map<string, true>()
 // Why: in-flight promise per owner so concurrent fetchAllItems callers share one probe instead of each racing a duplicate first-page probe.
 export const parentFieldProbeInFlight = new Map<string, Promise<void>>()
@@ -74,12 +75,17 @@ export function getCachedOwnerType(
   return getProjectViewCacheEntry(ownerTypeCache, ownerTypeCacheKey(owner, host))
 }
 
-export function markParentFieldRetried(scopeKey: string): void {
-  rememberProjectViewCacheEntry(parentFieldRetriedByOwner, scopeKey, true)
+export function markItemFieldsUnsupported(
+  scopeKey: string,
+  fields: readonly OptionalProjectItemField[]
+): void {
+  const unsupported = new Set(getUnsupportedItemFields(scopeKey))
+  fields.forEach((field) => unsupported.add(field))
+  rememberProjectViewCacheEntry(unsupportedItemFieldsByOwner, scopeKey, unsupported)
 }
 
-export function hasParentFieldRetried(scopeKey: string): boolean {
-  return getProjectViewCacheEntry(parentFieldRetriedByOwner, scopeKey) === true
+export function getUnsupportedItemFields(scopeKey: string): ReadonlySet<OptionalProjectItemField> {
+  return getProjectViewCacheEntry(unsupportedItemFieldsByOwner, scopeKey) ?? new Set()
 }
 
 export function markParentFieldWarningLogged(scopeKey: string): void {
@@ -92,7 +98,7 @@ export function hasParentFieldWarningLogged(scopeKey: string): boolean {
 
 export function _resetProjectViewCachesForTests(): void {
   ownerTypeCache.clear()
-  parentFieldRetriedByOwner.clear()
+  unsupportedItemFieldsByOwner.clear()
   parentFieldWarningLoggedByOwner.clear()
   parentFieldProbeInFlight.clear()
 }
@@ -105,7 +111,7 @@ export function _getProjectViewCacheSizesForTests(): {
 } {
   return {
     ownerTypes: ownerTypeCache.size,
-    parentFieldRetries: parentFieldRetriedByOwner.size,
+    parentFieldRetries: unsupportedItemFieldsByOwner.size,
     parentFieldWarnings: parentFieldWarningLoggedByOwner.size,
     parentFieldProbes: parentFieldProbeInFlight.size
   }
@@ -130,12 +136,12 @@ export function _getProjectViewOwnerTypeForTests(
 
 /** @internal - exposed for cache-bound tests only. */
 export function _markProjectViewParentFieldRetriedForTests(scopeKey: string): void {
-  markParentFieldRetried(scopeKey)
+  markItemFieldsUnsupported(scopeKey, ['parent'])
 }
 
 /** @internal - exposed for cache-bound tests only. */
 export function _hasProjectViewParentFieldRetriedForTests(scopeKey: string): boolean {
-  return hasParentFieldRetried(scopeKey)
+  return getUnsupportedItemFields(scopeKey).has('parent')
 }
 
 /** @internal - exposed for cache-bound tests only. */
