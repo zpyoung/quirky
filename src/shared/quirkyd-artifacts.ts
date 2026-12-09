@@ -254,6 +254,8 @@ export const QUIRKYD_ARTIFACTS: readonly QuirkydArtifact[] = [
   { filename: 'claude-profile-setup-worker-entry.js' },
   // Dictation's worker thread; it loads the recognizer `quirky serve` names (#31174).
   { filename: 'stt-worker.js' },
+  // Workspace Cleanup measures reclaimable space off the event loop.
+  { filename: 'workspace-space-scan-worker-entry.js' },
   // Target-specific even when the JavaScript bundle is shared across packaged slots.
   { filename: QUIRKYD_SERVER_TARGET_FILENAME },
   // quirkyd never depends on a host runtime or host-installed native module.

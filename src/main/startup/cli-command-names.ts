@@ -97,6 +97,7 @@ export const CLI_COMMAND_NAMES = [
   'viewport',
   'vm',
   'wait',
+  'workspace',
   'workstream',
   'worktree'
 ] as const
