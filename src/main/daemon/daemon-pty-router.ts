@@ -1,3 +1,4 @@
+import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
 import { terminateResolvedDaemonSession } from './daemon-fenced-termination'
 import type { PtyFencedTerminationRequest } from '../../shared/pty-fenced-termination'
 import { reconcileDaemonRouterSessions } from './daemon-router-session-reconciliation'
@@ -28,6 +29,8 @@ export class DaemonPtyRouter implements IPtyProvider {
   private current: DaemonPtyAdapter
   private legacy: DaemonPtyAdapter[]
   private sessionAdapters = new Map<string, DaemonPtyAdapter>()
+  // Daemon generations share one history tree and may route the same ID at different times.
+  private readonly sessionLifecycles = new Map<string, Promise<void>>()
   private readonly ownerResolver: DaemonSessionOwnerResolver<DaemonPtyAdapter>
   private readonly subscriptions: DaemonPtyAdapterSubscriptionFanout
   private readonly legacyExitProof = new LegacyDaemonExitProof()
@@ -64,22 +67,30 @@ export class DaemonPtyRouter implements IPtyProvider {
     // Why counted: an idle-retirement census must not race a spawn it cannot yet see.
     this.retirement.spawnInFlight++
     try {
-      if (opts.attachOnly && opts.sessionId) {
-        return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
-      }
-      const adapter =
-        (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
-        (await findLegacySessionOwner(opts, this.current, this.legacy, this.legacyExitProof))
-      const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
-      const result = await target.spawn(opts)
-      // Why: the adapter filters intentional recovery exits and canonical-ID races before publishing proof.
-      if (!result.exitedBeforeSpawnReply) {
-        this.ownerResolver.recordRoute(result.id, target, result.incarnationId)
-      }
-      return result
+      return await (opts.sessionId
+        ? runKeyedSerializedOperation(this.sessionLifecycles, opts.sessionId, () =>
+            this.spawnRouted(opts)
+          )
+        : this.spawnRouted(opts))
     } finally {
       this.retirement.spawnInFlight--
     }
+  }
+
+  private async spawnRouted(opts: PtySpawnOptions): Promise<PtySpawnResult> {
+    if (opts.attachOnly && opts.sessionId) {
+      return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
+    }
+    const adapter =
+      (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
+      (await findLegacySessionOwner(opts, this.current, this.legacy, this.legacyExitProof))
+    const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
+    const result = await target.spawn(opts)
+    // Why: the adapter filters intentional recovery exits and canonical-ID races before publishing proof.
+    if (!result.exitedBeforeSpawnReply) {
+      this.ownerResolver.recordRoute(result.id, target, result.incarnationId)
+    }
+    return result
   }
 
   requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
@@ -111,8 +122,10 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   killFenced = (request: PtyFencedTerminationRequest) =>
-    terminateResolvedDaemonSession(request, () =>
-      this.ownerResolver.resolveTermination(request.id, request.expectedIncarnationId)
+    runKeyedSerializedOperation(this.sessionLifecycles, request.id, () =>
+      terminateResolvedDaemonSession(request, () =>
+        this.ownerResolver.resolveTermination(request.id, request.expectedIncarnationId)
+      )
     )
 
   supportsAgentSessionCreateOperations(): boolean {

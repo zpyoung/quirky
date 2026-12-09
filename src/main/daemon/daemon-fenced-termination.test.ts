@@ -1,22 +1,34 @@
 import './mock-descendant-sweep'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
+import { createAdapter } from './daemon-pty-router-test-fixture'
 import { DaemonPtyRouter } from './daemon-pty-router'
-import { createMockSubprocess, startDaemonAdapterHarness } from './daemon-pty-adapter-test-harness'
+import { DegradedDaemonPtyProvider } from './degraded-daemon-pty-provider'
+import {
+  createMockSubprocess,
+  startDaemonAdapterHarness,
+  type DaemonAdapterHarness
+} from './daemon-pty-adapter-test-harness'
 import { TerminalHost } from './terminal-host'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { FENCED_TERMINATION_PROTOCOL_VERSION } from './daemon-protocol-version'
 import { TerminalSessionOwnerUnverifiedError } from './daemon-errors'
 
-let harness: Awaited<ReturnType<typeof startDaemonAdapterHarness>> | undefined
+let harness: DaemonAdapterHarness | undefined
+let legacyHarness: DaemonAdapterHarness | undefined
 afterEach(async () => {
-  if (harness) {
-    await harness.adapter.disconnectOnly()
-    await harness.server.shutdown()
-    rmSync(harness.dir, { recursive: true, force: true })
-    harness = undefined
+  for (const fixture of [legacyHarness, harness]) {
+    if (fixture) {
+      await fixture.adapter.disconnectOnly()
+      await fixture.server.shutdown()
+      rmSync(fixture.dir, { recursive: true, force: true })
+    }
   }
+  harness = undefined
+  legacyHarness = undefined
 })
 
 describe('fenced daemon kill protocol', () => {
@@ -97,6 +109,106 @@ describe('fenced daemon kill protocol', () => {
     await expect(router.killFenced(request)).resolves.toEqual({ outcome: 'ended' })
     expect(kill).toHaveBeenCalledExactlyOnceWith(request)
   })
+
+  it.each(['normal', 'degraded'] as const)(
+    'preserves history when a same-id spawn changes daemon during fenced End (%s router)',
+    async (mode) => {
+      harness = await startDaemonAdapterHarness(() => createMockSubprocess())
+      legacyHarness = await startDaemonAdapterHarness(() => createMockSubprocess())
+      const historyPath = join(harness.dir, 'history')
+      for (const fixture of [harness, legacyHarness]) {
+        fixture.adapter.dispose()
+        fixture.adapter = new DaemonPtyAdapter({
+          socketPath: fixture.socketPath,
+          tokenPath: fixture.tokenPath,
+          historyPath
+        })
+      }
+      const { adapter: current } = harness
+      const { adapter: legacy } = legacyHarness
+      const opts = { sessionId: 'pty', cols: 80, rows: 24 }
+      const predecessor = await legacy.spawn(opts)
+      const manager = legacy.getHistoryManager()
+      if (!predecessor.incarnationId || !manager) {
+        throw new Error('Expected a history-backed incarnation')
+      }
+      expect(manager.readMeta(opts.sessionId)).toMatchObject({ cols: 80 })
+
+      const router = await (async () => {
+        if (mode === 'degraded') {
+          const provider = new DegradedDaemonPtyProvider({
+            current,
+            legacy: [legacy],
+            fallback: createAdapter('fallback'),
+            probeCurrentDaemonSpawn: async () => true
+          })
+          await provider.discoverDaemonSessions()
+          await provider.recoverFreshSpawnRouting()
+          return provider
+        }
+        const provider = new DaemonPtyRouter({ current, legacy: [legacy] })
+        await provider.discoverLegacySessions()
+        return provider
+      })()
+      const exited = Promise.withResolvers<void>()
+      const unsubscribeExit = router.onExit(({ id }) => {
+        if (id === opts.sessionId) {
+          exited.resolve()
+        }
+      })
+      const removing = Promise.withResolvers<void>()
+      const finishRemoval = Promise.withResolvers<void>()
+      const removeSession = manager.removeSession.bind(manager)
+      vi.spyOn(manager, 'removeSession').mockImplementationOnce(async (id) => {
+        removing.resolve()
+        await finishRemoval.promise
+        await removeSession(id)
+      })
+      const request = {
+        id: predecessor.id,
+        expectedIncarnationId: predecessor.incarnationId,
+        requireNoAgentOwner: false,
+        requireUnattached: false
+      }
+      const ending = router.killFenced(request)
+      try {
+        await Promise.race([
+          Promise.all([exited.promise, removing.promise]),
+          ending.then((outcome) => {
+            throw new Error(`End completed before history removal: ${JSON.stringify(outcome)}`)
+          })
+        ])
+      } catch (error) {
+        finishRemoval.resolve()
+        throw error
+      } finally {
+        unsubscribeExit()
+      }
+
+      const dispatched = Promise.withResolvers<true>()
+      const spawnOnCurrent = current.spawn.bind(current)
+      vi.spyOn(current, 'spawn').mockImplementationOnce((spawnOpts) => {
+        dispatched.resolve(true)
+        return spawnOnCurrent(spawnOpts)
+      })
+      const replacing = router.spawn({ ...opts, isNewSession: true, cols: 100 })
+      try {
+        // Before the fix, routing can publish the replacement before legacy history removal.
+        if (await Promise.race([dispatched.promise, nextTurn(false)])) {
+          await replacing
+        }
+      } finally {
+        finishRemoval.resolve()
+      }
+
+      await expect(ending).resolves.toEqual({ outcome: 'ended' })
+      const replacement = await replacing
+      expect(replacement.incarnationId).toEqual(expect.any(String))
+      expect(replacement.incarnationId).not.toBe(predecessor.incarnationId)
+      expect(current.hasPty(replacement.id)).toBe(true)
+      expect(manager.readMeta(opts.sessionId)).toMatchObject({ cols: 100, endedAt: null })
+    }
+  )
 
   it('refresh discovers post-startup sessions and dispatches checked termination without another scan', async () => {
     harness = await startDaemonAdapterHarness(() => createMockSubprocess())
