@@ -1,4 +1,5 @@
 import { linkSync, symlinkSync } from 'node:fs'
+import { link, symlink } from 'node:fs/promises'
 
 /**
  * Attempts a hardlink so resume sees one physical JSONL session log.
@@ -30,4 +31,26 @@ export function linkCodexSessionFile(sourcePath: string, targetPath: string): bo
     console.warn('[codex-session-bridge] Failed to link Codex session:', sourcePath, error)
   }
   return false
+}
+
+/** Async form for background passes; `existing` means another writer created the target first. */
+export async function linkCodexSessionFileAsync(
+  sourcePath: string,
+  targetPath: string
+): Promise<'linked' | 'existing' | 'failed'> {
+  try {
+    await link(sourcePath, targetPath)
+    return 'linked'
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST') {
+      return 'existing'
+    }
+  }
+  try {
+    await symlink(sourcePath, targetPath)
+    return 'linked'
+  } catch (error) {
+    console.warn('[codex-session-bridge] Failed to link Codex session:', sourcePath, error)
+    return 'failed'
+  }
 }
