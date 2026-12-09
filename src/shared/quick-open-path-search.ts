@@ -111,6 +111,14 @@ export class QuickOpenPathRanker {
 
 type QuickOpenQueryTerm = { text: string; withoutSeparators: string | undefined }
 
+const NON_ASCII = /[\u0080-\u{10ffff}]/u
+
+// Why: macOS often stores names decomposed (NFD) while keyboards type composed (NFC); recompose after
+// lowercasing too, since case mapping can leave a sequence decomposed (J\u030c → j\u030c, not ǰ).
+export function composeQuickOpenText(text: string): string {
+  return NON_ASCII.test(text) ? text.normalize('NFC') : text
+}
+
 function normalizeQuickOpenQuery(query: string): readonly QuickOpenQueryTerm[] {
   const terms = [...new Set(query.trim().replace(/\\/g, '/').toLowerCase().split(/\s+/))]
     .filter(Boolean)
