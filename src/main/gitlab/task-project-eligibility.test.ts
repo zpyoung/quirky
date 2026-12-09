@@ -147,7 +147,7 @@ describe('GitLab task project admission', () => {
           warm ? 0 : count
         )
         expect(git.mock.calls.filter(([args]) => args.length === 1)).toHaveLength(warm ? 0 : 1)
-        expect(glab).toHaveBeenCalledTimes(count === 1 || warm ? 0 : 1)
+        expect(glab).not.toHaveBeenCalled()
       }
     } finally {
       await rm(repo, { recursive: true, force: true })
