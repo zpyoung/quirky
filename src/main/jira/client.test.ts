@@ -322,6 +322,47 @@ describe('Jira client credential storage', () => {
     })
   })
 
+  it('preserves a reconnected credential when an older issue request returns 401', async () => {
+    const jira = await loadClientModule()
+    const args = {
+      siteUrl: 'https://example.atlassian.net',
+      email: 'ada@example.com',
+      apiToken: 'old-token'
+    }
+    let failIssue!: (response: Response) => void
+    let issueStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      issueStarted = resolve
+    })
+    netFetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/myself')) {
+        return Response.json({ accountId: 'account-alpha', displayName: 'Ada' })
+      }
+      if (url.endsWith('/field')) {
+        return Response.json([])
+      }
+      issueStarted()
+      return new Promise<Response>((resolve) => {
+        failIssue = resolve
+      })
+    })
+    await expect(jira.connect(args)).resolves.toMatchObject({ ok: true })
+    const { getIssue } = await import('./jira-issue-read')
+    const rejected = expect(getIssue('ALP-1')).rejects.toThrow('Old credential expired')
+    await started
+
+    await expect(jira.connect({ ...args, apiToken: 'replacement-token' })).resolves.toMatchObject({
+      ok: true
+    })
+    failIssue(Response.json({ errorMessages: ['Old credential expired'] }, { status: 401 }))
+    await rejected
+
+    expect(jira.getStatus().connected).toBe(true)
+    expect(jira.getClients()[0]?.authorization).toBe(
+      'Basic YWRhQGV4YW1wbGUuY29tOnJlcGxhY2VtZW50LXRva2Vu'
+    )
+  })
+
   it('clears the recorded credential error after Keychain access is approved', async () => {
     const siteId = 'site-alpha'
     let keychainApproved = false

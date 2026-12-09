@@ -59,6 +59,7 @@ function exactBaseRefreshArgs(branch = 'main'): string[] {
     'gc.auto=0',
     'fetch',
     '--no-tags',
+    '--no-recurse-submodules',
     'origin',
     `+refs/heads/${branch}:refs/remotes/origin/${branch}`
   ]

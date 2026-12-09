@@ -5,7 +5,8 @@ import type {
   LinearIssueRequest
 } from '../../shared/linear/agent-access'
 import { extractLinearInlineMedia } from '../../shared/linear/inline-media'
-import { parseLinearIssueInput } from '../../shared/linear/links'
+import { parseLinearIssueInput, type ParsedLinearIssueInput } from '../../shared/linear/links'
+import { isLinearUuid } from '../../shared/linear/uuid'
 import {
   resolveIssue,
   searchLinearIssuesForAgents,
@@ -28,19 +29,27 @@ export {
 
 export async function readLinearIssueContext(
   request: LinearIssueRequest,
-  resolveCurrent: (context?: LinearCurrentIssueContextHints) => Promise<CurrentIssueLink>
+  resolveCurrent: (context?: LinearCurrentIssueContextHints) => Promise<CurrentIssueLink>,
+  signal?: AbortSignal
 ): Promise<LinearIssueContextResult> {
+  signal?.throwIfAborted()
   if (request.workspaceId === 'all') {
     throw linearError('linear_invalid_workspace', '--workspace all is not valid for issue reads.', {
       nextSteps: ['Pass a concrete Linear workspace id or omit --workspace.']
     })
   }
 
-  const parsed = request.input ? parseLinearIssueInput(request.input) : null
+  const parsed = request.input ? parseLinearIssueReference(request.input) : null
   if (request.input && !parsed) {
-    throw linearError('linear_issue_required', 'Pass a Linear issue identifier or issue URL.', {
-      nextSteps: ['Use a Linear identifier like ENG-123 or a https://linear.app/... issue URL.']
-    })
+    throw linearError(
+      'linear_issue_required',
+      'Pass a Linear issue identifier, issue URL, or issue id.',
+      {
+        nextSteps: [
+          'Use a Linear identifier like ENG-123, a https://linear.app/... issue URL, or the issue UUID (`id`) from list or search results.'
+        ]
+      }
+    )
   }
 
   const currentLink = parsed
@@ -53,11 +62,23 @@ export async function readLinearIssueContext(
     throw linearError('linear_issue_required', 'Pass an issue id or use --current.')
   }
 
-  const resolved = await resolveIssue(identifier, {
-    workspaceId: request.workspaceId ?? currentLink?.workspaceId ?? undefined,
-    organizationUrlKey: parsed?.organizationUrlKey ?? currentLink?.organizationUrlKey
-  })
+  const resolved = await resolveIssue(
+    identifier,
+    {
+      workspaceId: request.workspaceId ?? currentLink?.workspaceId ?? undefined,
+      organizationUrlKey: parsed?.organizationUrlKey ?? currentLink?.organizationUrlKey
+    },
+    signal
+  )
   return buildIssueContextResult(resolved, request, currentLink)
+}
+
+// Why: list/search output returns the issue UUID as `id`, and Linear's issue(id:) accepts it directly.
+function parseLinearIssueReference(input: string): ParsedLinearIssueInput | null {
+  const trimmed = input.trim()
+  return isLinearUuid(trimmed)
+    ? { identifier: trimmed.toLowerCase() }
+    : parseLinearIssueInput(input)
 }
 
 async function missingIssueInput(): Promise<CurrentIssueLink> {

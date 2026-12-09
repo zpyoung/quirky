@@ -114,25 +114,26 @@ export function WorktreeJumpPaletteSurface({
         onFilterChange={controller.setFilter}
       />
       <CommandList
+        animateHeight
         ref={controller.listRef}
         onPointerDownCapture={() => {
           controller.selectionMovedByUserRef.current = true
         }}
-        className="max-h-[min(600px,calc(100vh-14rem))] px-2.5 pb-2.5 pt-2"
+        className="h-[min(var(--cmdk-list-height),600px,calc(100vh-14rem))] max-h-[min(600px,calc(100vh-14rem))] px-2.5 pb-2.5 pt-2"
       >
         {controller.isLoading &&
         controller.selectableItems.length === 0 &&
         !controller.showCreateAction ? (
-          <PaletteState
-            title={translate(
-              'auto.components.WorktreeJumpPalette.ff908adfe9',
-              'Loading jump targets'
-            )}
-            subtitle={translate(
-              'auto.components.WorktreeJumpPalette.684e8d7bc2',
-              'Gathering your recent worktrees and open tabs.'
-            )}
-          />
+          <div role="status" className="space-y-2 px-3 py-2">
+            <span className="sr-only">
+              {translate('auto.components.WorktreeJumpPalette.ff908adfe9', 'Loading jump targets')}
+            </span>
+            <div aria-hidden="true" className="space-y-2 motion-safe:animate-pulse">
+              <div className="h-9 w-full rounded-md bg-muted" />
+              <div className="h-9 w-full rounded-md bg-muted" />
+              <div className="h-9 w-full rounded-md bg-muted" />
+            </div>
+          </div>
         ) : controller.selectableItems.length === 0 && !controller.showCreateAction ? (
           <CommandEmpty className="py-0">
             <PaletteState title={emptyState.title} subtitle={emptyState.subtitle} />

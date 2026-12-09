@@ -1,6 +1,7 @@
 import type { MessageType, OrchestrationDb, RunRow } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { interruptedAcknowledgedCheck } from '../routing'
+import { acknowledgedOnlyReceipt, handsOverBatch } from './mailbox-message-receipt'
 import { checkWorkerMailbox } from './check-worker'
 import { currentDispatchAssigneeRun } from './recipient-routing'
 import { callerHoldsDispatchPane, dispatchFenced } from './dispatch-mailbox-fence'
@@ -21,6 +22,7 @@ export async function checkRunPendingMail(args: {
   signal: AbortSignal | undefined
   revalidateConsumer: () => void
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
+  acknowledgeOnly: boolean
 }): Promise<{ acknowledged?: string; result?: unknown }> {
   const {
     params,
@@ -68,6 +70,12 @@ export async function checkRunPendingMail(args: {
     }
   }
   recordAcknowledged()
+  if (acknowledged && args.acknowledgeOnly) {
+    return {
+      acknowledged: acknowledged.delivery.id,
+      result: acknowledgedOnlyReceipt({ runId: run.id }, acknowledged.delivery.id)
+    }
+  }
   if (
     residual &&
     residual.run_id !== run.id &&
@@ -101,8 +109,22 @@ export async function checkRunPendingMail(args: {
           throw dispatchFenced()
         }
       },
-      recordMutationReceipt
+      recordMutationReceipt,
+      runAcknowledged: acknowledged?.delivery.id,
+      acknowledgeOnly: args.acknowledgeOnly
     })
+    if (handsOverBatch(result)) {
+      const more =
+        db.getLatestUnreadMessageSequence(address) !== undefined ||
+        db.getLatestUnreadMessageSequence(`dispatch:${residual.id}`) !== undefined
+      return {
+        acknowledged: result?.acknowledged ?? undefined,
+        result: more ? { ...result, next: 'More mail is waiting: run check again.' } : result
+      }
+    }
+    if (residualAck && args.acknowledgeOnly) {
+      return { acknowledged: result?.acknowledged ?? undefined, result }
+    }
     if (result?.acknowledged) {
       acknowledged = { delivery: { id: result.acknowledged } }
     }

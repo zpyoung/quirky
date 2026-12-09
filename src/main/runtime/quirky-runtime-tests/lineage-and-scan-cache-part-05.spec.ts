@@ -303,8 +303,13 @@ describe('QuirkyRuntimeService', () => {
         orchestrationRunId: runA.id
       })
 
-      db.createRun({
+      const replacement = db.createRun({
         objective: 'rebind the original coordinator pane',
+        coordinatorHandle: handles.coordinator,
+        coordinatorPaneKey: paneKey('coordinator')
+      })
+      db.bindRun({
+        runId: replacement.id,
         coordinatorHandle: handles.coordinator,
         coordinatorPaneKey: paneKey('coordinator')
       })

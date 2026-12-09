@@ -25,6 +25,7 @@ export function normalizeBrowserTitle(
   url: string,
   docLocation?: BrowserPageDocLocation | null
 ): string {
+  title = title ? redactKagiSessionToken(title) : title
   if (docLocation) {
     // Why a document page cannot go through the checks below: its url is the blank URL by design,
     // which would name every previewed document "New Tab". Its fallback is the file it shows.

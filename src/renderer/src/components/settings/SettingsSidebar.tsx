@@ -18,6 +18,7 @@ import type { SettingsSetupGuideProgress } from './settings-setup-guide-progress
 import { translate } from '@/i18n/i18n'
 import { resolveLeftSidebarStyleVariables } from '@/lib/left-sidebar-appearance'
 import { useSystemPrefersDark } from '../terminal-pane/use-system-prefers-dark'
+import { WorkspaceCleanupNavProgress } from '../workspace-cleanup/WorkspaceCleanupNavProgress'
 import { useAppStore } from '@/store'
 
 type NavSection = {
@@ -247,7 +248,9 @@ export function SettingsSidebar({
                       >
                         <Icon className="size-4 shrink-0" />
                         <span className="truncate">{section.title}</span>
-                        {isVisibleInstallStatus(section.installStatus) ? (
+                        {section.id === 'workspace-cleanup' ? (
+                          <WorkspaceCleanupNavProgress />
+                        ) : isVisibleInstallStatus(section.installStatus) ? (
                           <span className={installStatusClassName}>
                             {installStatusLabel(section.installStatus)}
                           </span>

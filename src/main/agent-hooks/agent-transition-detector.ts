@@ -265,6 +265,10 @@ export class AgentTransitionDetector {
     }
   }
 
+  phaseOf(paneKey: string): AgentPhase {
+    return this.panes.get(paneKey)?.phase ?? 'rest'
+  }
+
   /** The row the pane's phase reads. The window applies a pane's rows in arrival order, so the
    *  newest is the one it holds. */
   latestRow(paneKey: string): AgentStatusIpcPayload | null {

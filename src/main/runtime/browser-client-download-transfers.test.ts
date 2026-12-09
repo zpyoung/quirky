@@ -16,6 +16,7 @@ function createStore(
   const committed: { tempRelativePath: string; finalRelativePath: string }[] = []
   const existing = new Set<string>()
   const dependencies: BrowserClientDownloadTransferDependencies = {
+    pinWorkspaceHost: async () => ({ expectedExecutionHostId: 'local' }),
     writeChunk: async ({ relativePath, contentBase64, append }) => {
       written.push({ relativePath, contentBase64, append })
     },
@@ -25,7 +26,6 @@ function createStore(
     remove: async ({ relativePath }) => {
       removed.push(relativePath)
     },
-    ensureDirectory: async () => {},
     exists: async ({ relativePath }) => existing.has(relativePath),
     ...overrides
   }
@@ -75,7 +75,7 @@ describe('BrowserClientDownloadTransferStore', () => {
       workspaceRelativePath: `${BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY}/report.pdf`
     })
     expect(committed).toHaveLength(1)
-    expect(committed[0].tempRelativePath).toContain('.incoming-transfer-1')
+    expect(committed[0].tempRelativePath).toContain('.incoming-')
     expect(store.activeTransferCount()).toBe(0)
   })
 
@@ -174,11 +174,34 @@ describe('BrowserClientDownloadTransferStore', () => {
     expect(store.activeTransferCount()).toBe(0)
   })
 
-  it('drops the partial file when the remote write fails', async () => {
+  it('drops the partial file when a later remote write fails', async () => {
+    const removed: string[] = []
+    let writes = 0
+    const { store } = createStore({
+      writeChunk: async () => {
+        writes += 1
+        if (writes === 2) {
+          throw new Error('remote disk full')
+        }
+      },
+      remove: async ({ relativePath }) => {
+        removed.push(relativePath)
+      }
+    })
+
+    await store.accept({ ...base, contentBase64: 'AAA=', offset: 0, final: false })
+    await expect(
+      store.accept({ ...base, contentBase64: 'AAA=', offset: 2, final: false })
+    ).rejects.toThrow('remote disk full')
+    expect(removed).toHaveLength(1)
+    expect(store.activeTransferCount()).toBe(0)
+  })
+
+  it('does not remove a file it never created when the first remote write fails', async () => {
     const removed: string[] = []
     const { store } = createStore({
       writeChunk: async () => {
-        throw new Error('remote disk full')
+        throw new Error('EEXIST')
       },
       remove: async ({ relativePath }) => {
         removed.push(relativePath)
@@ -187,8 +210,8 @@ describe('BrowserClientDownloadTransferStore', () => {
 
     await expect(
       store.accept({ ...base, contentBase64: 'AAA=', offset: 0, final: false })
-    ).rejects.toThrow('remote disk full')
-    expect(removed).toHaveLength(1)
+    ).rejects.toThrow('EEXIST')
+    expect(removed).toEqual([])
     expect(store.activeTransferCount()).toBe(0)
   })
 
@@ -248,10 +271,10 @@ describe('BrowserClientDownloadTransferStore', () => {
 
   it('bounds concurrent transfers', async () => {
     const dependencies = {
+      pinWorkspaceHost: vi.fn().mockResolvedValue({ expectedExecutionHostId: 'local' }),
       writeChunk: vi.fn().mockResolvedValue(undefined),
       commit: vi.fn().mockResolvedValue(undefined),
       remove: vi.fn().mockResolvedValue(undefined),
-      ensureDirectory: vi.fn().mockResolvedValue(undefined),
       exists: vi.fn().mockResolvedValue(false)
     }
     const store = new BrowserClientDownloadTransferStore(dependencies, 1)
@@ -339,7 +362,8 @@ describe('BrowserClientDownloadTransferStore', () => {
 
     await vi.advanceTimersByTimeAsync(BROWSER_CLIENT_DOWNLOAD_TRANSFER_IDLE_TIMEOUT_MS)
 
-    expect(removed).toEqual([`${BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY}/.incoming-transfer-1`])
+    expect(removed).toHaveLength(1)
+    expect(removed[0]).toMatch(/^\.quirky\/browser-downloads\/\.incoming-/)
     expect(store.activeTransferCount()).toBe(0)
     expect(
       await store.accept({

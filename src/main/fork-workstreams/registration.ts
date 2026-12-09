@@ -27,7 +27,11 @@ import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { Store } from '../persistence'
 import { getSshFilesystemProvider } from '../providers/ssh-filesystem-dispatch'
-import { countLiveWorkstreamDispatches } from '../runtime/orchestration/db/dispatch-depth'
+import { WORKSTREAMS_CHANGED_CHANNEL } from '../../shared/fork-workstreams/workstreams-bridge-contract'
+import {
+  countLiveWorkstreamDispatches,
+  LIVE_WORKER_STATES
+} from '../runtime/orchestration/db/dispatch-depth'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import { lookupQuirkyAgentSession } from '../runtime/orchestration/structured-session-mail-address'
 import { setWorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
@@ -59,7 +63,7 @@ import { fetchTrackerBrief } from './workstream-tracker-brief'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import type { TerminalWorkerWait, WorkstreamAgentRole } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
-import { listQuietDispatches } from '../runtime/orchestration/db/dispatch-context/dispatch-heartbeat-interval'
+import { listStalledWorkers, onWorkerStallChange } from '../runtime/orchestration/worker-stall'
 import { registerWorkstreamPipelines } from './pipeline-registration'
 import { workspaceKeyForSession } from './pipeline-registration-ports'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
@@ -68,7 +72,6 @@ import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-st
 type WorkstreamNameLookup = (homeWorkspaceKey: WorkspaceKey) => Promise<string | null>
 
 const WORKSTREAMS_GROUP_NAME = 'Workstreams'
-const LIVE_WORKER_STATE = /^(starting|ready|start_unknown|stopping|stop_unknown)$/
 
 /** Whether a member's worktree is still on its owning host; `'unverified'` when that host could not say. */
 async function memberExistsOnHost(
@@ -100,7 +103,7 @@ function liveWorkerRows(runtime: QuirkyRuntimeService, runId: string) {
     .listWorkerTerminalResources({ runId })
     .filter(
       (row) =>
-        LIVE_WORKER_STATE.test(row.workerState) ||
+        LIVE_WORKER_STATES.has(row.workerState) ||
         (row.workerState === 'unsupervised' &&
           /^(pending|dispatched)$/.test(row.dispatchStatus) &&
           db.getFederatedDispatch(row.dispatchId) !== undefined)
@@ -178,7 +181,7 @@ async function readTerminalWorkerWaits(
   const db = runtime.getOrchestrationDb()
   const waits: TerminalWorkerWait[] = []
   for (const row of liveWorkerRows(runtime, runId)) {
-    if (!LIVE_WORKER_STATE.test(row.workerState) || !row.agentTerminalHandle || !row.worktreeId) {
+    if (!LIVE_WORKER_STATES.has(row.workerState) || !row.agentTerminalHandle || !row.worktreeId) {
       continue
     }
     const observation = await inspectWorkerTerminal(runtime, db, row.dispatchId)
@@ -395,13 +398,7 @@ function createWorkstreamPorts(
     },
     releaseWorkers: (runId, workspaceKeys) => releaseLiveWorkers(runtime, runId, workspaceKeys),
     terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId),
-    quietWorkers: (runId, missedHeartbeats) =>
-      listQuietDispatches(runtime.getOrchestrationDb(), {
-        runId,
-        currentMinutes: runtime.getOrchestrationHeartbeatMinutes(),
-        missedHeartbeats
-      }).map((row) => ({ dispatchId: row.id, handle: row.handle, quietMinutes: row.quietMinutes })),
-    heartbeatIntervalMinutes: () => runtime.getOrchestrationHeartbeatMinutes()
+    quietWorkers: (runId) => listStalledWorkers(runtime.getOrchestrationDb(), runId)
   }
 }
 
@@ -445,6 +442,15 @@ export function startWorkstreams(
   forwardWorkstreamChanges(service, {
     ...(isServeMode ? {} : { send: sendToTrustedUIRenderer }),
     notifyRemoteClients: () => runtime.notifyReposChangedForRemoteClients()
+  })
+  onWorkerStallChange((db, runId) => {
+    const id = db.getRun(runId)?.workstream_id
+    if (id && runtime.getOrchestrationDb() === db) {
+      if (!isServeMode) {
+        sendToTrustedUIRenderer(WORKSTREAMS_CHANGED_CHANNEL, { id })
+      }
+      runtime.notifyReposChangedForRemoteClients()
+    }
   })
   registerWorkstreamPipelines({
     runtime,

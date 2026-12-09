@@ -38,6 +38,7 @@ import {
 } from './workspace-cleanup-facet-row-caches'
 
 export type WorkspaceCleanupFacetRows = {
+  allRows: WorkspaceCleanupFacets[]
   rows: WorkspaceCleanupFacets[]
   selectableIdentities: string[]
   facetMatchedIdentities: ReadonlySet<string>
@@ -276,6 +277,7 @@ export function useWorkspaceCleanupFacetRows({
   }, [facetPanelOpen, facets, sources.workspaceStatuses])
 
   return {
+    allRows: facets,
     rows: result.rows,
     selectableIdentities: result.selectableIdentities,
     facetMatchedIdentities,

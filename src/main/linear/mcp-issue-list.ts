@@ -1,16 +1,17 @@
+import { linearNotConnectedError } from './linear-not-connected-error'
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
 } from '../../shared/linear/agent-access'
 import { getClients, getStatus, type LinearClientForWorkspace } from './client'
 import { withLinearRead } from './issue-context-client'
-import { linearError } from './issue-context-errors'
 import {
   getFanoutClientEntries,
   workspaceFailure,
   type WorkspaceReadFailure
 } from './issue-context-fanout'
 import { ISSUE_FIELDS, mapIssue, type RawIssue } from './issue-context-raw'
+import { linearConnectionHasNextPage } from './issue-context-pagination'
 import { resolveWorkspaceSelector } from './issue-context-workspaces'
 import { encodeIssueListCursor, resolveIssueListCursor } from './mcp-issue-list-cursor'
 import { buildIssueFilter } from './mcp-issue-list-filter'
@@ -71,9 +72,7 @@ export async function listMcpIssues(
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
-    throw linearError('linear_not_connected', 'Linear is not connected.', {
-      nextSteps: ['Connect Linear from Quirky settings, then retry the issue list.']
-    })
+    throw linearNotConnectedError('issue list')
   }
   const pagedRequest = {
     ...request,
@@ -202,7 +201,7 @@ async function readIssueListWorkspace(
         workspace: { id: entry.workspace.id, name: entry.workspace.organizationName }
       })
     }
-    hasMore = connection?.pageInfo?.hasNextPage === true
+    hasMore = linearConnectionHasNextPage(connection)
     nextCursor = connection?.pageInfo?.endCursor ?? undefined
     if (!hasMore || !nextCursor) {
       break

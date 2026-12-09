@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type SetStateAction
+} from 'react'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
   requestFloatingTerminalOpenMaximized
@@ -125,16 +132,31 @@ export function useFloatingWorkspacePanel() {
     }
   }, [settingsHydrated, enabled, setOpenWithFocus])
 
-  return {
-    cancelReturnFocusFrame,
-    enabled,
-    open,
-    openMaximized,
-    setOpenWithFocus,
-    // Why: once the floating workspace owns tabs, keep it mounted while closed so hidden terminal/browser/editor panes retain local state.
-    shouldMountPanel: enabled && (open || visibleTabCount > 0),
-    showToggleButton: enabled && (triggerLocation === 'floating-button' || !statusBarVisible),
-    tourInteractionSnapshotRef,
-    visibleTabCount
-  }
+  const shouldMountPanel = enabled && (open || visibleTabCount > 0)
+  const showToggleButton = enabled && (triggerLocation === 'floating-button' || !statusBarVisible)
+  // Stable identity lets memoized root surfaces skip the App render each workspace switch causes.
+  return useMemo(
+    () => ({
+      cancelReturnFocusFrame,
+      enabled,
+      open,
+      openMaximized,
+      setOpenWithFocus,
+      // Why: once the floating workspace owns tabs, keep it mounted while closed so hidden terminal/browser/editor panes retain local state.
+      shouldMountPanel,
+      showToggleButton,
+      tourInteractionSnapshotRef,
+      visibleTabCount
+    }),
+    [
+      cancelReturnFocusFrame,
+      enabled,
+      open,
+      openMaximized,
+      setOpenWithFocus,
+      shouldMountPanel,
+      showToggleButton,
+      visibleTabCount
+    ]
+  )
 }

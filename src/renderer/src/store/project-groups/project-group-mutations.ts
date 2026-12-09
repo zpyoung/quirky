@@ -114,7 +114,11 @@ export function createProjectGroupMutationActions(
                   { timeoutMs: 15_000 }
                 )
               ).group
-        if (!updated) {
+        if (
+          !updated ||
+          (updates.rootProjectOrder !== undefined &&
+            (updated.rootProjectOrder ?? null) !== updates.rootProjectOrder)
+        ) {
           return false
         }
         const ownedGroup = adoptFromEndpoint(target, { kind: 'projectGroup', row: updated })

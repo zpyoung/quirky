@@ -195,6 +195,7 @@
         "d5253b54af": "error"
       },
       "WorktreeJumpPalette": {
+        "684e8d7bc2": "Gathering your recent worktrees and open tabs.",
         "c4afa68159": "Try a worktree, setting, action, tab title, agent prompt, URL, PR, or port.",
         "dabd819ca1": "Type to see all {{value0}} worktrees"
       },
@@ -340,7 +341,9 @@
             "e7ca5a098c": "success"
           },
           "BrowserToolbarMenu": {
-            "6aa42813e4": "Imported {{value0}} cookies from {{value1}}{{value2}}."
+            "2293adf620": "Import Cookies",
+            "6aa42813e4": "Imported {{value0}} cookies from {{value1}}{{value2}}.",
+            "eb280bfb11": "From {{value0}}"
           }
         },
         "profile": {
@@ -581,7 +584,11 @@
           "4e50c7bc03": "assignee",
           "66256a73b3": "status",
           "712c5abdbf": "label",
-          "7bf3a6e5ac": "author"
+          "7bf3a6e5ac": "author",
+          "authorCount_one": "{{count}} author",
+          "authorCount_other": "{{count}} authors",
+          "labelCount_one": "{{count}} label",
+          "labelCount_other": "{{count}} labels"
         },
         "githubIssueCloseReasons": {
           "completed": {
@@ -624,6 +631,42 @@
       "hostPicker": {
         "moreHosts_one": "{{count}} more host. Search by name to find it.",
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
+      },
+      "importFromQuirky": {
+        "error": {
+          "keychainDenied": "Access to the Quirky Dev keychain item was denied, so secrets were not imported.",
+          "secretsNotDecrypted": "The Quirky Dev keychain password could not decrypt its secrets, so they were not imported.",
+          "sourceIncompatible": "Quirky Dev's data could not be read by this version of Quirky.",
+          "sourceMissing": "Quirky Dev data was not found on this Mac.",
+          "writeFailed": "The import failed and everything it wrote was rolled back."
+        },
+        "offer": {
+          "close": "Close",
+          "description": "Quirky found Quirky Dev on this Mac. You can bring over your repos, worktrees, settings, keybindings, automations and linked accounts. Quirky Dev is only read and stays unchanged, and automations arrive paused.",
+          "import": "Import from Quirky Dev",
+          "keychainNote": "macOS will ask once for access to Quirky Dev's keychain item so Quirky can re-encrypt your saved secrets.",
+          "notNow": "Not now",
+          "reload": "Reload Quirky",
+          "running": "Importing...",
+          "title": "Import your setup from Quirky Dev?"
+        },
+        "report": {
+          "copiedFiles": "Copied files and account folders: {{value0}}",
+          "done": "Import finished.",
+          "failed": "Import did not finish.",
+          "imported": "Imported",
+          "keychainFallback": "Secrets were unlocked with the fallback Quirky Dev keychain item.",
+          "keychainPrimary": "Secrets were unlocked with the Quirky Dev keychain item.",
+          "leftOut": "Left out because Quirky no longer supports them: {{value0}}",
+          "notImported": "Not imported by this version: {{value0}}",
+          "nothingNew": "Nothing new to import.",
+          "skippedSecrets": "Secrets skipped: {{value0}}"
+        },
+        "settings": {
+          "description": "Bring over anything new from Quirky Dev. Items you removed in Quirky stay removed, and nothing in Quirky is deleted.",
+          "running": "Importing...",
+          "title": "Import from Quirky Dev"
+        }
       },
       "linear-issue-attribute-filter-dropdowns": {
         "optionsFromTeam": "Options from {{team}}"
@@ -1233,6 +1276,7 @@
           "4af9a17947": "kagi"
         },
         "BrowserProfileRow": {
+          "2d4bea7f35": "Default cookies cleared.",
           "7df818977e": "From",
           "b5c0479e21": "Unmodified user agent",
           "d420c43729": "Imported {{value0}} cookies from {{value1}}{{value2}} into {{value3}}."
@@ -1424,6 +1468,11 @@
           "536026130e": "Emulator SDKs",
           "dde0ec1cd8": "Toolchains Quirky uses to run emulators. Android works on any OS via the Android SDK; iOS Simulators need Xcode on macOS."
         },
+        "MobileEmulatorSettingsPane": {
+          "143961d031": "Default Device",
+          "b2fd62ea75": "Default device for new emulator tabs and agent attach commands. Auto-select prefers an already running device.",
+          "f62a1bb759": "Quirky will auto-select an emulator device after devices are detected."
+        },
         "MobileNetworkInterfaceSection": {
           "1dc87a7fbc": "Tailscale",
           "1e64659126": "Regenerate",
@@ -1449,9 +1498,6 @@
           "d3756cf5bc": "disabled"
         },
         "OrchestrationPane": {
-          "heartbeatKeywordHeartbeat": "heartbeat",
-          "heartbeatKeywordInterval": "interval",
-          "heartbeatKeywordStalled": "stalled",
           "runRetentionKeywordCleanup": "cleanup",
           "runRetentionKeywordDatabase": "database",
           "runRetentionKeywordHistory": "history"
@@ -2221,8 +2267,14 @@
         "CacheTimer": {
           "07729cc155": "expired"
         },
+        "DeleteWorktreeDialog": {
+          "86f0ae1257": "Delete Workspaces"
+        },
         "DeleteWorktreeDirtyChangeHint": {
           "8e2994ce28": "Deleting this workspace permanently removes these changes from disk."
+        },
+        "DeleteWorktreeLineageNotice": {
+          "ad407c2d55": "more"
         },
         "FolderWorkspaceComposerDialog": {
           "chooseSourceProject": "Choose task source",
@@ -2260,8 +2312,16 @@
           "b7e3a91c4f": "Drag project headers to reorder, or switch to",
           "e8c1f4a2b9": "in workspace options."
         },
+        "QuirkyYamlTrustDialog": {
+          "531689199b": "Always trust",
+          "c494b3ccb1": "in"
+        },
         "SetupScriptPromptCard": {
           "dcaa645da5": "ok"
+        },
+        "SetupScriptPromptCardViews": {
+          "8349e3fa4c": ". Save it to run for new worktrees.",
+          "96a7f4198c": "Save local setup"
         },
         "SidebarFilter": {
           "638a2d221d": "Hide sleeping"
@@ -2411,10 +2471,15 @@
               "toast": {
                 "0e0379f24a_one": "{{count}} branch kept",
                 "0e0379f24a_other": "{{count}} branches kept",
+                "4cf75caab7": "{{value0}}, {{value1}}",
+                "6310412304": "Review {{count}} Branches",
                 "6310412304_one": "Review {{count}} Branch",
                 "6310412304_other": "Review {{count}} Branches",
+                "a3cdd9d9e6": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Quirky may continue freeing workspace disk space in the background.",
                 "a3cdd9d9e6_one": "Git kept {{count}} local branch because it may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Quirky may continue freeing workspace disk space in the background.",
                 "a3cdd9d9e6_other": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Quirky may continue freeing workspace disk space in the background.",
+                "branchesToReview_one": "{{count}} branch to review",
+                "branchesToReview_other": "{{count}} branches to review",
                 "cea24c2b7d_one": "{{count}} workspace removed",
                 "cea24c2b7d_other": "{{count}} workspaces removed",
                 "d42f1f14e0_one": "Retry {{count}} Branch",
@@ -2970,20 +3035,28 @@
           "WorkspaceCleanupDialog": {
             "06cf78521e": "Select all in {{value0}}",
             "0a2e3c7cba": "Review",
+            "0b1766738a": "Repo",
             "0c6672f5e3": "Ignored cleanup suggestions",
             "0f00612b6d": "Removed {{value0}} workspace{{value1}}",
             "1b18868569": "need review",
             "1bffc07ba7": "View {{value0}}",
+            "1d3503357d": "You can close this and come back while deletion continues.",
             "2b31bf68de": "inactive",
             "2ddbd6fe8a": "checked",
+            "352f15d6fc": "Last active",
             "37ab28277e": "not suggested",
+            "38ca0b1400": "This permanently deletes their local files. You can't undo this.",
             "3d957ff117": "No workspaces match these filters.",
             "41d594d01e": "{{value0}} workspace{{value1}} could not be removed",
             "4719327c9c": "All cleanup suggestions are ignored.",
             "4b93a235d8": "Suggested",
+            "4c2990886e": "{{value0}}/{{value1}} deleted",
+            "4d0b72481c": "Ignore",
             "592fbab446": "Sorted by oldest activity",
             "5bf2e88480": "{{value0}}/{{value1}} {{value2}} scanned",
             "73690b0031": "Unselect all in {{value0}}",
+            "7ae2ad30f4": "Refresh",
+            "86ba852118": "{{value0}}, {{value1}} failed",
             "8b74d4ea6e": "Scanning worktrees and git state, then combining open tab, terminal, live agent, and remote availability signals before suggesting deletions.",
             "93b7381d50": "Filters",
             "97c772c4fe": "No inactive workspaces found in checked repositories.",
@@ -2994,6 +3067,9 @@
             "ac5ba84cc1": "selected",
             "ageFilter": "Age",
             "b299f201b9": "safe to remove",
+            "b2c1331844": "Delete Inactive Workspaces",
+            "b6bae1eed1": "Cancel",
+            "b771c92598": "Delete selected",
             "bc43c37faf": "hidden",
             "c4f4782c02": "Not suggested",
             "cbf2f664e2": "Delete",
@@ -3001,6 +3077,9 @@
             "d1094dd529": "Needs review",
             "d3eef9463d": "No inactive workspaces to delete.",
             "dba753e94f": "to delete",
+            "deleteButtonCount": "Delete {{value0}}",
+            "deleteCount": "Delete workspaces: {{value0}}?",
+            "deletingCount": "Deleting workspaces: {{value0}}",
             "e0b5a4deaa": "Review inactive workspaces before deleting their local files and Quirky state.",
             "e94b1f8bb4": "Clear filters",
             "ee81adfcef": "View",
@@ -3012,6 +3091,7 @@
             "readyStatus": "Ready",
             "reviewFilter": "Review",
             "searchPlaceholder": "Search workspaces",
+            "selectedForDeletionCount": "Selected for deletion: {{value0}}",
             "sortBy": "Sort by",
             "sortDirection": "Direction"
           },
@@ -3019,6 +3099,7 @@
             "removed": "Removed workspaces: {{value0}}"
           },
           "candidateRow": {
+            "commitsLabel": "Commits",
             "contextCount": "Context: {{value0}}"
           }
         },
@@ -3034,6 +3115,9 @@
     "hooks": {
       "ipc": {
         "events": {
+          "browserStateIpcBridge": {
+            "docPreviewLinkFailed": "Could not open this link in Quirky Browser."
+          },
           "os": {
             "markdown": {
               "file": {
@@ -3056,6 +3140,7 @@
         "nativeDropTempCopyFailed_other": "Quirky couldn't copy {{count}} dropped files."
       },
       "useIpcEvents": {
+        "56d3ec4203": "Failed to create untitled markdown file.",
         "60428567b4": "Local terminal reveal is unavailable while a remote runtime is active",
         "f6300deb8b": "New Browser Tab"
       },
@@ -3144,6 +3229,31 @@
   "browser": {
     "clientHosted": {
       "popupBlocked": "Popup blocked: {{origin}}"
+    },
+    "cookieImport": {
+      "notice": {
+        "importedCount_one": "Imported {{countLabel}} cookie",
+        "importedCount_other": "Imported {{countLabel}} cookies"
+      }
+    },
+    "loadFailure": {
+      "cantLoadPage": "Can't load this page",
+      "dnsDescription": "Check the address for typos.",
+      "dnsTitle": "Couldn't find {{host}}",
+      "notRunningDescription": "Start the dev server for this address.",
+      "notRunningSshDescription": "Start the dev server on the workspace's SSH host.",
+      "notRunningTitle": "Nothing is running on {{host}} yet",
+      "offlineTitle": "You're offline",
+      "refusedDescription": "The site may be down, or the address may be wrong.",
+      "refusedTitle": "{{host}} refused to connect",
+      "resetTitle": "The connection to {{host}} was interrupted",
+      "routeDownDescription": "This page loads through the workspace's SSH host, which isn't connected right now.",
+      "routeDownTitle": "Can't reach the SSH host",
+      "timeoutTitle": "{{host}} took too long to respond",
+      "waiting": "Reloads when the server responds",
+      "waitingForHost": "Reloads when the SSH host reconnects",
+      "waitingForNetwork": "Reloads when you're back online",
+      "waitingForServer": "Reloads when the server starts"
     },
     "sshEgress": {
       "localChip": "This device"
@@ -3625,8 +3735,7 @@
           "working": "working",
           "workingCount": "{{value0}} working"
         },
-        "tokens": "{{value0}} tokens",
-        "unnamed": "Subagent"
+        "tokens": "{{value0}} tokens"
       },
       "taskList": {
         "added": "Added {{task}}",
@@ -3844,32 +3953,131 @@
         }
       }
     },
+    "settings": {
+      "workspaceCleanup": {
+        "activity": {
+          "chatsDeletedCount_one": "{{count}} transcript trashed",
+          "chatsDeletedCount_other": "{{count}} transcripts trashed",
+          "chatsDeleted_one": "Moved {{count}} transcript from a deleted workspace to Trash",
+          "chatsDeleted_other": "Moved {{count}} transcripts from deleted workspaces to Trash",
+          "chatsFailed_one": "{{count}} transcript couldn't be trashed",
+          "chatsFailed_other": "{{count}} transcripts couldn't be trashed",
+          "notListed_one": "{{count}} more kept workspace is not listed.",
+          "notListed_other": "{{count}} more kept workspaces are not listed."
+        },
+        "change": {
+          "description_one": "This change makes {{count}} more workspace match. Cleanup checks it again before deleting.",
+          "description_other": "This change makes {{count}} more workspaces match. Cleanup checks them again before deleting."
+        },
+        "chatHistory": {
+          "title": "Chat history"
+        },
+        "disableIgnoredFiles": {
+          "matches_one": "With protection off, {{count}} more workspace matches the cleanup rules unless you pin it.",
+          "matches_other": "With protection off, {{count}} more workspaces match the cleanup rules unless you pin them."
+        },
+        "enable": {
+          "description_one": "{{count}} workspace matches this rule now. Cleanup checks it again before deleting.",
+          "description_other": "{{count}} workspaces match this rule now. Cleanup checks them again before deleting."
+        },
+        "keep": {
+          "openPr": "Open pull request"
+        },
+        "protection": {
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch).",
+          "keepIgnoredFilesDescription": "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count."
+        },
+        "rules": {
+          "inactiveDescription_one": "No activity for {{count}} day.",
+          "inactiveDescription_other": "No activity for {{count}} days.",
+          "matchesCount_one": "Matches {{count}} workspace now",
+          "matchesCount_other": "Matches {{count}} workspaces now"
+        },
+        "status": {
+          "lastRunChats_one": "Last run {{when}} moved {{count}} transcript from a deleted workspace to Trash.",
+          "lastRunChats_other": "Last run {{when}} moved {{count}} transcripts from deleted workspaces to Trash.",
+          "lastRunFreed_one": "Last run {{when}} removed {{count}} workspace and freed {{size}}.",
+          "lastRunFreed_other": "Last run {{when}} removed {{count}} workspaces and freed {{size}}.",
+          "lastRunRemoved_one": "Last run {{when}} removed {{count}} workspace.",
+          "lastRunRemoved_other": "Last run {{when}} removed {{count}} workspaces."
+        },
+        "unsupportedHost": "This host runs an Quirky version without automatic cleanup. Update Quirky on it to use these settings."
+      }
+    },
     "workspace": {
       "cleanup": {
         "browse": {
+          "checkingGitRow": "Checking git status",
           "chip": {
             "kind": {
               "tier": "Safety"
             },
             "selectableOnly": "Deletable only"
           },
+          "forceDeleteProjectionMany": "{{count}} workspaces currently show risk and may need a force delete",
+          "forceDeleteProjectionOne": "{{count}} workspace currently shows risk and may need a force delete",
+          "notMeasured": "Not measured",
+          "refreshing": "Refreshing…",
+          "refreshingProgress": "Refreshing {{value0}}/{{value1}}",
           "selectAll": "Select all matching workspaces",
+          "selectAllCount": "Select all {{value0}} safety-checked workspaces",
+          "selectAllCountOne": "Select 1 safety-checked workspace",
           "selectableOnly": "Only workspaces I can delete now",
+          "selectedCount": "{{value0}} selected",
+          "selectionVanished": "{{value0}} selected workspaces no longer exist.",
+          "selectionVanishedCount_one": "{{count}} selected workspace no longer exists.",
+          "selectionVanishedCount_other": "{{count}} selected workspaces no longer exist.",
+          "selectionVanishedOne": "1 selected workspace no longer exists.",
+          "selectionWithheld": "{{value0}} selected workspaces are hidden by the current filters and were deselected.",
+          "selectionWithheldCount_one": "{{count}} selected workspace is hidden by the current filters and was deselected.",
+          "selectionWithheldCount_other": "{{count}} selected workspaces are hidden by the current filters and were deselected.",
+          "selectionWithheldOne": "1 selected workspace is hidden by the current filters and was deselected.",
+          "sizeOnDisk": "Size on disk: {{value0}}",
           "sort": {
             "tier": "Safety"
           },
+          "sortByField": "Sort by {{value0}}",
           "tier": {
             "protected": "Protected",
             "ready": "Ready",
             "review": "Needs review"
           },
-          "tierField": "Cleanup tier"
+          "tierField": "Cleanup tier",
+          "updatedAgo": "Updated {{value0}}",
+          "workspaceCount_one": "{{count}} workspace",
+          "workspaceCount_other": "{{count}} workspaces",
+          "workspaceStatus": "Workspace status: {{value0}}"
+        },
+        "confirm": {
+          "title_one": "Delete {{count}} workspace?",
+          "title_other": "Delete {{count}} workspaces?"
+        },
+        "deleting": {
+          "title_one": "Deleting {{count}} workspace",
+          "title_other": "Deleting {{count}} workspaces"
+        },
+        "done": {
+          "failedLine_one": "{{count}} couldn't be deleted.",
+          "failedLine_other": "{{count}} couldn't be deleted."
+        },
+        "footer": {
+          "delete_one": "Delete {{count}} workspace",
+          "delete_other": "Delete {{count}} workspaces"
+        },
+        "row": {
+          "uncommittedFiles_one": "{{count}} uncommitted file",
+          "uncommittedFiles_other": "{{count}} uncommitted files"
         },
         "scan": {
           "readyManyMany": "{{value0}} workspaces found, with {{value1}} cleanup suggestions.",
           "readyManyOne": "{{value0}} workspaces found, with 1 cleanup suggestion.",
           "readyOneMany": "1 workspace found, with {{value0}} cleanup suggestions.",
           "readyOneOne": "1 workspace found, with 1 cleanup suggestion."
+        },
+        "stopAgents": {
+          "confirm": "Stop agents and delete",
+          "confirmOne": "Stop agent and delete",
+          "titleMany": "Stop these agents?"
         }
       }
     }
@@ -4239,6 +4447,11 @@
   "workspaceSpace": {
     "chart": {
       "workspaceSizes": "Workspace sizes"
+    }
+  },
+  "worktree": {
+    "nestedRemoval": {
+      "review": "Delete with nested worktrees…"
     }
   },
   "worktreeJumpPalette": {

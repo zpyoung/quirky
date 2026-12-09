@@ -20,6 +20,7 @@ import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
 import { mapReposForWorktreeRefresh } from './worktree-refresh-pool'
+import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 
 export function createFetchAllWorktrees(
   set: WorktreeSliceSet,
@@ -203,7 +204,14 @@ export function createFetchAllWorktrees(
         validIds.add(w.id)
       }
     }
-    const stale = Object.keys(get().tabsByWorktree).filter((id) => !validIds.has(id))
+    const folderRepoIds = new Set(
+      get()
+        .repos.filter((repo) => repo.kind === 'folder')
+        .map((repo) => repo.id)
+    )
+    const stale = Object.keys(get().tabsByWorktree).filter(
+      (id) => !validIds.has(id) && !folderRepoIds.has(getRepoIdFromWorktreeId(id))
+    )
     if (stale.length > 0) {
       console.warn(
         `[worktree-purge] hydration-time purge removing stale state for ${stale.length} worktree(s):`,

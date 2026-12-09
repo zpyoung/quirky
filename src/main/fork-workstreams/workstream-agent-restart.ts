@@ -12,10 +12,7 @@ import { stopReplacementSession } from './workstream-liaison-lifecycle'
 export const MAX_ORCHESTRATOR_RESTARTS = 3
 export const ORCHESTRATOR_RESTART_WINDOW_MS = 10 * 60_000
 
-export type AgentRestartDeps = Pick<
-  WorkstreamSupervisorDeps,
-  'service' | 'orchestrator' | 'now' | 'heartbeatIntervalMinutes'
->
+export type AgentRestartDeps = Pick<WorkstreamSupervisorDeps, 'service' | 'orchestrator' | 'now'>
 
 type RestartingAgent = {
   agent: string
@@ -252,8 +249,7 @@ export class AgentRestart {
           mode: 'restart',
           workerCap: record.settings.workerCap,
           liaison: record.settings.liaisonEnabled ?? false,
-          markReadyAfterQa: record.settings.markReadyAfterQa === true,
-          heartbeatIntervalMinutes: this.deps.heartbeatIntervalMinutes?.()
+          markReadyAfterQa: record.settings.markReadyAfterQa === true
         })
       : buildLiaisonPreamble({
           workstreamName: record.name,

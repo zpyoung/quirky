@@ -434,7 +434,9 @@ describe('repo RPC methods', () => {
     const dispatcher = new RpcDispatcher({ runtime, methods: REPO_METHODS })
 
     const hooksResponse = await dispatcher.dispatch(makeRequest('repo.hooks', { repo: 'repo-1' }))
-    await dispatcher.dispatch(makeRequest('repo.hooksCheck', { repo: 'repo-1' }))
+    await dispatcher.dispatch(
+      makeRequest('repo.hooksCheck', { repo: 'repo-1', setupBaseRef: 'feature/base' })
+    )
     await dispatcher.dispatch(makeRequest('repo.setupScriptImports', { repo: 'repo-1' }))
     await dispatcher.dispatch(makeRequest('repo.issueCommandRead', { repo: 'repo-1' }))
     await dispatcher.dispatch(
@@ -449,7 +451,7 @@ describe('repo RPC methods', () => {
       ok: true,
       result: { setupTrust: { contentHash: 'hash-1', scriptContent: 'pnpm install' } }
     })
-    expect(runtime.checkRepoHooks).toHaveBeenCalledWith('repo-1')
+    expect(runtime.checkRepoHooks).toHaveBeenCalledWith('repo-1', 'feature/base')
     expect(runtime.inspectRepoSetupScriptImports).toHaveBeenCalledWith('repo-1')
     expect(runtime.readRepoIssueCommand).toHaveBeenCalledWith('repo-1')
     expect(runtime.writeRepoIssueCommand).toHaveBeenCalledWith('repo-1', 'Fix it')
@@ -731,8 +733,12 @@ describe('repo RPC methods', () => {
         updates: { comment: 'x' }
       })
     )
+    const approvedArchiveHash = 'a'.repeat(64)
     await dispatcher.dispatch(
-      makeRequest('folderWorkspace.delete', { folderWorkspaceId: 'folder-workspace-1' })
+      makeRequest('folderWorkspace.delete', {
+        folderWorkspaceId: 'folder-workspace-1',
+        approvedArchiveHash
+      })
     )
     const statusResponse = await dispatcher.dispatch(
       makeRequest('folderWorkspace.getPathStatus', {
@@ -772,7 +778,10 @@ describe('repo RPC methods', () => {
       comment: 'x',
       onWarning: expect.any(Function)
     })
-    expect(runtime.deleteFolderWorkspace).toHaveBeenCalledWith('folder-workspace-1')
+    expect(runtime.deleteFolderWorkspace).toHaveBeenCalledWith(
+      'folder-workspace-1',
+      expect.objectContaining({ approvedArchiveHash })
+    )
     expect(runtime.getFolderWorkspacePathStatus).toHaveBeenCalledWith({
       scope: 'folder-workspace',
       folderWorkspaceId: 'folder-workspace-1'

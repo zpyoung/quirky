@@ -119,7 +119,8 @@ vi.mock('../worktree-runner-script', () => ({
   resolveSetupRunnerShell: resolveSetupRunnerShellMock
 }))
 
-vi.mock('../effective-hook-config', () => ({
+vi.mock(import('../effective-hook-config'), async (importOriginal) => ({
+  ...(await importOriginal()),
   getEffectiveHooksFromConfig: getEffectiveHooksFromConfigMock,
   getDefaultTabsLaunch: getDefaultTabsLaunchMock,
   shouldRunSetupForCreate: shouldRunSetupForCreateMock

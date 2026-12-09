@@ -62,6 +62,7 @@ const decisionDetails: WorkspaceDecisionDetails = {
   branchStatus: null,
   reviewLabel: null,
   issueLabel: null,
+  issueCacheKey: null,
   linearIssueLabel: null
 }
 

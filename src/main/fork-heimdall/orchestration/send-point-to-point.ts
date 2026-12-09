@@ -3,6 +3,7 @@ import type { MessageType, OrchestrationDb } from '../../runtime/orchestration/d
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { reconcileLifecycleMessage } from '../../runtime/orchestration/lifecycle-reconciliation'
 import { bindCoordinatorMutationPayload } from '../../runtime/orchestration/dispatch-message-binding'
+import { copyHelperEscalationToRun } from '../../runtime/orchestration/dispatch-report-mailbox'
 import {
   isDispatchMutationMessageType,
   parseMessageTaskId
@@ -12,6 +13,7 @@ import { legacyWorkerDeliveryContract } from '../../runtime/rpc/methods/orchestr
 import { exposeMessage } from '../../runtime/rpc/methods/orchestration/messaging/mailbox-message-receipt'
 import { recordReceiptForPostCommitNudge } from '../../runtime/rpc/methods/orchestration/messaging/mutation-replay-nudge'
 import type { SendRecipientWarning } from '../../runtime/rpc/methods/orchestration/messaging/recipient-routing'
+import { interruptWorkerTurnAndNudge } from '../../runtime/rpc/methods/orchestration/worker/worker-turn-interrupt'
 import { preflightPointToPointHeimdallSubmission } from './submission-preflight'
 import {
   workerReportRefusal,
@@ -29,6 +31,8 @@ export async function sendPointToPointMessage(args: {
   from: string
   to: string
   dispatchId: string | undefined
+  interruptDispatchId?: string
+  passiveStatus?: boolean
   messageRunId: string | undefined
   senderPaneKey: string | undefined
   legacyCoordinatorRunId: string | undefined
@@ -96,7 +100,7 @@ export async function sendPointToPointMessage(args: {
   if (preflightRejection) {
     return withSendWarnings(preflightRejection)
   }
-  const commitMessage = (): { receipt: unknown; nudge: () => void } => {
+  const commitMessage = () => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const msg = db.insertMessage({
       from,
@@ -111,6 +115,7 @@ export async function sendPointToPointMessage(args: {
         : params.payload,
       senderPaneKey,
       runId: messageRunId,
+      passive: args.passiveStatus,
       deliveryContract: legacyWorkerDeliveryContract(
         runtime,
         messageRunId ?? legacyCoordinatorRunId,
@@ -149,11 +154,12 @@ export async function sendPointToPointMessage(args: {
     if (msg.type === 'worker_done' || msg.type === 'heartbeat') {
       const reconciled = reconcileLifecycleMessage(db, msg)
       // Why: a suppressed message is already read, so skip waking a check waiter to an empty result.
-      if (reconciled.action === 'suppressed') {
+      if (reconciled.action === 'suppressed' || msg.type === 'heartbeat') {
         return recordReceiptForPostCommitNudge(
           recordMutationReceipt,
           withSendWarnings({ message: exposeMessage(msg) }),
-          () => undefined
+          () => undefined,
+          null
         )
       }
       if (reconciled.action === 'rejected') {
@@ -166,25 +172,44 @@ export async function sendPointToPointMessage(args: {
           runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
         )
       }
-      const receipt = withSendWarnings(
-        msg.type === 'worker_done'
-          ? { message: exposeMessage(msg), lifecycle: reconciled }
-          : { message: exposeMessage(msg) }
-      )
+      const receipt = withSendWarnings({
+        message: exposeMessage(msg),
+        lifecycle: reconciled,
+        next: 'Recorded. End your turn.'
+      })
       return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
         runtime.notifyMessageArrived(msg.to_handle, msg.type)
       )
     }
-    const receipt = withSendWarnings({ message: exposeMessage(msg) })
-    return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-      runtime.notifyMessageArrived(msg.to_handle, msg.type)
-    )
+    const copy = copyHelperEscalationToRun(db, msg)
+    if (copy) {
+      db.markAsDelivered([copy.id], copy.to_handle)
+    }
+    const receipt = withSendWarnings({
+      message: exposeMessage(msg),
+      ...(args.passiveStatus
+        ? { passive: true, next: 'Recorded without waking your coordinator.' }
+        : {})
+    })
+    return args.passiveStatus
+      ? recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => undefined, null)
+      : recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+          runtime.notifyMessageArrived(msg.to_handle, msg.type)
+        )
   }
   // Why: worker_done wakes the Run only after its mailbox row, settlement, and replay receipt commit together.
   const committed =
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
+  if (args.interruptDispatchId) {
+    const interrupt = interruptWorkerTurnAndNudge({
+      runtime,
+      dispatchId: args.interruptDispatchId,
+      nudge: committed.nudge
+    })
+    return { ...committed.receipt, interrupt }
+  }
   committed.nudge()
   return committed.receipt
 }

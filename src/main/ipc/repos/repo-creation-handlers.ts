@@ -8,12 +8,13 @@ import type { Store } from '../../persistence'
 import type { Repo } from '../../../shared/repo-types'
 import { DEFAULT_REPO_BADGE_COLOR, getDefaultWorkspaceDir } from '../../../shared/constants'
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { getEffectiveHostSetting } from '../../../shared/host-setting-overrides'
 import { probeGitAvailability } from '../../git/git-availability'
 import { gitExecFileAsync } from '../../git/runner'
 import { detectRepoIconAndUpstream } from '../../repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../worktree-root-preparation'
+import { resolveCreatePathAlias } from '../../worktree-create-in-flight'
 import { invalidateAuthorizedRootsCache } from '../registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
@@ -107,9 +108,19 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       }
 
       const targetPath = join(parentPath, name)
+      const canonicalPath = await resolveCreatePathAlias(targetPath)
+      const pathKey = normalizeRuntimePathForComparison(targetPath)
+      const canonicalKey = normalizeRuntimePathForComparison(canonicalPath)
+      const matchesTarget = (repo: Repo): boolean => {
+        const key = normalizeRuntimePathForComparison(repo.path)
+        return (
+          getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+          (key === pathKey || key === canonicalKey)
+        )
+      }
 
       // Dedup by path so a double-click on Create doesn't make two entries for one folder (first of three dedup checks).
-      const existing = store.getRepos().find((r) => r.path === targetPath)
+      const existing = store.getRepos().find(matchesTarget)
       if (existing) {
         return { repo: existing }
       }
@@ -163,7 +174,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
               : undefined
           const isEexist = code === 'EEXIST' || (err instanceof Error && /EEXIST/.test(err.message))
           if (isEexist) {
-            const raceWinner = store.getRepos().find((r) => r.path === targetPath)
+            const raceWinner = store.getRepos().find(matchesTarget)
             if (raceWinner) {
               return { repo: raceWinner }
             }
@@ -208,20 +219,21 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       }
 
       // Why: ipcMain.handle doesn't serialize calls, so re-check dedup here to close the race between the first check and addRepo.
-      const raceWinner = store.getRepos().find((r) => r.path === targetPath)
+      const raceWinner = store.getRepos().find(matchesTarget)
       if (raceWinner) {
         // Why: don't rm even if we made the dir — the race winner owns it; leaking an empty folder beats deleting a dir in use.
         return { repo: raceWinner }
       }
 
+      const repoPath = repoKind === 'git' ? canonicalPath : targetPath
       const detected = await detectRepoIconAndUpstream({
-        repoPath: targetPath,
+        repoPath,
         kind: repoKind,
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
       const repo: Repo = {
         id: randomUUID(),
-        path: targetPath,
+        path: repoPath,
         displayName: name,
         badgeColor: DEFAULT_REPO_BADGE_COLOR,
         ...detected,

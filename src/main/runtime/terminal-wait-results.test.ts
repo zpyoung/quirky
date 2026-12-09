@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildPtyTerminalWaitBlockedResult,
-  buildPtyTerminalWaitResult,
-  buildTerminalWaitBlockedResult,
-  buildTerminalWaitResult
+  buildPtyTerminalWaitResult
 } from './terminal-wait-results'
 
 describe('terminal wait results', () => {
@@ -14,15 +12,11 @@ describe('terminal wait results', () => {
       lastExitCause: { kind: 'operator_close' as const }
     }
     const results = [
-      buildTerminalWaitResult('terminal', 'exit', terminal),
-      buildTerminalWaitBlockedResult('terminal', 'exit', terminal, 'agent-approval-prompt'),
       buildPtyTerminalWaitResult('pty', 'exit', terminal),
       buildPtyTerminalWaitBlockedResult('pty', 'exit', terminal, 'agent-approval-prompt')
     ]
 
     expect(results.map((result) => result.exitCause)).toEqual([
-      { kind: 'operator_close' },
-      { kind: 'operator_close' },
       { kind: 'operator_close' },
       { kind: 'operator_close' }
     ])

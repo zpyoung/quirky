@@ -367,7 +367,11 @@ function ProjectHeaderRow({
               <Columns3 className="size-3.5" />
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-56 p-1">
+          <PopoverContent
+            align="end"
+            className="popover-scroll-content scrollbar-sleek w-56 p-1"
+            wheelScroll
+          >
             <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
               {translate('auto.components.github.project.ProjectViewList.989f81dc2a', 'Columns')}
             </div>

@@ -1,8 +1,9 @@
-import type { MessageType, OrchestrationDb } from '../../../../orchestration/db'
+import type { MessageRow, MessageType, OrchestrationDb } from '../../../../orchestration/db'
+import type { MailboxDeliveryBatch } from '../../../../orchestration/db/messages/role-mailbox-delivery'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../../orchestration/formatter'
-import { exposeMessages } from './mailbox-message-receipt'
+import { acknowledgedOnlyReceipt, deliveryReceipt, exposeMessages } from './mailbox-message-receipt'
 import { routeAllMailboxPages } from '../schemas'
 import { asDispatchFence, callerHoldsDispatchPane, dispatchFenced } from './dispatch-mailbox-fence'
 import { interruptedAcknowledgedCheck } from '../routing'
@@ -27,6 +28,8 @@ export async function checkWorkerMailbox(args: {
   activeDispatch: ActiveDispatch | undefined
   remoteAttachment: RemoteAttachment | undefined
   wakeTypes?: MessageType[]
+  runAcknowledged?: string
+  acknowledgeOnly: boolean
   revalidateConsumer?: () => void
   deferDelivery?: () => boolean
   recordMutationReceipt?: (receipt: unknown) => void
@@ -191,69 +194,63 @@ export async function checkWorkerMailbox(args: {
     args.recordMutationReceipt?.(
       interruptedAcknowledgedCheck(deliveryRunId, acknowledged.delivery.id, 'outcome_unknown')
     )
+    if (args.acknowledgeOnly) {
+      return acknowledgedOnlyReceipt(mailboxIdentity, acknowledged.delivery.id)
+    }
   }
-  const showAll = params.all === true || (params.unread === false && params.peek !== true)
+  const acknowledgedId = acknowledged?.delivery.id ?? args.runAcknowledged
+  const format = params.format === true || params.inject === true
+  const view = (messages: MessageRow[]) => ({
+    ...mailboxIdentity,
+    messages: exposeMessages(messages),
+    count: messages.length,
+    acknowledged: acknowledgedId ?? null,
+    ...(format ? { formatted: messages.map(formatMessageBanner).join('\n\n') } : {})
+  })
+  const result = (batch: MailboxDeliveryBatch | undefined) =>
+    deliveryReceipt(mailboxIdentity, batch, acknowledgedId, format)
   const readPeek = () => db.getUnreadMessages(address, typeFilter)
-  const readDelivery = (wakeTypes?: MessageType[]) => {
-    if (args.deferDelivery?.()) {
+  let recorded: ReturnType<typeof result> | undefined
+  const takeDelivery = (wakeTypes?: MessageType[]) => {
+    if (signal?.aborted || args.deferDelivery?.()) {
       return undefined
     }
     try {
-      return db.getOrCreateMailboxDelivery({
+      return db.takeMailboxDelivery({
         runId: deliveryRunId,
         mailboxHandle: address,
         consumerGeneration: workerMailbox.generation,
         consumerSource: activeDispatch ? 'dispatch' : 'attachment',
-        wakeTypes
+        wakeTypes,
+        recordTaken: args.recordMutationReceipt
+          ? (taken) => {
+              recorded = result(taken)
+              args.recordMutationReceipt?.(recorded)
+            }
+          : undefined
       })
     } catch (error) {
       throw asDispatchFence(error)
     }
   }
-  if (showAll) {
-    const messages = db.getAllMessagesForHandle(address, 100, typeFilter)
-    return {
-      ...mailboxIdentity,
-      messages: exposeMessages(messages),
-      count: messages.length,
-      acknowledged: acknowledged?.delivery.id ?? null,
-      ...(params.format || params.inject
-        ? { formatted: messages.map(formatMessageBanner).join('\n\n') }
-        : {})
-    }
+  if (params.all === true || (params.unread === false && params.peek !== true)) {
+    return view(db.getAllMessagesForHandle(address, 100, typeFilter))
+  }
+  if (signal?.aborted) {
+    return { ...result(undefined), cancelled: true, connectionLost: true }
   }
   if (params.peek) {
     const messages = readPeek()
     if (messages.length > 0 || !params.wait) {
-      return {
-        ...mailboxIdentity,
-        messages: exposeMessages(messages),
-        count: messages.length,
-        acknowledged: acknowledged?.delivery.id ?? null,
-        ...(params.format || params.inject
-          ? { formatted: messages.map(formatMessageBanner).join('\n\n') }
-          : {})
-      }
+      return view(messages)
     }
   } else {
-    const current = readDelivery(params.wait ? typeFilter : args.wakeTypes)
-    if (current || !params.wait) {
-      return {
-        ...mailboxIdentity,
-        deliveryId: current?.delivery.id ?? null,
-        messages: exposeMessages(current?.messages ?? []),
-        count: current?.messages.length ?? 0,
-        replayed: current?.replayed ?? false,
-        acknowledged: acknowledged?.delivery.id ?? null,
-        timedOut: false,
-        cancelled: false,
-        connectionLost: false,
-        ...(params.format || params.inject
-          ? { formatted: current?.messages.map(formatMessageBanner).join('\n\n') ?? '' }
-          : {})
-      }
+    const batch = takeDelivery(params.wait ? typeFilter : args.wakeTypes)
+    if (batch || !params.wait) {
+      return recorded ?? result(batch)
     }
   }
+
   // Binding can happen during recovery, before run-create/run-use can cancel this wait.
   const waitResult =
     activeDispatch && currentDispatchAssigneeRun(runtime, db, activeDispatch)
@@ -263,43 +260,39 @@ export async function checkWorkerMailbox(args: {
           timeoutMs: params.timeoutMs ?? undefined,
           signal
         })
-  await revalidateWorkerMailbox()
-  if (readCurrentGeneration() !== workerMailbox.generation) {
-    throw dispatchFenced()
+  try {
+    await revalidateWorkerMailbox()
+    if (readCurrentGeneration() !== workerMailbox.generation) {
+      throw dispatchFenced()
+    }
+  } catch (error) {
+    if (acknowledgedId && error instanceof OrchestrationError) {
+      return {
+        ...mailboxIdentity,
+        ...interruptedAcknowledgedCheck(deliveryRunId, acknowledgedId, 'consumer_fenced'),
+        acknowledged: acknowledgedId,
+        count: 0
+      }
+    }
+    throw error
   }
-  if (waitResult === 'timed_out' || waitResult === 'cancelled') {
+  if (waitResult === 'timed_out' || waitResult === 'cancelled' || signal?.aborted) {
     return {
-      ...mailboxIdentity,
-      messages: [],
-      count: 0,
-      acknowledged: acknowledged?.delivery.id ?? null,
+      ...result(undefined),
       timedOut: waitResult === 'timed_out',
-      cancelled: waitResult === 'cancelled',
-      connectionLost: waitResult === 'cancelled' && signal?.aborted === true
+      cancelled: waitResult === 'cancelled' || signal?.aborted === true,
+      connectionLost: signal?.aborted === true
     }
   }
   if (params.peek) {
-    const arrived = readPeek()
-    return {
-      ...mailboxIdentity,
-      messages: exposeMessages(arrived),
-      count: arrived.length,
-      acknowledged: acknowledged?.delivery.id ?? null,
-      ...(params.format || params.inject
-        ? { formatted: arrived.map(formatMessageBanner).join('\n\n') }
-        : {})
-    }
+    return view(readPeek())
   }
-  const arrived = readDelivery(typeFilter)
-  return {
-    ...mailboxIdentity,
-    deliveryId: arrived?.delivery.id ?? null,
-    messages: exposeMessages(arrived?.messages ?? []),
-    count: arrived?.messages.length ?? 0,
-    replayed: arrived?.replayed ?? false,
-    acknowledged: acknowledged?.delivery.id ?? null,
-    ...(params.format || params.inject
-      ? { formatted: arrived?.messages.map(formatMessageBanner).join('\n\n') ?? '' }
-      : {})
+  const batch = waitResult.share(`${address}:${workerMailbox.generation}`, () =>
+    takeDelivery(typeFilter)
+  )
+  const receipt = recorded ?? result(batch)
+  if (batch && !recorded) {
+    args.recordMutationReceipt?.(receipt)
   }
+  return receipt
 }

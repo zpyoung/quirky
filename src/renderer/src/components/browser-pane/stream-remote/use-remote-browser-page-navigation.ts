@@ -65,7 +65,7 @@ export function useRemoteBrowserPageNavigation({
   submitAddressBar: () => void
 } {
   const addBrowserHistoryEntry = useAppStore((state) => state.addBrowserHistoryEntry)
-  const lastFiledHistoryRef = useRef<string | null>(null)
+  const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
 
   const applyRemoteTabInfo = useCallback(
     (tab: Pick<BrowserTabInfo, 'url' | 'title'>): void => {
@@ -81,10 +81,12 @@ export function useRemoteBrowserPageNavigation({
       // client drove on the runtime have to file their navigations there like a local guest does.
       // Only on a change, though: settled scrolls, clicks and keystrokes all re-read tab info,
       // and filing each one rewrites the store — re-rendering every address bar in the app.
-      const filing = `${normalizeBrowserHistoryUrl(safeUrl)}\n${title}`
-      if (filing !== lastFiledHistoryRef.current) {
-        lastFiledHistoryRef.current = filing
-        addBrowserHistoryEntry(safeUrl, title)
+      const filed = lastFiledHistoryRef.current
+      const url = normalizeBrowserHistoryUrl(safeUrl)
+      const urlChanged = filed?.url !== url
+      if (urlChanged || filed?.title !== title) {
+        lastFiledHistoryRef.current = { url, title }
+        addBrowserHistoryEntry(safeUrl, title, undefined, { bump: urlChanged })
       }
       setAddressBarValueFromPage(toDisplayUrl(safeUrl))
     },
@@ -132,7 +134,8 @@ export function useRemoteBrowserPageNavigation({
       }
       setPaneBusy(true)
       setPaneNotice(null)
-      onUpdatePageState(browserTab.id, { loading: true, loadError: null })
+      // Why: a standing failure (and its auto-retry) stays up until a load succeeds or fails anew.
+      onUpdatePageState(browserTab.id, { loading: true })
       try {
         const params =
           method === 'browser.goto'
@@ -154,12 +157,14 @@ export function useRemoteBrowserPageNavigation({
         }
         const message = error instanceof Error ? error.message : 'Remote browser command failed.'
         setPaneNotice({ kind: 'consequence', text: message })
+        // Why: goto results carry no load error, but the rejection keeps Electron's "ERR_NAME (-code)" text.
+        const netError = /\b(ERR_[A-Z_]+) \((-\d+)\)/.exec(message)
         onUpdatePageState(browserTab.id, {
           loading: false,
           // Why: validatedUrl is persisted, so redact the Kagi session token like the main-process failure path does.
           loadError: {
-            code: 0,
-            description: message,
+            code: netError ? Number(netError[2]) : 0,
+            description: netError ? netError[1] : message,
             validatedUrl: redactKagiSessionToken(url ?? browserTab.url)
           }
         })

@@ -58,6 +58,7 @@ export const ORCHESTRATION_CALLER_PARAM: Readonly<Record<string, CallerParam>> =
   'orchestration.send': 'from',
   'orchestration.reply': 'from',
   'orchestration.ask': 'from',
+  'orchestration.approvalAnswer': 'from',
   'orchestration.dispatch': 'from',
   'orchestration.gateCreate': 'from',
   'orchestration.gateResolve': 'from',

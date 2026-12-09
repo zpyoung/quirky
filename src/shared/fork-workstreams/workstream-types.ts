@@ -209,7 +209,19 @@ export type WorkstreamListParams = { archived?: boolean; query?: string }
 export type WorkstreamListResult = { workstreams: WorkstreamSummary[] }
 
 export type WorkstreamGetParams = { id: string }
-export type WorkstreamGetResult = { workstream: Workstream; liveWorkerCount: number }
+export type WorkstreamStalledWorker = {
+  dispatchId: string
+  paneKey: string | null
+  sessionId?: string
+  quietMinutes: number
+  handle: string | null
+}
+
+export type WorkstreamGetResult = {
+  workstream: Workstream
+  liveWorkerCount: number
+  stalledWorkers?: WorkstreamStalledWorker[]
+}
 
 export type WorkstreamReadDocParams = { id: string; doc: WorkstreamDocKind }
 export type WorkstreamReadDocResult = { text: string }

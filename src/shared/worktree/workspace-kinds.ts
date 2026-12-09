@@ -29,8 +29,7 @@ export function isDefaultBranchWorkspace(
   if (!worktree.isMainWorktree || worktree.ephemeralVmCheckoutMode === 'provisioned-root') {
     return false
   }
-  // Why: a folder project's root is its default workspace but has no branch; on a git repo an
-  // empty branch means detached HEAD or an offline SSH row, which stay visible.
+  // Detached HEAD and unverified Git rows are not default branches. Folder roots have no branch.
   return worktree.branch.trim() !== '' || (repo !== undefined && isFolderRepo(repo))
 }
 

@@ -74,6 +74,7 @@ export type RepoWorktreeRowDeps = {
     repo: Repo,
     projectRuntimeByRepoId: ReadonlyMap<string, ProjectExecutionRuntimeResolution>
   ) => Promise<RuntimeWorktreeScanResult>
+  getCachedRows?: (repo: Repo) => GitWorktreeInfo[] | undefined
   /** Folder workspaces are stamped from runtime-owned identity helpers, so the caller supplies them. */
   listFolderWorkspaces: (repo: Repo, repoOwnerCount: number) => Worktree[]
 }
@@ -143,17 +144,19 @@ export async function resolveRepoWorktreeRows(
       comment: worktree.comment
     }))
   }
-  // Why the catch: `withTimeout` resolves its fallback on rejection too, so the rejection must be absorbed
-  // first for `null` to mean "timed out" only. A stall never reached a verdict, so restore persisted rows
-  // instead of publishing a healthy-looking empty catalog; a rejection is a real answer and keeps its
-  // shipped zero-row semantics.
-  const scan: RuntimeWorktreeScanResult = (await withTimeout<RuntimeWorktreeScanResult | null>(
-    deps
-      .scanRepo(repo, projectRuntimeByRepoId)
-      .catch(() => ({ ok: false, worktrees: [] }) satisfies RuntimeWorktreeScanResult),
+  const rawScan = await withTimeout<RuntimeWorktreeScanResult | null>(
+    deps.scanRepo(repo, projectRuntimeByRepoId).catch(() => null),
     RESOLVED_WORKTREE_REPO_TIMEOUT_MS,
     null
-  )) ?? { ok: false, worktrees: listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount) }
+  )
+  const scan: RuntimeWorktreeScanResult =
+    rawScan && (rawScan.ok || rawScan.worktrees.length > 0)
+      ? rawScan
+      : {
+          ok: false,
+          worktrees:
+            deps.getCachedRows?.(repo) ?? listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount)
+        }
   const gitWorktrees = preserveFolderUpgradeWorktreePath(repo, scan.worktrees)
   if (scan.ok) {
     pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees)

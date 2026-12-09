@@ -1,9 +1,11 @@
+import { useTranslation } from 'react-i18next'
 import React from 'react'
 import {
   CircleDot,
   CircleX,
   Ellipsis,
   Eye,
+  EyeOff,
   FolderInput,
   FolderTree,
   Plus,
@@ -27,6 +29,7 @@ import {
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { useSelectableProjectGroups } from '@/fork-workstreams/use-selectable-project-groups'
+import { setProjectHidden } from '../../HiddenProjectsSection'
 import { getRepositoryIconSectionId } from '@/components/settings/repository-settings-targets'
 import type { ProjectGroup } from '../../../../../../shared/project-group-types'
 import type { Repo } from '../../../../../../shared/repo-types'
@@ -71,7 +74,8 @@ export type RepoHeaderProjectActions = {
   onCreateForRepo: (projectId: string) => void
 }
 
-export function RepoHeaderProjectActionsMenu({
+// Memoized: the sidebar re-renders every header row when the active workspace changes.
+export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjectActionsMenu({
   repo,
   label,
   projectGroups: allProjectGroups,
@@ -82,6 +86,8 @@ export function RepoHeaderProjectActionsMenu({
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
+  // Memoized: subscribe so a language change still repaints its labels.
+  useTranslation()
   const projectGroups = useSelectableProjectGroups(allProjectGroups)
   return (
     <DropdownMenu modal={false}>
@@ -173,6 +179,10 @@ export function RepoHeaderProjectActionsMenu({
             {translate('auto.components.sidebar.WorktreeList.64e55f7f01', 'Remove from group')}
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem onSelect={() => void setProjectHidden(repo, true)}>
+          <EyeOff className="size-3.5" />
+          {translate('auto.components.sidebar.WorktreeList.hideProject', 'Hide project')}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => actions.onRemoveProject(repo)}>
           <Trash2 className="size-3.5" />
@@ -181,9 +191,9 @@ export function RepoHeaderProjectActionsMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
+})
 
-export function RepoHeaderCreateWorkspaceButton({
+export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCreateWorkspaceButton({
   repo,
   label,
   createState,
@@ -194,6 +204,8 @@ export function RepoHeaderCreateWorkspaceButton({
   createState: ReturnType<typeof getRepoHeaderCreateState> | null
   onCreateForRepo: (projectId: string) => void
 }): React.JSX.Element {
+  // Memoized: subscribe so a language change still repaints its labels.
+  useTranslation()
   const fallbackLabel = translate(
     'auto.components.sidebar.WorktreeList.bb85cd86ba',
     'Create workspace for {{value0}}',
@@ -251,4 +263,4 @@ export function RepoHeaderCreateWorkspaceButton({
       </TooltipContent>
     </Tooltip>
   )
-}
+})

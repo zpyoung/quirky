@@ -10,6 +10,8 @@ import {
   resolveOrchestrationAskClientTimeoutMs
 } from '../../../shared/orchestration-ask-timeout'
 import type { LegacyCompatibilityResult } from '../../../shared/orchestration-check-output'
+import { ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import type { RuntimeStatus } from '../../../shared/runtime-types'
 import { callOrchestrationMutation } from './mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import {
@@ -44,6 +46,13 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
         '--options is only valid when creating a new question.'
       )
     }
+    // Old runtimes silently strip wait:false and still block, so send it only when supported.
+    const wantsWait = !!resume || flags.has('wait') || parsedTimeoutMs !== undefined
+    const returnsAtOnce =
+      !wantsWait &&
+      (await client.call<RuntimeStatus>('status.get')).result.capabilities?.includes(
+        ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY
+      )
     const result = await callOrchestrationMutation<{
       answer: string | null
       messageId: string | null
@@ -53,6 +62,8 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       cancelled?: boolean
       connectionLost?: boolean
       answerMessageId?: string | null
+      pending?: boolean
+      next?: string
       legacyCompatibility?: LegacyCompatibilityResult
     }>(
       client,
@@ -65,6 +76,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
         resume,
         options: getOptionalStringFlag(flags, 'options'),
         timeoutMs: parsedTimeoutMs === undefined ? undefined : timeoutMs,
+        ...(returnsAtOnce ? { wait: false } : {}),
         from,
         compatibilityCliCommand: resolveCompatibilityCliCommand(),
         compatibilityWindowsCommand: resolvePackagedWindowsCompatibilityCommand()
@@ -81,6 +93,10 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
     } else if (result.result.legacyCompatibility?.resumeRequired) {
       console.log(`Question ${result.result.messageId} committed.`)
       console.log(`Resume with: ${result.result.legacyCompatibility.resumeCommand}`)
+    } else if (result.result.pending) {
+      console.log(
+        `Question ${result.result.messageId} recorded.${result.result.next ? `\n${result.result.next}` : ''}`
+      )
     } else if (result.result.answer !== null) {
       console.log(result.result.answer)
     }

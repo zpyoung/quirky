@@ -1,3 +1,4 @@
+import { isViewEntry, type WorktreeNavHistoryEntry } from '@/store/slices/worktree-nav-history'
 import type { HostSectionRow } from '../../../../shared/sidebar-list/host-section-rows'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
@@ -72,6 +73,52 @@ export function getCyclableWorktrees(
   return getCyclableWorktreeRows(rows, pinnedDisplayPolicy).map((row) => row.worktree)
 }
 
+export function resolveCycleAnchorWorktreeId(args: {
+  activeWorktreeId: string | null
+  navHistory: readonly WorktreeNavHistoryEntry[]
+  navHistoryIndex: number
+  worktreeIds: readonly string[]
+}): string | null {
+  if (args.activeWorktreeId !== null) {
+    return args.activeWorktreeId
+  }
+  const cyclable = new Set(args.worktreeIds)
+  // Entries ahead of the cursor belong to forward navigation.
+  for (
+    let index = Math.min(args.navHistoryIndex, args.navHistory.length - 1);
+    index >= 0;
+    index--
+  ) {
+    const entry = args.navHistory[index]
+    if (entry !== undefined && !isViewEntry(entry) && cyclable.has(entry)) {
+      return entry
+    }
+  }
+  return null
+}
+
+export type LastActiveCycleWorkspace = {
+  worktreeId: string
+  executionHostId: ExecutionHostId | null
+}
+
+export function resolveCycleAnchorExecutionHostId(args: {
+  anchorWorktreeId: string | null
+  activeWorktreeId: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
+  lastActiveWorkspace: LastActiveCycleWorkspace | null
+}): ExecutionHostId | null {
+  if (args.anchorWorktreeId === null) {
+    return null
+  }
+  if (args.anchorWorktreeId === args.activeWorktreeId) {
+    return args.activeWorkspaceExecutionHostId
+  }
+  return args.lastActiveWorkspace?.worktreeId === args.anchorWorktreeId
+    ? args.lastActiveWorkspace.executionHostId
+    : null
+}
+
 /** Pick the worktree that `worktree.navigateUp` / `worktree.navigateDown` moves
  *  to, cycling within the worktrees the sidebar is currently showing. */
 export function resolveCycledWorktreeId(args: {
@@ -94,4 +141,42 @@ export function resolveCycledWorktreeId(args: {
   const step = direction === 'down' ? 1 : -1
   const nextIndex = (currentIndex + step + worktreeIds.length) % worktreeIds.length
   return worktreeIds[nextIndex] ?? null
+}
+
+/** The rendered row one keyboard step lands on, in exact sidebar order. */
+export function resolveCycledWorkspaceRow(args: {
+  rows: readonly HostSectionRow[]
+  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
+  activeWorktreeId: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
+  lastActiveWorkspace: LastActiveCycleWorkspace | null
+  navHistory: readonly WorktreeNavHistoryEntry[]
+  navHistoryIndex: number
+  direction: 'up' | 'down'
+}): RenderedWorkspaceRow | null {
+  const worktreeRows = getCyclableWorktreeRows(args.rows, args.pinnedDisplayPolicy)
+  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
+    activeWorktreeId: args.activeWorktreeId,
+    navHistory: args.navHistory,
+    navHistoryIndex: args.navHistoryIndex,
+    worktreeIds: worktreeRows.map((row) => row.worktree.id)
+  })
+  const nextIdentity = resolveCycledWorktreeId({
+    worktreeIds: worktreeRows.map(getCyclableRowIdentity),
+    activeWorktreeId: resolveActiveCycleIdentity({
+      rows: worktreeRows,
+      activeWorktreeId: anchorWorktreeId,
+      activeWorkspaceExecutionHostId: resolveCycleAnchorExecutionHostId({
+        anchorWorktreeId,
+        activeWorktreeId: args.activeWorktreeId,
+        activeWorkspaceExecutionHostId: args.activeWorkspaceExecutionHostId,
+        lastActiveWorkspace: args.lastActiveWorkspace
+      })
+    }),
+    direction: args.direction
+  })
+  if (nextIdentity === null) {
+    return null
+  }
+  return worktreeRows.find((row) => getCyclableRowIdentity(row) === nextIdentity) ?? null
 }

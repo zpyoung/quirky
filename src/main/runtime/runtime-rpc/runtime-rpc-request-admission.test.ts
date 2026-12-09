@@ -9,7 +9,7 @@ import { QuirkyRuntimeRpcServer } from '../runtime-rpc'
 import { openFramedSession, sendRequest, waitFor } from '../runtime-rpc-test-harness'
 import { TERMINAL_METHODS } from '../rpc/methods/terminal'
 import { WORKSPACE_LAYOUT_METHODS } from '../rpc/methods/workspace-layout'
-import { streamsOnLocalSocket } from './runtime-rpc-request-admission'
+import { forwardsLinearCallerAbort, streamsOnLocalSocket } from './runtime-rpc-request-admission'
 
 describe('streamsOnLocalSocket', () => {
   it.each(['layout.subscribe', 'events.subscribe', 'agentSession.subscribeStatus'])(
@@ -23,6 +23,22 @@ describe('streamsOnLocalSocket', () => {
     'keeps %s to one reply',
     (method) => {
       expect(streamsOnLocalSocket(method)).toBe(false)
+    }
+  )
+})
+
+describe('forwardsLinearCallerAbort', () => {
+  it.each(['linear.connect', 'linear.disconnect', 'linear.selectWorkspace'])(
+    'lets %s finish saving after the caller leaves',
+    (method) => {
+      expect(forwardsLinearCallerAbort(method)).toBe(false)
+    }
+  )
+
+  it.each(['linear.saveIssue', 'linear.commentEdit', 'linear.listIssues'])(
+    'forwards the caller abort to %s',
+    (method) => {
+      expect(forwardsLinearCallerAbort(method)).toBe(true)
     }
   )
 })
