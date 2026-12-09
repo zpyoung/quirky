@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 1
+export const BOT_DATABASE_SCHEMA_VERSION = 2
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -84,6 +84,40 @@ CREATE TABLE bot_settings (
 );
 `
 
+// Keep channel sessions out of the Phase 1 registry: an older build would grant them owner rights.
+const BOT_SCHEMA_V2_SQL = `
+CREATE TABLE bot_channel_chats (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  session_id TEXT NULL,
+  last_ms INTEGER NOT NULL,
+  chat_json TEXT NOT NULL,
+  binding_id TEXT NOT NULL,
+  thread_id TEXT NOT NULL,
+  UNIQUE(bot_id, binding_id, thread_id)
+);
+CREATE INDEX bot_channel_chats_bot ON bot_channel_chats (bot_id, last_ms);
+CREATE UNIQUE INDEX bot_channel_chats_session ON bot_channel_chats (session_id) WHERE session_id IS NOT NULL;
+CREATE VIEW all_bot_chats AS
+  SELECT id, bot_id, session_id, last_ms, chat_json FROM bot_chats
+  UNION ALL
+  SELECT id, bot_id, session_id, last_ms, chat_json FROM bot_channel_chats;
+CREATE TABLE bot_retired_channel_sessions (session_id TEXT PRIMARY KEY);
+CREATE TABLE bot_channel_receipts (
+  bot_id TEXT NOT NULL,
+  binding_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  PRIMARY KEY (bot_id, binding_id, event_id)
+);
+CREATE TABLE bot_memory_proposals (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  at_ms INTEGER NOT NULL,
+  row_json TEXT NOT NULL
+);
+CREATE INDEX bot_memory_proposals_bot ON bot_memory_proposals (bot_id, at_ms);
+`
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -99,7 +133,7 @@ export class BotDatabase {
       subdirectory: BOTS_DIRECTORY,
       filename: 'bots.db',
       schemaVersion: BOT_DATABASE_SCHEMA_VERSION,
-      migrations: [BOT_SCHEMA_V1_SQL],
+      migrations: [BOT_SCHEMA_V1_SQL, BOT_SCHEMA_V2_SQL],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',
       readOnlyMessage: 'Bot database schema is newer than this build; database is read-only'

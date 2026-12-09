@@ -13,6 +13,7 @@ import {
   type HostedReviewChecksResult,
   type HostedReviewFailedJob,
   type HostedReviewFailuresResult,
+  type HostedReviewMergePin,
   type HostedReviewMergePreview,
   type HostedReviewMergeResult,
   type HostedReviewShowResult
@@ -322,10 +323,14 @@ export async function mergeReview(
     worktree: string
     method?: HostedReviewSitterDefinition['mergeMethod']
     confirm?: boolean
+    expected?: HostedReviewMergePin
   }
 ): Promise<HostedReviewMergeResult> {
   const target = await buildAdHocHostedReviewDefinition(runtime, store, input.worktree)
   if (!('definition' in target)) {
+    if (input.expected !== undefined) {
+      throw new Error('The review you approved is no longer available.')
+    }
     return target
   }
   const definition: HostedReviewSitterDefinition = {
@@ -336,6 +341,9 @@ export async function mergeReview(
   const review = await provider.read(definition, { fresh: true })
   const action = buildMergeAction(review, definition)
   if (!action || (action.kind !== 'merge' && action.kind !== 'enqueue')) {
+    if (input.expected !== undefined) {
+      throw new Error('The merge or queue action changed after approval.')
+    }
     return { status: 'already-enqueued' }
   }
   const preview: HostedReviewMergePreview = {
@@ -348,6 +356,16 @@ export async function mergeReview(
     mergeMethod: action.kind === 'merge' ? action.mergeMethod : definition.mergeMethod,
     readiness: review.providerReadiness,
     checksComplete: review.checksComplete
+  }
+  const { expected } = input
+  if (
+    expected !== undefined &&
+    (expected.url !== preview.url ||
+      expected.headSha !== preview.headSha ||
+      expected.action !== preview.action ||
+      expected.mergeMethod !== preview.mergeMethod)
+  ) {
+    throw new Error('The review, commit or merge method changed after approval.')
   }
   if (input.confirm !== true) {
     return { status: 'needs_confirmation', preview }
