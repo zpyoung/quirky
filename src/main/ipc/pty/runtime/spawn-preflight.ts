@@ -137,6 +137,12 @@ export async function prepareRuntimePtySpawn(
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
     mintedSessionId: ctx.requestedSessionId === undefined,
     resumeOnSelectedAccount: false,
+    hostOwnedFreshLaunch:
+      Boolean(args.launchRuntime) &&
+      !args.connectionId &&
+      !args.spawnIntent &&
+      !args.envToDelete?.includes('CODEX_HOME'),
+    signal: args.signal,
     emptySessionIdSkipsHostEnv: true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
@@ -146,6 +152,7 @@ export async function prepareRuntimePtySpawn(
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
   ctx.env = hostEnv.env
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
+  ctx.codexAutoFromAccountId = hostEnv.codexAutoFromAccountId
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedQuirkyCodexHome = hostEnv.stripInheritedQuirkyCodexHome

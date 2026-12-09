@@ -88,6 +88,7 @@ export type PtyIpcSpawnState = {
   launchCommand: string | undefined
   env: Record<string, string> | undefined
   selectedCodexHomePath: string | null
+  codexAutoFromAccountId?: string
   spawnEnv: Record<string, string> | undefined
   spawnOptions: PtySpawnOptions
   combinedEnvToDelete: string[] | undefined

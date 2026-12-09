@@ -213,6 +213,7 @@ async function commitReservedRuntimePtySpawn(ctx: RuntimePtySpawnState) {
     isReattach: ctx.result.isReattach === true,
     pinnedByResume: ctx.codexResumeHomeSelected,
     launchCodexHomePath: ctx.selectedCodexHomePath,
+    codexAutoFromAccountId: ctx.codexAutoFromAccountId,
     target: ctx.codexSelectionTarget,
     settings: ctx.deps.getSettings?.()
   })

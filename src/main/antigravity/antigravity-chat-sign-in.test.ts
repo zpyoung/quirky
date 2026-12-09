@@ -16,7 +16,7 @@ import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent
 import { prepareAcpStructuredLaunch } from '../acp/acp-structured-launch-preparation'
 import type { ConnectAcpAgent } from '../acp/acp-structured-connection'
 import { AcpScriptedAgent, deferred } from '../acp/acp-scripted-agent.test-support'
-import type { RpcContext } from '../runtime/rpc/core'
+import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../runtime/rpc/core'
 import type { RpcCallerIdentity } from '../runtime/rpc/rpc-caller-identity'
 import { ANTIGRAVITY_ACCOUNT_METHODS } from '../runtime/rpc/methods/antigravity-accounts'
 import type { AntigravityChatSignInStatus } from '../../shared/antigravity-account-types'
@@ -144,13 +144,18 @@ async function signInAgainst(
 }
 const printed = (link: string) => async () => `${ANTIGRAVITY_SIGN_IN_PROMPT}${link}\n`
 
-const subscribe = ANTIGRAVITY_ACCOUNT_METHODS[5]
+const subscribe = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+  (method) => method.name === 'accounts.antigravityChatSignInSubscribe'
+)
 
 /** Follows the host's sign-in over its subscription, as a client does, until `close`. */
 async function follow(
   onFrame: (status: AntigravityChatSignInStatus) => void,
   caller: RpcCallerIdentity = { kind: 'desktop' }
 ) {
+  if (!subscribe || !isStreamingMethod(subscribe)) {
+    throw new Error('Antigravity sign-in subscription is not registered')
+  }
   const transport = new AbortController()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the caller and the stream registry.
   const ctx = {
