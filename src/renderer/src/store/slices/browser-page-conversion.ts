@@ -1,4 +1,4 @@
-import { redactBrowserMetadata } from '../../../../../../shared/browser-metadata-redaction'
+import { redactBrowserMetadata } from '../../../../shared/browser-metadata-redaction'
 import type {
   BrowserPage,
   BrowserPageConversionOrigin,
