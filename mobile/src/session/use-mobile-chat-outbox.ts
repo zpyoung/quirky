@@ -31,6 +31,7 @@ type Args = {
 }
 
 const carrying = new Set<string>()
+const liveSends = new Set<string>()
 
 export type MobileChatOutboxControls = {
   send: Send
@@ -49,7 +50,8 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
   const first = entries.find((entry) => entry.state !== 'uncertain')
 
   useEffect(() => {
-    if (!key || !canDrain || !first || first.state !== 'waiting' || carrying.has(key)) {
+    if (!key || !canDrain || !first || first.state !== 'waiting' || carrying.has(key) ||
+        !readChatOutbox(key).some((entry) => entry.id === first.id && entry.state === 'waiting')) {
       return
     }
     if (first.sessionId !== null && first.sessionId !== sessionId) {
@@ -58,6 +60,7 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
       return
     }
     carrying.add(key)
+    liveSends.add(first.id)
     void (async () => {
       const tail = active.current.messages.at(-1)?.id ?? null
       editChatOutbox(key, (entries) => entries.map((entry) =>
@@ -70,6 +73,7 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
         outcome = await current.replay(first).catch(() => 'unknown' as const)
       }
       carrying.delete(key)
+      liveSends.delete(first.id)
       if (outcome !== 'unknown') {
         editChatOutbox(key, (entries) => outcome === 'accepted'
           ? entries.filter((entry) => entry.id !== first.id)
@@ -86,7 +90,8 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
       return
     }
     const confirmed = entries.filter((entry) => {
-      if (entry.state !== 'uncertain' || !entry.tail || entry.sessionId !== sessionId || !entry.text.trim()) {
+      if (entry.state !== 'uncertain' || liveSends.has(entry.id) || !entry.tail ||
+          entry.sessionId !== sessionId || !entry.text.trim()) {
         return false
       }
       const at = messages.findIndex((message) => message.id === entry.tail)
@@ -121,24 +126,28 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
       tail: current.messages.at(-1)?.id ?? null,
       ...(attachments ? { attachments: [...attachments] } : {})
     })
+    if (!queued) {
+      liveSends.add(entry.id)
+    }
     editChatOutbox(key, (entries) => [...entries, entry])
     if (queued) {
       clearMobileNativeChatDraftForSend(key, readMobileNativeChatDraftEditGeneration(key), text)
-      void flushChatDraft(key)
+      await flushChatDraft(key)
       return 'accepted'
     }
     void flushChatDraft(key)
-    const outcome = await current.send(text, images, deadline, attachments, sentAt)
-    if (outcome !== 'unknown') {
-      editChatOutbox(key, (entries) => entries.filter((item) => item.id !== entry.id))
-      void flushChatDraft(key)
-    }
+    const outcome = await current.send(text, images, deadline, attachments, sentAt).catch(() => 'unknown' as const)
+    liveSends.delete(entry.id)
+    editChatOutbox(key, (entries) => outcome === 'unknown'
+      ? [...entries]
+      : entries.filter((item) => item.id !== entry.id))
+    void flushChatDraft(key)
     return outcome
   }, [key])
 
   return {
     send,
-    cards: entries,
+    cards: liveSends.size > 0 ? entries.filter((entry) => !liveSends.has(entry.id)) : entries,
     resume: (id: string) => {
       if (key) {
         editChatOutbox(key, (entries) => entries.map((entry) =>

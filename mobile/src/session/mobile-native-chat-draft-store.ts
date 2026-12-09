@@ -14,6 +14,7 @@ const drafts = new Map<string, Draft>()
 const listeners = new Set<() => void>()
 const outboxes = new Map<string, readonly MobileChatOutboxMessage[]>()
 const storage = new Map<string, DeviceDraft>()
+const closed = new Set<string>()
 
 function publish(): void {
   for (const listener of listeners) {
@@ -34,6 +35,9 @@ function storageFor(key: string) {
       return text || outbox?.length ? { text, outbox: outbox ? [...outbox] : undefined } : null
     },
     restore: (saved) => {
+      if (closed.has(key)) {
+        return
+      }
       const current = drafts.get(key)
       const launchSeed = mobileNativeChatLaunchDraftSeeds.get(key)
       if (current === initial || (current?.editGeneration === 1 && current.text === launchSeed?.text)) {
@@ -54,7 +58,7 @@ function storageFor(key: string) {
 }
 
 export function readChatOutbox(key: string): readonly MobileChatOutboxMessage[] {
-  return outboxes.get(key) ?? NO_CHAT_OUTBOX
+  return closed.has(key) ? NO_CHAT_OUTBOX : (outboxes.get(key) ?? NO_CHAT_OUTBOX)
 }
 
 export function useChatOutbox(key: string | null): readonly MobileChatOutboxMessage[] {
@@ -66,6 +70,9 @@ export function editChatOutbox(
   key: string,
   edit: (messages: readonly MobileChatOutboxMessage[]) => readonly MobileChatOutboxMessage[]
 ): void {
+  if (closed.has(key)) {
+    return
+  }
   const row = storageFor(key)
   outboxes.set(key, edit(readChatOutbox(key)))
   row.save()
@@ -77,6 +84,7 @@ export function flushChatDraft(key: string): Promise<boolean> {
 }
 
 export function discardClosedChatDraft(key: string): void {
+  closed.add(key)
   const row = storageFor(key)
   void row.load().then(() => {
     drafts.delete(key)
@@ -102,6 +110,9 @@ function subscribe(listener: () => void): () => void {
 }
 
 function writeDraft(draftKey: string, update: SetStateAction<string>, userEdit: boolean): void {
+  if (closed.has(draftKey)) {
+    return
+  }
   const current = drafts.get(draftKey)
   const text = current?.text ?? ''
   const next = typeof update === 'function' ? update(text) : update
@@ -155,6 +166,7 @@ export function useMobileNativeChatDraft(draftKey: string | null): string {
 export function resetMobileNativeChatDraftStoreForTests(): void {
   drafts.clear()
   outboxes.clear()
+  closed.clear()
   storage.clear()
   mobileNativeChatLaunchDraftSeeds.clear()
 }
