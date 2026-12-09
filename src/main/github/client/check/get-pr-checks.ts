@@ -18,6 +18,7 @@ import {
   getPendingApprovalCheckSuiteName,
   getPendingApprovalCheckSuiteUrl
 } from './pr-checks-response-mapping'
+import { checkRunTimes } from '../../../../shared/pr-check-time'
 import { parseActionsRunId } from './check-detail-field-mapping'
 import { readGraphQLPRChecks } from './pr-check-graphql-read'
 export async function getPRChecksViaRestFallback(
@@ -143,25 +144,43 @@ async function readPRChecks(
     await assertRateLimitBudget('graphql', ownerRepo, ghOptions)
     await acquire()
     try {
-      const fallbackArgs = ['pr', 'checks', String(prNumber), '--json', 'name,state,link']
-      if (ownerRepo) {
-        fallbackArgs.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
-      }
-      const { stdout } = await ghExecFileAsync(fallbackArgs, ghOptions).catch((err: unknown) => {
-        const { stderr } = extractExecError(err)
-        // Why: `gh pr checks` exits non-zero when a PR has no check runs yet; treat that as empty, not a load failure.
-        if (stderr.toLowerCase().includes('no checks reported')) {
-          return { stdout: '[]', stderr }
+      const readFallback = (fields: string) => {
+        const fallbackArgs = ['pr', 'checks', String(prNumber), '--json', fields]
+        if (ownerRepo) {
+          fallbackArgs.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
         }
-        throw err
-      })
+        return ghExecFileAsync(fallbackArgs, ghOptions).catch((err: unknown) => {
+          const { stderr } = extractExecError(err)
+          // Why: `gh pr checks` exits non-zero when a PR has no check runs yet; treat that as empty, not a load failure.
+          if (stderr.toLowerCase().includes('no checks reported')) {
+            return { stdout: '[]', stderr }
+          }
+          throw err
+        })
+      }
+      const { stdout } = await readFallback('name,state,link,startedAt,completedAt').catch(
+        (err: unknown) => {
+          // Older gh builds reject unknown --json fields; their rows simply have no times.
+          if (!extractExecError(err).stderr.toLowerCase().includes('unknown json field')) {
+            throw err
+          }
+          return readFallback('name,state,link')
+        }
+      )
       noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
-      const data = JSON.parse(stdout) as { name: string; state: string; link: string }[]
+      const data = JSON.parse(stdout) as {
+        name: string
+        state: string
+        link: string
+        startedAt?: string
+        completedAt?: string
+      }[]
       return data.map((d) => ({
         name: d.name,
         status: mapCheckStatus(d.state),
         conclusion: mapCheckConclusion(d.state),
         url: d.link || null,
+        ...checkRunTimes(d.startedAt, d.completedAt),
         workflowRunId: parseActionsRunId(d.link)
       }))
     } finally {
@@ -182,7 +201,7 @@ async function readPRChecks(
       try {
         const checks = mapGraphQLPRChecksResponse(
           ownerRepo,
-          await readGraphQLPRChecks(ownerRepo, prNumber, ghOptions, Boolean(options?.noCache))
+          await readGraphQLPRChecks(ownerRepo, prNumber, ghOptions)
         )
         if (checks !== null) {
           return checks

@@ -68,17 +68,13 @@ async function readGraphQL(
   ownerRepo: GitHubApiRepository,
   prNumber: number,
   ghOptions: GhExecOptions,
-  noCache: boolean,
   kind: PRChecksConnectionKind | undefined,
   cursor: string | undefined,
   withWorkflowRun: boolean
 ): Promise<GraphQLRead> {
-  // Why: --cache 60s saves rate-limit budget during polling; explicit refresh skips it for fresh data.
-  const cacheArgs = noCache ? [] : ['--cache', '60s']
   const args = [
     'api',
     'graphql',
-    ...cacheArgs,
     '-f',
     `owner=${ownerRepo.owner}`,
     '-f',
@@ -111,13 +107,12 @@ async function readWithWorkflowRunFallback(
   ownerRepo: GitHubApiRepository,
   prNumber: number,
   ghOptions: GhExecOptions,
-  noCache: boolean,
   kind: PRChecksConnectionKind | undefined,
   cursor: string | undefined
 ): Promise<GraphQLRead> {
   const host = githubRepositoryWebHost(ownerRepo).toLowerCase()
   const read = (withWorkflowRun: boolean): Promise<GraphQLRead> =>
-    readGraphQL(ownerRepo, prNumber, ghOptions, noCache, kind, cursor, withWorkflowRun)
+    readGraphQL(ownerRepo, prNumber, ghOptions, kind, cursor, withWorkflowRun)
   if (credentialsWithoutWorkflowRunByHost.get(host)?.has(credentialScope(ghOptions))) {
     return read(false)
   }
@@ -139,7 +134,6 @@ async function readPage(
   ownerRepo: GitHubApiRepository,
   prNumber: number,
   ghOptions: GhExecOptions,
-  noCache: boolean,
   kind: PRChecksConnectionKind | undefined,
   cursor: string | undefined
 ): Promise<GraphQLPRChecksResponse> {
@@ -147,7 +141,6 @@ async function readPage(
     ownerRepo,
     prNumber,
     ghOptions,
-    noCache,
     kind,
     cursor
   )
@@ -167,10 +160,9 @@ async function readPage(
 export async function readGraphQLPRChecks(
   ownerRepo: GitHubApiRepository,
   prNumber: number,
-  ghOptions: GhExecOptions,
-  noCache: boolean
+  ghOptions: GhExecOptions
 ): Promise<GraphQLPRChecksResponse> {
-  const response = await readPage(ownerRepo, prNumber, ghOptions, noCache, undefined, undefined)
+  const response = await readPage(ownerRepo, prNumber, ghOptions, undefined, undefined)
   const commit = firstCommit(response)
   if (!commit) {
     return response
@@ -194,9 +186,7 @@ export async function readGraphQLPRChecks(
       info?.hasNextPage && info.endCursor && page < MAX_PAGES_PER_CONNECTION;
       page++
     ) {
-      const next = firstCommit(
-        await readPage(ownerRepo, prNumber, ghOptions, noCache, kind, info.endCursor)
-      )
+      const next = firstCommit(await readPage(ownerRepo, prNumber, ghOptions, kind, info.endCursor))
       const connection = next ? nodesOf(next) : null
       into.push(...(connection?.nodes ?? []))
       info = connection?.pageInfo

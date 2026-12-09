@@ -1,6 +1,7 @@
 import type { GitLabPipeline, GitLabPipelineJob } from './gitlab-types'
 import type { PRCheckDetail } from './github/check-types'
 import type { CheckStatus } from './github/pull-request-types'
+import { checkRunTimes } from './pr-check-time'
 
 export function mapGitLabPipelineJobStatusToCheckStatus(status: string): PRCheckDetail['status'] {
   const s = status.toLowerCase()
@@ -79,7 +80,8 @@ export function gitLabPipelineToPRCheck(
         ? mapGitLabPipelineJobStatusToCheckStatus(pipeline.status)
         : 'completed',
     conclusion: PIPELINE_CONCLUSION[verdict],
-    url: pipeline.webUrl ?? null
+    url: pipeline.webUrl ?? null,
+    ...checkRunTimes(pipeline.startedAt, pipeline.finishedAt)
   }
 }
 
@@ -89,6 +91,7 @@ export function gitLabPipelineJobsToPRChecks(jobs: GitLabPipelineJob[]): PRCheck
     status: mapGitLabPipelineJobStatusToCheckStatus(job.status),
     conclusion: mapGitLabPipelineJobStatusToConclusion(job.status),
     url: job.webUrl || null,
+    ...checkRunTimes(job.startedAt, job.finishedAt),
     // Truthiness, not != null: the runtime RPC schema requires a positive int.
     ...(job.id ? { gitlabJobId: job.id } : {})
   }))

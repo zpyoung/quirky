@@ -15,6 +15,7 @@ import { fetchDiscussions, flattenDiscussions } from './mr-discussion-notes'
 import { fetchMRFiles } from './mr-file-diffs'
 import { fetchMRApprovalState, fetchMRReviewers } from './mr-reviewers-and-approvals'
 import { fetchPipelineJobs } from './pipeline-job-graph'
+import { gitLabRunTimes } from './gitlab-run-times'
 import { GitLabIncompletePaginationError } from './gitlab-paginated-list'
 import {
   acquire,
@@ -35,7 +36,13 @@ type GitLabRawIssue = Parameters<typeof mapIssueToWorkItem>[0] & {
   assignees?: { username?: string | null }[] | null
 }
 
-type GitLabRawPipeline = { id?: number; status?: string; web_url?: string | null }
+type GitLabRawPipeline = {
+  id?: number
+  status?: string
+  web_url?: string | null
+  started_at?: string | null
+  finished_at?: string | null
+}
 
 type GitLabRawMR = Parameters<typeof mapMRToWorkItem>[0] & {
   description?: string | null
@@ -210,7 +217,8 @@ async function fetchMRDetails(
             id: pipelineId,
             status: rawPipeline?.status ?? '',
             checkStatus: derivePipelineStatus(rawPipeline),
-            webUrl: rawPipeline?.web_url ?? null
+            webUrl: rawPipeline?.web_url ?? null,
+            ...(rawPipeline ? gitLabRunTimes(rawPipeline) : {})
           }
         }
       : {}),

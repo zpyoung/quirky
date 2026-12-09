@@ -13283,6 +13283,8 @@
                 "5e52f4ef7f": "failing",
                 "02ca4f9074": "passing",
                 "checksUnresolvedChip": "unresolved",
+                "runStarted": "Started {{time}}",
+                "runFinished": "Finished {{time}}",
                 "checksUnresolvedStripHint": "These checks finished without a pass or fail verdict.",
                 "e15a8b77ef": "No inline details are available for this check.",
                 "dcb3c546fe": "Retry",

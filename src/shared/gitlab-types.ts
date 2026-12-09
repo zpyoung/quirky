@@ -254,6 +254,9 @@ export type GitLabPipelineJob = {
   webUrl: string
   /** Duration in seconds. null when the job hasn't finished. */
   duration: number | null
+  /** Provider ISO times; absent from older servers and from jobs that haven't started. */
+  startedAt?: string
+  finishedAt?: string
 }
 
 // The MR's own pipeline; its status is the pipeline verdict even when its job list is partial or empty.
@@ -263,6 +266,8 @@ export type GitLabPipeline = {
   /** Pipeline-level verdict, derived by the host from the same reply as the MR status. */
   checkStatus?: CheckStatus
   webUrl?: string | null
+  startedAt?: string
+  finishedAt?: string
 }
 
 // Why: aggregated detail for GitLabItemDialog; flattens discussions into one comments list (inline positioning is v1.5 work).

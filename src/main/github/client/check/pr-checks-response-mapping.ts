@@ -18,6 +18,7 @@ import type {
   RestCheckRun,
   RestCommitStatus
 } from './pr-checks-graphql-query'
+import { checkRunTimes, commitStatusTimes } from '../../../../shared/pr-check-time'
 import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
 import { nullableString, nullableNumber, parseActionsRunId } from './check-detail-field-mapping'
 export function isGraphQLCheckRunContext(
@@ -46,6 +47,7 @@ export function mapGraphQLCheckRunContext(context: GraphQLCheckRunContext): PRCh
     status: mapCheckRunRESTStatus(context.status ?? ''),
     conclusion: mapCheckRunRESTConclusion(context.status ?? '', context.conclusion ?? null),
     url,
+    ...checkRunTimes(context.startedAt, context.completedAt),
     ...(checkRunId !== null ? { checkRunId } : {}),
     ...(typeof workflowRunId === 'number' ? { workflowRunId } : {})
   }
@@ -58,12 +60,14 @@ export function mapGraphQLStatusContext(context: GraphQLStatusContext): PRCheckD
   }
   const url = nullableString(context.targetUrl)
   const workflowRunId = parseActionsRunId(url)
+  // Why: GraphQL StatusState (EXPECTED for a required status that has not reported) differs from the REST vocabulary.
+  const status = mapCheckStatus(context.state ?? '')
   return {
     name,
-    // Why: GraphQL StatusState (EXPECTED for a required status that has not reported) differs from the REST vocabulary.
-    status: mapCheckStatus(context.state ?? ''),
+    status,
     conclusion: mapCheckConclusion(context.state ?? ''),
     url,
+    ...commitStatusTimes(status, context.createdAt),
     ...(workflowRunId !== undefined ? { workflowRunId } : {})
   }
 }
@@ -74,6 +78,7 @@ export function mapRestCheckRun(checkRun: RestCheckRun): PRCheckDetail {
     status: mapCheckRunRESTStatus(checkRun.status),
     conclusion: mapCheckRunRESTConclusion(checkRun.status, checkRun.conclusion),
     url: checkRun.details_url || checkRun.html_url || null,
+    ...checkRunTimes(checkRun.started_at, checkRun.completed_at),
     ...(typeof checkRun.id === 'number' ? { checkRunId: checkRun.id } : {}),
     workflowRunId: parseActionsRunId(checkRun.details_url || checkRun.html_url || null)
   }
@@ -86,11 +91,13 @@ export function mapRestCommitStatus(status: RestCommitStatus): PRCheckDetail | n
   }
   const url = nullableString(status.target_url)
   const workflowRunId = parseActionsRunId(url)
+  const checkStatus = mapCommitStatusRESTStatus(status.state ?? '')
   return {
     name,
-    status: mapCommitStatusRESTStatus(status.state ?? ''),
+    status: checkStatus,
     conclusion: mapCommitStatusRESTConclusion(status.state ?? ''),
     url,
+    ...commitStatusTimes(checkStatus, status.created_at),
     ...(workflowRunId !== undefined ? { workflowRunId } : {})
   }
 }

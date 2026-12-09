@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { CHECK_COLOR, CHECK_ICON } from './check-presentation'
 import { CheckRunDetails } from './check-run-details'
+import { CheckRunTime } from './check-run-time'
 import { getCheckStatusLabel } from './check-details-model'
 import { type ChecksListProps, useChecksListState } from './use-checks-list-state'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
@@ -142,16 +143,13 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
           >
             {rows.map((row) => {
               const check = row.check
-              const conclusion = check.conclusion ?? 'pending'
-              const Icon = CHECK_ICON[conclusion] ?? CircleDashed
-              const color = CHECK_COLOR[conclusion] ?? 'text-muted-foreground'
               const expanded = expandedCheckKeys.has(row.key)
               const openUrl = check.url
               return (
                 <div key={row.key} className="min-w-0">
                   <div
                     className={cn(
-                      'group/check-row flex min-w-0 cursor-pointer items-center gap-2 px-3 py-1.5 transition-colors hover:bg-accent/40',
+                      'group/check-row @container flex min-w-0 cursor-pointer items-center gap-2 px-3 py-1.5 transition-colors hover:bg-accent/40',
                       expanded && 'bg-accent/25'
                     )}
                     onClick={() => toggleCheckExpanded(row)}
@@ -162,20 +160,12 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
                         expanded && 'rotate-90'
                       )}
                     />
-                    <Icon
-                      className={cn(
-                        'size-3.5 shrink-0',
-                        color,
-                        conclusion === 'pending' && 'animate-spin'
-                      )}
-                    />
-                    <span className="flex-1 truncate text-[12px] text-foreground">
+                    <CheckStatusIcon check={check} />
+                    <span className="flex-1 truncate text-[12px] text-foreground @[19rem]:min-w-9">
                       {check.name}
                     </span>
+                    <CheckRunTime check={check} />
                     <span className="flex shrink-0 items-center gap-1">
-                      <span className="text-[11px] text-muted-foreground">
-                        {getCheckStatusLabel(check)}
-                      </span>
                       {openUrl && (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -250,26 +240,46 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
   )
 }
 
-// the parent pipeline opens on the provider; it has no inline job log to expand
-function PipelineCheckRow({ check }: { check: PRCheckDetail }): React.JSX.Element {
+// The icon already shows the state, so its word lives in the icon's tooltip and accessible name, not beside it.
+function CheckStatusIcon({ check }: { check: PRCheckDetail }): React.JSX.Element {
   const conclusion = check.conclusion ?? 'pending'
   const Icon = CHECK_ICON[conclusion] ?? CircleDashed
+  const label = getCheckStatusLabel(check)
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span role="img" aria-label={label} className="flex shrink-0">
+          <Icon
+            className={cn(
+              'size-3.5',
+              CHECK_COLOR[conclusion] ?? 'text-muted-foreground',
+              conclusion === 'pending' && 'animate-spin motion-reduce:animate-none'
+            )}
+          />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+// the parent pipeline opens on the provider; it has no inline job log to expand
+function PipelineCheckRow({ check }: { check: PRCheckDetail }): React.JSX.Element {
   const openUrl = check.url
   const content = (
     <>
-      <Icon
-        className={cn(
-          'size-3.5 shrink-0',
-          CHECK_COLOR[conclusion] ?? 'text-muted-foreground',
-          conclusion === 'pending' && 'animate-spin motion-reduce:animate-none'
-        )}
-      />
-      <span className="flex-1 truncate text-left text-[12px] text-foreground">{check.name}</span>
-      <span className="text-[11px] text-muted-foreground">{getCheckStatusLabel(check)}</span>
+      <CheckStatusIcon check={check} />
+      <span className="flex-1 truncate text-left text-[12px] text-foreground @[19rem]:min-w-9">
+        {check.name}
+      </span>
+      <CheckRunTime check={check} />
       {openUrl && <ExternalLink className="size-3 shrink-0 text-muted-foreground" />}
     </>
   )
-  const className = 'flex w-full min-w-0 items-center gap-2 border-b border-border px-3 py-1.5'
+  const className =
+    '@container flex w-full min-w-0 items-center gap-2 border-b border-border px-3 py-1.5'
   return openUrl ? (
     <button
       type="button"
