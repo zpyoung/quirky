@@ -116,10 +116,17 @@ export class CdpPageInputCommands {
       await this.showAgentPointer(params)
     }
     if (method === 'Input.dispatchKeyEvent' && !sessionId) {
-      return await dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
+      return await withAgentInputInjection(this.webContents, () =>
+        dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
+      )
     }
     if (!isEmbeddedGuest(this.webContents)) {
-      return await this.debuggerChannel.sendDebuggerCommand(method, params, sessionId)
+      if (isFocusTakingCdpInput(method, params)) {
+        await enablePageFocusEmulation(this.sendRoot)
+      }
+      return await withAgentInputInjection(this.webContents, () =>
+        this.debuggerChannel.sendDebuggerCommand(method, params, sessionId)
+      )
     }
     const send = (): Promise<unknown> =>
       withAgentInputInjection(this.webContents, () =>

@@ -102,18 +102,15 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     )
   }
 
-  // Why: a press on an embedded guest takes Chromium focus whatever we do; its pane gives the
-  // user's focus back (#20595) and emulation keeps the page from seeing that as a blur.
-  // Offscreen pages keep the native focus their caret and IME need.
+  // Focus emulation keeps popup and offscreen input from raising their native windows.
   protected async focusPageForPress(
     wc: Electron.WebContents,
     webContentsId: number
   ): Promise<() => void> {
+    await enablePageFocusEmulation((method, params) => sendGuestCdpCommand(wc, method, params))
     if (!isEmbeddedGuest(wc)) {
-      wc.focus()
       return () => {}
     }
-    await enablePageFocusEmulation((method, params) => wc.debugger.sendCommand(method, params))
     return await this.browserManager.guardUserFocusForAgentInput(webContentsId)
   }
 

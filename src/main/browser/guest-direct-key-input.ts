@@ -264,7 +264,7 @@ export async function routePageTextInsertion(
   const sendText = (insertParams: Record<string, unknown>): Promise<unknown> =>
     send('Input.insertText', insertParams)
   if (!isEmbeddedGuest(webContents)) {
-    webContents.focus()
+    await enablePageFocusEmulation(send)
     return { deliver: sendText, release: () => {} }
   }
   const route = await resolveFocusedFrameRoute(webContents, send)
