@@ -82,9 +82,11 @@ describe('readRuntimeDirectoryPage', () => {
     readRuntimeDirectory.mockResolvedValueOnce([entry('a')])
     const local = { target: { kind: 'local' as const }, worktreeId: 'wt-1', worktreePath: '/w' }
 
-    await expect(
-      readRuntimeDirectoryPage(local, '/w', { limit: 1 })
-    ).resolves.toEqual({ entries: [entry('a')], total: 1, hasMore: false })
+    await expect(readRuntimeDirectoryPage(local, '/w', { limit: 1 })).resolves.toEqual({
+      entries: [entry('a')],
+      total: 1,
+      hasMore: false
+    })
     expect(readRuntimeDirectory).toHaveBeenCalledWith(local, '/w', {})
   })
 
