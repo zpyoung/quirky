@@ -1,4 +1,6 @@
 import { useCallback, useRef } from 'react'
+import { saveScreenSnapshot } from '../cache/screen-snapshot'
+import { WORKSPACE_VIEW_KEY } from '../cache/workspace-snapshot'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { getMobileWorkspaceLineageGroupKey } from '../worktree/mobile-workspace-lineage'

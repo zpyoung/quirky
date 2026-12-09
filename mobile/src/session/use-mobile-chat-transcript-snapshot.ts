@@ -93,7 +93,7 @@ export function useMobileChatTranscriptSnapshot(args: {
       }
     }
     written.current = { identity, messages }
-    saveScreenSnapshot(hostId, key, tail.reverse())
+    saveScreenSnapshot(hostId, key, tail.toReversed())
   }, [
     connected,
     hostId,

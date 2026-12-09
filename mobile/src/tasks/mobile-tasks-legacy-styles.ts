@@ -9,7 +9,7 @@ import { mobileTasksComposerActionStyles } from './mobile-tasks-composer-action-
 
 export const styles = themedStyles(() => ({
   cachedTaskRow: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  cachedTaskTitle: { color: colors.textPrimary, fontWeight: '600' },
+  cachedTaskTitle: { color: colors.textPrimary, fontWeight: '600' as const },
   ...mobileTasksChromeStyles,
   ...mobileTasksListStyles,
   ...mobileTasksProjectPickerStyles,
