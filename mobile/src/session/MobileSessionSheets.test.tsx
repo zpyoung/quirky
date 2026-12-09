@@ -8,7 +8,10 @@ import type { ActionSheetAction } from '../components/ActionSheetModal'
 
 const sheets = vi.hoisted(() => ({ labelsByTitle: new Map<string, string[]>() }))
 
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  StyleSheet: { create: (styles: unknown) => styles }
+}))
 vi.mock('lucide-react-native', () => ({
   Copy: 'Icon',
   FileText: 'Icon',

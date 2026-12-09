@@ -189,10 +189,9 @@ describe('the pane keeps its dialog card until the page is unblocked', () => {
       act(() => input?.props.onChangeText('phone'))
       pressButton(pane.renderer, 'OK')
       await pane.flush()
-      expect(pane.rpc.requests.at(-1)).toMatchObject({
-        method: 'browser.dialogAccept',
-        params: { text: 'phone' }
-      })
+      const request = pane.rpc.requests.at(-1)
+      expect(request?.method).toBe('browser.dialogAccept')
+      expect(request?.args[1]).toMatchObject({ text: 'phone' })
       await pane.answerFromTheHost(true)
     } finally {
       act(() => pane.renderer.unmount())
