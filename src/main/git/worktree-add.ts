@@ -19,9 +19,10 @@ import type {
   AddWorktreeResult,
   GitWorktreeExecOptions
 } from './worktree-operation-options'
-import { gitExecOptions, resolveWorktreeAddTimeoutMs } from './worktree-operation-options'
+import { gitExecOptions } from './worktree-operation-options'
 import { bumpWorktreeScanGeneration } from './worktree-scan-cache'
 import { assertNoPendingWorktreeRemovalConflict } from '../worktree-removal-table'
+import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
 import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
 
 export type WorktreeAddBaseContext = Pick<AddWorktreeResult, 'localBaseRefUpdateSuggestion'> & {
@@ -270,10 +271,13 @@ async function performAddWorktree(
       ? createWorktreeCheckoutProgressReader(options.onCheckoutProgress)
       : null
   try {
-    await gitExecFileAsync(args, {
-      ...gitExecOptions(repoPath, options),
-      // Why: resolve per call — hoisting this to a module const would freeze the override at import.
-      timeout: resolveWorktreeAddTimeoutMs(),
+    await runWorktreeAddWithMissingRegistrationRecovery({
+      repoPath,
+      worktreePath,
+      branch,
+      effectiveBase,
+      addArgs: args,
+      options,
       ...(checkoutProgress ? { onStderr: checkoutProgress.read } : {})
     })
   } catch (error) {

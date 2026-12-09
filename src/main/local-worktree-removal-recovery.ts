@@ -67,7 +67,10 @@ async function verifyGitWorktreeRegistrationRemoved(
   canonicalWorktreePath: string
 ): Promise<void> {
   try {
-    const remainingWorktrees = await listWorktreesStrict(repoPath, localWorktreeGitOptions)
+    const remainingWorktrees = await listWorktreesStrict(repoPath, {
+      ...localWorktreeGitOptions,
+      skipSparseDetection: true
+    })
     if (
       remainingWorktrees.some((worktree) =>
         areWorktreePathsEqual(worktree.path, canonicalWorktreePath)
@@ -166,7 +169,10 @@ async function isRecoverablePartialRemovalFailure(
 
   let worktrees: GitWorktreeInfo[]
   try {
-    worktrees = await listWorktreesStrict(args.repoPath, args.localWorktreeGitOptions)
+    worktrees = await listWorktreesStrict(args.repoPath, {
+      ...args.localWorktreeGitOptions,
+      skipSparseDetection: true
+    })
   } catch {
     return false
   }

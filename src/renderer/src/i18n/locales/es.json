@@ -19669,6 +19669,16 @@
       "deleting": "Eliminando…",
       "confirm": "Eliminar todos los worktrees indicados",
       "preservedBranches": "Se conservaron algunas ramas de worktrees anidados"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "Ejecuta el script de archivo manualmente desde el repositorio o revisa Ajustes del proyecto › Hooks.",
+      "failedExited": "El script de archivo falló (código {{exitCode}}) antes de eliminar.",
+      "failedHowToRun": "La eliminación continuó de todos modos. Ejecuta el script de archivo manualmente desde el repositorio o revisa Ajustes del proyecto › Hooks.",
+      "failedToStart": "El script de archivo no se ejecutó: no pudo iniciarse o terminar antes de eliminar.",
+      "checkoutMissing": "El script de archivo no se ejecutó: la copia de trabajo del worktree ya no existía.",
+      "checkoutMissingHowToRun": "Si aún hace falta limpiar, ejecuta el script de archivo manualmente desde el repositorio.",
+      "notAttempted": "El script de archivo no se ejecutó: la copia del worktree sin registrar se eliminó directamente.",
+      "skipped": "El script de archivo no se ejecutó: se omitió antes de eliminar."
     }
   },
   "mediaPreview": {

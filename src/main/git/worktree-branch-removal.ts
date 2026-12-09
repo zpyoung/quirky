@@ -69,9 +69,6 @@ export async function deleteBranchAfterWorktreeRemoval(
   const runGit = (args: string[], cwd: string) =>
     gitExecFileAsync(args, gitExecOptions(cwd, options))
   try {
-    if (await isLocalBranchCheckedOut(repoPath, branchName, runGit, options)) {
-      return { branchDeleted: false, branchDeleteOutcome: 'checked-out' }
-    }
     // read the live tip before proving the merge so compare-and-delete rejects concurrent commits
     const liveHead = await readLiveLocalBranchHead(repoPath, branchName, options)
     if (!liveHead) {
@@ -81,6 +78,7 @@ export async function deleteBranchAfterWorktreeRemoval(
       throw new Error(`Could not resolve local branch "${branchName}".`)
     }
     if (await localBranchHasNoUnmergedChanges(repoPath, branchName, options)) {
+      // checks the branch is free itself, so a checked-out branch is reported by its refusal
       await forceDeleteLocalBranch(repoPath, branchName, liveHead, runGit, options)
       return { branchDeleted: true, branchDeleteOutcome: 'deleted' }
     }

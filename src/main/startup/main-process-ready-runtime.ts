@@ -84,11 +84,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   // finished by the same delete. Why deferred: both touch disk on the same libuv threadpool the
   // window's first paint and worktree-catalog hydration read on, and startup consumes neither.
   runAfterFirstWindowShown(() => {
-    void sweepStaleWorktreeTrash(
-      collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings())
-    ).catch((error) => {
-      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
-    })
+    void collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings())
+      .then((roots) => sweepStaleWorktreeTrash(roots))
+      .catch((error) => {
+        console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
+      })
     runtime.finishInterruptedWorktreeRemovals()
   }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   // Why deferred: nothing on the startup path needs it, and it only rewrites plugin files that changed.

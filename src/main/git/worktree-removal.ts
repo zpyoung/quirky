@@ -22,6 +22,7 @@ import { invalidateSparseCheckoutState } from './worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+import { tryRecoverMissingGitLinkRemovalError } from './prunable-worktree-registration-removal'
 
 export { localBranchExists, removeMissingWorktreeRegistration }
 
@@ -90,7 +91,21 @@ async function performRemoveWorktree(
   args.push(worktreePath)
   await runUnderWorktreeDeleteLimit(async () => {
     detachedHead = await readDetachedHeadBeforeRemoval(worktreePath, detachedHead, options)
-    await gitExecFileAsync(args, execOptions)
+    try {
+      await gitExecFileAsync(args, execOptions)
+    } catch (error) {
+      // Git cannot validate a checkout whose .git it lost; unregister just that dead worktree
+      if (
+        await tryRecoverMissingGitLinkRemovalError({
+          repoPath,
+          targetPath: worktreePath,
+          options: { ...options, force }
+        })
+      ) {
+        return
+      }
+      throw error
+    }
     await removeCheckoutLeftByGit(worktreePath, options)
   })
 

@@ -10,6 +10,7 @@ import {
 } from './git-common-directory'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from './git-metadata-path'
 import { mapWithConcurrency } from './map-with-concurrency'
+import { foldDarwinPrivateTmp } from './cross-platform-path'
 import { foldWslUncPathCaseInsensitiveParts } from './wsl-paths'
 import type { GitWorktreeInfo } from './worktree/types'
 
@@ -22,7 +23,7 @@ type WorktreeAdminDirectory = {
 }
 
 function hostPathKey(value: string): string {
-  const normalized = path.resolve(value)
+  const normalized = foldDarwinPrivateTmp(path.resolve(value), process.platform)
   return (
     foldWslUncPathCaseInsensitiveParts(normalized) ??
     (process.platform === 'win32' ? normalized.toLowerCase() : normalized)

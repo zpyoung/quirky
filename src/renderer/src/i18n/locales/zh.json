@@ -19681,6 +19681,16 @@
       "deleting": "正在删除…",
       "confirm": "删除所有列出的工作树",
       "preservedBranches": "部分嵌套工作树分支已保留"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "请在仓库中手动运行归档脚本，或检查项目设置 › 钩子。",
+      "failedExited": "删除前归档脚本失败（退出码 {{exitCode}}）。",
+      "failedHowToRun": "删除仍已继续。请在仓库中手动运行归档脚本，或检查项目设置 › 钩子。",
+      "failedToStart": "归档脚本未运行：它在删除前未能启动或完成。",
+      "checkoutMissing": "归档脚本未运行：工作树检出目录已经不存在。",
+      "checkoutMissingHowToRun": "如果仍需清理，请在仓库中手动运行归档脚本。",
+      "notAttempted": "归档脚本未运行：未注册的工作树检出目录已被直接删除。",
+      "skipped": "归档脚本未运行：删除前已被跳过。"
     }
   },
   "mediaPreview": {

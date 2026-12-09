@@ -42,6 +42,7 @@ import { tearDownRemovedWorktreeRendererState } from './removed-worktree-rendere
 import { captureWorktreeStateBeforeRemoval } from './worktree-state-before-removal'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
+import { warnIfArchiveHookDidNotRun } from './archive-hook-warning-toast'
 
 export function createRemoveWorktree(
   set: WorktreeSliceSet,
@@ -199,6 +200,7 @@ export function createRemoveWorktree(
             options?.ignoreWorkspaceCleanupScanSurvivors === true
           )
           if (sameIdStillSurvives) {
+            warnIfArchiveHookDidNotRun(removalResult, policy.forgetLocalOnly)
             return completeSameIdHostScopedRemoval({
               set,
               get,
@@ -282,6 +284,7 @@ export function createRemoveWorktree(
         suppressToast: options?.suppressPreservedBranchToast === true
       })
       pruneHostedReviewLinkMutationGenerations([worktreeId])
+      warnIfArchiveHookDidNotRun(removalResult, policy.forgetLocalOnly)
       return preservedBranch && cleanup && !autoDeletedBranch
         ? {
             ok: true as const,

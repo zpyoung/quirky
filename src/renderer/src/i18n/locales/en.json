@@ -20790,6 +20790,16 @@
       "deleting": "Deleting…",
       "confirm": "Delete all listed worktrees",
       "preservedBranches": "Some nested worktree branches were kept"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "failedExited": "Archive script failed (exit {{exitCode}}) before deletion.",
+      "failedHowToRun": "Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "failedToStart": "Archive script didn't run: it failed to start or finish before deletion.",
+      "checkoutMissing": "Archive script didn't run: the worktree checkout was already missing.",
+      "checkoutMissingHowToRun": "Run the archive script manually from the repository if cleanup is still needed.",
+      "notAttempted": "Archive script didn't run: the unregistered worktree checkout was deleted directly.",
+      "skipped": "Archive script didn't run: it was skipped before deletion."
     }
   },
   "projectBoard": {

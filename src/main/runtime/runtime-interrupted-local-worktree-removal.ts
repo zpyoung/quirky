@@ -23,7 +23,7 @@ import {
   removeUnregisteredRemovalLeftover
 } from '../worktree-removal-leftover'
 import { CLIENT_REMOVAL_HOME, getPathOps } from '../worktree-removal-home-guard'
-import { removeStaleLocalWorktreeRegistration } from '../local-worktree-removal-recovery'
+import { removePrunableWorktreeRegistration } from '../git/prunable-worktree-registration-removal'
 import {
   getLocalWorktreePathAccess,
   toLocalWorktreeRuntimePath,
@@ -181,14 +181,11 @@ async function finishInterruptedLocalWorktreeRemoval(
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   if (deletable && (await isCheckoutMissingGitLink(deletable.path, localOptions))) {
-    // Why: Git can neither remove nor validate a checkout whose `.git` it deleted first (Windows
-    // order); prune drops only the registration, keeping every file, so the checks below apply.
-    await removeStaleLocalWorktreeRegistration({
-      canonicalWorktreePath: deletable.path,
-      repoPath: repo.path,
-      localWorktreeGitOptions: localOptions,
-      registeredWorktree: deletable,
-      deleteBranch: false
+    // Git can neither remove nor validate a checkout whose `.git` it deleted first; unregister only
+    // this worktree, keeping every file the checks below still need to judge.
+    await removePrunableWorktreeRegistration(repo.path, deletable.path, {
+      ...localOptions,
+      force: record.force
     })
     deletable = undefined
   }
