@@ -18,6 +18,8 @@ export type SystemSshBuildArgsOptions = {
    * be read as having answered "nothing claims it". See `sshConfigMayClaimAlias`.
    */
   aliasClaimedByConfig?: boolean
+  /** Server-alive probes for a long-lived unmultiplexed process, which no ControlMaster watches. */
+  keepAlive?: boolean
 }
 
 export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
@@ -59,6 +61,8 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     // Why: keep master alive 300s after last command so rapid reconnects
     // (e.g. on tab focus) skip re-handshake without holding a process open.
     args.push('-o', 'ControlPersist=300')
+  }
+  if (options?.keepAlive || (!forceDisableControlMaster && controlPath)) {
     args.push('-o', 'ServerAliveInterval=15')
     args.push('-o', 'ServerAliveCountMax=3')
   }
@@ -141,7 +145,9 @@ export function buildForwardProcessSshArgs(
   return buildSshArgs(target, {
     ...options,
     suppressQuirkyControlMaster: true,
-    disableControlMaster: true
+    disableControlMaster: true,
+    // a forward over a silently dropped link keeps accepting connections that never complete
+    keepAlive: true
   })
 }
 
