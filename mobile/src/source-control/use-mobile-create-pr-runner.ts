@@ -1,4 +1,4 @@
-import { useCallback, type MutableRefObject } from 'react'
+import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { RpcClient } from '../transport/rpc-client'
 import { triggerError } from '../platform/haptics'
 import type { MobileGitStatusResult } from './mobile-git-status'
@@ -33,7 +33,7 @@ type Params = {
   loadStatus: LoadStatus
   cancelGenerateCommitMessage: () => void
   setActionError: (next: string | null) => void
-  setCommitMessage: (next: string) => void
+  setCommitMessage: Dispatch<SetStateAction<string>>
   setShowActionSheet: (next: boolean) => void
   setCreatedPrUrl: (next: string | null) => void
   setCreatedPrWarning: (next: string | null) => void
@@ -89,8 +89,8 @@ export function useMobileCreatePrRunner({
         }
       })
       const outcome = created.current
-      if (outcome?.committed && mountedRef.current) {
-        setCommitMessage('')
+      if (outcome?.committed) {
+        setCommitMessage((current) => current === commitMessage ? '' : current)
       }
       if (!ran && outcome?.status !== undefined && mountedRef.current) {
         await loadStatus({

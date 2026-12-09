@@ -323,6 +323,7 @@ export function MobileSourceControlPanel({
             client={client}
             connState={connState}
             worktreeId={worktreeId}
+            hostId={hostId}
             branch={prBranch}
             headSha={prHeadSha}
             gitStatus={status}

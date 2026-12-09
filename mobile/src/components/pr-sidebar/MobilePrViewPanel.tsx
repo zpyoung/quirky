@@ -13,6 +13,7 @@ type Props = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
+  hostId?: string
   branch: string | null
   headSha: string | null
   gitStatus: MobileGitStatusResult | null
@@ -29,6 +30,7 @@ export function MobilePrViewPanelBody({
   client,
   connState,
   worktreeId,
+  hostId,
   branch,
   headSha,
   gitStatus,
@@ -63,6 +65,7 @@ export function MobilePrViewPanelBody({
         client={client}
         connState={connState}
         worktreeId={worktreeId}
+        hostId={hostId}
         gitBranch={branch}
         gitStatus={gitStatus}
         headSha={headSha}

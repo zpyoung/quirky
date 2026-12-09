@@ -122,6 +122,7 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
               client={controller.client}
               connState={controller.connState}
               worktreeId={controller.worktreeId}
+              hostId={controller.hostId}
               gitBranch={controller.prSidebarBranch}
               gitStatus={gitStatus}
               headSha={controller.prSidebarHeadSha}
@@ -144,6 +145,7 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
             client={controller.client}
             connState={controller.connState}
             worktreeId={controller.worktreeId}
+            hostId={controller.hostId}
             gitBranch={controller.prSidebarBranch}
             gitStatus={gitStatus}
             headSha={controller.prSidebarHeadSha}
