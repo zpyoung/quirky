@@ -23,7 +23,8 @@ async function subscribePausable(
   const viewSubscribers = new RuntimeTerminalViewSubscribers({
     notifyPresenceChanged: () => {},
     hasMobileSubscribers: () => false,
-    isUnattachedLocalCandidate: () => false,
+    isAttachableLocalSession: () => false,
+    hasMainTerminalState: () => false,
     attachProvider: () => null
   })
   const harness = startDesktopMultiplexSubscribe({

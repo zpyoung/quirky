@@ -123,6 +123,13 @@ export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRu
     return probe
   }
 
+  /** The PTY a handle names right now, read without resolving or refusing the handle. */
+  private handlePtyId(handle: string): string | undefined {
+    return (
+      this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.handles.get(handle)?.ptyId ?? undefined
+    )
+  }
+
   async sendTerminal(
     handle: string,
     action: {
@@ -148,6 +155,8 @@ export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRu
       const target = await starting
       return { ...(await this.sendTerminal(target, action, options)), handle }
     }
+    // Before resolving the target: a terminal closed or replaced during the wait is then refused, not written.
+    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), options.signal)
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       if (!pty.pty.connected) {
@@ -231,6 +240,7 @@ export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRu
       const target = await starting
       return { ...(await this.sendTerminalAgentPrompt(target, prompt, options)), handle }
     }
+    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), options.signal)
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       if (!pty.pty.connected) {
