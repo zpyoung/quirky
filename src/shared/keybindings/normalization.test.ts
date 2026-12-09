@@ -15,8 +15,9 @@ it('keeps lenient typos like Mod++K loading and rejects ambiguous trailing comma
     'Mod+P'
   ])
   for (const list of ['Mod++,', 'Mod+,,', 'Mod+K,']) {
-    expect(normalizeKeybindingArrayWithOptions([list])).toMatchObject({
-      errorCode: 'invalidFormat'
+    expect(normalizeKeybindingArrayWithOptions([list])).toEqual({
+      ok: false,
+      error: 'Use a shortcut like Ctrl+Shift+P or Cmd+K.'
     })
   }
 })

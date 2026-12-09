@@ -353,6 +353,8 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
 
   // bash-preexec 0.5/0.6 (Atuin's hooks) defer install to a PROMPT_COMMAND string that runs `trap - DEBUG`.
   const bashPreexecStub = [
+    // A scalar assignment would leave later entries in systemd's PROMPT_COMMAND array.
+    'unset PROMPT_COMMAND PS0',
     '__bp_inside_precmd=0 __bp_inside_preexec=0 __bp_preexec_interactive_mode=""',
     '__bp_precmd_invoke_cmd() { (( __bp_inside_precmd > 0 )) && return; local __bp_inside_precmd=1; printf "BP_PRECMD\\n"; }',
     '__bp_interactive_mode() { __bp_preexec_interactive_mode=on; }',

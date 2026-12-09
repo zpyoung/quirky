@@ -254,9 +254,14 @@ describe('daemon health', () => {
   })
 
   describe('macOS resolver health probe', () => {
+    beforeEach(() => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    })
+
     afterEach(() => {
       vi.useRealTimers()
       readResolverHealthMock.mockReset()
+      vi.restoreAllMocks()
     })
 
     it('answers concurrent probes instead of evicting each other', async () => {

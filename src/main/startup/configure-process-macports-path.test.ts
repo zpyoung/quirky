@@ -27,9 +27,12 @@ describe('patchPackagedProcessPath MacPorts seed', () => {
   afterEach(() => {
     fsFixture.macPortsInstalled = false
     vi.unstubAllEnvs()
+    vi.restoreAllMocks()
   })
 
   it('seeds /opt/local last only when default-prefix port exists', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+
     const withoutMacPorts = seedDarwinPath()
     expect(withoutMacPorts).not.toContain('/opt/local/bin')
 
