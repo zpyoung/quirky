@@ -24,7 +24,8 @@ function createHarness(
   const applyEdits = vi.fn()
   const model = {
     getValue,
-    getLineCount: () => getValue().split(/\r\n|\r|\n/).length,
+    // counted apart from getValue so call-count assertions see only the sync's own reads
+    getLineCount: () => initialContent.split(/\r\n|\r|\n/).length,
     getEOL: () => eol,
     setEOL: vi.fn(),
     getFullModelRange,

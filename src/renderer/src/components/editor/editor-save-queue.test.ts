@@ -83,7 +83,9 @@ describe('editor save queue: one running and one queued save per record', () => 
   })
 
   it('refuses to save a tab opened through a host file grant, even if it lost read-only', async () => {
-    store.setState({ openFiles: [tab('a', { terminalArtifactGrantId: 'grant-1' })] })
+    store.setState((state) => ({
+      openFiles: state.openFiles.map((open) => ({ ...open, terminalArtifactGrantId: 'grant-1' }))
+    }))
     edit('a', 'edited')
 
     await expect(queue.queueSave(file('a'), 'edited', 'user')).rejects.toThrow(

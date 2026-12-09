@@ -27,7 +27,9 @@ vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
 
 const { openHttpLinkMock } = vi.hoisted(() => ({ openHttpLinkMock: vi.fn() }))
 vi.mock('@/lib/http-link-routing', () => ({
-  openHttpLink: openHttpLinkMock
+  openHttpLink: openHttpLinkMock,
+  // the store module registers itself here on import
+  registerHttpLinkStoreAccessor: vi.fn()
 }))
 
 describe('createEditorSlice activateMarkdownLink', () => {

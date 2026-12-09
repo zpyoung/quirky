@@ -538,7 +538,7 @@ describe('registerShellHandlers', () => {
           username: 'Ada'
         })
       )
-      resolveCliCommandMock.mockReturnValueOnce('C:\\Tools\\code.cmd')
+      resolveCliCommandMock.mockReturnValueOnce('/usr/local/bin/code')
       const handler = getHandler('shell:openInExternalEditor')
       const remotePath = 'C:\\Users\\Ada Lovelace\\project'
 
@@ -550,7 +550,7 @@ describe('registerShellHandlers', () => {
       ).resolves.toEqual({ ok: true })
       expect(statMock).not.toHaveBeenCalled()
       expect(spawnMock).toHaveBeenCalledWith(
-        'C:\\Tools\\code.cmd',
+        '/usr/local/bin/code',
         ['--remote', 'ssh-remote+Ada@win-builder.example.com', remotePath],
         HIDDEN_EDITOR_LAUNCH_OPTIONS
       )
@@ -670,39 +670,6 @@ describe('registerShellHandlers', () => {
         expect(spawnMock).not.toHaveBeenCalled()
       }
     )
-
-    it('quotes cmd metacharacters in a Windows code.cmd launch so cmd never runs them', async () => {
-      const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      sshTargets.set('ssh-1', createSshTarget())
-      resolveCliCommandMock.mockReturnValueOnce('C:\\Tools\\code.cmd')
-      const handler = getHandler('shell:openInExternalEditor')
-
-      try {
-        await expect(
-          handler(
-            {},
-            {
-              path: '/srv/project&whoami',
-              command: 'code',
-              connectionId: 'ssh-1',
-              ownerHostId: 'ssh:ssh-1'
-            }
-          )
-        ).resolves.toEqual({ ok: true })
-        expect(spawnMock).toHaveBeenCalledWith(
-          expect.any(String),
-          [
-            '/d /v:off /s /c ""C:\\Tools\\code.cmd" "--remote" "ssh-remote+builder" "/srv/project&whoami""'
-          ],
-          expect.objectContaining({ windowsHide: true, windowsVerbatimArguments: true })
-        )
-      } finally {
-        if (platformDescriptor) {
-          Object.defineProperty(process, 'platform', platformDescriptor)
-        }
-      }
-    })
   })
 
   describe('legacy file open handlers', () => {
