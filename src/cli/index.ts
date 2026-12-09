@@ -23,29 +23,12 @@ import type { RuntimeClient } from './runtime-client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './runtime/orchestration-recovery-command'
 import { refuseConflictingSessionCallerFlags } from './session-caller-flags'
+import { ignoresRemoteSelection } from './remote-selection-scope'
 
 export { COMMAND_SPECS } from './specs'
 export { buildCurrentWorktreeSelector, normalizeWorktreeSelector } from './selectors'
 
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
-
-function shouldIgnoreRemoteSelection(commandPath: string[]): boolean {
-  return (
-    commandPath[0] === 'account' ||
-    commandPath[0] === 'environment' ||
-    // Why: `host list` answers "what can this machine target, and with what flag". Half of that
-    // answer (paired servers) is read from this machine's own pairing store and cannot be routed,
-    // so routing the other half produced one listing describing two machines at once.
-    commandPath.join(' ') === 'host list' ||
-    commandPath[0] === 'serve' ||
-    (commandPath[0] === 'agent' && commandPath[1] !== 'launch') ||
-    commandPath[0] === 'vm' ||
-    commandPath[0] === 'agent-context' ||
-    commandPath[0] === 'schema' ||
-    commandPath.join(' ') === 'rpc list' ||
-    commandPath[0] === 'profile'
-  )
-}
 
 // Why: the RuntimeClient graph is 153 of the CLI's 199 eager modules (zod via
 // shared/pairing, ws + tweetnacl via websocket-transport). Loading it here
@@ -112,6 +95,14 @@ export async function main(
     printHelp(COMMAND_SPECS, [])
     return
   }
+  if (
+    parsed.flags.size === 0 &&
+    !findCommandSpec(COMMAND_SPECS, parsed.commandPath) &&
+    isCommandGroup(COMMAND_SPECS, parsed.commandPath)
+  ) {
+    printHelp(COMMAND_SPECS, parsed.commandPath)
+    return
+  }
   const json = resolveOutputMode(parsed.flags, process.env) === 'json'
 
   try {
@@ -122,7 +113,7 @@ export async function main(
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()
-    const ignoreRemoteSelection = shouldIgnoreRemoteSelection(parsed.commandPath)
+    const ignoreRemoteSelection = ignoresRemoteSelection(parsed.commandPath)
     const pairingCode = ignoreRemoteSelection ? null : parsed.flags.get('pairing-code')
     const environmentSelector = ignoreRemoteSelection ? null : parsed.flags.get('environment')
     // Why: only the explicit flag is asserted eagerly. An ambient QUIRKY_ENVIRONMENT is background

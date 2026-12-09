@@ -1,12 +1,12 @@
 import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import { GLOBAL_FLAGS, LOCAL_COMMAND_FLAGS } from '../args'
 
 export const PUBLIC_CLI_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['schema'],
     summary: 'List every command, or print the JSON Schema contract of one',
     usage: 'quirky schema [<command>...] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'path'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'path'],
     positionalArgs: ['path'],
     variadicPositional: true,
     repeatableFlags: ['path'],
@@ -23,7 +23,7 @@ export const PUBLIC_CLI_COMMAND_SPECS: CommandSpec[] = [
     aliases: [],
     summary: 'List the RPC methods the CLI knows, with class and stability',
     usage: 'quirky rpc list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
       'Pure local read: prints every RPC method this CLI knows with its class and stability tier.'
     ],

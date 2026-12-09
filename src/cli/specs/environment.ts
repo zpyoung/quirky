@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import { GLOBAL_FLAGS, LOCAL_COMMAND_FLAGS } from '../args'
 
 export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -17,7 +17,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['host', 'list'],
     summary: 'List every machine this Quirky host can target, and how to name each one',
     usage: 'quirky host list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
       'Answers "what can I target and what do I pass" in one place: this machine, the SSH targets registered on it, and the Quirky servers paired with it.',
       'The three kinds are reached differently. A paired Quirky server is a connection, selected with --environment <name>. An SSH target is a machine the connected Quirky host reaches, selected with --host ssh:<id>. Passing one where the other belongs is the most common way to get an empty or missing-host answer.',
@@ -34,14 +34,14 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['environment', 'add'],
     summary: 'Save a remote Quirky runtime environment from a pairing code',
     usage: 'quirky environment add --name <name> --pairing-code <code> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'name'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'name', 'pairing-code'],
     examples: ['quirky environment add --name work-laptop --pairing-code quirky://pair?code=...']
   },
   {
     path: ['environment', 'list'],
     summary: 'List saved Quirky runtime environments',
     usage: 'quirky environment list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
       'Answers from this machine\u2019s pairing store. --environment and --pairing-code are rejected rather than ignored, because there is no other host that could answer.'
     ]
@@ -50,13 +50,13 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['environment', 'show'],
     summary: 'Show one saved Quirky runtime environment',
     usage: 'quirky environment show --environment <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS]
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'environment']
   },
   {
     path: ['environment', 'rm'],
     destructive: true,
     summary: 'Remove one saved Quirky runtime environment',
     usage: 'quirky environment rm --environment <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS]
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'environment']
   }
 ]
