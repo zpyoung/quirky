@@ -32,7 +32,7 @@ export async function execFileCaptureToTermination(
   // through; recording it again here would double-count every capture.
   let program: string
   try {
-    program = resolveSelectedLocalCommand(command, {
+    program = await resolveSelectedLocalCommand(command, {
       env: options.env,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined
     })
