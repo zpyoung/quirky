@@ -50,7 +50,8 @@ export function RichMarkdownDocLinkMenu({
               // blur the editor before click fires, losing the selection we need
               // to run the commit transaction against.
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => editor && commitRow(editor, menu, row)}
+              // A click while an IME composes would insert the link and then the IME's own commit.
+              onClick={() => editor && !editor.view.composing && commitRow(editor, menu, row)}
             >
               {row.kind === 'document' ? (
                 <span className="flex min-w-0 flex-1 flex-col items-start">
