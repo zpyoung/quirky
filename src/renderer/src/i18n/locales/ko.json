@@ -3433,6 +3433,9 @@
             "copiedLink": "복사된 링크",
             "copyLinkFailed": "링크를 복사하지 못했습니다.",
             "downloadOpenWithDefaultApp": "기본 앱 다운로드 및 열기",
+            "download": "다운로드…",
+            "downloadAlreadyLocal": "'{{value0}}'은(는) 이미 이 컴퓨터에 있습니다.",
+            "downloadFolderUnsupported": "'{{value0}}' 폴더는 이 호스트에서 다운로드할 수 없습니다.",
             "downloadOpenFailed": "'{{value0}}'을(를) 다운로드하지 못했습니다.",
             "openInThisGroup": "이 그룹에서 열기",
             "openInThisGroupRefused": "이 그룹에서 {{value0}}을(를) 열 수 없습니다"
@@ -19474,6 +19477,7 @@
     "edit": "희소 체크아웃 프리셋 편집",
     "description": "새 워크스페이스에서 체크아웃할 폴더를 선택하세요.",
     "saveFailed": "프리셋을 저장하지 못했습니다. 다시 시도하세요.",
+    "updateServerToRemove": "이 프로젝트의 서버에서 Quirky를 업데이트하면 프리셋을 삭제할 수 있습니다.",
     "loading": "프리셋을 불러오는 중...",
     "details": "어떤 파일이 체크아웃되나요?",
     "finishEditing": "워크스페이스 만들기를 계속하려면 프리셋을 저장하거나 취소하세요.",

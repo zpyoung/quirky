@@ -3433,6 +3433,9 @@
             "copiedLink": "已复制链接",
             "copyLinkFailed": "复制链接失败",
             "downloadOpenWithDefaultApp": "下载并使用默认应用程序打开",
+            "download": "下载…",
+            "downloadAlreadyLocal": "'{{value0}}' 已在此计算机上。",
+            "downloadFolderUnsupported": "无法从此主机下载文件夹 '{{value0}}'。",
             "downloadOpenFailed": "无法下载“{{value0}}”。",
             "openInThisGroup": "在此分组中打开",
             "openInThisGroupRefused": "无法在此分组中打开 {{value0}}"
@@ -19474,6 +19477,7 @@
     "edit": "编辑稀疏检出预设",
     "description": "选择新工作区要检出的文件夹。",
     "saveFailed": "无法保存预设。请重试。",
+    "updateServerToRemove": "请更新此项目所在服务器上的 Quirky，以删除其预设。",
     "loading": "正在加载预设...",
     "details": "会检出哪些文件？",
     "finishEditing": "保存或取消预设后，即可继续创建工作区。",

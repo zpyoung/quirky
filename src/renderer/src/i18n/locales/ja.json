@@ -3433,6 +3433,9 @@
             "copiedLink": "コピーされたリンク",
             "copyLinkFailed": "リンクのコピーに失敗しました",
             "downloadOpenWithDefaultApp": "ダウンロードしてデフォルトのアプリで開く",
+            "download": "ダウンロード…",
+            "downloadAlreadyLocal": "'{{value0}}' はすでにこのコンピューターにあります。",
+            "downloadFolderUnsupported": "フォルダー '{{value0}}' はこのホストからダウンロードできません。",
             "downloadOpenFailed": "「{{value0}}」のダウンロードに失敗しました。",
             "openInThisGroup": "このグループで開く",
             "openInThisGroupRefused": "{{value0}} をこのグループで開けませんでした"
@@ -19474,6 +19477,7 @@
     "edit": "スパースプリセットを編集",
     "description": "新しいワークスペースでチェックアウトするフォルダを選択してください。",
     "saveFailed": "プリセットを保存できませんでした。もう一度お試しください。",
+    "updateServerToRemove": "このプロジェクトのサーバーで Quirky を更新すると、プリセットを削除できます。",
     "loading": "プリセットを読み込み中...",
     "details": "チェックアウトされるファイルは？",
     "finishEditing": "ワークスペースの作成を続けるには、プリセットを保存するかキャンセルしてください。",

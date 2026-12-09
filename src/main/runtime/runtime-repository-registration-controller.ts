@@ -19,6 +19,8 @@ import type { RuntimeStore } from './runtime-store-contract'
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
 import { runtimeRepoIsRegistrationCandidate } from './runtime-worktree-selection'
 
+import { getDefaultCreateProjectParent } from './default-create-project-parent'
+
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
   invalidateResolvedWorktrees: () => void
@@ -207,6 +209,11 @@ export class RuntimeRepositoryRegistrationController {
         step === 'init' ? 'Failed to initialize git repository' : 'Failed to create initial commit'
       return `${label}: ${message}`
     }
+  }
+
+  /** Read on this host so a paired client suggests this host's Workspace Directory, not its own. */
+  defaultCreateParent(): string {
+    return getDefaultCreateProjectParent(this.requireStore().getSettings())
   }
 
   private requireStore(): RuntimeStore {

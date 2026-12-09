@@ -103,6 +103,7 @@ export type RuntimeStore = {
   isWorktreePortRangeExhausted?: Store['isWorktreePortRangeExhausted']
   getSparsePresets?: Store['getSparsePresets']
   saveSparsePreset?: Store['saveSparsePreset']
+  removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
   getSettings(): {

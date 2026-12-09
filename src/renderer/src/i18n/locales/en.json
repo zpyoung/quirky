@@ -3602,6 +3602,9 @@
             "copiedLink": "Copied link",
             "copyLinkFailed": "Failed to copy link",
             "downloadOpenWithDefaultApp": "Download & open with default app",
+            "download": "Download…",
+            "downloadAlreadyLocal": "'{{value0}}' is already on this computer.",
+            "downloadFolderUnsupported": "Folder '{{value0}}' can't be downloaded from this host.",
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
             "openInThisGroup": "Open in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group"
@@ -20652,6 +20655,7 @@
     "edit": "Edit sparse preset",
     "description": "Choose the folders a new workspace checks out.",
     "saveFailed": "Could not save the preset. Try again.",
+    "updateServerToRemove": "Update Quirky on this project’s server to remove its presets.",
     "nameRequired": "Name is required.",
     "nameTooLong": "Name must be 80 characters or fewer.",
     "nameExists": "A preset named “{{name}}” already exists.",

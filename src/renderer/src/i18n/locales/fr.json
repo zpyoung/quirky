@@ -3403,6 +3403,9 @@
             "copiedLink": "Lien copié",
             "copyLinkFailed": "Échec de la copie du lien",
             "downloadOpenWithDefaultApp": "Téléchargez et ouvrez avec l'application par défaut",
+            "download": "Télécharger…",
+            "downloadAlreadyLocal": "« {{value0}} » est déjà sur cet ordinateur.",
+            "downloadFolderUnsupported": "Le dossier « {{value0}} » ne peut pas être téléchargé depuis cet hôte.",
             "downloadOpenFailed": "Échec du téléchargement de « {{value0}} ».",
             "openInThisGroup": "Ouvrir dans ce groupe",
             "openInThisGroupRefused": "Impossible d'ouvrir {{value0}} dans ce groupe"
@@ -19474,6 +19477,7 @@
     "edit": "Modifier le préréglage de checkout partiel",
     "description": "Choisissez les dossiers à extraire dans un nouvel espace de travail.",
     "saveFailed": "Impossible d’enregistrer le préréglage. Réessayez.",
+    "updateServerToRemove": "Mettez à jour Quirky sur le serveur de ce projet pour supprimer ses préréglages.",
     "loading": "Chargement des préréglages...",
     "details": "Quels fichiers sont extraits ?",
     "finishEditing": "Enregistrez ou annulez le préréglage pour poursuivre la création de votre espace de travail.",

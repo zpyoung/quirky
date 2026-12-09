@@ -26,6 +26,7 @@ import {
   RepoReorder,
   RepoSearchRefs,
   RepoSetBaseRef,
+  RepoSparsePresetRemove,
   RepoSparsePresetSave,
   RepoUpdate
 } from '../../../../shared/rpc-contract/repo-params'
@@ -144,6 +145,15 @@ export const REPO_METHODS = [
     })
   }),
   defineMethod({
+    name: 'repo.removeSparsePreset',
+    permission: 'workspace',
+    params: RepoSparsePresetRemove,
+    handler: async (params, { runtime }) => {
+      await runtime.removeSparsePreset(params.repo, params.presetId)
+      return { removed: true }
+    }
+  }),
+  defineMethod({
     name: 'repo.add',
     permission: 'workspace',
     params: RepoPath,
@@ -173,6 +183,13 @@ export const REPO_METHODS = [
         await context.runtime.createRepo(params.parentPath, params.name, params.kind),
         context
       )
+  }),
+  // Older hosts answer method_not_found; clients then fall back to <host home>/quirky/projects.
+  defineMethod({
+    name: 'repo.defaultCreateParent',
+    permission: 'workspace',
+    params: null,
+    handler: (_params, { runtime }) => ({ parentPath: runtime.getDefaultCreateProjectParent() })
   }),
   defineMethod({
     name: 'repo.gitAvailable',
