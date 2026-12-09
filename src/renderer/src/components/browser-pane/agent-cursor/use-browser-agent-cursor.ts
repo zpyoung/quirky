@@ -6,7 +6,7 @@ import { readPrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 const AGENT_ACTIVE_ATTRIBUTE = 'data-agent-active'
 
 /** Whether a person could see the page right now; hidden pages take the cursor without waiting. */
-function isOnScreen(webview: Electron.WebviewTag, rect: DOMRect): boolean {
+function isOnScreen(webview: HTMLElement, rect: DOMRect): boolean {
   return (
     document.visibilityState === 'visible' &&
     rect.width > 0 &&
@@ -25,7 +25,7 @@ function isOnScreen(webview: Electron.WebviewTag, rect: DOMRect): boolean {
  */
 export function useBrowserAgentCursor(
   browserPageId: string,
-  webviewRef: RefObject<Electron.WebviewTag | null>,
+  webviewRef: RefObject<HTMLElement | null>,
   getHost: () => HTMLElement | null
 ): void {
   useEffect(() => {

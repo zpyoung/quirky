@@ -3,6 +3,7 @@ import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import { clampOptionalNumber } from './browser-screencast-budget'
 import { BrowserError } from '../../browser/browser-error'
 import type { BrowserMouseModifier } from '../../../shared/rpc-contract/browser-params'
+import type { BrowserContextMenuPress } from '../../../shared/browser-guest-events'
 
 type BrowserPointerButtonParams = BrowserCommandTargetParams & {
   button?: string
@@ -35,9 +36,20 @@ export class RuntimeBrowserPointerInput {
       .mouseMove(params.x, params.y, target.worktreeId, target.browserPageId)
   }
 
-  async browserMouseDown(params: BrowserPointerButtonParams): Promise<unknown> {
+  async browserMouseDown(
+    params: BrowserPointerButtonParams & { contextMenuRequest?: BrowserContextMenuPress }
+  ): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     const bridge = this.targets.requireAgentBrowserBridge()
+    if (params.contextMenuRequest && params.button === 'right') {
+      return bridge.mouseDown(
+        params.button,
+        target.worktreeId,
+        target.browserPageId,
+        params.modifiers,
+        params.contextMenuRequest
+      )
+    }
     return params.modifiers
       ? bridge.mouseDown(params.button, target.worktreeId, target.browserPageId, params.modifiers)
       : bridge.mouseDown(params.button, target.worktreeId, target.browserPageId)

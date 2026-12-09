@@ -14,6 +14,8 @@ export const FindInPage = BrowserTarget.extend({
   findNext: z.boolean().optional()
 })
 
+export const SetAudioMuted = BrowserTarget.extend({ muted: z.boolean() })
+
 export const CertificateProceed = BrowserTarget.extend({
   challengeId: requiredString('Missing required challengeId')
 })

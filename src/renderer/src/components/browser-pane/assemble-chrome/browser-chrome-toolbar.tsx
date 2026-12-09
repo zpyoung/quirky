@@ -1,4 +1,11 @@
 import { useRef } from 'react'
+import { X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { resolveBrowserSourceUnifiedTab } from '@/lib/browser-workspace-source-resolution'
+import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
+import { isFloatingWorkspaceId } from '../../../../../shared/floating-workspace-worktree'
 import {
   BrowserNavigationControlRow,
   type BrowserNavigationControls
@@ -48,6 +55,7 @@ export function BrowserChromeToolbar({
   markup,
   notes,
   overflowMenu,
+  closeTabOwner,
   showTourAnchors = false,
   pinAnnotateLabel = false
 }: {
@@ -59,11 +67,28 @@ export function BrowserChromeToolbar({
   markup: BrowserChromeMarkupTool
   notes?: BrowserChromeNoteActions | null
   overflowMenu: (props: BrowserChromeOverflowMenuProps) => React.ReactNode
+  closeTabOwner?: { worktreeId: string; browserPageId: string }
   /** Only the browsing pane anchors the contextual tour; a second anchor would steal its steps. */
   showTourAnchors?: boolean
   /** Keeps the tour's target fully labelled while it is pointed at. */
   pinAnnotateLabel?: boolean
 }): React.JSX.Element {
+  const splitTabId = useAppStore((state) => {
+    if (
+      !closeTabOwner ||
+      !isFloatingWorkspaceId(closeTabOwner.worktreeId) ||
+      (state.groupsByWorktree[closeTabOwner.worktreeId]?.length ?? 0) < 2
+    ) {
+      return null
+    }
+    const tab = resolveBrowserSourceUnifiedTab(
+      state,
+      closeTabOwner.browserPageId,
+      closeTabOwner.worktreeId
+    )
+    return tab && !tab.isPinned ? tab.id : null
+  })
+  const closeLabel = translate('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')
   const rowRef = useRef<HTMLDivElement>(null)
   const overflowTriggerRef = useRef<HTMLButtonElement>(null)
   const present: Record<BrowserChromeFoldStage, boolean> = {
@@ -122,6 +147,26 @@ export function BrowserChromeToolbar({
           onMenuCloseAutoFocus
         })}
       </span>
+      {splitTabId && closeTabOwner ? (
+        <>
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="text-muted-foreground"
+            title={closeLabel}
+            aria-label={closeLabel}
+            onClick={() =>
+              dispatchWorkspaceTabCommand({
+                type: 'close',
+                target: { kind: 'tab', worktreeId: closeTabOwner.worktreeId, tabId: splitTabId }
+              })
+            }
+          >
+            <X className="size-3.5" />
+          </Button>
+        </>
+      ) : null}
     </BrowserNavigationControlRow>
   )
 }

@@ -92,7 +92,8 @@ vi.mock('../stream-remote/use-remote-browser-page-input', async () => {
       handleRemotePointerUp: vi.fn(),
       handleRemotePointerMove: undefined,
       handleRemoteScreenshotKeyDown: vi.fn(),
-      handleRemoteScreenshotPaste: vi.fn()
+      handleRemoteScreenshotPaste: vi.fn(),
+      runRemoteEditCommand: vi.fn()
     })
   }
 })
@@ -105,7 +106,8 @@ vi.mock('../stream-remote/remote-browser-page-context-menu', () => ({
   RemoteBrowserPageContextMenu: () => null,
   useRemoteBrowserPageContextMenu: () => ({
     contextMenu: null,
-    setContextMenu: vi.fn(),
+    dismissContextMenu: vi.fn(),
+    hostActions: {},
     handleRemoteContextMenu: vi.fn()
   })
 }))

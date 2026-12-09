@@ -225,6 +225,8 @@
     },
     "remote": {
       "findUnavailable": "Find in page is not available while this page streams from the remote host.",
+      "frameClipboardUnavailable": "This frame does not allow clipboard access from the page menu.",
+      "imageChangedDuringCopy": "The image changed while it was being copied.",
       "pageInput": "Remote page input",
       "stopLoading": "Stop loading",
       "selectionTooLargeToCopy": "The selection is too large to copy from a page streamed from the remote host."
@@ -233,6 +235,12 @@
       "download": {
         "started": "Downloading to {{path}} on {{host}}"
       }
+    },
+    "viewerFiles": {
+      "tooMany": "Select up to {{count}} files.",
+      "tooLarge": "Select files totaling {{size}} MB or less.",
+      "uploading": "Uploading files…",
+      "failed": "Could not send the files to the page."
     },
     "userAgentMigration": {
       "degradedDescription": "An old browser identity choice could not be inspected. Choose Cleaned or Native in Browser settings; changes take effect after a restart.",

@@ -15,6 +15,10 @@ import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointe
 import { agentBrowserSetMediaArguments } from './agent-browser-set-media-arguments'
 import { forgetBrowserGuestInputGestures } from './browser-guest-input-gesture'
 import { creditBrowserViewerInput } from './browser-page-input-credit'
+import {
+  forgetGuestContextMenus,
+  noteInjectedRightPress
+} from './browser-guest-context-menu-target'
 
 export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridgePointerCommands {
   // ── Mouse commands ──
@@ -52,6 +56,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           assertRemoteCliBrowserAccess(target.webContentsId)
           assertExpectedPageUrlForStep()
           forgetBrowserGuestInputGestures(wc)
+          if (cdpButton !== 'right') {
+            forgetGuestContextMenus(wc)
+          }
           creditBrowserViewerInput(wc)
           const point =
             cdpButton === 'left'
@@ -66,15 +73,21 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             y: point.y
           })
           if (!point.handled) {
-            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
-              type: 'mousePressed',
-              x: point.x,
-              y: point.y,
-              button: cdpButton,
-              buttons,
-              modifiers: cdpModifiers,
-              clickCount: 1
-            })
+            const cancelMenuPress = cdpButton === 'right' ? noteInjectedRightPress(wc) : undefined
+            try {
+              await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                type: 'mousePressed',
+                x: point.x,
+                y: point.y,
+                button: cdpButton,
+                buttons,
+                modifiers: cdpModifiers,
+                clickCount: 1
+              })
+            } catch (error) {
+              cancelMenuPress?.()
+              throw error
+            }
             await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
               type: 'mouseReleased',
               x: point.x,

@@ -14,6 +14,7 @@ import { RuntimeBrowserProfiles } from './browser-profiles'
 import { RuntimeBrowserScreencasts } from './browser-screencasts'
 import { RuntimeBrowserDialogs } from './browser-dialogs'
 import { RuntimeBrowserGrab } from './browser-grab-commands'
+import { RuntimeBrowserPageMenu } from './browser-page-menu'
 
 export class RuntimeBrowserCommands {
   readonly browserSnapshot: RuntimeBrowserCommandTargets['browserSnapshot']
@@ -27,6 +28,9 @@ export class RuntimeBrowserCommands {
   readonly browserSetSiteColorScheme: RuntimeBrowserNavigation['browserSetSiteColorScheme']
   readonly browserFindInPage: RuntimeBrowserNavigation['browserFindInPage']
   readonly browserStopFindInPage: RuntimeBrowserNavigation['browserStopFindInPage']
+  readonly browserSetAudioMuted: RuntimeBrowserNavigation['browserSetAudioMuted']
+  readonly browserPageMenuAction: RuntimeBrowserPageMenu['browserPageMenuAction']
+  readonly browserPageMenuReadImage: RuntimeBrowserPageMenu['browserPageMenuReadImage']
   readonly browserFill: RuntimeBrowserElementActions['browserFill']
   readonly browserType: RuntimeBrowserElementActions['browserType']
   readonly browserSelect: RuntimeBrowserElementActions['browserSelect']
@@ -132,6 +136,9 @@ export class RuntimeBrowserCommands {
     const screencasts = new RuntimeBrowserScreencasts(host, targets, catalog)
     const dialogs = new RuntimeBrowserDialogs(targets)
     const grab = new RuntimeBrowserGrab(host)
+    const pageMenu = new RuntimeBrowserPageMenu(targets)
+    this.browserPageMenuAction = pageMenu.browserPageMenuAction.bind(pageMenu)
+    this.browserPageMenuReadImage = pageMenu.browserPageMenuReadImage.bind(pageMenu)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
     this.browserProfileImportFromBrowser = profiles.browserProfileImportFromBrowser.bind(profiles)
     this.browserProfileClearGoogleCookies = profiles.browserProfileClearGoogleCookies.bind(profiles)
@@ -150,6 +157,7 @@ export class RuntimeBrowserCommands {
     this.browserSetSiteColorScheme = navigation.browserSetSiteColorScheme.bind(navigation)
     this.browserFindInPage = navigation.browserFindInPage.bind(navigation)
     this.browserStopFindInPage = navigation.browserStopFindInPage.bind(navigation)
+    this.browserSetAudioMuted = navigation.browserSetAudioMuted.bind(navigation)
     this.browserFill = elements.browserFill.bind(elements)
     this.browserType = elements.browserType.bind(elements)
     this.browserSelect = elements.browserSelect.bind(elements)

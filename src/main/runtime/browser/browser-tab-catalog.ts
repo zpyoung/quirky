@@ -121,8 +121,12 @@ export class RuntimeBrowserTabCatalog {
     const profile =
       browserSessionRegistry.getProfile(rawProfileId ?? 'default') ??
       browserSessionRegistry.getDefaultProfile()
+    const faviconUrl = this.host
+      .getAgentBrowserBridge()
+      ?.getRemoteTabFaviconUrl?.(tab.browserPageId)
     return {
       ...tab,
+      ...(faviconUrl && !tab.loadError ? { faviconUrl } : {}),
       worktreeId: browserManager.getWorktreeIdForTab(tab.browserPageId) ?? null,
       profileId: profile.id,
       profileLabel: profile.label

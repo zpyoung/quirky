@@ -1,115 +1,16 @@
 import type { WebContents } from 'electron'
-import { withTimeout } from '../../shared/promise-timeout-fallback'
+import { BROWSER_VIEWER_FILES_CLIENT_CAPABILITY } from '../../shared/browser-runtime-capabilities'
 import { BrowserError } from './browser-error'
 import { acquireElectronDebugger } from './electron-debugger-lease'
-import { sendGuestCdpCommand } from './guest-cdp-command'
-import { withTimeout as rejectAfterTimeout } from './cdp-screenshot'
 import { runOutsideRemoteCliBrowserScope } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-
-// A click's user activation lasts 5s in Chromium, so its picker cannot open any later.
-const FILE_CHOOSER_OPEN_TIMEOUT_MS = 5_000
-// A hung page must not wedge its command queue on setup or cleanup.
-const PAGE_REPLY_TIMEOUT_MS = 2_000
-
-export type OpenedFileChooser = { backendNodeId: number | null; sessionId: string | undefined }
-
-export type FileChooserInterception = {
-  /** The next chooser the page opened, or null when none opened in time. */
-  next(): Promise<OpenedFileChooser | null>
-  /** Whether a chooser has opened since interception began. */
-  readonly opened: boolean
-  release(): Promise<void>
-}
-
-/**
- * Catches file choosers opened from a frame's CDP session, or from the page's (a click activates
- * ancestor frames too), instead of showing the OS dialog.
- */
-export async function interceptFileChooser(
-  wc: WebContents,
-  frameSessionId: string | undefined,
-  // Cancel tells the page its picker closed; upload keeps it pending to set files.
-  { cancel = false }: { cancel?: boolean } = {}
-): Promise<FileChooserInterception> {
-  const sessionIds = [...new Set([undefined, frameSessionId])]
-  const { promise: opened, resolve: resolveOpened } = Promise.withResolvers<OpenedFileChooser>()
-  let openedAny = false
-  let abandoned = false
-  const onMessage = (
-    _event: unknown,
-    method: string,
-    params: { backendNodeId?: number } | undefined,
-    eventSessionId?: string
-  ): void => {
-    const sessionId = eventSessionId || undefined
-    if (method === 'Page.fileChooserOpened' && sessionIds.includes(sessionId)) {
-      openedAny = true
-      resolveOpened({ backendNodeId: params?.backendNodeId ?? null, sessionId })
-    }
-  }
-  // The getter throws once the guest is destroyed, e.g. after a click that closes its popup.
-  const dbg = wc.debugger
-  dbg.on('message', onMessage)
-  const release = async (): Promise<void> => {
-    try {
-      if (wc.isDestroyed()) {
-        return
-      }
-      // A revoked host must not leave the desktop's pickers intercepted.
-      await runOutsideRemoteCliBrowserScope(() =>
-        Promise.all(
-          sessionIds.map((sessionId) =>
-            withTimeout(
-              sendGuestCdpCommand(
-                wc,
-                'Page.setInterceptFileChooserDialog',
-                { enabled: false },
-                sessionId
-              ),
-              PAGE_REPLY_TIMEOUT_MS,
-              undefined
-            )
-          )
-        )
-      )
-    } finally {
-      dbg.removeListener('message', onMessage)
-    }
-  }
-  try {
-    // Both wait on the renderer. Release follows any sent enable in order; abandon stops later ones.
-    await rejectAfterTimeout(
-      Promise.all(
-        sessionIds.map(async (sessionId) => {
-          // Chromium reports choosers only with Page on; a page with no agent session may not have it.
-          await sendGuestCdpCommand(wc, 'Page.enable', {}, sessionId)
-          if (abandoned) {
-            return
-          }
-          await sendGuestCdpCommand(
-            wc,
-            'Page.setInterceptFileChooserDialog',
-            cancel ? { enabled: true, cancel: true } : { enabled: true },
-            sessionId
-          )
-        })
-      ),
-      PAGE_REPLY_TIMEOUT_MS,
-      'The page is not responding, so Quirky did not send the input.'
-    )
-  } catch (error) {
-    abandoned = true
-    await release()
-    throw error
-  }
-  return {
-    next: () => withTimeout<OpenedFileChooser | null>(opened, FILE_CHOOSER_OPEN_TIMEOUT_MS, null),
-    get opened() {
-      return openedAny
-    },
-    release
-  }
-}
+import { getActiveRpcCaller, getActiveRpcCallerTransport } from '../runtime/rpc/rpc-active-caller'
+import {
+  browserViewerFileChooser,
+  cancelUnshownBrowserViewerChooser,
+  showBrowserViewerFileChooser,
+  supersedeBrowserViewerChooser
+} from './browser-viewer-files'
+import { interceptFileChooser } from './guest-file-chooser-interception'
 
 /** Agent or remote input must not raise the OS file dialog, which activates Quirky over the user's work. */
 export async function withFileChooserBlocked<T>(
@@ -117,16 +18,40 @@ export async function withFileChooserBlocked<T>(
   run: () => Promise<T>,
   { agent }: { agent: boolean }
 ): Promise<T> {
+  const caller = getActiveRpcCaller()
+  const transport = getActiveRpcCallerTransport()
+  const viewer =
+    !agent &&
+    caller?.kind === 'paired-device' &&
+    transport?.clientKind === 'runtime' &&
+    transport.clientCapabilities?.includes(BROWSER_VIEWER_FILES_CLIENT_CAPABILITY)
+      ? browserViewerFileChooser(wc, caller.deviceId)
+      : null
   const debuggerLease = acquireElectronDebugger(wc)
   try {
-    const chooser = await interceptFileChooser(wc, undefined, { cancel: true })
+    const chooser = await interceptFileChooser(wc, undefined, { cancel: viewer === null })
     let result: T
+    let succeeded = false
+    let forwarded = false
     try {
       result = await run()
+      succeeded = true
     } finally {
       await chooser.release()
+      const opened = chooser.latest
+      if (opened) {
+        supersedeBrowserViewerChooser(wc)
+        if (viewer) {
+          forwarded = succeeded && showBrowserViewerFileChooser(viewer, opened)
+          if (!forwarded) {
+            await runOutsideRemoteCliBrowserScope(() =>
+              cancelUnshownBrowserViewerChooser(viewer, opened)
+            )
+          }
+        }
+      }
     }
-    if (chooser.opened) {
+    if (chooser.opened && !forwarded) {
       throw new BrowserError(
         'browser_file_chooser_opened',
         agent

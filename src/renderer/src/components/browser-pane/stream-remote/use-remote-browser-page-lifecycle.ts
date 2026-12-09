@@ -30,6 +30,7 @@ import { subscribeRuntimeEnvironment } from '@/runtime/runtime-environment-pairi
 import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
 import { javaScriptDialogPrompt } from '../browser-javascript-dialog-prompt'
 import { askBrowserPagePrompt, reportBrowserPagePromptFailed } from '../browser-page-prompts'
+import { createStreamedBrowserAgentCursor } from '../agent-cursor/browser-agent-activity-state'
 
 export function useRemoteBrowserPageLifecycle({
   browserTab,
@@ -91,6 +92,7 @@ export function useRemoteBrowserPageLifecycle({
   }, [activeRuntimeEnvironmentId, browserTab.id, browserTab.url, isActive, runtimeWorktree])
 
   if (!lifecycleRef.current) {
+    const onAgentCursor = createStreamedBrowserAgentCursor(() => currentBrowserTabIdRef.current)
     lifecycleRef.current = new RemoteBrowserStreamLifecycle({
       identity: {
         isMounted: () => mountedRef.current,
@@ -116,11 +118,13 @@ export function useRemoteBrowserPageLifecycle({
       getDeviceScaleFactor: getRemoteBrowserDeviceScaleFactor,
       setPageDriver,
       setPagePointer,
+      onAgentCursor,
       setStatus: (status) => {
         setStreamStatus(status)
         if (status.kind !== 'live') {
           setPageDriver(null)
           setPagePointer(null)
+          onAgentCursor(null)
         }
         // Why every status change clears the pane's notice, not just the recovering ones: a pane
         // notice describes the situation the PREVIOUS status described, so any transition makes it

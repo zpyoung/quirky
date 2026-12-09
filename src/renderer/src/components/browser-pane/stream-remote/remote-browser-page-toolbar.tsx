@@ -24,6 +24,8 @@ import type { RemoteBrowserAnnotateTools } from './use-remote-browser-page-annot
 
 export function RemoteBrowserPageToolbar({
   runtimeEnvironmentId,
+  worktreeId,
+  browserPageId,
   addressBarValue,
   onAddressBarChange,
   onSubmitAddressBar,
@@ -52,6 +54,8 @@ export function RemoteBrowserPageToolbar({
   onReload
 }: {
   runtimeEnvironmentId: string
+  worktreeId: string
+  browserPageId: string
   addressBarValue: string
   onAddressBarChange: (value: string) => void
   onSubmitAddressBar: () => void
@@ -88,6 +92,7 @@ export function RemoteBrowserPageToolbar({
   const stop = loading ? onStop : undefined
   return (
     <BrowserChromeToolbar
+      closeTabOwner={{ worktreeId, browserPageId }}
       controls={{
         canGoBack,
         canGoForward,

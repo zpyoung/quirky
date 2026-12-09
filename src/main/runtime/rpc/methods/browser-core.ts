@@ -34,11 +34,13 @@ import {
   BrowserTabCreateParams
 } from '../../../../shared/rpc-contract/browser-tab-create-params'
 import { BROWSER_TEXT_METHODS } from './browser-text-rpc-methods'
+import { BROWSER_PAGE_MENU_METHODS } from './browser-page-menu-rpc-methods'
 import { BROWSER_PROFILE_METHODS } from './browser-profile-rpc-methods'
 import {
   CertificateProceed,
   FindInPage,
-  Reload
+  Reload,
+  SetAudioMuted
 } from '../../../../shared/rpc-contract/browser-core-params'
 import { isAgentRpcCaller } from '../rpc-caller-identity'
 
@@ -109,6 +111,13 @@ export const BROWSER_CORE_METHODS = [
     permission: 'workspace',
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserStopFindInPage(params)
+  }),
+  ...BROWSER_PAGE_MENU_METHODS,
+  defineMethod({
+    name: 'browser.setAudioMuted',
+    permission: 'workspace',
+    params: SetAudioMuted,
+    handler: async (params, { runtime }) => runtime.browserSetAudioMuted(params)
   }),
   defineMethod({
     name: 'browser.screenshot',

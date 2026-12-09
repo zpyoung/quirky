@@ -29,22 +29,36 @@ import {
   readRemoteClipboardCommandResult,
   type RemoteBrowserClipboardChord,
   type RemoteBrowserClipboardCommand
-} from './remote-browser-clipboard-command'
+} from '../../../../../shared/remote-browser-clipboard-command'
+import type { PageMenuActionResult } from '../../../../../shared/rpc-contract/browser-page-menu-params'
+import type { BrowserPageEditCommand } from '../assemble-chrome/browser-page-context-menu-items'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
 
 type CopyWrite = { text: string }
+type PageEditCommand = 'undo' | 'redo' | 'selectAll'
+export type RunRemoteBrowserEditCommand = (
+  command: BrowserPageEditCommand,
+  requestId?: string
+) => void
 
 type RemoteKeyboardInput =
   | { method: 'browser.keypress'; key: string }
-  | { method: 'browser.keyboardInsertText'; text: string; copyWriteAtPaste?: CopyWrite | null }
+  | {
+      method: 'browser.keyboardInsertText'
+      text: string | null
+      copyWriteAtPaste?: CopyWrite | null
+      requestId?: string
+    }
+  | { method: 'pageEdit'; command: PageEditCommand; requestId?: string }
   | {
       method: 'clipboardCommand'
       command: RemoteBrowserClipboardCommand
-      chord: RemoteBrowserClipboardChord
-      fallbackKey: string
+      chord: RemoteBrowserClipboardChord | null
+      fallbackKey?: string
+      requestId?: string
     }
 
 export function useRemoteBrowserPageKeyboard({
@@ -75,6 +89,7 @@ export function useRemoteBrowserPageKeyboard({
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
   handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
+  runRemoteEditCommand: RunRemoteBrowserEditCommand
 } {
   const lastCopyWriteRef = useRef<CopyWrite | null>(null)
 
@@ -86,24 +101,47 @@ export function useRemoteBrowserPageKeyboard({
     operationToken: RemoteBrowserOperationToken
   ): Promise<string | null> => {
     const rpcOptions = { timeoutMs: 15_000, suppressFeatureInteraction: true }
-    const cutId = createBrowserUuid()
-    const expression = buildRemoteClipboardCommandExpression(input.command, input.chord, cutId)
-    const { text, cutPending, forwardKeypress, tooLarge } = readRemoteClipboardCommandResult(
-      await callRuntimeRpc(target, 'browser.eval', { ...params, expression }, rpcOptions)
-    )
-    if (forwardKeypress) {
-      return input.fallbackKey
-    }
-    if (!isCurrentRemoteOperationToken(operationToken)) {
+    const { command, requestId } = input
+    const cutId = requestId ?? createBrowserUuid()
+    const clipboard = requestId
+      ? (
+          await callRuntimeRpc<PageMenuActionResult>(
+            target,
+            'browser.pageMenu.action',
+            { ...params, action: command, requestId },
+            rpcOptions
+          )
+        ).clipboard
+      : readRemoteClipboardCommandResult(
+          await callRuntimeRpc(
+            target,
+            'browser.eval',
+            {
+              ...params,
+              expression: buildRemoteClipboardCommandExpression(command, input.chord, cutId)
+            },
+            rpcOptions
+          )
+        )
+    if (!clipboard || !isCurrentRemoteOperationToken(operationToken)) {
       return null
     }
-    if (tooLarge) {
+    const { text, cutPending, forwardKeypress, tooLarge } = clipboard
+    if (forwardKeypress && input.fallbackKey) {
+      return input.fallbackKey
+    }
+    if (tooLarge || forwardKeypress) {
       setPaneNotice({
         kind: 'consequence',
-        text: translate(
-          'browser.remote.selectionTooLargeToCopy',
-          'The selection is too large to copy from a page streamed from the remote host.'
-        )
+        text: tooLarge
+          ? translate(
+              'browser.remote.selectionTooLargeToCopy',
+              'The selection is too large to copy from a page streamed from the remote host.'
+            )
+          : translate(
+              'browser.remote.frameClipboardUnavailable',
+              'This frame does not allow clipboard access from the page menu.'
+            )
       })
       return null
     }
@@ -117,13 +155,24 @@ export function useRemoteBrowserPageKeyboard({
     lastCopyWriteRef.current = { text }
     // Why: delete only once the text is on our clipboard, so a failed write never loses it.
     if (cutPending && isCurrentRemoteOperationToken(operationToken)) {
-      const deleteExpression = buildRemoteCutDeleteExpression(cutId)
-      await callRuntimeRpc(
-        target,
-        'browser.eval',
-        { ...params, expression: deleteExpression },
-        rpcOptions
-      )
+      if (requestId) {
+        await callRuntimeRpc(
+          target,
+          'browser.pageMenu.action',
+          { ...params, action: 'finishCut', requestId },
+          rpcOptions
+        )
+      } else {
+        await callRuntimeRpc(
+          target,
+          'browser.eval',
+          {
+            ...params,
+            expression: buildRemoteCutDeleteExpression(cutId)
+          },
+          rpcOptions
+        )
+      }
     }
     return null
   }
@@ -152,23 +201,62 @@ export function useRemoteBrowserPageKeyboard({
             lastCopyWrite &&
             lastCopyWrite !== input.copyWriteAtPaste
               ? lastCopyWrite.text
-              : input.text
+              : (input.text ?? (await window.api.ui.readClipboardText()))
           await assertClipboardTextWithinLimitWithYield(pasteText)
           // Why chunks: one request carrying a large paste would exceed the runtime socket's frame cap.
           for (const text of iterateBrowserTextInsertionChunks(pasteText)) {
             if (!isCurrentRemoteOperationToken(operationToken)) {
               return
             }
-            await callRuntimeRpc(
-              target,
-              'browser.keyboardInsertText',
-              { ...params, text },
-              rpcOptions
-            )
+            if (input.requestId) {
+              await callRuntimeRpc(
+                target,
+                'browser.pageMenu.action',
+                {
+                  ...params,
+                  action: 'pasteText',
+                  requestId: input.requestId,
+                  text
+                },
+                rpcOptions
+              )
+            } else {
+              await callRuntimeRpc(
+                target,
+                'browser.keyboardInsertText',
+                { ...params, text },
+                rpcOptions
+              )
+            }
           }
           return
         }
         if (!isCurrentRemoteOperationToken(operationToken)) {
+          return
+        }
+        if (input.method === 'pageEdit') {
+          if (input.requestId) {
+            await callRuntimeRpc(
+              target,
+              'browser.pageMenu.action',
+              {
+                ...params,
+                action: input.command,
+                requestId: input.requestId
+              },
+              rpcOptions
+            )
+          } else {
+            await callRuntimeRpc(
+              target,
+              'browser.eval',
+              {
+                ...params,
+                expression: buildRemotePageEditExpression(input.command)
+              },
+              rpcOptions
+            )
+          }
           return
         }
         const key =
@@ -277,5 +365,41 @@ export function useRemoteBrowserPageKeyboard({
     }
   }
 
-  return { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste, handleRemoteTextInput }
+  const runRemoteEditCommand: RunRemoteBrowserEditCommand = (command, requestId) => {
+    if (command === 'copy' || command === 'cut') {
+      enqueueRemoteKeyboardInput({ method: 'clipboardCommand', command, chord: null, requestId })
+      return
+    }
+    if (command === 'paste' || command === 'pasteAndMatchStyle') {
+      enqueueRemoteKeyboardInput({
+        method: 'browser.keyboardInsertText',
+        text: null,
+        copyWriteAtPaste: lastCopyWriteRef.current,
+        requestId
+      })
+      return
+    }
+    enqueueRemoteKeyboardInput({ method: 'pageEdit', command, requestId })
+  }
+
+  return {
+    handleRemoteScreenshotKeyDown,
+    handleRemoteScreenshotPaste,
+    handleRemoteTextInput,
+    runRemoteEditCommand
+  }
+}
+
+function buildRemotePageEditExpression(command: PageEditCommand): string {
+  return `(() => {
+    let doc = document;
+    while (doc.activeElement?.contentDocument) {
+      doc = doc.activeElement.contentDocument;
+    }
+    if (${JSON.stringify(command)} === 'selectAll' && typeof doc.activeElement?.select === 'function') {
+      doc.activeElement.select();
+    } else {
+      doc.execCommand(${JSON.stringify(command)});
+    }
+  })()`
 }

@@ -47,6 +47,7 @@ import { useRemoteBrowserPageFind } from './use-remote-browser-page-find'
 import BrowserFind from '../assemble-chrome/BrowserFind'
 import { BrowserMobileDriverOverlay } from '../assemble-chrome/BrowserMobileDriverOverlay'
 import { useRemoteBrowserPageAnnotate } from './use-remote-browser-page-annotate'
+import { useRemoteBrowserPageFileDrop } from './use-remote-browser-page-file-drop'
 
 export function RemoteBrowserPagePane({
   browserTab,
@@ -381,6 +382,7 @@ export function RemoteBrowserPagePane({
     handleRemoteScreenshotKeyDown,
     handleRemoteScreenshotPaste,
     handleRemoteTextInput,
+    runRemoteEditCommand,
     selectPopup
   } = useRemoteBrowserPageInput({
     ...remotePageTarget,
@@ -399,6 +401,19 @@ export function RemoteBrowserPagePane({
     setPaneNotice
   })
 
+  const { attachFileDrop, onWorkspaceFileDragOver, onWorkspaceFileDrop } =
+    useRemoteBrowserPageFileDrop({
+      remoteViewportRef,
+      runtimeEnvironmentId,
+      browserPageId: browserTab.id,
+      pageUrl: browserTab.url,
+      subscriptionId: pageDriver?.subscriptionId,
+      canDropFiles: isActive && streamStatus.kind === 'live' && !inputBlocked && !busy,
+      runtimeTarget,
+      lifecycle,
+      getRemoteImagePoint
+    })
+
   useRemoteBrowserPageWheel({
     ...remotePageTarget,
     busy: busy || inputBlocked,
@@ -412,17 +427,19 @@ export function RemoteBrowserPagePane({
     setPaneNotice
   })
 
-  const { contextMenu, setContextMenu, handleRemoteContextMenu } = useRemoteBrowserPageContextMenu({
-    ...remotePageTarget,
-    busy: busy || inputBlocked,
-    pagePointerOwned,
-    browserTabUrl: browserTab.url,
-    imageRef,
-    getRemoteImagePoint,
-    enqueueRemoteInput,
-    mountedRef,
-    setPaneNotice
-  })
+  const { contextMenu, dismissContextMenu, handleRemoteContextMenu, hostActions } =
+    useRemoteBrowserPageContextMenu({
+      ...remotePageTarget,
+      busy: busy || inputBlocked,
+      pagePointerOwned,
+      browserTabUrl: browserTab.url,
+      imageRef,
+      keyboardProxyRef,
+      getRemoteImagePoint,
+      enqueueRemoteInput,
+      mountedRef,
+      setPaneNotice
+    })
 
   return (
     // The testid scopes E2E queries to this pane: a workspace can hold more than one browser pane,
@@ -436,39 +453,47 @@ export function RemoteBrowserPagePane({
       {contextMenu && !inputBlocked ? (
         <RemoteBrowserPageContextMenu
           contextMenu={contextMenu}
-          onDismiss={() => setContextMenu(null)}
-          onOpenLinkInQuirkyBrowser={() => {
-            const linkUrl = contextMenu.linkUrl!
-            setContextMenu(null)
-            const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(
-              useAppStore.getState(),
-              browserTab.id,
-              worktreeId
-            )
-            void openWorkspaceBrowserTab({
-              workspaceId: worktreeId,
-              url: linkUrl,
-              ...(sourceUnifiedTab ? { afterTabId: sourceUnifiedTab.id } : {}),
-              focusOnCreate: false,
-              selectWorktree: false,
-              intent: { kind: 'url' },
-              expectedRuntimeEnvironmentId: runtimeEnvironmentId,
-              placementPreference: 'server'
-            }).catch((error) => {
-              setPaneNotice({
-                kind: 'direct',
-                text: error instanceof Error ? error.message : String(error)
-              })
-            })
+          onDismiss={dismissContextMenu}
+          history={{
+            canGoBack: !supportsHistoryState || browserTab.canGoBack,
+            canGoForward: !supportsHistoryState || browserTab.canGoForward
           }}
-          onNavigate={(method) => {
-            void runRemoteNavigation(method)
-            setContextMenu(null)
+          actions={{
+            ...hostActions,
+            edit: runRemoteEditCommand,
+            openInNewTab: (url, activate) => {
+              const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(
+                useAppStore.getState(),
+                browserTab.id,
+                worktreeId
+              )
+              void openWorkspaceBrowserTab({
+                workspaceId: worktreeId,
+                url,
+                ...(sourceUnifiedTab ? { afterTabId: sourceUnifiedTab.id } : {}),
+                focusOnCreate: activate,
+                selectWorktree: false,
+                intent: { kind: 'url' },
+                expectedRuntimeEnvironmentId: runtimeEnvironmentId,
+                placementPreference: 'server'
+              }).catch((error) => {
+                setPaneNotice({
+                  kind: 'direct',
+                  text: error instanceof Error ? error.message : String(error)
+                })
+              })
+            },
+            externalUrl: resolveRemoteFailureExternalUrl,
+            goBack: () => void runRemoteNavigation('browser.back'),
+            goForward: () => void runRemoteNavigation('browser.forward'),
+            reload: () => void runRemoteNavigation('browser.reload')
           }}
         />
       ) : null}
       <div inert={inputBlocked}>
         <RemoteBrowserPageToolbar
+          worktreeId={worktreeId}
+          browserPageId={browserTab.id}
           runtimeEnvironmentId={runtimeEnvironmentId}
           addressBarValue={addressBarValue}
           onAddressBarChange={setAddressBarValue}
@@ -507,6 +532,9 @@ export function RemoteBrowserPagePane({
       {annotateBanner}
       <RemoteBrowserPageViewport
         remoteViewportRef={remoteViewportRef}
+        attachFileDrop={attachFileDrop}
+        onWorkspaceFileDragOver={onWorkspaceFileDragOver}
+        onWorkspaceFileDrop={onWorkspaceFileDrop}
         imageRef={imageRef}
         keyboardProxyRef={keyboardProxyRef}
         feedbackBadgeRef={siteDisplay.feedbackBadgeRef}

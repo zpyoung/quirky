@@ -202,12 +202,8 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       }
     }
 
-    // Why: renderer webviews keep their own icon. An offscreen page's icon arriving publishes; later
-    // swaps (animated or status icons) ride the page's next publish instead of one per frame.
+    // Offscreen pages publish the first icon; later swaps ride the next page-state update.
     const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
-      if (!this.isListedAsServerPage(guest.id)) {
-        return
-      }
       const next = remoteTabFaviconUrl(pickDisplayableFaviconUrl(favicons))
       const hadIcon = this.remoteTabFaviconUrlByGuestId.has(guest.id)
       if (next) {
@@ -215,7 +211,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       } else {
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
       }
-      if (next && !hadIcon) {
+      if (next && !hadIcon && this.isListedAsServerPage(guest.id)) {
         this.notifyBrowserGuestStateChanged(guest.id)
       }
     }

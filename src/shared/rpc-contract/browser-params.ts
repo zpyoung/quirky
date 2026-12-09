@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PageMenuPress } from './browser-page-menu-params'
 import {
   BrowserTarget,
   ExpectUrlBrowserTarget,
@@ -63,7 +64,10 @@ export const Screencast = BrowserTarget.extend({
   downloads: z.literal(1).optional(),
   driverEvents: z.literal(1).optional(),
   pointerEvents: z.literal(1).optional(),
-  pagePrompts: z.literal(1).optional()
+  pagePrompts: z.literal(1).optional(),
+  contextMenus: z.literal(1).optional(),
+  agentCursor: z.literal(1).optional(),
+  fileTransfers: z.literal(1).optional()
 })
 
 export const FullScreenshot = BrowserTarget.extend({
@@ -302,6 +306,10 @@ export const MouseButton = ExpectUrlBrowserTarget.extend({
     .transform((value) => (Array.isArray(value) ? value : undefined))
     .pipe(z.array(MouseModifier).optional())
     .optional()
+})
+
+export const MouseDown = MouseButton.extend({
+  contextMenuRequest: PageMenuPress.optional()
 })
 
 export const MouseWheel = ExpectUrlBrowserTarget.extend({

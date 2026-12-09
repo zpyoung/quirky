@@ -115,6 +115,7 @@ export function BrowserPageToolbar({
 
   return (
     <BrowserChromeToolbar
+      closeTabOwner={{ worktreeId, browserPageId }}
       showTourAnchors
       pinAnnotateLabel={browserTourStep === 0}
       controls={{

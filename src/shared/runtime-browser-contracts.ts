@@ -11,10 +11,13 @@ import type {
   BROWSER_UNAVAILABLE_ERROR_CODE
 } from './runtime-session-contracts'
 import type {
+  BrowserContextMenuTarget,
   BrowserDownloadFinishedEvent,
   BrowserDownloadRequestedEvent
 } from './browser-guest-events'
 import type { BrowserPagePromptRequest, BrowserStreamedPagePromptKind } from './browser-page-prompt'
+import type { BrowserAgentPointerPoint } from './browser-agent-activity-contract'
+import type { BrowserViewerFileChooserRequest } from './browser-viewer-file-transfer'
 
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
@@ -95,6 +98,7 @@ export type BrowserScreencastReadyResult = {
   format: 'jpeg' | 'png'
   tab: BrowserTabInfo
   driver?: RuntimeBrowserDriverState
+  contextMenus?: true
 }
 
 export type BrowserScreencastEndResult = { type: 'end'; subscriptionId: string }
@@ -106,6 +110,12 @@ export type BrowserScreencastDownloadResult =
 export type BrowserScreencastPagePrompt =
   | { type: 'pagePrompt'; request: BrowserPagePromptRequest<BrowserStreamedPagePromptKind> }
   | { type: 'pagePromptClosed'; requestId: string }
+
+export type BrowserScreencastContextMenuResult = {
+  type: 'contextMenu'
+  requestId: string
+  menu: BrowserContextMenuTarget
+}
 
 export type BrowserScreencastPointer = { cursor: string; targetUrl: string }
 
@@ -124,6 +134,10 @@ export type BrowserScreencastResult =
   | BrowserScreencastDownloadResult
   | BrowserScreencastDriverResult
   | { type: 'pointer'; pointer: BrowserScreencastPointer }
+  | { type: 'agentCursor'; point: BrowserAgentPointerPoint | null }
+  | BrowserScreencastContextMenuResult
+  | { type: 'fileChooser'; request: BrowserViewerFileChooserRequest }
+  | { type: 'fileChooserClosed'; requestId: string }
   | BrowserScreencastPagePrompt
   | BrowserScreencastErrorResult
 
@@ -134,6 +148,7 @@ export type BrowserTabInfo = {
   index: number
   url: string
   title: string
+  faviconUrl?: string | null
   active: boolean
   loadError?: BrowserLoadError | null
   certificateFailure?: BrowserCertificateFailure | null

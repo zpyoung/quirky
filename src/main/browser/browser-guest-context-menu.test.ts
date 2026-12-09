@@ -9,6 +9,12 @@ vi.mock('electron', () => ({
 }))
 
 import { setupGuestContextMenu } from './browser-guest-context-menu'
+import {
+  noteInjectedRightPress,
+  requirePresentedGuestContextMenu,
+  watchInjectedGuestContextMenus
+} from './browser-guest-context-menu-target'
+import { runWithActiveRpcCaller } from '../runtime/rpc/rpc-active-caller'
 
 describe('setupGuestContextMenu', () => {
   const browserTabId = 'tab-1'
@@ -25,6 +31,7 @@ describe('setupGuestContextMenu', () => {
         canGoBack: vi.fn(() => true),
         canGoForward: vi.fn(() => false)
       },
+      isDestroyed: () => false,
       on: guestOnMock,
       off: guestOffMock,
       ...overrides
@@ -46,12 +53,21 @@ describe('setupGuestContextMenu', () => {
     _guest: Electron.WebContents,
     params: Partial<Electron.ContextMenuParams>
   ) {
-    const handler = guestOnMock.mock.calls.find((call) => call[0] === 'context-menu')?.[1] as
-      | ((event: unknown, params: Electron.ContextMenuParams) => void)
-      | undefined
-
-    expect(handler).toBeTypeOf('function')
-    handler!({}, { x: 0, y: 0, linkURL: '', ...params } as Electron.ContextMenuParams)
+    type Listener = (event: object, params: Electron.ContextMenuParams) => void
+    const handlers: Listener[] = guestOnMock.mock.calls
+      .filter((call) => call[0] === 'context-menu')
+      .map((call) => call[1])
+    // SAFETY: fixtures supply the Electron fields consumed by these listeners.
+    const typed = {
+      x: 0,
+      y: 0,
+      linkURL: '',
+      menuSourceType: 'mouse',
+      ...params
+    } as Electron.ContextMenuParams
+    for (const handler of handlers) {
+      handler({}, typed)
+    }
   }
 
   it('passes through guest viewport coordinates (params.x/y) to the renderer', () => {
@@ -123,6 +139,41 @@ describe('setupGuestContextMenu', () => {
       'browser:context-menu-requested',
       expect.objectContaining({ selectionText: 'copied selection' })
     )
+  })
+
+  it('routes a genuine viewer menu away from desktop chrome and does not reuse its press', () => {
+    const guest = makeGuest()
+    setupGuestContextMenu({ browserTabId, guest, resolveRenderer: makeRenderer })
+    const deliver = vi.fn()
+    const stop = watchInjectedGuestContextMenus(guest, deliver)
+    const viewer = { kind: 'paired-device', deviceId: 'viewer-a' } as const
+    const press = { subscriptionId: 'stream-a', requestId: 'press-a' }
+    runWithActiveRpcCaller(viewer, () => noteInjectedRightPress(guest, press))
+    triggerContextMenu(guest, { selectionText: 'selected by the viewer' })
+
+    expect(rendererSendMock).not.toHaveBeenCalled()
+    expect(deliver).toHaveBeenCalledExactlyOnceWith(
+      press,
+      expect.objectContaining({ selectionText: 'selected by the viewer' }),
+      'viewer-a'
+    )
+    const presented = runWithActiveRpcCaller(viewer, () =>
+      requirePresentedGuestContextMenu(guest, 'press-a')
+    )
+    expect(presented.target.selectionText).toBe('selected by the viewer')
+    expect(() =>
+      runWithActiveRpcCaller({ kind: 'paired-device', deviceId: 'viewer-b' }, () =>
+        requirePresentedGuestContextMenu(guest, 'press-a')
+      )
+    ).toThrow()
+    triggerContextMenu(guest, { selectionText: 'selected locally' })
+
+    expect(rendererSendMock).toHaveBeenCalledWith(
+      'browser:context-menu-requested',
+      expect.objectContaining({ selectionText: 'selected locally' })
+    )
+    expect(deliver).toHaveBeenCalledTimes(1)
+    stop()
   })
 
   it('reads navigation state from navigationHistory', () => {

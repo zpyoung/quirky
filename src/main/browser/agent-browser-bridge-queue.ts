@@ -23,7 +23,11 @@ import {
   captureRemoteCliBrowserScope,
   runOutsideRemoteCliBrowserScope
 } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { getActiveRpcCaller, runWithActiveRpcCaller } from '../runtime/rpc/rpc-active-caller'
+import {
+  getActiveRpcCaller,
+  getActiveRpcCallerTransport,
+  runWithActiveRpcCaller
+} from '../runtime/rpc/rpc-active-caller'
 import { runWithBrowserViewerInput } from './browser-page-input-credit'
 
 export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEffects {
@@ -117,6 +121,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     const sessionName = `${QUIRKY_TAB_SESSION_PREFIX}${pageId}`
     const agentCommand = this.browserManager.beginAgentCommand(pageId)
     const caller = getActiveRpcCaller()
+    const callerTransport = getActiveRpcCallerTransport()
     // Decided at enqueue: a queued command runs under the caller of the command ahead of it.
     const reportEffects = options.reportEffects === true && agentCommand.agent
     // A desktop picker would activate Quirky over the user's work.
@@ -225,7 +230,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
             )
           return origin.run(() => {
             started = true
-            return runWithActiveRpcCaller(caller, () => agentCommand.run(run))
+            return runWithActiveRpcCaller(caller, () => agentCommand.run(run), callerTransport)
           })
         },
         resolve: resolve as (value: unknown) => void,

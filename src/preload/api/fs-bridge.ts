@@ -11,6 +11,7 @@ import type {
   FileWriteResult
 } from '../../shared/file-write-disk-precondition'
 import type { RuntimeUploadFileStreamRequest } from '../../shared/runtime-upload-staging-contract'
+import type { BrowserViewerFileUploadRequest } from '../../shared/browser-viewer-file-transfer'
 import type {
   AgentSessionAttachmentPathUploadResult,
   AgentSessionAttachmentUploadTarget
@@ -208,11 +209,14 @@ export const fsApi = {
   stageExternalPathsForRuntimeUpload: (args: {
     sourcePaths: string[]
     nameExtensionlessImages?: boolean
+    filesOnly?: boolean
   }): Promise<{ sources: StagedExternalImportSource[] }> =>
     ipcRenderer.invoke('fs:stageExternalPathsForRuntimeUpload', args),
   uploadExternalFileToRuntime: (
     args: RuntimeUploadFileStreamRequest
   ): Promise<{ byteLength: number }> => ipcRenderer.invoke('fs:uploadExternalFileToRuntime', args),
+  uploadBrowserViewerFile: (args: BrowserViewerFileUploadRequest): Promise<void> =>
+    ipcRenderer.invoke('fs:uploadBrowserViewerFile', args),
   resolveDroppedPathsForAgent: (
     args: {
       paths: string[]

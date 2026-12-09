@@ -11,7 +11,13 @@ export type RemoteBrowserRpcCall = <TResult>(
   target: RuntimeClientTarget,
   method: string,
   params?: unknown,
-  options?: { timeoutMs?: number; suppressFeatureInteraction?: boolean; signal?: AbortSignal }
+  options?: {
+    timeoutMs?: number
+    suppressFeatureInteraction?: boolean
+    signal?: AbortSignal
+    expectedEnvironmentPairingRevision?: number
+    expectedEnvironmentRuntimeId?: string
+  }
 ) => Promise<TResult>
 
 export type RemoteBrowserPageHandle = {

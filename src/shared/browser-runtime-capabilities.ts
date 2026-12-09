@@ -13,9 +13,12 @@ export const BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY = 'browser.mobile-stop.v1'
 export const BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY = 'browser.page-zoom.v1'
 export const BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY = 'browser.site-display.v1'
 export const BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY = 'browser.find-in-page.v1'
+export const BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY = 'browser.audio-mute.v1'
 export const BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY = 'browser.certificate-trust.v1' as const
 // The element picker for streamed pages; only hosts that render pages can run it.
 export const BROWSER_GRAB_RUNTIME_CAPABILITY = 'browser.grab.v1' as const
+export const BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY = 'browser.viewer-files.v1'
+export const BROWSER_VIEWER_FILES_CLIENT_CAPABILITY = 'browser.viewer-files-client.v1'
 // Why: older hosts discard browser.tabCreate's page field, so clients may only
 // treat a preallocated page ID as canonical when this is advertised.
 export const BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY =
@@ -52,6 +55,7 @@ export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
   BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
   BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,

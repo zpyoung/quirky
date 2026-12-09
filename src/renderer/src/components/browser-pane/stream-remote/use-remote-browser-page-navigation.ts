@@ -1,5 +1,9 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
+import {
+  browserNavigationLeavesFaviconOrigin,
+  remoteTabFaviconUrl
+} from '../../../../../shared/browser-favicon-url'
 import { redactKagiSessionToken } from '../../../../../shared/browser-url'
 import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session-browser-history'
 import { resolveBrowserAddressBarSubmission } from '../navigate/browser-address-bar-navigation'
@@ -63,41 +67,82 @@ export function useRemoteBrowserPageNavigation({
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
   setPaneBusy: (busy: boolean) => void
 }): {
-  applyRemoteTabInfo: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+  applyRemoteTabInfo: (tab: Pick<BrowserTabInfo, 'url' | 'title' | 'faviconUrl'>) => void
   scheduleRemoteTabInfoRefresh: (token: RemoteBrowserOperationToken, delayMs?: number) => void
   runRemoteNavigation: (method: RemoteNavigationMethod, url?: string) => Promise<void>
   navigateToUrl: (url: string) => void
   submitAddressBar: () => void
 } {
   const addBrowserHistoryEntry = useAppStore((state) => state.addBrowserHistoryEntry)
-  const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
+  const lastFiledHistoryRef = useRef<{
+    url: string
+    title: string
+    faviconUrl: string | null
+  } | null>(null)
   const navigationSequenceRef = useRef(0)
 
   const applyRemoteTabInfo = useCallback(
-    (tab: Pick<BrowserTabInfo, 'url' | 'title'>): void => {
+    (tab: Pick<BrowserTabInfo, 'url' | 'title' | 'faviconUrl'>): void => {
       const safeUrl = redactKagiSessionToken(tab.url || 'about:blank')
       const title = getBrowserDisplayTitle(tab.title, safeUrl)
+      const page = useAppStore
+        .getState()
+        .browserPagesByWorkspace[browserTab.workspaceId]?.find(
+          (entry) => entry.id === browserTab.id
+        )
+      const faviconUrl = remoteTabFaviconUrl(tab.faviconUrl)
+      const keepIcon =
+        page?.url === safeUrl || !browserNavigationLeavesFaviconOrigin(page?.url, safeUrl)
       onSetUrl(browserTab.id, safeUrl)
       onUpdatePageState(browserTab.id, {
         title,
         loading: false,
-        loadError: null
+        loadError: null,
+        ...(faviconUrl || (!keepIcon && page?.faviconUrl) ? { faviconUrl } : {})
       })
-      // Why: the address bar's suggestions read the client's shared URL history, so pages this
-      // client drove on the runtime have to file their navigations there like a local guest does.
-      // Only on a change, though: settled scrolls, clicks and keystrokes all re-read tab info,
-      // and filing each one rewrites the store — re-rendering every address bar in the app.
+      // Input refreshes reread the same tab often; only history changes should reach the store.
       const filed = lastFiledHistoryRef.current
       const url = normalizeBrowserHistoryUrl(safeUrl)
       const urlChanged = filed?.url !== url
-      if (urlChanged || filed?.title !== title) {
-        lastFiledHistoryRef.current = { url, title }
-        addBrowserHistoryEntry(safeUrl, title, undefined, { bump: urlChanged })
+      const historyIcon =
+        faviconUrl ?? (page?.url === safeUrl ? remoteTabFaviconUrl(page.faviconUrl) : null)
+      if (
+        urlChanged ||
+        filed?.title !== title ||
+        (historyIcon && filed?.faviconUrl !== historyIcon)
+      ) {
+        lastFiledHistoryRef.current = {
+          url,
+          title,
+          faviconUrl: historyIcon ?? (urlChanged ? null : (filed?.faviconUrl ?? null))
+        }
+        addBrowserHistoryEntry(safeUrl, title, historyIcon ?? undefined, { bump: urlChanged })
       }
       setAddressBarValueFromPage(toDisplayUrl(safeUrl))
     },
-    [addBrowserHistoryEntry, browserTab.id, onSetUrl, onUpdatePageState, setAddressBarValueFromPage]
+    [
+      addBrowserHistoryEntry,
+      browserTab.id,
+      browserTab.workspaceId,
+      onSetUrl,
+      onUpdatePageState,
+      setAddressBarValueFromPage
+    ]
   )
+
+  useEffect(() => {
+    const filed = lastFiledHistoryRef.current
+    const icon = remoteTabFaviconUrl(browserTab.faviconUrl)
+    if (
+      icon &&
+      filed &&
+      icon !== filed.faviconUrl &&
+      filed.url === normalizeBrowserHistoryUrl(browserTab.url)
+    ) {
+      filed.faviconUrl = icon
+      addBrowserHistoryEntry(browserTab.url, filed.title, icon, { bump: false })
+    }
+  }, [addBrowserHistoryEntry, browserTab.faviconUrl, browserTab.url])
 
   const scheduleRemoteTabInfoRefresh = useCallback(
     (token: RemoteBrowserOperationToken, delayMs = 250): void => {

@@ -21,6 +21,11 @@ import { enablePageFocusEmulation } from './agent-input-focus-guard'
 import { waitForGuestFirstPaint } from './guest-first-paint'
 import { getActiveRpcCaller } from '../runtime/rpc/rpc-active-caller'
 import { isAgentRpcCaller } from '../runtime/rpc/rpc-caller-identity'
+import type { BrowserContextMenuPress } from '../../shared/browser-guest-events'
+import {
+  forgetGuestContextMenus,
+  noteInjectedRightPress
+} from './browser-guest-context-menu-target'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -50,6 +55,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     build: (state: CdpPointerState) => {
       params: CdpPointerEventParams
       press?: boolean
+      contextMenuRequest?: BrowserContextMenuPress
       result: T
     }
   ): Promise<T> {
@@ -70,14 +76,26 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     let releaseFocusGuard = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
-      const { params, press, result } = build(state)
+      const { params, press, contextMenuRequest, result } = build(state)
       await this.waitForPagePaint(wc, target.webContentsId)
       await this.browserManager.showAgentPointer(wc, params)
       if (press) {
         releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
       }
       assertExpectedPageUrlForStep()
-      await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
+      if (params.type === 'mousePressed' && params.button !== 'right') {
+        forgetGuestContextMenus(wc)
+      }
+      const cancelMenuPress =
+        params.type === 'mousePressed' && params.button === 'right'
+          ? noteInjectedRightPress(wc, contextMenuRequest)
+          : undefined
+      try {
+        await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
+      } catch (error) {
+        cancelMenuPress?.()
+        throw error
+      }
       return result
     } catch (error) {
       Object.assign(state, preDispatch)
@@ -154,7 +172,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     button?: string,
     worktreeId?: string,
     browserPageId?: string,
-    modifiers?: BrowserMouseModifier[]
+    modifiers?: BrowserMouseModifier[],
+    contextMenuRequest?: BrowserContextMenuPress
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
@@ -162,9 +181,16 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'press the pointer', (state) => {
           const cdpButton = normalizeCdpPointerButton(button)
+          if (cdpButton === 'right' && contextMenuRequest) {
+            const { x, y } = contextMenuRequest
+            assertFinitePointerValues({ x, y })
+            state.x = x
+            state.y = y
+          }
           pressCdpPointerButton(state, cdpButton)
           return {
             press: true,
+            contextMenuRequest,
             params: {
               type: 'mousePressed',
               x: state.x,

@@ -17,7 +17,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     params: Screencast,
     handler: async (
       params,
-      { runtime, connectionId, pairedDeviceId, clientKind, sendBinary, signal },
+      { runtime, connectionId, pairedDeviceId, clientKind, clientCapabilities, sendBinary, signal },
       emit
     ) =>
       runtime.browserScreencast(params, {
@@ -25,6 +25,7 @@ export const BROWSER_SCREENCAST_METHODS = [
         pairedDeviceId,
         // Why: the pairing scope is what tells a phone driver apart from a desktop/web viewer of the same stream.
         clientKind,
+        clientCapabilities,
         sendBinary,
         signal,
         emit

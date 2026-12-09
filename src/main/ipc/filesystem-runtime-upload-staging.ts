@@ -35,7 +35,7 @@ export function stagedRuntimeUploadByteLength(source: StagedExternalImportSource
 export async function stageOneSourceForRuntimeUpload(
   sourcePath: string,
   totalBytesBefore = 0,
-  options: { nameExtensionlessImages?: boolean } = {}
+  options: { nameExtensionlessImages?: boolean; filesOnly?: boolean } = {}
 ): Promise<StagedExternalImportSource> {
   const resolvedSource = resolve(sourcePath)
 
@@ -47,6 +47,9 @@ export async function stageOneSourceForRuntimeUpload(
   const sourceName = basename(resolvedSource)
   try {
     if (sourceStat.isDirectory()) {
+      if (options.filesOnly) {
+        return { sourcePath, status: 'skipped', reason: 'unsupported' }
+      }
       return {
         sourcePath,
         status: 'staged',

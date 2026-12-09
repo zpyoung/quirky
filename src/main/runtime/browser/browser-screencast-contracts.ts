@@ -23,6 +23,9 @@ export type BrowserScreencastParams = {
   driverEvents?: 1
   pointerEvents?: 1
   pagePrompts?: 1
+  contextMenus?: 1
+  agentCursor?: 1
+  fileTransfers?: 1
 } & BrowserCommandTargetParams
 
 export type BrowserScreencastStartResult = {
@@ -33,7 +36,7 @@ export type BrowserScreencastStartResult = {
   // Why: callers gate frames until they have emitted `ready`, and the snapshot captured
   // for a joining subscriber lands inside that window. This replays it once the gate opens.
   flushPendingFrame: () => void
-  startPagePrompts?: () => void
+  startViewerEvents?: () => void
 }
 
 export type ActiveBrowserScreencastSubscriber = {
@@ -50,8 +53,8 @@ export type ActiveBrowserScreencastSubscriber = {
   pairedDeviceId?: string
   delivery: ScreencastSubscriberDeliveryState
   stopObservingDownloads?: () => void
-  stopWatchingPointer?: () => void
-  stopPagePrompts?: () => void
+  takesContextMenus?: true
+  stopViewerEvents?: () => void
 }
 
 export type ActiveBrowserScreencastPage = {
@@ -62,4 +65,5 @@ export type ActiveBrowserScreencastPage = {
   subscribers: Map<string, ActiveBrowserScreencastSubscriber>
   viewportOwnerSubscriptionId: string | null
   appliedBudget: BrowserScreencastFrameBudget
+  stopContextMenuWatch?: () => void
 }

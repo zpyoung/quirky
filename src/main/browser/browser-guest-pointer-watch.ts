@@ -5,6 +5,7 @@ import type { BrowserScreencastPointer } from '../../shared/runtime-browser-cont
 type PointerListeners = {
   pointer: BrowserScreencastPointer
   listeners: Set<(pointer: BrowserScreencastPointer) => void>
+  stop: () => void
 }
 
 const guests = new WeakMap<WebContents, PointerListeners>()
@@ -17,7 +18,15 @@ export function watchGuestPointer(
   if (!state) {
     const followed: PointerListeners = {
       pointer: { cursor: 'pointer', targetUrl: '' },
-      listeners: new Set()
+      listeners: new Set(),
+      stop: () => {
+        if (!guest.isDestroyed()) {
+          guest.off('cursor-changed', onCursor)
+          guest.off('update-target-url', onUrl)
+          guest.off('did-navigate', clear)
+          guest.off('render-process-gone', clear)
+        }
+      }
     }
     const update = (cursor: string, targetUrl: string): void => {
       if (followed.pointer.cursor === cursor && followed.pointer.targetUrl === targetUrl) {
@@ -28,21 +37,26 @@ export function watchGuestPointer(
         receive(followed.pointer)
       }
     }
-    guest.on('cursor-changed', (_event, cursor) => update(cursor, followed.pointer.targetUrl))
-    guest.on('update-target-url', (_event, url) =>
-      update(
-        followed.pointer.cursor,
-        followed.listeners.size ? redactKagiSessionToken(url).slice(0, 4096) : ''
-      )
-    )
-    guest.on('render-process-gone', () => update('pointer', ''))
+    const onCursor = (_event: Electron.Event, cursor: string): void =>
+      update(cursor, followed.pointer.targetUrl)
+    const onUrl = (_event: Electron.Event, url: string): void =>
+      update(followed.pointer.cursor, redactKagiSessionToken(url).slice(0, 4096))
+    const clear = (): void => update('pointer', '')
+    guest.on('cursor-changed', onCursor)
+    guest.on('update-target-url', onUrl)
+    guest.on('did-navigate', clear)
+    guest.on('render-process-gone', clear)
     guests.set(guest, followed)
     state = followed
   }
-  const { pointer, listeners } = state
+  const { pointer, listeners, stop } = state
   listeners.add(listener)
   listener(pointer)
   return () => {
     listeners.delete(listener)
+    if (!listeners.size && guests.get(guest)?.listeners === listeners) {
+      guests.delete(guest)
+      stop()
+    }
   }
 }

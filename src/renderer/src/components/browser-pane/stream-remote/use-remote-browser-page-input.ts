@@ -10,7 +10,10 @@ import {
   RemoteBrowserInputQueue,
   type LatestRemoteBrowserInput
 } from './remote-browser-input-queue'
-import { useRemoteBrowserPageKeyboard } from './use-remote-browser-page-keyboard'
+import {
+  useRemoteBrowserPageKeyboard,
+  type RunRemoteBrowserEditCommand
+} from './use-remote-browser-page-keyboard'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type {
   RemoteBrowserOperationToken,
@@ -118,6 +121,7 @@ export function useRemoteBrowserPageInput({
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
   handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
+  runRemoteEditCommand: RunRemoteBrowserEditCommand
   selectPopup: React.JSX.Element | null
 } {
   const heldPointer = useRef<{
@@ -182,12 +186,19 @@ export function useRemoteBrowserPageInput({
     const point = getRemoteImagePoint(event)
     const controlClick = event.button === 0 && event.ctrlKey && getShortcutPlatform() === 'darwin'
     const button = controlClick ? 'right' : getRemoteBrowserMouseButton(event.button)
-    // A tool owns the right press while its picker is armed.
-    if (button === 'right' && !pagePointerOwned) {
+    const hostContextMenus = lifecycle.hostContextMenus
+    const requestedMenu = button === 'right' && !pagePointerOwned
+    if (requestedMenu && !hostContextMenus.supported) {
       return
     }
     if (!target || !pageId || !image || !operationToken || !point || !button) {
       return
+    }
+    const menuPress = requestedMenu
+      ? hostContextMenus.notePress(event.clientX, event.clientY, point.x, point.y)
+      : null
+    if (!menuPress) {
+      hostContextMenus.clearPress()
     }
     heldPointer.current = { pointerId: event.pointerId, token: operationToken, point, button }
     const modifiers = pointerModifiers(event, button === 'right')
@@ -216,16 +227,28 @@ export function useRemoteBrowserPageInput({
           { ...params, x: point.x, y: point.y },
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
         )
+        if (!isCurrentRemoteOperationToken(operationToken)) {
+          return
+        }
+        const contextMenuRequest = menuPress ? hostContextMenus.sendPress(menuPress) : undefined
         await callRuntimeRpc(
           target,
           'browser.mouseDown',
-          { ...params, button, ...(modifiers ? { modifiers } : {}) },
+          {
+            ...params,
+            button,
+            ...(modifiers ? { modifiers } : {}),
+            ...(contextMenuRequest ? { contextMenuRequest } : {})
+          },
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
         )
         if (button === 'left' && !pagePointerOwned && !modifiers) {
           checkAfterDown({ target, pageId, operationToken })
         }
       } catch (error) {
+        if (menuPress) {
+          hostContextMenus.clearPress(menuPress)
+        }
         if (isCurrentRemoteOperationToken(operationToken)) {
           if (isRemoteBrowserPageMissingError(error)) {
             closeMissingRemotePage(pageId)
@@ -252,11 +275,11 @@ export function useRemoteBrowserPageInput({
     const target = runtimeTarget()
     const pageId = lifecycle.tokens.remotePage
     const { token: operationToken, button } = held
-    if (busy || !target || !pageId || !isCurrentRemoteOperationToken(operationToken)) {
+    if (!target || !pageId || !isCurrentRemoteOperationToken(operationToken)) {
       return
     }
-    const point =
-      event.type === 'pointercancel' ? held.point : (getRemoteImagePoint(event) ?? held.point)
+    const completed = event.type === 'pointerup' && !busy
+    const point = completed ? (getRemoteImagePoint(event) ?? held.point) : held.point
     const modifiers = pointerModifiers(event, button === 'right')
     event.preventDefault()
     setPaneNotice(null)
@@ -266,12 +289,14 @@ export function useRemoteBrowserPageInput({
       }
       try {
         const params = { worktree: runtimeWorktree, page: pageId }
-        await callRuntimeRpc(
-          target,
-          'browser.mouseMove',
-          { ...params, x: point.x, y: point.y },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
+        if (completed) {
+          await callRuntimeRpc(
+            target,
+            'browser.mouseMove',
+            { ...params, x: point.x, y: point.y },
+            { timeoutMs: 15_000, suppressFeatureInteraction: true }
+          )
+        }
         await callRuntimeRpc(
           target,
           'browser.mouseUp',
@@ -279,7 +304,7 @@ export function useRemoteBrowserPageInput({
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
         )
         scheduleRemoteTabInfoRefresh(operationToken, 250)
-        if (event.type !== 'pointercancel' && button === 'left') {
+        if (completed && button === 'left') {
           await readAfterUp(operationToken)
         }
       } catch (error) {
@@ -300,20 +325,24 @@ export function useRemoteBrowserPageInput({
     })
   }
 
-  const { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste, handleRemoteTextInput } =
-    useRemoteBrowserPageKeyboard({
-      pickerAvailable,
-      runtimeTarget,
-      lifecycle,
-      runtimeWorktree,
-      enqueueRemoteInput,
-      createRemoteOperationToken,
-      isCurrentRemoteOperationToken,
-      closeMissingRemotePage,
-      scheduleRemoteTabInfoRefresh,
-      setPaneNotice,
-      closeForPageInput
-    })
+  const {
+    handleRemoteScreenshotKeyDown,
+    handleRemoteScreenshotPaste,
+    handleRemoteTextInput,
+    runRemoteEditCommand
+  } = useRemoteBrowserPageKeyboard({
+    pickerAvailable,
+    runtimeTarget,
+    lifecycle,
+    runtimeWorktree,
+    enqueueRemoteInput,
+    createRemoteOperationToken,
+    isCurrentRemoteOperationToken,
+    closeMissingRemotePage,
+    scheduleRemoteTabInfoRefresh,
+    setPaneNotice,
+    closeForPageInput
+  })
 
   const hoverRef = useRef<LatestRemoteBrowserInput<RemoteBrowserHoverMove> | null>(null)
   useEffect(() => {
@@ -338,6 +367,10 @@ export function useRemoteBrowserPageInput({
     if (busy || !target || !pageId || !operationToken || !point) {
       return
     }
+    const held = heldPointer.current
+    if (held?.pointerId === event.pointerId && isCurrentRemoteOperationToken(held.token)) {
+      held.point = point
+    }
     hoverRef.current?.push({ target, worktree: runtimeWorktree, pageId, operationToken, point })
   }
 
@@ -349,6 +382,7 @@ export function useRemoteBrowserPageInput({
     handleRemoteScreenshotKeyDown,
     handleRemoteScreenshotPaste,
     handleRemoteTextInput,
+    runRemoteEditCommand,
     selectPopup
   }
 }

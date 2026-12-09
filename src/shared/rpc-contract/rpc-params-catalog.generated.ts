@@ -193,6 +193,7 @@ import {
   FindInPage,
   PageZoom,
   Reload,
+  SetAudioMuted,
   SiteColorScheme
 } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
@@ -205,6 +206,7 @@ import {
 } from './browser-grab-params'
 import { BrowserIdentitySet, ProfileCreate } from './browser-identity-params'
 import { Screenshot, Snapshot } from './browser-observation-params'
+import { PageMenuAction, PageMenuReadImage } from './browser-page-menu-params'
 import {
   Check,
   ClipboardWrite,
@@ -229,6 +231,7 @@ import {
   Keypress,
   LimitParam,
   MouseButton,
+  MouseDown,
   MouseWheel,
   MouseXY,
   ProfileClearCookies,
@@ -263,6 +266,12 @@ import {
   ScreencastUnsubscribe
 } from './browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser-tab-create-params'
+import {
+  ViewerFileBegin,
+  ViewerFileDropPrepare,
+  ViewerFileFinish,
+  ViewerFileWrite
+} from './browser-viewer-file-params'
 import { ClientEventsSubscribeParams, ClientEventsUnsubscribeParams } from './client-events-params'
 import {
   NativeChatSessionOptionsMutation,
@@ -1034,6 +1043,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.dialogDismiss': ExpectUrlBrowserTarget,
   'browser.download': SelectorPath,
   'browser.drag': Drag,
+  'browser.dropFiles.prepare': ViewerFileDropPrepare,
   'browser.eval': Eval,
   'browser.exec': Exec,
   'browser.fill': Fill,
@@ -1063,12 +1073,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.keyboardInsertText': KeyboardInsert,
   'browser.keypress': Keypress,
   'browser.mouseClick': MouseClick,
-  'browser.mouseDown': MouseButton,
+  'browser.mouseDown': MouseDown,
   'browser.mouseMove': MouseXY,
   'browser.mouseUp': MouseButton,
   'browser.mouseWheel': MouseWheel,
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
+  'browser.pageMenu.action': PageMenuAction,
+  'browser.pageMenu.readImage': PageMenuReadImage,
   'browser.pagePromptAnswer': PagePromptAnswer,
   'browser.pdf': BrowserTarget,
   'browser.profileClearCookies': ProfileClearCookies,
@@ -1088,6 +1100,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.scrollIntoView': Element,
   'browser.select': Select,
   'browser.selectAll': Element,
+  'browser.setAudioMuted': SetAudioMuted,
   'browser.setCredentials': SetCredentials,
   'browser.setDevice': SetDevice,
   'browser.setHeaders': SetHeaders,
@@ -1116,6 +1129,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.tabSwitch': TabSwitch,
   'browser.type': Type,
   'browser.upload': Upload,
+  'browser.viewerFiles.begin': ViewerFileBegin,
+  'browser.viewerFiles.finish': ViewerFileFinish,
+  'browser.viewerFiles.write': ViewerFileWrite,
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,

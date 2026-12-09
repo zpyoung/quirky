@@ -13,10 +13,13 @@ import type {
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
 import { showRemoteBrowserDownloadNotice } from './remote-browser-download-notice'
 import type {
+  BrowserScreencastContextMenuResult,
   BrowserScreencastDriverResult,
   BrowserScreencastPointer
 } from '../../../../../shared/runtime-browser-contracts'
+import type { BrowserAgentPointerPoint } from '../../../../../shared/browser-agent-activity-contract'
 import type { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
+import { supportsLocalStreamedBrowserFiles } from './remote-browser-viewer-files'
 
 export type RemoteBrowserScreencastSubscribe = (
   args: { selector: string; method: string; params?: unknown; timeoutMs?: number },
@@ -60,6 +63,8 @@ export type RemoteBrowserScreencastEvents = {
   onReady: (event: BrowserScreencastReadyResult) => void
   onDriver?: (event: BrowserScreencastDriverResult) => void
   onPointer?: (pointer: BrowserScreencastPointer) => void
+  onAgentCursor?: (point: BrowserAgentPointerPoint | null) => void
+  onContextMenu?: (event: BrowserScreencastContextMenuResult) => void
   onEnded: () => void
   onFailed: (message: string) => void
   // Why: a transport-level error reports without closing the stream, which the runtime still owns.
@@ -106,6 +111,9 @@ export async function openRemoteBrowserScreencastStream(
         driverEvents: 1,
         pointerEvents: 1,
         ...(events.pagePrompts ? { pagePrompts: 1 } : {}),
+        ...(events.onAgentCursor ? { agentCursor: 1 } : {}),
+        ...(events.onContextMenu ? { contextMenus: 1 } : {}),
+        ...(supportsLocalStreamedBrowserFiles() ? { fileTransfers: 1 } : {}),
         // Pace by time, not by skipping frames: a skipped frame on a static page (one hover repaint) never arrives, while the host holds the newest paced frame.
         everyNthFrame: 1,
         minFrameIntervalMs: 33
@@ -174,15 +182,23 @@ function dispatchScreencastResponse(
     events.pagePrompts?.closeAll()
     events.onEnded()
   } else if (event.type === 'dialog') {
-    events.javaScriptDialog.show(event, dialogPage)
+    events.javaScriptDialog.show(event, dialogPage, response._meta.runtimeId)
   } else if (event.type === 'dialogClosed') {
     events.javaScriptDialog.close()
   } else if (event.type === 'driver') {
     events.onDriver?.(event)
   } else if (event.type === 'pointer') {
     events.onPointer?.(event.pointer)
+  } else if (event.type === 'agentCursor') {
+    events.onAgentCursor?.(event.point)
+  } else if (event.type === 'contextMenu') {
+    events.onContextMenu?.(event)
+  } else if (event.type === 'fileChooser') {
+    events.pagePrompts?.chooseFiles(event.request, dialogPage, response._meta.runtimeId)
+  } else if (event.type === 'fileChooserClosed') {
+    events.pagePrompts?.close(event.requestId)
   } else if (event.type === 'pagePrompt') {
-    events.pagePrompts?.show(event.request, dialogPage)
+    events.pagePrompts?.show(event.request, dialogPage, response._meta.runtimeId)
   } else if (event.type === 'pagePromptClosed') {
     events.pagePrompts?.close(event.requestId)
   } else if (event.type === 'downloadRequested' || event.type === 'downloadFinished') {

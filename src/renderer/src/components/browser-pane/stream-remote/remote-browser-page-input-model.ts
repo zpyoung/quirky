@@ -1,3 +1,9 @@
+import { z } from 'zod'
+import {
+  normalizeBrowserNavigationUrl,
+  redactKagiSessionToken
+} from '../../../../../shared/browser-url'
+import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser-screencast-protocol'
 import type { BrowserTabInfo } from '../../../../../shared/runtime-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
@@ -20,14 +26,6 @@ export function decodeRemoteBrowserFrameUrl(url: string): Promise<void> {
     image.onload = () => resolve()
     image.onerror = () => reject(new Error('Remote browser frame failed to decode.'))
   })
-}
-
-export type RemoteBrowserContextMenu = {
-  x: number
-  y: number
-  linkUrl: string | null
-  pageUrl: string
-  selectionText: string
 }
 
 export const REMOTE_BROWSER_FIND_UNAVAILABLE_NOTICE_ID = 'remote-browser-find-unavailable'
@@ -99,46 +97,101 @@ export function getRemoteBrowserHistoryMethod(
   return button === 3 ? 'browser.back' : button === 4 ? 'browser.forward' : null
 }
 
+const MAX_MENU_FIELD_CHARS = 128 * 1024
+
 export function buildRemoteContextMenuExpression(x: number, y: number): string {
   return `(() => {
-    const target = document.elementFromPoint(${JSON.stringify(x)}, ${JSON.stringify(y)});
-    const anchor = target && typeof target.closest === 'function' ? target.closest('a[href]') : null;
-    // Why: read the guest selection here so the remote/paired browser can offer
-    // the same Copy affordance as the local webview (there is no ContextMenuParams
-    // over the runtime RPC).
-    const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+    let x = ${JSON.stringify(x)};
+    let y = ${JSON.stringify(y)};
+    let doc = document;
+    let target = doc.elementFromPoint(x, y);
+    while (target?.contentDocument) {
+      const bounds = target.getBoundingClientRect();
+      x -= bounds.left + target.clientLeft;
+      y -= bounds.top + target.clientTop;
+      doc = target.contentDocument;
+      target = doc.elementFromPoint(x, y);
+    }
+    const bound = (value) => value && value.length <= ${MAX_MENU_FIELD_CHARS} ? value : '';
+    const anchor = target?.closest('a[href]');
+    const image = target?.closest('img');
+    const nonTextInputs = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'];
+    const field = target?.tagName === 'TEXTAREA' || (target?.tagName === 'INPUT' && !nonTextInputs.includes(target.type)) ? target : null;
+    let editor = field || (target?.isContentEditable ? target : null);
+    while (!field && editor?.parentElement?.isContentEditable) {
+      editor = editor.parentElement;
+    }
+    if (editor && editor !== doc.activeElement && !editor.contains(doc.activeElement)) {
+      editor.focus({ preventScroll: true });
+    }
+    const selection = doc.getSelection();
+    if (!field && editor && selection && typeof doc.caretRangeFromPoint === 'function') {
+      const inSelection = !selection.isCollapsed && selection.rangeCount > 0 &&
+        Array.prototype.some.call(selection.getRangeAt(0).getClientRects(), (rect) =>
+          x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
+      const caret = inSelection ? null : doc.caretRangeFromPoint(x, y);
+      if (caret && editor.contains(caret.startContainer)) {
+        selection.removeAllRanges();
+        selection.addRange(caret);
+      }
+    }
+    const writable = Boolean(editor) && !(field?.readOnly || field?.disabled);
+    const selectionText = field?.type === 'password' ? '' :
+      typeof field?.selectionStart === 'number'
+        ? field.value.slice(field.selectionStart, field.selectionEnd)
+        : String(selection ?? '');
     return JSON.stringify({
-      linkUrl: anchor && anchor.href ? anchor.href : null,
-      pageUrl: location.href || 'about:blank',
-      selectionText: selection ? String(selection) : ''
+      linkUrl: bound(anchor?.href),
+      pageUrl: bound(location.href),
+      imageUrl: bound(image?.currentSrc || image?.src),
+      selectionText: bound(selectionText),
+      editable: editor ? {
+        canUndo: writable && doc.queryCommandEnabled('undo'),
+        canRedo: writable && doc.queryCommandEnabled('redo'),
+        canCut: writable && Boolean(selectionText),
+        canCopy: Boolean(selectionText),
+        canPaste: writable,
+        canSelectAll: !field?.disabled
+      } : null
     });
   })()`
 }
 
+const ProbedContextMenu = z.object({
+  linkUrl: z.string().max(MAX_MENU_FIELD_CHARS).catch(''),
+  pageUrl: z.string().max(MAX_MENU_FIELD_CHARS).catch(''),
+  selectionText: z.string().max(MAX_MENU_FIELD_CHARS).catch(''),
+  imageUrl: z.string().max(MAX_MENU_FIELD_CHARS).catch(''),
+  editable: z
+    .object({
+      canUndo: z.boolean(),
+      canRedo: z.boolean(),
+      canCut: z.boolean(),
+      canCopy: z.boolean(),
+      canPaste: z.boolean(),
+      canSelectAll: z.boolean()
+    })
+    .nullable()
+    .catch(null)
+})
+
 export function readRemoteContextMenuResult(
   result: unknown
-): Pick<RemoteBrowserContextMenu, 'linkUrl' | 'pageUrl' | 'selectionText'> | null {
-  if (!result || typeof result !== 'object') {
+): Pick<
+  BrowserPageContextMenuState,
+  'linkUrl' | 'pageUrl' | 'selectionText' | 'editable' | 'image'
+> | null {
+  const parsed = ProbedContextMenu.safeParse(readRemoteBrowserEvalJson(result))
+  if (!parsed.success) {
     return null
   }
-  const raw = (result as { result?: unknown }).result
-  if (typeof raw !== 'string') {
-    return null
-  }
-  try {
-    const parsed = JSON.parse(raw) as {
-      linkUrl?: unknown
-      pageUrl?: unknown
-      selectionText?: unknown
-    }
-    return {
-      linkUrl: typeof parsed.linkUrl === 'string' && parsed.linkUrl ? parsed.linkUrl : null,
-      pageUrl:
-        typeof parsed.pageUrl === 'string' && parsed.pageUrl ? parsed.pageUrl : 'about:blank',
-      selectionText: typeof parsed.selectionText === 'string' ? parsed.selectionText : ''
-    }
-  } catch {
-    return null
+  const { linkUrl, pageUrl, selectionText, editable, imageUrl } = parsed.data
+  return {
+    linkUrl: linkUrl ? normalizeBrowserNavigationUrl(redactKagiSessionToken(linkUrl)) : null,
+    pageUrl: redactKagiSessionToken(pageUrl || 'about:blank'),
+    selectionText,
+    editable: editable ? { ...editable, spelling: { suggestions: [], misspelledWord: '' } } : null,
+    image: imageUrl ? { url: redactKagiSessionToken(imageUrl), canCopy: false } : null
   }
 }
 

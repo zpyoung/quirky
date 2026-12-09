@@ -75,7 +75,8 @@ vi.mock('./use-remote-browser-page-input', async (importOriginal) => ({
     handleRemotePointerUp: vi.fn(),
     handleRemotePointerMove: undefined,
     handleRemoteScreenshotKeyDown: mocks.handleRemoteScreenshotKeyDown,
-    handleRemoteScreenshotPaste: vi.fn()
+    handleRemoteScreenshotPaste: vi.fn(),
+    runRemoteEditCommand: vi.fn()
   })
 }))
 vi.mock('./use-remote-browser-page-wheel', () => ({ useRemoteBrowserPageWheel: vi.fn() }))
@@ -83,7 +84,8 @@ vi.mock('./remote-browser-page-context-menu', () => ({
   RemoteBrowserPageContextMenu: () => null,
   useRemoteBrowserPageContextMenu: () => ({
     contextMenu: null,
-    setContextMenu: vi.fn(),
+    dismissContextMenu: vi.fn(),
+    hostActions: {},
     handleRemoteContextMenu: vi.fn()
   })
 }))

@@ -3,6 +3,7 @@ import type { RuntimeStatus } from '../../../../../shared/runtime-types'
 import { RemoteBrowserPageSession } from './remote-browser-page-session'
 import { RemoteBrowserJavaScriptDialog } from './remote-browser-javascript-dialog'
 import { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
+import { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
 import { openRemoteBrowserScreencastStream } from './remote-browser-screencast-subscription'
 import { RemoteBrowserStreamRestartScheduler } from './remote-browser-stream-restart-scheduler'
 import { RemoteBrowserStreamLiveness } from './remote-browser-stream-liveness'
@@ -38,6 +39,7 @@ import type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-l
 export class RemoteBrowserStreamLifecycle {
   readonly tokens: RemoteBrowserOperationTokens
   readonly session: RemoteBrowserPageSession
+  readonly hostContextMenus = new RemoteBrowserHostContextMenus()
   private readonly restartScheduler: RemoteBrowserStreamRestartScheduler
   private subscription: RemoteBrowserStreamSubscription | null = null
   private streamViewportSize: RemoteBrowserViewportSize | null = null
@@ -201,6 +203,7 @@ export class RemoteBrowserStreamLifecycle {
     this.tokens.supersedeOperations()
     this.tokens.supersedeStream()
     this.tokens.releaseStreamToken()
+    this.hostContextMenus.setSubscription(null)
     this.streamViewportSize = null
     this.liveness.clear()
     this.restartScheduler.cancel()
@@ -213,6 +216,7 @@ export class RemoteBrowserStreamLifecycle {
     this.tokens.supersedeOperations()
     this.tokens.supersedeStream()
     this.tokens.releaseStreamToken()
+    this.hostContextMenus.setSubscription(null)
     this.liveness.clear()
     const previous = this.subscription
     this.subscription = null
@@ -285,12 +289,15 @@ export class RemoteBrowserStreamLifecycle {
             // 'live' carries no notice, so a toast the retry already healed cannot survive
             // (STA-3483).
             this.liveness.markReady()
+            this.hostContextMenus.setSubscription(event.contextMenus ? event.subscriptionId : null)
             this.setStatus(REMOTE_BROWSER_STREAM_LIVE)
             deps.applyTabInfo(event.tab)
             void deps.syncViewport(event.browserPageId).catch(() => {})
           },
           onDriver: deps.setPageDriver,
           onPointer: deps.setPagePointer,
+          onAgentCursor: deps.onAgentCursor,
+          onContextMenu: (event) => this.hostContextMenus.deliver(event),
           onEnded: () => this.handleStreamClosed(token, true),
           // Why onFailed announces a stop: the runtime reported the stream itself failed, and the
           // close below is deliberately non-restarting, so nothing else would hand the user a way
@@ -306,6 +313,7 @@ export class RemoteBrowserStreamLifecycle {
           // must still refill the budget for a stream that had been healthy.
           onTransportError: () => {
             this.liveness.stopWaitingForReady()
+            this.hostContextMenus.setSubscription(null)
             this.setStatus(remoteBrowserStreamStopped(remoteBrowserStreamLostNotice()))
           },
           onPageMissing: () => deps.closeMissingRemotePage(pageId),
@@ -322,6 +330,7 @@ export class RemoteBrowserStreamLifecycle {
       if (tokens.isCurrentStreamToken(token)) {
         this.liveness.clear()
         tokens.releaseStreamToken()
+        this.hostContextMenus.setSubscription(null)
       }
       throw error
     }
@@ -344,6 +353,7 @@ export class RemoteBrowserStreamLifecycle {
     const current = this.subscription
     this.subscription = null
     this.tokens.releaseStreamToken()
+    this.hostContextMenus.setSubscription(null)
     this.streamViewportSize = null
     // Why: navigation recreates the screencast stream; keep the last frame during restart so panes
     // don't flash the loading placeholder.

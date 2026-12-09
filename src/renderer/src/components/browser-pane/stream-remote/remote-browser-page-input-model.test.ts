@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildRemoteContextMenuExpression,
   getPositiveFiniteNumber,
   getRemoteBrowserMouseButton,
   mapRemoteBrowserClientPoint,
@@ -25,13 +24,6 @@ describe('remote browser page input model', () => {
     expect(getPositiveFiniteNumber('12')).toBeNull()
   })
 
-  it('embeds coordinates in the guest context-menu expression', () => {
-    const expression = buildRemoteContextMenuExpression(10, 20)
-    expect(expression).toContain('10')
-    expect(expression).toContain('20')
-    expect(expression).toContain('elementFromPoint')
-  })
-
   it('parses context-menu eval results and rejects junk', () => {
     expect(readRemoteContextMenuResult(null)).toBeNull()
     expect(readRemoteContextMenuResult({ result: 1 })).toBeNull()
@@ -44,14 +36,18 @@ describe('remote browser page input model', () => {
         })
       })
     ).toEqual({
-      linkUrl: 'https://example.com',
+      linkUrl: 'https://example.com/',
       pageUrl: 'https://example.com/page',
-      selectionText: 'hi'
+      selectionText: 'hi',
+      editable: null,
+      image: null
     })
     expect(readRemoteContextMenuResult({ result: JSON.stringify({ linkUrl: '' }) })).toEqual({
       linkUrl: null,
       pageUrl: 'about:blank',
-      selectionText: ''
+      selectionText: '',
+      editable: null,
+      image: null
     })
   })
 

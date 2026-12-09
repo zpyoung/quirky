@@ -240,6 +240,10 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
   getPageNavigationState(browserPageId: string) {
     return this.browserManager.getBrowserPageNavigationState(browserPageId)
   }
+
+  getPageRowFields(browserPageId: string) {
+    return this.browserManager.getBrowserPageRowFields(browserPageId)
+  }
   getActivePageId(worktreeId?: string, browserPageId?: string): string | null {
     try {
       return this.resolveCommandTarget(worktreeId, browserPageId).browserPageId

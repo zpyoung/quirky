@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Globe, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -34,9 +34,13 @@ import {
   recordRemoteBrowserInputAnchor,
   RemoteBrowserKeyboardProxy
 } from './remote-browser-keyboard-proxy'
+import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
 
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
+  attachFileDrop,
+  onWorkspaceFileDragOver,
+  onWorkspaceFileDrop,
   imageRef,
   keyboardProxyRef,
   feedbackBadgeRef,
@@ -73,6 +77,9 @@ export function RemoteBrowserPageViewport({
   annotateOverlays
 }: {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
+  attachFileDrop?: React.RefCallback<HTMLDivElement>
+  onWorkspaceFileDragOver?: React.DragEventHandler<HTMLDivElement>
+  onWorkspaceFileDrop?: React.DragEventHandler<HTMLDivElement>
   imageRef: React.RefObject<HTMLImageElement | null>
   keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
@@ -110,6 +117,8 @@ export function RemoteBrowserPageViewport({
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const hasViewportPreset = Boolean(browserTab.viewportPresetId)
+  const agentCursorHost = useCallback(() => remoteViewportRef.current, [remoteViewportRef])
+  useBrowserAgentCursor(browserTab.id, imageRef, agentCursorHost)
   const [pointerOnFrame, setPointerOnFrame] = useState(false)
   const cursor = pagePointer?.cursor
   const remoteFrameStyle = useMemo(
@@ -135,7 +144,9 @@ export function RemoteBrowserPageViewport({
 
   return (
     <div
-      ref={remoteViewportRef}
+      ref={attachFileDrop ?? remoteViewportRef}
+      onDragOver={onWorkspaceFileDragOver}
+      onDrop={onWorkspaceFileDrop}
       tabIndex={-1}
       onPointerDownCapture={recordRemoteBrowserInputAnchor}
       // Why a size container: the frame letterboxes itself in cq units of this pane.
@@ -166,6 +177,7 @@ export function RemoteBrowserPageViewport({
           onPointerEnter={() => setPointerOnFrame(true)}
           onPointerLeave={() => setPointerOnFrame(false)}
           onPointerCancel={handleRemotePointerUp}
+          onLostPointerCapture={handleRemotePointerUp}
           onPointerMove={handleRemotePointerMove}
           onPointerUp={handleRemotePointerUp}
           onContextMenu={handleRemoteContextMenu}

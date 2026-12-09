@@ -5,6 +5,14 @@ import type {
 } from '../../../../../shared/browser-page-prompt'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
+import type { BrowserViewerFileChooserRequest } from '../../../../../shared/browser-viewer-file-transfer'
+import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'
+import {
+  finishRemoteBrowserFiles,
+  pickRemoteBrowserFiles,
+  reportRemoteBrowserFileFailure,
+  uploadRemoteBrowserFiles
+} from './remote-browser-viewer-files'
 
 type StreamedPrompt = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
 
@@ -22,10 +30,11 @@ export class RemoteBrowserPagePrompts {
     private readonly callRpc: RemoteBrowserRpcCall
   ) {}
 
-  show(request: StreamedPrompt, { target }: RemoteBrowserDialogPage): void {
-    if (this.pending.has(request.requestId)) {
+  show(request: StreamedPrompt, { target }: RemoteBrowserDialogPage, runtimeId: string): void {
+    if (target.kind !== 'environment' || this.pending.has(request.requestId)) {
       return
     }
+    const pairingRevision = getRuntimeEnvironmentRevision(target.environmentId)
     const prompt = new AbortController()
     this.pending.set(request.requestId, prompt)
     void this.asks
@@ -38,7 +47,12 @@ export class RemoteBrowserPagePrompts {
           target,
           'browser.pagePromptAnswer',
           { requestId: request.requestId, answer },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
+          {
+            timeoutMs: 15_000,
+            suppressFeatureInteraction: true,
+            expectedEnvironmentRuntimeId: runtimeId,
+            expectedEnvironmentPairingRevision: pairingRevision
+          }
         )
         if (result === 'failed') {
           this.asks.reportFailed(request)
@@ -59,6 +73,44 @@ export class RemoteBrowserPagePrompts {
           this.pending.delete(request.requestId)
         }
       })
+  }
+
+  chooseFiles(
+    { requestId, multiple }: BrowserViewerFileChooserRequest,
+    { target }: RemoteBrowserDialogPage,
+    runtimeId: string
+  ): void {
+    if (target.kind !== 'environment' || this.pending.has(requestId)) {
+      return
+    }
+    const prompt = new AbortController()
+    this.pending.set(requestId, prompt)
+    const request = {
+      target,
+      requestId,
+      runtimeId,
+      pairingRevision: getRuntimeEnvironmentRevision(target.environmentId)
+    }
+    void (async () => {
+      try {
+        const files = await pickRemoteBrowserFiles(multiple)
+        prompt.signal.throwIfAborted()
+        const accepted = await uploadRemoteBrowserFiles(this.callRpc, request, files, () =>
+          prompt.signal.throwIfAborted()
+        )
+        prompt.signal.throwIfAborted()
+        await finishRemoteBrowserFiles(this.callRpc, request, accepted)
+      } catch (error) {
+        if (!prompt.signal.aborted) {
+          reportRemoteBrowserFileFailure(error)
+          void finishRemoteBrowserFiles(this.callRpc, request, false).catch(() => undefined)
+        }
+      } finally {
+        if (this.pending.get(requestId) === prompt) {
+          this.pending.delete(requestId)
+        }
+      }
+    })()
   }
 
   close(requestId: string): void {

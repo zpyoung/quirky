@@ -1,4 +1,5 @@
 import { redactBrowserMetadata } from '../../../../shared/browser-metadata-redaction'
+import { browserNavigationLeavesFaviconOrigin } from '../../../../shared/browser-favicon-url'
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionTabsResult
@@ -166,8 +167,15 @@ export function resolveMirroredBrowserPageContent(
     loading: tab.loading,
     canGoBack: tab.canGoBack,
     canGoForward: tab.canGoForward,
-    // Old hosts omit the field; keep what this client already has.
-    faviconUrl: tab.faviconUrl === undefined ? (existingPage?.faviconUrl ?? null) : tab.faviconUrl
+    // An older host may omit the icon, but navigation to another site still invalidates it.
+    faviconUrl:
+      tab.faviconUrl === undefined
+        ? existingPage?.faviconUrl &&
+          (existingPage.url === tab.url ||
+            !browserNavigationLeavesFaviconOrigin(existingPage.url, tab.url))
+          ? existingPage.faviconUrl
+          : null
+        : tab.faviconUrl
   }
 }
 
@@ -262,6 +270,9 @@ export function buildMirroredBrowserTabs(
       workspace,
       page,
       certificateFailure: tab.certificateFailure ?? null,
+      audible: tab.audible === true,
+      audioMuted: tab.audioMuted === true,
+      agentDriving: tab.agentDriving === true,
       remotePageId: tab.browserPageId,
       ...(tab.browserProfileId ? { browserProfileId: tab.browserProfileId } : {}),
       ...(tab.placement ? { placement: tab.placement } : {}),

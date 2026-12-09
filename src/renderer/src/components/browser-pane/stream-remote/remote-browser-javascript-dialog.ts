@@ -6,6 +6,7 @@ import type {
 } from '../../../../../shared/browser-javascript-dialog'
 import type { BrowserScreencastDialogResult } from '../../../../../shared/runtime-browser-contracts'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
+import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'
 
 export type RemoteBrowserJavaScriptDialogAsk = (
   dialog: BrowserJavaScriptDialogPrompt,
@@ -38,18 +39,25 @@ export class RemoteBrowserJavaScriptDialog {
     }
   ) {}
 
-  show(event: BrowserScreencastDialogResult, page: RemoteBrowserDialogPage): void {
+  show(
+    event: BrowserScreencastDialogResult,
+    page: RemoteBrowserDialogPage,
+    runtimeId: string
+  ): void {
     const dialog = toJavaScriptDialog(event)
     // The host repeats the dialog it still holds when a turned-away nested one closes.
-    if (!dialog || this.open) {
+    if (!dialog || this.open || page.target.kind !== 'environment') {
       return
     }
     const open = new AbortController()
+    const pairingRevision = getRuntimeEnvironmentRevision(page.target.environmentId)
     this.open = open
     // The stream reports no frame origin, so the title can't name one.
     void this.deps.askJavaScriptDialog({ ...dialog, origin: null }, open.signal).then((answer) => {
       if (!open.signal.aborted) {
-        void this.answerOnHost(page, answer, open.signal).catch(() => {})
+        void this.answerOnHost(page, answer, open.signal, runtimeId, pairingRevision).catch(
+          () => {}
+        )
       }
     })
   }
@@ -65,10 +73,18 @@ export class RemoteBrowserJavaScriptDialog {
     { target, worktree, pageId }: RemoteBrowserDialogPage,
     answer: BrowserJavaScriptDialogAnswer | null,
     // Closing it elsewhere first must not let this answer reach the page's next dialog.
-    signal: AbortSignal
+    signal: AbortSignal,
+    runtimeId: string,
+    pairingRevision: number | undefined
   ): Promise<unknown> {
     const params = { worktree, page: pageId }
-    const options = { timeoutMs: 15_000, suppressFeatureInteraction: true, signal }
+    const options = {
+      timeoutMs: 15_000,
+      suppressFeatureInteraction: true,
+      signal,
+      expectedEnvironmentRuntimeId: runtimeId,
+      expectedEnvironmentPairingRevision: pairingRevision
+    }
     return answer?.accept
       ? this.deps.callRpc(
           target,

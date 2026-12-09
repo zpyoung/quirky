@@ -22,6 +22,7 @@ import { useRestoredClientHostedRecoveryWindow } from './restored-client-hosted-
 import { useClientHostedBrowserAnnotate } from './annotate/use-client-hosted-browser-annotate'
 import BrowserFind from './assemble-chrome/BrowserFind'
 import { BrowserChromeToolbar } from './assemble-chrome/browser-chrome-toolbar'
+import { RemoteHostBrowserControlBanner } from './assemble-chrome/remote-host-browser-control-banner'
 import { BrowserPageStateChips } from './assemble-chrome/browser-address-chips'
 import { BrowserReloadControl } from './assemble-chrome/browser-reload-control'
 import BrowserAddressBar from './assemble-chrome/BrowserAddressBar'
@@ -45,6 +46,10 @@ import { useBrowserPageReloadActions } from './navigate/use-browser-page-reload-
 import { resolveActiveBrowserLoadFailure } from './navigate/browser-load-failure-for-url'
 import { createGuestHistoryVisitCounter } from './client-hosted-guest-history'
 import { consumeBrowserPageDeferredNavigation } from './navigate/browser-page-deferred-navigation'
+import {
+  browserNavigationLeavesFaviconOrigin,
+  pickDisplayableFaviconUrl
+} from '../../../../shared/browser-favicon-url'
 import {
   getBrowserDisplayTitle,
   isChromiumErrorPage,
@@ -87,6 +92,7 @@ export function ClientHostedBrowserPagePane({
   // writes that back, which also deletes the page's certificate record.
   const activeLoadFailureRef = useRef<BrowserLoadError | null>(browserTab.loadError ?? null)
   const browserTabUrlRef = useRef(browserTab.url)
+  const faviconUrlRef = useRef(browserTab.faviconUrl)
   const onUpdatePageStateRef = useRef(onUpdatePageState)
   const isActiveRef = useRef(isActive)
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
@@ -310,6 +316,17 @@ export function ClientHostedBrowserPagePane({
       effectiveAttachedUrl
     )
     const countsHistoryVisit = createGuestHistoryVisitCounter()
+    let faviconPageUrl = savedDestinationUrl ?? effectiveAttachedUrl
+    const clearFaviconOnOriginChange = (url: string): void => {
+      if (
+        faviconUrlRef.current &&
+        url !== faviconPageUrl &&
+        browserNavigationLeavesFaviconOrigin(faviconPageUrl, url)
+      ) {
+        faviconUrlRef.current = null
+        updatePageStateFromGuest(browserTab.id, { faviconUrl: null })
+      }
+    }
     const syncNavigation = (event?: Event): void => {
       const eventUrl = (event as (Event & { url?: string }) | undefined)?.url
       const metadata = readBrowserClientPageGuestMetadataIfLive(webview, eventUrl)
@@ -345,6 +362,8 @@ export function ClientHostedBrowserPagePane({
         })
         return
       }
+      clearFaviconOnOriginChange(metadata.url)
+      faviconPageUrl = metadata.url
       // URL writes clear certificate challenges, so preserve them while a failure stands.
       if (!activeLoadFailure) {
         setUrlFromGuest(browserTab.id, metadata.url, {
@@ -363,7 +382,7 @@ export function ClientHostedBrowserPagePane({
       recordHistoryFromGuest(
         metadata.url,
         getBrowserDisplayTitle(metadata.title, metadata.url),
-        undefined,
+        faviconUrlRef.current ?? undefined,
         { bump: countsHistoryVisit(event?.type, metadata.url) }
       )
       setAddressBarValueFromPage(toDisplayUrl(metadata.url))
@@ -372,6 +391,7 @@ export function ClientHostedBrowserPagePane({
       if (!isPageDocumentNavigationStart(event)) {
         return
       }
+      clearFaviconOnOriginChange(event.url)
       // Why: a standing failure (and its auto-retry) stays up until a load commits or fails anew.
       updatePageStateFromGuest(browserTab.id, { loading: true })
       const startMetadata = readBrowserClientPageGuestMetadataIfLive(webview, undefined, true)
@@ -388,6 +408,39 @@ export function ClientHostedBrowserPagePane({
       }
       publisher.publish(startMetadata)
     }
+    const onRedirect = (event: Electron.DidRedirectNavigationEvent): void => {
+      if (isPageDocumentNavigationStart(event)) {
+        clearFaviconOnOriginChange(event.url)
+      }
+    }
+    const onFavicon = (event: Electron.PageFaviconUpdatedEvent): void => {
+      const faviconUrl = pickDisplayableFaviconUrl(event.favicons)
+      if (faviconUrl === faviconUrlRef.current) {
+        return
+      }
+      const metadata = readBrowserClientPageGuestMetadataIfLive(webview)
+      if (!metadata) {
+        guestLoss.lose('unreadable')
+        return
+      }
+      if (
+        metadata.url !== faviconPageUrl ||
+        isBlankBrowserUrl(metadata.url) ||
+        isChromiumErrorPage(metadata.url)
+      ) {
+        return
+      }
+      faviconUrlRef.current = faviconUrl
+      updatePageStateFromGuest(browserTab.id, { faviconUrl })
+      if (faviconUrl) {
+        recordHistoryFromGuest(
+          metadata.url,
+          getBrowserDisplayTitle(metadata.title, metadata.url),
+          faviconUrl,
+          { bump: false }
+        )
+      }
+    }
     const onFailLoad = createBrowserClientPageLoadFailureHandler(
       webview,
       () => guestLoss.lose('unreadable'),
@@ -399,10 +452,12 @@ export function ClientHostedBrowserPagePane({
     const onDomReady = () => applyGuestViewport(true)
     const cleanupGuest = (): void => {
       webview.removeEventListener('did-start-navigation', onStart)
+      webview.removeEventListener('did-redirect-navigation', onRedirect)
       webview.removeEventListener('did-stop-loading', syncNavigation)
       webview.removeEventListener('did-navigate', syncNavigation)
       webview.removeEventListener('did-navigate-in-page', syncNavigation)
       webview.removeEventListener('page-title-updated', syncNavigation)
+      webview.removeEventListener('page-favicon-updated', onFavicon)
       webview.removeEventListener('did-fail-load', onFailLoad)
       webview.removeEventListener('dom-ready', onDomReady)
       unbindAnnotationDocument()
@@ -413,10 +468,12 @@ export function ClientHostedBrowserPagePane({
     }
     releaseGuest = cleanupGuest
     webview.addEventListener('did-start-navigation', onStart)
+    webview.addEventListener('did-redirect-navigation', onRedirect)
     webview.addEventListener('did-stop-loading', syncNavigation)
     webview.addEventListener('did-navigate', syncNavigation)
     webview.addEventListener('did-navigate-in-page', syncNavigation)
     webview.addEventListener('page-title-updated', syncNavigation)
+    webview.addEventListener('page-favicon-updated', onFavicon)
     webview.addEventListener('did-fail-load', onFailLoad)
     webview.addEventListener('dom-ready', onDomReady)
     syncNavigation()
@@ -456,6 +513,7 @@ export function ClientHostedBrowserPagePane({
       />
       <div data-contextual-tour-target="client-hosted-browser-controls">
         <BrowserChromeToolbar
+          closeTabOwner={{ worktreeId, browserPageId: browserTab.id }}
           controls={{
             canGoBack: browserTab.canGoBack,
             canGoForward: browserTab.canGoForward,
@@ -536,6 +594,7 @@ export function ClientHostedBrowserPagePane({
           )}
         />
       </div>
+      {isActive ? <RemoteHostBrowserControlBanner browserPageId={browserTab.id} /> : null}
       {banner}
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div

@@ -73,12 +73,9 @@ export type BrowserDownloadFinishedEvent = {
   error: string | null
 }
 
-export type BrowserContextMenuRequestedEvent = {
-  browserPageId: string
+export type BrowserContextMenuTarget = {
   x: number
   y: number
-  screenX: number
-  screenY: number
   pageUrl: string
   linkUrl: string | null
   selectionText: string
@@ -96,6 +93,19 @@ export type BrowserContextMenuRequestedEvent = {
   } | null
   /** Null unless the click landed on an image. `url` is the raw src, which may be data: or blob:. */
   image: { url: string; canCopy: boolean } | null
+}
+
+export type BrowserContextMenuRequestedEvent = BrowserContextMenuTarget & {
+  browserPageId: string
+  screenX: number
+  screenY: number
+}
+
+export type BrowserContextMenuPress = {
+  subscriptionId: string
+  requestId: string
+  x: number
+  y: number
 }
 
 export type ContextMenuSpelling = {

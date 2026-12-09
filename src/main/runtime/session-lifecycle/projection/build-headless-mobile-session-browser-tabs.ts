@@ -64,6 +64,7 @@ export abstract class QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs ext
         canGoBack: navigation?.canGoBack ?? false,
         canGoForward: navigation?.canGoForward ?? false,
         faviconUrl: this.agentBrowserBridge?.getRemoteTabFaviconUrl(tab.browserPageId) ?? null,
+        ...this.agentBrowserBridge?.getPageRowFields?.(tab.browserPageId),
         loadError: tab.loadError ?? undefined,
         certificateFailure: tab.certificateFailure ?? undefined,
         ...(persistedProps ? { color: persistedProps.color } : {}),

@@ -1,13 +1,11 @@
-import { Fragment, type MutableRefObject } from 'react'
+import { Fragment } from 'react'
 import { useAppStore } from '@/store'
 import { isMac } from '@/app-shell/app-window-chrome'
 import { translate } from '@/i18n/i18n'
-import { openUrlInTabBesideBrowserPage } from '@/lib/browser-page-tab-opening'
 import {
   buildSearchUrl,
   DEFAULT_SEARCH_ENGINE,
   normalizeBrowserNavigationUrl,
-  normalizeExternalBrowserUrl,
   SEARCH_ENGINE_LABELS,
   type SearchEngine
 } from '../../../../../shared/browser-url'
@@ -16,13 +14,34 @@ import type { BrowserPageContextMenuState } from '../describe-page/browser-page-
 // `focus:` rather than `focus-visible:` — items are only ever focused programmatically
 // while the menu is open, so every focus here is keyboard navigation.
 const MENU_ITEM_CLASS =
-  'relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 focus:bg-black/8 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-white/14 dark:focus:bg-white/14'
+  'relative flex w-full cursor-default items-center gap-2 rounded-sm px-2 py-0.5 text-xs leading-5 font-medium outline-none select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground disabled:pointer-events-none disabled:opacity-50'
 
 const SEARCH_LABEL_MAX_CHARS = 32
 
 type MenuItem = { label: string; disabled?: boolean; run: () => void }
 
-type EditCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'selectAll'
+export type BrowserPageEditCommand =
+  | 'undo'
+  | 'redo'
+  | 'cut'
+  | 'copy'
+  | 'paste'
+  | 'pasteAndMatchStyle'
+  | 'selectAll'
+
+export type BrowserPageContextMenuActions = {
+  edit: (command: BrowserPageEditCommand) => void
+  replaceMisspelling?: (word: string) => void
+  addWordToDictionary?: (word: string) => void
+  openInNewTab: (url: string, activate: boolean) => void
+  externalUrl: (url: string) => string | null
+  saveImage?: (url: string) => void
+  copyImage?: () => void
+  inspect?: () => void
+  goBack: () => void
+  goForward: () => void
+  reload: () => void
+}
 
 function searchLabelText(selection: string): string {
   const collapsed = selection.replace(/\s+/g, ' ').trim()
@@ -31,14 +50,11 @@ function searchLabelText(selection: string): string {
     : collapsed
 }
 
-type BrowserPageContextMenuItemsProps = {
+export type BrowserPageContextMenuItemsProps = {
   menu: BrowserPageContextMenuState
-  browserPageId: string
-  worktreeId: string
   canGoBack: boolean
   canGoForward: boolean
-  webviewRef: MutableRefObject<Electron.WebviewTag | null>
-  onReload: () => void
+  actions: BrowserPageContextMenuActions
   onClose: () => void
 }
 
@@ -48,16 +64,13 @@ type BrowserPageContextMenuItemsProps = {
  */
 function buildMenuSections({
   menu,
-  browserPageId,
-  worktreeId,
   canGoBack,
   canGoForward,
-  webviewRef,
-  onReload,
+  actions,
   onClose,
   searchEngine
 }: BrowserPageContextMenuItemsProps & { searchEngine: SearchEngine }): MenuItem[][] {
-  const { editable, image, linkUrl, pageUrl, pagePoint } = menu
+  const { editable, image, linkUrl, pageUrl } = menu
   const selectionText = menu.selectionText.trim() ? menu.selectionText : ''
 
   const item = (label: string, run: () => void, disabled = false): MenuItem => ({
@@ -69,38 +82,39 @@ function buildMenuSections({
     }
   })
   // Why close first: closing hands focus back to the guest, which edit commands act on.
-  const editItem = (label: string, command: EditCommand, enabled: boolean): MenuItem => ({
+  const editItem = (
+    label: string,
+    command: BrowserPageEditCommand,
+    enabled: boolean
+  ): MenuItem => ({
     label,
     disabled: !enabled,
     run: () => {
       onClose()
-      webviewRef.current?.[command]()
+      actions.edit(command)
     }
   })
-  const openInNewTab = (url: string, activate: boolean): void => {
-    openUrlInTabBesideBrowserPage({ sourcePageId: browserPageId, worktreeId, url, activate })
+  const externalItem = (label: string, url: string): MenuItem[] => {
+    const target = actions.externalUrl(url)
+    return target ? [item(label, () => void window.api.shell.openUrl(target))] : []
   }
-  const openExternally = (url: string): void => {
-    const targetUrl = normalizeExternalBrowserUrl(url)
-    if (targetUrl) {
-      void window.api.shell.openUrl(targetUrl)
-    }
-  }
+  const { replaceMisspelling, addWordToDictionary, saveImage, copyImage, inspect } = actions
 
   const sections: MenuItem[][] = []
   if (editable) {
     const { suggestions, misspelledWord } = editable.spelling
     sections.push([
-      ...suggestions.map((word) => item(word, () => webviewRef.current?.replaceMisspelling(word))),
-      ...(misspelledWord
+      ...(replaceMisspelling
+        ? suggestions.map((word) => item(word, () => replaceMisspelling(word)))
+        : []),
+      ...(misspelledWord && addWordToDictionary
         ? [
             item(
               translate(
                 'auto.components.browser.pane.BrowserPane.addToDictionary',
                 'Add to Dictionary'
               ),
-              () =>
-                void window.api.browser.addWordToDictionary({ browserPageId, word: misspelledWord })
+              () => addWordToDictionary(misspelledWord)
             )
           ]
         : [])
@@ -160,14 +174,14 @@ function buildMenuSections({
           'auto.components.browser.pane.BrowserPane.b5b87d6cbb',
           'Open Link In Quirky Browser'
         ),
-        () => openInNewTab(linkUrl, false)
+        () => actions.openInNewTab(linkUrl, false)
       ),
-      item(
+      ...externalItem(
         translate(
           'auto.components.browser.pane.BrowserPane.8ce4f6b12e',
           'Open Link In Default Browser'
         ),
-        () => openExternally(linkUrl)
+        linkUrl
       ),
       item(
         translate('auto.components.browser.pane.BrowserPane.efb0e8f7f3', 'Copy Link Address'),
@@ -186,20 +200,27 @@ function buildMenuSections({
                 'auto.components.browser.pane.BrowserPane.openImageInNewTab',
                 'Open Image in New Tab'
               ),
-              () => openInNewTab(openableImageUrl, false)
+              () => actions.openInNewTab(openableImageUrl, false)
             )
           ]
         : []),
-      // Why: the guest's own download path applies the page's download rules (local Downloads,
-      // or the remote workspace for client-hosted pages) instead of a second save flow.
-      item(translate('auto.components.browser.pane.BrowserPane.saveImage', 'Save Image'), () =>
-        webviewRef.current?.downloadURL(image.url)
-      ),
-      item(
-        translate('auto.components.browser.pane.BrowserPane.copyImage', 'Copy Image'),
-        () => void window.api.browser.copyImageAt({ browserPageId, point: pagePoint }),
-        !image.canCopy
-      ),
+      ...(saveImage
+        ? [
+            item(
+              translate('auto.components.browser.pane.BrowserPane.saveImage', 'Save Image'),
+              () => saveImage(image.url)
+            )
+          ]
+        : []),
+      ...(copyImage
+        ? [
+            item(
+              translate('auto.components.browser.pane.BrowserPane.copyImage', 'Copy Image'),
+              copyImage,
+              !image.canCopy
+            )
+          ]
+        : []),
       item(
         translate(
           'auto.components.browser.pane.BrowserPane.copyImageAddress',
@@ -235,7 +256,7 @@ function buildMenuSections({
           const url = buildSearchUrl(selectionText.trim(), searchEngine, {
             kagiSessionLink: browserKagiSessionLink
           })
-          openInNewTab(url, true)
+          actions.openInNewTab(url, true)
         }
       )
     ])
@@ -244,36 +265,42 @@ function buildMenuSections({
     sections.push([
       item(
         translate('auto.components.browser.pane.BrowserPane.40edfa75cb', 'Back'),
-        () => webviewRef.current?.goBack(),
+        actions.goBack,
         !canGoBack
       ),
       item(
         translate('auto.components.browser.pane.BrowserPane.250a9b3e42', 'Forward'),
-        () => webviewRef.current?.goForward(),
+        actions.goForward,
         !canGoForward
       ),
-      item(translate('auto.components.browser.pane.BrowserPane.0e080d820e', 'Reload'), onReload)
+      item(
+        translate('auto.components.browser.pane.BrowserPane.0e080d820e', 'Reload'),
+        actions.reload
+      )
     ])
     sections.push([
-      item(
+      ...externalItem(
         translate(
           'auto.components.browser.pane.BrowserPane.f7ab83f7ed',
           'Open Page In Default Browser'
         ),
-        () => openExternally(pageUrl)
+        pageUrl
       ),
-      item(
-        translate('auto.components.browser.pane.BrowserPane.1b179ab561', 'Copy Page URL'),
-        () => void window.api.ui.writeClipboardText(pageUrl)
-      )
+      ...(pageUrl
+        ? [
+            item(
+              translate('auto.components.browser.pane.BrowserPane.1b179ab561', 'Copy Page URL'),
+              () => void window.api.ui.writeClipboardText(pageUrl)
+            )
+          ]
+        : [])
     ])
   }
-  sections.push([
-    item(
-      translate('auto.components.browser.pane.BrowserPane.inspect', 'Inspect'),
-      () => void window.api.browser.openDevTools({ browserPageId, inspectAt: pagePoint })
-    )
-  ])
+  if (inspect) {
+    sections.push([
+      item(translate('auto.components.browser.pane.BrowserPane.inspect', 'Inspect'), inspect)
+    ])
+  }
 
   return sections.filter((section) => section.length > 0)
 }

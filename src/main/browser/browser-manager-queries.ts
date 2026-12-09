@@ -137,6 +137,25 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     return { loading: guest.isLoadingMainFrame(), ...readGuestNavigationState(guest) }
   }
 
+  getBrowserPageRowFields(browserPageId: string): {
+    audible?: true
+    audioMuted?: true
+    agentDriving?: true
+  } {
+    const guestId =
+      this.webContentsIdByTabId.get(browserPageId) ??
+      this.resolvePopupPageWebContentsId(browserPageId)
+    const guest = guestId == null ? null : webContents.fromId(guestId)
+    if (!guest || guest.isDestroyed()) {
+      return {}
+    }
+    return {
+      ...(guest.isCurrentlyAudible() ? { audible: true } : {}),
+      ...(guest.isAudioMuted() ? { audioMuted: true } : {}),
+      ...(this.isAgentUsingPage(browserPageId) ? { agentDriving: true } : {})
+    }
+  }
+
   getBrowserPageCertificateFailure(browserPageId: string): BrowserCertificateFailure | null {
     return this.certificateTrustController?.getFailure(browserPageId) ?? null
   }

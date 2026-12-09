@@ -20,7 +20,7 @@ import {
 import { assertUploadFilesExist } from './browser-upload-files'
 import type { WebContents } from 'electron'
 import type { CapturedElement } from './cdp-element-capture'
-import { interceptFileChooser, type OpenedFileChooser } from './guest-file-chooser'
+import { interceptFileChooser, type OpenedFileChooser } from './guest-file-chooser-interception'
 import { readRecord, readString } from './guest-frame-input-sessions'
 import {
   agentBrowserWaitArguments,

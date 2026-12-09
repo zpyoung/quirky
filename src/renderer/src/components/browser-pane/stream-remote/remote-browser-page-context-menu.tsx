@@ -1,28 +1,36 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { translate } from '@/i18n/i18n'
-import {
-  normalizeExternalBrowserUrl,
-  redactKagiSessionToken
-} from '../../../../../shared/browser-url'
+import { getShortcutPlatform } from '@/hooks/useShortcutLabel'
+import { redactKagiSessionToken } from '../../../../../shared/browser-url'
+import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
+import type { BrowserPageContextMenuActions } from '../assemble-chrome/browser-page-context-menu-items'
+import { BrowserPageContextMenuSurface } from '../assemble-chrome/browser-page-context-menu-surface'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RunRemoteBrowserEditCommand } from './use-remote-browser-page-keyboard'
+import {
+  remoteBrowserPageMenuActions,
+  type RemoteBrowserHostMenuActions
+} from './remote-browser-page-menu-actions'
 import {
   buildRemoteContextMenuExpression,
   readRemoteContextMenuResult,
-  type RemoteBrowserContextMenu,
   type RemoteBrowserPaneNotice,
   type RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
+
+type RemoteBrowserContextMenuState = BrowserPageContextMenuState & {
+  requestId?: string
+  history?: { canGoBack: boolean; canGoForward: boolean }
+}
 
 export function useRemoteBrowserPageContextMenu({
   busy,
   pagePointerOwned,
   browserTabUrl,
   imageRef,
+  keyboardProxyRef,
   runtimeTarget,
   lifecycle,
   runtimeWorktree,
@@ -35,10 +43,10 @@ export function useRemoteBrowserPageContextMenu({
   setPaneNotice
 }: {
   busy: boolean
-  /** The picker owns right-click while armed. */
   pagePointerOwned: boolean
   browserTabUrl: string
   imageRef: React.RefObject<HTMLImageElement | null>
+  keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
@@ -53,54 +61,93 @@ export function useRemoteBrowserPageContextMenu({
   mountedRef: React.RefObject<boolean>
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
 }): {
-  contextMenu: RemoteBrowserContextMenu | null
-  setContextMenu: React.Dispatch<React.SetStateAction<RemoteBrowserContextMenu | null>>
+  contextMenu: RemoteBrowserContextMenuState | null
+  dismissContextMenu: () => void
+  hostActions: RemoteBrowserHostMenuActions
   handleRemoteContextMenu: (event: React.MouseEvent<HTMLImageElement>) => void
 } {
-  const [contextMenu, setContextMenu] = useState<RemoteBrowserContextMenu | null>(null)
+  const [contextMenu, setContextMenu] = useState<RemoteBrowserContextMenuState | null>(null)
+  const pendingProbe = useRef<RemoteBrowserContextMenuState | null>(null)
+  const dismissContextMenu = useCallback((): void => {
+    pendingProbe.current = null
+    setContextMenu(null)
+    const keyboardTarget = keyboardProxyRef.current ?? imageRef.current
+    keyboardTarget?.focus({ preventScroll: true })
+  }, [imageRef, keyboardProxyRef])
+  const hostContextMenus = lifecycle.hostContextMenus
+  const mayOpenMenu = useEffectEvent(() => !busy && !pagePointerOwned && mountedRef.current)
+  const clearNotice = useEffectEvent(() => setPaneNotice(null))
 
   useEffect(() => {
-    if (!contextMenu) {
-      return
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
+    hostContextMenus.setListener((report) => {
+      pendingProbe.current = null
+      if (!report) {
         setContextMenu(null)
+        return
       }
+      if (!mayOpenMenu()) {
+        return
+      }
+      const { menu, requestId, clientX, clientY } = report
+      clearNotice()
+      setContextMenu({
+        ...menu,
+        x: clientX,
+        y: clientY,
+        pagePoint: { x: menu.x, y: menu.y },
+        requestId,
+        history: { canGoBack: menu.canGoBack, canGoForward: menu.canGoForward }
+      })
+    })
+    return () => hostContextMenus.setListener(null)
+  }, [hostContextMenus])
+
+  useEffect(() => {
+    if (busy || pagePointerOwned) {
+      pendingProbe.current = null
+      setContextMenu(null)
+      hostContextMenus.clearPress()
     }
-    addAppKeyListener('keydown', handleKeyDown)
-    return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [contextMenu])
+  }, [busy, hostContextMenus, pagePointerOwned])
+
+  useEffect(() => {
+    pendingProbe.current = null
+    setContextMenu(null)
+  }, [browserTabUrl])
 
   const handleRemoteContextMenu = (event: React.MouseEvent<HTMLImageElement>): void => {
-    if (pagePointerOwned) {
-      event.preventDefault()
+    event.preventDefault()
+    if (busy || pagePointerOwned) {
       return
     }
-    if (busy) {
+    const pointerGesture =
+      event.button === 2 || (event.ctrlKey && getShortcutPlatform() === 'darwin')
+    if (hostContextMenus.supported && pointerGesture) {
+      // A canceled page contextmenu event shows only whatever the page itself drew.
       return
     }
     const target = runtimeTarget()
     const pageId = lifecycle.tokens.remotePage
+    const token = pageId ? createRemoteOperationToken(pageId) : null
     const point = getRemoteImagePoint(event)
-    if (!target || !pageId || !point) {
+    if (!target || !pageId || !token || !point) {
       return
     }
-    event.preventDefault()
-    imageRef.current?.focus()
     setPaneNotice(null)
-    setContextMenu({
+    const menu: RemoteBrowserContextMenuState = {
       x: event.clientX,
       y: event.clientY,
+      pagePoint: point,
       linkUrl: null,
-      pageUrl: browserTabUrl || 'about:blank',
-      // Why: filled in below once the async eval reads the guest selection.
-      selectionText: ''
-    })
-    enqueueRemoteInput(async () => {
-      const operationToken = createRemoteOperationToken(pageId)
-      if (!operationToken || !isCurrentRemoteOperationToken(operationToken)) {
+      pageUrl: redactKagiSessionToken(browserTabUrl || 'about:blank'),
+      selectionText: '',
+      editable: null,
+      image: null
+    }
+    pendingProbe.current = menu
+    setContextMenu(menu)
+    void enqueueRemoteInput(async () => {
+      if (pendingProbe.current !== menu || !isCurrentRemoteOperationToken(token)) {
         return
       }
       try {
@@ -115,187 +162,51 @@ export function useRemoteBrowserPageContextMenu({
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
         )
         const parsed = readRemoteContextMenuResult(result)
-        if (parsed && mountedRef.current && isCurrentRemoteOperationToken(operationToken)) {
-          setContextMenu((current) =>
-            current
-              ? {
-                  ...current,
-                  linkUrl: parsed.linkUrl,
-                  pageUrl: redactKagiSessionToken(parsed.pageUrl),
-                  selectionText: parsed.selectionText
-                }
-              : current
-          )
+        if (parsed && pendingProbe.current === menu && isCurrentRemoteOperationToken(token)) {
+          setContextMenu((current) => (current === menu ? { ...current, ...parsed } : current))
         }
       } catch (error) {
-        if (
-          isCurrentRemoteOperationToken(operationToken) &&
-          isRemoteBrowserPageMissingError(error)
-        ) {
+        if (isCurrentRemoteOperationToken(token) && isRemoteBrowserPageMissingError(error)) {
           closeMissingRemotePage(pageId)
         }
-        // Keep the basic menu open even if element inspection is unavailable.
       }
     })
   }
 
-  return { contextMenu, setContextMenu, handleRemoteContextMenu }
+  const hostActions = remoteBrowserPageMenuActions({
+    requestId: contextMenu?.requestId,
+    hasImage: Boolean(contextMenu?.image),
+    runtimeTarget,
+    remotePageId: lifecycle.tokens.remotePage,
+    runtimeWorktree,
+    enqueueRemoteInput,
+    createRemoteOperationToken,
+    isCurrentRemoteOperationToken,
+    closeMissingRemotePage,
+    setPaneNotice
+  })
+
+  return { contextMenu, dismissContextMenu, hostActions, handleRemoteContextMenu }
 }
 
 export function RemoteBrowserPageContextMenu({
   contextMenu,
   onDismiss,
-  onOpenLinkInQuirkyBrowser,
-  onNavigate
+  history,
+  actions
 }: {
-  contextMenu: RemoteBrowserContextMenu
+  contextMenu: RemoteBrowserContextMenuState
   onDismiss: () => void
-  onOpenLinkInQuirkyBrowser: () => void
-  onNavigate: (method: 'browser.back' | 'browser.forward' | 'browser.reload') => void
+  history: { canGoBack: boolean; canGoForward: boolean }
+  actions: Omit<BrowserPageContextMenuActions, 'edit'> & { edit: RunRemoteBrowserEditCommand }
 }): React.JSX.Element {
-  const contextMenuRef = useRef<HTMLDivElement>(null)
-
-  useLayoutEffect(() => {
-    const el = contextMenuRef.current
-    if (!el) {
-      return
-    }
-    el.style.left = `${contextMenu.x}px`
-    el.style.top = `${contextMenu.y}px`
-    const rect = el.getBoundingClientRect()
-    const offsetX = contextMenu.x - rect.left
-    const offsetY = contextMenu.y - rect.top
-    let renderX = contextMenu.x
-    let renderY = contextMenu.y
-    if (rect.right > window.innerWidth) {
-      renderX = contextMenu.x - rect.width
-    }
-    if (rect.bottom > window.innerHeight) {
-      renderY = contextMenu.y - rect.height
-    }
-    el.style.left = `${Math.max(0, renderX) + offsetX}px`
-    el.style.top = `${Math.max(0, renderY) + offsetY}px`
-  }, [contextMenu])
-
-  return createPortal(
-    <>
-      <div className="fixed inset-0 z-50" onPointerDown={onDismiss} />
-      <div
-        ref={contextMenuRef}
-        role="menu"
-        data-testid="remote-browser-context-menu"
-        style={{ left: contextMenu.x, top: contextMenu.y }}
-        className="fixed z-50 min-w-[13rem] overflow-hidden rounded-[11px] border border-black/14 bg-[rgba(255,255,255,0.82)] p-1 text-black shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl dark:border-white/14 dark:bg-[rgba(0,0,0,0.72)] dark:text-white dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
-      >
-        {contextMenu.linkUrl ? (
-          <>
-            <button
-              role="menuitem"
-              className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-              onClick={onOpenLinkInQuirkyBrowser}
-            >
-              {translate(
-                'auto.components.browser.pane.BrowserPane.b5b87d6cbb',
-                'Open Link In Quirky Browser'
-              )}
-            </button>
-            <button
-              role="menuitem"
-              className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-              onClick={() => {
-                const targetUrl = normalizeExternalBrowserUrl(contextMenu.linkUrl!)
-                if (targetUrl) {
-                  void window.api.shell.openUrl(targetUrl)
-                }
-                onDismiss()
-              }}
-            >
-              {translate(
-                'auto.components.browser.pane.BrowserPane.8ce4f6b12e',
-                'Open Link In Default Browser'
-              )}
-            </button>
-            <button
-              role="menuitem"
-              className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-              onClick={() => {
-                void window.api.ui.writeClipboardText(contextMenu.linkUrl ?? '')
-                onDismiss()
-              }}
-            >
-              {translate(
-                'auto.components.browser.pane.BrowserPane.efb0e8f7f3',
-                'Copy Link Address'
-              )}
-            </button>
-            <div className="my-1 h-px bg-border/70" />
-          </>
-        ) : null}
-        {contextMenu.selectionText.trim() ? (
-          <>
-            <button
-              role="menuitem"
-              className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-              onClick={() => {
-                void window.api.ui.writeClipboardText(contextMenu.selectionText)
-                onDismiss()
-              }}
-            >
-              {translate('auto.components.browser.pane.BrowserPane.2a4c4b8e1f', 'Copy')}
-            </button>
-            <div className="my-1 h-px bg-border/70" />
-          </>
-        ) : null}
-        <button
-          role="menuitem"
-          className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-          onClick={() => onNavigate('browser.back')}
-        >
-          {translate('auto.components.browser.pane.BrowserPane.40edfa75cb', 'Back')}
-        </button>
-        <button
-          role="menuitem"
-          className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-          onClick={() => onNavigate('browser.forward')}
-        >
-          {translate('auto.components.browser.pane.BrowserPane.250a9b3e42', 'Forward')}
-        </button>
-        <button
-          role="menuitem"
-          className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-          onClick={() => onNavigate('browser.reload')}
-        >
-          {translate('auto.components.browser.pane.BrowserPane.0e080d820e', 'Reload')}
-        </button>
-        <div className="my-1 h-px bg-border/70" />
-        <button
-          role="menuitem"
-          className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-          onClick={() => {
-            const targetUrl = normalizeExternalBrowserUrl(contextMenu.pageUrl)
-            if (targetUrl) {
-              void window.api.shell.openUrl(targetUrl)
-            }
-            onDismiss()
-          }}
-        >
-          {translate(
-            'auto.components.browser.pane.BrowserPane.f7ab83f7ed',
-            'Open Page In Default Browser'
-          )}
-        </button>
-        <button
-          role="menuitem"
-          className="relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 dark:hover:bg-white/14"
-          onClick={() => {
-            void window.api.ui.writeClipboardText(contextMenu.pageUrl)
-            onDismiss()
-          }}
-        >
-          {translate('auto.components.browser.pane.BrowserPane.1b179ab561', 'Copy Page URL')}
-        </button>
-      </div>
-    </>,
-    document.body
+  return (
+    <BrowserPageContextMenuSurface
+      testId="remote-browser-context-menu"
+      menu={contextMenu}
+      {...(contextMenu.history ?? history)}
+      actions={{ ...actions, edit: (command) => actions.edit(command, contextMenu.requestId) }}
+      onClose={onDismiss}
+    />
   )
 }

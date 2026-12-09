@@ -114,6 +114,19 @@ export class RuntimeBrowserNavigation {
     return { stopped: true }
   }
 
+  async browserSetAudioMuted(
+    params: BrowserCommandTargetParams & { muted: boolean }
+  ): Promise<{ muted: boolean }> {
+    const target = await this.targets.resolveBrowserCommandTarget(params)
+    const { webContents } = this.targets.resolveBrowserPageWebContents(
+      target.worktreeId,
+      target.browserPageId
+    )
+    webContents.setAudioMuted(params.muted)
+    this.host.notifyHeadlessBrowserSessionTabsChanged?.(target.worktreeId)
+    return { muted: params.muted }
+  }
+
   private async resolvePageGuest(
     params: BrowserCommandTargetParams
   ): Promise<Electron.WebContents> {

@@ -1,5 +1,6 @@
 import type { BrowserScreencastResult, RuntimeBrowserDriverState } from '../../shared/runtime-types'
 import { BrowserError } from '../browser/browser-error'
+import { revokeBrowserViewerFilesForPage } from '../browser/browser-viewer-files'
 import {
   resolveBrowserDriverAfterMobileRelease,
   screencastSubscriberDrivesAsMobile,
@@ -40,6 +41,9 @@ export class RuntimeBrowserScreencastController {
   }
 
   publishDriver(browserPageId: string, driver: RuntimeBrowserDriverState): void {
+    if (driver.kind === 'mobile') {
+      revokeBrowserViewerFilesForPage(browserPageId)
+    }
     for (const subscription of this.activeByPage.get(browserPageId) ?? []) {
       subscription.viewer?.emitDriver(driver)
     }
@@ -81,6 +85,7 @@ export class RuntimeBrowserScreencastController {
       connectionId?: string
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
+      clientCapabilities?: readonly string[]
       sendBinary?: RpcBinarySender
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
@@ -148,11 +153,17 @@ export class RuntimeBrowserScreencastController {
       screencast = await this.deps
         .getCommands()
         .browserScreencast(
-          options.clientKind === 'runtime' ? params : { ...params, pagePrompts: undefined },
+          options.clientKind === 'runtime'
+            ? params
+            : { ...params, pagePrompts: undefined, fileTransfers: undefined },
           {
             sendBinary: sendBinaryAfterReady,
             emit: options.emit,
-            pairedDeviceId: options.pairedDeviceId
+            pairedDeviceId: options.pairedDeviceId,
+            clientKind: options.clientKind,
+            clientCapabilities: options.clientCapabilities,
+            canTransferFiles: (browserPageId) =>
+              this.deps.getDriver(browserPageId).kind !== 'mobile'
           }
         )
       if (cancelledBeforeStart || options.signal?.aborted) {
@@ -195,7 +206,7 @@ export class RuntimeBrowserScreencastController {
       )
       readyEmitted = true
       screencast.flushPendingFrame()
-      screencast.startPagePrompts?.()
+      screencast.startViewerEvents?.()
       await screencast.session.done
       end(true)
       this.deps.cleanupSubscription(screencast.subscriptionId)

@@ -98,6 +98,9 @@ export type RuntimeMobileSessionBrowserTab = {
   canGoForward: boolean
   /** From `remoteTabFaviconUrl`; null clears it. Old hosts omit it, so clients keep what they have. */
   faviconUrl?: string | null
+  audible?: true
+  audioMuted?: true
+  agentDriving?: true
   loadError?: BrowserLoadError | null
   certificateFailure?: BrowserCertificateFailure | null
   color?: string | null

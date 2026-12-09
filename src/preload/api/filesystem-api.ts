@@ -1,5 +1,6 @@
 import type { PathExistenceResult } from '../../shared/path-existence-batch'
 import type { RuntimeFileReadChunkResult } from '../../shared/runtime-types'
+import type { BrowserViewerFileUploadRequest } from '../../shared/browser-viewer-file-transfer'
 import type { SearchOptions, SearchResult } from '../../shared/code-search-types'
 import type {
   DirEntry,
@@ -200,10 +201,12 @@ export type FilesystemApi = {
     stageExternalPathsForRuntimeUpload: (args: {
       sourcePaths: string[]
       nameExtensionlessImages?: boolean
+      filesOnly?: boolean
     }) => Promise<{ sources: StagedExternalImportSource[] }>
     uploadExternalFileToRuntime: (
       args: RuntimeUploadFileStreamRequest
     ) => Promise<{ byteLength: number }>
+    uploadBrowserViewerFile?: (args: BrowserViewerFileUploadRequest) => Promise<void>
     resolveDroppedPathsForAgent: (
       args: {
         paths: string[]

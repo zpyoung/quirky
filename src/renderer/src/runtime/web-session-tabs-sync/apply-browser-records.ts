@@ -6,8 +6,35 @@ import {
 } from './state-equality-tabs'
 import { writableWebSessionTabsRecord } from './state-equality-core'
 import { markWebSessionBrowserPlacementAdopted } from '../web-session-browser-placement'
+import { mirrorBrowserAgentPageActive } from '../../components/browser-pane/agent-cursor/browser-agent-activity-state'
+import type { WebSessionTabsSyncState, WebSessionTabsBatchContext } from './state'
 
 type BrowserRecordContext = ReturnType<typeof applyTerminalRecordUpdates>
+
+type BrowserAudioRecord = 'browserAudiblePageIds' | 'browserAudioMutedTabIds'
+
+function withAudioFlag(
+  state: WebSessionTabsSyncState,
+  batchContext: WebSessionTabsBatchContext | undefined,
+  key: BrowserAudioRecord,
+  current: WebSessionTabsSyncState[BrowserAudioRecord],
+  id: string,
+  enabled: boolean
+): WebSessionTabsSyncState[BrowserAudioRecord] {
+  if (Boolean(current?.[id]) === enabled) {
+    return current
+  }
+  const writable =
+    current && current !== state[key]
+      ? current
+      : writableWebSessionTabsRecord(state, key, batchContext)
+  if (enabled) {
+    writable[id] = true
+  } else {
+    delete writable[id]
+  }
+  return writable
+}
 
 /** Reconcile browser page records, remote handles, and certificate failures. */
 export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
@@ -25,6 +52,8 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
   let nextBrowserPagesByWorkspace = state.browserPagesByWorkspace
   let nextRemoteBrowserPageHandlesByPageId = state.remoteBrowserPageHandlesByPageId
   let nextBrowserCertificateFailuresByPageId = state.browserCertificateFailuresByPageId
+  let nextBrowserAudiblePageIds = state.browserAudiblePageIds
+  let nextBrowserAudioMutedTabIds = state.browserAudioMutedTabIds
 
   if (removedBrowserWorkspaceIds.size > 0) {
     const nextBrowserWorkspaceIds = new Set(nextBrowserTabs?.map((tab) => tab.id) ?? [])
@@ -45,11 +74,28 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
             ? writableWebSessionTabsRecord(state, 'browserPagesByWorkspace', batchContext)
             : nextBrowserPagesByWorkspace
         delete nextBrowserPagesByWorkspace[removedWorkspaceId]
+        nextBrowserAudioMutedTabIds = withAudioFlag(
+          state,
+          batchContext,
+          'browserAudioMutedTabIds',
+          nextBrowserAudioMutedTabIds,
+          removedWorkspaceId,
+          false
+        )
       }
       for (const page of pages) {
         if (nextBrowserPageIds.has(page.id)) {
           continue
         }
+        mirrorBrowserAgentPageActive(page.id, false, worktreeId)
+        nextBrowserAudiblePageIds = withAudioFlag(
+          state,
+          batchContext,
+          'browserAudiblePageIds',
+          nextBrowserAudiblePageIds,
+          page.id,
+          false
+        )
         if (nextBrowserCertificateFailuresByPageId[page.id]) {
           nextBrowserCertificateFailuresByPageId =
             nextBrowserCertificateFailuresByPageId === state.browserCertificateFailuresByPageId
@@ -79,6 +125,9 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
   for (const {
     page,
     certificateFailure,
+    audible,
+    audioMuted,
+    agentDriving,
     remotePageId,
     browserProfileId,
     placement
@@ -131,12 +180,33 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
         delete nextBrowserCertificateFailuresByPageId[page.id]
       }
     }
+    if (placement?.kind !== 'client') {
+      nextBrowserAudiblePageIds = withAudioFlag(
+        state,
+        batchContext,
+        'browserAudiblePageIds',
+        nextBrowserAudiblePageIds,
+        page.id,
+        audible
+      )
+      nextBrowserAudioMutedTabIds = withAudioFlag(
+        state,
+        batchContext,
+        'browserAudioMutedTabIds',
+        nextBrowserAudioMutedTabIds,
+        page.workspaceId,
+        audioMuted
+      )
+      mirrorBrowserAgentPageActive(page.id, agentDriving, worktreeId)
+    }
   }
 
   return {
     ...context,
     nextBrowserPagesByWorkspace,
     nextRemoteBrowserPageHandlesByPageId,
-    nextBrowserCertificateFailuresByPageId
+    nextBrowserCertificateFailuresByPageId,
+    nextBrowserAudiblePageIds,
+    nextBrowserAudioMutedTabIds
   }
 }

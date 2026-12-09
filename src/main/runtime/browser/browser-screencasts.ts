@@ -4,6 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { startBrowserScreencast } from '../../browser/browser-screencast-stream'
 import { watchGuestPointer } from '../../browser/browser-guest-pointer-watch'
 import { askScreencastViewerPagePrompts } from './browser-screencast-page-prompts'
+import { watchInjectedGuestContextMenus } from '../../browser/browser-guest-context-menu-target'
+import { attachScreencastBrowserFileViewer } from './browser-screencast-file-viewer'
+import type { RuntimeCapability } from '../../../shared/protocol-version'
 import { browserManager } from '../../browser/browser-manager'
 import { rendererPublicationThrottle } from '../../window/renderer-publication-throttle'
 import { mintBrowserScreencastSubscriptionId } from '../browser-screencast-subscription-id'
@@ -58,6 +61,9 @@ export class RuntimeBrowserScreencasts {
       sendBinary: RpcBinarySender
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
+      clientKind?: 'mobile' | 'runtime'
+      clientCapabilities?: readonly RuntimeCapability[]
+      canTransferFiles?: (browserPageId: string) => boolean
     }
   ): Promise<BrowserScreencastStartResult> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {
@@ -176,11 +182,11 @@ export class RuntimeBrowserScreencasts {
           if (this.activeScreencastsByPageId.get(browserPageId) === record) {
             this.activeScreencastsByPageId.delete(browserPageId)
           }
+          pendingRecord.stopContextMenuWatch?.()
           for (const subscriber of pendingRecord.subscribers.values()) {
             cancelScreencastSubscriberFrameRetry(subscriber)
             subscriber.stopObservingDownloads?.()
-            subscriber.stopWatchingPointer?.()
-            subscriber.stopPagePrompts?.()
+            subscriber.stopViewerEvents?.()
             subscriber.resolveDone()
           }
           pendingRecord.subscribers.clear()
@@ -201,10 +207,7 @@ export class RuntimeBrowserScreencasts {
         params.downloads === 1 && stream.emit
           ? browserManager.watchDownloads(browserPageId, stream.emit)
           : undefined,
-      stopWatchingPointer:
-        params.pointerEvents === 1 && stream.emit
-          ? watchGuestPointer(guest, (pointer) => stream.emit?.({ type: 'pointer', pointer }))
-          : undefined,
+      ...(params.contextMenus === 1 && stream.pairedDeviceId ? { takesContextMenus: true } : {}),
       delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY
     })
     // Why: normalizeScreencastViewport keeps undefined dimensions, so a sizeless
@@ -217,7 +220,6 @@ export class RuntimeBrowserScreencasts {
       session = await active.started
     } catch (error) {
       active.subscribers.get(subscriptionId)?.stopObservingDownloads?.()
-      active.subscribers.get(subscriptionId)?.stopWatchingPointer?.()
       active.subscribers.delete(subscriptionId)
       resolveSubscriberDone()
       throw error
@@ -248,13 +250,62 @@ export class RuntimeBrowserScreencasts {
     }
     return {
       subscriptionId,
-      startPagePrompts: () => {
+      startViewerEvents: () => {
         const subscriber = active.subscribers.get(subscriptionId)
-        if (!subscriber || subscriber.stopPagePrompts) {
+        const emit = stream.emit
+        if (!subscriber || !emit || subscriber.stopViewerEvents) {
           return
         }
-        subscriber.stopPagePrompts =
-          askScreencastViewerPagePrompts(guest.id, params.pagePrompts, stream) ?? undefined
+        const stopPrompts = askScreencastViewerPagePrompts(guest.id, params.pagePrompts, stream)
+        const stopCursor =
+          params.agentCursor === 1
+            ? browserManager.watchAgentCursor(browserPageId, (point) =>
+                emit({ type: 'agentCursor', point })
+              )
+            : undefined
+        if (subscriber.takesContextMenus && !active.stopContextMenuWatch) {
+          active.stopContextMenuWatch = watchInjectedGuestContextMenus(
+            guest,
+            (request, menu, deviceId) => {
+              const viewer = active.subscribers.get(request.subscriptionId)
+              if (viewer?.takesContextMenus && deviceId && deviceId === viewer.pairedDeviceId) {
+                viewer.emit?.({ type: 'contextMenu', requestId: request.requestId, menu })
+              }
+            }
+          )
+        }
+        const stopPointer =
+          params.pointerEvents === 1
+            ? watchGuestPointer(guest, (pointer) => emit({ type: 'pointer', pointer }))
+            : undefined
+        const canTransferFiles = stream.canTransferFiles
+        const stopFileViewer =
+          params.fileTransfers === 1 && canTransferFiles
+            ? attachScreencastBrowserFileViewer(guest, browserPageId, subscriptionId, 1, {
+                ...stream,
+                canTransferFiles: (pageId) => {
+                  if (!canTransferFiles(pageId)) {
+                    return false
+                  }
+                  try {
+                    return (
+                      this.targets.resolveBrowserPageWebContents(target.worktreeId, pageId)
+                        .webContents === guest
+                    )
+                  } catch {
+                    return false
+                  }
+                }
+              })
+            : undefined
+        if (stopPrompts || stopCursor || stopPointer || stopFileViewer) {
+          subscriber.stopViewerEvents = () => {
+            stopPrompts?.()
+            stopCursor?.()
+            stopPointer?.()
+            stopFileViewer?.()
+          }
+        }
       },
       // Why: the frame the pre-ready gate refused goes out with ready, not a retry tick later.
       flushPendingFrame: () => {
@@ -277,7 +328,10 @@ export class RuntimeBrowserScreencasts {
         subscriptionId,
         browserPageId,
         format: active.format,
-        tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId)
+        tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
+        ...(params.contextMenus === 1 && stream.emit && stream.pairedDeviceId
+          ? { contextMenus: true }
+          : {})
       }
     }
   }
@@ -286,7 +340,11 @@ export class RuntimeBrowserScreencasts {
   private leaveScreencastSubscriber(
     active: Pick<
       ActiveBrowserScreencastPage,
-      'subscribers' | 'viewportOwnerSubscriptionId' | 'stopping' | 'appliedBudget'
+      | 'subscribers'
+      | 'viewportOwnerSubscriptionId'
+      | 'stopping'
+      | 'appliedBudget'
+      | 'stopContextMenuWatch'
     >,
     subscriptionId: string,
     session: BrowserScreencastSession
@@ -298,8 +356,20 @@ export class RuntimeBrowserScreencasts {
     active.subscribers.delete(subscriptionId)
     cancelScreencastSubscriberFrameRetry(subscriber)
     subscriber.stopObservingDownloads?.()
-    subscriber.stopWatchingPointer?.()
-    subscriber.stopPagePrompts?.()
+    if (subscriber.takesContextMenus && active.stopContextMenuWatch) {
+      let hasContextViewer = false
+      for (const viewer of active.subscribers.values()) {
+        if (viewer.takesContextMenus) {
+          hasContextViewer = true
+          break
+        }
+      }
+      if (!hasContextViewer) {
+        active.stopContextMenuWatch()
+        active.stopContextMenuWatch = undefined
+      }
+    }
+    subscriber.stopViewerEvents?.()
     subscriber.resolveDone()
     if (active.viewportOwnerSubscriptionId === subscriptionId) {
       const fallback = Array.from(active.subscribers.entries()).findLast(([, candidate]) =>
