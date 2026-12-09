@@ -248,6 +248,24 @@ async function startWithEngine() {
   return { startup, engine }
 }
 
+it('opens terminal URLs on the available engine when no desktop accepts them', async () => {
+  const { startup, engine } = await startWithEngine()
+  try {
+    const commands = createRuntimeBrowserCommands(pairedHost({ desktopAttached: false }).host)
+    const params = { url: 'https://example.org/', worktree: 'id:wt-1' }
+    await expect(commands.browserOpenUrlOnClient(params)).resolves.toEqual({
+      browserPageId: 'engine-page'
+    })
+    expect(engine.browserTabCreate).toHaveBeenCalledWith({
+      ...params,
+      placement: { kind: 'server' },
+      activate: false
+    })
+  } finally {
+    await startup.stop()
+  }
+})
+
 it('closes the current desktop-hosted page itself instead of the engine’s current tab', async () => {
   const { startup, engine } = await startWithEngine()
   const paired = pairedHost({ desktopAttached: true })

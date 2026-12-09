@@ -40,7 +40,12 @@ export type BrowserSessionTabSelectionOptions = {
    */
   focusesHost: boolean
   /** Which screens select the tab; a CLI does not have a paired navigation id. */
-  caller?: { clientNavigationId?: string; navigation: RuntimeNavigationTarget; follows?: boolean }
+  caller?: {
+    clientNavigationId?: string
+    navigation: RuntimeNavigationTarget
+    follows?: boolean
+    showingTabId?: string
+  }
 }
 
 export type BrowserTabCreatePublication = {
@@ -50,6 +55,7 @@ export type BrowserTabCreatePublication = {
   focus: BrowserTabCreateFocusResolution
   clientNavigationId?: string
   opensPageLink?: boolean
+  followsFromTabId?: string
   targetGroupId?: string
 }
 
@@ -253,7 +259,10 @@ export function publishCreatedBrowserSessionTab(
                 ? { clientNavigationId: publication.clientNavigationId }
                 : {}),
               navigation: publication.focus.navigation,
-              follows: publication.opensPageLink
+              follows: publication.opensPageLink,
+              ...(publication.followsFromTabId
+                ? { showingTabId: publication.followsFromTabId }
+                : {})
             }
           }
         : {})

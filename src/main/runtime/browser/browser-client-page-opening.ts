@@ -126,16 +126,23 @@ export async function createBrowserClientPage(
   return { browserPageId }
 }
 
-/** `quirky open-url`: opens the page on the one paired desktop hosting this runtime's pages. */
+type PairedBrowserOpenOptions = {
+  signal?: AbortSignal
+  fallback?: () => Promise<{ browserPageId: string }>
+}
+
+/** `quirky open-url` asks a paired desktop, then uses the host's own browser when available. */
 export function openBrowserUrlOnClient(
   host: BrowserClientPageOpeningHost,
-  params: { url: string; worktree: string }
+  params: { url: string; worktree: string },
+  options?: PairedBrowserOpenOptions
 ): Promise<{ browserPageId: string }> {
   assertClientOpenableUrl(params.url)
   return createBrowserPageOnPairedHost(
     host,
     { url: params.url, worktree: params.worktree, activate: true, navigation: 'caller' },
-    DEFAULT_BROWSER_PROFILE_ID
+    DEFAULT_BROWSER_PROFILE_ID,
+    options
   )
 }
 
@@ -151,11 +158,30 @@ export function assertClientOpenableUrl(url: string): void {
 export async function createBrowserPageOnPairedHost(
   host: BrowserClientPageOpeningHost,
   params: Omit<BrowserClientPageCreateParams, 'placement'> & { worktree?: string },
-  browserProfileId: string
+  browserProfileId: string,
+  options?: PairedBrowserOpenOptions
 ): Promise<{ browserPageId: string }> {
+  options?.signal?.throwIfAborted()
   const { worktree, ...rest } = params
   const workspace = worktree ? await host.resolveBrowserWorkspace(worktree) : undefined
-  const lease = await acquirePairedPageHost(host, workspace?.id)
+  let lease: BrowserHostLease
+  try {
+    lease =
+      options?.fallback && host.getBrowserHostRequestRegistry?.().hasVolunteer()
+        ? await requestPairedBrowserHost(host)
+        : await acquirePairedPageHost(host, workspace?.id)
+  } catch (error) {
+    if (
+      options?.fallback &&
+      error instanceof BrowserError &&
+      error.code === 'browser_host_unavailable'
+    ) {
+      options.signal?.throwIfAborted()
+      return options.fallback()
+    }
+    throw error
+  }
+  options?.signal?.throwIfAborted()
   return createBrowserClientPage(
     host,
     { ...rest, placement: { kind: 'client', browserHostClientId: lease.browserHostClientId } },

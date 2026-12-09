@@ -22,6 +22,7 @@ export function streamsOnLocalSocket(method: string): boolean {
 // Why: short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
   'browser.eval',
+  'browser.openUrl',
   'linear.commentEdit',
   'linear.commentDelete'
 ])

@@ -49,7 +49,8 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
     activeTabId: string,
     navigation: RuntimeNavigationTarget,
     clientNavigationId?: string,
-    callerFollows = false
+    callerFollows = false,
+    showingTabId?: string
   ): RuntimeMobileSessionTabsResult {
     let callerSnapshot: RuntimeMobileSessionTabsResult | null = null
     if (navigationTargetsClients(navigation)) {
@@ -63,6 +64,13 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
         ids.add(clientNavigationId)
       }
       for (const id of ids) {
+        if (showingTabId) {
+          const current = this.projectMobileSessionTabsForClient(snapshot, id)
+          const showing = current.tabs.find((tab) => tab.id === current.activeTabId)
+          if (showing?.type !== 'terminal' || showing.parentTabId !== showingTabId) {
+            continue
+          }
+        }
         const projected = this.clientSessionTabSelections.activate(
           this.withSessionTabsHolds(snapshot, id),
           id,

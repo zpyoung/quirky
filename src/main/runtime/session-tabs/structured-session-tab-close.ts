@@ -273,7 +273,8 @@ export abstract class QuirkyRuntimeWithCloseStructuredAgentSessionTab extends Qu
         tab.id,
         options.caller.navigation,
         options.caller.clientNavigationId,
-        options.caller.follows
+        options.caller.follows,
+        options.caller.showingTabId
       )
     }
   }

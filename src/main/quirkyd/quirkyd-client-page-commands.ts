@@ -62,8 +62,37 @@ export function quirkydClientPageCommand(
       engineAvailable() ? engineTabs(forward) : null
     )
   if (name === 'browserOpenUrlOnClient') {
-    return (...args: Parameters<RuntimeBrowserCommands['browserOpenUrlOnClient']>) =>
-      openBrowserUrlOnClient(host, args[0])
+    return (...[params, options]: Parameters<RuntimeBrowserCommands['browserOpenUrlOnClient']>) =>
+      openBrowserUrlOnClient(host, params, {
+        signal: options?.signal,
+        fallback: engineAvailable()
+          ? async () => {
+              const result = await forward(
+                [
+                  {
+                    url: params.url,
+                    worktree: params.worktree,
+                    placement: { kind: 'server' },
+                    activate: false
+                  }
+                ],
+                'browserTabCreate'
+              )
+              if (
+                !result ||
+                typeof result !== 'object' ||
+                !('browserPageId' in result) ||
+                typeof result.browserPageId !== 'string'
+              ) {
+                throw new BrowserError(
+                  'browser_error',
+                  'The browser engine returned an unreadable tab result.'
+                )
+              }
+              return { browserPageId: result.browserPageId }
+            }
+          : undefined
+      })
   }
   if (name === 'browserTabCreate') {
     return (...args: Parameters<RuntimeBrowserCommands['browserTabCreate']>) =>

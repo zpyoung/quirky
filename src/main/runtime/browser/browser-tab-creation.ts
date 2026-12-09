@@ -56,7 +56,13 @@ export class RuntimeBrowserTabCreation {
       split?: BrowserTabSplitDirection
       splitFromTabId?: string
     },
-    caller?: { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime'; opensPageLink?: boolean }
+    caller?: {
+      pairedDeviceId?: string
+      clientKind?: 'mobile' | 'runtime'
+      opensPageLink?: boolean
+      followsFromTabId?: string
+      signal?: AbortSignal
+    }
   ): Promise<{ browserPageId: string }> {
     const url = params.url ?? 'about:blank'
     const focus = resolveBrowserTabCreateFocus({
@@ -68,6 +74,7 @@ export class RuntimeBrowserTabCreation {
     const worktree = params.worktree
       ? await this.host.resolveBrowserWorkspace(params.worktree)
       : undefined
+    caller?.signal?.throwIfAborted()
     const worktreeId = worktree?.id
     const sessionPartition = browserSessionRegistry.resolveKnownPartition(params.profileId)
     if (!sessionPartition) {
@@ -165,6 +172,7 @@ export class RuntimeBrowserTabCreation {
         focus,
         ...(caller?.pairedDeviceId ? { clientNavigationId: caller.pairedDeviceId } : {}),
         opensPageLink: caller?.opensPageLink,
+        followsFromTabId: caller?.followsFromTabId,
         targetGroupId: params.targetGroupId
       })
       return { browserPageId: created.browserPageId }
@@ -213,10 +221,25 @@ export class RuntimeBrowserTabCreation {
     return { browserPageId }
   }
 
-  async browserOpenUrlOnClient(params: {
-    url: string
-    worktree: string
-  }): Promise<{ browserPageId: string }> {
-    return openBrowserUrlOnClient(this.host, params)
+  async browserOpenUrlOnClient(
+    params: { url: string; worktree: string; fromTabId?: string },
+    options?: { signal?: AbortSignal }
+  ): Promise<{ browserPageId: string }> {
+    const { url, worktree, fromTabId } = params
+    const fallback =
+      !this.host.getAvailableAuthoritativeWindow() && this.host.getOffscreenBrowserBackend()
+        ? () =>
+            this.browserTabCreate(
+              {
+                url,
+                worktree,
+                placement: { kind: 'server' },
+                activate: Boolean(fromTabId),
+                ...(fromTabId ? { navigation: 'clients' } : {})
+              },
+              { followsFromTabId: fromTabId, signal: options?.signal }
+            )
+        : undefined
+    return openBrowserUrlOnClient(this.host, params, { signal: options?.signal, fallback })
   }
 }

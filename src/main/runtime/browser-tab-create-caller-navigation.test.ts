@@ -139,13 +139,9 @@ function createPairedRuntime() {
   // The shared snapshot is what the host desktop's derived rows read. A paired client projects its
   // own selection over it, so the bystander below needs its own — both surfaces can be stolen and
   // each one hides a different mutant.
-  const sharedActiveTabId = (): string | null | undefined =>
-    (
-      runtime as unknown as {
-        getMobileSessionTabsForWorktree: (id: string) => RuntimeMobileSessionTabsResult
-      }
-    ).getMobileSessionTabsForWorktree(WT).activeTabId
-  return { runtime, caller, bystander, sharedActiveTabId }
+  const sharedSnapshot = () => runtime['getMobileSessionTabsForWorktree'](WT)
+  const sharedActiveTabId = () => sharedSnapshot().activeTabId
+  return { runtime, caller, bystander, sharedActiveTabId, sharedSnapshot }
 }
 
 /**
@@ -271,6 +267,34 @@ describe('browser.tabCreate caller navigation', () => {
 
     expect(caller.at(-1)?.activeTabId).toBe('page-new')
     expect(bystander.at(-1)?.activeTabId).toBe('page-new')
+  })
+
+  it('opens a terminal URL on the host and only follows from the opening terminal', async () => {
+    const { runtime, caller, bystander, sharedActiveTabId, sharedSnapshot } = createPairedRuntime()
+    await seedSelections(runtime)
+    const terminal = sharedSnapshot().tabs.find((tab) => tab.type === 'terminal')
+    if (!terminal || terminal.type !== 'terminal') {
+      throw new Error('Expected the opening terminal')
+    }
+    expect(
+      runtime.selectCreatedMobileSessionTabForClient(
+        WT,
+        { tabId: terminal.parentTabId, leafId: terminal.leafId },
+        'device-caller'
+      )
+    ).toBe(true)
+
+    const opened = await runtime.browserOpenUrlOnClient({
+      url: 'https://example.test/login',
+      worktree: `id:${WT}`,
+      fromTabId: terminal.parentTabId
+    })
+    vi.advanceTimersByTime(300)
+
+    expect(opened).toEqual({ browserPageId: 'page-new' })
+    expect(caller.at(-1)?.activeTabId).toBe('page-new')
+    expect(bystander.at(-1)?.activeTabId).toBe('page-alt')
+    expect(sharedActiveTabId()).toBe('page-old')
   })
 
   it('leaves a background create unselected on every device', async () => {

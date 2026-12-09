@@ -174,7 +174,12 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.openUrl',
     permission: 'workspace',
     params: BrowserOpenUrlParams,
-    handler: async (params, { runtime }) => runtime.browserOpenUrlOnClient(params)
+    handler: async ({ fromTabId, ...params }, { runtime, signal, pairedDeviceId }) => {
+      const open = { ...params, ...(!pairedDeviceId && fromTabId ? { fromTabId } : {}) }
+      return signal
+        ? runtime.browserOpenUrlOnClient(open, { signal })
+        : runtime.browserOpenUrlOnClient(open)
+    }
   }),
   defineMethod({
     name: 'browser.tabClose',
