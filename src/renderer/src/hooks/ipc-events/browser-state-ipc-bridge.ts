@@ -3,6 +3,7 @@ import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree
 import { findVisibleBrowserLinkTarget } from '@/lib/visible-browser-link-target'
 import { openUrlInTabBesideBrowserPage } from '@/lib/browser-page-tab-opening'
 import { redactKagiSessionToken } from '../../../../shared/browser-url'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { useAppStore } from '../../store'
 import { findPage } from '../../store/slices/browser-page-records'
 import {
@@ -176,6 +177,11 @@ export function registerBrowserStateIpcBridge(
           store.focusGroup(sourcePage.worktreeId, placement.targetGroupId)
         }
       }
+    })
+  )
+  unsubs.push(
+    window.api.browser.onSessionProfilesChanged(() => {
+      void useAppStore.getState().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
     })
   )
 }
