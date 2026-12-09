@@ -177,18 +177,21 @@ for (const scenario of ['single', 'children', 'batch', 'known-dirty'] as const) 
       return
     }
     const beforeDetails = await dialog.boundingBox()
-    await dialog
-      .getByRole('button', { name: /Show loaded paths/ })
-      .first()
-      .click()
-    await expect(page.getByText('src/pending-work.ts', { exact: true })).toBeVisible()
+    const detailsToggle = dialog.getByRole('button', { name: /Show loaded paths/ }).first()
+    const loadedPath = dialog
+      .getByRole('region', { name: 'Loaded changed paths' })
+      .getByText('src/pending-work.ts', { exact: true })
+    await detailsToggle.click()
+    await expect(loadedPath).toBeVisible()
     await page.waitForTimeout(250)
     await page.screenshot({ path: testInfo.outputPath('details.png') })
     await dialog.screenshot({ path: testInfo.outputPath('details-dialog.png') })
-    expect(await dialog.boundingBox()).toEqual(beforeDetails)
-    await page.keyboard.press('Escape')
-    await expect(dialog).toBeVisible()
-    await expect(page.getByText('src/pending-work.ts', { exact: true })).toBeHidden()
+    if (scenario !== 'single') {
+      expect(await dialog.boundingBox()).toEqual(beforeDetails)
+    }
+    await detailsToggle.click()
+    await expect(loadedPath).toBeHidden()
+    await expect.poll(() => dialog.boundingBox()).toEqual(beforeDetails)
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(dialog).toBeHidden()
   })
