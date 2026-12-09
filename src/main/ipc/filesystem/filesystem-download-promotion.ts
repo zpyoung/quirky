@@ -63,11 +63,7 @@ export async function promoteDownloadedFileWithoutOverwrite(
   while (collisions < 8) {
     signal?.throwIfAborted()
     try {
-      if (hardLinks) {
-        await link(tempPath, target)
-      } else {
-        await copyIntoNewFile(tempPath, target)
-      }
+      await (hardLinks ? link(tempPath, target) : copyIntoNewFile(tempPath, target))
     } catch (error) {
       const code = error instanceof Error && 'code' in error ? error.code : undefined
       if (hardLinks && typeof code === 'string' && HARD_LINK_UNAVAILABLE.includes(code)) {
