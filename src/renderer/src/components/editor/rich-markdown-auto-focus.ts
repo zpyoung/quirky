@@ -14,8 +14,11 @@ import type { Editor } from '@tiptap/react'
 export function autoFocusRichEditor(
   nextEditor: Editor,
   rootEl: HTMLElement | null,
-  force = false,
-  shouldFocus: () => boolean = () => true
+  {
+    force = false,
+    shouldFocus = () => true,
+    position = 'start'
+  }: { force?: boolean; shouldFocus?: () => boolean; position?: number | 'start' } = {}
 ): () => void {
   // Why: Tiptap can recreate the instance before its deferred focus lands, losing explicit handoffs.
   if (force && !nextEditor.isDestroyed && shouldFocus()) {
@@ -44,7 +47,7 @@ export function autoFocusRichEditor(
     // scrolling the cursor into view, which would otherwise race with
     // useEditorScrollRestore's RAF retry loop and clobber the cached
     // scroll position on every tab switch.
-    nextEditor.commands.focus('start', { scrollIntoView: false })
+    nextEditor.commands.focus(position, { scrollIntoView: false })
   })
   return () => {
     if (frameId !== null) {

@@ -27,6 +27,7 @@ import {
 import { useRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import { useRichMarkdownPendingFocus } from './useRichMarkdownPendingFocus'
 import { useRichMarkdownSuperscriptLinkSetup } from './useRichMarkdownSuperscriptLinkSetup'
+import { useRichMarkdownPendingAnchor } from './useRichMarkdownPendingAnchor'
 import {
   formatSelectedHtmlSuperscriptLinkStatus,
   getSelectedHtmlSuperscriptLinkStatus
@@ -53,7 +54,9 @@ export default function RichMarkdownEditor({
   markdownAnnotationFilePath,
   markdownSourceLineOffset = 0,
   markdownReviewContent = content,
-  headerSlot
+  headerSlot,
+  pendingAnchor = null,
+  onPendingAnchorSettled
 }: RichMarkdownEditorProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const richMarkdownSpellcheckEnabled = useAppStore(
@@ -233,6 +236,13 @@ export default function RichMarkdownEditor({
     fileId,
     viewStateId,
     worktreeId,
+    rootRef,
+    cancelAutoFocusRef
+  })
+  useRichMarkdownPendingAnchor({
+    editor,
+    pendingAnchor,
+    onPendingAnchorSettled,
     rootRef,
     cancelAutoFocusRef
   })

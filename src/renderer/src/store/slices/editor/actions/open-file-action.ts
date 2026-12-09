@@ -31,7 +31,14 @@ export function createOpenFileAction(
       refused: false
     }
     const before = QUIRKY_LAYOUT_OWNER_IS_MAIN ? get() : null
-    set((s) => applyOpenFileToState(s, file, options, scratch, linkIntent))
+    set((s) => {
+      const patch = applyOpenFileToState(s, file, options, scratch, linkIntent)
+      if (scratch.refused) {
+        return patch
+      }
+      // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
+      return { ...patch, pendingMarkdownAnchor: null }
+    })
     if (scratch.refused) {
       return { fileId: scratch.editorItemFileId, result: null }
     }

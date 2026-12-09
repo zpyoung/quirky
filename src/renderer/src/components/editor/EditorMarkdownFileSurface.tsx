@@ -1,3 +1,4 @@
+import { useCallback, useEffect } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor'
@@ -13,6 +14,7 @@ import {
 import { exceedsMarkdownRenderOverrideSizeLimit } from './markdown-rich-size-limit'
 import type { MarkdownRenderState } from './markdown-render-mode'
 import { RichMarkdownErrorBoundary } from './RichMarkdownErrorBoundary'
+import { usePendingMarkdownAnchor } from './usePendingMarkdownAnchor'
 import type { useMarkdownDocuments } from './useMarkdownDocuments'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
@@ -51,6 +53,25 @@ export function EditorMarkdownFileSurface({
   monacoEditor: React.JSX.Element
 }): React.JSX.Element {
   const setSizeOverride = useAppStore((s) => s.setMarkdownRichModeSizeOverride)
+  const pendingAnchor = usePendingMarkdownAnchor(
+    activeFile.id,
+    viewStateScopeId,
+    activeFile.worktreeId
+  )
+  const consumePendingMarkdownAnchor = useAppStore((s) => s.consumePendingMarkdownAnchor)
+  const settlePendingAnchor = useCallback(() => {
+    if (pendingAnchor) {
+      consumePendingMarkdownAnchor(pendingAnchor)
+    }
+  }, [consumePendingMarkdownAnchor, pendingAnchor])
+  const renderedMode = inlineMarkdownRenderState?.renderMode
+  const revealsAnchor = renderedMode === 'rich-editor' || renderedMode === 'preview'
+  useEffect(() => {
+    // Why: Monaco cannot reveal a heading; drop the anchor so it cannot jump a later rich render.
+    if (!revealsAnchor) {
+      settlePendingAnchor()
+    }
+  }, [revealsAnchor, settlePendingAnchor])
 
   if (activeFile.conflict?.conflictStatus === 'unresolved') {
     return <div className="h-full min-h-0">{monacoEditor}</div>
@@ -129,6 +150,8 @@ export function EditorMarkdownFileSurface({
                 frontMatter ? getMarkdownSourceLineOffset(frontMatter.raw) : 0
               }
               markdownReviewContent={currentContent}
+              pendingAnchor={pendingAnchor}
+              onPendingAnchorSettled={settlePendingAnchor}
               // Why: banner goes below the toolbar (inside the editor shell) so formatting controls stay at the top of the pane.
               headerSlot={
                 frontMatter && showMarkdownFrontmatter ? (
@@ -160,6 +183,8 @@ export function EditorMarkdownFileSurface({
             sourceWorktreeId={activeFile.worktreeId}
             sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
             scrollCacheKey={`${editorViewStateKey}:preview`}
+            initialAnchor={pendingAnchor?.anchor ?? null}
+            onInitialAnchorSettled={settlePendingAnchor}
             showTableOfContents={showMarkdownTableOfContents}
             onCloseTableOfContents={onCloseMarkdownTableOfContents}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled}

@@ -34,7 +34,7 @@ function setupScheduledFocus(
   })
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
   vi.stubGlobal('document', { activeElement, body: {} })
-  autoFocusRichEditor(createEditor(focus), null, force)
+  autoFocusRichEditor(createEditor(focus), null, { force })
 
   return {
     focus,
@@ -90,7 +90,9 @@ describe('autoFocusRichEditor', () => {
     )
     vi.stubGlobal('cancelAnimationFrame', vi.fn())
 
-    autoFocusRichEditor(createEditor(vi.fn(), editorDom.focus.bind(editorDom)), root, true)
+    autoFocusRichEditor(createEditor(vi.fn(), editorDom.focus.bind(editorDom)), root, {
+      force: true
+    })
 
     expect(root.contains(document.activeElement)).toBe(true)
   })
@@ -103,7 +105,7 @@ describe('autoFocusRichEditor', () => {
     )
     vi.stubGlobal('cancelAnimationFrame', vi.fn())
 
-    autoFocusRichEditor(createEditor(vi.fn(), domFocus), null, false)
+    autoFocusRichEditor(createEditor(vi.fn(), domFocus), null, { force: false })
 
     expect(domFocus).not.toHaveBeenCalled()
   })
@@ -118,7 +120,10 @@ describe('autoFocusRichEditor', () => {
     })
     vi.stubGlobal('cancelAnimationFrame', vi.fn())
 
-    autoFocusRichEditor(createEditor(focus), null, true, () => requestActive)
+    autoFocusRichEditor(createEditor(focus), null, {
+      force: true,
+      shouldFocus: () => requestActive
+    })
     requestActive = false
     runFrame(0)
 

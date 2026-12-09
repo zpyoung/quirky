@@ -25,6 +25,7 @@ export type MarkdownLinkTarget =
       relativePath: string
       line?: number
       column?: number
+      anchor?: string
     }
   | {
       kind: 'file'
@@ -181,7 +182,12 @@ export function resolveMarkdownLinkTarget(
       absolutePath: pathForClassification,
       relativePath,
       line,
-      column
+      column,
+      // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
+      anchor:
+        hashParsed.line !== undefined || resolved.hash.length < 2
+          ? undefined
+          : resolved.hash.slice(1)
     }
   }
 
