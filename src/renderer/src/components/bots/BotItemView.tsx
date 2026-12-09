@@ -50,7 +50,7 @@ export function BotItemView(props: {
               { sender: detail.outsider.sender }
             )}
           </p>
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono">
+          <pre className="max-h-48 overflow-auto scrollbar-sleek whitespace-pre-wrap break-words font-mono">
             {detail.outsider.text}
           </pre>
         </section>

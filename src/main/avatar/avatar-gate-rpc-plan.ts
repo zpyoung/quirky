@@ -1,9 +1,5 @@
 import { z } from 'zod'
-import {
-  HostedReviewMerge,
-  HostedReviewMergeExpectation
-} from '../../shared/rpc-contract/hosted-review-verb-params'
-import { defaultRequestDigest } from '../../shared/avatar/avatar-verb-definition'
+import { pinOutsiderMerge } from './avatar-gate-merge'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
 import { LIFTABLE } from '../../shared/avatar/avatar-floor-lifting'
 import {
@@ -78,11 +74,6 @@ const HEIMDALL_APPROVAL = z.looseObject({
   decision: z.enum(['approve', 'deny'])
 })
 const COMMAND_KIND = z.looseObject({ command: z.looseObject({ kind: z.string() }) })
-
-const MERGE_PREVIEW = z.object({
-  status: z.literal('needs_confirmation'),
-  preview: HostedReviewMergeExpectation
-})
 
 /** The request an `approval.respond` call would answer, as the host read it just now. */
 export type ReadApproval =
@@ -387,30 +378,9 @@ export async function planRpcCall(
   let exactAction: string[] | undefined
   if (frame.bot?.origin === 'outsider') {
     if (call.method === 'hostedReview.merge') {
-      const { worktree, method } = HostedReviewMerge.parse(call.params)
-      const preview = MERGE_PREVIEW.safeParse(
-        await deps.rpc.call(frame.hostId, call.method, {
-          worktree,
-          ...(method === undefined ? {} : { method }),
-          confirm: false
-        })
-      )
-      if (!preview.success) {
-        throw svc.refuse(frame, 'avatar_state_changed', 'No mergeable review could be pinned.')
-      }
-      const expected = preview.data.preview
-      const pinned = { worktree, method, expected }
-      // A different RPC name makes older peers fail closed rather than strip the pin.
-      call = {
-        ...call,
-        method: 'hostedReview.mergePinned',
-        params: pinned,
-        requestDigest: defaultRequestDigest('hostedReview.mergePinned', pinned)
-      }
-      exactAction = [
-        `${expected.action === 'enqueue' ? 'Enqueue' : 'Merge'} ${expected.url} at commit ${expected.headSha}`,
-        ...(expected.mergeMethod === null ? [] : [`Merge method: ${expected.mergeMethod}`])
-      ]
+      const pinned = await pinOutsiderMerge(svc, frame, call)
+      call = pinned.call
+      exactAction = pinned.details
     } else {
       exactAction = [call.method, JSON.stringify(call.params, null, 2)]
     }

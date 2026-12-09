@@ -166,7 +166,9 @@ export function BotSlackSettings({
       <Dialog
         open={pending !== null}
         onOpenChange={(open) => {
-          if (!open && !busy) setPending(null)
+          if (!open && !busy) {
+            setPending(null)
+          }
         }}
       >
         <DialogContent surface="security">
@@ -193,7 +195,7 @@ export function BotSlackSettings({
             </DialogDescription>
           </DialogHeader>
           {pending?.kind === 'binding' && pending.input !== null ? (
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border p-2 text-xs">
+            <pre className="max-h-64 overflow-auto scrollbar-sleek whitespace-pre-wrap rounded-md border p-2 text-xs">
               {JSON.stringify(pending.input, null, 2)}
             </pre>
           ) : null}
@@ -209,13 +211,13 @@ export function BotSlackSettings({
             <Button
               disabled={busy || pending === null}
               onClick={() => {
-                if (pending === null) return
+                if (pending === null) {
+                  return
+                }
                 void run(async () => {
-                  if (pending.kind === 'binding') {
-                    await configureBotSlack(botId, pending.expectedBindingId, pending.input)
-                  } else {
-                    await disconnectBotSlack(pending.workspaceId)
-                  }
+                  await (pending.kind === 'binding'
+                    ? configureBotSlack(botId, pending.expectedBindingId, pending.input)
+                    : disconnectBotSlack(pending.workspaceId))
                   setPending(null)
                 })
               }}
