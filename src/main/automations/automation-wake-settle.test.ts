@@ -11,7 +11,12 @@ import {
   createAwakeClock,
   type AwakeClock
 } from '../awake-clock'
-import { AUTOMATION_WAKE_SETTLE_MS, automationSystemSettled } from './automation-wake-settle'
+import {
+  AUTOMATION_WAKE_HOLD_CAP_MS,
+  AUTOMATION_WAKE_SETTLE_MS,
+  AutomationWakeGate,
+  automationSystemSettled
+} from './automation-wake-settle'
 
 const TICK_MS = 60_000
 
@@ -34,11 +39,9 @@ const makeRepo = (): Repo => ({
   addedAt: 1
 })
 
-type CounterModel = 'counts sleep (macOS Node)' | 'stops in sleep'
-
-describe.each<CounterModel>(['counts sleep (macOS Node)', 'stops in sleep'])(
-  'scheduled catch-up after a wake, on a monotonic counter that %s',
-  (model) => {
+describe(
+  'scheduled catch-up after a wake',
+  () => {
     let clock: AwakeClock
     /** Sleep the fake monotonic counter missed: fake performance only moves with timers. */
     let countedSleep = 0
@@ -79,13 +82,11 @@ describe.each<CounterModel>(['counts sleep (macOS Node)', 'stops in sleep'])(
       await vi.advanceTimersByTimeAsync(ms)
     }
 
-    /** Asleep: no timers run; the wall clock moves on, and so does the counter if it counts sleep. */
+    /** Asleep: no timers run; the wall clock and the macOS monotonic counter move on. */
     function asleepUntil(when: string): void {
       const ms = new Date(when).getTime() - Date.now()
       vi.setSystemTime(Date.now() + ms)
-      if (model === 'counts sleep (macOS Node)') {
-        countedSleep += ms
-      }
+      countedSleep += ms
     }
 
     async function scheduledService(opts: { tickMs?: number; graceMinutes?: number } = {}) {
@@ -517,5 +518,40 @@ describe('missed-run grace after a wake (daily 09:00 run, 60 min grace)', () => 
     await vi.waitFor(() => expect(statuses()).toEqual(['dispatched']))
     expect(launch).toHaveBeenCalledOnce()
     service.stop()
+  })
+})
+
+// Why: a napping or stalled process can read as freshly woken over and over; holds must end.
+describe('wake gate hold cap', () => {
+  const store = { listAutomations: () => [{ enabled: true }] }
+
+  it('admits after the cap and keeps admitting until the clock settles, then holds again', () => {
+    let settled = false
+    const gate = new AutomationWakeGate()
+    gate.settled = () => settled
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only enabled.
+    const rows = store as never
+    expect(gate.admit(rows, 0, TICK_MS)).toBeNull()
+    expect(gate.admit(rows, AUTOMATION_WAKE_HOLD_CAP_MS - 1, TICK_MS)).toBeNull()
+    expect(gate.admit(rows, AUTOMATION_WAKE_HOLD_CAP_MS, TICK_MS)).toBe(
+      AUTOMATION_WAKE_SETTLE_MS + TICK_MS
+    )
+    expect(gate.admit(rows, AUTOMATION_WAKE_HOLD_CAP_MS + TICK_MS, TICK_MS)).toBe(0)
+    settled = true
+    expect(gate.admit(rows, AUTOMATION_WAKE_HOLD_CAP_MS + 2 * TICK_MS, TICK_MS)).toBe(0)
+    settled = false
+    expect(gate.admit(rows, AUTOMATION_WAKE_HOLD_CAP_MS + 3 * TICK_MS, TICK_MS)).toBeNull()
+  })
+
+  it('credits nothing on a settled pass after an earlier hold was admitted', () => {
+    let settled = false
+    const gate = new AutomationWakeGate()
+    gate.settled = () => settled
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only enabled.
+    const rows = store as never
+    expect(gate.admit(rows, 0, TICK_MS)).toBeNull()
+    settled = true
+    expect(gate.admit(rows, 30_000, TICK_MS)).toBe(30_000)
+    expect(gate.admit(rows, 10 * 60_000, TICK_MS)).toBe(0)
   })
 })

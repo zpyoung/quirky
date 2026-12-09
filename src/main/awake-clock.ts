@@ -1,4 +1,4 @@
-import { subscribeSystemPowerLifecycle } from './system-power-lifecycle'
+import { hasSystemPowerPublisher, subscribeSystemPowerLifecycle } from './system-power-lifecycle'
 
 /** How often the clock samples itself while in use, so a stretch with no samples means the
  *  process was not running (system sleep, or an App Nap-sized stall). */
@@ -18,11 +18,13 @@ const LOST_RESUME_MS = 2 * 60_000
 
 export type AwakeClockSources = {
   wallNow: () => number
-  /** Never runs backward or follows wall corrections. It may count sleep (macOS Node
-   *  does) or not; the clock is correct either way. */
+  /** Never runs backward or follows wall corrections; on macOS Node it counts sleep. */
   monotonicNow: () => number
   /** Runs `beat` once after `ms`. Timers do not fire while the machine sleeps. */
   after: (beat: () => void, ms: number) => void
+  /** Whether a sample gap outside a suspension counts as a wake. False where real power events
+   *  report wakes (desktop), so an App Nap or main-thread stall never reads as one. Default true. */
+  gapsAreWakes?: () => boolean
 }
 
 export type AwakeClock = {
@@ -50,6 +52,7 @@ const SYSTEM_SOURCES: AwakeClockSources = {
  *  between them from idle time on a counter that counts sleep. */
 export function createAwakeClock(sources: AwakeClockSources = SYSTEM_SOURCES): AwakeClock {
   const { wallNow, monotonicNow } = sources
+  const gapsAreWakes = sources.gapsAreWakes ?? (() => true)
   const createdAt = { wall: wallNow(), monotonic: monotonicNow() }
   /** Monotonic time excluded from awake time. */
   let slept = 0
@@ -79,17 +82,17 @@ export function createAwakeClock(sources: AwakeClockSources = SYSTEM_SOURCES): A
     const wall = wallNow()
     const monotonic = monotonicNow()
     const sinceMonotonic = monotonic - sample.monotonic
-    // A counter that counts sleep shows the gap itself; one that excludes it shows only on the
-    // wall. After an unsampled idle stretch, only the wall gap is evidence of sleep.
+    // The macOS counter counts sleep, so the gap shows on it. A wall jump the counter did not
+    // see is an NTP or manual clock step, not a wake. After an unsampled idle stretch a gap
+    // proves nothing.
     const counterGap =
       !afterIdle && (sinceMonotonic < 0 || sinceMonotonic > AWAKE_CLOCK_SLEEP_GAP_MS)
-    const wallGap = wall - sample.wall - sinceMonotonic > AWAKE_CLOCK_SLEEP_GAP_MS
     sample = { wall, monotonic }
-    if (counterGap || wallGap) {
+    if (counterGap) {
       runningSince = monotonic
-      if (suspendedAt === null) {
+      if (suspendedAt === null && gapsAreWakes()) {
         // A suspension's span is excluded on resume; outside one, exclude the gap now.
-        slept += counterGap ? sinceMonotonic : 0
+        slept += sinceMonotonic
         lastWakeAt = awake(monotonic)
       }
     }
@@ -144,10 +147,11 @@ export function createAwakeClock(sources: AwakeClockSources = SYSTEM_SOURCES): A
 let systemAwakeClock: AwakeClock | null = null
 
 /** The process-wide awake clock, driven by the system's suspend and resume events where a
- *  publisher exists (desktop) and by its own sampling everywhere (including quirkyd). */
+ *  publisher exists (desktop) and by its own sampling where none does (quirkyd). */
 export function getSystemAwakeClock(): AwakeClock {
   if (!systemAwakeClock) {
-    const clock = createAwakeClock()
+    // Desktop wakes come from powerMonitor; only quirkyd, with no power events, reads gaps as wakes.
+    const clock = createAwakeClock({ ...SYSTEM_SOURCES, gapsAreWakes: () => !hasSystemPowerPublisher() })
     systemAwakeClock = clock
     // Lives for the process; subscribing replays the current state, which is harmless here.
     subscribeSystemPowerLifecycle({
@@ -156,9 +160,4 @@ export function getSystemAwakeClock(): AwakeClock {
     })
   }
   return systemAwakeClock
-}
-
-/** The awake clock's reading; a drop-in for `Date.now` in startup deadlines. */
-export function awakeNow(): number {
-  return getSystemAwakeClock().now()
 }

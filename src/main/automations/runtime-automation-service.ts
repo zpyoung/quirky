@@ -68,6 +68,7 @@ export function createRuntimeAutomationService(input: {
     },
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
     isHostQuitting: input.isHostQuitting,
+    wakeSettled: () => automationSystemSettled(),
     allowRemoteHostScheduling: input.headless,
     headlessDispatcher: input.headless
       ? async (request) => {
@@ -86,7 +87,6 @@ export function createRuntimeAutomationService(input: {
         }
       : undefined
   })
-  service.wakeGate.settled = () => automationSystemSettled()
   runtime.setAutomationService(service)
   if (input.headless) {
     bindHeadlessRunTerminalRetention(service, store, runtime)

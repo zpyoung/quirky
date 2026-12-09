@@ -13,28 +13,37 @@ export function automationSystemSettled(clock: AwakeClock = getSystemAwakeClock(
   return clock.settled(AUTOMATION_WAKE_SETTLE_MS)
 }
 
+/** The longest the gate holds scheduling in one stretch. A stalled or napping process can read
+ *  as freshly woken over and over; past this, passes run until the clock settles again. */
+export const AUTOMATION_WAKE_HOLD_CAP_MS = 5 * 60_000
+
 /** Holds scheduled runs while unsettled; the next admitted pass credits its capped wait against grace. */
 export class AutomationWakeGate {
   /** False while asleep, in a dark wake, or just woken. */
   settled: () => boolean = () => true
   private heldSince: number | null = null
+  private holdCapped = false
 
-  admits(store: Pick<Store, 'listAutomations'>): boolean {
+  /** Null holds this pass; otherwise the held wait to credit against grace, capped at the settle
+   *  wait plus one tick (an overdue tick can beat the resume event), and 0 if nothing was held. */
+  admit(store: Pick<Store, 'listAutomations'>, now: number, tickMs: number): number | null {
     // Why: each settled() read keeps the awake clock's heartbeat running. With nothing enabled
     // there is nothing to hold, so the heartbeat can idle out. Limit: the first read after one is
     // enabled has no gap evidence from before it, like a fresh process.
-    if (!store.listAutomations().some((automation) => automation.enabled) || this.settled()) {
-      return true
+    const unsettled =
+      store.listAutomations().some((automation) => automation.enabled) && !this.settled()
+    if (!unsettled) {
+      this.holdCapped = false
+    } else if (!this.holdCapped) {
+      this.heldSince ??= now
+      if (now - this.heldSince < AUTOMATION_WAKE_HOLD_CAP_MS) {
+        return null
+      }
+      this.holdCapped = true
     }
-    this.heldSince ??= Date.now()
-    return false
-  }
-
-  /** The wait since the first held tick, capped at the settle wait plus one tick; 0 if none held. */
-  takeDelayMs(now: number, tickMs: number): number {
     const heldMs = this.heldSince === null ? 0 : now - this.heldSince
     this.heldSince = null
-    // Why the extra tick: an overdue tick can beat the resume event. Clamped at 0 for NTP steps back.
+    // Clamped at 0 for NTP steps back.
     return Math.max(0, Math.min(heldMs, AUTOMATION_WAKE_SETTLE_MS + tickMs))
   }
 }

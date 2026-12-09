@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { AWAKE_CLOCK_HEARTBEAT_MS, createAwakeClock } from './awake-clock'
 
-type CounterModel = 'counts sleep (macOS Node)' | 'stops in sleep'
-
 /** Wall and monotonic clocks the test moves. Awake time fires the heartbeat (an overdue beat fires
- *  on wake); sleep fires nothing, and advances the monotonic counter only where that runtime's
- *  counter counts sleep. */
-function testClocks(model: CounterModel) {
+ *  on wake); sleep fires nothing and, as on macOS Node, still advances the monotonic counter. */
+function testClocks(gapsAreWakes = true) {
   const time = { wall: 1_794_244_112_215, monotonic: 0 }
   let pending: (() => void) | null = null
   let beatOverdue = false
@@ -22,7 +19,8 @@ function testClocks(model: CounterModel) {
       monotonicNow: () => time.monotonic,
       after: (onBeat: () => void) => {
         pending = onBeat
-      }
+      },
+      gapsAreWakes: () => gapsAreWakes
     },
     awake(ms: number) {
       if (beatOverdue) {
@@ -41,19 +39,16 @@ function testClocks(model: CounterModel) {
     asleep(ms: number) {
       beatOverdue = true
       time.wall += ms
-      if (model === 'counts sleep (macOS Node)') {
-        time.monotonic += ms
-      }
+      time.monotonic += ms
     }
   }
 }
 
-const MODELS: CounterModel[] = ['counts sleep (macOS Node)', 'stops in sleep']
 const SETTLE = 120_000
 
-describe.each(MODELS)('awake clock on a monotonic counter that %s', (model) => {
+describe('awake clock', () => {
   it('advances with awake time, including stretches with no reads', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     const start = clock.now()
     expect(start).toBe(clocks.time.wall)
@@ -63,7 +58,7 @@ describe.each(MODELS)('awake clock on a monotonic counter that %s', (model) => {
   })
 
   it('does not count the time between suspend and resume', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     const start = clock.now()
     clocks.awake(2_000)
@@ -77,7 +72,7 @@ describe.each(MODELS)('awake clock on a monotonic counter that %s', (model) => {
   })
 
   it('keeps the earliest suspend when a dark wake re-suspends without a resume', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     const start = clock.now()
     clock.suspend()
@@ -90,7 +85,7 @@ describe.each(MODELS)('awake clock on a monotonic counter that %s', (model) => {
   })
 
   it('does not count a sleep that no power event reported', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     const start = clock.now()
     clocks.awake(AWAKE_CLOCK_HEARTBEAT_MS)
@@ -100,7 +95,7 @@ describe.each(MODELS)('awake clock on a monotonic counter that %s', (model) => {
   })
 
   it('stays suspended through a dark wake while the resume event is late', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     clock.suspend()
     clocks.asleep(600_000)
@@ -112,7 +107,7 @@ describe.each(MODELS)('awake clock on a monotonic counter that %s', (model) => {
   })
 
   it('resumes by itself once the process has run for minutes after a lost resume event', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     clock.suspend()
     clocks.asleep(600_000)
@@ -127,9 +122,9 @@ describe.each(MODELS)('awake clock on a monotonic counter that %s', (model) => {
   })
 })
 
-describe.each(MODELS)('awake clock settling on a monotonic counter that %s', (model) => {
+describe('awake clock settling', () => {
   it('is settled when the machine has not slept', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     expect(clock.settled(SETTLE)).toBe(true)
     clocks.awake(60_000)
@@ -137,7 +132,7 @@ describe.each(MODELS)('awake clock settling on a monotonic counter that %s', (mo
   })
 
   it('is not settled while suspended, including a dark wake inside a suspension', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     clock.suspend()
     clocks.asleep(510_000)
@@ -147,7 +142,7 @@ describe.each(MODELS)('awake clock settling on a monotonic counter that %s', (mo
   })
 
   it('waits for the settle period after a resume', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     clock.suspend()
     clocks.asleep(600_000)
@@ -160,7 +155,7 @@ describe.each(MODELS)('awake clock settling on a monotonic counter that %s', (mo
   })
 
   it('waits for the settle period after a sleep that no power event reported', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     expect(clock.settled(SETTLE)).toBe(true)
     clocks.awake(AWAKE_CLOCK_HEARTBEAT_MS)
@@ -174,7 +169,7 @@ describe.each(MODELS)('awake clock settling on a monotonic counter that %s', (mo
   })
 
   it('settles on schedule when the wall clock is corrected backward after a resume', () => {
-    const clocks = testClocks(model)
+    const clocks = testClocks()
     const clock = createAwakeClock(clocks.sources)
     clock.suspend()
     clocks.asleep(600_000)
@@ -184,6 +179,24 @@ describe.each(MODELS)('awake clock settling on a monotonic counter that %s', (mo
     clocks.awake(80_000)
     expect(clock.settled(SETTLE)).toBe(false)
     clocks.awake(10_000)
+    expect(clock.settled(SETTLE)).toBe(true)
+  })
+
+  it('ignores a wall-clock step the monotonic counter did not see', () => {
+    const clocks = testClocks()
+    const clock = createAwakeClock(clocks.sources)
+    clocks.awake(AWAKE_CLOCK_HEARTBEAT_MS)
+    clocks.time.wall += 60 * 60_000
+    clocks.awake(AWAKE_CLOCK_HEARTBEAT_MS)
+    expect(clock.settled(SETTLE)).toBe(true)
+  })
+
+  it('does not read a stall as a wake where power events report wakes', () => {
+    const clocks = testClocks(false)
+    const clock = createAwakeClock(clocks.sources)
+    clocks.awake(AWAKE_CLOCK_HEARTBEAT_MS)
+    clocks.asleep(510_000)
+    clocks.awake(2_000)
     expect(clock.settled(SETTLE)).toBe(true)
   })
 })
