@@ -25,6 +25,7 @@ import type { TerminalOscLinkRange } from '../../shared/terminal-osc-link-ranges
 import type { TerminalCursorContext } from '../../shared/terminal-composer-draft'
 import { readTerminalCursorLineContext } from '../../shared/terminal-cursor-line-context'
 import {
+  readHeadlessTerminalBottomLines,
   readHeadlessTerminalRows,
   readHeadlessTerminalLines,
   type HeadlessTerminalRow
@@ -307,6 +308,10 @@ export class HeadlessEmulator {
 
   getVisibleLines(): string[] {
     return readHeadlessTerminalLines(this.terminal)
+  }
+
+  getBottomVisibleLines(maxNonBlank: number, maxRows: number): string[] {
+    return readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
   }
 
   getVisibleRows(): HeadlessTerminalRow[] {

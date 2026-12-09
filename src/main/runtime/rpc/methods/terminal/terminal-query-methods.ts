@@ -26,11 +26,20 @@ export const TERMINAL_QUERY_METHODS = [
       if (QUIRKY_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)
       }
-      return runtime.listTerminals(params.worktree, params.limit, {
+      const includePreview = params.includePreview !== false
+      const result = await runtime.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
-        includeVisualLayouts: params.includeVisualLayouts
+        includeVisualLayouts: params.includeVisualLayouts,
+        alternateScreenGridPreviews: includePreview
       })
+      if (includePreview) {
+        return result
+      }
+      return {
+        ...result,
+        terminals: result.terminals.map(({ preview: _preview, ...terminal }) => terminal)
+      }
     }
   }),
   defineMethod({

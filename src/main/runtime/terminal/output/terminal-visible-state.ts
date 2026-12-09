@@ -4,6 +4,7 @@ import {
   type RuntimeTerminalProjection
 } from '../../quirky-runtime-core'
 import { buildPreview } from '../../terminal-tail-state'
+import { MAX_PREVIEW_LINES } from '../../terminal-tail-limits'
 import type {
   RuntimeHeadlessTerminal,
   RuntimeVisibleTerminalState
@@ -35,6 +36,17 @@ export abstract class QuirkyRuntimeWithVisibleSnapshotPreview extends QuirkyRunt
       projection = await this.readRendererVisibleSnapshotLines(ptyId)
     }
     return projection.lines.length > 0 ? buildPreview(projection.lines, '') : preview
+  }
+
+  protected alternateScreenGridPreview(ptyId: string | null, preview: string): string {
+    const emulator = this.readWholeScreenModel(ptyId)?.emulator
+    // Use raw painted rows so alternate-screen TUIs keep their prompt/footer layout.
+    return emulator?.isAlternateScreen
+      ? buildPreview(
+          emulator.getBottomVisibleLines(MAX_PREVIEW_LINES, 4 * MAX_PREVIEW_LINES),
+          ''
+        ) || preview
+      : preview
   }
 
   protected async readVisibleTerminalState(
