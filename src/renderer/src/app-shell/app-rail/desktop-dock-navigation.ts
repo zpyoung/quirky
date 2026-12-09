@@ -109,19 +109,26 @@ export function publishDesktopDockSlots(open: DockOpenTools | null): void {
   useAppStore.setState({ desktopDockSlots: open })
 }
 
-export function toggleToolFromDesktopCommand(id: DockToolId): boolean {
-  const visibleSlots = useAppStore.getState().desktopDockSlots
-  if (visibleSlots === undefined) {
-    return false
+export function toggleSidebarCommand(side: 'left' | 'right', legacyToggle: () => void): void {
+  const { desktopDockSlots, rightSidebarTab, activeWorktreeId } = useAppStore.getState()
+  if (desktopDockSlots === undefined) {
+    legacyToggle()
+    return
   }
+  const id =
+    side === 'left'
+      ? 'worktrees'
+      : legacyDockTool(
+          rightSidebarTab,
+          parseWorkspaceKey(activeWorktreeId ?? '')?.type === 'folder'
+        )
   const slot = dockHome(dockLayoutStore.getSnapshot(), id)
-  if (visibleSlots?.[slot] === id) {
+  if (desktopDockSlots?.[slot] === id) {
     dockLayoutStore.dispatch({ type: 'close', slot })
   } else {
     closeDesktopRailPage()
     dockLayoutStore.dispatch({ type: 'open', id })
   }
-  return true
 }
 
 export function carryOverSidebar(persisted: PersistedUIState): void {
