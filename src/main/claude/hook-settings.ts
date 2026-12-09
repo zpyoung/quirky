@@ -33,6 +33,8 @@ export type ClaudeCompatibleHookSettings = {
     | 'codebuddy-hook'
   usesWindowsCompatLauncher: boolean
   windowsHookShell?: 'powershell'
+  /** For agents whose CLI relocates its global settings away from ~/<configDirName>. */
+  defaultConfigDir?: () => string
 }
 
 export const CLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
@@ -48,7 +50,10 @@ export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
 }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
-  return join(configDir ?? join(homedir(), settings.configDirName), 'settings.json')
+  return join(
+    configDir ?? settings.defaultConfigDir?.() ?? join(homedir(), settings.configDirName),
+    'settings.json'
+  )
 }
 
 export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {

@@ -108,7 +108,9 @@ describe('browser link routing modifier copy', () => {
       'SSH workspaces',
       'Browser identity',
       'Open links in the background',
-      'Site permissions'
+      'Site permissions',
+      'Memory Saver',
+      'Profile for new tabs'
     ])
   })
 

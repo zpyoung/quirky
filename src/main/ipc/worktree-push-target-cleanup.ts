@@ -76,7 +76,31 @@ function isPushTargetUsedByAnotherWorktree(
   )
 }
 
-export type BranchConfigMatch = { branchName: string }
+type BranchRemoteConfigEntry = { branchName: string; value: string }
+
+export async function listBranchRemoteConfig(
+  execGit: GitRemoteExec,
+  repoPath: string
+): Promise<BranchRemoteConfigEntry[]> {
+  let stdout: string
+  try {
+    ;({ stdout } = await execGit(
+      ['config', '--get-regexp', '^branch\\..*\\.(remote|pushRemote)$'],
+      repoPath
+    ))
+  } catch {
+    return []
+  }
+  const entries: BranchRemoteConfigEntry[] = []
+  // Why: git config output can be large; avoid materializing line/split arrays here.
+  for (const line of iterateProcessOutputLines(stdout)) {
+    const parsed = parseBranchRemoteConfigLine(line)
+    if (parsed) {
+      entries.push(parsed)
+    }
+  }
+  return entries
+}
 
 // Exported for the sweep, which additionally verifies each matched branch still exists
 // before treating it as a reason to keep the remote (`requireExistingBranch`).
@@ -86,34 +110,16 @@ export async function hasBranchConfigUsingRemote(
   target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'>,
   options: { requireExistingBranch?: boolean } = {}
 ): Promise<boolean> {
-  let stdout: string
-  try {
-    ;({ stdout } = await execGit(
-      ['config', '--get-regexp', '^branch\\..*\\.(remote|pushRemote)$'],
-      repoPath
-    ))
-  } catch {
-    return false
-  }
-  const matches: BranchConfigMatch[] = []
-  // Why: git config output can be large; avoid materializing line/split arrays here.
-  for (const line of iterateProcessOutputLines(stdout)) {
-    const parsed = parseBranchRemoteConfigLine(line)
-    if (parsed && (parsed.value === target.remoteName || parsed.value === target.remoteUrl)) {
-      matches.push({ branchName: parsed.branchName })
-    }
-  }
-  if (matches.length === 0) {
+  const branchNames = (await listBranchRemoteConfig(execGit, repoPath))
+    .filter(({ value }) => value === target.remoteName || value === target.remoteUrl)
+    .map(({ branchName }) => branchName)
+  if (branchNames.length === 0) {
     return false
   }
   if (!options.requireExistingBranch) {
     return true
   }
-  return branchesExist(
-    execGit,
-    repoPath,
-    matches.map((match) => match.branchName)
-  )
+  return branchesExist(execGit, repoPath, branchNames)
 }
 
 async function branchesExist(
@@ -123,7 +129,8 @@ async function branchesExist(
 ): Promise<boolean> {
   try {
     const { stdout } = await execGit(
-      ['for-each-ref', '--format=%(refname:short)', 'refs/heads/'],
+      // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
+      ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
       repoPath
     )
     const existingBranches = new Set(iterateProcessOutputLines(stdout))
@@ -133,7 +140,7 @@ async function branchesExist(
   }
 }
 
-function parseBranchRemoteConfigLine(line: string): { branchName: string; value: string } | null {
+function parseBranchRemoteConfigLine(line: string): BranchRemoteConfigEntry | null {
   let index = 0
   while (index < line.length && isBranchConfigSeparator(line.charCodeAt(index))) {
     index += 1
@@ -174,8 +181,9 @@ function extractBranchNameFromConfigKey(key: string): string | null {
   if (lastDot <= 0) {
     return null
   }
+  // Git prints variable names lowercased (`pushremote`); the branch subsection keeps its case.
   const suffix = rest.slice(lastDot + 1)
-  if (suffix !== 'remote' && suffix !== 'pushRemote') {
+  if (suffix !== 'remote' && suffix !== 'pushremote') {
     return null
   }
   return rest.slice(0, lastDot)

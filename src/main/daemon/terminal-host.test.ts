@@ -769,6 +769,24 @@ describe('TerminalHost', () => {
     })
   })
 
+  // The activation gate claims sleeping records by this key, so reattaching must not rewrite it.
+  it('lists the pane key a session was spawned for, not the pane that reattaches it', async () => {
+    const spawn = (paneKey: string) =>
+      host.createOrAttach({
+        sessionId: 'session-1',
+        cols: 80,
+        rows: 24,
+        env: { QUIRKY_PANE_KEY: paneKey },
+        streamClient: { onData: vi.fn(), onExit: vi.fn() }
+      })
+    const launchedFor = 'client-tab:11111111-1111-4111-8111-111111111111'
+    const respawnedFor = 'desktop-tab:22222222-2222-4222-8222-222222222222'
+
+    await spawn(launchedFor)
+    await spawn(respawnedFor)
+    expect(host.listSessions().map((session) => session.paneKey)).toEqual([launchedFor])
+  })
+
   describe('detach', () => {
     it('detaches a client from a session', async () => {
       const onData = vi.fn()

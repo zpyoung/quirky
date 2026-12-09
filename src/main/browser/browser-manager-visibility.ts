@@ -2,6 +2,12 @@ import { webContents } from 'electron'
 import { rendererPublicationThrottle } from '../window/renderer-publication-throttle'
 import { BrowserManagerState } from './browser-manager-state'
 import { focusGuardUnavailableError, guardPaneFocusForAgentInput } from './agent-input-focus-guard'
+import {
+  BrowserAgentActivity,
+  type AgentCommandLease,
+  type AgentPointerInput
+} from './browser-agent-activity'
+import { BrowserPageEvents, type BrowserPageEvent } from './browser-page-events'
 
 export abstract class BrowserManagerVisibility extends BrowserManagerState {
   private readonly capturePaintHolds = new Map<Electron.WebContents, Map<string, number>>()
@@ -10,6 +16,42 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
   holdGuestActive(guestWebContentsId: number): () => void {
     const guest = webContents.fromId(guestWebContentsId)
     return guest && !guest.isDestroyed() ? rendererPublicationThrottle.acquire(guest) : () => {}
+  }
+
+  protected readonly agentActivity = new BrowserAgentActivity({
+    pageIdForGuest: (guestWebContentsId) =>
+      this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId),
+    rendererForPage: (browserPageId) => this.resolveRendererForBrowserTab(browserPageId),
+    worktreeForPage: (browserPageId) => this.worktreeIdByTabId.get(browserPageId) ?? null
+  })
+
+  protected readonly pageEvents = new BrowserPageEvents()
+
+  /** Tabs requested, popup outcomes and downloads attributed to the page, as they happen. */
+  observePageEvents(
+    browserPageId: string,
+    listener: (event: BrowserPageEvent) => void
+  ): () => void {
+    return this.pageEvents.observe(browserPageId, listener)
+  }
+
+  /** Holds the page's agent marking for one queued command, from queueing until it settles. */
+  beginAgentCommand(browserPageId: string): AgentCommandLease {
+    return this.agentActivity.beginCommand(browserPageId)
+  }
+
+  handOverAgentActivity(fromPageId: string, toPageId: string): void {
+    this.agentActivity.handOver(fromPageId, toPageId)
+  }
+
+  /** The page shows "An agent is using this page": a command is queued or one settled within the idle window. */
+  isAgentUsingPage(browserPageId: string): boolean {
+    return this.agentActivity.isActive(browserPageId)
+  }
+
+  // Show the agent's pointer landing before the input it precedes reaches the page.
+  showAgentPointer(guest: Electron.WebContents, input: AgentPointerInput): Promise<void> {
+    return this.agentActivity.showPointer(guest, input)
   }
 
   // Why: only pixel capture needs a drawn guest. One-way so a minimized or throttled desktop renderer

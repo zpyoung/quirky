@@ -6,6 +6,8 @@ export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
 // (NixOS) and ignores a worktree-local `cat` that could capture the payload.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
 export const POSIX_HOOK_STDIN_DRAIN_COMMAND = `${POSIX_HOOK_STDIN_READER} >/dev/null 2>&1 || :`
+/** For writers that may hold stdin open: drain in the background so the hook still returns at once. */
+export const POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND = `{ exec 3<&0; { ${POSIX_HOOK_STDIN_READER} <&3 || :; } >/dev/null 2>&1 & }`
 
 /** Seconds the JSON reader waits for the writer's first byte before giving up.
  *  Comfortably inside Grok's 10s hook timeout, and far enough above process
@@ -101,6 +103,12 @@ export const POSIX_HOOK_JSON_STDIN: PosixHookStdinReader = {
   prelude: POSIX_HOOK_JSON_STDIN_PRELUDE
 }
 
+/** Same bytes as the default reader; the capture subshell becomes cat itself instead of forking it. */
+export const POSIX_HOOK_STDIN_EXEC: PosixHookStdinReader = {
+  reader: `if [ -x /bin/cat ]; then exec /bin/cat 2>/dev/null; fi; ${POSIX_HOOK_STDIN_READER}`,
+  prelude: []
+}
+
 // Why: every POSIX hook must own stdin before any no-op exit; sharing this
 // prelude prevents agent templates from inventing different drain semantics.
 export function buildPosixHookPayloadCapture(
@@ -137,8 +145,8 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
   return [
     'spool_hook_event() {',
     eventNameVar
-      ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure) return 0 ;; esac`
-      : '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*) return 0 ;; esac',
+      ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
+      : '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*) return 0 ;; esac',
     '  [ -n "${QUIRKY_AGENT_HOOK_ENDPOINT:-}" ] || return 0',
     // Why: an endpoint can linger in a parent shell after leaving Quirky; without a pane key
     // the record is un-attributable and would accumulate as pane-unknown.jsonl.

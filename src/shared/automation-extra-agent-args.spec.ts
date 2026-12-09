@@ -276,6 +276,7 @@ describe.each(['posix', 'powershell', 'cmd'] as const)('round trip on %s', (shel
         'opus',
         '--add-dir',
         'a b',
+        '--',
         'do the thing'
       ]
     })

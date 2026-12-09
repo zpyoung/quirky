@@ -284,7 +284,9 @@ describe('GrokHookService', () => {
       expect(command).toContain(join(homeDir, '.quirky'))
       // Why: with no Quirky pane in the environment the guard short-circuits, so a standalone Grok
       // session never spawns a shell for the managed script at all.
-      expect(command).toMatch(/^if \[ -n "\$\{QUIRKY_PANE_KEY-\}" \] && /)
+      expect(command).toMatch(
+        /^if \[ -n "\$\{QUIRKY_PANE_KEY-\}\$\{QUIRKY_AGENT_PANE-\}" \] && \[ -f /
+      )
     }
 
     const script = readFileSync(

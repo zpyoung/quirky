@@ -7,6 +7,10 @@ import {
 import { BROWSER_GUEST_WINDOW_CLOSE_CHANNEL } from '../shared/browser-guest-window-close'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser-guest-link-chord-click'
 import { PRELOAD_BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from './browser/links/browser-guest-link-chord-click-report'
+import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../shared/browser-guest-noopener-navigation'
+import { PRELOAD_BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from './browser/links/browser-guest-noopener-navigation-report'
+import { BROWSER_SHARED_WORKER_POISONED_CHANNEL } from '../shared/browser-guest-shared-worker-guard'
+import { PRELOAD_BROWSER_SHARED_WORKER_POISONED_CHANNEL } from './browser/workers/browser-guest-shared-worker-guard'
 
 describe('browser window close preload', () => {
   afterEach(() => {
@@ -33,6 +37,15 @@ describe('browser window close preload', () => {
   it('reports link chords on the channel main listens on', () => {
     expect(PRELOAD_BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL).toBe(
       BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL
+    )
+  })
+
+  it('uses the shared channels for noopener reports and SharedWorker guard notices', () => {
+    expect(PRELOAD_BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL).toBe(
+      BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL
+    )
+    expect(PRELOAD_BROWSER_SHARED_WORKER_POISONED_CHANNEL).toBe(
+      BROWSER_SHARED_WORKER_POISONED_CHANNEL
     )
   })
 })

@@ -15,6 +15,7 @@ import { useBrowserNewTabLinkedItems } from './use-browser-new-tab-linked-items'
 import { useBrowserNewTabServers, type BrowserNewTabServers } from './use-browser-new-tab-servers'
 import { BrowserNewTabWorkspaceCard } from './browser-new-tab-workspace-card'
 import { BrowserImportHintButton } from '../assemble-chrome/BrowserImportHintButton'
+import type { BrowserClientHostedCookieImportPage } from '../assemble-chrome/use-browser-page-cookie-import'
 import { resolveWorktreeDisplayName } from '@/lib/worktree-default-display-name'
 import { useWorktreeRuntimeTarget } from '@/runtime/use-worktree-runtime-target'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
@@ -30,11 +31,18 @@ type BrowserNewTabServerContext = {
 }
 
 /** The page a blank browser tab shows: this workspace's servers and links, then the sites you visit most. */
+type BrowserNewTabImportTarget = {
+  profileId: string | null
+  worktreeId: string
+  clientHostedPage: BrowserClientHostedCookieImportPage | null
+}
+
 export function BrowserNewTabPage({
   worktreeId,
   onOpenUrl,
   serversElsewhere = false,
-  importProfileId
+  importProfileId,
+  importClientHostedPage = null
 }: {
   worktreeId: string
   onOpenUrl: (url: string) => void
@@ -42,8 +50,14 @@ export function BrowserNewTabPage({
   serversElsewhere?: boolean
   /** Local session profile to import logins into; omitted where the session isn't local. */
   importProfileId?: string | null
+  /** Set on a server's page this desktop hosts, whose own jar the import fills. */
+  importClientHostedPage?: BrowserClientHostedCookieImportPage | null
 }): React.JSX.Element {
   const worktree = useWorktreeById(worktreeId)
+  const importTarget: BrowserNewTabImportTarget | undefined =
+    importProfileId === undefined
+      ? undefined
+      : { profileId: importProfileId, worktreeId, clientHostedPage: importClientHostedPage }
   const repo = useRepoById(worktree?.repoId ?? null) ?? undefined
   const runtimeTarget = useWorktreeRuntimeTarget(worktreeId)
   const servers: BrowserNewTabServerContext = {
@@ -57,14 +71,14 @@ export function BrowserNewTabPage({
       repo={repo}
       servers={servers}
       onOpenUrl={onOpenUrl}
-      importProfileId={importProfileId}
+      importTarget={importTarget}
     />
   ) : (
     <BrowserNewTabPageLayout
       linkedItems={NO_LINKED_ITEMS}
       servers={servers}
       onOpenUrl={onOpenUrl}
-      importProfileId={importProfileId}
+      importTarget={importTarget}
     />
   )
 }
@@ -74,13 +88,13 @@ function BrowserNewTabWorktreePage({
   repo,
   servers,
   onOpenUrl,
-  importProfileId
+  importTarget
 }: {
   worktree: Worktree
   repo: Repo | undefined
   servers: BrowserNewTabServerContext
   onOpenUrl: (url: string) => void
-  importProfileId?: string | null
+  importTarget?: BrowserNewTabImportTarget
 }): React.JSX.Element {
   const linkedItems = useBrowserNewTabLinkedItems(worktree, repo)
   return (
@@ -89,7 +103,7 @@ function BrowserNewTabWorktreePage({
       linkedItems={linkedItems}
       servers={servers}
       onOpenUrl={onOpenUrl}
-      importProfileId={importProfileId}
+      importTarget={importTarget}
     />
   )
 }
@@ -99,13 +113,13 @@ function BrowserNewTabPageLayout({
   linkedItems,
   servers: { servers, runtimeTarget, openInPlace },
   onOpenUrl,
-  importProfileId
+  importTarget
 }: {
   workspaceName?: string
   linkedItems: WorkspaceLinkedItemRow[]
   servers: BrowserNewTabServerContext
   onOpenUrl: (url: string) => void
-  importProfileId?: string | null
+  importTarget?: BrowserNewTabImportTarget
 }): React.JSX.Element {
   const browserUrlHistory = useAppStore((s) => s.browserUrlHistory)
   const removeBrowserHistoryEntry = useAppStore((s) => s.removeBrowserHistoryEntry)
@@ -144,9 +158,13 @@ function BrowserNewTabPageLayout({
 
   // empty:hidden drops the row (and its flex gap) once the hint is hidden.
   const importRow =
-    importProfileId === undefined ? null : (
+    importTarget === undefined ? null : (
       <div className="flex justify-center empty:hidden">
-        <BrowserImportHintButton profileId={importProfileId} />
+        <BrowserImportHintButton
+          profileId={importTarget.profileId}
+          worktreeId={importTarget.worktreeId}
+          clientHostedPage={importTarget.clientHostedPage}
+        />
       </div>
     )
 

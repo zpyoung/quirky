@@ -2,7 +2,10 @@ import type {
   PRMergeableState,
   ProviderCheckSummary
 } from '../../../src/shared/github/pull-request-types'
-import { getProviderChecksLabel } from '../../../src/shared/provider-check-summary'
+import {
+  getProviderChecksLabel,
+  getProviderChecksOutcome
+} from '../../../src/shared/provider-check-summary'
 
 export type MobileHostedReviewStatus = {
   checksSummary?: ProviderCheckSummary
@@ -43,7 +46,9 @@ export function getHostedMergeLabel(item: MobileHostedReviewStatus): string {
 }
 
 export function getHostedChecksLabel(item: { checksSummary?: ProviderCheckSummary }): string {
-  return getProviderChecksLabel(item.checksSummary)
+  return getProviderChecksOutcome(item.checksSummary) === 'cancelled'
+    ? 'Cancelled'
+    : getProviderChecksLabel(item.checksSummary)
 }
 
 export function getHostedReviewSignalTone(
@@ -71,13 +76,13 @@ export function getHostedReviewSignalTone(
     return 'neutral'
   }
   if (signal === 'checks') {
-    if (item.checksSummary?.state === 'success') {
+    if (getProviderChecksOutcome(item.checksSummary) === 'success') {
       return 'success'
     }
-    if (item.checksSummary?.state === 'failure') {
+    if (getProviderChecksOutcome(item.checksSummary) === 'failure') {
       return 'danger'
     }
-    if (item.checksSummary?.state === 'pending') {
+    if (getProviderChecksOutcome(item.checksSummary) === 'pending') {
       return 'warning'
     }
     return 'neutral'

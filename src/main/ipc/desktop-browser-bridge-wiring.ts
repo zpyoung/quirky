@@ -152,7 +152,8 @@ export function installDesktopBrowserBridge(options: {
             rendererResolveRemoteCliWorkspace(getMainWindow, {
               environmentId: candidate.environmentId,
               ...(scope.workspaceId ? { workspaceId: scope.workspaceId } : {}),
-              ...(scope.page ? { pageId: scope.page } : {})
+              // The renderer knows tabs, not the popups they open.
+              ...(scope.page ? { pageId: browserManager.getOwningTabIdForPage(scope.page) } : {})
             }),
           markWorkspaceDriven: markRemoteCliDrivenWorkspace,
           isHostBrowsingRouted: () => isSshTargetBrowsingRouted(candidate.targetId),
@@ -168,7 +169,11 @@ export function installDesktopBrowserBridge(options: {
           worktreeIdForPage: (browserPageId) =>
             browserManager.getWorktreeIdForTab(browserPageId) ?? null,
           dispatch: (method, params) =>
-            getDispatcher().dispatch({ id: randomUUID(), authToken: '', method, params }),
+            // Why: the SSH host's quirky CLI is an agent caller; the cursor and tab badge key off it.
+            getDispatcher().dispatch(
+              { id: randomUUID(), authToken: '', method, params },
+              { caller: { kind: 'local-cli' } }
+            ),
           audit: (entry) => log(`audit ${JSON.stringify(entry)}`)
         },
         signal,

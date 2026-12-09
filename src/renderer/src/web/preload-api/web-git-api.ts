@@ -137,14 +137,15 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         worktree: toRuntimeWorktreeSelector(worktree.id)
       })
     },
-    diff: async ({ worktreePath, filePath, staged, compareAgainstHead, requestToken }) => {
+    diff: async ({ worktreePath, filePath, staged, compareAgainstHead, oldPath, requestToken }) => {
       const resolveParams = async (): Promise<Record<string, unknown>> => {
         const file = await resolveRuntimeFilePath(filePath, worktreePath)
         return {
           worktree: toRuntimeWorktreeSelector(file.worktree.id),
           filePath: file.relativePath,
           staged,
-          compareAgainstHead
+          compareAgainstHead,
+          ...(oldPath ? { oldPath } : {})
         }
       }
       if (!requestToken) {
@@ -305,12 +306,13 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         await mutateGitPath('git.discard', worktreePath, filePath)
       }
     },
-    remoteFileUrl: async ({ worktreePath, relativePath, line }) => {
+    remoteFileUrl: async ({ worktreePath, relativePath, line, endLine }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.remoteFileUrl', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         relativePath,
-        line
+        line,
+        endLine
       })
     },
     remoteCommitUrl: async ({ worktreePath, sha }) => {

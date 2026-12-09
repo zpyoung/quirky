@@ -22,6 +22,10 @@ export const AGENT_SESSION_RESTART_CONTINUATION_MESSAGE =
 export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
   "Quirky restarted, which stopped what you were doing: a reply in progress, any subagents or background commands you had running, and any request waiting on the user. Before continuing, check what finished before the restart and don't repeat it. Restart anything still needed, ask again for anything still waiting on the user, then carry on."
 
+/** Claude Code records an aborted permission callback as the user rejecting the tool. */
+const CLAUDE_RESTART_QUESTION_GUIDANCE =
+  "Your question to the user was still waiting for an answer when Quirky stopped. A tool result saying the user doesn't want to proceed came from that shutdown, not from the user. Treat the question as unanswered and ask it again if you still need the answer."
+
 /**
  * The continuation a marker gets. A function of the marker alone, because the payload fingerprint
  * covers the body and a retried offer must reach the ledger with the same one. A marker from a
@@ -30,6 +34,9 @@ export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
 export function restartContinuationMessage(
   marker: Pick<AgentSessionResumeMarker, 'activity'>
 ): string {
+  if (marker.activity?.claudeQuestionInterrupted) {
+    return `${AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE}\n\n${CLAUDE_RESTART_QUESTION_GUIDANCE}`
+  }
   return marker.activity
     ? AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
     : AGENT_SESSION_RESTART_CONTINUATION_MESSAGE

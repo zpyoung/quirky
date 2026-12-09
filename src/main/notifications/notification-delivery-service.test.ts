@@ -263,6 +263,20 @@ describe('createNotificationDeliveryService', () => {
     expect(harness.dispatchMobileNotification.mock.calls[1]?.[0]).not.toHaveProperty('workstreamId')
   })
 
+  it('drops a user-muted workspace alert for both the desktop and the phone', () => {
+    const harness = makeHarness(makeSettings())
+    const service = createNotificationDeliveryService({
+      ...harness.deps,
+      isWorkspaceMutedByUser: (worktreeId) => worktreeId === 'wt-1'
+    })
+
+    expect(service.dispatch(makeRequest())).toEqual({ delivered: false, reason: 'host-muted' })
+    expect(harness.order).toEqual([])
+    expect(service.dispatch(makeRequest({ worktreeId: 'wt-2' }))).toMatchObject({
+      delivered: true
+    })
+  })
+
   it('skips the desktop banner for a muted machine but still reaches the phone', () => {
     const harness = makeHarness(makeSettings({ mutedNotificationSourceIds: ['runtime:m4air'] }))
     const service = createNotificationDeliveryService(harness.deps)

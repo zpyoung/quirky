@@ -88,7 +88,9 @@ describe('OpenCode 1 shared-server reattribution (#21359)', () => {
 
   it('leaves other sources untouched', () => {
     const state = createHookListenerState()
-    bindOpenCodeSession(state, 'ses_1', {
+    // a Claude-shaped id: Claude hooks carrying an OpenCode `ses_` id are dropped as plugin replays
+    const sharedId = '6f1c2d3e-4a5b-4c6d-8e7f-901a2b3c4d5e'
+    bindOpenCodeSession(state, sharedId, {
       paneKey: PANE_B,
       boundAt: 1,
       basis: 'argv'
@@ -96,7 +98,7 @@ describe('OpenCode 1 shared-server reattribution (#21359)', () => {
     const result = normalizeHookPayload(
       state,
       'claude',
-      { paneKey: PANE_A, payload: { hook_event_name: 'Stop', session_id: 'ses_1' } },
+      { paneKey: PANE_A, payload: { hook_event_name: 'Stop', session_id: sharedId } },
       'production'
     )
     expect(result?.paneKey).toBe(PANE_A)

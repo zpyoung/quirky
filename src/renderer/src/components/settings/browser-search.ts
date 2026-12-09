@@ -4,6 +4,7 @@ import { translateSearchKeyword } from './settings-search-keywords'
 import { getBrowserUserAgentSearchEntry } from './browser-user-agent-search'
 import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions-search'
 import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
+import { getBrowserProfileScopeSearchEntry } from './browser-profile-scope-search'
 import {
   getBrowserLinkRoutingDescription,
   getLinkRoutingBackgroundSearchEntry,
@@ -231,6 +232,8 @@ export function getBrowserPaneSearchEntries(
         'Import cookies from Chrome, Edge, or other browsers to use existing logins inside Quirky.'
       ),
       keywords: [
+        ...translateSearchKeyword('auto.components.settings.browser.search.8a489aab8d', 'google'),
+        ...translateSearchKeyword('browser.googleCookieClear.signInKeyword', 'sign-in'),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.29193a51d5', 'cookies'),
         ...translateSearchKeyword('auto.components.settings.browser.search.66dd641a47', 'session'),
@@ -302,6 +305,7 @@ export function getBrowserPaneSearchEntries(
     getBrowserUserAgentSearchEntry(),
     getLinkRoutingBackgroundSearchEntry(),
     getBrowserSitePermissionsSearchEntry(),
-    getBrowserMemorySaverSearchEntry()
+    getBrowserMemorySaverSearchEntry(),
+    getBrowserProfileScopeSearchEntry()
   ]
 }

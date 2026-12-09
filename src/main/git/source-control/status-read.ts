@@ -4,7 +4,6 @@ import type {
   GitStatusResult,
   GitUpstreamStatus
 } from '../../../shared/git-status-types'
-import { StatusPorcelainParser } from '../../../shared/git-status-porcelain-parser'
 import { resolveGitStatusLimit } from '../../../shared/git-status-limit'
 import { stableInFlightKey } from '../../../shared/in-flight-promise-dedupe'
 import {
@@ -13,7 +12,9 @@ import {
   reuseOrRecomputeGitStatusLineStats
 } from '../../../shared/git-status-line-stats-cache'
 import { resolveWorktreeHostPath } from '../../../shared/git-metadata-path'
-import { gitOptionalLocksDisabledEnv, gitStreamStdout } from '../runner'
+import { readGitCommandFailureStderr } from '../../../shared/git-command-failure-text'
+import { readStatusPorcelain } from './status-porcelain-stream'
+import { waitForIndexLockRelease } from './status-index-lock-wait'
 import {
   findExistingWorktreeSymlinkPaths,
   getSafeRelativePath
@@ -34,6 +35,7 @@ import {
   getStatusLineStatsCacheKey
 } from './status-branch-line-total-input'
 import { reconcileDriveCheckoutSuspects } from './drive-checkout-suspect-status'
+import { markRecursiveSubmoduleRestores } from './submodule-restore-recurse'
 
 /**
  * Parse `git status --porcelain=v2` output into structured entries.
@@ -119,6 +121,15 @@ async function dropSharedSymlinkUntrackedEntries(
   }
 }
 
+// Git's stderr is unbounded and travels to remote clients; the first lines say what failed.
+const STATUS_READ_ERROR_MAX_LENGTH = 1_000
+
+function describeStatusReadError(error: unknown): string {
+  const stderr = readGitCommandFailureStderr(error)?.trim()
+  const text = stderr || (error instanceof Error ? error.message : String(error))
+  return text.slice(0, STATUS_READ_ERROR_MAX_LENGTH)
+}
+
 async function runGetStatus(
   worktreePath: string,
   options: GetStatusOptions = {}
@@ -128,61 +139,27 @@ async function runGetStatus(
     options.includeLineStats === false ? null : beginGitStatusLineStatsCacheWrite(lineStatsCacheKey)
   let effectiveUpstreamStatus: GitUpstreamStatus | undefined
   let statusSucceeded = false
+  let readError: string | undefined
   // Why: a bad limit (negative/fractional/NaN) breaks early-stop; require a valid non-negative int (0 disables the cap).
   const limit = resolveGitStatusLimit(options.limit)
 
+  // Inside the shared lease, so callers arriving during the wait join this read.
+  await waitForIndexLockRelease(worktreePath, options)
   // Why: detectConflictOperation and git status are independent, so run them concurrently to save I/O latency.
   const conflictPromise = detectConflictOperation(worktreePath, options)
-  // Why: core.quotePath=false keeps non-ASCII paths as raw UTF-8, not octal escapes, so entry.path is readable and lookups match.
-  const statusArgs = [
-    '-c',
-    'core.quotePath=false',
-    'status',
-    '--porcelain=v2',
-    '--branch',
-    '--untracked-files=all'
-  ]
-  if (options.includeIgnored) {
-    statusArgs.push('--ignored=matching')
-  }
-
-  // Why: stream + parse and stop at `limit` so a huge un-ignored folder can't buffer enough to crash the process.
-  const parser = new StatusPorcelainParser()
-  let didHitLimit = false
-  // Why: attach rejection ownership before awaiting marker I/O, so a fast Git failure cannot become unhandled.
-  const statusSettlementPromise = Promise.allSettled([
-    (async () => {
-      const result = await gitStreamStdout(statusArgs, {
-        cwd: worktreePath,
-        wslDistro: options.wslDistro,
-        admissionTier: options.admissionTier,
-        preferWslDirectGit: true,
-        // Why: status polling is read-like; disable optional locks to avoid racing terminal Git on index.lock.
-        env: gitOptionalLocksDisabledEnv(),
-        signal: options.signal,
-        onStdout: (chunk) => parser.update(chunk, limit)
-      })
-      if (!result.stoppedEarly) {
-        parser.finish()
-      }
-      return result
-    })()
-  ])
+  const statusReadPromise = readStatusPorcelain(worktreePath, options, limit)
   const conflictOperation = await conflictPromise
-
-  try {
-    const [statusResult] = await statusSettlementPromise
-    if (statusResult.status === 'rejected') {
-      throw statusResult.reason
-    }
-    didHitLimit = statusResult.value.stoppedEarly
+  const { parser, stoppedEarly, error: statusError } = await statusReadPromise
+  let didHitLimit = false
+  if (statusError === undefined) {
+    didHitLimit = stoppedEarly
     statusSucceeded = true
-  } catch (error) {
+  } else {
     // Why: an aborted scan must reject, not resolve as an empty result.
     if (options.signal?.aborted) {
-      throw error
+      throw statusError
     }
-    // Not a git repo or git not available
+    readError = describeStatusReadError(statusError)
   }
 
   let entries: GitStatusEntry[] = []
@@ -208,6 +185,9 @@ async function runGetStatus(
 
   if (statusSucceeded && !didHitLimit) {
     entries = await reconcileDriveCheckoutSuspects(worktreePath, entries, options)
+  }
+  if (statusSucceeded) {
+    entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
   await dropSharedSymlinkUntrackedEntries(worktreePath, entries, options)
 
@@ -274,6 +254,7 @@ async function runGetStatus(
     conflictOperation,
     head,
     branch,
+    ...(readError !== undefined ? { readError } : {}),
     ...(options.includeIgnored ? { ignoredPaths: parser.ignoredPaths } : {}),
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),

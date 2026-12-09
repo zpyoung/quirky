@@ -23,7 +23,7 @@ export async function addLocalRepoFromPath(
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   const gitInfo = repoKind === 'git' ? await inspectGitRepoForRegistrationAsync(path) : null
   if (gitInfo && !gitInfo.isRepo) {
-    return { error: `Not a valid git repository: ${path}` }
+    return { error: gitInfo.ownershipError ?? `Not a valid git repository: ${path}` }
   }
 
   const resolvedPath = gitInfo?.rootPath ?? path

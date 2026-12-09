@@ -46,7 +46,8 @@ export const HOSTED_REVIEW_METHODS = [
         behind: params.behind,
         linkedGitHubPR: params.linkedGitHubPR ?? null,
         ...(fallbackGitHubPR !== null ? { fallbackGitHubPR } : {}),
-        linkedGitLabMR: params.linkedGitLabMR ?? null
+        linkedGitLabMR: params.linkedGitLabMR ?? null,
+        currentHeadOid: params.currentHeadOid ?? null
       })
     }
   }),

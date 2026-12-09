@@ -1,5 +1,15 @@
+import type {
+  BrowserGuestIdleDiscardRequest,
+  BrowserGuestVisibilityReport
+} from '../../shared/browser-guest-discard-protection'
+import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
 import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
 import type { BrowserSetAnnotationViewportBridgeArgs } from '../../shared/browser-annotation-viewport-bridge'
+import type { ManagedBrowserProfileOwner } from '../../shared/browser-profile-scope'
+import type {
+  BrowserAgentActivityEvent,
+  BrowserAgentCursorEvent
+} from '../../shared/browser-agent-activity-contract'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
@@ -46,6 +56,7 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
+  BrowserLoadStallEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent,
   BrowserTargetUrlChangedEvent
@@ -53,7 +64,9 @@ import type {
 import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult,
+  BrowserClientHostCookieImportArgs,
   BrowserCookieImportResult,
+  BrowserProfileCookieImportArgs,
   BrowserLoadError,
   BrowserSessionProfile,
   BrowserSessionProfileScope,
@@ -90,6 +103,10 @@ export type BrowserApi = {
     webContentsId: number
   }) => Promise<boolean>
   unregisterGuest: (args: { browserPageId: string }) => Promise<void>
+  /** Tells main when a guest is shown or hidden so Memory Saver can time idle hidden pages. */
+  reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
+  onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
+  refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest) => void
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ) => () => void
@@ -149,6 +166,8 @@ export type BrowserApi = {
   onGuestLoadFailed: (
     callback: (args: { browserPageId: string; loadError: BrowserLoadError }) => void
   ) => () => void
+  /** A page load that hasn't committed after a few seconds, and when it clears. */
+  onLoadStall: (callback: (event: BrowserLoadStallEvent) => void) => () => void
   onCertificateFailureChanged: (
     callback: (event: { browserPageId: string; failure: BrowserCertificateFailure | null }) => void
   ) => () => void
@@ -185,6 +204,11 @@ export type BrowserApi = {
     callback: (data: { browserPageId: string; token: string; active: boolean }) => void
   ) => () => void
   agentInputFocusGuardReady: (token: string, composing: boolean) => void
+  /** Main marks the pages an agent drives; the tab strip badges them. */
+  onAgentActivity: (callback: (data: BrowserAgentActivityEvent) => void) => () => void
+  /** Main shows the agent's pointer before its input; `agentCursorArrived` answers awaited moves. */
+  onAgentCursor: (callback: (data: BrowserAgentCursorEvent) => void) => () => void
+  agentCursorArrived: (sequence: number) => void
   onPaneFocus: (
     callback: (data: { worktreeId: string | null; browserPageId: string }) => void
   ) => () => void
@@ -203,7 +227,10 @@ export type BrowserApi = {
   onGrabActionShortcut: (
     callback: (args: { browserPageId: string; key: 'c' | 's' }) => void
   ) => () => void
+  /** Escape pressed in a focused page. */
+  onGuestEscape: (callback: (args: { browserPageId: string }) => void) => () => void
   sessionListProfiles: () => Promise<BrowserSessionProfile[]>
+  onSessionProfilesChanged: (callback: () => void) => () => void
   /** Resolves once the SSH workspace's partition is bound and proxy-verified; the webview must wait for it. */
   prepareSshWorkspacePartition: (args: {
     targetId: string
@@ -215,33 +242,30 @@ export type BrowserApi = {
     scope: BrowserSessionProfileScope
     label: string
   }) => Promise<BrowserSessionProfile | null>
+  sessionEnsureManagedProfile: (args: {
+    owner: ManagedBrowserProfileOwner
+    label: string
+  }) => Promise<BrowserSessionProfile>
   identityGet: () => Promise<BrowserIdentityModeStatus | null>
   identitySet: (mode: BrowserUserAgentMode) => Promise<BrowserIdentityModeSetResult | null>
   sessionDeleteProfile: (args: { profileId: string }) => Promise<boolean>
-  sessionImportCookies: (args: { profileId: string }) => Promise<BrowserCookieImportResult>
-  sessionResolvePartition: (args: { profileId: string | null }) => Promise<string | null>
+  sessionImportCookies: (args: BrowserProfileCookieImportArgs) => Promise<BrowserCookieImportResult>
   sessionDetectBrowsers: () => Promise<DetectedBrowserInfo[]>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionDetectBrowsersForClientHost: (args: {
     environmentId: string
   }) => Promise<DetectedBrowserInfo[] | null>
-  sessionImportFromBrowser: (args: {
-    profileId: string
-    browserFamily: string
-    browserProfile?: string
-  }) => Promise<BrowserCookieImportResult>
+  sessionImportFromBrowser: (
+    args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
+  ) => Promise<BrowserCookieImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
-  sessionImportFromBrowserForClientHost: (args: {
-    environmentId: string
-    profileId: string
-    browserFamily: string
-    browserProfile?: string
-  }) => Promise<BrowserCookieImportResult | null>
-  /** Import-source badges for one environment's client-hosted jars, keyed by profile id. */
-  sessionClientRouteImportSources: (args: {
-    environmentId: string
-  }) => Promise<Record<string, BrowserSessionProfileSource>>
-  sessionClearDefaultCookies: () => Promise<boolean>
+  sessionImportFromBrowserForClientHost: (
+    args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
+  ) => Promise<BrowserCookieImportResult | null>
+  /** Import-source badges for a paired server's or SSH host's jars on this desktop, keyed by profile id. */
+  sessionClientRouteImportSources: (
+    args: { environmentId: string } | { sshTargetId: string }
+  ) => Promise<Record<string, BrowserSessionProfileSource>>
   /** Remembered Allow and Block answers for one browser profile on this computer, by site. */
   sitePermissionsList: (args: { profileId: string }) => Promise<BrowserSitePermissionEntry[]>
   /** Null forgets the answer so the site is asked again; resolves the profile's updated list. */
@@ -252,7 +276,7 @@ export type BrowserApi = {
     decision: BrowserSitePermissionDecision | null
   }) => Promise<BrowserSitePermissionEntry[]>
   notifyActiveTabChanged: (args: { browserPageId: string }) => Promise<boolean>
-}
+} & BrowserSessionCookieApi
 
 export type DetectedBrowserProfileInfo = {
   name: string

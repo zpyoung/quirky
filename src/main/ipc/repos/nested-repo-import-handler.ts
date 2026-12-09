@@ -6,7 +6,7 @@ import type { Repo } from '../../../shared/repo-types'
 import type { ProjectGroupImportResult } from '../../../shared/project-group-types'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/constants'
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { isGitRepoAsync, getRepoName } from '../../git/repo'
+import { inspectGitRepoAccessAsync, getRepoName } from '../../git/repo'
 import {
   createNestedProjectGroupResolver,
   resolveNestedRepoSelection
@@ -69,7 +69,12 @@ export function registerNestedRepoImportHandler(mainWindow: BrowserWindow, store
             results.push({ path: repoPath, status: 'failed', error: 'Not a valid git repository' })
             continue
           }
-          if (!(await isGitRepoAsync(repoPath))) {
+          const gitAccess = await inspectGitRepoAccessAsync(repoPath)
+          if (gitAccess.ownershipError) {
+            results.push({ path: repoPath, status: 'failed', error: gitAccess.ownershipError })
+            continue
+          }
+          if (!gitAccess.isRepo) {
             results.push({
               path: repoPath,
               status: 'failed',
@@ -131,7 +136,7 @@ export function registerNestedRepoImportHandler(mainWindow: BrowserWindow, store
           await prepareLocalWorktreeRootForRepo(store, repo)
           importedProjectIdsByRepoPath.set(normalizedImportRepoPath, repo.id)
           results.push({ path: repoPath, projectId: repo.id, status: 'imported' })
-          // Why: reaches here only after the isGitRepoAsync guard above confirmed a git repo, so always true.
+          // Why: reaches here only after the inspectGitRepoAccessAsync guard above confirmed a git repo, so always true.
         } catch (error) {
           results.push({
             path: repoPath,

@@ -3,6 +3,7 @@ import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree
 import { findVisibleBrowserLinkTarget } from '@/lib/visible-browser-link-target'
 import { openUrlInTabBesideBrowserPage } from '@/lib/browser-page-tab-opening'
 import { redactKagiSessionToken } from '../../../../shared/browser-url'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { useAppStore } from '../../store'
 import { findPage } from '../../store/slices/browser-page-records'
 import {
@@ -10,6 +11,7 @@ import {
   releaseBrowserAutomationVisibility
 } from '@/components/browser-pane/host-guest/browser-automation-visibility'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
+import { listenForBrowserLoadStalls } from '@/components/browser-pane/navigate/use-browser-load-stall-status'
 import { markBrowserPageOpenedByPage } from '@/components/browser-pane/host-guest/browser-page-window-close'
 import {
   beginAgentInputFocusGuard,
@@ -17,6 +19,10 @@ import {
   endAgentInputFocusGuard,
   watchUserComposition
 } from '@/components/browser-pane/host-guest/agent-input-focus-guard'
+import {
+  setBrowserAgentPageActive,
+  showBrowserAgentCursor
+} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 
 /**
  * A client-hosted page is a local Electron webview on this desktop that happens to belong to a
@@ -63,6 +69,7 @@ export function registerBrowserStateIpcBridge(
   if (unsubscribeCertificateFailure) {
     unsubs.push(unsubscribeCertificateFailure)
   }
+  unsubs.push(listenForBrowserLoadStalls())
   // Why no runtime guard: only guests in this process report, and streamed pages have none here.
   const unsubscribeAudioState = window.api.browser.onAudioStateChanged?.(
     ({ browserPageId, audible }) => {
@@ -138,6 +145,23 @@ export function registerBrowserStateIpcBridge(
       clearAgentInputFocusGuards()
     })
   }
+  const unsubscribeAgentActivity = window.api.browser.onAgentActivity?.(
+    ({ browserPageId, worktreeId, active }) => {
+      setBrowserAgentPageActive(browserPageId, active, worktreeId)
+    }
+  )
+  if (unsubscribeAgentActivity) {
+    unsubs.push(unsubscribeAgentActivity)
+  }
+  const unsubscribeAgentCursor = window.api.browser.onAgentCursor?.((event) => {
+    // Main waits for this answer, so a page nobody can see answers at once.
+    if (!showBrowserAgentCursor(event) && event.awaitsArrival) {
+      window.api.browser.agentCursorArrived(event.sequence)
+    }
+  })
+  if (unsubscribeAgentCursor) {
+    unsubs.push(unsubscribeAgentCursor)
+  }
   unsubs.push(
     window.api.browser.onPaneFocus(({ worktreeId, browserPageId }) => {
       if (isRuntimeEnvironmentActive()) {
@@ -176,6 +200,11 @@ export function registerBrowserStateIpcBridge(
           store.focusGroup(sourcePage.worktreeId, placement.targetGroupId)
         }
       }
+    })
+  )
+  unsubs.push(
+    window.api.browser.onSessionProfilesChanged(() => {
+      void useAppStore.getState().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
     })
   )
 }

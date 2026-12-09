@@ -8,11 +8,8 @@ import type { BrowserViewportOverride } from '../../shared/browser-workspace-typ
 import { BrowserManagerDownloadLifecycle } from './browser-manager-download-lifecycle'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { readBrowserGuestSemanticVisibility } from './browser-guest-visibility-state'
+import { touchEmulationParams } from './guest-touch-emulation'
 import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
-
-// Why no maxTouchPoints: Chromium rejects values outside 1..16 even when disabling, which left
-// touch emulation (and no-hover media features) on after leaving a mobile preset (#22749).
-const TOUCH_EMULATION_DISABLED = { enabled: false } as const
 
 export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifecycle {
   // Why: guests are isolated from Quirky's preload bridge, so main owns the devtools escape hatch after a tab→guest lookup.
@@ -316,7 +313,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
     const touchApplied = await this.runViewportEmulationStep(browserTabId, 'touch emulation', () =>
       dbg.sendCommand(
         'Emulation.setTouchEmulationEnabled',
-        override?.mobile ? { enabled: true, maxTouchPoints: 5 } : TOUCH_EMULATION_DISABLED
+        touchEmulationParams(override?.mobile === true)
       )
     )
     if (this.webContentsIdByTabId.get(browserTabId) !== webContentsId) {

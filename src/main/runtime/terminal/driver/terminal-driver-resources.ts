@@ -174,6 +174,7 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
       getAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment()
     },
     browserHost: {
+      getRuntimeId: () => this.getRuntimeId(),
       getAgentBrowserBridge: () => this.agentBrowserBridge,
       resolveWorktreeSelector: (selector) =>
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveWorktreeSelector(selector),

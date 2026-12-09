@@ -151,24 +151,25 @@ export async function sendRendererDispatch(
  * dispatched rather than skipped. That is the deliberate trade -- the alternative was a
  * liveness flag, which got the far worse case wrong (a multi-hour sleep replayed on wake).
  *
- * Known remaining gap: an evaluation pass holds the re-entrancy guard across its dispatches, and
- * in serve mode a dispatch runs inline (precheck up to 600s, then a worktree create). A pass
- * longer than the tolerance drops every intervening tick, so the next automation's lateness is
- * the scheduler's stall rather than downtime and can still be mis-skipped. Desktop is
- * unaffected -- its dispatch is synchronous IPC. Tracked separately; forgiving "time since the
- * last pass" is NOT the fix, because a suspended process runs no passes either.
+ * A tick that lands during a long pass (serve-mode precheck up to 600s, then a worktree create)
+ * queues one more pass judged at that tick's time, so the scheduler's own stall is not read as
+ * downtime; a pass spanning several ticks catches up only the newest. Forgiving "time since the
+ * last pass" is NOT a fix, because a suspended process runs no passes either.
  */
 export function missedBeyondGrace(input: {
   automation: Automation
   scheduledFor: number
   now: number
-  tickMs: number
+  /** The wait the wake gate imposed before this pass; it never counts against grace. */
+  wakeGateDelayMs: number
 }): boolean {
   const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
-  // Two intervals: one for the tick that should have caught it, one for ordinary jitter.
-  const jitterMs = input.tickMs * 2
-  return input.now - input.scheduledFor > graceMs + jitterMs
+  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor
+  return lateMs > graceMs + LATE_START_TOLERANCE_MS
 }
+
+/** How late past grace a run may start: one 60 s tick to reach it and one for jitter. */
+const LATE_START_TOLERANCE_MS = 2 * 60 * 1000
 
 export async function recordMissedRun(input: {
   runs: AutomationRunWriter

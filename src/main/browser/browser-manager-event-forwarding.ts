@@ -1,4 +1,6 @@
 import type {
+  BrowserLoadStall,
+  BrowserLoadStallEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent
 } from '../../shared/browser-guest-events'
@@ -85,6 +87,14 @@ export abstract class BrowserManagerEventForwarding extends BrowserManagerBindin
   }
 
   protected sendPopupEvent(browserTabId: string, event: PendingPopupEvent): void {
+    // An Quirky tab is reported where it is requested and a child window where it opens.
+    if (event.action !== 'opened-in-quirky') {
+      this.pageEvents.emit(browserTabId, {
+        kind: 'popup',
+        action: event.action,
+        origin: event.origin
+      })
+    }
     const renderer = this.resolveRendererForBrowserTab(browserTabId)
     if (!renderer) {
       return
@@ -93,6 +103,27 @@ export abstract class BrowserManagerEventForwarding extends BrowserManagerBindin
       browserPageId: browserTabId,
       ...event
     } satisfies BrowserPopupEvent)
+  }
+
+  protected sendLoadStall(
+    browserPageId: string,
+    webContentsId: number,
+    stall: BrowserLoadStall | null
+  ): void {
+    this.resolveRendererForBrowserTab(browserPageId)?.send('browser:load-stall', {
+      browserPageId,
+      webContentsId,
+      stall: stall && { host: stall.host }
+    } satisfies BrowserLoadStallEvent)
+  }
+
+  protected flushPendingLoadStall(browserTabId: string, guestWebContentsId: number): void {
+    const stall = this.pendingLoadStallsByGuestId.get(guestWebContentsId)
+    if (stall) {
+      this.pendingLoadStallsByGuestId.delete(guestWebContentsId)
+      this.loadStallPageIdByGuestId.set(guestWebContentsId, browserTabId)
+      this.sendLoadStall(browserTabId, guestWebContentsId, stall)
+    }
   }
 
   protected flushPendingLoadFailure(browserTabId: string, guestWebContentsId: number): void {

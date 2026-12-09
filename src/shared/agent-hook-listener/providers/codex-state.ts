@@ -1,4 +1,5 @@
 import type { AgentMainAgentStatus, ParsedAgentStatusPayload } from '../../agent-status-types'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../codex-async-question-input'
 import {
   continueMainAgentStatus,
   foldAgentLeadStatus,
@@ -164,10 +165,15 @@ export function markCodexLeadTurnInterrupted(state: HookListenerState, paneKey: 
 
 export function codexLeadStateForHookEvent(
   eventName: string | undefined,
-  normalizedState?: ParsedAgentStatusPayload['state']
+  normalizedState?: ParsedAgentStatusPayload['state'],
+  toolName?: string
 ): CodexLeadTurnState['state'] | undefined {
   if (eventName === 'Stop' || eventName === 'Interrupt') {
     return 'done'
+  }
+  // The execution host tracks Codex's async questions; its waiting outlasts the events around it.
+  if (normalizedState === 'waiting' && toolName === CODEX_ASYNC_QUESTION_TOOL) {
+    return 'waiting'
   }
   if (eventName === 'PermissionRequest') {
     // Why: the execution host's normalizer already ruled on whether this approval is human-owned
@@ -214,7 +220,7 @@ export function reconcileRemoteCodexState(
       finishCodexSubagent(roster, agentId)
     }
   } else {
-    const leadState = codexLeadStateForHookEvent(eventName, payload.state)
+    const leadState = codexLeadStateForHookEvent(eventName, payload.state, payload.toolName)
     if (eventName === 'SessionStart' || (eventName === 'Stop' && !payload.subagents)) {
       roster.clear()
     }

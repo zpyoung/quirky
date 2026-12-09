@@ -50,6 +50,7 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerUp,
   handleRemoteContextMenu,
   handleRemoteScreenshotKeyDown,
+  handleRemoteScreenshotPaste,
   handleRemotePointerMove,
   annotateOverlays
 }: {
@@ -78,6 +79,7 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemoteContextMenu: (event: React.MouseEvent<HTMLImageElement>) => void
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
+  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLImageElement>) => void
   handleRemotePointerMove: ((event: React.PointerEvent<HTMLImageElement>) => void) | undefined
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
@@ -128,6 +130,7 @@ export function RemoteBrowserPageViewport({
           onPointerUp={handleRemotePointerUp}
           onContextMenu={handleRemoteContextMenu}
           onKeyDown={handleRemoteScreenshotKeyDown}
+          onPaste={handleRemoteScreenshotPaste}
           draggable={false}
         />
       ) : (

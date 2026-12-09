@@ -16,6 +16,13 @@ import { BrowserError } from './cdp-bridge'
 import { parseShellArgs, stripAgentBrowserTargetArgs } from './agent-browser-bridge-process'
 import { AgentBrowserBridgeInteractionCommands } from './agent-browser-bridge-interaction-commands'
 import { sendGuestCdpCommand } from './guest-cdp-command'
+import {
+  toBrowserConsoleResult,
+  toBrowserNetworkLogResult,
+  type AgentBrowserConsoleOutput,
+  type AgentBrowserNetworkOutput
+} from './agent-browser-log-entries'
+import { touchEmulationParams } from './guest-touch-emulation'
 
 export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridgeInteractionCommands {
   // ── Cookie commands ──
@@ -108,6 +115,11 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
         deviceScaleFactor: scale,
         mobile
       })
+      await sendGuestCdpCommand(
+        wc,
+        'Emulation.setTouchEmulationEnabled',
+        touchEmulationParams(mobile)
+      )
       // Why: BrowserView's compositor can keep the old host size after a metrics-only resize, cropping remote screencast clients.
       await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
 
@@ -231,35 +243,70 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
   }
 
   async consoleLog(
-    _limit?: number,
+    limit?: number,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserConsoleResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['console'])) as BrowserConsoleResult
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `console --json` data has this shape.
+      const output = (await this.execAgentBrowser(sessionName, [
+        'console'
+      ])) as AgentBrowserConsoleOutput
+      return toBrowserConsoleResult(output, limit)
     })
   }
 
   async networkLog(
-    _limit?: number,
+    limit?: number,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserNetworkLogResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `network requests --json` data has this shape.
+      const output = (await this.execAgentBrowser(sessionName, [
         'network',
         'requests'
-      ])) as BrowserNetworkLogResult
+      ])) as AgentBrowserNetworkOutput
+      return toBrowserNetworkLogResult(output, limit)
     })
   }
 
   // ── Generic passthrough ──
 
   async exec(command: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // Why: strip target/session flags from passthrough so a caller can't override Quirky's selected page or CDP proxy.
-      const args = stripAgentBrowserTargetArgs(parseShellArgs(command.trim()))
-      return await this.execAgentBrowser(sessionName, args)
-    })
+    // Why: strip target/session flags from passthrough so a caller can't override Quirky's selected page or CDP proxy.
+    const args = stripAgentBrowserTargetArgs(parseShellArgs(command.trim()))
+    return this.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (sessionName) => await this.execAgentBrowser(sessionName, args, { cliArgv: true }),
+      { elements: passthroughElementArgs(args) }
+    )
   }
+}
+
+// Commands whose first operand is an element, where agent-browser reads a bare `e2` as a ref.
+const ELEMENT_FIRST_COMMANDS = new Set([
+  'click',
+  'dblclick',
+  'hover',
+  'focus',
+  'check',
+  'uncheck',
+  'fill',
+  'type',
+  'select',
+  'scrollintoview',
+  'upload',
+  'highlight',
+  'download',
+  'drag'
+])
+
+// Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
+function passthroughElementArgs([command, ...operands]: string[]): string[] {
+  const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
+  return command && ELEMENT_FIRST_COMMANDS.has(command) && operands[0]
+    ? [operands[0], ...explicit]
+    : explicit
 }

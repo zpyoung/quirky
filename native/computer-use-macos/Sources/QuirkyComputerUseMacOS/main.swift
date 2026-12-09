@@ -1985,6 +1985,7 @@ private func focusedWindow(appElement: AXUIElement, app: AppDescriptor, inventor
 
 private func unreadableOtherSpaceError(_ app: AppDescriptor) -> ProviderError {
     .coded("window_not_found", "app '\(app.name)' has a window on another Space that accessibility cannot read yet: macOS leaves other-Space windows (full-screen ones included) out of accessibility until something has read them once. Ask the user to show that window (switch to its Space) and run get-app-state while it is showing, or ask the user before retrying with --restore-window.")
+}
 
 private func lookupUsableWindow(
     systemWide: AXUIElement,

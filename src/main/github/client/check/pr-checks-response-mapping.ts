@@ -4,8 +4,11 @@ import {
   mapCheckRunRESTStatus,
   mapCheckRunRESTConclusion,
   mapCommitStatusRESTStatus,
-  mapCommitStatusRESTConclusion
+  mapCommitStatusRESTConclusion,
+  mapCheckStatus,
+  mapCheckConclusion
 } from '../../mappers'
+import { CHECK_OUTCOME_RANK, classifyCheckOutcome } from '../../../../shared/provider-check-summary'
 import type {
   GraphQLPRChecksResponse,
   GraphQLCheckRunContext,
@@ -15,6 +18,8 @@ import type {
   RestCheckRun,
   RestCommitStatus
 } from './pr-checks-graphql-query'
+import { checkRunTimes, commitStatusTimes } from '../../../../shared/pr-check-time'
+import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
 import { nullableString, nullableNumber, parseActionsRunId } from './check-detail-field-mapping'
 export function isGraphQLCheckRunContext(
   context: GraphQLStatusCheckContext
@@ -42,6 +47,7 @@ export function mapGraphQLCheckRunContext(context: GraphQLCheckRunContext): PRCh
     status: mapCheckRunRESTStatus(context.status ?? ''),
     conclusion: mapCheckRunRESTConclusion(context.status ?? '', context.conclusion ?? null),
     url,
+    ...checkRunTimes(context.startedAt, context.completedAt),
     ...(checkRunId !== null ? { checkRunId } : {}),
     ...(typeof workflowRunId === 'number' ? { workflowRunId } : {})
   }
@@ -54,11 +60,14 @@ export function mapGraphQLStatusContext(context: GraphQLStatusContext): PRCheckD
   }
   const url = nullableString(context.targetUrl)
   const workflowRunId = parseActionsRunId(url)
+  // Why: GraphQL StatusState (EXPECTED for a required status that has not reported) differs from the REST vocabulary.
+  const status = mapCheckStatus(context.state ?? '')
   return {
     name,
-    status: mapCommitStatusRESTStatus(context.state ?? ''),
-    conclusion: mapCommitStatusRESTConclusion(context.state ?? ''),
+    status,
+    conclusion: mapCheckConclusion(context.state ?? ''),
     url,
+    ...commitStatusTimes(status, context.createdAt),
     ...(workflowRunId !== undefined ? { workflowRunId } : {})
   }
 }
@@ -69,6 +78,7 @@ export function mapRestCheckRun(checkRun: RestCheckRun): PRCheckDetail {
     status: mapCheckRunRESTStatus(checkRun.status),
     conclusion: mapCheckRunRESTConclusion(checkRun.status, checkRun.conclusion),
     url: checkRun.details_url || checkRun.html_url || null,
+    ...checkRunTimes(checkRun.started_at, checkRun.completed_at),
     ...(typeof checkRun.id === 'number' ? { checkRunId: checkRun.id } : {}),
     workflowRunId: parseActionsRunId(checkRun.details_url || checkRun.html_url || null)
   }
@@ -81,13 +91,32 @@ export function mapRestCommitStatus(status: RestCommitStatus): PRCheckDetail | n
   }
   const url = nullableString(status.target_url)
   const workflowRunId = parseActionsRunId(url)
+  const checkStatus = mapCommitStatusRESTStatus(status.state ?? '')
   return {
     name,
-    status: mapCommitStatusRESTStatus(status.state ?? ''),
+    status: checkStatus,
     conclusion: mapCommitStatusRESTConclusion(status.state ?? ''),
     url,
+    ...commitStatusTimes(checkStatus, status.created_at),
     ...(workflowRunId !== undefined ? { workflowRunId } : {})
   }
+}
+
+/** Drops a status that mirrors a same-name check run, keeping the run's richer metadata; a status
+ *  reporting something worse than every such run stays, since the PR summary counts it. */
+export function withoutShadowedStatuses(
+  checkRuns: readonly PRCheckDetail[],
+  statuses: readonly PRCheckDetail[]
+): PRCheckDetail[] {
+  const worstRunRank = new Map<string, number>()
+  for (const run of checkRuns) {
+    const rank = CHECK_OUTCOME_RANK[classifyCheckOutcome(run)]
+    worstRunRank.set(run.name, Math.max(worstRunRank.get(run.name) ?? -1, rank))
+  }
+  return statuses.filter(
+    (status) =>
+      CHECK_OUTCOME_RANK[classifyCheckOutcome(status)] > (worstRunRank.get(status.name) ?? -1)
+  )
 }
 
 export function mapGraphQLPendingApprovalCheckSuite(
@@ -120,23 +149,28 @@ export function mapGraphQLPRChecksResponse(
     return []
   }
 
-  const contexts = commit.statusCheckRollup?.contexts?.nodes ?? []
+  const { contexts, suites } = withoutSupersededCheckRuns(
+    commit.statusCheckRollup?.contexts?.nodes ?? [],
+    commit.checkSuites?.nodes ?? []
+  )
   const checkRunContexts = contexts.filter(isGraphQLCheckRunContext)
   const checkRuns = checkRunContexts
     .map(mapGraphQLCheckRunContext)
     .filter((check): check is PRCheckDetail => check !== null)
-  const checkRunNames = new Set(checkRuns.map((check) => check.name))
   const checkSuiteIdsWithRuns = new Set(
     checkRunContexts
       .map((context) => nullableNumber(context.checkSuite?.databaseId))
       .filter((id): id is number => id !== null)
   )
-  // Why: mixed-CI repos expose Jenkins/Prow/Tide as legacy status contexts in the same rollup; keep check-run metadata on name collisions.
-  const legacyStatuses = contexts
-    .filter(isGraphQLStatusContext)
-    .map(mapGraphQLStatusContext)
-    .filter((check): check is PRCheckDetail => check !== null && !checkRunNames.has(check.name))
-  const pendingApprovalChecks = (commit.checkSuites?.nodes ?? [])
+  // Why: mixed-CI repos expose Jenkins/Prow/Tide as legacy status contexts in the same rollup.
+  const legacyStatuses = withoutShadowedStatuses(
+    checkRuns,
+    contexts
+      .filter(isGraphQLStatusContext)
+      .map(mapGraphQLStatusContext)
+      .filter((check): check is PRCheckDetail => check !== null)
+  )
+  const pendingApprovalChecks = suites
     .filter((suite) => suite.conclusion?.toLowerCase() === 'action_required')
     .filter((suite) => {
       const suiteId = nullableNumber(suite.databaseId)

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type MutableRefObject } from 'react'
+import { useCallback, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
@@ -38,6 +38,9 @@ export function useBrowserPageReloadActions({
     () => ({ loading: browserTab.loading, loadErrorCode: browserTab.loadError?.code ?? null }),
     [browserTab.loading, browserTab.loadError]
   )
+  const browserTabRef = useRef(browserTab)
+  browserTabRef.current = browserTab
+  // Stable so shortcut listeners don't re-register on every page-state update.
   const reloadWebviewOrRecoverGuest = useCallback(
     (ignoreCache: boolean) => {
       const webview = webviewRef.current
@@ -48,13 +51,17 @@ export function useBrowserPageReloadActions({
       if (result === 'not-ready') {
         return
       }
-      onUpdatePageStateRef.current(browserTab.id, { loading: true })
+      if (result === 'nothing-to-reload') {
+        retryBrowserTabLoad(webview, browserTabRef.current, onUpdatePageStateRef.current)
+        return
+      }
+      onUpdatePageStateRef.current(browserTabRef.current.id, { loading: true })
       if (result === 'guest-missing') {
-        // Why: reload cannot revive a destroyed guest (STA-3448) — recreate it instead.
+        // Reload cannot revive a destroyed guest — recreate it instead.
         retryGuestRecoveryRef.current()
       }
     },
-    [browserTab.id, onUpdatePageStateRef, retryGuestRecoveryRef, webviewRef]
+    [onUpdatePageStateRef, retryGuestRecoveryRef, webviewRef]
   )
   const runReloadTrigger = useCallback(
     (trigger: BrowserReloadTrigger) => {

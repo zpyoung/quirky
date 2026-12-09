@@ -44,7 +44,7 @@ vi.mock('electron', () => ({
 
 vi.mock('../git/repo', () => ({
   isGitRepo: isGitRepoMock,
-  isGitRepoAsync: isGitRepoMock,
+  inspectGitRepoAccessAsync: vi.fn((path: string) => ({ isRepo: isGitRepoMock(path) })),
   inspectGitRepoForRegistrationAsync: vi.fn((path: string) => ({
     isRepo: isGitRepoMock(path),
     rootPath: getGitRepoRootMock(path),

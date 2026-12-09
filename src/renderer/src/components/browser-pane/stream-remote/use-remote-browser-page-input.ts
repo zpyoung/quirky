@@ -1,18 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { getShortcutPlatform } from '@/lib/shortcut-platform'
-import { useAppStore } from '@/store'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import { isEditableKeyboardTarget } from '../host-guest/browser-keyboard'
-import {
-  getRemoteBrowserKeyboardShortcut,
-  getRemoteBrowserKeypressKey
-} from './remote-browser-keyboard'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import {
   RemoteBrowserInputQueue,
   type LatestRemoteBrowserInput
 } from './remote-browser-input-queue'
+import { useRemoteBrowserPageKeyboard } from './use-remote-browser-page-keyboard'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type {
   RemoteBrowserOperationToken,
@@ -92,6 +85,7 @@ export function useRemoteBrowserPageInput({
   /** Present only while a page tool owns the pointer. */
   handleRemotePointerMove: ((event: React.PointerEvent<HTMLImageElement>) => void) | undefined
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
+  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLImageElement>) => void
 } {
   const rightPressForwardedRef = useRef(false)
   const getRemoteImagePoint = useCallback(
@@ -234,68 +228,19 @@ export function useRemoteBrowserPageInput({
     })
   }
 
-  const handleRemoteScreenshotKeyDown = (event: React.KeyboardEvent<HTMLImageElement>): void => {
-    if (isEditableKeyboardTarget(event.target)) {
-      return
-    }
-    if (
-      pickerAvailable &&
-      keybindingMatchesAction(
-        'browser.annotateElement',
-        event.nativeEvent,
-        getShortcutPlatform(),
-        useAppStore.getState().keybindings
-      )
-    ) {
-      return
-    }
-    const target = runtimeTarget()
-    const pageId = lifecycle.tokens.remotePage
-    const operationToken = pageId ? createRemoteOperationToken(pageId) : null
-    if (!target || !pageId || !operationToken) {
-      return
-    }
-    const params = { worktree: runtimeWorktree, page: pageId }
-    const key = getRemoteBrowserKeyboardShortcut(event) ?? getRemoteBrowserKeypressKey(event)
-    if (!key) {
-      return
-    }
-    event.preventDefault()
-    setPaneNotice(null)
-    enqueueRemoteInput(async () => {
-      if (!isCurrentRemoteOperationToken(operationToken)) {
-        return
-      }
-      try {
-        await callRuntimeRpc(
-          target,
-          'browser.keypress',
-          { ...params, key },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
-        if (
-          key === 'Enter' ||
-          key === 'Meta+r' ||
-          key === 'Meta+Shift+r' ||
-          key === 'Control+r' ||
-          key === 'Control+Shift+r'
-        ) {
-          scheduleRemoteTabInfoRefresh(operationToken, 400)
-        }
-      } catch (error) {
-        if (isCurrentRemoteOperationToken(operationToken)) {
-          if (isRemoteBrowserPageMissingError(error)) {
-            closeMissingRemotePage(pageId)
-            return
-          }
-          setPaneNotice({
-            kind: 'consequence',
-            text: error instanceof Error ? error.message : 'Remote keyboard input failed.'
-          })
-        }
-      }
+  const { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste } =
+    useRemoteBrowserPageKeyboard({
+      pickerAvailable,
+      runtimeTarget,
+      lifecycle,
+      runtimeWorktree,
+      enqueueRemoteInput,
+      createRemoteOperationToken,
+      isCurrentRemoteOperationToken,
+      closeMissingRemotePage,
+      scheduleRemoteTabInfoRefresh,
+      setPaneNotice
     })
-  }
 
   const hoverRef = useRef<LatestRemoteBrowserInput<RemoteBrowserHoverMove> | null>(null)
   useEffect(() => {
@@ -327,7 +272,8 @@ export function useRemoteBrowserPageInput({
     handleRemotePointerDown,
     handleRemotePointerUp,
     handleRemotePointerMove: pagePointerOwned ? handleRemotePointerMove : undefined,
-    handleRemoteScreenshotKeyDown
+    handleRemoteScreenshotKeyDown,
+    handleRemoteScreenshotPaste
   }
 }
 

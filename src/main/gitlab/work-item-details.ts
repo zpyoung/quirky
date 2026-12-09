@@ -8,13 +8,15 @@ import type {
   GitLabWorkItemDetails
 } from '../../shared/gitlab-types'
 import type { IssueSourcePreference } from '../../shared/repo-types'
-import { mapIssueToWorkItem, mapMRToWorkItem } from './mappers'
+import { derivePipelineStatus, mapIssueToWorkItem, mapMRToWorkItem } from './mappers'
 import { mapGitLabUser, type GitLabRawUser } from './gitlab-assignable-user-mapping'
 import { encodedProject } from './project-path-encoding'
 import { fetchDiscussions, flattenDiscussions } from './mr-discussion-notes'
 import { fetchMRFiles } from './mr-file-diffs'
 import { fetchMRApprovalState, fetchMRReviewers } from './mr-reviewers-and-approvals'
 import { fetchPipelineJobs } from './pipeline-job-graph'
+import { gitLabRunTimes } from './gitlab-run-times'
+import { GitLabIncompletePaginationError } from './gitlab-paginated-list'
 import {
   acquire,
   getGlabKnownHosts,
@@ -34,11 +36,20 @@ type GitLabRawIssue = Parameters<typeof mapIssueToWorkItem>[0] & {
   assignees?: { username?: string | null }[] | null
 }
 
+type GitLabRawPipeline = {
+  id?: number
+  status?: string
+  web_url?: string | null
+  started_at?: string | null
+  finished_at?: string | null
+}
+
 type GitLabRawMR = Parameters<typeof mapMRToWorkItem>[0] & {
   description?: string | null
   sha?: string
   diff_refs?: { base_sha?: string; head_sha?: string; start_sha?: string } | null
-  head_pipeline?: { id?: number } | null
+  head_pipeline?: GitLabRawPipeline | null
+  pipeline?: GitLabRawPipeline | null
   reviewers?: GitLabRawUser[] | null
 }
 
@@ -157,7 +168,8 @@ async function fetchMRDetails(
     const { repoId: _repoId, ...rest } = full
     return rest
   })()
-  const pipelineId = mrRaw.head_pipeline?.id
+  const rawPipeline = mrRaw.head_pipeline ?? mrRaw.pipeline
+  const pipelineId = rawPipeline?.id
   const pipelineJobs =
     typeof pipelineId === 'number'
       ? await fetchPipelineJobs(
@@ -166,7 +178,13 @@ async function fetchMRDetails(
           pipelineId,
           connectionId,
           localGitOptions
-        ).catch(() => [])
+        ).catch((error: unknown) => {
+          // a partial job list must fail the read so Checks and the dialog keep what they showed
+          if (error instanceof GitLabIncompletePaginationError) {
+            throw error
+          }
+          return []
+        })
       : undefined
   // Checks consumes the pipeline and discussions without the dialog's review enrichment.
   const includeReviewDetails = options.includeReviewDetails !== false
@@ -193,6 +211,17 @@ async function fetchMRDetails(
     baseSha: mrRaw.diff_refs?.base_sha,
     startSha: mrRaw.diff_refs?.start_sha,
     files,
+    ...(typeof pipelineId === 'number'
+      ? {
+          pipeline: {
+            id: pipelineId,
+            status: rawPipeline?.status ?? '',
+            checkStatus: derivePipelineStatus(rawPipeline),
+            webUrl: rawPipeline?.web_url ?? null,
+            ...(rawPipeline ? gitLabRunTimes(rawPipeline) : {})
+          }
+        }
+      : {}),
     ...(pipelineJobs !== undefined ? { pipelineJobs } : {}),
     reviewers,
     ...(approvalState ? { approvalState } : {})

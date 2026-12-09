@@ -127,7 +127,7 @@ describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook executable
       QUIRKY_AGENT_HOOK_ENDPOINT: '',
       QUIRKY_AGENT_HOOK_PORT: '',
       QUIRKY_AGENT_HOOK_TOKEN: '',
-      QUIRKY_PANE_KEY: ''
+      QUIRKY_PANE_KEY: 'tab-1:leaf-1'
     })
     expect(result.code).toBe(0)
     expect(result.stdout).toBe('{}')

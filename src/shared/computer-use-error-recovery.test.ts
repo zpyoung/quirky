@@ -58,6 +58,7 @@ describe('computerUseErrorRecoveryData', () => {
 
     expect(recovery?.nextSteps).toEqual([
       expect.stringContaining('list-apps'),
+      expect.stringContaining('launch-app <app>'),
       expect.stringContaining('desktop browser app/window'),
       expect.stringContaining('--app <web app>'),
       expect.stringContaining('list-windows --app <browser>')

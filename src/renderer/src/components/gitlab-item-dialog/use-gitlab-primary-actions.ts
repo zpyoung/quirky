@@ -17,6 +17,7 @@ export function useGitLabPrimaryActions(
   handleRefresh: () => void
 ) {
   const {
+    details,
     commentDraft,
     mountedRef,
     setActionInFlight,
@@ -95,7 +96,11 @@ export function useGitLabPrimaryActions(
     }
     setActionInFlight('merge')
     try {
-      const res = await gitLabApiFor(repoSelector).mergeMR({ ...repoSelector, iid: item.number })
+      const res = await gitLabApiFor(repoSelector).mergeMR({
+        ...repoSelector,
+        iid: item.number,
+        expectedHeadSha: details?.headSha ?? null
+      })
       if (res.ok) {
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
@@ -120,7 +125,7 @@ export function useGitLabPrimaryActions(
         setActionInFlight(null)
       }
     }
-  }, [handleRefresh, item, mountedRef, repoSelector, setActionInFlight])
+  }, [details?.headSha, handleRefresh, item, mountedRef, repoSelector, setActionInFlight])
 
   const handleSubmitComment = useCallback(async (): Promise<void> => {
     const bodyState = getCommentBodySubmitState(commentDraft)

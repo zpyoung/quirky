@@ -125,6 +125,41 @@ describe('AgentBrowserBridge', () => {
     }
   })
 
+  it('reports a reload that lands on a network error page as a failure', async () => {
+    const wc = mockWebContents(100)
+    const listeners = new Map<string, () => void>()
+    wc.on.mockImplementation((event: string, listener: () => void) =>
+      listeners.set(event, listener)
+    )
+    Object.assign(wc, {
+      reload: vi.fn(() => queueMicrotask(() => listeners.get('did-fail-load')?.()))
+    })
+    webContentsFromIdMock.mockReturnValue(wc)
+    succeedWith({})
+    bridge = new AgentBrowserBridge(
+      mockBrowserManager(undefined, undefined, {
+        getBrowserPageLoadError: vi.fn(() => ({
+          code: -106,
+          description: 'ERR_INTERNET_DISCONNECTED',
+          validatedUrl: 'https://example.com'
+        }))
+      })
+    )
+    bridge.setActiveTab(100)
+
+    await expect(bridge.reload(undefined, 'tab-1')).rejects.toThrow(
+      'ERR_INTERNET_DISCONNECTED (-106)'
+    )
+  })
+
+  it('fails fast when reloading a page that never committed', async () => {
+    const wc = mockWebContents(100, '', '')
+    wc.isLoading.mockReturnValue(false)
+    webContentsFromIdMock.mockReturnValue(wc)
+
+    await expect(bridge.reload(undefined, 'tab-1')).rejects.toThrow('Nothing to reload')
+  })
+
   // ── goto command ──
 
   it('navigates the registered webContents without spawning agent-browser', async () => {
@@ -473,6 +508,30 @@ describe('AgentBrowserBridge', () => {
       message: 'ReferenceError: missingValue is not defined'
     })
     expect(execFileMock).not.toHaveBeenCalled()
+  })
+
+  it('frees the page queue when callers leave a never-settling evaluation', async () => {
+    const wc = mockWebContents(100)
+    wc.debugger.sendCommand
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue({ result: { value: 'example.com' } })
+    webContentsFromIdMock.mockReturnValue(wc)
+    const hungCaller = new AbortController()
+    const queuedCaller = new AbortController()
+
+    const hung = bridge.evaluate('new Promise(() => {})', undefined, undefined, hungCaller.signal)
+    const queued = bridge.evaluate('sideEffect()', undefined, undefined, queuedCaller.signal)
+    const next = bridge.evaluate('location.host')
+    queuedCaller.abort()
+    hungCaller.abort()
+
+    await expect(hung).rejects.toThrow()
+    await expect(queued).rejects.toThrow()
+    await expect(next).resolves.toMatchObject({ result: 'example.com' })
+    expect(wc.debugger.sendCommand).not.toHaveBeenCalledWith(
+      'Runtime.evaluate',
+      expect.objectContaining({ expression: 'sideEffect()' })
+    )
   })
 
   it('fails closed when the registered webContents debugger is stale', async () => {

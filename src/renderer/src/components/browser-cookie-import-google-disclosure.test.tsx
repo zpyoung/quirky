@@ -62,13 +62,20 @@ describe('cookie-import Google disclosure footer', () => {
             allProfiles: [],
             effectiveProfileId: 'default',
             onSwitchProfile: vi.fn(),
-            onNewProfile: vi.fn(),
+            onNewProfile: vi.fn()
+          }}
+          cookieImport={{
+            browserPageId: 'page-1',
+            effectiveProfileId: 'default',
             detectedBrowsers: DETECTED_BROWSERS,
+            detectedBrowsersLoaded: true,
             onFetchDetectedBrowsers: vi.fn(),
             browserSessionImportState: null,
+            pageRoute: null,
+            pickerOpen: true,
+            onPickerOpenChange: vi.fn(),
             onImportFromBrowser: vi.fn(),
-            onImportFromFile: vi.fn(),
-            forceOpen: false
+            onImportFromFile: vi.fn()
           }}
           pageActions={{
             onFind: vi.fn(),
@@ -89,14 +96,16 @@ describe('cookie-import Google disclosure footer', () => {
         />
       )
     ],
-    ['browser toolbar hint', () => <BrowserImportHintButton profileId="default" />],
+    [
+      'browser toolbar hint',
+      () => <BrowserImportHintButton profileId="default" worktreeId="wt-1" />
+    ],
     [
       'Settings browser-use setup',
       () => (
         <BrowserUseCookieImportStep
           cookiesImported={false}
           isImportingDefault={false}
-          disabled={false}
           sourceLabel={null}
         />
       )
@@ -175,7 +184,12 @@ function dropdownMenuStubs(): Record<string, unknown> {
 function popoverStubs(): Record<string, unknown> {
   const passthrough = ({ children }: { children?: ReactNode }): ReactNode => children
   const block = ({ children }: { children?: ReactNode }): ReactNode => <div>{children}</div>
-  return { Popover: passthrough, PopoverContent: block, PopoverTrigger: passthrough }
+  return {
+    Popover: passthrough,
+    PopoverAnchor: () => null,
+    PopoverContent: block,
+    PopoverTrigger: passthrough
+  }
 }
 
 function appStoreStub(): unknown {

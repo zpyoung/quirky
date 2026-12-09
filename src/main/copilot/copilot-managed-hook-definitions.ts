@@ -28,9 +28,18 @@ export const COPILOT_EVENTS = [
   'Notification'
 ] as const
 
+// The script answers {} before any guard, so the skipped-script path answers the same.
+export function getPosixManagedCommand(scriptPath: string, eventName: string): string {
+  return wrapPosixHookCommand(
+    scriptPath,
+    { QUIRKY_COPILOT_HOOK_EVENT: eventName },
+    { fallbackStdout: '{}' }
+  )
+}
+
 export function getManagedCommand(scriptPath: string, eventName: string): string {
   if (process.platform !== 'win32') {
-    return wrapPosixHookCommand(scriptPath, { QUIRKY_COPILOT_HOOK_EVENT: eventName })
+    return getPosixManagedCommand(scriptPath, eventName)
   }
   // Why an argument, not the hook `env` map: every Copilot version runs the command text, so the
   // event survives runners that ignore `env`, and each event keeps a distinct managed command.

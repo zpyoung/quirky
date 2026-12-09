@@ -1001,8 +1001,6 @@
         "cookie": {
           "import": {
             "toast": {
-              "restartFallbackUnavailableNone": "None of the {{value0}} cookies could be loaded, and the restart fallback was unavailable. The previous cookies for this profile were replaced. Try the import again.",
-              "restartFallbackUnavailablePartial": "Imported {{value0}} of {{value1}} cookies. The rest could not be loaded, and the restart fallback was unavailable. Try the import again.",
               "googleCookiesSkipped": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}}의 Quirky에서 브라우저를 열고 Google에 로그인하세요.",
               "undecryptableAppBound": "Quirky는 앱 바인딩 암호화를 사용하기 때문에 이 브라우저 쿠키의 {{value0}}을(를) 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
               "undecryptableAppBoundMixed": "Quirky는 앱 바인딩 암호화를 사용하기 때문에 이 브라우저 쿠키의 {{value0}}을(를) 해독할 수 없습니다. 다른 이유로 인해 {{value1}} more을(를) 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
@@ -1011,7 +1009,8 @@
               "undecryptableUnknown": "{{value0}} 쿠키를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
               "unrecognizedWarning": "이 버전의 Quirky가 인식하지 못한다는 경고와 함께 쿠키 가져오기가 완료되었습니다. Quirky를 업데이트하여 세부 정보를 확인한 다음 쿠키를 사용하기 전에 이 프로필을 확인하세요.",
               "undecryptableUnrecognizedReason": "{{value0}} 쿠키는 이 버전의 Quirky가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Quirky를 업데이트하여 세부정보를 확인한 후 가져오기를 다시 시도하세요.",
-              "partitionSkippedBreakdown": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 기존 세션을 보호하기 위해 가져오지 않은 관련 쿠키: {{value1}}. 해당 사이트의 기존 쿠키는 변경되지 않았습니다. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
+              "cookiesSkipped": "쿠키 {{value0}}개를 건너뛰었습니다.",
+              "partitionSkippedCounts": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 함께 건너뛴 관련 쿠키: {{value1}}. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
               "partitionSkipped": "{{value0}} 쿠키는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Quirky에서 해당 사이트에 다시 로그인합니다.",
               "locationClientHosted": "이 기기에서 읽고 {{value0}} 워크스페이스를 위해 여기에 저장됩니다.",
               "locationRemoteHost": "{{value0}}의 브라우저에서 읽고 거기에 저장됩니다.",
@@ -2914,7 +2913,8 @@
             "1e4b81d892": "텀프",
             "86af8d938c": "봉 소리",
             "80f7cc95b3": "투톤",
-            "017abebfa6": "시스템 기본값"
+            "017abebfa6": "시스템 기본값",
+            "silent": "무음"
           }
         }
       },
@@ -5447,6 +5447,7 @@
           "0777de5970": "기본 워크트리(원래 복제 디렉터리)",
           "0f33af979b": "부분 체크아웃. 이 경로 외부의 파일은 디스크에 없습니다.",
           "4f964d5e8c": "스파스",
+          "notificationsMuted": "알림 꺼짐",
           "7d517f82e2": "기본",
           "4eba2ea99e": "자동 이름을 지정하지 못했습니다. 자세한 내용을 보려면 클릭하세요.",
           "74522ee457": "이름 바꾸기 실패",
@@ -5561,6 +5562,8 @@
           "84cdbb7e30": "상태로 이동",
           "56cde9e8e6": "상태를 다음으로 이동",
           "f50603c6b2": "읽지 않은 것으로 표시",
+          "muteNotifications": "알림 끄기",
+          "unmuteNotifications": "알림 켜기",
           "8dacff1fe0": "읽음으로 표시",
           "3baa7d6507": "고정",
           "697d0f6e1b": "고정 해제",
@@ -13498,6 +13501,7 @@
             "prepareSessionResumeFailed": "Could not prepare this session for resume.",
             "sessionDeleted": "세션이 삭제되었습니다",
             "sessionDeleteFailed": "세션을 삭제하지 못했습니다",
+            "sessionDeleteCheckingHost": "{{value0}} 확인 중…",
             "resumeInChatConflict": "다른 채팅에서 이미 이 대화를 진행 중입니다.",
             "resumeInChatTranscriptMissing": "이 대화 기록을 로드할 수 없어 채팅에서 재개할 수 없습니다.",
             "resumeInChatFailed": "새 채팅에서 이 세션을 재개할 수 없습니다.",
@@ -13641,6 +13645,7 @@
             "deleteReasonNonLocalHost": "이 기기에 있는 세션만 삭제할 수 있습니다.",
             "deleteReasonSyntheticPath": "이 세션은 Quirky에서 삭제할 수 없습니다.",
             "deleteReasonUnsupportedAgent": "{{value0}} 세션은 Quirky에서 삭제할 수 없습니다.",
+            "deleteReasonHostUpdateRequired": "여기에서 세션을 삭제하려면 {{value0}}을(를) 업데이트하세요.",
             "resumeInNewNativeChat": "새 채팅에서 재개",
             "resumeInNewCli": "새 터미널에서 재개",
             "resumeInNewCliTooltipFork": "이 대화의 복사본으로 새 터미널 에이전트 세션을 시작합니다.",
@@ -13649,6 +13654,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "이 세션을 삭제할까요?",
             "description": "\"{{value0}}\"이(가) 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
+            "remoteDescription": "\"{{value0}}\"이(가) {{value2}}에서 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
             "confirm": "삭제"
           },
           "FileExplorerNameFilter": {
@@ -13817,12 +13823,13 @@
             "sourceActionsUnavailable": "스크립트 소스를 사용할 수 없습니다."
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}}: 기록 후보 {{total}}개 중 {{settled}}개 확인됨",
             "fileCount_one": "파일 {{value0}}개",
             "fileCount_other": "파일 {{value0}}개",
             "databaseCount_one": "데이터베이스 {{value0}}개",
             "databaseCount_other": "데이터베이스 {{value0}}개",
             "scanning": "{{value0}} 스캔 중",
-            "reading": "파일 {{value0}}개 읽는 중",
+            "checking": "확인 중 {{value0}}",
             "scanned": "{{value0}} 스캔함"
           }
         }
@@ -17285,6 +17292,13 @@
           "externalLinkTitle": "{{host}}에 대한 링크를 여시겠습니까?",
           "externalLinkConfirm": "링크 열기",
           "externalLinkCancel": "취소"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} 내용:",
+          "anonymousTitle": "이 페이지 내용:",
+          "confirm": "확인",
+          "cancel": "취소",
+          "answer": "답변"
         }
       },
       "HostedReviewUnlinkMenuItem": {
@@ -17409,6 +17423,10 @@
           "running": "가져오는 중...",
           "import": "Orca Dev에서 가져오기"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "head 확인 없이 병합할까요?",
+        "mergeHeadFenceConfirm": "그래도 병합"
       }
     },
     "i18n": {
@@ -17454,6 +17472,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "이 리포지토리를 소유한 컴퓨터를 아직 알 수 없습니다. 다시 연결한 후 시도하세요.",
         "thisComputer": "이 컴퓨터"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "이 서버는 불러온 뒤 PR head가 바뀌지 않았는지 확인할 수 없습니다."
       }
     },
     "ssh": {
@@ -17890,6 +17911,8 @@
         "runFileChangeMany": "{{value0}} 파일을 편집했습니다.",
         "runWebSearchOne": "웹을 1회 검색했습니다.",
         "runWebSearchMany": "웹을 {{value0}}번 검색했습니다.",
+        "runBrowserOne": "브라우저를 사용했습니다",
+        "runBrowserMany": "브라우저를 {{value0}}회 사용했습니다",
         "runIntegrationOne": "1개 통합 사용",
         "runIntegrationMany": "{{value0}} 통합 사용",
         "runAgentOne": "에이전트 1명 실행",
@@ -17912,6 +17935,8 @@
         "runLiveFileChangeMany": "{{value0}} 파일 편집 중",
         "runLiveWebSearchOne": "웹 검색 1회",
         "runLiveWebSearchMany": "웹 검색 {{value0}}회",
+        "runLiveBrowserOne": "브라우저 사용 중",
+        "runLiveBrowserMany": "브라우저 {{value0}}회 사용 중",
         "runLiveIntegrationOne": "1개의 통합 사용",
         "runLiveIntegrationMany": "{{value0}} 통합 사용",
         "runLiveAgentOne": "에이전트 1개 실행 중",
@@ -17919,7 +17944,9 @@
         "runLivePlanOne": "계획 업데이트 중",
         "runLivePlanMany": "계획을 {{value0}}번 업데이트 중",
         "runLiveToolOne": "도구 1개 사용",
-        "runLiveToolMany": "{{value0}} 도구 사용"
+        "runLiveToolMany": "{{value0}} 도구 사용",
+        "showBrowserPage": "보기",
+        "showBrowserPageLabel": "{{value0}} 보기"
       },
       "status": {
         "responding": "Agent이 응답 중입니다.",
@@ -18797,6 +18824,7 @@
       "install": "{{agent}} 설치",
       "installManaged": "Quirky 사본 설치",
       "installed": "설치됨",
+      "installedByQuirky": "Quirky에서 설치됨 · {{version}}",
       "notInstalled": "설치되지 않았습니다.",
       "progress": "{{agent}} 다운로드",
       "readFailed": "이 호스트에서 {{agent}}을(를) 확인할 수 없습니다. 다시 시도하는 중입니다.",
@@ -19078,12 +19106,16 @@
       "title": "브라우저 페이지가 중지되었습니다.",
       "failed": "브라우저 페이지가 예기치 않게 중지되었습니다. 복원을 다시 시도하십시오."
     },
+    "loadStall": {
+      "waitingForHost": "{{host}} 응답을 기다리는 중…"
+    },
     "clientHosted": {
       "preparationFailed": "이 데스크톱에서 원격 브라우저를 시작할 수 없습니다. 페어링된 연결을 확인하고 다시 시도하세요.",
-      "unavailableTitle": "클라이언트 호스팅 브라우저를 사용할 수 없음",
-      "unavailableDescription": "이 페이지는 현재 이 데스크탑에서 사용할 수 없습니다.",
-      "unavailableOtherDesktopDescription": "이 페이지는 다른 데스크탑에서 열려 있습니다.",
-      "unavailableHostOfflineDescription": "{{host}}이(가) 오프라인입니다. 다시 연결되면 이 페이지가 여기에서 다시 로드됩니다.",
+      "runsOnServerTitle": "이 탭은 서버에서 실행됩니다",
+      "runsOnServerBody": "계속하려면 서버에서 여세요.",
+      "details": "세부 정보",
+      "noBrowserTitle": "여기에서 이 탭을 열 수 없습니다",
+      "noBrowserBody": "이 서버에는 브라우저가 없습니다.",
       "download": {
         "started": "{{filename}} 다운로드 중…",
         "completed": "{{filename}}을(를) 다운로드했습니다.",
@@ -19109,9 +19141,9 @@
       "reload": "새로고침"
     },
     "reopenOnServer": {
-      "action": "서버에서 다시 열기",
-      "pending": "다시 여는 중…",
-      "caveat": "그러면 이 페이지의 마지막 주소에 있는 원격 호스트에 새 페이지가 열립니다. 로그인된 상태와 기타 임시 페이지 상태는 다를 수 있으며 양식 제출 시 제공된 페이지가 공백으로 열립니다.",
+      "action": "서버에서 열기",
+      "pending": "여는 중…",
+      "caveat": "이 페이지의 마지막 주소로 서버에서 열립니다. 로그인 상태는 다를 수 있습니다.",
       "failed": "원격 호스트에서 이 페이지를 열 수 없습니다. 연결을 확인하고 다시 시도해 보세요."
     },
     "sshRoute": {
@@ -19142,7 +19174,8 @@
       "streamedDetail": "페이지는 원격 호스트에서 실행되고 이 기기로 스트리밍됩니다."
     },
     "remote": {
-      "findUnavailable": "이 페이지가 원격 호스트에서 스트리밍되는 동안에는 페이지에서 찾기를 사용할 수 없습니다."
+      "findUnavailable": "이 페이지가 원격 호스트에서 스트리밍되는 동안에는 페이지에서 찾기를 사용할 수 없습니다.",
+      "selectionTooLargeToCopy": "선택 영역이 너무 커서 원격 호스트에서 스트리밍되는 페이지에서 복사할 수 없습니다."
     },
     "userAgentMigration": {
       "degradedDescription": "이전 브라우저 ID 선택을 검사할 수 없습니다. 브라우저 설정에서 정리됨 또는 기본을 선택하십시오. 변경 사항은 다시 시작한 후에 적용됩니다.",
@@ -19311,8 +19344,12 @@
       "status": "PR #{{number}} 연결 해제됨"
     },
     "discard": {
+      "deleteUntrackedFileDescription": "이 추적되지 않는 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
+      "deleteUntrackedFilesDescription": "이 {{count}}개의 추적되지 않는 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "restoreStagedVersionDescription": "이렇게 하면 마지막 단계 버전이 복원되고 삭제가 취소됩니다. 이 작업은 취소할 수 없습니다.",
-      "unstagedChangesDescription": "이렇게 하면 단계가 지정되지 않은 변경 사항이 이 파일로 되돌아갑니다. 이 작업은 취소할 수 없습니다."
+      "unstagedChangesDescription": "이렇게 하면 단계가 지정되지 않은 변경 사항이 이 파일로 되돌아갑니다. 이 작업은 취소할 수 없습니다.",
+      "unstagedSelectionIncludingUntrackedDescription": "스테이징되지 않은 변경 사항을 되돌리고 이 선택 항목의 추적되지 않는 파일을 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다.",
+      "unstagedFilesIncludingUntrackedDescription": "스테이징되지 않은 변경 사항을 되돌리고 이 {{count}}개 파일 중 추적되지 않는 파일을 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다."
     }
   },
   "rendererRecovery": {
@@ -19979,5 +20016,8 @@
   },
   "chatProvider": {
     "tabTitle": "채팅"
+  },
+  "browserTab": {
+    "agentDriving": "에이전트가 이 페이지를 사용 중입니다"
   }
 }

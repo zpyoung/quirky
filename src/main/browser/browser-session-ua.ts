@@ -13,6 +13,7 @@ import {
   shouldUseGoogleAuthIdentity,
   teamsRequestUserAgent
 } from './browser-site-user-agent'
+import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
 
 export type BrowserSessionRequestUserAgentResolver = (args: {
   session: Session
@@ -73,6 +74,7 @@ export function installBrowserSessionUserAgentPolicy(
   sess.webRequest.onBeforeSendHeaders(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (details, callback) => {
+      reportBrowserSessionWebRequest(sess, 'onBeforeSendHeaders', details)
       const headers = details.requestHeaders
       const requestUserAgent = currentUserAgent(headers)
       let effectiveUserAgent: string | undefined

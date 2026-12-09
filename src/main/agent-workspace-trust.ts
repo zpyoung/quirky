@@ -57,6 +57,7 @@ export async function applyAgentWorkspaceTrust(
           wslDistro: context.wslDistro
         }),
       codexConfigFiles: () => getLocalCodexTrustConfigFiles(agentHome),
+      kimiHome: context.env?.KIMI_CODE_HOME || process.env.KIMI_CODE_HOME,
       // Why: Codex queues behind a config lane it shares with Quirky's hook installs.
       deadlineMs:
         preset === 'codex' ? AGENT_TRUST_WRITE_DEADLINE_MS : SHORT_AGENT_TRUST_WRITE_DEADLINE_MS

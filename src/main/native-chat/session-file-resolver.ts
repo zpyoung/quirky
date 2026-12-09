@@ -1,5 +1,4 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/claude-profile-installed-router'
-import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import type { AgentType } from '../../shared/native-chat-types'
 import {
@@ -15,10 +14,9 @@ import {
   uniqueDirs
 } from '../ai-vault/session-scanner-roots'
 import { resolveQuirkyManagedCodexHomePath } from '../codex/codex-home-paths'
-import {
-  findGrokChatHistoryBySessionId,
-  resolveGrokSessionsDir
-} from '../../shared/grok-session-paths'
+import { findGrokChatHistoryBySessionId } from '../../shared/grok-session-paths'
+import { findGrokAgentHostTranscriptBySessionId } from '../../shared/grok-agent-host-paths'
+import { resolveGrokSessionTiers } from './session-file-resolver-grok-tiers'
 import {
   hostAdditionalCodexHomePaths,
   needsWslHostResolution,
@@ -56,10 +54,6 @@ function codexAccountSessionsDirs(): string[] {
     console.warn('[session-file-resolver] could not list Codex account homes:', error)
     return []
   }
-}
-
-function grokSessionsDir(): string {
-  return resolveGrokSessionsDir(process.env, homedir())
 }
 
 export type ResolveSessionFileOptions = {
@@ -193,12 +187,15 @@ async function resolveSessionFileById(
     })
   }
   if (transcriptAgent === 'grok') {
-    const override = options.grokSessionsDir
-    return resolveTiered('grok', trimmedId, [override ?? grokSessionsDir()], {
-      wslTier: !override,
-      signal,
-      strictErrors: options.strictErrors
-    })
+    return resolveGrokSessionTiers(
+      (agent, hostDirs) =>
+        resolveTiered(agent, trimmedId, hostDirs, {
+          wslTier: false,
+          signal,
+          strictErrors: options.strictErrors
+        }),
+      options.grokSessionsDir
+    )
   }
   if (transcriptAgent === 'omp') {
     const override = options.ompSessionsDir
@@ -295,11 +292,13 @@ async function findHostSessionFile(
   signal?: AbortSignal,
   strictErrors?: boolean
 ): Promise<string | null> {
-  if (agent === 'grok' && !strictErrors) {
+  if (agent === 'grok-agent-host' || (agent === 'grok' && !strictErrors)) {
     // Why: Native Chat runs on the main thread; use the bounded async direct-layout
     // lookup instead of a recursive full-tree scan.
     signal?.throwIfAborted()
-    const history = await findGrokChatHistoryBySessionId(root, sessionId)
+    const findBySessionId =
+      agent === 'grok' ? findGrokChatHistoryBySessionId : findGrokAgentHostTranscriptBySessionId
+    const history = await findBySessionId(root, sessionId)
     signal?.throwIfAborted()
     return history
   }

@@ -11,6 +11,89 @@ import type { AgentProviderSessionMetadata } from '../../shared/agent-session-re
 import { terminalTitleBlocksExplicitAgentStatus } from './runtime-worktree-status-projection'
 import type { HookLiveAgentRow } from './runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
+import { codexAsyncQuestionOutlivesWorkingTitle } from './codex-async-question-title-hold'
+
+type HookTurnFacts = Pick<
+  AgentStatusEntry,
+  'state' | 'agentType' | 'mainAgent' | 'restoredUnconfirmed'
+>
+
+function workingHookOwnsIdleTitleInterval(
+  status: HookTurnFacts,
+  observedAt: number,
+  pty: RuntimePtyWorktreeRecord | null
+): boolean {
+  return (
+    status.state === 'working' &&
+    pty?.lastAgentStatus === 'idle' &&
+    !terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle) &&
+    (codexHookReportsRunningTurn(status, observedAt, pty) ||
+      observedAt >
+        Math.max(
+          pty.lastAgentStatusRichInvalidatedAtEpochMs ?? 0,
+          pty.lastAgentStatusStartedAtEpochMs ?? 0
+        )) &&
+    Date.now() - observedAt <= AGENT_STATUS_STALE_AFTER_MS
+  )
+}
+
+// Codex's title follows the thread it displays, so a /side chat goes idle while the main turn
+// runs; a hook from before the PTY's current process describes that process's predecessor.
+function codexHookReportsRunningTurn(
+  status: HookTurnFacts,
+  observedAt: number,
+  pty: RuntimePtyWorktreeRecord | null
+): boolean {
+  const mainState = status.mainAgent?.state
+  return (
+    status.agentType === 'codex' &&
+    status.restoredUnconfirmed !== true &&
+    mainState !== undefined &&
+    mainState !== 'done' &&
+    observedAt > (pty?.providerGenerationResetAtEpochMs ?? 0)
+  )
+}
+
+// only a completed turn's reply is final; mid-turn hook snapshots carry tool stdout
+function completedTurnFields(
+  status: AgentStatusEntry
+): Pick<
+  AgentStatusEntry,
+  'lastAssistantMessage' | 'lastAssistantMessageIsToolOutput' | 'interrupted'
+> {
+  if (status.state !== 'done') {
+    return {}
+  }
+  return {
+    ...(status.lastAssistantMessage
+      ? {
+          lastAssistantMessage: status.lastAssistantMessage,
+          ...(status.lastAssistantMessageIsToolOutput != null
+            ? { lastAssistantMessageIsToolOutput: status.lastAssistantMessageIsToolOutput }
+            : {})
+        }
+      : {}),
+    ...(status.interrupted != null ? { interrupted: status.interrupted } : {})
+  }
+}
+
+/** A stale working status under an idle title: drops the spinner, keeps identity and the finished reply. */
+export function demoteRuntimeMobileAgentStatus(
+  status: AgentStatusEntry,
+  pty: RuntimePtyWorktreeRecord | null
+): AgentStatusEntry {
+  return {
+    state: 'done',
+    prompt: '',
+    updatedAt: pty?.lastOscTitleEpochMs ?? status.updatedAt,
+    stateStartedAt: pty?.lastAgentStatusStartedAtEpochMs ?? status.stateStartedAt,
+    paneKey: status.paneKey,
+    stateHistory: [],
+    agentType: status.agentType,
+    ...completedTurnFields(status),
+    ...(status.providerSession ? { providerSession: status.providerSession } : {})
+  }
+}
 
 export function renewRuntimeMobileAgentStatusFromPtyTitle(
   status: AgentStatusEntry | null,
@@ -23,9 +106,10 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
   // Same-class Claude title repaints can postdate a fresh permission hook without
   // contradicting it; only a working or released-pane title retires the question (#11761).
   if (
-    (status.state === 'waiting' || status.state === 'blocked') &&
-    pty.lastAgentStatus === 'idle' &&
-    Date.now() - agentStatusAuthorityObservedAt(status) <= AGENT_STATUS_STALE_AFTER_MS
+    ((status.state === 'waiting' || status.state === 'blocked') &&
+      pty.lastAgentStatus === 'idle' &&
+      Date.now() - agentStatusAuthorityObservedAt(status) <= AGENT_STATUS_STALE_AFTER_MS) ||
+    codexAsyncQuestionOutlivesWorkingTitle(status, pty)
   ) {
     return status
   }
@@ -37,6 +121,7 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     return status
   }
   const richStatusCanOwnTitleInterval =
+    codexHookReportsRunningTurn(status, agentStatusAuthorityObservedAt(status), pty) ||
     pty.lastAgentStatusRichInvalidatedAtEpochMs === null ||
     agentStatusAuthorityObservedAt(status) > pty.lastAgentStatusRichInvalidatedAtEpochMs
   const titleEvidenceAt = pty.lastOscTitleEpochMs
@@ -59,13 +144,18 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     ...(status.worktreeId ? { worktreeId: status.worktreeId } : {}),
     ...(status.tabId ? { tabId: status.tabId } : {}),
     ...(status.terminalTitle ? { terminalTitle: status.terminalTitle } : {}),
-    ...(status.providerSession ? { providerSession: status.providerSession } : {})
+    ...(status.providerSession ? { providerSession: status.providerSession } : {}),
+    ...(state === 'done' ? completedTurnFields(status) : {})
   })
   const titleConfirmsState =
     (pty.lastAgentStatus === 'working' && status.state === 'working') ||
     (pty.lastAgentStatus === 'permission' &&
       (status.state === 'blocked' || status.state === 'waiting'))
   if (!titleConfirmsState) {
+    // A repaint of the idle interval preceding this hook is not a new turn boundary.
+    if (workingHookOwnsIdleTitleInterval(status, agentStatusAuthorityObservedAt(status), pty)) {
+      return status
+    }
     if (
       richStatusCanOwnTitleInterval &&
       agentStatusAuthorityObservedAt(status) >= titleEvidenceAt
@@ -210,6 +300,9 @@ export function resolveRuntimeHookLiveAgentRow(
     return null
   }
   if (live.payload.interactivePrompt != null) {
+    return live
+  }
+  if (workingHookOwnsIdleTitleInterval(live.payload, agentStatusAuthorityObservedAt(live), pty)) {
     return live
   }
   // This is the pane's only wall-clock title timestamp comparable to when the hook evidence

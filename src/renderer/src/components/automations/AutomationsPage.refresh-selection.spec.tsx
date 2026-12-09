@@ -136,7 +136,8 @@ describe('AutomationsPage selection', () => {
     // to fetch this history too, unfenced and always against the desktop.
     expect(api.automations.listRuns).toHaveBeenCalledWith({
       automationId: 'a-1',
-      expectedOwner: SELF_PRECONDITION
+      expectedOwner: SELF_PRECONDITION,
+      preview: true
     })
     expect(container.querySelector('[data-testid="detail-name"]')?.textContent).toBe('Nightly')
     expect(mocks.detailPane?.selectedRuns).toEqual([run])
@@ -159,7 +160,8 @@ describe('AutomationsPage selection', () => {
     // no longer owns the record is refused rather than answered from the wrong one.
     expect(api.automations.listRuns).toHaveBeenCalledWith({
       automationId: 'a-2',
-      expectedOwner: SELF_PRECONDITION
+      expectedOwner: SELF_PRECONDITION,
+      preview: true
     })
     expect(mocks.detailPane?.selected?.id).toBe('a-2')
   })

@@ -13,6 +13,8 @@ import { setupGuestShortcutForwarding } from './browser-guest-shortcut-forwardin
 import { forwardGuestMousePress } from './browser-guest-mouse-press'
 import { trackBrowserGuestEdits } from './browser-guest-edit-state'
 import { installGuestDevToolsCloseShortcut } from './browser-guest-devtools-close-shortcut'
+import { setupGuestEscapeForwarding } from './browser-guest-escape-forwarding'
+import { installBrowserNavigationStallWatchdog } from './browser-navigation-stall-watchdog'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
   attachGuestPolicies(
@@ -37,6 +39,24 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     const disposeDetachTracking = this.trackDebuggerDetachForCdpOverrides(guest)
     const disposePopupPolicy = this.installGuestPopupPolicy(guest)
     const disposeNavigationPolicy = this.installGuestNavigationPolicy(guest)
+    const disposeStallWatchdog = installBrowserNavigationStallWatchdog(guest, (stall) => {
+      const mappedPageId = this.tabIdByWebContentsId.get(guest.id)
+      if (!stall) {
+        this.pendingLoadStallsByGuestId.delete(guest.id)
+        // Cleanup unmaps a replaced guest before disposing it, so the clear goes to the page that saw the stall.
+        const stalledPageId = this.loadStallPageIdByGuestId.get(guest.id) ?? mappedPageId
+        this.loadStallPageIdByGuestId.delete(guest.id)
+        if (stalledPageId) {
+          this.sendLoadStall(stalledPageId, guest.id, null)
+        }
+      } else if (mappedPageId) {
+        this.loadStallPageIdByGuestId.set(guest.id, mappedPageId)
+        this.sendLoadStall(mappedPageId, guest.id, stall)
+      } else {
+        // Registration replays it, like a load failure that precedes it.
+        this.pendingLoadStallsByGuestId.set(guest.id, stall)
+      }
+    })
     const forwardAudioState = (
       event: Electron.Event<Electron.WebContentsAudioStateChangedEventParams>
     ): void => {
@@ -52,13 +72,23 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       getKeybindings: () => this.settingsResolver?.().keybindings,
       closeDevTools: () => this.closeGuestDevTools(guest)
     })
+    const disposeEscapeForwarding = setupGuestEscapeForwarding({
+      guest,
+      resolveTarget: () => {
+        const browserPageId = this.tabIdByWebContentsId.get(guest.id)
+        const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
+        return browserPageId && renderer ? { browserPageId, renderer } : null
+      }
+    })
 
     // Why: store cleanup so unregisterGuest can drop these listeners on teardown and let the WebContents wrapper GC.
     this.policyCleanupByGuestId.set(guest.id, () => {
       disposeDetachTracking()
       disposePopupPolicy()
       disposeNavigationPolicy()
+      disposeStallWatchdog()
       disposeDevToolsCloseShortcut()
+      disposeEscapeForwarding()
       disposeEditTracking()
       if (!guest.isDestroyed()) {
         guest.off('audio-state-changed', forwardAudioState)
@@ -104,6 +134,14 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       getKeybindings: () => this.settingsResolver?.().keybindings,
       browserPage: false
     })
+    const disposeEscapeForwarding = setupGuestEscapeForwarding({
+      guest,
+      resolveTarget: () => {
+        const browserPageId = readDocPreviewGuestBoundPageId(guest)
+        const renderer = resolveHost()
+        return browserPageId && renderer ? { browserPageId, renderer } : null
+      }
+    })
     // Why: a press in the preview never reaches the host DOM, so its split stays inactive and
     // forwarded shortcuts like Close would act on another split (#22144). Presses only: previews
     // have no history listener for the side buttons a release would send.
@@ -125,6 +163,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     this.policyCleanupByGuestId.set(guest.id, () => {
       disposeDocPolicy()
       disposeShortcutForwarding()
+      disposeEscapeForwarding()
       try {
         guest.off('destroyed', handleDestroyed)
         guest.off('will-prevent-unload', allowPageUnload)

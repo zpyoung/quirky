@@ -19,6 +19,7 @@ import {
 import type { CreateMainWindowOptions, MainWindowLoadObserver } from './main-window-contracts'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window-focus-lifecycle'
+import { watchBrowserMainWindowReadiness } from '../browser/browser-main-window-readiness'
 import { installMainWindowShortcutRouting } from './main-window-shortcut-routing'
 import { installMainWindowSwipeNavigation } from './main-window-swipe-navigation'
 import { installMainWindowStateLifecycle } from './main-window-state-lifecycle'
@@ -145,6 +146,7 @@ export function createMainWindow(
       additionalArguments: [formatBrowserClientHostIdArgument(getBrowserClientHostId())]
     }
   })
+  watchBrowserMainWindowReadiness(mainWindow)
   const rendererWebContentsId = mainWindow.webContents.id
   // Why: native paste fallback is privileged IPC; only the top-level renderer may request it.
   setTrustedUIRendererWebContentsId(rendererWebContentsId)

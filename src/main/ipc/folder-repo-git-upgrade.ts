@@ -8,7 +8,7 @@ import { isFolderRepo } from '../../shared/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../folder-workspace-meta-presence'
 import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
 import { isWslUncPath } from '../../shared/wsl-paths'
-import { resolveFolderToGitConversion } from '../folder-repo-git-conversion'
+import { inspectFolderToGitConversion } from '../folder-repo-git-conversion'
 import { prepareLocalWorktreeRootForRepo } from '../worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos/repos-changed-notification'
@@ -43,6 +43,14 @@ let activeWatch: UpgradeWatch | null = null
 // Why: git's verdict on a marker only changes when the marker does, and probing spawns git.
 // A rejected marker must not respawn git every tick forever.
 const rejectedMarkers = new Map<string, string>()
+
+// Trusting a repo edits Git config, not .git, so ownership refusals retry on a doubling backoff.
+const UNTRUSTED_RETRY_MIN_MS = 2 * 60_000
+const UNTRUSTED_RETRY_MAX_MS = 30 * 60_000
+const untrustedMarkers = new Map<
+  string,
+  { signature: string; retryAtMs: number; retryDelayMs: number }
+>()
 
 // Why: `git init` on an SSH host or behind a WSL UNC root is not observable with a
 // local stat, and those roots are exactly the ones the base watcher already refuses
@@ -81,17 +89,19 @@ async function readGitMarkerSignature(repoPath: string): Promise<string | null> 
  */
 async function resolveUpgrade(
   repoPath: string
-): Promise<{ folderUpgradeGitRootPath?: string; externalWorktreeVisibility?: 'hide' } | null> {
-  const conversion = await resolveFolderToGitConversion(repoPath)
+): Promise<
+  { folderUpgradeGitRootPath?: string; externalWorktreeVisibility?: 'hide' } | 'untrusted' | null
+> {
+  const { conversion, ownershipError } = await inspectFolderToGitConversion(repoPath)
   if (!conversion) {
-    return null
+    return ownershipError ? 'untrusted' : null
   }
   return conversion.rootSpellingMatches
     ? { ...conversion.updates, externalWorktreeVisibility: 'hide' }
     : conversion.updates
 }
 
-type UpgradeResult = 'upgraded' | 'blocked' | 'rejected'
+type UpgradeResult = 'upgraded' | 'blocked' | 'untrusted' | 'rejected'
 
 async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<UpgradeResult> {
   // Re-read after the marker stat: the repo can be removed or already upgraded mid-tick.
@@ -113,6 +123,9 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<U
     hasExtraFolderWorkspaces(watch.store, latest)
   ) {
     return 'blocked'
+  }
+  if (updates === 'untrusted') {
+    return 'untrusted'
   }
   if (!updates) {
     return 'rejected'
@@ -156,6 +169,11 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
     if (signature === null || rejectedMarkers.get(key) === signature) {
       continue
     }
+    const untrusted = untrustedMarkers.get(key)
+    const backingOff = untrusted?.signature === signature
+    if (backingOff && performance.now() < untrusted.retryAtMs) {
+      continue
+    }
     const result = await upgradeFolderRepo(watch, repo.id)
     if (watch.disposed) {
       return
@@ -163,10 +181,24 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
     if (result === 'rejected') {
       rejectedMarkers.set(key, signature)
     }
+    if (result === 'untrusted') {
+      const retryDelayMs = backingOff
+        ? Math.min(untrusted.retryDelayMs * 2, UNTRUSTED_RETRY_MAX_MS)
+        : UNTRUSTED_RETRY_MIN_MS
+      untrustedMarkers.set(key, {
+        signature,
+        retryAtMs: performance.now() + retryDelayMs,
+        retryDelayMs
+      })
+    } else {
+      untrustedMarkers.delete(key)
+    }
   }
-  for (const key of rejectedMarkers.keys()) {
-    if (!liveKeys.has(key)) {
-      rejectedMarkers.delete(key)
+  for (const markers of [rejectedMarkers, untrustedMarkers]) {
+    for (const key of markers.keys()) {
+      if (!liveKeys.has(key)) {
+        markers.delete(key)
+      }
     }
   }
 }
@@ -266,6 +298,7 @@ export function stopFolderRepoGitUpgradeWatch(): void {
   watch.disposed = true
   setFolderRepoGitUpgradeWakeListener(null)
   rejectedMarkers.clear()
+  untrustedMarkers.clear()
   if (watch.timer) {
     clearTimeout(watch.timer)
     watch.timer = null

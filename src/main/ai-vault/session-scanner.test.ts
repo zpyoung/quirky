@@ -201,7 +201,7 @@ describe('scanAiVaultSessions', () => {
       model: 'claude-sonnet-4-5',
       messageCount: 2,
       totalTokens: 155,
-      resumeCommand: "cd '/repo/app' && claude --resume 'claude-session'"
+      resumeCommand: "cd '/repo/app' 2>/dev/null; claude --resume 'claude-session'"
     })
     // Why: list scans omit firstUserPrompt so the vault payload stays bounded.
     expect(claude?.firstUserPrompt).toBeUndefined()
@@ -214,7 +214,7 @@ describe('scanAiVaultSessions', () => {
       model: 'gpt-5.3-codex',
       messageCount: 2,
       totalTokens: 625,
-      resumeCommand: `cd '/repo/app/packages/web' && CODEX_HOME='${root}' codex resume '019f0000-1111-7222-8333-444444444444'`
+      resumeCommand: `cd '/repo/app/packages/web' 2>/dev/null; CODEX_HOME='${root}' codex resume '019f0000-1111-7222-8333-444444444444'`
     })
     expect(codex?.firstUserPrompt).toBeUndefined()
   })
@@ -269,7 +269,7 @@ describe('scanAiVaultSessions', () => {
       sessionId: '019e9693-64fc-7370-9c18-7e625c595d0f',
       cwd: '/Users/nwparker/quirky/workspaces/quirky/mem4',
       codexHome: runtimeHome,
-      resumeCommand: `cd '/Users/nwparker/quirky/workspaces/quirky/mem4' && CODEX_HOME='${runtimeHome}' codex resume '019e9693-64fc-7370-9c18-7e625c595d0f'`
+      resumeCommand: `cd '/Users/nwparker/quirky/workspaces/quirky/mem4' 2>/dev/null; CODEX_HOME='${runtimeHome}' codex resume '019e9693-64fc-7370-9c18-7e625c595d0f'`
     })
   })
 
@@ -419,53 +419,67 @@ describe('scanAiVaultSessions', () => {
       result.sessions.map((session) => [session.agent, session.resumeCommand])
     )
     expect(commandByAgent.get('claude')).toBe(
-      "cd '/tmp/claude' && claude --resume 'claude-session'"
+      "cd '/tmp/claude' 2>/dev/null; claude --resume 'claude-session'"
     )
     expect(commandByAgent.get('codex')).toBe(
-      `cd '/tmp/codex' && CODEX_HOME='${root}' codex resume 'codex-session'`
+      `cd '/tmp/codex' 2>/dev/null; CODEX_HOME='${root}' codex resume 'codex-session'`
     )
     expect(commandByAgent.get('gemini')).toBe("gemini --resume 'gemini-session'")
     expect(commandByAgent.get('antigravity')).toBe(`agy --conversation '${antigravitySessionId}'`)
     expect(commandByAgent.get('copilot')).toBe(
-      "cd '/tmp/copilot' && copilot --resume='copilot-session'"
+      "cd '/tmp/copilot' 2>/dev/null; copilot --resume='copilot-session'"
     )
     expect(commandByAgent.get('cursor')).toBe("cursor-agent --resume 'cursor-session'")
     expect(commandByAgent.get('opencode')).toBe(
-      "cd '/tmp/opencode' && opencode --session 'opencode-session'"
+      "cd '/tmp/opencode' 2>/dev/null; opencode --session 'opencode-session'"
     )
     expect(commandByAgent.get('opencode2')).toBe(
-      "cd '/tmp/opencode2' && opencode2 --standalone --session 'opencode2-session'"
+      "cd '/tmp/opencode2' 2>/dev/null; opencode2 --standalone --session 'opencode2-session'"
     )
-    expect(commandByAgent.get('zcode')).toBe("cd '/tmp/zcode' && zcode --resume 'zcode-session'")
-    expect(commandByAgent.get('grok')).toBe("cd '/tmp/grok' && grok --resume 'grok-session'")
+    expect(commandByAgent.get('zcode')).toBe(
+      "cd '/tmp/zcode' 2>/dev/null; zcode --resume 'zcode-session'"
+    )
+    expect(commandByAgent.get('grok')).toBe(
+      "cd '/tmp/grok' 2>/dev/null; grok --resume 'grok-session'"
+    )
     expect(commandByAgent.get('hermes')).toBe(
-      "cd '/tmp/hermes' && hermes --resume 'hermes-session'"
+      "cd '/tmp/hermes' 2>/dev/null; hermes --resume 'hermes-session'"
     )
     expect(commandByAgent.get('rovo')).toBe(
-      "cd '/tmp/rovo' && acli rovodev run --restore 'rovo-session'"
+      "cd '/tmp/rovo' 2>/dev/null; acli rovodev run --restore 'rovo-session'"
     )
     expect(commandByAgent.get('openclaw')).toBe(
-      "cd '/tmp/openclaw' && openclaw --resume 'openclaw-session'"
+      "cd '/tmp/openclaw' 2>/dev/null; openclaw --resume 'openclaw-session'"
     )
-    expect(commandByAgent.get('pi')).toBe("cd '/tmp/pi' && pi --session 'pi-session'")
+    expect(commandByAgent.get('pi')).toBe("cd '/tmp/pi' 2>/dev/null; pi --session 'pi-session'")
     // OMP resumes by absolute transcript path, not by internal session id.
-    expect(commandByAgent.get('omp')).toBe(`cd '/tmp/omp' && omp --resume '${ompSessionFile}'`)
+    expect(commandByAgent.get('omp')).toBe(
+      `cd '/tmp/omp' 2>/dev/null; omp --resume '${ompSessionFile}'`
+    )
     // Prime Agent's `--resume <path|id>` takes the same absolute-path form as OMP.
     expect(commandByAgent.get('prime-agent')).toBe(
-      `cd '/tmp/prime-agent' && prime-agent --resume '${primeAgentSessionFile}'`
+      `cd '/tmp/prime-agent' 2>/dev/null; prime-agent --resume '${primeAgentSessionFile}'`
     )
-    expect(commandByAgent.get('cline')).toBe("cd '/tmp/cline' && cline --id 'cline-session'")
-    expect(commandByAgent.get('devin')).toBe("cd '/tmp/devin' && devin --resume 'devin-session'")
-    expect(commandByAgent.get('droid')).toBe("cd '/tmp/droid' && droid --resume 'droid-session'")
-    expect(commandByAgent.get('muse')).toBe("cd '/tmp/muse' && muse resume 'muse-session'")
+    expect(commandByAgent.get('cline')).toBe(
+      "cd '/tmp/cline' 2>/dev/null; cline --id 'cline-session'"
+    )
+    expect(commandByAgent.get('devin')).toBe(
+      "cd '/tmp/devin' 2>/dev/null; devin --resume 'devin-session'"
+    )
+    expect(commandByAgent.get('droid')).toBe(
+      "cd '/tmp/droid' 2>/dev/null; droid --resume 'droid-session'"
+    )
+    expect(commandByAgent.get('muse')).toBe(
+      "cd '/tmp/muse' 2>/dev/null; muse resume 'muse-session'"
+    )
     expect(commandByAgent.get('kimi')).toBe(
-      "cd '/tmp/kimi' && kimi --session 'session_kimi-session'"
+      "cd '/tmp/kimi' 2>/dev/null; kimi --session 'session_kimi-session'"
     )
     expect(commandByAgent.get('jcode')).toBe(
-      "cd '/tmp/jcode' && jcode --resume 'session_jcode-session'"
+      "cd '/tmp/jcode' 2>/dev/null; jcode --resume 'session_jcode-session'"
     )
     expect(commandByAgent.get('kiro')).toBe(
-      `cd '/tmp/kiro' && kiro-cli chat --tui --resume-id '${KIRO_FIXTURE_SESSION_ID}'`
+      `cd '/tmp/kiro' 2>/dev/null; kiro-cli chat --tui --resume-id '${KIRO_FIXTURE_SESSION_ID}'`
     )
 
     const ompSession = result.sessions.find((session) => session.agent === 'omp')

@@ -552,11 +552,25 @@
   z-index: var(--toaster-z-index, 47) !important;
 }
 
-/* Keep errors above standard modal backdrops at the existing popover tier.
-   Why: overlays portal straight into body, and `>` plus a :has() on body alone (not in the toaster's
-   selector) keeps unrelated DOM changes from rescanning the page; the old form froze large diffs. */
-body:has(> [data-slot='dialog-overlay'], > [data-slot='sheet-overlay']) {
+/* Behind a modal's backdrop (z-50) toasts read as dimmed and inert; toaster-modal-layer.ts raises
+   them to the popover tier on a press or when a new toast arrives while the modal is open.
+   The attribute mirrors the body-level overlay so no :has() selector rescans the page. */
+body[data-modal-overlay-open] [data-sonner-toaster] {
+  --toaster-z-index: 49;
+}
+
+body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   --toaster-z-index: 60;
+}
+
+/* Radix locks body pointer events under a modal; raised toasts stay pressable. */
+body[data-modal-overlay-open]
+  [data-sonner-toaster]
+  [data-sonner-toast][data-visible='true'][data-removed='false']:is(
+    [data-front='true'],
+    [data-expanded='true']
+  ) {
+  pointer-events: auto;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
@@ -596,6 +610,42 @@ body:has(> [data-slot='dialog-overlay'], > [data-slot='sheet-overlay']) {
   margin-left: 0;
 }
 
+/* Sonner's 24px buttons with untokened fills don't match the app; mirror Button size="sm" default/secondary. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
+  height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  transition:
+    opacity 0.4s,
+    box-shadow 0.2s,
+    background-color 150ms;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:hover {
+  background: color-mix(in oklab, var(--primary) 90%, transparent);
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-button][data-cancel] {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-button][data-cancel]:hover {
+  background: color-mix(in oklab, var(--secondary) 80%, transparent);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-title] {
   line-height: 1.35;
 }
@@ -611,6 +661,11 @@ body:has(> [data-slot='dialog-overlay'], > [data-slot='sheet-overlay']) {
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
   /* Why: Sonner's dark-theme defaults can resolve the close icon and button
      background to the same color; keep the X readable on both Quirky themes. */
+  left: unset;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  transform: translate(42%, -42%);
   color: var(--popover-foreground);
   background: var(--popover);
   border-color: color-mix(in srgb, var(--popover-foreground) 14%, transparent);
@@ -2550,6 +2605,25 @@ html.native-shell .app-layout {
   opacity: 0.92;
 }
 
+/* Why: a new or deleted file keeps one line tint. The character tint would stack on it, and the empty
+   side's lone blank line is not a real removal or addition. */
+.quirky-diff-whole-file-added
+  .monaco-diff-editor
+  :is(.monaco-editor, .diff-review)
+  :is(.char-insert, .char-delete, .line-delete, .gutter-delete, .inline-deleted-margin-view-zone),
+.quirky-diff-whole-file-deleted
+  .monaco-diff-editor
+  :is(.monaco-editor, .diff-review)
+  :is(.char-delete, .char-insert, .line-insert, .gutter-insert, .inline-added-margin-view-zone) {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.quirky-diff-whole-file-added .monaco-diff-editor .delete-sign,
+.quirky-diff-whole-file-deleted .monaco-diff-editor .insert-sign {
+  visibility: hidden;
+}
+
 /* Why: Monaco's find-widget button tooltips (Close, Find in Selection, etc.)
    render inside a `.context-view` wrapper → `.workbench-hover-container` →
    `.workbench-hover.compact`, positioned above the target button. The wrapper's
@@ -3447,4 +3521,80 @@ html.native-shell .app-layout {
 
 .workspace-reference-stack-count[data-multiple-digits='true'] {
   letter-spacing: -0.02em;
+}
+
+/* Agent cursor over a browser page: it never takes input and only moves by transform/opacity. */
+.browser-agent-cursor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.browser-agent-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+
+.browser-agent-cursor-glyph {
+  --browser-agent-cursor-fill: var(--foreground);
+  --browser-agent-cursor-outline: var(--background);
+  transition: opacity 0.6s ease;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ai-action-accent) 85%, transparent))
+    drop-shadow(0 0 12px color-mix(in srgb, var(--ai-action-accent) 45%, transparent));
+}
+
+.browser-agent-cursor-ring {
+  position: absolute;
+  left: -12px;
+  top: -12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 2px solid var(--ai-action-accent);
+  background: color-mix(in srgb, var(--ai-action-accent) 18%, transparent);
+  opacity: 0;
+}
+
+/* While an agent drives the page, a soft inner glow breathes at its edge. */
+.browser-agent-cursor-layer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ai-action-accent) 35%, transparent),
+    inset 0 0 32px color-mix(in srgb, var(--ai-action-accent) 30%, transparent);
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+.browser-agent-cursor-layer[data-agent-active]::before {
+  opacity: 1;
+  animation: browser-agent-glow-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes browser-agent-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browser-agent-cursor-glyph,
+  .browser-agent-cursor-layer::before {
+    transition: none;
+  }
+
+  .browser-agent-cursor-layer[data-agent-active]::before {
+    animation: none;
+  }
 }

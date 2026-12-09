@@ -55,6 +55,7 @@ beforeEach(() => {
   vi.stubGlobal('window', {
     api: {
       ui: {
+        onLaunchRecipe: () => () => {},
         onCreateTerminal: (listener: typeof revealTerminal) => {
           revealTerminal = listener
           return () => {}

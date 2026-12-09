@@ -84,6 +84,11 @@ export function captureRemoteCliBrowserScope(): {
   }
 }
 
+/** The workspace the forwarded SSH-host command in progress is confined to; undefined for a desktop-local one. */
+export function remoteCliBrowserScopeWorkspaceId(): string | undefined {
+  return scope.getStore()?.workspaceId
+}
+
 /** Runs `work` in no host's scope, so long-lived resources it creates never inherit one. */
 export function runOutsideRemoteCliBrowserScope<T>(work: () => T): T {
   return scope.exit(work)

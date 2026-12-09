@@ -14,6 +14,7 @@ import { BROWSER_SIDECAR_OWNER_ENV } from '../../shared/browser-sidecar-lifetime
 import { electronIsolatedProfileSwitches } from '../../shared/electron-isolated-profile-switches'
 import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-ozone-platform'
 import { sendQuirkydSidecarRequest } from './quirkyd-sidecar-runtime-client'
+import { browserWaitRequestTimeoutMs } from '../../shared/browser-wait-timeout'
 import { electronServeEnvironment } from './electron-serve-browser-environment'
 import {
   createElectronSidecarProfile,
@@ -62,6 +63,7 @@ export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
   private metadata: RuntimeMetadata | null = null
   private readonly tabs = new ElectronSidecarTabRegistry()
+  private capabilities: ReadonlySet<string> = new Set()
   private sidecarDataPath: string | null = null
 
   constructor(
@@ -70,6 +72,7 @@ export class ElectronServeBrowserProcess {
   ) {}
 
   async start(signal?: AbortSignal): Promise<void> {
+    this.capabilities = new Set()
     signal?.throwIfAborted()
     await removeLeftoverElectronSidecarProfile(this.quirkydUserDataPath)
     const userDataPath = await createElectronSidecarProfile(this.quirkydUserDataPath)
@@ -114,6 +117,7 @@ export class ElectronServeBrowserProcess {
           )
           signal?.throwIfAborted()
           if (status.capabilities?.includes('browser.headless.v1')) {
+            this.capabilities = new Set(status.capabilities)
             this.metadata = metadata
             return
           }
@@ -143,16 +147,17 @@ export class ElectronServeBrowserProcess {
       // Why: startup checks membership before invoking dynamically resolved commands.
       has: (_target, property) => typeof property === 'string' && property !== 'then',
       get: (_target, property) => {
-        if (property === 'then') {
-          return undefined
-        }
-        if (typeof property !== 'string') {
+        if (property === 'then' || typeof property !== 'string') {
           return undefined
         }
         return (...args: unknown[]) => this.invoke(host, property, args)
       }
     })
   }
+  supportsEngineCapability(capability: string): boolean {
+    return this.isAvailable() && this.capabilities.has(capability)
+  }
+
   isAvailable(): boolean {
     return this.metadata !== null && isProcessAlive(this.metadata.pid)
   }
@@ -169,6 +174,7 @@ export class ElectronServeBrowserProcess {
     const sidecarDataPath = this.sidecarDataPath
     this.child = null
     this.metadata = null
+    this.capabilities = new Set()
     this.sidecarDataPath = null
     this.tabs.clear()
     if (sidecarPid) {
@@ -247,7 +253,12 @@ export class ElectronServeBrowserProcess {
 
     let result: unknown
     try {
-      result = await sendQuirkydSidecarRequest(metadata, rpcMethod, params)
+      result = await sendQuirkydSidecarRequest(
+        metadata,
+        rpcMethod,
+        params,
+        method === 'browserWait' ? browserWaitRequestTimeoutMs(params.timeout) : undefined
+      )
     } catch (error) {
       if (
         targetPage &&

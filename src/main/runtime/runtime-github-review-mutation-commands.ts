@@ -136,7 +136,8 @@ export class RuntimeGitHubReviewMutationCommands {
     repoSelector: string,
     prNumber: number,
     method?: 'merge' | 'squash' | 'rebase',
-    prRepo?: GitHubOwnerRepo | null
+    prRepo?: GitHubOwnerRepo | null,
+    expectedHeadSha?: string | null
   ): Promise<Awaited<ReturnType<typeof mergePR>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return mergePR(
@@ -145,6 +146,7 @@ export class RuntimeGitHubReviewMutationCommands {
       method,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
+      expectedHeadSha ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
   }
@@ -154,7 +156,8 @@ export class RuntimeGitHubReviewMutationCommands {
     prNumber: number,
     enabled: boolean,
     method?: 'merge' | 'squash' | 'rebase',
-    prRepo?: GitHubOwnerRepo | null
+    prRepo?: GitHubOwnerRepo | null,
+    expectedHeadSha?: string | null
   ): Promise<Awaited<ReturnType<typeof setPRAutoMerge>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return setPRAutoMerge(
@@ -164,6 +167,7 @@ export class RuntimeGitHubReviewMutationCommands {
       method,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
+      expectedHeadSha ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
   }

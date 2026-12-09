@@ -14,6 +14,7 @@ import { sendGuestCdpCommand } from './guest-cdp-command'
 import { AgentBrowserBridgeInputCommands } from './agent-browser-bridge-input-commands'
 import { isEmbeddedGuest } from './guest-direct-key-input'
 import { enablePageFocusEmulation } from './agent-input-focus-guard'
+import { waitForGuestFirstPaint } from './guest-first-paint'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -62,6 +63,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
       const { params, press, result } = build(state)
+      await this.waitForPagePaint(wc, target.webContentsId)
+      await this.browserManager.showAgentPointer(wc, params)
       if (press) {
         releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
       }
@@ -88,6 +91,15 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     }
   }
 
+  // Bridge input skips the CDP proxy's queue, so it waits for the first paint itself.
+  protected async waitForPagePaint(wc: Electron.WebContents, webContentsId: number): Promise<void> {
+    await waitForGuestFirstPaint(
+      wc,
+      (method, params, sessionId) => sendGuestCdpCommand(wc, method, params, sessionId),
+      () => this.browserManager.holdPaintForCapture(webContentsId)
+    )
+  }
+
   // Why: a press on an embedded guest takes Chromium focus whatever we do; its pane gives the
   // user's focus back (#20595) and emulation keeps the page from seeing that as a blur.
   // Offscreen pages keep the native focus their caret and IME need.
@@ -109,7 +121,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueTargetedCommand(
+    return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
@@ -133,7 +145,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
   }
 
   async mouseDown(button?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(
+    return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
@@ -158,7 +170,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
   }
 
   async mouseUp(button?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(
+    return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
@@ -189,7 +201,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueTargetedCommand(
+    return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>

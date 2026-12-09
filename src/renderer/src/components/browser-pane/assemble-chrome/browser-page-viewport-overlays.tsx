@@ -1,9 +1,16 @@
-import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import {
+  useCallback,
+  type Dispatch,
+  type MutableRefObject,
+  type RefObject,
+  type SetStateAction
+} from 'react'
 import {
   BrowserPageFeedbackBadge,
   type BrowserPageFeedbackBadgeHandle
 } from './browser-page-feedback-badge'
 import { BrowserLinkStatusBubble } from './browser-link-status-bubble'
+import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
 import type {
   BrowserCertificateFailure,
   BrowserLoadError,
@@ -75,6 +82,8 @@ export function BrowserPageViewportOverlays({
   annotationSend: BrowserPageAnnotationSend
   grabAnnotations: BrowserPageGrabAnnotations
 }): React.JSX.Element {
+  const getAgentCursorHost = useCallback(() => containerRef.current, [containerRef])
+  useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost)
   return (
     <>
       <BrowserGuestAnnotateOverlays
@@ -91,7 +100,12 @@ export function BrowserPageViewportOverlays({
         currentUrl={browserTab.url}
       />
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
-      <BrowserFind isOpen={findOpen} onClose={() => setFindOpen(false)} webviewRef={webviewRef} />
+      <BrowserFind
+        browserPageId={browserTab.id}
+        isOpen={findOpen}
+        onClose={() => setFindOpen(false)}
+        webviewRef={webviewRef}
+      />
       <BrowserLinkStatusBubble browserPageId={browserTab.id} />
       {showFailureOverlay && browserTab.loadError ? (
         <BrowserPageLoadFailure

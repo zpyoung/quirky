@@ -54,6 +54,8 @@ export function installClientHostedPaneApi(overrides?: {
         setAnnotationViewportBridge: vi.fn(async () => true),
         onGrabModeToggle: inert,
         onGrabActionShortcut: inert,
+        getPageSiteDisplay: vi.fn(async () => null),
+        sessionDetectBrowsers: vi.fn(async () => []),
         ...overrides?.browser
       },
       ui: {
