@@ -69,7 +69,14 @@ function externalAppName(url: string): string | null {
 /** URL of the frame that started a navigation, or null when Electron cannot say. */
 export function initiatingFrameUrl(frame: Electron.WebFrameMain | null | undefined): string | null {
   try {
-    return frame && !frame.isDestroyed() ? frame.url : null
+    if (
+      !frame ||
+      frame.isDestroyed() ||
+      (frame.origin === 'null' && !frame.url.startsWith('file:'))
+    ) {
+      return null
+    }
+    return frame.url
   } catch {
     // A disposed frame throws on access.
     return null

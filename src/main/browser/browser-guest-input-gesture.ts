@@ -128,7 +128,10 @@ export function trackBrowserGuestInputGesture(
       systemBrowserChord = false
       gestureEpoch = gestureEpochByGuest.get(guest) ?? 0
       if (input.type === 'mouseDown') {
-        if (!lastGestureByAgent && isDirectDesktopInput?.()) {
+        const nonPrimary =
+          input.modifiers?.includes('rightbuttondown') ||
+          input.modifiers?.includes('middlebuttondown')
+        if (!nonPrimary && !lastGestureByAgent && isDirectDesktopInput?.()) {
           directPressByGuest.set(guest, { at: lastGestureAt, epoch: gestureEpoch })
         } else {
           directPressByGuest.delete(guest)

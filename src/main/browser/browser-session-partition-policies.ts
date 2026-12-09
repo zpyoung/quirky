@@ -231,7 +231,12 @@ export async function installBrowserSessionPartitionPolicies(
         browserManager.requestExternalAppLaunch(
           webContents,
           'externalURL' in details ? details.externalURL : undefined,
-          () => browserSitePermissionRequestingOrigin(webContents, details)
+          () =>
+            details.isMainFrame
+              ? webContents.getURL()
+              : details.requestingUrl
+                ? browserSitePermissionRequestingOrigin(webContents, details)
+                : null
         )
       ) {
         // Why: Quirky launches the app itself after the user says yes, so Chromium's own launch stays denied.
