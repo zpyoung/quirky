@@ -137,6 +137,8 @@ export function quirkydLaunchCommand(
     // so every file this launch creates must be owner-only from birth. Why `;`: a nohup launch
     // backgrounds the `&&` list below, and the PID file is written outside it.
     'umask 077;',
+    // not in the && chain: nohup backgrounds that whole chain, where this would race the PID write
+    `rm -f ${pidFile};`,
     // Best effort: directories and files an earlier build left 0755/0644 keep their old modes.
     `{ chmod 700 ${privateDirs.map(quotePosixShell).join(' ')} 2>/dev/null || :; } &&`,
     `cd ${dir} &&`,
@@ -149,7 +151,6 @@ export function quirkydLaunchCommand(
     `{ chmod 600 ${pidFile} ${log} 2>/dev/null || :; } &&`,
     // A stop request the previous process never consumed must not stop this one.
     `rm -f ${quotePosixShell(QUIRKYD_STOP_REQUEST_FILENAME)} &&`,
-    ...(detach === 'setsid' ? [`rm -f ${pidFile} &&`] : []),
     ...(detach === 'setsid'
       ? setsidLaunchTail(entry, spec, readiness, log, pidFile, launchEnv, hostEnv)
       : [

@@ -128,4 +128,32 @@ describe('destination workspace-session merge validation', () => {
       current.workspaceSession
     )
   })
+
+  it('keeps a focused host whole when another desktop moves onto it', () => {
+    const current = state()
+    current.workspaceSession = {
+      ...current.workspaceSession,
+      activeRepoId: 'repo-1',
+      activeWorktreeId: null,
+      activeTabId: null
+    }
+    const next = {
+      ...incoming([]),
+      activeRepoId: 'repo-2',
+      activeWorktreeId: 'repo-2::/srv/other',
+      activeTabId: 'tab-2'
+    }
+    const { merged } = prepareQuirkydMigrationWorkspaceSession(next, current)
+    expect(merged).toMatchObject({
+      activeRepoId: 'repo-1',
+      activeWorktreeId: null,
+      activeTabId: null
+    })
+  })
+
+  it("takes the desktop's focus onto a host that has none", () => {
+    const next = { ...incoming([]), activeRepoId: 'repo-2' }
+    const { merged } = prepareQuirkydMigrationWorkspaceSession(next, state())
+    expect(merged?.activeRepoId).toBe('repo-2')
+  })
 })
