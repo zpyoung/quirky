@@ -43,6 +43,8 @@ vi.mock('electron', () => ({
   webContents: { fromId: vi.fn(() => ({ isDestroyed: () => false })) }
 }))
 
+vi.mock('./ssh/ssh', () => ({ getSshConnectionStore: () => null }))
+
 vi.mock('../browser/browser-manager', () => ({
   browserCertificateTrustController: { proceed: vi.fn(() => ({ ok: true })) },
   browserManager: {
