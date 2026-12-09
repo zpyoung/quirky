@@ -43,6 +43,7 @@ export class LocalSshBrowserRoute {
   private routePromise: Promise<Awaited<ReturnType<BrowserNetworkExecutionRouteResolver>>> | null =
     null
   private listenPromise: Promise<{ host: string; port: number }> | null = null
+  private readonly closing = new AbortController()
   private closed = false
 
   constructor(
@@ -67,6 +68,7 @@ export class LocalSshBrowserRoute {
       return
     }
     this.closed = true
+    this.closing.abort()
     const route = this.executionRoute
     this.executionRoute = null
     await Promise.all([this.socks.close(), route ? route.close() : Promise.resolve()])
@@ -77,43 +79,13 @@ export class LocalSshBrowserRoute {
     return openExecutionRouteSocketAsDuplex(route.connect(target))
   }
 
-  /**
-   * Classifies whether the SSH server permits TCP forwarding by dialing a
-   * loopback port that is closed on any sane host: a channel-level refusal
-   * proves forwarding is allowed, while the wire's ADMINISTRATIVELY_PROHIBITED
-   * reason (AllowTcpForwarding no / PermitOpen) proves it is not. Anything
-   * else — timeout, refused, unknown wording, non-ssh2 transports — reads as
-   * ok: the probe exists to explain failures, never to block a setup that
-   * might work, so misclassification must only ever be a missed explanation.
-   */
-  async probeForwarding(
-    timeoutMs = 4_000
-  ): Promise<'ok' | 'forwarding-blocked' | 'ssh-unavailable'> {
-    let route: Awaited<ReturnType<BrowserNetworkExecutionRouteResolver>>
+  async probeForwarding(): Promise<'ok' | 'forwarding-blocked' | 'ssh-unavailable'> {
     try {
-      route = await this.requireExecutionRoute()
+      const route = await this.requireExecutionRoute()
+      return route.forwardingBlocked ? 'forwarding-blocked' : 'ok'
     } catch {
       return 'ssh-unavailable'
     }
-    const socket = route.connect({ host: '127.0.0.1', port: 9 })
-    return new Promise((resolve) => {
-      let settled = false
-      const settle = (verdict: 'ok' | 'forwarding-blocked' | 'ssh-unavailable'): void => {
-        if (settled) {
-          return
-        }
-        settled = true
-        clearTimeout(timeout)
-        socket.destroy()
-        resolve(verdict)
-      }
-      const timeout = setTimeout(() => settle('ok'), timeoutMs)
-      socket.on('connect', () => settle('ok'))
-      socket.on('error', (error) =>
-        settle(isAdministrativelyProhibited(error) ? 'forwarding-blocked' : 'ok')
-      )
-      socket.on('close', () => settle('ok'))
-    })
   }
 
   private async requireExecutionRoute(): Promise<
@@ -148,10 +120,10 @@ export class LocalSshBrowserRoute {
         providerEpoch: authority.providerEpoch,
         connectionGeneration: authority.connectionGeneration
       },
-      // Why: only the native/wsl resolvers read these; the ssh resolver fences
-      // on the authority embedded in the execution host instead.
+      // The SSH resolver fences on the authority embedded in the execution host.
       runtimeId: 'local-ssh-browser-route',
-      runtimeRevision: 0
+      runtimeRevision: 0,
+      signal: this.closing.signal
     })
     if (this.closed) {
       void Promise.resolve(route.close()).catch(() => {})
@@ -167,24 +139,6 @@ export class LocalSshBrowserRoute {
     })
     return route
   }
-}
-
-/** RFC 4254 SSH_OPEN_ADMINISTRATIVELY_PROHIBITED — what sshd sends for AllowTcpForwarding no / PermitOpen. */
-const SSH_OPEN_ADMINISTRATIVELY_PROHIBITED = 1
-
-/**
- * Trusts the wire's numeric reason code first (ssh2 attaches it as `reason`;
- * every RFC 4254 server sends it, wording-independent). The exact OpenSSH
- * phrase is a fallback for errors that lost the code in transit. Broad word
- * matching ("denied", "forbidden") is deliberately absent — a firewall's
- * connect-failure text must never read as a policy block.
- */
-function isAdministrativelyProhibited(error: Error): boolean {
-  const reason = (error as Error & { reason?: unknown }).reason
-  if (typeof reason === 'number') {
-    return reason === SSH_OPEN_ADMINISTRATIVELY_PROHIBITED
-  }
-  return /administratively prohibited/i.test(error.message)
 }
 
 const routesByTargetId = new Map<string, LocalSshBrowserRoute>()

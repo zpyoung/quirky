@@ -1,10 +1,17 @@
+import { isBuiltin } from 'node:module'
 import { resolve } from 'node:path'
 import { build, type Plugin } from 'vite'
 import { BROWSER_PASSKEY_REQUEST_PRELOAD_FILE } from '../../src/shared/browser-passkey-request'
+import { SSH_BROWSER_NETWORK_RELAY_FILE } from '../../src/main/browser/ssh-browser-network-relay-protocol'
 
 type BundledScript = { code: string; moduleIds: string[] }
 
-const SANDBOXED_GUEST_PRELOADS = [
+const STANDALONE_SCRIPTS = [
+  {
+    entry: 'src/main/browser/ssh-browser-network-relay-entry.ts',
+    fileName: SSH_BROWSER_NETWORK_RELAY_FILE,
+    external: isBuiltin
+  },
   { entry: 'src/preload/browser-window-close.ts', fileName: 'browser-window-close-preload.js' },
   {
     entry: 'src/preload/browser-passkey-request.ts',
@@ -21,7 +28,11 @@ const SANDBOXED_GUEST_PRELOADS = [
   { entry: 'src/preload/browser-offscreen-page.ts', fileName: 'browser-offscreen-page-preload.js' }
 ] as const
 
-async function bundleGuestPreload(entry: string, fileName: string): Promise<BundledScript> {
+async function bundleScript(
+  entry: string,
+  fileName: string,
+  external: (specifier: string) => boolean = (specifier) => specifier === 'electron'
+): Promise<BundledScript> {
   const result = await build({
     configFile: false,
     logLevel: 'silent',
@@ -34,7 +45,7 @@ async function bundleGuestPreload(entry: string, fileName: string): Promise<Bund
         formats: ['cjs'],
         fileName: () => fileName
       },
-      rollupOptions: { external: ['electron'] }
+      rollupOptions: { external }
     }
   })
   for (const output of Array.isArray(result) ? result : [result]) {
@@ -50,17 +61,18 @@ async function bundleGuestPreload(entry: string, fileName: string): Promise<Bund
   throw new Error(`The ${fileName} build produced no script`)
 }
 
-/** Independent builds prevent sandboxed guest preloads from acquiring shared main-process chunks. */
+/** Independent builds keep sandboxed preloads and the SSH relay out of shared main chunks. */
 export function createSandboxedScriptBundlesPlugin(): Plugin {
   return {
     name: 'quirky-sandboxed-script-bundles',
     async buildStart() {
       const results = await Promise.all(
-        SANDBOXED_GUEST_PRELOADS.map((script) =>
-          bundleGuestPreload(script.entry, script.fileName).then((bundled) => ({
-            fileName: script.fileName,
-            bundled
-          }))
+        STANDALONE_SCRIPTS.map((script) =>
+          bundleScript(
+            script.entry,
+            script.fileName,
+            'external' in script ? script.external : undefined
+          ).then((bundled) => ({ fileName: script.fileName, bundled }))
         )
       )
       for (const { fileName, bundled } of results) {
