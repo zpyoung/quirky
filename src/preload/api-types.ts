@@ -72,6 +72,7 @@ type ImportFromOrcaApi = {
   detect: () => Promise<ImportDetectResult>
   run: (args: { mode: ImportFromOrcaMode }) => Promise<ImportReport>
 }
+import type { QuirkyUninstallApi } from './api/quirky-uninstall/quirky-uninstall-api'
 import type { ShellApi } from './api/shell-api'
 import type { SpeechApi } from './api/speech-api'
 import type { SshApi } from './api/ssh-api'
@@ -128,6 +129,7 @@ export type PreloadApi = {
   localhostWorktreeLabels: LocalhostWorktreeLabelsApi
   keybindings: KeybindingsApi
   importFromOrca: ImportFromOrcaApi
+  quirkyUninstall: QuirkyUninstallApi
   codexAccounts: CodexAccountsApi
   claudeAccounts: ClaudeAccountsApi
   cli: CliApi

@@ -50,6 +50,7 @@ import { registerLocalhostWorktreeLabelHandlers } from '../localhost-worktree-la
 import { registerAutomationHandlers } from '../automations'
 import { registerKeybindingHandlers } from '../keybindings'
 import { registerImportFromOrcaHandlers } from '../import-from-orca'
+import { registerQuirkyUninstallHandlers } from '../quirky-uninstall'
 import { registerShellHandlers } from '../shell'
 import { registerPetHandlers } from '../pet'
 import { registerPluginHandlers } from '../plugins'
@@ -203,6 +204,7 @@ export function registerCoreHandlers(
   registerNotebookHandlers(store)
   registerOnboardingHandlers(store)
   registerImportFromOrcaHandlers(store)
+  registerQuirkyUninstallHandlers(store)
   registerDashboardPopoutHandlers(store, keybindings)
   registerWorkspaceSpaceWindowHandlers(store)
   registerTerminalPreviewHandlers(runtime)
