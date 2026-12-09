@@ -32,7 +32,11 @@ import {
   SERVE_RUNTIME_ENV
 } from '../../shared/quirkyd-local-serve-selection'
 import { findBundledWebClientRoot } from '../../shared/bundled-web-client-root'
-import { resolveLocalServeRuntime, serveWithQuirkyd } from './serve-quirkyd-launch'
+import {
+  resolveLocalServeRuntime,
+  resolveStandaloneServeRuntime,
+  serveWithQuirkyd
+} from './serve-quirkyd-launch'
 import { findAppSpeechRecognizerDir } from './serve-speech-recognizer'
 import { serveOptionArgs, type ServeQuirkyAppArgs } from '../../shared/quirkyd-serve-argv'
 import { waitForRecipeJson } from './serve-recipe-json'
@@ -136,6 +140,18 @@ function spawnDetached(command: string, args: string[], options: SpawnOptions): 
 }
 
 export function serveQuirkyApp(args: ServeQuirkyAppArgs = {}): Promise<number> {
+  if (process.env[SERVE_RUNTIME_ENV] !== SERVE_RUNTIME_ELECTRON) {
+    const standalone = resolveStandaloneServeRuntime()
+    if (standalone) {
+      if (args.supervise) {
+        throw new RuntimeClientError(
+          'unsupported',
+          'Use launchd to supervise the standalone quirkyd executable.'
+        )
+      }
+      return serveWithQuirkyd(standalone, args, undefined, stripElectronRunAsNode(process.env))
+    }
+  }
   // Why first: as a container or PrivatePIDs init, nothing would reap orphaned descendants.
   reexecThisServeUnderInitReaper()
   noteServeSupervisorStart()

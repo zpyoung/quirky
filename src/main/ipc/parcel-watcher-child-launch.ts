@@ -7,6 +7,7 @@ import {
 import { reserveWatcherChild, WatcherChildCapacityError } from './parcel-watcher-child-registry'
 import { registerWatcherChildPhysicalExit } from './parcel-watcher-child-termination'
 import type { WatcherToHostMessage } from './parcel-watcher-process-protocol'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 
 export type LaunchedWatcherChild = {
   child: ChildProcess
@@ -34,6 +35,7 @@ export function launchWatcherChild(
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
+        ...(isBunCompiledExecutable() ? { BUN_BE_BUN: '1' } : {}),
         ...(canaryDir ? { QUIRKY_WATCHER_CANARY_DIR: canaryDir } : {})
       },
       ...(process.platform === 'win32' ? { windowsHide: true } : {})

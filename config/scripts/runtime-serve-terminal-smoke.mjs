@@ -30,7 +30,9 @@ import { randomBytes } from 'node:crypto'
 import process from 'node:process'
 import {
   QUIRKYD_CLI_ENTRY_FILENAME,
-  QUIRKYD_SERVER_ENTRY_FILENAME
+  QUIRKYD_SERVER_ENTRY_FILENAME,
+  QUIRKYD_STANDALONE_CLI,
+  QUIRKYD_STANDALONE_FILENAME
 } from '../../src/shared/quirkyd-artifacts.ts'
 import { packagedNodeRuntimePath } from './build-quirkyd-node.mjs'
 import { currentTarget } from './server-build-target.mjs'
@@ -39,6 +41,10 @@ const projectDir = resolve(import.meta.dirname, '../..')
 const serveEntry = join(projectDir, 'out', 'main', 'index.js')
 const QUIRKYD_DIR = join(projectDir, 'out', 'quirkyd')
 const QUIRKYD_ENTRY = join(QUIRKYD_DIR, QUIRKYD_SERVER_ENTRY_FILENAME)
+const STANDALONE_DIR = resolve(
+  process.env.QUIRKY_SMOKE_STANDALONE_DIR ??
+    join(projectDir, 'out', 'quirkyd-standalone', currentTarget(), 'quirkyd')
+)
 const READY_TIMEOUT_MS = 120_000
 const OUTPUT_TIMEOUT_MS = 30_000
 const SHUTDOWN_TIMEOUT_MS = 15_000
@@ -58,6 +64,9 @@ function fail(message) {
  * Quirkyd uses its packaged CLI and Node; Electron prefers the checkout's desktop CLI.
  */
 export function resolveCli(target, root = projectDir) {
+  if (target === 'quirkyd-standalone') {
+    return { command: join(STANDALONE_DIR, QUIRKYD_STANDALONE_CLI), prefix: [] }
+  }
   if (target === 'quirkyd') {
     const directory = join(root, 'out', 'quirkyd')
     const built = join(directory, QUIRKYD_CLI_ENTRY_FILENAME)
@@ -196,6 +205,20 @@ function smokeTarget() {
 
 function resolveLaunch(userDataDir) {
   const target = smokeTarget()
+  if (target === 'quirkyd-standalone') {
+    const cliLaunch = process.argv.includes('--standalone-cli-launch')
+    const command = join(
+      STANDALONE_DIR,
+      cliLaunch ? QUIRKYD_STANDALONE_CLI : QUIRKYD_STANDALONE_FILENAME
+    )
+    return {
+      label: `quirkyd standalone (${command})`,
+      command,
+      args: [...(cliLaunch ? ['serve'] : []), '--port', String(PORT), '--json'],
+      cwd: userDataDir,
+      env: { QUIRKY_USER_DATA: userDataDir, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }
+    }
+  }
   if (target === 'quirkyd') {
     return {
       label: `quirkyd (${QUIRKYD_ENTRY})`,
@@ -206,7 +229,7 @@ function resolveLaunch(userDataDir) {
   }
   if (target !== 'electron') {
     throw new Error(
-      `--target (or QUIRKY_SMOKE_TARGET) must be 'electron' or 'quirkyd', got '${target}'`
+      `--target (or QUIRKY_SMOKE_TARGET) must be 'electron', 'quirkyd', or 'quirkyd-standalone', got '${target}'`
     )
   }
   const serveArgs = [
@@ -255,6 +278,7 @@ async function main() {
   let pairing = null
 
   const child = spawn(launch.command, launch.args, {
+    cwd: launch.cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, ...launch.env }
   })
@@ -360,7 +384,9 @@ async function main() {
       '--terminal',
       terminal.handle,
       '--text',
-      `"${process.execPath}" -e "console.log('${nonce}')"`,
+      smokeTarget() === 'quirkyd-standalone'
+        ? `printf '%s\\n' '${nonce.slice(0, 13)}''${nonce.slice(13)}'`
+        : `"${process.execPath}" -e "console.log('${nonce}')"`,
       '--enter'
     ])
 

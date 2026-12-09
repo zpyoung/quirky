@@ -3,6 +3,11 @@
  * app-side by `src/main/quirkyd/quirkyd-local-serve-selection.ts`; the CLI only asks and runs.
  */
 import { dirname, join } from 'node:path'
+import { readFileSync, realpathSync } from 'node:fs'
+import {
+  QUIRKYD_CLI_ENTRY_FILENAME,
+  QUIRKYD_VERSION_FILENAME
+} from '../../shared/quirkyd-artifacts'
 import { runProcess, spawnProcess } from '@quirky/process-host'
 import type { ProcessSpec } from '@quirky/process-host/process-spec'
 import {
@@ -65,11 +70,28 @@ export async function resolveLocalServeRuntime(
   }
 }
 
+/** The archive's CLI runs as a disk script inside the same executable that serves the runtime. */
+export function resolveStandaloneServeRuntime(): Extract<
+  ServeRuntimeSelection,
+  { kind: 'quirkyd' }
+> | null {
+  if (!('bun' in process.versions) || process.env.BUN_BE_BUN !== '1' || !process.argv[1]) {
+    return null
+  }
+  const runtime = realpathSync(process.execPath)
+  const root = dirname(runtime)
+  if (realpathSync(process.argv[1]) !== join(root, QUIRKYD_CLI_ENTRY_FILENAME)) {
+    return null
+  }
+  const version = readFileSync(join(root, QUIRKYD_VERSION_FILENAME), 'utf8').trim()
+  return { kind: 'quirkyd', runtime, entry: '', version }
+}
+
 /** Electron serve binds every interface (`exposeNetworkByDefault`); quirkyd does it on request. */
 export function serveWithQuirkyd(
   selection: Extract<ServeRuntimeSelection, { kind: 'quirkyd' }>,
   args: ServeQuirkyAppArgs,
-  userDataPath: string,
+  userDataPath: string | undefined,
   /** The caller's environment without `ELECTRON_RUN_AS_NODE`. */
   baseEnv: NodeJS.ProcessEnv,
   /** The app's browser client; the slot does not carry one, so quirkyd serves it from here. */
@@ -77,16 +99,19 @@ export function serveWithQuirkyd(
   /** The app's speech recognizer; the slot does not carry one either. */
   speechRecognizerDir?: string
 ): Promise<number> {
+  const { BUN_BE_BUN: _bunInterpreterMode, ...standaloneEnv } = baseEnv
   const spec: ProcessSpec = {
     program: selection.runtime,
-    args: [selection.entry, ...quirkydServeArgs(args, webClientRoot)],
+    args: [
+      ...(selection.entry ? [selection.entry] : []),
+      ...quirkydServeArgs(args, webClientRoot, selection.entry ? undefined : '127.0.0.1')
+    ],
     detached: args.recipeJson === true,
-    cwd: dirname(selection.entry),
+    cwd: dirname(selection.entry || selection.runtime),
     stdio: args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit',
     env: {
-      ...baseEnv,
-      // The desktop's profile: its instance lock makes the two refuse each other.
-      QUIRKY_USER_DATA: userDataPath,
+      ...(selection.entry ? baseEnv : standaloneEnv),
+      ...(userDataPath ? { QUIRKY_USER_DATA: userDataPath } : {}),
       QUIRKY_VERSION: selection.version,
       // Always set: a value inherited from an Quirky terminal would name another install's copy.
       [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? ''

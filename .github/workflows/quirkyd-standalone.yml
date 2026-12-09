@@ -1,0 +1,99 @@
+name: Standalone quirkyd
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/quirkyd-standalone.yml'
+      - '.github/workflows/release-mac-build.yml'
+      - 'config/.bun-version'
+      - 'config/scripts/*quirkyd*'
+      - 'config/scripts/runtime-serve-terminal-smoke.mjs'
+      - 'native/quirky-sidecar/**'
+      - 'native/quirky-terminal-host/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'src/cli/**'
+      - 'src/main/daemon/**'
+      - 'src/main/quirkyd/**'
+      - 'src/main/ipc/parcel-watcher*'
+      - 'src/main/sqlite/**'
+      - 'src/shared/bun-compiled-executable.ts'
+      - 'src/shared/*quirkyd*'
+  workflow_dispatch:
+  schedule:
+    - cron: '17 7 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quirkyd-standalone-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  qualify:
+    name: Standalone quirkyd (${{ matrix.target }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: darwin-arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+      QUIRKYD_OMIT_AGENT_BROWSER: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            native/quirky-sidecar/target
+            native/quirky-terminal-host/target
+          key: rust-quirkyd-${{ matrix.target }}-${{ hashFiles('native/**/Cargo.lock') }}
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - name: Build and pack standalone quirkyd
+        env:
+          QUIRKYD_BUILD_TARGET: ${{ matrix.target }}
+        run: |
+          pnpm build:quirkyd-standalone
+          node config/scripts/pack-quirkyd-standalone.mjs
+      - name: Pair to an extracted bundle without Node on PATH and use its terminal
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          isolated="$(mktemp -d)"
+          tar -xzf "dist/quirkyd-$TARGET.tar.gz" -C "$isolated"
+          binary="$isolated/quirkyd/quirkyd"
+          cd "$isolated"
+          env -u BUN_BE_BUN PATH=/usr/bin:/bin:/usr/sbin:/sbin "$binary" --quirkyd-smoke-load-check
+          env -u BUN_BE_BUN PATH=/usr/bin:/bin:/usr/sbin:/sbin "$binary" --quirkyd-native-preflight > native.json
+          cat native.json
+          jq -e '.status == "ok"' native.json
+          cd "$GITHUB_WORKSPACE"
+          QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
+          QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" QUIRKY_SMOKE_PORT_OFFSET=1 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone --standalone-cli-launch
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quirkyd-${{ matrix.target }}
+          path: dist/quirkyd-${{ matrix.target }}.tar.gz
+          if-no-files-found: error

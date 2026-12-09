@@ -207,6 +207,12 @@ jobs:
           restore-keys: |
             rust-release-mac-${{ runner.arch }}-
 
+      - name: Set up Bun for standalone quirkyd
+        if: hashFiles('config/scripts/pack-quirkyd-standalone.mjs') != ''
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+
       - name: Build app
         run: |
           if [ -n "$QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA" ]; then
@@ -232,6 +238,12 @@ jobs:
           path: out/quirkyd-template
           run-id: ${{ inputs.qualification_only && github.run_id || inputs.release_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build standalone quirkyd
+        if: hashFiles('config/scripts/pack-quirkyd-standalone.mjs') != ''
+        env:
+          QUIRKYD_OMIT_AGENT_BROWSER: '1'
+        run: pnpm build:quirkyd-standalone
 
       - name: Gate runtime file-watcher process isolation
         run: |
@@ -273,11 +285,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QUIRKY_REQUIRE_QUIRKYD_TEMPLATE: '1'
           QUIRKY_MAC_PUBLISH: ${{ inputs.qualification_only && 'never' || 'always' }}
+          QUIRKY_PACK_STANDALONE_QUIRKYD: ${{ hashFiles('config/scripts/pack-quirkyd-standalone.mjs') != '' && '1' || '0' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Smoke the signed standalone quirkyd archive
+        if: hashFiles('config/scripts/pack-quirkyd-standalone.mjs') != ''
+        run: |
+          isolated="$(mktemp -d)"
+          tar -xzf dist/quirkyd-darwin-arm64.tar.gz -C "$isolated"
+          QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
+
+      - name: Upload signed standalone quirkyd to the draft
+        if: ${{ !inputs.qualification_only && hashFiles('config/scripts/pack-quirkyd-standalone.mjs') != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          node config/scripts/assert-github-release-is-draft.mjs "$TAG"
+          gh release upload "$TAG" dist/quirkyd-darwin-arm64.tar.gz --clobber
 
       - name: Verify release remains draft after artifact upload
         if: ${{ !inputs.qualification_only }}
@@ -300,5 +329,6 @@ jobs:
             dist/*.zip
             dist/*.blockmap
             dist/*.yml
+            dist/quirkyd-darwin-*.tar.gz
           if-no-files-found: error
           retention-days: 7
