@@ -117,7 +117,7 @@ export function createRekeyOpenFilesAction(
 
         return {
           openFiles: nextOpenFiles,
-          editorBuffers: rekeyEditorBuffers(s.editorBuffers, s.openFiles, migrations),
+          ...rekeyEditorBuffers(s, s.openFiles, migrations, 'rename'),
           editorDrafts: rekeyFileIdRecord(s.editorDrafts, migrations),
           editorCursorLine: rekeyFileIdRecord(s.editorCursorLine, migrations),
           markdownViewMode: rekeyFileIdRecord(s.markdownViewMode, migrations),

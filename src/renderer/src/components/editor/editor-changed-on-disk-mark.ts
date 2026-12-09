@@ -3,12 +3,12 @@ import type { OpenFile } from '@/store/slices/editor'
 import { canAutoSaveOpenFile } from './editor-autosave'
 import { editorModelSiblingTabs } from './editor-save-disk-precondition'
 
-// Why: the changed-on-disk mark has one rule — dirty, banner-capable tab,
-// telemetry only on the first surfacing — but three writers (the watch hook
-// at fs-event time, the autosave controller's notification backstop, and the
-// restored-tab conflict scan). Centralizing keeps the rule from drifting;
-// each writer keeps its own echo/eligibility guard at the call site. A code
-// model is dirty when any of its tabs is, and the mark reaches all of them.
+// Why: the changed-on-disk mark has one rule — dirty, banner-capable tab —
+// but three writers (the watch hook at fs-event time, the autosave
+// controller's notification backstop, and the restored-tab conflict scan).
+// Centralizing keeps the rule from drifting; each writer keeps its own
+// echo/eligibility guard at the call site. A code record is dirty when any of
+// its views is, and the mark reaches all of them.
 export function markFileChangedOnDisk(
   state: AppState,
   file: OpenFile,
@@ -20,7 +20,5 @@ export function markFileChangedOnDisk(
   if (!tabs.some((tab) => tab.isDirty) || !canAutoSaveOpenFile(file)) {
     return
   }
-  for (const tab of tabs) {
-    state.setExternalMutation(tab.id, 'changed')
-  }
+  state.setExternalMutation(file.id, 'changed')
 }

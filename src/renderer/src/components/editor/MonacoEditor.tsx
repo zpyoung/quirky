@@ -26,6 +26,7 @@ import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { MonacoMarkdownAnnotationOverlay } from './MonacoMarkdownAnnotationOverlay'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
+import { useEditorModelRekeyCarry } from './editor-model-rekey-carry'
 
 type MonacoEditorProps = {
   fileId: string
@@ -109,6 +110,7 @@ export default function MonacoEditor({
     () => toEditorModelUri(filePath, modelOwnerKey),
     [filePath, modelOwnerKey]
   )
+  useEditorModelRekeyCarry(fileId, modelUri)
   const estimatedAutoHeight = useMemo(() => {
     if (!autoHeight) {
       return null
