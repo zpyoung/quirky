@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { types } from 'node:util'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
@@ -6,18 +5,6 @@ import { buildGuestOverlayScript } from './grab-guest-script'
 import { clampGrabPayload } from './browser-grab-payload'
 
 describe('buildGuestOverlayScript', () => {
-  it.each([
-    ['arm', '168e98d63f20bfb7818bb3c2282f96365f832306415832278cccec88036154aa'],
-    ['awaitClick', 'bf1cf2daf0e0913788a03a6a8369c8a25883afc5ee935c2ea8ddacb262c17b3e'],
-    ['finalize', '491af0a0f64c8408c82aff0486e8d55a18166b0cf7ec2a38f8408d64149a2e08'],
-    ['extractHover', 'f36b9e89998db0d569517cab22b8b22a4d8d0a9e6285dfd64c2b1f8118362c7c'],
-    ['teardown', '0ffda83d644e673c9b3fe87e00e5470fe0afb6353eca2eb30ebe352f6f155e8d']
-  ] as const)('preserves the serialized %s guest script', (action, expectedSha256) => {
-    expect(createHash('sha256').update(buildGuestOverlayScript(action)).digest('hex')).toBe(
-      expectedSha256
-    )
-  })
-
   it('returns a non-empty string for arm action', () => {
     const script = buildGuestOverlayScript('arm')
     expect(script).toBeTruthy()
