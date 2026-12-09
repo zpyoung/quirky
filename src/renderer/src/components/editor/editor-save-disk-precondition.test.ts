@@ -166,14 +166,7 @@ describe('editor saves guarded by the disk precondition', () => {
     const store = createEditorStore()
     storeRef.current = store
     openFile(store, { baseline: 'original', draft: 'user edit' })
-    store.getState().openFile({
-      filePath: PATH,
-      relativePath: PATH,
-      worktreeId: 'wt-1',
-      language: 'typescript',
-      mode: 'edit',
-      terminalArtifactGrantId: 'g-1'
-    })
+    store.getState().setTerminalArtifactGrant(PATH, 'g-1')
 
     const cleanup = attachEditorAutosaveController(store)
     try {

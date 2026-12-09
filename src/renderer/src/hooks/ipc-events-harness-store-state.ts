@@ -38,6 +38,7 @@ export function createHarnessStoreState(
     clearTabPtyId: vi.fn(),
     setUpdateStatus: vi.fn(),
     fetchRepos: vi.fn(),
+    fetchRuntimeEnvironmentRepos: vi.fn(async () => []),
     fetchWorktrees: vi.fn(),
     fetchHostWorkspaceStatuses: vi.fn(),
     closeModal: vi.fn(),
