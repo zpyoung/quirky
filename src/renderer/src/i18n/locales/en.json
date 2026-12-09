@@ -206,6 +206,10 @@
         "refreshFile": "refresh file",
         "revertFile": "revert file"
       }
+    },
+    "diffTooLarge": {
+      "title": "File too large to diff",
+      "detail": "One version of this file is over 10 MB, so Orca doesn’t load it for a text diff."
     }
   },
   "githubChecks": {
