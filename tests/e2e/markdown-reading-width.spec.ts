@@ -270,10 +270,10 @@ test.describe('Markdown reading width', () => {
   })
 
   test('R8 note-less quote paragraph keeps only the add-button gap until its composer opens', async ({
-    orcaPage
+    quirkyPage
   }, testInfo) => {
-    await layoutWindow(orcaPage, 1920)
-    const context = await getActiveWorktreeContext(orcaPage)
+    await layoutWindow(quirkyPage, 1920)
+    const context = await getActiveWorktreeContext(quirkyPage)
     let filePath: string | null = null
     try {
       filePath = await createMarkdownFixture(
@@ -283,7 +283,7 @@ test.describe('Markdown reading width', () => {
         testInfo.workerIndex,
         QUOTE_DOCUMENT
       )
-      const preview = await openPreview(orcaPage, context, filePath)
+      const preview = await openPreview(quirkyPage, context, filePath)
       const quote = preview.locator('.markdown-body blockquote').filter({ hasText: 'QUOTED' })
       const block = quote.locator(':scope > .markdown-annotation-block').first()
       const paragraph = block.locator(':scope > p')
