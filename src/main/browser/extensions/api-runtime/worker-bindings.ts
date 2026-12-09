@@ -27,7 +27,11 @@ function installWorkerNamespaces(
   events: typeof navigationEvents,
   requestEvents: readonly ExtensionWebRequestEvent[]
 ): () => Promise<void> {
-  const { bind: bindEvent, ready } = bindEvents(
+  const {
+    bind: bindEvent,
+    ready,
+    gesture
+  } = bindEvents(
     boot.endpoint,
     boot.token,
     boot.proofPrefix ?? '',
@@ -207,6 +211,19 @@ function installWorkerNamespaces(
       const target = namespace(root, 'notifications')
       for (const [key, value] of Object.entries(notifications)) {
         install(target, key, value)
+      }
+    }
+    if (boot.sidePanel) {
+      const panel = namespace(root, 'sidePanel')
+      for (const key of [
+        'getOptions',
+        'setOptions',
+        'getPanelBehavior',
+        'setPanelBehavior',
+        'open',
+        'close'
+      ]) {
+        install(panel, key, method(`sidePanel.${key}`, key === 'open' ? gesture : undefined))
       }
     }
   }

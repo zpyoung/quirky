@@ -42,6 +42,7 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
       shimPath: 'private/api.js',
       permissions: new Set(),
       hosts: [],
+      action: {},
       installation: { marker: join(root, 'installed'), previousVersion: '2.4' }
     },
     browser,
@@ -57,7 +58,10 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
       message: `${WORKER_EVENT_PROOF_PREFIX}${createHash('sha256').update(nonce).digest('hex')}`
     })
   const subscribe = (nonce: string) =>
-    events.open({ nonce, events: ['commands.onCommand', 'runtime.onInstalled'] }, {})
+    events.open(
+      { nonce, events: ['commands.onCommand', 'runtime.onInstalled', 'action.onClicked'] },
+      {}
+    )
   const nonce = 'a'.repeat(64)
   expect(subscribe(nonce).status).toBe(409)
   proof(nonce)
@@ -90,6 +94,30 @@ it('delivers only after proof from the exact native worker, and wakes a stopped 
   expect(JSON.parse(decoder.decode((await stream.read()).value))).toEqual({
     event: 'commands.onCommand',
     args: ['toggle']
+  })
+  let selected = true
+  const gesture = {
+    id: 17,
+    contents: { getURL: () => 'about:blank', getTitle: () => '' },
+    windowId: 7,
+    expires: Date.now() + 3_000,
+    current: () => selected
+  }
+  const dispatch = () => events.emit('action.onClicked', [{ id: 17 }], gesture)
+  expect(dispatch()).toBe(true)
+  const proofOfClick = JSON.parse(decoder.decode((await stream.read()).value)).gesture
+  expect(events.takeGesture(proofOfClick)).toBe(gesture)
+  expect(events.takeGesture(proofOfClick)).toBeUndefined()
+  expect(dispatch()).toBe(true)
+  const stale = JSON.parse(decoder.decode((await stream.read()).value)).gesture
+  selected = false
+  expect(events.takeGesture(stale)).toBeUndefined()
+  selected = true
+  expect(events.takeGesture(stale)).toBeUndefined()
+  expect(events.emit('action.onClicked', [{ id: 17 }])).toBe(true)
+  expect(JSON.parse(decoder.decode((await stream.read()).value))).toEqual({
+    event: 'action.onClicked',
+    args: [{ id: 17 }]
   })
   current = false
   expect(events.emit('commands.onCommand', ['forbidden'])).toBe(false)

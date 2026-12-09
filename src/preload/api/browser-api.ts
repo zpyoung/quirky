@@ -85,9 +85,9 @@ import type {
   BrowserExtensionRequest
 } from '../../shared/browser-extensions'
 import type {
-  BrowserExtensionPopupRequest,
   BrowserExtensionSurfaceReply,
-  BrowserExtensionSurfaceRequest
+  BrowserExtensionSurfaceRequest,
+  BrowserExtensionSurfaceRequestEvent
 } from '../../shared/browser-extension-surfaces'
 
 export type BrowserApi = {
@@ -96,8 +96,8 @@ export type BrowserApi = {
     request: BrowserExtensionSurfaceRequest
   ) => Promise<BrowserExtensionSurfaceReply>
   onExtensionSurfaceClosed?: (callback: (token: string) => void) => () => void
-  onExtensionPopupRequested?: (
-    callback: (popup: BrowserExtensionPopupRequest) => void
+  onExtensionSurfaceRequested?: (
+    callback: (request: BrowserExtensionSurfaceRequestEvent) => void
   ) => () => void
   onExtensionActionsChanged?: (callback: (browserPageId: string) => void) => () => void
   selectExtensionContextMenuItem?: (click: BrowserExtensionGuestMenuClick) => Promise<boolean>

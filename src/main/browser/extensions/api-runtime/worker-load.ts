@@ -26,6 +26,7 @@ import { EXTENSION_WORKER_CALL, EXTENSION_WORKER_SCHEME } from './worker-protoco
 
 import { readExtensionCommands, type ExtensionCommand } from './commands'
 import { ExtensionContextMenus } from './context-menus'
+import { ExtensionSidePanelState } from './side-panel-api'
 
 const manifestSchema = z.looseObject({
   manifest_version: z.union([z.literal(2), z.literal(3)]),
@@ -55,6 +56,7 @@ export type WorkerGrant = {
   menus?: ExtensionContextMenus
   installation?: { marker: string; previousVersion?: string; pending?: Promise<void> }
   dnrRules?: Promise<DnrExtensionRules | undefined>
+  sidePanel?: ExtensionSidePanelState
 }
 export type PreparedExtensionLoad = { path: string; temporary: boolean; worker?: WorkerGrant }
 
@@ -255,6 +257,9 @@ export async function prepareExtensionLoad(
       commands: readExtensionCommands(manifest.commands, manifest.action !== undefined),
       action: manifest.action,
       installation: stateFile ? { marker: `${stateFile}.installed` } : undefined,
+      ...(permissions.has('sidePanel')
+        ? { sidePanel: await ExtensionSidePanelState.load(stateFile && `${stateFile}.panel`) }
+        : {}),
       ...(permissions.has('contextMenus')
         ? { menus: await ExtensionContextMenus.open(stateFile) }
         : {})
@@ -272,7 +277,8 @@ export async function prepareExtensionLoad(
         webRequest: permissions.has('webRequest'),
         notifications: permissions.has('notifications'),
         action: manifest.action !== undefined,
-        dnr: hasDeclarativeNetRequestPermission(permissions)
+        dnr: hasDeclarativeNetRequestPermission(permissions),
+        sidePanel: permissions.has('sidePanel')
       }),
       { flag: 'wx', mode: 0o600 }
     )

@@ -364,13 +364,13 @@ export class BrowserExtensionProfile {
         await mkdir(root, { recursive: true, mode: 0o700 })
         this.runtimeRootReady = true
       }
-      const menuPartition = state.route
+      const statePartition = state.route
         ? createHash('sha256').update(state.route.partition).digest('hex')
         : 'primary'
       prepared = await prepareExtensionLoad(
         join(this.root, entry.directory),
         root,
-        join(this.root, '.menus', entry.directory, `${menuPartition}.json`)
+        join(this.root, '.menus', entry.directory, `${statePartition}.json`)
       )
       if (!this.isCurrentRuntime(runtime, state)) {
         throw new Error('Browser extension profile was retired during preparation')
@@ -419,7 +419,8 @@ export class BrowserExtensionProfile {
       } else if (prepared?.temporary) {
         await Promise.allSettled([
           prepared.worker?.installation?.pending,
-          prepared.worker?.menus?.flush()
+          prepared.worker?.menus?.flush(),
+          prepared.worker?.sidePanel?.flush()
         ])
         await rm(prepared.path, { recursive: true, force: true })
       }
@@ -445,7 +446,11 @@ export class BrowserExtensionProfile {
       runtime.extensions.removeExtension(id)
     }
     state.loads.delete(id)
-    await Promise.allSettled([load.worker?.installation?.pending, load.worker?.menus?.flush()])
+    await Promise.allSettled([
+      load.worker?.installation?.pending,
+      load.worker?.menus?.flush(),
+      load.worker?.sidePanel?.flush()
+    ])
     if (load.temporary) {
       await rm(load.path, { recursive: true, force: true })
     }

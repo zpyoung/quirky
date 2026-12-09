@@ -8,6 +8,8 @@ import {
 } from '../../../shared/browser-extension-surfaces'
 import { dispatchExtensionAction } from './api-runtime/action-api'
 import type { ExtensionTabSnapshot } from './api-runtime/tabs-api'
+import type { SidePanelDocument } from './api-runtime/side-panel-api'
+import type { ExtensionProtocolSession } from './api-runtime/worker-api-host'
 import { isBrowserRoutePartition } from '../browser-route-identity'
 import { enforceBrowserRouteWebRtcPolicy } from '../browser-route-webrtc-policy'
 
@@ -23,6 +25,7 @@ type Grant = {
   extensionPath: string
   host: WebContents
   page: WebContents
+  panel?: { scope: SidePanelDocument['scope']; windowId: number }
   isTargetCurrent?: () => boolean
   onResult?: (opened: boolean) => void
   timer?: NodeJS.Timeout
@@ -74,10 +77,11 @@ export function grantBrowserExtensionSurface(input: {
   partition: string
   extension: Electron.Extension
   url: string
+  panel?: Grant['panel']
   isTargetCurrent?: () => boolean
   onResult?: (opened: boolean) => void
 }): BrowserExtensionSurface {
-  const { host, page, partition, extension, url, isTargetCurrent, onResult } = input
+  const { host, page, partition, extension, url, panel, isTargetCurrent, onResult } = input
   const extensionId = extension.id
   const session = page.session
   const token = randomUUID()
@@ -98,6 +102,7 @@ export function grantBrowserExtensionSurface(input: {
     url,
     session,
     attachUrl,
+    panel,
     isTargetCurrent,
     onResult,
     admitted: false,
@@ -140,6 +145,41 @@ export function closeBrowserExtensionSurface(host: WebContents, token: string): 
   if (grant?.host === host) {
     grant.close()
   }
+}
+
+export function closeBrowserExtensionPanels(input: {
+  session: ExtensionProtocolSession
+  extension: Electron.Extension
+  windowId?: number
+  page?: WebContents
+  scope?: SidePanelDocument['scope']
+  onlyStale?: boolean
+  toggle?: boolean
+}): boolean {
+  let globalOnTab = false
+  let closed = false
+  for (const grant of grants.values()) {
+    if (
+      !grant.panel ||
+      grant.session !== input.session ||
+      grant.extensionId !== input.extension.id ||
+      grant.extensionPath !== input.extension.path ||
+      (input.windowId !== undefined && grant.panel.windowId !== input.windowId) ||
+      (input.page && grant.page !== input.page)
+    ) {
+      continue
+    }
+    if (input.onlyStale && currentExtension(grant)) {
+      continue
+    }
+    if (!input.scope || grant.panel.scope === input.scope) {
+      grant.close()
+      closed = true
+    } else if (input.scope === 'tab') {
+      globalOnTab = true
+    }
+  }
+  return closed || (!input.toggle && !globalOnTab)
 }
 
 export function claimBrowserExtensionSurface(input: {

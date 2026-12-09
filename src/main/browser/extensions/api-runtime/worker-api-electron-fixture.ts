@@ -8,6 +8,7 @@ import { BROWSER_EXTENSION_ACTION_CAPABILITY } from '../../../../shared/browser-
 import { applyBackgroundActivationPolicy } from '../../../window/foreground-activation-policy'
 import { BrowserExtensionProfile } from '../browser-extension-profile'
 import { readContextMenuTarget } from './context-menus'
+import { registerExtensionSidePanelUI } from './side-panel-api'
 import {
   attachBrowserExtensionSurface,
   claimBrowserExtensionSurface,
@@ -125,12 +126,16 @@ async function exercise(
       return response
     })
   const menuReady = Promise.withResolvers<void>()
+  const actionReady = Promise.withResolvers<void>()
   ses.serviceWorkers.on('console-message', (_event, details) => {
     if (details.message.startsWith(WORKER_EVENT_PROOF_PREFIX)) {
       proofs.push(`${details.source}: ${details.sourceUrl}`)
     }
     if (details.message === 'QUIRKY_MENU_READY') {
       menuReady.resolve()
+    }
+    if (details.message === 'QUIRKY_ACTION_READY') {
+      actionReady.resolve()
     }
     if (details.message.startsWith(reportPrefix)) {
       const value: unknown = JSON.parse(details.message.slice(reportPrefix.length))
@@ -144,6 +149,7 @@ async function exercise(
       'storage',
       'contextMenus',
       'nativeMessaging',
+      'sidePanel',
       ...(type === 'classic' ? ['notifications'] : [])
     ],
     hostPermissions: ['https://example.test/*']
@@ -159,6 +165,7 @@ async function exercise(
       optional_permissions: type === 'module' ? ['notifications'] : [],
       host_permissions: metadata.hostPermissions,
       action: { default_title: 'Manifest title', default_popup: '/regular.html' },
+      side_panel: { default_path: 'regular.html' },
       commands: {
         toggle: {
           suggested_key: { default: 'Alt+Shift+Period', mac: 'Option+Shift+Period' },
@@ -192,6 +199,14 @@ async function exercise(
     chrome.commands.onCommand.addListener((name, tab) => command.resolve({ name, tab }));
     const click = Promise.withResolvers();
     chrome.contextMenus.onClicked.addListener((info, tab) => click.resolve({ info, tab }));
+    const action = Promise.withResolvers();
+    const opened = (promise) => promise.then(() => true, () => false);
+    chrome.action.onClicked.addListener(({ id }) => {
+      const first = opened(chrome.sidePanel.open({ tabId: id }));
+      const replay = opened(chrome.sidePanel.open({ tabId: id }));
+      const delayed = Promise.resolve().then(() => opened(chrome.sidePanel.open({ tabId: id })));
+      action.resolve(Promise.all([first, replay, delayed]));
+    });
     const menu = Promise.withResolvers();
     let returnedId;
     chrome.runtime.onInstalled.addListener(({ reason }) => {
@@ -234,6 +249,11 @@ async function exercise(
         all: await chrome.notifications.getAll()
       };
     }
+    const openedWithoutClick = await opened(chrome.sidePanel.open({ tabId: tabs[0].id }));
+    await chrome.action.setPopup({tabId: tabs[0].id, popup: ''});
+    console.log('QUIRKY_ACTION_READY');
+    const [first, replay, delayed] = await action.promise;
+    await chrome.action.setPopup({tabId: tabs[0].id, popup: '/regular.html'});
     console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({
       workerUrl: location.href,
       workerManifestPath: manifest.background.service_worker,
@@ -252,6 +272,7 @@ async function exercise(
       returnedId,
       command: await command.promise,
       click: await click.promise,
+      sidePanel: { openedWithoutClick, delayed, opens: Number(first) + Number(replay) },
       node: typeof globalThis.require
     }));
   })().catch((error) => console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({ error: String(error.stack || error) })));`
@@ -261,6 +282,7 @@ async function exercise(
     () => true,
     () => ses
   )
+  const contents = { getURL: () => `https://example.test/${type}`, getTitle: () => type }
   await profile.prepare(ses, () => ({
     currentWindowId: 3,
     tabs: [
@@ -272,7 +294,7 @@ async function exercise(
         status: 'complete',
         audible: false,
         muted: false,
-        contents: { getURL: () => `https://example.test/${type}`, getTitle: () => type }
+        contents
       }
     ]
   }))
@@ -341,6 +363,34 @@ async function exercise(
     throw new Error('Extension selection menu missing')
   }
   group.click(group.rows[0])
+  await actionReady.promise
+  const openedPanels: string[] = []
+  registerExtensionSidePanelUI({
+    open: async (caller, tab, document) => {
+      if (
+        caller.session !== ses ||
+        caller.extension.id !== extension.id ||
+        tab.contents !== contents
+      ) {
+        return false
+      }
+      openedPanels.push(document.url)
+      return true
+    },
+    close: () => false,
+    optionsChanged: () => {}
+  })
+  if (
+    !api.activateAction(extension, {
+      id: tabId,
+      windowId: 3,
+      contents,
+      current: () => true,
+      expires: Date.now() + 3_000
+    })
+  ) {
+    throw new Error('Action clicked event was not delivered')
+  }
   const result = await report.promise
   const window = new BrowserWindow({
     show: false,
@@ -398,6 +448,7 @@ async function exercise(
     const externalCapability: unknown = await window.webContents.executeJavaScript(capabilityType)
     return {
       result,
+      openedPanels,
       extensionCanReadShim,
       allowed,
       documentEvents,

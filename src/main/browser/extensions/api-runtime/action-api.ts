@@ -5,9 +5,13 @@ import type { ExtensionProtocolSession } from './worker-api-host'
 
 const tabDetails = z.strictObject({ tabId: extensionTabId.nullish() })
 const getArgs = z.tuple([tabDetails.optional()])
+const enableArgs = z.union([z.tuple([]), z.tuple([extensionTabId])])
 const actionCall = z.discriminatedUnion('method', [
   z.strictObject({ method: z.literal('action.getTitle'), args: getArgs }),
   z.strictObject({ method: z.literal('action.getPopup'), args: getArgs }),
+  z.strictObject({ method: z.literal('action.enable'), args: enableArgs }),
+  z.strictObject({ method: z.literal('action.disable'), args: enableArgs }),
+  z.strictObject({ method: z.literal('action.isEnabled'), args: enableArgs }),
   z.strictObject({
     method: z.literal('action.setTitle'),
     args: z.tuple([tabDetails.extend({ title: z.string() })])
@@ -29,10 +33,11 @@ const manifestSchema = z.object({
 })
 const defaultsSchema = z.object({
   default_title: z.unknown().optional(),
+  default_state: z.unknown().optional(),
   default_popup: z.unknown().optional()
 })
 
-type Details = { title: string; popup: string }
+type Details = { title: string; popup: string; enabled: boolean }
 type ActionState = { path: string; defaults: Details; global: Partial<Details> }
 type TabContents = ExtensionTab['contents']
 const sessions = new WeakMap<ExtensionProtocolSession, Map<string, ActionState>>()
@@ -49,6 +54,15 @@ type PopupOpener = (request: {
 }) => Promise<boolean>
 let openPopup: PopupOpener | undefined
 let actionsChanged: ((session: ExtensionProtocolSession) => void) | undefined
+
+export function notifyExtensionActionsChanged(session: ExtensionProtocolSession): void {
+  actionsChanged?.(session)
+}
+
+export function hasExtensionAction(extension: Electron.Extension): boolean {
+  const manifest = manifestSchema.safeParse(extension.manifest).data
+  return Boolean(manifest?.action ?? manifest?.browser_action ?? manifest?.page_action)
+}
 
 export function registerExtensionActionUI(open: PopupOpener, changed: typeof actionsChanged): void {
   openPopup = open
@@ -84,7 +98,8 @@ function stateFor(session: ExtensionProtocolSession, extension: Electron.Extensi
         typeof action?.default_title === 'string' && action.default_title
           ? action.default_title
           : extension.name,
-      popup: resolveExtensionDocument(extension.id, action?.default_popup) ?? ''
+      popup: resolveExtensionDocument(extension.id, action?.default_popup) ?? '',
+      enabled: action?.default_state !== 'disabled'
     },
     global: {}
   }
@@ -96,7 +111,12 @@ function value<K extends keyof Details>(state: ActionState, key: K, tab?: TabCon
   return (tab && tabs.get(tab)?.get(state)?.[key]) ?? state.global[key] ?? state.defaults[key]
 }
 
-function set(state: ActionState, key: keyof Details, next: string, tab?: TabContents): void {
+function set<K extends keyof Details>(
+  state: ActionState,
+  key: K,
+  next: Details[K],
+  tab?: TabContents
+): void {
   if (!tab) {
     state.global[key] = next
     return
@@ -120,7 +140,11 @@ export function readExtensionAction(
   tab: TabContents
 ): Details {
   const state = stateFor(session, extension)
-  return { title: value(state, 'title', tab), popup: value(state, 'popup', tab) }
+  return {
+    title: value(state, 'title', tab),
+    popup: value(state, 'popup', tab),
+    enabled: value(state, 'enabled', tab)
+  }
 }
 
 export async function dispatchExtensionAction(
@@ -148,6 +172,9 @@ export async function dispatchExtensionAction(
     if (!active) {
       return { ok: false, error: 'No active tab' }
     }
+    if (!value(state, 'enabled', active.contents)) {
+      return { ok: false, error: 'The extension action is disabled for the active tab' }
+    }
     const popup = value(state, 'popup', active.contents)
     if (!popup) {
       return { ok: false, error: 'No popup is configured for the active tab' }
@@ -161,6 +188,23 @@ export async function dispatchExtensionAction(
     }))
       ? { ok: true }
       : { ok: false, error: 'The extension popup could not be opened on a visible browser tab' }
+  }
+  if (
+    call.method === 'action.enable' ||
+    call.method === 'action.disable' ||
+    call.method === 'action.isEnabled'
+  ) {
+    const id = call.args[0]
+    const tab = id === undefined ? undefined : readTabs().tabs.find((item) => item.id === id)
+    if (id !== undefined && !tab) {
+      return { ok: false, error: `No tab with id: ${id}.` }
+    }
+    if (call.method === 'action.isEnabled') {
+      return { ok: true, value: value(state, 'enabled', tab?.contents) }
+    }
+    set(state, 'enabled', call.method === 'action.enable', tab?.contents)
+    notifyExtensionActionsChanged(session)
+    return { ok: true }
   }
   const tabId = call.args[0]?.tabId
   const tab = tabId == null ? undefined : readTabs().tabs.find((item) => item.id === tabId)
@@ -185,6 +229,6 @@ export async function dispatchExtensionAction(
       break
     }
   }
-  actionsChanged?.(session)
+  notifyExtensionActionsChanged(session)
   return { ok: true }
 }

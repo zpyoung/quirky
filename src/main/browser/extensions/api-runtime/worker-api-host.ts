@@ -11,6 +11,7 @@ import { CookieChangeMonitor, type CookieChangeSource } from './cookie-change-mo
 import { dispatchCookieCall, projectCookieForWorker } from './cookies-api'
 import type { ManagementOwner } from './management-api'
 import { ExtensionNotifications } from './notifications-api'
+import { dispatchSidePanelCall, readSidePanelDocument } from './side-panel-api'
 import { TabOperationError, type BrowserTabLifecycle } from './tab-operations'
 import type { NavigationEvent } from './web-navigation'
 import type { WorkerCookieStore } from './worker-cookie-store'
@@ -22,6 +23,7 @@ import { EXTENSION_WORKER_CALL, EXTENSION_WORKER_SCHEME } from './worker-protoco
 import {
   ExtensionWorkerEvents,
   workerEventSubscription,
+  type ExtensionActionGesture,
   type ServiceWorkers
 } from './worker-events'
 import type { ExtensionWebRequestEvent, WebRequestDetails } from './web-request-filter'
@@ -117,6 +119,36 @@ export class ExtensionWorkerApiHost {
     )
   }
 
+  sidePanel(extension: Electron.Extension, contents: ExtensionActionGesture['contents']) {
+    const grant = this.grants.get(extension.id)
+    const state = grant && this.isLoaded(extension.id, grant) ? grant.sidePanel : undefined
+    const document = readSidePanelDocument(extension, state, contents)
+    return { document, opensOnAction: Boolean(document && state?.openPanelOnActionClick) }
+  }
+
+  activateAction(extension: Electron.Extension, gesture: ExtensionActionGesture): boolean {
+    const { id } = extension
+    const grant = this.grants.get(id)
+    if (!grant?.action || !this.isLoaded(id, grant) || !gesture.current()) {
+      return false
+    }
+    const snapshot = this.tabs()
+    const target = snapshot.tabs.find(({ id }) => id === gesture.id)
+    if (
+      !target?.active ||
+      target.contents !== gesture.contents ||
+      target.windowId !== gesture.windowId
+    ) {
+      return false
+    }
+    const { enabled, popup } = readExtensionAction(this.session, extension, target.contents)
+    const tab = enabled && !popup && getExtensionTab({ id, grant }, snapshot, target.id)
+    return Boolean(
+      tab &&
+      this.events.get(id)?.emit('action.onClicked', [tab], grant.sidePanel ? gesture : undefined)
+    )
+  }
+
   contextMenus(tabId: number, target: ContextMenuTarget): MenuGroup[] {
     const groups: MenuGroup[] = []
     for (const [id, grant] of this.grants) {
@@ -174,11 +206,15 @@ export class ExtensionWorkerApiHost {
       }
       const extension = this.session.extensions.getExtension(id)
       const contents = snapshot.tabs.find((entry) => entry.id === tabId)?.contents
-      if (extension && contents) {
-        const { popup } = readExtensionAction(this.session, extension, contents)
-        if (popup) {
-          return { kind: 'popup', extension, url: popup }
-        }
+      if (!extension || !contents) {
+        return undefined
+      }
+      const { enabled, popup } = readExtensionAction(this.session, extension, contents)
+      if (!enabled) {
+        return undefined
+      }
+      if (popup) {
+        return { kind: 'popup', extension, url: popup }
       }
       return events?.emit('action.onClicked', [tab]) ? { kind: 'event' } : undefined
     }
@@ -321,7 +357,7 @@ export class ExtensionWorkerApiHost {
     if (!parsed) {
       return new Response(null, { status: 400 })
     }
-    const { token, method, args } = parsed
+    const { token, method, args, gesture } = parsed
     const current = () => this.isLoaded(id, grant)
     const extension = this.session.extensions.getExtension(id)
     if (token !== grant.token || !extension || !current()) {
@@ -367,6 +403,17 @@ export class ExtensionWorkerApiHost {
       } else if (method.startsWith('action.')) {
         response = Response.json(
           await dispatchExtensionAction(this.session, extension, call, this.tabs),
+          { headers }
+        )
+      } else if (method.startsWith('sidePanel.')) {
+        response = Response.json(
+          await dispatchSidePanelCall(
+            { session: this.session, extension },
+            grant.permissions.has('sidePanel') ? grant.sidePanel : undefined,
+            call,
+            this.tabs,
+            () => this.events.get(id)?.takeGesture(gesture)
+          ),
           { headers }
         )
       } else {

@@ -17,9 +17,11 @@ export function createWorkerEventBindings(
   const post = globalThis.fetch.bind(globalThis)
   const debug = console.debug.bind(console)
   const warn = console.error.bind(console)
+  const parse = JSON.parse.bind(JSON)
   const encoder = new TextEncoder()
   let scheduled = false
   let opening = Promise.resolve()
+  let gesture: string | undefined
 
   async function consume(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
     const text = new TextDecoder()
@@ -34,7 +36,7 @@ export function createWorkerEventBindings(
           if (!line) {
             continue
           }
-          const payload: { event: WorkerEvent; args: unknown[] } = JSON.parse(line)
+          const payload: { event: WorkerEvent; args: unknown[]; gesture?: string } = parse(line)
           if (payload.event.startsWith('webRequest.')) {
             const id = payload.args[1]
             const listener = typeof id === 'number' ? requestCallbacks.get(id) : undefined
@@ -48,7 +50,7 @@ export function createWorkerEventBindings(
             // Changes during a listener must not mutate this dispatch.
             const snapshot = [...listeners]
             for (const listener of snapshot) {
-              deliver(listener, payload.args)
+              deliver(listener, payload.args, payload.gesture)
             }
           }
         }
@@ -58,11 +60,14 @@ export function createWorkerEventBindings(
     }
   }
 
-  function deliver(listener: Listener, args: unknown[]): void {
+  function deliver(listener: Listener, args: unknown[], proof?: string): void {
+    gesture = proof
     try {
       Promise.resolve(listener(...args)).catch(warn)
     } catch (error) {
       warn(error)
+    } finally {
+      gesture = undefined
     }
   }
 
@@ -194,6 +199,7 @@ export function createWorkerEventBindings(
   })
   return {
     bind,
+    gesture: () => gesture,
     ready: () =>
       new Promise<void>((resolve) => {
         queueMicrotask(() => void opening.then(resolve))
