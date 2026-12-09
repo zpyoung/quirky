@@ -1,4 +1,5 @@
 import {
+  escapeLiteralPercent,
   filesystemPathHrefToFileUri,
   filesystemPathToFileUri,
   fileUriToFilesystemPath
@@ -179,6 +180,8 @@ export function resolveMarkdownLinkTarget(
       ? computeRelativePath(pathForClassification, worktreeRoot)
       : undefined
 
+  // URL keeps a bare % from hrefs like 100%.md; the OS handoff needs it as %25.
+  resolved.pathname = escapeLiteralPercent(resolved.pathname)
   // Rebuild a file: URI without the line anchor so the OS handler gets a
   // clean path. Use the original resolved URL minus the hash as an
   // approximation; for trailing-colon paths there's no clean URL form,

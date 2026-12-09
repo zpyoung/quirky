@@ -178,11 +178,29 @@ describe('resolveMarkdownLinkTarget', () => {
   })
 
   it('returns null for malformed percent-encoded file URL paths', () => {
-    expect(resolveMarkdownLinkTarget('file:///repo/docs/%zz.md', SOURCE, ROOT)).toBeNull()
+    expect(resolveMarkdownLinkTarget('file:///repo/docs/%E0%A4.md', SOURCE, ROOT)).toBeNull()
   })
 
   it('returns null for empty href', () => {
     expect(resolveMarkdownLinkTarget('', SOURCE, ROOT)).toBeNull()
     expect(resolveMarkdownLinkTarget(undefined, SOURCE, ROOT)).toBeNull()
+  })
+})
+
+it('reads a bare % in a link path as a literal', () => {
+  expect(resolveMarkdownLinkTarget('100%.md', '/repo/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/100%.md',
+    relativePath: '100%.md',
+    line: undefined,
+    column: undefined
+  })
+  expect(resolveMarkdownLinkTarget('growth-50%.png', '/repo/README.md', '/repo')).toEqual({
+    kind: 'file',
+    uri: 'file:///repo/growth-50%25.png',
+    absolutePath: '/repo/growth-50%.png',
+    relativePath: 'growth-50%.png',
+    line: undefined,
+    column: undefined
   })
 })
