@@ -3,6 +3,7 @@ import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/terminal-surface-close-target'
 import { isFrozenQuirkydSourceSessionPartition } from '../ssh/quirkyd-retained-source'
+import { visibleSessionHostIds } from '../ssh/quirkyd-retained-source-session'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
 import { reportWindowSaveDrift } from '../persistence/window-save-divergence'
@@ -28,7 +29,7 @@ export function registerSessionHandlers(store: Store, runtime: QuirkyRuntimeServ
   // cannot name an SSH target whose only workspace is a folder — the runtime wrote that partition
   // and no reader ever enumerated it (#12723).
   ipcMain.handle('session:list-host-ids', () => {
-    return store.getWorkspaceSessionHostIds()
+    return visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
   })
 
   // Switch point: main keeps its own layout over the window's and takes the window's view and
