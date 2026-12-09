@@ -1,4 +1,5 @@
 import type { GitDiffResult } from '../../../../shared/git-diff-compare-types'
+import type { RuntimeFileReadArgs } from '@/runtime/runtime-file-client-types'
 import type { CsvFilePreview } from './csv/csv-file-content'
 
 /**
@@ -55,6 +56,8 @@ export type FileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
+  /** How a binary file was read, so the "cannot display" view can hand it to the OS default app. */
+  byteSource?: RuntimeFileReadArgs
   loadError?: string
   /** Machine code from a runtime RPC failure; `loadError` alone may be prose (#21041). */
   loadErrorCode?: string
