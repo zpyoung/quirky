@@ -110,3 +110,31 @@ it('never runs the desktop plan when the host that planned the launch did not st
   expect(ensureAgentStartupInTerminal).not.toHaveBeenCalled()
   expect(toast.error).toHaveBeenCalledWith("Couldn't confirm the agent started.")
 })
+
+it('keeps the prepared launch when it carries an explicit model pick', async () => {
+  store.createWorktree.mockResolvedValueOnce({
+    worktree: { id: 'wt-1', repoId: 'repo-1', path: '/repo/wt-1' }
+  })
+  const request = promptedClaudeRequest()
+  if (!request.startupPlan) {
+    throw new Error('Expected a prepared startup plan')
+  }
+  request.launchOverrides = { model: 'sonnet' }
+  request.startupPlan.launchCommand = '/desktop/claude --model sonnet'
+  pendingWorktreeCreations['creation-1'] = {
+    creationId: 'creation-1',
+    phase: 'fetching',
+    status: 'creating',
+    startedAt: 1,
+    indeterminate: true,
+    loaderVisible: true,
+    request
+  }
+  continueBackgroundWorktreeCreation('creation-1', request)
+
+  await vi.waitFor(() => expect(store.removePendingWorktreeCreation).toHaveBeenCalled())
+  expect(store.createWorktree.mock.calls[0]?.[21]).not.toHaveProperty('hostAgentLaunch')
+  expect(vi.mocked(activateAndRevealWorktree).mock.calls[0]?.[1]).toMatchObject({
+    startup: { command: '/desktop/claude --model sonnet' }
+  })
+})
