@@ -40,6 +40,8 @@ quirky open --json
 quirky status --json
 ```
 
+`quirky open` starts Quirky without taking keyboard focus from the app you're using. If a Quirky window is already open, it does nothing.
+
 Use `--json` when another tool will parse the result. Human-readable output is for quick terminal checks.
 
 ## Selectors
@@ -258,6 +260,7 @@ Use `quirky computer` for native desktop apps outside the built-in browser:
 ```bash
 quirky computer permissions --json
 quirky computer list-apps --json
+quirky computer launch-app Safari --json
 quirky computer get-app-state --app com.apple.Safari --json
 quirky computer click --app com.apple.Safari --element-index 12 --json
 quirky computer paste-text --app com.apple.Safari --text "hello" --json

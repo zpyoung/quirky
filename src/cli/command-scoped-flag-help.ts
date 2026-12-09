@@ -1,3 +1,5 @@
+import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../shared/computer-wait-timeout'
+
 // Why: the shared --focus line describes terminal create's terminal session.
 const FILE_OPEN_FOCUS_HELP =
   "--focus                Bring the user to the file (switches Quirky's window to its worktree)"
@@ -14,6 +16,23 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'reference remove': {
     url: '--url <url>            Full review or issue URL; pass all URLs positionally or all as repeated --url',
     key: '--key <key>            Opaque key from reference list; repeat for several'
+  },
+  'computer get-app-state': {
+    'element-index':
+      '--element-index <n>   Read only this element and its descendants, including any the window snapshot cut off',
+    query:
+      '--query <text>        Show only elements whose line contains this text, with their ancestors'
+  },
+  'computer launch-app': {
+    activate: '--activate            Start the app in front; only when the user asked for it'
+  },
+  'computer wait': {
+    text: '--text <text>          Wait until an element line contains this text',
+    enabled:
+      '--enabled <text>       Wait until elements containing this text exist and none is disabled',
+    'window-title':
+      "--window-title <text>  Wait until one of the app's windows has this in its title",
+    timeout: `--timeout <ms>         How long to wait before failing with wait_timeout (default ${COMPUTER_WAIT_DEFAULT_TIMEOUT_MS})`
   },
   'reference find': {
     query: '--query <url-or-key>   Full URL or native issue key such as STA-1234',

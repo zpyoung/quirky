@@ -10,6 +10,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   action: '--action <name>       Secondary accessibility action name',
   activate: '--activate             Reveal the new worktree in the Quirky app',
   app: '--app <app>            App name, bundle ID, or pid:N',
+  'allow-system-shortcut':
+    '--allow-system-shortcut Send a quit, log out or lock shortcut that is refused by default',
   direction:
     '--direction <dir>      Direction: up|down|left|right for scroll, horizontal|vertical for split',
   'display-name': '--display-name <name>  Override the Quirky display name',
@@ -48,6 +50,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   limit: '--limit <n>            Maximum number of rows to return',
   local: '--local                Target the current project instead of the global install',
   skill: '--skill <name>         Bundled skill to act on; repeat for several',
+  'max-elements': '--max-elements <n>    Show at most n elements of the accessibility tree',
   mode: '--mode <mode>          Mode such as edit, diff, or both',
   model: '--model <id>          Provider model id for a new agent launch',
   effort: '--effort <level>      Reasoning effort for the selected model',
@@ -57,6 +60,10 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   name: '--name <name>          Name for the new worktree or automation',
   'no-parent': '--no-parent            Force no parent lineage for unrelated work',
   'no-screenshot': '--no-screenshot       Skip screenshot capture after the operation',
+  'screenshot-format': '--screenshot-format <png|jpeg> Screenshot image format (default png)',
+  'screenshot-scale':
+    '--screenshot-scale <n> At most n screenshot pixels per window point; 1 drops Retina detail',
+  'screenshot-max-edge': '--screenshot-max-edge <px> Shrink the screenshot so its longer side fits',
   pages: '--pages <n>           Number of scroll pages',
   'parent-worktree':
     '--parent-worktree <selector> Parent worktree selector such as identity:<identity>, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<path>, or active/current',
@@ -108,6 +115,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   relations: '--relations            Include blocking, related, and duplicate links',
   activity: '--activity             Include issue field-change history',
   full: '--full                 Include all supported V1 issue context within caps',
+  'full-tree':
+    '--full-tree           Return the whole accessibility tree instead of changes since the last snapshot',
   'reuse-session':
     '--reuse-session        Reuse the previous live session for existing-workspace runs',
   'fresh-session': '--fresh-session        Disable session reuse for future runs',

@@ -3,9 +3,11 @@ export const CLI_GLOBAL_FLAGS: readonly string[] = ['help', 'json', ...CLI_GLOBA
 
 export const CLI_BOOLEAN_FLAGS = new Set([
   'accept-changed-state',
+  'activate',
   'all',
   'archive',
   'allow-failed-archive-hook',
+  'allow-system-shortcut',
   'attachments',
   'children',
   'comments',
@@ -21,6 +23,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'force',
   'fresh',
   'full',
+  'full-tree',
   'group',
   'help',
   'inject',

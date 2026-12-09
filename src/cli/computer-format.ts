@@ -14,6 +14,7 @@ import { quoteCliCommandArgument } from './shell-command-quote'
 import type {
   ComputerActionMetadata,
   ComputerActionResult,
+  ComputerLaunchAppResult,
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerSnapshotResult
@@ -41,7 +42,7 @@ export function formatGetAppState(result: ComputerSnapshotResult): string {
       ? ''
       : ` @ ${result.snapshot.window.x},${result.snapshot.window.y}`
   const truncation = result.snapshot.truncation?.truncated
-    ? `  Truncated: yes (max nodes ${result.snapshot.truncation.maxNodes ?? 'unknown'}, max depth ${result.snapshot.truncation.maxDepth ?? 'unknown'})`
+    ? `  Truncated: yes (max nodes ${result.snapshot.truncation.maxNodes ?? 'unknown'}, max depth ${result.snapshot.truncation.maxDepth ?? 'unknown'}); read cut-off children with --element-index <their parent's index>`
     : '  Truncated: no'
   return [
     `${app.name} (pid ${app.pid}${bundle})`,
@@ -75,7 +76,8 @@ export function prepareComputerCliJsonResult<TResult>(
     return response
   }
   try {
-    const extension = screenshot.format === 'png' ? 'png' : 'img'
+    const extension =
+      screenshot.format === 'jpeg' ? 'jpg' : screenshot.format === 'png' ? 'png' : 'img'
     const outputDir = computerScreenshotTempDir()
     cleanupComputerScreenshots(outputDir)
     const outputPath = join(outputDir, `${safeCliFileStem(response.id)}-screenshot.${extension}`)
@@ -165,9 +167,16 @@ export function formatListApps(result: ComputerListAppsResult): string {
   return result.apps
     .map((app) => {
       const bundle = app.bundleId ? `  ${app.bundleId}` : ''
-      return `${app.name}  pid:${app.pid}${bundle}`
+      const accessory = app.accessory ? '  (no Dock icon)' : ''
+      return `${app.name}  pid:${app.pid}${bundle}${accessory}`
     })
     .join('\n')
+}
+
+export function formatLaunchApp(result: ComputerLaunchAppResult): string {
+  const verb = result.launched ? 'Launched' : 'Already running:'
+  const place = result.delivery === 'foreground' ? 'in the foreground' : 'in the background'
+  return `${verb} ${result.app.name} pid:${result.app.pid} ${place}`
 }
 
 export function formatListWindows(result: ComputerListWindowsResult): string {
@@ -210,6 +219,7 @@ export function formatComputerAction(
 ): string {
   const path = result.action?.path ? ` via ${result.action.path}` : ''
   const verification = formatActionVerification(result.action)
+  const scrollPosition = formatActionScrollPosition(result.action)
   const followUpCommand = formatComputerFollowUpCommand(result, target)
   const unverified = result.action?.verification?.state !== 'verified'
   const outcome = unverified ? 'attempted' : 'completed'
@@ -217,7 +227,7 @@ export function formatComputerAction(
   const inspectTail = unverified
     ? 'Inspect with the command above or use the --json result before assuming it worked.'
     : 'Use the --json result or rerun state before choosing the next element index.'
-  return `${formatActionVerb(verb)} ${outcome}${path}${verification}; ${result.snapshot.elementCount} visible elements in current window.${screenshotFailure} Use \`${followUpCommand}\` to inspect. ${inspectTail}`
+  return `${formatActionVerb(verb)} ${outcome}${path}${verification}${scrollPosition}; ${result.snapshot.elementCount} visible elements in current window.${screenshotFailure} Use \`${followUpCommand}\` to inspect. ${inspectTail}${result.snapshot.treeText ? `\n\n${result.snapshot.treeText}` : ''}`
 }
 
 function formatComputerFollowUpCommand(
@@ -276,6 +286,34 @@ function formatActionVerification(action: ComputerActionMetadata | undefined): s
     return `, verified ${verification.property}`
   }
   return `, unverified (${verification.reason.replaceAll('_', ' ')})`
+}
+
+function formatActionScrollPosition(action: ComputerActionMetadata | undefined): string {
+  const position = action?.scrollPosition
+  if (!position || !Number.isFinite(position.before) || !Number.isFinite(position.after)) {
+    return ''
+  }
+  const [before, after] = formatScrollPositionPair(position.before, position.after)
+  return ` (${position.axis} ${before} -> ${after})`
+}
+
+function formatScrollPositionPair(before: number, after: number): [string, string] {
+  for (let decimals = 4; decimals <= 12; decimals += 1) {
+    const formattedBefore = formatScrollPositionValue(before, decimals)
+    const formattedAfter = formatScrollPositionValue(after, decimals)
+    if (before === after || formattedBefore !== formattedAfter) {
+      return [formattedBefore, formattedAfter]
+    }
+  }
+  return [String(before), String(after)]
+}
+
+function formatScrollPositionValue(value: number, decimals: number): string {
+  if (Number.isInteger(value)) {
+    return String(value)
+  }
+  const formatted = value.toFixed(decimals).replace(/0+$/u, '').replace(/\.$/u, '')
+  return formatted === '-0' ? '0' : formatted
 }
 
 function formatComputerActionScreenshotFailure(result: ComputerActionResult): string {

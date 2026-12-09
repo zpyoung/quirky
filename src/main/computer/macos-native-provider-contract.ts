@@ -4,6 +4,7 @@ import type { ComputerProviderCapabilities } from '../../shared/runtime-types'
 export type NativeMethod =
   | 'handshake'
   | 'listApps'
+  | 'launchApp'
   | 'listWindows'
   | 'getAppState'
   | 'click'
@@ -19,7 +20,7 @@ export type NativeMethod =
 
 export type NativeActionMethod = Exclude<
   NativeMethod,
-  'handshake' | 'listApps' | 'listWindows' | 'getAppState' | 'terminate'
+  'handshake' | 'listApps' | 'launchApp' | 'listWindows' | 'getAppState' | 'terminate'
 >
 
 export type NativeResponse =

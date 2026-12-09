@@ -12,7 +12,10 @@ export type FocusExistingMainWindowResult = 'focused' | 'opened' | 'pending'
 export type FocusExistingMainWindowOptions = {
   app: Pick<App, 'focus' | 'isReady'>
   getWindow: () => BrowserWindow | null
-  openWindow: () => BrowserWindow
+  // Structural: the web project typechecks this file and can't reach main-window-contracts.
+  openWindow: (options?: { revealInBackground?: boolean }) => BrowserWindow
+  /** `quirky open` asked: show the window if needed, never take the foreground. */
+  background?: boolean
   /** False while some other path must own the first window; the reopen is dropped, not queued. */
   canOpenWindow?: () => boolean
   platform?: NodeJS.Platform
@@ -84,8 +87,21 @@ function activateWindow(
   window: BrowserWindow,
   app: Pick<App, 'focus'>,
   platform: NodeJS.Platform,
-  setTimer: FocusTimer
+  setTimer: FocusTimer,
+  background: boolean
 ): void {
+  if (background) {
+    // A minimized window stays minimized: restoring it would pull the user's attention.
+    if (
+      !window.isDestroyed() &&
+      !window.isVisible() &&
+      !window.isMinimized() &&
+      !isWindowlessLaunch()
+    ) {
+      window.showInactive()
+    }
+    return
+  }
   safelyFocusApp(app)
   safelyRevealWindow(window)
   // Why: moveTop/always-on-top/refocus are foreground reinforcement; in a
@@ -112,10 +128,11 @@ function openWindowWithRetry(
   opts: Pick<FocusExistingMainWindowOptions, 'app' | 'getWindow' | 'openWindow' | 'warn'>,
   platform: NodeJS.Platform,
   setTimer: FocusTimer,
-  attempt: number
+  attempt: number,
+  background: boolean
 ): BrowserWindow | null {
   try {
-    return opts.openWindow()
+    return opts.openWindow(background ? { revealInBackground: true } : undefined)
   } catch (error) {
     opts.warn?.('[window] Failed to reopen main window for second-instance launch', error)
     if (attempt >= REOPEN_MAX_ATTEMPTS) {
@@ -128,12 +145,13 @@ function openWindowWithRetry(
       // produced a live window, so adopt it instead of opening a duplicate that
       // would orphan the one already on screen.
       const existing = opts.getWindow()
-      const window =
-        existing && !existing.isDestroyed()
-          ? existing
-          : openWindowWithRetry(opts, platform, setTimer, attempt + 1)
-      if (window) {
-        activateWindow(window, opts.app, platform, setTimer)
+      if (existing && !existing.isDestroyed()) {
+        activateWindow(existing, opts.app, platform, setTimer, background)
+        return
+      }
+      const window = openWindowWithRetry(opts, platform, setTimer, attempt + 1, background)
+      if (window && !background) {
+        activateWindow(window, opts.app, platform, setTimer, false)
       }
     }, REOPEN_RETRY_DELAY_MS)
     return null
@@ -145,6 +163,7 @@ export function focusExistingMainWindow(
 ): FocusExistingMainWindowResult {
   const platform = opts.platform ?? process.platform
   const setTimer = opts.setTimeout ?? setTimeout
+  const background = opts.background === true
   let window = opts.getWindow()
   let openedWindow = false
 
@@ -152,13 +171,16 @@ export function focusExistingMainWindow(
     if (!opts.app.isReady() || opts.canOpenWindow?.() === false) {
       return 'pending'
     }
-    window = openWindowWithRetry(opts, platform, setTimer, 1)
+    window = openWindowWithRetry(opts, platform, setTimer, 1, background)
     if (!window) {
       return 'pending'
     }
     openedWindow = true
   }
 
-  activateWindow(window, opts.app, platform, setTimer)
+  // A window opened in the background reveals itself inactive on first paint.
+  if (!(openedWindow && background)) {
+    activateWindow(window, opts.app, platform, setTimer, background)
+  }
   return openedWindow ? 'opened' : 'focused'
 }

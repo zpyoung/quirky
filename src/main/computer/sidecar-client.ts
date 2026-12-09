@@ -3,19 +3,25 @@ import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environme
 import { join } from 'node:path'
 import type {
   ComputerActionResult,
+  ComputerLaunchAppResult,
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
 } from '../../shared/runtime-types'
-import { normalizeComputerActionResult } from './computer-action-verification-normalization'
+import {
+  normalizeComputerActionResult,
+  rejectContradictedComputerAction
+} from './computer-action-verification-normalization'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import { validateComputerSidecarPasteText } from './computer-sidecar-paste-validation'
 import { RuntimeClientError } from './runtime-client-error'
+import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 
 type ComputerSidecarMethod =
   | 'capabilities'
   | 'listApps'
+  | 'launchApp'
   | 'listWindows'
   | 'getAppState'
   | 'click'
@@ -59,6 +65,13 @@ export async function callComputerSidecarCapabilities(): Promise<ComputerProvide
   return (await getComputerSidecar().call('capabilities', {})) as ComputerProviderCapabilities
 }
 
+export async function callComputerSidecarLaunchApp(
+  params: unknown
+): Promise<ComputerLaunchAppResult> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sidecar returns the provider's launchApp result unchanged, like its sibling calls.
+  return (await getComputerSidecar().call('launchApp', params)) as ComputerLaunchAppResult
+}
+
 export async function callComputerSidecarListWindows(
   params: unknown
 ): Promise<ComputerListWindowsResult> {
@@ -74,7 +87,7 @@ export async function callComputerSidecarSnapshot(
 export async function callComputerSidecarAction(
   method: Exclude<
     ComputerSidecarMethod,
-    'capabilities' | 'listApps' | 'listWindows' | 'getAppState'
+    'capabilities' | 'listApps' | 'launchApp' | 'listWindows' | 'getAppState'
   >,
   params: unknown
 ): Promise<ComputerActionResult> {
@@ -82,8 +95,10 @@ export async function callComputerSidecarAction(
   if (validation) {
     await validation
   }
-  return normalizeComputerActionResult(
-    (await getComputerSidecar().call(method, params)) as ComputerActionResult
+  return rejectContradictedComputerAction(
+    normalizeComputerActionResult(
+      (await getComputerSidecar().call(method, params)) as ComputerActionResult
+    )
   )
 }
 
@@ -217,7 +232,9 @@ class ComputerSidecarProcess {
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
-        QUIRKY_COMPUTER_SIDECAR: '1'
+        QUIRKY_COMPUTER_SIDECAR: '1',
+        [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
+          hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
       },
       ...(process.platform === 'win32' ? { windowsHide: true } : {})
     })

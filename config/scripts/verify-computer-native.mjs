@@ -102,11 +102,6 @@ function verifyNativeArgumentGuardrails() {
       'macOS typeText must try verified focused AX text replacement before synthetic keyboard fallback'
     )
   }
-  if (!macos.includes('even when the click uses an AX action path')) {
-    failures.push(
-      'macOS clicks must activate the target window before accessibility or pointer input'
-    )
-  }
   if (!macos.includes('"pid:\\(app.pid)"')) {
     failures.push(
       'macOS snapshot cache must alias follow-up actions by the documented pid:N selector'

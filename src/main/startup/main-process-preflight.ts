@@ -115,7 +115,7 @@ import {
 import { ensureWindowsAppDataPath } from './windows-app-data-path'
 
 export type MainProcessPreflightOptions = {
-  focusExistingWindow: () => void
+  focusExistingWindow: (request: { background?: boolean }) => void
   requestDesktopActivation: (argv?: readonly string[]) => void
 }
 
@@ -170,10 +170,10 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     // Why held for desktop too: an activation before the startup window exists would open a
     // second main window and abort launch; runtime launch releases it once that window exists.
     initialState: 'initializing',
-    activateWindow: () => {
+    activateWindow: (request) => {
       // Why: an updater replacement must not resurrect the old app bundle.
       if (!isQuittingForUpdate()) {
-        options.focusExistingWindow()
+        options.focusExistingWindow(request)
       }
     },
     onBlocked: (reason) => console.error(`[serve] Desktop activation blocked: ${reason}`)
