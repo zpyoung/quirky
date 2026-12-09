@@ -30,7 +30,8 @@ const MAX_REPLY_BYTES = REMOTE_RPC_MAX_CONTENT_BYTES - 64 * 1024
 export function buildRemoteClipboardCommandExpression(
   command: RemoteBrowserClipboardCommand,
   chord: RemoteBrowserClipboardChord | null,
-  cutId: string
+  cutId: string,
+  followChildFrames = true
 ): string {
   return `(() => {
     let doc = document;
@@ -39,7 +40,7 @@ export function buildRemoteClipboardCommandExpression(
     for (;;) {
       if (target.shadowRoot && target.shadowRoot.activeElement) {
         target = target.shadowRoot.activeElement;
-      } else if (target.contentDocument && target.contentDocument.activeElement) {
+      } else if (${followChildFrames} && target.contentDocument && target.contentDocument.activeElement) {
         doc = target.contentDocument;
         target = doc.activeElement;
       } else {

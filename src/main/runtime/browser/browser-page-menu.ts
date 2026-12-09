@@ -63,6 +63,13 @@ export class RuntimeBrowserPageMenu {
   async browserPageMenuAction(params: PageMenuAction): Promise<PageMenuActionResult> {
     const { guest, menu, worktreeId, browserPageId } = await this.resolve(params)
     const { editable } = menu.target
+    const requireFocusedMenuFrame = (): Electron.WebFrameMain => {
+      const current = requirePresentedGuestContextMenu(guest, params.requestId)
+      if (!current.frame || guest.focusedFrame !== current.frame) {
+        throw unavailableAction()
+      }
+      return current.frame
+    }
     const { action, word } = params
     switch (action) {
       case 'undo':
@@ -78,24 +85,27 @@ export class RuntimeBrowserPageMenu {
         ) {
           throw unavailableAction()
         }
+        requireFocusedMenuFrame()
         guest[action]()
         return { applied: true }
       }
       case 'copy':
       case 'cut': {
-        if (!menu.frame || !editable || !(action === 'copy' ? editable.canCopy : editable.canCut)) {
+        if (!editable || !(action === 'copy' ? editable.canCopy : editable.canCut)) {
           throw unavailableAction()
         }
-        const result = await menu.frame.executeJavaScript(
-          buildRemoteClipboardCommandExpression(action, null, params.requestId)
+        const result = await requireFocusedMenuFrame().executeJavaScript(
+          buildRemoteClipboardCommandExpression(action, null, params.requestId, false)
         )
         return { applied: true, clipboard: readRemoteClipboardCommandResult({ result }) }
       }
       case 'finishCut': {
-        if (!menu.frame || !editable?.canCut) {
+        if (!editable?.canCut) {
           throw unavailableAction()
         }
-        await menu.frame.executeJavaScript(buildRemoteCutDeleteExpression(params.requestId))
+        await requireFocusedMenuFrame().executeJavaScript(
+          buildRemoteCutDeleteExpression(params.requestId)
+        )
         return { applied: true }
       }
       case 'pasteText': {
@@ -106,7 +116,12 @@ export class RuntimeBrowserPageMenu {
         await runWithRequestedPageUrl({ expectUrl: guest.getURL() }, () =>
           this.targets
             .requireAgentBrowserBridge()
-            .keyboardInsertText(text, worktreeId, browserPageId)
+            .keyboardInsertText(text, worktreeId, browserPageId, (guestId) => {
+              if (guestId !== guest.id) {
+                throw unavailableAction()
+              }
+              requireFocusedMenuFrame()
+            })
         )
         return { applied: true }
       }
@@ -114,6 +129,7 @@ export class RuntimeBrowserPageMenu {
         if (!word || !editable?.spelling.suggestions.includes(word)) {
           throw unavailableAction()
         }
+        requireFocusedMenuFrame()
         guest.replaceMisspelling(word)
         return { applied: true }
       }

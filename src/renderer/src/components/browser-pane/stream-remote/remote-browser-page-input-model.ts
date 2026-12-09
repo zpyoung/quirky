@@ -105,13 +105,15 @@ export function buildRemoteContextMenuExpression(x: number, y: number): string {
     let y = ${JSON.stringify(y)};
     let doc = document;
     let target = doc.elementFromPoint(x, y);
-    while (target?.contentDocument) {
+    for (let depth = 0; target?.contentDocument && depth < 32; depth++) {
       const bounds = target.getBoundingClientRect();
-      x -= bounds.left + target.clientLeft;
-      y -= bounds.top + target.clientTop;
+      const style = doc.defaultView.getComputedStyle(target);
+      x -= bounds.left + target.clientLeft + (parseFloat(style.paddingLeft) || 0);
+      y -= bounds.top + target.clientTop + (parseFloat(style.paddingTop) || 0);
       doc = target.contentDocument;
       target = doc.elementFromPoint(x, y);
     }
+    const inaccessibleFrame = ['IFRAME', 'FRAME', 'FENCEDFRAME', 'OBJECT', 'EMBED'].includes(target?.tagName);
     const bound = (value) => value && value.length <= ${MAX_MENU_FIELD_CHARS} ? value : '';
     const anchor = target?.closest('a[href]');
     const image = target?.closest('img');
@@ -136,7 +138,7 @@ export function buildRemoteContextMenuExpression(x: number, y: number): string {
       }
     }
     const writable = Boolean(editor) && !(field?.readOnly || field?.disabled);
-    const selectionText = field?.type === 'password' ? '' :
+    const selectionText = inaccessibleFrame || field?.type === 'password' ? '' :
       typeof field?.selectionStart === 'number'
         ? field.value.slice(field.selectionStart, field.selectionEnd)
         : String(selection ?? '');

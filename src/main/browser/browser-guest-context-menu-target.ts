@@ -154,6 +154,28 @@ export function watchInjectedGuestContextMenus(
   ) => void
 ): () => void {
   const clearMenu = (): void => forgetGuestContextMenus(guest)
+  const onNavigation = (
+    details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
+  ): void => {
+    if (details.isMainFrame) {
+      clearMenu()
+      return
+    }
+    const navigatingFrame = details.frame
+    if (!navigatingFrame) {
+      return
+    }
+    for (
+      let frame = presentedMenus.get(guest)?.frame;
+      frame && !frame.isDestroyed();
+      frame = frame.parent
+    ) {
+      if (frame.frameTreeNodeId === navigatingFrame.frameTreeNodeId) {
+        presentedMenus.delete(guest)
+        return
+      }
+    }
+  }
   const onMenuEvent = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
     presentedMenus.delete(guest)
     const press = injectedPressFor(guest, params)
@@ -165,7 +187,7 @@ export function watchInjectedGuestContextMenus(
     const frame = params.frame ?? null
     presentedMenus.set(guest, {
       requestId: press.recipient.requestId,
-      documentUrl: target.pageUrl,
+      documentUrl: guest.getURL(),
       caller: press.caller,
       target: menu,
       imageUrl: menu.image ? (target.image?.url ?? null) : null,
@@ -179,13 +201,13 @@ export function watchInjectedGuestContextMenus(
     )
   }
   guest.on('context-menu', onMenuEvent)
-  guest.on('did-navigate', clearMenu)
+  guest.on('did-start-navigation', onNavigation)
   guest.on('render-process-gone', clearMenu)
   return () => {
     clearMenu()
     if (!guest.isDestroyed()) {
       guest.off('context-menu', onMenuEvent)
-      guest.off('did-navigate', clearMenu)
+      guest.off('did-start-navigation', onNavigation)
       guest.off('render-process-gone', clearMenu)
     }
   }
@@ -200,7 +222,7 @@ export function requirePresentedGuestContextMenu(
   if (
     !menu ||
     menu.requestId !== requestId ||
-    redactKagiSessionToken(guest.getURL()) !== menu.documentUrl ||
+    guest.getURL() !== menu.documentUrl ||
     (menu.frame !== null &&
       (menu.frame.isDestroyed() || menu.frame.detached || menu.frame.url !== menu.frameUrl)) ||
     caller?.kind !== menu.caller?.kind ||

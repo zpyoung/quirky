@@ -104,18 +104,20 @@ export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridge
   async keyboardInsertText(
     text: string,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    beforeInsert?: (webContentsId: number) => void
   ): Promise<unknown> {
     await assertClipboardTextWriteWithinLimitWithYield(text)
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
-      async (sessionName) => {
+      async (sessionName, target) => {
         let result: unknown = { inserted: true }
         for (const chunk of iterateBrowserTextInsertionChunks(
           text,
           AGENT_BROWSER_TEXT_ARGUMENT_MAX_BYTES
         )) {
+          beforeInsert?.(target.webContentsId)
           result = await this.execAgentBrowser(sessionName, ['keyboard', 'inserttext', chunk])
         }
         return result

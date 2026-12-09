@@ -176,6 +176,39 @@ describe('setupGuestContextMenu', () => {
     stop()
   })
 
+  it('invalidates a nested menu when an ancestor reloads, but not on a sibling navigation', () => {
+    const guest = makeGuest()
+    const frame = (id: number, parent: Electron.WebFrameMain | null): Electron.WebFrameMain => {
+      // SAFETY: the menu watcher uses only frame identity, URL, parent and liveness.
+      return {
+        frameTreeNodeId: id,
+        parent,
+        url: 'https://example.com/frame',
+        detached: false,
+        isDestroyed: () => false
+      } as Electron.WebFrameMain
+    }
+    const outer = frame(1, null)
+    const inner = frame(2, outer)
+    const sibling = frame(3, null)
+    const deliver = vi.fn()
+    const stop = watchInjectedGuestContextMenus(guest, deliver)
+    const viewer = { kind: 'paired-device', deviceId: 'viewer-a' } as const
+    runWithActiveRpcCaller(viewer, () =>
+      noteInjectedRightPress(guest, { subscriptionId: 'stream-a', requestId: 'nested' })
+    )
+    triggerContextMenu(guest, { frame: inner, linkURL: 'https://example.com/nested' })
+    const readMenu = () =>
+      runWithActiveRpcCaller(viewer, () => requirePresentedGuestContextMenu(guest, 'nested'))
+    const navigate = guestOnMock.mock.calls.find(([event]) => event === 'did-start-navigation')?.[1]
+    expect(readMenu().frame).toBe(inner)
+    navigate({ isMainFrame: false, frame: sibling })
+    expect(readMenu().target.linkUrl).toBe('https://example.com/nested')
+    navigate({ isMainFrame: false, frame: outer })
+    expect(() => readMenu()).toThrow('This page menu is no longer open.')
+    stop()
+  })
+
   it('reads navigation state from navigationHistory', () => {
     const deprecatedCanGoBack = vi.fn(() => false)
     const deprecatedCanGoForward = vi.fn(() => false)

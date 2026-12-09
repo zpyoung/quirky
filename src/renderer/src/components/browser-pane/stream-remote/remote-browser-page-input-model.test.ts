@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildRemoteContextMenuExpression,
   getPositiveFiniteNumber,
   getRemoteBrowserMouseButton,
   mapRemoteBrowserClientPoint,
@@ -48,6 +49,35 @@ describe('remote browser page input model', () => {
       selectionText: '',
       editable: null,
       image: null
+    })
+  })
+
+  it('finds a link inside nested same-origin frames when only legacy hit testing is available', () => {
+    const link = { href: 'https://example.com/link' }
+    const inner = {
+      elementFromPoint: (x: number, y: number) =>
+        x === 55 && y === 45
+          ? { closest: (selector: string) => (selector === 'a[href]' ? link : null) }
+          : null,
+      getSelection: () => 'nested selection'
+    }
+    const frame = (contentDocument: object, left: number, top: number) => ({
+      contentDocument,
+      clientLeft: 2,
+      clientTop: 2,
+      getBoundingClientRect: () => ({ left, top })
+    })
+    const defaultView = { getComputedStyle: () => ({ paddingLeft: '3px', paddingTop: '3px' }) }
+    const middle = { defaultView, elementFromPoint: () => frame(inner, 15, 20) }
+    const outer = { defaultView, elementFromPoint: () => frame(middle, 10, 20) }
+    const result: unknown = new Function(
+      'document',
+      'location',
+      `return ${buildRemoteContextMenuExpression(90, 95)}`
+    )(outer, { href: 'https://example.com/page' })
+    expect(readRemoteContextMenuResult({ result })).toMatchObject({
+      linkUrl: link.href,
+      selectionText: 'nested selection'
     })
   })
 

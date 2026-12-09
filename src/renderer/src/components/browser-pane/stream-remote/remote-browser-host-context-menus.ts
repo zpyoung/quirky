@@ -43,6 +43,7 @@ export class RemoteBrowserHostContextMenus {
     if (!this.subscriptionId) {
       return null
     }
+    this.listener?.(null)
     this.pending = {
       clientX,
       clientY,
