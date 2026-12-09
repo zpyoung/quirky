@@ -166,14 +166,16 @@ describe('getStatus', () => {
       expect(conflictFileProbes()).toEqual([])
       expect(result.entries[0]?.status).toBe('modified')
       expect(result.entries[0]?.conflictKind).toBe('deleted_by_us')
-      // The conflict-marker probes still travel through the distro spelling.
+      const gitDir = '//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature/'
+      expect(probed).toContain(`${gitDir}MERGE_HEAD`)
       expect(
         probed.filter(
           (target) =>
-            target.startsWith('//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature/') &&
-            !target.endsWith('/index.lock')
+            target.includes('/.git/') &&
+            !target.endsWith('/index.lock') &&
+            !target.startsWith(gitDir)
         )
-      ).toHaveLength(4)
+      ).toEqual([])
     } finally {
       platformSpy.mockRestore()
     }
