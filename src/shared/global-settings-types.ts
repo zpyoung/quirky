@@ -46,6 +46,7 @@ import type {
   TaskViewPresetId
 } from './ui-chrome-types'
 import type { WorktreeVisibilityDefaults } from './repo-types'
+import type { WorkspaceCleanupRules } from './workspace-cleanup-policy'
 import type { ApprovalCategory } from './public-rpc/public-method-spec'
 import type { SavedPeer } from './consult/consult-saved-peer'
 
@@ -66,6 +67,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
   worktreeVisibilityDefaults?: WorktreeVisibilityDefaults
+  /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
+  workspaceCleanupPolicy?: WorkspaceCleanupRules
   /** Per-host overrides keyed by ExecutionHostId. Effective value for a
    *  host-varying setting is `host override ?? client default`. */
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
