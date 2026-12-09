@@ -30,7 +30,10 @@ vi.mock('../platform/dictation-capture', () => import('../platform/dictation-cap
 
 import { RpcClientProvider } from '../transport/client-context.web'
 import { useMobileDictation, type UseMobileDictationResult } from '../hooks/use-mobile-dictation'
-import { createNativeAudioCapture, type NativeAudioEngine } from '../platform/audio-capture/native-audio'
+import {
+  createNativeAudioCapture,
+  type NativeAudioEngine
+} from '../platform/audio-capture/native-audio'
 import { subscribeMobileTerminalSafely } from '../session/mobile-terminal-stream-subscribe'
 import { useMobileSessionTerminalSubscriptionFoundation } from '../session/use-mobile-session-terminal-subscription-foundation'
 import { createFakeRpcClient, type FakeRpcClient } from './bridge-host-test-fakes'

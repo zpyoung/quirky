@@ -2,6 +2,7 @@ import { useEffect, useCallback, useRef, useState } from 'react'
 import { AppState, BackHandler } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useMobileDictation } from '../hooks/use-mobile-dictation'
+import { translate } from '../i18n/mobile-i18n'
 import { triggerEdgeBump, triggerError } from '../platform/haptics'
 import { useMobileDictationHaptics } from '../dictation/use-mobile-dictation-haptics'
 import {
@@ -18,8 +19,7 @@ import {
 import {
   fetchDictationSetup,
   isDictationSetupRequiredError,
-  isSpeechlessServerError,
-  SPEECHLESS_SERVER_MESSAGE
+  dictationFailureMessage
 } from '../dictation/mobile-dictation-setup'
 import { useMobileNativeChatController } from './use-mobile-native-chat-controller'
 import { useMobileNativeChatReadability } from './use-mobile-native-chat-readability'
@@ -121,7 +121,7 @@ export function useMobileSessionNativeChatDictation(
         return
       }
       triggerError()
-      showToast(isSpeechlessServerError(message) ? SPEECHLESS_SERVER_MESSAGE : message)
+      showToast(dictationFailureMessage(message, translate))
     },
     [setShowDictationSetup, showToast]
   )

@@ -12,7 +12,10 @@ import { describe, expect, it } from 'vitest'
 import { MobileWebBundleRouteSchema } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
 import { MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES } from '../../hooks/mobile-dictation-pending-audio-budget'
 import { BridgeNativeVerbRefusedError } from '../bridge-host-errors'
-import { createNativeAudioCapture, type NativeAudioEngine } from '../../platform/audio-capture/native-audio'
+import {
+  createNativeAudioCapture,
+  type NativeAudioEngine
+} from '../../platform/audio-capture/native-audio'
 import {
   BRIDGE_AUDIO_READ_MAX_BASE64_CHARS,
   BRIDGE_AUDIO_RING_MAX_BYTES,
