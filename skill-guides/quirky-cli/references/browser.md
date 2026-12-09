@@ -51,6 +51,7 @@ QUIRKY set device --page <browserPageId> --name "iPhone 15" --json
 QUIRKY viewport --page <browserPageId> --width 390 --height 844 --scale 3 --mobile --json
 QUIRKY tab list --json
 QUIRKY tab create --url <url> --json
+QUIRKY tab create --url <url> --split right --json
 QUIRKY tab switch --index <n> --json
 QUIRKY tab close --index <n> --json
 QUIRKY cookie get --page <browserPageId> --json
@@ -72,6 +73,7 @@ Browser rules:
 - A popup window a page opens (sign-in, payment) is listed in `QUIRKY tab list --json` as a `popup-<n>` page with `openerBrowserPageId`. If a click seems to do nothing, check `tab list`, then drive the popup with `--page popup-<n>`. When it closes, continue on the opener page.
 - Browser commands default to the current worktree. `--page` reaches the page in any worktree unless you also pass `--worktree <selector>`. Use `--worktree all` only intentionally.
 - `tab list` shows every tab in the tab bar. After a restart, tabs the user has not opened report `loaded: false`; `tab switch` or any `--page` command loads one in the background without changing the user's visible tab.
+- `tab create --split <right|left|down|up>` opens the page in a new pane beside the calling terminal instead of as another tab; focus stays in the terminal. When a browser pane is already open beside it, the page opens as that pane's visible tab instead of adding another pane.
 - Use typed tab commands (`QUIRKY tab list/create/close/switch`), not `QUIRKY exec --command "tab ..."`, so Quirky keeps UI state synchronized.
 - Use `QUIRKY set device` or `QUIRKY viewport --mobile`, not `QUIRKY exec --command "set device ..."`, so the page also gets touch input and `pointer: coarse`. Each page load (reload, `goto`, link click) resets it, so run it again after navigating.
 - Prefer `wait --text`, `--url`, `--selector`, or `--load` after async page changes instead of bare timeouts. Avoid `--load networkidle` except on pages known to go quiet: polling, websockets and streaming keep it from ever resolving.

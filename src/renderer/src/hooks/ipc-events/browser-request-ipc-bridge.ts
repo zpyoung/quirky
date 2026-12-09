@@ -8,6 +8,11 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../store'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import {
+  browserTabSplitTarget,
+  existingBrowserPaneGroupId,
+  splitCallerWorktreeId
+} from './browser-tab-split-placement'
+import {
   findBrowserTabWorktreeId,
   isBrowserWorkspaceOwnedByPairedServer,
   isDesktopRenderedBrowserTab,
@@ -56,7 +61,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
     window.api.ui.onRequestTabCreate((data) => {
       try {
         const store = useAppStore.getState()
-        const worktreeId = data.worktreeId ?? store.activeWorktreeId
+        const worktreeId =
+          data.worktreeId ??
+          (data.split ? splitCallerWorktreeId(store, data.splitFromTabId) : undefined) ??
+          store.activeWorktreeId
         if (!worktreeId) {
           window.api.ui.replyTabCreate({
             requestId: data.requestId,
@@ -80,6 +88,15 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             )
           : undefined
 
+        const browserPaneGroupId = data.split
+          ? existingBrowserPaneGroupId(
+              store,
+              worktreeId,
+              data.splitFromTabId,
+              activeBrowserUnifiedTab?.groupId
+            )
+          : undefined
+
         // Why: a user-initiated open (data.activate, e.g. mobile tapping an HTML path) foregrounds the tab so it lands in active-group order and publishes to mobile.
         // Agent/automation opens stay in the background (activate:false) in the active browser group.
         // A paired device's create is deliberately in that second class now: it must not move this host's
@@ -87,7 +104,15 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const workspace = store.createBrowserTab(worktreeId, data.url, {
           title: data.url,
           browserPageId: data.browserPageId,
-          targetGroupId: data.activate ? undefined : activeBrowserUnifiedTab?.groupId,
+          ...(data.split && !browserPaneGroupId
+            ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
+            : {
+                targetGroupId:
+                  browserPaneGroupId ??
+                  (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
+              }),
+          // A split open asked to see the page beside the caller: show it there, keeping focus.
+          ...(browserPaneGroupId ? { showInGroup: true } : {}),
           sessionProfileId: data.sessionProfileId,
           sessionPartition: data.sessionPartition,
           // Why null, not inferred: this desktop's runtime only ever asks for a page this desktop
