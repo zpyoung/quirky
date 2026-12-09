@@ -22,7 +22,13 @@ import {
   captureRemoteCliBrowserRevocation,
   remoteCliBrowserDownloadRoute
 } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { ExpectedPageUrlGuard, getRequestedPageUrl } from './browser-expected-page-url'
+import {
+  assertExpectedPageUrlForStep,
+  ExpectedPageUrlGuard,
+  getRequestedPageUrl
+} from './browser-expected-page-url'
+import { navigateWebContentsHistory } from './agent-browser-history-navigation'
+import { readRemoteCliAdmittedPage } from './remote-cli-page-admission'
 
 /** Keep JSON results stable across CLI payload versions. */
 export type BrowserDialogAnswer = { accepted: boolean; browserPageId?: string; checkedUrl?: string }
@@ -223,15 +229,29 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
   }
 
   async back(worktreeId?: string, browserPageId?: string): Promise<BrowserBackResult> {
-    return this.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['back'])) as BrowserBackResult
-    })
+    return this.navigateHistory('back', worktreeId, browserPageId)
   }
 
   async forward(worktreeId?: string, browserPageId?: string): Promise<BrowserBackResult> {
-    return this.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['forward'])) as BrowserBackResult
-    })
+    return this.navigateHistory('forward', worktreeId, browserPageId)
+  }
+
+  private navigateHistory(
+    direction: 'back' | 'forward',
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<BrowserBackResult> {
+    return this.enqueueInertAction(
+      worktreeId,
+      browserPageId,
+      async (_sessionName, target) => {
+        assertExpectedPageUrlForStep()
+        return readRemoteCliAdmittedPage(target.webContentsId, () =>
+          navigateWebContentsHistory(this.getWebContents(target.webContentsId), direction)
+        )
+      },
+      { ensureSession: false }
+    )
   }
 
   async reload(worktreeId?: string, browserPageId?: string): Promise<BrowserReloadResult> {
