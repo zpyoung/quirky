@@ -3,6 +3,8 @@
 
 import type { UnreadAgentSessionFailureFact } from './agent-session-failure'
 import type { AgentJournalMessageItem } from './agent-session-journal-types'
+import type { StructuredAgentId } from './agent-session-provider-handle'
+import type { AgentSessionExecutionOptions } from './agent-session-execution-options'
 
 /** The draft could not be converted into a send; an explicit Send retries it. */
 export const QUEUED_MESSAGE_PAUSED_SEND_FAILED = 'send_failed' as const
@@ -38,6 +40,8 @@ export type AgentSessionQueuedMessage = {
   messageId: string
   position: number
   body: AgentJournalMessageItem
+  agent?: StructuredAgentId
+  options?: AgentSessionExecutionOptions
   state: 'waiting' | 'returned'
   /** This one card is held, whatever the queue's pause: its conversion failed. */
   paused?: true

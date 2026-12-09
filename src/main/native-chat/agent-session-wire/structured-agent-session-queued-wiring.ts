@@ -11,6 +11,10 @@ import { structuredAgentSessionConversationFence } from './structured-agent-sess
 import { hostStructuredAgentSessionCurrentWork } from './structured-agent-session-host-current-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import {
+  switchHarnessForQueuedMessage,
+  type HarnessSwitchHost
+} from '../harness-switch/harness-switch-operation'
+import {
   deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
@@ -38,10 +42,18 @@ export function wireStructuredAgentSessionQueuedMessages(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
     touch: (sessionId: string) => void
   },
-  context: () => StructuredAgentSessionMutationContext
+  context: () => StructuredAgentSessionMutationContext,
+  harnessHost: () => HarnessSwitchHost
 ) {
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
+    switchTarget: async (sessionId, journal, agent, stillNext) => {
+      const host = harnessHost()
+      const ports = host.deps.queuedHarnessSwitch
+      return ports
+        ? switchHarnessForQueuedMessage(host, ports, sessionId, journal, agent, stillNext)
+        : { status: 'refused', reason: 'This host cannot switch queued agents.' }
+    },
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>
@@ -76,6 +88,7 @@ export function wireStructuredAgentSessionQueuedMessages(
   }
   return {
     drain,
+    onChildWorkChanged: (sessionId: string) => drain.schedule(sessionId),
     /** Called after every journal publish of a held conversation; returns the unsubscribe. */
     observeRows: (observer: StructuredAgentSessionQueuedRowsObserver): (() => void) => {
       rowObservers.add(observer)

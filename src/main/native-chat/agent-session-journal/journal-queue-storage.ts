@@ -23,7 +23,9 @@ const queueFields = [
   'carried_from',
   'queued_epoch',
   'queued_sequence',
-  'options_json'
+  'options_json',
+  'queued_agent',
+  'batch_group'
 ] as const
 
 type QueueField = (typeof queueFields)[number]
@@ -92,13 +94,16 @@ export function insertJournalQueueRow(
 
 /** Adopt all old records, including holds and replay receipts, before removing the legacy copy. */
 export function migrateLegacyJournalQueue(db: Database.Database): void {
-  const fields = queueFields.map((field) => `'${field}', ${field}`).join(', ')
+  const legacyFields = queueFields.filter(
+    (field) => field !== 'queued_agent' && field !== 'batch_group'
+  )
+  const fields = legacyFields.map((field) => `'${field}', ${field}`).join(', ')
   db.exec(`
     INSERT INTO journal_rows (session_id, epoch, seq, ts, row_json)
     SELECT session_id, '${JOURNAL_QUEUE_EPOCH}', seq, created_at,
       ${queueRecord('seq', 'created_at', fields)}
     FROM (
-      SELECT session_id, ${queueFields.join(', ')},
+      SELECT session_id, ${legacyFields.join(', ')},
         row_number() OVER (PARTITION BY session_id ORDER BY position, message_id) AS seq
       FROM queued_messages
     );

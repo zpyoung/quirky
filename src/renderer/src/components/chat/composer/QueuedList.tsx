@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import {
@@ -200,6 +201,17 @@ export function QueuedList({
                     {ping ? (
                       <p className="truncate text-xs text-muted-foreground">
                         {pingTurnCaption(ping)}
+                      </p>
+                    ) : null}
+                    {card.agent ? (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {[
+                          structuredAgentLabel(card.agent),
+                          card.options?.model,
+                          card.options?.effort
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     ) : null}
                     <p className="truncate" title={text}>

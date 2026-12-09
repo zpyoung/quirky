@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { encodeNativeChatTranscriptIdentity } from '../../../src/shared/native-chat-transcript-retention'
 import { projectStructuredAgentSessionMessages } from '../../../src/shared/structured-agent-session-message-projection'
 import {
@@ -83,6 +83,15 @@ export function useMobileStructuredAgentSession(
   const hostAnswersRepeatedStops = hostSupport?.quietRepeatedStop ?? null
   const hostStopsConversation = hostSupport?.conversationStop ?? null
   const sessionKey = encodeNativeChatTranscriptIdentity([sourceIdentity, agent, sessionId])
+  const messageScope = encodeNativeChatTranscriptIdentity([sourceIdentity, sessionId])
+  const [pick, setPick] = useState<{ scope: string; agent: string } | null>(null)
+  const activePick = pick?.scope === messageScope ? pick : null
+  const pickMessageAgent = useCallback(
+    (agent: string | null) => {
+      setPick(agent ? { scope: messageScope, agent } : null)
+    },
+    [messageScope]
+  )
   const commandPendingRef = useRef(false)
   // Against a host that predates the quiet repeated Stop, a Stop of a turn still being stopped joins it.
   const inFlightStopsRef = useRef(new Map<string, Promise<boolean>>())
@@ -244,6 +253,9 @@ export function useMobileStructuredAgentSession(
     controller: sendController,
     onSendError,
     sendOptions: hostSupport?.sendOptions === true ? options.sendSelection : undefined,
+    queuedAgent: activePick?.agent,
+    queuedAgentSupported: hostSupport?.queuedAgent === true,
+    clearMessagePick: () => setPick((current) => (current === activePick ? null : current)),
     skillRefs,
     // a peer's tab has no composer; its own sends never route to the chat it serves
     consult: options.peerSession ? null : consultActions
@@ -279,6 +291,7 @@ export function useMobileStructuredAgentSession(
     [approvalPrompt, questionPrompt, turnId]
   )
   const queued = useMobileStructuredQueuedMessageControls({
+    agent: agent ?? undefined,
     sessionKey,
     agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
     journalItems: state.items,
@@ -350,6 +363,8 @@ export function useMobileStructuredAgentSession(
     consultActions,
     visualSource,
     switchHarness,
+    messageAgent: activePick?.agent ?? null,
+    pickMessageAgent,
     imagePreviewsByMessageId: sends.imagePreviewsByMessageId,
     session: {
       messages,

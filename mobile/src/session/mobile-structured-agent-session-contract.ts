@@ -56,6 +56,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     imagePreviewsByMessageId: Record<string, string[]>
     /** The owner's consult and debate calls, acting on the lead chat; null where the host serves none. */
     consultActions: MobileConsultActions | null
+    messageAgent: string | null
+    pickMessageAgent: (agent: string | null) => void
     /** Moves this chat to another harness against the fence the transcript last read. */
     switchHarness: (
       agent: string,

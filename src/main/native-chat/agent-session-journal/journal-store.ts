@@ -51,6 +51,7 @@ import type {
   ResolveDispatchInput
 } from './journal-store-contracts'
 import type { JournalQueuedMessages } from './journal-queued-messages'
+import type { QueuedMessageRow } from './queued-message-table'
 import {
   journalQueueResumeRowBuilder,
   journalQueueReopenRowBuilder,
@@ -346,6 +347,28 @@ export class AgentSessionJournal {
     receipt?: JournalOperationReceipt
   ): Promise<AgentJournalCursor> {
     return this.submissionWriter.append(input, consume, receipt)
+  }
+
+  armQueueGroups(
+    input: {
+      groups: readonly (readonly QueuedMessageRow[])[]
+      operationId: string
+      fence: number
+      front?: true
+    },
+    receipt?: JournalOperationReceipt
+  ): Promise<AgentJournalCursor> {
+    return this.rowWriter.append(
+      journalQueueResumeRowBuilder(() => this.state, input.fence),
+      (db) =>
+        this.queuedMessages.armInTransaction(
+          db,
+          input.groups,
+          input.operationId,
+          input.front === true
+        ),
+      receipt
+    )
   }
 
   appendQueueBatch: JournalSubmissionWriter['appendBatch'] = (...args) =>

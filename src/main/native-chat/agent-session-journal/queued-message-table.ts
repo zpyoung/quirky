@@ -2,6 +2,7 @@
 // to an ordinary submission is atomic with marking the draft dispatched.
 
 import type Database from '../../sqlite/sync-database'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { UnreadAgentSessionFailureFact } from '../../../shared/agent-session-failure'
 import type {
   AgentJournalCursor,
@@ -66,6 +67,8 @@ export type QueuedMessageRow = {
   queuedAt: AgentJournalCursor | null
   /** The choices its send carried, applied to the turn it starts when it goes out. */
   options?: AgentSessionExecutionOptions
+  agent?: StructuredAgentId
+  batchGroup?: string
 }
 
 const SELECT_QUEUE = `${selectQueueRows()} WHERE ${QUEUE_ROWS_FOR_SESSION}`
@@ -88,6 +91,7 @@ export function insertQueuedMessage(
     position?: number
     holdReason?: QueuedMessageHoldReason
     options?: AgentSessionExecutionOptions
+    agent?: StructuredAgentId
   }
 ): QueuedMessageRow {
   const highest = db
@@ -118,7 +122,9 @@ export function insertQueuedMessage(
       carried_from: null,
       queued_epoch: input.queuedAt.epoch,
       queued_sequence: input.queuedAt.sequence,
-      options_json: input.options ? JSON.stringify(input.options) : null
+      options_json: input.options ? JSON.stringify(input.options) : null,
+      queued_agent: input.agent ?? null,
+      batch_group: null
     }
   })
   if (sequence === 1) {
@@ -144,7 +150,8 @@ export function insertQueuedMessage(
     consumedAs: null,
     carriedFrom: null,
     queuedAt: input.queuedAt,
-    ...(input.options ? { options: input.options } : {})
+    ...(input.options ? { options: input.options } : {}),
+    ...(input.agent ? { agent: input.agent } : {})
   }
 }
 

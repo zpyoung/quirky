@@ -1,5 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { Button } from '@/components/ui/button'
+import { AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
@@ -221,6 +223,16 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       target,
       isVisible
     })
+    const canPickMessageAgent = useStructuredAgentSessionHostCapability(
+      target,
+      AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY
+    )
+    const [picked, setPicked] = useState<{
+      sessionId: string
+      agent: string
+      options?: Record<string, string>
+    } | null>(null)
+    const messageTarget = picked?.sessionId === sessionId && avatar === undefined ? picked : null
     const { engineChoice, noEngine, engineUnresolved } = useChatEngineChoice({
       sessionId,
       agent,
@@ -356,6 +368,30 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           onError
         })
       }
+      if (messageTarget) {
+        if (!canPickMessageAgent) {
+          onError(
+            translate(
+              'components.chat.composer.harnessPickUpdate',
+              'Update the host to pick an agent for the next message.'
+            )
+          )
+          return false
+        }
+        // The launch fallback cannot carry a per-message agent.
+        return (
+          transportEnabled &&
+          controller.send(text, attachments, {
+            queuedAgent: messageTarget.agent,
+            ...(messageTarget.options ? { options: messageTarget.options } : {}),
+            onSettled: (outcome) => {
+              if (outcome === 'recorded') {
+                setPicked((current) => (current === messageTarget ? null : current))
+              }
+            }
+          })
+        )
+      }
       const steer = avatar === undefined && working && options?.intent === 'steer'
       const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
       const prefix = avatar?.takeMessagePrefix() ?? null
@@ -442,6 +478,20 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
             />
           </div>
         ) : null}
+        {messageTarget ? (
+          <div className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center justify-between gap-2 px-3 text-xs text-chat-foreground-faint sm:px-4">
+            <span>
+              {translate('components.chat.composer.harnessNextMessage', 'Next message: {{agent}}', {
+                agent: [structuredAgentLabel(messageTarget.agent), messageTarget.options?.model]
+                  .filter(Boolean)
+                  .join(' · ')
+              })}
+            </span>
+            <Button type="button" variant="ghost" size="xs" onClick={() => setPicked(null)}>
+              {translate('components.chat.composer.harnessClearMessage', 'Clear pick')}
+            </Button>
+          </div>
+        ) : null}
         <Composer
           ref={composerHandle}
           mode="chat"
@@ -470,7 +520,18 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
                   'Message the avatar…'
                 )
               })}
-          {...(harness && engineChoice.locked && avatar === undefined ? { harness } : {})}
+          {...(harness && engineChoice.locked && avatar === undefined
+            ? {
+                harness:
+                  canPickMessageAgent && transportEnabled
+                    ? {
+                        ...harness,
+                        pickForMessage: (agent, options) =>
+                          setPicked({ sessionId, agent, ...(options ? { options } : {}) })
+                      }
+                    : harness
+              }
+            : {})}
           {...(peerSource
             ? { peers: peerSource, debate: { open: () => setDebateOpen(true) } }
             : {})}

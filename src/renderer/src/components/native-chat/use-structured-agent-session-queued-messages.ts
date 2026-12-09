@@ -85,6 +85,7 @@ function alreadySentNotice(): void {
 export function useStructuredAgentSessionQueuedMessages(args: {
   /** Host advertises `agent-session.queued-messages.v1` and the transport has a fence. */
   enabled: boolean
+  agent?: string
   sendAllCapability?: 'supported' | 'unsupported' | 'unknown'
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   queuePause: AgentSessionQueuePause | null
@@ -99,7 +100,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   editTransport: QueuedEditTransport
 }): StructuredAgentSessionQueuedMessagesController {
   const { composerScopeKey, enabled, hasPendingPrompt, mutate, queuedMessages, submissions } = args
-  const { isWorking, queuePause } = args
+  const { isWorking, queuePause, agent } = args
   const sending = args.sending ?? NO_SENDS
 
   const cards = useMemo(
@@ -107,6 +108,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       ...projectQueuedMessageCards(queuedMessages, submissions, {
         // A command card offers no send while the agent works.
         agentWorking: isWorking,
+        agent,
         queuePaused: queuePause !== null
       }),
       ...sendingQueuedMessageCards(
@@ -118,7 +120,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
         )
       )
     ],
-    [isWorking, sending, queuePause, queuedMessages, submissions]
+    [agent, isWorking, sending, queuePause, queuedMessages, submissions]
   )
   const cardsRef = useRef(cards)
   useEffect(() => {

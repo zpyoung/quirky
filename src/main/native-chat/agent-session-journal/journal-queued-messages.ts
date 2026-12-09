@@ -51,6 +51,7 @@ import type { JournalWriteResult } from './journal-write-queue'
 import { QueuedMessageNotConsumableError } from './queued-message-consume-error'
 import { QueuedMessageEditLeases } from './queued-message-edit-leases'
 import { updateQueuedMessage, type QueuedMessageUpdate } from './queued-message-update'
+import { queueColumn, QUEUE_ROWS_FOR_SESSION, updateQueueFields } from './journal-queue-storage'
 
 /** Tombstones must outlive the window in which their operation id could still be admitted as new. */
 export const QUEUED_MESSAGE_REPLAY_WINDOW_MS =
@@ -158,6 +159,7 @@ export class JournalQueuedMessages {
       requireAttachments?: true
       holdReason?: QueuedMessageHoldReason
       options?: AgentSessionExecutionOptions
+      agent?: QueuedMessageRow['agent']
     },
     receipt?: JournalOperationReceipt
   ): Promise<QueuedMessageRow> {
@@ -196,6 +198,67 @@ export class JournalQueuedMessages {
       (db) => holdQueuedMessages(db, { ...input, sessionId: this.deps.sessionId }),
       (held) => held > 0
     ).then(() => undefined)
+  }
+
+  /** Re-arm the selected drafts with the Resume row without replacing their text or identity. */
+  armInTransaction(
+    db: Database.Database,
+    groups: readonly (readonly QueuedMessageRow[])[],
+    operationId: string,
+    front: boolean
+  ): void {
+    const { sessionId } = this.deps
+    const arm = db.prepare(
+      `${updateQueueFields(['state', 'hold_reason', 'returned_reason', 'returned_rejection', 'consumed_as', 'settled_at', 'settled_by_op', 'queued_agent', 'batch_group'])}
+       WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn('message_id')} = ?
+       AND ${queueColumn('state')} = ? AND ${queueColumn('fingerprint')} = ?`
+    )
+    for (const [index, rows] of groups.entries()) {
+      for (const row of rows) {
+        if (
+          !arm.run(
+            'waiting',
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            row.agent ?? null,
+            rows.length > 1 ? `${operationId}:${index}` : null,
+            sessionId,
+            row.messageId,
+            row.state,
+            row.fingerprint
+          ).changes
+        ) {
+          throw new QueuedMessageNotConsumableError(
+            row.messageId,
+            row.state === 'returned' ? 'returned' : 'waiting'
+          )
+        }
+      }
+    }
+    const head = groups[0]?.[0]
+    if (front && head) {
+      const rows = listQueuedMessages(db, sessionId).filter(isUnsettledQueuedMessage)
+      moveQueuedMessages(db, sessionId, queuedMessageReorderMoves(rows, head.messageId, 0))
+    }
+    this.invalidate()
+  }
+
+  returnUnsent(row: QueuedMessageRow, reason: string): Promise<boolean> {
+    return this.transact<boolean>(
+      (db) =>
+        db
+          .prepare(
+            `${updateQueueFields(['state', 'returned_reason'])}
+       WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn('message_id')} = ?
+       AND ${queueColumn('state')} = 'waiting' AND ${queueColumn('fingerprint')} = ?`
+          )
+          .run('returned', reason, this.deps.sessionId, row.messageId, row.fingerprint).changes > 0,
+      Boolean
+    )
   }
 
   /** The queue's pauses in force, derived from the fold and the cards (`queued-message-pause.ts`). */

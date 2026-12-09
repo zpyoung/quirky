@@ -1,5 +1,12 @@
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { createStructuredAgentSessionOperationId } from '../../src/shared/structured-agent-session-mutation'
+import {
+  structuredAgentSessionMessageSendMutation,
+  structuredAgentSessionSendBody
+} from '../../src/shared/structured-agent-session-send-mutation'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
@@ -37,6 +44,42 @@ test('Send all delivers the stopped queue in order as one message', async ({
   const stop = chatStopButton(chat.locator('[data-composer-mode="chat"]'))
   await expect(stop).toBeVisible()
   const queue = chat.getByRole('list', { name: 'Queued messages' })
+  // Submit a phone-style pick through the real host while Claude still owes the active turn.
+  const status = await page.evaluate(
+    (id) =>
+      window.api.runtime.call({
+        method: 'agentSession.history',
+        params: { sessionId: id, direction: 'tail' }
+      }),
+    sessionId
+  )
+  const history = z
+    .object({
+      ok: z.literal(true),
+      result: z.object({ ok: z.literal(true), page: z.object({ fence: z.number() }) })
+    })
+    .parse(status)
+  const picked = structuredAgentSessionMessageSendMutation({
+    sessionId,
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+    expectedRuntimeFence: history.result.page.fence,
+    queuedAgent: 'codex',
+    options: { model: 'gpt-6', effort: 'high' },
+    body: structuredAgentSessionSendBody('picked from another client', [])
+  })
+  expect(
+    await page.evaluate(
+      (params) => window.api.runtime.call({ method: 'agentSession.send', params }),
+      picked
+    )
+  ).toMatchObject({ ok: true })
+  const pickedRow = queue
+    .locator('[data-queued-message-id]')
+    .filter({ hasText: 'picked from another client' })
+  await expect(pickedRow).toContainText('Codex · gpt-6 · high')
+  await expect(pickedRow.getByRole('button', { name: 'Send now' })).toBeVisible()
+  await pickedRow.getByRole('button', { name: 'Delete queued message' }).click()
+  await expect(pickedRow).toHaveCount(0)
   for (const text of ['first prompt', 'second prompt']) {
     await composer.click()
     await page.keyboard.type(text)

@@ -19,6 +19,8 @@ import { queuedSendAnswer } from './structured-agent-session-queued-send-answer'
 import { structuredAgentSessionSendBlock } from './structured-agent-session-send-preparation'
 import { queuedMessagesPublishedBytesRefusal } from './structured-agent-session-queued-published-bytes'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import { queueBatchBodyEligible } from '../../../shared/agent-session-queue-batch'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import {
   contextStructuredAgentSessionCurrentWork,
@@ -38,6 +40,12 @@ import { agentSessionAttachmentExpiredRefusal } from './structured-agent-session
 import { isAgentSessionAttachmentExpiredError } from '../agent-session-attachments/agent-session-attachment-claims'
 import { captureStructuredExecutionOptions } from './structured-agent-session-execution-options'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
+import type { JournalSubmissionInput } from '../agent-session-journal/journal-store-contracts'
+import type { QueuedHarnessSwitchResult } from '../harness-switch/harness-switch-operation'
+import {
+  combinedQueueBody,
+  nextQueuedExecutionGroup
+} from './structured-agent-session-queue-groups'
 
 /** Waiting, not held on its own, and not positioned behind a returned card or a
  *  card the queue's pause holds: the queue never reorders. The admission rule
@@ -144,7 +152,10 @@ export function shouldQueueStructuredAgentSessionSend(
  */
 export async function maybeQueueStructuredAgentSessionSend(
   context: {
-    deps: { store: { getRecord: (sessionId: string) => AgentSessionRecord | null } }
+    deps: {
+      store: { getRecord: (sessionId: string) => AgentSessionRecord | null }
+      queuedHarnessSwitch?: unknown
+    }
   },
   ctx: Pick<
     AgentSessionTurnContext,
@@ -161,6 +172,7 @@ export async function maybeQueueStructuredAgentSessionSend(
     envelope: { clientOperationId: string }
     body: AgentJournalMessageItem
     delivery?: 'queue-if-active'
+    queuedAgent?: StructuredAgentId
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
     /** A person's send at a chat surface: every attachment it names must still be stored. */
@@ -176,11 +188,19 @@ export async function maybeQueueStructuredAgentSessionSend(
 > {
   const clientMessageId = params.envelope.clientOperationId
   if (
-    params.delivery !== 'queue-if-active' ||
+    (!params.queuedAgent && params.delivery !== 'queue-if-active') ||
     (params.queuedImageCards === false &&
       params.body.blocks.some((block) => block.type === 'image-ref'))
   ) {
-    return null
+    return params.queuedAgent
+      ? {
+          ok: false,
+          refusal: {
+            code: 'agent_session_operation_invalid',
+            message: 'Update the app to queue this image for another agent.'
+          }
+        }
+      : null
   }
   // Asked again with no ledger answer: a send this host queued answers as its replay would —
   // its hand-off goes out under a fresh id, so no submission under this id guards it.
@@ -193,6 +213,7 @@ export async function maybeQueueStructuredAgentSessionSend(
     return null
   }
   if (
+    !params.queuedAgent &&
     !shouldQueueStructuredAgentSessionSend({
       journal: ctx.journal,
       record: context.deps.store.getRecord(ctx.sessionId),
@@ -209,7 +230,23 @@ export async function maybeQueueStructuredAgentSessionSend(
   if (refusal) {
     return { ok: false, refusal }
   }
-  const captured = captureStructuredExecutionOptions(ctx, params.options)
+  const agent =
+    params.queuedAgent ??
+    (context.deps.queuedHarnessSwitch && queueBatchBodyEligible(params.body)
+      ? ctx.agent
+      : undefined)
+  const captured = captureStructuredExecutionOptions(
+    agent && agent !== ctx.agent
+      ? {
+          agents: ctx.agents,
+          agent,
+          persistedOptions: context.deps.store
+            .getRecord(ctx.sessionId)
+            ?.dormantSegments?.findLast((segment) => segment.provider === agent)?.options
+        }
+      : ctx,
+    params.options
+  )
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }
   }
@@ -227,6 +264,7 @@ export async function maybeQueueStructuredAgentSessionSend(
         hostInstance: structuredAgentSessionHostInstance(),
         // Applied when the card goes out, to the turn it starts.
         options: captured.options,
+        ...(agent ? { agent } : {}),
         ...(params.userSend ? { requireAttachments: true } : {})
       },
       ctx.operationReceipt
@@ -255,6 +293,12 @@ export type QueuedMessageDrainDeps = {
   currentWork: (sessionId: string) => StructuredAgentSessionCurrentWork | null
   /** The consumed submission is ordinary #22821 work from here on. */
   wakeDelivery: (sessionId: string) => void
+  switchTarget: (
+    sessionId: string,
+    journal: AgentSessionJournal,
+    agent: StructuredAgentId,
+    stillNext: () => boolean
+  ) => Promise<QueuedHarnessSwitchResult>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   logger: StructuredAgentSessionLogger
 }
@@ -269,6 +313,7 @@ export type QueuedMessageDrainDeps = {
  */
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
+  private readonly dirty = new Set<string>()
   private disposed = false
 
   constructor(private readonly deps: QueuedMessageDrainDeps) {}
@@ -301,25 +346,66 @@ export class StructuredAgentSessionQueuedMessageDrain {
       return
     }
     if (this.scheduled.has(sessionId)) {
+      this.dirty.add(sessionId)
       return
     }
     this.scheduled.add(sessionId)
-    void this.deps
-      .serialize(sessionId, () => {
-        this.scheduled.delete(sessionId)
-        return this.step(sessionId)
-      })
+    void this.run(sessionId)
       .catch((error: unknown) => {
-        this.scheduled.delete(sessionId)
         this.deps.logger.warn('draining queued messages failed', {
           scope: 'queued-drain',
           sessionId,
           error
         })
       })
+      .finally(() => {
+        this.scheduled.delete(sessionId)
+        if (this.dirty.delete(sessionId)) {
+          this.schedule(sessionId)
+        }
+      })
   }
 
-  private async step(sessionId: string): Promise<void> {
+  private async run(sessionId: string): Promise<void> {
+    const candidate = await this.deps.serialize(sessionId, () => this.step(sessionId))
+    if (!candidate) {
+      return
+    }
+    const { journal, row, agent } = candidate
+    const stillNext = () =>
+      this.deps.sessions.get(sessionId)?.journal === journal &&
+      this.next(sessionId, journal) === row
+    const result = await this.deps.switchTarget(sessionId, journal, agent, stillNext)
+    if (result.status === 'refused') {
+      await this.deps.serialize(sessionId, async () => {
+        const current = this.deps.sessions.get(sessionId)?.journal
+        const next = current && this.next(sessionId, current)
+        if (
+          current &&
+          next?.messageId === row.messageId &&
+          next.fingerprint === row.fingerprint &&
+          this.deps.getRecord(sessionId)?.provider !== row.agent
+        ) {
+          await current.queuedMessages.returnUnsent(next, result.reason)
+        }
+      })
+    } else if (result.status !== 'wait') {
+      this.dirty.add(sessionId)
+    }
+  }
+
+  private next(sessionId: string, journal: AgentSessionJournal): QueuedMessageRow | null {
+    const work = this.deps.currentWork(sessionId)
+    return !this.disposed && work
+      ? nextStructuredQueuedMessage({ journal, record: this.deps.getRecord(sessionId), work })
+      : null
+  }
+
+  private async step(
+    sessionId: string
+  ): Promise<
+    { journal: AgentSessionJournal; row: QueuedMessageRow; agent: StructuredAgentId } | undefined
+  > {
     const session = this.deps.sessions.get(sessionId)
     if (this.disposed || !session) {
       return
@@ -337,39 +423,59 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
     const fence = this.deps.conversationFence(sessionId)
     // Whatever clears a hold publishes or commits, which re-derives this step.
-    const record = this.deps.getRecord(sessionId)
-    const work = this.deps.currentWork(sessionId)
-    const next = work ? nextStructuredQueuedMessage({ journal, record, work }) : null
-    if (this.disposed || !next) {
+    const next = this.next(sessionId, journal)
+    if (!next) {
       return
     }
-    // Always a fresh id: the submission names its draft by `queuedMessageId`, never by id equality.
+    if (next.agent && next.agent !== this.deps.getRecord(sessionId)?.provider) {
+      return { journal, row: next, agent: next.agent }
+    }
     const submissionId = createStructuredAgentSessionOperationId(randomUUID)
+    const queue = journal.queuedMessages
+    const rows = queue.list()
+    const group = next.batchGroup
+      ? nextQueuedExecutionGroup(rows, next, queue.editLeases.heldIds(rows))
+      : [next]
+    const body = combinedQueueBody(group)
+    if (!body) {
+      await queue.returnUnsent(next, 'This group exceeds the limits for one message.')
+      return
+    }
+    const hostInstance = structuredAgentSessionHostInstance()
+    const receipt = this.deps.submissionReceipt?.(sessionId)
+    const input: JournalSubmissionInput = {
+      clientMessageId: submissionId,
+      origin: 'host',
+      payloadFingerprint:
+        group.length === 1 ? next.fingerprint : agentSessionSendBodyFingerprint(sessionId, body),
+      body,
+      ...(next.options ? { options: next.options } : {}),
+      fence,
+      handoverRecorded: true
+    }
     try {
-      await journal.appendSubmission(
-        {
-          clientMessageId: submissionId,
-          // The queue's own automatic send, never kept as a card by a restart or a close.
-          origin: 'host',
-          payloadFingerprint: next.fingerprint,
-          body: next.body,
-          ...(next.options ? { options: next.options } : {}),
-          fence,
-          handoverRecorded: true
-        },
-        {
-          messageId: next.messageId,
-          expect: 'waiting',
-          settledByOp: null,
-          hostInstance: structuredAgentSessionHostInstance(),
-          yieldsToPause: true
-        },
-        this.deps.submissionReceipt?.(sessionId)
-      )
+      await (group.length > 1
+        ? journal.appendQueueBatch(input, group, null, hostInstance, receipt, true)
+        : journal.appendSubmission(
+            input,
+            {
+              messageId: next.messageId,
+              expect: 'waiting',
+              settledByOp: null,
+              hostInstance,
+              yieldsToPause: true
+            },
+            receipt
+          ))
     } catch (error) {
       if (error instanceof QueuedMessageNotConsumableError) {
         // Lost a race with a Send-now, a Delete or a Stop; their transition stands.
         return
+      }
+      if (next.batchGroup) {
+        // A failed Send-all group must block the groups that follow it.
+        await queue.returnUnsent(next, 'Could not send this group.').catch(() => {})
+        throw error
       }
       // Pre-consume failure: the draft stays waiting, held with the marker on
       // the card (a stored fact, so it survives eviction and restart). The
@@ -381,5 +487,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw error
     }
     this.deps.wakeDelivery(sessionId)
+    return undefined
   }
 }

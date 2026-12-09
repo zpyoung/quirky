@@ -31,6 +31,8 @@ import type { StructuredAgentSessionStartupLimits } from './structured-agent-ses
 import type { AgentChatPermissionMode } from '../../../shared/agent-chat-permission-mode'
 import type { StructuredAgentSessionSharedSkillsDeps } from './structured-agent-session-shared-skills'
 
+import type { HarnessSwitchPorts } from '../harness-switch/harness-switch-operation'
+
 export type StructuredAgentSessionCaller = { callerKey: string }
 
 /** What the host believes about a session it just made addressable again. The workspace and agent
@@ -136,6 +138,7 @@ export type StructuredAgentSessionHostDeps = {
   recoveryCapsule?: AgentSessionRecoveryCapsule
   /** The host's one chat journal database. */
   journalDatabase: JournalHostDatabase
+  queuedHarnessSwitch?: HarnessSwitchPorts
   claimKeyId: string
   probeOwner?: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   probeOwners?: (

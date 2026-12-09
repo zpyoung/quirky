@@ -268,6 +268,8 @@ export function useMobileNativeChatController(args: {
         hostName,
         sessionId: activeChatSessionId,
         switchHarness: structuredNativeChat.switchHarness,
+        messageAgent: structuredNativeChat.messageAgent,
+        pickMessageAgent: structuredNativeChat.pickMessageAgent,
         onNotice: onSendError
       },
       toggleTabChatView,

@@ -58,9 +58,10 @@ export class JournalSubmissionWriter {
   appendBatch(
     input: JournalSubmissionInput,
     rows: readonly QueuedMessageRow[],
-    settledByOp: string,
+    settledByOp: string | null,
     hostInstance: string,
-    receipt: JournalOperationReceipt | undefined
+    receipt: JournalOperationReceipt | undefined,
+    automatic = false
   ): Promise<AgentJournalCursor> {
     const { claimAttachments, identity, queuedMessages, rowWriter, state } = this.deps
     const consumes = rows.map((row) => ({
@@ -74,8 +75,11 @@ export class JournalSubmissionWriter {
     return rowWriter.append(
       journalSubmissionRowBuilder(state, identity, input, consumes[0]),
       (db) => {
-        for (const consume of consumes) {
-          queuedMessages.consumeInTransaction(db, consume)
+        for (const [index, consume] of consumes.entries()) {
+          queuedMessages.consumeInTransaction(
+            db,
+            automatic && index === 0 ? { ...consume, yieldsToPause: true } : consume
+          )
         }
         claimAttachments(db, input.body, false)
       },

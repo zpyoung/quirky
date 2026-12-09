@@ -238,6 +238,7 @@ export function useStructuredAgentSession(args: {
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
     sendAllCapability,
+    agent,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.

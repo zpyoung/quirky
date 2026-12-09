@@ -18,6 +18,7 @@ import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/
 import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
@@ -36,6 +37,7 @@ export type StructuredAgentSessionHostSupport = {
   /** Save may replace a queued card's images; an older host edits its text only. */
   queuedMessageImageEdit?: boolean
   queueSendAll?: boolean
+  queuedAgent?: boolean
   /** The host publishes every session's status on one stream. A host from before phones could
    *  read it refuses the call, which reads the same as its absence. */
   statusFeed: boolean
@@ -74,6 +76,9 @@ export function structuredAgentSessionHostSupport(
       AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY
     ),
     queueSendAll: capabilities.includes(AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY),
+    ...(capabilities.includes(AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY)
+      ? { queuedAgent: true }
+      : {}),
     statusFeed: capabilities.includes(AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY),
     quietRepeatedStop: capabilities.includes(AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY),
     sendOptions: capabilities.includes(AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY),

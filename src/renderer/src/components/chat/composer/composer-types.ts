@@ -86,6 +86,7 @@ export type ComposerHarnessSwitch = {
   /** Starts reading the harness's models; the picker calls it when a harness is looked at. */
   prepare(agent: string): void
   switchTo(agent: string, options?: Record<string, string>): void
+  pickForMessage?: (agent: string, options?: Record<string, string>) => void
 }
 
 /** Where a queue reorder is sent; without it the queue offers no drag handle. */

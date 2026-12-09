@@ -74,6 +74,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   sendAllSupported?: boolean
   canSendAll?: boolean
   agentName?: string
+  agent?: string
   journalItems?: readonly AgentJournalRenderItem[]
   queuedMessages: MobileQueuedMessageFeed
   queuePause: MobileQueuePause
@@ -104,11 +105,12 @@ export function useMobileStructuredQueuedMessageControls(args: {
       mobileQueuedMessageCards(queuedMessages, submissions, {
         agentWorking,
         agentName: args.agentName,
+        agent: args.agent,
         statedFailures: queuedMessages?.some((draft) => draft.state === 'returned')
           ? agentSessionVisibleFailureFacts(args.journalItems ?? [])
           : []
       }),
-    [agentWorking, args.agentName, args.journalItems, queuedMessages, submissions]
+    [agentWorking, args.agent, args.agentName, args.journalItems, queuedMessages, submissions]
   )
   const { begin: beginInlineEdit, editor } = useMobileStructuredQueuedEdit({
     ...args,
