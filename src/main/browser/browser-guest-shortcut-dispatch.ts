@@ -12,7 +12,13 @@ import { matchesGuestTabShortcut } from './browser-guest-tab-shortcut'
 
 export type ShouldForwardDictationShortcut = () => boolean
 export type IsMobileEmulatorEnabled = () => boolean
-export type GuestShortcutInput = WindowShortcutInput & { isAutoRepeat?: boolean }
+export type GuestShortcutInput = WindowShortcutInput & {
+  isAutoRepeat?: boolean
+  isComposing?: boolean
+}
+
+const imeOwnsKey = (input: GuestShortcutInput): boolean =>
+  Boolean(input.isComposing) || input.key === 'Process' || input.key === 'Dead'
 
 export type GuestShortcutForwardContext = {
   browserTabId: string
@@ -45,6 +51,11 @@ export function forwardGuestShortcutInput(
   } = ctx
   const page = ctx.browserPage !== false
   const keybindings = getKeybindings?.()
+  // An IME composition keeps the key, as in the main window.
+  const forwardsDictation =
+    action?.type === 'dictationKeyDown' &&
+    !imeOwnsKey(input) &&
+    shouldForwardDictationShortcut?.() === true
   if (action?.type === 'zoom') {
     if (!page) {
       return false
@@ -55,7 +66,7 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     if (
-      (action?.type === 'dictationKeyDown' && shouldForwardDictationShortcut?.()) ||
+      forwardsDictation ||
       action?.type === 'deleteCurrentWorkspace' ||
       action?.type === 'toggleLeftSidebar' ||
       // Why: Quirky claims a held tab chord on every repeat but acts once, so repeats never reach the page.
@@ -203,7 +214,7 @@ export function forwardGuestShortcutInput(
       renderer.send('ui:jumpToTabIndex', action.index)
     }
   } else if (action?.type === 'dictationKeyDown') {
-    if (!shouldForwardDictationShortcut?.()) {
+    if (!forwardsDictation) {
       return false
     }
     renderer.send('ui:dictationKeyDown')

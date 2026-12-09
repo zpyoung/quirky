@@ -174,12 +174,13 @@ pnpmfileChecksum: sha256-lLpnOJSkHzD62zj6b90nB4rXTX01CcE0Cp1ulyD6KbQ=
 patchedDependencies:
   '@tiptap/extension-list@3.31.3': 5a27f817467299147bcbecd0cbf302ad6c9caea77c04d968dc589f0a6acdbf60
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
-  '@xterm/addon-image@0.10.0-beta.335': f088c9207dac42844a542b9da8078be52351cee60585725ef189b9fd30f33f34
+  '@xterm/addon-image@0.10.0-beta.335': 9089d6cc8dd85aa0538e46b32b8be563817a43c95b514cec956a46558e827519
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
   '@xterm/addon-search@0.17.0-beta.334': eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0
   '@xterm/addon-serialize@0.15.0-beta.334': 41bd481430e58093a0baaf90b9f675a9839955a54697b24259c433ed0adef06d
-  '@xterm/addon-webgl@0.20.0-beta.333': c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648
-  '@xterm/xterm@6.1.0-beta.340': 9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57
+  '@xterm/addon-webgl@0.20.0-beta.333': fa82d98886e0d0aed7c0c642e89d9f32568b17050ae3bd4ab6b32dbfad407e6c
+  '@xterm/headless@6.1.0-beta.338': b967326072b5a8a29172d4611ae390ba46bf9e46c4493e01cebfa482af96ce13
+  '@xterm/xterm@6.1.0-beta.340': db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e
   i18next-cli@1.74.2: 2ee32eef742615cd133e1a6940f027deb3723a8430bb7953bba3a6769b0aac47
   lint-staged@16.4.0: 7333b3837f80a7fbd045964db6d76ba4fc118e49134bdbabb00585b6b7b60673
   monaco-editor@0.55.1: c64680aaef43995efc811725e86080b9b5e26b260f5d96faf9019e1d564ce824
@@ -213,10 +214,10 @@ importers:
         version: link:src/packages/process-host
       '@xterm/addon-serialize':
         specifier: 0.15.0-beta.334
-        version: 0.15.0-beta.334(patch_hash=41bd481430e58093a0baaf90b9f675a9839955a54697b24259c433ed0adef06d)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))
+        version: 0.15.0-beta.334(patch_hash=41bd481430e58093a0baaf90b9f675a9839955a54697b24259c433ed0adef06d)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))
       '@xterm/headless':
         specifier: 6.1.0-beta.338
-        version: 6.1.0-beta.338
+        version: 6.1.0-beta.338(patch_hash=b967326072b5a8a29172d4611ae390ba46bf9e46c4493e01cebfa482af96ce13)
       agent-browser:
         specifier: ~0.27.0
         version: 0.27.0
@@ -445,28 +446,28 @@ importers:
         version: 1.18.0
       '@xterm/addon-fit':
         specifier: 0.12.0-beta.336
-        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))
+        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))
       '@xterm/addon-image':
         specifier: 0.10.0-beta.335
-        version: 0.10.0-beta.335(patch_hash=f088c9207dac42844a542b9da8078be52351cee60585725ef189b9fd30f33f34)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))
+        version: 0.10.0-beta.335(patch_hash=9089d6cc8dd85aa0538e46b32b8be563817a43c95b514cec956a46558e827519)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.334
-        version: 0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))
+        version: 0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))
       '@xterm/addon-search':
         specifier: 0.17.0-beta.334
-        version: 0.17.0-beta.334(patch_hash=eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))
+        version: 0.17.0-beta.334(patch_hash=eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))
       '@xterm/addon-unicode11':
         specifier: 0.10.0-beta.334
-        version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))
+        version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))
       '@xterm/addon-web-links':
         specifier: 0.13.0-beta.334
-        version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))
+        version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(patch_hash=c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))
+        version: 0.20.0-beta.333(patch_hash=fa82d98886e0d0aed7c0c642e89d9f32568b17050ae3bd4ab6b32dbfad407e6c)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
-        version: 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+        version: 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
       bun:
         specifier: 1.4.3
         version: 1.4.3
@@ -690,12 +691,15 @@ importers:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.2.18)(@types/use-sync-external-store@0.0.6)(react@19.2.8)(use-sync-external-store@1.6.0(@types/react@19.2.18)(react@19.2.8))
     optionalDependencies:
-      sherpa-onnx-darwin-arm64:
-        specifier: 1.12.37
-        version: 1.12.37
-      sherpa-onnx-darwin-x64:
-        specifier: 1.12.37
-        version: 1.12.37
+      '@transcribe-cpp/darwin-arm64-metal':
+        specifier: 0.4.1
+        version: 0.4.1
+      '@transcribe-cpp/darwin-x64-cpu':
+        specifier: 0.4.1
+        version: 0.4.1
+      transcribe-cpp:
+        specifier: 0.4.1
+        version: 0.4.1
 
   src/packages/process-host:
     devDependencies:
@@ -1535,6 +1539,106 @@ packages:
 
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
+
+  '@koromix/koffi-android-arm64@3.4.1':
+    resolution: {integrity: sha512-e/1N5u2Zc4Z1y3+n4ELlvs06SmV/YpTg8+NoyMhQ3Wq7cu0zambOvkhxeKrnmEzzBHh3AToQ1dBcOddiJWO6Yw==}
+    cpu: [arm64]
+    os: [android]
+
+  '@koromix/koffi-android-x64@3.4.1':
+    resolution: {integrity: sha512-y0vyVRKvW8RgCZ7oQfMCLMq2ElLC7xyLWa5XRNQYXOfYmsckW7KiyE5nyZ50EaRCJHf6Pv7ClmeAPGO0tdbMtg==}
+    cpu: [x64]
+    os: [android]
+
+  '@koromix/koffi-darwin-arm64@3.4.1':
+    resolution: {integrity: sha512-lrF31wfB2c4ol2Y7C8gcnL3xavnC5zHLL/WJq35ptWfGIbT/2PFpNVCBLZ4hUBPz/Ke8yAONndgJ/ibWmCR4Sg==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@koromix/koffi-darwin-x64@3.4.1':
+    resolution: {integrity: sha512-aDWrmFZxOZM3df/VtJLVi6IrX8fqyRAQabC6J7l+NFKuZnSvJgqOIs3LofU5aB6PdS3ROi9FJtBzfMBzCrARmQ==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@koromix/koffi-freebsd-arm64@3.4.1':
+    resolution: {integrity: sha512-9uo7suHJQpjWswyXoDfbfIe8p7mIo8fO9mzSyuVmo0fReOIY5sNLy8b6nz/MuVEPs2Hf9qil+eUTrT0+GRiK8w==}
+    cpu: [arm64]
+    os: [freebsd]
+
+  '@koromix/koffi-freebsd-ia32@3.4.1':
+    resolution: {integrity: sha512-X1WXH3QCkXvzmsou6J9/umwOWsH6Et4NNsLOtUEu/WYGBVanVvQeqQ5c4HTQSE3DklxbA3T7TAj9NCWCyrh72Q==}
+    cpu: [ia32]
+    os: [freebsd]
+
+  '@koromix/koffi-freebsd-x64@3.4.1':
+    resolution: {integrity: sha512-lb29/FM8RUp4ZDRDoKTOY34KmbRMONbca/Ur50FDwFPWOoI8wUfANxBYKUALfuC+pm6shzmJa6hKscwhM+T7eA==}
+    cpu: [x64]
+    os: [freebsd]
+
+  '@koromix/koffi-linux-arm64@3.4.1':
+    resolution: {integrity: sha512-9hXRBfQ9XU0VsQJnpkVb73t1s4uu5GjZTuRQ05H/rjqDfhDp+hnAkifUfgG/Tgo5483ZJGVYwqzIJgUPATzdbA==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@koromix/koffi-linux-arm@3.4.1':
+    resolution: {integrity: sha512-Q+CaBvx5qOBGgXS17nFiKOt84ZBqOjhJeEFWFEb6sjfEupD3YQlWS9gK82y3TDb4PJMRgNaf6RT6jMQvQGF/MA==}
+    cpu: [arm]
+    os: [linux]
+
+  '@koromix/koffi-linux-ia32@3.4.1':
+    resolution: {integrity: sha512-B47TOWhxsy5FJd0WUHDgx5MvTB0sJRx5q06JnpOfFF1YrdRymJsF7+9fDbhtnWkrVwARWk9PMKr/LEvD1xq7Vw==}
+    cpu: [ia32]
+    os: [linux]
+
+  '@koromix/koffi-linux-loong64@3.4.1':
+    resolution: {integrity: sha512-iuzHRmx19B5n3Tvwm8K2KO6dEfOjfouC1ESSya2MY/SYNfTRw6C/F20xuvwROdDoNkfbQcf8u+wzP1JwN/HWZg==}
+    cpu: [loong64]
+    os: [linux]
+
+  '@koromix/koffi-linux-ppc64@3.4.1':
+    resolution: {integrity: sha512-zUfeAoGHMpuyZhr8Q5DH/z/+beAGEyV0a6EMtN/55tjYK43aqgJ/sX8SfGi91M5adgNUGP2TGUFekiW74xKm+w==}
+    cpu: [ppc64]
+    os: [linux]
+
+  '@koromix/koffi-linux-riscv64@3.4.1':
+    resolution: {integrity: sha512-zcfxO8EU2+gTR9UFYPrr4zPO8WDNy/n6n53MltAsdQP/O+sm5TjYi/hAPEAdyqbidBkdhb36u7UNqCYaUIwPYw==}
+    cpu: [riscv64]
+    os: [linux]
+
+  '@koromix/koffi-linux-x64@3.4.1':
+    resolution: {integrity: sha512-Gn+9U28Zva6xXiqlaW+VgEf5TXFu8lJ6aJccqoiRD9Os/tAAbFic8Ir2M0k+liPcjzetwOpnTjDONh1ZG4LlWw==}
+    cpu: [x64]
+    os: [linux]
+
+  '@koromix/koffi-openbsd-arm64@3.4.1':
+    resolution: {integrity: sha512-4SoyveZ40fqDwUbb7qaF/fG6NDI1I+2yashETxDzmR3GlVi8oenKfcy37IgB054tSI7Gj6/lvMCzy5mnYtQTOA==}
+    cpu: [arm64]
+    os: [openbsd]
+
+  '@koromix/koffi-openbsd-ia32@3.4.1':
+    resolution: {integrity: sha512-WH4QBe2ppG/TVY+1dOsP7whebIz+tBGzfiYfpRm2lSo0jJvs5HHRvphgmn0xX0OFVEGs5zb+phXFFHUOfA7xSA==}
+    cpu: [ia32]
+    os: [openbsd]
+
+  '@koromix/koffi-openbsd-x64@3.4.1':
+    resolution: {integrity: sha512-UaoP/KiaFcQk4qeQ00YoWib25QbX8CFiM9jY0Rf0IHfjTGVdmGMWfemT0sjx4m2V0HAAYwKV+d404Ir/RdVnWA==}
+    cpu: [x64]
+    os: [openbsd]
+
+  '@koromix/koffi-win32-arm64@3.4.1':
+    resolution: {integrity: sha512-Op2wb4ADaO0IF2632ZtB65q9JmURFRYq8uOSl0hMLo2vC7WbdL/Ap2TY7RfvQOmeMBeUKOKNpNIlax8dkJdXjg==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@koromix/koffi-win32-ia32@3.4.1':
+    resolution: {integrity: sha512-3qanOXQkBTSLbbKUhrQCW/KPnVpC6LEnuMpfr4uIDOHE05m8/r6FGvpBu8X5UyDkAmIrXHLqXp5JML0ruB+Drg==}
+    cpu: [ia32]
+    os: [win32]
+
+  '@koromix/koffi-win32-x64@3.4.1':
+    resolution: {integrity: sha512-Y13dpw4YbsI7ad9twLfkxRTfoLNn+yZwILC0PRyvQQigwLHKumY1glQHAvYO5wmosI1VNVWOhW+q5ppZGjRqlA==}
+    cpu: [x64]
+    os: [win32]
 
   '@lezer/common@1.5.6':
     resolution: {integrity: sha512-NZxu3q49ck+YYbEJPuIPIyFP37XneBvzPIarBHEXBLBVfkZqQieZ/Y2boYnGNYtmjpOZLnAKs/lwqtmDpi365w==}
@@ -4237,6 +4341,33 @@ packages:
   '@tiptap/starter-kit@3.31.3':
     resolution: {integrity: sha512-WKof9RewdmGHvWJ1wn0/HVNG2mV+HOgVRyJkKekuM9fgr6BZAAH/xZsWE1eon+94JnQ+KtK2ThydXQM/qc6b2A==}
 
+  '@transcribe-cpp/darwin-arm64-metal@0.4.1':
+    resolution: {integrity: sha512-Sg8obJiDeBxSWQvFcHxlVJoY5X+BzMFMNH+5LU5oVfj8iHJ0dj0uVlBUrNIN6D2xCBksoLVOEMCbasqUXv/DLw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@transcribe-cpp/darwin-x64-cpu@0.4.1':
+    resolution: {integrity: sha512-lRP/Mr8msBMUHXkLPtGZoVhNXgxdTV3tzEmpLki0VeBP3LraPC73m9PjfhzoYNEwXEnpqdLwNaTnuCHOwJRugw==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@transcribe-cpp/linux-arm64-cpu-vulkan@0.4.1':
+    resolution: {integrity: sha512-b010Fhfnqe4jGJLMhvx6LucvysxK638qY2eww1oaaErzkAKutdN0uRx84vsfXVxVr3lKlzdL5vq6Zv/QfAArTA==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@transcribe-cpp/linux-x64-cpu-vulkan@0.4.1':
+    resolution: {integrity: sha512-AuiE8PSFbDndLJDpt8lilZIyg2syQSRBmZQWklx0rd9vF1M/Wfn4StKUXTGC4rouQOTJPy3ViioGLpyYr6unaw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@transcribe-cpp/win32-x64-cpu-vulkan@0.4.1':
+    resolution: {integrity: sha512-0W8yQ6SgmPKgVaLHVGkj5gr2uzMS9mAVHMCJKZCFdhvQxeQlUbrvN/8ooyYD7S5qmLsLNEHt0ecMMVgsoWUu9A==}
+    cpu: [x64]
+    os: [win32]
+
   '@ts-morph/common@0.27.0':
     resolution: {integrity: sha512-Wf29UqxWDpc+i61k3oIOzcUfQt79PIT9y/MWfAGlrkjg6lBC1hwDECLXPVJAhWjiGbfBCxZd65F/LIZF3+jeJQ==}
 
@@ -6493,6 +6624,9 @@ packages:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
     engines: {node: '>=6'}
 
+  koffi@3.4.1:
+    resolution: {integrity: sha512-2uFVF/w7Ylr9XD2B7dYZNlfnOWByoOBvUi7yvGkzIbvUb5Aw4kY0ATTRAvCxn6pxC/l0o3YxhaTytYhtEocKVA==}
+
   layout-base@1.0.2:
     resolution: {integrity: sha512-8h2oVEZNktL4BH2JCOI90iD1yXwL6iNW7KcCKT2QZgQJR2vbqDsldCTPRU9NifTCqHZci57XvQQ15YTu+sTYPg==}
 
@@ -7890,16 +8024,6 @@ packages:
     resolution: {integrity: sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==}
     engines: {node: '>=8'}
 
-  sherpa-onnx-darwin-arm64@1.12.37:
-    resolution: {integrity: sha512-zpqbH+2TI6dvg7mxGm30Mnv17aJL3ZfRGshMiBK85dHBfhzqMbKUHNXCzsHhiKBQTzti6JqG1YoRbYrJwvdUjA==}
-    cpu: [arm64]
-    os: [darwin]
-
-  sherpa-onnx-darwin-x64@1.12.37:
-    resolution: {integrity: sha512-2mB1BhEJJLG8Ow/YGAe7c3AL5fSkk9qDk3wmZRsfDW+Gno5eBaUusXseDI0ltjh2mZcW74l9F19ez4CyhwqNQQ==}
-    cpu: [x64]
-    os: [darwin]
-
   shiki@4.5.0:
     resolution: {integrity: sha512-OcRW72ngQvc+MSVWBRIovC/BTW589iUE/Vxav7VeM4RcY9MUjqB+IR6ILG1k9nuW6LiG/nct9uma4/MBtnZbmQ==}
     engines: {node: '>=20'}
@@ -8206,6 +8330,10 @@ packages:
   tough-cookie@6.0.2:
     resolution: {integrity: sha512-exgYmnmL/sJpR3upZfXG5PoatXQii55xAiXGXzY+sROLZ/Y+SLcp9PgJNI9Vz37HpQ74WvDcLT8eqm+kV3FzrA==}
     engines: {node: '>=16'}
+
+  transcribe-cpp@0.4.1:
+    resolution: {integrity: sha512-6+cemagaGsOC8X3XWPCn7Ek+jjwyH2/NdTyBcEH7FtFjC3Ciyih2Xx6/GSRirZolxmxENtbvfwu1WV5RzutgCw==}
+    engines: {node: '>=22'}
 
   trim-lines@3.0.1:
     resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
@@ -9614,6 +9742,66 @@ snapshots:
     optional: true
 
   '@keyv/serialize@1.1.1':
+    optional: true
+
+  '@koromix/koffi-android-arm64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-android-x64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-darwin-arm64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-darwin-x64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-freebsd-arm64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-freebsd-ia32@3.4.1':
+    optional: true
+
+  '@koromix/koffi-freebsd-x64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-linux-arm64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-linux-arm@3.4.1':
+    optional: true
+
+  '@koromix/koffi-linux-ia32@3.4.1':
+    optional: true
+
+  '@koromix/koffi-linux-loong64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-linux-ppc64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-linux-riscv64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-linux-x64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-openbsd-arm64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-openbsd-ia32@3.4.1':
+    optional: true
+
+  '@koromix/koffi-openbsd-x64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-win32-arm64@3.4.1':
+    optional: true
+
+  '@koromix/koffi-win32-ia32@3.4.1':
+    optional: true
+
+  '@koromix/koffi-win32-x64@3.4.1':
     optional: true
 
   '@lezer/common@1.5.6': {}
@@ -11727,6 +11915,21 @@ snapshots:
       - '@types/tiptap__extensions'
       - '@types/tiptap__pm'
 
+  '@transcribe-cpp/darwin-arm64-metal@0.4.1':
+    optional: true
+
+  '@transcribe-cpp/darwin-x64-cpu@0.4.1':
+    optional: true
+
+  '@transcribe-cpp/linux-arm64-cpu-vulkan@0.4.1':
+    optional: true
+
+  '@transcribe-cpp/linux-x64-cpu-vulkan@0.4.1':
+    optional: true
+
+  '@transcribe-cpp/win32-x64-cpu-vulkan@0.4.1':
+    optional: true
+
   '@ts-morph/common@0.27.0':
     dependencies:
       fast-glob: 3.3.3
@@ -12084,43 +12287,43 @@ snapshots:
 
   '@xmldom/xmldom@0.8.15': {}
 
-  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))':
+  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
 
-  '@xterm/addon-image@0.10.0-beta.335(patch_hash=f088c9207dac42844a542b9da8078be52351cee60585725ef189b9fd30f33f34)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))':
+  '@xterm/addon-image@0.10.0-beta.335(patch_hash=9089d6cc8dd85aa0538e46b32b8be563817a43c95b514cec956a46558e827519)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
 
-  '@xterm/addon-ligatures@0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))':
+  '@xterm/addon-ligatures@0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
       lru-cache: 11.5.1
       opentype.js: 2.0.0
 
-  '@xterm/addon-search@0.17.0-beta.334(patch_hash=eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))':
+  '@xterm/addon-search@0.17.0-beta.334(patch_hash=eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
 
-  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=41bd481430e58093a0baaf90b9f675a9839955a54697b24259c433ed0adef06d)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))':
+  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=41bd481430e58093a0baaf90b9f675a9839955a54697b24259c433ed0adef06d)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
 
-  '@xterm/addon-unicode11@0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))':
+  '@xterm/addon-unicode11@0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
 
-  '@xterm/addon-web-links@0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))':
+  '@xterm/addon-web-links@0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
 
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648)(@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57))':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=fa82d98886e0d0aed7c0c642e89d9f32568b17050ae3bd4ab6b32dbfad407e6c)(@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)
 
-  '@xterm/headless@6.1.0-beta.338': {}
+  '@xterm/headless@6.1.0-beta.338(patch_hash=b967326072b5a8a29172d4611ae390ba46bf9e46c4493e01cebfa482af96ce13)': {}
 
-  '@xterm/xterm@6.1.0-beta.340(patch_hash=9de160775e522c1eca6ed3c6907cb85fdd4249c799744b5f71947be45fdaaa57)': {}
+  '@xterm/xterm@6.1.0-beta.340(patch_hash=db9ec5dd904ca9a24741d4fddeecdabe41432dc8f98a8cf3c06ccf9cbb1dfe7e)': {}
 
   abbrev@4.0.0: {}
 
@@ -14106,6 +14309,30 @@ snapshots:
 
   kleur@4.1.5: {}
 
+  koffi@3.4.1:
+    optionalDependencies:
+      '@koromix/koffi-android-arm64': 3.4.1
+      '@koromix/koffi-android-x64': 3.4.1
+      '@koromix/koffi-darwin-arm64': 3.4.1
+      '@koromix/koffi-darwin-x64': 3.4.1
+      '@koromix/koffi-freebsd-arm64': 3.4.1
+      '@koromix/koffi-freebsd-ia32': 3.4.1
+      '@koromix/koffi-freebsd-x64': 3.4.1
+      '@koromix/koffi-linux-arm': 3.4.1
+      '@koromix/koffi-linux-arm64': 3.4.1
+      '@koromix/koffi-linux-ia32': 3.4.1
+      '@koromix/koffi-linux-loong64': 3.4.1
+      '@koromix/koffi-linux-ppc64': 3.4.1
+      '@koromix/koffi-linux-riscv64': 3.4.1
+      '@koromix/koffi-linux-x64': 3.4.1
+      '@koromix/koffi-openbsd-arm64': 3.4.1
+      '@koromix/koffi-openbsd-ia32': 3.4.1
+      '@koromix/koffi-openbsd-x64': 3.4.1
+      '@koromix/koffi-win32-arm64': 3.4.1
+      '@koromix/koffi-win32-ia32': 3.4.1
+      '@koromix/koffi-win32-x64': 3.4.1
+    optional: true
+
   layout-base@1.0.2: {}
 
   layout-base@2.0.1: {}
@@ -16009,12 +16236,6 @@ snapshots:
 
   shebang-regex@3.0.0: {}
 
-  sherpa-onnx-darwin-arm64@1.12.37:
-    optional: true
-
-  sherpa-onnx-darwin-x64@1.12.37:
-    optional: true
-
   shiki@4.5.0:
     dependencies:
       '@shikijs/core': 4.5.0
@@ -16330,6 +16551,17 @@ snapshots:
   tough-cookie@6.0.2:
     dependencies:
       tldts: 7.4.16
+    optional: true
+
+  transcribe-cpp@0.4.1:
+    dependencies:
+      koffi: 3.4.1
+    optionalDependencies:
+      '@transcribe-cpp/darwin-arm64-metal': 0.4.1
+      '@transcribe-cpp/darwin-x64-cpu': 0.4.1
+      '@transcribe-cpp/linux-arm64-cpu-vulkan': 0.4.1
+      '@transcribe-cpp/linux-x64-cpu-vulkan': 0.4.1
+      '@transcribe-cpp/win32-x64-cpu-vulkan': 0.4.1
     optional: true
 
   trim-lines@3.0.1: {}

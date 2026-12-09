@@ -234,14 +234,14 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     getConnectionId: () => (bridged() ? null : inner.getConnectionId?.()),
     ownsRecovery: () => (bridged() ? false : (inner.ownsRecovery?.() ?? false)),
     retryRecovery: () => (bridged() ? false : (inner.retryRecovery?.() ?? false)),
-    setOutputPaused: (paused) => {
+    setOutputPaused: (paused, replayNeeded) => {
       if (!bridged()) {
         return inner.setOutputPaused?.(paused) ?? false
       }
       if (!api) {
         return false
       }
-      api.setOutputPaused({ ptyId, paused })
+      api.setOutputPaused({ ptyId, paused, ...(replayNeeded ? { replayNeeded } : {}) })
       return true
     },
     connect: (options) => {
@@ -301,6 +301,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     isConnected: () => (bridged() ? viewer !== null : inner.isConnected()),
     getPtyId: () => (bridged() ? ptyId : inner.getPtyId()),
     isConnectPending: () => (bridged() ? false : (inner.isConnectPending?.() ?? false)),
+    // Why not pending: selecting the bridge never drains the inner hold.
+    isHoldingInput: () => mode === 'inner' && (inner.isHoldingInput?.() ?? false),
     getRuntimeEnvironmentId: () => (bridged() ? null : (inner.getRuntimeEnvironmentId?.() ?? null)),
     getExecutionHostId: () => (bridged() ? null : (inner.getExecutionHostId?.() ?? null)),
     getRemotePlatform: () => (bridged() ? null : (inner.getRemotePlatform?.() ?? null)),

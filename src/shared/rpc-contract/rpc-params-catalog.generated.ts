@@ -99,6 +99,7 @@ import {
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams
 } from './accounts-params'
+import { AgentCliUpdateRunParams } from './agent-cli-update-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch-settings-params'
 import {
@@ -106,6 +107,7 @@ import {
   AgentMentionRenameParams,
   AgentMentionSendParams
 } from './agent-mention-params'
+import { AgentSendParams, AgentWaitParams } from './agent-send-wait-params'
 import {
   AttachmentReadParams,
   AttachmentUploadAppendParams,
@@ -706,8 +708,10 @@ import {
   DictationSetup,
   DictationStart,
   OpenAiSpeechKeySet,
-  SpeechModelAction
-} from './speech-params'
+  SpeechModelAction,
+  SpeechModelDelete,
+  SpeechSetupRead
+} from './speech/speech-params'
 import {
   RepoAddRemote,
   SshBrowseDir,
@@ -881,6 +885,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
+  'agent.send': AgentSendParams,
+  'agent.wait': AgentWaitParams,
+  'agentCliUpdate.check': null,
+  'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentMention.list': AgentMentionListParams,
   'agentMention.rename': AgentMentionRenameParams,
   'agentMention.send': AgentMentionSendParams,
@@ -1161,6 +1169,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.permissions': PermissionsParams,
   'emulator.rotate': RotateParams,
   'emulator.shutdown': ShutdownParams,
+  'emulator.syncKeyboardLayout': ListParams,
   'emulator.tap': TapParams,
   'emulator.type': TypeParams,
   'emulator.unregisterActive': EmulatorUnregisterActiveParams,
@@ -1632,9 +1641,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'speech.dictation.finish': DictationHandle,
   'speech.dictation.setup': DictationSetup,
   'speech.dictation.start': DictationStart,
-  'speech.models.delete': SpeechModelAction,
+  'speech.models.delete': SpeechModelDelete,
   'speech.models.download': SpeechModelAction,
-  'speech.models.list': null,
+  'speech.models.list': SpeechSetupRead,
   'speech.openAiKey.clear': null,
   'speech.openAiKey.set': OpenAiSpeechKeySet,
   'speech.openAiKey.status': null,

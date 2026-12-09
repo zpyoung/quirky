@@ -1703,6 +1703,7 @@
           "b5ee17826b": "Pair remote Quirky runtimes for persistent sessions, richer remote state, and web or mobile handoff.",
           "dd72ed437a": "Choose which task providers appear in the Tasks page and sidebar.",
           "e1578cd4bc": "Workflows",
+          "eb1176a14e": "Local speech-to-text dictation with on-device models.",
           "mobile_group": "Mobile"
         },
         "SettingsFormControls": {
@@ -1816,10 +1817,6 @@
           "catalog_description": "Choose terminal themes and divider colors for dark and light mode.",
           "f012172e21": "Choose the theme used for terminal panes in dark mode.",
           "target_label": "Theme Mode"
-        },
-        "VoicePane": {
-          "901985625d": "toggle",
-          "b6536a1d12": "extracting"
         },
         "WarpThemeImportModal": {
           "found_theme_one": "Found 1 theme",
@@ -2724,6 +2721,8 @@
             "6d9793d4bc": "Resource Manager - Terminals",
             "996295bff2": "orphan terminal",
             "9e2525c89f": "Resident memory held by Quirky plus the processes under each worktree's terminals.",
+            "bd19fd7a59": "Kill all sessions",
+            "c9382662bb": "Restart daemon",
             "e7ccce7e87": "of system RAM"
           },
           "SshStatusSegment": {
@@ -3390,8 +3389,6 @@
         "skillsLoaded": "Skills loaded",
         "skillsUnavailableHost": "Skills can't be listed in SSH chats",
         "speed": "Speed",
-        "startDictation": "Start dictation",
-        "stopDictation": "Stop dictation",
         "thinking": "Thinking",
         "toggleOption": "Toggle {{value0}}",
         "tooManySkills": "Your message was not sent to {{agent}}. Keep at most {{limit}} selected skill files and try again.",
@@ -4210,6 +4207,12 @@
   },
   "menu": {
     "quitApp": "Quit {{appName}}"
+  },
+  "resourceManager": {
+    "pty": {
+      "localOwnedCount_one": "{{count}} Quirky PTY on this computer",
+      "localOwnedCount_other": "{{count}} Quirky PTYs on this computer"
+    }
   },
   "runtimeRpc": {
     "startupFailure": {

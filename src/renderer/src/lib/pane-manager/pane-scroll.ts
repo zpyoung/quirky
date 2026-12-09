@@ -295,7 +295,8 @@ function restoreScrollStateNow(terminal: Terminal, state: ScrollState): ScrollRe
   // restoreScrollStateAfterLayout, cancelDeferredScrollRestore) own disposal.
   if (safeScrollCall(() => terminal.scrollToLine(targetLine))) {
     forceTerminalViewportScrollbarSync(terminal)
-    return 'restored'
+    // xterm can silently clamp against stale scrollbar geometry during reflow.
+    return buf.viewportY === targetLine ? 'restored' : 'retry'
   }
   return 'retry'
 }

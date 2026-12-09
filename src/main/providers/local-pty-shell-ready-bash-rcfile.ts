@@ -5,6 +5,7 @@
  * startup-file chain, OSC 133 hooks, and the shell-ready marker all live here.
  */
 import { BASH_PROMPT_COMMAND_COMPOSITION_BLOCK } from '../bash-prompt-command-composition'
+import { BASH_CWD_REPORT_BLOCK } from '../shell-cwd-report'
 import { QUIRKY_CLI_POSIX_PATH_RESTORE } from '../../shared/quirky-cli-shell-path'
 import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../shared/managed-data-account-shell'
 import { getPosixOmpShellWrapper } from '../pty/omp-shell-wrapper'
@@ -58,6 +59,7 @@ ${getPosixOmpShellWrapper()}
 # Why: Codex must keep using Quirky's runtime CODEX_HOME after profile scripts.
 [[ -n "\${QUIRKY_CODEX_HOME:-}" ]] && export CODEX_HOME="\${QUIRKY_CODEX_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
+${BASH_CWD_REPORT_BLOCK}
 # Why: emit OSC 133 C/D so terminal-command-lifecycle can drop stale agent
 # status when the foreground command (e.g. an interrupted Claude/Codex CLI)
 # exits — mirrors the zsh wrapper. Without this, bash users (default on most
@@ -67,6 +69,7 @@ __quirky_initializing_wrapper=1
 __quirky_osc133_precmd() {
   local exit_code=$?
   __quirky_in_prompt_command=1
+  __quirky_osc133_cwd_report
   if [[ -n "\${__quirky_in_command:-}" ]]; then
     printf "\\033]133;D;%s\\007" "$exit_code"
     unset __quirky_in_command
@@ -75,8 +78,9 @@ __quirky_osc133_precmd() {
   return "$exit_code"
 }
 __quirky_osc133_prompt_done() {
-  unset __quirky_in_prompt_command
+  # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __quirky_adopt_outer_debug_trap
+  unset __quirky_in_prompt_command
   trap '__quirky_osc133_preexec' DEBUG
 }
 __quirky_osc133_preexec() {
@@ -110,6 +114,8 @@ __quirky_osc133_preexec() {
   __quirky_run_user_debug_trap
   [[ -z "\${__quirky_in_prompt_command:-}" ]] || return 0
   [[ -z "\${__quirky_in_command:-}" ]] || return 0
+  # functrace subshells (e.g. PS0 $(...)) inherit this trap but cannot set __quirky_in_command here.
+  (( BASH_SUBSHELL == 0 )) || return 0
   # functrace runs this trap inside systemd's PS0 subshell, where a C would repeat the real command's
   case "$BASH_COMMAND" in __systemd_osc_context_*) return 0 ;; esac
   case "\${FUNCNAME[1]:-}" in __systemd_osc_context_*) return 0 ;; esac

@@ -20,7 +20,15 @@ function MobileNativeChatComposer({
 vi.mock('react-native', async () => {
   const React = await import('react')
   return {
+    AccessibilityInfo: {
+      isReduceMotionEnabled: async () => false,
+      addEventListener: () => ({ remove: () => {} })
+    },
     ActivityIndicator: 'ActivityIndicator',
+    AppState: {
+      currentState: 'active',
+      addEventListener: () => ({ remove: () => {} })
+    },
     Image: 'Image',
     Keyboard: { dismiss: vi.fn() },
     Pressable: 'Pressable',
@@ -43,15 +51,19 @@ vi.mock('lucide-react-native', () => ({
   ChevronLeft: 'ChevronLeft',
   ChevronRight: 'ChevronRight',
   ChevronUp: 'ChevronUp',
+  CircleAlert: 'CircleAlert',
   ClipboardList: 'ClipboardList',
   FilePenLine: 'FilePenLine',
   FileText: 'FileText',
   Hand: 'Hand',
+  Laptop: 'Laptop',
   Mic: 'Mic',
   Package: 'Package',
   Plus: 'Plus',
+  RotateCcw: 'RotateCcw',
   ShieldAlert: 'ShieldAlert',
   ShieldCheck: 'ShieldCheck',
+  Smartphone: 'Smartphone',
   Square: 'Square',
   Terminal: 'Terminal',
   X: 'X'

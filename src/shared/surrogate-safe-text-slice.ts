@@ -14,6 +14,33 @@ export function sliceAtCodeUnitLimit(value: string, limit: number): string {
   return value.slice(0, end)
 }
 
-function isHighSurrogate(code: number): boolean {
+/** Cut from `start` without stranding a leading low surrogate from a split pair. */
+export function sliceFromCodeUnitStart(value: string, start: number): string {
+  if (start <= 0) {
+    return value
+  }
+  if (start >= value.length) {
+    return ''
+  }
+  const from = isLowSurrogate(value.charCodeAt(start)) ? start + 1 : start
+  return value.slice(from)
+}
+
+/** Keep at most the last `limit` UTF-16 code units without splitting a leading surrogate pair. */
+export function sliceTailAtCodeUnitLimit(value: string, limit: number): string {
+  if (limit <= 0) {
+    return ''
+  }
+  if (value.length <= limit) {
+    return value
+  }
+  return sliceFromCodeUnitStart(value, value.length - limit)
+}
+
+export function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff
+}
+
+export function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff
 }

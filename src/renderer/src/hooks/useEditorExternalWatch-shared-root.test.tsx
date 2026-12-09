@@ -63,6 +63,7 @@ vi.mock('./editor-runtime-file-watch', () => ({
 
 import { useEditorExternalWatch } from './useEditorExternalWatch'
 import { QUIRKY_EDITOR_EXTERNAL_FILE_CHANGE_EVENT } from '@/components/editor/editor-autosave'
+import { QUIRKY_WORKTREE_FILE_CHANGE_EVENT } from './worktree-file-change-event'
 
 function WatchProbe(): null {
   useEditorExternalWatch()
@@ -83,6 +84,20 @@ function tab(worktreeId: string, relativePath: string, runtimeEnvironmentId?: st
   }
 }
 
+const localFolder = {
+  worktreeId: 'folder:a',
+  worktreePath: '/shared',
+  connectionId: undefined,
+  runtimeEnvironmentId: null
+}
+const recovered = {
+  worktreePath: '/shared',
+  events: [{ kind: 'overflow', absolutePath: '/shared' }],
+  resync: true
+}
+const editorPoll = { worktreePath: '/shared', events: [], watchStillDown: true }
+const fileStat = { isDirectory: false, size: 10, mtime: 1 }
+
 describe('useEditorExternalWatch resync through the real reconciliation path', () => {
   let container: HTMLDivElement
   let root: Root
@@ -90,6 +105,8 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
   let emitFsChanged: (payload: unknown) => void
   let watchWorktree: ReturnType<typeof vi.fn>
   let findSymlinkBelowRoot: ReturnType<typeof vi.fn>
+  let stat: ReturnType<typeof vi.fn>
+  const onWorktreeChange = vi.fn()
   let reloads: string[]
   const onReload = (event: Event): void => {
     if (event instanceof CustomEvent) {
@@ -108,14 +125,19 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
     reloads = []
     harness.openFiles.splice(0)
     harness.setExternalMutation.mockClear()
+    onWorktreeChange.mockClear()
     previousApi = (window as unknown as { api?: unknown }).api
     watchWorktree = vi.fn().mockResolvedValue(undefined)
     findSymlinkBelowRoot = vi.fn().mockResolvedValue(null)
+    stat = vi.fn().mockResolvedValue(fileStat)
     ;(window as unknown as { api: unknown }).api = {
       fs: {
         watchWorktree,
         unwatchWorktree: vi.fn().mockResolvedValue(undefined),
         findSymlinkBelowRoot,
+        stat,
+        pathsExist: async ({ filePaths }: { filePaths: string[] }) =>
+          filePaths.map(() => ({ exists: true })),
         onFsChanged: vi.fn((listener: (payload: unknown) => void) => {
           emitFsChanged = listener
           return vi.fn()
@@ -123,6 +145,7 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
       }
     }
     window.addEventListener(QUIRKY_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onReload)
+    window.addEventListener(QUIRKY_WORKTREE_FILE_CHANGE_EVENT, onWorktreeChange)
     container = document.body.appendChild(document.createElement('div'))
     root = createRoot(container)
   })
@@ -130,29 +153,97 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
   afterEach(async () => {
     await act(async () => root.unmount())
     window.removeEventListener(QUIRKY_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onReload)
+    window.removeEventListener(QUIRKY_WORKTREE_FILE_CHANGE_EVENT, onWorktreeChange)
     container.remove()
     ;(window as unknown as { api?: unknown }).api = previousApi
     vi.useRealTimers()
   })
 
-  it('reloads clean tabs of every workspace that shares the root', async () => {
-    const a = {
-      worktreeId: 'folder:a',
-      worktreePath: '/shared',
-      connectionId: undefined,
-      runtimeEnvironmentId: null
-    }
-    const b = { ...a, worktreeId: 'folder:b' }
-    harness.openFiles.push(tab('folder:a', 'a.ts'), tab('folder:b', 'b.ts'))
-    await render([a, b], [])
+  it('stats open local files, reloads only changed metadata, and keeps polls off the worktree bus', async () => {
+    const b = { ...localFolder, worktreeId: 'folder:b' }
+    harness.openFiles.push(
+      tab(localFolder.worktreeId, 'a.ts'),
+      tab(b.worktreeId, 'b.ts'),
+      tab(b.worktreeId, 'remote.ts', 'env-1'),
+      { ...tab(b.worktreeId, 'ssh.ts'), externalSshTargetId: 'ssh-1' },
+      { ...tab(b.worktreeId, 'review'), mode: 'diff', diffSource: 'combined-all' }
+    )
+    watchWorktree.mockResolvedValueOnce('deferred')
+    await render([localFolder, b], [])
 
-    emitFsChanged({
-      worktreePath: '/shared',
-      events: [{ kind: 'overflow', absolutePath: '/shared' }]
-    })
+    emitFsChanged(editorPoll)
     await act(async () => vi.advanceTimersByTimeAsync(200))
-
+    expect(stat.mock.calls).toEqual([
+      [{ filePath: '/shared/a.ts' }],
+      [{ filePath: '/shared/b.ts' }]
+    ])
     expect(reloads.sort()).toEqual(['folder:a:a.ts', 'folder:b:b.ts'])
+
+    reloads = []
+    stat.mockClear()
+    emitFsChanged({ ...editorPoll, events: recovered.events })
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(stat.mock.calls).toEqual([
+      [{ filePath: '/shared/a.ts' }],
+      [{ filePath: '/shared/b.ts' }]
+    ])
+    expect(reloads).toEqual([])
+
+    stat.mockResolvedValueOnce({ ...fileStat, mtime: 2 })
+    emitFsChanged(editorPoll)
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(reloads).toEqual(['folder:a:a.ts'])
+    expect(watchWorktree).toHaveBeenCalledTimes(1)
+    expect(onWorktreeChange).not.toHaveBeenCalled()
+
+    reloads = []
+    emitFsChanged(recovered)
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    // The normal recovery resync, unlike polling, reaches other worktree consumers.
+    expect(onWorktreeChange).toHaveBeenCalledOnce()
+    expect(watchWorktree).toHaveBeenCalledTimes(2)
+    expect(reloads).toContain('folder:a:a.ts')
+    expect(reloads).toContain('folder:b:b.ts')
+  })
+
+  it('marks confirmed missing files, leaves unreadable files alone, and reloads reappearing files', async () => {
+    const missing = tab(localFolder.worktreeId, 'missing.ts')
+    harness.openFiles.push(missing, tab(localFolder.worktreeId, 'unreadable.ts'))
+    await render([localFolder], [])
+    stat
+      .mockRejectedValueOnce(
+        new Error("Error invoking remote method 'fs:stat': Error: ENOENT: missing")
+      )
+      .mockRejectedValueOnce(new Error('EACCES: unreadable'))
+    emitFsChanged(editorPoll)
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(harness.setExternalMutation).toHaveBeenCalledExactlyOnceWith(missing.id, 'deleted')
+    expect(reloads).toEqual([])
+
+    harness.openFiles[0] = { ...missing, externalMutation: 'deleted' }
+    harness.setExternalMutation.mockClear()
+    stat.mockResolvedValueOnce(fileStat).mockRejectedValueOnce(new Error('EACCES: unreadable'))
+    emitFsChanged(editorPoll)
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(harness.setExternalMutation).toHaveBeenCalledExactlyOnceWith(missing.id, null)
+    expect(reloads).toEqual(['folder:a:missing.ts'])
+  })
+
+  it('discards an in-flight paused stat after the native watcher recovers', async () => {
+    harness.openFiles.push(tab(localFolder.worktreeId, 'a.ts'))
+    await render([localFolder], [])
+
+    const pending = Promise.withResolvers<never>()
+    stat.mockReturnValueOnce(pending.promise)
+    emitFsChanged(editorPoll)
+    emitFsChanged(recovered)
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(reloads).toEqual(['folder:a:a.ts'])
+
+    pending.reject(new Error('ENOENT: missing'))
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(harness.setExternalMutation).not.toHaveBeenCalled()
+    expect(reloads).toEqual(['folder:a:a.ts'])
   })
 
   it('resyncs a runtime workspace whose shared watch reports ready synchronously', async () => {
@@ -197,10 +288,16 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
       connectionId: undefined,
       runtimeEnvironmentId: null
     }
-    findSymlinkBelowRoot.mockResolvedValue('/w/Documents/Tasks')
+    findSymlinkBelowRoot.mockImplementation(async ({ path }: { path: string }) =>
+      path === '/w/Documents/Tasks' ? path : null
+    )
     harness.openFiles.push({
       ...tab('wt', 'Documents/Tasks/progress.md'),
       filePath: '/w/Documents/Tasks/progress.md'
+    })
+    harness.openFiles.push({
+      ...tab('wt', 'Documents/Tasks-old/sibling.md'),
+      filePath: '/w/Documents/Tasks-old/sibling.md'
     })
     await render([workspace], [])
     await act(async () => vi.advanceTimersByTimeAsync(0))
@@ -216,6 +313,12 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
     })
     await act(async () => vi.advanceTimersByTimeAsync(200))
 
+    expect(reloads).toEqual(['wt:Documents/Tasks/progress.md'])
+
+    reloads = []
+    emitFsChanged({ ...editorPoll, worktreePath: '/w/Documents/Tasks' })
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(stat).toHaveBeenCalledExactlyOnceWith({ filePath: '/w/Documents/Tasks/progress.md' })
     expect(reloads).toEqual(['wt:Documents/Tasks/progress.md'])
   })
 

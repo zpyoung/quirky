@@ -1,3 +1,4 @@
+import { readTerminalContextText } from '@/lib/terminal-context-text'
 import type { AgentSessionContinuationRequest } from '@/lib/agent-session-continuation'
 import { resolveOwner } from '@/lib/resolve-owner'
 import { useAppStore } from '@/store'
@@ -61,7 +62,7 @@ export function prepareAgentSessionContinuationFromPane(
       providerSessionId: state.agentStatusByPaneKey[sourcePaneKey]?.providerSession?.id ?? null,
       vaultSessionId: null,
       vaultAgent: null,
-      capturePaneScrollback: () => args.pane.serializeAddon.serialize({ scrollback: 800 })
+      capturePaneScrollback: () => readTerminalContextText(args.pane.terminal)
     }
   }
 }

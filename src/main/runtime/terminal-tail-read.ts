@@ -1,3 +1,4 @@
+import { sliceFromCodeUnitStart } from '../../shared/surrogate-safe-text-slice'
 import type { RuntimeTerminalRead, RuntimeTerminalState } from '../../shared/runtime-types'
 import type { RuntimeTerminalRowMetadata } from '../../shared/runtime-terminal-contracts'
 import {
@@ -35,7 +36,7 @@ function trimTerminalPreviewToCharacterBudget(
 
   let slicedFirstLine = false
   if (tail.length > 0 && totalCharacters > characterBudget) {
-    tail[0] = tail[0].slice(totalCharacters - characterBudget)
+    tail[0] = sliceFromCodeUnitStart(tail[0], totalCharacters - characterBudget)
     slicedFirstLine = true
   }
 

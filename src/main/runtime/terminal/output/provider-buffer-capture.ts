@@ -3,7 +3,10 @@ import type {
   RuntimeVisibleTerminalState
 } from '../../runtime-terminal-state-records'
 import { QuirkyRuntimeWithSerializeTerminalBufferFromAvailableState } from './terminal-buffer-selection'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
+import type {
+  PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions
+} from '../../../providers/pty-provider-contract'
 import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal-kitty-keyboard-mode-tracker'
 import type { RuntimeTerminalRead } from '../../../../shared/runtime-types'
 import type { RuntimeProviderSnapshotReadOptions } from '../../runtime-terminal-contracts'
@@ -18,7 +21,7 @@ import { HeadlessEmulator } from '../../../daemon/headless-emulator'
 import {
   projectTerminalTailLines,
   projectTerminalVisibleLines
-} from '../../quirky-runtime-terminal-projection'
+} from '../../../daemon/terminal-screen-projection'
 import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../../quirky-runtime-postlude'
 import { isNativeWindowsConptyPty } from '../../terminal-model-query-authority'
 
@@ -40,7 +43,7 @@ export abstract class QuirkyRuntimeWithCaptureProviderTerminalBuffer extends Qui
 
   protected async captureProviderTerminalBuffer(
     ptyId: string,
-    opts: { scrollbackRows?: number },
+    opts: PtyProviderBufferSnapshotOptions,
     generation: number
   ): Promise<PtyProviderBufferSnapshot | null> {
     const liveModeTracker = new TerminalKittyKeyboardModeTracker()
@@ -240,16 +243,18 @@ export abstract class QuirkyRuntimeWithCaptureProviderTerminalBuffer extends Qui
     const lineLimit = terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT)
     const snapshot = await this.serializeProviderTerminalBuffer(
       ptyId,
-      { scrollbackRows: snapshotOptions.visibleScreenOnly ? 0 : lineLimit },
+      snapshotOptions.visibleScreenOnly
+        ? { scrollbackRows: 0, visibleProjection: true }
+        : { scrollbackRows: lineLimit },
       snapshotOptions
     )
     if (!snapshot) {
       return { lines: [] }
     }
-    // Why: a cached acquisition can carry scrollback this caller did not ask for,
-    // so visible-only reads parse the grid itself rather than trusting the request.
+    // Why: a shared ANSI acquisition can carry scrollback this caller did not ask for,
+    // so without a daemon projection a visible-only read parses the grid itself.
     if (snapshotOptions.visibleScreenOnly) {
-      const projection = await this.parseVisibleSnapshot(snapshot)
+      const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
       // Live bytes ordered after the provider frame make that frame stale.
       return this.ptyLifecycleGenerationById.get(ptyId) === generation &&
         this.getPtyOutputSequence(ptyId) <= snapshot.seq

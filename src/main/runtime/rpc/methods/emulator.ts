@@ -65,6 +65,12 @@ export const EMULATOR_METHODS = [
     handler: async (params, { runtime }) => runtime.emulatorType(params)
   }),
   defineMethod({
+    name: 'emulator.syncKeyboardLayout',
+    permission: 'workspace',
+    params: ListParams,
+    handler: async (params, { runtime }) => runtime.emulatorSyncKeyboardLayout(params)
+  }),
+  defineMethod({
     name: 'emulator.button',
     permission: 'workspace',
     params: ButtonParams,

@@ -17,7 +17,7 @@ import { discardTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-s
 import { terminalRendersInlineImages } from '@/lib/pane-manager/pane-inline-images'
 import {
   CONPTY_DA1_RESPONSE,
-  createTerminalPixelSizeQueryResponder,
+  createDiscardedPixelSizeQueryResponder,
   installTerminalCapabilityReplyHandlers
 } from '../terminal-capability-replies'
 
@@ -136,7 +136,7 @@ export function installPtyInputRecovery(session: ConnectPanePtySession): void {
       ) === true,
     ...(session.isNativeWindowsConpty ? { da1Response: CONPTY_DA1_RESPONSE } : {})
   })
-  session.respondToTerminalPixelSizeQueries = createTerminalPixelSizeQueryResponder(
+  session.respondToDiscardedPixelSizeQueries = createDiscardedPixelSizeQueryResponder(
     session.pane.terminal,
     session.sendDesktopQueryReplyImmediate
   )

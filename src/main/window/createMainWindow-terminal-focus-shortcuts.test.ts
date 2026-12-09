@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { dictationShortcutModeSettings } from '../../shared/speech/dictation/dictation-shortcut-mode'
 
 vi.mock('electron', async () =>
   (await import('./createMainWindow-test-harness')).electronModuleMock()
@@ -26,7 +27,7 @@ describe('createMainWindow', () => {
     vi.useRealTimers()
   })
 
-  it('only intercepts the dictation chord when enabled toggle mode can handle it', () => {
+  it('intercepts the dictation chord in Toggle mode even without a model, but yields Hold and Auto', () => {
     const windowHandlers: Record<string, (...args: any[]) => void> = {}
     const webContents = {
       on: vi.fn((event, handler) => {
@@ -58,11 +59,7 @@ describe('createMainWindow', () => {
       return browserWindowInstance
     })
 
-    const voice: { enabled: boolean; sttModel: string; dictationMode: 'toggle' | 'hold' } = {
-      enabled: false,
-      sttModel: '',
-      dictationMode: 'toggle'
-    }
+    const voice = { enabled: false, sttModel: '', ...dictationShortcutModeSettings('toggle') }
     createMainWindow({
       getUI: () => ({}) as never,
       getSettings: () => ({ windowBackgroundBlur: false, voice }) as never,
@@ -89,8 +86,7 @@ describe('createMainWindow', () => {
     expect(webContents.send).not.toHaveBeenCalledWith('ui:dictationKeyDown')
 
     voice.enabled = true
-    voice.sttModel = 'test-model'
-    voice.dictationMode = 'hold'
+    Object.assign(voice, dictationShortcutModeSettings('hold'))
     const holdPreventDefault = vi.fn()
     windowHandlers['before-input-event'](
       { preventDefault: holdPreventDefault } as never,
@@ -99,7 +95,16 @@ describe('createMainWindow', () => {
     expect(holdPreventDefault).not.toHaveBeenCalled()
     expect(webContents.send).not.toHaveBeenCalledWith('ui:dictationKeyDown')
 
-    voice.dictationMode = 'toggle'
+    Object.assign(voice, dictationShortcutModeSettings('auto'))
+    const autoPreventDefault = vi.fn()
+    windowHandlers['before-input-event'](
+      { preventDefault: autoPreventDefault } as never,
+      dictationInput as never
+    )
+    expect(autoPreventDefault).not.toHaveBeenCalled()
+    expect(webContents.send).not.toHaveBeenCalledWith('ui:dictationKeyDown')
+
+    Object.assign(voice, dictationShortcutModeSettings('toggle'))
     const togglePreventDefault = vi.fn()
     windowHandlers['before-input-event'](
       { preventDefault: togglePreventDefault } as never,
@@ -118,7 +123,7 @@ describe('createMainWindow', () => {
     expect(webContents.send).not.toHaveBeenCalled()
   })
 
-  it('only intercepts double-tap dictation when enabled toggle mode can handle it', () => {
+  it('intercepts double-tap dictation in Auto mode even without a model, but yields Hold', () => {
     const windowHandlers: Record<string, (...args: any[]) => void> = {}
     const webContents = {
       on: vi.fn((event, handler) => {
@@ -150,11 +155,7 @@ describe('createMainWindow', () => {
       return browserWindowInstance
     })
 
-    const voice: { enabled: boolean; sttModel: string; dictationMode: 'toggle' | 'hold' } = {
-      enabled: false,
-      sttModel: '',
-      dictationMode: 'toggle'
-    }
+    const voice = { enabled: false, sttModel: '', ...dictationShortcutModeSettings('auto') }
     createMainWindow(
       {
         getUI: () => ({}),
@@ -200,15 +201,14 @@ describe('createMainWindow', () => {
     expect(webContents.send).not.toHaveBeenCalledWith('ui:dictationKeyDown')
 
     voice.enabled = true
-    voice.sttModel = 'test-model'
-    voice.dictationMode = 'hold'
+    Object.assign(voice, dictationShortcutModeSettings('hold'))
     const holdPreventDefault = triggerDoubleTapShift()
     expect(holdPreventDefault).not.toHaveBeenCalled()
     expect(webContents.send).not.toHaveBeenCalledWith('ui:dictationKeyDown')
 
-    voice.dictationMode = 'toggle'
-    const togglePreventDefault = triggerDoubleTapShift()
-    expect(togglePreventDefault).toHaveBeenCalledTimes(1)
+    Object.assign(voice, dictationShortcutModeSettings('auto'))
+    const autoPreventDefault = triggerDoubleTapShift()
+    expect(autoPreventDefault).toHaveBeenCalledTimes(1)
     expect(webContents.send).toHaveBeenCalledWith('ui:dictationKeyDown')
   })
 

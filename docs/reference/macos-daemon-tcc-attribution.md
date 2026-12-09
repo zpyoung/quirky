@@ -108,10 +108,19 @@ The helper declares no links, documents or types, has a lower `CFBundleVersion` 
 launchd leaves no record, but another process running the copy's executable directly can make
 macOS register it, so retirement runs `lsregister -u` on the bundle before deleting it.
 
-The helper's main-executable UUID is Node's, shared by every official Node 24.21.0 binary of that
-architecture, so it is not unique to Quirky. Local Network access still passed in the signed spike:
-macOS matched the client by its code signature, and the job's `AssociatedBundleIdentifiers` ties it
-to Quirky. Do not register copies explicitly (`lsregister -f` or `LSRegisterURL`).
+Terminal processes' responsible process is the helper, and macOS Local Network privacy maps a
+responsible process to an app by its main executable's `LC_UUID` (TN3179). Stock Node's UUID is
+shared by every install of that Node build, so with it Quirky's terminals and any other program on
+that Node shared Local Network decisions in both directions, and LAN access was blocked while System
+Settings showed Quirky allowed.
+
+Local Network also caches one UUID per bundle id, and the helper shares `com.zpyoung.quirky` with
+the app. A helper UUID of its own keeps replacing the app's cached UUID and back, which blocks
+connections and prompts again after an update. So packaging gives the main executable its own
+UUID (derived from the app id, the app's executable name and the CPU type, stable across
+releases) and gives the helper exactly that UUID per CPU type. `verifyMacTerminalHost` and the
+release check fail if either drifts. The designated requirement is unchanged, so file-access grants
+are unaffected. Do not register copies explicitly (`lsregister -f` or `LSRegisterURL`).
 
 ## Rollback
 
