@@ -13,6 +13,7 @@ import { setupGuestShortcutForwarding } from './browser-guest-shortcut-forwardin
 import { forwardGuestMousePress } from './browser-guest-mouse-press'
 import { trackBrowserGuestEdits } from './browser-guest-edit-state'
 import { installGuestDevToolsCloseShortcut } from './browser-guest-devtools-close-shortcut'
+import { setupGuestEscapeForwarding } from './browser-guest-escape-forwarding'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
   attachGuestPolicies(
@@ -52,6 +53,14 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       getKeybindings: () => this.settingsResolver?.().keybindings,
       closeDevTools: () => this.closeGuestDevTools(guest)
     })
+    const disposeEscapeForwarding = setupGuestEscapeForwarding({
+      guest,
+      resolveTarget: () => {
+        const browserPageId = this.tabIdByWebContentsId.get(guest.id)
+        const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
+        return browserPageId && renderer ? { browserPageId, renderer } : null
+      }
+    })
 
     // Why: store cleanup so unregisterGuest can drop these listeners on teardown and let the WebContents wrapper GC.
     this.policyCleanupByGuestId.set(guest.id, () => {
@@ -59,6 +68,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       disposePopupPolicy()
       disposeNavigationPolicy()
       disposeDevToolsCloseShortcut()
+      disposeEscapeForwarding()
       disposeEditTracking()
       if (!guest.isDestroyed()) {
         guest.off('audio-state-changed', forwardAudioState)
@@ -104,6 +114,14 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       getKeybindings: () => this.settingsResolver?.().keybindings,
       browserPage: false
     })
+    const disposeEscapeForwarding = setupGuestEscapeForwarding({
+      guest,
+      resolveTarget: () => {
+        const browserPageId = readDocPreviewGuestBoundPageId(guest)
+        const renderer = resolveHost()
+        return browserPageId && renderer ? { browserPageId, renderer } : null
+      }
+    })
     // Why: a press in the preview never reaches the host DOM, so its split stays inactive and
     // forwarded shortcuts like Close would act on another split (#22144). Presses only: previews
     // have no history listener for the side buttons a release would send.
@@ -125,6 +143,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     this.policyCleanupByGuestId.set(guest.id, () => {
       disposeDocPolicy()
       disposeShortcutForwarding()
+      disposeEscapeForwarding()
       try {
         guest.off('destroyed', handleDestroyed)
         guest.off('will-prevent-unload', allowPageUnload)

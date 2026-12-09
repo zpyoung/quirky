@@ -44,7 +44,7 @@ function createWebviewRef(): {
 function openFindWithQuery(query: string): ReturnType<typeof createWebviewRef> {
   const webview = createWebviewRef()
   vi.useFakeTimers()
-  render(<BrowserFind isOpen onClose={vi.fn()} webviewRef={webview.ref} />)
+  render(<BrowserFind browserPageId="page-1" isOpen onClose={vi.fn()} webviewRef={webview.ref} />)
   fireEvent.change(screen.getByPlaceholderText('Find in page...'), { target: { value: query } })
   act(() => {
     vi.advanceTimersByTime(250)
@@ -105,7 +105,7 @@ describe('BrowserFind session flags', () => {
   it('starts the new query when Enter is pressed before its debounce settles', () => {
     const webview = createWebviewRef()
     vi.useFakeTimers()
-    render(<BrowserFind isOpen onClose={vi.fn()} webviewRef={webview.ref} />)
+    render(<BrowserFind browserPageId="page-1" isOpen onClose={vi.fn()} webviewRef={webview.ref} />)
     const input = screen.getByPlaceholderText('Find in page...')
 
     fireEvent.change(input, { target: { value: 'needle' } })
@@ -129,7 +129,13 @@ describe('BrowserFind listener rebinding', () => {
   it('moves the found-in-page listener onto a guest swapped in under the same mount', () => {
     const first = createWebviewRef()
     const { rerender } = render(
-      <BrowserFind isOpen onClose={vi.fn()} webviewRef={first.ref} guestGeneration={1} />
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={1}
+      />
     )
     const staleListener = first.addEventListener.mock.calls.find(
       (call) => call[0] === 'found-in-page'
@@ -138,7 +144,15 @@ describe('BrowserFind listener rebinding', () => {
 
     const second = createWebviewRef()
     first.ref.current = second.ref.current
-    rerender(<BrowserFind isOpen onClose={vi.fn()} webviewRef={first.ref} guestGeneration={2} />)
+    rerender(
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={2}
+      />
+    )
 
     expect(second.addEventListener).toHaveBeenCalledWith('found-in-page', expect.any(Function))
     // Why the old guest is asserted too: the pane no longer owns it, but the host may still hold it
@@ -152,7 +166,13 @@ describe('BrowserFind result ownership', () => {
     vi.useFakeTimers()
     const first = createWebviewRef()
     const { rerender } = render(
-      <BrowserFind isOpen onClose={vi.fn()} webviewRef={first.ref} guestGeneration={1} />
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={1}
+      />
     )
     fireEvent.change(screen.getByPlaceholderText('Find in page...'), {
       target: { value: 'needle' }
@@ -163,7 +183,15 @@ describe('BrowserFind result ownership', () => {
 
     const second = createWebviewRef()
     first.ref.current = second.ref.current
-    rerender(<BrowserFind isOpen onClose={vi.fn()} webviewRef={first.ref} guestGeneration={2} />)
+    rerender(
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={2}
+      />
+    )
 
     expect(screen.getByPlaceholderText('Find in page...').getAttribute('value')).toBe('needle')
     expect(screen.queryByText('2 of 7')).toBeNull()
@@ -207,11 +235,25 @@ describe('BrowserFind result ownership', () => {
     vi.useFakeTimers()
     const first = createWebviewRef()
     const { rerender } = render(
-      <BrowserFind isOpen onClose={vi.fn()} webviewRef={first.ref} guestGeneration={1} />
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={1}
+      />
     )
     const second = createWebviewRef()
     first.ref.current = second.ref.current
-    rerender(<BrowserFind isOpen onClose={vi.fn()} webviewRef={first.ref} guestGeneration={2} />)
+    rerender(
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={2}
+      />
+    )
     act(() => vi.advanceTimersByTime(250))
     expect(second.findInPage).not.toHaveBeenCalled()
   })
@@ -220,7 +262,13 @@ describe('BrowserFind result ownership', () => {
     vi.useFakeTimers()
     const first = createWebviewRef()
     const { rerender } = render(
-      <BrowserFind isOpen onClose={vi.fn()} webviewRef={first.ref} guestGeneration={1} />
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={1}
+      />
     )
     fireEvent.change(screen.getByPlaceholderText('Find in page...'), {
       target: { value: 'needle' }
@@ -228,17 +276,72 @@ describe('BrowserFind result ownership', () => {
     act(() => vi.advanceTimersByTime(250))
     act(() => first.found(1, 1, 2))
     rerender(
-      <BrowserFind isOpen={false} onClose={vi.fn()} webviewRef={first.ref} guestGeneration={1} />
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen={false}
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={1}
+      />
     )
     const second = createWebviewRef()
     first.ref.current = second.ref.current
     rerender(
-      <BrowserFind isOpen={false} onClose={vi.fn()} webviewRef={first.ref} guestGeneration={2} />
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen={false}
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={2}
+      />
     )
     act(() => vi.advanceTimersByTime(250))
     expect(second.findInPage).not.toHaveBeenCalled()
-    rerender(<BrowserFind isOpen onClose={vi.fn()} webviewRef={first.ref} guestGeneration={2} />)
+    rerender(
+      <BrowserFind
+        browserPageId="page-1"
+        isOpen
+        onClose={vi.fn()}
+        webviewRef={first.ref}
+        guestGeneration={2}
+      />
+    )
     expect(second.findInPage).toHaveBeenCalledExactlyOnceWith('needle', { findNext: true })
     expect(screen.queryByText('1 of 2')).toBeNull()
+  })
+
+  it('closes Find when Escape is forwarded from the matching guest only', () => {
+    const previousApi = (window as { api?: unknown }).api
+    let listener: ((args: { browserPageId: string }) => void) | null = null
+    const unsubscribe = vi.fn()
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        browser: {
+          onGuestEscape: vi.fn((cb: (args: { browserPageId: string }) => void) => {
+            listener = cb
+            return unsubscribe
+          })
+        }
+      }
+    })
+    try {
+      const onClose = vi.fn()
+      const webview = createWebviewRef()
+      const { unmount } = render(
+        <BrowserFind browserPageId="page-1" isOpen onClose={onClose} webviewRef={webview.ref} />
+      )
+
+      act(() => listener?.({ browserPageId: 'page-2' }))
+      expect(onClose).not.toHaveBeenCalled()
+
+      act(() => listener?.({ browserPageId: 'page-1' }))
+      expect(onClose).toHaveBeenCalledTimes(1)
+
+      unmount()
+      expect(unsubscribe).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
   })
 })
