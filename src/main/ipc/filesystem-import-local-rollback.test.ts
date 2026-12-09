@@ -12,6 +12,7 @@ const { lstatMock, mkdirMock, openMock, readdirMock, rmMock, unlinkMock } = vi.h
   unlinkMock: vi.fn()
 }))
 
+vi.mock('../copy-into-self-guard', () => ({ assertNotCopyIntoSelf: vi.fn(async () => {}) }))
 vi.mock('node:fs/promises', () => ({
   lstat: lstatMock,
   mkdir: mkdirMock,

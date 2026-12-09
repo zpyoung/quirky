@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, rm, unlink } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { assertNotCopyIntoSelf } from '../copy-into-self-guard'
 
 /**
  * Pre-scan a directory tree for symlinks. Returns true if any symlink
@@ -24,6 +25,8 @@ export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
 }
 
 export async function recursiveCopyDir(srcDir: string, destDir: string): Promise<void> {
+  // The walk reads the destination as it grows, so a copy into the source never ends.
+  await assertNotCopyIntoSelf(srcDir, await lstat(srcDir, { bigint: true }), destDir)
   // A failed exclusive mkdir gives us no ownership to roll back.
   await mkdir(destDir, { recursive: false })
   try {
