@@ -1,7 +1,12 @@
 import { titleShowsNoAgent } from '../../../../shared/agent-detection'
 import type { AgentType } from '../../../../shared/agent-status-types'
-import { resolveCompatibleAgentTypeForOwner } from '../../../../shared/agent-title-owner'
+import {
+  resolveCompatibleAgentTypeForOwner,
+  shareCompatibleTitleIdentityGroup
+} from '../../../../shared/agent-title-owner'
+import { titlePresentsAgent } from '../../../../shared/agent-title-evidence'
 import { isClaudeIdentityFrameTitle } from '../../../../shared/terminal-title-agent-type'
+import type { TerminalAgent } from '../../../../shared/terminal-agent'
 import type { PaneForegroundAgentEntry } from '@/store/slices/pane-foreground-agent'
 
 const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
@@ -33,6 +38,16 @@ export function resolveTitleDerivedAgentType(
 ): AgentType | null {
   const agentType = TITLE_AGENT_LABEL_TO_TYPE[label] ?? 'unknown'
   if (agentType !== 'claude') {
+    // Why: a name inside another agent's task text is a mention, not a claim on its pane.
+    const knownOwner = ownerAgentType && ownerAgentType !== 'unknown' ? ownerAgentType : null
+    if (
+      knownOwner &&
+      agentType !== 'unknown' &&
+      !shareCompatibleTitleIdentityGroup(agentType, knownOwner) &&
+      !titlePresentsAgent(title, agentType as TerminalAgent)
+    ) {
+      return null
+    }
     return agentType
   }
   // Why: Claude's task-title spinner heuristic has no provider identity. In

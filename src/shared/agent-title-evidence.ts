@@ -9,6 +9,9 @@ import {
   HERMES_AGENT_NAME_RE,
   containsAgentSpinnerGlyph,
   isClaudeIdentityFrameSegment,
+  isCursorAgentTitle,
+  isPiAgentTitle,
+  isClaudeIdentityFrameTitle,
   isClaudeManagementTitle,
   isCursorNativeAgentTitle,
   titleHasAgentName
@@ -329,6 +332,44 @@ function collectAnchoredNames(
   }
 
   return [...anchored]
+}
+
+const TITLE_STATUS_WORD_TAIL_RE =
+  /\s+(?:ready|idle|done|working|thinking|running|waiting|blocked)(?:\s*-\s*action required)?$|\s*-\s*action required$/i
+
+const TITLE_FRAME_HEAD_RE = /^(.+?)(?::|\s[—–]\s)/u
+
+function agentForIdentityFrame(segment: string): TerminalAgent | null {
+  const undecorated = stripBareNameDecoration(segment)
+  const head = TITLE_FRAME_HEAD_RE.exec(undecorated)
+  // Why the delimiter: `Codex: fix cursor offsets` frames its text under the name, while a name
+  // later in a sentence is only a mention.
+  if (head) {
+    const named = agentForBareName(head[1])
+    if (named) {
+      return named
+    }
+  }
+  return agentForBareName(undecorated.replace(TITLE_STATUS_WORD_TAIL_RE, ''))
+}
+
+/**
+ * Whether `title` presents `agent` itself: an anchored name, the agent's own sigil, or its name
+ * heading the title. A name inside task text is only a mention, so it never takes a pane from
+ * its known owner. Claude keeps its own frame because its sigils are generic activity marks.
+ */
+export function titlePresentsAgent(title: string, agent: TerminalAgent): boolean {
+  if (agent === 'claude') {
+    return isClaudeIdentityFrameTitle(title)
+  }
+  const evidence = collectAgentTitleEvidence(title)
+  return (
+    evidence.anchoredNames.includes(agent) ||
+    evidence.vendorMarkers.includes(agent) ||
+    (agent === 'cursor' && isCursorAgentTitle(title)) ||
+    ((agent === 'pi' || agent === 'omp') && isPiAgentTitle(title)) ||
+    getEvidenceTitleSegments(title).some((segment) => agentForIdentityFrame(segment) === agent)
+  )
 }
 
 /** Collects every identity signal in `title` and ranks them by class, never by declaration order. */
