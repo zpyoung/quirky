@@ -578,7 +578,11 @@
           "4e50c7bc03": "assignee",
           "66256a73b3": "status",
           "712c5abdbf": "label",
-          "7bf3a6e5ac": "author"
+          "7bf3a6e5ac": "author",
+          "authorCount_one": "{{count}} author",
+          "authorCount_other": "{{count}} authors",
+          "labelCount_one": "{{count}} label",
+          "labelCount_other": "{{count}} labels"
         },
         "githubIssueCloseReasons": {
           "completed": {
