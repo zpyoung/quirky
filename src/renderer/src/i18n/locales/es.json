@@ -19105,7 +19105,14 @@
       "warning": "Advertencia",
       "caution": "Precaución"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "Actualiza Quirky en {{host}} para elegir modelos y nivel de esfuerzo aquí.",
+      "thisHost": "este host"
+    },
     "automations": {
+      "chatHostUpdate": "Actualiza Quirky en este host para guardar una automatización de chat.",
+      "runChatNotOpen": "El chat de la ejecución ya no está abierto.",
+      "launchPicksFreshSession": "Estas opciones se aplican al iniciar una sesión nueva.",
       "runTerminalUnavailable": "La terminal de ejecución no está disponible."
     },
     "jiraIssueTitleField": {

@@ -19117,7 +19117,14 @@
       "warning": "警告",
       "caution": "注意"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "请更新{{host}}上的 Quirky，以便在此选择模型和推理强度。",
+      "thisHost": "此主机"
+    },
     "automations": {
+      "chatHostUpdate": "请更新此主机上的 Quirky，以保存聊天自动化。",
+      "runChatNotOpen": "本次运行的聊天已关闭。",
+      "launchPicksFreshSession": "这些选项在启动新会话时生效。",
       "runTerminalUnavailable": "运行终端不可用。"
     },
     "jiraIssueTitleField": {
