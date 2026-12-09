@@ -128,6 +128,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'loop show': { verb: 'loops:get' },
   'loop steer': { verb: 'loops:steer' },
   'loop stop': { verb: 'loops:stop' },
+  'mcp *': { excluded: 'local-admin' },
   'mouse *': { excluded: 'gui' },
   network: { excluded: 'gui' },
   'notifications dismiss': { verb: 'notification.dismiss' },

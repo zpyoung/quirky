@@ -79,17 +79,6 @@ export function buildCapabilitySettingsSections({
       }),
       group: 'capabilities'
     },
-    {
-      id: 'mcp-servers',
-      title: translate('components.settings.mcpServers.navTitle', 'MCP Servers'),
-      description: translate(
-        'components.settings.mcpServers.navDescription',
-        'Servers this host gives the agent terminals it starts.'
-      ),
-      icon: Server,
-      searchEntries: getMcpServersPaneSearchEntries(),
-      group: 'capabilities'
-    },
     // Why: only surfaced once Linear is connected — a capability that needs a
     // linked provider before the agent skill has anything to act on.
     ...(isLinearConnected
@@ -117,6 +106,17 @@ export function buildCapabilitySettingsSections({
       ),
       icon: Users,
       searchEntries: getPeersPaneSearchEntries(),
+      group: 'capabilities'
+    },
+    {
+      id: 'mcp-servers',
+      title: translate('components.settings.mcpServers.navTitle', 'MCP Servers'),
+      description: translate(
+        'components.settings.mcpServers.navDescription',
+        'Servers this host gives the agent terminals it starts.'
+      ),
+      icon: Server,
+      searchEntries: getMcpServersPaneSearchEntries(),
       group: 'capabilities'
     },
     ...(showDesktopOnlySettings

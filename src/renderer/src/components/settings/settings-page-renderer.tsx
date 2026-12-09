@@ -136,10 +136,10 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                   {renderAgentsSettingsSection(context)}
                   {renderAccountsSettingsSection(context)}
                   {renderOrchestrationSettingsSection(context)}
-                  {renderMcpServersSettingsSection(context)}
                   {renderLinearSettingsSection(context)}
                   {model.isWebClient ? null : <AvatarSettingsSection />}
                   {renderPeersSettingsSection(context)}
+                  {renderMcpServersSettingsSection(context)}
                   {renderDesktopCapabilitySettingsSections(context)}
                   {renderSetupGuideSettingsSection(context)}
                   {renderGeneralSettingsSection(context)}

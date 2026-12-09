@@ -50,6 +50,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   managedRuntime: 'host',
   managedServer: 'host',
   markdown: 'host',
+  mcpServers: 'host',
   mobileRelay: 'host',
   mobileWeb: 'host',
   nativeChat: 'host',
