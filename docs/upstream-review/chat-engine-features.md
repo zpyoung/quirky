@@ -39,10 +39,11 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 
 ## Restart survival
 
-| Feature                | Origin | Source                                                     | Notes                                                                                                                                   |
-| ---------------------- | ------ | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Provider relay host    | Ported | [Orca #47229](https://github.com/stablyai/orca/pull/47229) | The terminal daemon can keep an agent and replay its output.                                                                            |
-| Codex restart survival | Ported | [Orca #47783](https://github.com/stablyai/orca/pull/47783) | A working desktop Codex chat reattaches to the same app-server and replays output. Hosts without relay support still use normal resume. |
+| Feature                 | Origin | Source                                                     | Notes                                                                                                                                                                       |
+| ----------------------- | ------ | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider relay host     | Ported | [Orca #47229](https://github.com/stablyai/orca/pull/47229) | The terminal daemon can keep an agent and replay its output.                                                                                                                |
+| Codex restart survival  | Ported | [Orca #47783](https://github.com/stablyai/orca/pull/47783) | A working desktop Codex chat reattaches to the same app-server and replays output. Hosts without relay support still use normal resume.                                     |
+| Claude restart survival | Ported | [Orca #47819](https://github.com/stablyai/orca/pull/47819) | A working desktop Claude chat keeps its Claude Code process and outstanding permissions. When a daemon cannot keep it, Quirky resumes from the Claude transcript as before. |
 
 ## Upstream items looked at and not taken
 
