@@ -80,8 +80,8 @@ function EditorPanelInner({
     [activeFile]
   )
   const editorDrafts = useAppStore(editorDraftSelector)
-  const settings = useAppStore((s) => s.settings)
-  const markdownReviewNotesEnabled = isMarkdownReviewNotesEnabled(settings)
+  const diffDefaultView = useAppStore((s) => s.settings?.diffDefaultView)
+  const markdownReviewNotesEnabled = useAppStore((s) => isMarkdownReviewNotesEnabled(s.settings))
   const panelRef = useRef<HTMLDivElement>(null)
   const [copiedPathToast, setCopiedPathToast] = useState<{ fileId: string; token: number } | null>(
     null
@@ -107,13 +107,13 @@ function EditorPanelInner({
     },
     [clearCopiedPathToastResetTimer]
   )
-  const [sideBySide, setSideBySide] = useState(settings?.diffDefaultView === 'side-by-side')
-  const [prevDiffView, setPrevDiffView] = useState(settings?.diffDefaultView)
+  const [sideBySide, setSideBySide] = useState(diffDefaultView === 'side-by-side')
+  const [prevDiffView, setPrevDiffView] = useState(diffDefaultView)
 
-  if (settings?.diffDefaultView !== prevDiffView) {
-    setPrevDiffView(settings?.diffDefaultView)
-    if (settings?.diffDefaultView !== undefined) {
-      setSideBySide(settings.diffDefaultView === 'side-by-side')
+  if (diffDefaultView !== prevDiffView) {
+    setPrevDiffView(diffDefaultView)
+    if (diffDefaultView !== undefined) {
+      setSideBySide(diffDefaultView === 'side-by-side')
     }
   }
 
