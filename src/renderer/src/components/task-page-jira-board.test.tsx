@@ -39,6 +39,7 @@ describe('TaskPageJiraBoard', () => {
   ): string {
     return renderToStaticMarkup(
       <TaskPageJiraBoard
+        columnOrderScopeKey="test-board"
         formatUpdatedAt={() => '2d'}
         getStatusTone={() => 'tone-class'}
         issues={issues}
@@ -92,6 +93,7 @@ describe('TaskPageJiraBoard', () => {
     const updating = issue('STA-9', todo)
     const markup = renderToStaticMarkup(
       <TaskPageJiraBoard
+        columnOrderScopeKey="test-board"
         formatUpdatedAt={() => '2d'}
         getStatusTone={() => 'tone-class'}
         issues={[updating]}
