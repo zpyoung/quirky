@@ -25,7 +25,12 @@ function installWorkerNamespaces(
   filterUrl: typeof navigationUrlFilter,
   events: typeof navigationEvents
 ): () => Promise<void> {
-  const { bind: bindEvent, ready } = bindEvents(boot.endpoint, boot.token, boot.proofPrefix ?? '')
+  const { bind: bindEvent, ready } = bindEvents(
+    boot.endpoint,
+    boot.token,
+    boot.proofPrefix ?? '',
+    boot.webNavigation ? events.map((name) => `webNavigation.${name}` as const) : []
+  )
   const onCommand = bindEvent('commands.onCommand')
   const onInstalled = bindEvent('runtime.onInstalled')
   const onMenuClicked = boot.contextMenus ? bindEvent('contextMenus.onClicked') : null

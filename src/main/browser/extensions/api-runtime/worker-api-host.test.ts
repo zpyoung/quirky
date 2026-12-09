@@ -319,14 +319,10 @@ describe('extension worker protocol', () => {
     expect(fixture.readTabs).not.toHaveBeenCalled()
   })
 
-  it('requires declared permissions on navigation queries, streams and management calls', async () => {
+  it('requires declared permissions on navigation queries and management calls', async () => {
     const fixture = sessionFixture()
     fixture.load(grant('/profile/one', firstToken, ['tabs']))
     expect(await json(fixture.call('webNavigation.getAllFrames', [{ tabId: 1 }]))).toEqual({
-      ok: false,
-      error: 'The webNavigation permission is required'
-    })
-    expect(await json(fixture.call('webNavigation.events', []))).toEqual({
       ok: false,
       error: 'The webNavigation permission is required'
     })
