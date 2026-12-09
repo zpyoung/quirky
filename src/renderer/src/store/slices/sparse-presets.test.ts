@@ -24,7 +24,7 @@ globalThis.window = { api: mockApi }
 
 function createTestStore() {
   return create<AppState>()(
-    (...a) => ({ repos: [], ...createSparsePresetsSlice(...a) }) as AppState
+    (...a) => ({ repos: [], ...createSparsePresetsSlice(...a) }) as unknown as AppState
   )
 }
 
