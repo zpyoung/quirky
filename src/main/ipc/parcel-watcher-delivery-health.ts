@@ -66,7 +66,10 @@ export class WatcherDeliveryHealthMonitor {
   private schedule(delayMs: number): void {
     this.timer = setTimeout(() => {
       this.timer = null
-      this.rescanLive()
+      if (this.rescanLive() === 0) {
+        this.reset()
+        return
+      }
       if (this.stalled) {
         this.schedule(Math.min(delayMs * 2, CANARY_STALL_BACKOFF_MAX_MS))
       }
@@ -74,12 +77,13 @@ export class WatcherDeliveryHealthMonitor {
     this.timer.unref?.()
   }
 
-  private rescanLive(): void {
+  private rescanLive(): number {
     const live = Array.from(this.records.values()).filter(
       (record) => !record.pendingSubscribe && !record.interrupted
     )
     for (const record of live) {
       record.hooks.onOverflow?.()
     }
+    return live.length
   }
 }
