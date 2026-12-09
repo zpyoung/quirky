@@ -21,7 +21,7 @@ export async function runClaudePastedCodeLogin(
       signal: channel.signal,
       browser: browser.path,
       keepStdinOpen: true,
-      onStdout: (chunk, write) => {
+      onStdout: (chunk, sendCode) => {
         if (prompted) {
           return
         }
@@ -35,7 +35,7 @@ export async function runClaudePastedCodeLogin(
           void channel.nextCode.then(
             (code) => {
               if (!channel.signal.aborted) {
-                write(`${code}\n`)
+                sendCode(`${code}\n`)
               }
             },
             () => {}
