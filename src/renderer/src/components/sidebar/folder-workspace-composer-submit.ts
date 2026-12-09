@@ -7,6 +7,18 @@ import { shouldApplyWorkspaceSourceAutoName } from '../../../../shared/new-works
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import {
+  agentLaunchOverridesToSessionOptionValues,
+  type AgentLaunchOverrides,
+  type AgentLaunchOptionSelection
+} from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import { resolveAgentPickerOverrides } from '../../../../shared/agent-launch-picker-defaults'
+import { applyAgentLaunchPermissionArgs } from '../../../../shared/agent-launch-picker-permissions'
+import { narrowStructuredLaunchSeedOptions } from '../../../../shared/native-chat-session-option-defaults'
+import {
+  holdStructuredLaunchPicksForRequest,
+  dropStructuredLaunchPicksForRequest
+} from '@/lib/structured-agent-session-launch-registry-request-picks'
 import type { LaunchSource } from '../../../../shared/agent-kind'
 import type { TaskSourceContext } from '../../../../shared/task-source-context'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -51,6 +63,9 @@ type SubmitFolderWorkspaceCreateParams = {
   linkedTaskSourceContext?: TaskSourceContext | null
   note: string
   quickAgent: TuiAgent | null
+  requestedSurface?: 'chat'
+  launchOverrides?: AgentLaunchOverrides
+  launchDefault?: AgentLaunchOptionSelection
   autoRenameBranchFromWork: boolean | undefined
   agentCmdOverrides: Record<string, string> | undefined
   agentArgs?: string | null
@@ -71,9 +86,12 @@ export async function submitFolderWorkspaceCreate({
   linkedTaskSourceContext,
   note,
   quickAgent,
+  requestedSurface,
+  launchOverrides,
+  launchDefault,
   autoRenameBranchFromWork,
   agentCmdOverrides,
-  agentArgs,
+  agentArgs: configuredAgentArgs,
   agentEnv,
   terminalWindowsShell,
   launchSource = 'sidebar',
@@ -100,6 +118,19 @@ export async function submitFolderWorkspaceCreate({
   // `quirky-ide` rename must not be applied for remote launches.
   const launchIsRemote = Boolean(projectGroup.connectionId)
   const launchShell = resolveExecutionHostAgentStartupShell(launchHost, terminalWindowsShell)
+  const terminalOptions =
+    requestedSurface === 'chat' || launchIsRemote
+      ? undefined
+      : resolveAgentPickerOverrides(launchDefault, launchOverrides)
+  const sessionOptions = agentLaunchOverridesToSessionOptionValues(terminalOptions)
+  const agentArgs =
+    quickAgent && terminalOptions?.optionValues?.permissionMode !== undefined
+      ? applyAgentLaunchPermissionArgs(
+          quickAgent,
+          terminalOptions.optionValues.permissionMode,
+          configuredAgentArgs ?? ''
+        )
+      : configuredAgentArgs
   const startupPlan =
     quickAgent && launchPlatform && linkedWorkItem
       ? buildFolderWorkspaceLinkedStartupPlan({
@@ -109,6 +140,7 @@ export async function submitFolderWorkspaceCreate({
           agentCmdOverrides,
           agentArgs,
           agentEnv,
+          sessionOptions,
           platform: launchPlatform,
           shell: launchShell,
           isRemote: launchIsRemote
@@ -120,6 +152,8 @@ export async function submitFolderWorkspaceCreate({
             cmdOverrides: agentCmdOverrides ?? {},
             agentArgs,
             agentEnv,
+            sessionOptions,
+            ...(terminalOptions ? { includeSessionOptionCatalogDefaults: false } : {}),
             platform: launchPlatform,
             shell: launchShell,
             isRemote: launchIsRemote,
@@ -134,6 +168,10 @@ export async function submitFolderWorkspaceCreate({
     ? planAgentSessionLaunch(useAppStore.getState(), {
         requestId: newAgentLaunchRequestId(),
         agent: quickAgent,
+        ...(requestedSurface ? { requestedSurface } : {}),
+        ...(requestedSurface === 'chat' && !(launchDraftPrompt ?? note).trim()
+          ? { draft: true as const }
+          : {}),
         workspace: {
           kind: 'folder',
           runtimeEnvironmentId,
@@ -208,12 +246,25 @@ export async function submitFolderWorkspaceCreate({
     }
     const structuredLaunchAccepted = structuredLaunch
     if (plan?.route === 'structured-native-chat') {
-      beginStructuredAgentSessionProvisionalLaunch({
+      const picks = narrowStructuredLaunchSeedOptions(
+        agentLaunchOverridesToSessionOptionValues(launchOverrides)
+      )
+      if (picks) {
+        holdStructuredLaunchPicksForRequest(plan.requestId, picks)
+      }
+      const launch = beginStructuredAgentSessionProvisionalLaunch({
         plan,
         hooks: {},
         target: { worktreeId: folderWorkspaceKey(workspace.id) },
         beforeOpen: revealWorkspace
       })
+      const release = () => dropStructuredLaunchPicksForRequest(plan.requestId)
+      if (launch) {
+        void launch.settlement.then(release, release)
+      } else {
+        release()
+        revealWorkspace()
+      }
     } else {
       revealWorkspace()
     }

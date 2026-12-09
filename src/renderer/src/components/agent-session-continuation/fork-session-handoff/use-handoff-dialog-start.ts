@@ -9,6 +9,7 @@ import { useAppStore } from '@/store'
 import type { ForkSessionHandoffIncludeToggles } from '../../../../../shared/fork-session-handoff/handoff-settings-types'
 import type { ForkHandoffRelationship } from '../../../../../shared/fork-session-handoff/session-lineage-types'
 import type { TuiAgent } from '../../../../../shared/tui-agent'
+import type { AgentLaunchOverrides } from '../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { clearHandoffDraft, type HandoffDraftSourceIdentity } from './handoff-draft-preservation'
 import {
   createAndSelectInlineHandoffTarget,
@@ -25,6 +26,7 @@ type UseHandoffDialogStartArgs = {
   request: AgentSessionContinuationRequest | null
   forkSource: ForkSessionHandoffSource | undefined
   selectedAgent: TuiAgent | null
+  launchOverrides?: AgentLaunchOverrides
   target: HandoffTargetResolution | null
   compositionInputs: HandoffBriefInputs | null
   previewPhase: HandoffPreviewPhase
@@ -89,6 +91,7 @@ export function useHandoffDialogStart(args: UseHandoffDialogStartArgs): () => Pr
       }
       const result = await launchForkSessionHandoff({
         agent: args.selectedAgent,
+        ...(args.launchOverrides ? { launchOverrides: args.launchOverrides } : {}),
         briefText: assembleHandoffBriefForSend(bodyResolution.body),
         target: launchTarget,
         groupId: args.request.groupId ?? null,

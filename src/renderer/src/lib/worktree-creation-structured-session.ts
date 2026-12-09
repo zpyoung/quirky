@@ -1,3 +1,9 @@
+import { agentLaunchOverridesToSessionOptionValues } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import { narrowStructuredLaunchSeedOptions } from '../../../shared/native-chat-session-option-defaults'
+import {
+  holdStructuredLaunchPicksForRequest,
+  dropStructuredLaunchPicksForRequest
+} from '@/lib/structured-agent-session-launch-registry-request-picks'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree, type ActivateAndRevealResult } from '@/lib/worktree-activation'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session-launch-plan'
@@ -84,6 +90,11 @@ export async function launchStructuredWorktreeSession(
   // keeps a retry from re-resolving against a host that has changed since.
   const plan = adoptAgentSessionLaunchVerdict({
     route: args.agentLaunchRoute,
+    ...(args.request.requestedSurface ? { requestedSurface: args.request.requestedSurface } : {}),
+    ...(args.request.requestedSurface === 'chat' &&
+    !(args.request.launchDraftPrompt ?? args.request.quickPrompt).trim()
+      ? { draft: true as const }
+      : {}),
     // One create is one user action: a retry of it re-delivers the same request.
     requestId: args.creationId,
     agent,
@@ -98,6 +109,12 @@ export async function launchStructuredWorktreeSession(
     }
   })
   try {
+    const picks = narrowStructuredLaunchSeedOptions(
+      agentLaunchOverridesToSessionOptionValues(args.request.launchOverrides)
+    )
+    if (picks) {
+      holdStructuredLaunchPicksForRequest(plan.requestId, picks)
+    }
     const launch = beginStructuredAgentSessionProvisionalLaunch({
       plan,
       hooks: { signal: abandoned.signal },
@@ -134,8 +151,13 @@ export async function launchStructuredWorktreeSession(
     ownershipTransferred = launch !== null
     if (launch) {
       primaryTabId = launch.tab?.id ?? primaryTabId
+      const release = () => dropStructuredLaunchPicksForRequest(plan.requestId)
+      void launch.settlement.then(release, release)
+    } else {
+      dropStructuredLaunchPicksForRequest(plan.requestId)
     }
   } catch (error) {
+    dropStructuredLaunchPicksForRequest(plan.requestId)
     // Why: nothing awaits this creation's caller, so an escaped throw would strand the panel
     // mid-create.
     console.error('worktree create: structured chat tab failed to open', args.worktreeId, error)

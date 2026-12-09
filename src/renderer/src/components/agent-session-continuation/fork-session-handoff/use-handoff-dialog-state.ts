@@ -1,3 +1,4 @@
+import type { AgentLaunchOverrides } from '../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type {
@@ -101,6 +102,7 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
   const [createMode, setCreateMode] = useState(false)
   const [createName, setCreateName] = useState('')
   const [createBaseBranch, setCreateBaseBranch] = useState('')
+  const [launchOverrides, setLaunchOverrides] = useState<AgentLaunchOverrides>()
   const [operationError, setOperationError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [waitRequested, setWaitRequested] = useState(false)
@@ -234,6 +236,7 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
   const [seededSession, setSeededSession] = useState<typeof openSession>(null)
   if (openSession !== seededSession) {
     setSeededSession(openSession)
+    setLaunchOverrides(undefined)
     if (openSeed) {
       setTargetWorktreeId(openSeed.targetWorktreeId)
       setContextMode('focused')
@@ -332,12 +335,16 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
       setTargetWorktreeId(worktreeId)
       setCreateMode(false)
       setOperationError(null)
+      setLaunchOverrides(undefined)
       changeControl({ type: 'target-changed' })
     },
     [changeControl]
   )
   const selectAgent = useCallback(
-    (agent: TuiAgent | null) => setSelectedAgent(agent),
+    (agent: TuiAgent | null, overrides?: AgentLaunchOverrides) => {
+      setSelectedAgent(agent)
+      setLaunchOverrides(overrides)
+    },
     [setSelectedAgent]
   )
   const editPreview = useCallback((value: string) => {
@@ -423,6 +430,7 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     request,
     forkSource,
     selectedAgent,
+    launchOverrides,
     target,
     compositionInputs,
     previewPhase,
@@ -470,6 +478,7 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     setRelationship,
     agents,
     selectedAgent,
+    launchOverrides,
     selectAgent,
     detectingAgents,
     agentDetectionFailed,

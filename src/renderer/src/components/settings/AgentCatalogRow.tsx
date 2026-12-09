@@ -84,6 +84,7 @@ export type AgentCatalogRowProps = {
   /** Absent for agents without a configurable permission mode on this host. */
   permission?: AgentRowPermission
   environmentEditor?: React.ReactNode
+  modelDefault?: React.ReactNode
 }
 
 export function AgentCatalogRow({
@@ -107,6 +108,7 @@ export function AgentCatalogRow({
   sessionSourceHome,
   environmentNames,
   environmentEditor,
+  modelDefault,
   permission
 }: AgentCatalogRowProps): React.JSX.Element {
   const envSummary = environmentNames?.join(' ') ?? stringifyAgentDefaultEnvDraft(envOverride)
@@ -160,6 +162,7 @@ export function AgentCatalogRow({
             {argsOverride && <span className="ml-1.5 text-foreground/70">{argsOverride}</span>}
             {envSummary && <span className="ml-1.5 text-foreground/60">{envSummary}</span>}
           </div>
+          {modelDefault && <div className="mt-2">{modelDefault}</div>}
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">

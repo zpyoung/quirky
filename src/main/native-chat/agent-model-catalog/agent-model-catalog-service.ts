@@ -61,6 +61,7 @@ export type AgentModelCatalogService = {
     waitForListing?: boolean
     /** Answer only from the saved entry and held reason; start, join or re-check no listing. */
     savedOnly?: boolean
+    refresh?: true
   }) => Promise<AgentSessionModelCatalogResult>
   /** Incoming listing ids, checking only a launch-added row against the pinned account. */
   retainedLiveModelIds: (
@@ -258,7 +259,12 @@ export function createAgentModelCatalogService(
       }
       // Past its TTL, only the probe re-derives a held reason. The reason is served meanwhile;
       // only a read that asks waits for the probe's answer.
-      if (probe && home && !lifetime.signal.aborted && deps.store.heldReasonDue(fingerprint)) {
+      if (
+        probe &&
+        home &&
+        !lifetime.signal.aborted &&
+        (params.refresh || deps.store.heldReasonDue(fingerprint))
+      ) {
         const probing = deps.store.refresh(
           fingerprint,
           params.agent,
@@ -272,14 +278,27 @@ export function createAgentModelCatalogService(
         return answer(deps.store.get(fingerprint))
       }
       // Without an entry, answer from any running listing instead of starting a second one.
-      let listing = !entry && home ? deps.store.pendingListing(fingerprint) : null
+      let listing =
+        home && (!entry || params.waitForListing) ? deps.store.pendingListing(fingerprint) : null
       if (probe && home && !lifetime.signal.aborted) {
         if (entry && deps.store.shouldRefresh(fingerprint)) {
-          void deps.store.refresh(fingerprint, params.agent, probe, listWith(probe, home, folder))
+          listing = deps.store.refresh(
+            fingerprint,
+            params.agent,
+            probe,
+            listWith(probe, home, folder)
+          )
         } else if (!entry && !listing && !deps.store.hasActiveFailure(fingerprint)) {
           void deps.store.refresh(fingerprint, params.agent, probe, listWith(probe, home, folder))
           listing = deps.store.pendingListing(fingerprint)
         }
+      }
+      if (entry && listing) {
+        if (!params.waitForListing) {
+          return answer(entry, { listingInProgress: true })
+        }
+        await listing
+        return answer(deps.store.get(fingerprint))
       }
       if (!entry) {
         if (!listing) {

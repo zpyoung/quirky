@@ -16,6 +16,7 @@ import { getAgentCatalog, AgentIcon, ChatProviderIcon } from '@/lib/agent-catalo
 import { useAppStore } from '@/store'
 import { useOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { LaunchSource } from '../../../../shared/agent-kind'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
@@ -139,7 +140,7 @@ export function useTabAgentMenuLaunch({
   )
 
   const runLaunch = useCallback(
-    (row: NewTabAgentMenuRow) => {
+    (row: NewTabAgentMenuRow, launchOverrides?: AgentLaunchOverrides) => {
       if (disabled || row.kind === 'chat-unavailable') {
         return
       }
@@ -150,6 +151,7 @@ export function useTabAgentMenuLaunch({
           focusIntent: captureNativeChatComposerFocusIntent(),
           ...(row.executionHostId ? { selectedExecutionHostId: row.executionHostId } : {}),
           ...(row.engine !== null ? { engine: row.engine } : {}),
+          ...(launchOverrides ? { launchOverrides } : {}),
           ...(prompt !== undefined ? { prompt } : {}),
           ...(promptDelivery !== undefined ? { promptDelivery } : {}),
           ...(launchSource !== undefined ? { launchSource } : {}),
@@ -173,6 +175,7 @@ export function useTabAgentMenuLaunch({
           requestedSurface: 'terminal',
           selectedExecutionHostId: row.executionHostId,
           agent: row.agent,
+          ...(launchOverrides ? { launchOverrides } : {}),
           worktreeId,
           groupId,
           ...(prompt !== undefined ? { prompt } : {}),

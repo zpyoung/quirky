@@ -5,12 +5,17 @@ import { resolveTuiAgentLaunchArgs, resolveTuiAgentLaunchEnv } from './tui-agent
 import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
 import { hasExtraAgentArgs, mergeExtraAgentArgs } from './automation-extra-agent-args'
 import { resolveLocalWindowsAgentStartupShell } from './windows-terminal-shell'
+import { applyAgentLaunchPermissionArgs } from './agent-launch-picker-permissions'
 
 /** The settings slice a launch reads; hosts pass their whole `GlobalSettings` row. */
 export type AgentStartupSettings = Partial<
   Pick<
     GlobalSettings,
-    'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'terminalWindowsShell'
+    | 'agentCmdOverrides'
+    | 'agentDefaultArgs'
+    | 'agentDefaultEnv'
+    | 'terminalWindowsShell'
+    | 'agentLaunchDefaults'
   >
 >
 
@@ -24,6 +29,7 @@ export type AgentStartupPlanInputs = {
   shell: AgentStartupShell | undefined
   isRemote: boolean
   sessionOptions?: Record<string, SessionOptionValue>
+  includeSessionOptionCatalogDefaults?: false
   sessionOptionsOverrideAgentArgs: boolean
 }
 
@@ -51,7 +57,13 @@ export function resolveAgentStartupPlanInputs(args: {
   shell: AgentStartupShell | undefined
   sessionOptions?: Record<string, SessionOptionValue> | undefined
 }): AgentStartupPlanInputs {
-  const { agent, settings, platform, isRemote, sessionOptions } = args
+  const { agent, settings, platform, isRemote, sessionOptions: explicit } = args
+  const configured = isRemote ? undefined : settings.agentLaunchDefaults?.[agent]
+  const useConfigured =
+    configured?.model && (explicit?.model === undefined || explicit.model === configured.model)
+  const sessionOptions = useConfigured
+    ? { ...configured.optionValues, model: configured.model, ...explicit }
+    : explicit
   // A per-launch override wins over the Settings default; `null` is "no arguments", so this
   // tests for absence rather than falsiness.
   let agentArgs =
@@ -77,6 +89,13 @@ export function resolveAgentStartupPlanInputs(args: {
     }
     agentArgs = merged.agentArgs
   }
+  if (sessionOptions?.permissionMode !== undefined) {
+    agentArgs = applyAgentLaunchPermissionArgs(
+      agent,
+      sessionOptions.permissionMode,
+      agentArgs ?? ''
+    )
+  }
   return {
     agent,
     cmdOverrides: settings.agentCmdOverrides ?? {},
@@ -86,8 +105,9 @@ export function resolveAgentStartupPlanInputs(args: {
     shell,
     isRemote,
     ...(sessionOptions ? { sessionOptions } : {}),
+    ...(useConfigured ? { includeSessionOptionCatalogDefaults: false as const } : {}),
     // Why: session options are an explicit per-launch pick, so they outrank configured args —
     // without this the two spellings of the same flag both reach argv and the last one wins.
-    sessionOptionsOverrideAgentArgs: Boolean(sessionOptions)
+    sessionOptionsOverrideAgentArgs: typeof explicit?.model === 'string'
   }
 }
