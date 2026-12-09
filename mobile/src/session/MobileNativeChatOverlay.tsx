@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { MobileChatOutbox } from './MobileChatOutbox'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 import { useMobileNativeChatFoldReuse } from './mobile-native-chat-fold-reuse'
@@ -139,18 +140,19 @@ export function MobileNativeChatOverlay({
   })
   const trayWithAccessory = useMemo(
     () =>
-      composerAccessory
+      composerAccessory || controller.nativeChatOutbox?.cards.length
         ? {
             ...composerTray,
             content: (
               <>
                 {composerAccessory}
+                {controller.nativeChatOutbox ? <MobileChatOutbox outbox={controller.nativeChatOutbox} /> : null}
                 {composerTray.content}
               </>
             )
           }
         : composerTray,
-    [composerAccessory, composerTray]
+    [composerAccessory, composerTray, controller.nativeChatOutbox]
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
@@ -194,7 +196,7 @@ export function MobileNativeChatOverlay({
                     folded={folded}
                     status={session.status}
                     error={session.error}
-                    readFailedFinally={session.readFailedFinally === true}
+                    readFailedFinally={!controller.nativeChatOffline && session.readFailedFinally === true}
                     agent={controller.nativeChatAgent}
                     agentWorking={controller.nativeChatAgentWorking}
                     canStop={controller.nativeChatCanStop}
@@ -247,7 +249,7 @@ export function MobileNativeChatOverlay({
                     dictationMode={dictationMode}
                     onMicPressIn={onMicPressIn}
                     onMicPressOut={onMicPressOut}
-                    inputLockReason={inputLockReason}
+                    inputLockReason={controller.nativeChatOffline ? null : inputLockReason}
                     sendErrorMessage={sendErrorMessage}
                     onClearSendError={onClearSendError}
                     filePaths={controller.nativeChatFilePaths}

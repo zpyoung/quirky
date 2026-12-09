@@ -1,15 +1,19 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo } from 'react'
+import { z } from 'zod'
+import { createDurableFieldStore } from '../device-store/durable-field-store'
+import { randomV4Uuid } from '../platform/random-v4-uuid'
 import type { RpcClient } from '../transport/rpc-client'
 import { useMediaPicker } from '../platform/media-picker'
 import { uploadMobileAgentSessionAttachment } from './mobile-agent-session-attachment-upload'
-import { withScopeAttachments } from './mobile-native-chat-image-scope-state'
 import {
   uploadPickedNativeChatFiles,
   type PendingNativeChatFile
 } from './mobile-native-chat-file-attachment'
 
 type ShowToast = (message: string, durationMs?: number) => void
-type FilesByScope = Readonly<Record<string, readonly PendingNativeChatFile[]>>
+const storedFilesSchema = z.array(z.object({
+  id: z.string(), name: z.string(), mime: z.string(), byteLength: z.number(), path: z.string()
+}))
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
 
@@ -32,19 +36,18 @@ export function useMobileNativeChatFileAttachments(args: {
   showToast: ShowToast
 }): MobileNativeChatFileAttachments {
   const { client, sessionId, scopeKey, enabled, showToast } = args
-  const [filesByScope, setFilesByScope] = useState<FilesByScope>({})
+  const fileDrafts = useMemo(() => createDurableFieldStore({
+    namespace: 'chat-files',
+    empty: NO_FILES,
+    decode: (value): readonly PendingNativeChatFile[] | undefined => storedFilesSchema.safeParse(value).data,
+    encode: (files) => {
+      const uploaded = files.filter((file) => file.path !== null)
+      return uploaded.length ? uploaded : null
+    }
+  }), [])
   const picker = useMediaPicker()
-  const idCounter = useRef(0)
-  const files = (scopeKey ? filesByScope[scopeKey] : undefined) ?? NO_FILES
-
-  const updateScope = useCallback(
-    (
-      scope: string,
-      next: (current: readonly PendingNativeChatFile[]) => readonly PendingNativeChatFile[]
-    ) =>
-      setFilesByScope((prev) => withScopeAttachments(prev, scope, next(prev[scope] ?? NO_FILES))),
-    []
-  )
+  const files = fileDrafts.useValue(scopeKey)
+  const updateScope = fileDrafts.update
 
   const attachFiles = useCallback(async (): Promise<void> => {
     const scope = scopeKey
@@ -59,10 +62,7 @@ export function useMobileNativeChatFileAttachments(args: {
           name: file.name,
           base64: file.base64
         }),
-      nextId: () => {
-        idCounter.current += 1
-        return `file-${idCounter.current}`
-      },
+      nextId: randomV4Uuid,
       onPicked: (file) => updateScope(scope, (current) => [...current, file]),
       onStored: (id, stored) =>
         updateScope(scope, (current) =>
@@ -79,7 +79,7 @@ export function useMobileNativeChatFileAttachments(args: {
     (ids: readonly string[]) => {
       if (scopeKey) {
         const removed = new Set(ids)
-        updateScope(scopeKey, (current) => current.filter((file) => !removed.has(file.id)))
+        updateScope(scopeKey, (current) => current.filter((file) => !removed.has(file.id)), true)
       }
     },
     [scopeKey, updateScope]

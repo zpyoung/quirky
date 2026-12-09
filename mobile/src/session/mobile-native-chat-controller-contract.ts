@@ -24,6 +24,7 @@ import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-ba
 import type { MobileNativeChatPendingMessage } from './use-mobile-native-chat-drafts'
 import type { useMobileNativeChatSession } from './use-mobile-native-chat-session'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
+import type { MobileChatOutboxControls } from './use-mobile-chat-outbox'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 
 export type MobileNativeChatController = {
@@ -103,6 +104,8 @@ export type MobileNativeChatController = {
   /** Host-held queued drafts shown as cards above the composer (structured lane; any host
    *  that publishes them). */
   nativeChatQueued: MobileStructuredQueuedMessageControls
+  nativeChatOffline?: boolean
+  nativeChatOutbox?: MobileChatOutboxControls
   /** Running child work shown in a strip above the composer; null off the structured lane. */
   nativeChatBackgroundTasks: MobileStructuredBackgroundTasks | null
   nativeChatFilePaths: string[]

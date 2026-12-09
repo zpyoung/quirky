@@ -26,6 +26,7 @@ import {
 export type MobileNativeChatMessageSend = {
   /** Composer send that syncs the draft (clear on send, restore on rejection). */
   send: (text: string, images?: string[]) => Promise<boolean>
+  sendQueued: (text: string) => Promise<MobileNativeChatSendOutcome>
   /** Outcome-preserving variant: callers that pasted terminal input beforehand
    *  (image sends) must see 'unknown' to heal a possibly-orphaned paste. Such a
    *  caller passes its own `deadline` so the paste it already spent and this text
@@ -254,6 +255,18 @@ export function useMobileNativeChatMessageSend(args: {
   )
 
   // Boolean surface for callers with no pre-pasted input: 'unknown' stays true
+  const sendQueued = useCallback(async (text: string): Promise<MobileNativeChatSendOutcome> => {
+    const terminal = handleRef.current
+    if (!terminal || !acquireMobileNativeChatTerminalWrite(terminal)) {
+      return 'rejected'
+    }
+    try {
+      return await sendMessage(text, undefined, false, false)
+    } finally {
+      releaseMobileNativeChatTerminalWrite(terminal)
+    }
+  }, [handleRef, sendMessage])
+
   // (the send usually landed; the optimistic echo is already held unconfirmed).
   const send = useCallback(
     async (text: string, images?: string[]): Promise<boolean> =>
@@ -332,5 +345,5 @@ export function useMobileNativeChatMessageSend(args: {
     [client, deviceTokenRef, enabled, handleRef, sendMessage]
   )
 
-  return { send, sendWithOutcome, answerQuestion, dispatchCommand }
+  return { send, sendWithOutcome, sendQueued, answerQuestion, dispatchCommand }
 }

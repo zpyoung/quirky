@@ -1,4 +1,6 @@
 import { pendingSelectionTabId, withoutPendingHandle } from './pending-session-selection'
+import { discardClosedChatDraft } from './mobile-native-chat-draft-store'
+import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
 import {
   sessionTabClose,
   sessionTerminalClose,
@@ -10,6 +12,7 @@ import type { MobileSessionContentCreateActionsModel } from './use-mobile-sessio
 export function useMobileSessionCloseActions(scope: MobileSessionContentCreateActionsModel) {
   const {
     worktreeId,
+    hostId,
     client,
     setTerminals,
     terminalsRef,
@@ -149,6 +152,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
             next.delete(tab.id)
             return next
           })
+        }
+        if (tab.type === 'terminal' || tab.type === 'agent-session') {
+          const draftKey = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
+          if (draftKey) {
+            discardClosedChatDraft(draftKey)
+          }
         }
         const remainingTabs = sessionTabsRef.current.filter((candidate) => candidate.id !== tab.id)
         reconcileBufferedDraftsRef.current(sessionTabsRef.current, remainingTabs)

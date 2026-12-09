@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
+import { z } from 'zod'
+import { createDurableFieldStore } from '../device-store/durable-field-store'
 import { buildAgentTuiClearInputForText } from '../../../src/shared/agent-tui-input-clear'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
@@ -7,11 +9,7 @@ import {
   appendPendingNativeChatImages,
   type PendingNativeChatImage
 } from './mobile-native-chat-image-attachment'
-import {
-  NO_NATIVE_CHAT_IMAGE_ATTACHMENTS,
-  withScopeAttachments,
-  type MobileNativeChatImagesByScope
-} from './mobile-native-chat-image-scope-state'
+import { NO_NATIVE_CHAT_IMAGE_ATTACHMENTS } from './mobile-native-chat-image-scope-state'
 import {
   MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS,
   pasteMobileNativeChatImagePaths
@@ -95,6 +93,9 @@ export type MobileNativeChatImageAttachments = {
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
+const storedImagesSchema = z.array(z.object({
+  id: z.string(), path: z.string(), previewUri: z.string()
+}))
 
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms))
@@ -119,19 +120,25 @@ export function useMobileNativeChatImageAttachments({
   onError,
   sleep = defaultSleep
 }: Args): MobileNativeChatImageAttachments {
-  const [attachmentsByScope, setAttachmentsByScope] = useState<MobileNativeChatImagesByScope>({})
+  const imageDrafts = useMemo(() => createDurableFieldStore({
+    namespace: 'chat-images',
+    empty: NO_NATIVE_CHAT_IMAGE_ATTACHMENTS,
+    decode: (value) => storedImagesSchema.safeParse(value).data,
+    encode: (images) => images.length ? images : null
+  }), [])
   const idCounter = useRef(0)
-  const attachments =
-    (scopeKey ? attachmentsByScope[scopeKey] : undefined) ?? NO_NATIVE_CHAT_IMAGE_ATTACHMENTS
+  const attachments = imageDrafts.useValue(scopeKey)
 
   const addUploadedImages = useCallback(
     (scope: string, uploadedImages: Omit<PendingNativeChatImage, 'id'>[]) => {
-      setAttachmentsByScope((prev) => ({
-        ...prev,
-        [scope]: appendPendingNativeChatImages(prev[scope] ?? [], uploadedImages, idCounter)
-      }))
+      imageDrafts.update(scope, (previous) => {
+        for (const image of previous) {
+          idCounter.current = Math.max(idCounter.current, Number(image.id.slice(4)) || 0)
+        }
+        return appendPendingNativeChatImages(previous, uploadedImages, idCounter)
+      })
     },
-    []
+    [imageDrafts]
   )
 
   const { attachImage, isAttaching } = useMobileNativeChatImageUpload({
@@ -153,15 +160,9 @@ export function useMobileNativeChatImageAttachments({
       if (!scope) {
         return
       }
-      setAttachmentsByScope((prev) =>
-        withScopeAttachments(
-          prev,
-          scope,
-          (prev[scope] ?? []).filter((attachment) => attachment.id !== id)
-        )
-      )
+      imageDrafts.update(scope, (previous) => previous.filter((attachment) => attachment.id !== id), true)
     },
-    [scopeKey]
+    [imageDrafts, scopeKey]
   )
 
   const sendNativeChat = useCallback(
@@ -183,8 +184,7 @@ export function useMobileNativeChatImageAttachments({
       const sentAt = Date.now()
       try {
         const scope = scopeKey
-        const pendingImages =
-          (scope ? attachmentsByScope[scope] : undefined) ?? NO_NATIVE_CHAT_IMAGE_ATTACHMENTS
+        const pendingImages = attachments
         // Only stored files: one still uploading holds Send in the composer.
         const storedFiles = structuredNativeChat
           ? files.flatMap((file) =>
@@ -192,7 +192,7 @@ export function useMobileNativeChatImageAttachments({
             )
           : []
         if (structuredNativeChat && pendingImages.length + storedFiles.length > 0 && scope) {
-          if (!client || !enabled || connState !== 'connected') {
+          if (connState === 'connected' && (!client || !enabled)) {
             onError?.()
             onSendError('Message not sent (disconnected)')
             return false
@@ -205,13 +205,8 @@ export function useMobileNativeChatImageAttachments({
           )
           if (outcome !== 'rejected') {
             const sentIds = new Set(pendingImages.map((attachment) => attachment.id))
-            setAttachmentsByScope((prev) =>
-              withScopeAttachments(
-                prev,
-                scope,
-                (prev[scope] ?? []).filter((attachment) => !sentIds.has(attachment.id))
-              )
-            )
+            imageDrafts.update(scope, (previous) =>
+              previous.filter((attachment) => !sentIds.has(attachment.id)), true)
             onFilesSent?.(storedFiles.map((file) => file.id))
           }
           return outcome !== 'rejected'
@@ -221,7 +216,7 @@ export function useMobileNativeChatImageAttachments({
           // otherwise glue the stale image paste onto this message. Best-effort —
           // on failure the marker stays set and the text must not be submitted.
           const staleTerminal = activeHandleRef.current
-          if (staleTerminal && isMobileNativeChatInputStale(staleTerminal)) {
+          if (connState === 'connected' && staleTerminal && isMobileNativeChatInputStale(staleTerminal)) {
             // Why: the heal is itself a terminal.send, so without the input lease it
             // can only be rejected — which used to latch the marker and fail every
             // later send with a bare "Message not sent" (#10681). Gate it like the
@@ -312,13 +307,8 @@ export function useMobileNativeChatImageAttachments({
             // flight keeps waiting for its own send. 'unknown' clears too: the
             // send usually DID land, and a kept chip would double-send the image.
             const sentIds = new Set(pendingImages.map((attachment) => attachment.id))
-            setAttachmentsByScope((prev) =>
-              withScopeAttachments(
-                prev,
-                scope,
-                (prev[scope] ?? []).filter((attachment) => !sentIds.has(attachment.id))
-              )
-            )
+            imageDrafts.update(scope, (previous) =>
+              previous.filter((attachment) => !sentIds.has(attachment.id)), true)
           }
           return outcome !== 'rejected'
         } catch {
@@ -338,7 +328,8 @@ export function useMobileNativeChatImageAttachments({
     },
     [
       activeHandleRef,
-      attachmentsByScope,
+      attachments,
+      imageDrafts,
       baseSend,
       client,
       connState,

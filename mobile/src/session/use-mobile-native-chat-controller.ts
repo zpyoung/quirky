@@ -21,6 +21,7 @@ import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-ac
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
 import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-session-live-agent'
+import { useMobileChatOutbox } from './use-mobile-chat-outbox'
 import { useHostDescriptor } from '../transport/host-descriptor-store'
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
@@ -214,8 +215,8 @@ export function useMobileNativeChatController(args: {
   const recordSessionOptionCommandRef = useRef<(command: string) => void>(() => {})
 
   const {
-    send: handleNativeChatSend,
     sendWithOutcome: handleNativeChatSendWithOutcome,
+    sendQueued: handleNativeChatSendQueued,
     answerQuestion: legacyHandleNativeChatQuestionAnswer,
     dispatchCommand: handleNativeChatDispatchCommand
   } = useMobileNativeChatMessageSend({
@@ -240,6 +241,27 @@ export function useMobileNativeChatController(args: {
     captureSendOrigin,
     clearDraftForSend,
     restoreRejectedDraft,
+    onSendError
+  })
+
+  const chatOffline = showNativeChat && connState !== 'connected'
+  const chatOutbox = useMobileChatOutbox({
+    key: showNativeChat ? promptScopeKey : null,
+    offline: chatOffline,
+    canDrain: showNativeChat && inputSendable && nativeChatSession.status === 'ready' &&
+      (activeChatStructured || (!nativeChatDetectedAsk && !legacyNativeChatPermission && !legacyQuestion)),
+    sessionId: activeChatSessionId,
+    messages: nativeChatSession.messages,
+    send: activeChatStructured ? structuredNativeChatSend.sendWithOutcome : handleNativeChatSendWithOutcome,
+    replay: (entry) => activeChatStructured
+      ? structuredNativeChat.sendWithOutcome(
+          entry.text,
+          entry.attachments?.flatMap((item) => item.kind === 'file' ? [] : [item.previewUri]),
+          undefined,
+          entry.attachments
+        )
+      : handleNativeChatSendQueued(entry.text),
+    appendDraft: appendComposerText,
     onSendError
   })
 
@@ -358,12 +380,10 @@ export function useMobileNativeChatController(args: {
     nativeChatQueued: structuredNativeChat.queued,
     nativeChatBackgroundTasks: activeChatStructured ? structuredNativeChat.backgroundTasks : null,
     ...nativeChatFiles,
-    handleNativeChatSend: activeChatStructured
-      ? structuredNativeChatSend.send
-      : handleNativeChatSend,
-    handleNativeChatSendWithOutcome: activeChatStructured
-      ? structuredNativeChatSend.sendWithOutcome
-      : handleNativeChatSendWithOutcome,
+    nativeChatOffline: chatOffline,
+    nativeChatOutbox: chatOutbox,
+    handleNativeChatSend: async (text, images) => (await chatOutbox.send(text, images)) !== 'rejected',
+    handleNativeChatSendWithOutcome: chatOutbox.send,
     readSeededLaunchDraft,
     nativeChatSessionOptions,
     // A terminal-backed chat pastes images into the agent's own input instead.
