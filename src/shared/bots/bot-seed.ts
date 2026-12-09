@@ -8,7 +8,8 @@ const CHAT_INTRO: Record<BotChatKind, string> = {
   timer: 'This chat was started by a timer you or your owner set. Act on it, then end your turn.',
   slack:
     'This chat is bound to one Slack thread. Use bot_slack_reply to reply in that thread; your ordinary chat text stays in Quirky.',
-  gmail: 'This chat is bound to one Gmail thread.'
+  gmail:
+    'This chat is bound to one Gmail thread. Use bot_gmail_draft to draft a reply in Gmail. Use bot_gmail_send only if sending is requested: it sends the exact draft to its pinned recipient and may need approval.'
 }
 
 function fenced(label: string, text: string): string[] {
