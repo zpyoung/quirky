@@ -26,6 +26,7 @@ export function programStatusYieldsToHookRow(
   const hookSilentForMs = now - previous.receivedAt
   return (
     payload.state === previous.payload.state ||
+    (previous.payload.state === 'done' && isAgentStatusHeldOpenByChildWork(payload)) ||
     (payload.state === 'done' &&
       payload.sessionBoundary !== true &&
       isAgentStatusHeldOpenByChildWork(previous.payload)) ||
