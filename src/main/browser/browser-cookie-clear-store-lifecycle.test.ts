@@ -209,6 +209,58 @@ describe('cookie clear debugger lifecycle', () => {
       }
     }
   )
+  it('retries only the cookie missing its partition from a successful batch reply', async () => {
+    const store = openCookieClearStore(targetSession())
+    const partitionKey = { topLevelSite: 'https://top.example', hasCrossSiteAncestor: true }
+    const first: SourceCookieToWrite = {
+      url: 'https://app.example/',
+      domain: '.app.example',
+      name: 'ordinary',
+      value: 'ordinary-value',
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      expirationDate: undefined,
+      sameSite: 'lax',
+      partition: { status: 'unpartitioned' }
+    }
+    const second: SourceCookieToWrite = {
+      ...first,
+      name: 'chips',
+      value: 'partitioned-value',
+      partition: { status: 'partitioned', partitionKey }
+    }
+    try {
+      const pending = writeImportedCookies(store, [first, second])
+      const window = electron.windows[0]
+      const send = window.webContents.debugger.sendCommand
+      send
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({
+          cookies: [first, second].map((row) => ({
+            name: row.name,
+            value: row.value,
+            domain: row.domain,
+            path: row.path,
+            secure: row.secure,
+            httpOnly: row.httpOnly,
+            sameSite: 'Lax',
+            session: true
+          }))
+        })
+        .mockResolvedValueOnce({ success: false })
+      window.resolveLoad()
+      expect(await pending).toMatchObject({ importedCount: 1, writeRejected: 1 })
+      expect(send.mock.calls.map(([method]) => method)).toEqual([
+        'Network.setCookies',
+        'Network.getAllCookies',
+        'Network.setCookie'
+      ])
+      expect(send.mock.calls[2]?.[1]).toMatchObject({ name: 'chips', partitionKey })
+    } finally {
+      store.dispose()
+    }
+  })
 
   it('dispatches no more commands or deadlines for 2000 rows after the first command times out', async () => {
     const deadlines = vi.spyOn(globalThis, 'setTimeout')

@@ -216,6 +216,9 @@ it('places one Google section after the rows and clears the current Active profi
     expect.objectContaining({ profileId: 'default', environmentId: null })
   )
   fireEvent.click(screen.getByRole('button', { name: /Private No cookies imported/ }))
+  await waitFor(() =>
+    expect(getDefaultBrowserProfileForHost(store.getState(), 'local')).toBe('private')
+  )
   await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false))
   await act(async () => fireEvent.click(button))
   expect(mocks.clear).toHaveBeenLastCalledWith(
@@ -262,10 +265,14 @@ it('imports history independently into the desktop history while targeting the a
   })
   mount(<SessionSection />)
   fireEvent.click(screen.getByRole('button', { name: /Private No cookies imported/ }))
+  await waitFor(() =>
+    expect(getDefaultBrowserProfileForHost(store.getState(), 'local')).toBe('private')
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Import Browser Data…' }))
+  await screen.findByRole('dialog', { name: 'Import Browser Data' })
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Browsing history' }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Cookies' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Import', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }))
   await waitFor(() =>
     expect(store.getState().browserUrlHistory).toMatchObject([
       { url: 'https://example.test/inbox', imported: true }

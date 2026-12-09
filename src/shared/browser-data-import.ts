@@ -30,7 +30,9 @@ export type BrowserHistoryImportResult =
 
 export type BrowserDataImportRequest = BrowserDataImportSource & {
   categories: BrowserDataImportCategories
-  destination: BrowserProfileCookieImportArgs | BrowserClientHostCookieImportArgs
+  destination:
+    | BrowserProfileCookieImportArgs
+    | Omit<BrowserClientHostCookieImportArgs, 'browserPageId'>
 }
 
 export type BrowserDataImportResult =

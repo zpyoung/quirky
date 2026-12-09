@@ -103,32 +103,41 @@ export function createBrowserHistoryActions(
         ) {
           return s
         }
-        let next: BrowserHistoryEntry[] = existing
-          ? s.browserUrlHistory.map((entry) =>
-              entry === existing
-                ? {
-                    ...entry,
-                    title: safeMetadata.title,
-                    ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
-                    ...(bump ? { lastVisitedAt: Date.now(), visitCount: entry.visitCount + 1 } : {})
-                  }
-                : entry
+        const now = Date.now()
+        const updated: BrowserHistoryEntry = existing
+          ? {
+              ...existing,
+              title: safeMetadata.title,
+              ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
+              ...(bump ? { lastVisitedAt: now, visitCount: existing.visitCount + 1 } : {})
+            }
+          : {
+              url: safeUrl,
+              normalizedUrl: normalized,
+              title: safeMetadata.title,
+              ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
+              lastVisitedAt: now,
+              visitCount: 1
+            }
+        if (existing && !bump) {
+          return {
+            browserUrlHistory: s.browserUrlHistory.map((entry) =>
+              entry === existing ? updated : entry
             )
-          : [
-              {
-                url: safeUrl,
-                normalizedUrl: normalized,
-                title: safeMetadata.title,
-                ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
-                lastVisitedAt: Date.now(),
-                visitCount: 1
-              },
-              ...s.browserUrlHistory
-            ]
+          }
+        }
+        // Clock rollback is the only case where a newly recorded visit is not the newest.
+        const next = [updated]
+        for (const entry of s.browserUrlHistory) {
+          if (entry !== existing) {
+            next.push(entry)
+          }
+        }
+        if (now < (s.browserUrlHistory[0]?.lastVisitedAt ?? 0)) {
+          return { browserUrlHistory: normalizeBrowserHistoryEntries(next) }
+        }
         if (next.length > MAX_BROWSER_HISTORY_ENTRIES) {
-          next = next
-            .sort((a, b) => b.lastVisitedAt - a.lastVisitedAt)
-            .slice(0, MAX_BROWSER_HISTORY_ENTRIES)
+          next.length = MAX_BROWSER_HISTORY_ENTRIES
         }
         return { browserUrlHistory: next }
       })

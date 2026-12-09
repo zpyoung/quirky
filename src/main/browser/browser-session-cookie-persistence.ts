@@ -43,16 +43,12 @@ type SessionCookieTracker = {
 const trackers = new Map<string, SessionCookieTracker>()
 let quitting = false
 
-function scopeKey(cookie: {
-  name: string
-  domain?: string
-  path?: string
-  partitionKey?: SavedSessionCookie['partitionKey']
-}): string {
+function scopeKey(cookie: SavedSessionCookie): string {
   return JSON.stringify([
     cookie.name,
-    (cookie.domain ?? '').replace(/^\./, '').toLowerCase(),
-    cookie.path ?? '',
+    cookie.domain.replace(/^\./, '').toLowerCase(),
+    cookie.path,
+    cookie.hostOnly,
     cookie.partitionKey?.topLevelSite,
     cookie.partitionKey?.hasCrossSiteAncestor
   ])
@@ -63,7 +59,6 @@ function snapshotKey(cookies: readonly SavedSessionCookie[]): string {
     cookies
       .map((cookie) => [
         scopeKey(cookie),
-        cookie.hostOnly,
         cookie.value,
         cookie.sameSite,
         cookie.secure,
@@ -171,18 +166,18 @@ async function restoreCookies(
       try {
         if (store) {
           await store.writeCookieIdentity({ ...cookie, url })
-        } else {
-          await tracker.target.cookies.set({
-            url,
-            name: cookie.name,
-            value: cookie.value,
-            ...(cookie.hostOnly ? {} : { domain: cookie.domain }),
-            path: cookie.path,
-            secure: cookie.secure,
-            httpOnly: cookie.httpOnly,
-            sameSite: cookie.sameSite
-          })
+          continue
         }
+        await tracker.target.cookies.set({
+          url,
+          name: cookie.name,
+          value: cookie.value,
+          ...(cookie.hostOnly ? {} : { domain: cookie.domain }),
+          path: cookie.path,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          sameSite: cookie.sameSite
+        })
       } catch {
         tracker.unrestored.push(cookie)
       }
@@ -400,7 +395,8 @@ export async function clearPartialWithSessionCookieSnapshot<T>(
     if (tracker.fileUnread) {
       return { result, persisted: false }
     }
-    tracker.unrestored = tracker.unrestored.filter((cookie) => !options.match(cookie))
+    const { match } = options
+    tracker.unrestored = tracker.unrestored.filter((cookie) => !match(cookie))
     try {
       const remaining = await readLiveSessionCookies(tracker)
       const key = snapshotKey(remaining)

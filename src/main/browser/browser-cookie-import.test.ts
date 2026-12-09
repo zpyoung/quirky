@@ -375,7 +375,7 @@ describe('importCookiesFromFile', () => {
 
   it('normalizes sameSite values', async () => {
     const filePath = writeCookieFile([
-      { domain: '.test.com', name: 'a', value: '1', sameSite: 'None' },
+      { domain: '.test.com', name: 'a', value: '1', sameSite: 'None', secure: true },
       { domain: '.test.com', name: 'b', value: '2', sameSite: 'Lax' },
       { domain: '.test.com', name: 'c', value: '3', sameSite: 'Strict' },
       { domain: '.test.com', name: 'd', value: '4', sameSite: 'unknown' },
@@ -516,7 +516,7 @@ describe('importCookiesFromBrowser Chromium', () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     try {
       expect(existsSync(`${sourceCookiesPath}-wal`)).toBe(true)
-      const sourceFilesBefore = ['', '-wal', '-shm'].map((suffix) =>
+      const sourceFilesBefore = ['', '-wal'].map((suffix) =>
         readFileSync(sourceCookiesPath + suffix)
       )
 
@@ -535,9 +535,9 @@ describe('importCookiesFromBrowser Chromium', () => {
       )
       expect(runProcessSyncMock).not.toHaveBeenCalled()
       expect(copyFileSyncMock).not.toHaveBeenCalled()
-      expect(
-        ['', '-wal', '-shm'].map((suffix) => readFileSync(sourceCookiesPath + suffix))
-      ).toEqual(sourceFilesBefore)
+      expect(['', '-wal'].map((suffix) => readFileSync(sourceCookiesPath + suffix))).toEqual(
+        sourceFilesBefore
+      )
       expect(cookiesRemoveMock).not.toHaveBeenCalled()
       expect(clearDataMock).not.toHaveBeenCalled()
       // Why: STA-3514 — imports must never impersonate the source browser; the

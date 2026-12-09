@@ -32,7 +32,7 @@ vi.mock('./browser-cookie-clear-store', () => ({
   readSessionCookieIdentities: async (target: ReturnType<typeof fakeSession>) =>
     target.jar.map(({ session: _session, ...cookie }) => cookie),
   openCookieClearStore: (target: ReturnType<typeof fakeSession>) => ({
-    writeCookieIdentity: async (cookie: SavedSessionCookie) => {
+    writeCookieIdentity: async ({ url: _url, ...cookie }: SavedSessionCookie & { url: string }) => {
       target.jar.push({ ...cookie, session: true })
     },
     dispose: () => {}
@@ -136,17 +136,21 @@ describe('browser session cookie persistence', () => {
       ...savedCookie('sid', 'second'),
       partitionKey: { topLevelSite: 'https://second.example', hasCrossSiteAncestor: false }
     }
+    const domainCookie = { ...first, value: 'domain', domain: '.example.test', hostOnly: false }
     const target = fakeSession([first])
     mocks.sessions.set(PARTITION, target)
-    mocks.files.set(FILE, [second])
+    mocks.files.set(FILE, [second, domainCookie])
     await persistence.restoreBrowserSessionCookiesForPartition(PARTITION)
     expect(target.cookies.set).not.toHaveBeenCalled()
-    expect(target.jar.map(({ value, partitionKey }) => [value, partitionKey])).toEqual([
-      [first.value, first.partitionKey],
-      [second.value, second.partitionKey]
+    expect(
+      target.jar.map(({ value, partitionKey, hostOnly }) => [value, partitionKey, hostOnly])
+    ).toEqual([
+      [first.value, first.partitionKey, true],
+      [second.value, second.partitionKey, true],
+      [domainCookie.value, domainCookie.partitionKey, false]
     ])
     await persistence.flushBrowserSessionCookiesOnQuit()
-    expect(mocks.files.get(FILE)).toEqual([first, second])
+    expect(mocks.files.get(FILE)).toEqual([first, second, domainCookie])
   })
   afterEach(async () => {
     await persistence.forgetBrowserSessionCookies(PARTITION)

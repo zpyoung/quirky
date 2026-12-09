@@ -312,8 +312,9 @@ export function BrowserDataImportDialog({
               </Select>
             </div>
             {categories.map(([category, label]) => (
-              <Label className="flex items-center gap-2" key={category}>
+              <div className="flex items-center gap-2" key={category}>
                 <Checkbox
+                  id={`${id}-${category}`}
                   checked={picker.selection[category]}
                   disabled={!available?.[category] || importing}
                   onCheckedChange={(checked) =>
@@ -323,8 +324,8 @@ export function BrowserDataImportDialog({
                     })
                   }
                 />
-                {label}
-              </Label>
+                <Label htmlFor={`${id}-${category}`}>{label}</Label>
+              </div>
             ))}
             <p className="text-xs text-muted-foreground">
               {translate(
