@@ -212,7 +212,7 @@ export class AcpStructuredTurns {
   private run(send: Send, promptId: string): void {
     // An agent whose dialect echoes this id on every event of the turn gets it, so its rows join the
     // turn Quirky opened; no other agent is sent the extension.
-    const meta = lane.translator.injectsPromptIdentity
+    const meta = this.deps.lane.translator.injectsPromptIdentity
       ? { promptId, requestId: promptId }
       : undefined
     const answered = this.deps.connection.prompt(send.prompt, meta)
