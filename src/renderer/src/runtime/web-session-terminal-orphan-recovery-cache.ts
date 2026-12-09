@@ -131,7 +131,7 @@ function buildPaneResolutionFingerprint(
 function inventoryAbsenceCoordinates(args: {
   environmentId: string
   snapshot: RuntimeMobileSessionTabsResult
-  surface: RecoverySurface
+  surface: RecoverySurface | UnresolvedRecoverySurface
   expectedEnvironmentPairingRevision?: number
 }): { key: string; fingerprint: string } {
   return {
@@ -177,7 +177,7 @@ export function confirmSurfaceInventoryAbsence(args: {
 export function clearSurfaceInventoryAbsence(args: {
   environmentId: string
   snapshot: RuntimeMobileSessionTabsResult
-  surface: RecoverySurface
+  surface: RecoverySurface | UnresolvedRecoverySurface
   expectedEnvironmentPairingRevision?: number
 }): void {
   surfaceInventoryAbsences.delete(inventoryAbsenceCoordinates(args).key)
