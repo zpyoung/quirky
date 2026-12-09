@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { getRuntimeGitScope } from '@/runtime/runtime-git-client-context'
 import { getCommitMessageModelDiscoveryHostKeyForScope } from '../../../../../../shared/commit-message-host-key'
@@ -24,6 +25,7 @@ import {
 import type { SourceControlAiControllerParams } from './controller-types'
 import { openSourceControlAiSettingsTarget } from '../../source-control-ai-settings-navigation'
 import { useSourceControlRecoveryAi } from './use-recovery-ai'
+import { translate } from '@/i18n/i18n'
 
 export function getSourceControlAiControllerDiscoveryHostKey(
   target: SourceControlAiControllerParams['target'],
@@ -164,6 +166,9 @@ export function useSourceControlAi({
           conflictOperation
         ])
       : null
+  if (resolveConflictsTarget !== null && resolveConflictsTarget !== recoveryTarget) {
+    setResolveConflictsTarget(null)
+  }
   const resolveConflictsComposerOpen =
     recoveryTarget !== null && recoveryTarget === resolveConflictsTarget
   const setResolveConflictsComposerOpen = useCallback(
@@ -171,8 +176,17 @@ export function useSourceControlAi({
     [recoveryTarget]
   )
   const handleResolveConflictsWithAI = useCallback((): void => {
+    if (!recoveryTarget) {
+      toast.message(
+        translate(
+          'auto.components.right.sidebar.use.source.control.ai.cfafa92509',
+          'No unresolved conflicts to send.'
+        )
+      )
+      return
+    }
     setResolveConflictsComposerOpen(true)
-  }, [setResolveConflictsComposerOpen])
+  }, [recoveryTarget, setResolveConflictsComposerOpen])
 
   const {
     isLaunchingCommitFailureAgent,

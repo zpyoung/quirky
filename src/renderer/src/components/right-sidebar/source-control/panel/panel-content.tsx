@@ -131,6 +131,7 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
         onStageAllChanges={handleStageWorktreeChanges}
         isExecutingBulk={isExecutingBulk}
         showGenericEmptyState={showGenericEmptyState}
+        uncommittedOnly={!showBranch}
         normalizedFilter={normalizedFilter}
         branchBaseRef={branchSummary?.baseRef ?? null}
         filterTooLarge={fileFilterState.tooLarge}

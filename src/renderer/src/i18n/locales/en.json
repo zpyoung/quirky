@@ -1,4 +1,14 @@
 {
+  "reviewLayout": {
+    "diffOptions": "Diff options",
+    "wrapLines": "Wrap lines",
+    "showWhitespaceChanges": "Show whitespace changes",
+    "loadingDescription": "Loading description",
+    "loadingConversation": "Loading conversation",
+    "loadingFiles": "Loading changed files",
+    "loadingChecks": "Loading checks",
+    "noUncommittedChanges": "No uncommitted changes."
+  },
   "csv": {
     "detectingDelimiter": "Detecting delimiter…",
     "indexProgress": "Indexing CSV… {{percent}}%",

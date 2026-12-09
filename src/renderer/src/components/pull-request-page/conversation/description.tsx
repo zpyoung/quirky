@@ -8,6 +8,7 @@ import { formatRelativeTime } from '@/components/github/work-item-state-presenta
 import { translate } from '@/i18n/i18n'
 import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
+import { ReviewLoading } from '../presentation/review-loading'
 
 export function ConversationDescription({
   authorLabel,
@@ -109,9 +110,7 @@ export function ConversationDescription({
       </div>
       <div className="px-4 py-4 text-[14px] leading-relaxed text-foreground">
         {loading && !detailsLoaded ? (
-          <div className="flex items-center justify-center py-5">
-            <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
-          </div>
+          <ReviewLoading section="description" />
         ) : bodyEditing ? (
           <MentionTextarea
             textareaRef={bodyTextareaRef}

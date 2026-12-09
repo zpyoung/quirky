@@ -40,7 +40,7 @@ import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { buildMentionOptions } from '../mentions/options'
-import { PRActionsPanel } from '../actions/panel'
+import { ReviewLoading } from '../presentation/review-loading'
 import { PRAssigneesPanel } from '@/components/github/PRAssigneesPanel'
 import { PRReviewersPanel } from '../reviewers/panel'
 import { ChecksTab } from '../checks/tab'
@@ -63,8 +63,6 @@ export function ConversationTab({
   detailsLoaded,
   checks,
   participants: detailsParticipants,
-  localState,
-  onStateChange,
   projectOrigin,
   onMutated,
   onChecksUpdated,
@@ -85,8 +83,6 @@ export function ConversationTab({
   detailsLoaded: boolean
   checks: GitHubWorkItemDetails['checks']
   participants: GitHubAssignableUser[]
-  localState: GitHubWorkItem['state']
-  onStateChange: (state: GitHubWorkItem['state']) => void
   projectOrigin: PullRequestPageProjectOrigin | undefined
   onMutated: () => void
   onChecksUpdated: (checks: PRCheckDetail[]) => void
@@ -233,17 +229,6 @@ export function ConversationTab({
   const rightPanel =
     item.type === 'pr' ? (
       <div className="flex h-fit flex-col gap-5 xl:sticky xl:top-4">
-        <PRActionsPanel
-          headSha={headSha}
-          item={item}
-          repoPath={repoPath}
-          repoId={item.repoId}
-          sourceContext={sourceContext}
-          projectOrigin={projectOrigin}
-          localState={localState}
-          onStateChange={onStateChange}
-          onMutated={onMutated}
-        />
         <PRAssigneesPanel
           item={item}
           repoPath={repoPath}
@@ -278,8 +263,7 @@ export function ConversationTab({
     <div
       className={cn(
         'grid min-w-0 gap-5 px-4 py-4',
-        // Why: on narrow windows the drawer is near full-width, so keep PR controls beside the conversation, not below long threads.
-        item.type === 'pr' && 'grid-cols-[minmax(0,1fr)_300px]'
+        item.type === 'pr' && 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px]'
       )}
     >
       <div className="flex min-w-0 flex-col gap-4">
@@ -336,6 +320,8 @@ export function ConversationTab({
             }
             onSubmitReply={handleReply}
           />
+        ) : loading ? (
+          <ReviewLoading section="comments" />
         ) : null}
 
         {detailsLoaded && canUseRepoMutationContext && (

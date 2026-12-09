@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
 import {
@@ -16,6 +16,18 @@ import {
 export type ResolveDeleteModify = (path: string, action: 'keep-file' | 'accept-deletion') => void
 
 const worktreesUpdating = new Set<string>()
+const updateListeners = new Set<() => void>()
+
+function subscribeToUpdates(listener: () => void): () => void {
+  updateListeners.add(listener)
+  return () => updateListeners.delete(listener)
+}
+
+function notifyUpdateListeners(): void {
+  for (const listener of updateListeners) {
+    listener()
+  }
+}
 
 export function usePausedOperation({
   target,
@@ -35,21 +47,37 @@ export function usePausedOperation({
   refreshHistory: () => Promise<void>
 }) {
   const confirm = useConfirmationDialog()
-  const [busyWorktree, setBusyWorktree] = useState<string | null>(null)
+  const targetKey =
+    target && worktreeId
+      ? JSON.stringify([target.kind === 'environment' ? target.environmentId : null, worktreeId])
+      : null
+  const getBusy = useCallback(
+    () => targetKey !== null && worktreesUpdating.has(targetKey),
+    [targetKey]
+  )
+  const busy = useSyncExternalStore(subscribeToUpdates, getBusy, getBusy)
   const run = useCallback(
     async (
       request:
         | { action: 'continue' | 'abort' }
         | { action: 'keep-file' | 'accept-deletion'; path: string }
     ): Promise<void> => {
-      if (!target || !worktreeId || !worktreePath || worktreesUpdating.has(worktreeId)) {
+      if (
+        !target ||
+        !targetKey ||
+        !worktreeId ||
+        !worktreePath ||
+        worktreesUpdating.has(targetKey)
+      ) {
         return
       }
-      worktreesUpdating.add(worktreeId)
-      setBusyWorktree(worktreeId)
+      worktreesUpdating.add(targetKey)
+      notifyUpdateListeners()
+      let refresh = false
       try {
         const live = await readPausedOperation(target, worktreeId)
         if ((live?.kind ?? 'unknown') !== operation) {
+          refresh = true
           throw new Error(
             'The Git operation changed. Review its current state before trying again.'
           )
@@ -69,6 +97,7 @@ export function usePausedOperation({
           ) {
             return
           }
+          refresh = true
           await updatePausedOperation(target, worktreeId, { ...request, operation: live })
         } else {
           if (
@@ -90,6 +119,7 @@ export function usePausedOperation({
           }
           const release = await requestEditorSaveQuiesce(editorTarget)
           try {
+            refresh = true
             await updatePausedOperation(target, worktreeId, { ...request, operation: live })
             notifyEditorExternalFileChange(editorTarget)
           } finally {
@@ -99,9 +129,11 @@ export function usePausedOperation({
       } catch (error) {
         toast.error('Git action failed', { description: pausedOperationErrorMessage(error) })
       } finally {
-        await Promise.allSettled([refreshStatus(), refreshCompare(), refreshHistory()])
-        worktreesUpdating.delete(worktreeId)
-        setBusyWorktree((current) => (current === worktreeId ? null : current))
+        if (refresh) {
+          await Promise.allSettled([refreshStatus(), refreshCompare(), refreshHistory()])
+        }
+        worktreesUpdating.delete(targetKey)
+        notifyUpdateListeners()
       }
     },
     [
@@ -111,6 +143,7 @@ export function usePausedOperation({
       refreshHistory,
       refreshStatus,
       target,
+      targetKey,
       worktreeId,
       worktreePath
     ]
@@ -122,5 +155,5 @@ export function usePausedOperation({
     [run]
   )
 
-  return { run, resolveDeleteModify, busy: busyWorktree !== null && busyWorktree === worktreeId }
+  return { run, resolveDeleteModify, busy }
 }

@@ -1,0 +1,101 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { readGitPausedOperation, updateGitPausedOperation } from './git-paused-operation'
+
+async function withDivergedRepo(
+  exercise: (repo: string, git: (args: string[]) => string) => Promise<void>
+) {
+  const repo = await mkdtemp(join(tmpdir(), 'quirky-paused-git-'))
+  const git = (args: string[]): string =>
+    execFileSync('git', args, {
+      cwd: repo,
+      encoding: 'utf8',
+      stdio: 'pipe',
+      env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' }
+    }).trim()
+  try {
+    git(['init', '-q'])
+    git(['config', 'user.name', 'Fixture Author'])
+    git(['config', 'user.email', 'author@example.invalid'])
+    git(['config', 'commit.gpgSign', 'false'])
+    await writeFile(join(repo, 'file.txt'), 'base\n')
+    git(['add', 'file.txt'])
+    git(['commit', '-qm', 'base'])
+    const base = git(['rev-parse', 'HEAD'])
+    for (const branch of ['incoming', 'topic']) {
+      git(['checkout', '-qb', branch, base])
+      await writeFile(join(repo, 'file.txt'), `${branch}\n`)
+      git(['commit', '-qam', branch])
+    }
+    await exercise(repo, git)
+  } finally {
+    await rm(repo, { recursive: true, force: true })
+  }
+}
+
+it('continues the same rebase only after the remaining conflicts are staged', async () => {
+  await withDivergedRepo(async (repo, git) => {
+    expect(() => git(['rebase', 'incoming'])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    if (operation?.kind !== 'rebase') {
+      throw new Error('Expected a paused rebase')
+    }
+    await expect(updateGitPausedOperation(repo, { action: 'continue', operation })).rejects.toThrow(
+      'remaining conflicts'
+    )
+    await writeFile(join(repo, 'file.txt'), 'resolved\n')
+    git(['add', 'file.txt'])
+    await updateGitPausedOperation(repo, { action: 'continue', operation })
+    expect(await readGitPausedOperation(repo)).toBeNull()
+    expect(git(['rev-parse', 'HEAD^'])).toBe(git(['rev-parse', 'incoming']))
+    expect(git(['show', 'HEAD:file.txt'])).toBe('resolved')
+  })
+})
+
+it('refuses Abort for a replacement rebase even when it has the same original HEAD', async () => {
+  await withDivergedRepo(async (repo, git) => {
+    expect(() => git(['rebase', 'incoming'])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    if (operation?.kind !== 'rebase') {
+      throw new Error('Expected a paused rebase')
+    }
+    git(['rebase', '--abort'])
+    expect(() => git(['rebase', 'incoming'])).toThrow()
+    await expect(updateGitPausedOperation(repo, { action: 'abort', operation })).rejects.toThrow(
+      'operation changed'
+    )
+    expect(git(['ls-files', '-u'])).toContain('file.txt')
+  })
+})
+
+it.each(['keep-file', 'accept-deletion'] as const)(
+  'resolves a cherry-pick delete/modify conflict with %s',
+  async (action) => {
+    await withDivergedRepo(async (repo, git) => {
+      git(['rm', 'file.txt'])
+      git(['commit', '-qm', 'delete file'])
+      expect(() => git(['cherry-pick', 'incoming'])).toThrow()
+      const operation = await readGitPausedOperation(repo)
+      if (operation?.kind !== 'cherry-pick') {
+        throw new Error('Expected a paused cherry-pick')
+      }
+      if (action === 'keep-file') {
+        await rm(join(repo, 'file.txt'))
+      }
+      await updateGitPausedOperation(repo, { action, operation, path: 'file.txt' })
+      expect(git(['ls-files', '-u'])).toBe('')
+      if (action === 'keep-file') {
+        expect(await readFile(join(repo, 'file.txt'), 'utf8')).toBe('incoming\n')
+        expect(git(['show', ':file.txt'])).toBe('incoming')
+      } else {
+        expect(git(['ls-files', 'file.txt'])).toBe('')
+        await expect(readFile(join(repo, 'file.txt'), 'utf8')).rejects.toMatchObject({
+          code: 'ENOENT'
+        })
+      }
+    })
+  }
+)

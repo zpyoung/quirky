@@ -21,6 +21,7 @@ export function SourceControlContentStatus({
   onStageAllChanges,
   isExecutingBulk,
   showGenericEmptyState,
+  uncommittedOnly,
   normalizedFilter,
   branchBaseRef,
   filterTooLarge,
@@ -40,6 +41,7 @@ export function SourceControlContentStatus({
   onStageAllChanges: () => Promise<void>
   isExecutingBulk: boolean
   showGenericEmptyState: boolean
+  uncommittedOnly?: boolean
   normalizedFilter: string
   branchBaseRef: string | null
   filterTooLarge: boolean
@@ -94,7 +96,11 @@ export function SourceControlContentStatus({
           </div>
         </div>
       )}
-      {showGenericEmptyState && !normalizedFilter ? (
+      {showGenericEmptyState && !normalizedFilter && uncommittedOnly ? (
+        <p className="px-3 py-2 text-xs text-muted-foreground">
+          {translate('reviewLayout.noUncommittedChanges', 'No uncommitted changes.')}
+        </p>
+      ) : showGenericEmptyState && !normalizedFilter ? (
         <EmptyState
           heading={translate(
             'auto.components.right.sidebar.source.control.content.status.3f425c239c',

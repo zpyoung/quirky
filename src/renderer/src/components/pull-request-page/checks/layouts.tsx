@@ -1,11 +1,12 @@
 import React from 'react'
-import { CircleDashed, LoaderCircle } from 'lucide-react'
+import { CircleDashed } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CHECK_COLOR } from '@/components/right-sidebar/checks-panel/check-presentation'
 import { getCheckCountChips, type getCheckCounts } from '@/components/pr-check-counts'
 import { getCheckDetailsKey } from '@/components/github/pr-check-presentation'
 import { translate } from '@/i18n/i18n'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
+import { ReviewLoading } from '../presentation/review-loading'
 
 export function ChecksTabLayouts({
   loading,
@@ -38,9 +39,7 @@ export function ChecksTabLayouts({
     return (
       <>
         {variant === 'compact' ? compactHeader : null}
-        <div className="flex items-center justify-center py-10">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-        </div>
+        <ReviewLoading section="checks" />
       </>
     )
   }

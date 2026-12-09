@@ -1,8 +1,9 @@
-import { CircleDashed, ExternalLink, LoaderCircle } from 'lucide-react'
+import { CircleDashed, ExternalLink } from 'lucide-react'
 import { TabsContent } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
 import { PipelineJobRow } from '../gitlab-item-dialog-parts'
+import { ReviewLoading } from '../pull-request-page/presentation/review-loading'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
 import { gitLabPipelineToPRCheck } from '../../../../shared/gitlab-pipeline-checks'
@@ -31,9 +32,7 @@ export function GitLabPipelineTab({ item, state, pipelineActions }: Props) {
   return (
     <TabsContent value="pipeline" className="mt-0">
       {loading && !details ? (
-        <div className="flex items-center justify-center py-12">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-        </div>
+        <ReviewLoading section="checks" />
       ) : (
         <div className="space-y-3">
           {pipelineCheck && (

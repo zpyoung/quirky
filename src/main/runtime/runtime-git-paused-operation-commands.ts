@@ -5,10 +5,10 @@ import {
 } from '../git/source-control/git-paused-operation'
 import {
   localGitOptionsForTarget,
-  normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
+import { normalizeRuntimeRelativePath } from './runtime-relative-paths'
 
 export class RuntimeGitPausedOperationCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -22,12 +22,13 @@ export class RuntimeGitPausedOperationCommands {
   async updateRuntimeGitPausedOperation(worktree: string, request: GitPausedOperationAction) {
     const target = await this.host.resolveRuntimeGitTarget(worktree)
     requireLocalRuntimeGitRoute(target)
-    return updateGitPausedOperation(
-      target.worktree.path,
-      'path' in request
-        ? { ...request, path: normalizeRuntimeGitRelativePath(request.path) }
-        : request,
-      localGitOptionsForTarget(target)
-    )
+    if ('path' in request) {
+      const path = normalizeRuntimeRelativePath(request.path, target.worktree.path)
+      if (path === '') {
+        throw new Error('invalid_relative_path')
+      }
+      request = { ...request, path }
+    }
+    return updateGitPausedOperation(target.worktree.path, request, localGitOptionsForTarget(target))
   }
 }

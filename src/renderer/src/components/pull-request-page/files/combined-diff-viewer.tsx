@@ -313,7 +313,7 @@ export function PRFilesCombinedDiffViewer({
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
-        onShowFileTree={() => setFileTreeCollapsed(false)}
+        onToggleFileTree={() => setFileTreeCollapsed((collapsed) => !collapsed)}
         onToggleAllCollapsed={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
         onToggleSideBySide={() => setSideBySide((prev) => !prev)}
       />

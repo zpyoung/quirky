@@ -24,6 +24,7 @@ import {
   getPrCommentAudienceFilters
 } from '@/lib/pr-comment-audience-labels'
 import { translate } from '@/i18n/i18n'
+import { ReviewLoading } from '../../pull-request-page/presentation/review-loading'
 import { ResolvedCommentGroupsSection } from './comment-group'
 import {
   getPRCommentsListDisplayModeLabel,
@@ -314,8 +315,8 @@ export function PRCommentsList(props: PRCommentsListProps): React.JSX.Element {
 
       {/* List */}
       {commentsLoading && comments.length === 0 ? (
-        <div className="flex items-center justify-center py-6">
-          <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
+        <div className="px-3 py-2">
+          <ReviewLoading section="comments" />
         </div>
       ) : comments.length === 0 && commentsError ? (
         <div role="alert" className="px-3 py-5 text-[11px] break-words text-destructive">

@@ -1,5 +1,5 @@
 import React from 'react'
-import { FileText, ListChecks, LoaderCircle, MessageSquare, RefreshCw } from 'lucide-react'
+import { FileText, ListChecks, MessageSquare, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -27,6 +27,7 @@ import {
 import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'
 import { PRFilesCombinedDiffViewer } from '../files/combined-diff-viewer'
+import { ReviewLoading } from '../presentation/review-loading'
 
 export function PullRequestPageTabs({
   tab,
@@ -45,8 +46,6 @@ export function PullRequestPageTabs({
   loading,
   detailsLoaded,
   details,
-  localState,
-  setLocalState,
   detailsCacheKey,
   pendingViewedPaths,
   invalidateCurrentDetailsCache,
@@ -70,8 +69,6 @@ export function PullRequestPageTabs({
   loading: boolean
   detailsLoaded: boolean
   details: GitHubWorkItemDetails | null
-  localState: GitHubWorkItem['state']
-  setLocalState: (state: GitHubWorkItem['state']) => void
   detailsCacheKey: string | null
   pendingViewedPaths: Set<string>
   invalidateCurrentDetailsCache: () => void
@@ -133,8 +130,6 @@ export function PullRequestPageTabs({
             detailsLoaded={detailsLoaded}
             checks={checks}
             participants={details?.participants ?? []}
-            localState={localState}
-            onStateChange={setLocalState}
             projectOrigin={projectOrigin}
             onMutated={invalidateCurrentDetailsCache}
             onChecksUpdated={(nextChecks) => {
@@ -180,9 +175,7 @@ export function PullRequestPageTabs({
 
         <TabsContent value="files" className="mt-0 h-full min-h-0 overflow-hidden">
           {loading && files.length === 0 ? (
-            <div className="flex items-center justify-center py-10">
-              <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-            </div>
+            <ReviewLoading section="files" />
           ) : filesUnavailable && files.length === 0 ? (
             // Why: fetch failed (rate limit/auth/unresolved remote); offer retry instead of implying the PR is empty.
             <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">

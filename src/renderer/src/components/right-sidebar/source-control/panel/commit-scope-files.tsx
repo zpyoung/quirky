@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { translate } from '@/i18n/i18n'
 import type { GitHistoryItem } from '../../../../../../shared/git-history'
 import {
   GitHistoryCommitFiles,
@@ -40,14 +41,14 @@ export function CommitScopeFiles({
     if (state.status !== 'ready' || !normalizedFilter) {
       return state
     }
-    const entries = state.entries.filter(
-      (entry) =>
-        entry.path.toLowerCase().includes(normalizedFilter) ||
-        entry.oldPath?.toLowerCase().includes(normalizedFilter)
-    )
-    return entries.length > 0
-      ? { status: 'ready', entries }
-      : { status: 'error', error: 'No matching files' }
+    return {
+      status: 'ready',
+      entries: state.entries.filter(
+        (entry) =>
+          entry.path.toLowerCase().includes(normalizedFilter) ||
+          entry.oldPath?.toLowerCase().includes(normalizedFilter)
+      )
+    }
   }, [normalizedFilter, state])
   return (
     <GitHistoryCommitFiles
