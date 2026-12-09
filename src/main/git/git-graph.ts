@@ -128,7 +128,7 @@ async function captureSnapshot(
       ? (
           await gitExecFileAsync(
             ['rev-list', '--topo-order', `--max-count=${SNAPSHOT_COMMIT_LIMIT + 1}`, '--stdin'],
-            { ...exec, stdin: [...tips].join('\n') + '\n' }
+            { ...exec, stdin: `${[...tips].join('\n')}\n` }
           )
         ).stdout
           .trimEnd()
