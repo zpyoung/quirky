@@ -19066,6 +19066,9 @@
       "title": "浏览器页面已停止",
       "failed": "浏览器页面意外停止。重试恢复它。"
     },
+    "loadStall": {
+      "waitingForHost": "正在等待 {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "无法在此桌面上启动远程浏览器。检查配对连接并重试。",
       "runsOnServerTitle": "此标签页在你的服务器上运行",

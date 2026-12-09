@@ -19054,6 +19054,9 @@
       "title": "La página del navegador se detuvo",
       "failed": "La página del navegador se detuvo inesperadamente. Reintenta para restaurarla."
     },
+    "loadStall": {
+      "waitingForHost": "Esperando a {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "No se pudo iniciar el navegador remoto en este escritorio. Comprueba la conexión emparejada y vuelve a intentarlo.",
       "runsOnServerTitle": "Esta pestaña se ejecuta en tu servidor",

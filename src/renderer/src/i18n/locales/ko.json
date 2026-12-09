@@ -19066,6 +19066,9 @@
       "title": "브라우저 페이지가 중지되었습니다.",
       "failed": "브라우저 페이지가 예기치 않게 중지되었습니다. 복원을 다시 시도하십시오."
     },
+    "loadStall": {
+      "waitingForHost": "{{host}} 응답을 기다리는 중…"
+    },
     "clientHosted": {
       "preparationFailed": "이 데스크톱에서 원격 브라우저를 시작할 수 없습니다. 페어링된 연결을 확인하고 다시 시도하세요.",
       "runsOnServerTitle": "이 탭은 서버에서 실행됩니다",

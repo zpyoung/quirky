@@ -59,6 +59,9 @@
       "title": "Page du navigateur arrêtée",
       "failed": "La page du navigateur s'est arrêtée de manière inattendue. Réessayez pour la restaurer."
     },
+    "loadStall": {
+      "waitingForHost": "En attente de {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "Impossible de démarrer le navigateur distant sur ce bureau. Vérifiez la connexion couplée et réessayez.",
       "runsOnServerTitle": "Cet onglet s’exécute sur votre serveur",

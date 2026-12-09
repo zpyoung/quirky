@@ -103,6 +103,9 @@
       "title": "Browser page stopped",
       "failed": "The browser page stopped unexpectedly. Retry to restore it."
     },
+    "loadStall": {
+      "waitingForHost": "Waiting for {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "Couldn't start the remote browser on this desktop. Check the paired connection and try again.",
       "runsOnServerTitle": "This tab runs on your server",

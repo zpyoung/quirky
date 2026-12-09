@@ -166,6 +166,14 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ipcRenderer.on('browser:guest-load-failed', listener)
     return () => ipcRenderer.removeListener('browser:guest-load-failed', listener)
   },
+  onLoadStall: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: Parameters<typeof callback>[0]
+    ): void => callback(data)
+    ipcRenderer.on('browser:load-stall', listener)
+    return () => ipcRenderer.removeListener('browser:load-stall', listener)
+  },
   onCertificateFailureChanged: (callback): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

@@ -14,6 +14,7 @@ import { forwardGuestMousePress } from './browser-guest-mouse-press'
 import { trackBrowserGuestEdits } from './browser-guest-edit-state'
 import { installGuestDevToolsCloseShortcut } from './browser-guest-devtools-close-shortcut'
 import { setupGuestEscapeForwarding } from './browser-guest-escape-forwarding'
+import { installBrowserNavigationStallWatchdog } from './browser-navigation-stall-watchdog'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
   attachGuestPolicies(
@@ -38,6 +39,24 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     const disposeDetachTracking = this.trackDebuggerDetachForCdpOverrides(guest)
     const disposePopupPolicy = this.installGuestPopupPolicy(guest)
     const disposeNavigationPolicy = this.installGuestNavigationPolicy(guest)
+    const disposeStallWatchdog = installBrowserNavigationStallWatchdog(guest, (stall) => {
+      const mappedPageId = this.tabIdByWebContentsId.get(guest.id)
+      if (!stall) {
+        this.pendingLoadStallsByGuestId.delete(guest.id)
+        // Cleanup unmaps a replaced guest before disposing it, so the clear goes to the page that saw the stall.
+        const stalledPageId = this.loadStallPageIdByGuestId.get(guest.id) ?? mappedPageId
+        this.loadStallPageIdByGuestId.delete(guest.id)
+        if (stalledPageId) {
+          this.sendLoadStall(stalledPageId, guest.id, null)
+        }
+      } else if (mappedPageId) {
+        this.loadStallPageIdByGuestId.set(guest.id, mappedPageId)
+        this.sendLoadStall(mappedPageId, guest.id, stall)
+      } else {
+        // Registration replays it, like a load failure that precedes it.
+        this.pendingLoadStallsByGuestId.set(guest.id, stall)
+      }
+    })
     const forwardAudioState = (
       event: Electron.Event<Electron.WebContentsAudioStateChangedEventParams>
     ): void => {
@@ -67,6 +86,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       disposeDetachTracking()
       disposePopupPolicy()
       disposeNavigationPolicy()
+      disposeStallWatchdog()
       disposeDevToolsCloseShortcut()
       disposeEscapeForwarding()
       disposeEditTracking()
