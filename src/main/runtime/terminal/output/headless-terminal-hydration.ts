@@ -3,7 +3,7 @@ import { splitFreebuffScreenUpdates } from '../../../../shared/freebuff-screen-s
 import { QuirkyRuntimeWithSerializeMainTerminalBuffer } from './terminal-buffer-operations'
 import { observeFreebuffTerminalStatus } from '../../freebuff-terminal-status'
 import { observeCodexCapacityTerminalStatus } from '../../codex-capacity-terminal-status'
-import { MOBILE_SUBSCRIBE_SCROLLBACK_ROWS } from '../../scrollback-limits'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../shared/terminal-scrollback-policy'
 import {
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
@@ -69,8 +69,9 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
         // Why the scrollback is not suppressed mid-TUI: the seed IS the model's
         // normal buffer, so zeroing it while an alt-screen agent was up left the
         // model with no pre-TUI history to restore from (#6106).
+        // desktop depth: a hidden-output reveal repaints the pane from this model
         const rendered = await controller.serializeBuffer!(ptyId, {
-          scrollbackRows: MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
+          scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
         })
         if (
           this.headlessTerminals.get(ptyId) !== state ||
