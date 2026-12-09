@@ -58,6 +58,23 @@ Existing-terminal handoff:
 QUIRKY terminal send --terminal <handle> --text "<task brief>" --enter --json
 ```
 
+## Message an existing agent by session ID
+
+Use `chat list` for chat session IDs and `terminal list` for terminal session IDs. A terminal only
+lists a session ID while Quirky can identify its active agent launch. If you only have a terminal
+handle, use `terminal send` directly.
+
+```text
+QUIRKY agent send quirky_session_id:<session-id> "<message>" --json
+QUIRKY agent wait <request-id-from-send> --timeout 120 --json
+```
+
+Run both commands with the same caller and `--environment`. A busy chat queues the message;
+`--now` steers its current turn. Terminal agents take normal TUI input and don't accept `--now`.
+`done` reports the chat turn outcome or observed terminal idle after a correlated turn start.
+Read the output before treating terminal idle as a successful answer. If the send reply is lost,
+repeat the same send with `--retry-request <request-id>` to recover that request without a fresh send.
+
 ## Starting agents
 
 `worktree create --agent` (new checkout) and `agent launch` (existing worktree) are how to start an agent. They go through Quirky's agent launch, the same one the app's new-agent tab uses: an agent always opens in a terminal, whatever the user's settings say, and the result reports what started (`outcome.kind`) and why (`receipt.detail`). To start a chat, pass `--agent chat --engine <agent>`; without `--engine` the host picks the engine. Pass a chat only when the user asked for one. A chat that cannot run, such as on an SSH host or for an engine without chat support, is refused instead of falling back to a terminal. If chat is refused only after a new workspace is created, Quirky keeps that workspace, its setup and default tabs, and refuses the agent. `terminal create` makes a terminal for shells and commands.

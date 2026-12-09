@@ -29,6 +29,7 @@ type WatcherSupervisorSubscribeOptions = {
   shutdownRequested: boolean
   entryPath: string
   useInProcessVitestFallback: boolean
+  hasRustSidecar: boolean
   allocateId: () => number
   records: Map<number, WatcherProcessSubscriptionRecord>
   pendingUnsubscribes: Map<number, PendingWatcherUnsubscribe>
@@ -67,6 +68,7 @@ export function subscribeThroughWatcherSupervisor({
   shutdownRequested,
   entryPath,
   useInProcessVitestFallback,
+  hasRustSidecar,
   allocateId,
   records,
   pendingUnsubscribes,
@@ -109,7 +111,7 @@ export function subscribeThroughWatcherSupervisor({
   if (process.env.VITEST && useInProcessVitestFallback) {
     return subscribeWithInProcessWatcher(watchRoot, callback, opts, hooks)
   }
-  if (!existsSync(entryPath)) {
+  if (!hasRustSidecar && !existsSync(entryPath)) {
     return Promise.reject(
       new WatcherProcessFailure(
         `watcher process entry is missing: ${entryPath}`,

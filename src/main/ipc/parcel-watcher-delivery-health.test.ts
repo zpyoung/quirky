@@ -123,7 +123,7 @@ describe('WatcherDeliveryHealthMonitor', () => {
     expect(onOverflow).toHaveBeenCalledTimes(2)
   })
 
-  it('stops rescanning once no subscription is live', async () => {
+  it('parks rescans without live subscriptions and re-arms before delivery recovers', async () => {
     const onOverflow = vi.fn()
     const records = new Map([[1, record(1, onOverflow)]])
     const monitor = new WatcherDeliveryHealthMonitor(records, new WatcherProcessCrashFuse())
@@ -135,8 +135,13 @@ describe('WatcherDeliveryHealthMonitor', () => {
     expect(vi.getTimerCount()).toBe(0)
 
     records.set(1, record(1, onOverflow))
+    monitor.subscriptionReady()
+    await vi.advanceTimersByTimeAsync(CANARY_STALL_BACKOFF_INITIAL_MS)
+    expect(onOverflow).toHaveBeenCalledOnce()
+
     monitor.update('healthy')
-    expect(onOverflow).not.toHaveBeenCalled()
+    expect(onOverflow).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('ignores reports before a child starts and after disposal', async () => {

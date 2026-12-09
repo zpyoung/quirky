@@ -31,7 +31,9 @@ export type MobileSessionMarkdownActionsScope = Pick<
   | 'markdownSaveInFlightRef'
   | 'showToast'
   | 'readMarkdownTab'
->
+> & {
+  dictationLeaveHold?: MobileSessionDiffCommentsModel['dictationLeaveHold']
+}
 
 export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActionsScope) {
   const {
@@ -112,6 +114,9 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
   }, [hostId, router])
 
   const requestLeaveSession = useCallback(() => {
+    if (scope.dictationLeaveHold?.hold()) {
+      return
+    }
     const dirtyDrafts = getDirtyMarkdownDrafts()
     if (dirtyDrafts.length === 0) {
       leaveSession()
@@ -119,14 +124,15 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
     }
     Keyboard.dismiss()
     setLeaveDrafts(dirtyDrafts)
-  }, [getDirtyMarkdownDrafts, leaveSession])
+  }, [getDirtyMarkdownDrafts, leaveSession, scope.dictationLeaveHold])
 
   // Native holds the key always: `leaveSession` replaces to the host at the root, where an
   // unclaimed press would exit the app. On the page an unclaimed press is the shell's own pop,
-  // which is already "leave", so the claim is held only while there is a draft to ask about.
+  // which is already "leave", so the claim is held only while there is a draft or active dictation to hold.
   const hasDirtyDraft = getDirtyMarkdownDrafts().length > 0
+  const holdsLeave = hasDirtyDraft || scope.dictationLeaveHold?.holdsLeave === true
   useBackClaim(
-    Platform.OS === 'web' && !hasDirtyDraft
+    Platform.OS === 'web' && !holdsLeave
       ? null
       : () => {
           requestLeaveSession()

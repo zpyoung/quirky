@@ -14,6 +14,13 @@ Quirky works with **any CLI agent** — the agent combobox just launches a proce
   you intentionally trust the agent and the task.
 </Callout>
 
+## Update an agent CLI
+
+When a supported CLI you installed has an update, open **Agent CLI updates** in the status bar. The
+popover labels the machine that owns each install: **This computer** or the paired server's name.
+Choose **Update** to run the CLI's updater there, or copy the Homebrew command and run it on that
+machine. Quirky keeps its own managed copies up to date separately.
+
 ## Permissions default
 
 For new launches, Quirky pre-fills each supported CLI's permission-bypass flag — `--dangerously-skip-permissions` for Claude, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--yolo` for Gemini / Cursor / Crush / Kimi / Muse / Rovo Dev / Hermes / GitHub Copilot / Command Code, `--mode yolo` for ZCode, plus the equivalent flag for every other agent that exposes one. These flags allow an agent to act without confirming every shell command; review the trust boundary before using them.

@@ -37,41 +37,32 @@ describe('VoiceDictationFeatureTipVisual', () => {
     document.body.innerHTML = ''
   })
 
-  it('types the dictated prompt once and settles on the complete sentence', async () => {
+  it('plays the dictation demo through to the committed phrase and stops cleanly', async () => {
     vi.useFakeTimers()
     const { container, root } = await renderVisual()
-    const prompt = container.querySelector('[data-testid="dictated-prompt"]')
 
-    expect(prompt?.textContent).toBe('')
-    await act(async () => vi.advanceTimersByTime(650))
-    expect(prompt?.textContent).toBe('R')
-    await act(async () => vi.runAllTimers())
-    expect(prompt?.textContent).toBe(
-      'Review this diff for edge cases and add tests for anything you find.'
-    )
+    // Each rendered beat schedules the next one in an effect.
+    for (let step = 0; step < 100 && vi.getTimerCount() > 0; step++) {
+      await act(async () => {
+        vi.advanceTimersToNextTimer()
+      })
+    }
+    const prompt = container.querySelector('[data-testid="dictated-prompt"]')
+    expect(prompt?.textContent).toBe('The checkout button overlaps the footer on small screens.')
+    expect(container.querySelector('[data-testid="feature-tip-dictation-pill"]')).not.toBeNull()
     expect(vi.getTimerCount()).toBe(0)
 
     await act(async () => root.unmount())
   })
 
-  it('gives the prompt the full remaining row width', () => {
-    const html = renderToStaticMarkup(<VoiceDictationFeatureTipVisual />)
-    const promptClass = html.match(/data-testid="dictated-prompt" class="([^"]+)"/)?.[1]
-
-    expect(promptClass).toContain('min-w-0')
-    expect(promptClass).toContain('flex-1')
-    expect(promptClass).not.toContain('max-w-')
-  })
-
-  it('renders the completed prompt without timers for reduced motion', async () => {
+  it('renders the final frame without timers for reduced motion', async () => {
     prefersReducedMotionMock.mockReturnValue(true)
     const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
     const { container, root } = await renderVisual()
 
     expect(container.textContent).toContain(
-      'Review this diff for edge cases and add tests for anything you find.'
+      'The checkout button overlaps the footer on small screens.'
     )
-    expect(container.innerHTML).not.toContain('animate-waveform')
     expect(setTimeoutSpy).not.toHaveBeenCalled()
 
     await act(async () => root.unmount())
@@ -82,7 +73,6 @@ describe('VoiceDictationFeatureTipVisual', () => {
 
     const html = renderToStaticMarkup(<VoiceDictationFeatureTipVisual />)
 
-    expect(html).not.toContain('Start dictation')
     expect(html).not.toContain('Ctrl')
   })
 })

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { View, Text, ScrollView, TextInput, Pressable } from 'react-native'
 import { hostOs } from '../platform/host-os'
 import {
@@ -17,12 +18,20 @@ import {
 } from '../terminal/terminal-keyboard-type'
 import { MobileTerminalLiveInputStatus } from './MobileTerminalLiveInputStatus'
 import { MobileTerminalInputActions } from './MobileTerminalInputActions'
+import { MobileTerminalCommandDictationOverlay } from '../dictation/MobileTerminalCommandDictationOverlay'
 import { keepHeldPressThroughLongPress } from './held-press-long-press'
 import { isTerminalPhoneDisplayMode } from './mobile-session-route-helpers'
 import { colors } from '../theme/mobile-theme'
 import { styles } from './mobile-session-styles'
 import { useKeyboardPersistingTaps } from '../platform/keyboard-persisting-taps'
 import type { MobileSessionController } from './use-mobile-session-controller'
+
+const dictationFieldWrapStyle = {
+  flex: 1,
+  minWidth: 0,
+  flexDirection: 'row',
+  alignItems: 'center'
+} as const
 
 export function MobileSessionCommandDock({ controller }: { controller: MobileSessionController }) {
   const {
@@ -50,6 +59,8 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
     focusLiveInput,
     showNativeChat,
     dictation,
+    liveDictationText,
+    bufferedDictationText,
     cancelDictation,
     handleDictationToggle,
     handleDictationPressIn,
@@ -70,6 +81,7 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
     keyboardLift
   } = controller
   const accessoryBarKeepsKeyboard = useKeyboardPersistingTaps('always')
+  const dictationCancelRef = useRef<View>(null)
   return (
     !activeMarkdownTab &&
     !activeFileTab &&
@@ -260,31 +272,40 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
         {/* Input bar */}
         {liveInputEnabled ? (
           <View style={[styles.inputBar, styles.liveInputBar]}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.liveInputFocusTarget,
-                pressed && styles.liveInputFocusTargetPressed,
-                !canSend && styles.liveInputFocusTargetDisabled
-              ]}
-              disabled={!canSend}
-              onPress={focusLiveInput}
-              accessibilityRole="button"
-              accessibilityLabel="Show keyboard for live terminal input"
-              accessibilityHint="Typed text is sent directly to the active terminal"
-            >
-              <KeyboardIcon size={16} color={colors.textSecondary} strokeWidth={2} />
-              <MobileTerminalLiveInputStatus
+            <View style={dictationFieldWrapStyle}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.liveInputFocusTarget,
+                  pressed && styles.liveInputFocusTargetPressed,
+                  !canSend && styles.liveInputFocusTargetDisabled
+                ]}
+                disabled={!canSend}
+                onPress={focusLiveInput}
+                accessibilityRole="button"
+                accessibilityLabel="Show keyboard for live terminal input"
+                accessibilityHint="Typed text is sent directly to the active terminal"
+              >
+                <KeyboardIcon size={16} color={colors.textSecondary} strokeWidth={2} />
+                <MobileTerminalLiveInputStatus
+                  dictation={dictation}
+                  isAttaching={isAttaching}
+                  liveInputText={liveInputCapture}
+                />
+              </Pressable>
+              <MobileTerminalCommandDictationOverlay
                 dictation={dictation}
-                isAttaching={isAttaching}
-                liveInputText={liveInputCapture}
+                cancelRef={dictationCancelRef}
+                heard={liveDictationText}
+                insetRight={0}
               />
-            </Pressable>
+            </View>
             <MobileTerminalInputActions
               canSend={canSend}
               isAttaching={isAttaching}
               dictation={dictation}
               dictationMode={dictationMode}
               dictationEnabled={dictationEnabled}
+              dictationCancelRef={dictationCancelRef}
               buttonStyle={styles.dictationButton}
               activeButtonStyle={styles.dictationButtonActive}
               disabledButtonStyle={styles.sendButtonDisabled}
@@ -319,41 +340,49 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
           </View>
         ) : (
           <View style={styles.inputBar}>
-            <TextInput
-              ref={bindCommandField}
-              // Why: Android caches IME inputType at mount, so toggling autocomplete must remount there; iOS updates in place.
-              key={
-                hostOs() === 'android'
-                  ? autocompleteEnabled
-                    ? 'cmd-input-ac-on'
-                    : 'cmd-input-ac-off'
-                  : 'cmd-input'
-              }
-              style={styles.textInput}
-              value={bufferedTerminalDraftState.input}
-              // Why: iOS kills active dictation/IME if JS writes a value differing from native text; store raw, normalize at send.
-              onChangeText={bufferedTerminalDraftState.setInput}
-              placeholder="Type a command…"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={autocompleteEnabled}
-              spellCheck={autocompleteEnabled}
-              smartInsertDelete={false}
-              // Why: not autofill content, but keyboard must stay default so non-Latin IMEs remain selectable.
-              autoComplete="off"
-              keyboardType={getTerminalCommandKeyboardType(hostOs(), autocompleteEnabled)}
-              returnKeyType="send"
-              blurOnSubmit={false}
-              // Why: composing is local — an outage must not lock the field or discard typed text (#6713).
-              editable={canCompose}
-              onSubmitEditing={() => void handleSend()}
-            />
+            <View style={dictationFieldWrapStyle}>
+              <TextInput
+                ref={bindCommandField}
+                // Why: Android caches IME inputType at mount, so toggling autocomplete must remount there; iOS updates in place.
+                key={
+                  hostOs() === 'android'
+                    ? autocompleteEnabled
+                      ? 'cmd-input-ac-on'
+                      : 'cmd-input-ac-off'
+                    : 'cmd-input'
+                }
+                style={styles.textInput}
+                value={bufferedTerminalDraftState.input}
+                // Why: iOS kills active dictation/IME if JS writes a value differing from native text; store raw, normalize at send.
+                onChangeText={bufferedTerminalDraftState.setInput}
+                placeholder="Type a command…"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={autocompleteEnabled}
+                spellCheck={autocompleteEnabled}
+                smartInsertDelete={false}
+                // Why: not autofill content, but keyboard must stay default so non-Latin IMEs remain selectable.
+                autoComplete="off"
+                keyboardType={getTerminalCommandKeyboardType(hostOs(), autocompleteEnabled)}
+                returnKeyType="send"
+                blurOnSubmit={false}
+                // Why: composing is local — an outage must not lock the field or discard typed text (#6713).
+                editable={canCompose}
+                onSubmitEditing={() => void handleSend()}
+              />
+              <MobileTerminalCommandDictationOverlay
+                dictation={dictation}
+                cancelRef={dictationCancelRef}
+                heard={bufferedDictationText}
+              />
+            </View>
             <MobileTerminalInputActions
               canSend={canSend}
               isAttaching={isAttaching}
               dictation={dictation}
               dictationMode={dictationMode}
               dictationEnabled={dictationEnabled}
+              dictationCancelRef={dictationCancelRef}
               buttonStyle={styles.dictationButton}
               activeButtonStyle={styles.dictationButtonActive}
               disabledButtonStyle={styles.sendButtonDisabled}

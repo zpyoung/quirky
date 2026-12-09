@@ -23,11 +23,9 @@ vi.mock('lucide-react-native', () => ({
 }))
 
 import { VoiceModelList } from './VoiceModelList'
-import {
-  CLOUD_MODEL_NEEDS_KEY,
-  type MobileSpeechModel,
-  type MobileSpeechSetup
-} from '../dictation/mobile-dictation-setup'
+import { cloudModelNeedsKey, type MobileSpeechModel } from '../dictation/mobile-dictation-setup'
+import { dictationSetupSchema } from '../dictation/dictation-reply-schema'
+import { translate } from '../i18n/mobile-i18n'
 
 function cloud(id: string, status: MobileSpeechModel['status']): MobileSpeechModel {
   return { id, label: id, provider: 'openai', sizeBytes: null, status, progress: null }
@@ -41,11 +39,17 @@ describe('VoiceModelList cloud models', () => {
     renderer = null
   })
 
-  function render(setup: MobileSpeechSetup, onUseModel = vi.fn()) {
+  function render(models: MobileSpeechModel[], selectedModelId = '') {
+    const onUseModel = vi.fn<(model: MobileSpeechModel) => void>()
     act(() => {
       renderer = create(
         createElement(VoiceModelList, {
-          setup,
+          setup: dictationSetupSchema.parse({
+            enabled: true,
+            dictationMode: 'toggle',
+            selectedModelId,
+            models
+          }),
           disabled: false,
           busyAction: null,
           onUseModel,
@@ -62,12 +66,7 @@ describe('VoiceModelList cloud models', () => {
 
   it('offers a ready cloud model to pick, with nothing to delete', () => {
     const ready = cloud('openai-gpt-4o-mini-transcribe', 'ready')
-    const { texts, pressables, onUseModel } = render({
-      enabled: true,
-      dictationMode: 'toggle',
-      selectedModelId: '',
-      models: [ready]
-    })
+    const { texts, pressables, onUseModel } = render([ready])
     expect(texts).toContain('Use')
     expect(pressables).toHaveLength(1)
     expect(pressables[0].props).toMatchObject({
@@ -81,24 +80,14 @@ describe('VoiceModelList cloud models', () => {
 
   it('marks the cloud model in use once picked', () => {
     const ready = cloud('openai-gpt-4o-mini-transcribe', 'ready')
-    const { texts, pressables } = render({
-      enabled: true,
-      dictationMode: 'toggle',
-      selectedModelId: ready.id,
-      models: [ready]
-    })
+    const { texts, pressables } = render([ready], ready.id)
     expect(texts).toContain('In use')
     expect(pressables).toHaveLength(0)
   })
 
   it('says where to add the key when the cloud model is not ready', () => {
-    const { texts, pressables } = render({
-      enabled: true,
-      dictationMode: 'toggle',
-      selectedModelId: '',
-      models: [cloud('openai-gpt-4o-transcribe', 'not-downloaded')]
-    })
-    expect(texts).toContain(CLOUD_MODEL_NEEDS_KEY)
+    const { texts, pressables } = render([cloud('openai-gpt-4o-transcribe', 'not-downloaded')])
+    expect(texts).toContain(cloudModelNeedsKey(translate))
     expect(pressables).toHaveLength(0)
   })
 })
