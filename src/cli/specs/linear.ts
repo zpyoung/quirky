@@ -22,6 +22,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'workspace',
       'id'
     ],
+    booleanFlags: ['activity'],
     positionalArgs: ['id'],
     examples: [
       'quirky linear issue ENG-123',

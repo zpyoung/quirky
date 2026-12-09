@@ -36,8 +36,8 @@ export function formatCommandHelp(spec: CommandSpec): string {
   const displayedFlags =
     spec.argumentMode === 'passthrough'
       ? []
-      : supportsBrowserPageFlag(spec.path)
-        ? [...spec.allowedFlags, 'page']
+      : supportsBrowserPageFlag(spec)
+        ? [...new Set([...spec.allowedFlags, 'page'])]
         : spec.allowedFlags
 
   if (displayedFlags.length > 0) {
@@ -73,14 +73,13 @@ export function formatGroupHelp(specs: CommandSpec[], groupPath: string[]): stri
     '',
     'Commands:'
   ]
-  for (const spec of specs) {
-    if (
-      spec.hidden === true ||
-      spec.path.length <= groupPath.length ||
-      !matches(spec.path.slice(0, groupPath.length), groupPath)
-    ) {
-      continue
-    }
+  const members = specs.filter(
+    (spec) =>
+      spec.path.length > groupPath.length &&
+      matches(spec.path.slice(0, groupPath.length), groupPath)
+  )
+  const visible = members.filter((spec) => spec.hidden !== true)
+  for (const spec of visible.length > 0 ? visible : members) {
     lines.push(`  ${spec.path.slice(groupPath.length).join(' ').padEnd(18)} ${spec.summary}`)
   }
   lines.push('', `Run \`quirky ${group} <command> --help\` for command-specific usage.`)
@@ -196,7 +195,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   }
   if (command.startsWith('account ') && flag === 'agent') {
-    return '--agent <id>           Account provider: opencode or devin'
+    return '--agent <id>           Account provider: claude, codex, opencode, or devin'
   }
   if (flag === 'key' && command === 'computer hotkey') {
     return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A'

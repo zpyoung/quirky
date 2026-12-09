@@ -337,6 +337,21 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./handlers/agent-launch.js')).AGENT_LAUNCH_HANDLERS
   },
   {
+    name: 'agent-sessions',
+    keys: ['agent list', 'agent show', 'agent read', 'agent send'],
+    load: async () => (await import('./handlers/agent-session-commands.js')).AGENT_SESSION_HANDLERS
+  },
+  {
+    name: 'agent-installed',
+    keys: ['agent installed'],
+    load: async () => (await import('./handlers/agent-installed.js')).AGENT_INSTALLED_HANDLERS
+  },
+  {
+    name: 'agent-models',
+    keys: ['agent models'],
+    load: async () => (await import('./handlers/agent-models.js')).AGENT_MODEL_HANDLERS
+  },
+  {
     name: 'profile-state',
     keys: ['profile state exports', 'profile state rollback'],
     load: async () => (await import('./handlers/profile-state.js')).PROFILE_STATE_HANDLERS
@@ -395,6 +410,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'search',
     keys: ['search'],
     load: async () => (await import('./handlers/search.js')).SEARCH_HANDLERS
+  },
+  {
+    name: 'ports',
+    keys: ['ports'],
+    load: async () => (await import('./handlers/ports.js')).PORTS_HANDLERS
   },
   {
     name: 'schema',

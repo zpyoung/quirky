@@ -9,6 +9,8 @@ import {
 } from '../../shared/cli-app-status-projection'
 import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcSuccess } from './types'
 import { isProcessRunning } from './runtime-pid-liveness'
+import { readActiveRuntimeRestart } from './runtime-restart-wait'
+import { runtimeRestartingData } from './runtime-restarting-error'
 
 export { projectRemoteAppStatus, resolveDesktopWindowStatus }
 
@@ -21,7 +23,8 @@ export async function getCliStatus(
     return buildCliStatusResponse({
       app: {
         running: false,
-        pid: null
+        pid: null,
+        ...(await restartingField(userDataPath))
       },
       runtime: {
         // Why: distinguishing "never started" from "was running but died"
@@ -78,7 +81,8 @@ export async function getCliStatus(
     return buildCliStatusResponse({
       app: {
         running,
-        pid: running ? metadata.pid : null
+        pid: running ? metadata.pid : null,
+        ...(await restartingField(userDataPath))
       },
       runtime: {
         state: running ? 'starting' : 'stale_bootstrap',
@@ -91,6 +95,13 @@ export async function getCliStatus(
       }
     })
   }
+}
+
+async function restartingField(
+  userDataPath: string
+): Promise<{ restarting: ReturnType<typeof runtimeRestartingData> } | Record<string, never>> {
+  const restart = await readActiveRuntimeRestart(userDataPath)
+  return restart ? { restarting: runtimeRestartingData(restart, Date.now()) } : {}
 }
 
 function buildCliStatusResponse(result: CliStatusResult): RuntimeRpcSuccess<CliStatusResult> {

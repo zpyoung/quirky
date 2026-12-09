@@ -132,7 +132,11 @@ function formatCliErrorMessage(error: unknown, context: CliErrorContext): string
       nextStepsFromData(mergeContextRecovery(errorData(error), selector))
     )
   }
-  if (error instanceof RuntimeClientError && error.code === 'runtime_unavailable') {
+  if (
+    error instanceof RuntimeClientError &&
+    error.code === 'runtime_unavailable' &&
+    !hasRestartingData(error.data)
+  ) {
     if (hasOrchestrationRequestId(error.data)) {
       return message
     }
@@ -166,6 +170,10 @@ function formatCliErrorMessage(error: unknown, context: CliErrorContext): string
     return formatMessageWithNextSteps(message, nextStepsFromData(error.response.error.data))
   }
   return message
+}
+
+function hasRestartingData(data: unknown): boolean {
+  return data !== null && typeof data === 'object' && 'restarting' in data
 }
 
 function hasOrchestrationRequestId(data: unknown): boolean {

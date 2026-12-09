@@ -1,5 +1,5 @@
 import { isAgentSessionId } from './agent-session-record'
-import { STRUCTURED_WORKER_HANDLE_PREFIX } from './structured-worker-handle'
+import { isTerminalHandle } from './terminal-handle-prefix'
 import { QUIRKY_SESSION_ADDRESS_PREFIX } from './quirky-session-address-prefix'
 
 /**
@@ -23,13 +23,8 @@ export type QuirkySessionId = string & { readonly [quirkySessionIdBrand]: true }
 /** An `quirky_session_id:<id>` mail address; only `formatQuirkySessionAddress` produces one. */
 export type QuirkySessionAddress = string & { readonly [quirkySessionAddressBrand]: true }
 
-// Terminal handles (`term_` from the PTY runtime, `structworker_` from structured-worker-identity)
-// share the session-id charset. A handle is never a session, so one handed over by mistake must not
-// become a durable Quirky session id.
-const TERMINAL_HANDLE_PREFIXES = ['term_', STRUCTURED_WORKER_HANDLE_PREFIX] as const
-
 export function isQuirkySessionId(id: string): id is QuirkySessionId {
-  return isAgentSessionId(id) && !TERMINAL_HANDLE_PREFIXES.some((prefix) => id.startsWith(prefix))
+  return isAgentSessionId(id) && !isTerminalHandle(id)
 }
 
 export function formatQuirkySessionAddress(quirkySessionId: QuirkySessionId): QuirkySessionAddress {

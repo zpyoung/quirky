@@ -156,18 +156,24 @@ export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState exte
     return workspace
   }
 
-  protected async resolveEmulatorWorkspaceId(selector: string): Promise<string> {
-    const folderWorkspace = this.resolveFolderWorkspaceSelector(selector)
+  protected async resolveWorkspaceSelector(
+    selector: string,
+    options?: { requireUsableFolderPath?: boolean }
+  ): Promise<ResolvedWorktree> {
+    const folderWorkspace = options?.requireUsableFolderPath
+      ? ((await this.resolveFolderWorkspaceLaunchScope(selector))?.folderWorkspace ?? null)
+      : this.resolveFolderWorkspaceSelector(selector)
     return folderWorkspace
-      ? folderWorkspaceKey(folderWorkspace.id)
-      : (await this.resolveWorktreeSelector(selector)).id
+      ? this.folderWorkspaceToResolvedWorktree(folderWorkspace)
+      : this.resolveWorktreeSelector(selector)
+  }
+
+  protected async resolveEmulatorWorkspaceId(selector: string): Promise<string> {
+    return (await this.resolveWorkspaceSelector(selector)).id
   }
 
   protected async resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
-    const folderScope = await this.resolveFolderWorkspaceLaunchScope(selector)
-    return folderScope?.folderWorkspace
-      ? this.folderWorkspaceToResolvedWorktree(folderScope.folderWorkspace)
-      : this.resolveWorktreeSelector(selector)
+    return this.resolveWorkspaceSelector(selector, { requireUsableFolderPath: true })
   }
 
   /**

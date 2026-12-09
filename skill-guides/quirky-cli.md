@@ -217,6 +217,7 @@ QUIRKY terminal list --worktree id:<repoId>::<worktreePath> --json
 QUIRKY terminal show --terminal <handle> --json
 QUIRKY terminal read --terminal <handle> --json
 QUIRKY terminal read --terminal <handle> --cursor <cursor> --limit 1000 --json
+QUIRKY terminal read --terminal <handle> --screen --json
 QUIRKY terminal read --json
 QUIRKY terminal send --terminal <handle> --text "continue" --enter --json
 QUIRKY terminal send --terminal <handle> --text "continue" --enter --wait-submit 10 --json
@@ -244,6 +245,8 @@ Terminal rules:
 - `terminal list --json` omits `visualLayouts` to keep the common agent payload bounded. Add `--include-visual-layouts` only when tab and pane topology is required.
 - A paired server has no window. `terminal switch --environment <name>` moves the desktop app on this machine to that server's terminal, and reports `navigated: false` when no desktop here shows that server.
 - Use `terminal read` before `terminal send` unless the next input is obvious.
+- `terminal read` returns accumulated output with escape sequences stripped, not the rendered screen, so anything that repaints (shells, progress bars, TUIs) reads as stacked fragments. Use `--screen` whenever the answer depends on what the terminal actually shows.
+- `--screen` and `--cursor` are mutually exclusive: a screen read is the current frame and has no history to page.
 - Use `terminal send` only for direct terminal input or one-off prompts where no task state, inbox, or reply tracking is needed.
 - `accepted: true` proves input acceptance, not a started turn. Use the receipt's `turn_started` stage when submission proof is needed; never resend on silence.
 - A text-plus-Enter agent prompt returns a durable request ID and additive stages: `input_accepted`, then `turn_started` once the agent's turn is proven. Raw text-only, bare Enter, interrupt, and terminal query replies keep their existing direct-input behavior.
@@ -254,7 +257,7 @@ Terminal rules:
 - Start a fresh agent with `agent launch` in the current worktree, or `worktree create --agent` for a separate checkout (see Starting agents).
 - Use `terminal wait --for tui-idle` for agent CLIs such as Claude Code, Gemini, Codex, OMP, Pi, and Grok; always pass `--timeout-ms`.
 - For long output, use cursor reads. After a limited tail preview, page from `oldestCursor`; after a cursor read, continue with `nextCursor` while `limited` is true and `nextCursor !== latestCursor`.
-- `--direction horizontal` splits left/right. `--direction vertical` splits top/bottom.
+- `--direction vertical` splits left/right. `--direction horizontal` splits top/bottom.
 
 ## Artifacts
 

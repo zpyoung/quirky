@@ -22,6 +22,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     limit: '--limit <n>            Maximum matching workspaces (default 50)'
   },
   'worktree create': {
+    branch: '--branch <name>        Git branch name to use instead of the prefixed default',
     reference:
       '--reference <url-or-jira-key> Attach an issue/review URL or Jira key; repeat for several',
     'reference-site': '--reference-site <id> Jira site for bare keys; see quirky jira connection',
@@ -126,6 +127,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     sort: '--sort <order>         relevance (default) or newest',
     debug: '--debug                Include the planner route the host used',
     'index-status': '--index-status         Report the index instead of searching'
+  },
+  ports: {
+    all: '--all                  List every listener on the workspace host, not just this workspace'
   }
 }
 

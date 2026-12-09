@@ -29,3 +29,10 @@ export function attachMutationRecovery(
     data
   )
 }
+
+export function isRequestUnsent(error: unknown): boolean {
+  const data: unknown = error instanceof RuntimeClientError ? error.data : undefined
+  return (
+    typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
+  )
+}

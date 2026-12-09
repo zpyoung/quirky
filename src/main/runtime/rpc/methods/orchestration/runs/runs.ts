@@ -80,8 +80,12 @@ export const ORCHESTRATION_RUN_METHODS = [
         requireStablePane: true,
         evidenceAssertedByCaller: true
       })
-      if (
+      const db = runtime.getOrchestrationDb()
+      const takeoverNeedsAuthority =
         params.takeoverLegacy &&
+        (db.getRun(params.id)?.legacy !== 0 || db.getLegacyAdoption()?.adopted_run_id === params.id)
+      if (
+        takeoverNeedsAuthority &&
         (callerAuthority?.terminalHandle !== params.from ||
           callerAuthority.paneKey !== caller.paneKey)
       ) {
@@ -92,7 +96,6 @@ export const ORCHESTRATION_RUN_METHODS = [
         )
       }
       assertCallerHandleMatchesEvidence(runtime, params.from, orchestrationCompatibilityEvidence)
-      const db = runtime.getOrchestrationDb()
       assertPublicRunBindingAllowed(orchestrationCaller, caller, db.getRun(params.id))
       const priorRun = db.getCurrentRunForCoordinator(caller)
       const run = db.bindRun({

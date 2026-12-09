@@ -1,6 +1,11 @@
 import { RuntimeClientError } from './runtime/types'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 import { describeQuoteStrippedJsonFlag } from './quote-stripped-json-flag'
+import {
+  BROWSER_MOUSE_BUTTONS,
+  isBrowserMouseButton,
+  type BrowserMouseButton
+} from '../shared/browser-mouse-buttons'
 
 export function getRequiredStringFlag(flags: Map<string, string | boolean>, name: string): string {
   const value = flags.get(name)
@@ -30,6 +35,30 @@ export function getOptionalStringFlag(
   const value = flags.get(name)
   rejectValuelessFlag(value, name)
   return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
+export function getOptionalStringFlagAllowingEmpty(
+  flags: Map<string, string | boolean>,
+  name: string
+): string | undefined {
+  const value = flags.get(name)
+  rejectValuelessFlag(value, name)
+  return typeof value === 'string' ? value : undefined
+}
+
+export function getPresentStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string,
+  options: { allowEmpty?: boolean } = {}
+): string | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const value = flags.get(name)
+  if (typeof value === 'string' && (options.allowEmpty || value.length > 0)) {
+    return value
+  }
+  throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
 }
 
 /**
@@ -142,6 +171,36 @@ export function getRequiredFiniteNumber(
     throw new RuntimeClientError('invalid_argument', `--${name} must be a valid number`)
   }
   return value
+}
+
+export function getOptionalImageFormatFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): 'png' | 'jpeg' | undefined {
+  // browser screenshots used to take any value, so keep `jpg` and uppercase spellings working
+  const format = getOptionalStringFlag(flags, name)?.toLowerCase()
+  if (format === undefined || format === 'png' || format === 'jpeg') {
+    return format
+  }
+  if (format === 'jpg') {
+    return 'jpeg'
+  }
+  throw new RuntimeClientError('invalid_argument', `--${name} must be png or jpeg`)
+}
+
+export function getOptionalMouseButtonFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): BrowserMouseButton | undefined {
+  // the browser presses left for any button it does not know, so a typo must fail here
+  const button = getOptionalStringFlag(flags, name)?.toLowerCase()
+  if (button === undefined || isBrowserMouseButton(button)) {
+    return button
+  }
+  throw new RuntimeClientError(
+    'invalid_argument',
+    `--${name} must be one of: ${BROWSER_MOUSE_BUTTONS.join(', ')}`
+  )
 }
 
 export function getOptionalNullableNumberFlag(

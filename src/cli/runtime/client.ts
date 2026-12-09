@@ -13,13 +13,22 @@ import { launchQuirkyApp } from './launch'
 import { getDefaultUserDataPath, readMetadata } from './metadata'
 import { getCliStatus, projectRemoteAppStatus } from './status'
 import { sendRequest } from './transport'
+import { isRequestUnsent } from './client-error-recovery'
+import { isUnsentConnectFailure, RuntimeRestartWait } from './runtime-restart-wait'
+import { runtimeRestartingError } from './runtime-restarting-error'
 import { sendStreamingRequest } from './streaming-transport'
 import type { CallerHint } from '../../shared/public-rpc/caller-hint'
 import { classifyMethod } from '../../shared/public-rpc/method-classification'
 import { publicSpecForMethod } from '../../shared/public-rpc/public-methods'
 import { PUBLIC_CLI_RUNTIME_CAPABILITY } from '../../shared/public-cli-runtime-capabilities'
 import type { RemoteRuntimeRequestEnvelope } from '../../shared/remote-runtime-memory-limits'
-import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcSuccess } from './types'
+import {
+  RuntimeClientError,
+  RuntimeRpcFailureError,
+  type RuntimeRpcResponse,
+  type RuntimeRpcSuccess
+} from './types'
+import type { RuntimeMetadata } from '../../shared/runtime-bootstrap'
 import { markPublicContractError } from '../cli-error'
 import {
   attachDurableMutationRecovery,
@@ -27,7 +36,7 @@ import {
   attachUnverifiedTerminalPromptRecovery,
   didAnotherRuntimeHandleTerminalPrompt
 } from './terminal-prompt-mutation-recovery'
-import { markEnvironmentUsed } from './environments'
+import { recordRuntimeEnvironmentUsage } from '../../shared/runtime-environment-usage-record'
 import { createRuntimeSourceFence, type RuntimeSourceFence } from './runtime-source-fence'
 import { resolveRemoteConnection } from './runtime-remote-pairing'
 import {
@@ -36,7 +45,11 @@ import {
 } from '../../shared/protocol-version'
 import { RemoteRuntimeCompatGate } from './remote-runtime-compat-gate'
 import { createOrchestrationCompatibilityEnvelope } from './orchestration-compatibility-envelope'
-import { getTimeoutMsParam, isWaitingCheck } from './runtime-request-timeout'
+import {
+  getTimeoutMsParam,
+  isWaitingCheck,
+  workspaceMutationTimeoutMs
+} from './runtime-request-timeout'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartClientTimeoutMs,
@@ -261,22 +274,71 @@ export class RuntimeClient {
         throw recover(new RuntimeRpcFailureError(response), null)
       }
       if (this.environmentSelector) {
-        markEnvironmentUsed(this.userDataPath, this.environmentSelector, {
+        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
           runtimeId: response._meta.runtimeId
         })
       }
       return response
     }
-    const metadata = readMetadata(this.userDataPath)
-    // Why outside recover(): a refusal here happens before anything is sent, so there is nothing to retry.
-    const expectedRuntimeSource = await this.runtimeSourceFence.check(metadata, method)
-    let response
+    const restartWait = new RuntimeRestartWait(this.userDataPath)
+    for (;;) {
+      const attempt = await this.attemptLocalSend<TResult>(method, params, effectiveTimeoutMs, {
+        envelope,
+        options,
+        recover
+      })
+      if (attempt.kind === 'unsent') {
+        // nothing reached the runtime, so waiting out a restart and trying again is safe
+        if (await restartWait.shouldRetry()) {
+          continue
+        }
+        if (restartWait.restart) {
+          throw runtimeRestartingError(restartWait.restart)
+        }
+        throw attempt.surfaced()
+      }
+      const { metadata, response } = attempt
+      restartWait.settle()
+      if (response.ok === false) {
+        throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
+      }
+      return response
+    }
+  }
+
+  /** One local send. `unsent` means the request never reached the runtime, so the caller may retry. */
+  private async attemptLocalSend<TResult>(
+    method: string,
+    params: unknown,
+    timeoutMs: number,
+    context: {
+      envelope: RuntimeOrchestrationEnvelope
+      options: CallOptions | undefined
+      recover: (error: unknown, targetRuntimeId: string | null) => unknown
+    }
+  ): Promise<
+    | { kind: 'sent'; metadata: RuntimeMetadata; response: RuntimeRpcResponse<TResult> }
+    | { kind: 'unsent'; surfaced: () => unknown }
+  > {
+    const { envelope, options, recover } = context
+    let metadata: RuntimeMetadata
+    let expectedRuntimeSource: Awaited<ReturnType<RuntimeSourceFence['check']>>
     try {
-      response = await sendRequest<TResult>(
+      metadata = readMetadata(this.userDataPath)
+      // Why outside recover(): a refusal here happens before anything is sent, so there is nothing to retry.
+      expectedRuntimeSource = await this.runtimeSourceFence.check(metadata, method)
+    } catch (error) {
+      if (error instanceof RuntimeClientError && error.code === 'runtime_unavailable') {
+        return { kind: 'unsent', surfaced: () => error }
+      }
+      throw error
+    }
+    try {
+      const response = await sendRequest<TResult>(
         metadata,
         method,
         params,
-        effectiveTimeoutMs,
+        timeoutMs,
         envelope,
         expectedRuntimeSource,
         {
@@ -285,13 +347,13 @@ export class RuntimeClient {
           caller: options?.caller
         }
       )
+      return { kind: 'sent', metadata, response }
     } catch (error) {
-      throw recover(error, metadata.runtimeId ?? null)
+      if (isUnsentConnectFailure(error)) {
+        return { kind: 'unsent', surfaced: () => recover(error, metadata.runtimeId ?? null) }
+      }
+      throw isRequestUnsent(error) ? error : recover(error, metadata.runtimeId ?? null)
     }
-    if (response.ok === false) {
-      throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
-    }
-    return response
   }
 
   /**
@@ -377,7 +439,7 @@ export class RuntimeClient {
         return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, this.requestTimeoutMs)
       }
     }
-    return this.requestTimeoutMs
+    return Math.max(workspaceMutationTimeoutMs(method, params), this.requestTimeoutMs)
   }
 
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {

@@ -15,10 +15,12 @@ import type {
 import type { CommandHandler } from '../dispatch'
 import { printResult } from '../format'
 import {
+  getOptionalMouseButtonFlag,
   getOptionalNumberFlag,
   getOptionalStringFlag,
   getRequiredFiniteNumber,
-  getRequiredStringFlag
+  getRequiredStringFlag,
+  getRequiredStringFlagAllowingEmpty
 } from '../flags'
 import { getBrowserCommandTarget } from '../selectors'
 
@@ -50,7 +52,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   },
   fill: async ({ flags, client, cwd, json }) => {
     const element = getRequiredStringFlag(flags, 'element')
-    const value = getRequiredStringFlag(flags, 'value')
+    const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserFillResult>('browser.fill', {
       element,
@@ -67,7 +69,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   },
   select: async ({ flags, client, cwd, json }) => {
     const element = getRequiredStringFlag(flags, 'element')
-    const value = getRequiredStringFlag(flags, 'value')
+    const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserSelectResult>('browser.select', {
       element,
@@ -175,13 +177,13 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => `Mouse moved to ${x},${y}`)
   },
   'mouse down': async ({ flags, client, cwd, json }) => {
-    const button = getOptionalStringFlag(flags, 'button')
+    const button = getOptionalMouseButtonFlag(flags, 'button')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.mouseDown', { button, ...target })
     printResult(result, json, () => `Mouse button ${button ?? 'left'} pressed`)
   },
   'mouse up': async ({ flags, client, cwd, json }) => {
-    const button = getOptionalStringFlag(flags, 'button')
+    const button = getOptionalMouseButtonFlag(flags, 'button')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.mouseUp', { button, ...target })
     printResult(result, json, () => `Mouse button ${button ?? 'left'} released`)
