@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
 import { routeBrowserClientDownload } from './browser-client-download-routing'
 import {
@@ -9,7 +10,42 @@ import {
 import type { BrowserDownloadFinishedEvent } from '../../shared/browser-guest-events'
 import { BrowserManagerQueries } from './browser-manager-queries'
 
+export type BrowserDownloadClaim = {
+  started: Promise<boolean>
+  finished: Promise<BrowserDownloadFinishedEvent>
+  release: () => void
+}
+
+type PendingDownloadClaim = {
+  savePath: string
+  start: (started: boolean) => void
+  finish: (event: BrowserDownloadFinishedEvent) => void
+}
+
 export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueries {
+  private readonly downloadClaimsByGuestId = new Map<number, PendingDownloadClaim>()
+
+  /** Agent `download`: saves the next download this page (or its popups) starts to `savePath`. */
+  claimNextDownload(guestWebContentsId: number, savePath: string): BrowserDownloadClaim {
+    const started = Promise.withResolvers<boolean>()
+    const finished = Promise.withResolvers<BrowserDownloadFinishedEvent>()
+    const claim: PendingDownloadClaim = {
+      savePath,
+      start: started.resolve,
+      finish: finished.resolve
+    }
+    this.downloadClaimsByGuestId.set(guestWebContentsId, claim)
+    return {
+      started: started.promise,
+      finished: finished.promise,
+      release: () => {
+        if (this.downloadClaimsByGuestId.get(guestWebContentsId) === claim) {
+          this.downloadClaimsByGuestId.delete(guestWebContentsId)
+        }
+      }
+    }
+  }
+
   handleGuestWillDownload(args: { guestWebContentsId: number; item: Electron.DownloadItem }): void {
     const { guestWebContentsId, item } = args
     const downloadId = randomUUID()
@@ -48,10 +84,14 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
     // instead of reserving a name in the desktop Downloads folder. A popup downloads to its
     // opener's page: the popup itself is a client-local transient with no logical page of its own.
     const ownerContext = this.resolvePopupOwnerContext(guestWebContentsId)
-    const decision = routeBrowserClientDownload({
-      guestWebContentsId: ownerContext?.rootGuestWebContentsId ?? guestWebContentsId
-    })
+    const ownerGuestWebContentsId = ownerContext?.rootGuestWebContentsId ?? guestWebContentsId
+    const decision = routeBrowserClientDownload({ guestWebContentsId: ownerGuestWebContentsId })
     const clientRoute = decision.kind === 'remote' ? decision.route : null
+    const claim =
+      decision.kind === 'local' ? this.downloadClaimsByGuestId.get(ownerGuestWebContentsId) : null
+    if (claim) {
+      this.downloadClaimsByGuestId.delete(ownerGuestWebContentsId)
+    }
     const destination = (() => {
       if (clientRoute) {
         return {
@@ -64,6 +104,10 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
       // written to this desktop's Downloads folder.
       if (decision.kind === 'blocked') {
         return null
+      }
+      const chosenPath = claim?.savePath
+      if (chosenPath) {
+        return { filename: path.basename(chosenPath), savePath: chosenPath, reservationKey: null }
       }
       try {
         return browserDownloadDestinationReservations.reserve(requestedFilename)
@@ -93,9 +137,11 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
       transientState: null,
       terminalEvent: null,
       startedSent: false,
-      cleanup: null
+      cleanup: null,
+      onFinished: claim?.finish ?? null
     }
     this.downloadsById.set(downloadId, download)
+    claim?.start(true)
 
     const browserTabId = ownerContext?.browserTabId ?? null
     if (browserTabId) {
