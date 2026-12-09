@@ -5,10 +5,16 @@ const mocks = vi.hoisted(() => ({
   targets: new Map<string, SshTarget>(),
   savedIds: vi.fn<() => Set<string> | null>(),
   pendingMigrations: vi.fn<() => { sshTargetId: string }[]>(() => []),
-  mutations: {} as { remove?: (id: string) => Promise<void> }
+  mutations: {} as { remove?: (id: string) => Promise<void> },
+  handlers: {} as Record<string, (_event: unknown, args: unknown) => unknown>
 }))
 
-vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, fn: (_event: unknown, args: unknown) => unknown) =>
+      void (mocks.handlers[channel] = fn)
+  }
+}))
 vi.mock('../../ssh/targets/ssh-target-registry', () => ({
   getSshTargetRegistryStore: () => ({
     getTarget: (id: string) => mocks.targets.get(id),
@@ -138,6 +144,37 @@ describe('removing an SSH host that a managed server claim names', () => {
     expect(mocks.savedIds).not.toHaveBeenCalled()
     finishDeploy()
     await deploy
+    expect(mocks.targets.has('ssh-1')).toBe(true)
+  })
+})
+
+describe('checking an SSH host removal without removing it', () => {
+  beforeEach(() => {
+    mocks.targets.clear()
+    mocks.savedIds.mockReset()
+    mocks.pendingMigrations.mockReset().mockReturnValue([])
+    registerSshTargetCrudHandlers()
+  })
+
+  const check = (): unknown => mocks.handlers['ssh:checkRemoveTarget'](null, { id: 'ssh-1' })
+
+  it('refuses a managed host and changes nothing', async () => {
+    seedClaimedTarget('saved-env')
+    mocks.savedIds.mockReturnValue(new Set(['saved-env']))
+
+    await expect(check()).rejects.toThrow(MANAGED_HOST_REFUSAL)
+    expect(mocks.targets.has('ssh-1')).toBe(true)
+  })
+
+  it('refuses a host it no longer knows, so its workspaces are not forgotten', async () => {
+    await expect(check()).rejects.toThrow('This host was already removed.')
+  })
+
+  it('passes a direct host without removing it', async () => {
+    mocks.targets.set('ssh-1', { id: 'ssh-1', label: 'box', host: 'box', port: 22, username: '' })
+    mocks.savedIds.mockReturnValue(new Set())
+
+    await expect(check()).resolves.toBeUndefined()
     expect(mocks.targets.has('ssh-1')).toBe(true)
   })
 })

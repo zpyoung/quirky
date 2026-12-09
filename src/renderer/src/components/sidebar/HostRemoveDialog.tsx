@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -20,6 +20,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
+import { removeSshHostAndWorkspaces } from './ssh-host-removal'
 
 type HostRemoveDialogProps = {
   open: boolean
@@ -42,6 +43,14 @@ export function HostRemoveDialog({
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [deleteWorkspaces, setDeleteWorkspaces] = useState(false)
   const mountedRef = useMountedRef()
+  // bumped by every close, so a removal waiting on main's check is dropped without waiting on React state
+  const attemptRef = useRef(0)
+  const handleOpenChange = (nextOpen: boolean): void => {
+    if (!nextOpen) {
+      attemptRef.current += 1
+    }
+    onOpenChange(nextOpen)
+  }
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
@@ -80,33 +89,42 @@ export function HostRemoveDialog({
       return
     }
     setBusy(true)
+    attemptRef.current += 1
+    const attempt = attemptRef.current
+    // closed, reopened or unmounted since this attempt started: its outcome is stale
+    const isStale = (): boolean => attemptRef.current !== attempt || !mountedRef.current
     try {
-      if (target.kind === 'ssh' && deleteWorkspaces && sshResolution) {
-        // Connected → real remote removal; offline/ghost → local forget.
-        const { failedIds } = await clearSshHostWorkspaces(
-          sshResolution,
-          isConnected ? 'delete-remote' : 'forget-local'
-        )
-        // Why: don't remove the SSH target (and report success) while some of its
-        // workspaces failed to clear — that would strand ghost rows behind a
-        // now-gone host. Surface the failure and keep the target so the user can
-        // retry or resolve the blocking workspace first.
-        if (failedIds.length > 0) {
-          if (mountedRef.current) {
-            setBusy(false)
-          }
-          toast.error(
-            translate(
-              'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
-              'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
-              { count: failedIds.length }
-            )
-          )
-          return
-        }
+      // main refuses a managed server's host before any workspace is forgotten, and on success
+      // clears the target's live state and rename
+      const result = await removeSshHostAndWorkspaces({
+        targetId: target.targetId,
+        clearWorkspaces:
+          deleteWorkspaces && sshResolution
+            ? // Connected → real remote removal; offline/ghost → local forget.
+              () =>
+                clearSshHostWorkspaces(
+                  sshResolution,
+                  isConnected ? 'delete-remote' : 'forget-local'
+                )
+            : null,
+        isCancelled: isStale,
+        api: window.api.ssh
+      })
+      if ('cancelled' in result) {
+        return
       }
-      // main refuses a managed server's host, and on success clears the target's live state and rename
-      await window.api.ssh.removeTarget({ id: target.targetId })
+      // don't report success while some workspaces failed to clear: that would strand ghost rows
+      // behind a now-gone host, so the host stays and the user can retry
+      if (!result.removed) {
+        toast.error(
+          translate(
+            'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
+            'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
+            { count: result.failedIds.length }
+          )
+        )
+        return
+      }
       if (mountedRef.current) {
         onOpenChange(false)
       }
@@ -174,7 +192,7 @@ export function HostRemoveDialog({
       )
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -250,7 +268,7 @@ export function HostRemoveDialog({
             type="button"
             variant="outline"
             disabled={busy}
-            onClick={() => onOpenChange(false)}
+            onClick={() => handleOpenChange(false)}
           >
             {translate('auto.components.sidebar.HostRemoveDialog.6f7a8b9c0d', 'Cancel')}
           </Button>

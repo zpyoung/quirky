@@ -174,16 +174,34 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   return updated
 }
 
-async function removeSshTarget(id: string): Promise<void> {
+/** Refusals that hold before the removal queues; `removeSshTarget` and its preflight share them. */
+function assertRemovalNotRefusedNow(id: string): void {
   assertNotRuntimeOwned(id, 'removed')
   const target = getSshTargetRegistryStore()!.getTarget(id)
   // queueing would wait out a whole deploy; a claim still being worked on is not abandoned
   if (target && isManagedQuirkydSshTarget(target) && targetLifecycleInFlight.has(id)) {
     throw managedServerHostRemovalError()
   }
+}
+
+async function removeSshTarget(id: string): Promise<void> {
+  assertRemovalNotRefusedNow(id)
   // rechecked for every host: a deploy queued ahead can claim one that is direct right now
   await removeRegisteredSshTarget(id, () => assertNotManagedServerHost(id))
   requestDesktopBrowserBridgeReconcile()
+}
+
+/**
+ * Throws the refusal `removeSshTarget` would throw right now, changing nothing, so the renderer
+ * can refuse before irreversible workspace cleanup. `removeSshTarget` still rechecks at delete.
+ */
+async function checkSshTargetRemoval(id: string): Promise<void> {
+  // removing a missing host is a no-op, but its workspaces must not be forgotten on its behalf
+  if (!getSshTargetRegistryStore()!.getTarget(id)) {
+    throw new Error('This host was already removed.')
+  }
+  assertRemovalNotRefusedNow(id)
+  await assertNotManagedServerHost(id)
 }
 
 export function registerSshTargetCrudHandlers(): void {
@@ -209,6 +227,10 @@ export function registerSshTargetCrudHandlers(): void {
   )
 
   ipcMain.handle('ssh:removeTarget', (_event, args: { id: string }) => removeSshTarget(args.id))
+
+  ipcMain.handle('ssh:checkRemoveTarget', (_event, args: { id: string }) =>
+    checkSshTargetRemoval(args.id)
+  )
 
   ipcMain.handle('ssh:importConfig', (_event, args?: { reAdopt?: boolean }) => {
     const targets = getSshTargetRegistryStore()!.importFromSshConfig(args)

@@ -81,6 +81,7 @@ const SSH_IPC_CHANNELS = [
   'ssh:addTarget',
   'ssh:updateTarget',
   'ssh:removeTarget',
+  'ssh:checkRemoveTarget',
   'ssh:importConfig',
   'ssh:listConfigHosts',
   'ssh:resolveConfigHost',
