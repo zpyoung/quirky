@@ -54,6 +54,18 @@ function dependencies(client: RpcClient, events: string[]) {
 }
 
 describe('pre-profile pairing coordinator', () => {
+  it('rejects runtime access links before dialing or saving a host', async () => {
+    const events: string[] = []
+    const attempt = startPreProfilePairing({
+      offer: { ...directOffer, scope: 'runtime' },
+      timeoutMs: 5_000,
+      dependencies: dependencies(fakeClient([success(null)]), events)
+    })
+
+    await expect(attempt.result).rejects.toThrow('Settings → Mobile')
+    expect(events).toEqual([])
+  })
+
   it('pairs over the direct endpoint and saves the host', async () => {
     const events: string[] = []
     const client = fakeClient([success({ version: '1.0.0' })])

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../src/shared/account-runtime-capabilities'
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
@@ -29,8 +30,23 @@ import { CodexResetCreditAction } from '../components/CodexResetCreditAction'
 import { useCodexResetCreditAction } from '../components/use-codex-reset-credit-action'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { useRouteHandoff } from '../navigation/route-handoff'
+import { startRuntimeCapabilityProbe } from '../transport/runtime-capability-probe'
+import { MobileProviderAccountSection } from './MobileProviderAccountSection'
+import { AccountEmail } from './AccountEmail'
+import { MobileGrokUsageSection } from './MobileGrokUsageSection'
+import {
+  type AntigravityAccountState,
+  listAntigravityAccounts,
+  selectAntigravityAccount,
+  selectManagedDataAccount
+} from './provider-account-operations'
 
 type AccountsNotice = { title: string; message: string }
+
+const managedProviders = [
+  { id: 'opencode', title: 'OpenCode' },
+  { id: 'devin', title: 'Devin' }
+] as const
 
 /**
  * The host's agent accounts. Drawn by the page, so prompts are `ConfirmModal`s rather than
@@ -51,6 +67,41 @@ export function MobileAccountsScreen() {
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null)
   const [clockEnabled, setClockEnabled] = useState(false)
   const [notice, setNotice] = useState<AccountsNotice | null>(null)
+  const connected = connState === 'connected'
+  const [switchCapableClient, setSwitchCapableClient] = useState<typeof client>(null)
+  const [antigravity, setAntigravity] = useState<AntigravityAccountState | null>(null)
+  const canSwitchProviders = connected && client !== null && switchCapableClient === client
+
+  useEffect(() => {
+    setSwitchCapableClient(null)
+    if (!client || !connected) {
+      return
+    }
+    return startRuntimeCapabilityProbe(client, (capabilities) => {
+      setSwitchCapableClient(
+        capabilities.includes(PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY) ? client : null
+      )
+    })
+  }, [client, connected])
+
+  useEffect(() => {
+    setAntigravity(null)
+    if (!client || !canSwitchProviders) {
+      return
+    }
+    let cancelled = false
+    void listAntigravityAccounts(client).then(
+      (state) => {
+        if (!cancelled) {
+          setAntigravity(state)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [client, canSwitchProviders])
 
   const acceptSnapshot = useCallback((nextSnapshot: AccountsSnapshot) => {
     setSnapshot(nextSnapshot)
@@ -199,6 +250,36 @@ export function MobileAccountsScreen() {
     [client, refresh, snapshot]
   )
 
+  const selectProviderAccount = async (
+    provider: (typeof managedProviders)[number]['id'] | 'antigravity',
+    title: string,
+    accountId: string | null
+  ) => {
+    if (!client || !canSwitchProviders || busyAccountId !== null || resettingCodex) {
+      return
+    }
+    setBusyAccountId(`${title}:${accountId ?? 'default'}`)
+    try {
+      if (provider === 'antigravity') {
+        if (accountId !== null) {
+          setAntigravity(await selectAntigravityAccount(client, accountId))
+        }
+      } else {
+        await selectManagedDataAccount(client, provider, accountId)
+        await refresh()
+      }
+    } catch (error) {
+      setNotice({
+        title: 'Could not switch account',
+        message: error instanceof Error ? error.message : String(error)
+      })
+    } finally {
+      setBusyAccountId(null)
+    }
+  }
+
+  const providerSwitchDisabled = busyAccountId !== null || resettingCodex || !canSwitchProviders
+
   const renderProviderSection = (provider: ProviderKey, title: string) => {
     if (!snapshot) {
       return null
@@ -285,9 +366,7 @@ export function MobileAccountsScreen() {
                   }
                 >
                   <View style={styles.rowMain}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>
-                      {account.email}
-                    </Text>
+                    <AccountEmail text={account.email} style={styles.rowTitle} />
                     <View style={styles.usageRow}>
                       <UsageBar
                         label="5h"
@@ -391,6 +470,40 @@ export function MobileAccountsScreen() {
           <>
             {renderProviderSection('claude', 'Claude')}
             {renderProviderSection('codex', 'Codex')}
+            {canSwitchProviders
+              ? managedProviders.map(({ id, title }) => {
+                  const state = snapshot[id]
+                  return state && state.accounts.length > 0 ? (
+                    <MobileProviderAccountSection
+                      key={id}
+                      title={title}
+                      accounts={[{ id: null, label: 'System default' }, ...state.accounts]}
+                      activeAccountId={state.activeAccountId}
+                      busyAccountKey={busyAccountId}
+                      disabled={providerSwitchDisabled}
+                      onSelect={(accountId) => void selectProviderAccount(id, title, accountId)}
+                    />
+                  ) : null
+                })
+              : null}
+            {canSwitchProviders && antigravity ? (
+              <MobileProviderAccountSection
+                title="Antigravity"
+                accounts={antigravity.accounts.map(({ id, email }) => ({
+                  id,
+                  label: email ?? 'Saved account'
+                }))}
+                activeAccountId={antigravity.selectedAccountId ?? antigravity.activeAccountId}
+                busyAccountKey={busyAccountId}
+                disabled={providerSwitchDisabled}
+                onSelect={(accountId) =>
+                  void selectProviderAccount('antigravity', 'Antigravity', accountId)
+                }
+              />
+            ) : null}
+            {snapshot.rateLimits.grok ? (
+              <MobileGrokUsageSection limits={snapshot.rateLimits.grok} now={now} />
+            ) : null}
             <View style={styles.footerHint}>
               <User size={14} color={colors.textMuted} />
               <Text style={styles.footerHintText}>

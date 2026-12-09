@@ -44,10 +44,12 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.selectClaude',
   'accounts.selectCodex',
   'accounts.selectCodexForTarget',
+  'accounts.selectData',
   'accounts.subscribe',
   'accounts.unsubscribe',
-  // Jira credentials and issue mutations remain desktop-only.
+  // Tracker connection setup follows the tracker host, not the selected workspace.
   'jira.attachmentImage',
+  'jira.connect',
   'jira.getIssue',
   'jira.issueComments',
   'jira.listIssues',

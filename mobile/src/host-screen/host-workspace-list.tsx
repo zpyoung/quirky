@@ -52,6 +52,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     connState,
     contentMaxWidth,
     client,
+    deviceScope,
     displayWorktrees,
     embedded,
     forceReconnectHost,
@@ -151,6 +152,13 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
           onRemove={() => state.setConfirmRemoveHost(true)}
         />
       )}
+
+      {connState === 'connected' && deviceScope === 'runtime' ? (
+        <HostRouteNoticeBanner
+          message="This phone was paired with a desktop access link. Chats may be missing. Use a new code from Settings → Mobile."
+          action={{ label: 'Pair again', onPress: () => router.push('/pair-scan') }}
+        />
+      ) : null}
 
       {connState !== 'connected' && reconnectAttempts >= 3 && hostId ? (
         <HostDiagnosticsLink

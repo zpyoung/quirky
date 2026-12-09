@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker'
 import { File as FsFile } from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
+import { agentReadableLibraryImageOptions } from '../platform/agent-readable-library-image-options'
 import {
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   assertClipboardImageBase64LengthWithinLimit,
@@ -92,7 +93,7 @@ async function* pickFromLibrary(
     base64: false,
     allowsMultipleSelection: multiple,
     ...(multiple ? { selectionLimit: 0, orderedSelection: true } : {}),
-    quality: 1
+    ...agentReadableLibraryImageOptions()
   })
   if (result.canceled) {
     return

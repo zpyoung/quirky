@@ -50,7 +50,8 @@ export type MobileClipboardImage = {
 export async function prepareMobileClipboardImageBase64(
   image: MobileClipboardImage,
   resize: MobileClipboardImageResizer,
-  maxBase64Length: number = MOBILE_CLIPBOARD_IMAGE_MAX_BASE64_CHARS
+  maxBase64Length: number = MOBILE_CLIPBOARD_IMAGE_MAX_BASE64_CHARS,
+  maxLongEdge?: number
 ): Promise<string> {
   let data = image.data
   let width = image.size.width
@@ -61,7 +62,8 @@ export async function prepareMobileClipboardImageBase64(
       contentLength,
       width,
       height,
-      maxBase64Length
+      maxBase64Length,
+      maxLongEdge
     )
     if (!target) {
       return data

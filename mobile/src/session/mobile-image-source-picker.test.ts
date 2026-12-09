@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../src/shared/clipboard-image'
 
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: vi.fn(),
-  launchImageLibraryAsync: vi.fn()
+  launchImageLibraryAsync: vi.fn(),
+  UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }
 }))
 vi.mock('expo-document-picker', () => ({
   getDocumentAsync: vi.fn()

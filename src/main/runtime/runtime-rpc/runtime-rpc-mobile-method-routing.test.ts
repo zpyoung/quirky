@@ -13,6 +13,7 @@ describe('mobile RPC method routing census', () => {
   })
 
   it.each([
+    'jira.connect',
     'jira.status',
     'jira.listIssues',
     'jira.searchIssues',

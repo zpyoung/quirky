@@ -1,4 +1,4 @@
-import { readBridgeExternalLinkUrl } from './bridge/bridge-caps'
+import { BRIDGE_LEGACY_EXTERNAL_LINK_CHARS, readBridgeExternalLinkUrl } from './bridge/bridge-caps'
 
 /**
  * The URL to open for a main-frame navigation the shell cancelled, or null to open nothing.
@@ -18,7 +18,7 @@ import { readBridgeExternalLinkUrl } from './bridge/bridge-caps'
  * open nothing rather than to throw on the native frame handler.
  */
 export function cancelledShellNavigationTarget(url: unknown): string | null {
-  return typeof url === 'string' ? readBridgeExternalLinkUrl(url) : null
+  return typeof url === 'string' ? readBridgeExternalLinkUrl(url, BRIDGE_LEGACY_EXTERNAL_LINK_CHARS) : null
 }
 
 /**

@@ -98,6 +98,11 @@ async function runPairing(
   clients: Set<RpcClient>,
   isDisposed: () => boolean
 ): Promise<{ hostId: string }> {
+  if (offer.scope === 'runtime') {
+    throw new Error(
+      'This link is for another Quirky client. Use the code in Settings → Mobile, or run quirky serve --mobile-pairing on your server.'
+    )
+  }
   const now = dependencies.now()
   // Why: every pairing artifact must share the preserved host id so re-pairing
   // updates one card instead of publishing a second identity (STA-1840).

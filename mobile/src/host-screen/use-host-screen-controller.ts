@@ -69,7 +69,7 @@ export function useHostScreenController({
   const lastConnectedAt = useLastConnectedAt(hostId)
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
-  const { hostCapabilities, floatingWorkspaceEnabled } = useHostProtocolGates()
+  const { hostCapabilities, floatingWorkspaceEnabled, deviceScope } = useHostProtocolGates()
   const state = useHostScreenState(hostId, action)
   const settings = useHostViewSettings({ client, connState, state, hostCapabilities })
   const hostDisplay = useHostDisplay(
@@ -170,6 +170,7 @@ export function useHostScreenController({
     client,
     connState,
     contentMaxWidth,
+    deviceScope,
     displayWorktrees,
     embedded,
     existingWorktreePaths,
