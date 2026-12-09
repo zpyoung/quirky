@@ -33,7 +33,7 @@ vi.mock('../linear/linear-sdk', () => {
     AuthenticationLinearError: class extends Error {}
   }
   return {
-    createLinearClient: (options: unknown) => new sdk.LinearClient(options as never),
+    createLinearClient: () => new sdk.LinearClient(),
     loadLinearSdk: () => sdk
   }
 })
