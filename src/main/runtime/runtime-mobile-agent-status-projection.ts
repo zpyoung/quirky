@@ -11,6 +11,7 @@ import type { AgentProviderSessionMetadata } from '../../shared/agent-session-re
 import { terminalTitleBlocksExplicitAgentStatus } from './runtime-worktree-status-projection'
 import type { HookLiveAgentRow } from './runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
+import { codexAsyncQuestionOutlivesWorkingTitle } from './codex-async-question-title-hold'
 
 type HookTurnFacts = Pick<
   AgentStatusEntry,
@@ -105,9 +106,10 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
   // Same-class Claude title repaints can postdate a fresh permission hook without
   // contradicting it; only a working or released-pane title retires the question (#11761).
   if (
-    (status.state === 'waiting' || status.state === 'blocked') &&
-    pty.lastAgentStatus === 'idle' &&
-    Date.now() - agentStatusAuthorityObservedAt(status) <= AGENT_STATUS_STALE_AFTER_MS
+    ((status.state === 'waiting' || status.state === 'blocked') &&
+      pty.lastAgentStatus === 'idle' &&
+      Date.now() - agentStatusAuthorityObservedAt(status) <= AGENT_STATUS_STALE_AFTER_MS) ||
+    codexAsyncQuestionOutlivesWorkingTitle(status, pty)
   ) {
     return status
   }
