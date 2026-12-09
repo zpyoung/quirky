@@ -22,6 +22,7 @@ export type BrowserScreencastParams = {
   everyNthFrame?: number
   minFrameIntervalMs?: number
   frameAck?: 1
+  binaryControl?: 1
   downloads?: 1
   driverEvents?: 1
   pointerEvents?: 1
@@ -53,6 +54,7 @@ export type ActiveBrowserScreencastSubscriber = {
   pendingFrameRetry: ReturnType<typeof setTimeout> | null
   frameCredit?: BrowserScreencastFrameCredit
   stopFrameCredit?: () => void
+  stopBinaryControl?: () => void
   // Why: identifies the viewer across reconnects, which the RPC connectionId cannot — a new
   // socket never reuses the old id, so a reconnecting device would stack a second subscription.
   pairedDeviceId?: string
@@ -69,6 +71,7 @@ export type ActiveBrowserScreencastPage = {
   stopping: boolean
   subscribers: Map<string, ActiveBrowserScreencastSubscriber>
   viewportOwnerSubscriptionId: string | null
+  viewportMutation: number
   lanes: ActiveBrowserScreencastLane[]
   stopContextMenuWatch?: () => void
 }

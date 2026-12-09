@@ -6,6 +6,7 @@ import { GRAB_BUDGET } from '../../shared/browser-grab-types'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { subscribeToGrabDocumentEnd } from './browser-grab-session-controller'
 import { buildGuestOverlayScript } from './grab-guest-script'
+import { captureOffscreenPage } from './offscreen-page-viewport-capture-gate'
 
 const CAPTURE_TIMEOUT_MS = 10_000
 const CAPTURE_WORLD_ID = 1208
@@ -51,7 +52,12 @@ async function captureGrabImage(
       return null
     }
     const image = await wait<Electron.NativeImage | null>(
-      guest.capturePage(undefined, { stayHidden: true }),
+      captureOffscreenPage(
+        guest,
+        () =>
+          isCurrent() ? guest.capturePage(undefined, { stayHidden: true }) : Promise.resolve(null),
+        { native: true, signal }
+      ),
       null
     )
     return isCurrent() && image && !image.isEmpty() ? image : null

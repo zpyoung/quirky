@@ -1,3 +1,5 @@
+import type { BrowserScreencastViewportUpdate } from '../../../../../shared/browser-screencast-protocol'
+
 export type RemoteBrowserViewportSize = {
   width: number
   height: number
@@ -33,6 +35,7 @@ export type RemoteBrowserStreamToken = {
 export type RemoteBrowserStreamSubscription = {
   token: RemoteBrowserStreamToken
   unsubscribe: () => void
+  updateViewport?: (viewport: BrowserScreencastViewportUpdate) => Promise<boolean> | null
 }
 
 export type RemoteBrowserOperationToken = {

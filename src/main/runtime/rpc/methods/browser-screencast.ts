@@ -19,7 +19,16 @@ export const BROWSER_SCREENCAST_METHODS = [
     params: Screencast,
     handler: async (
       params,
-      { runtime, connectionId, pairedDeviceId, clientKind, clientCapabilities, sendBinary, signal },
+      {
+        runtime,
+        connectionId,
+        pairedDeviceId,
+        clientKind,
+        clientCapabilities,
+        sendBinary,
+        signal,
+        registerBinaryMessageHandler
+      },
       emit
     ) =>
       runtime.browserScreencast(params, {
@@ -29,6 +38,7 @@ export const BROWSER_SCREENCAST_METHODS = [
         clientKind,
         clientCapabilities,
         sendBinary,
+        registerBinaryMessageHandler,
         signal,
         emit
       })

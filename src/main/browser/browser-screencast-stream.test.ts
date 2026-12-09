@@ -168,7 +168,7 @@ describe('startBrowserScreencast', () => {
     })
 
     try {
-      await Promise.resolve()
+      await vi.waitFor(() => expect(pendingCaptures).toHaveLength(1))
       webContents.debugger.emit('message', {}, 'Page.screencastFrame', {
         data: Buffer.from('first-live-frame').toString('base64'),
         sessionId: 42,

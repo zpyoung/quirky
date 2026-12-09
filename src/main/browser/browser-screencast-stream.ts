@@ -21,7 +21,10 @@ import {
   answerBrowserJavaScriptDialog,
   getBrowserJavaScriptDialog
 } from './browser-javascript-dialogs'
-import { createBrowserScreencastEmulatedViewport } from './browser-screencast-emulated-viewport'
+import {
+  createBrowserScreencastEmulatedViewport,
+  createScreencastViewportScheduler
+} from './browser-screencast-emulated-viewport'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
@@ -55,7 +58,7 @@ export async function startBrowserScreencast(
   let closed = false
   let stopping = false
   let resolveDone!: () => void
-  // Serializes viewport and frame-budget changes against the snapshot capture they trigger.
+  // Keep fallback screenshots out of the control queue; native offscreen writes use the page gate.
   let pendingUpdate = Promise.resolve()
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve
@@ -65,19 +68,24 @@ export async function startBrowserScreencast(
   // Each lane encodes the page at its own budget; the stream's own session serves one of them.
   const lanes = new Set<BrowserScreencastLaneController>()
 
-  const deviceMetrics = createBrowserScreencastDeviceMetrics(webContents, dbg, options)
+  const deviceMetrics = createBrowserScreencastDeviceMetrics(webContents, dbg)
   const readZoomFactor = (): number =>
     webContents.isDestroyed() || deviceMetrics.emulatesMobile() ? 1 : webContents.getZoomFactor()
   const viewport = createBrowserScreencastEmulatedViewport({
     webContents,
-    options,
+    initialViewport: {
+      viewportWidth: options.viewportWidth,
+      viewportHeight: options.viewportHeight,
+      deviceScaleFactor: options.deviceScaleFactor,
+      mobile: options.mobile
+    },
     deviceMetrics,
     onViewport: (next) => {
       for (const lane of lanes) {
         lane.setViewport(next)
       }
     },
-    reemulate: () => reemulate()
+    reemulate: () => viewportScheduler.reemulate()
   })
   const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
     const next = pendingUpdate.then(work, work)
@@ -87,6 +95,23 @@ export async function startBrowserScreencast(
     )
     return next
   }
+  let pendingCapture = Promise.resolve()
+  const runCapture = (work: () => Promise<void>): Promise<void> => {
+    const next = pendingCapture.then(work, work)
+    pendingCapture = next.catch(() => {})
+    return next
+  }
+  const isInactive = (): boolean => closed || stopping
+  const viewportScheduler = createScreencastViewportScheduler({
+    enqueue,
+    stopping: isInactive,
+    apply: viewport.apply,
+    refreshFrames: () => {
+      for (const lane of lanes) {
+        lane.refreshFrame()
+      }
+    }
+  })
 
   const createLane = (
     cdpSessionId: string | undefined,
@@ -97,12 +122,23 @@ export async function startBrowserScreencast(
       webContents,
       dbg,
       cdpSessionId,
-      options: { ...options, ...budget, ...viewers },
+      options: {
+        ...options,
+        ...budget,
+        ...viewers,
+        viewportWidth: undefined,
+        viewportHeight: undefined,
+        deviceScaleFactor: undefined,
+        mobile: undefined,
+        ...viewport.getAppliedViewport()
+      },
       isStreamClosed: isClosed,
       isStreamStopping: isStopping,
       enqueue,
       readZoomFactor,
-      applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      applyDeviceMetricsOverride: (cancelled) => enqueue(() => viewport.apply(cancelled)),
+      runCapture,
+      resizeSignal: viewportScheduler.signal,
       observeGuestViewSize: viewport.observeGuestViewSize,
       sendPageCommand,
       onStopped: () => {
@@ -164,25 +200,6 @@ export async function startBrowserScreencast(
     })
   }
 
-  const reemulate = (): Promise<void> =>
-    enqueue(async () => {
-      if (closed || stopping) {
-        return
-      }
-      let first: Promise<void> | undefined
-      for (const lane of lanes) {
-        if (lane.isStopped()) {
-          continue
-        }
-        if (!first) {
-          first = lane.reemulate()
-        } else {
-          void enqueue(lane.reemulate).catch(() => {})
-        }
-      }
-      await first
-    })
-
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
     isViewerBacklogged: options.isViewerBacklogged
@@ -192,6 +209,7 @@ export async function startBrowserScreencast(
     isClosed,
     isStopping,
     scheduleNavigationFrameCapture: () => {
+      deviceMetrics.invalidate()
       for (const lane of lanes) {
         lane.scheduleNavigationFrameCapture()
       }
@@ -225,6 +243,7 @@ export async function startBrowserScreencast(
       return
     }
     closed = true
+    deviceMetrics.dispose()
     for (const lane of lanes) {
       lane.close()
     }
@@ -245,12 +264,24 @@ export async function startBrowserScreencast(
   dbg.on('detach', handleDetach as never)
 
   try {
-    await sendDebuggerCommand(dbg, 'Page.enable')
-    await deviceMetrics.apply()
+    const setup = await Promise.allSettled([
+      sendDebuggerCommand(dbg, 'Page.enable'),
+      viewport.apply(isInactive, 3)
+    ])
+    for (const result of setup) {
+      if (result.status === 'rejected') {
+        throw result.reason
+      }
+    }
     await firstLane.start()
     // Hidden embedders may stop compositing without producing a frame.
     const noFrameTimer = setTimeout(() => {
-      if (!closed && !stopping && ![firstLane, ...lanes].some((lane) => lane.getSeq() > 0)) {
+      if (
+        !closed &&
+        !stopping &&
+        firstLane.getSeq() === 0 &&
+        ![...lanes].some((lane) => lane.getSeq() > 0)
+      ) {
         options.onError?.(options.noFrameMessage?.() ?? 'Browser stream timed out.')
       }
     }, NO_FRAME_TIMEOUT_MS)
@@ -268,11 +299,13 @@ export async function startBrowserScreencast(
 
   return {
     updateViewport: (requested: BrowserScreencastViewport) => {
-      if (!closed && !stopping) {
-        viewport.request(requested)
+      if (isInactive()) {
+        return Promise.resolve()
       }
-      return reemulate()
+      viewport.request(requested)
+      return viewportScheduler.reemulate()
     },
+    isViewportApplied: viewport.isApplied,
     firstLane: firstLane.handle,
     openLane,
     stop: () => {

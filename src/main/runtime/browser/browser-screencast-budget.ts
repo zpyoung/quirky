@@ -5,7 +5,7 @@ import type {
 import type { BrowserScreencastParams } from './browser-screencast-contracts'
 
 export function normalizeScreencastViewport(
-  params: BrowserScreencastParams
+  params: BrowserScreencastViewport
 ): BrowserScreencastViewport {
   return {
     viewportWidth: clampOptionalInteger(params.viewportWidth, 320, 3840),

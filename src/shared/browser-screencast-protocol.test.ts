@@ -3,11 +3,36 @@ import {
   BROWSER_SCREENCAST_MAX_METADATA_BYTES,
   BROWSER_SCREENCAST_METADATA_JSON_STRUCTURE_LIMITS,
   BrowserScreencastOpcode,
+  decodeBrowserScreencastControlMessage,
+  encodeBrowserScreencastAck,
+  encodeBrowserScreencastUpdateViewport,
   decodeBrowserScreencastFrame,
   encodeBrowserScreencastFrame
 } from './browser-screencast-protocol'
 
 describe('browser screencast binary protocol', () => {
+  it('separates cumulative ACKs and correlated viewport updates from video data', () => {
+    const ack = encodeBrowserScreencastAck(0xffffffff)
+    expect(decodeBrowserScreencastControlMessage(ack)).toEqual({
+      opcode: BrowserScreencastOpcode.Ack,
+      seq: 0xffffffff
+    })
+    const update = {
+      viewportWidth: 800,
+      viewportHeight: 600,
+      deviceScaleFactor: 2,
+      mobile: true,
+      requestId: 17
+    }
+    const wire = encodeBrowserScreencastUpdateViewport(update)
+    expect(decodeBrowserScreencastControlMessage(wire)).toEqual({
+      opcode: BrowserScreencastOpcode.UpdateViewport,
+      ...update
+    })
+    expect(decodeBrowserScreencastFrame(wire)).toBeNull()
+    expect(decodeBrowserScreencastControlMessage(wire.subarray(0, wire.length - 1))).toBeNull()
+  })
+
   it('round-trips frame metadata and image bytes', () => {
     const encoded = encodeBrowserScreencastFrame({
       opcode: BrowserScreencastOpcode.Frame,

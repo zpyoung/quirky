@@ -7,82 +7,168 @@ import {
   readScreencastGuestViewSize,
   type BrowserScreencastGuestViewSize
 } from './browser-screencast-guest-view-limit'
-import type {
-  BrowserScreencastOptions,
-  BrowserScreencastViewport
-} from './browser-screencast-stream-types'
+import type { BrowserScreencastViewport } from './browser-screencast-stream-types'
 
-export type BrowserScreencastEmulatedViewport = {
-  /** A viewer asked for this viewport; the guest view limit may shrink what is emulated. */
-  request: (viewport: BrowserScreencastViewport) => void
-  applyDeviceMetricsOverride: () => Promise<void>
-  /** True while guest frames must be dropped pending re-emulation. */
-  observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
+export function sameScreencastViewport(
+  a: BrowserScreencastViewport,
+  b: BrowserScreencastViewport
+): boolean {
+  return (
+    a.viewportWidth === b.viewportWidth &&
+    a.viewportHeight === b.viewportHeight &&
+    a.deviceScaleFactor === b.deviceScaleFactor &&
+    a.mobile === b.mobile
+  )
 }
 
-/** The page's one emulated viewport, which every lane of its stream shows. */
 export function createBrowserScreencastEmulatedViewport(deps: {
   webContents: WebContents
-  options: BrowserScreencastOptions
+  initialViewport: BrowserScreencastViewport
   deviceMetrics: BrowserScreencastDeviceMetrics
   onViewport: (viewport: BrowserScreencastViewport) => void
   reemulate: () => Promise<void>
-}): BrowserScreencastEmulatedViewport {
-  const { options, deviceMetrics } = deps
-  // Preserve the client request so the viewport can grow back after the guest view limit shrinks it.
-  const embedderSizedGuest = isEmbedderSizedScreencastGuest(deps.webContents)
-  let requestedViewport: BrowserScreencastViewport = {
-    viewportWidth: options.viewportWidth,
-    viewportHeight: options.viewportHeight,
-    deviceScaleFactor: options.deviceScaleFactor,
-    mobile: options.mobile
-  }
+}) {
+  const { initialViewport, deviceMetrics } = deps
+  const embedderSized = isEmbedderSizedScreencastGuest(deps.webContents)
+  let requested = initialViewport
+  let confirmedRequest = initialViewport
+  let target = initialViewport
+  let applied: BrowserScreencastViewport = {}
+  let revision = 0
+  let settledRevision = 0
   let guestViewSize: BrowserScreencastGuestViewSize | null = null
-  let emulationGeneration = 0
-  let appliedEmulationGeneration = 0
-  const applyEffectiveViewport = (): boolean => {
-    const next = clampScreencastViewportToGuestView(requestedViewport, guestViewSize)
-    const changed =
-      next.viewportWidth !== options.viewportWidth ||
-      next.viewportHeight !== options.viewportHeight ||
-      next.deviceScaleFactor !== options.deviceScaleFactor ||
-      next.mobile !== options.mobile
-    Object.assign(options, next)
-    deps.onViewport(next)
-    if (changed) {
-      emulationGeneration += 1
-    }
-    return changed
-  }
 
-  return {
-    request: (viewport) => {
-      requestedViewport = { ...viewport }
-      applyEffectiveViewport()
-    },
-    applyDeviceMetricsOverride: () => {
-      const generation = emulationGeneration
-      const applied = deviceMetrics.apply()
-      // Advance even on failure so a rejected metrics write cannot suppress live frames forever.
-      const markApplied = (): void => {
-        appliedEmulationGeneration = Math.max(appliedEmulationGeneration, generation)
-      }
-      applied.then(markApplied, markApplied)
-      return applied
-    },
-    observeGuestViewSize: (metadata) => {
-      if (!embedderSizedGuest) {
-        return false
-      }
-      const size = readScreencastGuestViewSize(metadata)
-      if (size && (guestViewSize?.width !== size.width || guestViewSize.height !== size.height)) {
-        guestViewSize = size
-        if (applyEffectiveViewport()) {
-          void deps.reemulate().catch(() => {})
+  const fitRequest = (): boolean => {
+    const next = clampScreencastViewportToGuestView(requested, guestViewSize)
+    if (sameScreencastViewport(target, next)) {
+      return false
+    }
+    target = next
+    revision += 1
+    return true
+  }
+  const apply = async (isCancelled: () => boolean, maxAttempts = 1): Promise<boolean> => {
+    const version = revision
+    const next = target
+    const request = requested
+    try {
+      for (
+        let attempt = 0;
+        attempt < maxAttempts && !isCancelled() && version === revision;
+        attempt += 1
+      ) {
+        if (await deviceMetrics.apply(next)) {
+          confirmedRequest = request
+          if (!sameScreencastViewport(applied, next)) {
+            applied = next
+            deps.onViewport(next)
+          }
+          settledRevision = version
+          return version === revision && !isCancelled()
         }
       }
-      // Reject old-layout crops until queued viewport metrics have landed.
-      return appliedEmulationGeneration < emulationGeneration
+      if (maxAttempts > 1 && version === revision && !isCancelled()) {
+        throw new Error(
+          'Browser viewport metrics could not be confirmed after a concurrent change.'
+        )
+      }
+      return false
+    } catch (error) {
+      if (version === revision) {
+        requested = confirmedRequest
+        target = applied
+        settledRevision = version
+      }
+      throw error
     }
   }
+  return {
+    request(viewport: BrowserScreencastViewport): void {
+      requested = viewport
+      fitRequest()
+    },
+    apply,
+    getAppliedViewport: (): BrowserScreencastViewport => applied,
+    isApplied: (viewport: BrowserScreencastViewport): boolean =>
+      revision === settledRevision &&
+      sameScreencastViewport(
+        clampScreencastViewportToGuestView(viewport, guestViewSize),
+        applied
+      ) &&
+      deviceMetrics.isApplied(applied),
+    observeGuestViewSize(metadata: BrowserScreencastFrameMetadata): boolean {
+      if (embedderSized) {
+        const size = readScreencastGuestViewSize(metadata)
+        if (size && (size.width !== guestViewSize?.width || size.height !== guestViewSize.height)) {
+          guestViewSize = size
+          if (fitRequest()) {
+            void deps.reemulate().catch(() => {})
+          }
+        }
+      }
+      return revision !== settledRevision
+    }
+  }
+}
+
+export function createScreencastViewportScheduler(deps: {
+  enqueue: (work: () => Promise<void>) => Promise<void>
+  stopping: () => boolean
+  apply: (isCancelled: () => boolean, maxAttempts: number) => Promise<boolean>
+  refreshFrames: () => void
+}) {
+  let resize = new AbortController()
+  let next: Promise<void> | null = null
+  let revision = 0
+  return {
+    signal: (): AbortSignal => resize.signal,
+    reemulate(): Promise<void> {
+      revision += 1
+      resize.abort()
+      if (next) {
+        return next
+      }
+      // One writer and one queued target; resolve as soon as metrics land, never after a screenshot.
+      const { promise, resolve, reject } = Promise.withResolvers<void>()
+      next = promise
+      void deps
+        .enqueue(async () => {
+          next = null
+          const writing = revision
+          const cancelled = (): boolean => deps.stopping() || writing !== revision
+          try {
+            const applied = await deps.apply(cancelled, 3)
+            if (!applied && next) {
+              awaitNext(next, resolve, reject)
+              return
+            }
+            if (!cancelled()) {
+              resize = new AbortController()
+              deps.refreshFrames()
+            }
+            resolve()
+          } catch (error) {
+            if (next) {
+              awaitNext(next, resolve, reject)
+              return
+            }
+            if (!cancelled()) {
+              resize = new AbortController()
+              deps.refreshFrames()
+            }
+            reject(error)
+          }
+        })
+        .catch(reject)
+      return promise
+    }
+  }
+}
+
+function awaitNext(
+  next: Promise<void>,
+  resolve: () => void,
+  reject: (reason: unknown) => void
+): void {
+  void next.then(resolve, reject)
 }

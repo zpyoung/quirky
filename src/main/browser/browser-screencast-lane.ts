@@ -24,7 +24,9 @@ type BrowserScreencastLaneDeps = {
   /** Runs after the stream's queued viewport and budget changes. */
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
-  applyDeviceMetricsOverride: () => Promise<void>
+  applyDeviceMetricsOverride: (cancelled: () => boolean) => Promise<boolean>
+  runCapture: (work: () => Promise<void>) => Promise<void>
+  resizeSignal: () => AbortSignal
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   sendPageCommand: GuestSessionCdpSender
   onStopped: () => void
@@ -36,11 +38,9 @@ export type BrowserScreencastLaneController = {
   start: () => Promise<void>
   handleFrame: (params: unknown) => void
   scheduleNavigationFrameCapture: () => void
-  /** The viewport changed: drop frames of the old layout and send the new one. */
-  reemulate: () => Promise<void>
+  refreshFrame: () => void
   setViewport: (viewport: BrowserScreencastViewport) => void
   getSeq: () => number
-  isStopped: () => boolean
   /** The stream closed: its CDP sessions are gone, so only local state is cleared. */
   close: () => void
 }
@@ -51,6 +51,7 @@ export function createBrowserScreencastLane(
   const { webContents, dbg, cdpSessionId, options, enqueue } = deps
   let stopping = false
   let closed = false
+  const stopRequested = new AbortController()
   const isClosed = (): boolean => closed || deps.isStreamClosed()
   const isStopping = (): boolean => stopping || deps.isStreamStopping()
   const sendCommand = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
@@ -85,7 +86,9 @@ export function createBrowserScreencastLane(
     getSeq: framePacer.getSeq,
     queueFrame: framePacer.queueFrame,
     applyDeviceMetricsOverride: deps.applyDeviceMetricsOverride,
-    enqueue
+    runCapture: deps.runCapture,
+    resizeSignal: deps.resizeSignal,
+    stopSignal: stopRequested.signal
   })
   const motionQuality = createBrowserScreencastMotionQuality({
     options,
@@ -98,7 +101,7 @@ export function createBrowserScreencastLane(
       }).catch(() => {})
     },
     sendSharpFrame: () => {
-      void enqueue(snapshotCapture.emitStillFrame).catch(() => {})
+      void snapshotCapture.emitStillFrame().catch(() => {})
     }
   })
   const handleFrame = createBrowserScreencastFrameHandler({
@@ -127,6 +130,7 @@ export function createBrowserScreencastLane(
     }
     closed = true
     motionQuality.dispose()
+    stopRequested.abort()
     snapshotCapture.clearNavigationCaptureTimer()
     framePacer.clearPending()
     deps.onStopped()
@@ -148,6 +152,7 @@ export function createBrowserScreencastLane(
         return
       }
       stopping = true
+      stopRequested.abort()
       motionQuality.dispose()
       snapshotCapture.bumpGeneration()
       snapshotCapture.clearNavigationCaptureTimer()
@@ -169,26 +174,26 @@ export function createBrowserScreencastLane(
     cdpSessionId,
     start: async () => {
       await startScreencast()
-      void enqueue(() => snapshotCapture.emitSnapshotFrame(true)).catch(() => {})
+      void snapshotCapture.emitSnapshotFrame(true).catch(() => {})
     },
     handleFrame,
     scheduleNavigationFrameCapture: () => snapshotCapture.scheduleNavigationFrameCapture(),
-    reemulate: async () => {
+    refreshFrame: () => {
       if (isClosed() || isStopping()) {
         return
       }
-      snapshotCapture.bumpGeneration()
-      snapshotCapture.clearNavigationCaptureTimer()
       framePacer.clearPending(true)
-      // initialOnly would skip metrics updates once this lane has emitted a frame.
-      await snapshotCapture.emitSnapshotFrame(false)
+      snapshotCapture.clearNavigationCaptureTimer()
+      void snapshotCapture.emitStillFrame().catch(() => {})
     },
     setViewport: (viewport) => {
-      Object.assign(options, viewport)
+      options.viewportWidth = viewport.viewportWidth
+      options.viewportHeight = viewport.viewportHeight
+      options.deviceScaleFactor = viewport.deviceScaleFactor
+      options.mobile = viewport.mobile
       framePacer.invalidateDuplicateCache()
     },
     getSeq: framePacer.getSeq,
-    isStopped: () => isClosed() || stopping,
     close
   }
 }

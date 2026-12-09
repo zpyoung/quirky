@@ -206,7 +206,10 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               ...(modifiers ? { modifiers: cdpMouseModifierMask(modifiers) } : {}),
               clickCount: state.clickCount
             },
-            result: { pressed: true }
+            result: {
+              pressed: true,
+              ...(x !== undefined && y !== undefined ? { positioned: true } : {})
+            }
           }
         }),
       { ensureSession: false }
@@ -242,7 +245,10 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               ...(modifiers ? { modifiers: cdpMouseModifierMask(modifiers) } : {}),
               clickCount: state.clickCount
             },
-            result: { released: true }
+            result: {
+              released: true,
+              ...(x !== undefined && y !== undefined ? { positioned: true } : {})
+            }
           }
         }),
       { ensureSession: false }
@@ -297,6 +303,9 @@ function positionPointer(
     throw new BrowserError('invalid_argument', 'Mouse position requires both x and y coordinates')
   }
   assertFinitePointerValues({ x, y })
+  if (state.x === x && state.y === y) {
+    return
+  }
   state.x = x
   state.y = y
   return { type: 'mouseMoved', x, y, button: state.button, buttons: state.buttons }

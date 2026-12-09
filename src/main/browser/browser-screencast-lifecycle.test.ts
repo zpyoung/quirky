@@ -60,10 +60,14 @@ describe('browser screencast lifecycle', () => {
       deviceScaleFactor: 2,
       mobile: true
     })
-    expect(webContents.debugger.sendCommand).toHaveBeenLastCalledWith(
-      'Page.captureScreenshot',
-      expect.anything()
-    )
+    expect(
+      session.isViewportApplied?.({
+        viewportWidth: 800,
+        viewportHeight: 600,
+        deviceScaleFactor: 2,
+        mobile: true
+      })
+    ).toBe(true)
     expect(webContents.debugger.sendCommand).toHaveBeenCalledWith(
       'Emulation.setDeviceMetricsOverride',
       { width: 800, height: 600, deviceScaleFactor: 2, mobile: true }

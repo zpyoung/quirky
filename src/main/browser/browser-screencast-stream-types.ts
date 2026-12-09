@@ -47,6 +47,7 @@ export type BrowserScreencastSession = {
   stop: () => void
   done: Promise<void>
   updateViewport: (viewport: BrowserScreencastViewport) => Promise<void>
+  isViewportApplied?: (viewport: BrowserScreencastViewport) => boolean
   firstLane: BrowserScreencastLane
   openLane: (
     budget: BrowserScreencastFrameBudget,

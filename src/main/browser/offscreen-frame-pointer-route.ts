@@ -103,12 +103,31 @@ async function remapCapturedRoute(
   return { ...route, frames }
 }
 
+function hasOnlyLocalFrames(guest: GuestFrameTarget): boolean {
+  const mainFrame = guest.mainFrame
+  if (!mainFrame) {
+    return false
+  }
+  const frames = mainFrame.framesInSubtree
+  return (
+    frames.length <= 1 ||
+    (mainFrame.origin !== 'null' &&
+      Boolean(mainFrame.origin) &&
+      frames.every(
+        (frame) => frame.origin === mainFrame.origin && frame.processId === mainFrame.processId
+      ))
+  )
+}
+
 async function resolvePointerRoute(
   webContents: GuestFrameTarget,
   send: GuestSessionCdpSender,
   point: Point,
   { pressing }: { pressing: boolean }
 ): Promise<PointerRoute> {
+  if (hasOnlyLocalFrames(webContents)) {
+    return PAGE_ROUTE
+  }
   let known: CrossSiteFrameTargets | null = null
   if (!pressing) {
     // Moves and wheels skip the hit test on a page that hosted no cross-site frame a second ago; a

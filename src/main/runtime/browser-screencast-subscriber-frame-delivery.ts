@@ -7,8 +7,7 @@ import {
   type ScreencastFrameSendOutcome
 } from './remote-browser-screencast-frame-admission'
 
-// Why 50: the frame pacer's own backpressure retry interval.
-export const SCREENCAST_PENDING_FRAME_RETRY_MS = 50
+export const SCREENCAST_PENDING_FRAME_RETRY_MS = 16
 
 /**
  * Sends one frame to one viewer. A frame its socket did not take is kept as the viewer's newest
@@ -22,10 +21,10 @@ export function deliverScreencastSubscriberFrame(
   const outcome = sendSubscriberFrame(subscriber, bytes)
   subscriber.pendingFrame = outcome === 'handled' ? null : bytes
   // Why: a backlogged socket is alive and busy, so only a refusal is evidence of a ghost viewer.
-  if (outcome !== 'backlogged') {
+  if (outcome === 'refused' || outcome === 'handled') {
     subscriber.delivery = recordScreencastSubscriberSend(subscriber.delivery, outcome === 'handled')
   }
-  if (outcome !== 'handled') {
+  if (outcome === 'refused' || outcome === 'backlogged') {
     schedulePendingFrameRetry(subscriber)
   } else if (subscriber.pendingFrameRetry) {
     clearTimeout(subscriber.pendingFrameRetry)
@@ -50,7 +49,7 @@ export function cancelScreencastSubscriberFrameRetry(
 function sendSubscriberFrame(
   subscriber: ActiveBrowserScreencastSubscriber,
   bytes: Uint8Array<ArrayBufferLike>
-): ScreencastFrameSendOutcome {
+): ScreencastFrameSendOutcome | 'awaiting-credit' {
   const credit = subscriber.frameCredit
   if (!credit) {
     return sendRemoteBrowserScreencastFrame(subscriber.sendBinary, bytes)
@@ -63,7 +62,7 @@ function sendSubscriberFrame(
     return 'handled'
   }
   if (!credit.canSend()) {
-    return 'backlogged'
+    return 'awaiting-credit'
   }
   const sent = subscriber.sendBinary(bytes, { dropWhenBacklogged: true })
   if (sent === 'backlogged' || sent === false) {
@@ -85,10 +84,11 @@ export function flushScreencastSubscriberFrame(
     return
   }
   // Refused retries do not count toward ghost eviction: only produced frames do.
-  if (sendSubscriberFrame(subscriber, bytes) === 'handled') {
+  const outcome = sendSubscriberFrame(subscriber, bytes)
+  if (outcome === 'handled') {
     subscriber.pendingFrame = null
     subscriber.delivery = recordScreencastSubscriberSend(subscriber.delivery, true)
-  } else {
+  } else if (outcome !== 'awaiting-credit') {
     schedulePendingFrameRetry(subscriber)
   }
 }

@@ -2,6 +2,9 @@ import type { BrowserScreencastResult } from '../../../shared/runtime-types'
 import { BrowserError } from '../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { startBrowserScreencast } from '../../browser/browser-screencast-stream'
+import { attachScreencastBinaryControl } from './browser-screencast-binary-control'
+import type { RpcContext } from '../rpc/core'
+import type { BrowserScreencastViewport } from '../../browser/browser-screencast-stream-types'
 import { watchGuestPointer } from '../../browser/browser-guest-pointer-watch'
 import { askScreencastViewerPagePrompts } from './browser-screencast-page-prompts'
 import { watchInjectedGuestContextMenus } from '../../browser/browser-guest-context-menu-target'
@@ -68,6 +71,7 @@ export class RuntimeBrowserScreencasts {
     stream: {
       sendBinary: RpcBinarySender
       emit?: (event: BrowserScreencastResult) => void
+      registerBinaryMessageHandler?: RpcContext['registerBinaryMessageHandler']
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
       clientCapabilities?: readonly RuntimeCapability[]
@@ -112,6 +116,7 @@ export class RuntimeBrowserScreencasts {
         stopping: false,
         subscribers,
         viewportOwnerSubscriptionId: null,
+        viewportMutation: 0,
         lanes: []
       }
       // Why: guest frames come from the window's compositor, which a throttled hidden window stops.
@@ -182,6 +187,7 @@ export class RuntimeBrowserScreencasts {
           pendingRecord.stopContextMenuWatch?.()
           for (const subscriber of pendingRecord.subscribers.values()) {
             cancelScreencastSubscriberFrameRetry(subscriber)
+            subscriber.stopBinaryControl?.()
             subscriber.stopObservingDownloads?.()
             subscriber.stopViewerEvents?.()
             subscriber.resolveDone()
@@ -252,7 +258,7 @@ export class RuntimeBrowserScreencasts {
       if (!createdPageStream) {
         const ownsViewport = active.viewportOwnerSubscriptionId === subscriptionId
         if (ownsViewport) {
-          await session.updateViewport(viewport)
+          await this.updateViewport(active, session, viewport, subscriptionId)
         }
         await lane.opened
         await applyScreencastLaneFrameBudget(active, lane)
@@ -281,6 +287,15 @@ export class RuntimeBrowserScreencasts {
           this.leaveScreencastSubscriber(active, candidateId, session)
         }
       }
+    }
+    if (params.binaryControl === 1) {
+      subscriber.stopBinaryControl = attachScreencastBinaryControl(
+        active,
+        subscriptionId,
+        subscriber,
+        stream.registerBinaryMessageHandler,
+        (next) => this.updateViewport(active, session, next, subscriptionId)
+      )
     }
     return {
       subscriptionId,
@@ -355,7 +370,9 @@ export class RuntimeBrowserScreencasts {
       session: {
         done: subscriberDone,
         stop: () => this.leaveScreencastSubscriber(active, subscriptionId, session),
-        updateViewport: session.updateViewport
+        updateViewport: async (next) => {
+          await this.updateViewport(active, session, next, subscriptionId)
+        }
       },
       ready: {
         type: 'ready',
@@ -363,7 +380,9 @@ export class RuntimeBrowserScreencasts {
         browserPageId,
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
+        ...(params.binaryControl === 1 ? { positionedPointer: true } : {}),
         ...(subscriber.frameCredit ? { frameAck: true } : {}),
+        ...(subscriber.stopBinaryControl ? { binaryControl: true } : {}),
         ...(params.contextMenus === 1 && stream.emit && stream.pairedDeviceId
           ? { contextMenus: true }
           : {})
@@ -371,11 +390,42 @@ export class RuntimeBrowserScreencasts {
     }
   }
 
+  private async updateViewport(
+    active: Pick<
+      ActiveBrowserScreencastPage,
+      'stopping' | 'subscribers' | 'viewportOwnerSubscriptionId' | 'viewportMutation'
+    >,
+    session: BrowserScreencastSession,
+    viewport: BrowserScreencastViewport,
+    subscriptionId: string
+  ): Promise<boolean> {
+    const subscriber = active.subscribers.get(subscriptionId)
+    if (!subscriber || active.stopping) {
+      return false
+    }
+    const mutation = ++active.viewportMutation
+    subscriber.viewport = viewport
+    active.viewportOwnerSubscriptionId = subscriptionId
+    if (!session.isViewportApplied?.(viewport)) {
+      await session.updateViewport(viewport)
+    }
+    return (
+      !active.stopping &&
+      active.viewportMutation === mutation &&
+      active.subscribers.has(subscriptionId)
+    )
+  }
+
   // Explicit stops, ghost eviction and reconnect replacement must share the same teardown.
   private leaveScreencastSubscriber(
     active: Pick<
       ActiveBrowserScreencastPage,
-      'subscribers' | 'viewportOwnerSubscriptionId' | 'stopping' | 'lanes' | 'stopContextMenuWatch'
+      | 'subscribers'
+      | 'viewportOwnerSubscriptionId'
+      | 'viewportMutation'
+      | 'stopping'
+      | 'lanes'
+      | 'stopContextMenuWatch'
     >,
     subscriptionId: string,
     session: BrowserScreencastSession
@@ -387,6 +437,7 @@ export class RuntimeBrowserScreencasts {
     active.subscribers.delete(subscriptionId)
     subscriber.lane.frames.subscriptionIds.delete(subscriptionId)
     cancelScreencastSubscriberFrameRetry(subscriber)
+    subscriber.stopBinaryControl?.()
     subscriber.stopObservingDownloads?.()
     if (subscriber.takesContextMenus && active.stopContextMenuWatch) {
       let hasContextViewer = false
@@ -409,7 +460,7 @@ export class RuntimeBrowserScreencasts {
       )
       active.viewportOwnerSubscriptionId = fallback?.[0] ?? null
       if (fallback) {
-        void session.updateViewport(fallback[1].viewport).catch(() => {})
+        void this.updateViewport(active, session, fallback[1].viewport, fallback[0]).catch(() => {})
       }
     }
     if (active.subscribers.size === 0) {

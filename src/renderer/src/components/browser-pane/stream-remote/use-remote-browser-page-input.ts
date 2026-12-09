@@ -238,14 +238,17 @@ export function useRemoteBrowserPageInput({
           )
           return
         }
-        await callRuntimeRpc(
-          target,
-          'browser.mouseMove',
-          { ...params, x: point.x, y: point.y },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
-        if (!isCurrentRemoteOperationToken(operationToken)) {
-          return
+        const positioned = lifecycle.supportsPositionedPointer
+        if (!positioned) {
+          await callRuntimeRpc(
+            target,
+            'browser.mouseMove',
+            { ...params, x: point.x, y: point.y },
+            { timeoutMs: 15_000, suppressFeatureInteraction: true }
+          )
+          if (!isCurrentRemoteOperationToken(operationToken)) {
+            return
+          }
         }
         const contextMenuRequest = menuPress ? hostContextMenus.sendPress(menuPress) : undefined
         await callRuntimeRpc(
@@ -254,6 +257,7 @@ export function useRemoteBrowserPageInput({
           {
             ...params,
             button,
+            ...(positioned ? { x: point.x, y: point.y } : {}),
             ...(modifiers ? { modifiers } : {}),
             ...(contextMenuRequest ? { contextMenuRequest } : {})
           },
@@ -311,18 +315,27 @@ export function useRemoteBrowserPageInput({
       }
       try {
         const params = { worktree: runtimeWorktree, page: pageId }
-        if (completed) {
+        const positioned = completed && lifecycle.supportsPositionedPointer
+        if (completed && !positioned) {
           await callRuntimeRpc(
             target,
             'browser.mouseMove',
             { ...params, x: point.x, y: point.y },
             { timeoutMs: 15_000, suppressFeatureInteraction: true }
           )
+          if (!isCurrentRemoteOperationToken(operationToken)) {
+            return
+          }
         }
         await callRuntimeRpc(
           target,
           'browser.mouseUp',
-          { ...params, button, ...(modifiers ? { modifiers } : {}) },
+          {
+            ...params,
+            button,
+            ...(positioned ? { x: point.x, y: point.y } : {}),
+            ...(modifiers ? { modifiers } : {})
+          },
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
         )
         scheduleRemoteTabInfoRefresh(operationToken, 250)

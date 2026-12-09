@@ -77,6 +77,11 @@ export function useRemoteBrowserPageStream({
   // Bumped by Reconnect to re-run the open effect from scratch. See reconnectRemoteStream.
   const [reopenNonce, setReopenNonce] = useState(0)
   const lastFrameDeviceSizeRef = useRef<string | null>(null)
+  const cssViewportGeneration = useRef(0)
+  const invalidateCssViewport = useCallback((): void => {
+    cssViewportGeneration.current += 1
+    remoteCssViewportSizeRef.current = null
+  }, [remoteCssViewportSizeRef])
 
   const rememberRemoteViewportSize = useCallback(
     (next: RemoteBrowserViewportSize): RemoteBrowserViewportSize => {
@@ -133,9 +138,15 @@ export function useRemoteBrowserPageStream({
     async (pageId: string): Promise<void> => {
       const target = runtimeTarget()
       const size = readRemoteViewportSize()
-      if (!target || !size) {
+      const token = lifecycle.tokens.createOperationToken(pageId)
+      if (!target || !size || !token || lifecycle.isViewportUpdatePending) {
         return
       }
+      const generation = ++cssViewportGeneration.current
+      const isCurrent = (): boolean =>
+        generation === cssViewportGeneration.current &&
+        lifecycle.tokens.isCurrent(token) &&
+        !lifecycle.isViewportUpdatePending
       // Why no browser.viewport here: the screencast subscription already carries this pane's
       // size and the host's stream owns the emulation. A second, unowned override re-applied
       // the full pane size over the host's fitted one, so its frames came back cropped (#30341).
@@ -151,13 +162,17 @@ export function useRemoteBrowserPageStream({
           },
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
         )
-        remoteCssViewportSizeRef.current = readRemoteCssViewportSize(viewport)
+        if (isCurrent()) {
+          remoteCssViewportSizeRef.current = readRemoteCssViewportSize(viewport)
+        }
       } catch {
         // Unknown: pointer mapping falls back to the requested and per-frame sizes.
-        remoteCssViewportSizeRef.current = null
+        if (isCurrent()) {
+          remoteCssViewportSizeRef.current = null
+        }
       }
     },
-    [readRemoteViewportSize, remoteCssViewportSizeRef, runtimeTarget, runtimeWorktree]
+    [lifecycle, readRemoteViewportSize, remoteCssViewportSizeRef, runtimeTarget, runtimeWorktree]
   )
 
   useEffect(() => {
@@ -179,10 +194,8 @@ export function useRemoteBrowserPageStream({
         if (!pageId || !isActiveRef.current) {
           return
         }
-        // Why restart first: the new stream applies the size, and its ready handler re-reads the
-        // page's CSS viewport after that. Reading it now would only see the old emulation.
         if (lifecycle.restartForViewport(pageId)) {
-          remoteCssViewportSizeRef.current = null
+          invalidateCssViewport()
         } else {
           void syncRemoteViewport(pageId).catch(() => {})
         }
@@ -199,11 +212,11 @@ export function useRemoteBrowserPageStream({
       }
     }
   }, [
+    invalidateCssViewport,
     isActive,
     isActiveRef,
     lifecycle,
     readRemoteViewportSize,
-    remoteCssViewportSizeRef,
     remoteViewportRef,
     remoteViewportTimerRef,
     syncRemoteViewport
@@ -244,7 +257,7 @@ export function useRemoteBrowserPageStream({
           const previousDeviceSize = lastFrameDeviceSizeRef.current
           lastFrameDeviceSizeRef.current = deviceSize
           if (previousDeviceSize !== null && previousDeviceSize !== deviceSize) {
-            remoteCssViewportSizeRef.current = null
+            invalidateCssViewport()
             const pageId = lifecycle.tokens.remotePage
             if (pageId) {
               void syncRemoteViewport(pageId).catch(() => {})
@@ -264,7 +277,7 @@ export function useRemoteBrowserPageStream({
     [
       lifecycle,
       pendingFrameDecodeRef,
-      remoteCssViewportSizeRef,
+      invalidateCssViewport,
       setFrameMetadata,
       syncRemoteViewport,
       setFrameUrl,

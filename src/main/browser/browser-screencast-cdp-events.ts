@@ -17,7 +17,7 @@ type BrowserScreencastFrameHandlerDeps = {
   isDuplicateRawLiveFrame: (data: string, metadata: BrowserScreencastFrameMetadata) => boolean
   paceDuplicateAck: (sessionId: number) => void
   ackScreencastFrame: (sessionId: number | undefined) => void
-  scheduleNavigationFrameCapture: () => void
+  scheduleNavigationFrameCapture: (reason: 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
   bumpSnapshotGeneration: () => void
   /** True when the frame showed the guest at a size the stream must re-emulate for, so it is stale. */
@@ -74,7 +74,7 @@ export function createBrowserScreencastFrameHandler(
         // host surface instead of the requested client viewport. Dropping that
         // frame keeps the client from rendering server-sized blank gutters.
         ackScreencastFrame(sessionId)
-        scheduleNavigationFrameCapture()
+        scheduleNavigationFrameCapture('viewport-recovery')
         return
       }
       bumpSnapshotGeneration()

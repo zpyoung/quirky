@@ -7,6 +7,7 @@ import { RuntimeBrowserScreencastController } from './runtime-browser-screencast
 import { createRuntimeBrowserCommands } from './runtime-browser-commands-factory'
 import { RuntimeJiraCommands } from './runtime-jira-commands'
 import type { RpcBinarySender } from './rpc/rpc-binary-sender'
+import type { RpcContext } from './rpc/core'
 
 type PublicMethods<T> = Pick<T, keyof T>
 type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreencast'> & {
@@ -17,6 +18,7 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
       sendBinary?: RpcBinarySender
+      registerBinaryMessageHandler?: RpcContext['registerBinaryMessageHandler']
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
     }

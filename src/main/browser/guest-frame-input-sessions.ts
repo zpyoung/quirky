@@ -10,7 +10,7 @@ export type GuestSessionCdpSender = (
   params: Record<string, unknown>,
   sessionId?: string
 ) => Promise<unknown>
-export type GuestFrameTarget = Pick<WebContents, 'id'>
+export type GuestFrameTarget = Pick<WebContents, 'id'> & Partial<Pick<WebContents, 'mainFrame'>>
 export type CrossSiteFrameTargets = ReadonlyMap<string, string | null>
 
 // Why: a page paused in a debugger or blocked on a dialog never answers; input must not wait on it.

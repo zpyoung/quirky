@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
+import { encodeBrowserScreencastUpdateViewport } from '../../../shared/browser-screencast-protocol'
 import type {
   BrowserScreencastOptions,
   BrowserScreencastSession
@@ -324,5 +325,78 @@ describe('screencast ownership', () => {
     expect(send).toHaveBeenCalledWith(startupFrame, { dropWhenBacklogged: true })
     stream.session.stop()
     await stream.session.done
+  })
+
+  it('coalesces viewport bursts and correlates the latest failure and retry', async () => {
+    const session = createSession()
+    const first = Promise.withResolvers<void>()
+    const update = vi
+      .spyOn(session, 'updateViewport')
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error('metrics not applied'))
+    startBrowserScreencast.mockResolvedValueOnce(session)
+    const emit = vi.fn()
+    const remove = vi.fn()
+    let deliver: (bytes: Uint8Array) => void = () => {}
+    const commands = new RuntimeBrowserCommands(createSinglePageBrowserCommandsHost())
+    const stream = await commands.browserScreencast(
+      { ...params, binaryControl: 1 },
+      {
+        sendBinary: () => true,
+        emit,
+        registerBinaryMessageHandler: (handler) => {
+          deliver = handler
+          return remove
+        }
+      }
+    )
+    try {
+      expect(stream.ready.binaryControl).toBe(true)
+      for (const [width, requestId] of [
+        [700, 1],
+        [750, 2],
+        [800, 3]
+      ] as const) {
+        deliver(
+          encodeBrowserScreencastUpdateViewport({
+            viewportWidth: width,
+            viewportHeight: 600,
+            requestId
+          })
+        )
+      }
+      first.resolve()
+      await vi.waitFor(() =>
+        expect(emit).toHaveBeenCalledExactlyOnceWith({
+          type: 'viewportUpdateFailed',
+          requestId: 3,
+          message: 'metrics not applied'
+        })
+      )
+      expect(update.mock.calls.map(([viewport]) => viewport.viewportWidth)).toEqual([700, 800])
+
+      deliver(
+        encodeBrowserScreencastUpdateViewport({
+          viewportWidth: 800,
+          viewportHeight: 600,
+          requestId: 4
+        })
+      )
+      await vi.waitFor(() =>
+        expect(emit).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            type: 'viewportUpdated',
+            requestId: 4,
+            viewportWidth: 800,
+            viewportHeight: 600
+          })
+        )
+      )
+    } finally {
+      first.resolve()
+      stream.session.stop()
+      await stream.session.done
+    }
+    expect(remove).toHaveBeenCalledOnce()
   })
 })

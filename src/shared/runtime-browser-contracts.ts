@@ -101,6 +101,8 @@ export type BrowserScreencastReadyResult = {
   driver?: RuntimeBrowserDriverState
   contextMenus?: true
   frameAck?: true
+  binaryControl?: true
+  positionedPointer?: true
 }
 
 export type BrowserScreencastEndResult = { type: 'end'; subscriptionId: string }
@@ -128,8 +130,25 @@ export type BrowserScreencastDriverResult = {
 }
 export type BrowserScreencastErrorResult = { type: 'error'; message: string }
 
+export type BrowserScreencastViewportUpdatedResult = {
+  type: 'viewportUpdated'
+  viewportWidth?: number
+  viewportHeight?: number
+  deviceScaleFactor?: number
+  mobile?: boolean
+  requestId?: number
+}
+
+export type BrowserScreencastViewportUpdateFailedResult = {
+  type: 'viewportUpdateFailed'
+  message: string
+  requestId?: number
+}
+
 export type BrowserScreencastResult =
   | BrowserScreencastReadyResult
+  | BrowserScreencastViewportUpdatedResult
+  | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastEndResult
   | BrowserScreencastDialogResult
   | BrowserScreencastDialogClosedResult
