@@ -18,6 +18,7 @@ import { broadcastSshTargetRemoved } from './ssh-renderer-broadcast'
 import { clearHostSettingOverride } from '../../../shared/host-setting-overrides'
 import { toSshExecutionHostId } from '../../../shared/execution-host'
 import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
+import { forgetPortForwardRestoreState } from './ssh-managed-port-forward-restore'
 import { errorMessage } from '../../../shared/error-message'
 import {
   forgetLegacyRelayTarget,
@@ -100,6 +101,7 @@ function dropRemovedSshTargetDisplayLabel(targetId: string): void {
 export async function teardownSshTargetTransport(targetId: string): Promise<void> {
   // COMPAT(legacy-relay-bridge): hangs up only this client; the relays keep their terminals.
   stopLegacyRelayBridge(targetId)
+  forgetPortForwardRestoreState(targetId)
   // Why first: local listeners must be released before disconnect completes, else an immediate
   // reconnect hits EADDRINUSE.
   // A managed tunnel's system-SSH `ssh -L` is its own authenticated process, so the session's

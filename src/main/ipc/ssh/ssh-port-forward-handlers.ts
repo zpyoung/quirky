@@ -10,9 +10,12 @@ import {
   portForwardManager
 } from './ssh-ipc-context'
 import { persistPortForwards } from './ssh-port-forward-persistence'
+import { sshPortForwardChangeKey } from './ssh-managed-port-forward-restore'
+import { clearForwardFailure, listUnrestoredPortForwards } from './ssh-port-forward-unrestored'
 import { PortForwardTornDownError } from '../../ssh/port-forwarding/ssh-port-forward'
 import { addForwardOnFreeLocalPort } from '../../ssh/port-forwarding/forward-local-port-choice'
 import { serializePortForwardChange } from '../../ssh/port-forwarding/port-forward-change-queue'
+import { forwardKey } from '../../ssh/port-forwarding/saved-port-forward-list'
 import { savedForwardLocalPorts } from '../../ports/paired-port-forward-saved'
 import { loopbackPortForwardDialHost } from '../../../shared/port-forward-loopback-host'
 import { broadcastPortForwards, enrichDetected } from './ssh-renderer-broadcast'
@@ -32,23 +35,26 @@ export function registerSshPortForwardHandlers(): void {
         remotePort: number
         label?: string
       }
-    ) => {
-      const conn = connectionManager!.getConnection(args.targetId)
-      if (!conn) {
-        throw new Error(`SSH connection "${args.targetId}" not found`)
-      }
-      const entry = await portForwardManager!.addForward(
-        args.targetId,
-        conn,
-        args.localPort,
-        args.remoteHost,
-        args.remotePort,
-        args.label
-      )
-      persistPortForwards(args.targetId)
-      broadcastPortForwards(getCurrentMainWindow, args.targetId)
-      return entry
-    }
+    ) =>
+      serializePortForwardChange(sshPortForwardChangeKey(args.targetId), async () => {
+        const conn = connectionManager!.getConnection(args.targetId)
+        if (!conn) {
+          throw new Error(`SSH connection "${args.targetId}" not found`)
+        }
+        const entry = await portForwardManager!.addForward(
+          args.targetId,
+          conn,
+          args.localPort,
+          args.remoteHost,
+          args.remotePort,
+          args.label
+        )
+        // A forward the user adds again starts a fresh backoff.
+        clearForwardFailure(args.targetId, entry)
+        persistPortForwards(args.targetId)
+        broadcastPortForwards(getCurrentMainWindow, args.targetId)
+        return entry
+      })
   )
 
   // The renderer calls this only from a person's click on the host's localhost link or port.
@@ -60,7 +66,7 @@ export function registerSshPortForwardHandlers(): void {
       if (!targetId || !Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65_535) {
         throw new Error('Invalid port forward request')
       }
-      return serializePortForwardChange(`ssh:${targetId}`, async () => {
+      return serializePortForwardChange(sshPortForwardChangeKey(targetId), async () => {
         const conn = connectionManager!.getConnection(targetId)
         if (!conn) {
           throw new Error(`SSH connection "${targetId}" not found`)
@@ -113,46 +119,93 @@ export function registerSshPortForwardHandlers(): void {
         remotePort: number
         label?: string
       }
-    ) => {
-      const conn = connectionManager!.getConnection(args.targetId)
-      if (!conn) {
-        throw new Error(`SSH connection "${args.targetId}" not found`)
-      }
-      const previous = portForwardManager!
-        .listForwards(args.targetId)
-        .find((forward) => forward.id === args.id)
-      try {
-        const entry = await portForwardManager!.updateForward(
-          args.id,
-          conn,
-          args.localPort,
-          args.remoteHost,
-          args.remotePort,
-          args.label
-        )
-        persistPortForwards(entry.connectionId, previous)
-        broadcastPortForwards(getCurrentMainWindow, entry.connectionId)
-        return entry
-      } catch (err) {
-        // Why: a Disconnect emptied the runtime list; saving it would erase the target's forwards.
-        if (!(err instanceof PortForwardTornDownError)) {
-          persistPortForwards(args.targetId)
+    ) =>
+      serializePortForwardChange(sshPortForwardChangeKey(args.targetId), async () => {
+        const conn = connectionManager!.getConnection(args.targetId)
+        if (!conn) {
+          throw new Error(`SSH connection "${args.targetId}" not found`)
         }
-        // Why: edit/rollback may have failed, so resync renderer to actual runtime state.
-        broadcastPortForwards(getCurrentMainWindow, args.targetId)
-        throw err
-      }
-    }
+        const previous = portForwardManager!
+          .listForwards(args.targetId)
+          .find((forward) => forward.id === args.id)
+        try {
+          const entry = await portForwardManager!.updateForward(
+            args.id,
+            conn,
+            args.localPort,
+            args.remoteHost,
+            args.remotePort,
+            args.label
+          )
+          clearForwardFailure(entry.connectionId, entry)
+          if (previous) {
+            clearForwardFailure(entry.connectionId, previous)
+          }
+          persistPortForwards(entry.connectionId, previous)
+          broadcastPortForwards(getCurrentMainWindow, entry.connectionId)
+          return entry
+        } catch (err) {
+          // Why: a Disconnect emptied the runtime list; saving it would erase the target's forwards.
+          if (!(err instanceof PortForwardTornDownError)) {
+            persistPortForwards(args.targetId)
+          }
+          // Why: edit/rollback may have failed, so resync renderer to actual runtime state.
+          broadcastPortForwards(getCurrentMainWindow, args.targetId)
+          throw err
+        }
+      })
   )
 
   ipcMain.handle('ssh:removePortForward', async (_event, args: { id: string }) => {
-    const removed = await portForwardManager!.removeForwardAndWait(args.id)
-    if (removed) {
-      persistPortForwards(removed.connectionId, removed)
-      broadcastPortForwards(getCurrentMainWindow, removed.connectionId)
+    const targetId = portForwardManager!
+      .listForwards()
+      .find((forward) => forward.id === args.id)?.connectionId
+    if (!targetId) {
+      return null
     }
-    return removed
+    return serializePortForwardChange(sshPortForwardChangeKey(targetId), async () => {
+      // An edit queued ahead may have replaced this entry, or moved it to another host.
+      const current = portForwardManager!
+        .listForwards(targetId)
+        .find((forward) => forward.id === args.id)
+      if (!current) {
+        return null
+      }
+      const removed = await portForwardManager!.removeForwardAndWait(args.id)
+      if (removed) {
+        clearForwardFailure(removed.connectionId, removed)
+        persistPortForwards(removed.connectionId, removed)
+        broadcastPortForwards(getCurrentMainWindow, removed.connectionId)
+      }
+      return removed
+    })
   })
+
+  ipcMain.handle('ssh:listUnrestoredPortForwards', (_event, args: { targetId: string }) =>
+    listUnrestoredPortForwards(args.targetId)
+  )
+
+  // A saved forward that never started has no live id, so it is removed by its mapping.
+  ipcMain.handle(
+    'ssh:removeSavedPortForward',
+    (
+      _event,
+      args: { targetId: string; localPort: number; remoteHost: string; remotePort: number }
+    ) =>
+      serializePortForwardChange(sshPortForwardChangeKey(args.targetId), async () => {
+        const { targetId, ...mapping } = args
+        // A restore queued ahead may have opened it since the row was drawn; close that too.
+        const live = portForwardManager!
+          .listForwards(targetId)
+          .find((forward) => forwardKey(forward) === forwardKey(mapping))
+        if (live) {
+          await portForwardManager!.removeForwardAndWait(live.id)
+        }
+        persistPortForwards(targetId, mapping)
+        clearForwardFailure(targetId, mapping)
+        broadcastPortForwards(getCurrentMainWindow, targetId)
+      })
+  )
 
   ipcMain.handle('ssh:listPortForwards', (_event, args?: { targetId?: string }) => {
     const all = portForwardManager!.listForwards(args?.targetId)

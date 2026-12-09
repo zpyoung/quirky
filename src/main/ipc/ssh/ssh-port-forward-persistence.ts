@@ -1,63 +1,42 @@
 import type { BrowserWindow } from 'electron'
 import type { SavedPortForward } from '../../../shared/ssh-types'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
+import { PortForwardTornDownError } from '../../ssh/port-forwarding/ssh-port-forward'
+import {
+  forwardKey,
+  nextSavedPortForwards,
+  type ForwardMapping
+} from '../../ssh/port-forwarding/saved-port-forward-list'
 import { connectionManager, portForwardManager } from './ssh-ipc-context'
 import { broadcastPortForwards } from './ssh-renderer-broadcast'
-
-function forwardKey(forward: SavedPortForward): string {
-  return `${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`
-}
+import {
+  isForwardBackingOff,
+  recordForwardFailure,
+  recordForwardStarted
+} from './ssh-port-forward-unrestored'
 
 /**
  * Saves the live forwards plus every saved one not live, so a forward a restart left unrestored
  * survives a later add or edit. `dropped` names the one forward the user removed or edited away.
  */
-export function persistPortForwards(
-  targetId: string,
-  dropped?: Pick<SavedPortForward, 'localPort' | 'remoteHost' | 'remotePort'>
-): void {
+export function persistPortForwards(targetId: string, dropped?: ForwardMapping): void {
   const active = portForwardManager!.listForwards(targetId)
-  // a live forward on a saved one's local port replaced it, whatever its destination
-  const activePorts = new Set(active.map((forward) => forward.localPort))
-  const droppedKey = dropped ? forwardKey(dropped) : null
   const existing = getSshTargetRegistryStore()!.getTarget(targetId)?.portForwards ?? []
-  const unrestored = existing.filter(
-    (pf) => !activePorts.has(pf.localPort) && forwardKey(pf) !== droppedKey
+  const saved: SavedPortForward[] = nextSavedPortForwards(
+    active,
+    existing,
+    dropped ? [dropped] : []
   )
-  const saved: SavedPortForward[] = [
-    ...active.map((f) => ({
-      localPort: f.localPort,
-      remoteHost: f.remoteHost,
-      remotePort: f.remotePort,
-      label: f.label
-    })),
-    ...unrestored
-  ]
   getSshTargetRegistryStore()!.updateTarget(targetId, {
     portForwards: saved.length > 0 ? saved : undefined
   })
 }
 
-// Why: keep forwards that failed to restore in the persisted list so they retry on next reconnect instead of being silently dropped.
-export function persistPortForwardsWithUnrestored(targetId: string): void {
-  const active = portForwardManager!.listForwards(targetId)
-  const activeKeys = new Set(active.map(forwardKey))
-
-  const existing = getSshTargetRegistryStore()!.getTarget(targetId)?.portForwards ?? []
-  const unrestored = existing.filter((pf) => !activeKeys.has(forwardKey(pf)))
-
-  const saved: SavedPortForward[] = [
-    ...active.map((f) => ({
-      localPort: f.localPort,
-      remoteHost: f.remoteHost,
-      remotePort: f.remotePort,
-      label: f.label
-    })),
-    ...unrestored
-  ]
-  getSshTargetRegistryStore()!.updateTarget(targetId, {
-    portForwards: saved.length > 0 ? saved : undefined
-  })
+/** Whether every saved forward has a live runtime entry. */
+export function savedPortForwardsAllLive(targetId: string): boolean {
+  const live = new Set(portForwardManager!.listForwards(targetId).map(forwardKey))
+  const saved = getSshTargetRegistryStore()!.getTarget(targetId)?.portForwards ?? []
+  return saved.every((forward) => live.has(forwardKey(forward)))
 }
 
 export async function restorePortForwards(
@@ -76,9 +55,8 @@ export async function restorePortForwards(
   await portForwardManager!.closeStaleForwards(targetId, conn)
   const live = new Set(portForwardManager!.listForwards(targetId).map(forwardKey))
 
-  // Why: keep failed restores in persisted state — a failure may be transient (port temporarily busy), so retry on next reconnect.
   for (const saved of target.portForwards) {
-    if (live.has(forwardKey(saved))) {
+    if (live.has(forwardKey(saved)) || isForwardBackingOff(targetId, saved)) {
       continue
     }
     // Why: a reconnect mid-loop swaps the connection object; bail on identity change so we don't add forwards to a stale conn (leaking listeners).
@@ -99,13 +77,23 @@ export async function restorePortForwards(
         await portForwardManager!.removeForwardAndWait(entry.id)
         return
       }
+      recordForwardStarted(targetId, saved)
     } catch (err) {
+      // A teardown or reconnect cancelled this start; the next transport retries without a backoff.
+      if (
+        err instanceof PortForwardTornDownError ||
+        conn.isDisposed() ||
+        connectionManager!.getConnection(targetId) !== conn
+      ) {
+        return
+      }
+      recordForwardFailure(targetId, saved, err)
       console.warn(
         `[ssh] Failed to restore forward :${saved.localPort} → ${saved.remoteHost}:${saved.remotePort}: ${err instanceof Error ? err.message : String(err)}`
       )
     }
   }
 
-  persistPortForwardsWithUnrestored(targetId)
+  persistPortForwards(targetId)
   broadcastPortForwards(getMainWindow, targetId)
 }
