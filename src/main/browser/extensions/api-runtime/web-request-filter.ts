@@ -93,20 +93,19 @@ const protectedHeaders = new Set([
   'www-authenticate',
   'proxy-authenticate',
   'accept-language',
-  'accept-encoding'
+  'accept-encoding',
+  'location',
+  'content-location'
 ])
 
+const storeHost = new URL(CHROME_WEB_STORE_ORIGIN).hostname
 export function webRequestNetworkUrl(raw: string): URL | null {
   const url = URL.parse(raw)
-  if (
-    !url ||
-    !['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) ||
-    url.origin === CHROME_WEB_STORE_ORIGIN ||
-    (url.origin === 'https://chrome.google.com' && url.pathname.startsWith('/webstore'))
-  ) {
+  if (!url || !['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) {
     return null
   }
-  return url
+  const host = url.hostname.replace(/\.+$/, '')
+  return host === storeHost || host === 'chrome.google.com' ? null : url
 }
 
 export function extensionMayObserveRequest(
@@ -151,8 +150,11 @@ export type CompiledWebRequestSubscription = NonNullable<
 >
 
 function safeNetworkString(url: URL): string {
-  url.username = ''
-  url.password = ''
+  if (url.username || url.password) {
+    url = new URL(url)
+    url.username = ''
+    url.password = ''
+  }
   return redactKagiSessionToken(url.href)
 }
 
@@ -189,7 +191,7 @@ export function webRequestDelivery(
   const redirect = request.redirectURL ? webRequestNetworkUrl(request.redirectURL) : null
   return {
     requestId: String(request.id),
-    url: safeNetworkString(new URL(url)),
+    url: safeNetworkString(url),
     method: request.method,
     tabId,
     windowId,
