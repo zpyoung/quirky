@@ -363,7 +363,7 @@ describe.each<CounterModel>(['counts sleep (macOS Node)', 'stops in sleep'])(
       store.addRepo(makeRepo())
       const service = new AutomationService(store, {
         tickMs: TICK_MS,
-        terminalLauncher: { launch: vi.fn(), available: () => true }
+        headlessDispatcher: vi.fn()
       })
       service.wakeGate.settled = () => automationSystemSettled(clock)
       service.start()
