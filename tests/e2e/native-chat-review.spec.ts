@@ -49,7 +49,7 @@ test('shows review and question cards while keeping the next draft', async ({
   await composer.click()
   await page.keyboard.type('Keep this draft')
   await question.getByRole('button', { name: /Stable/ }).click()
-  await question.getByRole('button', { name: 'Submit', exact: true }).click()
   await expect(chat.getByText('Release preference answered.')).toBeVisible({ timeout: 30_000 })
+  await expect(question).toHaveCount(0)
   await expect(composer).toHaveText('Keep this draft')
 })
