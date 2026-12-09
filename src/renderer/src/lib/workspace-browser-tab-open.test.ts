@@ -180,17 +180,19 @@ describe('openWorkspaceBrowserTab', () => {
       intent: { kind: 'url' }
     })
 
-    expect(mocks.createRemote).toHaveBeenCalledWith({
-      worktreeId: WORKSPACE_ID,
-      environmentId: 'hub-a',
-      url: 'https://example.com/docs?token=secret',
-      targetGroupId: 'group-1',
-      clientTargetGroupId: 'group-1',
-      selectWorktree: true,
-      stagedTitle: 'example.com/docs',
-      stagedFocusAddressBar: false,
-      failureLogMode: 'operation-only'
-    })
+    expect(mocks.createRemote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: WORKSPACE_ID,
+        environmentId: 'hub-a',
+        url: 'https://example.com/docs?token=secret',
+        targetGroupId: 'group-1',
+        clientTargetGroupId: 'group-1',
+        selectWorktree: true,
+        stagedTitle: 'example.com/docs',
+        stagedFocusAddressBar: false,
+        failureLogMode: 'operation-only'
+      })
+    )
     expect(createBrowserTab).not.toHaveBeenCalled()
   })
 

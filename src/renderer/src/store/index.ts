@@ -1,4 +1,9 @@
 import { canOfferHttpLinkGroupAction } from '@/lib/http-link-in-group-availability'
+import {
+  BrowserOpenFailure,
+  intentPresentation,
+  showBrowserOpenInGroupRefusedToast
+} from '@/lib/workspace-browser-tab-presentation'
 import { create, type StateCreator } from 'zustand'
 import type { AppState } from './types'
 import { createRepoSlice } from './slices/repos'
@@ -179,16 +184,18 @@ registerWorkspaceHttpLinkBrowserOpener(async (request) => {
       outcome.status === 'failed' ||
       (outcome.status === 'refused' && !request.linkContext.linkIntent?.targetGroupId)
     ) {
-      const { intentPresentation } = await import('@/lib/workspace-browser-tab-presentation')
-      throw new Error(intentPresentation(request.intent, request.url).error)
+      throw new BrowserOpenFailure(
+        intentPresentation(request.intent, request.url).error,
+        outcome.status === 'failed' ? (outcome.failure ?? { kind: 'unknown' }) : { kind: 'blocked' }
+      )
     }
     if (
       request.linkContext.linkIntent?.targetGroupId &&
       (outcome.status === 'refused' || outcome.status === 'unsupported')
     ) {
-      const { showOpenInGroupRefusedToast } =
-        await import('@/components/terminal-pane/terminal-file-open-in-group-toast')
-      showOpenInGroupRefusedToast(request.url)
+      if (request.linkContext.isCurrentRequest?.() !== false) {
+        showBrowserOpenInGroupRefusedToast()
+      }
     }
     return outcome.status === 'opened' ? outcome.result.browserPageId : null
   }

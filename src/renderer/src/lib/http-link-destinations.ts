@@ -1,4 +1,4 @@
-import { showOpenInGroupRefusedToast } from '@/components/terminal-pane/terminal-file-open-in-group-toast'
+import { showBrowserOpenInGroupRefusedToast } from './workspace-browser-tab-presentation'
 import { beginLinkOpenRequest } from './link-open-request'
 import { translate } from '@/i18n/i18n'
 import {
@@ -145,7 +145,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
     deps.openInSourceGroup
   )
   if (deps.openInSourceGroup && !linkIntent) {
-    showOpenInGroupRefusedToast(url)
+    showBrowserOpenInGroupRefusedToast()
     return
   }
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined

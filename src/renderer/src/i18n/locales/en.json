@@ -160,6 +160,13 @@
     "loadStall": {
       "waitingForHost": "Waiting for {{host}}…"
     },
+    "openFailure": {
+      "notWebLink": "Not a web link.",
+      "computerNotFound": "Workspace’s computer wasn’t found.",
+      "blocked": "Link open was blocked.",
+      "stageCode": "Error · {{stage}} · {{code}}",
+      "groupRefused": "Couldn't open the link in this group"
+    },
     "clientHosted": {
       "preparationFailed": "Couldn't start the remote browser on this desktop. Check the paired connection and try again.",
       "runsOnServerTitle": "This tab runs on your server",
