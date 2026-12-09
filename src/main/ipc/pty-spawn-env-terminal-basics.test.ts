@@ -193,7 +193,7 @@ describe('registerPtyHandlers', () => {
           }
         )
 
-        expect(env.BROWSER).toBe('quirky open-url --url %s')
+        expect(env.BROWSER).toBe('quirky')
       } finally {
         if (inheritedBrowser === undefined) {
           delete process.env.BROWSER
