@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type MutableRefObject } from 'react'
 import { windowDipToCssPx } from '@/lib/ui-zoom'
 import { openUrlInTabBesideBrowserPage } from '@/lib/browser-page-tab-opening'
-import { normalizeExternalBrowserUrl } from '../../../../../shared/browser-url'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import { BrowserPageContextMenuSurface } from './browser-page-context-menu-surface'
 
@@ -78,7 +78,7 @@ export function BrowserPageContextMenu({
           void window.api.browser.addWordToDictionary({ browserPageId, word }),
         openInNewTab: (url, activate) =>
           openUrlInTabBesideBrowserPage({ sourcePageId: browserPageId, worktreeId, url, activate }),
-        externalUrl: normalizeExternalBrowserUrl,
+        openExternal: (url) => openPageInSystemBrowser(url, { worktreeId }),
         saveImage: (url) => webviewRef.current?.downloadURL(url),
         copyImage: () =>
           void window.api.browser.copyImageAt({ browserPageId, point: contextMenu.pagePoint }),

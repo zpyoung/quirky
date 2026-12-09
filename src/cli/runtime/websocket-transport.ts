@@ -14,13 +14,13 @@ import {
 } from '../../shared/protocol-version'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import { isSafeTimerDelayMs, MAX_TIMER_DELAY_MS } from '../../shared/timer-delay'
-import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcResponse } from './types'
+import { remoteRuntimeTimeoutError } from '../../shared/remote-runtime-request-frames'
 import { readRuntimeRpcStagedReply } from '../../shared/read-runtime-rpc-staged-reply'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 } from '../../shared/runtime-rpc-staged-reply'
-import { remoteRuntimeTimeoutError } from '../../shared/remote-runtime-request-frames'
+import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcResponse } from './types'
 
 /**
  * What the CLI adds to the shared remote capability set. The local socket reads as an in-process

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import type { WebContents } from 'electron'
 import { BrowserError } from './cdp-bridge'
 import {
+  isCdpProxyRejectedError,
   isTabClosedTransportError,
   pageUnavailableMessageForSession
 } from './agent-browser-bridge-process'
@@ -17,7 +18,9 @@ import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import { QUIRKY_TAB_SESSION_PREFIX } from './agent-browser-orphan-sweep'
 import { canSkipAgentBrowserSessionReset } from './agent-browser-session-reset'
 import {
+  AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
   STALE_SESSION_CLOSE_TIMEOUT_MS,
+  type AgentBrowserCleanupOptions,
   type AgentBrowserExecOptions,
   type SessionState,
   type ResolvedBrowserCommandTarget
@@ -29,7 +32,7 @@ const ELEMENT_COMMANDS_WITHOUT_POINTER = new Set(['check', 'uncheck', 'select', 
 export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs {
   protected abstract destroySession(
     sessionName: string,
-    options?: { closeTimeoutMs?: number }
+    options?: AgentBrowserCleanupOptions
   ): Promise<void>
 
   protected abstract runAgentBrowserRaw(
@@ -165,7 +168,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     execOptions?: AgentBrowserExecOptions
   ): Promise<string> {
     // Why: a restarted named daemon auto-launches Chrome unless every invocation reasserts Quirky's CDP owner.
-    const args = ['--session', sessionName, '--cdp', String(session.proxy.getPort())]
+    const args = ['--session', sessionName, '--cdp', session.cdpEndpoint]
     // Why: a caller's own stdin (eval --stdin) cannot share the pipe with batch input.
     if (!execOptions?.cliArgv && execOptions?.stdinText === undefined) {
       return this.runAgentBrowserRaw(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
@@ -270,6 +273,17 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       this.isSessionTargetClosed(sessionName, webContentsId)
     ) {
       return this.createPageUnavailableError(sessionName)
+    }
+    if (isCdpProxyRejectedError(message)) {
+      // The helper named a proxy endpoint this session no longer serves; start the next command fresh.
+      void this.destroySession(sessionName, {
+        closeTimeoutMs: AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
+        keepQueuedCommands: true
+      })
+      return new BrowserError(
+        'browser_error',
+        `The agent-browser helper was refused by Quirky's browser proxy (${message}). The helper session was reset; retry the command.`
+      )
     }
     return new BrowserError(fallbackCode, message)
   }

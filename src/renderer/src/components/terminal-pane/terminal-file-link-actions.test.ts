@@ -265,12 +265,14 @@ describe('terminal file link actions', () => {
       expect(actionRequest).not.toHaveProperty('secondaryActions')
     })
 
-    it('omits the row for a file owned by an SSH or runtime host', () => {
+    it('omits the reveal row for a file owned by an SSH or runtime host, leaving only Download', () => {
       mocks.canOpenWithSystemDefault = false
       const request = vi.fn()
       handleTerminalFileLink('/repo/src/main.ts', null, null, plainEvent(), deps, context(request))
 
-      expect(request.mock.calls[0][0]).not.toHaveProperty('secondaryActions')
+      expect(
+        request.mock.calls[0][0].secondaryActions.map((row: { label: string }) => row.label)
+      ).toEqual(['Download…'])
     })
 
     it.each([

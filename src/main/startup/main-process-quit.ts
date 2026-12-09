@@ -15,6 +15,7 @@ import { setStructuredAgentSessionTeardownTrigger } from '../runtime/structured-
 import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file-watcher-leases'
 import { clearRuntimeMetadataIfOwned } from '../runtime/runtime-metadata'
 import { shutdownPairedRuntimeBrowserClientHosts } from '../browser/paired-runtime-browser-client-host-runtime'
+import { closeAllPairedPortForwards } from '../ports/paired-port-forwards'
 import { disposeDesktopBrowserBridge } from '../ipc/desktop-browser-bridge-wiring'
 import { browserManager } from '../browser/browser-manager'
 import { flushBrowserSessionCookiesOnQuit } from '../browser/browser-session-cookie-persistence'
@@ -286,6 +287,7 @@ function installWillQuitHandler(): void {
       { name: 'watchers', promise: watcherShutdown },
       { name: 'emulator', promise: emulatorShutdown },
       { name: 'browser-client-hosts', promise: browserClientHostShutdown },
+      { name: 'paired-port-forwards', promise: closeAllPairedPortForwards() },
       { name: 'local-ssh-browser-routes', promise: localSshRouteShutdown },
       { name: 'ssh', promise: sshShutdown },
       heimdallShutdown,

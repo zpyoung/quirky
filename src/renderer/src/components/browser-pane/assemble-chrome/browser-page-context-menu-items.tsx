@@ -6,6 +6,7 @@ import {
   buildSearchUrl,
   DEFAULT_SEARCH_ENGINE,
   normalizeBrowserNavigationUrl,
+  normalizeExternalBrowserUrl,
   SEARCH_ENGINE_LABELS,
   type SearchEngine
 } from '../../../../../shared/browser-url'
@@ -34,7 +35,7 @@ export type BrowserPageContextMenuActions = {
   replaceMisspelling?: (word: string) => void
   addWordToDictionary?: (word: string) => void
   openInNewTab: (url: string, activate: boolean) => void
-  externalUrl: (url: string) => string | null
+  openExternal: (url: string) => void
   saveImage?: (url: string) => void
   copyImage?: () => void
   inspect?: () => void
@@ -95,8 +96,8 @@ function buildMenuSections({
     }
   })
   const externalItem = (label: string, url: string): MenuItem[] => {
-    const target = actions.externalUrl(url)
-    return target ? [item(label, () => void window.api.shell.openUrl(target))] : []
+    const target = normalizeExternalBrowserUrl(url)
+    return target ? [item(label, () => actions.openExternal(target))] : []
   }
   const { replaceMisspelling, addWordToDictionary, saveImage, copyImage, inspect } = actions
 

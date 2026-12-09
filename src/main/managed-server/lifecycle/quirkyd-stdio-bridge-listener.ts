@@ -16,6 +16,7 @@ import type {
   StartedPortForward
 } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import { listenForPortForward } from '../../ssh/port-forwarding/ssh2-port-forward-provider'
+import { reserveQuirkyListenerWhileOpen } from '../../browser/browser-network-tunnel-destination-policy'
 
 /**
  * Each bridge is one sshd session, and OpenSSH's MaxSessions defaults to 10 per connection. The
@@ -80,7 +81,7 @@ export async function listenQuirkydStdioBridge(
     pipeSocketThroughBridge(socket, channel, mode)
   }
 
-  const server = createServer((socket) => {
+  const server = createServer({ noDelay: true }, (socket) => {
     sockets.add(socket)
     socket.on('error', () => socket.destroy())
     const entry = {
@@ -99,6 +100,8 @@ export async function listenQuirkydStdioBridge(
     admitNext()
   })
 
+  // Why: this port reaches a managed server's control channel, so paired tunnels must not dial it.
+  reserveQuirkyListenerWhileOpen(server)
   await listenForPortForward(server, options.localHost, options.localPort)
   const address = server.address()
   const localPort = typeof address === 'object' && address ? address.port : options.localPort

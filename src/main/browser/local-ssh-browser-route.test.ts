@@ -6,6 +6,13 @@ import type {
   BrowserNetworkExecutionRouteContext
 } from './browser-network-execution-route'
 import type { BrowserNetworkTunnelSocket } from './browser-network-tunnel-stream-state'
+// CI runners lack the macOS socket owner helper; owner admission has its own tests.
+vi.mock('./remote-browser-socks-client-owner', () => ({
+  assertSocksClientOwnerLookup: async () => {},
+  holdSocksClientOwnerLookup: () => () => {},
+  createSocksClientAdmission: () => (_socket: unknown, admit: () => void) => admit()
+}))
+
 import {
   closeAllLocalSshBrowserRoutes,
   closeLocalSshBrowserRouteForTarget,

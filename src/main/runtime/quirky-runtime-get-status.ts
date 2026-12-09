@@ -21,6 +21,8 @@ import { servesLocalWslMigrationSource } from '../quirkyd/quirkyd-migration-wsl-
 import { QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
 import { advertisedQuirkydMigrationBlobCapabilities } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import type { RuntimeCapability } from '../../shared/protocol-version'
+import { isRemoteServerUpdaterConfigured } from './remote-server-updater'
+import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../shared/remote-server-update'
 import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../shared/account-runtime-capabilities'
 import {
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
@@ -146,6 +148,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
           capability !== SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY) &&
         (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY ||
           supportsDurableTerminalPromptDelivery()) &&
+        (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || isRemoteServerUpdaterConfigured()) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
           statusHost.getUsageRateLimits() !== null)

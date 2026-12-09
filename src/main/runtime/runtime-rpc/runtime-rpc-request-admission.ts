@@ -1,7 +1,7 @@
 import type { RuntimeMetadata } from '../../../shared/runtime-bootstrap'
 import { writeRuntimeMetadata } from '../runtime-metadata'
 import type { UnixSocketMessageContext } from '../rpc/unix-socket-transport'
-import type { RpcRequest, RpcResponse } from '../rpc/core'
+import type { PairingOffersRpcContext, RpcRequest, RpcResponse } from '../rpc/core'
 import { errorResponse, successResponse } from '../rpc/errors'
 import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
 import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
@@ -72,7 +72,8 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       if (beginStream) {
         await this.dispatcher.dispatchStreaming(request, beginStream(), {
           signal: context?.signal,
-          callerScope
+          callerScope,
+          pairingOffers: callerScope.kind === 'owner' ? this.ownerPairingOffers() : undefined
         })
         // Why: the transport drops this reply, since the stream already wrote its own frames and end marker.
         return successResponse(
@@ -89,11 +90,17 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
           forwardsLinearCallerAbort(request.method)
             ? context?.signal
             : undefined,
-        callerScope
+        callerScope,
+        pairingOffers: callerScope.kind === 'owner' ? this.ownerPairingOffers() : undefined
       })
     } finally {
       this.releaseLongPoll(longPoll)
     }
+  }
+
+  // Why: pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
+  protected ownerPairingOffers(): PairingOffersRpcContext | undefined {
+    return undefined
   }
 
   // Why: one fence for both transports — the total cap protects short RPCs, the ask

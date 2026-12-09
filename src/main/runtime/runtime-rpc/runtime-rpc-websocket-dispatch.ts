@@ -1,41 +1,28 @@
 import type { WebSocket } from 'ws'
 import { callerScopeOf, devicePrincipalOf } from '../device-principal'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
+import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import type { AuthenticatedMobileSocket } from '../rpc/mobile-socket-wiring'
-import type { RpcRequest, RpcResponse } from '../rpc/core'
+import type { RpcRequest } from '../rpc/core'
 import type { WebSocketTransport } from '../rpc/ws-transport'
-import type { DeviceScope } from '../device-registry'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import { mayAwaitApproval } from '../rpc/public-contract-gate'
 import type { RpcBinarySender } from '../rpc/rpc-binary-sender'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
+import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
+import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import { recordChatProviderIdentity } from '../device-registry-chat-provider-identity'
 import { errorResponse, successResponse } from '../rpc/errors'
-import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_REPLY_STAGED_CODE,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
   RuntimeRpcReadStagedReplyParamsSchema
 } from '../../../shared/runtime-rpc-staged-reply'
-
-// Why: status.get has no per-connection context in the dispatcher, so stamp the scope here at the transport boundary.
-function injectDeviceScope(response: string, scope: DeviceScope): string {
-  try {
-    const parsed = JSON.parse(response) as RpcResponse
-    if (parsed.ok !== true || typeof parsed.result !== 'object' || parsed.result === null) {
-      return response
-    }
-    ;(parsed.result as Record<string, unknown>).deviceScope = scope
-    return JSON.stringify(parsed)
-  } catch {
-    return response
-  }
-}
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
   protected readonly stagedReplies = new RuntimeRpcStagedReplies()
@@ -229,7 +216,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           authenticatedSocket && this.deviceRegistry
             ? {
                 registerDeviceKey: (params) =>
-                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params)
+                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
+                exchangePairingTicket: (params) =>
+                  exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params)
               }
             : undefined,
         delegatedMobileDevices:

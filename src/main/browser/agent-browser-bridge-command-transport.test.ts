@@ -156,7 +156,7 @@ describe('AgentBrowserBridge', () => {
         throw new Error(`Missing agent-browser command: ${command}`)
       }
       expect(args).toContain('--cdp')
-      expect(args[args.indexOf('--cdp') + 1]).toBe('9222')
+      expect(args[args.indexOf('--cdp') + 1]).toBe('ws://127.0.0.1:9222')
     }
   })
 

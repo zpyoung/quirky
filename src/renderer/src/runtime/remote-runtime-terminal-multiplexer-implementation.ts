@@ -1,3 +1,4 @@
+import type { TerminalOutputCadence } from '../../../shared/terminal-multiplex-flow-control'
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
@@ -23,9 +24,12 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     viewport?: { cols: number; rows: number }
     /** Stable across this pane's reattaches so the host can dedupe replayed input. */
     inputSessionId?: string
+    /** Set by callers that retune cadence via setOutputCadence; absent leaves the capability unadvertised. */
+    outputCadence?: TerminalOutputCadence
     callbacks: RemoteRuntimeMultiplexedTerminalCallbacks
   }): Promise<RemoteRuntimeMultiplexedTerminal> {
     const streamId = this.allocateStreamId()
+    const outputCadence = args.outputCadence ?? 'focused'
     const state: RemoteRuntimeMultiplexedTerminalState = {
       streamId,
       terminal: args.terminal,
@@ -39,6 +43,9 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
       supportsInputAck: false,
       inputLedgerId: null,
       outputPaused: false,
+      supportsOutputCadence: false,
+      outputCadence,
+      hostOutputCadence: outputCadence,
       streamGeneration: null,
       sourceAckedEndByte: 0,
       heldAckBytes: 0,
@@ -119,6 +126,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
         return claimed && resized
       },
       setOutputPaused: (paused) => this.setOutputPaused(state, paused),
+      setOutputCadence: (cadence) => this.setOutputCadence(state, cadence),
       reportsPausedOutputDrops: () =>
         this.isRegisteredStream(state) && state.supportsPausedOutputDropNotice,
       serializeBuffer: (opts) => this.requestSnapshot(state, opts),
@@ -156,9 +164,11 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
             ...(args.client.type === 'desktop'
               ? { desktopViewportClaims: 1, endpointLossNotice: 1 }
               : {}),
-            ...(args.inputSessionId ? { inputAck: 1 } : {})
+            ...(args.inputSessionId ? { inputAck: 1 } : {}),
+            ...(args.outputCadence ? { outputCadence: 1 } : {})
           },
-          ...(args.inputSessionId ? { inputSessionId: args.inputSessionId } : {})
+          ...(args.inputSessionId ? { inputSessionId: args.inputSessionId } : {}),
+          ...(outputCadence !== 'focused' ? { outputCadence } : {})
         })
       )
       if (!sent) {

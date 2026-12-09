@@ -106,15 +106,14 @@ async function startBrowserWindowCloseServer(): Promise<{
   close: () => Promise<void>
 }> {
   const server = createServer((request, response) => {
-    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-    const pathname = new URL(request.url ?? '/', origin).pathname
+    const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     if (pathname === '/source') {
       response.end(`
         <!doctype html>
         <html>
           <head><title>Close link source</title></head>
-          <body><a id="window-close-link" href="${origin}/window-close" target="_blank">Open close page</a></body>
+          <body><a id="window-close-link" href="/window-close" target="_blank">Open close page</a></body>
         </html>
       `)
       return
@@ -191,35 +190,43 @@ async function clickBrowserLink(
 ): Promise<void> {
   await page.evaluate(
     async ({ targetBrowserTabId, targetSelector, inputModifiers, button, frameSelector }) => {
-      const slot = [...document.querySelectorAll('[data-browser-overlay-tab-id]')].find(
-        (candidate) => candidate.getAttribute('data-browser-overlay-tab-id') === targetBrowserTabId
-      )
-      const webview = slot?.querySelector('webview') as Electron.WebviewTag | null
-      if (!webview) {
-        throw new Error(`Missing webview for browser tab ${targetBrowserTabId}`)
-      }
-      const point = (await webview.executeJavaScript(`(async () => {
-        const deadline = Date.now() + 5000
-        while (Date.now() < deadline) {
-          const frame = ${JSON.stringify(frameSelector)}
-            ? document.querySelector(${JSON.stringify(frameSelector)})
-            : null
-          const root = frame?.contentDocument ?? document
-          const linkRect = root.querySelector(${JSON.stringify(targetSelector)})?.getBoundingClientRect()
-          if (linkRect) {
-            const frameRect = frame?.getBoundingClientRect()
-            return {
-              x: (frameRect?.left ?? 0) + linkRect.left + linkRect.width / 2,
-              y: (frameRect?.top ?? 0) + linkRect.top + linkRect.height / 2
-            }
-          }
-          await new Promise((resolve) => setTimeout(resolve, 25))
+      const slotSelector = `[data-browser-overlay-tab-id="${targetBrowserTabId}"]`
+      const probe = `(() => {
+        const frame = ${JSON.stringify(frameSelector)}
+          ? document.querySelector(${JSON.stringify(frameSelector)})
+          : null
+        const root = frame?.contentDocument ?? document
+        const link = root.querySelector(${JSON.stringify(targetSelector)})?.getBoundingClientRect()
+        if (!link) return null
+        const box = frame?.getBoundingClientRect()
+        return {
+          x: (box?.left ?? 0) + link.left + link.width / 2,
+          y: (box?.top ?? 0) + link.top + link.height / 2
         }
-        return null
-      })()`)) as { x: number; y: number } | null
-      if (!point) {
-        throw new Error(`Missing browser link ${targetSelector}`)
+      })()`
+      let target: { webview: Electron.WebviewTag; point: { x: number; y: number } } | undefined
+      const deadline = Date.now() + 5000
+      while (!target && Date.now() < deadline) {
+        const webview = document
+          .querySelector(slotSelector)
+          ?.querySelector<Electron.WebviewTag>('webview')
+        if (webview) {
+          try {
+            const point: { x: number; y: number } | null = await webview.executeJavaScript(probe)
+            if (point) {
+              target = { webview, point }
+              break
+            }
+          } catch {
+            // Extension preparation can leave the element present before its guest is ready.
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25))
       }
+      if (!target) {
+        throw new Error(`Missing browser link ${targetSelector} in tab ${targetBrowserTabId}`)
+      }
+      const { webview, point } = target
       const holdShift = inputModifiers.includes('shift')
       if (holdShift) {
         await webview.sendInputEvent({ type: 'keyDown', keyCode: 'Shift', modifiers: ['shift'] })

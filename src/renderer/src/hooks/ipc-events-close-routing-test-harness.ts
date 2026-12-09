@@ -286,6 +286,7 @@ export async function useIpcEventsForCloseRouting({
         onCredentialRequest: () => () => {},
         onPortForwardsChanged: () => () => {},
         onDetectedPortsChanged: () => () => {},
+        onTargetRemoved: () => () => {},
         onCredentialResolved: () => () => {}
       },
       runtime: {

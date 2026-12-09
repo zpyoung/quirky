@@ -13,6 +13,8 @@ import {
   generateKeyPair,
   publicKeyToBase64
 } from '../../shared/e2ee-crypto'
+import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../shared/paired-e2ee-compressed-frame'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../shared/runtime-rpc-staged-reply'
 import { RuntimeClient } from './client'
 import { launchQuirkyApp } from './launch'
 import { addEnvironmentFromPairingCode } from './environments'
@@ -43,6 +45,7 @@ describe('CLI remote WebSocket transport', () => {
 
   afterEach(async () => {
     vi.mocked(launchQuirkyApp).mockClear()
+    vi.unstubAllEnvs()
     await Promise.all(servers.splice(0).map((server) => server.close()))
   })
 
@@ -63,7 +66,8 @@ describe('CLI remote WebSocket transport', () => {
     expect(response.result.runtimeId).toBe('runtime-ws-1')
   })
 
-  it('advertises structured chat and current-requests reads so remote chat matches local chat', async () => {
+  it('advertises compressed frames, structured chat, current requests, and staged one-shot replies', async () => {
+    vi.stubEnv('QUIRKY_DISABLE_MOBILE_COMPRESSED_FRAMES', '0')
     const runtime = await startTestRuntime('runtime-ws-chat')
     servers.push(runtime)
     const client = new RuntimeClient(
@@ -84,6 +88,10 @@ describe('CLI remote WebSocket transport', () => {
     )
     expect(advertised).toContain(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
     expect(advertised).toContain(AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY)
+    expect(advertised).toContain(COMPRESSED_FRAMES_CLIENT_CAPABILITY)
+    expect(
+      advertised.filter((capability) => capability === RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+    ).toEqual([RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY])
   })
 
   it('refuses a public call to a remote runtime without public-cli.v1 and sends nothing', async () => {
@@ -298,7 +306,6 @@ async function startTestRuntime(
   let connectionCount = 0
 
   wss.on('connection', (ws) => {
-    connectionCount += 1
     let sharedKey: Uint8Array | null = null
     let authenticated = false
 
@@ -309,7 +316,13 @@ async function startTestRuntime(
           type?: string
           publicKeyB64?: string
         }
-        const clientPublicKey = Buffer.from(hello.publicKeyB64 ?? '', 'base64')
+        if (!hello.publicKeyB64) {
+          // Legacy-only host: refuses a v2 hello the way hosts before v2 do.
+          ws.close(4001, 'Invalid e2ee_hello')
+          return
+        }
+        connectionCount += 1
+        const clientPublicKey = Buffer.from(hello.publicKeyB64, 'base64')
         sharedKey = deriveSharedKey(serverKeyPair.secretKey, clientPublicKey)
         ws.send(JSON.stringify({ type: 'e2ee_ready' }))
         return

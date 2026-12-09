@@ -7,11 +7,17 @@ import {
 } from '../../../shared/runtime-rpc-staged-reply'
 import type { DevicePrincipal } from '../device-principal'
 
+type StagedReplyOwner = Pick<
+  DevicePrincipal,
+  'deviceId' | 'callerFingerprint' | 'credentialRevision'
+>
+
 const MAX_STAGED_BYTES = 2 * RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
+const MAX_STAGED_BYTES_PER_DEVICE = RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
 const STAGED_REPLY_IDLE_MS = 60_000
 
 type StagedReply = {
-  owner: Pick<DevicePrincipal, 'deviceId' | 'callerFingerprint' | 'credentialRevision'>
+  owner: StagedReplyOwner
   text: string
   bytes: number
   nextOffset: number
@@ -21,9 +27,15 @@ type StagedReply = {
 export class RuntimeRpcStagedReplies {
   private readonly replies = new Map<string, StagedReply>()
   private stagedBytes = 0
+  private readonly stagedBytesByDevice = new Map<string, number>()
 
-  stage(owner: DevicePrincipal, text: string, bytes: number): RuntimeRpcStagedReplyHandle | null {
-    if (bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES || this.stagedBytes + bytes > MAX_STAGED_BYTES) {
+  stage(owner: StagedReplyOwner, text: string, bytes: number): RuntimeRpcStagedReplyHandle | null {
+    const deviceBytes = this.stagedBytesByDevice.get(owner.deviceId) ?? 0
+    if (
+      bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES ||
+      this.stagedBytes + bytes > MAX_STAGED_BYTES ||
+      deviceBytes + bytes > MAX_STAGED_BYTES_PER_DEVICE
+    ) {
       return null
     }
     const replyId = randomUUID()
@@ -38,11 +50,12 @@ export class RuntimeRpcStagedReplies {
       timer
     })
     this.stagedBytes += bytes
+    this.stagedBytesByDevice.set(deviceId, deviceBytes + bytes)
     return { replyId, length: text.length }
   }
 
   read(
-    owner: DevicePrincipal,
+    owner: StagedReplyOwner,
     { replyId, offset }: RuntimeRpcReadStagedReplyParams
   ): string | null {
     const reply = this.replies.get(replyId)
@@ -76,6 +89,7 @@ export class RuntimeRpcStagedReplies {
     }
     this.replies.clear()
     this.stagedBytes = 0
+    this.stagedBytesByDevice.clear()
   }
 
   private drop(replyId: string): void {
@@ -84,6 +98,13 @@ export class RuntimeRpcStagedReplies {
       clearTimeout(reply.timer)
       this.replies.delete(replyId)
       this.stagedBytes -= reply.bytes
+      const { deviceId } = reply.owner
+      const deviceBytes = (this.stagedBytesByDevice.get(deviceId) ?? 0) - reply.bytes
+      if (deviceBytes > 0) {
+        this.stagedBytesByDevice.set(deviceId, deviceBytes)
+      } else {
+        this.stagedBytesByDevice.delete(deviceId)
+      }
     }
   }
 }

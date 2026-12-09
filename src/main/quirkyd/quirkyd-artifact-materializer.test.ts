@@ -166,7 +166,7 @@ describe('assembleQuirkydArtifact', () => {
     const entry = statSync(join(first, 'quirkyd.js'))
     // Older versions of the same target, used before this one.
     const older = [1, 2, 3].map((age) => {
-      const dir = join(fixture.cacheRoot, TARGET, `0.0.${age}+old`)
+      const dir = join(fixture.cacheRoot, TARGET, `0.0.${age}+${String(age).padStart(12, '0')}`)
       write(join(dir, 'quirkyd.js'), 'old')
       const at = new Date(Date.now() - age * 60_000)
       utimesSync(dir, at, at)

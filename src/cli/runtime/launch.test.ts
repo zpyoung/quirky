@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -123,6 +124,7 @@ describe('serveQuirkyApp', () => {
     delete process.env.QUIRKY_APP_EXECUTABLE
     delete process.env.QUIRKY_APP_EXECUTABLE_NEEDS_APP_ROOT
     delete process.env.QUIRKY_USER_DATA_PATH
+    delete process.env.QUIRKY_SERVE_SUPERVISOR_APP_ROOT
     return Promise.all(
       temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true }))
     )
@@ -159,6 +161,31 @@ describe('serveQuirkyApp', () => {
       restoreEnv('QUIRKY_E2E_USER_DATA_DIR', previousUserData)
       restoreEnv('QUIRKY_E2E_HOME_DIR', previousHome)
     }
+  })
+
+  async function spawnedServeCwd(): Promise<unknown> {
+    const { child, result } = startRecipeJsonServer()
+    queueMicrotask(() => child.stdout.emit('data', `${RECIPE_JSON}\n`))
+    await expect(result).resolves.toBe(0)
+    return spawnMock.mock.calls[0]?.[2]?.cwd
+  }
+
+  it('runs packaged serve from the profile, not the replaceable app bundle', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'quirky-serve-cwd-'))
+    temporaryDirectories.push(directory)
+    const profile = join(directory, 'fresh-profile')
+    process.env.QUIRKY_USER_DATA_PATH = profile
+    process.env.QUIRKY_SERVE_SUPERVISOR_APP_ROOT =
+      '/Applications/Quirky.app/Contents/Resources/app.asar.unpacked'
+
+    await expect(spawnedServeCwd()).resolves.toBe(profile)
+    expect(existsSync(profile)).toBe(true)
+  })
+
+  it('keeps the app root as cwd for dev serve', async () => {
+    process.env.QUIRKY_SERVE_SUPERVISOR_APP_ROOT = '/src/quirky'
+
+    await expect(spawnedServeCwd()).resolves.toBe('/src/quirky')
   })
 
   it('keeps the real keychain when only HOME is overridden', async () => {

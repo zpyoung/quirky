@@ -23,6 +23,7 @@ import { BROWSER_CLIENT_HOST_METHODS } from './browser-client-host'
 import { DESKTOP_BROWSER_BRIDGE_RPC_METHODS } from './desktop-browser-bridge'
 import { BROWSER_CLIENT_FILE_CHANNEL_METHODS } from './browser-client-file-channel'
 import { BROWSER_NETWORK_TUNNEL_METHODS } from './browser-network-tunnel'
+import { NETWORK_PORT_FORWARD_METHODS } from './network-port-forward'
 import { ORCHESTRATION_METHODS } from './orchestration'
 import { NOTIFICATION_METHODS } from './notifications'
 import { STATS_METHODS } from './stats'
@@ -193,7 +194,8 @@ const METHOD_GROUPS = [
   // Switch point: a window-fed build publishes no sidebar input.
   ...(QUIRKY_SIDEBAR_INPUTS_IS_MAIN ? [SIDEBAR_INPUT_METHODS] : []),
   UPDATER_METHODS,
-  AUTOMATIC_WORK_METHODS
+  AUTOMATIC_WORK_METHODS,
+  NETWORK_PORT_FORWARD_METHODS
 ] as const
 
 type RegisteredRpcMethod = (typeof METHOD_GROUPS)[number][number]

@@ -1,6 +1,7 @@
 import type { BrowserWindow, Tray } from 'electron'
 import { app } from 'electron'
 import type { Store } from '../persistence'
+import type { DesktopPairingNotification } from '../../shared/desktop-pairing-notification'
 import type { StatsCollector } from '../stats/collector'
 import type { ClaudeUsageStore } from '../claude-usage/store'
 import type { CodexUsageStore } from '../codex-usage/store'
@@ -84,6 +85,8 @@ export const mainProcessState = {
   runtimeRpc: null as QuirkyRuntimeRpcServer | null,
   serveReadinessPublisher: new ServeReadinessPublisher(),
   pendingUnpairedDeviceAuthFailure: false,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the empty queue to the notice type pushed by main-process-runtime-launch.
+  pendingDesktopPairingNotifications: [] as DesktopPairingNotification[],
   // Why: gates whether headless serve installs the offscreen browser backend (and advertises browser pane support).
   headlessBrowserDisplayAvailable: false,
   agentAwakeService: null as AgentAwakeService | null,

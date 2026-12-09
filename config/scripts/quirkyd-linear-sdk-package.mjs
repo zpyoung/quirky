@@ -1,5 +1,6 @@
 import { build } from 'esbuild'
 import { join } from 'node:path'
+import { QUIRKYD_SERVER_BUILD_TARGET } from './quirkyd-entry-build.mjs'
 import { QUIRKYD_LINEAR_SDK_ENTRY } from '../../src/shared/quirkyd-artifacts.ts'
 
 /**
@@ -15,7 +16,7 @@ export async function stageQuirkydLinearSdk(root, outputDir) {
     },
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile: join(outputDir, QUIRKYD_LINEAR_SDK_ENTRY),
     minify: true,

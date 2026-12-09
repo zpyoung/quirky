@@ -24,6 +24,7 @@ import {
 } from './protocol-version'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from './agent-session-create-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from './agent-session-optional-model-capability'
+import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from './native-chat-review'
 
 // Electron clients can decode client-hosted page placement; becoming a page
 // host still requires the separate authenticated browser-client lease.
@@ -38,6 +39,7 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   // The renderer that reads a paired host's structured chats is the one that reads its own.
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
   AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY,
   // Same renderer: its queued cards show their images, and Edit keeps them.
   AGENT_SESSION_QUEUED_IMAGE_CARDS_CLIENT_CAPABILITY,

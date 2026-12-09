@@ -24,6 +24,7 @@ import { RuntimeClientError } from './types'
 import { BACKGROUND_OPEN_ARG } from '../../shared/background-open-argv'
 import {
   getExecutableAppArgs,
+  resolveAppChildCwd,
   resolveAppRoot,
   resolveForegroundQuirkyExecutable,
   stripElectronRunAsNode
@@ -40,7 +41,6 @@ import {
 } from './serve-quirkyd-launch'
 import { findAppSpeechRecognizerDir } from './serve-speech-recognizer'
 import { serveOptionArgs, type ServeQuirkyAppArgs } from '../../shared/quirkyd-serve-argv'
-import { SERVE_BIND_REQUIRES_QUIRKYD } from '../../shared/serve-option-validation'
 import { waitForRecipeJson } from './serve-recipe-json'
 import {
   preflightElectronServe,
@@ -235,9 +235,6 @@ function serveWithElectron(
   args: ServeQuirkyAppArgs,
   userDataPath: string
 ): Promise<number> {
-  if (args.bind !== undefined) {
-    throw new RuntimeClientError('unsupported', SERVE_BIND_REQUIRES_QUIRKYD)
-  }
   const preflight = preflightElectronServe(args, userDataPath)
   if (preflight === null) {
     return spawnElectronServe(executable, args, userDataPath)
@@ -276,7 +273,7 @@ function spawnElectronServe(
     program: executable,
     args: childArgs,
     detached: args.recipeJson === true,
-    cwd: resolveAppRoot(),
+    cwd: resolveAppChildCwd(userDataPath),
     stdio:
       args.recipeJson === true
         ? ['ignore', 'pipe', 'inherit']

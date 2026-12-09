@@ -35,6 +35,7 @@ const dependencies: Record<string, Record<string, unknown>> = {
   '../browser/browser-manager': {
     browserManager: { setBrowserGuestStateChangedListener: idle(), setOffscreenTabActions: idle() }
   },
+  '../ports/paired-port-forwards': { closeAllPairedPortForwards: settled() },
   '../browser/browser-session-registry': { browserSessionRegistry: {} },
   '../browser/local-ssh-browser-route': { closeAllLocalSshBrowserRoutes: settled() },
   '../codex/codex-state-db-backfill-recovery': { stopCodexStateDbBackfillRecoveries: settled() },

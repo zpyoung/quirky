@@ -25,7 +25,7 @@ import {
 import { resolveManagedRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-managed-tunnel'
 import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/runtime-environment-registry-root'
 import { runtimeEnvironmentRevisionFailure } from '../ipc/runtime-environments/runtime-environment-revision-guard'
-import { watchRuntimeEnvironmentTransportRetirement } from '../ipc/runtime-environments/runtime-environment-transport-generation'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../ipc/runtime-environments/runtime-environment-transport-generation'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
 import { receiveBrowserDownloadCopy } from './browser-download-copy-receiver'
@@ -61,8 +61,11 @@ export async function copyBrowserServerDownloadHere(
   const registryRoot = getRuntimeEnvironmentRegistryRoot()
   const controller = new AbortController()
   const retired = new AbortController()
-  const stopRetirement = watchRuntimeEnvironmentTransportRetirement(environmentId, () => {
-    retired.abort(new Error('The connection to the server changed. Download it again.'))
+  const stopRetirement = onRuntimeEnvironmentTransportGenerationRetired((retiredEnvironmentId) => {
+    if (retiredEnvironmentId === environmentId) {
+      stopRetirement()
+      retired.abort(new Error('The connection to the server changed. Download it again.'))
+    }
   })
   const signal = AbortSignal.any([controller.signal, rendererGone, retired.signal])
   const running: RunningCopy = { ownerId, controller, signal, phase: 'receiving' }

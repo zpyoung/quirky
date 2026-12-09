@@ -2050,9 +2050,6 @@
           "outcome": {
             "activeServer": "Not done: this server is the default host for new projects. Choose another one in Advanced before stopping it."
           },
-          "row": {
-            "update": "Update"
-          },
           "title": "Quirky on your SSH hosts"
         },
         "mobile": {
@@ -2757,6 +2754,7 @@
             "bc5a3fd41a": "partial",
             "connectedHostCount_one": "{{count}} host",
             "connectedHostCount_other": "{{count}} hosts",
+            "connecting": "Connecting…",
             "d09ec41831": "Remote Hosts",
             "fbb3f9f05e": "conflict",
             "fd9a3c600e": "error",
@@ -3303,8 +3301,6 @@
       },
       "approval": {
         "cancel": "Cancel",
-        "needsAccess": "Needs access to",
-        "needsNewerQuirky": "This request needs a newer version of Quirky.",
         "plan": {
           "file": "Plan file"
         },
@@ -3613,7 +3609,8 @@
         "byteLength": "{{value0}} bytes"
       },
       "question": {
-        "other": "Other…"
+        "other": "Other…",
+        "step": "Step {{value0}}"
       },
       "queuedMessages": {
         "behindReturnedHold": "Waiting — a message ahead needs attention",

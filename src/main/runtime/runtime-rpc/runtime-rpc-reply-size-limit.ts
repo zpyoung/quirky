@@ -16,6 +16,7 @@ export function limitRuntimeRpcReplySize(
   requestId: string,
   reply: (response: string) => void,
   buildError: (id: string, code: string, message: string) => RpcResponse,
+  /** Keeps an oversize reply for a client that reads it in parts; returns the reply naming it. */
   stageReply?: (response: string, bytes: number) => RpcResponse | null
 ): (response: string) => void {
   return (response) => {

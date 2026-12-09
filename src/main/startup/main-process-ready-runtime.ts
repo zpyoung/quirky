@@ -20,7 +20,8 @@ import { reconcileStartupManagedAgentHooks } from '../agent-hooks/managed-agent-
 import { shouldInstallManagedHooks } from './configure-process'
 import { mainProcessState as state } from './main-process-state'
 import { initializeMainProcessObservers } from './main-process-observers'
-import { installFirstWorkRenameHookSubscription } from './branch-rename-hook'
+import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work-rename-hook-subscription'
+import { firstWorkRenameDeps } from '../agent-hooks/first-work-rename-runtime'
 import { initializeMainProcessAccountServices } from './main-process-account-services'
 import {
   initializeMainProcessRuntime,
@@ -58,7 +59,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     state.workspaceCleanupRunner = startWorkspaceCleanupRunner(runtime, state.store)
   }
   configureRuntimeServices(runtime)
-  installFirstWorkRenameHookSubscription()
+  installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   await initializeMainProcessPlugins(runtime)
   state.agentBrowserBridge = new AgentBrowserBridge(browserManager, {
     onTabsChanged: (worktreeId) => runtime.notifyMobileSessionTabsChanged(worktreeId)

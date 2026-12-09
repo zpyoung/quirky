@@ -280,6 +280,7 @@ export type WebSessionTabsSyncState = Pick<
       | 'retainedAgentsByPaneKey'
       | 'retentionSuppressedPaneKeys'
       | 'runtimeEnvironments'
+      | 'runtimePaneTitlesByTabId'
       | 'settings'
       | 'terminalDockPendingMutationsByPaneKey'
     >
@@ -304,6 +305,7 @@ export type WebSessionTabsBatchRecordKey =
   | 'pendingStartupByTabId'
   | 'ptyIdsByTabId'
   | 'remoteBrowserPageHandlesByPageId'
+  | 'runtimePaneTitlesByTabId'
   | 'tabBarOrderByWorktree'
   | 'tabsByWorktree'
   | 'terminalLayoutsByTabId'

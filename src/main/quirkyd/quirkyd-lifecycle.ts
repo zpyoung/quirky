@@ -6,6 +6,11 @@ import { startQuirkydBrowserProvider } from './quirkyd-browser-startup'
 import { QuirkydRuntimeLifetime, type QuirkydRuntimeCleanup } from './quirkyd-runtime-lifetime'
 import type { QuirkydManagedStopInstance } from '../../shared/quirkyd-stop-request'
 import { acquireQuirkydInstanceLock } from './quirkyd-instance-lock'
+import {
+  markQuirkydRunFailed,
+  quirkydRunFailed,
+  recordQuirkydPreviousUnexpectedExit
+} from './quirkyd-unexpected-exit'
 import { QUIRKYD_BUNDLED_LAUNCHER_ENV } from './quirkyd-bundled-runtime'
 import { resolveQuirkydExitCode } from './quirkyd-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session-runtime-end-record'
@@ -58,6 +63,9 @@ export function installQuirkydShutdownSignals(
     }
   }
   const shutdown: QuirkydShutdownTrigger = (signal, onFailed, stoppedExitCode = 0) => {
+    if (stoppedExitCode !== 0) {
+      markQuirkydRunFailed()
+    }
     if (stopping) {
       // A fatal fault during a clean stop must still exit as a failure, not as that clean stop.
       if (stoppedExitCode !== 0 && exitCode === 0) {
@@ -140,6 +148,13 @@ export async function startQuirkydWithHost<T extends object>(
   runQuitHandlers: () => void | Promise<void>
 ): Promise<T & { stop(): Promise<void>; instance: QuirkydManagedStopInstance }> {
   const instanceLock = acquireQuirkydInstanceLock(userDataPath)
+  const previous = instanceLock.previousUnexpectedExit
+  recordQuirkydPreviousUnexpectedExit(previous)
+  if (previous) {
+    console.error(
+      `[quirkyd] the previous run (pid ${previous.pid}, ${previous.version}) exited without stopping cleanly`
+    )
+  }
   const { pid, startedAtMs, nonce } = instanceLock.record
   const instance = { pid, startedAtMs, nonce, lockPath: instanceLock.path }
   let admission: ProfileStateRuntimeAdmission | undefined
@@ -157,7 +172,7 @@ export async function startQuirkydWithHost<T extends object>(
     async (runtimeCleanupSucceeded) => {
       // Failed teardown keeps both fences until the process actually exits.
       const host = new QuirkydRuntimeLifetime(() => {
-        if (runtimeCleanupSucceeded) {
+        if (runtimeCleanupSucceeded && !quirkydRunFailed()) {
           instanceLock.release()
         }
       })

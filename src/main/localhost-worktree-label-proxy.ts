@@ -3,6 +3,7 @@ import https from 'node:https'
 import net from 'node:net'
 import type { Duplex } from 'node:stream'
 import { URL } from 'node:url'
+import { reserveQuirkyListenerWhileOpen } from './browser/browser-network-tunnel-destination-policy'
 import type {
   LocalhostWorktreeLabelResult,
   LocalhostWorktreeLabelRoute
@@ -78,6 +79,7 @@ export class LocalhostWorktreeLabelProxy {
     })
     this.serverReady = new Promise<void>((resolve, reject) => {
       server.once('error', reject)
+      reserveQuirkyListenerWhileOpen(server)
       server.listen(0, '127.0.0.1', () => {
         server.off('error', reject)
         const address = server.address()

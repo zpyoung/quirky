@@ -14,7 +14,7 @@ import {
   beginAgentSessionRuntimeRecord,
   readAgentSessionRuntimeEnds
 } from '../runtime/agent-session-runtime-end-record'
-import { QuirkydBindAddressError } from './quirkyd-bind-address'
+import { QuirkydBindAddressError } from '../../shared/quirkyd-bind-address'
 import { QuirkydInstanceLockError } from './quirkyd-data-root-privacy'
 import { ProfileStateAccessError } from '../persistence/profile-state/profile-state-access'
 import { QuirkydBundledRuntimeError } from './quirkyd-bundled-runtime'

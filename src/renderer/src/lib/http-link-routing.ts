@@ -1,11 +1,14 @@
 import {
+  isRemoteLoopbackHttpLink,
   localhostLabelRouteForHttpLink,
   openLabeledLocalhostLink,
+  openOwnedSystemHttpLink,
   type LocalhostLinkRepo,
   type LocalhostLinkProject,
   type LocalhostLinkWorktree
 } from './http-link-localhost-route'
 import type { WorkspacePortScanResult } from '../../../shared/workspace-ports'
+import { isLoopbackBrowserUrl } from '../../../shared/loopback-browser-url'
 
 import type { BrowserLinkOpenContext } from './browser-link-destination'
 import type { LinkOpenIntent, LinkSourceState } from './link-open-intent'
@@ -32,7 +35,7 @@ export type OpenHttpLinkOptions = {
   worktreeId?: string | null
   /** Opt-in for routing a remote-owned source through its managed browser. */
   allowRemoteInApp?: boolean
-  /** Preserve a source surface's existing desktop-browser provider for remote documents. */
+  /** Preserve a remote document's desktop browser provider for non-loopback links. */
   allowClientBrowserFallback?: boolean
   /** Unconditional: always use the system browser regardless of settings. */
   forceSystemBrowser?: boolean
@@ -171,9 +174,14 @@ function resolveModifierRouting(
   return { wantsQuirky: !openLinksInApp, wantsSystemBrowser: openLinksInApp }
 }
 
-async function openSystemHttpLink(url: string): Promise<void> {
+/** Opens an address already resolved for the system browser. */
+export async function openSystemHttpLink(url: string): Promise<void> {
+  await window.api.shell.openUrl(url)
+}
+
+async function openSystemHttpLinkWithFeedback(url: string): Promise<void> {
   try {
-    await window.api.shell.openUrl(url)
+    await openSystemHttpLink(url)
   } catch {
     showBrowserOpenFailure(null)
   }
@@ -211,16 +219,20 @@ function executeHttpLink(
     ? effectiveSourceOwner.kind === 'local'
     : !remoteRuntimeActive
   const openLinksInApp = state?.settings?.openLinksInApp === true
+  // Why: a remote loopback URL only resolves in its owner's Quirky browser; a desktop fallback tab would load this machine.
+  const prefersQuirky =
+    openLinksInApp ||
+    (allowRemoteInApp === true && isRemoteLoopbackHttpLink(url, effectiveSourceOwner, worktreeId))
   const modifier = resolveModifierRouting(
     Boolean(opts.modifierHeld),
-    openLinksInApp,
+    prefersQuirky,
     state?.settings?.openLinksInAppModifierInverts === true
   )
   const wantsQuirky =
     !forceSystemBrowser &&
     !modifier.wantsSystemBrowser &&
     Boolean(worktreeId) &&
-    (forceInApp || openLinksInApp || modifier.wantsQuirky)
+    (forceInApp || prefersQuirky || modifier.wantsQuirky)
 
   if (
     wantsQuirky &&
@@ -243,7 +255,9 @@ function executeHttpLink(
         intent: { kind: 'url' },
         ...fields,
         linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
-        ...(opts.allowClientBrowserFallback ? { allowClientBrowserFallback: true } : {}),
+        ...(opts.allowClientBrowserFallback && !isLoopbackBrowserUrl(url)
+          ? { allowClientBrowserFallback: true }
+          : {}),
         ...(effectiveSourceOwner?.kind === 'runtime'
           ? { expectedRuntimeEnvironmentId: effectiveSourceOwner.runtimeEnvironmentId }
           : effectiveSourceOwner?.kind === 'ssh'
@@ -304,14 +318,14 @@ function executeHttpLink(
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
   if (!localhostRoute) {
-    void openSystemHttpLink(url)
+    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLinkWithFeedback)
     return
   }
   void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
     if (opts.linkContext?.isCurrentRequest?.() === false) {
       return
     }
-    void openSystemHttpLink(labeledUrl)
+    void openSystemHttpLinkWithFeedback(labeledUrl)
   })
 }
 

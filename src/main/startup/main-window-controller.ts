@@ -31,6 +31,10 @@ import {
   stopSyntheticTitleSpinnerTimer
 } from './synthetic-title-runtime'
 import { requireMainWindowServices } from './main-window-service-readiness'
+import {
+  applyBackgroundActivationPolicy,
+  applyServeDesktopWindowActivationPolicy
+} from '../window/foreground-activation-policy'
 import { recordRendererLaunchFailureProbe } from '../window/renderer-launch-failure-probe'
 
 import { isResourceWindowVisible } from '../window/resource-view-admission'
@@ -60,6 +64,9 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
     claudeRuntimeAuth: state.claudeRuntimeAuth,
     keybindings: state.keybindings
   })
+  if (state.isServeMode) {
+    applyServeDesktopWindowActivationPolicy({ warn: console.warn })
+  }
   const window = createMainWindow(store, {
     getIsQuitting: () => state.isQuitting,
     onQuitAborted: () => {
@@ -192,6 +199,9 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
   window.on('closed', () => {
     if (state.mainWindow === window) {
       state.mainWindow = null
+      if (state.isServeMode) {
+        applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
+      }
     }
     clearExpectedRendererReload(rendererWebContentsId)
     state.automations?.setWebContents(null)

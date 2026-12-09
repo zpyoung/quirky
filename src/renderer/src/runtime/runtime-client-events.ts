@@ -22,7 +22,7 @@ export async function subscribeRuntimeClientEvents(
   // the renderer's only signal that mirrored event-derived state (e.g. the
   // per-environment SSH bucket) may have missed transitions and must resync.
   onReplayedAfterReconnect?: () => void,
-  { hostsBrowserPages = false }: { hostsBrowserPages?: boolean } = {}
+  { hostsBrowserPages = false, onClose }: { hostsBrowserPages?: boolean; onClose?: () => void } = {}
 ): Promise<RuntimeClientEventSubscription> {
   const handle = await subscribeRuntimeEnvironment(
     {
@@ -43,7 +43,8 @@ export async function subscribeRuntimeClientEvents(
           hostsBrowserPages
         )
       },
-      onError
+      onError,
+      onClose
     }
   )
   return { unsubscribe: handle.unsubscribe }
@@ -118,6 +119,7 @@ function isRuntimeClientEvent(
     message.type === 'linearLinkedIssueUpdated' ||
     message.type === 'activateWorktree' ||
     message.type === 'worktreeTerminalSleepState' ||
+    message.type === 'workspaceViewChanged' ||
     message.type === 'workspaceCleanupRunFinished'
   )
 }

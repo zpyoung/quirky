@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import { useAppStore } from '@/store'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/protocol-version'
 import {
@@ -354,6 +355,8 @@ export function RemoteBrowserPagePane({
     setPaneNotice
   })
   const externalUrl = resolveRemoteFailureExternalUrl(browserTab.url)
+  const openExternal = (url: string): void =>
+    openPageInSystemBrowser(url, { worktreeId, runtimeEnvironmentId })
 
   const {
     markup,
@@ -500,7 +503,7 @@ export function RemoteBrowserPagePane({
                 })
               })
             },
-            externalUrl: resolveRemoteFailureExternalUrl,
+            openExternal,
             goBack: () => void runRemoteNavigation('browser.back'),
             goForward: () => void runRemoteNavigation('browser.forward'),
             reload: () => void runRemoteNavigation('browser.reload')
@@ -533,7 +536,7 @@ export function RemoteBrowserPagePane({
           siteDisplay={siteDisplay.display}
           onZoomPage={siteDisplay.zoom ?? undefined}
           onSetSiteColorScheme={siteDisplay.setColorScheme ?? undefined}
-          onOpenExternal={externalUrl ? () => void window.api.shell.openUrl(externalUrl) : null}
+          onOpenExternal={externalUrl ? () => openExternal(externalUrl) : null}
           onFind={find.open}
           canGoBack={!supportsHistoryState || browserTab.canGoBack}
           canGoForward={!supportsHistoryState || browserTab.canGoForward}

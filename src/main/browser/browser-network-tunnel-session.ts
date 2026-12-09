@@ -27,6 +27,7 @@ import {
   type BrowserNetworkTunnelStream
 } from './browser-network-tunnel-stream-state'
 import { retireBrowserNetworkTunnelStream } from './browser-network-tunnel-stream-lifecycle'
+import { browserTunnelDestinationFailureCode } from './browser-network-tunnel-destination-policy'
 
 export class BrowserNetworkTunnelSession {
   private readonly connect: BrowserNetworkTunnelSessionOptions['connect']
@@ -137,7 +138,9 @@ export class BrowserNetworkTunnelSession {
     socket.on('data', (data) => this.onDestinationData(stream, data))
     socket.on('end', () => this.onDestinationEnd(stream))
     socket.on('close', () => this.onDestinationClose(stream))
-    socket.on('error', () => this.failStream(stream, 'destination_error'))
+    socket.on('error', (error) =>
+      this.failStream(stream, browserTunnelDestinationFailureCode(error, 'destination_error'))
+    )
   }
 
   private onDestinationConnected(stream: BrowserNetworkTunnelStream): void {

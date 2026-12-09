@@ -287,6 +287,7 @@ module.exports = {
     'out/main/hermes/**',
     'out/main/asar-transparent-fs.js',
     'out/main/macos-tree-clone.js',
+    'out/main/daemon/daemon-{socket-endpoint-path,private-file-modes}.js',
     'out/main/quirky-profiles/profile-index-store.js',
     'out/main/persistence/profile-state/**',
     'out/main/startup/http1-compatibility-marker.js',
@@ -297,6 +298,7 @@ module.exports = {
     'out/main/computer-sidecar.js',
     'out/main/parcel-watcher-process-entry.js',
     'out/main/quirkyd/quirkyd-local-serve-selection-entry.js',
+    'out/main/quirkyd/quirkyd-stale-lock-reclaim.js',
     'out/main/chunks/**',
     'out/renderer/**',
     'out/mobile-web/**',
@@ -453,6 +455,11 @@ module.exports = {
         'quirky-keyboard-layout',
         context.packager
       )
+      await signMacStandaloneHelper(
+        join(resourcesDir, '..', 'MacOS', 'quirky-socket-owner'),
+        'quirky-socket-owner',
+        context.packager
+      )
       // Why before the terminal host: its helper bundle copies Resources/bin/quirky-terminal-host.
       await packageMacRustHelpers(resourcesDir, {
         arch: macSliceArch(context.arch, 'macOS Rust helpers'),
@@ -502,7 +509,7 @@ module.exports = {
       ...quirkydTemplateMacSignIgnore,
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit.
       '/Contents/Resources/Quirky Computer Use\\.app(?:/|$)',
-      '/Contents/MacOS/quirky-(notification-status|keyboard-layout)$',
+      '/Contents/MacOS/quirky-(notification-status|keyboard-layout|socket-owner)$',
       ...macTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,
@@ -540,6 +547,10 @@ module.exports = {
       {
         from: 'native/keyboard-layout-macos/.build/release/quirky-keyboard-layout',
         to: 'MacOS/quirky-keyboard-layout'
+      },
+      {
+        from: 'native/socket-owner-macos/.build/release/quirky-socket-owner',
+        to: 'MacOS/quirky-socket-owner'
       }
     ],
     // Fork: arm64 only. Each arch is a separate ~40min notarization submission,

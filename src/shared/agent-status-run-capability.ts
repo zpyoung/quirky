@@ -2,7 +2,7 @@ export const AGENT_STATUS_RUNS_RUNTIME_CAPABILITY = 'agent-status.runs.v1' as co
 
 export const AGENT_STATUS_CAPABILITIES = [AGENT_STATUS_RUNS_RUNTIME_CAPABILITY] as const
 export type AgentStatusCapability = (typeof AGENT_STATUS_CAPABILITIES)[number]
-// The full runtime inventory can exceed 256 entries when ported capabilities are combined.
+// A paired host can send its full runtime inventory, not just the agent-status entries.
 const MAX_CAPABILITIES = 512
 const MAX_CAPABILITY_LENGTH = 128
 

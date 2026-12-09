@@ -23,6 +23,7 @@ import {
   slotLiveness
 } from './quirkyd-recovery-slot'
 import type { QuirkydIncumbentRecoveryOptions } from './quirkyd-incumbent-recovery'
+import { isQuirkydLaunchFailure } from './quirkyd-launch-failure'
 
 /**
  * Runs under a held fence. Null when the candidate cannot commit, so the caller undoes it; a
@@ -31,7 +32,7 @@ import type { QuirkydIncumbentRecoveryOptions } from './quirkyd-incumbent-recove
 export async function resumeInterruptedQuirkydCandidate(
   options: QuirkydIncumbentRecoveryOptions,
   transaction: QuirkydActivateTransaction
-): Promise<ServeReadiness | QuirkydManagedRefusal | null> {
+): Promise<ServeReadiness | QuirkydManagedRefusal | { launchFailure: Error } | null> {
   const snapshotState = transaction.snapshot.state
   const incumbent = transaction.recordBefore.active
   if (
@@ -76,7 +77,8 @@ export async function resumeInterruptedQuirkydCandidate(
   } catch (error) {
     // Only a verdict about the candidate sends it to undo; an unanswered host keeps the fence.
     if (error instanceof QuirkydActiveReadinessError && error.verdict !== 'unverifiable') {
-      return null
+      // Undo still follows; the failed candidate launch is a failed run all the same.
+      return isQuirkydLaunchFailure(error) ? { launchFailure: error } : null
     }
     throw error
   }

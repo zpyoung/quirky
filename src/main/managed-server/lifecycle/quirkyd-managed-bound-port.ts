@@ -8,6 +8,7 @@ import {
   type KnownRuntimeEnvironment
 } from '../../../shared/runtime-environments'
 import type { SshTarget } from '../../../shared/ssh-types'
+import { parsePairingCode } from '../../../shared/pairing'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { managedQuirkydInstallDir } from './quirkyd-managed-runtime-context'
 import { resolveQuirkydRemoteContext } from '../install/quirkyd-remote-context'
@@ -122,6 +123,23 @@ export async function readManagedQuirkydPublishedPort(
 ): Promise<number | null> {
   try {
     return await readActiveSlotBoundPort(input)
+  } catch {
+    return null
+  }
+}
+
+/** The server key the active slot offers to new pairings; null when unpublished or unreadable. */
+export async function readManagedQuirkydPublishedKey(
+  input: QuirkydTunnelPortInput
+): Promise<string | null> {
+  if (!input.environment.quirkydDeployment) {
+    return null
+  }
+  try {
+    const readiness = await readActiveManagedQuirkydReadiness(input)
+    return readiness?.pairing.available
+      ? (parsePairingCode(readiness.pairing.url)?.publicKeyB64 ?? null)
+      : null
   } catch {
     return null
   }

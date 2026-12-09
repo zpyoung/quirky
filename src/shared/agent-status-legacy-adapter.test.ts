@@ -99,7 +99,7 @@ describe('legacy agent-status adapter', () => {
     expect(
       adapter.admit(
         'main-status-update',
-        olderPeerAgentStatusLegacyMode(Array.from({ length: 513 }, () => 'unknown')),
+        olderPeerAgentStatusLegacyMode(Array.from({ length: 1024 }, () => 'unknown')),
         status('malformed-peer')
       )
     ).toBe(false)

@@ -1,5 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useAppStore } from '@/store'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './BrowserAddressBar'
 import { BrowserChromeToolbar } from './browser-chrome-toolbar'
@@ -204,7 +205,9 @@ export function BrowserPageToolbar({
             onFind: onOpenFind,
             onHardReload: () => runReloadTrigger('hard-reload'),
             onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),
-            onOpenExternal: externalUrl ? () => void window.api.shell.openUrl(externalUrl) : null
+            onOpenExternal: externalUrl
+              ? () => openPageInSystemBrowser(externalUrl, { worktreeId })
+              : null
           }}
           overflow={overflow}
         />
