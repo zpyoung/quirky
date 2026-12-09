@@ -28,6 +28,7 @@ import {
   AutomationRunCompletionWatcher,
   type AutomationRunTerminalObserver
 } from './run-completion-watcher'
+import { createCoalescingKeyedRunner } from '../../shared/coalescing-keyed-runner'
 import { createAutomationRunWriter, type AutomationRunWriter } from './automation-run-writer'
 import { reportAutomationScheduleDrift } from './schedule-drift-report'
 import {
@@ -54,7 +55,7 @@ export class AutomationService {
   private timer: ReturnType<typeof setInterval> | null = null
   private webContents: AutomationRendererChannel | null = null
   private rendererReady = false
-  private evaluating = false
+  private readonly duePasses = createCoalescingKeyedRunner<void>()
   private stopped = false
   private dispatchGeneration = 0
   private readonly claudeUsage: ClaudeUsageStore | null
@@ -248,15 +249,15 @@ export class AutomationService {
     })
   }
 
-  private async evaluateDueRuns(): Promise<void> {
-    // A run started in a dark wake is cut off by the next sleep.
-    if (this.evaluating || this.stopped || !this.wakeGate.admits(this.store)) {
-      return
-    }
-    this.evaluating = true
-    const generation = this.dispatchGeneration
-    try {
-      const now = Date.now()
+  /** A tick during a pass queues one more pass at that tick's time; later ticks replace it, so a pass spanning two or more ticks catches up only the newest one. */
+  private evaluateDueRuns(): Promise<void> {
+    const now = Date.now()
+    return this.duePasses('due', 'due', async () => {
+      // A run started in a dark wake is cut off by the next sleep.
+      if (this.stopped || !this.wakeGate.admits(this.store)) {
+        return
+      }
+      const generation = this.dispatchGeneration
       const wakeGateDelayMs = this.wakeGate.takeDelayMs(now, this.tickMs)
       for (const automation of this.store.listAutomations()) {
         if (this.stopped || generation !== this.dispatchGeneration) {
@@ -280,9 +281,7 @@ export class AutomationService {
           }
         }
       }
-    } finally {
-      this.evaluating = false
-    }
+    }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }
 
   private async evaluateAutomation(
