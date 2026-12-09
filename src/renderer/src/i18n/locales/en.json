@@ -3696,8 +3696,6 @@
               "e604bd40d6": "Supports skills, file paths, and built-in commands like",
               "79af0c0841": "npm run dev",
               "577a342c7d": "Ask the agent to investigate this workspace",
-              "026cfb232a": "Does not support prompt commands",
-              "346d409ab2": "Choose agent",
               "0adba8fa0c": "Agent",
               "ec8f081919": "Action",
               "ed04233b3e": "Saved items appear in the tab bar menu for one-click run.",

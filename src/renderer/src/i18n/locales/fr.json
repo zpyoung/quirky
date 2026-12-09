@@ -3395,8 +3395,6 @@
               "e604bd40d6": "Prend en charge les skills, les chemins de fichiers et les commandes intégrées comme",
               "79af0c0841": "npm run dev",
               "577a342c7d": "Demander à l'agent d'examiner cet espace de travail",
-              "026cfb232a": "Ne prend pas en charge les commandes de prompt",
-              "346d409ab2": "Choisir un agent",
               "0adba8fa0c": "Agent",
               "ec8f081919": "Action",
               "ed04233b3e": "Les éléments enregistrés apparaissent dans le menu de la barre d'onglets pour un lancement en un clic.",
