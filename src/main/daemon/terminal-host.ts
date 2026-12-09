@@ -1,3 +1,5 @@
+import { beginTerminalHostFencedTermination } from './terminal-host-fenced-termination'
+import type { PtyFencedTerminationRequest } from '../../shared/pty-fenced-termination'
 import type { Session } from './session'
 import type { PtyProcessInspectionOptions } from '../providers/pty-process-inspection'
 import { SessionNotFoundError } from './types'
@@ -95,7 +97,10 @@ export class TerminalHost {
         isLive: (owner) =>
           this.agentSessionGenerations.isCurrent(
             owner,
-            Boolean(this.sessions.get(owner.ptyId)?.isAlive)
+            Boolean(
+              this.sessions.get(owner.ptyId)?.isAlive &&
+              !this.sessions.get(owner.ptyId)?.isTerminating
+            )
           ),
         createOrAttach: async (options) => {
           this.assertCreateOrAttachAllowed(options)
@@ -185,6 +190,15 @@ export class TerminalHost {
     const killed = this.sessionTeardown.killSession(sessionId, session, opts.immediate === true)
     this.killedTombstones.record(sessionId)
     return Promise.resolve(killed)
+  }
+
+  beginFencedTermination(request: PtyFencedTerminationRequest) {
+    return beginTerminalHostFencedTermination(request, {
+      sessions: this.sessions,
+      pendingCreations: this.pendingCreations,
+      owners: this.agentSessionOwners,
+      kill: (id, options) => this.kill(id, options)
+    })
   }
 
   // Why: dispose a dead session's emulator so exited terminals don't pin their scrollback window for the daemon's life.
