@@ -3,7 +3,7 @@ import type { SecretAtRestProtection } from '../../../../shared/secret-at-rest-p
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { getDefaultVoiceSettings } from '../../../../shared/constants'
-import type { SpeechModelManifest, VoiceSettings } from '../../../../shared/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '../../../../shared/speech/speech-types'
 import { Separator } from '../ui/separator'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'

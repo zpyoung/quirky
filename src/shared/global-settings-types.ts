@@ -4,7 +4,7 @@ import type { TierCandidate } from './fork-workstreams/workstream-pipeline-types
 import type { ExecutionHostId } from './execution-host'
 import type { QuirkyWorkspaceLayout } from './quirky-workspace-layout'
 import type { GitHubProjectSettings } from './github/project-types'
-import type { VoiceSettings } from './speech-types'
+import type { VoiceSettings } from './speech/speech-types'
 import type { AiVaultSearchSettings } from './ai-vault-search-settings'
 import type { GitLabProjectSettings } from './gitlab-types'
 import type { TaskProvider } from './task-providers'

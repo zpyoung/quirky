@@ -430,8 +430,9 @@ describe('arch-aware packaging guard', () => {
   const HOST_ARCH = process.arch === 'arm64' ? 3 : 1
   const OTHER_ARCH = process.arch === 'arm64' ? 1 : 3
   const OTHER_ARCH_NAME = process.arch === 'arm64' ? 'x64' : 'arm64'
-  const SHERPA_PLATFORM = process.platform === 'win32' ? 'win' : process.platform
-  const otherSherpa = `sherpa-onnx-${SHERPA_PLATFORM}-${OTHER_ARCH_NAME}`
+  const otherSpeechEngine = require('../../src/shared/speech/native-recognizer/transcribe-cpp-packages.json')[
+    `${process.platform}-${OTHER_ARCH_NAME}`
+  ]
 
   // beforePack also hash-verifies the mobile web bundle, which the unit-test job never builds.
   // Point it at a real bundle built into a temp dir: these tests are about the native-variant
@@ -486,15 +487,15 @@ describe('arch-aware packaging guard', () => {
   })
 
   it('requires the other architecture natives to be installed', () => {
-    const otherSherpaInstalled = existsSync(
-      join(REPO_ROOT, 'node_modules', otherSherpa, 'package.json')
+    const otherSpeechEngineInstalled = existsSync(
+      join(REPO_ROOT, 'node_modules', ...String(otherSpeechEngine).split('/'), 'package.json')
     )
-    const otherSherpaExpected = Object.hasOwn(
+    const otherSpeechEngineExpected = Object.hasOwn(
       require('../../package.json').optionalDependencies,
-      otherSherpa
+      otherSpeechEngine
     )
-    if (otherSherpaExpected && !otherSherpaInstalled) {
-      expect(() => packHost(OTHER_ARCH)).toThrow(otherSherpa)
+    if (otherSpeechEngineExpected && !otherSpeechEngineInstalled) {
+      expect(() => packHost(OTHER_ARCH)).toThrow(otherSpeechEngine)
       expect(() => packHost(OTHER_ARCH)).toThrow('pnpm install:release')
     } else if (process.platform === 'darwin') {
       expect(() => packHost(OTHER_ARCH)).not.toThrow()

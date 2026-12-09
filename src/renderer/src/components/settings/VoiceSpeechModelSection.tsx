@@ -4,7 +4,7 @@ import type {
   VoiceSettings,
   SpeechModelManifest,
   SpeechModelState
-} from '../../../../shared/speech-types'
+} from '../../../../shared/speech/speech-types'
 import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import {

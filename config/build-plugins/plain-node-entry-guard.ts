@@ -43,6 +43,8 @@ export const CLI_MAIN_ENTRY_NAMES = [
 const PLAIN_NODE_ENTRY_NAMES = [
   'daemon-entry',
   'parcel-watcher-process-entry',
+  // Utility process on desktop, forked child in quirkyd.
+  'stt-worker',
   'session-scanner-service-entry',
   'computer-sidecar',
   'wsl-transcript-fs-process-entry',
@@ -58,7 +60,6 @@ const PLAIN_NODE_ENTRY_NAMES = [
 // particular sits one import away from a client module that deliberately does
 // require electron.
 const WORKER_THREAD_ENTRY_NAMES = [
-  'stt-worker',
   'warp-theme-parser-worker',
   'foreign-sqlite-reader-entry',
   'main-thread-hang-watchdog-entry',

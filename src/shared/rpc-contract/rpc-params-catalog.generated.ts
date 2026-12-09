@@ -675,7 +675,7 @@ import {
   DictationStart,
   OpenAiSpeechKeySet,
   SpeechModelAction
-} from './speech-params'
+} from './speech/speech-params'
 import {
   RepoAddRemote,
   SshBrowseDir,

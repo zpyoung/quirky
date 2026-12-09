@@ -27,7 +27,7 @@ vi.mock('./serve-quirkyd-launch', async (importOriginal) => ({
 }))
 
 import { serveQuirkyApp } from './launch'
-import { speechRecognizerPackageName } from '../../shared/speech-recognizer-package'
+import transcribeCppPackages from '../../shared/speech/native-recognizer/transcribe-cpp-packages.json'
 
 class FakeChildProcess extends EventEmitter {
   stdout = new EventEmitter()
@@ -107,9 +107,11 @@ describe('quirky serve host selection', () => {
     try {
       await mkdir(join(appRoot, 'out', 'web'), { recursive: true })
       await writeFile(join(appRoot, 'out', 'web', 'web-index.html'), '<html></html>')
-      const recognizer = speechRecognizerPackageName(process.platform, process.arch)
-      await mkdir(join(appRoot, 'node_modules', recognizer), { recursive: true })
-      await writeFile(join(appRoot, 'node_modules', recognizer, 'sherpa-onnx.node'), '')
+      const nativeEngine = transcribeCppPackages[`${process.platform}-${process.arch}`]
+      await mkdir(join(appRoot, 'node_modules', 'transcribe-cpp'), { recursive: true })
+      await writeFile(join(appRoot, 'node_modules', 'transcribe-cpp', 'package.json'), '{}')
+      await mkdir(join(appRoot, 'node_modules', nativeEngine), { recursive: true })
+      await writeFile(join(appRoot, 'node_modules', nativeEngine, 'contract.json'), '{}')
       process.env.QUIRKY_SERVE_SUPERVISOR_APP_ROOT = appRoot
       const selection = {
         kind: 'quirkyd',
@@ -128,7 +130,7 @@ describe('quirky serve host selection', () => {
         expect.not.objectContaining({ ELECTRON_RUN_AS_NODE: expect.anything() }),
         join(appRoot, 'out', 'web'),
         // #31174: and the app's speech recognizer.
-        process.platform === 'win32' ? undefined : join(appRoot, 'node_modules', recognizer)
+        join(appRoot, 'node_modules')
       )
       expect(spawnMock).not.toHaveBeenCalled()
       expect(stderr.join('')).toContain('[serve] running on quirkyd 1')

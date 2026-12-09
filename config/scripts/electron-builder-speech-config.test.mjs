@@ -6,29 +6,19 @@ const electronBuilderConfig = require('../electron-builder.config.cjs')
 const { FileMatcher } = require('app-builder-lib/out/fileMatcher')
 
 describe('electron-builder speech resources', () => {
-  it('excludes bundled variants and keeps one target resource per platform', () => {
-    expect(electronBuilderConfig.files).toContain('!node_modules/sherpa-onnx*{,/**/*}')
-    expect(electronBuilderConfig.asarUnpack).not.toContain('node_modules/sherpa-onnx*/**')
-
-    for (const [platform, packagePath] of [['mac', 'node_modules/sherpa-onnx-darwin-${arch}']]) {
-      const speechResources = electronBuilderConfig[platform].extraResources.filter(
-        (resource) =>
-          typeof resource.to === 'string' && resource.to.startsWith('node_modules/sherpa-onnx')
-      )
-      expect(speechResources).toEqual([{ from: packagePath, to: packagePath }])
-    }
+  it('keeps the speech engine out of app.asar and requires macOS 13.4', () => {
+    expect(electronBuilderConfig.mac.minimumSystemVersion).toBe('13.4')
 
     const matcher = new FileMatcher('/app', '/dest', (value) => value, electronBuilderConfig.files)
     matcher.prependPattern('**/*')
     const isPacked = matcher.createFilter()
     const stat = { isDirectory: () => false }
     for (const packageName of [
-      'sherpa-onnx',
-      'sherpa-onnx-darwin-arm64',
-      'sherpa-onnx-darwin-x64',
-      'sherpa-onnx-linux-arm64',
-      'sherpa-onnx-linux-x64',
-      'sherpa-onnx-win-x64'
+      'transcribe-cpp',
+      '@transcribe-cpp/darwin-arm64-metal',
+      '@transcribe-cpp/darwin-x64-cpu',
+      'koffi',
+      '@koromix/koffi-darwin-arm64'
     ]) {
       expect(isPacked(`/app/node_modules/${packageName}/index.js`, stat)).toBe(false)
     }
