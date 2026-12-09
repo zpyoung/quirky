@@ -3,8 +3,12 @@ import { EmulatorError } from '../emulator-errors'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { bootCompletedArgs, isBootCompleted } from './adb-devices'
-import { bootAvdArgs, listAvdsArgs, parseAvdList } from './avd-manager'
-import { findRunningAvdSerial, listRunningAdbDevices } from './android-device-inventory'
+import { bootAvdArgs } from './avd-manager'
+import {
+  findRunningAvdSerial,
+  listAvdNames,
+  listRunningAdbDevices
+} from './android-device-inventory'
 import { emulatorProbeError } from '../emulator-probe'
 
 export type AndroidBootOptions = {
@@ -31,8 +35,8 @@ export async function bootAndroidDevice(
   }
   // Validate the target is a real AVD before spawning, so a stale/offline serial
   // doesn't launch an invalid `-avd` and burn the full boot timeout.
-  const avds = parseAvdList((await runner(sdk.emulator, listAvdsArgs)).stdout)
-  if (!avds.includes(deviceOrName)) {
+  const avds = await listAvdNames(runner, sdk)
+  if (!sdk.emulator || !avds.includes(deviceOrName)) {
     throw new EmulatorError(
       'emulator_device_not_found',
       `"${deviceOrName}" is not a running device or a known AVD.`

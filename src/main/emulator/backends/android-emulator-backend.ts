@@ -118,7 +118,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
         message: 'Android SDK not found. Install Android Studio and set ANDROID_HOME.'
       }
     }
-    const sdkPath = sdk.sdkRoot
+    const sdkPath = sdk.sdkRoot ?? sdk.adb
     let devices: EmulatorDevice[] = []
     try {
       devices = await this.listDevices()

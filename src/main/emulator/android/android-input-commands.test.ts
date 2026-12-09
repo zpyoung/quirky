@@ -7,8 +7,7 @@ import { androidExec, androidTap, androidTypeText } from './android-input-comman
 const SDK: AndroidSdkPaths = {
   sdkRoot: '/sdk',
   adb: '/sdk/adb',
-  emulator: '/sdk/emulator',
-  avdmanager: '/sdk/avdmanager'
+  emulator: '/sdk/emulator'
 }
 
 const ok: AndroidCommandResult = { stdout: 'ok', stderr: '', code: 0 }
@@ -71,7 +70,7 @@ describe('Android text shell boundary', () => {
     }
     await androidTypeText(
       runner,
-      { sdkRoot: 'sdk', adb: 'adb', emulator: 'emulator', avdmanager: 'avdmanager' },
+      { sdkRoot: 'sdk', adb: 'adb', emulator: 'emulator' },
       'emulator-5558',
       text
     )
