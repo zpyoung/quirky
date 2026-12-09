@@ -11,6 +11,17 @@ export function gitOptionalLocksDisabledEnv(
 }
 
 /**
+ * Git 2.45+ skips partial-clone lazy fetches. On any Git an empty allow list names no transport,
+ * so an older Git's lazy fetch child is refused before it connects or scans alternates.
+ */
+export const OFFLINE_GIT_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' }
+
+/** For reads that must never reach a remote. */
+export function offlineGitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, ...OFFLINE_GIT_ENV }
+}
+
+/**
  * Pin Quirky-spawned git to untranslated English output so stderr/progress parsers
  * work under any user locale (issue #7808). Terminal git is untouched.
  */

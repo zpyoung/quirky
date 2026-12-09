@@ -12,6 +12,7 @@ export { GitCommandTimeoutError } from './command-runner/git-command-timeout'
 export {
   gitOptionalLocksDisabledEnv,
   nonInteractiveGitEnv,
+  offlineGitEnv,
   promptGuardGitEnv,
   promptGuardShellEnv,
   untranslatedGitOutputEnv

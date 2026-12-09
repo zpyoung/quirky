@@ -1,4 +1,4 @@
-import { readFile, rm, unlink, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, unlink, utimes, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import { isMissingGitBlobPath } from '../../../shared/git-blob-absence'
 import { readGitBlobAtIndexPath } from './git-blob-read'
+import { getBranchDiff } from './branch-diff'
+import { getCommitDiff } from './commit-diff'
 import { getDiff } from './file-diff'
 import { invalidateGitReadCaches, settledDiffCache } from './git-read-cache-invalidation'
 import { readWorktreeDiffStamp } from './worktree-diff-stamp'
@@ -119,5 +121,52 @@ describe('real Git missing paths and failed blob reads', () => {
       }
     }
     expect(await readFile(path.join(repo, 'seed.txt'), 'utf8')).toBe('seed\n')
+  })
+
+  it('reads an added glob-named path as new instead of falling back to the HEAD commit', async () => {
+    await writeFile(path.join(repo, 'seed.txt'), 'seed\n')
+    gitCommit(repo, 'initial')
+    await git(['config', 'core.quotepath', 'false'])
+    const globPath = 'app/[id]/page.txt'
+    await mkdir(path.join(repo, 'app', '[id]'), { recursive: true })
+    await writeFile(path.join(repo, globPath), 'page\n')
+    await git(['add', '--', globPath])
+    expect(await getDiff(repo, globPath, true)).toMatchObject({
+      originalContent: '',
+      modifiedContent: 'page\n'
+    })
+  })
+
+  it('shows textconv output for a path whose diff driver sets one', async () => {
+    await writeFile(path.join(repo, 'seed.txt'), 'seed\n')
+    gitCommit(repo, 'initial')
+    await git(['config', 'diff.upper.textconv', 'sed s/secret/SECRET/'])
+    await writeFile(path.join(repo, '.gitattributes'), '*.sec diff=upper\n')
+    await writeFile(path.join(repo, 'file.sec'), 'secret\n')
+    await git(['add', '--', 'file.sec', '.gitattributes'])
+    expect(await getDiff(repo, 'file.sec', true)).toMatchObject({
+      kind: 'text',
+      modifiedContent: 'SECRET\n'
+    })
+  })
+
+  it('throws for a compared commit Git cannot read and shows a gitlink pointer', async () => {
+    await writeFile(path.join(repo, 'file.txt'), 'one\n')
+    gitCommit(repo, 'initial')
+    const base = (await git(['rev-parse', 'HEAD'])).trim()
+    const pointer = '1'.repeat(40)
+    await git(['update-index', '--add', '--cacheinfo', `160000,${pointer},sub`])
+    await git(['commit', '-m', 'add gitlink'])
+    const head = (await git(['rev-parse', 'HEAD'])).trim()
+
+    expect(
+      await getBranchDiff(repo, { mergeBase: base, headOid: head, filePath: 'sub' })
+    ).toMatchObject({
+      originalContent: '',
+      modifiedContent: `Subproject commit ${pointer}\n`
+    })
+    await expect(
+      getCommitDiff(repo, { commitOid: '2'.repeat(40), parentOid: base, filePath: 'file.txt' })
+    ).rejects.toThrow('Git could not read file.txt at')
   })
 })

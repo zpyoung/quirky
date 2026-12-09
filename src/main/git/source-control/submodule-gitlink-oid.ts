@@ -2,6 +2,11 @@ import type { GitRuntimeOptions } from '../git-runtime-options'
 import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync, gitOptionalLocksDisabledEnv } from '../runner'
 
+/** The text `git diff` shows for a gitlink side. */
+export function subprojectCommitText(oid: string): string {
+  return `Subproject commit ${oid}\n`
+}
+
 export async function readGitlinkOidFromTree(
   worktreePath: string,
   ref: string,
