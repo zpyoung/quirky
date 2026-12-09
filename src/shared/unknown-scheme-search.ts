@@ -39,7 +39,7 @@ function hasUserinfoAuthority(afterScheme: string): boolean {
   return AUTHORITY_HOST_PATTERN.test(authority.slice(atIndex + 1))
 }
 
-/** True for non-web scheme text that is prose or a search operator (e.g. `TypeError: …`, `site:https://github.com orca`) rather than an authority, host:port, userinfo, wrapped URL, query deep link, or data URI. */
+/** True for non-web scheme text that is prose or a search operator (e.g. `TypeError: …`, `site:https://github.com quirky`) rather than an authority, host:port, userinfo, wrapped URL, query deep link, or data URI. */
 export function isSearchableUnknownSchemeInput(trimmed: string, parsed: URL): boolean {
   if (!/\s/.test(trimmed) || parsed.href.startsWith(`${parsed.protocol}//`)) {
     return false

@@ -15,15 +15,15 @@ const at = (day: number, hour: number): number => new Date(2026, 9, day, hour).g
 describe('browser history view rows', () => {
   it('matches every word in the title or address, in any order', () => {
     const history = [
-      entry('https://github.com/stablyai/orca', 'Orca repo', at(20, 9)),
-      entry('https://en.wikipedia.org/wiki/Orca', 'Orca - Wikipedia', at(21, 9))
+      entry('https://github.com/zpyoung/quirky', 'Quirky repo', at(20, 9)),
+      entry('https://en.wikipedia.org/wiki/Quirky', 'Quirky - Wikipedia', at(21, 9))
     ]
-    expect(listBrowserHistoryRows(history, [], 'orca github').map((r) => r.title)).toEqual([
-      'Orca repo'
+    expect(listBrowserHistoryRows(history, [], 'quirky github').map((r) => r.title)).toEqual([
+      'Quirky repo'
     ])
     expect(listBrowserHistoryRows(history, [], '').map((r) => r.title)).toEqual([
-      'Orca - Wikipedia',
-      'Orca repo'
+      'Quirky - Wikipedia',
+      'Quirky repo'
     ])
   })
 

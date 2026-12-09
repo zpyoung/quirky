@@ -11,11 +11,11 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
   expect(normalizeBrowserNavigationUrl('error: listen EADDRINUSE', 'google')).toBe(
     'https://www.google.com/search?q=error%3A%20listen%20EADDRINUSE'
   )
-  expect(normalizeBrowserNavigationUrl('site:github.com orca', 'google')).toBe(
-    'https://www.google.com/search?q=site%3Agithub.com%20orca'
+  expect(normalizeBrowserNavigationUrl('site:github.com quirky', 'google')).toBe(
+    'https://www.google.com/search?q=site%3Agithub.com%20quirky'
   )
-  expect(normalizeBrowserNavigationUrl('site:https://github.com orca', 'google')).toBe(
-    'https://www.google.com/search?q=site%3Ahttps%3A%2F%2Fgithub.com%20orca'
+  expect(normalizeBrowserNavigationUrl('site:https://github.com quirky', 'google')).toBe(
+    'https://www.google.com/search?q=site%3Ahttps%3A%2F%2Fgithub.com%20quirky'
   )
   expect(normalizeBrowserNavigationUrl('from:alice@example.com invoice', 'google')).toBe(
     'https://www.google.com/search?q=from%3Aalice%40example.com%20invoice'

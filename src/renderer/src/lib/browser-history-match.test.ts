@@ -219,7 +219,7 @@ describe('rankBrowserTopSites', () => {
     const ranked = rankBrowserTopSites({
       prepared: prepareBrowserHistoryEntries([
         entry({ url: 'https://react.dev/', visitCount: 3, lastVisitedAt: NOW - 48 * HOUR }),
-        entry({ url: 'https://github.com/acme/orca', visitCount: 2, lastVisitedAt: NOW }),
+        entry({ url: 'https://github.com/acme/quirky', visitCount: 2, lastVisitedAt: NOW }),
         entry({ url: 'http://localhost:5173/', visitCount: 40 }),
         entry({ url: 'http://web.quirky.localhost:3000/', visitCount: 40 }),
         entry({ url: 'file:///tmp/notes.html', visitCount: 40 }),
@@ -231,7 +231,7 @@ describe('rankBrowserTopSites', () => {
 
     // github: 2 visits + a fresh-visit bonus beats react's 3 stale visits.
     expect(ranked.map((page) => page.url)).toEqual([
-      'https://github.com/acme/orca',
+      'https://github.com/acme/quirky',
       'https://react.dev/'
     ])
   })

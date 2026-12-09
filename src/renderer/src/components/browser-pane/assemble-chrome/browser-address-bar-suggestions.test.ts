@@ -304,16 +304,16 @@ describe('browser address bar suggestions', () => {
         searchEngine: 'duckduckgo',
         browserUrlHistory: [
           historyEntry({
-            url: 'https://github.com/stablyai/orca/pulls',
-            normalizedUrl: 'https://github.com/stablyai/orca/pulls',
+            url: 'https://github.com/zpyoung/quirky/pulls',
+            normalizedUrl: 'https://github.com/zpyoung/quirky/pulls',
             title: 'Pull requests',
             lastVisitedAt: now,
             visitCount: 9
           }),
           historyEntry({
-            url: 'https://github.com/stablyai/orca',
-            normalizedUrl: 'https://github.com/stablyai/orca',
-            title: 'Orca',
+            url: 'https://github.com/zpyoung/quirky',
+            normalizedUrl: 'https://github.com/zpyoung/quirky',
+            title: 'Quirky',
             lastVisitedAt: now,
             visitCount: 2
           })
@@ -322,8 +322,8 @@ describe('browser address bar suggestions', () => {
 
       expect(suggestions.map((suggestion) => suggestion.url)).toEqual([
         'https://github.com/',
-        'https://github.com/stablyai/orca/pulls',
-        'https://github.com/stablyai/orca',
+        'https://github.com/zpyoung/quirky/pulls',
+        'https://github.com/zpyoung/quirky',
         'https://duckduckgo.com/?q=git'
       ])
     })
@@ -389,7 +389,7 @@ describe('suggestion favicons', () => {
 
 describe('getBrowserAddressBarInlineCompletion', () => {
   it.each([
-    ['git', 'https://github.com/stablyai/orca', 'github.com', 'https://github.com/'],
+    ['git', 'https://github.com/zpyoung/quirky', 'github.com', 'https://github.com/'],
     // A fully typed host must never complete to a deeper page of that site.
     [
       'localhost:3000',
@@ -402,16 +402,16 @@ describe('getBrowserAddressBarInlineCompletion', () => {
     ['https://gi', 'https://github.com/x', 'https://github.com', 'https://github.com/'],
     [
       'GitHub.com/st',
-      'https://github.com/stablyai/orca',
-      'GitHub.com/stablyai/orca',
-      'https://github.com/stablyai/orca'
+      'https://github.com/zpyoung/quirky',
+      'GitHub.com/zpyoung/quirky',
+      'https://github.com/zpyoung/quirky'
     ]
   ])('completes %s against %s', (typed, url, text, target) => {
     expect(getBrowserAddressBarInlineCompletion(typed, url)).toEqual({ text, url: target })
   })
 
   it.each([
-    ['orca', 'https://github.com/stablyai/orca'],
+    ['quirky', 'https://github.com/zpyoung/quirky'],
     ['git hub', 'https://github.com/'],
     ['fi', 'file:///Users/me/report.html'],
     // A UNC path's host is a file server, not a site.
