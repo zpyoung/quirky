@@ -257,6 +257,7 @@ export class DirectRpcClient implements RpcClient {
       current: () => this.socketSession === session && this.authenticationGeneration === generation,
       onReady: () => {
         this.reconnect.authenticated()
+        this.lastNetworkChangeRedialAt = null
         this.authenticationRetry.accepted()
         this.connectionState.publish('connected')
         this.connectionLog.connected()
