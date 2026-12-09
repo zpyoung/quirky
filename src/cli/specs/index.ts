@@ -34,6 +34,7 @@ import { REFERENCE_COMMAND_SPECS } from './reference'
 import { TAG_COMMAND_SPECS } from './tag'
 import { REVIEW_COMMAND_SPECS } from './review'
 import { AVATAR_COMMAND_SPECS } from './avatar'
+import { PAIR_COMMAND_SPECS } from './pair'
 import { ADMIN_COMMAND_SPECS } from './admin'
 import { CHAT_COMMAND_SPECS } from './chat'
 import { EVENTS_COMMAND_SPECS } from './events'
@@ -49,6 +50,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...TAG_COMMAND_SPECS,
   ...REVIEW_COMMAND_SPECS,
   ...AVATAR_COMMAND_SPECS,
+  ...PAIR_COMMAND_SPECS,
   ...ASK_COMMAND_SPECS,
   ...CONSULT_COMMAND_SPECS,
   ...HEIMDALL_COMMAND_SPECS,

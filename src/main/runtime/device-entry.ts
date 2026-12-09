@@ -2,6 +2,7 @@ import type { DeviceScope } from '../../shared/runtime-types'
 import type { MobilePushRegistration } from '../../shared/mobile-push-contract'
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import type { RuntimeDeviceGrant } from './rpc/rpc-method-permission'
+import type { NetworkSourceClass } from './rpc/network-source-class'
 
 export type DeviceEntry = {
   deviceId: string
@@ -11,6 +12,8 @@ export type DeviceEntry = {
   scope: DeviceScope
   pairedAt: number
   lastSeenAt: number
+  // Where its latest direct connection came from; absent until one after this field shipped.
+  lastSourceClass?: NetworkSourceClass
   // Why: STA-2370 — a grant minted for "This computer only" proves nothing about off-host reach when its
   // client connects, so the bind decision must be able to tell it apart from a LAN/phone grant.
   pairingReach?: RuntimePairingReach
@@ -35,6 +38,8 @@ export type DeviceEntry = {
   forkedFrom?: string
   // Session-only browser key (memory only); the row is dropped on host restart and after idling.
   ephemeral?: true
+  // A never-seen offer stops authenticating here; absent (older rows, headless offers) never expires.
+  offerExpiresAt?: number
 }
 
 /** A row that authenticates by bearer token: every pairing offer and delegated child. */
@@ -52,6 +57,28 @@ export function isPendingTokenRow(device: DeviceEntry): device is TokenDeviceEnt
   return (
     device.lastSeenAt === 0 && device.token !== undefined && device.credentialKind === undefined
   )
+}
+
+export function isExpiredPairingOffer(device: DeviceEntry, now: number): boolean {
+  return (
+    device.lastSeenAt === 0 && device.offerExpiresAt !== undefined && device.offerExpiresAt <= now
+  )
+}
+
+/**
+ * The token row for `token`, or null. Sightings in `seen` still count when their persist failed,
+ * or a connected client would be locked out of its own expired offer.
+ */
+export function findTokenDevice(
+  devices: readonly DeviceEntry[],
+  token: string,
+  seen: ReadonlySet<string> = new Set(),
+  now = Date.now()
+): DeviceEntry | null {
+  const device = token && devices.find((d) => d.credentialKind === undefined && d.token === token)
+  return device && (!isExpiredPairingOffer(device, now) || seen.has(device.deviceId))
+    ? device
+    : null
 }
 
 export function sameGrants(entry: DeviceEntry, grants: readonly RuntimeDeviceGrant[]): boolean {

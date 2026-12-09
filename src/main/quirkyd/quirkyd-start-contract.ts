@@ -10,6 +10,10 @@ export type QuirkydOptions = {
   mobilePairing?: boolean
   /** Lets the paired runtime client drive this machine's desktop (computer.*). */
   grantDesktopControl?: boolean
+  /** Accept clients from public addresses, not only localhost, LAN and Tailscale. */
+  allowPublic?: boolean
+  /** Refuse public addresses even when grandfathered or otherwise accepted. */
+  refusePublic?: boolean
   /** Desktop `quirky serve` parity: print only the ephemeral-VM recipe line. */
   recipeJson?: boolean
   projectRoot?: string

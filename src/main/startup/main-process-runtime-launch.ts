@@ -83,6 +83,15 @@ function installRuntimeRpc(
     exposeNetworkByDefault: Boolean(serveOptions) || isE2E,
     // Why: an explicit `quirky serve --bind` pins the listener; without it serve keeps every interface.
     ...(serveOptions?.bind !== undefined ? { pinnedBindHost: serveOptions.bind } : {}),
+    ...(serveOptions
+      ? {
+          serveNetworkSources: {
+            allowPublic: serveOptions.allowPublic,
+            refusePublic: serveOptions.refusePublic,
+            pairingAddress: serveOptions.pairingAddress
+          }
+        }
+      : {}),
     ...(isE2E ? { wsPort: e2eWsPort } : {}),
     ...(devWsPort !== undefined ? { wsPort: devWsPort } : {}),
     ...(serveOptions?.wsPort !== undefined

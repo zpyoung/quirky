@@ -51,6 +51,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     reach?: RuntimePairingReach
     // Why: administrative permissions exist only when granted here, never added to a paired device later.
     grants?: readonly RuntimeDeviceGrant[]
+    // Why: desktop UI only; absent keeps headless offers valid until scanned.
+    offerTtlMs?: number
   }):
     | PairingOfferUnavailable
     | {
@@ -59,6 +61,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         endpoint: string
         deviceId: string
         webClientUrl: string | null
+        offerExpiresAt: number | null
       } {
     if (this.pairingInitializationFailure) {
       return this.pairingInitializationFailure
@@ -89,9 +92,10 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     try {
       const reach = args.reach ?? 'network'
       const grants = args.grants ?? []
+      const ttl = args.offerTtlMs
       device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants)
-        : this.deviceRegistry.getOrCreatePendingDevice(deviceName, scope, reach, grants)
+        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, ttl)
+        : this.deviceRegistry.getOrCreatePendingDevice(deviceName, scope, reach, grants, ttl)
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
@@ -113,7 +117,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       endpoint,
       deviceId: device.deviceId,
       webClientUrl:
-        this.webClientRoot && scope === 'runtime' ? createWebClientUrl(endpoint, pairingUrl) : null
+        this.webClientRoot && scope === 'runtime' ? createWebClientUrl(endpoint, pairingUrl) : null,
+      offerExpiresAt: device.offerExpiresAt ?? null
     }
   }
 }

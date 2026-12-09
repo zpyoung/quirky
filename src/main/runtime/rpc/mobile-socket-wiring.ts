@@ -8,10 +8,14 @@ import { E2EEChannel, type E2EEAuthenticatedDevice } from './e2ee-channel'
 import { createMobileE2EEOutboundMemoryBudget } from './mobile-e2ee-outbound-memory-budget'
 import type { RuntimeCapability } from '../../../shared/protocol-version'
 import type { RpcBinarySender } from './rpc-binary-sender'
+import type { NetworkSourceClass } from './network-source-class'
 
 type MobileSocketPayload = string | Uint8Array<ArrayBufferLike>
 
-export type MobileSocketTransportMetadata = { transport: 'direct' }
+export type MobileSocketTransportMetadata = {
+  transport: 'direct'
+  sourceClass?: NetworkSourceClass
+}
 
 export type MobileSocketTransport = {
   onMessage(
@@ -209,7 +213,7 @@ export class MobileSocketWiring {
           this.authenticatedSockets.set(ws, socket)
           transport.setClientId(ws, device.deviceId)
           // Why: deferred — the client's e2ee_authenticated must not wait on a secure-file rewrite.
-          this.deviceRegistry.updateLastSeenDeferred(device.deviceId)
+          this.deviceRegistry.updateLastSeenDeferred(device.deviceId, metadata.sourceClass)
           this.onReady?.(socket)
         },
         onError: (code, reason) => {

@@ -25,11 +25,15 @@ import type {
   PairingOfferUnavailable
 } from './runtime-rpc-pairing-types'
 import { DEFAULT_WS_PORT } from './runtime-rpc-pairing-types'
+import { AuthenticatedSourceRecorder } from '../rpc/network-source-policy-store'
+import type { ServeNetworkSourceOptions } from '../rpc/serve-network-source-policy'
+import type { WebSocketSourceGuard } from '../rpc/ws-network-source-guard'
 
 export class RuntimeRpcState {
   protected readonly runtime: QuirkyRuntimeService
   protected readonly dispatcher: RpcDispatcher
   protected readonly userDataPath: string
+  protected readonly authenticatedSourceRecorder: AuthenticatedSourceRecorder
   protected readonly pid: number
   protected readonly platform: NodeJS.Platform
   protected readonly enableWebSocket: boolean
@@ -38,6 +42,8 @@ export class RuntimeRpcState {
   protected readonly requirePinnedWsPort: boolean
   protected readonly exposeNetworkByDefault: boolean
   protected readonly pinnedBindHost: string | null
+  protected readonly serveNetworkSources: ServeNetworkSourceOptions | null
+  protected webSocketSourceGuard: WebSocketSourceGuard | null = null
   protected readonly webClientRoot: string | undefined
   // Why: STA-2370 — the host the WS listener is currently bound to, so pairing can widen loopback→all-interfaces once.
   protected wsBoundHost: string | null = null
@@ -92,6 +98,7 @@ export class RuntimeRpcState {
     requirePinnedWsPort = false,
     exposeNetworkByDefault = false,
     pinnedBindHost,
+    serveNetworkSources,
     webClientRoot,
     keepaliveIntervalMs = KEEPALIVE_INTERVAL_MS,
     longPollCap = LONG_POLL_CAP,
@@ -101,6 +108,7 @@ export class RuntimeRpcState {
     this.runtime = runtime
     this.dispatcher = new RpcDispatcher({ runtime, methods: methods ?? ALL_RPC_METHODS })
     this.userDataPath = userDataPath
+    this.authenticatedSourceRecorder = new AuthenticatedSourceRecorder(userDataPath)
     this.pid = pid
     this.platform = platform
     this.enableWebSocket = enableWebSocket
@@ -109,6 +117,7 @@ export class RuntimeRpcState {
     this.requirePinnedWsPort = requirePinnedWsPort
     this.exposeNetworkByDefault = exposeNetworkByDefault
     this.pinnedBindHost = pinnedBindHost ?? null
+    this.serveNetworkSources = serveNetworkSources ?? null
     this.webClientRoot = webClientRoot
     this.keepaliveIntervalMs = keepaliveIntervalMs
     this.longPollCap = longPollCap

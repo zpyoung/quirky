@@ -8,6 +8,7 @@ import type { ProcessSpec } from '@quirky/process-host/process-spec'
 import {
   QUIRKYD_LOCAL_SERVE_SELECTION_ENTRY,
   QUIRKYD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
+  SERVE_RUNTIME_ENV,
   parseServeRuntimeSelection,
   type ServeRuntimeSelection
 } from '../../shared/quirkyd-local-serve-selection'
@@ -28,12 +29,17 @@ export async function resolveLocalServeRuntime(
     appRoot: string
     userDataPath: string
     usesMacUpdateHandoff: boolean
+    env?: NodeJS.ProcessEnv
   },
   run: typeof runProcess = runProcess
 ): Promise<ServeRuntimeSelection> {
   // Why: only packaged macOS serve can take a remote app update, through Electron's updater and
-  // this CLI's supervisor; quirkyd has no updater, so switching would drop that.
-  if (options.usesMacUpdateHandoff) {
+  // this CLI's supervisor; quirkyd has no updater, so switching would drop that. An explicit
+  // QUIRKY_SERVE_RUNTIME=quirkyd opts out, e.g. over SSH with no desktop login where Electron cannot start.
+  if (
+    options.usesMacUpdateHandoff &&
+    (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'quirkyd'
+  ) {
     return {
       kind: 'electron',
       reason:

@@ -30,6 +30,7 @@ import { errorMessage } from '../../../shared/error-message'
 import { loadHostDescriptor, publishHostDescriptor } from '../host-descriptor'
 import { askRosterFor } from '../../fork-ask-question-tool/ask-attached-surface-roster'
 import { recordChatProviderIdentity } from '../device-registry-chat-provider-identity'
+import { createServeNetworkSourceGuard } from '../rpc/serve-network-source-policy'
 
 export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
   async start(): Promise<void> {
@@ -99,6 +100,12 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         publishHostDescriptor(this.runtime.getRuntimeId(), this.hostDescriptor)
         try {
           const host = this.resolveInitialWebSocketBindHost()
+          this.webSocketSourceGuard = createServeNetworkSourceGuard({
+            options: this.serveNetworkSources,
+            bindHost: host,
+            userDataPath: this.userDataPath,
+            devices: pairingIdentity.deviceRegistry.listDevices()
+          })
           const { transport, endpoint } = await this.startWebSocketTransport({
             host,
             port: this.wsPort,
@@ -197,13 +204,17 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       host: options.host,
       port: options.port,
       staticRoot: this.webClientRoot,
+      ...(this.webSocketSourceGuard ? { sourceGuard: this.webSocketSourceGuard } : {}),
       ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),
       ...(options.preferPinnedPort ? { preferPinnedPort: true } : {}),
       ...(options.requirePinnedPort ? { requirePinnedPort: true } : {}),
       fallbackLadder: wsFallbackPortLadder(this.wsPort)
     })
     const mobileSocketWiring = this.ensureMobileSocketWiring(deviceRegistry, e2eeKeypair)
-    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport)
+    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport, (ws) => {
+      const sourceClass = wsTransport.sourceClassOf(ws)
+      return sourceClass ? { transport: 'direct', sourceClass } : { transport: 'direct' }
+    })
 
     try {
       await wsTransport.start()
@@ -256,6 +267,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.handleWebSocketBinaryMessage(bytes, socket.ws)
       },
       onReady: (socket) => {
+        this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
         // Why: first authenticated mobile/remote client starts path-candidate tracking.
         // Activation is a local-host concern: candidate buffers live on the
         // buffer-owning host's runtime, so a remote runtime proxy may

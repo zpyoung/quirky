@@ -16,6 +16,7 @@ import {
   type RuntimePairingIntent,
   type RuntimePairingUrlGeneratorProps
 } from './runtime-pairing-link-state'
+import { useRuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 
 export function RuntimePairingUrlGenerator({
   framed = true,
@@ -39,6 +40,7 @@ export function RuntimePairingUrlGenerator({
   const [runtimePairingDeviceId, setRuntimePairingDeviceId] = useState<string | null>(
     runtimePairingLinkCache.runtimePairingDeviceId
   )
+  const [expiresAt, setExpiresAt] = useState(runtimePairingLinkCache.expiresAt)
   const [runtimeAccessGrants, setRuntimeAccessGrants] = useState<RuntimeAccessGrant[]>([])
   const [isLoadingAccessGrants, setIsLoadingAccessGrants] = useState(false)
   const [refreshingNetworkInterfaces, setRefreshingNetworkInterfaces] = useState(false)
@@ -174,6 +176,7 @@ export function RuntimePairingUrlGenerator({
       setWebClientUrl(null)
       setRuntimePairingDeviceId(null)
       setGeneratedAddress(null)
+      setExpiresAt(null)
     }
   }
 
@@ -212,13 +215,15 @@ export function RuntimePairingUrlGenerator({
         address,
         pairingUrl: result.pairingUrl,
         webClientUrl: result.webClientUrl,
-        deviceId: result.deviceId
+        deviceId: result.deviceId,
+        expiresAt: result.expiresAt ?? null
       })
       if (mountedRef.current) {
         setRuntimePairingUrl(result.pairingUrl)
         setWebClientUrl(result.webClientUrl)
         setRuntimePairingDeviceId(result.deviceId)
         setGeneratedAddress(address)
+        setExpiresAt(result.expiresAt ?? null)
       }
       await loadRuntimeAccessGrants()
       if (mountedRef.current) {
@@ -301,6 +306,13 @@ export function RuntimePairingUrlGenerator({
       }
     }
   }
+
+  const linkExpiry = useRuntimePairingLinkExpiry({
+    expiresAt,
+    grantId: runtimePairingDeviceId,
+    grants: runtimeAccessGrants,
+    onExpired: () => void loadRuntimeAccessGrants()
+  })
 
   const copyGeneratedUrl = async (target: 'web' | 'pairing', value: string): Promise<void> => {
     try {
@@ -401,6 +413,7 @@ export function RuntimePairingUrlGenerator({
           runtimePairingUrl={runtimePairingUrl}
           copiedTarget={copiedTarget}
           generatedAddress={generatedAddress}
+          linkExpiry={linkExpiry}
           onIntentChange={updateIntent}
           onSelectedAddressChange={updateSelectedAddress}
           onRefreshNetworkInterfaces={() => void loadNetworkInterfaces({ showToastOnError: true })}

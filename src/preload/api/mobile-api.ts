@@ -20,6 +20,8 @@ export type MobileApi = {
         pairingUrl: string
         endpoint: string
         deviceId: string
+        /** Null when the code stays valid until scanned. */
+        expiresAt: number | null
       }
   >
   getWindowsFirewallStatus: (args?: { address?: string }) => Promise<
@@ -54,6 +56,7 @@ export type MobileApi = {
         webClientUrl: string | null
         endpoint: string
         deviceId: string
+        expiresAt: number | null
       }
   >
   listDevices: () => Promise<{

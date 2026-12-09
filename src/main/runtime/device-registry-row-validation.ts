@@ -2,6 +2,7 @@ import type { DeviceScope } from '../../shared/runtime-types'
 import type { DeviceEntry } from './device-registry'
 import { parseMobilePushRegistration } from '../../shared/mobile-push-contract'
 import { isDevicePublicKeyB64 } from '../../shared/device-key-proof'
+import { NETWORK_SOURCE_CLASSES } from './rpc/network-source-class'
 import { RUNTIME_DEVICE_GRANTS, type RuntimeDeviceGrant } from './rpc/rpc-method-permission'
 
 const GRANTABLE: ReadonlySet<string> = new Set(RUNTIME_DEVICE_GRANTS)
@@ -18,6 +19,10 @@ export function validGrants(value: unknown, scope: DeviceScope): RuntimeDeviceGr
   return grants.length > 0 ? grants : undefined
 }
 
+function isTimestamp(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
 export function normalizeLoadedDeviceRow(device: DeviceEntry): DeviceEntry {
   // Why: rows imported from an Quirky build can still carry hosted-relay fields; drop them.
   const {
@@ -29,6 +34,7 @@ export function normalizeLoadedDeviceRow(device: DeviceEntry): DeviceEntry {
     ...row,
     // Why: older registries only existed for phone pairing. Treat missing
     // scope as mobile so legacy device tokens do not gain new CLI powers.
+    lastSourceClass: NETWORK_SOURCE_CLASSES.find((value) => value === device.lastSourceClass),
     scope: device.scope === 'runtime' ? 'runtime' : 'mobile',
     grants: validGrants(device.grants, device.scope === 'runtime' ? 'runtime' : 'mobile'),
     // Why: registries written before this field existed only ever held network-reach grants (phones and
@@ -50,6 +56,8 @@ export function normalizeLoadedDeviceRow(device: DeviceEntry): DeviceEntry {
       typeof device.callerFingerprint === 'string' && device.callerFingerprint.length > 0
         ? device.callerFingerprint
         : undefined,
+    // Why: an unreadable expiry fails open to the never-expiring offer older rows are.
+    offerExpiresAt: isTimestamp(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
     ...validDeviceKeyFields(device)
   }
 }

@@ -10,6 +10,12 @@ import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { mintDeviceCredential } from './device-credential'
 import { planDeviceKeyFork } from './device-key-fork'
 import { planIdleEphemeralPrune, withoutEphemeralRows } from './ephemeral-device-rows'
+import {
+  expiredPairingOffers,
+  pendingPairingOffers,
+  reusablePairingOffer,
+  withoutExpiredOffers
+} from './pairing-offer-expiry'
 import { quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile } from './device-registry-file-read'
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
@@ -21,16 +27,16 @@ import {
 import type { RuntimeDeviceGrant } from './rpc/rpc-method-permission'
 import { validGrants } from './device-registry-row-validation'
 import {
-  isPendingTokenRow,
+  findTokenDevice,
   isStillAuthenticated,
   type AuthenticatedPrincipalBinding,
   lookupDeviceKeyRow,
-  sameGrants,
   type DeviceEntry,
   type DeviceKeyLookup,
   type TokenDeviceEntry
 } from './device-entry'
 import type { MobilePushRegistration } from '../../shared/mobile-push-contract'
+import type { NetworkSourceClass } from './rpc/network-source-class'
 
 export type { DeviceScope }
 
@@ -50,6 +56,8 @@ export class DeviceRegistry {
   private registryDoubtful = false
   private corruptFilePending = false
   private pendingLastSeenFlush: NodeJS.Timeout | null = null
+  /** First sightings this session, kept even when their persist failed. */
+  private readonly seenDeviceIds = new Set<string>()
 
   constructor(userDataPath: string) {
     this.registryPath = join(userDataPath, DEVICE_REGISTRY_FILENAME)
@@ -64,9 +72,10 @@ export class DeviceRegistry {
     name: string,
     scope: DeviceScope = 'mobile',
     pairingReach: RuntimePairingReach = 'network',
-    grants: readonly RuntimeDeviceGrant[] = []
+    grants: readonly RuntimeDeviceGrant[] = [],
+    offerTtlMs?: number
   ): TokenDeviceEntry {
-    return this.createAndPersistDevice(this.devices, name, scope, pairingReach, grants)
+    return this.createAndPersistDevice(this.devices, name, scope, pairingReach, grants, offerTtlMs)
   }
 
   private createAndPersistDevice(
@@ -74,17 +83,20 @@ export class DeviceRegistry {
     name: string,
     scope: DeviceScope,
     pairingReach: RuntimePairingReach,
-    grants: readonly RuntimeDeviceGrant[]
+    grants: readonly RuntimeDeviceGrant[],
+    offerTtlMs: number | undefined
   ): TokenDeviceEntry {
     const validatedGrants = validGrants(grants, scope)
+    const pairedAt = Date.now()
     const entry: TokenDeviceEntry = {
       ...mintDeviceCredential(),
       name,
       scope,
-      pairedAt: Date.now(),
+      pairedAt,
       lastSeenAt: 0,
       pairingReach,
-      ...(validatedGrants ? { grants: validatedGrants } : {})
+      ...(validatedGrants ? { grants: validatedGrants } : {}),
+      ...(offerTtlMs !== undefined ? { offerExpiresAt: pairedAt + offerTtlMs } : {})
     }
     const nextDevices = [...existingDevices, entry]
     // Why: a credential is not valid until its durable registry write succeeds.
@@ -103,13 +115,15 @@ export class DeviceRegistry {
     name: string,
     scope: DeviceScope = 'mobile',
     pairingReach: RuntimePairingReach = 'network',
-    grants: readonly RuntimeDeviceGrant[] = []
+    grants: readonly RuntimeDeviceGrant[] = [],
+    offerTtlMs?: number
   ): TokenDeviceEntry {
+    const live = withoutExpiredOffers(this.devices, this.seenDeviceIds)
+    if (live !== this.devices) {
+      this.pruneExpiredOffers(live)
+    }
     // Why: a pending token is reused only for the same grants, so re-advertising never widens one.
-    const existing = this.devices.find(
-      (d): d is TokenDeviceEntry =>
-        isPendingTokenRow(d) && d.scope === scope && sameGrants(d, validGrants(grants, scope) ?? [])
-    )
+    const existing = this.getPendingDevice(scope, offerTtlMs, grants)
     if (existing) {
       // Why: the same pending token can be re-advertised at a broader reach; widen it but never narrow it,
       // or a link already handed out for off-host use would stop being served after the next launch.
@@ -117,7 +131,7 @@ export class DeviceRegistry {
         ? this.setPairingReach(existing, 'network')
         : existing
     }
-    return this.addDevice(name, scope, pairingReach, grants)
+    return this.addDevice(name, scope, pairingReach, grants, offerTtlMs)
   }
 
   private setPairingReach(
@@ -139,11 +153,20 @@ export class DeviceRegistry {
     name: string,
     scope: DeviceScope = 'mobile',
     pairingReach: RuntimePairingReach = 'network',
-    grants: readonly RuntimeDeviceGrant[] = []
+    grants: readonly RuntimeDeviceGrant[] = [],
+    offerTtlMs?: number
   ): TokenDeviceEntry {
     // Why: a pending runtime device has no delegated children — its first auth sets lastSeenAt before any sync.
-    const retainedDevices = this.devices.filter((d) => !isPendingTokenRow(d) || d.scope !== scope)
-    return this.createAndPersistDevice(retainedDevices, name, scope, pairingReach, grants)
+    const pending = new Set<DeviceEntry>(this.listPendingDevices(scope))
+    const retainedDevices = this.devices.filter((d) => !pending.has(d))
+    return this.createAndPersistDevice(
+      retainedDevices,
+      name,
+      scope,
+      pairingReach,
+      grants,
+      offerTtlMs
+    )
   }
 
   listDelegatedMobileDevices(parentDeviceId: string): DeviceEntry[] {
@@ -179,12 +202,25 @@ export class DeviceRegistry {
     return this.devices.find((d) => d.deviceId === deviceId) ?? null
   }
 
-  getPendingDevice(scope: DeviceScope = 'mobile'): TokenDeviceEntry | null {
-    return (
-      this.devices.find(
-        (device): device is TokenDeviceEntry => isPendingTokenRow(device) && device.scope === scope
-      ) ?? null
+  /** The offer re-advertisement under `offerTtlMs` would reuse. */
+  getPendingDevice(
+    scope: DeviceScope = 'mobile',
+    offerTtlMs?: number,
+    grants: readonly RuntimeDeviceGrant[] = []
+  ): TokenDeviceEntry | null {
+    return reusablePairingOffer(
+      this.listPendingDevices(scope),
+      validGrants(grants, scope) ?? [],
+      offerTtlMs
     )
+  }
+
+  listPendingDevices(scope: DeviceScope): TokenDeviceEntry[] {
+    return pendingPairingOffers(this.devices, scope, this.seenDeviceIds)
+  }
+
+  listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
+    return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
   }
 
   /** Passing null clears the registration (unregister, or a token the gateway reported dead). */
@@ -218,10 +254,7 @@ export class DeviceRegistry {
   }
 
   validateToken(token: string): DeviceEntry | null {
-    return (
-      (token && this.devices.find((d) => d.credentialKind === undefined && d.token === token)) ||
-      null
-    )
+    return findTokenDevice(this.devices, token, this.seenDeviceIds)
   }
 
   // Why: "unknown" must mean "readable and absent" — clients delete their key only on that verdict.
@@ -270,10 +303,13 @@ export class DeviceRegistry {
     return device && isStillAuthenticated(device, principal) ? device : null
   }
 
-  updateLastSeen(deviceId: string): void {
+  updateLastSeen(deviceId: string, sourceClass?: NetworkSourceClass): void {
     // Why: a failed write must not leave a scanned device never-scanned on disk, where rotation drops it.
+    this.seenDeviceIds.add(deviceId)
     const seenAt = Date.now()
-    this.replaceRow(deviceId, (device) => ({ ...device, lastSeenAt: seenAt }))
+    this.replaceRow(deviceId, ({ offerExpiresAt: _paired, ...device }) =>
+      seen(device, seenAt, sourceClass)
+    )
   }
 
   /**
@@ -282,14 +318,14 @@ export class DeviceRegistry {
    * The first-ever sighting still persists inline: rotatePendingDevice drops entries that disk says were
    * never scanned, so only that 0 -> non-zero transition is load-bearing.
    */
-  updateLastSeenDeferred(deviceId: string): void {
+  updateLastSeenDeferred(deviceId: string, sourceClass?: NetworkSourceClass): void {
     const existing = this.getDevice(deviceId)
     if (!existing || existing.lastSeenAt === 0) {
-      return existing ? this.updateLastSeen(deviceId) : undefined
+      return existing ? this.updateLastSeen(deviceId, sourceClass) : undefined
     }
     const seenAt = Date.now()
     this.devices = this.devices.map((device) =>
-      device === existing ? { ...device, lastSeenAt: seenAt } : device
+      device === existing ? seen(device, seenAt, sourceClass) : device
     )
     if (this.pendingLastSeenFlush) {
       return
@@ -310,6 +346,15 @@ export class DeviceRegistry {
     this.cancelPendingLastSeenFlush()
     // Why: matches the async hardening path — a failed bookkeeping write must not take down the runtime.
     this.saveOrLog({}, 'persist device lastSeen')
+  }
+
+  private pruneExpiredOffers(live: DeviceEntry[]): void {
+    try {
+      this.save(live)
+      this.devices = live
+    } catch (error) {
+      console.error('[runtime] Failed to prune expired pairing offers:', error)
+    }
   }
 
   private saveOrLog(options: { durable?: boolean }, action: string): void {
@@ -373,4 +418,8 @@ export class DeviceRegistry {
     // Why: every registry save includes the latest in-memory timestamps, so a later timer would rewrite it.
     this.cancelPendingLastSeenFlush()
   }
+}
+
+function seen(device: DeviceEntry, seenAt: number, sourceClass?: NetworkSourceClass): DeviceEntry {
+  return { ...device, lastSeenAt: seenAt, ...(sourceClass ? { lastSourceClass: sourceClass } : {}) }
 }
