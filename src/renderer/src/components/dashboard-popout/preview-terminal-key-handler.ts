@@ -193,6 +193,12 @@ export function installPreviewTerminalKeyHandler(args: {
           terminal.scrollToBottom()
         }
         return consumeEvent(event)
+      // claim the release too so a kitty REPORT_EVENT_TYPES agent never receives half of a user-chosen chord
+      case 'copySessionId':
+        if (!event.repeat) {
+          nativeOnlyShortcutTracker.armKeyDown(event)
+        }
+        return consumeEvent(event)
       case 'selectAll':
         if (!event.repeat) {
           nativeOnlyShortcutTracker.armKeyDown(event)

@@ -1,3 +1,4 @@
+import { readTerminalContextText } from '@/lib/terminal-context-text'
 import { toast } from 'sonner'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
@@ -105,7 +106,7 @@ export function prepareAgentSessionForkFromPane({
   // Why: v1 is a context fork, not a process clone. Capturing scrollback keeps
   // SSH and local panes on the same path because both expose xterm state here.
   const prompt = buildAgentSessionForkPrompt({
-    capturedText: pane.serializeAddon.serialize({ scrollback: 800 }),
+    capturedText: readTerminalContextText(pane.terminal),
     sourceLabel: paneKey,
     agentLabel: agent
   })
@@ -140,9 +141,7 @@ export async function copyAgentSessionForkContext(
 // own — for pasting into another tool — so it must not carry the fork prompt's
 // "this is a fork… acknowledge and wait" framing the dialog button uses.
 export async function copyAgentSessionContextFromPane(pane: ManagedPane): Promise<boolean> {
-  const transcript = buildBoundedSessionTranscript(
-    pane.serializeAddon.serialize({ scrollback: 800 })
-  )
+  const transcript = buildBoundedSessionTranscript(readTerminalContextText(pane.terminal))
   if (!transcript) {
     toast.error(
       translate(

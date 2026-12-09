@@ -2,6 +2,7 @@ import type { ManagedPane, PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PaneCwdMap } from './resolve-split-cwd'
 import type { PtyTransport } from './pty-transport-types'
 import { copyTerminalSelection } from './terminal-selection-copy'
+import { copyTerminalPaneAgentSessionId } from './terminal-pane-menu-copy-actions'
 import { splitTerminalPaneWithInheritedCwd } from './terminal-pane-split-with-inherited-cwd'
 import {
   markTerminalFollowOutput,
@@ -93,6 +94,16 @@ export function dispatchTerminalShortcutAction(
         terminal: pane.terminal,
         writeClipboardText: window.api.ui.writeTerminalClipboardText
       }).catch(() => {})
+    }
+    return
+  }
+  if (action.type === 'copySessionId') {
+    // consume held repeats too so a user-chosen chord never leaks into the agent's input
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (!event.repeat) {
+      armNativeOnlyShortcut(event)
+      void copyTerminalPaneAgentSessionId(manager.getActivePane() ?? manager.getPanes()[0], tabId)
     }
     return
   }
