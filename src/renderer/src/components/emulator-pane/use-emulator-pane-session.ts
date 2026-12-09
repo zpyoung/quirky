@@ -19,7 +19,7 @@ import { shutdownManagedSimulatorIfNoPane } from '@/lib/simulator-pane-shutdown-
 import { buildPrelaunchedEmulatorSessionState } from './emulator-prelaunched-session'
 import { useEmulatorPaneManualLaunchEvents } from './use-emulator-pane-manual-launch-events'
 import { buildEmulatorPaneSessionView } from './emulator-pane-session-view'
-import { attachWithAvdFallback, resolveEmulatorAttachTarget } from './emulator-attach-target'
+import { attachWithAvdFallback } from './emulator-attach-target'
 import { useEmulatorPaneLifecycle } from './use-emulator-pane-lifecycle'
 import { useEmulatorPaneShutdown } from './use-emulator-pane-shutdown'
 import { emulatorPaneErrorMessage } from './emulator-pane-error-message'
@@ -183,19 +183,17 @@ export function useEmulatorPaneSession({
         if (list.length === 0 && deviceRefreshErrorRef.current) {
           throw deviceRefreshErrorRef.current
         }
-        const target = resolveEmulatorAttachTarget({
-          configuredDefaultUdid,
-          devices: list,
-          deviceTarget,
-          selectedUdid
-        })
-        if (!target) {
+        if (list.length === 0 && !deviceTarget && !configuredDefaultUdid) {
           throw new Error(
             'No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.'
           )
         }
+        // Untargeted attaches let the host choose so a live workspace session is kept.
+        const target = deviceTarget
         requestedTarget = target
-        setSelectedUdid(target)
+        if (target) {
+          setSelectedUdid(target)
+        }
         if (target !== liveTargetRef.current) {
           // Why: switching devices should show an explicit connecting state,
           // not a frozen frame from the previously attached emulator.
@@ -254,7 +252,6 @@ export function useEmulatorPaneSession({
       loading,
       refreshDevices,
       resetVisualOrientation,
-      selectedUdid,
       tabId,
       worktreeId
     ]

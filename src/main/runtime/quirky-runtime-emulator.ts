@@ -140,19 +140,10 @@ export class RuntimeEmulatorCommands {
       throw new EmulatorError('emulator_disabled', 'Mobile Emulator is disabled in Settings.')
     }
     const bridge = this.requireEmulatorBridge()
-    let device = params.device ?? settings.mobileEmulatorDefaultDeviceUdid ?? undefined
-    if (!device) {
-      device = await resolveDefaultAttachDevice(bridge)
-    }
-    if (!device) {
-      throw new EmulatorError(
-        'emulator_device_not_found',
-        'No emulator device specified. Choose a default device in Settings > Mobile Emulator or pass a device.'
-      )
-    }
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     if (worktreeId) {
-      const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
+      // Untargeted attaches (new tab, pane remount) keep the workspace's live device.
+      const reusable = await bridge.getReusableActiveForWorktree(worktreeId, params.device)
       if (reusable) {
         // Why: renderer remounts should reconnect to the existing stream, not
         // kill it and create the stream-disconnected reload loop users see.
@@ -162,6 +153,14 @@ export class RuntimeEmulatorCommands {
         }
         return { attached: true, info: reusable }
       }
+    }
+    const device =
+      params.device ??
+      (await resolveDefaultAttachDevice(bridge, {
+        current: worktreeId ? bridge.getActiveForWorktree(worktreeId)?.deviceUdid : undefined,
+        configured: settings.mobileEmulatorDefaultDeviceUdid ?? undefined
+      }))
+    if (worktreeId) {
       // A different requested device is an explicit switch; the bridge keeps a
       // slow-to-boot Android emulator alive for instant switch-back.
       await bridge.stopActiveForSwitch(worktreeId)
