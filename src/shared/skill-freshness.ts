@@ -58,6 +58,8 @@ export type SkillFreshnessInstallation = {
   currentPackageDigest: string
   /** The skills.sh global lock's `source` for this name; null when it has no entry. */
   lockSource: string | null
+  /** True when an outdated copy's bytes are exactly a copy Quirky shipped, so no user edit is at stake. */
+  releasedCopy?: boolean
   errorCategory: string | null
 }
 
