@@ -131,15 +131,13 @@ it('sends the displayed queue as one turn, refusing a stale order and replaying 
       entries: selected
     }
   }
-  expect(await rig.host.queuedMessagesSendAll(CALLER, batch([...entries].reverse()))).toMatchObject(
-    {
-      ok: false,
-      refusal: {
-        code: 'agent_session_operation_invalid',
-        message: 'The queue changed. Check the messages and try again.'
-      }
+  expect(await rig.host.queuedMessagesSendAll(CALLER, batch(entries.toReversed()))).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      message: 'The queue changed. Check the messages and try again.'
     }
-  )
+  })
   expect((await rig.drafts()).map(({ messageId }) => messageId)).toEqual([first, second])
   const accepted = batch(entries)
   const result = await rig.host.queuedMessagesSendAll(CALLER, accepted)

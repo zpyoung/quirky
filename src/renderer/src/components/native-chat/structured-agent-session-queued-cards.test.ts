@@ -217,7 +217,7 @@ describe('queued message cards', () => {
       ['text of a', false],
       ['/compact', true]
     ])
-    expect(firstSteerableQueuedMessageCard([...cards].reverse())).toBeNull()
+    expect(firstSteerableQueuedMessageCard(cards.toReversed())).toBeNull()
     // While the agent works it offers no send; a message card is unaffected.
     const working = projectQueuedMessageCards([draft('a', 1), compact], [], {
       ...IDLE,
