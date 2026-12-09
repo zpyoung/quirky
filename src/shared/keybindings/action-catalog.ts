@@ -191,6 +191,11 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
     { destructive: { category: 'file-overwrite-delete' } }
   ),
 
+  'fileExplorer.toggleDotfiles': uiOnly(
+    'Show or hide dotfiles in the file explorer.',
+    'focus-local to the file explorer; use `quirky file ...`'
+  ),
+
   'settings.search': uiOnly(
     'Search settings.',
     'focus-local to the Settings page; use `quirky settings ...`'

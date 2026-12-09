@@ -6,11 +6,13 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeOpenInMenuItems } from '@/components/sidebar/WorktreeOpenInMenu'
 import { translate } from '@/i18n/i18n'
+import { useOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import { cn } from '@/lib/utils'
 
 type FileExplorerToolbarProps = {
@@ -53,6 +55,7 @@ export function FileExplorerToolbar({
   showDotfiles,
   onToggleDotfiles
 }: FileExplorerToolbarProps): React.JSX.Element {
+  const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
   return (
     <div className="flex h-8 min-h-8 items-center gap-2 border-b border-border px-2">
       <span
@@ -164,6 +167,9 @@ export function FileExplorerToolbar({
               'auto.components.right.sidebar.FileExplorerToolbar.78f133232c',
               'Show Dotfiles'
             )}
+            {toggleDotfilesShortcut ? (
+              <DropdownMenuShortcut>{toggleDotfilesShortcut}</DropdownMenuShortcut>
+            ) : null}
           </DropdownMenuCheckboxItem>
           {showGitIgnoredFilesToggle ? (
             <DropdownMenuCheckboxItem

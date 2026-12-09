@@ -203,6 +203,25 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     allowBareKeybindings: true
   },
   {
+    id: 'fileExplorer.toggleDotfiles',
+    title: 'Toggle dotfiles',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: [
+      'shortcut',
+      'file explorer',
+      'dotfiles',
+      'hidden',
+      'hidden files',
+      'show',
+      'hide',
+      'toggle',
+      'dot'
+    ],
+    // Why: matches macOS Finder (Cmd+Shift+.).
+    defaultBindings: platformBindings(['Mod+Shift+Period'])
+  },
+  {
     id: 'settings.search',
     title: 'Search Settings',
     group: 'Settings',
