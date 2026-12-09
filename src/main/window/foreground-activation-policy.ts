@@ -13,7 +13,7 @@ import { app as electronApp, type BrowserWindow } from 'electron'
  */
 
 type ActivationPolicyApp = {
-  dock?: { hide: () => void }
+  dock?: { hide: () => void; show?: () => Promise<void> }
   setActivationPolicy: (policy: 'accessory' | 'prohibited' | 'regular') => void
 }
 
@@ -48,20 +48,25 @@ export function isWindowlessLaunch(env: PolicyEnv = process.env): boolean {
   )
 }
 
+type ActivationPolicyOptions = {
+  app?: ActivationPolicyApp
+  env?: PolicyEnv
+  platform?: NodeJS.Platform
+  /** `quirky serve` with no desktop window open: a server, not an app to switch to or quit. */
+  serveWithoutDesktopWindow?: boolean
+  warn?: (message: string, error: unknown) => void
+}
+
 /**
  * macOS: a windowless run still claims a Dock tile and the menu bar as it starts
  * and exits. `accessory` drops both while leaving programmatic activation intact.
  */
-export function applyBackgroundActivationPolicy(
-  options: {
-    app?: ActivationPolicyApp
-    env?: PolicyEnv
-    platform?: NodeJS.Platform
-    warn?: (message: string, error: unknown) => void
-  } = {}
-): boolean {
+export function applyBackgroundActivationPolicy(options: ActivationPolicyOptions = {}): boolean {
   const platform = options.platform ?? process.platform
-  if (platform !== 'darwin' || !isWindowlessLaunch(options.env ?? process.env)) {
+  if (
+    platform !== 'darwin' ||
+    !(options.serveWithoutDesktopWindow || isWindowlessLaunch(options.env ?? process.env))
+  ) {
     return false
   }
   try {
@@ -71,6 +76,28 @@ export function applyBackgroundActivationPolicy(
     return true
   } catch (error) {
     options.warn?.('[window] Failed to apply background activation policy', error)
+    return false
+  }
+}
+
+/** Gives a serve process its Dock tile and menu bar back while it hosts a desktop window. */
+export function applyServeDesktopWindowActivationPolicy(
+  options: Omit<ActivationPolicyOptions, 'serveWithoutDesktopWindow'> = {}
+): boolean {
+  const platform = options.platform ?? process.platform
+  // dock.show() activates the app, so automated launches keep the accessory policy.
+  if (platform !== 'darwin' || isBackgroundLaunch(options.env ?? process.env)) {
+    return false
+  }
+  try {
+    const app = options.app ?? electronApp
+    app.setActivationPolicy('regular')
+    void app.dock?.show?.().catch((error: unknown) => {
+      options.warn?.('[window] Failed to show the Dock icon', error)
+    })
+    return true
+  } catch (error) {
+    options.warn?.('[window] Failed to apply foreground activation policy', error)
     return false
   }
 }
