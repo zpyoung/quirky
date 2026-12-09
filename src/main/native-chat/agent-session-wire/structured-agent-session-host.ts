@@ -439,7 +439,9 @@ export class StructuredAgentSessionHost {
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  private mutations = structuredAgentSessionMutationDelegates(() => this.mutationContext())
+  private mutations = structuredAgentSessionMutationDelegates(this.mutationContext, () =>
+    this.attachContext()
+  )
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
   setOption: typeof this.mutations.setOption = async (caller, params) => {
