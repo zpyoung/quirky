@@ -1,7 +1,7 @@
 import type { WorktreeCatalogVersion } from './catalog-version'
 import type { PORT_RANGE_EXHAUSTED_WARNING } from './port-block-types'
 import type { ExecutionHostId } from '../execution-host'
-import type { ArchiveHookOverride } from './archive-hook-removal-gate'
+import type { ArchiveHookOverride, ArchiveHookSkipped } from './archive-hook-removal-gate'
 import type { TaskSourceContext } from '../task-source-context'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import type { TuiAgent } from '../tui-agent'
@@ -215,19 +215,48 @@ export type WorktreeCreateBaseFallback = {
 export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
+  /** Set when the branch was created to hold a detached checkout's unpushed commits. */
+  reason?: 'detached-commits'
 }
+
+export type WorktreeBranchDeleteOutcome =
+  | 'deleted'
+  | 'skipped'
+  | 'preserved'
+  | 'checked-out'
+  | 'not-found'
+  | 'detached'
 
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Whether the worktree's local branch was deleted. Additive, older hosts omit it. */
+  branchDeleted?: boolean
+  /** Why the local branch was deleted or kept. Additive, older hosts omit it. */
+  branchDeleteOutcome?: WorktreeBranchDeleteOutcome
+  /** Non-fatal host warning returned on removal. Additive, older hosts omit it. */
+  warning?: string
+  /** The detached HEAD whose unpushed commits could not be saved on a branch; `warning` holds the
+   *  recovery command. Additive, older hosts omit it. */
+  unsavedDetachedHead?: string
   preservedBranch?: PreservedWorktreeBranch
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when a FAILED archive hook was explicitly waived for this removal (#19334). */
   archiveHookOverride?: ArchiveHookOverride
+  /** Present when a configured archive script ran and succeeded before deletion. */
+  archiveHookRan?: true
+  /** Present when the repo has an archive hook that was not attempted before deletion finished. */
+  archiveHookSkipped?: ArchiveHookSkipped
   /** The host accepted the removal and is still deleting the checkout. Sent only to clients that
    *  cannot show a removal in progress; the others get the reply when the delete has finished. */
   removing?: true
 }
+
+/** What a removal reports about the repo's archive hook. */
+export type ArchiveHookRemovalFields = Pick<
+  RemoveWorktreeResult,
+  'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped'
+>
 
 export type ForceDeleteWorktreeBranchResult = {
   deleted: true

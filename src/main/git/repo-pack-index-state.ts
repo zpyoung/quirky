@@ -2,7 +2,10 @@ import { open, opendir, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
 
-export const PACK_INDEX_PROBE_ENTRY_LIMIT = 65_536
+// batching the directory refills avoids many libuv round trips inside the probe's time budget
+const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024
+// blobless partial clones accumulate 3-4 files per pack (.pack, .idx, .promisor, .rev)
+export const PACK_INDEX_PROBE_ENTRY_LIMIT = 524_288
 export const PACK_INDEX_PROBE_TIMEOUT_MS = 1_000
 
 export function isMissingPackIndexPath(error: unknown): boolean {
@@ -64,8 +67,11 @@ export async function probeRepoPackIndexDirectory(
   packThreshold: number,
   signal: AbortSignal
 ): Promise<{ packCountFloor: number; protected: boolean }> {
-  const entries = await opendir(directory)
+  if (signal.aborted) {
+    return { packCountFloor: 0, protected: true }
+  }
   const startedAt = Date.now()
+  const entries = await opendir(directory, { bufferSize: PACK_INDEX_PROBE_BUFFER_SIZE })
   let visited = 0
   let packCountFloor = 0
   for await (const entry of entries) {

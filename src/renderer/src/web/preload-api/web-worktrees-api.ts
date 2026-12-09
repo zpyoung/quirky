@@ -144,7 +144,14 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         targetBranch,
         isCrossRepository
       }),
-    remove: async ({ worktreeId, hostId, force, allowUnverifiedPtyStop, skipArchive }) => {
+    remove: async ({
+      worktreeId,
+      hostId,
+      force,
+      allowUnverifiedPtyStop,
+      allowFailedArchiveHook,
+      skipArchive
+    }) => {
       invalidateRuntimeWorktreeCaches()
       return callRuntimeResult<RemoveWorktreeResult>(
         'worktree.rm',
@@ -155,6 +162,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           // Why (#11960): the web client renders the same Force Delete affordances, so
           // dropping this field here would leave paired clients permanently wedged.
           allowUnverifiedPtyStop,
+          ...(allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
           runHooks: skipArchive !== true
         },
         // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.

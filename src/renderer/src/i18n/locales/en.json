@@ -20768,7 +20768,13 @@
     "alwaysForceDeleteTooltip": "Applies to all future workspace deletions.",
     "moreBranchActions": "More branch delete options",
     "alwaysForceDeleteBranches": "Always delete preserved branches",
-    "alwaysForceDeleteBranchesTooltip": "Applies to branches kept after future workspace deletions."
+    "alwaysForceDeleteBranchesTooltip": "Applies to branches kept after future workspace deletions.",
+    "detachedCommitsWorkspaceTitle": "Workspace deleted, commits saved",
+    "detachedCommitsWorktreeTitle": "Worktree deleted, commits saved",
+    "detachedCommitsDescription": "Its unpushed commits are on this new branch.",
+    "detachedCommitsNotSavedTitle": "Workspace deleted, but its commits weren't saved",
+    "detachedCommitsNotSavedDescription": "Quirky couldn't keep its unpushed commits on a branch. Recover them with: {{command}}",
+    "copyCommitId": "Copy commit ID"
   },
   "worktree": {
     "nestedRemoval": {
@@ -20784,6 +20790,16 @@
       "deleting": "Deleting…",
       "confirm": "Delete all listed worktrees",
       "preservedBranches": "Some nested worktree branches were kept"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "failedExited": "Archive script failed (exit {{exitCode}}) before deletion.",
+      "failedHowToRun": "Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "failedToStart": "Archive script didn't run: it failed to start or finish before deletion.",
+      "checkoutMissing": "Archive script didn't run: the worktree checkout was already missing.",
+      "checkoutMissingHowToRun": "Run the archive script manually from the repository if cleanup is still needed.",
+      "notAttempted": "Archive script didn't run: the unregistered worktree checkout was deleted directly.",
+      "skipped": "Archive script didn't run: it was skipped before deletion."
     }
   },
   "projectBoard": {

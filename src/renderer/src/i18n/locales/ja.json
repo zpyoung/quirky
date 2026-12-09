@@ -19681,6 +19681,16 @@
       "deleting": "削除中…",
       "confirm": "一覧表示されたすべてのワークツリーを削除",
       "preservedBranches": "一部のネストされたワークツリーブランチは保持されました"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "リポジトリからアーカイブスクリプトを手動で実行するか、プロジェクト設定 › フックを確認してください。",
+      "failedExited": "削除前にアーカイブスクリプトが失敗しました (終了コード {{exitCode}})。",
+      "failedHowToRun": "削除はそのまま続行されました。リポジトリからアーカイブスクリプトを手動で実行するか、プロジェクト設定 › フックを確認してください。",
+      "failedToStart": "アーカイブスクリプトは実行されませんでした。削除前に開始または完了できませんでした。",
+      "checkoutMissing": "アーカイブスクリプトは実行されませんでした。ワークツリーのチェックアウトは既に存在しませんでした。",
+      "checkoutMissingHowToRun": "クリーンアップがまだ必要な場合は、リポジトリからアーカイブスクリプトを手動で実行してください。",
+      "notAttempted": "アーカイブスクリプトは実行されませんでした。未登録のワークツリーのチェックアウトを直接削除しました。",
+      "skipped": "アーカイブスクリプトは実行されませんでした。削除前にスキップされました。"
     }
   },
   "mediaPreview": {
@@ -19712,7 +19722,13 @@
     "preferenceSaveFailed": "削除の設定を保存できませんでした",
     "alwaysForceDelete": "常に強制削除",
     "moreActions": "その他の強制削除オプション",
-    "alwaysForceDeleteTooltip": "今後のすべてのワークスペース削除に適用されます。"
+    "alwaysForceDeleteTooltip": "今後のすべてのワークスペース削除に適用されます。",
+    "detachedCommitsWorkspaceTitle": "ワークスペースを削除しました。コミットは保存されました",
+    "detachedCommitsWorktreeTitle": "ワークツリーを削除しました。コミットは保存されました",
+    "detachedCommitsDescription": "未プッシュのコミットはこの新しいブランチにあります。",
+    "detachedCommitsNotSavedTitle": "ワークスペースを削除しましたが、コミットは保存されませんでした",
+    "detachedCommitsNotSavedDescription": "Quirky は未プッシュのコミットをブランチに保存できませんでした。次のコマンドで復元できます: {{command}}",
+    "copyCommitId": "コミット ID をコピー"
   },
   "workspace": {
     "links": {

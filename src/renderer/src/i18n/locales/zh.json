@@ -19681,6 +19681,16 @@
       "deleting": "正在删除…",
       "confirm": "删除所有列出的工作树",
       "preservedBranches": "部分嵌套工作树分支已保留"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "请在仓库中手动运行归档脚本，或检查项目设置 › 钩子。",
+      "failedExited": "删除前归档脚本失败（退出码 {{exitCode}}）。",
+      "failedHowToRun": "删除仍已继续。请在仓库中手动运行归档脚本，或检查项目设置 › 钩子。",
+      "failedToStart": "归档脚本未运行：它在删除前未能启动或完成。",
+      "checkoutMissing": "归档脚本未运行：工作树检出目录已经不存在。",
+      "checkoutMissingHowToRun": "如果仍需清理，请在仓库中手动运行归档脚本。",
+      "notAttempted": "归档脚本未运行：未注册的工作树检出目录已被直接删除。",
+      "skipped": "归档脚本未运行：删除前已被跳过。"
     }
   },
   "mediaPreview": {
@@ -19712,7 +19722,13 @@
     "preferenceSaveFailed": "无法保存删除偏好设置",
     "alwaysForceDelete": "始终强制删除",
     "moreActions": "更多强制删除选项",
-    "alwaysForceDeleteTooltip": "适用于今后所有工作区删除操作。"
+    "alwaysForceDeleteTooltip": "适用于今后所有工作区删除操作。",
+    "detachedCommitsWorkspaceTitle": "工作区已删除，提交已保存",
+    "detachedCommitsWorktreeTitle": "工作树已删除，提交已保存",
+    "detachedCommitsDescription": "其未推送的提交位于这个新分支上。",
+    "detachedCommitsNotSavedTitle": "工作区已删除，但其提交未能保存",
+    "detachedCommitsNotSavedDescription": "Quirky 无法将其未推送的提交保存在分支上。可用以下命令恢复：{{command}}",
+    "copyCommitId": "复制提交 ID"
   },
   "workspace": {
     "links": {

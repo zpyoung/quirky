@@ -26,13 +26,14 @@ import {
 } from '../../worktree-removal-execution-host-route'
 import { listWorktreesOnRemovalRoute } from '../worktree-removal-route-listing'
 import { isPrunableGitFileWorktree } from '../../worktree-prunable-git-file'
-import { findRegisteredDeletableWorktree } from '../../worktree-removal-safety'
+import { findRegisteredWorktreeReleasingDiedAddLock } from '../../died-worktree-add-lock'
 import { removeRuntimeUnregisteredWorktree } from '../runtime-unregistered-worktree-removal'
 import { assertWorktreeUnlockedForRemoval } from '../../../shared/worktree/removal'
 import { formatWorktreeRemovalError } from '../../ipc/worktree-logic'
 import { isWindowsAbsolutePathLike } from '../../../shared/cross-platform-path'
 import { isLocalRuntimeWorktreePathMissing } from '../runtime-worktree-filesystem'
 import { removeStaleLocalWorktreeRegistration } from '../../local-worktree-removal-recovery'
+import { getEffectiveHooks } from '../../hooks'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../ipc/worktree-remote'
 import { removeRuntimeRegisteredLocalWorktree } from '../runtime-registered-local-worktree-removal'
 import { removeOrphanOrFolderWorktree } from './workspace-registration-removal'
@@ -173,12 +174,12 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           removalHostId!
         )
         const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
-        const removalHome = resolveWorktreeRemovalHome(route)
-        const registeredWorktree = findRegisteredDeletableWorktree(
+        const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
           repo!.path,
           removalTarget.path,
           registeredWorktrees,
-          removalHome
+          resolveWorktreeRemovalHome(route),
+          localWorktreeGitOptions
         )
         if (await this.retryFailedRemoval(route, removalTarget, registeredWorktrees, options)) {
           return { removing: true }
@@ -249,7 +250,9 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           )
           purgeRemovedWorktree()
           this.notifyWorktreesChanged(repo!.id)
-          return removalResult ?? {}
+          return getEffectiveHooks(repo!)?.scripts.archive
+            ? { ...removalResult, archiveHookSkipped: { reason: 'checkout-missing' as const } }
+            : (removalResult ?? {})
         }
         return removeRuntimeRegisteredLocalWorktree({
           repo: repo!,

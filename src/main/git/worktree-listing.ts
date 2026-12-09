@@ -91,7 +91,9 @@ export async function listWorktreesStrict(
   const visibleWorktrees = options.includeCreatePreparations
     ? worktrees
     : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-  return annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
+  return options.skipSparseDetection
+    ? visibleWorktrees
+    : annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
 }
 
 /**

@@ -19681,6 +19681,16 @@
       "deleting": "삭제 중…",
       "confirm": "나열된 모든 워크트리 삭제",
       "preservedBranches": "일부 중첩 워크트리 브랜치가 유지되었습니다"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인하세요.",
+      "failedExited": "삭제 전에 아카이브 스크립트가 실패했습니다 (종료 코드 {{exitCode}}).",
+      "failedHowToRun": "삭제는 그대로 진행되었습니다. 저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인하세요.",
+      "failedToStart": "아카이브 스크립트가 실행되지 않았습니다. 삭제 전에 시작하거나 끝내지 못했습니다.",
+      "checkoutMissing": "아카이브 스크립트가 실행되지 않았습니다. 워크트리 체크아웃이 이미 없었습니다.",
+      "checkoutMissingHowToRun": "정리가 아직 필요하면 저장소에서 아카이브 스크립트를 직접 실행하세요.",
+      "notAttempted": "아카이브 스크립트가 실행되지 않았습니다. 등록되지 않은 워크트리 체크아웃을 직접 삭제했습니다.",
+      "skipped": "아카이브 스크립트가 실행되지 않았습니다. 삭제 전에 건너뛰었습니다."
     }
   },
   "mediaPreview": {
@@ -19712,7 +19722,13 @@
     "preferenceSaveFailed": "삭제 환경설정을 저장하지 못했습니다",
     "alwaysForceDelete": "항상 강제 삭제",
     "moreActions": "추가 강제 삭제 옵션",
-    "alwaysForceDeleteTooltip": "이후 모든 워크스페이스 삭제에 적용됩니다."
+    "alwaysForceDeleteTooltip": "이후 모든 워크스페이스 삭제에 적용됩니다.",
+    "detachedCommitsWorkspaceTitle": "워크스페이스를 삭제했습니다. 커밋은 저장되었습니다",
+    "detachedCommitsWorktreeTitle": "워크트리를 삭제했습니다. 커밋은 저장되었습니다",
+    "detachedCommitsDescription": "푸시되지 않은 커밋은 이 새 브랜치에 있습니다.",
+    "detachedCommitsNotSavedTitle": "워크스페이스를 삭제했지만 커밋은 저장되지 않았습니다",
+    "detachedCommitsNotSavedDescription": "Quirky가 푸시되지 않은 커밋을 브랜치에 보관하지 못했습니다. 다음 명령으로 복구하세요: {{command}}",
+    "copyCommitId": "커밋 ID 복사"
   },
   "workspace": {
     "links": {

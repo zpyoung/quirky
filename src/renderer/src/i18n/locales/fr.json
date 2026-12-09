@@ -19681,6 +19681,16 @@
       "deleting": "Suppression…",
       "confirm": "Supprimer tous les worktrees listés",
       "preservedBranches": "Certaines branches de worktrees imbriqués ont été conservées"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "Exécutez le script d'archivage manuellement depuis le dépôt, ou consultez Paramètres du projet › Hooks.",
+      "failedExited": "Le script d'archivage a échoué (code {{exitCode}}) avant la suppression.",
+      "failedHowToRun": "La suppression a quand même continué. Exécutez le script d'archivage manuellement depuis le dépôt, ou consultez Paramètres du projet › Hooks.",
+      "failedToStart": "Le script d'archivage ne s'est pas exécuté : il n'a pas pu démarrer ou se terminer avant la suppression.",
+      "checkoutMissing": "Le script d'archivage ne s'est pas exécuté : le dossier du worktree était déjà absent.",
+      "checkoutMissingHowToRun": "Si un nettoyage est encore nécessaire, exécutez le script d'archivage manuellement depuis le dépôt.",
+      "notAttempted": "Le script d'archivage ne s'est pas exécuté : le dossier du worktree non enregistré a été supprimé directement.",
+      "skipped": "Le script d'archivage ne s'est pas exécuté : il a été ignoré avant la suppression."
     }
   },
   "mediaPreview": {
@@ -19712,7 +19722,13 @@
     "preferenceSaveFailed": "Impossible d'enregistrer la préférence de suppression",
     "alwaysForceDelete": "Toujours forcer la suppression",
     "moreActions": "Plus d'options de suppression forcée",
-    "alwaysForceDeleteTooltip": "S'applique à toutes les futures suppressions d'espace de travail."
+    "alwaysForceDeleteTooltip": "S'applique à toutes les futures suppressions d'espace de travail.",
+    "detachedCommitsWorkspaceTitle": "Espace de travail supprimé, commits conservés",
+    "detachedCommitsWorktreeTitle": "Worktree supprimé, commits conservés",
+    "detachedCommitsDescription": "Ses commits non poussés sont sur cette nouvelle branche.",
+    "detachedCommitsNotSavedTitle": "Espace de travail supprimé, mais ses commits n'ont pas été conservés",
+    "detachedCommitsNotSavedDescription": "Quirky n'a pas pu conserver ses commits non poussés sur une branche. Récupérez-les avec : {{command}}",
+    "copyCommitId": "Copier l'ID du commit"
   },
   "workspace": {
     "links": {

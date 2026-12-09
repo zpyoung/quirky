@@ -23,6 +23,8 @@ export type GitWorktreeExecOptions = {
   timeout?: number
   includeCreatePreparations?: boolean
   admissionTier?: GitAdmissionTier
+  /** Callers that never read `isSparse` (removal) skip the per-worktree sparse probes. */
+  skipSparseDetection?: boolean
 }
 
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {

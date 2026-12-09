@@ -55,16 +55,25 @@ export async function getBranchCleanupTargetRefs(
   runGit: GitBranchCleanupExec,
   branchName: string
 ): Promise<string[]> {
+  const [rawBranchBase, originHead, headSymbolicRef] = await Promise.all([
+    readOptionalGitStdout(runGit, ['config', '--get', `branch.${branchName}.base`]),
+    readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']),
+    readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'HEAD'])
+  ])
+  const selfRef = `refs/heads/${branchName}`
   const candidates: string[] = []
-  addCandidateRef(
-    candidates,
-    await readOptionalGitStdout(runGit, ['config', '--get', `branch.${branchName}.base`])
-  )
-  addCandidateRef(
-    candidates,
-    await readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])
-  )
-  addCandidateRef(candidates, 'HEAD')
+  // a reused or renamed branch can record itself as its base; it is never its own merge target
+  const baseIsSelf =
+    rawBranchBase === branchName ||
+    rawBranchBase === selfRef ||
+    (rawBranchBase === 'HEAD' && headSymbolicRef === selfRef)
+  if (!baseIsSelf) {
+    addCandidateRef(candidates, rawBranchBase)
+  }
+  addCandidateRef(candidates, originHead)
+  if (headSymbolicRef !== selfRef) {
+    addCandidateRef(candidates, 'HEAD')
+  }
   return candidates
 }
 
