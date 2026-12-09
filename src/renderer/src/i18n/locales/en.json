@@ -15140,6 +15140,8 @@
         },
         "MobilePage": {
           "e17393c6a3": "Phone preview",
+          "deviceLoadFailed": "Could not load paired devices.",
+          "loadingDevices": "Loading paired devices…",
           "baea63c445": "Failed to copy link",
           "fad833de8d": "Install link copied",
           "6a66e38943": "Failed to copy pairing code",
@@ -17353,6 +17355,7 @@
           "b264564427": "and its run history. Workspaces created by previous runs are not deleted.",
           "080dcb5fbb": "Delete Automation",
           "19a6e30eae": "Refresh automations",
+          "loadFailed": "Could not load automations.",
           "8d1afa8269": "Add automation",
           "77c2778945": "Automations",
           "0329f9bef1": "Close · Esc",
@@ -17669,6 +17672,9 @@
           "move": "Saving creates this automation on {host} and deletes the original and its run history."
         },
         "AutomationListToolbar": {
+          "failing": "Failing",
+          "projectCountOne": "across 1 project",
+          "projectCountMany": "across {{count}} projects",
           "runs": "Runs"
         },
         "AutomationRunsDashboard": {

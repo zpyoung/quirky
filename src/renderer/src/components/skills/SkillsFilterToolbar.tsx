@@ -1,3 +1,5 @@
+import { RailPageToolbar } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import { RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,17 +35,23 @@ export function SkillsFilterToolbar({
   filters: SkillsFilterState
   agentOptions: readonly SkillAgentOption[]
   sourceCounts: Record<SkillSourceKind, number>
-  totalCount: number
-  resultCount: number
+  totalCount: number | null
+  resultCount: number | null
   loading: boolean
   onFiltersChange: (next: SkillsFilterState) => void
   onRefresh: () => void
 }): React.JSX.Element {
+  const railPage = useRailPageMode()
+  const Toolbar = railPage ? RailPageToolbar : 'section'
   const filtered =
     filters.query.trim() !== '' || filters.sourceKind !== 'all' || filters.agent !== 'all'
   return (
-    <section className="shrink-0 border-b border-border">
-      <div className={cn(SKILLS_PAGE_COLUMN, 'flex flex-col gap-2 py-3')}>
+    <Toolbar className={railPage ? 'block py-2' : 'shrink-0 border-b border-border'}>
+      <div
+        className={cn(
+          railPage ? 'flex flex-col gap-2' : cn(SKILLS_PAGE_COLUMN, 'flex flex-col gap-2 py-3')
+        )}
+      >
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -85,24 +93,26 @@ export function SkillsFilterToolbar({
               ))}
             </SelectContent>
           </Select>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 border border-border/50 bg-transparent hover:bg-muted/50"
-                disabled={loading}
-                onClick={onRefresh}
-                aria-label={translate('auto.components.skills.SkillsPage.cb142070b4', 'Refresh')}
-              >
-                <RefreshCw className={loading ? 'animate-spin' : undefined} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {translate('auto.components.skills.SkillsPage.cb142070b4', 'Refresh')}
-            </TooltipContent>
-          </Tooltip>
+          {!railPage ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="shrink-0 border border-border/50 bg-transparent hover:bg-muted/50"
+                  disabled={loading}
+                  onClick={onRefresh}
+                  aria-label={translate('auto.components.skills.SkillsPage.cb142070b4', 'Refresh')}
+                >
+                  <RefreshCw className={loading ? 'animate-spin' : undefined} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {translate('auto.components.skills.SkillsPage.cb142070b4', 'Refresh')}
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <ToggleGroup
@@ -110,6 +120,7 @@ export function SkillsFilterToolbar({
             variant="outline"
             size="sm"
             spacing={1}
+            className={railPage ? 'flex-wrap' : undefined}
             value={filters.sourceKind}
             // Why: Radix reports '' when the active item is pressed again; the
             // list must always have a source filter, so re-press falls back to all.
@@ -126,7 +137,9 @@ export function SkillsFilterToolbar({
           >
             <ToggleGroupItem value="all" className="gap-1.5 rounded-full px-2.5 text-xs">
               {translate('auto.components.skills.SkillsPage.allSources', 'All')}
-              <span className="tabular-nums text-muted-foreground">{totalCount}</span>
+              {totalCount != null ? (
+                <span className="tabular-nums text-muted-foreground">{totalCount}</span>
+              ) : null}
             </ToggleGroupItem>
             {SOURCE_KINDS.map((sourceKind) => (
               <ToggleGroupItem
@@ -135,16 +148,20 @@ export function SkillsFilterToolbar({
                 className="gap-1.5 rounded-full px-2.5 text-xs"
               >
                 {sourceKindLabel(sourceKind)}
-                <span className="tabular-nums text-muted-foreground">
-                  {sourceCounts[sourceKind]}
-                </span>
+                {totalCount != null ? (
+                  <span className="tabular-nums text-muted-foreground">
+                    {sourceCounts[sourceKind]}
+                  </span>
+                ) : null}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
           <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-            <span role="status" aria-live="polite">
-              {resultCountLabel(resultCount)}
-            </span>
+            {resultCount != null ? (
+              <span role="status" aria-live="polite">
+                {resultCountLabel(resultCount)}
+              </span>
+            ) : null}
             {filtered ? (
               <Button
                 type="button"
@@ -164,6 +181,6 @@ export function SkillsFilterToolbar({
           </div>
         </div>
       </div>
-    </section>
+    </Toolbar>
   )
 }

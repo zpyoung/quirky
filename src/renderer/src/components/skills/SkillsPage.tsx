@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
+import {
+  RAIL_PAGE_GUTTER_X,
+  RailPage,
+  RailPageRefreshButton,
+  RailPageScroll
+} from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import { readIpcErrorDetail } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
@@ -57,6 +64,7 @@ type SkillScanState = {
 }
 
 export default function SkillsPage(): React.JSX.Element {
+  const railPage = useRailPageMode()
   const closeSkillsPage = useAppStore((s) => s.closeSkillsPage)
   const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
   const hostLabel = useSkillDiscoveryHostLabel(runtimeTarget)
@@ -171,8 +179,33 @@ export default function SkillsPage(): React.JSX.Element {
     results: readonly DiscoveredSkill[]
   ): Set<string> => addDeletableSkillResults(current, skills, results)
 
+  const refresh = (): void => {
+    deleteFlow.reprobe()
+    void loadSkills(railPage)
+  }
+  const countKnown =
+    !railPage ||
+    Boolean(
+      result &&
+      !scanError &&
+      !loading &&
+      sourceEntries.every(({ status }) => status !== 'unavailable')
+    )
+  const refreshAction = railPage ? (
+    <RailPageRefreshButton
+      label={translate('auto.components.skills.SkillsPage.cb142070b4', 'Refresh')}
+      busy={loading}
+      onRefresh={refresh}
+    />
+  ) : null
+  const Frame = railPage ? RailPage : 'main'
+  const Scroll = railPage ? RailPageScroll : 'section'
+
   return (
-    <main className="flex min-h-0 flex-1 flex-col bg-background">
+    <Frame
+      role={railPage ? 'main' : undefined}
+      className={railPage ? undefined : 'flex min-h-0 flex-1 flex-col bg-background'}
+    >
       {selectionMode ? (
         <SkillsSelectionHeader
           title={translate(
@@ -182,6 +215,7 @@ export default function SkillsPage(): React.JSX.Element {
           icon={<Trash2 className="size-4 shrink-0 text-muted-foreground" />}
           actionIcon={<Trash2 className="size-3.5" />}
           actionLabel={skillDeleteActionLabel(selectedSkillIds.size)}
+          refreshAction={refreshAction}
           destructive
           busy={deleteFlow.running}
           selectedCount={selectedSkillIds.size}
@@ -196,7 +230,8 @@ export default function SkillsPage(): React.JSX.Element {
         />
       ) : (
         <SkillsPageHeader
-          skillCount={skills.length}
+          skillCount={countKnown ? skills.length : null}
+          refreshAction={refreshAction}
           sourceEntries={sourceEntries}
           scannedSourceCount={scannedSkillSourceCount(sourceEntries)}
           hostLabel={hostLabel}
@@ -213,31 +248,24 @@ export default function SkillsPage(): React.JSX.Element {
         filters={filters}
         agentOptions={agentOptions}
         sourceCounts={sourceCounts}
-        totalCount={skills.length}
-        resultCount={visibleSkills.length}
+        totalCount={countKnown ? skills.length : null}
+        resultCount={countKnown ? visibleSkills.length : null}
         loading={loading}
         onFiltersChange={setFilters}
-        onRefresh={() => {
-          deleteFlow.reprobe()
-          void loadSkills()
-        }}
+        onRefresh={refresh}
       />
       {scanError ? (
-        <SkillsScanErrorBand
-          detail={scanError.detail}
-          disabled={loading}
-          onRetry={() => {
-            deleteFlow.reprobe()
-            void loadSkills()
-          }}
-        />
+        <SkillsScanErrorBand detail={scanError.detail} disabled={loading} onRetry={refresh} />
       ) : null}
       {deleteFlow.result ? (
         <SkillDeleteResultBand result={deleteFlow.result} onDismiss={deleteFlow.dismissResult} />
       ) : null}
 
-      <section className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
-        <div className={cn(SKILLS_PAGE_COLUMN, 'py-2')} data-skills-page-list="true">
+      <Scroll className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
+        <div
+          className={cn(railPage ? RAIL_PAGE_GUTTER_X : SKILLS_PAGE_COLUMN, 'py-2')}
+          data-skills-page-list="true"
+        >
           {loading && skills.length === 0 ? (
             <SkillsListSkeleton />
           ) : visibleSkills.length > 0 ? (
@@ -270,15 +298,10 @@ export default function SkillsPage(): React.JSX.Element {
           ) : skills.length > 0 ? (
             <SkillsNoMatchesState onClearFilters={() => setFilters(NO_FILTERS)} />
           ) : result ? (
-            <SkillsEmptyState
-              onRefresh={() => {
-                deleteFlow.reprobe()
-                void loadSkills()
-              }}
-            />
+            <SkillsEmptyState onRefresh={refresh} />
           ) : null}
         </div>
-      </section>
-    </main>
+      </Scroll>
+    </Frame>
   )
 }

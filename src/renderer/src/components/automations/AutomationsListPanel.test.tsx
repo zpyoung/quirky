@@ -10,7 +10,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { AutomationsListPanel } from './AutomationsListPanel'
+import { AutomationsListPanel, type AutomationsListPanelProps } from './AutomationsListPanel'
 import {
   buildAutomationListViewItems,
   EMPTY_AUTOMATION_LIST_FILTER,
@@ -83,6 +83,8 @@ function renderPanel(
     setActivePaneTab?: (tab: AutomationPaneTab) => void
     listSort?: AutomationListSort | null
     onListSortChange?: (field: AutomationListSortField) => void
+    rail?: AutomationsListPanelProps['rail']
+    onRefresh?: () => void
   } = {}
 ): void {
   const externalEntries = options.externalEntries ?? []
@@ -90,6 +92,7 @@ function renderPanel(
     root.render(
       <TooltipProvider>
         <AutomationsListPanel
+          rail={options.rail}
           hasListItems={rows.length > 0 || externalEntries.length > 0}
           hasFilteredListItems={rows.length > 0 || externalEntries.length > 0}
           listFilter={EMPTY_AUTOMATION_LIST_FILTER}
@@ -135,7 +138,7 @@ function renderPanel(
           requestExternalAction={() => undefined}
           openCreateDialog={() => undefined}
           onOpenDetail={options.onOpenDetail ?? (() => undefined)}
-          onRefresh={() => undefined}
+          onRefresh={options.onRefresh ?? (() => undefined)}
           isRefreshing={false}
         />
       </TooltipProvider>
@@ -166,6 +169,41 @@ describe('AutomationsListPanel search field persistence', () => {
     expect(searchField()).toBe(before)
     expect(searchField()?.value).toBe('night')
     expect(document.activeElement).toBe(before)
+  })
+
+  it('keeps the query and caret as a rail page goes from loading to failure and retry', () => {
+    const coldLoad = { count: null, projectCount: null, loading: true, loadError: null }
+    const recovered = makeAutomationListRow({
+      automation: makeAutomation({ name: 'Nightly audit' })
+    })
+    renderPanel([], 'night', undefined, null, { rail: coldLoad })
+    const input = searchField()
+    input?.focus()
+    expect(container.querySelector('[aria-label="Loading automations"]')).not.toBeNull()
+    expect(container.querySelector('[data-empty-state]')).toBeNull()
+
+    const onRefresh = (): void => {
+      renderPanel([recovered], 'night', undefined, null, {
+        rail: { count: 1, projectCount: 1, loading: false, loadError: null }
+      })
+    }
+    renderPanel([], 'night', undefined, null, {
+      rail: { ...coldLoad, loading: false, loadError: 'Desktop host did not answer.' },
+      onRefresh
+    })
+    expect(document.activeElement).toBe(input)
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      'Desktop host did not answer.'
+    )
+    expect(container.querySelector('[data-empty-state]')).toBeNull()
+
+    const retry = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Retry'
+    )
+    retry?.click()
+    expect(container.textContent).toContain('Nightly audit')
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(searchField()).toBe(input)
   })
 })
 
