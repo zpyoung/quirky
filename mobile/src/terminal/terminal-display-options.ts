@@ -20,7 +20,9 @@ export function mobileTerminalHostSettings(value: unknown): MobileTerminalHostSe
   }
 }
 
-export const TERMINAL_FONT_FAMILIES = ['System', 'Menlo', 'Monaco', 'Courier New', 'Roboto Mono'] as const
+export const TERMINAL_FONT_FAMILIES = [
+  'System', 'Menlo', 'Monaco', 'Courier New', 'Roboto Mono', 'JetBrains Mono', 'Fira Code', 'Geist Mono'
+] as const
 export type TerminalFontFamily = (typeof TERMINAL_FONT_FAMILIES)[number]
 export type TerminalFontStyle = { family: TerminalFontFamily; lineHeight: number; weight: 300 | 400 | 500 | 600 }
 
