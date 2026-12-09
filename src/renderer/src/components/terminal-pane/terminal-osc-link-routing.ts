@@ -1,4 +1,5 @@
 import { resolveTerminalFileLinkText } from '@/lib/terminal-links'
+import { splitPathLineHash } from '../../../../shared/file-link-location'
 import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
 import type { LinkHandlerDeps } from './terminal-link-handlers'
 import { resolveTerminalFileUrlTarget } from '../../../../shared/terminal-file-url-target'
@@ -57,14 +58,18 @@ export function handleOscLink(
   }
 
   const openDetectedPathLink = (): boolean => {
-    const resolved = resolveTerminalFileLinkText(
-      rawText,
+    const lineHash = splitPathLineHash(rawText)
+    const resolvedPath = resolveTerminalFileLinkText(
+      lineHash?.pathText ?? rawText,
       deps.startupCwd || deps.worktreePath,
       deps.terminalHomePath
     )
-    if (!resolved) {
+    if (!resolvedPath) {
       return false
     }
+    const resolved = lineHash
+      ? { ...resolvedPath, line: lineHash.line, column: lineHash.column }
+      : resolvedPath
     return finish(
       handleTerminalFileLink(
         resolved.absolutePath,

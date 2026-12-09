@@ -32,6 +32,15 @@ export function parseLineHashFragment(hash: string): LineHashLocation | null {
   return parseLineColumn(match[1], match[2])
 }
 
+/** Splits a trailing `#L<line>` fragment off a plain path; other `#` stay filename characters. */
+export function splitPathLineHash(
+  pathText: string
+): ({ pathText: string } & LineHashLocation) | null {
+  const hashIndex = pathText.lastIndexOf('#')
+  const location = hashIndex > 0 ? parseLineHashFragment(pathText.slice(hashIndex)) : null
+  return location ? { pathText: pathText.slice(0, hashIndex), ...location } : null
+}
+
 export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | null {
   const match = /^(.*?)(?::(\d+))?(?::(\d+))?$/.exec(value)
   const pathText = match?.[1]
