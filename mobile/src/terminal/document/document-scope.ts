@@ -165,6 +165,8 @@ export type TerminalDocumentState = {
   surface: HTMLElement | null
   /** `surface-swap`: the terminal of a hidden replacement surface that has not committed. */
   pendingTerm: TerminalDocumentTerminal | null
+  /** `terminal-init`: the anchor the pending replay will restore; null after a clear or an alternate-screen snapshot. */
+  pendingReplayScrollAnchorRows: number | null
   /** `surface-swap`: the terminal the committed surface is showing. */
   committedTerm: TerminalDocumentTerminal | null
   /** `terminal-init`: the terminal built before ready, until the first init reuses it. */
@@ -321,6 +323,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     bottomRowBackdrop: '',
     surface: null,
     pendingTerm: null,
+    pendingReplayScrollAnchorRows: null,
     committedTerm: null,
     provisionalTerm: null,
     committedSurface: null,
