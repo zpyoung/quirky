@@ -1,5 +1,9 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  AGENT_PROMPT_SUBMIT,
+  buildAgentPromptPasteBytes
+} from '../../../shared/agent-prompt-injection'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { createAgentPromptSubmissionRuntime } from '../agent-prompt-submission-runtime-test-fixture'
 import { OrchestrationDb } from '../orchestration/db'
@@ -118,7 +122,13 @@ describe('durable terminal prompt delivery receipts', () => {
           }
         }
       })
-      expect(harness.writes.filter((data) => data === '\r')).toHaveLength(1)
+      if (agent === 'omp') {
+        expect(harness.writes).toEqual([
+          `${buildAgentPromptPasteBytes('review this')}${AGENT_PROMPT_SUBMIT}`
+        ])
+      } else {
+        expect(harness.writes.filter((data) => data === AGENT_PROMPT_SUBMIT)).toHaveLength(1)
+      }
       harness.db.close()
     }
   )
