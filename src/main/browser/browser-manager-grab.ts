@@ -102,14 +102,18 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     this.dropGrabPicker(browserTabId, 'user', false)
     if (!enabled) {
       // A clean acknowledgement waits for the guest to remove its overlay, not just the waiter.
-      if (previous && previous.guest !== guest) this.removeGrabOverlay(previous.guest, previous.id)
+      if (previous && previous.guest !== guest) {
+        this.removeGrabOverlay(previous.guest, previous.id)
+      }
       try {
         return (await guest.executeJavaScript(buildGuestOverlayScript('teardown'))) === true
       } catch {
         return false
       }
     }
-    if (previous && previous.guest !== guest) this.removeGrabOverlay(previous.guest, previous.id)
+    if (previous && previous.guest !== guest) {
+      this.removeGrabOverlay(previous.guest, previous.id)
+    }
     const id = randomUUID()
     const { onShortcut, paletteKeys = false, scoped = false } = options
     const picker: GrabPicker = {
@@ -122,7 +126,9 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
       stopKeys: null,
       onRetired: options.onRetired,
       stopDocument: subscribeToGrabDocumentEnd(guest, (reason) => {
-        if (this.grabPickers.get(browserTabId) === picker) this.cancelGrabOp(browserTabId, reason)
+        if (this.grabPickers.get(browserTabId) === picker) {
+          this.cancelGrabOp(browserTabId, reason)
+        }
       })
     }
     this.grabPickers.set(browserTabId, picker)
@@ -147,7 +153,9 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
             paletteKeys,
             send: onShortcut,
             confirm: (additive) => {
-              if (!this.hasActiveGrabOp(browserTabId)) return false
+              if (!this.hasActiveGrabOp(browserTabId)) {
+                return false
+              }
               void guest
                 .executeJavaScript(
                   buildGuestOverlayScript('confirm', {
@@ -163,7 +171,9 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
         return true
       }
     } catch {}
-    if (this.grabPickers.get(browserTabId) === picker) this.cancelGrabOp(browserTabId, 'user')
+    if (this.grabPickers.get(browserTabId) === picker) {
+      this.cancelGrabOp(browserTabId, 'user')
+    }
     return false
   }
 
@@ -173,7 +183,9 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     guest: Electron.WebContents,
     signal?: AbortSignal
   ): Promise<BrowserGrabResult> {
-    if (signal?.aborted) return { opId, kind: 'cancelled', reason: 'user' }
+    if (signal?.aborted) {
+      return { opId, kind: 'cancelled', reason: 'user' }
+    }
     const candidate = this.grabPickers.get(browserTabId)
     const picker = candidate?.guest === guest ? candidate : undefined
     const generation = picker ? ++picker.waitGeneration : undefined
@@ -218,12 +230,18 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
   ): void {
     this.grabSessionController.cancelGrabOp(browserTabId, reason)
     const picker = this.grabPickers.get(browserTabId)
-    if (!picker) return
+    if (!picker) {
+      return
+    }
     this.grabPickers.delete(browserTabId)
     picker.stopDocument()
-    if (picker.ready) picker.onRetired?.()
+    if (picker.ready) {
+      picker.onRetired?.()
+    }
     picker.stopKeys?.()
-    if (teardown) this.removeGrabOverlay(picker.guest, picker.id)
+    if (teardown) {
+      this.removeGrabOverlay(picker.guest, picker.id)
+    }
   }
 
   private removeGrabOverlay(guest: Electron.WebContents, pickerId?: string): void {
@@ -241,8 +259,12 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     selectionId?: string
   ): Promise<BrowserGrabScreenshot | null> {
     const picker = this.grabPickers.get(browserTabId)
-    if (picker?.scoped && selectionId === undefined) return null
-    if (selectionId !== undefined && (!picker?.ready || picker.guest !== guest)) return null
+    if (picker?.scoped && selectionId === undefined) {
+      return null
+    }
+    if (selectionId !== undefined && (!picker?.ready || picker.guest !== guest)) {
+      return null
+    }
     const releasePaint = this.holdPaintForCapture(guest.id)
     try {
       return await captureGrabSelectionScreenshot(
@@ -275,7 +297,9 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     guest: Electron.WebContents
   ): Promise<boolean | null> {
     const picker = this.grabPickers.get(browserTabId)
-    if (!picker || picker.guest !== guest) return false
+    if (!picker || picker.guest !== guest) {
+      return false
+    }
     try {
       const present: unknown = await guest.executeJavaScript(
         buildGuestOverlayScript('present', {
@@ -296,10 +320,15 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     browserTabId: string,
     area: BrowserGrabLabelAvoidArea | null
   ): Promise<boolean> {
-    if (area) this.labelAreas.set(guest, area)
-    else this.labelAreas.delete(guest)
+    if (area) {
+      this.labelAreas.set(guest, area)
+    } else {
+      this.labelAreas.delete(guest)
+    }
     const picker = this.grabPickers.get(browserTabId)
-    if (!picker || picker.guest !== guest) return true
+    if (!picker || picker.guest !== guest) {
+      return true
+    }
     try {
       return (
         (await guest.executeJavaScript(
@@ -317,7 +346,9 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     direction?: BrowserDomNavDirection
   ): Promise<BrowserGrabPayload | null> {
     const picker = this.grabPickers.get(browserTabId)
-    if (direction !== undefined && (!picker?.ready || picker.guest !== guest)) return null
+    if (direction !== undefined && (!picker?.ready || picker.guest !== guest)) {
+      return null
+    }
     try {
       const raw: unknown = await guest.executeJavaScript(
         buildGuestOverlayScript(direction ? 'navigate' : 'extractHover', {

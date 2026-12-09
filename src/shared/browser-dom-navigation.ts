@@ -14,5 +14,7 @@ export function browserDomNavDirectionFromKey(key: string): BrowserDomNavDirecti
       return 'left'
     case 'ArrowRight':
       return 'right'
+    default:
+      return undefined
   }
 }

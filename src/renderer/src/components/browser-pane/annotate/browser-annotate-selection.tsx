@@ -21,7 +21,9 @@ export function BrowserAnnotateSelectionBar({
   selected: readonly BrowserGrabPayload[]
   actions: BrowserPageGrabAnnotations
 }) {
-  if (selected.length === 0) return null
+  if (selected.length === 0) {
+    return null
+  }
   const {
     removeSelectedElement,
     clearSelectedElements,
@@ -112,7 +114,9 @@ export function BrowserAnnotateSelectionOutlines({
   guestSurfaceRef: RefObject<OverlayRectSource | null>
   viewport: BrowserOverlayViewport
 }) {
-  if (selected.length === 0) return null
+  if (selected.length === 0) {
+    return null
+  }
   const container = containerRef.current?.getBoundingClientRect()
   const surface = guestSurfaceRef.current?.getBoundingClientRect()
   const sharedViewport = forgetBrowserOverlayTarget(viewport)

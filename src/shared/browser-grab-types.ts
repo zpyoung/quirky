@@ -185,7 +185,9 @@ export type BrowserSetGrabLabelAvoidAreaArgs = {
 export function parseGrabLabelAvoidArea(
   value: unknown
 ): BrowserGrabLabelAvoidArea | null | undefined {
-  if (value === null) return null
+  if (value === null) {
+    return null
+  }
   if (
     !value ||
     typeof value !== 'object' ||
@@ -197,8 +199,9 @@ export function parseGrabLabelAvoidArea(
       'frameWidth' in value &&
       'frameHeight' in value
     )
-  )
+  ) {
     return undefined
+  }
   const { x, y, width, height, frameWidth, frameHeight } = value
   const bounded = (n: unknown): n is number => typeof n === 'number' && Math.abs(n) <= 100_000
   return bounded(x) &&

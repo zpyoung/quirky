@@ -91,7 +91,9 @@ export function useBrowserAnnotatePalette({
 
   const close = useCallback(() => {
     cancelPendingBrowserCapture()
-    if (markup?.isActive) leaveDrawing()
+    if (markup?.isActive) {
+      leaveDrawing()
+    }
     setSeeThrough(false)
   }, [cancelPendingBrowserCapture, leaveDrawing, markup?.isActive])
 

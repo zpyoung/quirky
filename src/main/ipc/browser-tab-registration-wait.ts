@@ -24,7 +24,9 @@ function waitForRegistrationSet(
   }
   const remove = (): void => {
     registrationResolvers.delete(resolveRegistration)
-    if (registrationResolvers.size === 0) onEmpty()
+    if (registrationResolvers.size === 0) {
+      onEmpty()
+    }
   }
   const abort = (): void => {
     remove()
@@ -36,8 +38,11 @@ function waitForRegistrationSet(
     reject(new Error('Tab registration timed out'))
   }, timeoutMs)
   registrationResolvers.add(resolveRegistration)
-  if (signal?.aborted) abort()
-  else signal?.addEventListener('abort', abort, { once: true })
+  if (signal?.aborted) {
+    abort()
+  } else {
+    signal?.addEventListener('abort', abort, { once: true })
+  }
   return promise
 }
 

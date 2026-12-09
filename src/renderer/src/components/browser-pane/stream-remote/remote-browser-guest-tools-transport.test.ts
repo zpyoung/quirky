@@ -45,7 +45,9 @@ describe('streamed picker', () => {
     void queue.enqueue(() => blocker.promise)
     rpc.mockResolvedValue({ cancelled: true })
     const navigate = transport.navigateGrabSelection
-    if (!navigate) throw new Error('v2 picker must support navigation')
+    if (!navigate) {
+      throw new Error('v2 picker must support navigation')
+    }
 
     const first = navigate({ browserPageId: 'page', direction: 'up' })
     const second = navigate({ browserPageId: 'page', direction: 'right' })

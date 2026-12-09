@@ -132,7 +132,7 @@ export function BrowserAnnotatePalette({
         role="toolbar"
         data-browser-annotate-palette=""
         className={cn(
-          'absolute flex max-h-full w-max max-w-full flex-col gap-1 overflow-auto rounded-xl border border-border bg-popover/90 p-1 text-popover-foreground shadow-floating backdrop-blur-md',
+          'absolute flex max-h-full w-max max-w-full flex-col gap-1 overflow-auto scrollbar-sleek rounded-xl border border-border bg-popover/90 p-1 text-popover-foreground shadow-floating backdrop-blur-md',
           seeThrough ? 'pointer-events-none opacity-20' : 'pointer-events-auto'
         )}
         style={{
@@ -153,7 +153,9 @@ export function BrowserAnnotatePalette({
                 aria-label={translate('browser.annotatePalette.move', 'Move annotation tools')}
                 onDoubleClick={() => commit(DEFAULT_PALETTE_POSITION)}
                 onPointerDown={(event) => {
-                  if (event.button !== 0 || drag.current) return
+                  if (event.button !== 0 || drag.current) {
+                    return
+                  }
                   drag.current = {
                     id: event.pointerId,
                     x: event.clientX,
@@ -179,7 +181,9 @@ export function BrowserAnnotatePalette({
                 }}
                 onPointerUp={(event) => {
                   const start = drag.current
-                  if (start?.id !== event.pointerId) return
+                  if (start?.id !== event.pointerId) {
+                    return
+                  }
                   drag.current = null
                   setPreview(null)
                   const { travelX, travelY } = measureTravel()
@@ -213,7 +217,9 @@ export function BrowserAnnotatePalette({
                   }
                   const dx = event.key === 'ArrowLeft' ? -24 : event.key === 'ArrowRight' ? 24 : 0
                   const dy = event.key === 'ArrowUp' ? -24 : event.key === 'ArrowDown' ? 24 : 0
-                  if (!dx && !dy) return
+                  if (!dx && !dy) {
+                    return
+                  }
                   event.preventDefault()
                   event.stopPropagation()
                   if (!drag.current) {

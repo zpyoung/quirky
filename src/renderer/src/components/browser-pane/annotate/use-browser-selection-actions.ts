@@ -60,11 +60,17 @@ export function useBrowserSelectionActions({
               .join('\n\n')
       void window.api.ui.writeClipboardText(text).then(
         () => {
-          if (!grab.isCurrentOperationToken(token)) return
+          if (!grab.isCurrentOperationToken(token)) {
+            return
+          }
           if (cut) {
             updateSelectedPayloads((current) => (current === selectedPayloads ? [] : current))
-            if (pending && currentPending.current === pending) setPending(null)
-            if (grab.state === 'confirming') grab.rearm()
+            if (pending && currentPending.current === pending) {
+              setPending(null)
+            }
+            if (grab.state === 'confirming') {
+              grab.rearm()
+            }
           }
           showToast(
             cut

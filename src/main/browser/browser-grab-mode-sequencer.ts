@@ -40,25 +40,35 @@ function queueGrabOperation<T>(guest: Electron.WebContents, run: () => Promise<T
   )
   operations.set(guest, completion)
   return result.finally(() => {
-    if (operations.get(guest) === completion) operations.delete(guest)
+    if (operations.get(guest) === completion) {
+      operations.delete(guest)
+    }
   })
 }
 
 function endRequest(page: string, request: GrabRequest, reason?: BrowserGrabCancelReason): void {
-  if (requests.get(page) !== request) return
+  if (requests.get(page) !== request) {
+    return
+  }
   requests.delete(page)
   request.abort.abort()
   request.dispose()
-  if (reason && request.guest) browserManager.cancelGrabOp(page, reason)
+  if (reason && request.guest) {
+    browserManager.cancelGrabOp(page, reason)
+  }
 }
 
 export function resetGrabModeState(): void {
-  for (const [page, request] of requests) endRequest(page, request, 'evicted')
+  for (const [page, request] of requests) {
+    endRequest(page, request, 'evicted')
+  }
 }
 
 export function disposeGrabModeStateForPage(page: string): void {
   const request = requests.get(page)
-  if (request) endRequest(page, request, 'evicted')
+  if (request) {
+    endRequest(page, request, 'evicted')
+  }
 }
 
 type SetModeOptions = GrabRequestOptions & {
@@ -75,7 +85,9 @@ export async function setBrowserGrabMode(
   const { owner, requestId, signal, paletteKeys, onShortcut, waitForGuest, afterClean } = options
   const previous = requests.get(browserPageId)
   let guest = resolveGuest()
-  if (previous && !guest && previous.owner !== owner) return { ok: false, reason: 'not-authorized' }
+  if (previous && !guest && previous.owner !== owner) {
+    return { ok: false, reason: 'not-authorized' }
+  }
   if (
     !enabled &&
     !afterClean &&
@@ -84,8 +96,12 @@ export async function setBrowserGrabMode(
   ) {
     return { ok: true, clean: false }
   }
-  if (signal?.aborted) return { ok: false, reason: 'not-ready' }
-  if (previous) endRequest(browserPageId, previous, 'user')
+  if (signal?.aborted) {
+    return { ok: false, reason: 'not-ready' }
+  }
+  if (previous) {
+    endRequest(browserPageId, previous, 'user')
+  }
 
   const request: GrabRequest = {
     owner,
@@ -105,10 +121,14 @@ export async function setBrowserGrabMode(
   try {
     if (!guest && enabled && waitForGuest) {
       await waitForGuest(request.abort.signal)
-      if (!isCurrent()) return superseded()
+      if (!isCurrent()) {
+        return superseded()
+      }
       guest = resolveGuest()
     }
-    if (!guest) return enabled ? { ok: false, reason: 'not-ready' } : { ok: true }
+    if (!guest) {
+      return enabled ? { ok: false, reason: 'not-ready' } : { ok: true }
+    }
     const boundGuest = guest
     request.guest = boundGuest
     request.dispose = subscribeToGrabDocumentEnd(boundGuest, (reason) =>
@@ -117,25 +137,35 @@ export async function setBrowserGrabMode(
     const canRun = (): boolean =>
       isCurrent() && resolveGuest() === boundGuest && !boundGuest.isDestroyed()
     return await queueGrabOperation<BrowserSetGrabModeResult>(boundGuest, async () => {
-      if (!canRun()) return superseded()
+      if (!canRun()) {
+        return superseded()
+      }
       const success = await browserManager.setGrabMode(browserPageId, enabled, boundGuest, {
         scoped: requestId !== undefined,
         paletteKeys: paletteKeys ?? requestId !== undefined,
         onShortcut,
         onRetired: () => endRequest(browserPageId, request)
       })
-      if (!canRun()) return superseded()
-      if (!success) return { ok: false, reason: 'injection-failed' }
+      if (!canRun()) {
+        return superseded()
+      }
+      if (!success) {
+        return { ok: false, reason: 'injection-failed' }
+      }
       if (enabled) {
         keepPicker = true
         return { ok: true }
       }
-      if (afterClean && (!(await afterClean(boundGuest, canRun)) || !canRun())) return superseded()
+      if (afterClean && (!(await afterClean(boundGuest, canRun)) || !canRun())) {
+        return superseded()
+      }
       return requestId === undefined ? { ok: true } : { ok: true, clean: true }
     })
   } finally {
     signal?.removeEventListener('abort', abort)
-    if (!keepPicker) endRequest(browserPageId, request, 'user')
+    if (!keepPicker) {
+      endRequest(browserPageId, request, 'user')
+    }
   }
 }
 
@@ -147,11 +177,15 @@ export function cancelBrowserGrabMode(
 ): boolean {
   const request = requests.get(page)
   if (request) {
-    if (request.owner !== owner || request.id !== requestId) return false
+    if (request.owner !== owner || request.id !== requestId) {
+      return false
+    }
     endRequest(page, request, 'user')
     return true
   }
-  if (requestId !== undefined || !resolveGuest()) return false
+  if (requestId !== undefined || !resolveGuest()) {
+    return false
+  }
   browserManager.cancelGrabOp(page, 'user')
   return true
 }
@@ -170,8 +204,9 @@ export async function awaitBrowserGrabSelection(
       current.id !== options.requestId ||
       current.guest !== guest ||
       !browserManager.hasGrabPicker(page, guest)
-    )
+    ) {
       return { opId, kind: 'cancelled', reason: 'navigation' }
+    }
   }
   return browserManager.awaitGrabSelection(page, opId, guest, options.signal)
 }
@@ -205,7 +240,9 @@ export async function captureBrowserGrabSelection(
   })
   try {
     return await queueGrabOperation(guest, async () => {
-      if (!sameDocument || resolveGuest() !== guest) return null
+      if (!sameDocument || resolveGuest() !== guest) {
+        return null
+      }
       const capture = await browserManager.captureSelectionScreenshot(
         page,
         rect,

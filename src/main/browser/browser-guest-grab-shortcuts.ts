@@ -97,16 +97,21 @@ export function setupGrabActionForwarding({
     }
   }
   const onInput = (event: Electron.Event, input: Electron.Input): void => {
-    if (isAgentInjectingInput(guest)) return
+    if (isAgentInjectingInput(guest)) {
+      return
+    }
     if (paletteKeys && input.key === 'Alt') {
-      if (input.type === 'keyUp') releaseAlt()
-      else if (input.type === 'keyDown' && !altHeld && !input.meta && !input.control) {
+      if (input.type === 'keyUp') {
+        releaseAlt()
+      } else if (input.type === 'keyDown' && !altHeld && !input.meta && !input.control) {
         altHeld = true
         send('alt-down')
       }
       return
     }
-    if (input.type !== 'keyDown' || input.alt || input.isComposing) return
+    if (input.type !== 'keyDown' || input.alt || input.isComposing) {
+      return
+    }
 
     const key = browserGuestToolKeyFromEvent(input)
     if (
@@ -116,7 +121,9 @@ export function setupGrabActionForwarding({
       !input.shift &&
       (key === 'c' || key === 'x')
     ) {
-      if (input.isAutoRepeat) return
+      if (input.isAutoRepeat) {
+        return
+      }
       // Native editing and a page text selection take priority over Grab's clipboard actions.
       void guest
         .executeJavaScript(PAGE_CLIPBOARD_AVAILABLE)
@@ -137,7 +144,9 @@ export function setupGrabActionForwarding({
       event.preventDefault()
       return
     }
-    if (input.meta || input.control || input.shift) return
+    if (input.meta || input.control || input.shift) {
+      return
+    }
 
     const direction = paletteKeys ? browserDomNavDirectionFromKey(input.key) : undefined
     if (direction) {
@@ -145,7 +154,9 @@ export function setupGrabActionForwarding({
       send(direction)
     } else if (isBrowserGuestToolKey(key) && (paletteKeys || isBrowserGrabActionKey(key))) {
       event.preventDefault()
-      if (!input.isAutoRepeat) send(key)
+      if (!input.isAutoRepeat) {
+        send(key)
+      }
     }
   }
   guest.on('before-input-event', onInput)

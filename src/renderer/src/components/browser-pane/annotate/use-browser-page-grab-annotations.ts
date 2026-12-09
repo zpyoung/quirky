@@ -188,7 +188,9 @@ export function useBrowserPageGrabAnnotations({
   })
   const openSelectionAnnotation = useCallback(() => {
     const payload = grab.selectedPayloads.at(-1)
-    if (!payload) return
+    if (!payload) {
+      return
+    }
     if (isBrowserAnnotationPageFull(browserAnnotationsLengthRef.current)) {
       showGrabToast(browserAnnotationLimitMessage(), 'error', payload)
       return
@@ -197,7 +199,9 @@ export function useBrowserPageGrabAnnotations({
   }, [grab.selectedPayloads, setPending, showGrabToast])
   const handleSelectionKey = useCallback(
     (key: BrowserGrabActionShortcutArgs['key'] | 'copy') => {
-      if (key === 'copy' || key === 'cut') return selection.copy(key === 'cut')
+      if (key === 'copy' || key === 'cut') {
+        return selection.copy(key === 'cut')
+      }
       if (key === 'up' || key === 'down' || key === 'left' || key === 'right') {
         return selection.navigate(key)
       }
@@ -353,7 +357,9 @@ export function useBrowserPageGrabAnnotations({
       setPendingAnnotationPayload(null)
       grab.updateSelectedPayloads(() => [])
       showGrabToast(annotationAddedGrabToastMessage(), 'success', payload)
-      if (grab.state === 'confirming') grab.rearm()
+      if (grab.state === 'confirming') {
+        grab.rearm()
+      }
     },
     [addBrowserPageAnnotation, browserTabId, grab, recordFeatureInteraction, showGrabToast]
   )
