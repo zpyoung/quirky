@@ -41,7 +41,7 @@ describe('QuirkyRuntimeService', () => {
         headless: true,
         clientHostingWithoutEngine: true,
         isAvailable: () => available,
-        supportsGoogleCookieClear: supported === undefined ? undefined : () => supported
+        supportsEngineCapability: supported === undefined ? undefined : () => supported
       })
       const runtime = createRuntime()
       const capabilities = runtime.getStatus().capabilities ?? []

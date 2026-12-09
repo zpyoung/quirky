@@ -6,10 +6,14 @@
 import { session, type Cookie, type Session } from 'electron'
 import {
   canSealSessionCookies,
+  hasSessionCookieClearMarker,
+  hasSessionCookieSnapshotFile,
   isSavedSessionCookie,
   readSessionCookieSnapshot,
+  removeSessionCookieClearMarker,
   removeSessionCookieSnapshot,
   sessionCookieSnapshotPath,
+  writeSessionCookieClearMarker,
   writeSessionCookieSnapshot,
   type SavedSessionCookie
 } from './browser-session-cookie-snapshot-file'
@@ -157,9 +161,15 @@ async function restoreCookies(
   tracker: SessionCookieTracker,
   saved: readonly SavedSessionCookie[]
 ): Promise<void> {
+  if (!isCurrent(tracker)) {
+    return
+  }
   // A cookie the jar already holds is newer than the file: a restored tab or an import beat us to it.
   const present = new Set((await tracker.target.cookies.get({})).map(scopeKey))
   for (const cookie of saved) {
+    if (!isCurrent(tracker)) {
+      return
+    }
     if (present.has(scopeKey(cookie))) {
       continue
     }
@@ -182,6 +192,14 @@ async function restoreCookies(
 
 async function readAndRestore(tracker: SessionCookieTracker): Promise<void> {
   try {
+    if (await hasSessionCookieClearMarker(tracker.filePath)) {
+      if (await hasSessionCookieSnapshotFile(tracker.filePath)) {
+        // A full clear ran while the snapshot was unread: honor the marker without deleting the file.
+        tracker.fileUnread = true
+        return
+      }
+      await removeSessionCookieClearMarker(tracker.filePath).catch(() => {})
+    }
     const snapshot = await readSessionCookieSnapshot(tracker.filePath)
     if (snapshot === null) {
       tracker.fileUnread = true
@@ -251,7 +269,14 @@ function track(partition: string): SessionCookieTracker {
 
 /** Starts tracking the partition and puts its saved session cookies back; safe to call again. */
 export function restoreBrowserSessionCookiesForPartition(partition: string): Promise<void> {
-  if (!isPersistentPartition(partition) || quitting) {
+  if (!isPersistentPartition(partition)) {
+    return Promise.resolve()
+  }
+  const existing = trackers.get(partition)
+  if (existing) {
+    return existing.restored
+  }
+  if (quitting) {
     return Promise.resolve()
   }
   try {
@@ -274,26 +299,124 @@ export async function forgetBrowserSessionCookies(partition: string): Promise<vo
       trackers.delete(partition)
       clearTimeout(tracker.timer ?? undefined)
       tracker.stopListening()
+      await tracker.restored
       await tracker.writes
     }
-    await removeSessionCookieSnapshot(sessionCookieSnapshotPath(partition))
+    const filePath = sessionCookieSnapshotPath(partition)
+    await removeSessionCookieSnapshot(filePath)
+    await removeSessionCookieClearMarker(filePath)
   } catch (error) {
     console.warn('[browser-session-cookies] Could not remove saved cookies:', error)
   }
 }
 
-/** Runs a cookie clear with the partition's saved sign-ins dropped first, so a crash mid-clear or a
- *  cookie the jar refused on restore can't bring cleared cookies back; tracking restarts from the live jar. */
+async function flushPartitionCookieStore(partition: string): Promise<void> {
+  await session.fromPartition(partition)?.cookies?.flushStore?.()
+}
+
+/**
+ * Runs a full cookie clear durably: awaits any in-flight launch restore first, flushes Chromium's
+ * cookie store, and persists the clear immediately so a crash right after cannot restore cleared
+ * cookies. An unreadable snapshot is never deleted or rewritten — a sibling `.cleared` marker
+ * suppresses future restores instead.
+ */
 export async function clearWithSessionCookieSnapshotReset<T>(
   partition: string,
   clear: () => Promise<T>
 ): Promise<T> {
-  await forgetBrowserSessionCookies(partition)
-  try {
-    return await clear()
-  } finally {
-    void restoreBrowserSessionCookiesForPartition(partition)
+  if (!isPersistentPartition(partition)) {
+    const result = await clear()
+    await flushPartitionCookieStore(partition)
+    return result
   }
+  await restoreBrowserSessionCookiesForPartition(partition)
+  const tracker = trackers.get(partition)
+  if (!tracker) {
+    const result = await clear()
+    await flushPartitionCookieStore(partition)
+    return result
+  }
+  return enqueueWrite(tracker, async () => {
+    clearTimeout(tracker.timer ?? undefined)
+    tracker.timer = null
+    const result = await clear()
+    await tracker.target.cookies?.flushStore?.()
+    tracker.unrestored = []
+    if (!isCurrent(tracker)) {
+      return result
+    }
+    if (tracker.fileUnread) {
+      await writeSessionCookieClearMarker(tracker.filePath)
+    } else {
+      await writeSessionCookieSnapshot(tracker.filePath, [])
+      tracker.savedKey = snapshotKey([])
+    }
+    clearTimeout(tracker.timer ?? undefined)
+    tracker.timer = null
+    return result
+  })
+}
+
+/**
+ * Runs a partial cookie clear (e.g. Google-only) durably: awaits launch restore, flushes Chromium's
+ * store, and rewrites the snapshot without the cleared cookies while keeping other sites' sign-ins.
+ * Returns `persisted: false` when the snapshot could not be read or updated so callers don't report
+ * a durable clear.
+ */
+export async function clearPartialWithSessionCookieSnapshot<T>(
+  partition: string,
+  options: {
+    match: (cookie: SavedSessionCookie) => boolean
+    shouldPersist?: (result: T) => boolean
+  },
+  clear: () => Promise<T>
+): Promise<{ result: T; persisted: boolean }> {
+  const shouldPersist = options.shouldPersist ?? (() => true)
+  if (!isPersistentPartition(partition)) {
+    const result = await clear()
+    await flushPartitionCookieStore(partition)
+    return { result, persisted: shouldPersist(result) }
+  }
+  await restoreBrowserSessionCookiesForPartition(partition)
+  const tracker = trackers.get(partition)
+  if (!tracker) {
+    const result = await clear()
+    await flushPartitionCookieStore(partition)
+    return { result, persisted: shouldPersist(result) }
+  }
+  return enqueueWrite(tracker, async () => {
+    clearTimeout(tracker.timer ?? undefined)
+    tracker.timer = null
+    const result = await clear()
+    if (!shouldPersist(result)) {
+      return { result, persisted: false }
+    }
+    await tracker.target.cookies?.flushStore?.()
+    if (!isCurrent(tracker)) {
+      return { result, persisted: false }
+    }
+    if (tracker.fileUnread) {
+      return { result, persisted: false }
+    }
+    tracker.unrestored = tracker.unrestored.filter((cookie) => !options.match(cookie))
+    try {
+      const remaining = await readLiveSessionCookies(tracker)
+      const key = snapshotKey(remaining)
+      if (key !== tracker.savedKey) {
+        if (remaining.length > 0 && !canSealSessionCookies()) {
+          return { result, persisted: false }
+        }
+        await writeSessionCookieSnapshot(tracker.filePath, remaining)
+        tracker.savedKey = key
+      }
+    } catch (error) {
+      console.warn('[browser-session-cookies] Partial clear save failed:', error)
+      return { result, persisted: false }
+    }
+    clearTimeout(tracker.timer ?? undefined)
+    tracker.timer = null
+    return { result, persisted: true }
+  })
 }
 
 /** Final save on quit: the live jar is the truth, so a cookie removed or rotated this run stays gone. */

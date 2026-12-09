@@ -4,17 +4,38 @@ import {
   importCookieFileIntoClientRoutePartition,
   importCookiesIntoClientRoutePartition
 } from '../browser/browser-client-route-cookie-import'
-import { clearClientRouteDefaultCookies } from '../browser/browser-client-route-cookie-clear'
-import { clientRouteCookieImportSources } from '../browser/client-route-cookie-import-source-store'
+import {
+  clientRouteCookieImportSources,
+  sshCookieImportRoute
+} from '../browser/client-route-cookie-import-source-store'
 import { pickCookieFile } from '../browser/browser-cookie-import'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+
+type ClientHostCookieImportTargetArgs = {
+  environmentId: string
+  profileId: string
+  /** The server's metadata for profileId; checked in main like page creation checks it. */
+  profile?: unknown
+  /** Set when a page imports into its own jar. */
+  browserPageId?: unknown
+}
+
+function clientHostCookieImportTarget(args: ClientHostCookieImportTargetArgs) {
+  return {
+    environmentId: args.environmentId,
+    browserProfileId: args.profileId,
+    ...(args.profile ? { profile: args.profile } : {}),
+    ...(typeof args.browserPageId === 'string' && args.browserPageId.length > 0
+      ? { browserPageId: args.browserPageId }
+      : {})
+  }
+}
 
 export function registerClientHostCookieImportHandlers(): void {
   for (const channel of [
     'browser:session:importFromBrowserForClientHost',
     'browser:session:importCookiesForClientHost',
-    'browser:session:clientRouteImportSources',
-    'browser:session:clearDefaultCookiesForClientHost'
+    'browser:session:clientRouteImportSources'
   ]) {
     ipcMain.removeHandler(channel)
   }
@@ -25,9 +46,7 @@ export function registerClientHostCookieImportHandlers(): void {
     'browser:session:importFromBrowserForClientHost',
     async (
       event,
-      args: {
-        environmentId: string
-        profileId: string
+      args: ClientHostCookieImportTargetArgs & {
         browserFamily: string
         browserProfile?: string
       }
@@ -36,8 +55,7 @@ export function registerClientHostCookieImportHandlers(): void {
         return { ok: false, reason: 'Not authorized' }
       }
       return importCookiesIntoClientRoutePartition({
-        environmentId: args.environmentId,
-        browserProfileId: args.profileId,
+        ...clientHostCookieImportTarget(args),
         browserFamily: args.browserFamily,
         browserProfile: args.browserProfile
       })
@@ -49,39 +67,32 @@ export function registerClientHostCookieImportHandlers(): void {
     'browser:session:importCookiesForClientHost',
     async (
       event,
-      args: { environmentId: string; profileId: string }
+      args: ClientHostCookieImportTargetArgs
     ): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return { ok: false, reason: 'Not authorized' }
       }
       const parent = BrowserWindow.fromWebContents(event.sender)
-      return importCookieFileIntoClientRoutePartition(
-        { environmentId: args.environmentId, browserProfileId: args.profileId },
-        () => pickCookieFile(parent)
+      return importCookieFileIntoClientRoutePartition(clientHostCookieImportTarget(args), () =>
+        pickCookieFile(parent)
       )
     }
   )
 
   // Why: the server's profile records can't know what this desktop imported into
-  // its client-hosted jars; the settings view overlays these onto the RPC list.
+  // its client-hosted or SSH jars; the settings view overlays these onto the list.
   ipcMain.handle(
     'browser:session:clientRouteImportSources',
-    (event, args: { environmentId: string }) => {
-      if (!isTrustedBrowserRenderer(event.sender) || typeof args?.environmentId !== 'string') {
+    (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
         return {}
       }
-      return clientRouteCookieImportSources(args.environmentId)
-    }
-  )
-
-  // Clears the jar Settings import fills for this server's This-device pages.
-  ipcMain.handle(
-    'browser:session:clearDefaultCookiesForClientHost',
-    async (event, args: { environmentId: string }): Promise<boolean | null> => {
-      if (!isTrustedBrowserRenderer(event.sender) || typeof args?.environmentId !== 'string') {
-        return false
+      if (typeof args?.environmentId === 'string') {
+        return clientRouteCookieImportSources(args.environmentId)
       }
-      return clearClientRouteDefaultCookies(args.environmentId)
+      return typeof args?.sshTargetId === 'string'
+        ? clientRouteCookieImportSources(sshCookieImportRoute(args.sshTargetId))
+        : {}
     }
   )
 }

@@ -8,7 +8,7 @@ import { deleteManagedBrowserProfile } from '../browser/browser-managed-session-
 /** The desktop factory. Importing this file is what pulls in the Chromium browser cluster. */
 export function installElectronBrowserCommands(): void {
   setRuntimeBrowserCommandsFactory((host) => new RuntimeBrowserCommands(host), {
-    supportsGoogleCookieClear: () => true,
+    supportsEngineCapability: () => true,
     clientHosting: true
   })
   setBrowserHostClientProfileResolver((browserProfileId) => {

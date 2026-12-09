@@ -60,6 +60,7 @@ import type {
 import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult,
+  BrowserClientHostCookieImportArgs,
   BrowserCookieImportResult,
   BrowserProfileCookieImportArgs,
   BrowserLoadError,
@@ -249,16 +250,13 @@ export type BrowserApi = {
     args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
   ) => Promise<BrowserCookieImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
-  sessionImportFromBrowserForClientHost: (args: {
-    environmentId: string
-    profileId: string
-    browserFamily: string
-    browserProfile?: string
-  }) => Promise<BrowserCookieImportResult | null>
-  /** Import-source badges for one environment's client-hosted jars, keyed by profile id. */
-  sessionClientRouteImportSources: (args: {
-    environmentId: string
-  }) => Promise<Record<string, BrowserSessionProfileSource>>
+  sessionImportFromBrowserForClientHost: (
+    args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
+  ) => Promise<BrowserCookieImportResult | null>
+  /** Import-source badges for a paired server's or SSH host's jars on this desktop, keyed by profile id. */
+  sessionClientRouteImportSources: (
+    args: { environmentId: string } | { sshTargetId: string }
+  ) => Promise<Record<string, BrowserSessionProfileSource>>
   /** Remembered Allow and Block answers for one browser profile on this computer, by site. */
   sitePermissionsList: (args: { profileId: string }) => Promise<BrowserSitePermissionEntry[]>
   /** Null forgets the answer so the site is asked again; resolves the profile's updated list. */

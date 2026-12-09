@@ -1,14 +1,6 @@
 import { app, session, webContents, type Session, type WebContents } from 'electron'
 import { closeRouteGuest } from './browser-route-guest-guard'
-import { sshExecutionHostStorageIdentity } from './browser-execution-host-storage-identity'
-import {
-  deriveBrowserRoutePartition,
-  deriveLocalSshBrowserRoutePartitionStorageScope
-} from './browser-route-identity'
-import {
-  activeBrowserRoutePartitionQuirkyProfileId,
-  currentBrowserRoutePartitionBindingStore
-} from './browser-route-partition-binding-runtime'
+import { activeBrowserRoutePartitionQuirkyProfileId } from './browser-route-partition-binding-runtime'
 import {
   isBrowserRoutePartitionRetainedByAnyOwner,
   registerBrowserRoutePartitionRetentionProbe
@@ -21,13 +13,19 @@ import {
 import { enforceBrowserRouteWebRtcPolicy } from './browser-route-webrtc-policy'
 import { browserSessionRegistry } from './browser-session-registry'
 import {
+  bindLocalSshBrowserPartitionFor,
+  boundLocalSshBrowserPartitionsForProfile,
+  deriveLocalSshBrowserPartition,
+  localSshBrowserAuthorityConnectionIdentity
+} from './local-ssh-browser-partition-bindings'
+import { getSshTargetRegistryStore } from '../ssh/targets/ssh-target-registry'
+import {
   closeLocalSshBrowserRouteForTarget,
   probeLocalSshBrowserRouteForwarding,
   retainLocalSshBrowserRoute
 } from './local-ssh-browser-route'
 
-const AUTHORITY_CONNECTION_IDENTITY_TAG = 'quirky-local-ssh-browser'
-const AUTHORITY_CONNECTION_IDENTITY_VERSION = 1
+export { localSshBrowserAuthorityConnectionIdentity }
 
 type PreparedLocalSshPartition = {
   partition: string
@@ -46,19 +44,6 @@ type PendingLocalSshPartition = {
 const preparedByIdentityKey = new Map<string, PendingLocalSshPartition>()
 const preparedByPartition = new Map<string, PreparedLocalSshPartition>()
 const partitionBySession = new WeakMap<Session, string>()
-
-/**
- * Connection identity of the app's own SSH provider. Deliberately free of any
- * per-boot value: the same Quirky profile reaching the same SSH target must keep
- * reusing one partition, or cookies die on every restart.
- */
-export function localSshBrowserAuthorityConnectionIdentity(quirkyProfileId: string): string {
-  return JSON.stringify([
-    AUTHORITY_CONNECTION_IDENTITY_TAG,
-    AUTHORITY_CONNECTION_IDENTITY_VERSION,
-    quirkyProfileId
-  ])
-}
 
 export function isLocalSshBrowserPartition(partition: string): boolean {
   const prepared = preparedByPartition.get(partition)
@@ -84,19 +69,6 @@ export function preparedLocalSshBrowserPartition(
   }
   const { partition } = deriveLocalSshBrowserPartition(quirkyProfileId, targetId, browserProfileId)
   return isLocalSshBrowserPartition(partition) ? partition : null
-}
-
-function deriveLocalSshBrowserPartition(
-  quirkyProfileId: string,
-  targetId: string,
-  browserProfileId: string
-): ReturnType<typeof deriveBrowserRoutePartition> {
-  return deriveBrowserRoutePartition({
-    quirkyProfileId,
-    browserProfileId,
-    authorityConnectionIdentity: localSshBrowserAuthorityConnectionIdentity(quirkyProfileId),
-    executionHostIdentity: sshExecutionHostStorageIdentity(targetId)
-  })
 }
 
 export function localSshBrowserPartitionForSession(webSession: Session): string | null {
@@ -174,32 +146,11 @@ async function prepareFresh(
       throw new Error('browser_local_route_ssh_unavailable')
     }
   }
-  const derived = deriveLocalSshBrowserPartition(
+  const derived = bindLocalSshBrowserPartitionFor(
     quirkyProfileId,
     input.targetId,
     input.browserProfileId
   )
-  const bindings = currentBrowserRoutePartitionBindingStore({
-    isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
-  })
-  const persistedFingerprint = bindings.get(derived.partition)
-  if (persistedFingerprint === null) {
-    const evicted = bindings.set(
-      derived.partition,
-      derived.bindingFingerprint,
-      deriveLocalSshBrowserRoutePartitionStorageScope({ quirkyProfileId, targetId: input.targetId })
-    )
-    if (evicted.length > 0) {
-      void releaseEvictedBrowserRoutePartitionStorage(
-        evicted,
-        isBrowserRoutePartitionRetainedByAnyOwner
-      )
-    }
-  } else if (persistedFingerprint !== derived.bindingFingerprint) {
-    throw new Error('browser_route_partition_binding_conflict')
-  } else {
-    bindings.touch(derived.partition)
-  }
   storage.partition = derived.partition
   await prepareBrowserRouteSessionPolicy({
     partition: derived.partition,
@@ -315,6 +266,12 @@ browserSessionRegistry.onProfileDeleted = async (profileId) => {
   try {
     await releasePreparedPartitions((pending) => pending.browserProfileId === profileId, partitions)
   } finally {
+    // A jar an earlier launch or a Settings import bound has no prepared record; find it by host.
+    // Runs even when a prepared jar failed to release, so the profile's other jars still go.
+    const targetIds = (getSshTargetRegistryStore()?.listTargets() ?? []).map((target) => target.id)
+    for (const bound of boundLocalSshBrowserPartitionsForProfile(targetIds, profileId)) {
+      partitions.add(bound)
+    }
     await releaseEvictedBrowserRoutePartitionStorage(
       [...partitions],
       isBrowserRoutePartitionRetainedByAnyOwner

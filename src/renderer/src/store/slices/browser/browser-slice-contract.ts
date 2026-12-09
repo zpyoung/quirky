@@ -129,6 +129,13 @@ export type BrowserSshPageCookieImportRoute = {
   hostLabel: string
 }
 
+/** The jar a page's own import fills; Settings imports (no route) follow the Settings host instead. */
+export type BrowserPageCookieImportRoute =
+  | { kind: 'local' }
+  | ({ kind: 'ssh' } & BrowserSshPageCookieImportRoute)
+  /** A server's page this desktop hosts: its jar depends on the page's profile and network host. */
+  | { kind: 'client-host'; environmentId: string; browserPageId: string; hostLabel: string }
+
 export type BrowserSlice = {
   browserTabsByWorktree: Record<string, BrowserWorkspace[]>
   browserPagesByWorkspace: Record<string, BrowserPage[]>
@@ -268,9 +275,11 @@ export type BrowserSlice = {
     profiles: BrowserSessionProfile[]
     executorRuntimeId?: string
   }>
+  /** Creates on hostId's browser, or the Settings host's when omitted. */
   createBrowserSessionProfile: (
     scope: 'isolated' | 'imported',
-    label: string
+    label: string,
+    hostId?: ExecutionHostId
   ) => Promise<BrowserSessionProfile | null>
   deleteBrowserSessionProfile: (profileId: string) => Promise<boolean>
   /** A repo's or workspace's own local profile, at once; a placeholder until main first creates it. */
@@ -284,7 +293,7 @@ export type BrowserSlice = {
   managedBrowserProfileStatusById: Record<string, 'pending' | 'failed'>
   importCookiesToProfile: (
     profileId: string,
-    sshRoute?: BrowserSshPageCookieImportRoute | null
+    pageRoute?: BrowserPageCookieImportRoute | null
   ) => Promise<BrowserCookieImportExecutionResult>
   clearBrowserSessionImportState: () => void
   detectedBrowsers: {
@@ -302,9 +311,16 @@ export type BrowserSlice = {
     profileId: string,
     browserFamily: string,
     browserProfile?: string,
-    sshRoute?: BrowserSshPageCookieImportRoute | null
+    pageRoute?: BrowserPageCookieImportRoute | null
   ) => Promise<BrowserCookieImportExecutionResult>
-  clearDefaultSessionCookies: () => Promise<boolean>
+  /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
+  clearBrowserProfileCookies: (target: {
+    hostId: ExecutionHostId
+    profileId: string
+    pairingRevision?: number
+    /** The paired server advertises browser.profile-cookie-clear.v1. */
+    serverClearsAnyProfile?: boolean
+  }) => Promise<boolean>
   browserUrlHistory: BrowserHistoryEntry[]
   /** A load or route change counts one visit; a title or icon refresh (bump: false) only renames the row. */
   addBrowserHistoryEntry: (

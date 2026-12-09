@@ -17,7 +17,8 @@ export type QuirkydBrowserProvider = {
   kind: 'electron' | 'chromium'
   factory: RuntimeBrowserCommandsFactory
   isAvailable(): boolean
-  supportsGoogleCookieClear?(): boolean
+  /** Engine-served capabilities, such as the cookie clears, that an older browser engine lacks. */
+  supportsEngineCapability?(capability: string): boolean
   stop(): Promise<void>
 }
 
@@ -178,7 +179,7 @@ async function startElectronServeProvider(
   })
   return {
     kind: 'electron',
-    supportsGoogleCookieClear: () => processHandle.supportsGoogleCookieClear(),
+    supportsEngineCapability: (capability) => processHandle.supportsEngineCapability(capability),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),
     stop: async () => {

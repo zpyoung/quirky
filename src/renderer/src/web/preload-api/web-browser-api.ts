@@ -104,10 +104,11 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
       }),
     sessionGoogleCookieClearTarget: () => Promise.resolve(null),
     sessionClearGoogleCookies: () => Promise.resolve('unverified' as const),
-    sessionClearDefaultCookies: () => Promise.resolve(false),
+    sessionClearCookies: () => Promise.resolve(false),
     sitePermissionsList: () => Promise.resolve([]),
     sitePermissionsSet: () => Promise.resolve([]),
-    sessionClearDefaultCookiesForClientHost: () => Promise.resolve(null),
+    sessionClearCookiesForClientHost: () => Promise.resolve(null),
+    sessionClearCookiesForSshHost: () => Promise.resolve(false),
     notifyActiveTabChanged: () => Promise.resolve(false)
   } as unknown as NonNullable<Partial<PreloadApi>['browser']>
 }

@@ -5,12 +5,23 @@ import type * as SessionCookiePersistenceModule from './browser-session-cookie-p
 
 const mocks = vi.hoisted(() => {
   const files = new Map<string, unknown[]>()
+  const clearMarkers = new Set<string>()
   const unreadable = new Set<string>()
+  let readGate: (() => Promise<void>) | null = null
   return {
     files,
+    clearMarkers,
     unreadable,
     sessions: new Map<string, unknown>(),
-    sealable: { value: true }
+    sealable: { value: true },
+    setReadGate: (gate: (() => Promise<void>) | null) => {
+      readGate = gate
+    },
+    waitReadGate: async () => {
+      if (readGate) {
+        await readGate()
+      }
+    }
   }
 })
 
@@ -23,8 +34,10 @@ vi.mock('./browser-session-cookie-snapshot-file', async (importOriginal) => {
     ...original,
     sessionCookieSnapshotPath: (partition: string) => `/snapshots/${partition}.json`,
     canSealSessionCookies: () => mocks.sealable.value,
-    readSessionCookieSnapshot: async (filePath: string) =>
-      mocks.unreadable.has(filePath) ? null : (mocks.files.get(filePath) ?? []),
+    readSessionCookieSnapshot: async (filePath: string) => {
+      await mocks.waitReadGate()
+      return mocks.unreadable.has(filePath) ? null : (mocks.files.get(filePath) ?? [])
+    },
     writeSessionCookieSnapshot: async (filePath: string, cookies: unknown[]) => {
       if (cookies.length === 0) {
         mocks.files.delete(filePath)
@@ -34,6 +47,15 @@ vi.mock('./browser-session-cookie-snapshot-file', async (importOriginal) => {
     },
     removeSessionCookieSnapshot: async (filePath: string) => {
       mocks.files.delete(filePath)
+    },
+    hasSessionCookieSnapshotFile: async (filePath: string) =>
+      mocks.files.has(filePath) || mocks.unreadable.has(filePath),
+    hasSessionCookieClearMarker: async (filePath: string) => mocks.clearMarkers.has(filePath),
+    writeSessionCookieClearMarker: async (filePath: string) => {
+      mocks.clearMarkers.add(filePath)
+    },
+    removeSessionCookieClearMarker: async (filePath: string) => {
+      mocks.clearMarkers.delete(filePath)
     }
   }
 })
@@ -42,11 +64,11 @@ let persistence: typeof SessionCookiePersistenceModule
 
 type LiveCookie = SavedSessionCookie & { session: true }
 
-function savedCookie(name: string, value = 'v'): SavedSessionCookie {
+function savedCookie(name: string, value = 'v', domain = 'example.test'): SavedSessionCookie {
   return {
     name,
     value,
-    domain: 'example.test',
+    domain,
     hostOnly: true,
     path: '/',
     secure: true,
@@ -63,9 +85,11 @@ function fakeSession(initial: SavedSessionCookie[] = []) {
     listeners,
     cookies: {
       get: vi.fn(async () => jar),
-      set: vi.fn(async (details: { name: string; value: string }) => {
-        jar.push({ ...savedCookie(details.name, details.value), session: true })
+      set: vi.fn(async (details: { name: string; value: string; url?: string }) => {
+        const domain = details.url ? new URL(details.url).hostname : 'example.test'
+        jar.push({ ...savedCookie(details.name, details.value, domain), session: true })
       }),
+      flushStore: vi.fn(async () => {}),
       on: vi.fn((_event: string, listener: (...args: unknown[]) => void) =>
         listeners.add(listener)
       ),
@@ -86,9 +110,11 @@ describe('browser session cookie persistence', () => {
     persistence = await import('./browser-session-cookie-persistence')
     vi.useFakeTimers()
     mocks.files.clear()
+    mocks.clearMarkers.clear()
     mocks.unreadable.clear()
     mocks.sessions.clear()
     mocks.sealable.value = true
+    mocks.setReadGate(null)
   })
   afterEach(async () => {
     await persistence.forgetBrowserSessionCookies(PARTITION)
@@ -137,5 +163,130 @@ describe('browser session cookie persistence', () => {
     await persistence.flushBrowserSessionCookiesOnQuit()
     expect(mocks.files.has(FILE)).toBe(false)
     expect(target.listeners.size).toBe(0)
+  })
+
+  it('flushes Chromium and removes the saved snapshot immediately on a full clear so a crash keeps cookies cleared', async () => {
+    const target = fakeSession()
+    mocks.sessions.set(PARTITION, target)
+    mocks.files.set(FILE, [savedCookie('sid')])
+    await persistence.restoreBrowserSessionCookiesForPartition(PARTITION)
+    expect(target.jar.map((cookie) => cookie.name)).toEqual(['sid'])
+
+    await persistence.clearWithSessionCookieSnapshotReset(PARTITION, async () => {
+      target.jar.length = 0
+    })
+
+    // No timer advance and no quit flush — simulate an immediate crash right after the clear.
+    expect(target.cookies.flushStore).toHaveBeenCalledTimes(1)
+    expect(mocks.files.has(FILE)).toBe(false)
+  })
+
+  it('waits for an in-flight launch restore before running a cookie clear', async () => {
+    const target = fakeSession()
+    mocks.sessions.set(PARTITION, target)
+    mocks.files.set(FILE, [savedCookie('sid')])
+
+    let releaseRead!: () => void
+    mocks.setReadGate(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseRead = resolve
+        })
+    )
+
+    const restorePromise = persistence.restoreBrowserSessionCookiesForPartition(PARTITION)
+    let clearRan = false
+    const clearPromise = persistence.clearWithSessionCookieSnapshotReset(PARTITION, async () => {
+      clearRan = true
+      expect(target.jar.map((cookie) => cookie.name)).toEqual(['sid'])
+      target.jar.length = 0
+    })
+
+    await Promise.resolve()
+    expect(clearRan).toBe(false)
+
+    releaseRead()
+    await Promise.all([restorePromise, clearPromise])
+
+    expect(clearRan).toBe(true)
+    expect(target.jar).toEqual([])
+    expect(mocks.files.has(FILE)).toBe(false)
+  })
+
+  it('does not delete or overwrite an unreadable snapshot on a full clear, and suppresses restoring it on later launches', async () => {
+    const target = fakeSession([savedCookie('live')])
+    mocks.sessions.set(PARTITION, target)
+    mocks.unreadable.add(FILE)
+    mocks.files.set(FILE, [savedCookie('kept')])
+    await persistence.restoreBrowserSessionCookiesForPartition(PARTITION)
+
+    await persistence.clearWithSessionCookieSnapshotReset(PARTITION, async () => {
+      target.jar.length = 0
+    })
+
+    expect(mocks.files.get(FILE)).toEqual([savedCookie('kept')])
+    expect(mocks.clearMarkers.has(FILE)).toBe(true)
+    expect(target.cookies.flushStore).toHaveBeenCalledTimes(1)
+
+    // Simulate a restart where the previously unreadable file would now decrypt cleanly.
+    vi.resetModules()
+    persistence = await import('./browser-session-cookie-persistence')
+    mocks.unreadable.delete(FILE)
+    const restartedTarget = fakeSession()
+    mocks.sessions.set(PARTITION, restartedTarget)
+
+    await persistence.restoreBrowserSessionCookiesForPartition(PARTITION)
+    expect(restartedTarget.cookies.set).not.toHaveBeenCalled()
+    expect(restartedTarget.jar).toEqual([])
+    expect(mocks.files.get(FILE)).toEqual([savedCookie('kept')])
+  })
+
+  it('rewrites only cleared cookies on a partial clear and keeps other saved sign-ins across a crash', async () => {
+    const target = fakeSession()
+    mocks.sessions.set(PARTITION, target)
+    mocks.files.set(FILE, [
+      savedCookie('SID', 'g', 'google.com'),
+      savedCookie('gh', '1', 'github.com')
+    ])
+    await persistence.restoreBrowserSessionCookiesForPartition(PARTITION)
+
+    const { result, persisted } = await persistence.clearPartialWithSessionCookieSnapshot(
+      PARTITION,
+      { match: (cookie) => cookie.domain === 'google.com' },
+      async () => {
+        const index = target.jar.findIndex((cookie) => cookie.domain === 'google.com')
+        if (index >= 0) {
+          target.jar.splice(index, 1)
+        }
+        return 'cleared' as const
+      }
+    )
+
+    expect(result).toBe('cleared')
+    expect(persisted).toBe(true)
+    expect(target.cookies.flushStore).toHaveBeenCalledTimes(1)
+    expect(mocks.files.get(FILE)).toEqual([savedCookie('gh', '1', 'github.com')])
+  })
+
+  it('keeps an unreadable snapshot untouched on a partial clear and reports persisted false', async () => {
+    const target = fakeSession([savedCookie('SID', 'g', 'google.com')])
+    mocks.sessions.set(PARTITION, target)
+    mocks.unreadable.add(FILE)
+    mocks.files.set(FILE, [savedCookie('gh', '1', 'github.com')])
+    await persistence.restoreBrowserSessionCookiesForPartition(PARTITION)
+
+    const { result, persisted } = await persistence.clearPartialWithSessionCookieSnapshot(
+      PARTITION,
+      { match: (cookie) => cookie.domain === 'google.com' },
+      async () => {
+        target.jar.length = 0
+        return 'cleared' as const
+      }
+    )
+
+    expect(result).toBe('cleared')
+    expect(persisted).toBe(false)
+    expect(mocks.files.get(FILE)).toEqual([savedCookie('gh', '1', 'github.com')])
+    expect(mocks.clearMarkers.has(FILE)).toBe(false)
   })
 })

@@ -47,7 +47,8 @@ export function startQuirkydBrowserProvider(options: QuirkydBrowserProviderOptio
       })
     },
     {
-      supportsGoogleCookieClear: () => provider?.supportsGoogleCookieClear?.() === true,
+      supportsEngineCapability: (capability) =>
+        provider?.supportsEngineCapability?.(capability) === true,
       headless: true,
       clientHostingWithoutEngine: true,
       isAvailable: engineAvailable
