@@ -139,6 +139,21 @@ describe('Store', () => {
     expect(ui.dismissedUpdateVersion).toBeNull()
   })
 
+  it('persists UI changes even if a subscriber throws during publication', async () => {
+    const store = await createStore()
+    const observed: number[] = []
+    store.onUIChanged(() => {
+      throw new Error('renderer closed')
+    })
+    store.onUIChanged((ui) => observed.push(ui.sidebarWidth))
+    store.updateUI({ sidebarWidth: 405 })
+    store.flush()
+
+    expect(observed).toEqual([405])
+    const reloaded = await createStore()
+    expect(reloaded.getUI().sidebarWidth).toBe(405)
+  })
+
   it.each([false, true])(
     'restores sidebarOpen=%s from disk without changing the right sidebar',
     async (sidebarOpen) => {
