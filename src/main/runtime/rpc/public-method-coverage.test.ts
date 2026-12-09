@@ -11,14 +11,17 @@ import { LAYOUT_APPLY_METHODS, LAYOUT_VIEW_REPORT_METHODS } from './methods/work
 
 // Both layout-owner and sidebar-inputs build variants, so a method only one variant registers is
 // still classified.
-const EVERY_METHOD_NAME = new Set<string>(
-  [
-    ...ALL_RPC_METHODS,
-    ...LAYOUT_APPLY_METHODS,
-    ...LAYOUT_VIEW_REPORT_METHODS,
-    ...SIDEBAR_INPUT_METHODS
-  ].map((method) => method.name)
-)
+const EVERY_METHOD_NAME = new Set<string>()
+for (const group of [
+  ALL_RPC_METHODS,
+  LAYOUT_APPLY_METHODS,
+  LAYOUT_VIEW_REPORT_METHODS,
+  SIDEBAR_INPUT_METHODS
+] as const) {
+  for (const { name } of group) {
+    EVERY_METHOD_NAME.add(name)
+  }
+}
 
 describe('public method coverage', () => {
   it('classifies every registered method', () => {
