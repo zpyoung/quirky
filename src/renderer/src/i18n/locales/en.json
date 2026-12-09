@@ -224,7 +224,7 @@
         "notInstalled": "Not installed",
         "install": "Install",
         "toggleLabel": "Offer {{value0}} in Chat",
-        "antigravityDescription": "Antigravity chats run a server Quirky downloads to this host, separate from the agy CLI.",
+        "antigravityDescription": "Runtime for Antigravity chats on this host.",
         "antigravityNotSignedIn": "Not signed in. Chats need an Antigravity sign-in, separate from your agy terminal account.",
         "antigravityAccount": "Account",
         "antigravitySignInNeeded": "Chats need an Antigravity sign-in, separate from your agy terminal account."
@@ -253,6 +253,10 @@
       }
     },
     "terminal": {
+      "fontSize": {
+        "decrease": "Decrease font size",
+        "increase": "Increase font size"
+      },
       "optionLayoutAlt": "ABC or U.S. — Option sends Alt/Esc sequences",
       "optionLayoutCompose": "layout uses Option to compose characters like @, €, [, ]",
       "optionLayoutUnknown": "unknown layout — Option composes characters (safe default)",
@@ -293,6 +297,10 @@
       }
     },
     "appearance": {
+      "uiZoom": {
+        "zoomOut": "Zoom out",
+        "zoomIn": "Zoom in"
+      },
       "language": {
         "title": "Language",
         "description": "Choose the language used by the Quirky interface.",
@@ -471,8 +479,8 @@
       "rowPermissionsLabel": "{{agent}} permissions",
       "customPermissions": "Custom arguments",
       "replaceWithPermissionMode": "Replace with {{mode}}",
-      "expandAgentSettings": "Expand agent settings",
-      "collapseAgentSettings": "Collapse agent settings",
+      "showAgentDetails": "Show {{agent}} details",
+      "hideAgentDetails": "Hide {{agent}} details",
       "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "approvals": {
         "workspaceDelete": "Workspace deletion",
@@ -1605,9 +1613,10 @@
         "unreadableSkillSource": "A skill folder did not respond, so this status may be incomplete."
       },
       "useMacosTccPromptNotice": {
-        "title": "Seeing “Quirky would like to access…” prompts?",
-        "description": "Permission messages from macOS may appear when an agent or terminal tool running in Quirky attempts to access protected files. Grant Full Disk Access in Settings to reduce these prompts.",
-        "openSettings": "Open Settings",
+        "titleOne": "macOS showed a file access prompt",
+        "titleMany": "macOS showed {{count}} file access prompts",
+        "description": "Full Disk Access reduces prompts when Quirky or its tools open protected files.",
+        "openSettings": "Turn on Full Disk Access",
         "dismiss": "Don't show again"
       },
       "useMacTccAttributionSeveredNotice": {
@@ -12598,9 +12607,14 @@
         },
         "SettingsHostScopePicker": {
           "label": "Host",
+          "loading": "Loading hosts…",
           "unavailable": "{{value0}} (unavailable)",
           "description": "Accounts, detected agents and terminal options below are for this host.",
           "unavailableNotice": "This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings."
+        },
+        "SettingsLanguagePicker": {
+          "search": "Search languages…",
+          "empty": "No languages match."
         },
         "wslHostsExperimental": {
           "toggleLabel": "Toggle WSL distros as hosts",
@@ -19400,8 +19414,10 @@
       "downloadSize": "{{size}} MB download.",
       "downloading": "Downloading {{done}} MB.",
       "downloadingOf": "Downloading {{done}} MB of {{total}} MB.",
-      "external": "Uses the copy of {{agent}} found on this host.",
-      "extracting": "Extracting {{agent}}.",
+      "external": "Uses your own {{agent}}",
+      "externalShort": "Uses your own copy",
+      "extracting": "Unpacking {{agent}}…",
+      "extractingShort": "Unpacking…",
       "failed": "Installation failed. Try again.",
       "cancelFailed": "Couldn't cancel the installation. Try again.",
       "install": "Install {{agent}}",
@@ -19424,7 +19440,7 @@
       "thisComputer": "this computer",
       "unavailable": "{{agent}} is not available on this host.",
       "update": "Update",
-      "verifying": "Checking the downloaded runtime.",
+      "verifying": "Verifying…",
       "installTitle": "Install {{agent}} to start chatting",
       "continueTitle": "Install {{agent}} to continue",
       "heroBody": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
@@ -19442,7 +19458,7 @@
       "checkingTitle": "Checking the download",
       "progressOf": "{{done}} of {{total}} MB",
       "unpackingDetail": "Unpacking the runtime",
-      "checkingDetail": "Checking the downloaded runtime",
+      "checkingDetail": "Verifying {{agent}}…",
       "stepDownload": "Download",
       "stepUnpack": "Unpack",
       "stepCheck": "Check"

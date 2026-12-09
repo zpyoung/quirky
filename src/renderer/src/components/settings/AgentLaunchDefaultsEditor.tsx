@@ -19,6 +19,7 @@ export function AgentCommandOverrideInput({
   cmdOverride: string | undefined
   onSaveOverride: (value: string) => void | Promise<void>
 }): React.JSX.Element {
+  const inputId = useId()
   const draftSeed = cmdOverride ?? defaultCmd
   const [cmdDraft, setCmdDraft] = useState(draftSeed)
   const { pending, write } = useAgentLaunchFieldWrite()
@@ -37,11 +38,12 @@ export function AgentCommandOverrideInput({
 
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
+      <label htmlFor={inputId} className="text-xs text-muted-foreground">
         {translate('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')}
-      </span>
+      </label>
       <div className="flex items-center gap-2">
         <Input
+          id={inputId}
           value={cmdDraft}
           readOnly={pending}
           onChange={(event) => setCmdDraft(event.target.value)}
@@ -58,7 +60,7 @@ export function AgentCommandOverrideInput({
           }}
           placeholder={defaultCmd}
           spellCheck={false}
-          className="h-7 flex-1 font-mono text-xs"
+          className="h-7 flex-1 font-mono text-xs md:text-xs"
         />
         {cmdOverride && (
           <Button
@@ -91,6 +93,7 @@ export function AgentDefaultArgsInput({
   argsOverride: string
   onSaveArgs: (value: string) => void | Promise<void>
 }): React.JSX.Element {
+  const inputId = useId()
   const [argsDraft, setArgsDraft] = useState(argsOverride)
   const { pending, write } = useAgentLaunchFieldWrite()
   const commitArgs = (): void => {
@@ -100,11 +103,12 @@ export function AgentDefaultArgsInput({
 
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
+      <label htmlFor={inputId} className="text-xs text-muted-foreground">
         {translate('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
-      </span>
+      </label>
       <div className="flex items-center gap-2">
         <Input
+          id={inputId}
           value={argsDraft}
           readOnly={pending}
           onChange={(event) => setArgsDraft(event.target.value)}
@@ -124,7 +128,7 @@ export function AgentDefaultArgsInput({
             translate('auto.components.settings.AgentsPane.6f99bf5dd0', 'No default arguments')
           }
           spellCheck={false}
-          className="h-7 flex-1 font-mono text-xs"
+          className="h-7 flex-1 font-mono text-xs md:text-xs"
         />
         {argsOverride !== defaultArgs && (
           <Button
@@ -161,7 +165,8 @@ export function AgentDefaultEnvInput({
   const draftSeed = stringifyAgentDefaultEnvDraft(envOverride)
   const [envDraft, setEnvDraft] = useState(draftSeed)
   const [envDraftError, setEnvDraftError] = useState<AgentDefaultEnvDraftInvalidReason | null>(null)
-  const envDraftErrorId = useId()
+  const inputId = useId()
+  const envDraftErrorId = `${inputId}-error`
   const commitEnv = (): void => {
     if (envDraft === draftSeed) {
       return
@@ -175,11 +180,12 @@ export function AgentDefaultEnvInput({
 
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
+      <label htmlFor={inputId} className="text-xs text-muted-foreground">
         {translate('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')}
-      </span>
+      </label>
       <div className="flex items-center gap-2">
         <Input
+          id={inputId}
           value={envDraft}
           onChange={(event) => {
             setEnvDraft(event.target.value)
@@ -207,7 +213,7 @@ export function AgentDefaultEnvInput({
           aria-invalid={envDraftError ? true : undefined}
           aria-describedby={envDraftError ? envDraftErrorId : undefined}
           className={cn(
-            'h-7 flex-1 font-mono text-xs',
+            'h-7 flex-1 font-mono text-xs md:text-xs',
             envDraftError && 'border-destructive/50 bg-destructive/5'
           )}
         />

@@ -1269,9 +1269,10 @@
         "pasteTooLarge": "El contenido pegado es demasiado grande."
       },
       "useMacosTccPromptNotice": {
-        "title": "¿Ves avisos de “Quirky quiere acceder…”?",
-        "description": "Los mensajes de permisos de macOS pueden aparecer cuando un agente o una herramienta de terminal que se ejecuta en Quirky intenta acceder a archivos protegidos. Concede acceso total al disco en Ajustes para reducir estos avisos.",
-        "openSettings": "Abrir ajustes",
+        "titleOne": "macOS mostró un aviso de acceso a archivos",
+        "titleMany": "macOS mostró {{count}} avisos de acceso a archivos",
+        "description": "El acceso total al disco reduce los avisos cuando Quirky o sus herramientas abren archivos protegidos.",
+        "openSettings": "Activar el acceso total al disco",
         "dismiss": "No volver a mostrar"
       },
       "useInstalledAgentSkills": {
@@ -18867,7 +18868,7 @@
       "checkingTitle": "Comprobando la descarga",
       "progressOf": "{{done}} de {{total}} MB",
       "unpackingDetail": "Descomprimiendo el entorno de ejecución",
-      "checkingDetail": "Comprobando el entorno de ejecución descargado",
+      "checkingDetail": "Verificando {{agent}}…",
       "stepDownload": "Descargar",
       "stepUnpack": "Descomprimir",
       "stepCheck": "Comprobar"

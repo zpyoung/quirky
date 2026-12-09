@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { createElement, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { isPluginUiLanguage } from '../../../shared/ui-language'
@@ -7,6 +7,7 @@ import { usePluginLanguagePackStore } from '@/store/plugin-language-packs'
 import { translate } from '@/i18n/i18n'
 import { resolveUiLocale } from '@/i18n/supported-languages'
 import { FULL_DISK_ACCESS_SETTINGS_TARGET_ID } from '@/lib/settings-navigation-types'
+import { FullDiskAccessPromptIllustration } from '@/components/feature-wall/FullDiskAccessPromptIllustration'
 import {
   dismissMacosTccPromptNotice,
   subscribeToMacosTccPromptNotice
@@ -38,39 +39,53 @@ export function useMacosTccPromptNotice(): void {
     if (!localeReady) {
       return
     }
-    return subscribeToMacosTccPromptNotice(window.api?.macosTccPrompts, (_, acknowledge) => {
-      toast.warning(
-        translate(
-          'auto.hooks.useMacosTccPromptNotice.title',
-          'Seeing “Quirky would like to access…” prompts?'
-        ),
-        {
-          description: translate(
-            'auto.hooks.useMacosTccPromptNotice.description',
-            'Permission messages from macOS may appear when an agent or terminal tool running in Quirky attempts to access protected files. Grant Full Disk Access in Settings to reduce these prompts.'
-          ),
-          duration: Infinity,
-          onDismiss: acknowledge,
-          action: {
-            label: translate('auto.hooks.useMacosTccPromptNotice.openSettings', 'Open Settings'),
-            onClick: () => {
-              acknowledge()
-              openSettingsPage()
-              openSettingsTarget({
-                pane: 'developer-permissions',
-                repoId: null,
-                sectionId: FULL_DISK_ACCESS_SETTINGS_TARGET_ID
-              })
-            }
-          },
-          cancel: {
-            label: translate('auto.hooks.useMacosTccPromptNotice.dismiss', "Don't show again"),
-            onClick: () => {
-              void dismissMacosTccPromptNotice(window.api?.macosTccPrompts)
+    return subscribeToMacosTccPromptNotice(
+      window.api?.macosTccPrompts,
+      ({ promptCount }, acknowledge) => {
+        toast.warning(
+          promptCount === 1
+            ? translate(
+                'auto.hooks.useMacosTccPromptNotice.titleOne',
+                'macOS showed a file access prompt'
+              )
+            : translate(
+                'auto.hooks.useMacosTccPromptNotice.titleMany',
+                'macOS showed {{count}} file access prompts',
+                { count: promptCount }
+              ),
+          {
+            icon: createElement(FullDiskAccessPromptIllustration, { count: promptCount }),
+            classNames: { icon: 'size-auto', content: 'min-w-0' },
+            description: translate(
+              'auto.hooks.useMacosTccPromptNotice.description',
+              'Full Disk Access reduces prompts when Quirky or its tools open protected files.'
+            ),
+            duration: Infinity,
+            onDismiss: acknowledge,
+            action: {
+              label: translate(
+                'auto.hooks.useMacosTccPromptNotice.openSettings',
+                'Turn on Full Disk Access'
+              ),
+              onClick: () => {
+                acknowledge()
+                openSettingsPage()
+                openSettingsTarget({
+                  pane: 'developer-permissions',
+                  repoId: null,
+                  sectionId: FULL_DISK_ACCESS_SETTINGS_TARGET_ID
+                })
+              }
+            },
+            cancel: {
+              label: translate('auto.hooks.useMacosTccPromptNotice.dismiss', "Don't show again"),
+              onClick: () => {
+                void dismissMacosTccPromptNotice(window.api?.macosTccPrompts)
+              }
             }
           }
-        }
-      )
-    })
+        )
+      }
+    )
   }, [localeReady, openSettingsPage, openSettingsTarget])
 }

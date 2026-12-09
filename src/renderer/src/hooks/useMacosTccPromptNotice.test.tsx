@@ -110,19 +110,15 @@ it('connects the notice to the macOS prompt and keeps it open until closed', asy
     | undefined
   const acknowledge = vi.fn()
 
-  showNotice?.({ promptCount: 1 }, acknowledge)
+  showNotice?.({ promptCount: 4 }, acknowledge)
 
   expect(toastWarning).toHaveBeenCalledWith(
-    'Seeing “Quirky would like to access…” prompts?',
-    expect.objectContaining({
-      description:
-        'Permission messages from macOS may appear when an agent or terminal tool running in Quirky attempts to access protected files. Grant Full Disk Access in Settings to reduce these prompts.'
-    })
+    'macOS showed 4 file access prompts',
+    expect.objectContaining({ duration: Infinity })
   )
   const options = toastWarning.mock.calls[0]?.[1] as
     | { duration?: number; onDismiss?: () => void }
     | undefined
-  expect(options?.duration).toBe(Infinity)
   expect(acknowledge).not.toHaveBeenCalled()
   options?.onDismiss?.()
   expect(acknowledge).toHaveBeenCalledOnce()

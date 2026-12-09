@@ -302,12 +302,12 @@ export function AntigravityAccountsSection({
             signInRunning={antigravityChatSignInRunning(signIn.flow)}
           >
             {(line, actions) => (
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+                <div className="min-w-0 grow basis-40 space-y-2">
                   <p className="text-xs text-muted-foreground">
                     {translate(
                       'settings.chat.providers.antigravityDescription',
-                      'Antigravity chats run a server Quirky downloads to this host, separate from the agy CLI.'
+                      'Runtime for Antigravity chats on this host.'
                     )}
                   </p>
                   {line}

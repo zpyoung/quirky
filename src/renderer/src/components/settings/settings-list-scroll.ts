@@ -1,39 +1,46 @@
-const SETTINGS_LIST_EDGE_PADDING = 24
-let navigationRevision = 0
+import { motionSafeScrollBehavior } from '@/hooks/usePrefersReducedMotion'
 
-export function cancelSettingsListReveal(): void {
-  navigationRevision += 1
-}
+const SETTINGS_REVEAL_EDGE_PADDING = 24
 
-export function revealInSettingsList(target: HTMLElement): void {
-  const scroller = target.closest<HTMLElement>('[data-settings-scroll-list]')
-  if (!scroller) {
-    return
-  }
-  const viewport = scroller.getBoundingClientRect()
-  const rect = target.getBoundingClientRect()
-  const top = viewport.top + SETTINGS_LIST_EDGE_PADDING
-  const bottom = viewport.bottom - SETTINGS_LIST_EDGE_PADDING
-  if (rect.top < top || rect.height > bottom - top) {
-    scroller.scrollTop += rect.top - top
-  } else if (rect.bottom > bottom) {
-    scroller.scrollTop += rect.bottom - bottom
-  }
-}
-
-export function scheduleSettingsListReveal(
-  target: () => HTMLElement | null,
-  onSettled?: () => void
+export function settingsRevealDelta(
+  targetTop: number,
+  targetHeight: number,
+  viewHeight: number,
+  sectionTop?: number
 ): number {
-  const revision = navigationRevision
-  return requestAnimationFrame(() => {
-    onSettled?.()
-    if (revision !== navigationRevision) {
-      return
-    }
-    const element = target()
-    if (element?.isConnected) {
-      revealInSettingsList(element)
-    }
-  })
+  if (targetHeight > viewHeight) {
+    return targetTop - Math.min(SETTINGS_REVEAL_EDGE_PADDING, viewHeight / 2)
+  }
+  const padding = Math.min(SETTINGS_REVEAL_EDGE_PADDING, (viewHeight - targetHeight) / 2)
+  if (targetTop < padding) {
+    return targetTop - padding
+  }
+  const targetBottom = targetTop + targetHeight
+  const delta = targetBottom - (viewHeight - padding)
+  if (delta <= 0) {
+    return 0
+  }
+  // Give up padding before scrolling a visible heading offscreen.
+  if (sectionTop !== undefined && sectionTop >= 0 && targetBottom - sectionTop <= viewHeight) {
+    return Math.min(delta, sectionTop)
+  }
+  return delta
+}
+
+export function revealInSettingsList(
+  scroller: HTMLElement,
+  target: HTMLElement,
+  section: Element | null
+): void {
+  const viewTop = scroller.getBoundingClientRect().top + scroller.clientTop
+  const rect = target.getBoundingClientRect()
+  const delta = settingsRevealDelta(
+    rect.top - viewTop,
+    rect.height,
+    scroller.clientHeight,
+    section ? section.getBoundingClientRect().top - viewTop : undefined
+  )
+  if (delta !== 0) {
+    scroller.scrollBy({ top: delta, behavior: motionSafeScrollBehavior() })
+  }
 }

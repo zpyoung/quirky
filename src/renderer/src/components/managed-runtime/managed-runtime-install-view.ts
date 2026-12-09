@@ -8,6 +8,7 @@ export type ManagedRuntimeInstallAction =
 
 export type ManagedRuntimeInstallView = {
   status: string | null
+  spokenStatus: string | null
   /** Percent downloaded, while a download of known size runs. */
   progress: number | null
   /** Why the last operation or status read failed. */
@@ -19,8 +20,8 @@ export type ManagedRuntimeInstallView = {
   prominent: boolean
   /** Settings may offer to delete the copy Quirky installed: one is there and nothing runs. */
   removable: boolean
-  /** A removal runs, so the line shows it as work in progress. */
-  removing: boolean
+  /** An active step without a measurable percentage. */
+  busy: boolean
   /** Said after the actions, such as what Install downloads. */
   note: string | null
 }
@@ -29,13 +30,14 @@ export const megabytes = (bytes: number): string => (bytes / 1_000_000).toFixed(
 
 const EMPTY: ManagedRuntimeInstallView = {
   status: null,
+  spokenStatus: null,
   progress: null,
   error: null,
   action: null,
   menuAction: null,
   prominent: false,
   removable: false,
-  removing: false,
+  busy: false,
   note: null
 }
 
@@ -47,31 +49,44 @@ function runningView(
   const { phase, downloadedBytes: done, totalBytes: total } = operation
   if (phase === 'removing') {
     const status = translate('components.managed-runtime.removing', 'Removing…')
-    return { ...EMPTY, status, removing: true }
+    return { ...EMPTY, status, busy: true }
   }
   if (phase !== 'downloading' && phase !== 'extracting' && phase !== 'verifying') {
     return null
   }
-  const status = cancelling
-    ? translate('components.managed-runtime.cancelling', 'Cancelling…')
-    : phase === 'extracting'
-      ? translate('components.managed-runtime.extracting', 'Extracting {{agent}}.', { agent })
-      : phase === 'verifying'
-        ? translate('components.managed-runtime.verifying', 'Checking the downloaded runtime.')
-        : total === null
-          ? translate('components.managed-runtime.downloading', 'Downloading {{done}} MB.', {
-              done: megabytes(done)
-            })
-          : translate(
-              'components.managed-runtime.downloadingOf',
-              'Downloading {{done}} MB of {{total}} MB.',
-              { done: megabytes(done), total: megabytes(total) }
-            )
+  const size = phase === 'downloading' && total !== null && total > 0 ? total : null
+  let status: string
+  let spokenStatus: string | null = null
+  if (cancelling) {
+    status = translate('components.managed-runtime.cancelling', 'Cancelling…')
+  } else if (phase === 'extracting') {
+    status = translate('components.managed-runtime.extractingShort', 'Unpacking…')
+    spokenStatus = translate('components.managed-runtime.extracting', 'Unpacking {{agent}}…', {
+      agent
+    })
+  } else if (phase === 'verifying') {
+    status = translate('components.managed-runtime.verifying', 'Verifying…')
+    spokenStatus = translate('components.managed-runtime.checkingDetail', 'Verifying {{agent}}…', {
+      agent
+    })
+  } else if (size === null) {
+    status = translate('components.managed-runtime.downloading', 'Downloading {{done}} MB.', {
+      done: megabytes(done)
+    })
+  } else {
+    status = translate(
+      'components.managed-runtime.downloadingOf',
+      'Downloading {{done}} MB of {{total}} MB.',
+      { done: megabytes(done), total: megabytes(size) }
+    )
+  }
   const label = translate('components.managed-runtime.cancelShort', 'Cancel')
   return {
     ...EMPTY,
     status,
-    progress: phase === 'downloading' && total ? Math.min(100, (done / total) * 100) : null,
+    spokenStatus,
+    progress: size === null ? null : Math.min(100, (done / size) * 100),
+    busy: size === null,
     action: { kind: 'cancel', label, operationId: operation.id }
   }
 }
@@ -101,20 +116,23 @@ function settledView(state: ManagedRuntimeInstallState, agent: string): ManagedR
     removable: state.canRemove === true,
     note
   })
-  const install = translate('components.managed-runtime.installShort', 'Install')
-  // A copy found outside Quirky already runs; Quirky's own, once installed, runs first.
   if (state.source === 'external') {
-    return view(
-      translate(
-        'components.managed-runtime.external',
-        'Uses the copy of {{agent}} found on this host.',
-        { agent }
+    // Older hosts identify their fallback CLIs by auto-updates, without a precedence field.
+    const preferred =
+      state.externalTakesPrecedence ??
+      (state.updatesAutomatically === true || state.installedVersion !== null)
+    return {
+      ...view(
+        translate('components.managed-runtime.externalShort', 'Uses your own copy'),
+        state.available && !preferred
+          ? translate('components.managed-runtime.installManaged', "Install Quirky's copy")
+          : null
       ),
-      // The user's own copy outranks one Quirky keeps updated, so installing Quirky's adds nothing.
-      state.available && !state.updatesAutomatically
-        ? translate('components.managed-runtime.installManaged', "Install Quirky's copy")
-        : null
-    )
+      spokenStatus: translate('components.managed-runtime.external', 'Uses your own {{agent}}', {
+        agent
+      }),
+      error: preferred && operation?.kind === 'install' ? null : error
+    }
   }
   if (state.installedVersion !== null && state.updatesAutomatically) {
     return view(
@@ -173,6 +191,7 @@ function settledView(state: ManagedRuntimeInstallState, agent: string): ManagedR
     return view(null, retry)
   }
   // The size says what Install costs.
+  const install = translate('components.managed-runtime.installShort', 'Install')
   const size = state.downloadBytes
   return {
     ...view(

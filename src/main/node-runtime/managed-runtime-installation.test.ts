@@ -47,7 +47,7 @@ async function rig(bodies: ('hang' | 'whole')[]) {
   const host = () =>
     new ManagedRuntimeInstallation('agent', runtime, {
       dataDirectory,
-      findExternal: async () => false,
+      findExternal: async () => null,
       fence: (work) => work(),
       fetcher
     })

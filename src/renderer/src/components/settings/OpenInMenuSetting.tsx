@@ -64,15 +64,30 @@ function resolveOpenInApplicationsDraftState(
   state: OpenInApplicationsDraftState,
   openInApplications: OpenInApplication[] | undefined
 ): OpenInApplicationsDraftState {
-  return state.sourceApplications === openInApplications
-    ? state
-    : createOpenInApplicationsDraftState(openInApplications)
+  if (state.sourceApplications === openInApplications) {
+    return state
+  }
+  const saved = openInApplications ?? []
+  const previouslySaved = new Set(state.sourceApplications?.map(({ id }) => id))
+  const savedById = new Map(saved.map((application) => [application.id, application]))
+  const draft = state.draft.flatMap((application) => {
+    const savedApplication = savedById.get(application.id)
+    savedById.delete(application.id)
+    if (!isCompleteOpenInApplication(application)) {
+      return [application]
+    }
+    return savedApplication
+      ? [savedApplication]
+      : previouslySaved.has(application.id)
+        ? []
+        : [application]
+  })
+  draft.push(...savedById.values())
+  return { sourceApplications: openInApplications, draft }
 }
 
-export function shouldCommitOpenInApplicationsDraft(applications: OpenInApplication[]): boolean {
-  return applications.every((application) => {
-    return application.label.trim() !== '' && application.command.trim() !== ''
-  })
+function isCompleteOpenInApplication(application: OpenInApplication): boolean {
+  return application.label.trim() !== '' && application.command.trim() !== ''
 }
 
 function OpenInMenuRow({
@@ -252,10 +267,14 @@ export function OpenInMenuSetting({
   const isAtLimit = draft.length >= OPEN_IN_APPLICATIONS_MAX
 
   const commit = (nextDraft: OpenInApplication[]): void => {
-    if (!shouldCommitOpenInApplicationsDraft(nextDraft)) {
-      return
-    }
-    updateSettings({ openInApplications: nextDraft })
+    const savedById = new Map(applications?.map((application) => [application.id, application]))
+    const committable = nextDraft.flatMap((application) => {
+      const saved = isCompleteOpenInApplication(application)
+        ? application
+        : savedById.get(application.id)
+      return saved ? [saved] : []
+    })
+    updateSettings({ openInApplications: committable })
   }
 
   const updateDraft = (nextDraft: OpenInApplication[]): void => {
@@ -274,7 +293,11 @@ export function OpenInMenuSetting({
     if (isAtLimit || isOpenInAppPresetAdded(draft, preset)) {
       return
     }
-    applyDraft([...draft, createPresetOpenInApplication(preset)])
+    const application = createPresetOpenInApplication(preset)
+    if (draft.some(({ id }) => id === application.id)) {
+      application.id = createBrowserUuid()
+    }
+    applyDraft([...draft, application])
   }
 
   const addCustomApp = (): void => {
@@ -349,9 +372,7 @@ export function OpenInMenuSetting({
         <div className="divide-y divide-border/40">
           {draft.map((application, index) => {
             const editing =
-              editingIds.has(application.id) ||
-              application.label.trim() === '' ||
-              application.command.trim() === ''
+              editingIds.has(application.id) || !isCompleteOpenInApplication(application)
             return (
               <OpenInMenuRow
                 key={application.id}

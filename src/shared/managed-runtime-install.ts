@@ -42,6 +42,8 @@ export type ManagedRuntimeInstallState = {
   canRemove?: boolean
   /** What a chat start runs now: Quirky's release, a copy found outside it, or nothing. */
   source: 'managed' | 'external' | null
+  /** With an external source, whether installing Quirky's copy would leave the launch unchanged. */
+  externalTakesPrecedence?: boolean
   /** The latest operation; an ended one stays readable until the next starts. */
   operation: ManagedRuntimeOperation | null
 }
