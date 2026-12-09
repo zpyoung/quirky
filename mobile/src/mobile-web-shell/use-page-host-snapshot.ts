@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHosts } from '../transport/host-store'
 import type { BridgeInitHost } from './bridge/bridge-envelope'
 import {
   hydrateMirroredStorage,
+  retainMirroredStorage,
   readMirroredKeyOrStore,
   readMirroredStorage,
   writeMirroredStorage
@@ -60,25 +61,34 @@ export function usePageHostSnapshot(
   const [snapshot, setSnapshot] = useState<PageHostSnapshot | null>(null)
   const [unreadable, setUnreadable] = useState(false)
   const [readAttempt, setReadAttempt] = useState(0)
+  const releaseStorageRef = useRef<(() => void) | null>(null)
 
   // The allowlist is the shell's, not the mirror's: what the page may be handed is named here on
   // every read and every seat, so nothing else the app happens to mirror can reach it.
-  const refreshStorage = useCallback(
-    (): Promise<void> => hydrateMirroredStorage(pageStorageKeysForRoute(hostId, routePathname)),
-    [hostId, routePathname]
-  )
+  const refreshStorage = useCallback(async (): Promise<void> => {
+    await hydrateMirroredStorage(pageStorageKeysForRoute(hostId, routePathname))
+  }, [hostId, routePathname])
 
   useEffect(() => {
     let stale = false
+    const keys = pageStorageKeysForRoute(hostId, routePathname)
+    // Retain the next route before releasing the last so shared host-wide keys stay mirrored across route changes.
+    const releaseStorage = retainMirroredStorage(keys)
+    releaseStorageRef.current?.()
+    releaseStorageRef.current = releaseStorage
     setSnapshot(null)
     setUnreadable(false)
     // Both reads, not whichever answers first. The host is built from the snapshot and answers the
     // page's pending `ready` the moment it exists, so a profile that beat the store would put the
     // page's own keys behind an empty map: the list paints unpinned and the New Workspace drawer
-    // opens on no repo until something else reconciles it. Only the profile read can reject.
-    void Promise.all([refreshStorage(), loadHosts()]).then(
-      ([, hosts]) => {
+    // opens on no repo until something else reconciles it.
+    void Promise.all([hydrateMirroredStorage(keys), loadHosts()]).then(
+      ([storageLoaded, hosts]) => {
         if (stale) {
+          return
+        }
+        if (!storageLoaded) {
+          setUnreadable(true)
           return
         }
         const found = hosts.find((profile) => profile.id === hostId)
@@ -114,7 +124,15 @@ export function usePageHostSnapshot(
     return () => {
       stale = true
     }
-  }, [hostId, readAttempt, refreshStorage])
+  }, [hostId, routePathname, readAttempt])
+
+  useEffect(
+    () => () => {
+      releaseStorageRef.current?.()
+      releaseStorageRef.current = null
+    },
+    []
+  )
 
   const writeStorage = useCallback(
     (key: string, value: string | null): void => {
