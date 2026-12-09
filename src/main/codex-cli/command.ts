@@ -4,7 +4,14 @@ import {
 } from '../../shared/node-cli-command-resolution'
 import { orUseManagedAgentCopy } from '../managed-agent-cli/managed-agent-cli-registry'
 
-export * from '../../shared/node-cli-command-resolution'
+export {
+  getVersionManagerBinPaths,
+  pathEnvRelativeTo,
+  resolveCliCommand,
+  resolveCliCommands,
+  resolveExecutableCommand,
+  withCliRuntimeOnPath
+} from '../../shared/node-cli-command-resolution'
 
 type ResolveCommandOptions = Parameters<typeof resolveStockClaudeCommand>[0]
 

@@ -9,7 +9,7 @@ import { isClaudeIdentityFrameTitle } from '../../../../shared/terminal-title-ag
 import type { TerminalAgent } from '../../../../shared/terminal-agent'
 import type { PaneForegroundAgentEntry } from '@/store/slices/pane-foreground-agent'
 
-const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
+const TITLE_AGENT_LABEL_TO_TYPE: Record<string, TerminalAgent> = {
   'Claude Code': 'claude',
   OpenClaude: 'openclaude',
   Codex: 'codex',
@@ -36,15 +36,16 @@ export function resolveTitleDerivedAgentType(
   label: string,
   ownerAgentType?: AgentType | null
 ): AgentType | null {
-  const agentType = TITLE_AGENT_LABEL_TO_TYPE[label] ?? 'unknown'
+  const labeledAgent: TerminalAgent | undefined = TITLE_AGENT_LABEL_TO_TYPE[label]
+  const agentType: AgentType = labeledAgent ?? 'unknown'
   if (agentType !== 'claude') {
     // Why: a name inside another agent's task text is a mention, not a claim on its pane.
     const knownOwner = ownerAgentType && ownerAgentType !== 'unknown' ? ownerAgentType : null
     if (
       knownOwner &&
-      agentType !== 'unknown' &&
-      !shareCompatibleTitleIdentityGroup(agentType, knownOwner) &&
-      !titlePresentsAgent(title, agentType as TerminalAgent)
+      labeledAgent &&
+      !shareCompatibleTitleIdentityGroup(labeledAgent, knownOwner) &&
+      !titlePresentsAgent(title, labeledAgent)
     ) {
       return null
     }

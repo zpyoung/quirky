@@ -96,7 +96,7 @@ export function sanitizeNotificationsMutedByWorktree(value: unknown): Record<str
     return {}
   }
   const out: Record<string, boolean> = {}
-  for (const [worktreeId, muted] of Object.entries(value as Record<string, unknown>)) {
+  for (const [worktreeId, muted] of Object.entries(value)) {
     if (worktreeId && isSafePersistedRecordKey(worktreeId) && muted === true) {
       out[worktreeId] = true
     }

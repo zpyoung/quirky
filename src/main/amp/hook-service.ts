@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-types'
+import { filesystemErrorCode } from '../fork-heimdall/filesystem-error-code'
 import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
@@ -26,7 +27,7 @@ function isReplaceable(filePath: string): boolean {
   try {
     return isManagedPlugin(readFileSync(filePath, 'utf-8'))
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT'
+    return filesystemErrorCode(error) === 'ENOENT'
   }
 }
 

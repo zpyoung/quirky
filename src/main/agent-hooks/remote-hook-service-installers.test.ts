@@ -65,6 +65,7 @@ function createFakeSftp(initialFiles: Record<string, string> = {}): {
   const noEntryError = (path: string) => ({ code: 2, message: `ENOENT ${path}` })
   const fakeStats = (mode: number): { mode: number } => ({ mode })
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the installers call only the SFTP methods faked here.
   const sftp = {
     readFile: (path: string, _enc: string, cb: (err: unknown, data?: string) => void): void => {
       const v = fs.files.get(path)

@@ -1,10 +1,10 @@
 import { ipcMain } from 'electron'
 import {
+  agentCommandOverrideDetectionOptions,
   detectRemoteWindowsTerminalCapabilities,
   runPreflightCheck
 } from '../preflight/agent-detection'
 import { detectAgentsOnHost, refreshAgentsOnHost } from '../preflight/workspace-agent-detection'
-import { agentCommandOverrideDetectionOptions } from '../preflight/agent-detection'
 import type { Store } from '../persistence'
 import type {
   PreflightRuntimeContext,

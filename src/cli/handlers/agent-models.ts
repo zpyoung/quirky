@@ -10,18 +10,18 @@ import { readAgentSessionUnavailable } from '../../shared/agent-session-availabi
 
 const MODEL_LISTING_WAIT_MS = 60_000
 
-const UNAVAILABLE_REASONS = {
-  cliMissing: 'The agent CLI is missing.',
-  agentCommandNotRunnable: 'The configured agent command cannot run.',
-  notSignedIn: 'The provider account is signed out.'
-} as const
+const UNAVAILABLE_REASONS: ReadonlyMap<string, string> = new Map([
+  ['cliMissing', 'The agent CLI is missing.'],
+  ['agentCommandNotRunnable', 'The configured agent command cannot run.'],
+  ['notSignedIn', 'The provider account is signed out.']
+])
 
 function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
   if (catalog.origin !== 'unknown' && finishedListingIds(catalog)?.every((id) => id.trim())) {
     return { agent, ...catalog }
   }
   const reason = readAgentSessionUnavailable(catalog.unavailable)?.reason
-  const reasonText = reason ? (UNAVAILABLE_REASONS as Record<string, string>)[reason] : undefined
+  const reasonText = reason ? UNAVAILABLE_REASONS.get(reason) : undefined
   const message =
     reasonText ??
     (catalog.listingInProgress

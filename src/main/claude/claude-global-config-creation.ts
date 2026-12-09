@@ -3,6 +3,7 @@ import { linkSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { lock } from 'proper-lockfile'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
+import { filesystemErrorCode } from '../fork-heimdall/filesystem-error-code'
 import { parseWslUncPath } from '../../shared/wsl-paths'
 
 // Quirky must never break Claude's lock; large enough that proper-lockfile never judges it stale.
@@ -23,7 +24,7 @@ function hasClaudeConfigBackup(configFile: string): boolean {
 }
 
 function isHardLinkUnsupported(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException).code
+  const code = filesystemErrorCode(error)
   return code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'ENOSYS' || code === 'EPERM'
 }
 
@@ -66,7 +67,7 @@ export async function createClaudeGlobalConfig(
       linkSync(staged, configFile)
       return 'updated'
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      if (filesystemErrorCode(error) === 'EEXIST') {
         return 'exists'
       }
       // without hard links (FAT/exFAT) there is no create-without-replace; leave it to Claude
