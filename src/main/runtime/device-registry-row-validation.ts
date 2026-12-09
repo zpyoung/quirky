@@ -1,3 +1,4 @@
+import { isExchangeDeviceToken } from '../../shared/pairing-ticket-exchange-contract'
 import type { DeviceScope } from '../../shared/runtime-types'
 import type { DeviceEntry } from './device-registry'
 import { parseMobilePushRegistration } from '../../shared/mobile-push-contract'
@@ -58,6 +59,9 @@ export function normalizeLoadedDeviceRow(device: DeviceEntry): DeviceEntry {
         : undefined,
     // Why: an unreadable expiry fails open to the never-expiring offer older rows are.
     offerExpiresAt: isTimestamp(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
+    ticket: device.ticket === true ? true : undefined,
+    exchangeToken: isExchangeDeviceToken(device.exchangeToken) ? device.exchangeToken : undefined,
+    ticketFirstSeenAt: isTimestamp(device.ticketFirstSeenAt) ? device.ticketFirstSeenAt : undefined,
     ...validDeviceKeyFields(device)
   }
 }

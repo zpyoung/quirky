@@ -9,6 +9,12 @@ import { removeStaleDurableWriteTempFiles } from '../durable-file-write'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { mintDeviceCredential } from './device-credential'
 import { planDeviceKeyFork } from './device-key-fork'
+import {
+  isExchangeSignIn,
+  planForkedTicketRetirement,
+  planTicketExchange,
+  promoteExchangedTicket
+} from './pairing-ticket-exchange'
 import { planIdleEphemeralPrune, withoutEphemeralRows } from './ephemeral-device-rows'
 import {
   expiredPairingOffers,
@@ -94,6 +100,7 @@ export class DeviceRegistry {
       scope,
       pairedAt,
       lastSeenAt: 0,
+      ticket: true,
       pairingReach,
       ...(validatedGrants ? { grants: validatedGrants } : {}),
       ...(offerTtlMs !== undefined ? { offerExpiresAt: pairedAt + offerTtlMs } : {})
@@ -254,7 +261,47 @@ export class DeviceRegistry {
   }
 
   validateToken(token: string): DeviceEntry | null {
-    return findTokenDevice(this.devices, token, this.seenDeviceIds)
+    const device = findTokenDevice(this.devices, token, this.seenDeviceIds)
+    return device && isExchangeSignIn(device, token) ? this.retirePairingToken(device) : device
+  }
+
+  /** Durable before the reply, so a client that stores the replacement can always sign in with it. */
+  exchangePairingTicket(deviceId: string, presentedToken: string, exchangeToken: string): void {
+    const next = planTicketExchange(this.devices, deviceId, presentedToken, exchangeToken)
+    this.save(next, { durable: true })
+    this.devices = next
+  }
+
+  /** After an authenticated key sign-in; a failed write is retried on the next one. */
+  retireForkedTicket(signedInDeviceId: string): void {
+    const next = planForkedTicketRetirement(this.devices, signedInDeviceId)
+    if (!next) {
+      return
+    }
+    try {
+      this.save(next, { durable: true })
+      this.devices = next
+    } catch (error) {
+      console.error('[runtime] Failed to retire a pairing code a browser replaced:', error)
+    }
+  }
+
+  /** First sign-in with the replacement; a failed write keeps both tokens and retries next sign-in. */
+  private retirePairingToken(device: DeviceEntry & { exchangeToken: string }): DeviceEntry {
+    const promoted = promoteExchangedTicket(device)
+    const next = this.devices.map((d) => (d === device ? promoted : d))
+    try {
+      this.save(next, { durable: true })
+      this.devices = next
+      return promoted
+    } catch (error) {
+      console.error('[runtime] Failed to retire an exchanged pairing token:', error)
+      return {
+        ...device,
+        token: device.exchangeToken,
+        callerFingerprint: promoted.callerFingerprint
+      }
+    }
   }
 
   // Why: "unknown" must mean "readable and absent" — clients delete their key only on that verdict.
@@ -308,7 +355,13 @@ export class DeviceRegistry {
     this.seenDeviceIds.add(deviceId)
     const seenAt = Date.now()
     this.replaceRow(deviceId, ({ offerExpiresAt: _paired, ...device }) =>
-      seen(device, seenAt, sourceClass)
+      seen(
+        device.ticket === true && device.lastSeenAt === 0
+          ? { ...device, ticketFirstSeenAt: seenAt }
+          : device,
+        seenAt,
+        sourceClass
+      )
     )
   }
 

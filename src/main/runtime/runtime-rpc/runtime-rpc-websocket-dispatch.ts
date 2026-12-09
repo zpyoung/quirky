@@ -1,6 +1,7 @@
 import type { WebSocket } from 'ws'
 import { callerScopeOf, devicePrincipalOf } from '../device-principal'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
+import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import type { AuthenticatedMobileSocket } from '../rpc/mobile-socket-wiring'
 import type { RpcRequest } from '../rpc/core'
 import type { WebSocketTransport } from '../rpc/ws-transport'
@@ -179,7 +180,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           authenticatedSocket && this.deviceRegistry
             ? {
                 registerDeviceKey: (params) =>
-                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params)
+                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
+                exchangePairingTicket: (params) =>
+                  exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params)
               }
             : undefined,
         delegatedMobileDevices:

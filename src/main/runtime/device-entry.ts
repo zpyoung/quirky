@@ -40,6 +40,12 @@ export type DeviceEntry = {
   ephemeral?: true
   // A never-seen offer stops authenticating here; absent (older rows, headless offers) never expires.
   offerExpiresAt?: number
+  // Minted as a pairing offer by a host that can exchange it; clients that never exchange keep using it.
+  ticket?: true
+  // Client-chosen replacement; first sign-in with it retires the pairing token (see pairing-ticket-exchange.ts).
+  exchangeToken?: string
+  // First sign-in with a ticket; exchange is offered only shortly after it.
+  ticketFirstSeenAt?: number
 }
 
 /** A row that authenticates by bearer token: every pairing offer and delegated child. */
@@ -75,7 +81,11 @@ export function findTokenDevice(
   seen: ReadonlySet<string> = new Set(),
   now = Date.now()
 ): DeviceEntry | null {
-  const device = token && devices.find((d) => d.credentialKind === undefined && d.token === token)
+  const device =
+    token &&
+    devices.find(
+      (d) => d.credentialKind === undefined && (d.token === token || d.exchangeToken === token)
+    )
   return device && (!isExpiredPairingOffer(device, now) || seen.has(device.deviceId))
     ? device
     : null
@@ -108,7 +118,10 @@ export function isStillAuthenticated(
 ): boolean {
   return (
     (device.credentialRevision ?? 0) === principal.credentialRevision &&
-    (principal.deviceToken === undefined || device.token === principal.deviceToken) &&
+    (principal.deviceToken === undefined ||
+      device.token === principal.deviceToken ||
+      // Signed in with the replacement while retiring the pairing token failed to persist.
+      device.exchangeToken === principal.deviceToken) &&
     // Why: a keyed socket must not survive its row turning back into (or being replaced by) a token row.
     (principal.deviceToken !== undefined || device.credentialKind === 'device-key')
   )

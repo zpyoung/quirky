@@ -453,7 +453,7 @@
         "insecureOrigin": "Quirky se negó a emparejar desde esta página: usa http sin cifrar en otro equipo, así que cualquiera en la ruta de red podría reemplazarla y quedarse con el código de emparejamiento. Abre el cliente web por https, en localhost en este equipo o a través de un túnel SSH. Para permitirlo de todos modos, el operador del servidor puede reiniciar Quirky con QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1.",
         "deviceDowngraded": "Este servidor Quirky ya no admite la clave de inicio de sesión de este navegador (puede que se haya degradado). Actualiza el servidor o vuelve a emparejar este navegador.",
         "unauthorized": "No autorizado. Vuelve a emparejar este cliente web.",
-        "unauthorizedNewLink": "No autorizado. Pide un nuevo enlace de emparejamiento."
+        "unauthorizedLinkUsedOrExpired": "No autorizado. Este enlace de emparejamiento puede haber caducado o ya se usó. Crea un enlace de emparejamiento nuevo en Quirky y ábrelo."
       }
     },
     "store": {

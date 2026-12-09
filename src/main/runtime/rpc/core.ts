@@ -23,6 +23,10 @@ import type {
 } from '../../../shared/device-key-registration-contract'
 
 import type {
+  ExchangePairingTicketParams,
+  ExchangePairingTicketResult
+} from '../../../shared/pairing-ticket-exchange-contract'
+import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
 } from '../../../shared/pairing-create-offer-contract'
@@ -35,6 +39,7 @@ export type PairingOffersRpcContext = {
 // Why: bound to the authenticated socket by the transport, so a caller can only re-key itself.
 export type DeviceSelfRpcContext = {
   registerDeviceKey(params: RegisterDeviceKeyParams): RegisterDeviceKeyResult
+  exchangePairingTicket(params: ExchangePairingTicketParams): ExchangePairingTicketResult
 }
 
 export type RpcEnvelopeMeta = {
