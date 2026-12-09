@@ -231,3 +231,57 @@ describe('the managed tunnel’s transport', () => {
     expect(chosen.forward.start).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('the managed tunnel forward check', () => {
+  const startedFor = (forwardOptions: PortForwardStartOptions): StartedPortForward => ({
+    entry: { ...forwardOptions, localPort: 4100 },
+    close: vi.fn(async () => {}),
+    dispose: vi.fn()
+  })
+
+  function slowLoginTunnel(
+    forwardStart: SshPortForwardProvider['start'],
+    checkForward: (
+      forward: StartedPortForward,
+      checkOptions: { signal: AbortSignal }
+    ) => Promise<ForwardChannelVerdict>
+  ) {
+    const bridgeStart = vi.fn(async (_conn: SshConnection, bridgeOptions: PortForwardStartOptions) =>
+      startedFor(bridgeOptions)
+    )
+    const tunnel = new QuirkydManagedTunnelTransportProvider({
+      forwards: [{ canHandle: () => true, start: forwardStart }],
+      stdio: { canHandle: () => true, start: bridgeStart },
+      probe: async () => 'unverifiable',
+      checkForward,
+      reserveLocalPort: async () => undefined
+    })
+    return { tunnel, bridgeStart }
+  }
+
+  it('stops waiting on the forward’s login once it exits, and bridges with its exit reason', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { tunnel, bridgeStart } = slowLoginTunnel(
+      async (_conn, forwardOptions) => {
+        const started = startedFor(forwardOptions)
+        setTimeout(() =>
+          forwardOptions.onUnexpectedClose?.(started.entry, {
+            kind: 'unexpected-exit',
+            detail: 'Permission denied (publickey)'
+          })
+        )
+        return started
+      },
+      // models a login that would otherwise never bind: only the exit ends the wait
+      (_forward, { signal }) =>
+        new Promise((resolve) => signal.addEventListener('abort', () => resolve('not-listening')))
+    )
+    await tunnel.start(conn, { ...options, connectionId: 'exits' })
+    expect(bridgeStart).toHaveBeenCalledTimes(1)
+    expect(knownQuirkydTunnelTransport('exits')).toBe('stdio_bridge')
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('takes the stdio bridge: Permission denied (publickey)')
+    )
+    warn.mockRestore()
+  })
+})
