@@ -1,3 +1,4 @@
+import type { RpcAnyMethodDeclaration } from '../core'
 import { STATUS_METHODS } from './status'
 import { DESKTOP_WINDOW_METHODS } from './desktop-window'
 import { SIDEBAR_INPUT_METHODS } from './sidebar-inputs'
@@ -100,7 +101,7 @@ import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs
 // Why: a flat manifest keeps registration order explicit and provides one
 // grep-point for "what methods does the RPC server expose?" — useful when
 // auditing the security boundary or wiring new CLI commands.
-export const ALL_RPC_METHODS = [
+export const ALL_RPC_METHODS: readonly RpcAnyMethodDeclaration[] = [
   ...STATUS_METHODS,
   ...DESKTOP_WINDOW_METHODS,
   ...QUIRKYD_TERMINAL_CENSUS_METHODS,
