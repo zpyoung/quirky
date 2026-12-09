@@ -42,7 +42,7 @@ import { RuntimeRemoteFetchController } from '../../runtime-remote-fetch-control
 import { RuntimeWorktreeBaseReconciliation } from '../../runtime-worktree-base-reconciliation'
 import { RuntimeWorktreeRemovalInFlight } from '../../runtime-worktree-removal-in-flight'
 import { ServeBrowserTabs } from '../../serve-browser-tabs'
-import { readBrowserTabBar } from '../../browser/browser-tab-listing'
+import { readBrowserTabBar, rendersBrowserPagesIn } from '../../browser/browser-tab-listing'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { ServeBrowserPageState } from '../../serve-browser-tab-layout'
@@ -183,8 +183,26 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
     browserHost: {
       getRuntimeId: () => this.getRuntimeId(),
       getAgentBrowserBridge: () => this.agentBrowserBridge,
-      resolveWorktreeSelector: (selector) =>
-        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveWorktreeSelector(selector),
+      resolveWorktreeSelector: async (selector) => {
+        const scoped = resolveRemoteCliBrowserScopeSelector(selector)
+        if (scoped) {
+          return scoped
+        }
+        try {
+          return await this.resolveWorktreeSelector(selector)
+        } catch (error) {
+          const id = selector.startsWith('id:') ? selector.slice(3) : null
+          if (
+            id &&
+            error instanceof Error &&
+            error.message === 'selector_not_found' &&
+            rendersBrowserPagesIn(this.mobileSessionTabsByWorktree.get(id))
+          ) {
+            return { id }
+          }
+          throw error
+        }
+      },
       resolveBrowserWorkspace: (selector) =>
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
       getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),

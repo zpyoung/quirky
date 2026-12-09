@@ -241,12 +241,15 @@ export function useRemoteBrowserPageLifecycle({
         return
       }
       const state = useAppStore.getState()
-      const currentEnvironmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
-        state,
-        worktreeId
+      const page = state.browserPagesByWorkspace[browserTab.workspaceId]?.find(
+        (candidate) => candidate.id === browserTab.id
       )
-      const pageStillExists = browserPageExists(browserTab.id)
-      if (currentEnvironmentId === activeRuntimeEnvironmentId && pageStillExists) {
+      if (
+        page &&
+        (page.browserRuntimeEnvironmentId ??
+          runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)) ===
+          activeRuntimeEnvironmentId
+      ) {
         return
       }
       const removedHandle = state.removeRemoteBrowserPageHandle(browserTab.id, remotePageId)
@@ -262,7 +265,14 @@ export function useRemoteBrowserPageLifecycle({
         { timeoutMs: 15_000, suppressFeatureInteraction: true }
       ).catch(() => {})
     }
-  }, [activeRuntimeEnvironmentId, browserTab.id, lifecycle, runtimeWorktree, worktreeId])
+  }, [
+    activeRuntimeEnvironmentId,
+    browserTab.id,
+    browserTab.workspaceId,
+    lifecycle,
+    runtimeWorktree,
+    worktreeId
+  ])
 
   return {
     lifecycle,

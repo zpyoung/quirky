@@ -11,6 +11,20 @@ export type BrowserTabBarEntry = {
   certificateFailure: BrowserTabInfo['certificateFailure']
 }
 
+export function rendersBrowserPagesIn(
+  snapshot: RuntimeMobileSessionTabsSnapshot | undefined
+): boolean {
+  return (
+    snapshot?.tabs.some(
+      (tab) =>
+        tab.type === 'browser' &&
+        tab.browserPageId &&
+        !tab.placement &&
+        !tab.hostRuntimeEnvironmentId
+    ) ?? false
+  )
+}
+
 /**
  * The browser tabs of one worktree, or of every worktree, in tab-bar order. Read from the session
  * snapshot the renderer publishes on every tab change, which keeps restored tabs that never loaded.
@@ -25,10 +39,13 @@ export function readBrowserTabBar(
     : [...snapshots.values()]
   // Why: a window also publishes the tabs it mirrors from paired servers, which only they can load.
   return selected
-    .filter((snapshot) => ownsWorkspace(snapshot.worktree))
+    .filter((snapshot) => ownsWorkspace(snapshot.worktree) || rendersBrowserPagesIn(snapshot))
     .flatMap((snapshot) =>
       snapshot.tabs.flatMap((tab) =>
-        tab.type === 'browser' && tab.browserPageId && !tab.placement
+        tab.type === 'browser' &&
+        tab.browserPageId &&
+        !tab.placement &&
+        !tab.hostRuntimeEnvironmentId
           ? [
               {
                 browserPageId: tab.browserPageId,
