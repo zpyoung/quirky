@@ -127,7 +127,8 @@ export function useFileDeletion({
         // We capture content first but only commit the undo entry after the
         // delete succeeds — otherwise a failed delete would poison the stack.
         let undoContent: string | undefined
-        if (!node.isDirectory) {
+        // A link's read returns its target's text; writing that back would replace the link with a copy.
+        if (!node.isDirectory && !node.isSymlink) {
           try {
             const rf = await readRuntimeFileContent({
               target: fileContext.target,
