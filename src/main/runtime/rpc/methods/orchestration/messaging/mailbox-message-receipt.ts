@@ -39,7 +39,7 @@ export function deliveryReceipt(
   return {
     ...mailbox,
     deliveryId: batch?.delivery.id ?? null,
-    ...(batch ? { deliveryAcknowledged: true as const } : {}),
+    ...(batch ? { deliveryAcknowledged: batch.delivery.status === 'acknowledged' } : {}),
     messages: exposeMessages(messages),
     count: messages.length,
     replayed: batch?.replayed ?? false,

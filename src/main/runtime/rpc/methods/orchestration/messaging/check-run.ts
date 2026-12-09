@@ -29,6 +29,8 @@ export async function checkRunMailbox(args: {
   orchestrationCompatibilityEvidence: RpcContext['orchestrationCompatibilityEvidence']
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   acknowledgeOnly: boolean
+  /** Internal ledger consumers commit outside SQLite and must leave their batch replayable. */
+  holdDeliveryUntilAcknowledged?: boolean
 }): Promise<unknown> {
   const {
     params,
@@ -145,20 +147,24 @@ export async function checkRunMailbox(args: {
       params.format === true || params.inject === true
     )
   let recorded: ReturnType<typeof result> | undefined
-  const takeDelivery = (wakeTypes?: MessageType[]) =>
-    signal?.aborted
-      ? undefined
-      : db.takeRunDelivery({
-          runId: run.id,
-          consumerGeneration: generation,
-          wakeTypes,
-          recordTaken: args.recordMutationReceipt
-            ? (taken) => {
-                recorded = result(taken)
-                args.recordMutationReceipt?.(recorded)
-              }
-            : undefined
-        })
+  const takeDelivery = (wakeTypes?: MessageType[]) => {
+    if (signal?.aborted) {
+      return undefined
+    }
+    const selection = { runId: run.id, consumerGeneration: generation, wakeTypes }
+    if (args.holdDeliveryUntilAcknowledged) {
+      return db.getOrCreateRunDelivery(selection)
+    }
+    return db.takeRunDelivery({
+      ...selection,
+      recordTaken: args.recordMutationReceipt
+        ? (taken) => {
+            recorded = result(taken)
+            args.recordMutationReceipt?.(recorded)
+          }
+        : undefined
+    })
+  }
   if (signal?.aborted) {
     return { ...result(undefined), cancelled: true, connectionLost: true }
   }

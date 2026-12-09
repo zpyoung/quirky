@@ -74,16 +74,12 @@ function installApp(isPackaged: boolean): void {
 function runtime(prompts: string[]): QuirkyRuntimeService {
   const fake: Pick<
     QuirkyRuntimeService,
-    | 'getNestedWorkerMaxDepth'
-    | 'getOrchestrationHeartbeatMinutes'
-    | 'getTerminalOrchestrationCliCommand'
-    | 'sendTerminalAgentPrompt'
+    'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliCommand' | 'sendTerminalAgentPrompt'
   > & {
     orchestrationSenderNames: Pick<QuirkyRuntimeService['orchestrationSenderNames'], 'nameOf'>
   } = {
     orchestrationSenderNames: { nameOf: () => null },
     getNestedWorkerMaxDepth: () => 2,
-    getOrchestrationHeartbeatMinutes: () => 5,
     getTerminalOrchestrationCliCommand: () => 'quirky',
     sendTerminalAgentPrompt: async (handle, text) => {
       prompts.push(text)
@@ -135,7 +131,7 @@ async function renderChatPointer(mailbox: string): Promise<string> {
     host: {
       readSessionFacts: async () => ({ submissions: [] }),
       hasActionablePromptNow: () => false,
-      isWorking: () => false,
+      isWorkingNow: () => false,
       currentFence: () => 1,
       currentContextClearOperationId: () => undefined,
       send: async (input) => {
