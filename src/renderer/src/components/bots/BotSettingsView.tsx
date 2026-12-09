@@ -1,0 +1,148 @@
+import React, { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { translate } from '@/i18n/i18n'
+import type { BotsGetResult } from '../../../../shared/rpc-contract/bots-params'
+import {
+  clearBotSchedule,
+  confirmBotSchedule,
+  deleteBot,
+  selectBot,
+  tidyBotNow,
+  undoBotMemory
+} from './use-bots-state'
+
+function Group(props: {
+  title: string
+  children: React.ReactNode
+  testId?: string
+}): React.JSX.Element {
+  return (
+    <section className="flex flex-col gap-1.5" data-testid={props.testId}>
+      <h3 className="text-xs font-medium text-muted-foreground">{props.title}</h3>
+      {props.children}
+    </section>
+  )
+}
+
+/**
+ * A bot's settings: agent and tools (fixed), schedule (yours to confirm), soul and memory with the
+ * last tidy-ups and Undo, and delete. Changing the soul or channels goes through the avatar's draft,
+ * so you confirm it word for word.
+ */
+export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JSX.Element {
+  const { bot } = detail
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [tidyResult, setTidyResult] = useState<string | null>(null)
+  return (
+    <div className="flex flex-col gap-4 px-2 text-xs" data-testid="bot-settings">
+      <Group title={translate('components.avatar.bots.agent', 'Agent and tools')}>
+        <p>
+          {translate(
+            'components.avatar.bots.agentLine',
+            'Claude · one tool: Quirky, with the bot role. No shell, files or web; workers do that.'
+          )}
+        </p>
+      </Group>
+      <Group
+        title={translate('components.avatar.bots.schedule', 'Schedule')}
+        testId="bot-settings-schedule"
+      >
+        {bot.schedule === null ? (
+          <p className="text-muted-foreground">
+            {translate('components.avatar.bots.noSchedule', 'No recurring runs.')}
+          </p>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1">
+              {bot.schedule.summary}{' '}
+              <code className="text-muted-foreground">{bot.schedule.rrule}</code>
+            </span>
+            {bot.schedule.confirmedAt === null ? (
+              <Button size="xs" onClick={() => void confirmBotSchedule(bot.id)}>
+                {translate('components.avatar.bots.confirmSchedule', 'Confirm schedule')}
+              </Button>
+            ) : null}
+            <Button size="xs" variant="ghost" onClick={() => void clearBotSchedule(bot.id)}>
+              {translate('components.avatar.bots.clearSchedule', 'Remove')}
+            </Button>
+          </div>
+        )}
+      </Group>
+      <Group title={translate('components.avatar.bots.soul', 'Soul')}>
+        <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-[11px]">
+          {bot.instructions}
+        </pre>
+      </Group>
+      <Group
+        title={translate('components.avatar.bots.memory', 'Memory')}
+        testId="bot-settings-memory"
+      >
+        <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-[11px]">
+          {detail.memory}
+        </pre>
+        {detail.history.map((row) => (
+          <div key={row.id} className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">{row.summary}</span>
+            {row.undone ? (
+              <span className="text-muted-foreground">
+                {translate('components.avatar.bots.undone', 'Undone')}
+              </span>
+            ) : (
+              <Button size="xs" variant="ghost" onClick={() => void undoBotMemory(bot.id, row.id)}>
+                {translate('components.avatar.bots.undo', 'Undo')}
+              </Button>
+            )}
+          </div>
+        ))}
+        <div className="flex items-center gap-2">
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() =>
+              void tidyBotNow(bot.id).then((result) => setTidyResult(result.result ?? null))
+            }
+          >
+            {translate('components.avatar.bots.tidyNow', 'Tidy up now')}
+          </Button>
+          <span className="text-muted-foreground">
+            {tidyResult ?? detail.tidyUp?.lastResult ?? ''}
+          </span>
+        </div>
+      </Group>
+      <Group title={translate('components.avatar.bots.danger', 'Delete')}>
+        {confirmingDelete ? (
+          <div className="flex flex-col gap-2">
+            <p>
+              {translate(
+                'components.avatar.bots.deleteConfirm',
+                'Delete {{name}}? Its open items and waits are canceled and its chats stay readable. Workers it launched keep running and show in Needs you.',
+                { name: bot.name }
+              )}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                size="xs"
+                variant="destructive"
+                onClick={() => void deleteBot(bot.id).then(() => selectBot(null))}
+              >
+                {translate('components.avatar.bots.delete', 'Delete bot')}
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => setConfirmingDelete(false)}>
+                {translate('components.avatar.bots.cancel', 'Cancel')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button
+            size="xs"
+            variant="outline"
+            className="self-start"
+            onClick={() => setConfirmingDelete(true)}
+          >
+            {translate('components.avatar.bots.delete', 'Delete bot')}
+          </Button>
+        )}
+      </Group>
+    </div>
+  )
+}

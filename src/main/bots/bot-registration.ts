@@ -121,7 +121,7 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
     lastReply: async (sessionId) => {
       const host = await installedHost(runtime)
       const { page } = await host.history({ sessionId, direction: 'tail', limit: 40 }, 'own-agent')
-      for (const item of [...page.items].reverse()) {
+      for (const item of page.items.toReversed()) {
         const text = textOfMessage(item.body)
         if (text !== null) {
           return text
@@ -234,8 +234,9 @@ export function startBots(
     homeWorkspaceIds: () =>
       runtime
         .listFolderWorkspaces()
-        .filter((folder) => isBotHomeFolderPath(folder.folderPath))
-        .flatMap((folder) => [folder.id, `folder:${folder.id}`])
+        .flatMap((folder) =>
+          isBotHomeFolderPath(folder.folderPath) ? [folder.id, `folder:${folder.id}`] : []
+        )
   })
   bindBotServices(runtime, { runtime: botRuntime, scheduler })
   setHostsBots(true)

@@ -52,7 +52,7 @@ export function parseMemoryFact(raw: string): BotMemoryFact | null {
   let body = trimmed.replace(/^[-*]\s+/, '')
   let source: string | null = null
   const sourceAt = body.lastIndexOf(SOURCE_MARK)
-  if (sourceAt >= 0) {
+  if (sourceAt !== -1) {
     source = body.slice(sourceAt + SOURCE_MARK.length).trim() || null
     body = body.slice(0, sourceAt)
   }
