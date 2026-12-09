@@ -106,13 +106,18 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     }
   }
 
-  readInitialState(): ProfileStateAuthorityInitialState<ProfileStateSqliteAuthority> {
+  readInitialState({
+    verifyIntegrity = true
+  }: {
+    verifyIntegrity?: boolean
+  } = {}): ProfileStateAuthorityInitialState<ProfileStateSqliteAuthority> {
     this.assertActive()
     if (!this.writableDatabase && !existsSync(this.databasePath)) {
       return this.createInitialState(0, undefined)
     }
     const opened =
-      this.writableDatabase ?? openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+      this.writableDatabase ??
+      openProfileStateDatabaseReadOnly(this.databasePath, this.profileId, { verifyIntegrity })
     try {
       const snapshot = readProfileStateParsedSnapshot(opened.db)
       return this.createInitialState(

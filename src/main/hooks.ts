@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { parseQuirkyYaml } from '../shared/quirky-yaml'
-import { resolveRepoConfigPath } from '../shared/repo-config-paths'
+import { repoYamlConfigNames, resolveRepoConfigPath } from '../shared/repo-config-paths'
 import { resolveHookCommandSourcePolicy } from '../shared/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getSetupEnvVars } from './setup-hook-env-vars'
@@ -160,6 +162,24 @@ export function hasUnrecognizedQuirkyYamlKeys(repoPath: string): boolean {
 export function getEffectiveHooks(repo: Repo, worktreePath?: string): QuirkyHooks | null {
   const hooksRoot = worktreePath ?? repo.path
   return getEffectiveHooksFromConfig(repo, loadHooks(hooksRoot))
+}
+
+export async function getEffectiveHooksAsync(
+  repo: Repo,
+  worktreePath = repo.path
+): Promise<QuirkyHooks | null> {
+  let hooks: QuirkyHooks | null = null
+  for (const name of repoYamlConfigNames) {
+    try {
+      hooks = parseQuirkyYaml(await readFile(join(worktreePath, name), 'utf8'))
+      break
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        break
+      }
+    }
+  }
+  return getEffectiveHooksFromConfig(repo, hooks)
 }
 
 export function getSetupCommandSource(

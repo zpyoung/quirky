@@ -2,7 +2,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import { publishProfileStateDatabase } from './profile-state-database-publication'
-import { ensureProfileStateAuthorityMarker } from './profile-state-authority-marker'
+import {
+  ensureProfileStateAuthorityMarker,
+  hasProfileStateAuthorityMarker
+} from './profile-state-authority-marker'
 import type { ProfileStateAuthorityInitialState } from '../loading-store/profile-state-authority'
 import { isProfileStateSqliteAvailable, openProfileStateDatabase } from './profile-state-database'
 import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
@@ -44,6 +47,7 @@ export type ProfileStateAuthorityBootstrapOptions = {
   profileId: string
   /** Establish empty profiles before their first Store write. */
   allowEmptyProfileState?: boolean
+  deferIntegrityToWriter?: boolean
 }
 
 /** Normalize legacy state once, then hand one validated authority to Store. */
@@ -79,17 +83,24 @@ export function bootstrapProfileStateAuthority(
 
   const authority = new ProfileStateSqliteAuthority(options.databaseFile, options.profileId)
   try {
+    // An existing marker keeps fallback JSON fenced even if the worker fails to open.
+    const deferIntegrity =
+      options.deferIntegrityToWriter === true &&
+      classification === 'sqlite-only' &&
+      hasProfileStateAuthorityMarker(options.databaseFile)
     const initialState =
       classification === 'both'
         ? authority.readAcceptedState(readFileSync(options.dataFile, 'utf8'))
-        : authority.readInitialState()
+        : authority.readInitialState({ verifyIntegrity: !deferIntegrity })
     if (initialState === undefined) {
       throw new ProfileStateAuthorityBootstrapError(
         'Profile state has both JSON and SQLite storage without a matching acceptance marker',
         'diverged-json'
       )
     }
-    ensureProfileStateAuthorityMarker(options.databaseFile)
+    if (!deferIntegrity) {
+      ensureProfileStateAuthorityMarker(options.databaseFile)
+    }
     return { classification, authority, initialState, migrated: false }
   } catch (error) {
     authority.close()
