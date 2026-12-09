@@ -30,7 +30,6 @@ import {
 } from '../../../../shared/rpc-contract/bots-params'
 import type { BotDefinition } from '../../../../shared/bots/bot-types'
 import { hostChatWorkspaceSelector } from '../../../agent-launch/host-chat-launch'
-import { pickBotChannelCredentialFile } from '../../../bots/bot-channel-credential-picker'
 import { getBotServices, type BotServices } from '../../../bots/bot-services'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
@@ -344,8 +343,8 @@ export const BOT_METHODS = [
           'Connect Slack from the desktop running the bots.'
         )
       }
-      const { slack } = requireBots(context)
-      const document = await pickBotChannelCredentialFile('Choose Slack credentials JSON')
+      const { slack, pickCredentials } = requireBots(context)
+      const document = await pickCredentials('Choose Slack credentials JSON')
       return { connection: document === null ? null : await slack.connect(document) }
     }
   }),

@@ -35,6 +35,7 @@ import { BotStore } from './bot-store'
 import { BotVerbRunner } from './bot-verb-runner'
 import { bindBotServices } from './bot-services'
 import { BotChannelVault } from './bot-channel-vault'
+import { pickBotChannelCredentialFile } from './bot-channel-credential-picker'
 import { BotSlackService } from './channels/slack-service'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
@@ -299,7 +300,12 @@ export function startBots(
           isBotHomeFolderPath(folder.folderPath) ? [folder.id, `folder:${folder.id}`] : []
         ))
   })
-  bindBotServices(runtime, { runtime: botRuntime, scheduler, slack })
+  bindBotServices(runtime, {
+    runtime: botRuntime,
+    scheduler,
+    slack,
+    pickCredentials: pickBotChannelCredentialFile
+  })
   setHostsBots(true)
   let stopCompletions: (() => void) | null = null
   const attach = (): void => {
