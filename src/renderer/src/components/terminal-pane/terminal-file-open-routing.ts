@@ -26,6 +26,7 @@ import {
 import { statUserOpenedPath } from '@/lib/user-opened-local-path'
 import {
   CLIENT_LOCAL_FILE_TARGET,
+  hostGrantedEditorFields,
   resolveHostWorkspaceFile,
   revealHostWorkspaceRoot,
   type HostWorkspaceFile
@@ -138,7 +139,7 @@ export function openDetectedFilePath(
     let fileContext = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
     let hostWorkspaceFile: HostWorkspaceFile | null = null
-    let hostGrantId: string | null = null
+    let hostGrant: ReturnType<typeof hostGrantedEditorFields> | null = null
     let clientLocal = false
     if (!fileContext.sourceHostResolved) {
       // Why: with no owner the host is unknown — refuse rather than touch this machine's files.
@@ -178,7 +179,7 @@ export function openDetectedFilePath(
         deps.terminalHandle
       )
       if (linkOwner?.kind === 'grant') {
-        hostGrantId = linkOwner.grantId
+        hostGrant = hostGrantedEditorFields(linkOwner)
         mappedFilePath = linkOwner.absolutePath
         statResult = { isDirectory: false, escapesWorktree: true }
       } else if (linkOwner?.kind === 'client') {
@@ -247,7 +248,7 @@ export function openDetectedFilePath(
     }
 
     // Why: a granted file is readable only through its grant, so it opens in Quirky, never as a download.
-    if (openWithSystemDefault && !canOpenWithSystemDefault && hostGrantId === null) {
+    if (openWithSystemDefault && !canOpenWithSystemDefault && hostGrant === null) {
       // Why: the popover names Shift+Cmd/Ctrl "Download & open with default app", and the OS
       // cannot launch a remote path, so the direct gesture must reach the same download.
       await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath)
@@ -256,7 +257,7 @@ export function openDetectedFilePath(
 
     // Why: local HTML files render in Quirky's browser for ordinary Cmd/Ctrl-click,
     // and remain the fallback if Shift+Cmd/Ctrl cannot launch the OS default.
-    if (isHtmlFilePath(mappedFilePath) && hostGrantId === null) {
+    if (isHtmlFilePath(mappedFilePath) && hostGrant === null) {
       if (canOpenWithSystemDefault) {
         // Why: Quirky's browser has no group placement in v1.
         if (refuseExplicitNonEditorRoute()) {
@@ -295,7 +296,7 @@ export function openDetectedFilePath(
         relativePath = maybeRelative
       }
     } else if (
-      hostGrantId === null &&
+      hostGrant === null &&
       !isFloatingWorkspaceId(worktreeId) &&
       store.openFiles.some(
         (openFile) => openFile.filePath === mappedFilePath && openFile.worktreeId !== worktreeId
@@ -336,8 +337,7 @@ export function openDetectedFilePath(
         runtimeEnvironmentId: clientLocal ? null : runtimeEnvironmentId,
         // Why: a tab's owner must match its workspace's to be editable; this one is this computer's.
         ...(clientLocal && targetWorktreeId === worktreeId ? { readOnly: true } : {}),
-        // Why: the grant is the only authority to read a host file outside its workspaces.
-        ...(hostGrantId !== null ? { readOnly: true, terminalArtifactGrantId: hostGrantId } : {}),
+        ...hostGrant,
         // Why: absolute SSH paths outside the worktree otherwise look identical
         // to client-local external files when the editor reloads or restores.
         ...(relativePath === filePath &&

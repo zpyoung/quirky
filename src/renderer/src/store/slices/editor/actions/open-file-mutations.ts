@@ -33,6 +33,7 @@ export function createOpenFileMutations(
   | 'clearPendingDiskBaselineVerification'
   | 'setPendingDiskBaselineVerification'
   | 'setPendingLiveDiskVerification'
+  | 'setTerminalArtifactGrant'
   | 'clearSelfMoveEcho'
   | 'clearUntitled'
 > {
@@ -154,6 +155,16 @@ export function createOpenFileMutations(
       set((s) =>
         updateEditorBuffer(s, fileId, { pendingLiveDiskVerification: value || undefined })
       ),
+
+    // Why: never touches readOnly, which also guards transcripts and keeps dirty drafts out of sessions.
+    setTerminalArtifactGrant: (fileId, grantId) =>
+      set((s) => ({
+        openFiles: s.openFiles.map((f) =>
+          f.id === fileId && f.terminalArtifactGrantId !== grantId
+            ? { ...f, terminalArtifactGrantId: grantId }
+            : f
+        )
+      })),
 
     clearSelfMoveEcho: (fileId) =>
       set((s) => {

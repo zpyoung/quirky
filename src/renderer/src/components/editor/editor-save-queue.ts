@@ -30,6 +30,7 @@ import type { FileWriteResult } from '../../../../shared/file-write-disk-precond
 import {
   editorSavePrecondition,
   editorTabModelUri,
+  editorSaveGrant,
   writeEditorSave,
   type EditorSaveResult,
   type EditorSaveTrigger
@@ -183,7 +184,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
             liveFile.filePath,
             contentToSave,
             editorTabFileAccess(state, liveFile),
-            precondition
+            precondition,
+            editorSaveGrant(liveFile, fileContext, () => store.getState())
           )
         } catch (error) {
           // Why: the self-write stamp is only valid after a real write; clear on failure so it can't suppress a real update.
