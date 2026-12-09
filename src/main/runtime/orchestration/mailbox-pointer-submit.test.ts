@@ -10,6 +10,17 @@ import { OrchestrationMailboxPointerState } from './mailbox-pointer-state'
 import { submitOrchestrationMailboxPointer } from './mailbox-pointer-submit'
 import { settledWriteStub, stubWriteSettlement } from '../../providers/settled-pty-write-stub'
 import type { WriteSettlement } from '../../../shared/pty-write-settlement'
+import type { OrchestrationMailboxTerminal } from './mailbox-owner'
+
+function mailboxTerminal(ptyId: string, handle: string): OrchestrationMailboxTerminal {
+  return {
+    ptyId,
+    handle,
+    paneKeys: ['tab-1:leaf-1'],
+    lastAgentStatus: 'idle',
+    lastAgentStatusObservedLive: true
+  }
+}
 
 describe('orchestration mailbox pointer submit', () => {
   it('does not settle a replacement reservation after an old Enter write resolves', async () => {
@@ -23,23 +34,14 @@ describe('orchestration mailbox pointer submit', () => {
     const ptyId = 'pty-reused'
     const oldReservation = { ptyId, processIncarnation: 'inc-old' }
     const replacementReservation = { ptyId, processIncarnation: 'inc-new' }
-    const leaf = {
-      tabId: 'tab-1',
-      leafId: 'leaf-1',
-      ptyId,
-      writable: true,
-      lastAgentStatus: 'idle' as const,
-      lastAgentStatusObservedLive: true,
-      lastOscTitle: 'Codex done'
-    }
+    const terminal = mailboxTerminal(ptyId, 'term-reused')
     const expectedTarget = {
-      leaf,
-      terminalHandle: 'term-reused',
+      terminal,
       processIncarnation: oldReservation.processIncarnation
     }
     const state = new OrchestrationMailboxPointerState()
     const oldFlight = state.beginFlight(ptyId)
-    state.setWatermark('run:run-1', 1, ptyId, 'tab-1:leaf-1')
+    state.setWatermark('run:run-1', 1, ptyId)
     expect(db.stageMailboxPointerEnter([message.id], oldReservation)).toBe(true)
     expect(db.markMailboxPointerWriteAttempted([message.id], oldReservation)).toBe(true)
     let resolveWrite!: (settlement: WriteSettlement) => void
@@ -62,7 +64,6 @@ describe('orchestration mailbox pointer submit', () => {
         redrive: vi.fn()
       },
       {
-        leaf,
         mailboxHandle: 'run:run-1',
         messages: [{ id: message.id, type: 'status' }],
         newestSequence: 1,
@@ -125,18 +126,10 @@ describe('orchestration mailbox pointer submit', () => {
   it('submits a staged pointer while its live PTY is cold parked', async () => {
     const ptyId = 'pty-parked'
     const mailboxHandle = 'run:run-1'
-    const leaf = {
-      tabId: 'tab-1',
-      leafId: 'leaf-1',
-      ptyId,
-      writable: true,
-      lastAgentStatus: 'idle' as const,
-      lastAgentStatusObservedLive: true,
-      lastOscTitle: 'Codex done'
-    }
+    const terminal = mailboxTerminal(ptyId, 'term-parked')
     const state = new OrchestrationMailboxPointerState()
     const flight = state.beginFlight(ptyId)
-    state.setWatermark(mailboxHandle, 1, ptyId, 'tab-1:leaf-1')
+    state.setWatermark(mailboxHandle, 1, ptyId)
     const writePty = vi.fn(settledWriteStub())
     const markMailboxPointerEnterAttempted = vi.fn(() => true)
     const resolveMailbox = vi.fn(() => mailboxHandle)
@@ -144,8 +137,7 @@ describe('orchestration mailbox pointer submit', () => {
       state.settleFlight(ptyId, flight)
     })
     const target = {
-      leaf,
-      terminalHandle: 'term-parked',
+      terminal,
       processIncarnation: 'inc-parked'
     }
 
@@ -168,7 +160,6 @@ describe('orchestration mailbox pointer submit', () => {
         redrive: vi.fn()
       },
       {
-        leaf,
         mailboxHandle,
         messages: [{ id: 'msg-1', type: 'status' }],
         newestSequence: 1,
@@ -181,9 +172,7 @@ describe('orchestration mailbox pointer submit', () => {
     await vi.waitFor(() => expect(settle).toHaveBeenCalledOnce())
     expect(writePty).toHaveBeenCalledOnce()
     expect(writePty).toHaveBeenCalledWith(ptyId, '\r')
-    expect(resolveMailbox).toHaveBeenCalledWith(leaf, undefined, {
-      terminalHandle: 'term-parked'
-    })
+    expect(resolveMailbox).toHaveBeenCalledWith(terminal, mailboxHandle)
     expect(markMailboxPointerEnterAttempted.mock.invocationCallOrder[0]).toBeLessThan(
       writePty.mock.invocationCallOrder[0]!
     )
@@ -192,19 +181,11 @@ describe('orchestration mailbox pointer submit', () => {
   it('holds the Enter while a dialog is open and submits once the agent is idle again', async () => {
     const ptyId = 'pty-question'
     const mailboxHandle = 'run:run-1'
-    const leaf = {
-      tabId: 'tab-1',
-      leafId: 'leaf-1',
-      ptyId,
-      writable: true,
-      lastAgentStatus: 'idle' as const,
-      lastAgentStatusObservedLive: true,
-      lastOscTitle: '✳ Claude Code'
-    }
-    const target = { leaf, terminalHandle: 'term-question', processIncarnation: 'inc-question' }
+    const terminal = mailboxTerminal(ptyId, 'term-question')
+    const target = { terminal, processIncarnation: 'inc-question' }
     const state = new OrchestrationMailboxPointerState()
     const flight = state.beginFlight(ptyId)
-    state.setWatermark(mailboxHandle, 1, ptyId, 'tab-1:leaf-1')
+    state.setWatermark(mailboxHandle, 1, ptyId)
     let dialogOpen = true
     const writePty = vi.fn(settledWriteStub())
     const markMailboxPointerEnterAttempted = vi.fn(() => true)
@@ -230,7 +211,6 @@ describe('orchestration mailbox pointer submit', () => {
         redrive: vi.fn()
       },
       {
-        leaf,
         mailboxHandle,
         messages: [{ id: 'msg-1', type: 'status' }],
         newestSequence: 1,
@@ -266,26 +246,17 @@ describe('orchestration mailbox pointer submit', () => {
   ])('handles a parked target that becomes %s', async (_name, targetOverride, shouldSubmit) => {
     const ptyId = 'pty-parked'
     const mailboxHandle = 'run:run-1'
-    const leaf = {
-      tabId: 'tab-1',
-      leafId: 'leaf-1',
-      ptyId,
-      writable: true,
-      lastAgentStatus: 'idle' as const,
-      lastAgentStatusObservedLive: true,
-      lastOscTitle: 'Codex done'
-    }
+    const terminal = mailboxTerminal(ptyId, 'term-parked')
     const expectedTarget = {
-      leaf,
-      terminalHandle: 'term-parked',
+      terminal,
       processIncarnation: 'inc-parked'
     }
     const currentTarget = targetOverride
-      ? { ...expectedTarget, leaf: { ...leaf, ...targetOverride } }
+      ? { ...expectedTarget, terminal: { ...terminal, ...targetOverride } }
       : null
     const state = new OrchestrationMailboxPointerState()
     const flight = state.beginFlight(ptyId)
-    state.setWatermark(mailboxHandle, 1, ptyId, 'tab-1:leaf-1')
+    state.setWatermark(mailboxHandle, 1, ptyId)
     const releaseMailboxPointerEnter = vi.fn()
     const writePty = vi.fn(settledWriteStub())
     const settle = vi.fn(() => state.settleFlight(ptyId, flight))
@@ -313,7 +284,6 @@ describe('orchestration mailbox pointer submit', () => {
         redrive
       },
       {
-        leaf,
         mailboxHandle,
         messages: [{ id: 'msg-1', type: 'status' }],
         newestSequence: 1,
@@ -377,19 +347,12 @@ describe('orchestration mailbox pointer submit', () => {
       deps: {
         getDb: () => ({ releaseMailboxPointerEnter }) as never,
         resolveSubmitTarget: () => ({
-          leaf: {} as never,
-          terminalHandle: 'term-current',
+          terminal: mailboxTerminal('pty-current', 'term-current'),
           processIncarnation: 'inc-current'
         })
-      } as never,
-      state: new OrchestrationMailboxPointerState(),
-      leaf: { ptyId: 'pty-current' } as never,
-      mailboxHandle: 'run:run-1',
-      messages,
-      enterDelayMs: 0,
-      leafKey: 'tab:leaf',
-      settle: vi.fn(),
-      redrive: vi.fn()
+      },
+      terminal: mailboxTerminal('pty-current', 'term-current'),
+      messages
     })
 
     expect(resumed).toBe(false)
@@ -409,23 +372,14 @@ describe('orchestration mailbox pointer submit', () => {
   it('does not submit after the parked PTY incarnation is replaced', async () => {
     const ptyId = 'pty-parked'
     const mailboxHandle = 'run:run-1'
-    const leaf = {
-      tabId: 'tab-1',
-      leafId: 'leaf-1',
-      ptyId,
-      writable: true,
-      lastAgentStatus: 'idle' as const,
-      lastAgentStatusObservedLive: true,
-      lastOscTitle: 'Codex done'
-    }
+    const terminal = mailboxTerminal(ptyId, 'term-parked')
     const expectedTarget = {
-      leaf,
-      terminalHandle: 'term-parked',
+      terminal,
       processIncarnation: 'inc-original'
     }
     const state = new OrchestrationMailboxPointerState()
     const flight = state.beginFlight(ptyId)
-    state.setWatermark(mailboxHandle, 1, ptyId, 'tab-1:leaf-1')
+    state.setWatermark(mailboxHandle, 1, ptyId)
     const releaseMailboxPointerEnter = vi.fn()
     const writePty = vi.fn(settledWriteStub())
     const settle = vi.fn(() => state.settleFlight(ptyId, flight))
@@ -444,7 +398,6 @@ describe('orchestration mailbox pointer submit', () => {
         redrive: vi.fn()
       },
       {
-        leaf,
         mailboxHandle,
         messages: [{ id: 'msg-1', type: 'status' }],
         newestSequence: 1,
@@ -466,23 +419,14 @@ describe('orchestration mailbox pointer submit', () => {
   it('settles without redriving when teardown closes the database before rollback', async () => {
     const ptyId = 'pty-teardown'
     const mailboxHandle = 'run:run-teardown'
-    const leaf = {
-      tabId: 'tab-teardown',
-      leafId: 'leaf-teardown',
-      ptyId,
-      writable: true,
-      lastAgentStatus: 'idle' as const,
-      lastAgentStatusObservedLive: true,
-      lastOscTitle: 'Codex done'
-    }
+    const terminal = mailboxTerminal(ptyId, 'term-teardown')
     const expectedTarget = {
-      leaf,
-      terminalHandle: 'term-teardown',
+      terminal,
       processIncarnation: 'inc-teardown'
     }
     const state = new OrchestrationMailboxPointerState()
     const flight = state.beginFlight(ptyId)
-    state.setWatermark(mailboxHandle, 1, ptyId, 'tab-teardown:leaf-teardown')
+    state.setWatermark(mailboxHandle, 1, ptyId)
     const settle = vi.fn(() => state.settleFlight(ptyId, flight))
     const redrive = vi.fn()
 
@@ -493,7 +437,7 @@ describe('orchestration mailbox pointer submit', () => {
         getDb: () =>
           ({
             areUnreadMessages: () => true,
-            markAsUndelivered: () => {
+            releaseMailboxPointerEnter: () => {
               throw new Error('database is not open')
             }
           }) as never,
@@ -506,7 +450,6 @@ describe('orchestration mailbox pointer submit', () => {
         redrive
       },
       {
-        leaf,
         mailboxHandle,
         messages: [{ id: 'msg-teardown', type: 'status' }],
         newestSequence: 1,
@@ -525,34 +468,20 @@ describe('orchestration mailbox pointer submit', () => {
     ['Enter acceptance', MAILBOX_POINTER_ENTER_ATTEMPTED]
   ])('fails closed after restart following %s before durable settlement', (_boundary, phase) => {
     const ptyId = 'pty-surviving'
-    const mailboxHandle = 'run:run-surviving'
-    const leaf = {
-      tabId: 'tab-surviving',
-      leafId: 'leaf-surviving',
-      ptyId,
-      writable: true,
-      lastAgentStatus: 'idle' as const,
-      lastAgentStatusObservedLive: true,
-      lastOscTitle: 'Codex done'
-    }
+    const terminal = mailboxTerminal(ptyId, 'term-surviving')
     const target = {
-      leaf,
-      terminalHandle: 'term-surviving',
+      terminal,
       processIncarnation: 'inc-surviving'
     }
     const settleMailboxPointerEnter = vi.fn()
     const releaseMailboxPointerEnter = vi.fn()
-    const writePty = vi.fn(settledWriteStub())
 
     const resumed = resumePendingOrchestrationMailboxPointer({
       deps: {
         getDb: () => ({ settleMailboxPointerEnter, releaseMailboxPointerEnter }) as never,
-        resolveSubmitTarget: () => target,
-        writePty
-      } as never,
-      state: new OrchestrationMailboxPointerState(),
-      leaf,
-      mailboxHandle,
+        resolveSubmitTarget: () => target
+      },
+      terminal,
       messages: [
         {
           id: 'msg-surviving',
@@ -562,11 +491,7 @@ describe('orchestration mailbox pointer submit', () => {
           pointer_pty_id: ptyId,
           pointer_process_incarnation: target.processIncarnation
         }
-      ],
-      enterDelayMs: 0,
-      leafKey: 'tab-surviving:leaf-surviving',
-      settle: vi.fn(),
-      redrive: vi.fn()
+      ]
     })
 
     expect(resumed).toBe(true)
@@ -576,6 +501,5 @@ describe('orchestration mailbox pointer submit', () => {
       [MAILBOX_POINTER_WRITE_ATTEMPTED, MAILBOX_POINTER_ENTER_ATTEMPTED]
     )
     expect(releaseMailboxPointerEnter).not.toHaveBeenCalled()
-    expect(writePty).not.toHaveBeenCalled()
   })
 })

@@ -4,6 +4,7 @@ import {
   ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY
 } from '../../../shared/protocol-version'
 import { QuirkyRuntimeService } from '../quirky-runtime'
+import { MessageWake } from '../runtime-message-waiters'
 import { OrchestrationDb } from './db'
 import {
   acquireFederationAckLease,
@@ -421,7 +422,7 @@ describe('federation relay acknowledgments', () => {
 
     pulled = [relayItem(2)]
     await syncFederatedDispatch(runtime, dispatch.id)
-    await expect(waiting).resolves.toBe('notified')
+    await expect(waiting).resolves.toBeInstanceOf(MessageWake)
     expect(db.getUnreadMessages(`run:${run.id}`).map((message) => message.id)).toEqual([
       'msg_federated_2'
     ])

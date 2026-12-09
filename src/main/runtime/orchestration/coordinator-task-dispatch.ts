@@ -2,10 +2,6 @@
 import type { OrchestrationDb } from './db'
 import type { TaskRow } from './types'
 import { buildDispatchPreamble } from './preamble'
-import {
-  listQuietDispatches,
-  recordDispatchHeartbeatInterval
-} from './db/dispatch-context/dispatch-heartbeat-interval'
 import { sendAgentTurn } from './send-agent-turn'
 import type { CoordinatorRuntime, WorktreeDrift } from './coordinator-runtime-contract'
 import {
@@ -16,23 +12,6 @@ import { isAgentPromptStalledError } from '../agent-prompt-submission-verificati
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
-
-// Why: warn only, never auto-fail — a false positive (slow but correct worker) costs more than a false negative (hung worker holding a slot); see R6 of DESIGN_DOC_PREAMBLE_FIX.md.
-export function warnStaleDispatches(
-  db: OrchestrationDb,
-  onLog: (msg: string) => void,
-  heartbeatIntervalMinutes: number | null
-): void {
-  const stale = listQuietDispatches(db, {
-    currentMinutes: heartbeatIntervalMinutes,
-    missedHeartbeats: 2
-  })
-  for (const ctx of stale) {
-    onLog(
-      `Warning: worker ${ctx.handle ?? '<unknown>'} on task ${ctx.taskId} has not sent a heartbeat in ~${ctx.quietMinutes} min (dispatch ${ctx.id})`
-    )
-  }
-}
 
 export async function listAvailableWorkerTerminals(
   db: OrchestrationDb,
@@ -79,7 +58,6 @@ export async function dispatchTaskToWorker(params: {
   // Why: the coordinator owns the failed-task list, so a circuit break is reported back instead of mutated here.
   onCircuitBroken: (taskId: string) => void
   nestedWorkerMaxDepth: number
-  heartbeatIntervalMinutes: number | null
 }): Promise<TaskDispatchResult> {
   const { db, runtime, task, targetHandle, baseDrift, onLog } = params
   // Why (§3.1): drift check runs before createDispatchContext so a refusal doesn't bump failure_count (carried forward as MAX in db.ts:301-306) and burn the circuit-breaker budget; the task stays `ready` and retries next tick.
@@ -124,11 +102,6 @@ export async function dispatchTaskToWorker(params: {
     taskId: task.id,
     dispatchId: dispatch.id,
     canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,
-    heartbeatIntervalMinutes: recordDispatchHeartbeatInterval(
-      db,
-      dispatch.id,
-      params.heartbeatIntervalMinutes
-    ),
     // Why (§3.4): strippedSpec drops the allow-stale-base line so the worker doesn't read the infra flag as an instruction.
     taskSpec: strippedSpec,
     coordinatorHandle: params.coordinatorHandle,

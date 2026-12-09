@@ -13,6 +13,43 @@ import {
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError, taskNotStartableError } from '../../task-dispatch-refusal'
 
+export function requireRetryableWorkerDispatch(
+  db: OrchestrationDb,
+  task: TaskRow,
+  retryOf: string
+): DispatchContextRow {
+  const prior = db.getDispatchContextById(retryOf)
+  if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
+    throw taskNotStartableError(
+      db,
+      `Task ${task.id} failed ${prior.failure_count} times, so Quirky will not retry it again (last error: ${prior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
+      task,
+      retryOf,
+      prior.failure_count
+    )
+  }
+  const priorWorker = db.getWorkerDispatch(retryOf)
+  // A context-only Dispatch has no worker row: settlement is on the Dispatch itself.
+  const priorSettled = priorWorker
+    ? ['failed', 'stopped', 'abandoned'].includes(priorWorker.state)
+    : prior?.status === 'failed'
+  if (
+    !prior ||
+    prior.task_id !== task.id ||
+    !priorSettled ||
+    !['failed', 'blocked'].includes(task.status) ||
+    db.getDispatchContext(task.id)?.id !== prior.id
+  ) {
+    throw taskNotStartableError(
+      db,
+      `Task ${task.id} cannot retry from Dispatch ${retryOf}.`,
+      task,
+      retryOf
+    )
+  }
+  return prior
+}
+
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
   params: {
@@ -29,6 +66,7 @@ export function createStartingWorkerDispatch(
     startOptions: unknown
     launchTokenHash?: string
     retryOf?: string
+    followUpOf?: string
     runtimeEpoch?: string
     federation?: {
       environmentId: string
@@ -97,38 +135,8 @@ export function createStartingWorkerDispatch(
     }
     let priorFailures = 0
     if (params.retryOf) {
-      const prior = this.getDispatchContextById(params.retryOf)
-      const priorWorker = this.getWorkerDispatch(params.retryOf)
-      const latest = this.getDispatchContext(task.id)
-      if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
-        throw taskNotStartableError(
-          this,
-          `Task ${task.id} failed ${prior.failure_count} times, so Quirky will not retry it again (last error: ${prior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
-          task,
-          params.retryOf,
-          prior.failure_count
-        )
-      }
-      // Why: a context-only Dispatch has no worker row, so its settled state lives on the Dispatch row.
-      const priorSettled = priorWorker
-        ? ['failed', 'stopped', 'abandoned'].includes(priorWorker.state)
-        : prior?.status === 'failed'
-      if (
-        !prior ||
-        prior.task_id !== task.id ||
-        latest?.id !== prior.id ||
-        !priorSettled ||
-        !['failed', 'blocked'].includes(task.status)
-      ) {
-        throw taskNotStartableError(
-          this,
-          `Task ${task.id} cannot retry from Dispatch ${params.retryOf}.`,
-          task,
-          params.retryOf
-        )
-      }
       // Only a retry chain inherits failures; a fresh start after a worker exit keeps its own count.
-      priorFailures = prior.failure_count
+      priorFailures = requireRetryableWorkerDispatch(this, task, params.retryOf).failure_count
     } else if (task.status !== 'ready') {
       throw taskNotStartableError(
         this,
@@ -148,6 +156,34 @@ export function createStartingWorkerDispatch(
         `Dispatch ${params.requiredCreatorDispatchId} is no longer this caller's active work, so it cannot start a helper.`,
         { effectsApplied: false }
       )
+    }
+    if (params.followUpOf) {
+      const previous = this.getDispatchContextById(params.followUpOf)
+      const worker = this.getWorkerDispatch(params.followUpOf)
+      if (
+        !previous ||
+        !worker ||
+        previous.run_id !== task.run_id ||
+        previous.creator_dispatch_id !== creatorDispatchId ||
+        ['pending', 'dispatched'].includes(previous.status) ||
+        this.db
+          .prepare('SELECT 1 FROM dispatch_contexts WHERE follow_up_of = ?')
+          .get(params.followUpOf)
+      ) {
+        throw new OrchestrationError(
+          'dispatch_inactive',
+          'The worker cannot start another follow-up from this Dispatch.',
+          { effectsApplied: false }
+        )
+      }
+    }
+    if (creatorDispatchId) {
+      const creator = this.getWorkerDispatch(creatorDispatchId)
+      if (creator && ['stopping', 'stop_unknown', 'stopped'].includes(creator.state)) {
+        throw new OrchestrationError('consumer_fenced', 'A stopped worker cannot start a helper.', {
+          effectsApplied: false
+        })
+      }
     }
     if (params.mutationReceipt) {
       this.db
@@ -176,6 +212,11 @@ export function createStartingWorkerDispatch(
       creatorDispatchId,
       ...recordedCreatorIdentity(params.creator)
     })
+    if (params.followUpOf) {
+      this.db
+        .prepare('UPDATE dispatch_contexts SET follow_up_of = ? WHERE id = ?')
+        .run(params.followUpOf, id)
+    }
     this.db
       .prepare(
         `INSERT INTO worker_dispatches (

@@ -1,6 +1,7 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { dispatchAssigneeQuirkySessionId } from '../../dispatch-assignee-quirky-session-id'
+import { retainTerminalResourceInTransaction } from '../worker-terminal/worker-terminal-archive'
 
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,
@@ -19,6 +20,8 @@ export function prepareStartingWorkerAuthority(
     // creation included; its pre-rename effects rows said 'reused_agent_terminal'). 'external':
     // an explicit --terminal reuse; ownership transfers only from an exact owned settled resource.
     terminalOwnership?: 'created' | 'external'
+    keepOpen?: boolean
+    followUpOf?: string
   }
 ): void {
   this.db.exec('BEGIN IMMEDIATE')
@@ -131,7 +134,8 @@ export function prepareStartingWorkerAuthority(
           ? this.findTransferableWorkerTerminalResource({
               terminalHandle: params.handle,
               ...exact,
-              hostScope: params.hostScope ?? null
+              hostScope: params.hostScope ?? null,
+              followUpOf: params.followUpOf
             })
           : undefined
         if (exact && transferable) {
@@ -157,6 +161,18 @@ export function prepareStartingWorkerAuthority(
             ownership: 'external'
           })
         }
+      }
+    }
+    if (params.keepOpen) {
+      const resource = this.getWorkerTerminalResourceByOwner(params.dispatchId)
+      if (resource) {
+        retainTerminalResourceInTransaction(
+          this,
+          resource.id,
+          params.dispatchId,
+          "ownership_state = 'owned' AND release_state = 'not_requested'",
+          'user_kept'
+        )
       }
     }
     this.db.exec('COMMIT')

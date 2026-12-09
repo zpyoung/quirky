@@ -1,6 +1,7 @@
 import type { MessageType, OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { staleDelivery } from '../../../../orchestration/db/messages/role-mailbox-delivery'
 import { formatMessageBanner } from '../../../../orchestration/formatter'
 import { exposeMessages } from './mailbox-message-receipt'
 import { reconcileLifecycleMessage } from '../../../../orchestration/lifecycle-reconciliation'
@@ -19,6 +20,10 @@ export async function checkDirectMailbox(args: {
   signal: AbortSignal | undefined
 }): Promise<unknown> {
   const { params, runtime, db, handle, typeFilter, signal } = args
+  if (params.ack) {
+    throw staleDelivery(db, params.ack)
+  }
+
   // Why: unread:false is honored for one release as a compat shim so in-flight callers don't break (design doc §5).
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
   const consumeUnread = !showAll && params.peek !== true
@@ -38,7 +43,7 @@ export async function checkDirectMailbox(args: {
     }
     let visibleMessages = messages
     if (consumeUnread && messages.length > 0) {
-      // Why: unread check is an authoritative read path for worker_done/heartbeat, so reconcile lifecycle messages here too.
+      // Reconcile lifecycle mail before returning it to the consumer.
       visibleMessages = messages.map((message) => {
         const reconciled = reconcileLifecycleMessage(db, message)
         return reconciled.action === 'rejected'

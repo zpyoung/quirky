@@ -49,6 +49,7 @@ export type WorkstreamsSlice = {
   /** Active (non-archived) workstreams from this host and from paired hosts that advertise them. */
   workstreamsById: Record<string, Workstream>
   liveWorkerCountById: Record<string, number>
+  stalledWorkersById: Record<string, NonNullable<WorkstreamWithLiveWorkers['stalledWorkers']>>
   /** Paired runtime environment that serves each workstream; ids absent here belong to this host. */
   workstreamOwnerEnvironmentById: Record<string, string>
   /** True once the first hydration settled, including when no bridge exists. */
@@ -97,18 +98,22 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
 
 function putWorkstream(
   set: WorkstreamsSet,
-  { workstream, liveWorkerCount }: WorkstreamWithLiveWorkers
+  { workstream, liveWorkerCount, stalledWorkers }: WorkstreamWithLiveWorkers
 ): void {
   set((state) => {
     if (workstream.archivedAt !== null) {
       return {
         workstreamsById: withoutKey(state.workstreamsById, workstream.id),
-        liveWorkerCountById: withoutKey(state.liveWorkerCountById, workstream.id)
+        liveWorkerCountById: withoutKey(state.liveWorkerCountById, workstream.id),
+        stalledWorkersById: withoutKey(state.stalledWorkersById, workstream.id)
       }
     }
     return {
       workstreamsById: { ...state.workstreamsById, [workstream.id]: workstream },
-      liveWorkerCountById: { ...state.liveWorkerCountById, [workstream.id]: liveWorkerCount }
+      liveWorkerCountById: { ...state.liveWorkerCountById, [workstream.id]: liveWorkerCount },
+      stalledWorkersById: stalledWorkers
+        ? { ...state.stalledWorkersById, [workstream.id]: stalledWorkers }
+        : withoutKey(state.stalledWorkersById, workstream.id)
     }
   })
 }
@@ -314,13 +319,18 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
     set((state) => {
       const workstreamsById: Record<string, Workstream> = {}
       const liveWorkerCountById: Record<string, number> = {}
+      const stalledWorkersById: WorkstreamsSlice['stalledWorkersById'] = {}
       for (const [id, workstream] of Object.entries(state.workstreamsById)) {
         if (ownedBy(id) !== owner || pushedDuringHydration.has(id)) {
           workstreamsById[id] = workstream
           liveWorkerCountById[id] = state.liveWorkerCountById[id] ?? 0
+          const stalledWorkers = state.stalledWorkersById[id]
+          if (stalledWorkers) {
+            stalledWorkersById[id] = stalledWorkers
+          }
         }
       }
-      for (const { workstream, liveWorkerCount } of entries) {
+      for (const { workstream, liveWorkerCount, stalledWorkers } of entries) {
         const id = workstream.id
         // a push that landed while the list was in flight is newer than the list response
         if (pushedDuringHydration.has(id) || (id in workstreamsById && ownedBy(id) !== owner)) {
@@ -328,6 +338,9 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
         }
         workstreamsById[id] = workstream
         liveWorkerCountById[id] = liveWorkerCount
+        if (stalledWorkers) {
+          stalledWorkersById[id] = stalledWorkers
+        }
         if (owner === null) {
           ownerEnvironmentById.delete(id)
         } else {
@@ -339,7 +352,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
           ownerEnvironmentById.delete(id)
         }
       }
-      return { workstreamsById, liveWorkerCountById }
+      return { workstreamsById, liveWorkerCountById, stalledWorkersById }
     })
     rememberReplacedSessions(before, get().workstreamsById)
     publishOwners()
@@ -365,6 +378,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
   return {
     workstreamsById: {},
     liveWorkerCountById: {},
+    stalledWorkersById: {},
     workstreamOwnerEnvironmentById: {},
     workstreamsHydrated: false,
     pipelines: [],
@@ -458,7 +472,8 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       const before = get().workstreamsById
       set((state) => ({
         workstreamsById: withoutKey(state.workstreamsById, id),
-        liveWorkerCountById: withoutKey(state.liveWorkerCountById, id)
+        liveWorkerCountById: withoutKey(state.liveWorkerCountById, id),
+        stalledWorkersById: withoutKey(state.stalledWorkersById, id)
       }))
       rememberReplacedSessions(before, get().workstreamsById)
       publishOwners()
