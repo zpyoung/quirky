@@ -226,6 +226,9 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     for (const browserTabId of this.webContentsIdByTabId.keys()) {
       this.unregisterGuest(browserTabId)
     }
+    for (const guestId of this.policyAttachedGuestIds) {
+      this.releaseAgentLead(guestId)
+    }
     this.policyAttachedGuestIds.clear()
     this.offscreenGuestIds.clear()
     // Why: unregisterGuest skips guests that were policy-attached but never registered; invoke their cleanup closures here.

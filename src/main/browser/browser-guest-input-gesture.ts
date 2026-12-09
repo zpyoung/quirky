@@ -53,9 +53,17 @@ export function isSystemBrowserLinkChord(payload: unknown): boolean {
   return Boolean(parsed && parsed.shiftKey && !parsed.altKey && parsed.metaKey && !parsed.ctrlKey)
 }
 
+export type ObservedBrowserGuestGesture = { byAgent: boolean; fromThisDesktop: boolean }
+
+const gestureEpochByGuest = new WeakMap<WebContents, number>()
+
+export function forgetBrowserGuestInputGestures(guest: WebContents): void {
+  gestureEpochByGuest.set(guest, (gestureEpochByGuest.get(guest) ?? 0) + 1)
+}
+
 export type BrowserGuestInputGesture = {
   /** Single-use: one observed click cannot be replayed into a second window or tab. */
-  consume: () => boolean
+  consume: () => ObservedBrowserGuestGesture | null
   /** Single-use: whether the click that funds this open was a Shift+Cmd click the page reported. */
   takeSystemBrowserChord: () => boolean
   /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
@@ -71,29 +79,51 @@ function isRecentBrowserGuestInput(observedAt: number, currentTime: number): boo
 
 export function trackBrowserGuestInputGesture(
   guest: WebContents,
-  now: () => number = () => Date.now()
+  now: () => number = Date.now,
+  {
+    onActivatingInput,
+    isAgentCommandShownHere
+  }: {
+    onActivatingInput?: (byAgent: boolean) => void
+    isAgentCommandShownHere?: (guestId: number) => boolean
+  } = {}
 ): BrowserGuestInputGesture {
   let lastGestureAt: number | null = null
   let lastGestureIsMouse = false
   let lastGestureByAgent = false
+  let fromThisDesktop = false
+  let gestureEpoch = 0
+  let noOpenerEpoch = 0
   let systemBrowserChord = false
   const noOpener = createNoOpenerNavigationTracker(now, isRecentBrowserGuestInput)
-  const isFresh = (): boolean => {
-    return lastGestureAt !== null && isRecentBrowserGuestInput(lastGestureAt, now())
+  const discardInvalidatedNoOpenerNavigation = (): void => {
+    const epoch = gestureEpochByGuest.get(guest) ?? 0
+    if (noOpenerEpoch !== epoch) {
+      noOpenerEpoch = epoch
+      noOpener.record(null)
+    }
   }
+  const isFresh = (): boolean =>
+    lastGestureAt !== null &&
+    gestureEpoch === (gestureEpochByGuest.get(guest) ?? 0) &&
+    isRecentBrowserGuestInput(lastGestureAt, now())
   const onInputEvent = (_event: Electron.Event, input: Electron.InputEvent): void => {
     if (isActivatingBrowserGuestInput(input)) {
       lastGestureAt = now()
       lastGestureIsMouse = ACTIVATING_MOUSE_TYPES.has(input.type)
       lastGestureByAgent = isAgentInjectingInput(guest)
       systemBrowserChord = false
+      gestureEpoch = gestureEpochByGuest.get(guest) ?? 0
+      fromThisDesktop = !lastGestureByAgent || isAgentCommandShownHere?.(guest.id) === true
       noOpener.record(null)
+      onActivatingInput?.(lastGestureByAgent)
     }
   }
   // Why: Electron omits modifiers on guest mouse events, so the preload reports the chord; it only
   // qualifies a fresh desktop mouse click that main itself observed.
   const onIpcMessage = (event: Electron.IpcMainEvent, channel: string, payload: unknown): void => {
     if (channel === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
+      discardInvalidatedNoOpenerNavigation()
       noOpener.record(payload, event)
       return
     }
@@ -124,12 +154,19 @@ export function trackBrowserGuestInputGesture(
       return chord
     },
     consume: () => {
-      const observedAt = lastGestureAt
+      const observed =
+        attached && isFresh() ? { byAgent: lastGestureByAgent, fromThisDesktop } : null
       lastGestureAt = null
       systemBrowserChord = false
-      return attached && observedAt !== null && isRecentBrowserGuestInput(observedAt, now())
+      return observed
     },
-    consumeNoOpenerNavigation: (request) => (attached ? noOpener.consume(request) : null),
+    consumeNoOpenerNavigation: (request) => {
+      if (!attached) {
+        return null
+      }
+      discardInvalidatedNoOpenerNavigation()
+      return noOpener.consume(request)
+    },
     hasRestrictedSandbox: noOpener.hasRestrictedSandbox,
     dispose: () => {
       lastGestureAt = null

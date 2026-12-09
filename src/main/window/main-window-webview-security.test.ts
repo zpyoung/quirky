@@ -120,7 +120,7 @@ describe('main window webview security', () => {
       partition: 'persist:quirky-browser',
       contextIsolation: true,
       nodeIntegration: false,
-      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInSubFrames: true,
       sandbox: true,
       webSecurity: true
     })

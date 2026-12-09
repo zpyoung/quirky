@@ -15,10 +15,13 @@ import {
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { runInRemoteCliBrowserScope } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { parseCdpKeyEvent } from '../cdp-keyboard-us-layout'
+import { BrowserError } from '../browser-error'
+import type { DesktopBrowserBridgeHostChannel } from './desktop-browser-bridge-connection'
+import type { DesktopBrowserBridgeHostFiles } from './desktop-browser-bridge-host-files'
 
 export type DesktopBrowserBridgeOutcome =
   | { ok: true; result: unknown }
-  | { ok: false; error: { code: string; message: string } }
+  | { ok: false; error: { code: string; message: string; data?: unknown } }
 
 export type DesktopBrowserBridgeAuditEntry = {
   environmentId: string
@@ -51,16 +54,16 @@ export type DesktopBrowserBridgeExecutorDeps = {
   /** True only for a guest whose session is this host's prepared SSH route partition. */
   isGuestRoutedThroughHost(webContentsId: number): boolean
   dispatch(method: string, params: Record<string, unknown>): Promise<RpcResponse>
+  hostFiles?(): DesktopBrowserBridgeHostFiles
   audit(entry: DesktopBrowserBridgeAuditEntry): void
 }
 
-// Why: a host may not pick the desktop page id, tab group, focus or browser profile of a new tab.
+// A host cannot pick the desktop's page id, tab group or browser profile.
 const TAB_CREATE_STRIPPED_PARAMS = [
   'page',
   'profileId',
   'placement',
   'targetGroupId',
-  'activate',
   'navigation'
 ] as const
 
@@ -79,7 +82,8 @@ export async function executeDesktopBrowserBridgeRequest(
   /** Aborted when the bridge detaches; a command not yet dispatched must then never run. */
   signal?: AbortSignal,
   /** Aborted only when the bridge detaches, not when this one command is cancelled. */
-  hostRevoked?: AbortSignal
+  hostRevoked?: AbortSignal,
+  host?: DesktopBrowserBridgeHostChannel
 ): Promise<DesktopBrowserBridgeOutcome> {
   const audit: Omit<DesktopBrowserBridgeAuditEntry, 'outcome' | 'code'> = {
     environmentId: deps.environmentId,
@@ -102,7 +106,7 @@ export async function executeDesktopBrowserBridgeRequest(
     deps.markWorkspaceDriven(workspaceId)
     const response = await runInRemoteCliBrowserScope(
       workspaceId,
-      () => deps.dispatch(request.method, params),
+      () => dispatchForHost(request.method, params, workspaceId, deps, host, signal, hostRevoked),
       signal,
       (webContentsId) =>
         deps.isHostBrowsingRouted() && deps.isGuestRoutedThroughHost(webContentsId),
@@ -110,7 +114,7 @@ export async function executeDesktopBrowserBridgeRequest(
     )
     if (!response.ok) {
       deps.audit({ ...audit, outcome: 'failed', code: response.error.code })
-      return { ok: false, error: { code: response.error.code, message: response.error.message } }
+      return { ok: false, error: response.error }
     }
     deps.audit({ ...audit, outcome: 'ok' })
     return { ok: true, result: response.result }
@@ -119,10 +123,39 @@ export async function executeDesktopBrowserBridgeRequest(
       deps.audit({ ...audit, outcome: 'refused', code: error.code })
       return { ok: false, error: { code: error.code, message: error.message } }
     }
+    if (error instanceof BrowserError) {
+      deps.audit({ ...audit, outcome: 'failed', code: error.code })
+      return { ok: false, error: { code: error.code, message: error.message, data: error.data } }
+    }
     const message = error instanceof Error ? error.message : String(error)
     deps.audit({ ...audit, outcome: 'failed', code: 'runtime_error' })
     return { ok: false, error: { code: 'runtime_error', message } }
   }
+}
+
+function dispatchForHost(
+  method: string,
+  params: Record<string, unknown>,
+  workspaceId: string,
+  deps: DesktopBrowserBridgeExecutorDeps,
+  host: DesktopBrowserBridgeHostChannel | undefined,
+  signal: AbortSignal | undefined,
+  hostRevoked: AbortSignal | undefined
+): Promise<RpcResponse> {
+  if (method !== 'browser.upload' && method !== 'browser.download') {
+    return deps.dispatch(method, params)
+  }
+  const files = deps.hostFiles?.()
+  if (!host || !files) {
+    throw new BridgeRefusal(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'This desktop cannot exchange browser files with the SSH host.'
+    )
+  }
+  const dispatch = (staged: Record<string, unknown>) => deps.dispatch(method, staged)
+  return method === 'browser.upload'
+    ? files.upload(params, workspaceId, host, dispatch, signal)
+    : files.download(params, host, deps.hostLabel, dispatch, signal, hostRevoked)
 }
 
 async function scopeRequest(
@@ -145,8 +178,17 @@ async function scopeRequest(
   }
   const params: Record<string, unknown> = { ...request.params }
   if (request.method === 'browser.tabCreate') {
+    if (params.split !== undefined) {
+      throw new BridgeRefusal(
+        'invalid_argument',
+        'tab create --split is not available from an SSH host; the desktop decides where its tabs open.'
+      )
+    }
     for (const key of TAB_CREATE_STRIPPED_PARAMS) {
       delete params[key]
+    }
+    if (params.activate !== true) {
+      delete params.activate
     }
   }
   if (

@@ -24,11 +24,12 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   enter: '--enter                Append Enter after sending text',
   force:
     '--force                Force worktree removal when supported; does not force branch deletion',
-  focus: '--focus                Reveal the created terminal session in Quirky',
+  focus: '--focus                Select the terminal or browser tab in its workspace',
   for: '--for exit|tui-idle    Wait condition to satisfy',
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
+  headless: '--headless             Open the tab in the server’s own headless browser',
   help: '--help                 Show this help message',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
@@ -124,7 +125,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--extra-agent-args=<args> Extra agent arguments for fresh runs; empty clears',
   'workspace-mode': '--workspace-mode <mode> existing or new-per-run',
   'missed-run-grace-minutes': '--missed-run-grace-minutes <n> Missed-run grace window',
-  'value-stdin': '--value-stdin         Read set-value payload from stdin',
+  'value-stdin': '--value-stdin          Read the value from stdin',
   'window-id': '--window-id <id>      Target a window id from list-windows',
   'window-index': '--window-index <n>   Target a window index from list-windows',
   // Browser automation flags
@@ -136,6 +137,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   amount: '--amount <pixels>      Scroll distance in pixels',
   index: '--index <n>            Tab index to switch to',
   page: '--page <id>            Stable browser page id from `quirky tab list --json`',
+  'expect-url':
+    '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
   format: '--format <png|jpeg>    Screenshot image format'

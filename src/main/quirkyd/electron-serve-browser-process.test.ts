@@ -40,6 +40,11 @@ vi.mock('@quirky/process-host', async (importOriginal) => ({
   spawnProcess: spawnProcessMock
 }))
 
+import {
+  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+  BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
+} from '../../shared/browser-runtime-capabilities'
 import { BROWSER_SIDECAR_OWNER_ENV } from '../../shared/browser-sidecar-lifetime'
 import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-ozone-platform'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
@@ -47,7 +52,7 @@ import { startQuirkydBrowserProvider } from './quirkyd-browser-startup'
 import { resolveQuirkydBrowserProvider } from './quirkyd-browser-provider'
 import {
   createRuntimeBrowserCommands,
-  runtimeBrowserCommandsFactorySupportsGoogleCookieClear,
+  runtimeBrowserCommandsFactorySupportsEngineCapability,
   setRuntimeBrowserCommandsFactory
 } from '../runtime/runtime-browser-commands-factory'
 
@@ -508,7 +513,9 @@ describe('ElectronServeBrowserProcess command routing', () => {
       browserPageId: string
     }
 
-    await commands.browserTabCurrent({ worktree: 'wt-a' })
+    await expect(commands.browserTabCurrent({ worktree: 'wt-a' })).resolves.toMatchObject({
+      tab: { browserPageId: created.browserPageId, worktreeId: 'id-wt-a' }
+    })
 
     const request = (await browserRequests()).at(-1)
     expect(request?.method).toBe('browser.tabShow')
@@ -542,6 +549,51 @@ describe('ElectronServeBrowserProcess command routing', () => {
     await setControl({})
     await expect(commands.browserTabCurrent({ worktree: 'wt-a' })).rejects.toMatchObject({
       code: 'browser_no_tab'
+    })
+  })
+
+  it('refuses --expect-url when the installed app would drop it, without reaching the sidecar', async () => {
+    const commands = (await startProvider()).createCommands(host)
+
+    await expect(
+      commands.browserClick({ page: 'p', element: '@e1', expectUrl: 'https://example.test/a' })
+    ).rejects.toMatchObject({ code: 'browser_expect_url_unsupported' })
+    expect(await browserRequests()).toEqual([])
+  })
+
+  it('forwards --expect-url to a sidecar that enforces it and names the caller’s page', async () => {
+    await setControl({
+      capabilities: [['browser.headless.v1', BROWSER_EXPECT_URL_RUNTIME_CAPABILITY]]
+    })
+    const commands = (await startProvider()).createCommands(host)
+    await commands.browserTabCreate({ worktree: 'wt-a', page: 'public-page' })
+    const expectUrl = 'https://example.test/a'
+    const sidecarPage = 'sidecar-1'
+    await setControl({
+      errors: {
+        'browser.click': {
+          code: 'browser_expected_url_mismatch',
+          message: 'moved',
+          data: {
+            expectedUrl: expectUrl,
+            actualUrl: 'https://example.test/b',
+            browserPageId: sidecarPage,
+            mayHaveStarted: false
+          }
+        }
+      }
+    })
+
+    await expect(
+      commands.browserClick({ page: 'public-page', element: '@e1', expectUrl })
+    ).rejects.toMatchObject({
+      code: 'browser_expected_url_mismatch',
+      message: expect.stringContaining('Browser page public-page is at'),
+      data: { expectedUrl: expectUrl, browserPageId: 'public-page' }
+    })
+    expect((await browserRequests()).at(-1)).toMatchObject({
+      method: 'browser.click',
+      params: { page: sidecarPage, expectUrl }
     })
   })
 
@@ -594,7 +646,7 @@ it('forwards tab commands through startup to the Electron sidecar', async () => 
       ...host,
       getRuntimeBrowserPageRegistry: () => new RuntimeBrowserPageRegistry()
     })
-    await commands.browserTabCreate({ worktree: 'wt-a' })
+    await commands.browserTabCreate({ worktree: 'wt-a', placement: { kind: 'server' } })
     await commands.browserTabList({ worktree: 'wt-a' })
     expect((await browserRequests()).map((request) => request.method)).toEqual([
       'browser.tabCreate',
@@ -611,8 +663,11 @@ it('forwards tab commands through startup to the Electron sidecar', async () => 
 
 // Subprocess forwarding contract; executed by CI or an admitted QA machine.
 it.each([false, true])(
-  'installs the actual provider with executor support=%s and forwards owner stamps unchanged',
-  async (supported) => {
+  'forwards owner stamps and renegotiates per-profile cookie clear support (Google clear first: %s)',
+  async (googleFirst) => {
+    const [capability, otherCapability] = googleFirst
+      ? [BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY, BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY]
+      : [BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY, BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY]
     const commandHost = {
       ...host,
       getRuntimeBrowserPageRegistry: () => new RuntimeBrowserPageRegistry()
@@ -628,9 +683,7 @@ it.each([false, true])(
       browserFamily: 'chrome'
     })
     await setControl({
-      capabilities: [
-        ['browser.headless.v1', ...(supported ? ['browser.google-cookie-clear.v1'] : [])]
-      ],
+      capabilities: [['browser.headless.v1', capability]],
       results: { 'browser.profileList': list, 'browser.profileImportFromBrowser': imported }
     })
     vi.mocked(resolveQuirkydBrowserProvider).mockImplementation((options) =>
@@ -642,7 +695,8 @@ it.each([false, true])(
     const startup = startQuirkydBrowserProvider({ userDataPath: harnessRoot })
     await startup.ready
     try {
-      expect(runtimeBrowserCommandsFactorySupportsGoogleCookieClear()).toBe(supported)
+      expect(runtimeBrowserCommandsFactorySupportsEngineCapability(capability)).toBe(true)
+      expect(runtimeBrowserCommandsFactorySupportsEngineCapability(otherCapability)).toBe(false)
       const commands = createRuntimeBrowserCommands(commandHost)
       await commands.browserTabList({})
       expect(await commands.browserProfileList()).toEqual(list)
@@ -652,29 +706,26 @@ it.each([false, true])(
           browserFamily: 'chrome'
         })
       ).toMatchObject({ ok: true, executorRuntimeId: 'S2' })
-      if (supported) {
-        await commands.browserProfileClearGoogleCookies({
-          profileId: 'default',
-          executorRuntimeId: 'S1'
-        })
-        expect((await browserRequests()).at(-1)).toMatchObject({
-          method: 'browser.profileClearGoogleCookies',
-          params: { profileId: 'default', executorRuntimeId: 'S1' }
-        })
+      const clearParams = { profileId: 'default', executorRuntimeId: 'S1' }
+      if (googleFirst) {
+        await commands.browserProfileClearGoogleCookies(clearParams)
+      } else {
+        await commands.browserProfileClearCookies(clearParams)
       }
+      expect((await browserRequests()).at(-1)).toMatchObject({
+        method: googleFirst ? 'browser.profileClearGoogleCookies' : 'browser.profileClearCookies',
+        params: clearParams
+      })
     } finally {
       await startup.stop()
     }
-    expect(runtimeBrowserCommandsFactorySupportsGoogleCookieClear()).toBe(false)
-    await setControl({
-      capabilities: [
-        ['browser.headless.v1', ...(!supported ? ['browser.google-cookie-clear.v1'] : [])]
-      ]
-    })
+    expect(runtimeBrowserCommandsFactorySupportsEngineCapability(capability)).toBe(false)
+    await setControl({ capabilities: [['browser.headless.v1', otherCapability]] })
     const restarted = startQuirkydBrowserProvider({ userDataPath: harnessRoot })
     await restarted.ready
     try {
-      expect(runtimeBrowserCommandsFactorySupportsGoogleCookieClear()).toBe(!supported)
+      expect(runtimeBrowserCommandsFactorySupportsEngineCapability(capability)).toBe(false)
+      expect(runtimeBrowserCommandsFactorySupportsEngineCapability(otherCapability)).toBe(true)
       await createRuntimeBrowserCommands(commandHost).browserTabList({})
     } finally {
       await restarted.stop()

@@ -57,13 +57,18 @@ export type BrowserDownloadProgressEvent = {
   state: 'progressing' | 'interrupted' | null
 }
 
+export type BrowserRemoteDownloadDestination = { hostLabel: string } & (
+  | { workspaceRelativePath: string }
+  | { hostFilename: string }
+)
+
 export type BrowserDownloadFinishedEvent = {
   browserPageId?: string
   downloadId: string
   status: 'completed' | 'canceled' | 'failed'
   savePath: string | null
-  /** Present only when a client-hosted page's download was written to the remote workspace instead. */
-  remoteDestination?: { workspaceRelativePath: string; hostLabel: string }
+  /** Present when another host saved the download instead of this desktop. */
+  remoteDestination?: BrowserRemoteDownloadDestination
   /** Human-readable UI copy only; must never contain secrets. */
   error: string | null
 }

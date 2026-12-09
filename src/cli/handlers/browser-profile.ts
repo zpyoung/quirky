@@ -15,7 +15,7 @@ import {
   printResult
 } from '../format'
 import { RuntimeClientError } from '../runtime-client'
-import { getBrowserCommandTarget } from '../selectors'
+import { getBrowserCommandTarget } from './browser-command-target'
 
 function parseScopeFlag(flags: Map<string, string | boolean>): 'isolated' | 'imported' {
   const raw = getOptionalStringFlag(flags, 'scope')

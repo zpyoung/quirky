@@ -1,10 +1,19 @@
 import { resolve } from 'node:path'
 import { build, type Plugin } from 'vite'
+import { BROWSER_PASSKEY_REQUEST_PRELOAD_FILE } from '../../src/shared/browser-passkey-request'
 
 type BundledScript = { code: string; moduleIds: string[] }
 
 const SANDBOXED_GUEST_PRELOADS = [
   { entry: 'src/preload/browser-window-close.ts', fileName: 'browser-window-close-preload.js' },
+  {
+    entry: 'src/preload/browser-passkey-request.ts',
+    fileName: BROWSER_PASSKEY_REQUEST_PRELOAD_FILE
+  },
+  {
+    entry: 'src/preload/browser-session-frame.ts',
+    fileName: 'browser-session-frame-preload.js'
+  },
   {
     entry: 'src/preload/browser-shared-worker-guard.ts',
     fileName: 'browser-shared-worker-guard-preload.js'

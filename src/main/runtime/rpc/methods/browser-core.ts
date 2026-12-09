@@ -1,5 +1,8 @@
 import { defineMethod } from '../core'
-import { BrowserTarget } from '../../../../shared/rpc-contract/rpc-param-primitives'
+import {
+  BrowserTarget,
+  ExpectUrlBrowserTarget
+} from '../../../../shared/rpc-contract/rpc-param-primitives'
 import {
   Check,
   Drag,
@@ -33,6 +36,7 @@ import {
 import { BROWSER_TEXT_METHODS } from './browser-text-rpc-methods'
 import { BROWSER_PROFILE_METHODS } from './browser-profile-rpc-methods'
 import { CertificateProceed } from '../../../../shared/rpc-contract/browser-core-params'
+import { isAgentRpcCaller } from '../rpc-caller-identity'
 
 export const BROWSER_CORE_METHODS = [
   defineMethod({
@@ -75,13 +79,13 @@ export const BROWSER_CORE_METHODS = [
   defineMethod({
     name: 'browser.back',
     permission: 'workspace',
-    params: BrowserTarget,
+    params: ExpectUrlBrowserTarget,
     handler: async (params, { runtime }) => runtime.browserBack(params)
   }),
   defineMethod({
     name: 'browser.reload',
     permission: 'workspace',
-    params: BrowserTarget,
+    params: ExpectUrlBrowserTarget,
     handler: async (params, { runtime }) => runtime.browserReload(params)
   }),
   defineMethod({
@@ -223,7 +227,7 @@ export const BROWSER_CORE_METHODS = [
   defineMethod({
     name: 'browser.forward',
     permission: 'workspace',
-    params: BrowserTarget,
+    params: ExpectUrlBrowserTarget,
     handler: async (params, { runtime }) => runtime.browserForward(params)
   }),
   defineMethod({
@@ -266,7 +270,8 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.exec',
     permission: 'workspace',
     params: Exec,
-    handler: async (params, { runtime }) => runtime.browserExec(params)
+    handler: async ({ cwd, ...params }, { runtime, caller }) =>
+      runtime.browserExec(isAgentRpcCaller(caller) ? { ...params, cwd } : params)
   }),
   defineMethod({
     name: 'browser.capture.start',

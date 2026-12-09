@@ -3,7 +3,8 @@ import type {
   BrowserTabCurrentResult,
   BrowserTabListResult,
   BrowserTabShowResult,
-  BrowserTabSwitchResult
+  BrowserTabSwitchResult,
+  RuntimeStatus
 } from '../../shared/runtime-types'
 import type { CommandHandler } from '../dispatch'
 import {
@@ -16,10 +17,14 @@ import {
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../flags'
 import { RuntimeClientError } from '../runtime-client'
-import { getBrowserCommandTarget, getBrowserWorktreeSelector } from '../selectors'
+import { isBrowserTabSplitDirection } from '../../shared/browser-tab-split-direction'
+import { BROWSER_HEADLESS_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
+import { getBrowserWorktreeSelector } from '../selectors'
+import { getBrowserCommandTarget } from './browser-command-target'
 import { withNonBrowserTabTypes } from './tab-all-types'
 
 const BROWSER_ONLY_TAB_HANDLERS: Record<string, CommandHandler> = {
@@ -82,10 +87,41 @@ const BROWSER_ONLY_TAB_HANDLERS: Record<string, CommandHandler> = {
   'tab create': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
     const profileId = getOptionalStringFlag(flags, 'profile')
+    const headless = flags.has('headless')
+    const focus = flags.has('focus')
+    if (headless && focus) {
+      throw new RuntimeClientError('invalid_argument', '--headless and --focus cannot be combined')
+    }
+    const split = getPresentStringFlag(flags, 'split')
+    if (headless && split !== undefined) {
+      throw new RuntimeClientError('invalid_argument', '--headless and --split cannot be combined')
+    }
+    if (split !== undefined && !isBrowserTabSplitDirection(split)) {
+      throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
+    }
+    if (headless) {
+      const { result } = await client.call<RuntimeStatus>('status.get')
+      if (!result.capabilities?.includes(BROWSER_HEADLESS_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'browser_unavailable',
+          'This Quirky host does not have a headless browser.'
+        )
+      }
+    }
     const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
+    // Why the caller's tab: the split should sit beside the terminal that ran the command, not
+    // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
+    const callerTabId = process.env.QUIRKY_TAB_ID
     const result = await client.call<{ browserPageId: string }>(
       'browser.tabCreate',
-      { url, worktree, profileId },
+      {
+        url,
+        worktree,
+        profileId,
+        ...(split ? { split, ...(callerTabId ? { splitFromTabId: callerTabId } : {}) } : {}),
+        ...(headless ? { placement: { kind: 'server' } } : {}),
+        ...(focus ? { activate: true, navigation: 'all' } : {})
+      },
       { timeoutMs: 60_000 }
     )
     printResult(result, json, (v) => `Created tab ${v.browserPageId}`)
@@ -102,7 +138,11 @@ const BROWSER_ONLY_TAB_HANDLERS: Record<string, CommandHandler> = {
   exec: async ({ flags, client, cwd, json }) => {
     const command = getRequiredStringFlag(flags, 'command')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<unknown>('browser.exec', { command, ...target })
+    const result = await client.call<unknown>('browser.exec', {
+      command,
+      ...(client.isRemote ? {} : { cwd }),
+      ...target
+    })
     printResult(result, json, (v) => JSON.stringify(v, null, 2))
   }
 }

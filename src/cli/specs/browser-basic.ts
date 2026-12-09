@@ -1,13 +1,14 @@
 import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
 import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser-wait-timeout'
+import { withBrowserExpectUrlFlag } from './browser-expect-url'
 
 const TAB_TYPE_NOTES = [
   'Without --type, or with --type browser, this acts on browser tabs only. Any other --type works on that type of tab (terminal, editor, markdown, chat) or on every type (all), across every workspace unless --worktree is given.',
   'For non-browser types --page and the tab id from `quirky tab list --type all` are the same thing; tab create opens browser tabs only.'
 ]
 
-export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
+export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFlag([
   {
     path: ['browser', 'identity', 'get'],
     summary: 'Show the browser identity configured on this Quirky host',
@@ -68,8 +69,10 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['fill'],
     summary: 'Clear and fill a browser input by ref',
-    usage: 'quirky fill --element <ref> --value <text> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'value', 'worktree']
+    usage:
+      'quirky fill --element <ref> (--value <text> | --value-stdin) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'value', 'value-stdin', 'worktree'],
+    notes: ['--value-stdin drops one trailing newline and rejects empty input.']
   },
   {
     path: ['type'],
@@ -242,9 +245,23 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
     path: ['tab', 'create'],
     summary: 'Create a new browser tab in the current worktree',
     usage:
-      'quirky tab create [--url <url>] [--type <browser>] [--worktree <selector>] [--profile <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'type'],
-    notes: TAB_TYPE_NOTES
+      'quirky tab create [--url <url>] [--type <browser>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless | --focus] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'url',
+      'worktree',
+      'profile',
+      'split',
+      'type',
+      'headless',
+      'focus'
+    ],
+    booleanFlags: ['headless'],
+    notes: [
+      ...TAB_TYPE_NOTES,
+      '--focus selects the new tab without switching workspaces or raising a window.',
+      'Use --headless to open a tab in a Quirky server’s own browser instead of on a paired desktop.'
+    ]
   },
   {
     path: ['tab', 'profile', 'list'],
@@ -340,4 +357,4 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
     usage: 'quirky exec --command "<agent-browser command>" [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'command', 'worktree']
   }
-]
+])

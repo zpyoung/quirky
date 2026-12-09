@@ -1,7 +1,15 @@
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../shared/browser-client-profile-switch-protocol'
 import type { BrowserClientHostCommandEvent } from '../../../shared/browser-client-host-protocol'
-import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../shared/browser-client-automation-protocol'
-import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../../shared/browser-client-file-channel-protocol'
+import {
+  BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
+  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
+} from '../../../shared/browser-client-automation-protocol'
+import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser-expected-url'
+import { BrowserError } from '../../browser/browser-error'
+import {
+  BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY,
+  BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+} from '../../../shared/browser-client-file-channel-protocol'
 import {
   BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR,
   requiresBrowserClientFileChannel
@@ -42,10 +50,30 @@ export function assertBrowserHostPageCommandAdmission(
   }
   if (
     command.type === 'automation' &&
+    command.params.expectUrl !== undefined &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
+      'The client hosting this page cannot check --expect-url. Update Quirky on that client or drop the flag.'
+    )
+  }
+  if (
+    command.type === 'automation' &&
     requiresBrowserClientFileChannel(command.method) &&
     (lease.fileChannelProtocolVersion !== 1 ||
       !lease.hostCapabilities.includes(BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY))
   ) {
     throw new Error(BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR)
+  }
+  if (
+    command.type === 'automation' &&
+    command.method === 'browser.download' &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_client_download_path_unsupported',
+      'Update the Quirky desktop hosting this page to save downloads on this host.'
+    )
   }
 }

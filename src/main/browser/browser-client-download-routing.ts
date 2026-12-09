@@ -1,10 +1,11 @@
 import type {
   BrowserClientDownloadRoute,
+  BrowserClientDownloadRouteInput,
   BrowserClientDownloadRouteOutcome
 } from './browser-client-download-relay'
 
 export type BrowserClientDownloadRouter = {
-  route(input: { guestWebContentsId: number }): BrowserClientDownloadRouteOutcome
+  route(input: BrowserClientDownloadRouteInput): BrowserClientDownloadRouteOutcome
 }
 
 export type BrowserClientDownloadDecision =
@@ -54,9 +55,9 @@ export function resetBrowserClientDownloadRouting(): void {
  * never offered the file channel keeps the desktop Downloads fallback. Ordinary browser guests are
  * unaffected — their downloads stay local as they always have.
  */
-export function routeBrowserClientDownload(input: {
-  guestWebContentsId: number
-}): BrowserClientDownloadDecision {
+export function routeBrowserClientDownload(
+  input: BrowserClientDownloadRouteInput
+): BrowserClientDownloadDecision {
   for (const router of routersByEnvironmentId.values()) {
     let outcome: BrowserClientDownloadRouteOutcome
     try {
@@ -69,13 +70,13 @@ export function routeBrowserClientDownload(input: {
       return { kind: 'remote', route: outcome.route }
     }
     if (outcome.kind === 'local-fallback') {
-      return { kind: 'local' }
+      return { kind: input.pairedTransferId ? 'blocked' : 'local' }
     }
     if (outcome.kind === 'unavailable') {
       return { kind: 'blocked' }
     }
   }
-  if (!isClientHostedWebContents(input.guestWebContentsId)) {
+  if (!input.pairedTransferId && !isClientHostedWebContents(input.guestWebContentsId)) {
     return { kind: 'local' }
   }
   // A client-hosted page whose owner cannot be resolved (retiring, closed composition, failed

@@ -256,8 +256,7 @@ export abstract class QuirkyRuntimeWithCloseStructuredAgentSessionTab extends Qu
     }
     this.emitMobileSessionTabsSnapshot(nextSnapshot)
     if (options.caller) {
-      // Why: the originating device still lands on the tab it just created; only the shared
-      // snapshot stayed put. Local creates keep the pre-navigation shape by having no caller.
+      // The audience selects the page without changing worktrees.
       this.applyMobileSessionTabNavigation(
         this.getMobileSessionTabsForWorktree(worktreeId),
         tab.id,

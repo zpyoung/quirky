@@ -1,9 +1,13 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
   DEFAULT_BROWSER_USER_AGENT_MODE,
   type BrowserUserAgentMode
 } from '../../shared/browser-user-agent-mode'
+import {
+  BROWSER_SIDECAR_IDENTITY_RECORD_ENV,
+  BROWSER_SIDECAR_OWNER_ENV
+} from '../../shared/browser-sidecar-lifetime'
 
 /**
  * The browser's identity is one process-wide decision, not a per-profile one.
@@ -62,8 +66,18 @@ export type BrowserIdentityModeReadResult =
   | HealthyBrowserIdentityModeReadResult
   | UnhealthyBrowserIdentityModeReadResult
 
+const sidecarRecord = process.env[BROWSER_SIDECAR_IDENTITY_RECORD_ENV]
+const sidecarIdentityRecord =
+  process.env[BROWSER_SIDECAR_OWNER_ENV] === '1' && sidecarRecord && isAbsolute(sidecarRecord)
+    ? sidecarRecord
+    : undefined
+
+export function browserSidecarIdentityRecordOverride(): string | undefined {
+  return sidecarIdentityRecord
+}
+
 export function browserIdentityModeRecordPath(userDataPath: string): string {
-  return join(userDataPath, BROWSER_IDENTITY_MODE_FILE)
+  return sidecarIdentityRecord ?? join(userDataPath, BROWSER_IDENTITY_MODE_FILE)
 }
 
 function unhealthyResult(

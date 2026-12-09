@@ -11,6 +11,13 @@ import {
   type DesktopBrowserBridgeEvent,
   type DesktopBrowserBridgeResultParams
 } from '../../../shared/desktop-browser-bridge-protocol'
+import type {
+  DesktopBrowserBridgeDownloadAbortParams,
+  DesktopBrowserBridgeDownloadWriteParams,
+  DesktopBrowserBridgeFileReadParams
+} from '../../../shared/desktop-browser-bridge-file-transfer-protocol'
+import { readLocalFileRange } from '../../ipc/filesystem/local-file-range-read'
+import { BrowserPathDownloadReceiver } from '../browser-path-download-receiver'
 
 // Why below 32: the desktop answers over one subscription that holds at most 32 unacknowledged
 // requests (remote-runtime-subscription-request-channel), so more would strand finished results.
@@ -24,7 +31,8 @@ type Attachment = {
   pairedDeviceId: string
   /** True when the desktop declared it understands `cancel`; older desktops never receive one. */
   acceptsCancel?: boolean
-  readsTabAnnotations?: boolean
+  enforcesExpectUrl?: boolean
+  capabilities?: readonly string[]
   emit: (event: DesktopBrowserBridgeEvent) => void
 }
 
@@ -33,17 +41,23 @@ type PendingRequest = {
   resolve: (value: unknown) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
+  readablePaths?: ReadonlySet<string>
 }
 
 export type DesktopBrowserBridgeForward = {
   method: string
   params: Record<string, unknown>
   workspaceId?: string
+  readablePaths?: readonly string[]
+  downloadPath?: string
 }
+
+type BridgeCaller = { connectionId: string; pairedDeviceId: string }
 
 export class DesktopBrowserBridgeRegistry {
   private readonly attachments: Attachment[] = []
   private readonly pending = new Map<string, PendingRequest>()
+  private readonly downloads = new BrowserPathDownloadReceiver()
 
   attach(input: Omit<Attachment, 'attachmentId'>): { attachmentId: string; detach(): void } {
     const attachment: Attachment = { ...input, attachmentId: randomUUID() }
@@ -58,8 +72,13 @@ export class DesktopBrowserBridgeRegistry {
     return this.attachments.length > 0
   }
 
-  newestAttachmentReadsTabAnnotations(): boolean {
-    return this.attachments.at(-1)?.readsTabAnnotations === true
+  /** Commands go to the newest attachment only, so an older one behind it can't help. */
+  newestAttachmentEnforcesExpectUrl(): boolean {
+    return this.attachments.at(-1)?.enforcesExpectUrl === true
+  }
+
+  newestAttachmentDeclares(capability: string): boolean {
+    return this.attachments.at(-1)?.capabilities?.includes(capability) ?? false
   }
 
   forward(
@@ -75,6 +94,63 @@ export class DesktopBrowserBridgeRegistry {
         new BrowserError('browser_busy', 'Too many browser commands are waiting on the desktop.')
       )
     }
+    const { downloadPath } = request
+    return downloadPath === undefined
+      ? this.forwardTo(attachment, request, options)
+      : this.forwardDownload(attachment, request, downloadPath, options)
+  }
+
+  private async forwardDownload(
+    attachment: Attachment,
+    request: DesktopBrowserBridgeForward,
+    path: string,
+    options: { timeoutMs: number; signal?: AbortSignal }
+  ): Promise<{ path: string }> {
+    const ticket = this.downloads.reserve(attachment.attachmentId, path)
+    let keepTransfer = false
+    try {
+      await this.forwardTo(
+        attachment,
+        { ...request, params: { ...request.params, downloadTransferId: ticket.transferId } },
+        options
+      )
+      const result = ticket.outcome
+      if (!result || 'failure' in result) {
+        throw new BrowserError(
+          'browser_download_failed',
+          result?.failure ?? 'The desktop did not send the downloaded file.'
+        )
+      }
+      return result
+    } catch (error) {
+      if (error instanceof BrowserError && error.code === 'browser_download_in_progress') {
+        keepTransfer = true
+        throw new BrowserError(
+          error.code,
+          `The download is still in progress and will be saved to ${path}.`
+        )
+      }
+      if (
+        error instanceof BrowserError &&
+        error.code === 'browser_download_failed' &&
+        ticket.outcome &&
+        'failure' in ticket.outcome
+      ) {
+        throw new BrowserError(error.code, ticket.outcome.failure)
+      }
+      throw error
+    } finally {
+      if (!keepTransfer) {
+        ticket.release()
+      }
+    }
+  }
+
+  private forwardTo(
+    attachment: Attachment,
+    request: DesktopBrowserBridgeForward,
+    options: { timeoutMs: number; signal?: AbortSignal }
+  ): Promise<unknown> {
     const requestId = randomUUID()
     return new Promise<unknown>((resolve, reject) => {
       const settle = (): void => {
@@ -116,7 +192,8 @@ export class DesktopBrowserBridgeRegistry {
           settle()
           reject(error)
         },
-        timer
+        timer,
+        ...(request.readablePaths ? { readablePaths: new Set(request.readablePaths) } : {})
       })
       if (options.signal?.aborted) {
         onAbort()
@@ -143,28 +220,64 @@ export class DesktopBrowserBridgeRegistry {
     })
   }
 
+  async readHostFile(caller: BridgeCaller, params: DesktopBrowserBridgeFileReadParams) {
+    const pending = this.pendingFor(caller, params)
+    if (!pending?.readablePaths?.has(params.path)) {
+      throw new Error('desktop_browser_bridge_file_not_granted')
+    }
+    const chunk = await readLocalFileRange(params.path, params.offset, params.length)
+    if (this.pendingFor(caller, params) !== pending) {
+      throw new Error('desktop_browser_bridge_file_not_granted')
+    }
+    return { ...chunk, totalBytes: params.offset + chunk.bytesRead }
+  }
+
+  async writeDownload(caller: BridgeCaller, params: DesktopBrowserBridgeDownloadWriteParams) {
+    if (!this.attachmentFor(caller, params.attachmentId)) {
+      throw new Error('desktop_browser_bridge_attachment_unknown')
+    }
+    return this.downloads.write(params.attachmentId, params)
+  }
+
+  abortDownload(caller: BridgeCaller, params: DesktopBrowserBridgeDownloadAbortParams): boolean {
+    return (
+      this.attachmentFor(caller, params.attachmentId) !== undefined &&
+      this.downloads.abort(params.attachmentId, params.transferId)
+    )
+  }
+
   /** Accepts an answer only from the socket and device the request was sent to. */
-  settle(
-    caller: { connectionId: string; pairedDeviceId: string },
-    result: DesktopBrowserBridgeResultParams
-  ): boolean {
-    const pending = this.pending.get(result.requestId)
-    const attachment = this.attachments.find((entry) => entry.attachmentId === result.attachmentId)
-    if (
-      !pending ||
-      !attachment ||
-      pending.attachmentId !== attachment.attachmentId ||
-      attachment.connectionId !== caller.connectionId ||
-      attachment.pairedDeviceId !== caller.pairedDeviceId
-    ) {
+  settle(caller: BridgeCaller, result: DesktopBrowserBridgeResultParams): boolean {
+    const pending = this.pendingFor(caller, result)
+    if (!pending) {
       return false
     }
     if (result.ok) {
       pending.resolve(result.result)
     } else {
-      pending.reject(new BrowserError(result.error.code, result.error.message))
+      pending.reject(new BrowserError(result.error.code, result.error.message, result.error.data))
     }
     return true
+  }
+
+  private pendingFor(
+    caller: BridgeCaller,
+    identity: { attachmentId: string; requestId: string }
+  ): PendingRequest | undefined {
+    const pending = this.pending.get(identity.requestId)
+    return pending &&
+      pending.attachmentId === this.attachmentFor(caller, identity.attachmentId)?.attachmentId
+      ? pending
+      : undefined
+  }
+
+  private attachmentFor(caller: BridgeCaller, attachmentId: string): Attachment | undefined {
+    return this.attachments.find(
+      (entry) =>
+        entry.attachmentId === attachmentId &&
+        entry.connectionId === caller.connectionId &&
+        entry.pairedDeviceId === caller.pairedDeviceId
+    )
   }
 
   private detach(attachmentId: string): void {
@@ -173,6 +286,7 @@ export class DesktopBrowserBridgeRegistry {
       return
     }
     this.attachments.splice(index, 1)
+    this.downloads.releaseOwner(attachmentId)
     for (const pending of this.pending.values()) {
       if (pending.attachmentId === attachmentId) {
         pending.reject(

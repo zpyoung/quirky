@@ -8,8 +8,10 @@ import type {
 } from './agent-browser-bridge-types'
 import { runWithRemoteCliPageAdmission } from './remote-cli-page-admission'
 import { runWithActionEffects } from './agent-browser-action-effects'
+import { getRequestedPageUrl, runExpectingPageUrl } from './browser-expected-page-url'
 import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from './agent-browser-bridge-types'
 import { releaseHeldPageInput } from './guest-direct-key-input'
+import { withFileChooserBlocked } from './guest-file-chooser'
 import { onBrowserJavaScriptDialogOpened } from './browser-javascript-dialogs'
 import {
   assertNoJavaScriptDialog,
@@ -72,7 +74,21 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
   ): Promise<T> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, execute, {
       ...options,
-      reportEffects: options.reportEffects !== false
+      reportEffects: options.reportEffects !== false,
+      blockFileChooser: options.blockFileChooser !== false
+    })
+  }
+
+  /** Navigation, pointer moves, wheel and scrolling deliver no user activation, so they open no file picker to block. */
+  protected enqueueInertAction<T>(
+    worktreeId: string | undefined,
+    browserPageId: string | undefined,
+    execute: (sessionName: string, target: ResolvedBrowserCommandTarget) => Promise<T>,
+    options: EnqueueTargetedCommandOptions = {}
+  ): Promise<T> {
+    return this.enqueuePageAction(worktreeId, browserPageId, execute, {
+      ...options,
+      blockFileChooser: false
     })
   }
 
@@ -100,6 +116,9 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     const agentCommand = this.browserManager.beginAgentCommand(pageId)
     // Decided at enqueue: a queued command runs under the caller of the command ahead of it.
     const reportEffects = options.reportEffects === true && agentCommand.agent
+    // A desktop picker would activate Quirky over the user's work.
+    const blockFileChooser = options.blockFileChooser === true
+    const expectedUrl = getRequestedPageUrl()
 
     // A dialog blocks the page until it is answered. A command still waiting never runs; one
     // already running answers its caller now and keeps its turn until it ends, so nothing overtakes it.
@@ -142,13 +161,59 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
                   }
                 }
                 running = true
+                // The effects baseline can take seconds, so the check sits inside it, next to the action.
+                const guarded = (): Promise<T> => {
+                  gate()
+                  assertNoJavaScriptDialog(target.webContentsId, pageId, gate)
+                  return expectedUrl === undefined
+                    ? execute(session, target)
+                    : runExpectingPageUrl(
+                        expectedUrl,
+                        target.browserPageId,
+                        () => this.livePageUrls(target),
+                        () => execute(session, target)
+                      )
+                }
+                const wc = blockFileChooser ? this.getWebContents(target.webContentsId) : null
+                // Only the input itself, so the user's own pickers work during the effects wait.
+                const deliver = async (): Promise<T> => {
+                  if (!wc) {
+                    return guarded()
+                  }
+                  let entered = false
+                  try {
+                    return await withFileChooserBlocked(
+                      wc,
+                      () => {
+                        entered = true
+                        return guarded()
+                      },
+                      { agent: agentCommand.agent }
+                    )
+                  } catch (error) {
+                    if (
+                      entered ||
+                      error instanceof BrowserError ||
+                      (typeof error === 'object' && error !== null && 'code' in error)
+                    ) {
+                      throw error
+                    }
+                    if (!this.getWebContents(target.webContentsId)) {
+                      throw this.createPageUnavailableError(session)
+                    }
+                    throw new BrowserError(
+                      'browser_error',
+                      error instanceof Error ? error.message : String(error)
+                    )
+                  }
+                }
                 const act = (): Promise<T> =>
                   reportEffects
                     ? runWithActionEffects(
                         this.actionEffectsHost(worktreeId, pageId, session),
-                        () => execute(session, target)
+                        deliver
                       )
-                    : execute(session, target)
+                    : deliver()
                 return origin.bridged
                   ? this.runHostCommand(session, target.webContentsId, gate, origin, act)
                   : act()

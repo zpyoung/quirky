@@ -11,9 +11,6 @@ export const AGENT_BROWSER_EXIT_DRAIN_MS = 500
 export const AGENT_BROWSER_CLEANUP_TIMEOUT_MS = 5_000
 export const AGENT_BROWSER_CLEANUP_CONCURRENCY = 4
 export const EMBEDDED_NAVIGATION_TIMEOUT_MS = 30_000
-export const AGENT_DOWNLOAD_START_TIMEOUT_MS = 10_000
-// Counted from the request, so the reply beats the CLI's 60s timeout; the download keeps going after.
-export const AGENT_DOWNLOAD_REPLY_DEADLINE_MS = 50_000
 export const AGENT_BROWSER_TEXT_ARGUMENT_MAX_BYTES = 8 * 1024
 export const AGENT_BROWSER_CLIPBOARD_WRITE_MAX_BYTES = AGENT_BROWSER_TEXT_ARGUMENT_MAX_BYTES
 
@@ -67,6 +64,9 @@ export type EnqueueTargetedCommandOptions = {
   ensureSession?: boolean
   /** Page actions report what they caused when an agent runs them. */
   reportEffects?: boolean
+  // Agent or remote input must not raise the OS file picker. Upload catches the picker itself, and
+  // actions without user activation cannot open one.
+  blockFileChooser?: boolean
   // Why: text-mutating commands must never fall back to the global tab (may be a worktree the user is viewing).
   requireScopedTarget?: boolean
   // Element arguments that may be snapshot refs.

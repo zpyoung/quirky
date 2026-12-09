@@ -28,7 +28,10 @@ import {
 } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../runtime-browser-commands-factory'
 import { hasPairedPageHost } from '../browser/browser-client-page-opening'
-import { resolveRemoteCliBrowserScopeSelector } from '../desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  remoteCliBrowserScopeWorkspaceId,
+  resolveRemoteCliBrowserScopeSelector
+} from '../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../rpc/core'
 
 export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState extends QuirkyRuntimeWithHasTerminalsForWorktree {
@@ -213,11 +216,17 @@ export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState exte
 
   routeClientHostedBrowserRpc(
     method: string,
-    params: unknown
+    params: unknown,
+    context?: Pick<RpcContext, 'caller' | 'signal'>
   ): Promise<ClientHostedBrowserRpcRoute> {
+    if (remoteCliBrowserScopeWorkspaceId()) {
+      return Promise.resolve({ handled: false })
+    }
     return routeRuntimeBrowserClientAutomation({
       method,
       params,
+      caller: context?.caller,
+      signal: context?.signal,
       pages: getRuntimeBrowserPageRegistry(this),
       leases: getBrowserHostLeaseRegistry(this),
       resolveWorkspace: (selector) =>

@@ -228,10 +228,12 @@ export class RuntimeBrowserElementActions {
       .highlight(params.selector, target.worktreeId, target.browserPageId)
   }
 
-  async browserExec(params: { command: string } & BrowserCommandTargetParams): Promise<unknown> {
+  async browserExec(
+    params: { command: string; cwd?: string } & BrowserCommandTargetParams
+  ): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .exec(params.command, target.worktreeId, target.browserPageId)
+      .exec(params.command, target.worktreeId, target.browserPageId, params.cwd)
   }
 }

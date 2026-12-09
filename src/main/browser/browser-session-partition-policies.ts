@@ -1,6 +1,7 @@
 import { session } from 'electron'
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../shared/browser-workspace-types'
+import { DOC_PREVIEW_PARTITION } from '../../shared/doc-preview-scheme'
 import { browserManager } from './browser-manager'
 import { clearProxySessionCredentials } from '../network/proxy-settings'
 import {
@@ -19,6 +20,10 @@ import {
   sessionBrowserSitePermissions
 } from './browser-site-permission-prompt'
 import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
+import {
+  registerBrowserSessionPagePreload,
+  unregisterBrowserSessionPagePreload
+} from './browser-session-frame-preloads'
 import { getBrowserProcessUserAgentIdentity } from './browser-process-user-agent'
 import {
   allowsBrowserWebAuthnPermission,
@@ -85,7 +90,10 @@ export const handleWillDownload = (
   webContents: Electron.WebContents
 ): void => {
   // Why: a host-driven page could otherwise write a host-chosen file into this desktop's Downloads.
-  if (isRemoteCliDrivenGuest(webContents.id)) {
+  if (
+    isRemoteCliDrivenGuest(webContents.id) &&
+    !browserManager.awaitsHostRelayedDownload(webContents.id)
+  ) {
     event.preventDefault()
     console.info('[desktop-browser-bridge] refused a download from a page an SSH host drives')
     closeDownloadOnlyPopup(webContents, item)
@@ -178,10 +186,16 @@ export async function installBrowserSessionPartitionPolicies(
 ): Promise<void> {
   const { partition } = profile
   const sess = session.fromPartition(partition)
-  configureBrowserSessionUserAgentPolicy(sess, options.userAgentExceptions !== false)
+  const isDocPreview = partition === DOC_PREVIEW_PARTITION
+  configureBrowserSessionUserAgentPolicy(
+    sess,
+    !isDocPreview && options.userAgentExceptions !== false
+  )
   // Why: route partitions own a SOCKS transport policy that the app proxy must not overwrite.
   const proxyReady = (
-    options.applyAppWideProxy === false ? Promise.resolve() : applyProxyToBrowserSession(sess)
+    isDocPreview || options.applyAppWideProxy === false
+      ? Promise.resolve()
+      : applyProxyToBrowserSession(sess)
   ).catch((error: unknown) => {
     clearProxySessionCredentials(sess)
     throw error
@@ -189,8 +203,11 @@ export async function installBrowserSessionPartitionPolicies(
   if (configuredPartitions.has(partition)) {
     return proxyReady
   }
+  registerBrowserSessionPagePreload(sess)
 
-  browserManager.installCertificateRequestGuard(sess)
+  if (!isDocPreview) {
+    browserManager.installCertificateRequestGuard(sess)
+  }
   if (options?.permissions === 'deny') {
     sess.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
     sess.setPermissionCheckHandler(() => false)
@@ -328,7 +345,10 @@ export function clearBrowserSessionPartitionPolicies(partition: string, sess: Se
   invalidateBrowserSessionProxyApplication(sess)
   retireBrowserSessionUserAgentPolicy(sess)
   configuredPartitions.delete(partition)
-  browserManager.removeCertificateRequestGuard(sess)
+  unregisterBrowserSessionPagePreload(sess)
+  if (partition !== DOC_PREVIEW_PARTITION) {
+    browserManager.removeCertificateRequestGuard(sess)
+  }
   sess.removeListener('will-download', handleWillDownload)
   sess.removeListener('will-download', handleDeniedWillDownload)
   sess.removeListener('file-system-access-restricted', denyRestrictedFileSystemAccess)

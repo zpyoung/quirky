@@ -49,23 +49,28 @@ export function parseShellArgs(input: string): string[] {
   let current = ''
   let inDouble = false
   let inSingle = false
+  let wordStarted = false
 
   for (let i = 0; i < input.length; i++) {
     const ch = input[i]
     if (ch === '"' && !inSingle) {
+      wordStarted ||= inDouble
       inDouble = !inDouble
     } else if (ch === "'" && !inDouble) {
+      wordStarted ||= inSingle
       inSingle = !inSingle
     } else if (ch === ' ' && !inDouble && !inSingle) {
-      if (current) {
+      if (wordStarted) {
         args.push(current)
         current = ''
+        wordStarted = false
       }
     } else {
       current += ch
+      wordStarted = true
     }
   }
-  if (current) {
+  if (wordStarted) {
     args.push(current)
   }
   return args

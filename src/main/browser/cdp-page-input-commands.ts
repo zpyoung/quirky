@@ -119,6 +119,9 @@ export class CdpPageInputCommands {
       return await dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
     }
     if (!isEmbeddedGuest(this.webContents)) {
+      if (isFocusTakingCdpInput(method, params)) {
+        await enablePageFocusEmulation(this.sendRoot)
+      }
       return await this.debuggerChannel.sendDebuggerCommand(method, params, sessionId)
     }
     const send = (): Promise<unknown> =>

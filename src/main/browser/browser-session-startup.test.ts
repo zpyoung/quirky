@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('electron', () => ({ ipcMain: { on: vi.fn() } }))
+
 function installRegistryMock(): {
   configureForQuirkyProfileMock: ReturnType<typeof vi.fn>
   configureRouteSessionsForQuirkyProfileMock: ReturnType<typeof vi.fn>

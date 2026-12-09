@@ -14,8 +14,11 @@ import type {
 } from '../../shared/runtime-types'
 import { BrowserError } from './cdp-bridge'
 import { parseShellArgs, stripAgentBrowserTargetArgs } from './agent-browser-bridge-process'
+import { resolveCallerPassthroughPaths } from './agent-browser-passthrough-paths'
 import { AgentBrowserBridgeInteractionCommands } from './agent-browser-bridge-interaction-commands'
 import { sendGuestCdpCommand } from './guest-cdp-command'
+import { deleteBrowserCookiesByName } from './browser-cookie-delete-by-name'
+import { acquireElectronDebugger } from './electron-debugger-lease'
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,
@@ -70,22 +73,33 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
   }
 
   async cookieDelete(
-    name?: string,
+    name: string,
     domain?: string,
-    _url?: string,
+    url?: string,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserCookieDeleteResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const args = ['cookies', 'clear']
-      if (name) {
-        args.push('--name', name)
-      }
-      if (domain) {
-        args.push('--domain', domain)
-      }
-      return (await this.execAgentBrowser(sessionName, args)) as BrowserCookieDeleteResult
-    })
+    return this.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        const wc = this.getWebContents(target.webContentsId)
+        if (!wc) {
+          throw this.createPageUnavailableError(sessionName)
+        }
+        const lease = acquireElectronDebugger(wc)
+        try {
+          return await deleteBrowserCookiesByName(
+            (method, params) => sendGuestCdpCommand(wc, method, params),
+            name,
+            { domain, url, pageUrl: wc.getURL() }
+          )
+        } finally {
+          lease.release()
+        }
+      },
+      { ensureSession: false }
+    )
   }
 
   // ── Viewport / emulation commands ──
@@ -122,6 +136,12 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
       )
       // Why: BrowserView's compositor can keep the old host size after a metrics-only resize, cropping remote screencast clients.
       await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
+      this.browserManager.showAgentViewportInPane(target.webContentsId, {
+        width,
+        height,
+        deviceScaleFactor: scale,
+        mobile
+      })
 
       return {
         width,
@@ -273,14 +293,24 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
 
   // ── Generic passthrough ──
 
-  async exec(command: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
+  async exec(
+    command: string,
+    worktreeId?: string,
+    browserPageId?: string,
+    cwd?: string
+  ): Promise<unknown> {
     // Why: strip target/session flags from passthrough so a caller can't override Quirky's selected page or CDP proxy.
     const args = stripAgentBrowserTargetArgs(parseShellArgs(command.trim()))
+    if (args[0] === '') {
+      throw new BrowserError('invalid_argument', 'Put the browser command first.')
+    }
+    resolveCallerPassthroughPaths(args, cwd)
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
       async (sessionName) => await this.execAgentBrowser(sessionName, args, { cliArgv: true }),
-      { elements: passthroughElementArgs(args) }
+      // Raw commands and batches can click or press keys too.
+      { elements: passthroughElementArgs(args), blockFileChooser: true }
     )
   }
 }

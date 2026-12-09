@@ -519,7 +519,7 @@ describe('CdpWsProxy', () => {
     client.close()
   })
 
-  it('still focuses the guest for Input.insertText', async () => {
+  it('inserts text without raising an offscreen page', async () => {
     const client = await connect(endpoint)
 
     await sendAndReceive(client, {
@@ -528,8 +528,12 @@ describe('CdpWsProxy', () => {
       params: { text: 'hello' }
     })
 
-    expect(mock.webContents.focus).toHaveBeenCalledTimes(1)
-    expect(getSendCommandMethods(mock)).toEqual(['Page.enable', 'Input.insertText'])
+    expect(mock.webContents.focus).not.toHaveBeenCalled()
+    expect(getSendCommandMethods(mock)).toEqual([
+      'Page.enable',
+      'Emulation.setFocusEmulationEnabled',
+      'Input.insertText'
+    ])
     client.close()
   })
 

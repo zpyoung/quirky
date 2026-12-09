@@ -280,7 +280,7 @@ describe('client-hosted downloads', () => {
         browserPageId: BROWSER_PAGE_ID,
         status: 'failed',
         savePath: null,
-        error: 'Could not save the download to the remote workspace.'
+        error: 'Could not save the download to the remote host.'
       })
     )
   })

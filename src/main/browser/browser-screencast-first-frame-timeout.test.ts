@@ -71,6 +71,49 @@ describe('browser screencast first-frame deadline', () => {
     await session.done
   })
 
+  it('keeps the page drawable until Chromium answers the captures the stream gave up on', async () => {
+    let settleCapture!: (image: unknown) => void
+    const webContents = Object.assign(createMockScreencastWebContents(), {
+      capturePage: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            settleCapture = resolve
+          })
+      )
+    })
+    let settleScreenshot!: (result: unknown) => void
+    let rejectScreenshot!: (error: Error) => void
+    webContents.debugger.sendCommand.mockImplementation(async (method: string) =>
+      method === 'Page.captureScreenshot'
+        ? new Promise((resolve, reject) => {
+            settleScreenshot = resolve
+            rejectScreenshot = reject
+          })
+        : {}
+    )
+    // Electron rejects pending commands on detach, but Chromium keeps the capture.
+    webContents.debugger.detach.mockImplementation(() =>
+      rejectScreenshot(new Error('target closed while handling command'))
+    )
+    const releasePaint = vi.fn()
+    const options = { ...startOptions(true), holdPaint: vi.fn(() => releasePaint) }
+    const session = await start(webContents, options)
+
+    // capturePage's 10 s bound, then the CDP fallback's 8 s.
+    await vi.advanceTimersByTimeAsync(18_000)
+    session.stop()
+    await session.done
+    expect(options.holdPaint).toHaveBeenCalledTimes(2)
+    expect(webContents.debugger.detach).not.toHaveBeenCalled()
+    expect(releasePaint).not.toHaveBeenCalled()
+
+    settleCapture({ getSize: () => ({ width: 0, height: 0 }) })
+    settleScreenshot({})
+    await vi.advanceTimersByTimeAsync(0)
+    expect(releasePaint).toHaveBeenCalledTimes(2)
+    expect(webContents.debugger.detach).toHaveBeenCalledOnce()
+  })
+
   it.each(['live', 'snapshot'] as const)('stays quiet once a %s frame arrives', async (kind) => {
     const webContents = Object.assign(createMockScreencastWebContents(), {
       capturePage: vi.fn(() => never())

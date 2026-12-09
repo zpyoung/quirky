@@ -9,9 +9,12 @@ import {
   runtimeBrowserCommandsFactoryIsHeadless,
   runtimeBrowserCommandsFactorySupportsEngineCapability,
   runtimeBrowserCommandsFactorySupportsClientHosting,
+  runtimeBrowserEngineIdentity,
   runtimeBrowserUnavailableCause
 } from './runtime-browser-commands-factory'
 import { isBrowserIdentityModeStoreInitialized } from '../browser/browser-identity-mode-store'
+import { browserSidecarIdentityRecordOverride } from '../browser/browser-identity-mode-record'
+import { BROWSER_SIDECAR_IDENTITY_CAPABILITY } from '../../shared/browser-sidecar-lifetime'
 import { servesLocalWslMigrationSource } from '../quirkyd/quirkyd-migration-wsl-destination'
 import { QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
 import { advertisedQuirkydMigrationBlobCapabilities } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
@@ -132,11 +135,12 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     if (hasOffscreen || hasHeadlessCommands) {
       capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
     }
-    // Why not a static capability: the identity is this host's own process-wide choice, fixed
-    // before ready. A host that never initialized the store has no identity to report or change,
-    // so advertising it would point clients at a method that can only throw.
-    if (isBrowserIdentityModeStoreInitialized()) {
+    const hasLocalIdentity = isBrowserIdentityModeStoreInitialized()
+    if (hasLocalIdentity || runtimeBrowserEngineIdentity()) {
       capabilities.push(BROWSER_IDENTITY_RUNTIME_CAPABILITY)
+    }
+    if (hasLocalIdentity && browserSidecarIdentityRecordOverride()) {
+      capabilities.push(BROWSER_SIDECAR_IDENTITY_CAPABILITY)
     }
     // Why not static: only the quirkyd inside a distro can receive that distro's projects.
     if (servesLocalWslMigrationSource()) {
