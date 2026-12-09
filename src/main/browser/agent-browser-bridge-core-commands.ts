@@ -18,6 +18,7 @@ import {
 import { AgentBrowserBridgeQueue } from './agent-browser-bridge-queue'
 import { assertRemoteCliPageAccess } from './remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from './agent-browser-snapshot-arguments'
+import { getBrowserPasskeyRequest } from './browser-passkey-requests'
 
 export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQueue {
   async snapshot(
@@ -41,7 +42,8 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
         ...result,
         browserPageId: target.browserPageId,
         url: wc.getURL(),
-        title: wc.getTitle()
+        title: wc.getTitle(),
+        passkeyRequest: getBrowserPasskeyRequest(wc.id)
       }
     })
   }

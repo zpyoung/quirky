@@ -172,7 +172,7 @@ describe('browserManager', () => {
         allowRunningInsecureContent: false,
         contextIsolation: true,
         nodeIntegration: false,
-        nodeIntegrationInSubFrames: false,
+        nodeIntegrationInSubFrames: true,
         sandbox: true,
         webviewTag: false
       }

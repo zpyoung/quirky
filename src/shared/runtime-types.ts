@@ -68,6 +68,7 @@ export type {
   BrowserSelectAllResult,
   BrowserSelectResult,
   BrowserSnapshotRef,
+  BrowserPasskeyRequest,
   BrowserSnapshotResult,
   BrowserTabCreateResult,
   BrowserTabCurrentResult,

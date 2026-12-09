@@ -7,6 +7,7 @@ import { configureBrowserSiteDisplayStore } from './browser-site-display-store'
 import { configurePairedRuntimeBrowserClientHostsForQuirkyProfile } from './paired-runtime-browser-client-host-runtime'
 import { configureBrowserSessionCookieSnapshots } from './browser-session-cookie-snapshot-file'
 import { restoreBrowserSessionCookies } from './browser-session-cookie-persistence'
+import { listenForBrowserPasskeyRequests } from './browser-passkey-requests'
 
 let initialized = false
 
@@ -18,6 +19,7 @@ export function initializeBrowserSessionsForApp(
   if (initialized) {
     return
   }
+  listenForBrowserPasskeyRequests()
 
   if (activeProfile) {
     browserSessionRegistry.configureForQuirkyProfile(activeProfile)
