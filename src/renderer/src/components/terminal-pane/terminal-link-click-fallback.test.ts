@@ -258,7 +258,7 @@ describe('createFilePathLinkProvider range bounds', () => {
     expect(openFilePathMock).not.toHaveBeenCalled()
   })
 
-  it('does not open an unknown trailing-slash directory from direct fallback', async () => {
+  it('opens a trailing-slash directory from direct fallback like the same folder without it', async () => {
     setPlatform('Macintosh')
 
     const opened = openFilePathLinkAtBufferPosition(
@@ -275,9 +275,7 @@ describe('createFilePathLinkProvider range bounds', () => {
     )
     await flushAsyncWork()
 
-    expect(opened).toBe(false)
-    expect(openFilePathMock).not.toHaveBeenCalled()
-    expect(openFileMock).not.toHaveBeenCalled()
+    expect(opened).toBe(true)
   })
 
   it('retries a direct file click when a cached missing path expires', async () => {
