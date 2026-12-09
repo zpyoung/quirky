@@ -148,7 +148,8 @@ describe('publishCreatedBrowserSessionTab', () => {
       if (BROWSER_TAB_CREATE_PUBLICATION_RULES[placementKind].marksSessionTabFocus) {
         expect(markHeadlessBrowserSessionTabActive).toHaveBeenCalledWith('wt-1', 'page-1', {
           targetGroupId: 'group-right',
-          focusesHost: true
+          focusesHost: true,
+          caller: { navigation: 'all' }
         })
       } else {
         expect(markHeadlessBrowserSessionTabActive).not.toHaveBeenCalled()
@@ -373,7 +374,8 @@ describe('browser tab-create placement census', () => {
       })
       expect(markHeadlessBrowserSessionTabActive).toHaveBeenCalledWith('wt-1', 'page-created', {
         targetGroupId: 'group-right',
-        focusesHost: true
+        focusesHost: true,
+        caller: { navigation: 'all' }
       })
 
       markHeadlessBrowserSessionTabActive.mockClear()
@@ -514,7 +516,8 @@ describe('publishSwitchedBrowserSessionTab', () => {
       // Why the literal: an explicit switch is still host-facing, and the create path's
       // caller-local shape must not leak into it.
       expect(focused.markHeadlessBrowserSessionTabActive).toHaveBeenCalledWith('wt-1', 'page-1', {
-        focusesHost: true
+        focusesHost: true,
+        caller: { navigation: 'all' }
       })
 
       for (const focus of [false, undefined]) {
@@ -637,7 +640,8 @@ describe('browser tab-switch placement census', () => {
       ).resolves.toEqual({ switched: 1, browserPageId: 'page-b' })
       expect(registry.getPage('page-b')?.active).toBe(true)
       expect(markHeadlessBrowserSessionTabActive).toHaveBeenCalledWith('wt-1', 'page-b', {
-        focusesHost: true
+        focusesHost: true,
+        caller: { navigation: 'all' }
       })
       expect(notifyHeadlessBrowserSessionTabsChanged).toHaveBeenCalledWith('wt-1')
 
@@ -677,7 +681,8 @@ describe('browser tab-switch placement census', () => {
 
       await commands.browserTabSwitch({ worktree: 'id:wt-1', page: 'page-server', focus: true })
       expect(markHeadlessBrowserSessionTabActive).toHaveBeenCalledWith('wt-1', 'page-server', {
-        focusesHost: true
+        focusesHost: true,
+        caller: { navigation: 'all' }
       })
 
       markHeadlessBrowserSessionTabActive.mockClear()

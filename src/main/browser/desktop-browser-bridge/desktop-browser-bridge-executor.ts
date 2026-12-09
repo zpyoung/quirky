@@ -56,13 +56,12 @@ export type DesktopBrowserBridgeExecutorDeps = {
   audit(entry: DesktopBrowserBridgeAuditEntry): void
 }
 
-// Why: a host may not pick the desktop page id, tab group, focus or browser profile of a new tab.
+// Why: a host may not pick the desktop page id, tab group, or browser profile of a new tab.
 const TAB_CREATE_STRIPPED_PARAMS = [
   'page',
   'profileId',
   'placement',
   'targetGroupId',
-  'activate',
   'navigation'
 ] as const
 
@@ -149,6 +148,9 @@ async function scopeRequest(
   if (request.method === 'browser.tabCreate') {
     for (const key of TAB_CREATE_STRIPPED_PARAMS) {
       delete params[key]
+    }
+    if (params.activate !== true) {
+      delete params.activate
     }
   }
   if (

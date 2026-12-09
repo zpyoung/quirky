@@ -7,6 +7,7 @@ import { webContents, type BrowserWindow } from 'electron'
 import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   isDesktopBrowserBridgeMethod
 } from '../../shared/desktop-browser-bridge-protocol'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../shared/electron-remote-runtime-client-capabilities'
@@ -137,7 +138,8 @@ export function installDesktopBrowserBridge(options: {
           clientCapabilities: [
             ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY
+            DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY
           ]
         }
       )

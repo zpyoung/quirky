@@ -10,6 +10,7 @@ export function ignoresRemoteSelection(commandPath: readonly string[]): boolean 
     commandPath[0] === 'agent-context' ||
     commandPath[0] === 'schema' ||
     commandPath.join(' ') === 'rpc list' ||
-    commandPath[0] === 'profile'
+    commandPath[0] === 'profile' ||
+    (commandPath[0] === 'skills' && ['install', 'update'].includes(commandPath[1] ?? ''))
   )
 }

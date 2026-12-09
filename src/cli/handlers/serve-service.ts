@@ -260,7 +260,7 @@ export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
       port: getOptionalServePort(flags),
       bind: getOptionalServeBind(flags),
       pairingAddress: optionalString(flags.get('pairing-address')),
-      dryRun: flags.get('dry-run') === true
+      dryRun: flags.has('dry-run')
     })
     emit(result, json, formatServeServiceInstall)
   },
