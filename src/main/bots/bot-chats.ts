@@ -21,8 +21,6 @@ import { BotHomeFiles, type BotHome } from './bot-home'
 import type { BotStore } from './bot-store'
 import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
 
-export type { BotTrigger } from './bot-trigger-queue'
-
 export const PAUSE_ALL_KEY = 'pause-all'
 
 /** How bot chats are made and reached; startup wires it to the host chat launch and turn send. */

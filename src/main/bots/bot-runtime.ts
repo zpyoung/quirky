@@ -5,10 +5,11 @@ import {
 } from '../../shared/bots/bot-types'
 import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChats, PAUSE_ALL_KEY, errorText, type BotTrigger } from './bot-chats'
-import type { BotChannelDelivery } from './bot-trigger-queue'
+import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
+import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
 
-export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps, BotTrigger } from './bot-chats'
+export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
+export type { BotTrigger } from './bot-trigger-queue'
 
 /**
  * Every bot on this desktop host: the chats, registry and caps of `BotChats`, plus the changes you

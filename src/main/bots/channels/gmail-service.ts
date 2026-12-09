@@ -322,7 +322,9 @@ export class BotGmailService {
     this.timer = undefined
     this.polling?.abort()
     this.connecting?.abort()
-    for (const controller of this.boundRequests.values()) controller.abort()
+    for (const controller of this.boundRequests.values()) {
+      controller.abort()
+    }
     this.boundRequests.clear()
   }
 
