@@ -32,6 +32,7 @@ import { normalizeTerminalLineHeight } from '../../../../shared/terminal-line-he
 import { maybePushMode2031Flip } from './terminal-mode-2031-replies'
 import { resolveTerminalMinimumContrastRatio } from '@/lib/terminal-contrast-correction'
 import { resolveTerminalInlineImagesEnabled } from '../../../../shared/terminal-inline-images-settings'
+import { getTerminalFontSizeOverride } from './terminal-font-size-overrides'
 
 export function hexToRgba(hex: string, alpha: number): string {
   let clean = hex.replace('#', '')
@@ -139,7 +140,6 @@ export function applyTerminalAppearance(
   manager: PaneManager,
   settings: GlobalSettings,
   systemPrefersDark: boolean,
-  paneFontSizes: Map<number, number>,
   paneTransports: Map<number, PtyTransport>,
   effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt,
   paneMode2031: Map<number, boolean>,
@@ -200,7 +200,7 @@ export function applyTerminalAppearance(
     // Why not a direct write: a suspended (hidden) pane parks the value instead, so a
     // settings change mid-hide cannot re-arm its blink timer behind the hidden surface.
     setTerminalCursorBlinkOption(pane.terminal, settings.terminalCursorBlink)
-    const paneSize = paneFontSizes.get(pane.id)
+    const paneSize = getTerminalFontSizeOverride(pane.leafId)
     const metricOptions = {
       fontSize: paneSize ?? settings.terminalFontSize,
       fontFamily: buildFontFamily(settings.terminalFontFamily),
