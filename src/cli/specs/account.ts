@@ -26,28 +26,39 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'list'],
     summary: 'List managed agent accounts on this Quirky host',
-    usage: 'quirky account list [--agent opencode|devin] [--json]',
+    usage: 'quirky account list [--agent claude|codex|opencode|devin] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
     notes: [
-      'Lists the accounts on this machine. `--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see.'
+      "Lists the accounts on this machine with the ids `quirky account select` and `quirky account rm` accept. `system` is the provider's own sign-in outside Quirky.",
+      '`--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see.'
     ],
-    examples: ['quirky account list']
+    examples: ['quirky account list', 'quirky account list --agent claude']
   },
   {
     path: ['account', 'select'],
-    summary: 'Select an OpenCode or Devin profile for new agent launches',
-    usage: 'quirky account select --agent opencode|devin --account <id|system> [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account']
+    summary: 'Select the account new agent launches use on this Quirky host',
+    usage:
+      'quirky account select --agent claude|codex|opencode|devin --account <id|email|label|system> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
+    notes: [
+      "--account takes an id, email or label from `quirky account list`, or `system` for the provider's own sign-in. An email shared by several accounts is refused; pass the id.",
+      'The selection applies to agents launched on this host after it, like the status-bar account switcher.'
+    ],
+    examples: [
+      'quirky account select --agent claude --account me@work.example',
+      'quirky account select --agent codex --account system'
+    ]
   },
   {
     path: ['account', 'rm'],
     aliases: [['account', 'remove']],
     destructive: true,
-    summary: 'Remove a managed OpenCode or Devin profile and its private data',
-    usage: 'quirky account rm --agent opencode|devin --account <id> [--json]',
+    summary: 'Remove a managed agent account and its private data',
+    usage:
+      'quirky account rm --agent claude|codex|opencode|devin --account <id|email|label> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
     notes: [
-      'Deletes credentials and conversation data in the managed profile. Stop its running agents first. System credentials are never removed.'
+      'Deletes the credentials Quirky saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed.'
     ]
   }
 ]

@@ -67,6 +67,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky loop edit <loopId> [--prompt <text>] [--check <command>] [--max-iterations <n>] [--json]',
   '  quirky account add [--agent claude|codex] [--json]',
   '  quirky account list [--json]',
+  '  quirky account select --agent claude --account <id|email|system> [--json]',
   '  quirky host list [--json]',
   '  quirky environment add --name <name> --pairing-code <code> [--json]',
   '  quirky environment list [--json]',
