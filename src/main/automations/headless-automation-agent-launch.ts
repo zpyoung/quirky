@@ -207,7 +207,10 @@ async function sendToReusableSession(
 }
 
 /** The run's pane handle while that pane still holds the run's own PTY; null otherwise. */
-export function runOwnHandle(runtime: QuirkyRuntimeService, run: AutomationRun): string | null {
+export function runOwnHandle(
+  runtime: Pick<QuirkyRuntimeService, 'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle'>,
+  run: AutomationRun
+): string | null {
   const handle = run.terminalPaneKey
     ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey)
     : null
