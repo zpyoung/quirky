@@ -12,7 +12,7 @@ afterEach(async () => {
   }
 })
 it('reads the API of a stopped AVD from its configured custom data directory', async () => {
-  directory = await mkdtemp(join(tmpdir(), 'orca-avd-metadata-'))
+  directory = await mkdtemp(join(tmpdir(), 'quirky-avd-metadata-'))
   const avdHome = join(directory, 'avds')
   const data = join(directory, 'custom-data')
   await mkdir(avdHome)
