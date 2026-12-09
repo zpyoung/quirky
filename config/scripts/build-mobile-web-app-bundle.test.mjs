@@ -469,17 +469,14 @@ describe('the Phase C budget', () => {
     // An upper envelope of the measurement, not a fit: the count rises with the prefix, so the
     // number above its top row is above every row.
     for (const [key, measured] of MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP) {
-      if (measured === null) {
-        continue
-      }
       expect(
         mobileWebAppBundleMaxChunks(MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.length),
         key
       ).toBeGreaterThanOrEqual(measured)
     }
-    // The measured adjacent prefixes add between 1 and 11 scripts per route.
+    // The merged session route is the largest measured increment.
     expect(Math.min(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(1)
-    expect(Math.max(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(11)
+    expect(Math.max(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(34)
   })
 
   it('sits exactly one margin over the swept tree and grants the worst route beyond it', () => {
@@ -548,18 +545,15 @@ describe('the Phase C budget', () => {
   )
 
   it('fails the build when the derived ceiling passes what the phone will accept', async () => {
-    // With 42 images, the 25th route is the first to take the derived ceiling past the shell limit.
+    // At the measured 56 images, the 19th route is the first past the shell limit.
     expect(await readMobileWebBundleMaxAssets()).toBe(MOBILE_WEB_BUNDLE_MAX_ASSETS)
-    expect(assertAssetCeilingFitsShell(17, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(173)
-    expect(assertAssetCeilingFitsShell(24, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(250)
-    expect(() => assertAssetCeilingFitsShell(25, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
-      /261 .*256/
-    )
-    expect(() => assertAssetCeilingFitsShell(26, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
+    expect(assertAssetCeilingFitsShell(17, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(204)
+    expect(assertAssetCeilingFitsShell(18, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(238)
+    expect(() => assertAssetCeilingFitsShell(19, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
       /272 .*256/
     )
-    expect(() => assertAssetCeilingFitsShell(27, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
-      /283 .*256/
+    expect(() => assertAssetCeilingFitsShell(20, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
+      /306 .*256/
     )
   })
 })

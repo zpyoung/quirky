@@ -38,9 +38,8 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * This head reads 7,686,714 bytes of the 9,437,184 here, 81.5%, leaving 1,750,470. A reading and
- * not a pin: nothing asserts it, because the number moves with every build. It is here so the
- * generation that spends the rest can see it was already this close.
+ * The combined phone and voice bundle uses 9,252,468 of 9,437,184 budgeted bytes,
+ * leaving 184,716 under the ceiling.
  */
 export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024
 
@@ -93,28 +92,26 @@ export function mobileWebAppBundleBudgetAssetCount(manifest) {
  *
  * A chunk is emitted per distinct set of importers, not per route, so a route's marginal cost is
  * what it fails to share rather than what it weighs. The measured prefixes were built with
- * `routes.slice(0, n)`. The phone-core sweep below anchors the 130-script ceiling (126 + 4).
- * The merged tree has not been measured. Null prefixes are unmeasured and don't contribute
- * to the extrapolated per-route cost.
+ * `routes.slice(0, n)` after merging dictation; the full tree emitted 143 scripts.
  */
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
-  ['./_layout.tsx', 3],
-  ['./h/[hostId]/[...page].tsx', 6],
-  ['./h/[hostId]/accounts.tsx', 10],
-  ['./h/[hostId]/agent-history/[worktreeId].tsx', 15],
-  ['./h/[hostId]/edit.tsx', 20],
-  ['./h/[hostId]/files/[worktreeId].tsx', 24],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 31],
-  ['./h/[hostId]/history/[worktreeId].tsx', 34],
-  ['./h/[hostId]/index.tsx', 42],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 43],
-  ['./h/[hostId]/review/[worktreeId].tsx', 50],
-  ['./h/[hostId]/session/[worktreeId].tsx', 60],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 64],
-  ['./h/[hostId]/tasks.tsx', 75],
-  ['./h/[hostId]/workstream-docs/[workstreamId].tsx', null],
-  ['./h/[hostId]/workstream/[worktreeId].tsx', null],
-  ['./h/_layout.tsx', 126]
+  ['./_layout.tsx', 5],
+  ['./h/[hostId]/[...page].tsx', 8],
+  ['./h/[hostId]/accounts.tsx', 12],
+  ['./h/[hostId]/agent-history/[worktreeId].tsx', 20],
+  ['./h/[hostId]/edit.tsx', 28],
+  ['./h/[hostId]/files/[worktreeId].tsx', 33],
+  ['./h/[hostId]/files/preview/[worktreeId].tsx', 41],
+  ['./h/[hostId]/history/[worktreeId].tsx', 44],
+  ['./h/[hostId]/index.tsx', 55],
+  ['./h/[hostId]/pr/[worktreeId].tsx', 56],
+  ['./h/[hostId]/review/[worktreeId].tsx', 65],
+  ['./h/[hostId]/session/[worktreeId].tsx', 99],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 101],
+  ['./h/[hostId]/tasks.tsx', 115],
+  ['./h/[hostId]/workstream-docs/[workstreamId].tsx', 124],
+  ['./h/[hostId]/workstream/[workstreamId].tsx', 139],
+  ['./h/_layout.tsx', 143]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
@@ -122,10 +119,7 @@ const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scr
 /** What each route after the first cost, which is the spread the envelope is an upper bound of. */
 export const MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD = sweptScripts
   .slice(1)
-  .flatMap((scripts, index) => {
-    const previous = sweptScripts[index]
-    return scripts === null || previous === null ? [] : [scripts - previous]
-  })
+  .map((scripts, index) => scripts - sweptScripts[index])
 
 /**
  * How far above the measurement the envelope sits, and the only slack a refactor gets.
