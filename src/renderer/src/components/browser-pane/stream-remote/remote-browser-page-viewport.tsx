@@ -307,6 +307,7 @@ export function RemoteBrowserPageViewport({
             <ReopenBrowserPageOnServerButton
               environmentId={remotePageHandle.environmentId}
               worktreeId={worktreeId}
+              browserPageId={browserTab.id}
               lastCommittedUrl={browserTab.url}
               className="h-6 shrink-0 px-2 text-xs"
             />

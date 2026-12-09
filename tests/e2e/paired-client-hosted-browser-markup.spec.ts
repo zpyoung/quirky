@@ -132,9 +132,15 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
     await client.app.evaluate(({ clipboard }) => clipboard.clear())
     await palette.getByRole('button', { name: 'Copy Markup', exact: true }).click()
     await expect(overlay).toHaveCount(0)
-    expect(await client.app.evaluate(({ clipboard }) => clipboard.readImage().isEmpty())).toBe(
-      false
-    )
+    await expect
+      .poll(() =>
+        client.app.evaluate(async ({ clipboard }) => {
+          const png = (await clipboard.read()).find((item) => item.types.includes('image/png'))
+          const image = await png?.getType('image/png')
+          return image instanceof Blob ? image.size : 0
+        })
+      )
+      .toBeGreaterThan(0)
     await waitForRenderedClientWebview(client.page, target, 'guest was not restored after copying')
 
     await markupOptions.click()

@@ -63,13 +63,19 @@ export function buildPersistedBrowserPagesByWorkspace(
  *  republished a placement, so a second quit must read it from there too. */
 function persistedRemoteBrowserPageIdentity(
   handle: RemoteBrowserPageHandle | undefined
-): Pick<BrowserPage, 'remoteBrowserPageId' | 'remoteBrowserPageClientHosted'> {
+): Pick<
+  BrowserPage,
+  'remoteBrowserPageId' | 'remoteBrowserPageClientHosted' | 'remoteBrowserPagePlacedOnThisDevice'
+> {
   if (!handle) {
     return {}
   }
   const clientHosted = handle.placement?.kind === 'client' || handle.restoredClientHosted === true
   return {
     remoteBrowserPageId: handle.remotePageId,
-    ...(clientHosted ? { remoteBrowserPageClientHosted: true } : {})
+    ...(clientHosted ? { remoteBrowserPageClientHosted: true } : {}),
+    ...(clientHosted && handle.placedOnThisDevice
+      ? { remoteBrowserPagePlacedOnThisDevice: true }
+      : {})
   }
 }

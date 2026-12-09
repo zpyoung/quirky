@@ -561,6 +561,7 @@ export function ClientHostedBrowserPagePane({
             <ClientHostedBrowserUnavailableNotice
               runtimeEnvironmentId={runtimeEnvironmentId}
               worktreeId={worktreeId}
+              browserPageId={browserTab.id}
               lastCommittedUrl={browserTab.url}
               placementHostClientId={browserHostClientId}
             />

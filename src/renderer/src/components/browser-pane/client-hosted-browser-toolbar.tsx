@@ -121,6 +121,12 @@ export function ClientHostedBrowserToolbar({
               onHardReload: () => reload.runReloadTrigger('hard-reload'),
               onOpenDevTools: () =>
                 void window.api.browser.openDevTools({ browserPageId: browserTab.id }),
+              deviceMove: {
+                browserPageId: browserTab.id,
+                worktreeId,
+                environmentId: runtimeEnvironmentId,
+                destination: 'server'
+              },
               onOpenExternal: showNewTab
                 ? null
                 : () => void window.api.shell.openUrl(browserTab.url)

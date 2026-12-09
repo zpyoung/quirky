@@ -302,6 +302,12 @@
     "loadStall": {
       "waitingForHost": "Waiting for {{host}}…"
     },
+    "deviceMove": {
+      "toDesktop": "Open on this computer",
+      "toServer": "Open on {{host}}",
+      "failed": "Could not open the page on the other device.",
+      "keptSource": "Opened the page there and kept the original tab."
+    },
     "openFailure": {
       "notWebLink": "Not a web link.",
       "computerNotFound": "Workspace’s computer wasn’t found.",

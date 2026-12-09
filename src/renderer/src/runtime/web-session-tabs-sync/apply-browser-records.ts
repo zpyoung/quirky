@@ -159,7 +159,13 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
         environmentId,
         remotePageId,
         ...(browserProfileId ? { browserProfileId } : {}),
-        ...(placement ? { placement } : {})
+        ...(placement ? { placement } : {}),
+        ...(placement?.kind === 'client' &&
+        currentHandle?.placedOnThisDevice &&
+        currentHandle.environmentId === environmentId &&
+        currentHandle.remotePageId === remotePageId
+          ? { placedOnThisDevice: true as const }
+          : {})
       }
     }
     markWebSessionBrowserPlacementAdopted({ environmentId, worktreeId, remotePageId })

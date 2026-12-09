@@ -172,7 +172,17 @@ export function RemoteBrowserPageToolbar({
           onMenuOpenChange={setMenuOpen}
           profile={null}
           cookieImport={null}
-          pageActions={{ onHardReload, onOpenExternal, onFind }}
+          pageActions={{
+            onHardReload,
+            onOpenExternal,
+            onFind,
+            deviceMove: {
+              browserPageId,
+              worktreeId,
+              environmentId: runtimeEnvironmentId,
+              destination: 'client'
+            }
+          }}
           viewportPresetId={viewportPresetId}
           onApplyViewportPreset={onApplyViewportPreset}
           siteDisplay={siteDisplay}

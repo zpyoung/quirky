@@ -47,12 +47,15 @@ import {
   BrowserToolbarProfileSub,
   type BrowserToolbarProfileSubProps
 } from './browser-toolbar-profile-sub'
+import { BrowserPageDeviceMoveItem } from '../browser-page-device-move-item'
+import type { BrowserPageDeviceMoveTarget } from '../browser-page-device-move'
 
 /** Page actions that used to be toolbar buttons or hidden behind a right-click on Reload. */
 export type BrowserToolbarPageActions = {
   onFind?: () => void
   onHardReload?: () => void
   onOpenDevTools?: () => void
+  deviceMove?: BrowserPageDeviceMoveTarget
   /** Null when the page has no address another browser could open. */
   onOpenExternal: (() => void) | null
 }
@@ -200,6 +203,9 @@ export function BrowserToolbarMenuDropdown({
                 'Open browser devtools'
               )}
             </DropdownMenuItem>
+          ) : null}
+          {pageActions.deviceMove ? (
+            <BrowserPageDeviceMoveItem target={pageActions.deviceMove} />
           ) : null}
           <DropdownMenuItem
             disabled={!pageActions.onOpenExternal}

@@ -117,7 +117,7 @@ it('refuses open-url with what to do when no paired desktop hosts this server’
     commands.browserOpenUrlOnClient({ url: 'https://example.org/', worktree: 'id:wt-1' })
   ).rejects.toMatchObject({
     code: 'browser_host_unavailable',
-    message: expect.stringContaining("open a browser tab in one of this server's workspaces")
+    message: expect.stringContaining('open a browser tab in one of this server’s workspaces')
   })
   await startup.stop()
 })

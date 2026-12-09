@@ -129,6 +129,7 @@ function createPairedRuntime() {
       ]
     })),
     getRemoteTabFaviconUrl: () => null,
+    getPageNavigationState: () => ({ loading: false, canGoBack: false, canGoForward: false }),
     getRegisteredTabs: vi.fn(() => new Map()),
     setActiveTab: vi.fn()
   }

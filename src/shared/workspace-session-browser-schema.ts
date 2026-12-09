@@ -102,6 +102,7 @@ export const browserPageSchema = z
     // sessions still validate; stripping either half restores the page as a fresh server tab.
     remoteBrowserPageId: z.string().nullable().optional(),
     remoteBrowserPageClientHosted: z.boolean().optional(),
+    remoteBrowserPagePlacedOnThisDevice: z.literal(true).optional(),
     // Why: optional+nullable so sessions persisted before viewport presets were
     // added still validate; without this, zod would strip the field during
     // restore and reset the user's chosen preset on every app restart.

@@ -107,6 +107,8 @@ export type RemoteBrowserPageHandle = {
   restoredFromSession?: true
   /** The restored page was hosted by this desktop, so it must not restore as a streamed pane. */
   restoredClientHosted?: true
+  /** A local user explicitly moved this page here, independent of the default placement. */
+  placedOnThisDevice?: true
 }
 
 export type RemovedBrowserHistory = {
