@@ -34,7 +34,7 @@ describe('cron oversized steps (#15895)', () => {
     expect(isValidAutomationSchedule('0 9 * */13 *')).toBe(false)
     // Day of week spans 0-7 but holds seven days, so 8 is oversized even though 8 <= 7-0+1.
     expect(isValidAutomationSchedule('0 9 * * */8')).toBe(false)
-    expect(() => parseCronExpression('*/90 * * * *', { rejectOversizedStep: true })).toThrow(
+    expect(() => parseCronExpression('*/90 * * * *', { strictInput: true })).toThrow(
       'Cron minute step must be between 1 and 60.'
     )
   })
@@ -60,6 +60,25 @@ describe('cron oversized steps (#15895)', () => {
         new Date(2026, 4, 15, 9, 5).getTime()
       )
     ).toBe(new Date(2026, 4, 15, 10, 0).getTime())
+  })
+})
+
+describe('cron numbers in JavaScript notation (#49684)', () => {
+  it.each(['0x10 * * * *', '1e1 * * * *', '*/0b10 * * * *', '+5 * * * *', '5.0 * * * *'])(
+    'refuses %s as new input',
+    (schedule) => {
+      expect(isValidAutomationCronSchedule(schedule)).toBe(false)
+      expect(isValidAutomationSchedule(schedule)).toBe(false)
+    }
+  )
+
+  it('accepts decimal and named cron numbers as new input', () => {
+    expect(isValidAutomationCronSchedule('05 9 1-15/2 JAN-mar MON-fri')).toBe(true)
+  })
+
+  it('still runs a persisted hexadecimal minute at its old value', () => {
+    expect(isRunnableAutomationSchedule('0x10 * * * *')).toBe(true)
+    expect(ascending(parseCronExpression('0x10 * * * *').minutes)).toEqual([16])
   })
 })
 

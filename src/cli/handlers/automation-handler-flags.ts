@@ -5,6 +5,7 @@ import {
 } from '../../shared/task-source-context'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { buildAutomationRrule } from '../../shared/automation-schedule-occurrences'
+import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
 import { isKnownTimeZone, unknownTimeZoneMessage } from '../../shared/automation-timezone'
 import { getAutomationScheduleInputError } from '../../shared/automation-schedule-parsing'
 import { isTuiAgent } from '../../shared/tui-agent-config'
@@ -172,7 +173,11 @@ export function getScheduleFlag(
         dayOfWeek
       })
     : raw
-  const scheduleError = getAutomationScheduleInputError(rrule, `Invalid automation trigger: ${raw}`)
+  const scheduleError = getAutomationScheduleInputError(
+    rrule,
+    `Invalid automation trigger: ${raw}.`,
+    TRIGGER_REFUSAL_HINTS
+  )
   if (scheduleError) {
     throw new RuntimeClientError('invalid_argument', scheduleError)
   }
