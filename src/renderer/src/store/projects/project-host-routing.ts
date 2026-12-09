@@ -12,7 +12,7 @@ import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import {
   assertRuntimeEnvironmentCapability,
   callRuntimeRpc
@@ -20,9 +20,12 @@ import {
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { adoptEndpointProjectCatalog } from '../../../../shared/endpoint-catalog-adoption'
 import {
+  SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE,
   sshHostWithoutServerMessage,
   type ProjectHostSetupTarget
 } from '../../../../shared/project-host-setup-target'
+import { isWebClientLocation } from '@/lib/web-client-location'
+import type { AppState } from '../types'
 
 /** This computer's SSH host has no Quirky server yet; Connect sets one up. */
 export class SshProjectHostWithoutServerError extends Error {
@@ -41,6 +44,44 @@ export function getProjectSetupRuntimeTarget(
   return parsedHost?.kind === 'runtime'
     ? { kind: 'environment', environmentId: parsedHost.environmentId }
     : { kind: 'local' }
+}
+
+// Why before dispatch: no process sets up `ssh:` hosts (managed ones are `runtime:`), and a
+// paired server's SSH host would otherwise reach this client's own API.
+export function assertNotSshProjectHost(
+  state: Pick<AppState, 'sshTargetLabels' | 'sshStateByEnvironment'>,
+  hostId: ExecutionHostId
+): void {
+  const parsed = parseExecutionHostId(hostId)
+  if (parsed?.kind !== 'ssh') {
+    return
+  }
+  if (isPairedServerSshTarget(state, parsed.targetId)) {
+    throw new Error(SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE)
+  }
+  throw new SshProjectHostWithoutServerError(
+    parsed.targetId,
+    state.sshTargetLabels.get(parsed.targetId) || parsed.targetId
+  )
+}
+
+/**
+ * SSH hosts a paired server owns: the server reaches their runtime over its own tunnel, which this
+ * client has no route to (#29593). A web client only ever sees its server's hosts.
+ */
+function isPairedServerSshTarget(
+  state: Pick<AppState, 'sshTargetLabels' | 'sshStateByEnvironment'>,
+  targetId: string
+): boolean {
+  if (isWebClientLocation()) {
+    return true
+  }
+  if (state.sshTargetLabels.has(targetId)) {
+    return false
+  }
+  return [...state.sshStateByEnvironment.values()].some((bucket) =>
+    bucket.targetLabels.has(targetId)
+  )
 }
 
 async function assertProjectHostSetupRuntimeCapability(target: RuntimeClientTarget): Promise<void> {
