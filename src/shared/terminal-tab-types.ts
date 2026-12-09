@@ -157,4 +157,6 @@ export type TerminalLayoutSnapshot = {
   lastGridsByLeafId?: Record<string, TerminalGrid>
 }
 
+export type TerminalScrollbackReadResult = string | null | { kind: 'read-failed' }
+
 export type TerminalGrid = { cols: number; rows: number }

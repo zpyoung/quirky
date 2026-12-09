@@ -1,10 +1,11 @@
 /**
- * A phone subscribing to an idle terminal after a relaunch must get its first snapshot on its grid.
+ * Two phone opens of an idle terminal after a relaunch must each get history on the phone grid.
  *
  * After a relaunch the daemon PTY is reattached with no host model, and an idle program never
  * paints a byte that would hydrate one. With the pane hidden behind another tab, the host used to
  * serve the pane's desktop-sized screen, and the phone gave up after three mismatched frames.
- *
+ * Exercise both opens against the same PTY, then ask that idle process for fresh output.
+
  * Run:
  *   npx playwright test tests/e2e/mobile-subscribe-idle-hidden-pane-fit.spec.ts \
  *     --config tests/playwright.config.ts --project electron-headless --workers=1
@@ -21,26 +22,31 @@ import {
   waitForActiveTerminalManager
 } from './helpers/terminal'
 import { ensureTerminalVisible, waitForSessionReady } from './helpers/store'
-import { createRuntimeDesktopPairingOffer } from './helpers/paired-electron-client'
-import { decodePairingOffer } from '../../src/shared/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../src/shared/paired-runtime-connection'
-import {
-  sendRemoteRuntimeRequest,
-  subscribeRemoteRuntimeRequest
-} from '../../src/shared/remote-runtime-client'
+import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
+import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
-  decodeTerminalStreamJson
+  decodeTerminalStreamJson,
+  decodeTerminalStreamText
 } from '../../src/shared/terminal-stream-protocol'
 
 const PHONE = { cols: 47, rows: 40 }
+const HISTORY_MARKER = 'PHONE_SAVED_HISTORY'
+const LIVE_MARKER = 'PHONE_LIVE_AFTER_OPEN'
 
-function writeIdleProgram(scriptPath: string): void {
+function writeIdleProgram(scriptPath: string, triggerPath: string): void {
   mkdirSync(path.dirname(scriptPath), { recursive: true })
+  writeFileSync(triggerPath, '')
   writeFileSync(
     scriptPath,
     [
+      "import { watch } from 'node:fs'",
+      `const watcher = watch(${JSON.stringify(triggerPath)}, () => {`,
+      '  watcher.close()',
+      `  process.stdout.write('\\r\\n${LIVE_MARKER}\\r\\n')`,
+      '})',
+      `process.stdout.write('${HISTORY_MARKER}\\r\\n' + 'scrollback row\\r\\n'.repeat(80))`,
       "process.stdout.write('A'.repeat(120) + '\\r\\nIDLE_READY')",
       'process.stdin.resume()',
       ''
@@ -91,14 +97,68 @@ async function hideBehindNewTab(page: Page): Promise<void> {
   })
 }
 
-test('phone subscribe to an idle relaunched terminal behind another tab fits the phone', async (// oxlint-disable-next-line no-empty-pattern -- This restart test owns both app launches.
+type PhoneOpen = {
+  snapshot: { cols: number; rows: number } | null
+  complete: boolean
+  history: string
+  live: string
+  error: string | null
+}
+
+async function openPhoneTerminal(
+  phone: PairedMobileClient,
+  handle: string,
+  clientId: string
+): Promise<PhoneOpen> {
+  const seen: PhoneOpen = { snapshot: null, complete: false, history: '', live: '', error: null }
+  await phone.subscribe(
+    'terminal.subscribe',
+    {
+      terminal: handle,
+      client: { id: clientId, type: 'mobile' },
+      viewport: PHONE,
+      capabilities: { terminalBinaryStream: 1 }
+    },
+    {
+      onResponse: (response) => {
+        if (!response.ok) {
+          seen.error = `${response.error.code}: ${response.error.message}`
+        }
+      },
+      onBinary: (bytes) => {
+        const frame = decodeTerminalStreamFrame(bytes)
+        if (frame?.opcode === TerminalStreamOpcode.Output) {
+          seen.live += decodeTerminalStreamText(frame.payload)
+        } else if (frame?.opcode === TerminalStreamOpcode.OutputSpan) {
+          seen.live += decodeTerminalStreamJson<{ data: string }>(frame.payload)?.data ?? ''
+        } else if (!seen.complete) {
+          if (frame?.opcode === TerminalStreamOpcode.SnapshotStart) {
+            seen.snapshot = decodeTerminalStreamJson<{ cols: number; rows: number }>(frame.payload)
+          } else if (frame?.opcode === TerminalStreamOpcode.SnapshotChunk) {
+            seen.history += decodeTerminalStreamText(frame.payload)
+          } else if (frame?.opcode === TerminalStreamOpcode.SnapshotEnd) {
+            seen.complete = true
+          }
+        }
+      },
+      onError: (error) => {
+        seen.error = error.message
+      }
+    },
+    30_000
+  )
+  return seen
+}
+
+test('concurrent phone opens recover the idle hidden terminal history on the phone grid', async (// oxlint-disable-next-line no-empty-pattern -- This restart test owns both app launches.
 {}, testInfo) => {
   test.setTimeout(240_000)
   test.skip(process.platform === 'win32', 'The idle fixture is launched from a POSIX shell')
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   test.skip(!repoPath || !existsSync(repoPath), 'Global setup did not produce a seeded test repo')
   const scriptPath = testInfo.outputPath('idle-program.mjs')
-  writeIdleProgram(scriptPath)
+  const triggerPath = testInfo.outputPath('idle-program-trigger')
+  writeIdleProgram(scriptPath, triggerPath)
 
   const session = createRestartSession(testInfo)
   let app: ElectronApplication | null = null
@@ -131,66 +191,59 @@ test('phone subscribe to an idle relaunched terminal behind another tab fits the
     await expect.poll(async () => (await paneGrid(second.page, ptyId))?.visible).toBe(false)
     const hiddenPane = await paneGrid(second.page, ptyId)
 
-    const offer = await createRuntimeDesktopPairingOffer(second.page)
-    const pairing = decodePairingOffer(offer.pairingUrl)
-    const connection = pairedRuntimeConnectionFromOffer(pairing)
+    const phone = pairMobileClient(await createDesktopMobilePairingOffer(second.page))
     let handle: string | undefined
     // The new tab's PTY spawn refuses terminal.list until its pane binds.
-    await expect
-      .poll(
-        async () => {
-          const list = await sendRemoteRuntimeRequest<{
-            terminals: { handle: string; ptyId: string | null }[]
-          }>(connection, 'terminal.list', {}, 15_000)
-          if (!list.ok) {
-            return JSON.stringify(list)
-          }
-          handle = list.result.terminals.find((terminal) => terminal.ptyId === ptyId)?.handle
-          return handle ? 'listed' : 'relaunched terminal is not listed'
-        },
-        { timeout: 20_000 }
-      )
-      .toBe('listed')
-
-    const seen: { snapshot: { cols: number; rows: number } | null } = { snapshot: null }
-    const subscription = await subscribeRemoteRuntimeRequest(
-      connection,
-      'terminal.subscribe',
-      {
-        terminal: handle,
-        client: { id: 'e2e-phone', type: 'mobile' },
-        viewport: PHONE,
-        capabilities: { terminalBinaryStream: 1 }
-      },
-      30_000,
-      {
-        onResponse: () => {},
-        onBinary: (bytes) => {
-          const frame = decodeTerminalStreamFrame(bytes)
-          if (frame?.opcode === TerminalStreamOpcode.SnapshotStart && !seen.snapshot) {
-            seen.snapshot = decodeTerminalStreamJson<{ cols: number; rows: number }>(frame.payload)
-          }
-        },
-        onError: () => {}
-      }
-    )
     try {
-      await expect.poll(() => seen.snapshot, { timeout: 15_000 }).not.toBeNull()
+      await expect
+        .poll(
+          async () => {
+            const list = await phone.request<{
+              terminals: { handle: string; ptyId: string | null }[]
+            }>('terminal.list')
+            if (!list.ok) {
+              return JSON.stringify(list)
+            }
+            handle = list.result.terminals.find((terminal) => terminal.ptyId === ptyId)?.handle
+            return handle ? 'listed' : 'relaunched terminal is not listed'
+          },
+          { timeout: 20_000 }
+        )
+        .toBe('listed')
+      if (!handle) {
+        throw new Error('Relaunched terminal has no phone handle')
+      }
+
+      expect(hiddenPane?.cols, 'the hidden pane must stay off the phone grid').not.toBe(PHONE.cols)
+      const opens = await Promise.all([
+        openPhoneTerminal(phone, handle, 'e2e-phone-a'),
+        openPhoneTerminal(phone, handle, 'e2e-phone-b')
+      ])
+      await expect
+        .poll(() => opens.map((open) => open.error ?? open.complete), { timeout: 15_000 })
+        .toEqual([true, true])
+      for (const open of opens) {
+        expect(open.snapshot).toMatchObject(PHONE)
+        expect(open.history).toContain('IDLE_READY')
+      }
+
+      // Wake the original idle process only after both first snapshots finish.
+      writeFileSync(triggerPath, 'emit')
+      await expect
+        .poll(() => opens.map((open) => open.error ?? open.live.includes(LIVE_MARKER)), {
+          timeout: 15_000
+        })
+        .toEqual([true, true])
+      for (const open of opens) {
+        expect(
+          (open.history + open.live).split(HISTORY_MARKER),
+          'saved scrollback must appear exactly once on each phone'
+        ).toHaveLength(2)
+        expect(open.history).toContain(HISTORY_MARKER)
+      }
     } finally {
-      subscription.close()
+      phone.dispose()
     }
-    const observed = seen.snapshot
-    testInfo.annotations.push({
-      type: 'evidence',
-      description: JSON.stringify({
-        hiddenPane: hiddenPane && { cols: hiddenPane.cols, rows: hiddenPane.rows },
-        firstSnapshot: observed && { cols: observed.cols, rows: observed.rows }
-      })
-    })
-    expect(hiddenPane?.cols, 'the hidden pane must stay off the phone grid to reproduce').not.toBe(
-      PHONE.cols
-    )
-    expect(observed && { cols: observed.cols, rows: observed.rows }).toEqual(PHONE)
   } finally {
     if (app) {
       await session.close(app)
