@@ -14,7 +14,7 @@ export function WorktreeCardNotificationsMutedBadge({
   }
   const label = translate(
     'auto.components.sidebar.WorktreeCard.notificationsMuted',
-    'Notifications muted'
+    'Desktop alerts and phone pushes muted'
   )
   return (
     <span

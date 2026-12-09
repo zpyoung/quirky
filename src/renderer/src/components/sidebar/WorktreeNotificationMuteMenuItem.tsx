@@ -22,11 +22,11 @@ export function WorktreeNotificationMuteMenuItem({
       {muted
         ? translate(
             'auto.components.sidebar.WorktreeContextMenu.unmuteNotifications',
-            'Unmute Notifications'
+            'Unmute Desktop Alerts and Phone Pushes'
           )
         : translate(
             'auto.components.sidebar.WorktreeContextMenu.muteNotifications',
-            'Mute Notifications'
+            'Mute Desktop Alerts and Phone Pushes'
           )}
     </DropdownMenuItem>
   )
