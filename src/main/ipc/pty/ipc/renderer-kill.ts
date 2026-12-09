@@ -163,7 +163,7 @@ async function stopFencedRendererPty(
     if (!provider?.killFenced) {
       return { outcome: 'refused', reason: 'unsupported' }
     }
-    // Main attaches what it spawns, so only main sees viewers; best-effort, a later viewer sees the confirmed End.
+    // Main's ingestion stream is not a viewer; only the runtime can distinguish them.
     if (args.requireUnattached && deps.runtime?.hasTerminalViewer(args.id)) {
       return { outcome: 'refused', reason: 'attached' }
     }
@@ -172,6 +172,7 @@ async function stopFencedRendererPty(
       ...args,
       requireUnattached: args.requireUnattached && !deps.runtime
     })
+    // A viewer that attached in flight gets the exit; the daemon's confirmed stop cannot be vetoed here.
     if (
       (result.outcome === 'ended' || result.outcome === 'already_exited') &&
       ptyIncarnationById.get(args.id) === args.expectedIncarnationId
