@@ -30,7 +30,6 @@ import {
   resumeSyntheticTitleSpinnerTimer,
   stopSyntheticTitleSpinnerTimer
 } from './synthetic-title-runtime'
-import type { MainWindowOpenOptions } from '../window/main-window-contracts'
 import { requireMainWindowServices } from './main-window-service-readiness'
 import { recordRendererLaunchFailureProbe } from '../window/renderer-launch-failure-probe'
 

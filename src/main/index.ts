@@ -8,7 +8,6 @@ import {
 } from './startup/main-window-actions'
 import type { MainWindowOpenOptions } from './window/main-window-contracts'
 import { openMainWindow as openMainWindowController } from './startup/main-window-controller'
-import type { MainWindowOpenOptions } from './window/main-window-contracts'
 import type { DesktopActivationRequest } from './startup/serve-desktop-activation'
 import { argvRequestsBackgroundOpen, BACKGROUND_OPEN_ARG } from '../shared/background-open-argv'
 import { setBackgroundWindowOpener } from './window/background-window-open'
