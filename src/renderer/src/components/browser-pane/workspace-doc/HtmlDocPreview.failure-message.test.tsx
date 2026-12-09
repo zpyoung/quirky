@@ -12,8 +12,11 @@ import { act } from 'react'
 import type * as WebviewRegistryModule from '../host-guest/webview-registry'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmationDialogContext } from '@/components/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { DocPreviewFailure } from '../../../../../shared/doc-preview-scheme'
+
+const confirmExternalLink = async (): Promise<boolean> => false
 
 const GRANT_ID = 'a'.repeat(32)
 const REMINTED_GRANT_ID = 'c'.repeat(32)
@@ -100,14 +103,17 @@ async function renderPreview(container: HTMLDivElement, root: Root): Promise<voi
   const { HtmlDocPreview } = await import('./HtmlDocPreview')
   await act(async () => {
     root.render(
-      <TooltipProvider>
-        <HtmlDocPreview
-          previewId="preview-1"
-          filePath="/repo/docs/doc.html"
-          relativePath="docs/doc.html"
-          worktreeId="wt-1"
-        />
-      </TooltipProvider>
+      <ConfirmationDialogContext.Provider value={confirmExternalLink}>
+        <TooltipProvider>
+          <HtmlDocPreview
+            previewId="preview-1"
+            browserWorkspaceId="browser-1"
+            filePath="/repo/docs/doc.html"
+            relativePath="docs/doc.html"
+            worktreeId="wt-1"
+          />
+        </TooltipProvider>
+      </ConfirmationDialogContext.Provider>
     )
   })
   expect(container.querySelector('webview')).not.toBeNull()

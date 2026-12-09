@@ -125,6 +125,41 @@ describe('AgentBrowserBridge', () => {
     }
   })
 
+  it('reports a reload that lands on a network error page as a failure', async () => {
+    const wc = mockWebContents(100)
+    const listeners = new Map<string, () => void>()
+    wc.on.mockImplementation((event: string, listener: () => void) =>
+      listeners.set(event, listener)
+    )
+    Object.assign(wc, {
+      reload: vi.fn(() => queueMicrotask(() => listeners.get('did-fail-load')?.()))
+    })
+    webContentsFromIdMock.mockReturnValue(wc)
+    succeedWith({})
+    bridge = new AgentBrowserBridge(
+      mockBrowserManager(undefined, undefined, {
+        getBrowserPageLoadError: vi.fn(() => ({
+          code: -106,
+          description: 'ERR_INTERNET_DISCONNECTED',
+          validatedUrl: 'https://example.com'
+        }))
+      })
+    )
+    bridge.setActiveTab(100)
+
+    await expect(bridge.reload(undefined, 'tab-1')).rejects.toThrow(
+      'ERR_INTERNET_DISCONNECTED (-106)'
+    )
+  })
+
+  it('fails fast when reloading a page that never committed', async () => {
+    const wc = mockWebContents(100, '', '')
+    wc.isLoading.mockReturnValue(false)
+    webContentsFromIdMock.mockReturnValue(wc)
+
+    await expect(bridge.reload(undefined, 'tab-1')).rejects.toThrow('Nothing to reload')
+  })
+
   // ── goto command ──
 
   it('navigates the registered webContents without spawning agent-browser', async () => {

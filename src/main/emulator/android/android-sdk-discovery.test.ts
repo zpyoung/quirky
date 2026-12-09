@@ -15,7 +15,6 @@ const adbFor = (sdkRoot: string, win32: boolean): string =>
 const emulatorFor = (sdkRoot: string, win32: boolean): string =>
   join(sdkRoot, 'emulator', win32 ? 'emulator.exe' : 'emulator')
 
-// discoverAndroidSdk requires both adb and the emulator binary to be present.
 const sdkToolsFor = (sdkRoot: string, win32: boolean): string[] => [
   adbFor(sdkRoot, win32),
   emulatorFor(sdkRoot, win32)
@@ -28,14 +27,14 @@ describe('discoverAndroidSdk', () => {
       env: { ANDROID_HOME: sdkRoot, ANDROID_SDK_ROOT: '/opt/android-sdk-root' },
       platform: 'linux',
       homedir: '/home/erik',
-      exists: existsIn(sdkToolsFor(sdkRoot, false))
+      exists: existsIn(sdkToolsFor(sdkRoot, false)),
+      findAdbOnPath: () => null
     }
 
     expect(discoverAndroidSdk(options)).toEqual({
       sdkRoot,
       adb: join(sdkRoot, 'platform-tools', 'adb'),
-      emulator: join(sdkRoot, 'emulator', 'emulator'),
-      avdmanager: join(sdkRoot, 'cmdline-tools', 'latest', 'bin', 'avdmanager')
+      emulator: join(sdkRoot, 'emulator', 'emulator')
     })
   })
 
@@ -45,7 +44,8 @@ describe('discoverAndroidSdk', () => {
       env: { ANDROID_HOME: '/opt/android-home', ANDROID_SDK_ROOT: sdkRoot },
       platform: 'linux',
       homedir: '/home/erik',
-      exists: existsIn(sdkToolsFor(sdkRoot, false))
+      exists: existsIn(sdkToolsFor(sdkRoot, false)),
+      findAdbOnPath: () => null
     })
 
     expect(result?.sdkRoot).toBe(sdkRoot)
@@ -58,7 +58,8 @@ describe('discoverAndroidSdk', () => {
       env: { ANDROID_HOME: '', ANDROID_SDK_ROOT: '' },
       platform: 'linux',
       homedir: home,
-      exists: existsIn(sdkToolsFor(sdkRoot, false))
+      exists: existsIn(sdkToolsFor(sdkRoot, false)),
+      findAdbOnPath: () => null
     })
 
     expect(result?.sdkRoot).toBe(sdkRoot)
@@ -71,14 +72,14 @@ describe('discoverAndroidSdk', () => {
       env: {},
       platform: 'darwin',
       homedir: home,
-      exists: existsIn(sdkToolsFor(sdkRoot, false))
+      exists: existsIn(sdkToolsFor(sdkRoot, false)),
+      findAdbOnPath: () => null
     })
 
     expect(result).toEqual({
       sdkRoot,
       adb: join(sdkRoot, 'platform-tools', 'adb'),
-      emulator: join(sdkRoot, 'emulator', 'emulator'),
-      avdmanager: join(sdkRoot, 'cmdline-tools', 'latest', 'bin', 'avdmanager')
+      emulator: join(sdkRoot, 'emulator', 'emulator')
     })
   })
 
@@ -89,11 +90,11 @@ describe('discoverAndroidSdk', () => {
       env: {},
       platform: 'linux',
       homedir: home,
-      exists: existsIn(sdkToolsFor(sdkRoot, false))
+      exists: existsIn(sdkToolsFor(sdkRoot, false)),
+      findAdbOnPath: () => null
     })
 
     expect(result?.sdkRoot).toBe(sdkRoot)
-    expect(result?.avdmanager).toBe(join(sdkRoot, 'cmdline-tools', 'latest', 'bin', 'avdmanager'))
   })
 
   it('uses the win32 default with LOCALAPPDATA and .exe/.bat tools', () => {
@@ -103,14 +104,14 @@ describe('discoverAndroidSdk', () => {
       env: { LOCALAPPDATA: localAppData },
       platform: 'win32',
       homedir: 'C:\\Users\\erik',
-      exists: existsIn(sdkToolsFor(sdkRoot, true))
+      exists: existsIn(sdkToolsFor(sdkRoot, true)),
+      findAdbOnPath: () => null
     })
 
     expect(result).toEqual({
       sdkRoot,
       adb: join(sdkRoot, 'platform-tools', 'adb.exe'),
-      emulator: join(sdkRoot, 'emulator', 'emulator.exe'),
-      avdmanager: join(sdkRoot, 'cmdline-tools', 'latest', 'bin', 'avdmanager.bat')
+      emulator: join(sdkRoot, 'emulator', 'emulator.exe')
     })
   })
 
@@ -121,7 +122,8 @@ describe('discoverAndroidSdk', () => {
       env: {},
       platform: 'win32',
       homedir: home,
-      exists: existsIn(sdkToolsFor(sdkRoot, true))
+      exists: existsIn(sdkToolsFor(sdkRoot, true)),
+      findAdbOnPath: () => null
     })
 
     expect(result?.sdkRoot).toBe(sdkRoot)
@@ -133,9 +135,55 @@ describe('discoverAndroidSdk', () => {
       env: { ANDROID_HOME: '/opt/a', ANDROID_SDK_ROOT: '/opt/b' },
       platform: 'linux',
       homedir: '/home/erik',
-      exists: () => false
+      exists: () => false,
+      findAdbOnPath: () => null
     })
 
     expect(result).toBeNull()
+  })
+})
+
+describe('discoverAndroidSdk adb-only hosts', () => {
+  const home = '/home/dev'
+  const defaultRoot = join(home, 'Android', 'Sdk')
+
+  function discover(files: string[], env: NodeJS.ProcessEnv = {}, pathAdb: string | null = null) {
+    return discoverAndroidSdk({
+      env,
+      platform: 'linux',
+      homedir: home,
+      exists: existsIn(files),
+      findAdbOnPath: () => pathAdb
+    })
+  }
+
+  it('accepts an SDK root with platform-tools but no emulator package', () => {
+    expect(discover([adbFor(defaultRoot, false)])).toEqual({
+      sdkRoot: defaultRoot,
+      adb: adbFor(defaultRoot, false),
+      emulator: null
+    })
+  })
+
+  it('prefers a full SDK over an earlier adb-only root', () => {
+    const adbOnly = '/opt/platform-tools-only'
+    expect(
+      discover([adbFor(adbOnly, false), ...sdkToolsFor(defaultRoot, false)], {
+        ANDROID_HOME: adbOnly
+      })
+    ).toEqual({
+      sdkRoot: defaultRoot,
+      adb: adbFor(defaultRoot, false),
+      emulator: emulatorFor(defaultRoot, false)
+    })
+  })
+
+  it('falls back to a standalone adb on PATH when no SDK root has one', () => {
+    expect(discover([], {}, '/opt/homebrew/bin/adb')).toEqual({
+      sdkRoot: null,
+      adb: '/opt/homebrew/bin/adb',
+      emulator: null
+    })
+    expect(discover([])).toBeNull()
   })
 })

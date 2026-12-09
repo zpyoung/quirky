@@ -19,6 +19,7 @@ import {
 } from '../ui/dropdown-menu'
 import { BrowserCookieImportDisclosure } from '../BrowserCookieImportDisclosure'
 import { BrowserCookieImportMachineNotice } from '../BrowserCookieImportMachineNotice'
+import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { useAppStore } from '../../store'
 import { BROWSER_FAMILY_LABELS } from '../../../../shared/constants'
 import { translate } from '@/i18n/i18n'
@@ -41,7 +42,8 @@ export type BrowserProfileRowProps = {
   } | null
   isActive: boolean
   onSelect: () => void
-  isDefault?: boolean
+  /** Settings' selected host when it is an SSH host: imports fill that host's jar. */
+  sshRoute?: BrowserSshPageCookieImportRoute | null
 }
 
 export function BrowserProfileRow({
@@ -50,7 +52,7 @@ export function BrowserProfileRow({
   importState,
   isActive,
   onSelect,
-  isDefault
+  sshRoute = null
 }: BrowserProfileRowProps): React.JSX.Element {
   const isImporting = importState?.profileId === profile.id && importState.status === 'importing'
   const fetchDetectedBrowsers = useAppStore((s) => s.fetchDetectedBrowsers)
@@ -171,7 +173,7 @@ export function BrowserProfileRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <BrowserCookieImportMachineNotice />
+            <BrowserCookieImportMachineNotice settingsSshRoute={sshRoute} />
             {detectedBrowsers.map((browser) =>
               browser.profiles.length > 1 ? (
                 <DropdownMenuSub key={browser.family}>
@@ -217,27 +219,8 @@ export function BrowserProfileRow({
             <BrowserCookieImportDisclosure />
           </DropdownMenuContent>
         </DropdownMenu>
-        {isDefault ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 text-muted-foreground hover:text-destructive"
-            disabled={!profile.source}
-            onClick={async () => {
-              const ok = await useAppStore.getState().clearDefaultSessionCookies()
-              if (ok) {
-                toast.success(
-                  translate(
-                    'auto.components.settings.BrowserProfileRow.2d4bea7f35',
-                    'Default cookies cleared.'
-                  )
-                )
-              }
-            }}
-          >
-            <Trash2 className="size-3" />
-          </Button>
-        ) : (
+        {/* An SSH host shows this computer's profiles; removing one there would delete it everywhere. */}
+        {profile.scope === 'default' || sshRoute ? null : (
           <Button
             variant="ghost"
             size="icon"

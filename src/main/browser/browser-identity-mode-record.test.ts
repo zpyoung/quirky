@@ -17,11 +17,11 @@ function writeRecord(userDataPath: string, value: unknown): void {
 }
 
 describe('readBrowserIdentityModeRecord', () => {
-  it('distinguishes missing data as implicit clean', () => {
+  it('distinguishes missing data as the implicit default', () => {
     expect(readBrowserIdentityModeRecord(makeUserData())).toEqual({
       state: 'missing',
-      appliedMode: 'clean',
-      configuredMode: 'clean',
+      appliedMode: 'native',
+      configuredMode: 'native',
       explicitSelection: false,
       migrationNoticePending: false
     })
@@ -45,13 +45,38 @@ describe('readBrowserIdentityModeRecord', () => {
     })
   })
 
-  it('falls back to clean without inventing a configured mode for corrupt data', () => {
+  it('follows the default for a record nobody chose, and keeps an explicit choice', () => {
+    const userDataPath = makeUserData()
+    writeRecord(userDataPath, {
+      version: BROWSER_IDENTITY_MODE_VERSION,
+      mode: 'clean',
+      explicitSelection: false,
+      migrationNoticePending: true
+    })
+    expect(readBrowserIdentityModeRecord(userDataPath)).toMatchObject({
+      appliedMode: 'native',
+      configuredMode: 'native'
+    })
+
+    writeRecord(userDataPath, {
+      version: BROWSER_IDENTITY_MODE_VERSION,
+      mode: 'clean',
+      explicitSelection: true,
+      migrationNoticePending: false
+    })
+    expect(readBrowserIdentityModeRecord(userDataPath)).toMatchObject({
+      appliedMode: 'clean',
+      configuredMode: 'clean'
+    })
+  })
+
+  it('falls back to the default without inventing a configured mode for corrupt data', () => {
     const userDataPath = makeUserData()
     writeFileSync(join(userDataPath, BROWSER_IDENTITY_MODE_FILE), '{not json', 'utf8')
 
     expect(readBrowserIdentityModeRecord(userDataPath)).toEqual({
       state: 'corrupt',
-      appliedMode: 'clean',
+      appliedMode: 'native',
       configuredMode: null,
       explicitSelection: null,
       migrationNoticePending: null
@@ -69,7 +94,7 @@ describe('readBrowserIdentityModeRecord', () => {
 
     expect(readBrowserIdentityModeRecord(userDataPath)).toEqual({
       state: 'future',
-      appliedMode: 'clean',
+      appliedMode: 'native',
       configuredMode: null,
       explicitSelection: null,
       migrationNoticePending: null
@@ -82,7 +107,7 @@ describe('readBrowserIdentityModeRecord', () => {
 
     expect(readBrowserIdentityModeRecord(userDataPath)).toEqual({
       state: 'unreadable',
-      appliedMode: 'clean',
+      appliedMode: 'native',
       configuredMode: null,
       explicitSelection: null,
       migrationNoticePending: null

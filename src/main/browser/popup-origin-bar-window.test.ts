@@ -224,8 +224,9 @@ describe('openPopupWithOriginBar', () => {
 
   it('loads a page-less GET itself only when asked and only after preparation passes', () => {
     vi.stubEnv('QUIRKY_BACKGROUND_LAUNCH', undefined)
+    const initialLoadOptions = { httpReferrer: 'https://example.com/' }
     const popup = openPopupWithOriginBar(
-      { loadInitialUrl: true },
+      { loadInitialUrl: true, initialLoadOptions },
       'https://example.com/docs',
       (contents) => {
         expect(contents.loadURL).not.toHaveBeenCalled()
@@ -233,7 +234,10 @@ describe('openPopupWithOriginBar', () => {
       }
     )
     expect(lastWindow().options.show).toBe(true)
-    expect(popup.contentWebContents.loadURL).toHaveBeenCalledWith('https://example.com/docs')
+    expect(popup.contentWebContents.loadURL).toHaveBeenCalledWith(
+      'https://example.com/docs',
+      initialLoadOptions
+    )
 
     const refused = openPopupWithOriginBar(
       { loadInitialUrl: true },

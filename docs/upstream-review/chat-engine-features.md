@@ -39,6 +39,12 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 | Consult and debate                   | Quirky | zpyoung/quirky #797, #808 |                                             |
 | `@@handle` pings                     | Quirky | zpyoung/quirky #804       |                                             |
 
+## Restart survival
+
+| Feature             | Origin | Source                                                     | Notes                                                                         |
+| ------------------- | ------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Provider relay host | Ported | [Orca #47229](https://github.com/stablyai/orca/pull/47229) | Terminal daemon can keep an agent and replay its output. No chat uses it yet. |
+
 ## Upstream items looked at and not taken
 
 These stay open for the owner at the next review.

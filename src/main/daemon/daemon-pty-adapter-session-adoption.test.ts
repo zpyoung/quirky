@@ -624,13 +624,14 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
 
       await expect(adapter.listProcesses()).resolves.toEqual([])
 
-      expect(identityChanges).toEqual([
+      expect(identityChanges).toMatchObject([
         {
           previous: firstIdentity,
           current: {
             pid: process.pid,
             startedAtMs: (firstIdentity?.startedAtMs ?? 0) + 10_000,
-            launchNonce: 'replacement-launch'
+            launchNonce: 'replacement-launch',
+            providerRelay: true
           }
         }
       ])
