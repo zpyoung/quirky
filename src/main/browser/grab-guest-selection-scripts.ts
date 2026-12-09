@@ -21,7 +21,9 @@ export const AWAIT_CLICK_SCRIPT = `(async function(pickerId) {
       }
       try {
         var payload = grab.extractPayload(element, event.document);
-        if (!payload) throw new Error('cancelled');
+        if (!payload) {
+          throw new Error('cancelled');
+        }
         if (event.additive) {
           resolve({ __quirkyAdditive: true, payload: payload });
           return;

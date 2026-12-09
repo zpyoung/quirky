@@ -131,8 +131,12 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
     let found = null;
     const scan = (scope) => {
       for (const candidate of scope.querySelectorAll('[' + selectedAttribute + ']')) {
-        if (candidate.getAttribute(selectedAttribute) !== selectionId) continue;
-        if (found) return false;
+        if (candidate.getAttribute(selectedAttribute) !== selectionId) {
+          continue;
+        }
+        if (found) {
+          return false;
+        }
         found = candidate;
       }
       return true;
@@ -141,27 +145,39 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
     // Look through light-DOM frame documents before paying for a shadow-root walk.
     const scopes = [document];
     for (const doc of scopes) {
-      if (!scan(doc)) return null;
+      if (!scan(doc)) {
+        return null;
+      }
       for (const frame of doc.querySelectorAll('iframe, frame')) {
         const child = pickerFrameDom.childDocument(frame);
-        if (child) scopes.push(child);
+        if (child) {
+          scopes.push(child);
+        }
       }
     }
-    if (found) return found;
+    if (found) {
+      return found;
+    }
 
     const scannedDocs = scopes.length;
     for (let index = 0; index < scopes.length; index++) {
       const scope = scopes[index];
       const newScope = index >= scannedDocs;
-      if (newScope && !scan(scope)) return null;
+      if (newScope && !scan(scope)) {
+        return null;
+      }
       const doc = scope.nodeType === 9 ? scope : pickerFrameDom.ownerDocument(scope);
       const walker = doc.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
       for (let element = walker.nextNode(); element; element = walker.nextNode()) {
         const shadow = pickerFrameDom.shadowRoot(element);
-        if (shadow) scopes.push(shadow);
+        if (shadow) {
+          scopes.push(shadow);
+        }
         if (newScope) {
           const child = pickerFrameDom.childDocument(element);
-          if (child) scopes.push(child);
+          if (child) {
+            scopes.push(child);
+          }
         }
       }
     }
@@ -189,7 +205,9 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
       state.searchedSelectionId = null;
     }
     const frames = next && pickerFrameDom.framesFor(next);
-    if (!frames) next = null;
+    if (!frames) {
+      next = null;
+    }
     if (next !== current) {
       state.stopWatchingTarget?.();
       state.target = next;
@@ -202,7 +220,9 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
 
   const emitViewport = (state) => {
     const targetRect = trackTarget(state);
-    if (!emitViewportMessages) return;
+    if (!emitViewportMessages) {
+      return;
+    }
     try {
       const report = readViewport();
       report.viewportWidth = toNumber(window.innerWidth, 0);

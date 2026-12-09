@@ -82,11 +82,15 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
       var part = buildSelectorPart(current);
       var descendant = selector ? ' > ' + selector : '';
       selector = part + descendant;
-      if (isUniqueSelector(scope, selector, el)) break;
+      if (isUniqueSelector(scope, selector, el)) {
+        break;
+      }
       var nth = getNthOfTypeSuffix(current);
       if (nth) {
         selector = part + nth + descendant;
-        if (isUniqueSelector(scope, selector, el)) break;
+        if (isUniqueSelector(scope, selector, el)) {
+          break;
+        }
       }
       current = pickerFrameDom.parentElement(current);
     }

@@ -204,7 +204,9 @@ export async function captureCleanBrowserPage(
       typeof guestResolver === 'function'
         ? guestResolver
         : await waitForPromiseWithSignal(guestResolver, signal)
-    if (!beforeDeadline()) return null
+    if (!beforeDeadline()) {
+      return null
+    }
     let capture: BrowserCleanPageCapture | null = null
     const captureMode = setBrowserGrabMode(
       page,
@@ -228,7 +230,9 @@ export async function captureCleanBrowserPage(
     const result = await waitForPromiseWithSignal(captureMode, signal)
     return result.ok && result.clean === true && beforeDeadline() ? capture : null
   } catch (error) {
-    if (signal.aborted) return null
+    if (signal.aborted) {
+      return null
+    }
     throw error
   } finally {
     clearTimeout(timer)

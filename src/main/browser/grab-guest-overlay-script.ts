@@ -175,15 +175,22 @@ ${GRAB_GUEST_DOM_NAVIGATION_SCRIPT}
   }
 
   function stopTrackingSelection() {
-    if (stopWatchingSelection) stopWatchingSelection();
+    if (stopWatchingSelection) {
+      stopWatchingSelection();
+    }
     stopWatchingSelection = null;
-    if (frozenFrame) cancelAnimationFrame(frozenFrame);
+    if (frozenFrame) {
+      cancelAnimationFrame(frozenFrame);
+    }
     frozenFrame = 0;
     if (selectedEl) {
       try {
         if (selectedEl.getAttribute(selectedAttribute) === selectedValue) {
-          if (previousSelectedValue === null) selectedEl.removeAttribute(selectedAttribute);
-          else selectedEl.setAttribute(selectedAttribute, previousSelectedValue);
+          if (previousSelectedValue === null) {
+            selectedEl.removeAttribute(selectedAttribute);
+          } else {
+            selectedEl.setAttribute(selectedAttribute, previousSelectedValue);
+          }
         }
       } catch(e) {}
     }
@@ -201,15 +208,23 @@ ${GRAB_GUEST_DOM_NAVIGATION_SCRIPT}
   }
 
   function capturePayload(el, expectedDocument) {
-    if (!selectable(el)) return null;
+    if (!selectable(el)) {
+      return null;
+    }
     var doc = pickerFrameDom.ownerDocument(el);
-    if (!doc || (expectedDocument !== undefined && doc !== expectedDocument)) return null;
+    if (!doc || (expectedDocument !== undefined && doc !== expectedDocument)) {
+      return null;
+    }
     var frames = pickerFrameDom.framesTo(doc);
     var rect = pickerFrameDom.rect(el, 'visible', undefined, frames);
-    if (!rect) return null;
+    if (!rect) {
+      return null;
+    }
     var payload = extractPayload(el, doc, frames, rect);
     if (scoped && pickerId !== null) {
-      if (picks.size === 64) picks.delete(picks.keys().next().value);
+      if (picks.size === 64) {
+        picks.delete(picks.keys().next().value);
+      }
       var id = pickerId + '-' + (++nextSelectionId);
       picks.set(id, { element: new WeakRef(el), document: new WeakRef(doc) });
       payload.page.selectionId = id;
@@ -224,9 +239,13 @@ ${GRAB_GUEST_DOM_NAVIGATION_SCRIPT}
   }
 
   function hoverPayload(el) {
-    if (hoverPickId) picks.delete(hoverPickId);
+    if (hoverPickId) {
+      picks.delete(hoverPickId);
+    }
     var payload = capturePayload(el);
-    if (!payload) return null;
+    if (!payload) {
+      return null;
+    }
     hoverPickId = payload.page.selectionId;
     return payload;
   }
@@ -238,8 +257,11 @@ ${GRAB_GUEST_DOM_NAVIGATION_SCRIPT}
       type: type,
       additive: paletteKeys && type === 'click' && additive
     };
-    if (grab.onPick) grab.onPick(event);
-    else if (grab.pendingPicks.length < 16) grab.pendingPicks.push(event);
+    if (grab.onPick) {
+      grab.onPick(event);
+    } else if (grab.pendingPicks.length < 16) {
+      grab.pendingPicks.push(event);
+    }
   }
 
   var grab = window.__quirkyGrab = {
@@ -248,20 +270,28 @@ ${GRAB_GUEST_DOM_NAVIGATION_SCRIPT}
     pendingPicks: [],
     extractPayload: capturePayload,
     extractHover: function() {
-      if (selectedEl && !retainedFrames(selectedEl, selectedDocument)) return null;
+      if (selectedEl && !retainedFrames(selectedEl, selectedDocument)) {
+        return null;
+      }
       return hoverPayload((selectedEl || navAnchor) ? currentEl : lastPointer ? hitAt(lastPointer.x, lastPointer.y) : currentEl);
     },
     navigate: function(direction) {
-      if (selectedEl && !retainedFrames(selectedEl, selectedDocument)) return null;
+      if (selectedEl && !retainedFrames(selectedEl, selectedDocument)) {
+        return null;
+      }
       var base = selectedEl || (navAnchor ? currentEl : lastPointer ? hitAt(lastPointer.x, lastPointer.y) : currentEl);
       var el = navigateDom(direction, base);
-      if (!el) return null;
+      if (!el) {
+        return null;
+      }
       if (!selectedEl) {
         updateHighlight(el);
         return hoverPayload(el);
       }
       var payload = capturePayload(el);
-      if (!payload) return null;
+      if (!payload) {
+        return null;
+      }
       grab.freezeHighlight(payload.page.selectionId || payload.page.capturedAt, el);
       return payload;
     },
@@ -287,7 +317,9 @@ ${GRAB_GUEST_DOM_NAVIGATION_SCRIPT}
     // lets the cursor return to normal and prevents the crosshair from showing
     // over the dropdown menu's area in the webview.
     freezeHighlight: function(selectionId, el) {
-      if (el) updateHighlight(el);
+      if (el) {
+        updateHighlight(el);
+      }
       stopPointerInput();
       stopTrackingSelection();
       grab.pendingPicks.length = 0;
@@ -295,7 +327,9 @@ ${GRAB_GUEST_DOM_NAVIGATION_SCRIPT}
       host.style.cursor = 'default';
       // The outline tracks scrolling and resize in the selected element's frame chain.
       selectedEl = currentEl;
-      if (!selectedEl) return;
+      if (!selectedEl) {
+        return;
+      }
       selectedDocument = pickerFrameDom.ownerDocument(selectedEl);
       // Why: the isolated-world viewport bridge finds the selection by this marker; it
       // cannot see this world's objects, and the page must not see the bridge's token.

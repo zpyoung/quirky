@@ -273,7 +273,9 @@ describe('screencast ownership', () => {
     const joinedFrames: Uint8Array<ArrayBufferLike>[] = []
     const second = await commands.browserScreencast(params, {
       sendBinary: (bytes) => {
-        if (!ready) return false
+        if (!ready) {
+          return false
+        }
         joinedFrames.push(bytes)
         return true
       }

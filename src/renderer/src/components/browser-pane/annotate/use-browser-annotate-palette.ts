@@ -131,7 +131,9 @@ export function useBrowserAnnotatePalette({
         const controller = new AbortController()
         const { signal } = controller
         const cancel = (): void => {
-          if (signal.aborted) return
+          if (signal.aborted) {
+            return
+          }
           controller.abort()
           void grab.transport.cancelGrab(args).catch(() => {})
         }

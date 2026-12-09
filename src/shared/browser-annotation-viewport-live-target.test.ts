@@ -37,7 +37,9 @@ async function createGuest(
     shadowHost.attachShadow({ mode: 'open' }).appendChild(frame)
     const childDocument = frame.contentDocument
     const child = childDocument?.defaultView
-    if (!child || !childDocument) throw new Error('Missing srcdoc document')
+    if (!child || !childDocument) {
+      throw new Error('Missing srcdoc document')
+    }
     // Happy DOM does not expose the owning iframe on its child window.
     Object.defineProperty(child, 'frameElement', { value: frame })
     child.innerWidth = 200

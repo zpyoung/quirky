@@ -42,7 +42,9 @@ describe('streamed picker', () => {
   it('does not send an expired Draw capture when earlier input drains; a fresh request still captures', async () => {
     const { queue, transport } = createPicker()
     const capture = transport.captureCleanPage
-    if (!capture) throw new Error('v2 picker must support clean capture')
+    if (!capture) {
+      throw new Error('v2 picker must support clean capture')
+    }
     const blocker = Promise.withResolvers<void>()
     void queue.enqueue(() => blocker.promise)
     const expired = new AbortController()

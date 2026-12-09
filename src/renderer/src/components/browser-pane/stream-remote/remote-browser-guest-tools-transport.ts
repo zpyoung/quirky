@@ -84,7 +84,9 @@ export function createRemoteBrowserGuestToolsTransport({
       ? {
           captureCleanPage: ({ requestId }: BrowserCaptureCleanPageArgs, signal: AbortSignal) =>
             enqueueStart(requestId, null, () => {
-              if (signal.aborted) return Promise.resolve(null)
+              if (signal.aborted) {
+                return Promise.resolve(null)
+              }
               return call<BrowserCleanPageCapture>(
                 'browser.grab.captureClean',
                 { requestId },
