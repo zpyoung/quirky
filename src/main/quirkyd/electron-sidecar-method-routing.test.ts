@@ -23,8 +23,11 @@ const BROWSER_RPC_METHODS = [
  */
 const UNROUTABLE_RUNTIME_COMMANDS = new Set(['browserConsoleLog', 'browserNetworkLog'])
 
-const RPC_METHODS_WITHOUT_BROWSER_COMMAND = new Set([
+// These RPCs belong to a viewer subscription, not the sidecar's browser-command proxy.
+const VIEWER_RPC_METHODS = new Set([
   'browser.screencast.ack',
+  'browser.pagePromptAnswer',
+  'browser.screencast.reclaimForDesktop',
   'browser.screencast.unsubscribe'
 ])
 
@@ -77,7 +80,7 @@ describe('electronSidecarRuntimeMethodName', () => {
       }
     }
     expect(mismatches).toEqual([])
-    expect(unmapped).toEqual([...RPC_METHODS_WITHOUT_BROWSER_COMMAND])
+    expect(unmapped).toEqual([...VIEWER_RPC_METHODS])
   })
 
   it('covers every registered browser method, so the round-trip cannot pass vacuously', async () => {

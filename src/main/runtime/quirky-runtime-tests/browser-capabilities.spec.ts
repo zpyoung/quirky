@@ -234,6 +234,7 @@ describe('QuirkyRuntimeService', () => {
           browserHostGeneration: 3,
           pageHostGeneration: 9
         },
+        clientHost: { deviceName: null, offline: true },
         url: 'https://remote.internal/',
         loading: false,
         canGoBack: true,
