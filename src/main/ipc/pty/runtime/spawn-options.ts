@@ -51,7 +51,14 @@ export async function buildRuntimePtySpawnOptions(
     connectionId: args.connectionId,
     isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
     env: ctx.env,
-    envToDelete: deletions.envToDelete
+    envToDelete: deletions.envToDelete,
+    hostOwnedFreshLaunch:
+      Boolean(args.launchRuntime) &&
+      !ctx.preAdoptedStablePane &&
+      !ctx.callerRequestedSessionId &&
+      !args.resumeProviderSession &&
+      !args.spawnIntent &&
+      !args.signal?.aborted
   })
   ctx.materializedPaneKey = ctx.hostSessionBinding
     ? makePaneKey(ctx.hostSessionBinding.tabId, ctx.hostSessionBinding.leafId)
