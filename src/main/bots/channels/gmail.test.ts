@@ -1,6 +1,4 @@
 import { generateKeyPairSync } from 'node:crypto'
-import { sealMessage } from 'mailauth/lib/arc'
-import { dkimSign } from 'mailauth/lib/dkim/sign'
 import { describe, expect, it } from 'vitest'
 import {
   GmailClient,
@@ -73,6 +71,8 @@ function clientFor(
 
 describe('Gmail polling', () => {
   it('accepts directly signed or Google-sealed aligned mail, not forged results or changed content', async () => {
+    const { sealMessage } = await import('mailauth/lib/arc')
+    const { dkimSign } = await import('mailauth/lib/dkim/sign')
     const consumerOwner = 'ada@gmail.com'
     const authoredId = '<review@vendors.example>'
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 1024 })
@@ -253,7 +253,7 @@ describe('Gmail polling', () => {
       if (path === 'messages/unrelated') {
         expect(url.searchParams.get('format')).toBe('metadata')
         return Response.json(
-          message('unrelated', [['From', `\"${vendor}\" <elsewhere@vendors.example>`]], ['Label_1'])
+          message('unrelated', [['From', `"${vendor}" <elsewhere@vendors.example>`]], ['Label_1'])
         )
       }
       if (path === 'messages/vendor') {
