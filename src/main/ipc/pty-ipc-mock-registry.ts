@@ -138,7 +138,7 @@ export const agentHookServerModuleMock = () => ({
   agentHookServer: {
     buildPtyEnv: buildAgentHookEnvMock,
     clearPaneState: clearAgentHookPaneStateMock,
-    readRestoredAgentStatus: vi.fn().mockResolvedValue(null),
+    readRestoredAgentStatus: async (): Promise<null> => null,
     registerPaneKeyAlias: registerPaneKeyAliasMock,
     clearPaneKeyAliasesForPty: clearPaneKeyAliasesForPtyMock
   }
