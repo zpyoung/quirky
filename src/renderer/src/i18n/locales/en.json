@@ -168,6 +168,15 @@
     }
   },
   "editor": {
+    "gitBlame": {
+      "inlineDescription": "Show who last changed the cursor line next to the code.",
+      "inlineTitle": "Inline git blame",
+      "openCommit": "Open commit: {{summary}}",
+      "openCommitFailed": "Failed to load commit diff",
+      "statusDescription": "Show who last changed the cursor line in the status bar.",
+      "statusTitle": "Git blame",
+      "uncommitted": "Uncommitted changes"
+    },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway"

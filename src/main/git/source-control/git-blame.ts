@@ -31,11 +31,18 @@ export async function getGitBlame(
   let oid: string
   try {
     const { stdout } = await gitExecFileAsync(
-      ['rev-parse', '--is-shallow-repository', '--verify', '--quiet', 'HEAD^{commit}'],
+      [
+        'rev-parse',
+        '--is-shallow-repository',
+        '--show-prefix',
+        '--verify',
+        '--quiet',
+        'HEAD^{commit}'
+      ],
       readOptions
     )
-    const [shallow, head] = stdout.trimEnd().split('\n')
-    if (!head || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) {
+    const [shallow, prefix, head] = stdout.trimEnd().split('\n')
+    if (prefix !== '' || !head || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) {
       return UNAVAILABLE
     }
     oid = head
