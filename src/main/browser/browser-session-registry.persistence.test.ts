@@ -89,9 +89,14 @@ describe('BrowserSessionRegistry persistence', () => {
       installModuleMocks(fsState)
     const { browserSessionRegistry } = await import('./browser-session-registry')
 
-    await browserSessionRegistry.createProfile('isolated', 'Default identity')
-
-    const profileSession = sessionFromPartitionMock.mock.results.at(-1)?.value
+    const profile = await browserSessionRegistry.createProfile('isolated', 'Default identity')
+    if (!profile) {
+      throw new Error('Expected an isolated browser profile')
+    }
+    const sessionCall = sessionFromPartitionMock.mock.calls.findIndex(
+      ([partition]) => partition === profile.partition
+    )
+    const profileSession = sessionFromPartitionMock.mock.results[sessionCall]?.value
     expect(profileSession.setUserAgent).toHaveBeenCalledWith(CLEAN_USER_AGENT)
     expect(installBrowserSessionUserAgentPolicyMock).toHaveBeenCalledWith(
       profileSession,

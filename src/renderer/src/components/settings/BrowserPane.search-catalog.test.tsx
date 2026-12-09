@@ -81,6 +81,9 @@ vi.mock('./BrowserLocalhostWorktreeLabelsSetting', () => ({
 vi.mock('./BrowserSitePermissionsSetting', () => ({
   BrowserSitePermissionsSetting: () => <span>Site permissions row</span>
 }))
+vi.mock('./BrowserMemorySaverSetting', () => ({
+  BrowserMemorySaverSetting: () => <span>Memory Saver row</span>
+}))
 vi.mock('./BrowserClientHostedRemoteSetting', () => ({
   BrowserClientHostedRemoteSetting: () => <span>Remote row</span>
 }))

@@ -1,5 +1,9 @@
 import type * as ClientHostRuntime from './paired-runtime-browser-client-host-runtime'
-import type { PublicKnownRuntimeEnvironment } from '../../shared/runtime-environments'
+import {
+  redactRuntimeEnvironment,
+  type KnownRuntimeEnvironment,
+  type PublicKnownRuntimeEnvironment
+} from '../../shared/runtime-environments'
 import { z } from 'zod'
 import type {
   GoogleCookieClearLocalTarget,
@@ -71,11 +75,6 @@ vi.mock('./paired-runtime-browser-client-host-registry', () => ({
     retireEnvironment = async () => true
   }
 }))
-const { publicRuntimeEnvironment } = await vi.importActual<{
-  publicRuntimeEnvironment(
-    fields: Pick<PublicKnownRuntimeEnvironment, 'id'> & Partial<PublicKnownRuntimeEnvironment>
-  ): PublicKnownRuntimeEnvironment
-}>('../../renderer/src/runtime/paired-runtime-environment-test-fixture')
 const runtime = await vi.importActual<typeof ClientHostRuntime>(
   './paired-runtime-browser-client-host-runtime'
 )
@@ -98,7 +97,7 @@ const { captureGoogleCookieClearTarget, confirmAndClearGoogleCookies } = await v
     confirm: () => Promise<boolean>
   ): Promise<void>
 }>('../../renderer/src/lib/browser-google-cookie-clear')
-import { registerBrowserHandlers } from '../ipc/browser'
+import { registerBrowserSessionProfileHandlers } from '../ipc/browser-session-profile-ipc'
 import { setTrustedBrowserRendererWebContentsId } from '../ipc/browser-renderer-trust'
 import {
   bindRoutePartition,
@@ -106,6 +105,7 @@ import {
 } from './browser-client-route-cookie-import'
 import { clearGoogleCookies } from './browser-google-cookie-clear'
 import { acquireCookieMutationLock } from './browser-cookie-import-clear'
+import { forgetBrowserSessionCookies } from './browser-session-cookie-persistence'
 import { deriveBrowserRoutePartition } from './browser-route-identity'
 import * as bindingFile from './browser-route-partition-binding-file'
 
@@ -160,6 +160,8 @@ function jar(count = 1) {
     { name: 'other', domain: 'example.com', path: '/', secure: true }
   ]
   const cookies = {
+    on: vi.fn(),
+    off: vi.fn(),
     get: vi.fn(async () =>
       rows.map((row) => ({ ...row, value: 'live', sameSite: 'unspecified' as const }))
     ),
@@ -191,11 +193,13 @@ beforeEach(() => {
     }
   })
   setTrustedBrowserRendererWebContentsId(91)
-  registerBrowserHandlers()
+  registerBrowserSessionProfileHandlers()
 })
-afterEach(() => {
+afterEach(async () => {
   replaceRuntimeEnvironmentRevisions([])
   browserSessionRegistry.onProfilesChanged = null
+  setTrustedBrowserRendererWebContentsId(null)
+  await Promise.all([...mocks.sessions.keys()].map(forgetBrowserSessionCookies))
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   rmSync(mocks.root, { recursive: true, force: true })
@@ -284,13 +288,13 @@ it.each([
     const read = vi.spyOn(bindingFile, 'readBoundedUtf8File')
     expect(await call('clearGoogleCookies', target)).toBe('cleared')
     expect(read).toHaveBeenCalledTimes(4)
-    expect(session.cookies.get).toHaveBeenCalledTimes(2)
+    expect(session.cookies.get).toHaveBeenCalledTimes(3)
     expect(session.cookies.remove).toHaveBeenCalledTimes(count)
     expect(await session.cookies.get()).toEqual([expect.objectContaining({ name: 'other' })])
     expect(decoy.cookies.get).not.toHaveBeenCalled()
     session.cookies.get.mockClear()
     expect(await call('clearGoogleCookies', target)).toBe('empty')
-    expect(session.cookies.get).toHaveBeenCalledTimes(1)
+    expect(session.cookies.get).toHaveBeenCalledTimes(2)
   }
 )
 
@@ -390,21 +394,30 @@ it('retains actual local/file/client import destinations, source-only replacemen
   const changed = vi.fn()
   browserSessionRegistry.onProfilesChanged = changed
   runtime.configurePairedRuntimeBrowserClientHostsForQuirkyProfile({ quirkyProfileId: 'quirky' })
+  const environment: KnownRuntimeEnvironment = {
+    id: 'server',
+    name: 'Server',
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: null,
+    pairingRevision: 7,
+    runtimeId: 'D',
+    endpoints: [
+      {
+        id: 'ws-1',
+        kind: 'websocket',
+        label: 'Fixture',
+        endpoint: 'ws://localhost:9999',
+        deviceToken: 'fixture',
+        publicKeyB64: 'fixture'
+      }
+    ],
+    preferredEndpointId: 'ws-1'
+  }
+  const publicEnvironment = redactRuntimeEnvironment(environment)
   await runtime.startPairedRuntimeBrowserClientHost({
     authorityRuntimeId: 'D',
-    environment: {
-      ...publicRuntimeEnvironment({ id: 'server', runtimeId: 'D' }),
-      endpoints: [
-        {
-          id: 'ws-1',
-          kind: 'websocket',
-          label: 'Fixture',
-          endpoint: 'ws://localhost:9999',
-          deviceToken: 'fixture',
-          publicKeyB64: 'fixture'
-        }
-      ]
-    }
+    environment
   })
   expect(changed).toHaveBeenCalledTimes(1)
   mocks.route.mockImplementation(runtime.getPairedRuntimeBrowserClientRouteIdentity)
@@ -421,11 +434,11 @@ it('retains actual local/file/client import destinations, source-only replacemen
       runtimeEnvironments: { call: remoteCall }
     }
   })
-  replaceRuntimeEnvironmentRevisions([publicRuntimeEnvironment({ id: 'server' })])
+  replaceRuntimeEnvironmentRevisions([publicEnvironment])
   importStore = createTestStore()
   importStore.setState({
     browserSessionHostIdOverride: 'runtime:server',
-    runtimeEnvironments: [publicRuntimeEnvironment({ id: 'server' })],
+    runtimeEnvironments: [publicEnvironment],
     runtimeStatusByEnvironmentId: new Map([
       ['server', { checkedAt: 1, status: { capabilities: [] } }]
     ]),
