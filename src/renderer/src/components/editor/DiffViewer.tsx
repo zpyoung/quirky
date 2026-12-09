@@ -27,6 +27,7 @@ import {
 } from './diff-editor-word-wrap-options'
 import { buildDiffEditorHideUnchangedOptions } from './diff-editor-hide-unchanged-options'
 import { restoreDiffViewStateWhileLayoutSettles } from './diff-view-state-restore'
+import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
 import { useDiffEditorRegistration } from './diff-navigation-context'
 import { preserveDiffViewStateAcrossModelSwaps } from './diff-model-swap-view-state'
 import { monacoFindOptions } from './monaco-find-options'
@@ -206,8 +207,8 @@ export default function DiffViewer({
 
   const { setupCopy, toastNode } = useContextualCopySetup()
 
-  const propsRef = useRef({ relativePath, language, onSave })
-  propsRef.current = { relativePath, language, onSave }
+  const propsRef = useRef({ relativePath, language, onSave, originalContent, modifiedContent })
+  propsRef.current = { relativePath, language, onSave, originalContent, modifiedContent }
   const currentDiffModelPaths = useDiffViewerLargeDiffLifecycle({
     limited: renderLimit.limited,
     modelKey,
@@ -253,6 +254,9 @@ export default function DiffViewer({
         setModifiedEditor(null)
       })
       diffEditor.onDidDispose(preserveDiffViewStateAcrossModelSwaps(diffEditor).dispose)
+
+      // Before the content listener attaches, so reconciling never reads as a user edit.
+      syncKeptDiffModelsOnMount(diffEditor, propsRef)
 
       setupCopy(originalEditor, monaco, filePath, propsRef)
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
