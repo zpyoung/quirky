@@ -2,8 +2,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { QUIRKYD_CLI_PACKAGE_FILENAME } from '../../shared/quirkyd-artifacts'
+import {
+  QUIRKYD_CLI_PACKAGE_FILENAME,
+  QUIRKYD_VERSION_FILENAME
+} from '../../shared/quirkyd-artifacts'
 import { setAppEnvironment, type AppEnvironment } from '../../shared/app-environment'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import { setSecretStore } from '../../shared/secret-store'
 import { resolveQuirkydInstallRoot, resolveQuirkydPath } from './quirkyd-app-paths'
 import { getQuirkydCliLauncherPath } from './quirkyd-cli-launcher'
@@ -88,6 +92,12 @@ export function stampQuirkydAppVersion(
 }
 
 export function installQuirkydHostAdapters(): void {
+  if (isBunCompiledExecutable() && !process.env.QUIRKY_VERSION) {
+    process.env.QUIRKY_VERSION = readFileSync(
+      join(resolveQuirkydInstallRoot(), QUIRKYD_VERSION_FILENAME),
+      'utf8'
+    ).trim()
+  }
   stampQuirkydAppVersion()
   setAppEnvironment(createNodeAppEnvironment())
   quirkydSecretStore = createQuirkydSecretStore()
