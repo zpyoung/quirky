@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { CacheEntry } from '@/store/github/cache-model'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
@@ -94,7 +95,7 @@ describe('findTaskPageJiraIssue', () => {
 })
 
 describe('newest cached Jira issue copy', () => {
-  const entry = <T>(data: T) => ({ data, fetchedAt: 1 }) as never
+  const entry = <T>(data: T): CacheEntry<T> => ({ data, fetchedAt: 1 })
   const withUpdate = (issue: JiraIssue, updatedAt: string, statusName: string): JiraIssue => ({
     ...issue,
     updatedAt,
