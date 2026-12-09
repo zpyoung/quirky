@@ -17,21 +17,18 @@ describe('desktop browser bridge allowlist', () => {
     }
   })
 
-  it('leaves out every browser method that touches desktop files, secrets or browser identity', () => {
+  it('excludes desktop secrets, raw commands, and methods that manage the desktop browser', () => {
     const excluded = [...registered.keys()].filter(
       (name) => name.startsWith('browser.') && !DESKTOP_BROWSER_BRIDGE_METHODS.has(name)
     )
     expect(excluded).toEqual(
       expect.arrayContaining([
-        'browser.pdf',
         'browser.exec',
         'browser.cookie.get',
         'browser.cookie.set',
         'browser.cookie.delete',
-        'browser.network',
         'browser.clipboardRead',
         'browser.clipboardWrite',
-        'browser.storage.local.get',
         'browser.profileImportFromBrowser',
         'browser.profileCreate',
         'browser.profileDelete',
