@@ -48,7 +48,6 @@ export function useMarkdownPreviewComponents({
   const {
     markdownDocumentIndex,
     activateMarkdownLink,
-    isDark,
     isMac,
     imageRuntimeContext,
     sourceRoutingWorktreeId,
@@ -165,12 +164,7 @@ export function useMarkdownPreviewComponents({
       code: ({ className, children, ...props }) => {
         if (/language-mermaid/.test(className || '')) {
           return (
-            <MermaidBlock
-              content={String(children).trimEnd()}
-              isDark={isDark}
-              htmlLabels={false}
-              onExpand={expandMermaidDiagram}
-            />
+            <MermaidBlock content={String(children).trimEnd()} onExpand={expandMermaidDiagram} />
           )
         }
         return (
@@ -298,7 +292,6 @@ export function useMarkdownPreviewComponents({
     activateMarkdownLink,
     activeAnnotationBlockKey,
     expandMermaidDiagram,
-    isDark,
     isMac,
     imageRuntimeContext,
     getMarkdownCommentsForRange,

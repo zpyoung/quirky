@@ -6,7 +6,6 @@ import type { NodeViewProps } from '@tiptap/react'
 import { Copy, Check } from 'lucide-react'
 import MermaidBlock from './MermaidBlock'
 import { useMermaidDiagramExpand } from './use-mermaid-diagram-expand'
-import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { translate } from '@/i18n/i18n'
 import {
   getCodeBlockLanguageLabel,
@@ -29,7 +28,6 @@ export function RichMarkdownCodeBlock({
   // Why: clipboard IPC can resolve after the node view unmounts; avoid
   // starting a reset timer that will outlive the component.
   const isMountedRef = useRef(false)
-  const isDark = useDocumentDarkTheme()
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
   const isMermaid = language === 'mermaid'
@@ -145,17 +143,10 @@ export function RichMarkdownCodeBlock({
       <NodeViewContent<'pre'> as="pre" />
       {/* Why: mermaid diagrams render as a live SVG preview below the editable
           source so users can see the result while editing. The code block stays
-          editable — the diagram is read-only output. This preview also goes
-          through MermaidBlock's sanitized SVG path, so it must opt out of
-          Mermaid HTML labels just like markdown preview to keep labels visible. */}
+          editable — the diagram is read-only output. */}
       {isMermaid && node.textContent.trim() && (
         <div contentEditable={false} className="mermaid-preview">
-          <MermaidBlock
-            content={node.textContent.trim()}
-            isDark={isDark}
-            htmlLabels={false}
-            onExpand={expandMermaidDiagram}
-          />
+          <MermaidBlock content={node.textContent.trim()} onExpand={expandMermaidDiagram} />
         </div>
       )}
     </NodeViewWrapper>
