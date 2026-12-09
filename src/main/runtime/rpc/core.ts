@@ -132,6 +132,10 @@ export type RpcContext = {
   }
   // Why: a prompt retry with --wait-submit observes its durable receipt instead of writing again.
   replayedMutationReceipt?: unknown
+  // Workspace authorized by the workstream gate before an agent.send was admitted.
+  approvedAgentSendWorktree?: string
+  checkpointAgentSend?: (checkpoint: unknown) => void
+  pendingAgentSend?: string
   // Why: Run-scoped handlers must compare declared handles with request attestation.
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
   // Why: resolved once at the dispatch entry from the caller's Quirky session id; the session wins.

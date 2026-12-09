@@ -1,30 +1,4 @@
-/**
- * Which route closures reach dictation's capture seam, and therefore which routes must be granted
- * the three audio verbs.
- *
- * A census rather than a hand list, because a grant row written by hand is a row that stops
- * agreeing with the closure the moment a screen moves: the rule below reads what each registered
- * page route actually reaches and holds its `grants` to it. It was vacuous when it was written —
- * the session route is the only closure that reaches the seam and the manifest did not carry it —
- * and C7.7 registers that route, so the rule now binds a real entry and the four names in it were
- * taken from this census rather than copied. The control beside it stays: it is what shows the
- * rule failing, which a green rule over a satisfied manifest cannot.
- *
- * The closure also says what the seam took out of the page. Without its web half the bundler
- * resolves the native one, and with it the device module that owns the microphone: the vendored
- * `@quirky/expo-two-way-audio` web stub lands in the closure along with `expo-keep-awake` — which is
- * what dictation on the page used to be: a module answering denied microphone permission, and a
- * wake lock that did nothing.
- *
- * Eight vendored modules re-enter that way, five from `@quirky/expo-two-way-audio` and three from
- * `expo-keep-awake`. That eight is the number below; absolute module counts are not asserted,
- * because every merge of main moves them and a census that pinned them would fail for reasons that
- * are nobody's.
- *
- * So "absent" here is a fact about the seam and not about the census failing to look, and the
- * precondition is checked rather than assumed: both package names are resolved from the install, so
- * a substring that matches nothing fails as a typo rather than passing as an absence.
- */
+// The root keeps active dictation alive across routes; only a session screen can start one.
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -39,10 +13,11 @@ const bundles = mobileWebAppDependenciesPresent()
 const describeClosure = bundles ? describe : describe.skip
 
 /** The seam, as the web build resolves it: `.web.ts` wins under the builder's resolveExtensions. */
-const SEAM = 'src/platform/dictation-capture.web.ts'
+const SEAM = 'src/platform/audio-capture/dictation-capture.web.ts'
+const DICTATION_START = 'src/session/use-mobile-session-native-chat-dictation.ts'
 
 /** The native half, which must resolve out of a page closure rather than sit in it unused. */
-const NATIVE_SEAM = 'src/platform/dictation-capture.ts'
+const NATIVE_SEAM = 'src/platform/audio-capture/dictation-capture.ts'
 
 /** Every verb the seam calls. Named here so the rule below is the census's own answer and not a
  *  second list to keep true; `bridge-audio-verbs.test.ts` pins them against the verb table. */
@@ -85,10 +60,9 @@ function routeModule(pathname) {
   return last === '[hostId]' ? `app/${withoutRoot}/index.tsx` : `app/${withoutRoot}.tsx`
 }
 
-/** The grants a closure needs of the seam: all three, or none. A route granted two would open a
- *  microphone it could not drain or could not stop. */
+/** A route that can start dictation needs all three grants, even when the root owns capture. */
 function dictationGrantsNeeded(closure) {
-  return closure.local.includes(SEAM) ? DICTATION_GRANTS : []
+  return closure.local.includes(DICTATION_START) ? DICTATION_GRANTS : []
 }
 
 /**
@@ -112,45 +86,34 @@ async function grantsMissingForRoutes(routes) {
 }
 
 describeClosure(
-  'the routes that reach dictation capture',
+  'the routes that can start dictation',
   () => {
     it('holds every registered page route to the grants its own closure needs', async () => {
       expect(await grantsMissingForRoutes(MOBILE_WEB_PAGE_ROUTES)).toEqual([])
     })
 
-    it('finds the seam in exactly one closure, which is the session route', async () => {
+    it('only starts dictation from the session route', async () => {
       const reaching = []
       for (const route of MOBILE_WEB_PAGE_ROUTES) {
         const closure = await closureOf(routeModule(route.pathname))
-        if (closure.local.includes(SEAM)) {
+        if (closure.local.includes(DICTATION_START)) {
           reaching.push(route.pathname)
         }
       }
-      // One, now that C7.7 registers it: dictation lives on the session screen and nowhere else,
-      // so this is both the list and the reason no other route carries an audio grant. The control
-      // below is still what proves the rule can fail at all.
       expect(reaching).toEqual([SESSION_PATHNAME])
-      const session = await closureOf(SESSION)
-      expect(session.local).toContain(SEAM)
     })
 
     it('reds the same rule when the session route is registered without them', async () => {
-      // The control for the rule above: the same loop, driven over the entry C7.7 would have
-      // written if it had copied its neighbours' grants instead of reading this census.
       expect(
         await grantsMissingForRoutes([
           { pathname: SESSION_PATHNAME, grants: ['navigate', 'storage'] }
         ])
       ).toEqual(DICTATION_GRANTS.map((grant) => `${SESSION_PATHNAME} needs ${grant}`))
-      // And with all four named it passes, so the rule is satisfiable and not a wall.
       expect(
         await grantsMissingForRoutes([
           { pathname: SESSION_PATHNAME, grants: ['navigate', 'storage', ...DICTATION_GRANTS] }
         ])
       ).toEqual([])
-      // Every one of the four is a name a manifest route may carry, which is the ruling-6a trap:
-      // `native.audio.readChunk` is not a route that degrades to native, it is a bundle the phone
-      // refuses entire.
       expect(
         MobileWebBundleRouteSchema.safeParse({
           pathname: SESSION_PATHNAME,
@@ -197,8 +160,8 @@ describe('the census rule itself', () => {
   })
 
   it('asks for all three grants or none, never a subset', () => {
-    expect(dictationGrantsNeeded({ local: [SEAM] })).toEqual(DICTATION_GRANTS)
-    expect(dictationGrantsNeeded({ local: ['src/platform/media-picker.web.ts'] })).toEqual([])
+    expect(dictationGrantsNeeded({ local: [SEAM, DICTATION_START] })).toEqual(DICTATION_GRANTS)
+    expect(dictationGrantsNeeded({ local: [SEAM] })).toEqual([])
   })
 
   /**
@@ -215,8 +178,7 @@ describe('the census rule itself', () => {
   it.skipIf(!bundles)(
     'names only verbs the shell actually serves, read from its own table',
     async () => {
-      // The failure this guards is the rule agreeing with itself: a list of four names the census
-      // holds routes to, none of which the shell has a row for.
+      // A grant must be both listed in the manifest contract and implemented by the shell.
       const { BRIDGE_NATIVE_VERB_NAMES } =
         await import('../../mobile/src/mobile-web-shell/bridge/bridge-native-verbs.ts')
       expect(new Set(DICTATION_GRANTS).size).toBe(3)

@@ -88,7 +88,7 @@ import { automationsApi } from './api/automations-bridge'
 import { e2eApi } from './api/e2e-bridge'
 import { mobileApi } from './api/mobile-bridge'
 import { agentStatusApi } from './api/agent-status-bridge'
-import { speechApi } from './api/speech-bridge'
+import { speechApi } from './api/speech/speech-bridge'
 
 installBrowserFindListener()
 

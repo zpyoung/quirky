@@ -132,6 +132,16 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
     wiring: 'host:setDesktopBrowserBridgeHostEnabled',
     missingOn: 'electron',
     reason: 'The desktop hosts browser pages itself; quirkyd enables the bridge to a desktop.'
+  },
+  {
+    wiring: 'host:setSpeechServiceFactories',
+    missingOn: 'electron',
+    reason: 'Electron loads its speech factories on first use instead.'
+  },
+  {
+    wiring: 'host:setSpeechServiceFactoriesLoader',
+    missingOn: 'quirkyd',
+    reason: 'quirkyd installs its Node speech factories directly instead.'
   }
 ]
 
@@ -413,9 +423,7 @@ describe('runtime composition parity (Electron vs quirkyd)', () => {
       'ctor-arg:stats',
       'host:setAppEnvironment',
       'host:setSecretStore',
-      'host:setRuntimeBrowserCommandsFactory',
-      // #31174: without it every speech call refuses with speech_unavailable.
-      'host:setSpeechServiceFactories'
+      'host:setRuntimeBrowserCommandsFactory'
     ]) {
       expect(electron, shared).toContain(shared)
       expect(quirkyd, shared).toContain(shared)

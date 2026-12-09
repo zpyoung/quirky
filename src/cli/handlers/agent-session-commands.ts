@@ -65,8 +65,5 @@ export const AGENT_SESSION_HANDLERS: Record<string, CommandHandler> = {
   },
   'agent read': async (ctx) => {
     await delegateToChat('chat history', ctx, { id: 'session' })
-  },
-  'agent send': async (ctx) => {
-    await delegateToChat('chat send', ctx, { id: 'session' })
   }
 }

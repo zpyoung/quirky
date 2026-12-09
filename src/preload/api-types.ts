@@ -74,7 +74,7 @@ type ImportFromOrcaApi = {
 }
 import type { QuirkyUninstallApi } from './api/quirky-uninstall/quirky-uninstall-api'
 import type { ShellApi } from './api/shell-api'
-import type { SpeechApi } from './api/speech-api'
+import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh-api'
 import type { LegacyRelayBridgeApi } from './api/legacy-relay-bridge-api'
 import type { MemoryApi, StatsApi } from './api/stats-memory-api'

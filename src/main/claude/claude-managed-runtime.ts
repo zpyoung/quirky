@@ -33,6 +33,8 @@ export function claudeManagedPlatform(
   return platform === 'darwin' && (arch === 'x64' || arch === 'arm64') ? `darwin-${arch}` : null
 }
 
+type ClaudeUpdateChannel = 'latest' | 'stable'
+
 const channelSettingsSchema = z.object({
   autoUpdatesChannel: z.enum(['latest', 'stable']).optional()
 })
@@ -40,8 +42,8 @@ const channelSettingsSchema = z.object({
 /** Claude's own `autoUpdatesChannel`; managed settings win over the user's, and Claude defaults to latest. */
 export async function claudeUpdateChannel(
   env: NodeJS.ProcessEnv = process.env
-): Promise<'latest' | 'stable'> {
-  const configDir = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+): Promise<ClaudeUpdateChannel> {
+  const configDir = env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), '.claude')
   const channels = await Promise.all(
     [
       join(configDir, 'settings.json'),
@@ -58,17 +60,26 @@ export async function claudeUpdateChannel(
   return channels.findLast((channel) => channel !== undefined) ?? 'latest'
 }
 
+/** Version published by Anthropic for this channel, independent of Quirky's managed pin. */
+export async function readClaudePublishedVersion(
+  channel: ClaudeUpdateChannel,
+  signal?: AbortSignal
+): Promise<string> {
+  const response = await getMainHttpClient().fetch(`${RELEASES}/${channel}`, { signal })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new Error(`Claude release lookup failed (${response.status})`)
+  }
+  return (await response.text()).trim()
+}
+
 async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin | null> {
   const platform = claudeManagedPlatform()
   if (!platform) {
     return null
   }
   const { fetch } = getMainHttpClient()
-  const versionResponse = await fetch(`${RELEASES}/${await claudeUpdateChannel()}`, { signal })
-  if (!versionResponse.ok) {
-    throw new Error(`Claude release lookup failed (${versionResponse.status})`)
-  }
-  const version = (await versionResponse.text()).trim()
+  const version = await readClaudePublishedVersion(await claudeUpdateChannel(), signal)
   const manifestResponse = await fetch(`${RELEASES}/${encodeURIComponent(version)}/manifest.json`, {
     signal
   })

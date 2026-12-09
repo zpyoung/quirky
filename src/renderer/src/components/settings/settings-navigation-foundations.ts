@@ -1,6 +1,6 @@
 import type { MutableRefObject } from 'react'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { SpeechModelState } from '../../../../shared/speech-types'
+import type { SpeechModelState } from '../../../../shared/speech/speech-types'
 import type { SourceControlAiSettings } from '../../../../shared/source-control-ai-types'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control-ai'
 import { getDefaultVoiceSettings } from '../../../../shared/constants'

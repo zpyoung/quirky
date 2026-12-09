@@ -8,8 +8,8 @@ export const AGENT_SESSION_COMMAND_SPECS: CommandSpec[] = [
     usage: 'quirky agent list [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
-      'Lists the chat sessions on this host, the same rows as `quirky chat list`; each id is what `agent show`, `agent read` and `agent send` take.',
-      'Terminal agents have no session ID here: use `quirky chat handles` to find them and `quirky terminal read|send|wait` to drive them.'
+      'Lists the chat sessions on this host, the same rows as `quirky chat list`; use each session id with `agent show` and `agent read`.',
+      'For chat and terminal delivery, use the Quirky session address with `agent send`. Use `quirky terminal list` to find terminal agents.'
     ],
     examples: ['quirky agent list --json', 'quirky agent list --worktree current']
   },
@@ -30,16 +30,5 @@ export const AGENT_SESSION_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: ['Same output as `quirky chat history <id>`: newest page first, --limit at most 200.'],
     examples: ['quirky agent read claude_0b1c2d3e_4f5a --limit 10']
-  },
-  {
-    path: ['agent', 'send'],
-    summary: 'Send a message to a chat agent by its session ID',
-    usage: 'quirky agent send <id> <text> [--wait] [--timeout <ms>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'wait', 'timeout'],
-    positionalArgs: ['id', 'text'],
-    notes: [
-      'Same as `quirky chat send <id> <text>`. --wait blocks until the turn finishes, fails or needs input, then prints the final assistant message; exits 6 if --timeout (default 600000) elapses first.'
-    ],
-    examples: ['quirky agent send claude_0b1c2d3e_4f5a "summarize the diff" --wait']
   }
 ]

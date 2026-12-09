@@ -23,7 +23,7 @@ import { superviseForegroundServe } from './serve-update-supervisor'
 import { isSupervisedSpawnHeld } from './serve-supervised-stop'
 import { redactingSpawn, shouldRedactSupervisedStdout } from './serve-pairing-redaction'
 import { quirkydServeArgs, type ServeQuirkyAppArgs } from '../../shared/quirkyd-serve-argv'
-import { SPEECH_RECOGNIZER_DIR_ENV } from '../../shared/speech-recognizer-package'
+import { SPEECH_RECOGNIZER_DIR_ENV } from '../../shared/speech/native-recognizer/speech-recognizer-package'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
 const SELECTION_TIMEOUT_MS = 10 * 60_000

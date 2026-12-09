@@ -335,7 +335,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'agent-sessions',
-    keys: ['agent list', 'agent show', 'agent read', 'agent send'],
+    keys: ['agent list', 'agent show', 'agent read'],
     load: async () => (await import('./handlers/agent-session-commands.js')).AGENT_SESSION_HANDLERS
   },
   {
@@ -347,6 +347,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'agent-models',
     keys: ['agent models'],
     load: async () => (await import('./handlers/agent-models.js')).AGENT_MODEL_HANDLERS
+  },
+  {
+    name: 'agent-send-wait',
+    keys: ['agent send', 'agent wait'],
+    load: async () => (await import('./handlers/agent-send-wait.js')).AGENT_SEND_WAIT_HANDLERS
   },
   {
     name: 'profile-state',

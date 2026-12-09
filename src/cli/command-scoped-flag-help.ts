@@ -7,6 +7,15 @@ const REVIEW_HOST_HELP =
 
 /** Per-command flag help, kept out of the shared help chain it would crowd. */
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'agent send': {
+    id: '--id <session-id>       Quirky session ID from chat list or terminal list',
+    text: '--text <message>        Message to send',
+    now: '--now                   Steer the current chat turn instead of queueing'
+  },
+  'agent wait': {
+    'request-id': '--request-id <id>       Request ID printed by agent send',
+    timeout: '--timeout <seconds>     Wait budget (default 60, maximum 600)'
+  },
   'reference add': {
     url: '--url <url-or-jira-key> Full review/issue URL or Jira key; use positionals or repeated --url',
     'reference-site': '--reference-site <id> Jira site for bare keys; see quirky jira connection'

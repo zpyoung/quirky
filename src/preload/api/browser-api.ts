@@ -87,6 +87,8 @@ export type BrowserApi = {
   onPagePromptClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondPagePrompt: (response: BrowserPagePromptResponse) => Promise<BrowserPagePromptResult>
   openDevTools: (args: { browserPageId: string }) => Promise<boolean>
+  /** Types dictated text into the page's focused field; false when no field is focused. */
+  insertDictationText: (args: { browserPageId: string; text: string }) => Promise<boolean>
   setViewportOverride: (args: {
     browserPageId: string
     override: BrowserViewportOverride | null

@@ -10,7 +10,13 @@ import type { ResolveRenderer } from './browser-guest-renderer-target'
 
 export type ShouldForwardDictationShortcut = () => boolean
 export type IsMobileEmulatorEnabled = () => boolean
-export type GuestShortcutInput = WindowShortcutInput & { isAutoRepeat?: boolean }
+export type GuestShortcutInput = WindowShortcutInput & {
+  isAutoRepeat?: boolean
+  isComposing?: boolean
+}
+
+const imeOwnsKey = (input: GuestShortcutInput): boolean =>
+  Boolean(input.isComposing) || input.key === 'Process' || input.key === 'Dead'
 
 export type GuestShortcutForwardContext = {
   browserTabId: string
@@ -40,16 +46,18 @@ export function forwardGuestShortcutInput(
     forwardBrowserPageZoom
   } = ctx
   const keybindings = getKeybindings?.()
+  // An IME composition keeps the key, as in the main window.
+  const forwardsDictation =
+    action?.type === 'dictationKeyDown' &&
+    !imeOwnsKey(input) &&
+    shouldForwardDictationShortcut?.() === true
   if (action?.type === 'zoom') {
     // Why: focused guest key events never reach the renderer-owned webview ref that applies Quirky's page zoom.
     forwardBrowserPageZoom(event, action.direction)
     return true
   }
   if (input.isAutoRepeat) {
-    if (
-      (action?.type === 'dictationKeyDown' && shouldForwardDictationShortcut?.()) ||
-      action?.type === 'deleteCurrentWorkspace'
-    ) {
+    if (forwardsDictation || action?.type === 'deleteCurrentWorkspace') {
       event.preventDefault()
       return true
     }
@@ -217,7 +225,7 @@ export function forwardGuestShortcutInput(
       renderer.send('ui:jumpToTabIndex', action.index)
     }
   } else if (action?.type === 'dictationKeyDown') {
-    if (!shouldForwardDictationShortcut?.()) {
+    if (!forwardsDictation) {
       return false
     }
     renderer.send('ui:dictationKeyDown')

@@ -162,6 +162,33 @@ quirky orchestration send --to '<mailbox-from-find>' --subject 'Status?' --type 
 
 Mailboxes are `dispatch:<id>` or `quirky_session_id:<id>`; a `run:<id>` addresses a coordinator. Find never sends messages or assigns ownership. Adding references from a shell does not associate that shell with an agent.
 
+## Send a message to an agent
+
+Use the Quirky session ID from `quirky chat list` or `quirky terminal list`. A terminal gets a
+session ID when Quirky can identify its active agent launch. A plain shell has no agent session ID.
+
+```bash
+quirky agent send quirky_session_id:<session-id> "Summarize the changes" --json
+quirky agent wait <request-id> --timeout 120 --json
+```
+
+Use the same `--environment` and caller for both commands. Use the send's request ID for `wait`,
+not the session ID. A busy chat queues the message unless you use `--now` to steer the current
+turn. Terminal agents handle queued input in their own TUI, and `--now` is not supported for them.
+
+Quirky names the sending agent when the command comes from a verified chat session. A session
+can't send a message to itself. The avatar uses its separate `agent.message` action, which
+doesn't issue the CLI receipt that `agent wait` reads.
+
+`done` means the chat turn ended, even if it failed or was cancelled. On a terminal, it means
+Quirky observed the prompt's turn start and then terminal idle; read the output to check the
+answer. If Quirky can't correlate a terminal turn, it won't claim the agent is done. Exit codes:
+`0` for done, `2` for a timeout, and `1` for a refusal or an unproven or replaced turn.
+
+If the send reply is lost, repeat the exact command with `--retry-request <request-id>` on the
+same host. It recovers that request without starting a fresh send. If the host predates `agent send` or
+`agent wait`, update Quirky on that host; the CLI never falls back to typing into a terminal.
+
 ## Terminals
 
 ```bash

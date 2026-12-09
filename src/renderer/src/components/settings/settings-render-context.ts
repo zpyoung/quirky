@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import { translate } from '@/i18n/i18n'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
@@ -16,4 +17,17 @@ export type SettingsRenderContext = {
   terminal: SettingsTerminalModel
   actions: SettingsNavigationActions
   view: SettingsViewModel
+}
+
+export function getSettingsHostServerName(
+  model: Pick<LoadedSettingsStoreModel, 'settingsHostScope' | 'runtimeEnvironments'>
+): string | null {
+  const { target } = model.settingsHostScope
+  if (target.kind !== 'environment') {
+    return null
+  }
+  return (
+    model.runtimeEnvironments.find((entry) => entry.id === target.environmentId)?.name ??
+    translate('components.settings.notifications.server.fallbackHost', 'this server')
+  )
 }

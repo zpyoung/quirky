@@ -20,6 +20,7 @@ Staged diff:
 
 export {
   cleanGeneratedCommitMessage,
+  cleanGeneratedText,
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail,
   stripPrefilledReasoningPreamble

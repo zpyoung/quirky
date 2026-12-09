@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { create, type StateCreator } from 'zustand'
-import type { SpeechModelState } from '../../../../shared/speech-types'
+import type { SpeechModelState } from '../../../../shared/speech/speech-types'
 import type { AppState } from '../types'
 import { createDictationSlice } from './dictation'
 

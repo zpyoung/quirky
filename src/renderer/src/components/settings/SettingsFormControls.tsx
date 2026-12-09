@@ -39,6 +39,7 @@ export function SettingsSwitch({
 }
 
 type SettingsRowProps = {
+  id?: string
   label: React.ReactNode
   description?: React.ReactNode
   control: React.ReactNode
@@ -52,6 +53,7 @@ type SettingsRowProps = {
 
 /** Two-column row grammar: left min-w-0 label+description, right shrink-0 control. */
 export function SettingsRow({
+  id,
   label,
   description,
   control,
@@ -85,6 +87,7 @@ export function SettingsRow({
 }
 
 type SettingsSwitchRowProps = {
+  id?: string
   label: React.ReactNode
   description?: React.ReactNode
   checked: boolean
@@ -95,6 +98,7 @@ type SettingsSwitchRowProps = {
 }
 
 export function SettingsSwitchRow({
+  id,
   label,
   description,
   checked,
@@ -105,6 +109,7 @@ export function SettingsSwitchRow({
 }: SettingsSwitchRowProps): React.JSX.Element {
   return (
     <SettingsRow
+      id={id}
       label={label}
       description={description}
       className={className}
