@@ -1763,10 +1763,6 @@
           "f012172e21": "Choose the theme used for terminal panes in dark mode.",
           "target_label": "Theme Mode"
         },
-        "VoicePane": {
-          "901985625d": "toggle",
-          "b6536a1d12": "extracting"
-        },
         "WarpThemeImportModal": {
           "found_theme_one": "Found 1 theme",
           "found_theme_other": "Found {{value0}} themes",

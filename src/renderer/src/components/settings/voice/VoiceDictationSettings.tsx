@@ -79,7 +79,7 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
   const rawShortcut = useShortcutLabel('voice.dictation')
   const shortcut =
     rawShortcut === 'Unassigned'
-      ? translate('auto.components.settings.ShortcutsPane.unassigned', 'Unassigned')
+      ? translate('auto.components.settings.AppearancePane.3057983501', 'Unassigned')
       : rawShortcut
   const shortcutKeys = useShortcutKeyDetails('voice.dictation')
   const mode = dictationShortcutMode(voiceSettings)
