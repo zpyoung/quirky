@@ -54,17 +54,15 @@ function nativeFs(): NativeFs {
 
 // Why no platform gate: OS-provided paths like import/upload sources are never inside an archive.
 /** `fs.promises.rm` that sees a `*.asar` as the file it is rather than as a directory. */
-export const rm: typeof nodeFs.promises.rm = (path, options) =>
-  nativeFs().promises.rm(path, options)
+export const rm: typeof nodeFs.promises.rm = (...args) => nativeFs().promises.rm(...args)
 export const unlink = (path: string): Promise<void> => nativeFs().promises.unlink(path)
 /** `fs.promises.copyFile` that copies a `*.asar` as the file it is. */
-export const copyFile = (src: string, dest: string, mode?: number): Promise<void> =>
-  nativeFs().promises.copyFile(src, dest, mode)
+export const copyFile: typeof nodeFs.promises.copyFile = (...args) =>
+  nativeFs().promises.copyFile(...args)
 export const lstat = (path: string): Promise<nodeFs.Stats> => nativeFs().lstat(path)
 export const lstatBigInt = (path: string): Promise<nodeFs.BigIntStats> =>
   nativeFs().promises.lstat(path, { bigint: true })
 export const realpath = (path: string): Promise<string> => nativeFs().realpath(path)
-export const open: typeof nodeFs.promises.open = (path, flags, mode) =>
-  nativeFs().promises.open(path, flags, mode)
+export const open: typeof nodeFs.promises.open = (...args) => nativeFs().promises.open(...args)
 export const readdirWithFileTypes = (path: string): Promise<nodeFs.Dirent[]> =>
   nativeFs().promises.readdir(path, { withFileTypes: true })
