@@ -72,12 +72,8 @@ export type FirstPartyAgentStatus = {
 } | null
 
 /** Tier 1: an idle marker the agent put in a title itself. */
-export function hasExplicitIdleTitle(
-  record: TuiIdleEvidenceRecord,
-  rendererTitle?: string | null
-): boolean {
-  // Renderer titles may be display-only decay; native evidence takes precedence.
-  const title = record.lastOscTitle ?? rendererTitle
+export function hasExplicitIdleTitle(record: TuiIdleEvidenceRecord): boolean {
+  const title = record.lastOscTitle
   return Boolean(title && detectExplicitIdleStatusFromTitle(title) === 'idle')
 }
 
@@ -184,8 +180,6 @@ export type TuiIdleEvaluationInput = {
   record: TuiIdleEvidenceRecord
   /** Tier 0: a blocking prompt in the line tail. */
   readTailBlockedReason: () => RuntimeTerminalWaitBlockedReason | null
-  /** Renderer-synced pane/tab title, when one exists. */
-  rendererTitle?: string | null
   /** Tier 1 body evidence: a known ready prompt, or an adopted pane's explicit title.
    *  A thunk because producing it means building the pane's wait text and lowercasing it
    *  (~11us and a multi-KB string on a full tail); the title check below usually answers
@@ -293,7 +287,7 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   }
   // Why the title before the body: both are tier 1, so either settles, but the title is a
   // memoized lookup and the body is a fresh multi-KB scan. Same verdict, cheaper order.
-  if (hasExplicitIdleTitle(input.record, input.rendererTitle) || input.readPositiveBodyEvidence()) {
+  if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {
     return READY_STRONG
   }
   // Why beside the title lane, not after the veto: both are tier 1, and a first-party `done`

@@ -199,7 +199,7 @@ describe('orchestration worker recovery', () => {
     await expect(
       call('orchestration.workerStop', { dispatch: dispatch.id })
     ).resolves.toMatchObject({
-      state: 'stop_unknown',
+      state: 'stopped',
       processAction: 'none'
     })
     expect(runtime.closeTerminal).not.toHaveBeenCalled()

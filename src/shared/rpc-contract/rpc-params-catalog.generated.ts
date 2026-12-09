@@ -589,6 +589,7 @@ import {
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from './notifications-params'
+import { ApprovalAnswerParams } from './orchestration-approval-params'
 import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
@@ -630,7 +631,10 @@ import {
   RunUseParams
 } from './orchestration-runs-params'
 import { WorkerDispatchParams, WorkerReadParams } from './orchestration-worker-control-params'
-import { OrchestrationWorkerTerminalUserInputParams } from './orchestration-worker-release-params'
+import {
+  OrchestrationWorkerKeepOpenParams,
+  OrchestrationWorkerSubjectParams
+} from './orchestration-worker-release-params'
 import {
   WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerReleaseSchemasParams,
   WorkerListParams,
@@ -1487,6 +1491,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'notifications.testPush': null,
   'notifications.unregisterPush': null,
   'notifications.unsubscribe': NotificationUnsubscribeParams,
+  'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
@@ -1500,6 +1505,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.federationRead': FederationReadParams,
   'orchestration.federationReadOutput': FederationOutputReadParams,
   'orchestration.federationRelease': FederationDispatchParams,
+  'orchestration.federationRetain': FederationDispatchParams,
   'orchestration.federationShow': FederationDispatchParams,
   'orchestration.federationStop': FederationDispatchParams,
   'orchestration.gateCreate': GateCreateParams,
@@ -1521,6 +1527,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.taskCreate': TaskCreateParams,
   'orchestration.taskList': TaskListParams,
   'orchestration.workerAbandon': WorkerDispatchParams,
+  'orchestration.workerAutoClose': OrchestrationWorkerSubjectParams,
+  'orchestration.workerChatTouch': OrchestrationWorkerSubjectParams,
+  'orchestration.workerKeepOpen': OrchestrationWorkerKeepOpenParams,
   'orchestration.workerList': WorkerListParams,
   'orchestration.workerRead': WorkerReadParams,
   'orchestration.workerRelease': WorkerDispatchParamsOfOrchestrationWorkerReleaseSchemasParams,
@@ -1528,7 +1537,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerShow': WorkerDispatchParams,
   'orchestration.workerStart': WorkerStartParams,
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
-  'orchestration.workerTerminalUserInput': OrchestrationWorkerTerminalUserInputParams,
+  'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pipeline.create': pipelineCreateParams,
