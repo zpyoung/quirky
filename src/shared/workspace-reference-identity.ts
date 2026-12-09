@@ -2,6 +2,7 @@ import { parseJiraIssueUrl, JIRA_ISSUE_KEY_PATTERN } from './jira-issue-url'
 import { parseLinearIssueInput, parseLinearIssueUrlIntent } from './linear/links'
 import { getTaskSourceCacheScope } from './task-source-context'
 import type { WorkspaceAttachment } from './worktree/types'
+import { toGitLabIssueRoutePath } from './new-workspace/gitlab-links'
 
 export type WorkspaceReferenceQuery =
   | { kind: 'url'; identity: string }
@@ -104,7 +105,9 @@ function parseReferenceRoute(
       url: url.href
     }
   }
-  const gitlab = /^(\/.+)\/-\/(merge_requests|issues)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  const gitlab = /^(\/.+)\/-\/(merge_requests|issues)\/(\d+)(?:\/.*)?$/.exec(
+    toGitLabIssueRoutePath(url.pathname)
+  )
   if (gitlab && url.hostname !== 'github.com' && url.hostname !== 'linear.app') {
     return numberedReference(
       url,
