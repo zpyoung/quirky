@@ -62,10 +62,11 @@ describe('browser page idle discard', () => {
     vi.advanceTimersByTime(3 * HOUR)
     report(true, 2)
     report(false, 3)
-    vi.advanceTimersByTime(3 * HOUR)
+    vi.advanceTimersByTime(4 * HOUR - 1)
     expect(requests).toHaveLength(0)
-    vi.advanceTimersByTime(2 * HOUR)
+    vi.advanceTimersByTime(1)
     expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ browserPageId: 'page-1', generation: 3 })
     scheduler.dispose()
   })
 
