@@ -151,6 +151,9 @@ export class AvatarGate implements AvatarGateServices {
     if (!bots.isRunnable(role.botId)) {
       throw this.refuse(frame, 'avatar_verb_refused', 'This bot is paused, so nothing runs for it.')
     }
+    if (role.origin === 'outsider' && verb.binding === 'rpc' && verb.effect === 'read') {
+      throw this.refuse(frame, 'avatar_verb_refused', 'Outsider chats cannot read workspace data.')
+    }
     if (hostId !== AVATAR_LOCAL_HOST_ID && !this.deps.rpc.isPairedHost(hostId)) {
       throw this.refuse(frame, 'host_not_paired', `${call.host} is not a paired host.`)
     }
@@ -356,6 +359,7 @@ export class AvatarGate implements AvatarGateServices {
     if (frame.dryRun) {
       return
     }
+    assertBotStillAuthorized(this, frame)
     this.deps.stores.log.append({
       kind: 'held',
       target: frame.target,

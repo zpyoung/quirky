@@ -105,6 +105,11 @@ export class BotScheduler {
       budget = await this.runSchedules(budget)
       await this.flushQueues(budget)
       this.tidyUps()
+      void this.deps.runtime
+        .retryChannelSessionPurges()
+        .catch((error: unknown) =>
+          this.warn('channel history cleanup failed', { error: String(error) })
+        )
     } catch (error) {
       this.warn('a scheduler pass failed', {
         error: error instanceof Error ? error.message : String(error)

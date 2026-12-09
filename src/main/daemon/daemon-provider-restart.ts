@@ -113,7 +113,8 @@ async function runRestartDaemon(
     const { killedRelayCount } = await cleanupDaemonForProtocol(
       runtimeDir,
       PROTOCOL_VERSION,
-      expectedDaemonPid
+      expectedDaemonPid,
+      { relayPolicy: 'kill' }
     )
     if (killedRelayCount) {
       console.info(

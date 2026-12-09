@@ -178,6 +178,8 @@ export function createCodexStructuredNotificationRetry(deps: {
       return admission
     },
     retry,
+    hasPending: (sessionId: string, connection: CodexAppServerConnection): boolean =>
+      states.get(sessionId)?.connection === connection,
     clear: (sessionId: string, connection: CodexAppServerConnection | null): void => {
       const state = states.get(sessionId)
       if (!state || (connection && state.connection !== connection)) {

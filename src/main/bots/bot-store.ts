@@ -15,7 +15,8 @@ import {
   type BotWaitState
 } from '../../shared/bots/bot-types'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotSideStore, rowsOf } from './bot-side-store'
+import { BotChannelStore } from './bot-channel-store'
+import { rowsOf } from './bot-side-store'
 
 export type { BotMemoryHistoryRow } from './bot-side-store'
 
@@ -27,7 +28,7 @@ function openStatusList(): string {
  * Every bot record in `bots.db`. Rows are JSON validated on read, so a row a newer build wrote
  * still loads with the fields this build knows, and a bad row is skipped rather than fatal.
  */
-export class BotStore extends BotSideStore {
+export class BotStore extends BotChannelStore {
   // bots
 
   saveBot(bot: BotDefinition): void {
@@ -132,13 +133,25 @@ export class BotStore extends BotSideStore {
       })
   }
 
-  retireChannelSession(chat: BotChat): BotChat {
+  retireChannelSession(chat: BotChat, channel = chat.channel): BotChat {
     const sessionId = chat.sessionId
     return this.database.write((db) => {
       if (sessionId !== null) {
-        db.prepare('INSERT OR IGNORE INTO bot_retired_channel_sessions VALUES (?)').run(sessionId)
+        const outsider = chat.channel?.outsider != null ? chat.channel : undefined
+        db.prepare(`INSERT OR IGNORE INTO bot_retired_channel_sessions (session_id, bot_id, binding_id, thread_id)
+          VALUES (?, ?, ?, ?)`).run(
+          sessionId,
+          outsider === undefined ? null : chat.botId,
+          outsider?.bindingId ?? null,
+          outsider?.threadId ?? null
+        )
       }
-      const next = { ...chat, sessionId: null, tabId: null }
+      const next = {
+        ...chat,
+        ...(channel === undefined ? {} : { channel }),
+        sessionId: null,
+        tabId: null
+      }
       this.saveChat(next)
       return next
     })
