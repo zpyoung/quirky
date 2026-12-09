@@ -199,8 +199,7 @@ export function useMobileStructuredAgentOptions(args: {
     imageSupport?.sessionId === sessionId &&
     !imageSupport.statesPermissionMode &&
     optionState.permissionMode === null
-  const interactionModeHost =
-    hostSupport === null ? undefined : hostSupport.interactionMode === true
+  const interactionModeHost = hostSupport ? hostSupport.interactionMode === true : undefined
   const optionSnapshot = useMemo(() => {
     const shown = structuredAgentSessionShownSnapshot({ ...optionState, interactionModeHost })
     return legacyHostPermissions ? [...shown, legacyHostPermissionDescriptor()] : shown

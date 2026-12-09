@@ -12,7 +12,10 @@ import {
   AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY,
   AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
-import { AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-runtime-capabilities'
 import {
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
@@ -36,6 +39,7 @@ describe('structuredAgentSessionHostSupport', () => {
       sendOptions: false,
       conversationStop: false,
       permissionModes: false,
+      interactionMode: false,
       itemDetail: false,
       phoneAttachments: false,
       switchHarness: false,
@@ -83,6 +87,9 @@ describe('structuredAgentSessionHostSupport', () => {
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY])
     ).toEqual({ ...none, permissionModes: true })
+    expect(
+      structuredAgentSessionHostSupport([AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY])
+    ).toEqual({ ...none, interactionMode: true })
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY])
     ).toEqual({ ...none, phoneAttachments: true })
