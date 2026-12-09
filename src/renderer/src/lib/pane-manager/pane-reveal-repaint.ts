@@ -1,7 +1,8 @@
 import type { ManagedPaneInternal } from './pane-manager-types'
 import { reattachWebglIfNeeded } from './pane-webgl-reattach'
-import { presentPaneViewportPreservingSynchronizedOutput } from './pane-webgl-renderer'
+import { presentPaneViewport } from './pane-webgl-renderer'
 import { resetAndRefreshAllTerminalWebglAtlases } from './pane-manager-registry'
+import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
 
 type PaneGetter = () => Iterable<ManagedPaneInternal>
 type PaneRevealOwner = { isVisibleForAtlasRecovery(): boolean }
@@ -132,6 +133,8 @@ export function schedulePaneRevealPresent(
 ): void {
   forEachPaneOnSettledFrame(resolvePaneGetter(ownerOrGetter, panes), (pane) => {
     reattachWebglIfNeeded(pane)
-    presentPaneViewportPreservingSynchronizedOutput(pane)
+    // present keeps the shared atlas, so check it still holds the glyphs it claims
+    verifyPaneWebglAtlasIntegrity(pane, 'reveal')
+    presentPaneViewport(pane)
   })
 }

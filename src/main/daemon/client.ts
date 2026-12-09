@@ -58,6 +58,7 @@ export class DaemonClient {
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0
   private daemonIdentity: DaemonEndpointIdentity | null = null
+  private visibleProjectionSnapshots = false
   private observedAuthenticatedDisconnect = false
 
   private pendingRequests = new DaemonPendingRequests()
@@ -78,6 +79,10 @@ export class DaemonClient {
 
   getDaemonIdentity(): DaemonEndpointIdentity | null {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
+  }
+
+  supportsVisibleProjectionSnapshot(): boolean {
+    return this.visibleProjectionSnapshots
   }
 
   hasObservedAuthenticatedDisconnect(): boolean {
@@ -178,6 +183,7 @@ export class DaemonClient {
       this.connected = true
       this.observedAuthenticatedDisconnect = false
       this.daemonIdentity = controlHello.identity
+      this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.disconnectArmed = true
       this.connectionGeneration++
 
@@ -200,6 +206,7 @@ export class DaemonClient {
       this.streamSocket = null
       this.connected = false
       this.daemonIdentity = null
+      this.visibleProjectionSnapshots = false
       this.disconnectArmed = false
       throw error
     }
@@ -290,6 +297,7 @@ export class DaemonClient {
     this.connectionAttemptGeneration++
     this.connected = false
     this.daemonIdentity = null
+    this.visibleProjectionSnapshots = false
     this.disconnectArmed = false
     this.cleanupActiveSocketListeners()
 
@@ -336,6 +344,7 @@ export class DaemonClient {
     }
     this.connected = false
     this.daemonIdentity = null
+    this.visibleProjectionSnapshots = false
     this.cleanupActiveSocketListeners()
 
     this.pendingRequests.rejectAll('Connection lost')

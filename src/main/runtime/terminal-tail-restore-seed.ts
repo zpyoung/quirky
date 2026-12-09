@@ -1,3 +1,4 @@
+import { sliceTailAtCodeUnitLimit } from '../../shared/surrogate-safe-text-slice'
 import { normalizeTerminalChunk } from './terminal-ansi-normalization'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import { appendCompletedTerminalTranscript, buildPreview } from './terminal-tail-state'
@@ -62,7 +63,7 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
   let bounded = text
   let sliced = false
   if (bounded.length > MAX_RESTORE_TAIL_SEED_CHARS) {
-    bounded = bounded.slice(-MAX_RESTORE_TAIL_SEED_CHARS)
+    bounded = sliceTailAtCodeUnitLimit(bounded, MAX_RESTORE_TAIL_SEED_CHARS)
     // Why: an arbitrary suffix can start mid-escape; restarting after the first
     // line break resumes at a boundary (escape params never span \n or \r —
     // \r covers newline-free CR-redraw streams). Consume a full \r\n pair so

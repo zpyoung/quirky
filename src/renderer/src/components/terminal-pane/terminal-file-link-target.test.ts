@@ -37,6 +37,23 @@ function mayCheck(pathText: string, workspace: string): boolean {
   return mayCheckFileLinkTargetUnprompted(target, host)
 }
 
+describe('resolveFileLinkTarget', () => {
+  it('links a folder printed with a trailing slash like the same folder without one', () => {
+    const host: FileLinkHost = {
+      cwd: '/Users/u/project',
+      worktreeId: 'wt',
+      worktreePath: '/Users/u/project'
+    }
+    const targetFor = (text: string) => {
+      const [link] = extractTerminalFileLinks(text)
+      expect(link?.pathText).toBe(text)
+      return resolveFileLinkTarget(link!, host)
+    }
+    expect(targetFor('/Users/u/Downloads/')).not.toBeNull()
+    expect(targetFor('/Users/u/Downloads/')).toEqual(targetFor('/Users/u/Downloads'))
+  })
+})
+
 describe('mayCheckFileLinkTargetUnprompted', () => {
   it('refuses a network share outside the workspace, on this machine or over SSH', () => {
     for (const connectionId of [undefined, 'ssh-1']) {

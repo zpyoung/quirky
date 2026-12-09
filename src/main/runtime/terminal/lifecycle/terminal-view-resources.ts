@@ -3,7 +3,7 @@ import { QuirkyRuntimeWithStopRequestedPtyIds } from '../../construction/runtime
 import { RuntimeSubscriptionRegistry } from '../../runtime-subscription-registry'
 import { RuntimeMobileNotificationController } from '../../runtime-mobile-notification-controller'
 import type {
-  ProviderBufferAcquisition,
+  ProviderBufferAcquisitions,
   RuntimeHeadlessTerminal,
   RuntimePtyTitleTrackerEntry,
   RuntimePtyWorktreeRecord,
@@ -61,7 +61,7 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
     Set<TerminalKittyKeyboardModeTracker>
   >()
 
-  protected providerBufferAcquisitionsByPtyId = new Map<string, ProviderBufferAcquisition>()
+  protected providerBufferAcquisitionsByPtyId = new Map<string, ProviderBufferAcquisitions>()
 
   protected providerVisibleStateByPtyId = new Map<string, RuntimeVisibleTerminalState>()
 
@@ -180,18 +180,15 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
   protected readonly terminalViewSubscribers = new RuntimeTerminalViewSubscribers({
     notifyPresenceChanged: (ptyId) => this.notifyRemoteTerminalViewPresenceChanged(ptyId),
     hasMobileSubscribers: (ptyId) => (this.mobileSubscribers.get(ptyId)?.size ?? 0) > 0,
-    isUnattachedLocalCandidate: (ptyId) => {
-      if (
-        this.headlessTerminals.has(ptyId) ||
-        this.providerSnapshotPreferredPtys.has(ptyId) ||
-        this.pendingPtyRegistrationIncarnations.has(ptyId) ||
-        parseAppSshPtyId(ptyId)
-      ) {
+    isAttachableLocalSession: (ptyId) => {
+      if (this.pendingPtyRegistrationIncarnations.has(ptyId) || parseAppSshPtyId(ptyId)) {
         return false
       }
       const pty = this.ptysById.get(ptyId)
       return pty !== undefined && pty.connectionId === null && pty.connected
     },
+    hasMainTerminalState: (ptyId) =>
+      this.headlessTerminals.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId),
     attachProvider: (ptyId) => {
       const attach = this.ptyController?.attach
       return attach ? (async () => attach(ptyId))() : null

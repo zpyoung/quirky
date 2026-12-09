@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { QUIRKYD_LOCK_FILE_NAME, readQuirkydInstanceLockRecord } from './quirkyd-instance-lock'
 import type { QuirkydLockRecord } from './quirkyd-instance-lock'
 import { quirkydLockRecoveryPrefix } from './quirkyd-instance-lock-reclaim'
-import { shortDaemonSocketDir } from '../daemon/daemon-socket-endpoint-path'
+import { ensureDaemonSocketDir, shortDaemonSocketDir } from '../daemon/daemon-socket-endpoint-path'
 import {
   probeQuirkydEndpoint,
   reclaimStaleQuirkydInstanceLock,
@@ -184,13 +184,15 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleQuirkydInstanceLock (
     const root = makeRoot()
     writeLock(root, holderRecord())
     const relocatedDir = shortDaemonSocketDir(root, process.getuid!())
-    mkdirSync(relocatedDir, { recursive: true, mode: 0o700 })
+    const socketPath = join(relocatedDir, `o-${HOLDER_PID}-rt.sock`)
+    ensureDaemonSocketDir(socketPath)
     roots.push(relocatedDir)
     const server = createServer()
     servers.push(server)
-    await new Promise<void>((resolve) =>
-      server.listen(join(relocatedDir, `o-${HOLDER_PID}-rt.sock`), resolve)
-    )
+    const listening = Promise.withResolvers<void>()
+    server.once('error', listening.reject)
+    server.listen(socketPath, listening.resolve)
+    await listening.promise
     const result = await reclaimStaleQuirkydInstanceLock(
       root,
       { yes: true, hintRuntime: null },

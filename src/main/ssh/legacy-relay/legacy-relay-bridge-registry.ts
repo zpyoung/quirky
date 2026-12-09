@@ -304,8 +304,12 @@ export function resizeLegacyRelayPane(ptyId: string, cols: number, rows: number)
   bridgeForPty(ptyId)?.resize(ptyId, cols, rows)
 }
 
-export function setLegacyRelayPaneOutputPaused(ptyId: string, paused: boolean): void {
-  hiddenOutput?.setPaused(ptyId, paused)
+export function setLegacyRelayPaneOutputPaused(
+  ptyId: string,
+  paused: boolean,
+  replayNeeded?: boolean
+): void {
+  hiddenOutput?.setPaused(ptyId, paused, replayNeeded)
 }
 
 /** Whether this PTY is an older relay's terminal the bridge serves or owes a stop, so only the

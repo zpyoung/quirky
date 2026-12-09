@@ -1,4 +1,6 @@
 import type { TerminalOutputCadence } from '../../../../shared/terminal-multiplex-flow-control'
+import type { TerminalColorState } from '../../../../shared/terminal-view-attributes'
+import type { TerminalColdRestore } from '../../../../shared/terminal-cold-restore'
 import type { AgentIdleEdgeMeta } from '../../../../shared/terminal-output-side-effects'
 import type {
   RestoreSpawnIntent,
@@ -61,6 +63,10 @@ export type PtyBufferSnapshot = {
    *  means unknown; never rewrite that silence into a known `0`. */
   kittyKeyboardFlags?: number
   terminalOwner?: 'shell'
+  /** OSC 4/10/11/12 sets and resets the image cannot hold; absent means unknown, so keep the pane's colors. */
+  colorState?: TerminalColorState
+  /** The host's tracked title when this image was taken; absent from older hosts. */
+  lastTitle?: string
 }
 
 /** Metadata for one authoritative replay payload. */
@@ -75,6 +81,8 @@ export type PtyReplayDataMeta = {
   snapshotSeq?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
+  /** The host's tracked title when this image was taken, so live-agent judgement cannot race a separate title publication. */
+  lastTitle?: string
   /** Grid the payload was serialized at. Present only when the producer proved
    *  it; the drain replays there and fits back to the pane afterwards. */
   snapshotCols?: number
@@ -120,7 +128,7 @@ export type PtyConnectResult = {
   snapshotSeq?: number
   isAlternateScreen?: boolean
   sessionExpired?: boolean
-  coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
+  coldRestore?: TerminalColdRestore
   replay?: string
   startupCwdFallback?: { kind: 'worktree'; cwd: string }
   /** Main declined an unverifiable provider-session resume and launched fresh. */
@@ -150,6 +158,7 @@ type PtyCallbacks = {
   /** `dropsReported`: the host sends onPausedOutputDropped, so a pause without one lost nothing. */
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
   onPausedOutputDropped?: () => void
+  onOutputGapRecovered?: () => void
   /** The host kept this restore asleep; no process started and the resume handle is intact. */
   onSpawnDeferred?: (reason: SpawnDeferralReason) => void
 }
@@ -223,8 +232,8 @@ export type PtyTransport = {
   /** Settles retained pre-connect input when a deferred spawn is abandoned before connect. */
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
-  /** Capability-negotiated paired-runtime delivery gate; false preserves legacy delivery. */
-  setOutputPaused?: (paused: boolean) => boolean
+  /** Capability-negotiated delivery gate; bridged SSH can also request replay for a renderer-side gap. */
+  setOutputPaused?: (paused: boolean, relayReplayNeeded?: boolean) => boolean
   /** Capability-negotiated: lets the host coalesce a visible-but-unfocused pane's output longer. */
   setOutputCadence?: (cadence: TerminalOutputCadence) => void
   resize: (
@@ -246,6 +255,8 @@ export type PtyTransport = {
   ownsRecovery?: () => boolean
   /** Typed input the host has not applied yet, which a remount would discard. */
   hasUndeliveredInput?: () => boolean
+  /** Input sent now is held and delivered to this pane's terminal once it connects. */
+  isHoldingInput?: () => boolean
   /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
   notifyErrorSurfaceDismissed?: () => void
   getPtyId: () => string | null
@@ -283,13 +294,14 @@ export type PtyTransport = {
 
 export type IpcPtyTransportOptions = {
   cwd?: string
-  /** Retain bounded user input while a visible split waits to start its PTY. */
+  /** Retain bounded user input until the pane's first PTY connection binds. */
   bufferInputUntilConnect?: boolean
+  /** Re-checked when held input would flush; false drops it (startup work appeared after the hold began). */
+  releasePreconnectInput?: () => boolean
   /** Seed a fresh transport with input handed off from a remounted deferred split. */
   preconnectInput?: readonly PtyPreconnectInputEntry[]
   /** Records newly retained input against a remount-safe deferred split handoff. */
   onPreconnectInput?: (input: PtyPreconnectInputEntry) => void
-  cwdFallback?: 'worktree'
   env?: Record<string, string>
   envToDelete?: string[]
   command?: string

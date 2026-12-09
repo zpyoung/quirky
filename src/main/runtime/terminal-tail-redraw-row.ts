@@ -1,4 +1,5 @@
 import { ownRetainedString } from '../../shared/own-retained-string'
+import { isHighSurrogate, isLowSurrogate } from '../../shared/surrogate-safe-text-slice'
 
 // Flat-string rows: one splice per written run, which V8 flattens with a memcpy. The caches let a
 // row the cursor only revisits, or rewrites with identical text, skip its newline snapshot.
@@ -52,6 +53,8 @@ export function writeRetainedRow(
   if (offset === runLength) {
     return
   }
+  let writeStart = column
+  let writeEnd = column + runLength
   // Why own: the row can outlive this chunk as a tail line, and a long run is a slice of it.
   if (column === 0 && runLength >= text.length) {
     row.text = ownRetainedString(source.slice(start, end))
@@ -67,11 +70,26 @@ export function writeRetainedRow(
     if (offset === overlap) {
       row.text = `${text}${run}`
     } else {
-      row.text = `${text.slice(0, at)}${run}${text.slice(column + runLength)}`
+      // Why: columns are UTF-16 units, so writing or erasing one half of a surrogate pair would
+      // strand the other half; clear both, as a terminal clears the whole wide cell.
+      const strandsHigh =
+        isHighSurrogate(text.charCodeAt(at - 1)) &&
+        !isLowSurrogate(source.charCodeAt(start + offset))
+      const strandsLow =
+        isLowSurrogate(text.charCodeAt(writeEnd)) && !isHighSurrogate(source.charCodeAt(end - 1))
+      const head = strandsHigh ? `${text.slice(0, at - 1)} ` : text.slice(0, at)
+      const tail = strandsLow ? ` ${text.slice(writeEnd + 1)}` : text.slice(writeEnd)
+      row.text = `${head}${run}${tail}`
       row.backing = Math.max(row.backing, text.length)
+      if (strandsHigh) {
+        writeStart = at - 1
+      }
+      if (strandsLow) {
+        writeEnd += 1
+      }
     }
   }
-  noteWrite(row, column, column + runLength, writtenEnd(column, source, start, end))
+  noteWrite(row, writeStart, writeEnd, writtenEnd(column, source, start, end))
 }
 
 function writtenEnd(column: number, source: string, start: number, end: number): number {
@@ -110,7 +128,10 @@ function noteWrite(
 export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column: number): void {
   const text = row.text
   if (mode === 2 || mode === 0) {
-    const keep = mode === 2 ? 0 : column
+    let keep = mode === 2 ? 0 : column
+    if (keep > 0 && isLowSurrogate(text.charCodeAt(keep))) {
+      keep -= 1
+    }
     if (keep >= text.length) {
       return
     }
@@ -127,7 +148,10 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
   if (mode !== 1) {
     return
   }
-  const blankCount = Math.min(column + 1, text.length)
+  let blankCount = Math.min(column + 1, text.length)
+  if (isLowSurrogate(text.charCodeAt(blankCount))) {
+    blankCount += 1
+  }
   let firstNonBlank = row.blankPrefix
   while (firstNonBlank < blankCount && text.charCodeAt(firstNonBlank) === 0x20) {
     firstNonBlank += 1

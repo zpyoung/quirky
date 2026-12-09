@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
 import React from 'react'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render as renderComponent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 const environmentMocks = vi.hoisted(() => ({
   resolveFooter: vi.fn()
@@ -23,6 +24,10 @@ import {
   shouldOfferDaemonRestart,
   stripSshReconnectOwnedErrorLines
 } from './TerminalErrorToast'
+
+function render(element: React.ReactElement) {
+  return renderComponent(element, { wrapper: TooltipProvider })
+}
 
 beforeEach(() => {
   environmentMocks.resolveFooter.mockReset()

@@ -258,6 +258,10 @@
         "runAdministratorHelp": "관리자 가이드",
         "standardStatus": "표준 사용자",
         "unknownAdministrator": "확인할 수 없음"
+      },
+      "wordSeparators": {
+        "description": "더블 클릭 선택 시 단어 경계로 취급할 문자(공백 포함)입니다.",
+        "noSpaceHint": "공백이 포함되지 않았습니다. 더블 클릭하면 공백을 넘어 선택됩니다."
       }
     },
     "appearance": {
@@ -897,7 +901,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "새 terminal에서 {{value0}}을(를) 시작할 수 없습니다.",
-                "a5a1f7033f": "{{value0}}이(가) 전송되지 않았습니다. agent가 준비되면 붙여넣으세요."
+                "a5a1f7033f": "{{value0}}이(가) 전송되지 않았습니다. agent가 준비되면 붙여넣으세요.",
+                "agentExited": "프롬프트가 전송되기 전에 agent가 종료되었습니다.",
+                "copy": "복사"
               }
             }
           },
@@ -3433,6 +3439,7 @@
             "retry": "다시 시도",
             "retrying": "재시도 중…",
             "retryUnavailable": "재시도는 아직 다시 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
+            "copyErrorDetails": "오류 세부 정보 복사",
             "openNewTerminal": "새 터미널 열기",
             "ownerUnknown": "Quirky가 이 터미널의 소유자를 확인할 수 없습니다.",
             "42b283ecfc": "호스트가 저장된 세션을 확인할 수 없기 때문에 Quirky가 이 터미널을 안전하게 다시 연결할 수 없습니다. 오르카는 저장된 세션을 변경하지 않고 그대로 두었습니다. 지금 다시 연결을 시도하려면 재시도를 클릭하세요. 그래도 다시 연결할 수 없으면 새 터미널을 엽니다.",
@@ -3623,8 +3630,11 @@
             "downloadAlreadyLocal": "'{{value0}}'은(는) 이미 이 컴퓨터에 있습니다.",
             "downloadFolderUnsupported": "'{{value0}}' 폴더는 이 호스트에서 다운로드할 수 없습니다.",
             "downloadOpenFailed": "'{{value0}}'을(를) 다운로드하지 못했습니다.",
-            "openInThisGroup": "이 그룹에서 열기",
-            "openInThisGroupRefused": "이 그룹에서 {{value0}}을(를) 열 수 없습니다"
+            "openInThisGroupRefused": "이 그룹에서 {{value0}}을(를) 열 수 없습니다",
+            "openInNewTab": "새 탭에서 열기",
+            "copyFilePath": "파일 경로 복사",
+            "copiedFilePath": "파일 경로를 복사했습니다",
+            "copyFilePathFailed": "파일 경로를 복사하지 못했습니다"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "호스트를 사용할 수 없음",
@@ -8790,7 +8800,6 @@
           "a016ffbeed": "자동은 현재 Windows PowerShell을 사용하고, PowerShell 7+가 설치되면 전환합니다.",
           "5ed5c95344": "새 터미널 패널을 위해 Windows PowerShell과 PowerShell 7+ 중에서 선택하세요.",
           "3d88af864d": "PowerShell 셸 옵션이 새 터미널 패널에 대해 Windows PowerShell을 시작할지 아니면 PowerShell 7+를 시작할지 선택합니다.",
-          "8a956cc91e": "두 번 클릭 선택 시 단어 경계로 처리되는 문자입니다.",
           "4bebcc2b2c": "단어 구분 기호",
           "12e06178fa": "행",
           "907b0b9d3e": "사용자 지정",
@@ -8816,7 +8825,7 @@
           "902f5dee1f": "선택 시 복사",
           "9129b7e805": "터미널 패널 위에 마우스를 올리면 클릭하지 않고도 활성화됩니다.",
           "8eefeaa3da": "마우스를 따라 포커스 이동",
-          "96fe15def8": "터미널 패널의 마우스 및 클립보드 동작.",
+          "96fe15def8": "터미널 패널의 스크롤, 마우스 및 클립보드 동작.",
           "45721f3e67": "터미널 상호작용",
           "9c0b1c1792": "켜짐",
           "c1fc9e9444": "GPU 가속",
@@ -15204,7 +15213,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "붙여넣을 내용이 에뮬레이터 키보드 입력에 비해 너무 큽니다.",
-            "unsupportedPasteText": "에뮬레이터 키보드 붙여넣기는 US 키보드 텍스트만 지원합니다.",
             "pasteTargetUnavailable": "기기가 준비되지 않아 에뮬레이터 키보드 붙여넣기에 실패했습니다."
           }
         }
@@ -18893,7 +18901,8 @@
       "TerminalContextMenu": {
         "copySessionId": "세션 ID 복사",
         "copySessionIdSuccess": "세션 ID를 복사했습니다",
-        "copySessionIdError": "세션 ID를 복사하지 못했습니다"
+        "copySessionIdError": "세션 ID를 복사하지 못했습니다",
+        "copySessionIdUnavailable": "복사할 세션 ID가 없습니다"
       },
       "hostFile": {
         "updateHostForOutsideFiles": "작업 공간 밖의 파일을 열려면 {{value0}}의 Quirky를 업데이트하세요"
@@ -18923,7 +18932,9 @@
       "TerminalInteraction": {
         "copyTrimsGutter": "복사 시 여백 자르기",
         "copyTrimsGutterDescription": "복사한 텍스트에서 에이전트 출력의 왼쪽 여백을 제거합니다. 선택한 모든 줄에 공통된 들여쓰기만 제거됩니다.",
-        "copyOnSelectDescription": "터미널이나 채팅에서 선택한 내용을 클립보드에 자동으로 복사합니다."
+        "copyOnSelectDescription": "터미널이나 채팅에서 선택한 내용을 클립보드에 자동으로 복사합니다.",
+        "scrollOnUserInput": "입력 시 맨 아래로 스크롤",
+        "scrollOnUserInputDescription": "위로 스크롤한 상태에서 입력하거나 붙여넣으면 최신 출력으로 이동합니다. 현재 위치를 유지하려면 끄세요."
       },
       "terminal": {
         "clipboard": {
@@ -18938,6 +18949,18 @@
             "highlight": "강조",
             "chat": "채팅"
           }
+        },
+        "search": {
+          "bold": "굵게",
+          "bright": "밝은",
+          "ansi": "ansi",
+          "typing": "입력 중",
+          "input": "입력",
+          "jump": "이동",
+          "bottom": "맨 아래",
+          "scrollback": "스크롤백",
+          "snap": "맞춤",
+          "position": "위치"
         }
       },
       "nativeChat": {
@@ -19022,6 +19045,10 @@
         "loadFailed": "{{host}}에서 이 설정을 불러오지 못했습니다.",
         "loading": "{{host}}에서 불러오는 중…",
         "gitUsernamePrefix": "{{host}}에 설정된 Git 사용자 이름을 사용합니다."
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "굵은 텍스트를 밝은 색으로",
+        "boldBrightDescription": "굵은 텍스트를 8가지 기본 ANSI 색의 밝은 변형으로 표시합니다. 끄면 일반 색을 유지합니다."
       },
       "notifications": {
         "server": {
@@ -19448,6 +19475,10 @@
         "peerWaiting": "{{agent}}이(가) 피어 1명을 기다리는 중",
         "peersWaiting": "{{agent}}이(가) 피어 {{n}}명을 기다리는 중"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "입력 필요",
+      "failed": "실패"
     },
     "dictation": {
       "DictationIndicator": {
@@ -20242,6 +20273,23 @@
       "body": "이 컴퓨터의 백그라운드 작업이 멈췄습니다. 입력과 새 터미널이 작동하지 않을 수 있습니다. 터미널 서비스를 다시 시작하면 실행 중인 터미널과 명령이 종료됩니다.",
       "review": "다시 시작 옵션 검토",
       "title": "터미널 서비스를 다시 시작해야 할 수 있습니다"
+    },
+    "recentImages": {
+      "setting": "붙여넣거나 놓은 이미지 미리보기",
+      "settingDescription": "붙여넣거나 놓은 최근 로컬 이미지를 패널 헤더에 표시합니다.",
+      "pasted": "붙여넣은 이미지",
+      "open": "미리보기 열기",
+      "copyPath": "경로 복사",
+      "copied": "복사됨"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "업로드는 끝났지만 경로를 터미널에 붙여넣을 수 없었습니다.",
+      "copyUploadedPaths": "경로 복사",
+      "copyUploadedPathsFailed": "업로드한 경로를 복사할 수 없습니다."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "다른 창에 맞춘 크기",
+      "fitHere": "여기에 맞추기"
     }
   },
   "fileSearch": {
@@ -20550,6 +20598,64 @@
   },
   "chatProvider": {
     "tabTitle": "채팅"
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "탭 있음",
+      "unbound": "탭 없음",
+      "unavailable": "사용할 수 없음",
+      "ownerPresent": "있음",
+      "ownerAbsent": "없음",
+      "ownerUnknown": "알 수 없음",
+      "sessionId": "Quirky 세션 ID",
+      "incarnation": "인카네이션",
+      "workspace": "작업 공간",
+      "cwd": "마지막으로 보고된 cwd",
+      "binding": "탭",
+      "agentOwnership": "에이전트 소유권 증거",
+      "observationTime": "관측 시간",
+      "pid": "PID",
+      "idCopied": "Quirky 세션 ID를 복사했습니다",
+      "copyFailed": "Quirky 세션 ID를 복사할 수 없습니다",
+      "detailsNamed": "{{terminal}} 세부 정보",
+      "goToTerminal": "터미널로 이동",
+      "copyId": "Quirky 세션 ID 복사",
+      "refreshBeforeEnd": "PTY를 새로 고칠 때까지 종료할 수 없습니다.",
+      "endUnsupported": "이 터미널은 종료할 수 없습니다. 호스트가 필요한 안전 확인을 지원하지 않습니다. 해당 탭이나 호스트에서 닫으세요.",
+      "checkingTabs": "탭 확인 중…",
+      "endTitle": "{{terminal}}을(를) 종료할까요?",
+      "endDescription": "터미널과 그 하위 프로세스를 종료합니다. 저장하지 않은 작업이 사라질 수 있습니다.",
+      "lastProcess": "마지막으로 확인한 프로세스: {{process}}",
+      "cancel": "취소",
+      "ending": "종료 중…",
+      "end": "터미널 종료",
+      "unassigned": "할당되지 않음",
+      "thisComputer": "이 컴퓨터",
+      "localOwnedCount_one": "이 컴퓨터의 Quirky PTY {{count}}개",
+      "localOwnedCount_other": "이 컴퓨터의 Quirky PTY {{count}}개",
+      "withoutTab": "탭 없음 {{count}}개",
+      "observedTime": "마지막 관측 {{time}}",
+      "failed": "확인 불가: 로컬 터미널을 새로 고칠 수 없습니다. 마지막으로 관측한 터미널을 표시합니다.",
+      "retry": "다시 시도",
+      "loading": "터미널 불러오는 중…",
+      "noLocalPtys": "로컬 Quirky PTY 없음",
+      "openNamed": "{{terminal}} 열기",
+      "endNamed": "{{terminal}} 종료",
+      "endShort": "종료",
+      "endHint": "이 터미널과 하위 프로세스를 종료합니다.",
+      "claimed": "이제 에이전트가 이 터미널을 소유합니다. 새로 고친 후 다시 시도하세요.",
+      "attached": "이제 클라이언트가 이 터미널에 연결되어 있습니다. 새로 고친 후 다시 시도하세요.",
+      "unverifiableEnd": "확인 불가: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다."
+    },
+    "resources": "리소스",
+    "ptys": "PTY",
+    "localDaemonScope": "이 컴퓨터의 터미널에 영향을 줍니다.",
+    "countUnavailable": "터미널 수를 사용할 수 없음",
+    "openToObserve": "리소스를 열어 터미널 세션을 확인하세요.",
+    "refresh": "새로 고침",
+    "restartLocal": "로컬 데몬 다시 시작",
+    "killAllLocal": "모든 로컬 세션 강제 종료",
+    "killFailed": "터미널을 종료할 수 없습니다. 마지막으로 관측한 세션을 유지합니다."
   },
   "speechModelUpdate": {
     "cancel": "취소",

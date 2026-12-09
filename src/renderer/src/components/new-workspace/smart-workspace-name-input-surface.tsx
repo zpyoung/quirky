@@ -1,4 +1,5 @@
 import React from 'react'
+import { isCommandInputCaretKey } from '@/lib/command-input-caret-keys'
 import { ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -228,6 +229,10 @@ export function renderSmartWorkspaceNameInput(
           tryOpenSourcePopover()
         }}
         onKeyDown={(event) => {
+          // the enclosing cmdk root would otherwise take Home/End for list jumps
+          if (isCommandInputCaretKey(event)) {
+            event.stopPropagation()
+          }
           if (event.key === 'Tab' && event.shiftKey) {
             const activeTrigger = tabsListRef.current?.querySelector<HTMLElement>(
               `[data-smart-name-mode="${mode}"]`

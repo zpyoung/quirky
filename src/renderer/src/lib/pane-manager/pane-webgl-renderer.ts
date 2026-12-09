@@ -8,14 +8,27 @@ import {
 } from './terminal-webgl-auto-policy'
 import { safeFit, safeFitAndThen } from './pane-fit'
 import { setPaneFitWebglAttachHook } from './pane-fit-webgl-attach-signal'
-import { repairPaneWebglCanvasDprMismatch } from './terminal-canvas-dpr-repair'
+import { restoreReleasedPaneWebglCanvas } from './terminal-canvas-dpr-repair'
 import { recordPaneWebglContextLoss } from './pane-webgl-context-loss-policy'
 import { presentPaneViewport } from './pane-viewport-present'
+import { presentEmptiedCanvas } from './terminal-render-pause-release'
+import { watchTerminalSymbolsFontLoad } from './terminal-symbols-font'
+import {
+  releaseWebglCanvasBackingWhileHidden,
+  shrinkHiddenWebglAtlasTextures,
+  stopReleasingWebglCanvasBacking
+} from './terminal-webgl-hidden-canvas-release'
+import { canReleaseHiddenWorktreeWebglBacking } from './hidden-worktree-webgl-budget'
+import {
+  handleTerminalWebglAtlasPage,
+  noteTerminalWebglAtlasChange,
+  trackTerminalWebglAtlasPane,
+  untrackTerminalWebglAtlasPane
+} from './terminal-webgl-atlas-memory-rebuild'
+import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
+import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
 
-export {
-  presentPaneViewport,
-  presentPaneViewportPreservingSynchronizedOutput
-} from './pane-viewport-present'
+export { presentPaneViewport } from './pane-viewport-present'
 import {
   getTerminalWebglAddonConstructor,
   primeTerminalWebglAddon,
@@ -100,7 +113,9 @@ function refreshTerminalAfterWebglAttach(pane: ManagedPaneInternal): void {
   try {
     // Why: a newly attached WebGL canvas starts empty; repaint immediately so
     // resume/reparent/settings toggles do not look frozen until new output.
-    pane.terminal.refresh(0, pane.terminal.rows - 1)
+    if (!presentEmptiedCanvas(pane.terminal)) {
+      pane.terminal.refresh(0, pane.terminal.rows - 1)
+    }
   } catch {
     /* ignore - pane may have been disposed in the meantime */
   }
@@ -131,6 +146,7 @@ export function disposeWebgl(
 ): void {
   cancelPendingWebglRefresh(pane)
   panesAwaitingWebglAddon.delete(pane)
+  untrackTerminalWebglAtlasPane(pane)
   if (!pane.webglAddon) {
     return
   }
@@ -159,12 +175,29 @@ export function disposeWebgl(
   }
 }
 
+function getXtermWebglCanvas(webglAddon: WebglAddon): HTMLCanvasElement | undefined {
+  if (!('_renderer' in webglAddon)) {
+    return undefined
+  }
+  const renderer = webglAddon._renderer
+  if (typeof renderer !== 'object' || renderer === null || !('_canvas' in renderer)) {
+    return undefined
+  }
+  const canvas = renderer._canvas
+  return typeof HTMLCanvasElement !== 'undefined' && canvas instanceof HTMLCanvasElement
+    ? canvas
+    : undefined
+}
+
 function releaseXtermWebglContext(webglAddon: ManagedPaneInternal['webglAddon']): void {
   try {
     // Why: xterm removes the canvas on dispose, but Windows/ANGLE can keep the
     // driver context alive long enough for rapid terminal activation to hit
     // Chromium's active WebGL context budget (#6874).
     const renderer = (webglAddon as unknown as XtermWebglAddonInternals | null)?._renderer
+    if (renderer?._canvas) {
+      stopReleasingWebglCanvasBacking(renderer._canvas)
+    }
     renderer?._gl?.getExtension('WEBGL_lose_context')?.loseContext()
     if (renderer?._canvas) {
       renderer._canvas.width = 0
@@ -248,13 +281,7 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
   }
 }
 
-setPaneFitWebglAttachHook((pane) => {
-  attachWebglAfterFitIfMissing(pane)
-  // Why here too: a fit proves the pane has a live box, which is the earliest
-  // safe moment to catch a canvas whose backing store still reflects a
-  // devicePixelRatio from before a hidden-time display change.
-  repairPaneWebglCanvasDprMismatch(pane)
-})
+setPaneFitWebglAttachHook(attachWebglAfterFitIfMissing)
 
 export function attachWebgl(pane: ManagedPaneInternal): void {
   if (
@@ -274,6 +301,8 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
   }
   // Single-addon invariant: never stack a second addon on a live one.
   disposeWebgl(pane)
+  // only WebGL atlases cache glyphs drawn before the face loads; DOM panes repaint on their own
+  watchTerminalSymbolsFontLoad()
   const WebglAddonConstructor = getTerminalWebglAddonConstructor()
   if (!WebglAddonConstructor) {
     // Only reachable if a pane opens before the primed load resolves; the
@@ -312,8 +341,27 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
       pane.webglDisabledAfterContextLoss = true
       disposeWebgl(pane, { refreshDimensions: true })
     })
+    addon.onAddTextureAtlasCanvas((page) => handleTerminalWebglAtlasPage(page, pane))
+    addon.onChangeTextureAtlas(() => {
+      noteTerminalWebglAtlasChange(pane)
+      requestAtlasChangeIntegrityCheck(pane, addon)
+    })
     pane.terminal.loadAddon(addon)
     pane.webglAddon = addon
+    trackTerminalWebglAtlasPane(pane)
+    const canvas = getXtermWebglCanvas(addon)
+    if (canvas) {
+      // Why: the active worktree keeps its backing; hidden ones release GPU surfaces after 30s.
+      releaseWebglCanvasBackingWhileHidden(
+        canvas,
+        () => {
+          const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
+          return hiddenSurface === null || canReleaseHiddenWorktreeWebglBacking(hiddenSurface)
+        },
+        (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
+        () => shrinkHiddenWebglAtlasTextures(addon)
+      )
+    }
     refreshTerminalAfterWebglAttach(pane)
   } catch (err) {
     if (pane.terminalGpuAcceleration === 'auto') {
@@ -324,11 +372,15 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     pane.webglAttachFailedSinceRecovery = true
     // WebGL not available — default DOM renderer is fine, but log it for debugging
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
+    untrackTerminalWebglAtlasPane(pane)
     try {
       webglAddon?.dispose()
     } catch {
       /* ignore — a half-constructed addon may throw on dispose */
     }
     pane.webglAddon = null
+    return
   }
+  // outside the try: a new renderer uploads the whole shared atlas, and a failed check must not latch DOM
+  verifyPaneWebglAtlasIntegrity(pane, 'attach')
 }

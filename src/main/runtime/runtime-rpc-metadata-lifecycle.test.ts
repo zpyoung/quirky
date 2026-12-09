@@ -1,12 +1,12 @@
 import './rpc/unused-default-rpc-methods.test-fixture'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import * as runtimeMetadataModule from './runtime-metadata'
 import { readRuntimeMetadata, writeRuntimeMetadata } from './runtime-metadata'
-import { shortDaemonSocketDir } from '../daemon/daemon-socket-endpoint-path'
+import { ensureDaemonSocketDir, shortDaemonSocketDir } from '../daemon/daemon-socket-endpoint-path'
 import { createRuntimeTransportMetadata } from './runtime-rpc/runtime-rpc-socket-metadata'
 import { QuirkyRuntimeRpcServer } from './runtime-rpc'
 import type { DeviceRegistry } from './device-registry'
@@ -265,20 +265,22 @@ describe('QuirkyRuntimeRpcServer', () => {
     async () => {
       const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-runtime-rpc-'))
       const relocatedDir = shortDaemonSocketDir(userDataPath, process.getuid!())
-      mkdirSync(relocatedDir, { recursive: true, mode: 0o755 })
       const deadSocket = join(relocatedDir, 'o-99999999-dead.sock')
-      writeFileSync(deadSocket, '')
       const server = new QuirkyRuntimeRpcServer({
         methods: [],
         runtime: new QuirkyRuntimeService(),
         userDataPath
       })
       try {
+        ensureDaemonSocketDir(deadSocket)
+        chmodSync(relocatedDir, 0o755)
+        writeFileSync(deadSocket, '')
         await server.start()
         expect(existsSync(deadSocket)).toBe(true)
       } finally {
         await server.stop()
         rmSync(relocatedDir, { recursive: true, force: true })
+        rmSync(userDataPath, { recursive: true, force: true })
       }
     }
   )

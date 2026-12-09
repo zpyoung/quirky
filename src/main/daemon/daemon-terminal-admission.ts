@@ -11,6 +11,7 @@ import type {
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import { recordDaemonStreamBacklogEvent } from './daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from './daemon-stream-data-batcher'
+import { sessionExitCauseLogFields } from './daemon-session-exit-log-fields'
 import type { TerminalHistorySeedTransferRegistry } from './terminal-history-seed-transfer-registry'
 import type { CreateOrAttachOptions, CreateOrAttachResult, TerminalHost } from './terminal-host'
 import { isTuiAgent } from '../../shared/tui-agent-config'
@@ -123,6 +124,7 @@ export class DaemonTerminalAdmission {
         terminalWindowsPowerShellImplementation: payload.terminalWindowsPowerShellImplementation,
         shellReadySupported: payload.shellReadySupported,
         historySeedChunks,
+        ...(payload.historySeedAfterContent === true ? { historySeedAfterContent: true } : {}),
         startupIngress: parsePtyStartupIngressIntent(payload.startupIngress),
         ...(payload.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: payload.shellReadyTimeoutMs }
@@ -180,10 +182,14 @@ export class DaemonTerminalAdmission {
       ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),
       wslDistro: result.wslDistro,
       ...(result.historySeeded !== undefined ? { historySeeded: result.historySeeded } : {}),
+      ...(result.historySeedShellPosition
+        ? { historySeedShellPosition: result.historySeedShellPosition }
+        : {}),
       ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
       ...(result.cwdReadableByDaemon !== undefined
         ? { cwdReadableByDaemon: result.cwdReadableByDaemon }
-        : {})
+        : {}),
+      ...(result.inputClosed ? { inputClosed: true as const } : {})
     }
   }
 
@@ -208,12 +214,22 @@ export class DaemonTerminalAdmission {
           seq
         })
       },
+      onInputClosed: (incarnationId) => {
+        const routedSessionId = sessionId()
+        this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {
+          type: 'event',
+          event: 'inputClosed',
+          sessionId: routedSessionId,
+          payload: { incarnationId }
+        })
+        this.options.streamDataBatcher.flush(clientId)
+      },
       onExit: (code, incarnationId, cause) => {
         const routedSessionId = sessionId()
         this.options.log.log('session-exited', {
           sessionId: routedSessionId,
           code,
-          cause: cause?.kind
+          ...sessionExitCauseLogFields(cause)
         })
         this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {
           type: 'event',

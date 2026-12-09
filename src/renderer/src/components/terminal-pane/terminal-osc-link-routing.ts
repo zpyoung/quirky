@@ -1,11 +1,9 @@
 import { resolveTerminalFileLinkText } from '@/lib/terminal-links'
+import { splitPathLineHash } from '../../../../shared/file-link-location'
 import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
 import type { LinkHandlerDeps } from './terminal-link-handlers'
 import { resolveTerminalFileUrlTarget } from '../../../../shared/terminal-file-url-target'
-import {
-  isTerminalLinkActionActivation,
-  isTerminalLinkDirectActivation
-} from './terminal-link-activation'
+import { isTerminalOwnedLinkGesture } from './terminal-link-activation'
 import {
   handleTerminalHttpLink,
   type TerminalHttpLinkActionDestinations,
@@ -14,6 +12,7 @@ import {
 import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
 import { handleTerminalFileLink } from './terminal-file-link-actions'
+import { showFileLinkOpenFailureToast } from '@/lib/file-link-open-failure-toast'
 
 type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
   Partial<
@@ -29,18 +28,6 @@ type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
     >
   >
 
-function isDesktopOscLinkActivation(event: TerminalLinkEvent | undefined): boolean {
-  if (!event) {
-    return false
-  }
-  if ('button' in event && event.button !== undefined && event.button !== 0) {
-    return false
-  }
-  // Why: desktop xterm links must not open while the user is just placing the
-  // cursor or selecting text. Mobile URL taps use a separate WebView path.
-  return isTerminalLinkDirectActivation(event) || isTerminalLinkActionActivation(event)
-}
-
 export function handleOscLink(
   rawText: string,
   event: TerminalLinkEvent | undefined,
@@ -51,13 +38,15 @@ export function handleOscLink(
         'runtimeEnvironmentId' | 'startupCwd' | 'terminalHomePath' | 'wslDistro' | 'sourceTabId'
       >
     > & {
+      terminalHandle?: string | null
       sourceOwner?: HttpLinkSourceOwner
       requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
       linkActionContext?: TerminalLinkActionContext | null
       actionDestinations?: TerminalHttpLinkActionDestinations
     }
 ): boolean {
-  if (!isDesktopOscLinkActivation(event)) {
+  // desktop links need an intentional gesture so placing the cursor or selecting text never opens one
+  if (!isTerminalOwnedLinkGesture(event)) {
     return false
   }
   const finish = (handled: boolean): boolean => {
@@ -69,21 +58,28 @@ export function handleOscLink(
   }
 
   const openDetectedPathLink = (): boolean => {
-    const resolved = resolveTerminalFileLinkText(
-      rawText,
+    const lineHash = splitPathLineHash(rawText)
+    const resolvedPath = resolveTerminalFileLinkText(
+      lineHash?.pathText ?? rawText,
       deps.startupCwd || deps.worktreePath,
       deps.terminalHomePath
     )
-    if (!resolved) {
+    if (!resolvedPath) {
       return false
     }
+    const resolved = lineHash
+      ? { ...resolvedPath, line: lineHash.line, column: lineHash.column }
+      : resolvedPath
     return finish(
       handleTerminalFileLink(
         resolved.absolutePath,
         resolved.line,
         resolved.column,
         event as MouseEvent,
-        deps,
+        {
+          ...deps,
+          onOpenFailure: (failure) => showFileLinkOpenFailureToast(resolved.absolutePath, failure)
+        },
         deps.linkActionContext,
         rawText
       )
@@ -144,7 +140,10 @@ export function handleOscLink(
         resolved.line,
         resolved.column,
         event as MouseEvent,
-        deps,
+        {
+          ...deps,
+          onOpenFailure: (failure) => showFileLinkOpenFailureToast(resolved.filePath, failure)
+        },
         deps.linkActionContext,
         rawText
       )

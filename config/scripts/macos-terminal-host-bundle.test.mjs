@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -20,6 +21,7 @@ import {
 const require = createRequire(import.meta.url)
 const {
   assembleMacTerminalHost,
+  assertMacTerminalHostUuid,
   buildMacTerminalHostInfo,
   daemonBareRequires,
   findMacTerminalHostInfoProblems,
@@ -34,6 +36,7 @@ const electronBuilderConfig = require('../electron-builder.config.cjs')
 
 const usageDescriptions = electronBuilderConfig.mac.extendInfo
 const appInfo = { CFBundleIdentifier: 'com.zpyoung.quirky', CFBundleShortVersionString: '1.4.300' }
+const INFO = { CFBundleIdentifier: 'com.zpyoung.quirky' }
 const expectations = { appId: 'com.zpyoung.quirky', usageDescriptions, minimumOs: '13.5' }
 
 describe('terminal host Info.plist', () => {
@@ -169,12 +172,28 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
     writeFileSync(join(nodePty, 'src', 'unix.cc'), 'source')
     mkdirSync(join(resources, 'bin'), { recursive: true })
     writeFileSync(join(resources, 'bin', 'quirky-terminal-host'), 'rust-host', { mode: 0o644 })
-    writeFileSync(join(root, 'node'), 'pinned-node', { mode: 0o644 })
+    // a real Mach-O stands in for the pinned Node, whose UUID assembly rewrites
+    copyFileSync('/usr/bin/true', join(root, 'node'))
     writeFileSync(join(root, 'icon.icns'), 'icon')
   })
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true })
+  })
+
+  it("gives the helper executable the main executable's UUID instead of stock Node's", () => {
+    const paths = assembleMacTerminalHost({
+      appPath,
+      nodeExecutable: join(root, 'node'),
+      iconPath: join(root, 'icon.icns'),
+      info: INFO
+    })
+    execFileSync(paths.executable)
+    const uuids = execFileSync('dwarfdump', ['--uuid', paths.executable], { encoding: 'utf8' })
+    // Quirky.app's main executable carries these (macos-executable-uuid.test.mjs).
+    expect(uuids).toContain('94D6C974-D457-8087-9BF6-86D49F4D72BB (x86_64)')
+    expect(uuids).toContain('D23E7A05-2F12-83EF-8A8A-75403E349CC5 (arm64e)')
+    assertMacTerminalHostUuid(appPath, INFO.CFBundleIdentifier)
   })
 
   it('lays out the pinned Node, daemon JS and runtime node-pty files only', () => {
@@ -187,7 +206,6 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
     })
     expect(paths).toEqual(macTerminalHostPaths(appPath))
     expect(paths.bundle).toBe(join(appPath, 'Contents', 'Helpers', 'Quirky Terminal Host.app'))
-    expect(readFileSync(paths.executable, 'utf8')).toBe('pinned-node')
     expect(statSync(paths.executable).mode & 0o777).toBe(0o755)
     expect(statSync(paths.spawnHelper).mode & 0o777).toBe(0o755)
     expect(readFileSync(paths.terminalHostBin, 'utf8')).toBe('rust-host')
@@ -228,7 +246,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       appPath,
       nodeExecutable: join(root, 'node'),
       iconPath: join(root, 'icon.icns'),
-      info: {}
+      info: INFO
     })
     const helperModules = join(paths.daemon, 'node_modules')
     expect(daemonBareRequires(join(paths.daemon, 'out', 'main'))).toEqual([
@@ -249,7 +267,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
         appPath,
         nodeExecutable: join(root, 'node'),
         iconPath: join(root, 'icon.icns'),
-        info: {}
+        info: INFO
       })
     ).toThrow(/requires yaml, missing/)
   })
@@ -259,7 +277,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       appPath,
       nodeExecutable: join(root, 'node'),
       iconPath: join(root, 'icon.icns'),
-      info: {}
+      info: INFO
     })
     writeFileSync(paths.entry, "require('jsonc-parser')")
     // The build tree's node_modules above dist/ is what hid this from the boot check.
@@ -294,7 +312,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       appPath,
       nodeExecutable: join(root, 'node'),
       iconPath: join(root, 'icon.icns'),
-      info: {}
+      info: INFO
     })
     expect(daemonBareRequires(join(paths.daemon, 'out', 'main'))).toEqual(['outer'])
     expect(existsSync(join(paths.daemon, 'node_modules', 'outer', 'node_modules', 'inner'))).toBe(
@@ -324,7 +342,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       appPath,
       nodeExecutable: join(root, 'node'),
       iconPath: join(root, 'icon.icns'),
-      info: {}
+      info: INFO
     })
     const helperModules = join(paths.daemon, 'node_modules')
     expect(existsSync(join(helperModules, 'b', 'node_modules', 'c', 'package.json'))).toBe(true)
@@ -344,7 +362,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
         appPath,
         nodeExecutable: join(root, 'node'),
         iconPath: join(root, 'icon.icns'),
-        info: {}
+        info: INFO
       })
     ).toThrow(/loads a module by a computed name/)
   })
@@ -356,7 +374,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
         appPath,
         nodeExecutable: join(root, 'node'),
         iconPath: join(root, 'icon.icns'),
-        info: {}
+        info: INFO
       })
     ).toThrow(/missing .*daemon-entry\.js/)
     expect(existsSync(join(appPath, 'Contents', 'Helpers'))).toBe(false)

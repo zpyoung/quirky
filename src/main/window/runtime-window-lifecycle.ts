@@ -167,7 +167,8 @@ export function registerRuntimeWindowLifecycle(
         command: opts.command,
         worktreeId: opts.worktreeId,
         sourceLeafId: opts.sourceLeafId,
-        newLeafId: opts.newLeafId
+        newLeafId: opts.newLeafId,
+        ...(opts.activate === false ? { activate: false } : {})
       })
     },
     renameTerminal: (tabId, title, options) =>

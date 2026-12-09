@@ -1,3 +1,10 @@
+import type {
+  PtyFencedTerminationRequest,
+  PtyFencedTerminationOutcome
+} from '../../shared/pty-fenced-termination'
+import type { ResourceViewAdmission } from '../../shared/resource-view-admission'
+import type { PtyMainBufferSnapshot } from '../../shared/pty-main-buffer-snapshot'
+import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import type {
   AgentProviderSessionMetadata,
@@ -10,7 +17,11 @@ import type {
   TerminalLeafMoveResult
 } from '../../shared/terminal-leaf-move'
 import type { ProjectExecutionRuntimeResolution } from '../../shared/project-execution-runtime'
-import type { PtyListedSession, PtySessionListScope } from '../../shared/pty-listed-session'
+import type {
+  PtyListedSession,
+  PtySessionListScope,
+  PtySessionLifecycle
+} from '../../shared/pty-listed-session'
 import type { PtyMainDeliveryDiagnostics } from '../../shared/pty-delivery-diagnostics'
 import type { PtyModelRestoreNeededEvent } from '../../shared/pty-model-restore-marker'
 import type {
@@ -33,7 +44,6 @@ export type PtyApi = {
     cols: number
     rows: number
     cwd?: string
-    cwdFallback?: 'worktree'
     env?: Record<string, string>
     envToDelete?: string[]
     command?: string
@@ -85,7 +95,7 @@ export type PtyApi = {
     isAlternateScreen?: boolean
     replay?: string
     sessionExpired?: boolean
-    coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
+    coldRestore?: TerminalColdRestore
     startupCwdFallback?: { kind: 'worktree'; cwd: string }
     agentResumeUnavailable?: true
     /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
@@ -107,6 +117,7 @@ export type PtyApi = {
   signal: (id: string, signal: string) => void
   clearBuffer: (id: string) => void
   resetInputModes: (id: string) => void
+  killFenced: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   kill: (id: string, opts?: { keepHistory?: boolean }) => Promise<void>
   ackColdRestore: (id: string) => void
   /** Hidden-output recovery painted main's snapshot; retires the hidden-delivery drop latch. */
@@ -130,9 +141,13 @@ export type PtyApi = {
   rendererDispatcherReady: () => void
   setActiveRendererPty: (id: string, active: boolean) => void
   setRendererPtyVisible: (id: string, visible: boolean) => void
-  /** Hidden-delivery gate (Phase 4): hidden=true lets main drop renderer
-   *  byte delivery after model ingestion; reveal restores from snapshots. */
-  setHiddenRendererPty: (id: string, hidden: boolean) => void
+  /** Hidden panes may skip renderer bytes; reveal can replay a retained tail or restore a snapshot. */
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainTail?: boolean,
+    retainGraphics?: boolean
+  ) => void
   /** Ref-counted-on-the-renderer delivery-interest signal that suppresses
    *  the hidden-delivery gate while any raw-byte consumer is registered. */
   setPtyDeliveryInterest: (id: string, interested: boolean) => void
@@ -173,7 +188,10 @@ export type PtyApi = {
   reopenNewerDaemonTerminals: () => Promise<NewerDaemonReopenResult>
   getCwd: (id: string) => Promise<string>
   getSize: (id: string) => Promise<{ cols: number; rows: number } | null>
-  listSessions: (scope?: PtySessionListScope) => Promise<PtyListedSession[]>
+  listSessions: (
+    scope?: PtySessionListScope,
+    admission?: ResourceViewAdmission
+  ) => Promise<PtyListedSession[]>
   getAuthoritativeBufferSnapshotCapabilities?: (
     ids: string[]
   ) => Promise<{ id: string; authoritative: boolean | null }[]>
@@ -182,29 +200,7 @@ export type PtyApi = {
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
-  ) => Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    seq?: number
-    /** Start of main's pending renderer-delivery queue at snapshot time
-     *  (equals `seq` when empty) — bounds the renderer's post-restore
-     *  duplicate window. */
-    pendingDeliveryStartSeq?: number
-    source?: 'headless' | 'renderer'
-    alternateScreen?: boolean
-    /** Authoritative normal buffer paired with an alternate-screen frame. */
-    scrollbackAnsi?: string
-    /** Trailing incomplete escape the emulator ingested; the restorer must
-     *  write it after its post-replay resets, last before live chunks. */
-    pendingEscapeTailAnsi?: string
-    /** Effective kitty flags the snapshot owner proved at `seq`. Absent means
-     *  unknown; consumers must not turn that into a known `0`. */
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null>
+  ) => Promise<PtyMainBufferSnapshot | null>
   getRendererDeliveryDebugSnapshot: () => Promise<{
     pendingPtyCount: number
     pendingChars: number
@@ -242,6 +238,7 @@ export type PtyApi = {
       transformed?: boolean
       background?: boolean
       droppedOutput?: boolean
+      midEscape?: true | 'unknown'
     }) => void
   ) => () => void
   onReplay: (callback: (data: { id: string; data: string }) => void) => () => void
@@ -261,13 +258,14 @@ export type PtyApi = {
       preserveRendererBinding?: boolean
       /** Which lifetime of `id` died; absent when the execution host predates the field. */
       incarnationId?: string
+      hostId?: string
       /** Set only when the owning relay disowned this id; never a claim that the process died. */
       ptySourceDisowned?: true
       /** Main stopped this PTY so a new process could take its pane; the pane is not dying. */
       replacedByRestart?: true
     }) => void
   ) => () => void
-  onSpawned: (callback: (data: { id: string }) => void) => () => void
+  onSpawned: (callback: (data: PtySessionLifecycle) => void) => () => void
   onSerializeBufferRequest: (
     callback: (data: {
       requestId: string

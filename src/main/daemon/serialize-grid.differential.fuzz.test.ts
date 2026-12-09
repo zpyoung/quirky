@@ -214,9 +214,9 @@ async function describeFailures(
 // last column. Shrink this list when one is fixed.
 const CI_SEEDS = 25
 const KNOWN_PREEXISTING_I2_FAILURES: Record<SerializeFuzzCategory, number[]> = {
-  normal: [4, 8, 9, 14, 19, 25],
-  alt: [1, 2, 3, 4, 6, 7, 8, 11, 12, 14, 17, 19, 20, 21, 22, 23],
-  conpty: [4, 8, 9, 11, 19]
+  normal: [4, 8, 9, 14],
+  alt: [1, 2, 3, 4, 6, 7, 8, 11, 12, 14, 17, 20, 21, 22, 23],
+  conpty: [4, 8, 11]
 }
 
 // I3 regressions found at 7000 seeds per mode against origin/main (#22586), kept as guards

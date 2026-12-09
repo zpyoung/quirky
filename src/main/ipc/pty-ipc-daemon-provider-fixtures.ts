@@ -3,7 +3,7 @@ import type { TuiAgent } from '../../shared/tui-agent'
 import { registerPtyHandlers } from './pty/register-handlers'
 import { setLocalPtyProvider } from './pty/provider/registry'
 
-type IpcHandlerMap = Map<string, (_event: unknown, args: unknown) => unknown>
+type IpcHandlerMap = Map<string, (_event: unknown, ...args: unknown[]) => unknown>
 
 export type DaemonSpawnCall = {
   env: Record<string, string>

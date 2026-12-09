@@ -1,15 +1,18 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createDeferred } from './pty-connection-test-async'
+import { installIpcPtyWindow, restorePtySpecWindow } from './pty-transport-test-harness'
+import type { PtyTransport } from './pty-transport-types'
 import {
   isTerminalPanePasteFocusCurrent,
   isTerminalPanePasteTargetCurrent
 } from './terminal-paste-target-state'
 
-function makeTransport(options: { connected?: boolean; ptyId?: string | null } = {}) {
+function makeTransport(options: { connected?: boolean; ptyId?: string } = {}) {
   return {
-    getPtyId: vi.fn(() => options.ptyId ?? 'pty-1'),
-    isConnected: vi.fn(() => options.connected ?? true)
+    getPtyId: () => options.ptyId ?? 'pty-1',
+    isConnected: () => options.connected ?? true
   }
 }
 
@@ -25,88 +28,112 @@ function makeTerminalInput(): HTMLElement {
   return input
 }
 
-describe('terminal paste target state', () => {
-  it('accepts the same mounted pane, transport, and PTY identity', () => {
-    const transport = makeTransport()
+describe('mounted terminal paste target', () => {
+  const transport = makeTransport()
+  const mounted = {
+    manager: { getPanes: () => [{ id: 1, leafId: 'leaf-1' }] },
+    paneTransports: new Map([[1, transport]]),
+    paneId: 1,
+    leafId: 'leaf-1',
+    transport,
+    ptyId: 'pty-1'
+  }
 
-    expect(
-      isTerminalPanePasteTargetCurrent({
-        manager: { getPanes: () => [{ id: 1, leafId: 'leaf-1' }] },
-        paneTransports: new Map([[1, transport]]),
-        paneId: 1,
-        leafId: 'leaf-1',
-        transport,
-        ptyId: 'pty-1'
-      })
-    ).toBe(true)
+  it('accepts the same mounted pane, transport, and PTY identity', () => {
+    expect(isTerminalPanePasteTargetCurrent(mounted)).toBe(true)
   })
 
   it('rejects stale pane identity before paste execution can write', () => {
-    const transport = makeTransport()
-
     expect(
       isTerminalPanePasteTargetCurrent({
-        manager: { getPanes: () => [{ id: 1, leafId: 'new-leaf' }] },
-        paneTransports: new Map([[1, transport]]),
-        paneId: 1,
-        leafId: 'leaf-1',
-        transport,
-        ptyId: 'pty-1'
+        ...mounted,
+        manager: { getPanes: () => [{ id: 1, leafId: 'new-leaf' }] }
       })
     ).toBe(false)
   })
 
   it('rejects replaced transports and changed PTY ids', () => {
-    const transport = makeTransport()
-    const replacement = makeTransport()
-
     expect(
       isTerminalPanePasteTargetCurrent({
-        manager: { getPanes: () => [{ id: 1, leafId: 'leaf-1' }] },
-        paneTransports: new Map([[1, replacement]]),
-        paneId: 1,
-        leafId: 'leaf-1',
-        transport,
-        ptyId: 'pty-1'
+        ...mounted,
+        paneTransports: new Map([[1, makeTransport()]])
       })
     ).toBe(false)
+    const rebound = makeTransport({ ptyId: 'pty-2' })
     expect(
       isTerminalPanePasteTargetCurrent({
-        manager: { getPanes: () => [{ id: 1, leafId: 'leaf-1' }] },
-        paneTransports: new Map([[1, transport]]),
-        paneId: 1,
-        leafId: 'leaf-1',
-        transport: makeTransport({ ptyId: 'pty-2' }),
-        ptyId: 'pty-1'
+        ...mounted,
+        paneTransports: new Map([[1, rebound]]),
+        transport: rebound
       })
     ).toBe(false)
   })
 
-  it('rejects disconnected or unavailable targets without consulting stale transports', () => {
+  it('rejects disconnected or unavailable targets', () => {
     const disconnected = makeTransport({ connected: false })
-
     expect(
       isTerminalPanePasteTargetCurrent({
-        manager: { getPanes: () => [{ id: 1, leafId: 'leaf-1' }] },
+        ...mounted,
         paneTransports: new Map([[1, disconnected]]),
-        paneId: 1,
-        leafId: 'leaf-1',
-        transport: disconnected,
-        ptyId: 'pty-1'
+        transport: disconnected
       })
     ).toBe(false)
     expect(
       isTerminalPanePasteTargetCurrent({
+        ...mounted,
         manager: null,
         paneTransports: new Map(),
-        paneId: 1,
-        leafId: 'leaf-1',
         transport: undefined,
         ptyId: null
       })
     ).toBe(false)
   })
+})
 
+describe('isTerminalPanePasteTargetCurrent', () => {
+  const originalWindow = globalThis.window
+  const manager = { getPanes: () => [{ id: 1, leafId: 'leaf-1' }] }
+
+  beforeEach(() => {
+    vi.resetModules()
+    installIpcPtyWindow(originalWindow, {})
+  })
+
+  afterEach(() => {
+    restorePtySpecWindow(originalWindow)
+  })
+
+  const isCurrent = (transport: PtyTransport, ptyId: string | null): boolean =>
+    isTerminalPanePasteTargetCurrent({
+      manager,
+      paneTransports: new Map([[1, transport]]),
+      paneId: 1,
+      leafId: 'leaf-1',
+      transport,
+      ptyId
+    })
+
+  it('accepts a paste into a starting terminal that holds typed input until it connects', async () => {
+    const spawn = createDeferred<{ id: string }>()
+    vi.mocked(window.api.pty.spawn).mockReturnValue(spawn.promise)
+    const { createIpcPtyTransport } = await import('./pty-transport')
+    const transport = createIpcPtyTransport({ bufferInputUntilConnect: true })
+
+    const connecting = transport.connect({ url: '', callbacks: {} })
+    expect(isCurrent(transport, null)).toBe(true)
+
+    spawn.resolve({ id: 'pty-1' })
+    await connecting
+    expect(isCurrent(transport, null)).toBe(true)
+    expect(isCurrent(transport, 'pty-1')).toBe(true)
+    expect(isCurrent(transport, 'pty-0')).toBe(false)
+
+    transport.disconnect()
+    expect(isCurrent(transport, null)).toBe(false)
+  })
+})
+
+describe('terminal paste focus', () => {
   it('keeps keyboard-owned paste current while the dispatch element still has focus', () => {
     const terminalInput = makeTerminalInput()
     const paneContainer = makePaneContainer(terminalInput)

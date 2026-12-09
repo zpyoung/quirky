@@ -47,4 +47,50 @@ describe('ColdRestorePayloadCache', () => {
     expect(cache.has('oversized')).toBe(false)
     expect(cache.byteSize).toBe(0)
   })
+
+  describe('resolveSpawn', () => {
+    it('hands a new shell the cached history with the position the daemon placed it at', () => {
+      const cache = new ColdRestorePayloadCache()
+      cache.set('s', payload('history'))
+
+      const resolved = cache.resolveSpawn(
+        's',
+        { isNew: true, historySeeded: true, historySeedShellPosition: 'POSITION' },
+        false
+      )
+
+      expect(resolved).toEqual({
+        kind: 'cold',
+        payload: { ...payload('history'), shellPositionAnsi: 'POSITION' }
+      })
+      expect(cache.get('s')?.shellPositionAnsi).toBe('POSITION')
+    })
+
+    it('treats a surviving shell after a failed sleep as live, and drops the cache', () => {
+      const cache = new ColdRestorePayloadCache()
+      cache.set('s', payload('history'))
+
+      expect(cache.resolveSpawn('s', { isNew: false, historySeeded: true }, true)).toEqual({
+        kind: 'live'
+      })
+      expect(cache.has('s')).toBe(false)
+    })
+
+    it('falls back to the disk history when the surviving shell never got the seed', () => {
+      const cache = new ColdRestorePayloadCache()
+      cache.set('s', payload('history'))
+
+      expect(cache.resolveSpawn('s', { isNew: false, historySeeded: false }, true)).toBeNull()
+    })
+
+    it('keeps serving the cached history to a repeated spawn of the same new shell', () => {
+      const cache = new ColdRestorePayloadCache()
+      cache.set('s', payload('history'))
+
+      expect(cache.resolveSpawn('s', { isNew: false }, false)).toEqual({
+        kind: 'cold',
+        payload: payload('history')
+      })
+    })
+  })
 })

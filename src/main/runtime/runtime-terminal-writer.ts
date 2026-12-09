@@ -29,7 +29,8 @@ export class RuntimeTerminalWriter {
       ptyId: string,
       data: string,
       inputKind: TerminalInputKind
-    ) => WriteSettlement | Promise<WriteSettlement>
+    ) => WriteSettlement | Promise<WriteSettlement>,
+    private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false
   ) {}
 
   async writeAction(
@@ -79,17 +80,24 @@ export class RuntimeTerminalWriter {
     }
     if (hasSuffix) {
       const suffix = (action.enter ? '\r' : '') + (action.interrupt ? '\x03' : '')
-      if (text) {
+      const claimStartedAt = performance.now()
+      // a shell at its prompt reads one line as typed; agent TUIs need the paste to settle
+      if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
+        const delayMs = resolveAgentPromptSubmitDelayForAgent(
+          this.getWriteHostPlatform(ptyId),
+          text,
+          this.getAgent(ptyId)
+        )
         // Why: same hazard as the agent-prompt path -- Enter must not overtake text the
         // execution host is still ingesting, and a flat 500 ms cannot cover 16 MB.
+        // A failed idle proof already spent part of that wait, so a send is never slower than before.
         await waitForTerminalWriteDelay(
-          resolveAgentPromptSubmitDelayForAgent(
-            this.getWriteHostPlatform(ptyId),
-            text,
-            this.getAgent(ptyId)
-          ),
+          Math.max(0, delayMs - (performance.now() - claimStartedAt)),
           options.signal
         )
+      } else if (options.signal?.aborted) {
+        // match the settle path: a send cancelled during the idle proof must not submit
+        throw new Error('request_aborted')
       }
       try {
         await options.beforeWrite?.(ptyId)
@@ -163,6 +171,10 @@ export class RuntimeTerminalWriter {
       return writeUnverifiable('provider_threw_after_handoff', true)
     }
   }
+}
+
+function isSingleLine(text: string): boolean {
+  return !text.includes('\n') && !text.includes('\r')
 }
 
 function yieldBetweenTerminalInputChunks(): Promise<void> {

@@ -133,6 +133,13 @@ describe('a bridged pane no visible view shows', () => {
     expect(sent).toEqual(['data:live'])
   })
 
+  it('replays a renderer-side gap before new output even if the relay dropped nothing', () => {
+    subject.setPaused(PTY, true, true)
+    subject.setPaused(PTY, false)
+    subject.onData(PTY, 'live')
+    expect(sent).toEqual(['replay:SCREEN', 'data:live'])
+  })
+
   it('re-reads nothing when a reattach’s screen already covered what was dropped', async () => {
     subject.setPaused(PTY, true)
     subject.onData(PTY, 'hidden')

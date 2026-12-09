@@ -12,7 +12,9 @@ import {
   SETUP_COMPLETE_MESSAGE,
   resolveSetupAgentSequenceLaunchCommand,
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
-  SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
+  SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV,
+  SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV,
+  type SequencedSetupAgentCommands
 } from './setup-agent-sequencing'
 import { shouldWaitForSetupBeforeAgentStartup } from './setup-agent-startup-policy'
 
@@ -58,10 +60,10 @@ describe('createSequencedSetupAgentCommands', () => {
     })
 
     expect(result.setupCommand).toMatch(/^bash -lc /)
-    expect(result.setupCommand).toContain('bash /repo/.git/quirky/setup-runner.sh')
-    expect(result.setupCommand).toContain('printf')
-    expect(result.setupCommand).toContain('nonce-123 "$status"')
-    expect(result.setupCommand).toContain(
+    expect(setupScript(result)).toContain('bash /repo/.git/quirky/setup-runner.sh')
+    expect(setupScript(result)).toContain('printf')
+    expect(setupScript(result)).toContain('nonce-123 "$status"')
+    expect(setupScript(result)).toContain(
       'mv -f /repo/.git/quirky/setup-runner.sh.nonce-123.done.tmp'
     )
     // Pair-inserting line editors (zsh-autopair) corrupt typed brackets (#18059).
@@ -155,6 +157,9 @@ describe('createSequencedSetupAgentCommands', () => {
       nonce: 'long-path'
     })
 
+    expect(Buffer.byteLength(result.setupCommand)).toBeLessThan(256)
+    expect(result.setupCommand).not.toContain('nested-worktree')
+    expect(result.setupEnv?.[SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]).toContain('nested-worktree')
     expect(result.startupCommand.length).toBeLessThan(256)
     expect(result.startupCommand).not.toContain('nested-worktree')
     expect(result.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toContain(
@@ -176,16 +181,16 @@ describe('createSequencedSetupAgentCommands', () => {
       nonce: 'second-launch'
     })
 
-    expect(first.setupCommand).toContain('/repo/.git/quirky/setup-runner.sh.first-launch.done')
+    expect(setupScript(first)).toContain('/repo/.git/quirky/setup-runner.sh.first-launch.done')
     expect(first.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toContain(
       '/repo/.git/quirky/setup-runner.sh.first-launch.done'
     )
-    expect(second.setupCommand).toContain('/repo/.git/quirky/setup-runner.sh.second-launch.done')
+    expect(setupScript(second)).toContain('/repo/.git/quirky/setup-runner.sh.second-launch.done')
     expect(second.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toContain(
       '/repo/.git/quirky/setup-runner.sh.second-launch.done'
     )
-    expect(first.setupCommand).not.toContain('/repo/.git/quirky/setup-runner.sh.second-launch.done')
-    expect(second.setupCommand).not.toContain('/repo/.git/quirky/setup-runner.sh.first-launch.done')
+    expect(setupScript(first)).not.toContain('/repo/.git/quirky/setup-runner.sh.second-launch.done')
+    expect(setupScript(second)).not.toContain('/repo/.git/quirky/setup-runner.sh.first-launch.done')
   })
 
   it('keeps simple POSIX startup commands eligible for exec when quoted text has separators', () => {
@@ -226,13 +231,13 @@ describe('createSequencedSetupAgentCommands', () => {
       nonce: 'nonce-wsl'
     })
 
-    expect(result.setupCommand).toContain(
+    expect(setupScript(result)).toContain(
       'bash /home/jin/repo/.git/worktrees/feature/quirky/setup-runner.sh'
     )
-    expect(result.setupCommand).toContain(
+    expect(setupScript(result)).toContain(
       '/home/jin/repo/.git/worktrees/feature/quirky/setup-runner.sh.nonce-wsl.done'
     )
-    expect(result.setupCommand).not.toContain('wsl.localhost')
+    expect(setupScript(result)).not.toContain('wsl.localhost')
   })
 
   it('keeps remote POSIX runners in bash even from a Windows client', () => {
@@ -243,7 +248,7 @@ describe('createSequencedSetupAgentCommands', () => {
       nonce: 'nonce-remote'
     })
 
-    expect(result.setupCommand).toContain(
+    expect(setupScript(result)).toContain(
       'bash /remote/repo/.git/worktrees/feature/quirky/setup-runner.sh'
     )
     expect(result.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toContain(
@@ -260,8 +265,8 @@ describe('createSequencedSetupAgentCommands', () => {
       nonce: 'nonce-wsl-shell'
     })
 
-    expect(result.setupCommand).toContain('bash /mnt/c/repo/.git/quirky/setup-runner.sh')
-    expect(result.setupCommand).toContain(
+    expect(setupScript(result)).toContain('bash /mnt/c/repo/.git/quirky/setup-runner.sh')
+    expect(setupScript(result)).toContain(
       '/mnt/c/repo/.git/quirky/setup-runner.sh.nonce-wsl-shell.done'
     )
     expect(result.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toContain(
@@ -341,11 +346,11 @@ describe('createSequencedSetupAgentCommands', () => {
       nonce: 'nonce-gitbash-cmd'
     })
 
-    expect(result.setupCommand).toContain(
+    expect(setupScript(result)).toContain(
       'powershell.exe -NoProfile -NonInteractive -EncodedCommand'
     )
     expect(result.setupCommand).not.toMatch(/bash\s+\S*setup-runner/)
-    expect(decodePowerShellScript(result.setupCommand)).toContain(
+    expect(decodePowerShellScript(setupScript(result))).toContain(
       "$runner = 'C:\\repo\\.git\\quirky\\setup-runner.cmd'"
     )
     // Why: PowerShell's `Invoke-Expression` cannot parse the POSIX `'\''` escaping a Git Bash
@@ -357,7 +362,7 @@ describe('createSequencedSetupAgentCommands', () => {
       'eval "$QUIRKY_SEQUENCED_STARTUP_COMMAND"'
     )
     // Why: bash writes and reads the marker here, so it needs the /c/... form of the path.
-    expect(result.setupCommand).toContain(
+    expect(setupScript(result)).toContain(
       '/c/repo/.git/quirky/setup-runner.cmd.nonce-gitbash-cmd.done'
     )
     expect(result.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toContain(
@@ -460,7 +465,10 @@ describe('createSequencedSetupAgentCommands', () => {
       expect(readFileSync(markerPath, 'utf8')).toBe('stale:0\n')
 
       const setupExit = await waitForExit(
-        spawn('bash', ['-lc', commands.setupCommand], { stdio: 'pipe' })
+        spawn('bash', ['-lc', commands.setupCommand], {
+          stdio: 'pipe',
+          env: { ...process.env, ...commands.setupEnv }
+        })
       )
       expect(setupExit.code).toBe(0)
 
@@ -494,7 +502,10 @@ describe('createSequencedSetupAgentCommands', () => {
       })
 
       const setupExitPromise = waitForExit(
-        spawn('bash', ['-lc', commands.setupCommand], { stdio: 'pipe' })
+        spawn('bash', ['-lc', commands.setupCommand], {
+          stdio: 'pipe',
+          env: { ...process.env, ...commands.setupEnv }
+        })
       )
       const startupExit = await waitForExit(
         spawn('bash', ['-lc', commands.startupCommand], {
@@ -544,7 +555,10 @@ describe('createSequencedSetupAgentCommands', () => {
       })
 
       const setupExitPromise = waitForExit(
-        spawn('bash', ['-lc', commands.setupCommand], { stdio: 'pipe' })
+        spawn('bash', ['-lc', commands.setupCommand], {
+          stdio: 'pipe',
+          env: { ...process.env, ...commands.setupEnv }
+        })
       )
       const startupExit = await waitForExit(
         spawn('bash', ['-lc', commands.startupCommand], {
@@ -603,6 +617,10 @@ describe('createSetupAgentSequenceNonce', () => {
     vi.stubGlobal('crypto', originalCrypto)
   })
 })
+
+function setupScript(commands: SequencedSetupAgentCommands): string {
+  return commands.setupEnv?.[SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV] ?? commands.setupCommand
+}
 
 function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'quirky-setup-sequencing-'))
