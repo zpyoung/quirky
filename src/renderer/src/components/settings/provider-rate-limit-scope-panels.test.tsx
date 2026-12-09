@@ -8,6 +8,7 @@ const LOCAL_HOST_LABEL = getExecutionHostLabel('local')
 
 type StoreState = {
   settings: { activeRuntimeEnvironmentId: string | null }
+  runtimeEnvironments: { id: string; name: string }[]
   openSettingsPage: () => void
   openSettingsTarget: (target: { pane: string; repoId: string | null }) => void
 }
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   store: {
     current: {
       settings: { activeRuntimeEnvironmentId: null },
+      runtimeEnvironments: [],
       openSettingsPage: vi.fn(),
       openSettingsTarget: vi.fn()
     } as StoreState
@@ -30,6 +32,7 @@ describe('provider rate-limit panels account scope', () => {
   it('shows the Settings host, not the focused server, for GitHub API budget', () => {
     mocks.store.current = {
       settings: { activeRuntimeEnvironmentId: 'runtime-focused' },
+      runtimeEnvironments: [],
       openSettingsPage: vi.fn(),
       openSettingsTarget: vi.fn()
     }
@@ -46,6 +49,7 @@ describe('provider rate-limit panels account scope', () => {
   it('shows the remote server scope for GitLab API budget', () => {
     mocks.store.current = {
       settings: { activeRuntimeEnvironmentId: null },
+      runtimeEnvironments: [{ id: 'runtime-1', name: 'Build box' }],
       openSettingsPage: vi.fn(),
       openSettingsTarget: vi.fn()
     }
@@ -54,7 +58,7 @@ describe('provider rate-limit panels account scope', () => {
       <GitLabRateLimitPanel target={{ kind: 'environment', environmentId: 'runtime-1' }} />
     )
 
-    expect(markup).toContain('Budget scope: Remote server: runtime-1')
+    expect(markup).toContain('Budget scope: Remote server: Build box')
     expect(markup).toContain(
       'GitLab API budget is fetched from the CLI on this remote server. Choose another host in the Host menu at the top of Settings to see its budget.'
     )
