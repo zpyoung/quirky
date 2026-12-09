@@ -45,7 +45,7 @@ describe('agent status run capability codec', () => {
   it('rejects an excessive capability envelope', () => {
     expect(
       deserializeAgentStatusCapabilities(
-        Array.from({ length: 257 }, (_, index) => `agent-status.future-${index}`)
+        Array.from({ length: 513 }, (_, index) => `agent-status.future-${index}`)
       )
     ).toBeNull()
   })
