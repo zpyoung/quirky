@@ -33,6 +33,7 @@ import { installQuirkydStopRequestListeners } from './quirkyd-stop-request-liste
 import { prepareQuirkydManagedStop } from './quirkyd-managed-stop-admission'
 import type { QuirkydHandle, QuirkydOptions } from './quirkyd-start-contract'
 import { beginQuirkydIdleExit, bindQuirkydIdleShutdown } from './quirkyd-managed-idle-exit-host'
+import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup'
 import { quirkydAutomationsKeepHostBusy, startQuirkydAutomations } from './quirkyd-automations'
 import {
   changedAiVaultSearchSettings,
@@ -354,6 +355,10 @@ async function startQuirkydRuntime(
   registerCleanup(() => rpc.stop())
   await rpc.start()
   startQuirkydAutomations(runtime, profileStore, registerCleanup)
+  const cleanupRunner = startWorkspaceCleanupRunner(runtime, profileStore)
+  if (cleanupRunner) {
+    registerCleanup(() => cleanupRunner.stop())
+  }
   console.error(`[quirkyd] ${describeQuirkydBindExposure(bindHost)}`)
 
   const readiness = await buildQuirkydServeReadiness({

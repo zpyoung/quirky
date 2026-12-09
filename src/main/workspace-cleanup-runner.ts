@@ -14,6 +14,17 @@ import type {
   WorkspaceCleanupRunRow,
   WorkspaceCleanupRunTrigger
 } from '../shared/workspace-cleanup-run'
+import { scanWorkspaceCleanup } from './ipc/workspace-cleanup-scan'
+import type { WorkspaceCleanupScanOptions } from './ipc/workspace-cleanup-progress-emitter'
+import {
+  persistWorkspaceCleanupScanResult,
+  readWorkspaceCleanupScanSnapshot
+} from './workspace-cleanup-scan-snapshot'
+import { hasTargetedWorkspaceCleanupScan } from './ipc/workspace-cleanup-scan-targets'
+import type {
+  WorkspaceCleanupScanArgs,
+  WorkspaceCleanupScanResult
+} from '../shared/workspace-cleanup'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
@@ -108,6 +119,27 @@ export class WorkspaceCleanupRunner {
     this.timer = null
     this.nextRunAt = null
     this.abort.abort()
+  }
+
+  /** The same scan desktop IPC runs, over the repos this host owns; clients merge hosts themselves. */
+  async scan(
+    args: WorkspaceCleanupScanArgs,
+    options: WorkspaceCleanupScanOptions
+  ): Promise<WorkspaceCleanupScanResult> {
+    const result = await scanWorkspaceCleanup(this.deps.store, args, {
+      ...options,
+      getOrchestrationDb: () => this.deps.runtime.getExistingOrchestrationDb()
+    })
+    // Persist only fleet scans: even empty targeted results would wipe the broad snapshot.
+    if (!hasTargetedWorkspaceCleanupScan(args)) {
+      void persistWorkspaceCleanupScanResult(this.deps.historyDirectory, args, result)
+    }
+    return result
+  }
+
+  /** The host's last broad scan snapshot, persisted by its own scans. */
+  readCachedScan(): Promise<WorkspaceCleanupScanResult | null> {
+    return readWorkspaceCleanupScanSnapshot(this.deps.historyDirectory)
   }
 
   isRunning(): boolean {
