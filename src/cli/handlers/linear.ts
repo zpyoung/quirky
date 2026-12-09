@@ -70,9 +70,11 @@ const ISSUE_CONTEXT_TIMEOUT_MS = 120_000
 const LINEAR_WRITE_TIMEOUT_MS = 75_000
 
 import { runLinearConnect } from '../linear-connect'
+import { LINEAR_VIEW_HANDLERS } from '../linear-views'
 
 export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
   'linear connect': runLinearConnect,
+  ...LINEAR_VIEW_HANDLERS,
   'linear save-issue': runLinearSaveIssue,
   'linear list-issues': runLinearListIssues,
   'linear relation add': linearRelationWriteHandler('add'),
