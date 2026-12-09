@@ -63,6 +63,19 @@ function snapshotWindowMinutes(
     : fallbackWindowMinutes
 }
 
+export async function requestCodexBackendUsagePayload(
+  request: CodexBackendRequest,
+  headers: Record<string, string>,
+  signal: AbortSignal
+): Promise<unknown> {
+  const response = await request('https://chatgpt.com/backend-api/wham/usage', { headers, signal })
+  if (!response.ok) {
+    await cancelUnreadResponseBody(response)
+    return null
+  }
+  return response.json()
+}
+
 export async function fetchCodexRateLimitsViaBackend(
   request: CodexBackendRequest,
   options?: CodexRateLimitFetchOptions
@@ -72,13 +85,13 @@ export async function fetchCodexRateLimitsViaBackend(
   if (!headers || signal.aborted) {
     return null
   }
-  const response = await request('https://chatgpt.com/backend-api/wham/usage', { headers, signal })
-  if (!response.ok) {
-    await cancelUnreadResponseBody(response)
-    return null
-  }
-  const payload = (await response.json()) as BackendUsageResponse
-  if (typeof payload.plan_type !== 'string') {
+  // SAFETY: the window mapper validates each field it consumes from the usage endpoint.
+  const payload = (await requestCodexBackendUsagePayload(
+    request,
+    headers,
+    signal
+  )) as BackendUsageResponse | null
+  if (!payload || typeof payload.plan_type !== 'string') {
     return null
   }
   const classified = classifyCodexRateLimitWindows({

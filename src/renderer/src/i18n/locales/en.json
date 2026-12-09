@@ -21324,7 +21324,7 @@
       "save": "Save current account",
       "refresh": "Refresh accounts",
       "autoSwitch": "Automatically switch accounts for new terminals",
-      "autoSwitchDescription": "After turning this on, refresh usage for each saved account. When both model pools are exhausted, Quirky can switch to a verified saved account on the next new agy terminal. Running terminals are not restarted.",
+      "autoSwitchDescription": "Quirky can route a new Codex terminal to another saved account after checking quota. For agy, refresh usage for each saved account after turning this on. Running terminals and chats are not restarted.",
       "usage": "Refresh usage",
       "working": "Updating account",
       "usageReading": "Session: {{session}} · Weekly: {{weekly}}",

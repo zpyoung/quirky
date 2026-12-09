@@ -266,7 +266,7 @@ export function AntigravityAccountsSection({
                 >
                   {translate(
                     'accounts.antigravity.autoSwitchDescription',
-                    'After turning this on, refresh usage for each saved account. When both model pools are exhausted, Quirky can switch to a verified saved account on the next new agy terminal. Running terminals are not restarted.'
+                    'Quirky can route a new Codex terminal to another saved account after checking quota. For agy, refresh usage for each saved account after turning this on. Running terminals and chats are not restarted.'
                   )}
                 </p>
               </div>
