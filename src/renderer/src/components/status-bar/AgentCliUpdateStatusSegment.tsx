@@ -133,7 +133,7 @@ function AgentCliUpdateRow({
         <details className="text-xs text-destructive">
           <summary>{failureLabel(failure.reason)}</summary>
           {failure.output ? (
-            <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-muted-foreground">
+            <pre className="scrollbar-sleek mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-muted-foreground">
               {failure.output}
             </pre>
           ) : null}
