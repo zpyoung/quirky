@@ -172,6 +172,7 @@ describe('browserManager grab operations', () => {
       worktreeId: 'folder'
     })
     guestExecuteJavaScriptMock.mockClear()
+    guestCapturePageMock.mockClear()
     const pages = new RuntimeBrowserPageRegistry()
     const grab = new RuntimeBrowserGrab({
       getRuntimeBrowserPageRegistry: () => pages,
@@ -208,6 +209,7 @@ describe('browserManager grab operations', () => {
 
       unblockTeardown.resolve(true)
       await earlier
+      expect(guestCapturePageMock).not.toHaveBeenCalled()
       guestCapturePageMock.mockResolvedValueOnce({
         isEmpty: () => false,
         getSize: () => ({ width: 640, height: 480 }),

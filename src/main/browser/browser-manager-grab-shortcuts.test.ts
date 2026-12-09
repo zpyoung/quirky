@@ -93,9 +93,12 @@ describe('browserManager grab operations', () => {
       expect(rendererSendMock).not.toHaveBeenCalled()
     })
 
-    it('forwards bare s from the guest while a grab op is active', async () => {
-      guestExecuteJavaScriptMock.mockImplementation(() => new Promise(() => {}))
-      void browserManager.awaitGrabSelection('tab-1', 'op-1', guest)
+    it('forwards bare s from the guest while the picker owns palette keys', async () => {
+      await browserManager.setGrabMode('tab-1', true, guest, {
+        paletteKeys: true,
+        onShortcut: (key) =>
+          rendererSendMock('browser:grabActionShortcut', { browserPageId: 'tab-1', key })
+      })
 
       const preventDefault = pressKey({ key: 's', code: 'KeyS' })
 

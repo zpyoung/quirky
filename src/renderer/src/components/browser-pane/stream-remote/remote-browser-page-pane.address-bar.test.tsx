@@ -108,20 +108,19 @@ vi.mock('./use-remote-browser-page-navigation', () => ({
   })
 }))
 
-// Why: mirrors the real viewport's focus surfaces — the screencast <img> once a frame lands,
-// and the viewport div that is all there is before the first one.
+// Why: focus parks on the viewport until the first frame mounts the keyboard proxy.
 vi.mock('./remote-browser-page-viewport', () => ({
   RemoteBrowserPageViewport: ({
     remoteViewportRef,
-    imageRef,
+    keyboardProxyRef,
     frameUrl
   }: {
     remoteViewportRef: React.RefObject<HTMLDivElement | null>
-    imageRef: React.RefObject<HTMLImageElement | null>
+    keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
     frameUrl: string | null
   }) => (
     <div ref={remoteViewportRef} tabIndex={-1} data-testid="viewport">
-      {frameUrl ? <img ref={imageRef} tabIndex={0} data-testid="frame" alt="" /> : null}
+      {frameUrl ? <textarea ref={keyboardProxyRef} aria-label="Remote page input" /> : null}
     </div>
   )
 }))
@@ -265,7 +264,7 @@ describe('RemoteBrowserPagePane address bar parity', () => {
     expect(document.activeElement).toBe(screen.getByTestId('viewport'))
   })
 
-  it('hands focus to the screencast frame the moment the first one arrives', () => {
+  it('hands focus to the remote keyboard proxy the moment the first frame arrives', () => {
     act(() => requestBrowserFocus({ pageId: PAGE_ID, target: 'webview' }))
     const view = renderPane()
     expect(document.activeElement).toBe(screen.getByTestId('viewport'))
@@ -273,9 +272,7 @@ describe('RemoteBrowserPagePane address bar parity', () => {
     mocks.frameUrl.current = 'blob:frame-1'
     act(() => view.rerender(paneElement()))
 
-    // Why: the <img> is what carries remote key input, so focus parked on the viewport leaves
-    // the keyboard dead until the user clicks.
-    expect(document.activeElement).toBe(screen.getByTestId('frame'))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Remote page input' }))
   })
 
   it('leaves a focused address bar alone when the first frame arrives', () => {
@@ -294,12 +291,12 @@ describe('RemoteBrowserPagePane address bar parity', () => {
     expect(document.activeElement).toBe(addressBar())
   })
 
-  it('prefers the screencast frame over the viewport once one has painted', () => {
+  it('focuses the keyboard proxy directly once a frame has painted', () => {
     mocks.frameUrl.current = 'blob:frame-1'
     act(() => requestBrowserFocus({ pageId: PAGE_ID, target: 'webview' }))
 
     renderPane()
 
-    expect(document.activeElement).toBe(screen.getByTestId('frame'))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Remote page input' }))
   })
 })

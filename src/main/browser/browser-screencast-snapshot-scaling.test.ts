@@ -16,6 +16,7 @@ function createCapturedImage(width: number, height: number) {
     toPNG: vi.fn(() => Buffer.from('scaled-frame'))
   }
   const image = {
+    isEmpty: vi.fn(() => false),
     getSize: vi.fn(() => ({ width, height })),
     resize: vi.fn(() => resized),
     toJPEG: vi.fn(() => Buffer.from('captured-frame')),

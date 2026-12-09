@@ -215,7 +215,9 @@ describe('client-hosted screenshot markup', () => {
       }
       expect(toolMenu()).toHaveProperty('disabled', true)
       fireEvent.keyDown(toolMenu(), { key: 'Enter' })
-      expect(screen.queryByRole('menuitemcheckbox', { name: 'Draw on screenshot' })).toBeNull()
+      const draw = screen.getByRole('menuitemcheckbox', { name: 'Draw on screenshot' })
+      expect(draw.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(draw)
       expect(mocks.capture).not.toHaveBeenCalled()
     }
   )

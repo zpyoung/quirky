@@ -619,7 +619,7 @@ describe('openWorkspaceBrowserTab', () => {
     expect(createBrowserTab).not.toHaveBeenCalled()
   })
 
-  it('fails closed for invalid targets and unresolved owners, then falls back locally', async () => {
+  it('fails closed for invalid targets, unresolved owners and rejected remote creates', async () => {
     const secretUrl = 'https://example.com/?q=secret-value'
     const request = {
       workspaceId: WORKSPACE_ID,
@@ -636,10 +636,9 @@ describe('openWorkspaceBrowserTab', () => {
     ).rejects.toThrow('Unable to open URL.')
     expect(mocks.getState).not.toHaveBeenCalled()
 
-    // The friendly copy stays query-free; the diagnosable reason rides on cause.
     await expect(openWorkspaceBrowserTab(request)).rejects.toMatchObject({
       message: 'Unable to search with Kagi.',
-      cause: expect.objectContaining({ message: 'no active worktree route' })
+      details: { kind: 'computer-not-found' }
     })
     expect(mocks.createRemote).not.toHaveBeenCalled()
 

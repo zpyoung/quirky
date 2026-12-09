@@ -548,15 +548,24 @@ describe('partition permission policy', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the installer registered exactly this handler on the fake session.
     const requestHandler = sess.setPermissionRequestHandler.mock.calls[0]?.[0] as (
-      webContents: { id: number; getURL: () => string },
+      webContents: typeof guest,
       permission: string,
       callback: (allowed: boolean) => void,
-      details: { externalURL?: string; requestingUrl?: string }
+      details: { externalURL?: string; requestingUrl?: string; isMainFrame: boolean }
     ) => void
-    const guest = { id: 9, getURL: () => 'https://acme.okta.com/signin' }
+    const guest = {
+      id: 9,
+      getURL: () => 'https://acme.okta.com/signin',
+      mainFrame: {
+        framesInSubtree: [
+          { url: 'https://login.acme.okta.com/frame', origin: 'https://login.acme.okta.com' }
+        ]
+      }
+    }
     const details = {
       externalURL: 'com-okta-authenticator:/deviceChallenge',
-      requestingUrl: 'https://login.acme.okta.com/frame'
+      requestingUrl: 'https://login.acme.okta.com/frame',
+      isMainFrame: false
     }
     const decisions: boolean[] = []
 
@@ -564,8 +573,7 @@ describe('partition permission policy', () => {
     requestHandler(guest, 'openExternal', (allowed) => decisions.push(allowed), details)
     const [launchGuest, launchUrl, requestingUrl] = mocks.requestExternalAppLaunch.mock.calls[0]
     expect([launchGuest, launchUrl]).toEqual([guest, 'com-okta-authenticator:/deviceChallenge'])
-    // The frame that asked, not the top page.
-    expect(requestingUrl()).toBe('https://login.acme.okta.com/frame')
+    expect(requestingUrl()).toBe('https://login.acme.okta.com')
     expect(mocks.notifyPermissionDenied).not.toHaveBeenCalled()
 
     // A link Quirky refuses to ask about keeps the denial notice.

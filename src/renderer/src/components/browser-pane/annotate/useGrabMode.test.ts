@@ -115,11 +115,11 @@ describe('useGrabMode', () => {
     }
 
     render().toggle()
-    await Promise.resolve()
-
-    const grab = render()
-    expect(grab.state).toBe('error')
-    expect(grab.error).toBe('Could not start element selection on this page.')
+    await vi.waitFor(() => {
+      const grab = render()
+      expect(grab.state).toBe('error')
+      expect(grab.error).toBe('Could not start element selection on this page.')
+    })
   })
 
   it('arms immediately and treats a second toggle as cancellation while enable is pending', async () => {

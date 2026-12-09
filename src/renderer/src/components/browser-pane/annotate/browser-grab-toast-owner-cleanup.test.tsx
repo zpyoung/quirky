@@ -323,7 +323,9 @@ describe('browser grab toast owner', () => {
         await Promise.resolve()
       })
       expect(writes.mock.calls).toEqual([[formatGrabPayloadAsText(payload)]])
-      expect(state.recordFeatureInteraction.mock.calls).toEqual([['browser-grab']])
+      expect(state.recordFeatureInteraction.mock.calls).toEqual(
+        point === 'clipboard' ? [] : [['browser-grab']]
+      )
       expect(bounds).not.toHaveBeenCalled()
       expect(vi.getTimerCount()).toBe(0)
     }
