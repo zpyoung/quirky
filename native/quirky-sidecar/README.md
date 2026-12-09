@@ -2,6 +2,8 @@
 
 Native Rust filesystem watcher sidecar (`quirky-sidecar watch`) that streams coalesced, filtered file-change events to Quirky as newline-delimited JSON on `stdin`/`stdout`. macOS only.
 
+Quirky uses the sidecar by default when it finds an executable in the app bundle or dev build. Set `QUIRKY_USE_RUST_WATCHER=0` to use the Parcel watcher, or `QUIRKY_SIDECAR_BIN` to an absolute path to test a different sidecar.
+
 ## What It Does
 
 - **Watching**: FSEvents via `notify`, with a FIFO ring cache (`SeenCreatedCache`) that suppresses sticky `kFSEventStreamEventFlagItemCreated` flags so edits don't trigger re-crawls. `shallow` mode uses a kqueue backend (`src/macos_shallow_kqueue.rs`).
