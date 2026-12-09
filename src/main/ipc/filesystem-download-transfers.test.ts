@@ -329,13 +329,11 @@ describe('registerFilesystemHandlers', () => {
         { sender: {} },
         { suggestedName: 'report.pdf', content: 'hello' }
       )
-      if (expectedError) {
-        await expect(save).rejects.toThrow(
-          `Saving to ${destinationPath} stopped partway (${expectedError}). An incomplete file may be left there.`
-        )
-      } else {
-        await expect(save).resolves.toEqual({ canceled: false, destinationPath })
-      }
+      await (expectedError
+        ? expect(save).rejects.toThrow(
+            `Saving to ${destinationPath} stopped partway (${expectedError}). An incomplete file may be left there.`
+          )
+        : expect(save).resolves.toEqual({ canceled: false, destinationPath }))
       const tempPath = writeFileMock.mock.calls[0][0]
       expect(openMock.mock.calls).toEqual([
         [tempPath, 'r'],

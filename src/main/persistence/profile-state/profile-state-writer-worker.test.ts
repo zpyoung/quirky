@@ -365,13 +365,11 @@ describe('persistent profile state write worker', () => {
         await authority.writeSerializedDomains([{ domain: 'ui', payload: '{"recovered":true}' }])
         expect(failures).toEqual([])
       } else {
-        if (mode === 'aborted') {
-          await authority.abort()
-        } else {
-          await expect(authority.assertWritable()).rejects.toBeInstanceOf(
-            ProfileStateRevisionConflictError
-          )
-        }
+        await (mode === 'aborted'
+          ? authority.abort()
+          : expect(authority.assertWritable()).rejects.toBeInstanceOf(
+              ProfileStateRevisionConflictError
+            ))
         await expect(
           authority.writeSerializedDomains([{ domain: 'settings', payload: '{"overwrite":true}' }])
         ).rejects.toBe(interrupted)
