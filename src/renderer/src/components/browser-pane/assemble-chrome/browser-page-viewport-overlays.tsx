@@ -3,7 +3,6 @@ import {
   BrowserPageFeedbackBadge,
   type BrowserPageFeedbackBadgeHandle
 } from './browser-page-feedback-badge'
-import { translate } from '@/i18n/i18n'
 import { BrowserLinkStatusBubble } from './browser-link-status-bubble'
 import type {
   BrowserCertificateFailure,

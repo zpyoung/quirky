@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SavedSessionCookie } from './browser-session-cookie-snapshot-file'
+import type * as SessionCookieSnapshotFileModule from './browser-session-cookie-snapshot-file'
+import type * as SessionCookiePersistenceModule from './browser-session-cookie-persistence'
 
 const mocks = vi.hoisted(() => {
   const files = new Map<string, unknown[]>()
@@ -16,7 +18,7 @@ vi.mock('electron', () => ({
   session: { fromPartition: (partition: string) => mocks.sessions.get(partition) }
 }))
 vi.mock('./browser-session-cookie-snapshot-file', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./browser-session-cookie-snapshot-file')>()
+  const original = await importOriginal<typeof SessionCookieSnapshotFileModule>()
   return {
     ...original,
     sessionCookieSnapshotPath: (partition: string) => `/snapshots/${partition}.json`,
@@ -36,7 +38,7 @@ vi.mock('./browser-session-cookie-snapshot-file', async (importOriginal) => {
   }
 })
 
-let persistence: typeof import('./browser-session-cookie-persistence')
+let persistence: typeof SessionCookiePersistenceModule
 
 type LiveCookie = SavedSessionCookie & { session: true }
 

@@ -16,7 +16,7 @@ import {
   matchBrowserHistory,
   prepareBrowserHistoryEntries
 } from '@/lib/browser-history-match'
-import { displayableFaviconUrl } from '../describe-page/browser-favicon-url'
+import { displayableFaviconUrl } from '../../../../../shared/browser-favicon-url'
 import { formatBrowserPaletteUrl } from '@/lib/browser-palette-search'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard-text'
 import { translate } from '@/i18n/i18n'
