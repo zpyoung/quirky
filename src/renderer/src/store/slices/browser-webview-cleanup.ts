@@ -1,3 +1,4 @@
+import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import type { BrowserPage, BrowserWorkspace } from '../../../../shared/browser-workspace-types'
 import {
   destroyPersistentWebview,
@@ -11,6 +12,7 @@ export { moveFocusToRendererBeforeFocusedWebviewHidden }
 // conversion) or has its guest evicted is destroyed through this function, so the start
 // admission dies with its guest.
 export function destroyRemovedBrowserWebview(browserPageId: string): void {
+  discardKagiPrivateInitialNavigation(browserPageId)
   releaseBrowserPageMount(browserPageId)
   destroyPersistentWebview(browserPageId)
 }

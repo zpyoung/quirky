@@ -1,4 +1,8 @@
 import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser-url'
+import {
+  discardKagiPrivateInitialNavigation,
+  takeKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
 import { QUIRKY_BROWSER_BLANK_URL } from '../../../../../shared/constants'
 import { parkBrowserPageViewport } from './browser-page-viewport'
 import { subscribeBrowserSystemResume } from './browser-system-resume'
@@ -165,8 +169,14 @@ export function bindBrowserPageWebviewListeners({
     const initialUrl =
       normalizeBrowserNavigationUrl(initialBrowserUrlRef.current) ?? QUIRKY_BROWSER_BLANK_URL
     trackNextLoadingEventRef.current = initialUrl !== QUIRKY_BROWSER_BLANK_URL
+    // Why: the page record only holds the tokenless address; the queued private one opens the page.
+    const navigationUrl = takeKagiPrivateInitialNavigation(
+      browserTabId,
+      browserTabUrlRef.current,
+      initialUrl
+    )
     lastKnownWebviewUrlRef.current = initialUrl
-    webview.src = initialUrl
+    webview.src = navigationUrl
   } else if (isPaintableRef.current) {
     if (isBrowserPageRendererRecoveryPending(browserTabId)) {
       guestRecovery.recoverRenderer()
@@ -176,6 +186,7 @@ export function bindBrowserPageWebviewListeners({
   }
 
   return () => {
+    discardKagiPrivateInitialNavigation(browserTabId)
     webview.removeEventListener('did-attach', handleDidAttach)
     webview.removeEventListener('dom-ready', handleDomReady)
     webview.removeEventListener('render-process-gone', guestRecovery.recoverRenderer)

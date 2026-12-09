@@ -92,10 +92,10 @@ export function useBrowserPageWebviewUrlSync({
       return
     }
     const normalizedLiveUrl = liveUrl ? (normalizeBrowserNavigationUrl(liveUrl) ?? liveUrl) : null
-    const declaredSrc = webview.getAttribute('src')
+    const declaredSrc = redactKagiSessionToken(webview.getAttribute('src') ?? '')
     if (
       normalizedLiveUrl !== normalizedUrl &&
-      webview.src !== normalizedUrl &&
+      redactKagiSessionToken(webview.src) !== normalizedUrl &&
       declaredSrc !== normalizedUrl
     ) {
       // Why: browserTab.url changes are Quirky-driven navigations; gate did-start-loading so only real navigations show loading UI.

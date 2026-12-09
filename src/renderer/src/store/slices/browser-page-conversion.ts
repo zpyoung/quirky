@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../../../../shared/browser-metadata-redaction'
 import type {
   BrowserPage,
   BrowserPageConversionOrigin,
@@ -52,7 +53,7 @@ export function planBrowserPageConversion(
   },
   pageId: string,
   target: BrowserPageConversionTarget,
-  options?: { leg?: BrowserPageConversionLeg }
+  options?: { leg?: BrowserPageConversionLeg; newPageId?: string }
 ): BrowserPageConversionPlan | null {
   const oldPage = findPage(state.browserPagesByWorkspace, pageId)
   if (!oldPage) {
@@ -91,7 +92,7 @@ export function planBrowserPageConversion(
   const convertedFrom = options?.leg === 'history-return' ? null : departed
   const convertedTo = options?.leg === 'history-return' ? departed : null
 
-  const newPage: BrowserPage = {
+  const newPage: BrowserPage = redactBrowserMetadata({
     ...(target.kind === 'workspace-doc'
       ? buildBrowserPage(
           workspace.id,
@@ -116,11 +117,12 @@ export function planBrowserPageConversion(
           // when it restores a worktree-owned remote page.
           'browserRuntimeEnvironmentId' in target
             ? target.browserRuntimeEnvironmentId
-            : (oldPage.browserRuntimeEnvironmentId ?? null)
+            : (oldPage.browserRuntimeEnvironmentId ?? null),
+          options?.newPageId
         )),
     ...(convertedFrom ? { convertedFrom } : {}),
     ...(convertedTo ? { convertedTo } : {})
-  }
+  })
 
   const currentPages = state.browserPagesByWorkspace[workspace.id] ?? []
   const nextPages = currentPages.map((page) => (page.id === pageId ? newPage : page))

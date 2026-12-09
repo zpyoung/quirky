@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../../../shared/browser-metadata-redaction'
 import type { BrowserHistoryEntry } from '../../../../../shared/browser-workspace-types'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from './browser-slice-contract'
 import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-doc-history'
@@ -72,6 +73,7 @@ export function createBrowserHistoryActions(
 
     addBrowserHistoryEntry: (url, title, faviconUrl) => {
       const safeUrl = redactKagiSessionToken(url)
+      const safeMetadata = redactBrowserMetadata({ title, faviconUrl })
       if (safeUrl === QUIRKY_BROWSER_BLANK_URL || safeUrl === 'about:blank' || !safeUrl) {
         return
       }
@@ -83,8 +85,8 @@ export function createBrowserHistoryActions(
               entry === existing
                 ? {
                     ...entry,
-                    title,
-                    ...(faviconUrl !== undefined ? { faviconUrl } : {}),
+                    title: safeMetadata.title,
+                    ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
                     lastVisitedAt: Date.now(),
                     visitCount: entry.visitCount + 1
                   }
@@ -94,8 +96,8 @@ export function createBrowserHistoryActions(
               {
                 url: safeUrl,
                 normalizedUrl: normalized,
-                title,
-                ...(faviconUrl !== undefined ? { faviconUrl } : {}),
+                title: safeMetadata.title,
+                ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
                 lastVisitedAt: Date.now(),
                 visitCount: 1
               },

@@ -1,4 +1,5 @@
 import { QUIRKY_BROWSER_BLANK_URL } from './constants'
+import { kagiQueryWithoutToken } from './kagi-token-query'
 
 const LOCAL_ADDRESS_PATTERN =
   /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[[0-9a-f:]+\])(?::\d+)?(?:[/?#].*)?$/i
@@ -181,18 +182,26 @@ export function normalizeKagiSessionLink(rawLink: string): string | null {
 }
 
 export function redactKagiSessionToken(rawUrl: string): string {
+  if (!rawUrl.includes('?')) {
+    return rawUrl
+  }
   try {
-    const parsed = new URL(rawUrl)
+    const parsed = new URL(normalizeBrowserNavigationUrl(rawUrl) ?? rawUrl)
     const hostname = parsed.hostname.toLowerCase()
     if (
       parsed.protocol === 'https:' &&
       (hostname === 'kagi.com' || hostname === 'www.kagi.com') &&
-      (parsed.pathname === '/search' || parsed.pathname === '/search/') &&
       parsed.searchParams.has('token')
     ) {
-      // Why: Kagi private-session links carry an account bearer token. Strip it
-      // before URLs reach display, history, or persisted browser-tab state.
-      parsed.searchParams.delete('token')
+      // Why: Kagi private-session links carry an account bearer token. Strip it before URLs reach
+      // display, history, or persisted browser-tab state, keeping the rest of the query as written;
+      // an undecodable query falls back to re-serializing it.
+      const kept = kagiQueryWithoutToken(parsed.search)
+      if (kept === null) {
+        parsed.searchParams.delete('token')
+      } else {
+        parsed.search = kept
+      }
       return parsed.toString()
     }
   } catch {
