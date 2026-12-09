@@ -27,6 +27,7 @@ import type {
 import type { BrowserGrabCancelReason } from '../../shared/browser-grab-types'
 import { BrowserManagerViewportScrollState } from './browser-manager-viewport-scroll-state'
 import { BrowserGuestDevToolsDock } from './browser-guest-devtools-dock'
+import { createKeyedTrailingEdgeCoalescer } from '../runtime/keyed-trailing-edge-coalescer'
 
 export abstract class BrowserManagerState extends BrowserManagerViewportScrollState {
   protected abstract attachGuestPolicies(
@@ -180,6 +181,10 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   // Why: offscreen pages have no renderer to hold their icon for session-tab rows.
   protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
   protected browserGuestStateChangedListener: ((worktreeId: string) => void) | null = null
+  protected readonly offscreenGuestStateNotices = createKeyedTrailingEdgeCoalescer(
+    (guestId) => this.notifyBrowserGuestStateChanged(Number(guestId)),
+    { flushMs: 250, maxWaitMs: 1000 }
+  )
   protected certificateTrustController: BrowserCertificateTrustController | null = null
   protected siteDisplayController: BrowserSiteDisplayController | null = null
   protected shouldForwardDictationShortcut: (() => boolean) | null = null

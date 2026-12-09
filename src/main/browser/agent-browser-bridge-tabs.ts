@@ -237,6 +237,9 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
   getRemoteTabFaviconUrl(browserPageId: string): string | null {
     return this.browserManager.getBrowserPageRemoteTabFaviconUrl(browserPageId)
   }
+  getPageNavigationState(browserPageId: string) {
+    return this.browserManager.getBrowserPageNavigationState(browserPageId)
+  }
   getActivePageId(worktreeId?: string, browserPageId?: string): string | null {
     try {
       return this.resolveCommandTarget(worktreeId, browserPageId).browserPageId

@@ -191,6 +191,17 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
+    const didNavigateInPageHandler = (
+      _event: Electron.Event,
+      url: string,
+      isMainFrame: boolean
+    ): void => {
+      if (isMainFrame && url !== publishedUrl) {
+        publishedUrl = url
+        this.notifyBrowserGuestStateChanged(guest.id)
+      }
+    }
+
     // Why: renderer webviews keep their own icon. An offscreen page's icon arriving publishes; later
     // swaps (animated or status icons) ride the page's next publish instead of one per frame.
     const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
@@ -209,11 +220,22 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       }
     }
 
+    // Offscreen pages have no renderer; titles parse after commit and loads finish later.
+    const offscreenStateChangedHandler = (): void => {
+      if (this.offscreenGuestIds.has(guest.id)) {
+        this.offscreenGuestStateNotices.schedule(String(guest.id))
+      }
+    }
+
     guest.on('will-navigate', willNavigateHandler)
     guest.on('will-redirect', willRedirectHandler)
     guest.on('did-start-navigation', didStartNavigationHandler)
     guest.on('did-navigate', didNavigateHandler)
+    guest.on('did-navigate-in-page', didNavigateInPageHandler)
     guest.on('page-favicon-updated', faviconUpdatedHandler)
+    guest.on('page-title-updated', offscreenStateChangedHandler)
+    guest.on('did-start-loading', offscreenStateChangedHandler)
+    guest.on('did-stop-loading', offscreenStateChangedHandler)
     guest.on('did-fail-load', didFailLoadHandler)
     guest.on('will-prevent-unload', allowPageUnload)
     const disposeSubframeTracking = installBrowserGuestSubframeUserAgentTracking(guest)
@@ -242,7 +264,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         guest.off('will-redirect', willRedirectHandler)
         guest.off('did-start-navigation', didStartNavigationHandler)
         guest.off('did-navigate', didNavigateHandler)
+        guest.off('did-navigate-in-page', didNavigateInPageHandler)
         guest.off('page-favicon-updated', faviconUpdatedHandler)
+        guest.off('page-title-updated', offscreenStateChangedHandler)
+        guest.off('did-start-loading', offscreenStateChangedHandler)
+        guest.off('did-stop-loading', offscreenStateChangedHandler)
         guest.off('did-fail-load', didFailLoadHandler)
         guest.off('will-prevent-unload', allowPageUnload)
       }
