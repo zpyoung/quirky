@@ -155,6 +155,7 @@ export class BotScheduler {
         title: item === null ? wait.note : item.title,
         rewake: item !== null,
         ...(item === null ? {} : { itemId: item.id }),
+        ...(wait.chatId === null ? {} : { chatId: wait.chatId }),
         text: timerTrigger({
           kind: wait.kind === 'reminder' ? 'reminder' : 'wait',
           note: wait.note,
@@ -221,6 +222,7 @@ export class BotScheduler {
         askedBy: 'timer',
         title: item.title,
         itemId: item.id,
+        ...(item.chatId === null ? {} : { chatId: item.chatId }),
         rewake: true,
         text: timerTrigger({
           kind: 'check-back',

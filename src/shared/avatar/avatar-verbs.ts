@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BOT_ONLY_RULE_VERBS } from '../bots/bot-rule-verbs'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
 import {
@@ -12,6 +13,7 @@ import { AVATAR_BOT_VERBS } from './avatar-bot-verbs'
 import { AVATAR_COORDINATE_VERBS } from './avatar-coordinate-verbs'
 import { AVATAR_RULE_CONDITION_VALUES, LIFTABLE, REMOVAL_CONDITIONS } from './avatar-floor-lifting'
 import { AVATAR_HOUSEKEEPING_VERBS } from './avatar-housekeeping-verbs'
+import { AVATAR_LANDING_VERBS } from './avatar-landing-verbs'
 import { AVATAR_LOOKUP_READ_VERBS } from './avatar-lookup-read-verbs'
 import { AVATAR_READ_VERBS } from './avatar-read-verbs'
 import { inHostVerb, rpcVerb, targetOf, type AvatarVerb } from './avatar-verb-definition'
@@ -31,7 +33,6 @@ import {
   LoopArgs,
   NonEmpty,
   PromptArg,
-  WorktreeArgs,
   heimdallEnrollCommands,
   heimdallEnrollParams,
   localWatcherTarget,
@@ -323,36 +324,6 @@ const STEER_VERBS = [
   })
 ] as const
 
-const REMOVE_AND_MERGE_VERBS = [
-  rpcVerb({
-    name: 'worktree.rm',
-    keywords: ['remove worktree', 'delete worktree', 'rm', 'clean up worktree'],
-    method: 'worktree.rm',
-    summary: 'Remove a worktree from Quirky and git',
-    effect: 'mutate',
-    args: WorktreeArgs,
-    toParams: (args) => ({ worktree: args.worktree }),
-    target: (args, hostId) => targetOf('worktree', args.worktree, hostId),
-    irreversible: (_params, state) => state.unmergedCommitCount !== 0
-  }),
-  rpcVerb({
-    name: 'hostedReview.merge',
-    keywords: ['merge', 'merge pr', 'merge review', 'squash', 'rebase', 'land'],
-    method: 'hostedReview.merge',
-    summary: "Merge a worktree's review once the provider's merge gates pass",
-    effect: 'mutate',
-    args: z
-      .object({ worktree: NonEmpty, method: z.enum(['merge', 'squash', 'rebase']).optional() })
-      .strict(),
-    toParams: (args) => ({
-      worktree: args.worktree,
-      ...(args.method === undefined ? {} : { method: args.method }),
-      confirm: true
-    }),
-    target: (args, hostId) => targetOf('worktree', args.worktree, hostId)
-  })
-] as const
-
 // shell metacharacters that would let one approved pattern cover a different command
 const COMPOUND_COMMAND = /;|&&|\|\||\||\$\(|`|<|>|\n|\r/
 
@@ -421,9 +392,15 @@ const IN_HOST_VERBS = [
           message: 'An action rule covers what its verb settles; it takes no itemId or coversKinds'
         }
       )
-      .refine((rule) => rule.action === undefined || VERBS_BY_NAME.has(rule.action.verb), {
-        message: 'An action rule must name a catalog verb'
-      })
+      .refine(
+        (rule) =>
+          rule.action === undefined ||
+          VERBS_BY_NAME.has(rule.action.verb) ||
+          (rule.scope.kind === 'bot' && Object.hasOwn(BOT_ONLY_RULE_VERBS, rule.action.verb)),
+        {
+          message: 'An action rule must name a catalog verb; bot-only verbs need bot scope'
+        }
+      )
       .refine((rule) => rule.action?.verb !== 'settings.set', {
         message: 'settings.set always holds for the user; no rule can cover it'
       })
@@ -493,7 +470,7 @@ export const AVATAR_VERBS = [
   ...AVATAR_ANSWER_VERBS,
   ...START_WORK_VERBS,
   ...STEER_VERBS,
-  ...REMOVE_AND_MERGE_VERBS,
+  ...AVATAR_LANDING_VERBS,
   ...AVATAR_COORDINATE_VERBS,
   ...AVATAR_HOUSEKEEPING_VERBS,
   ...IN_HOST_VERBS,

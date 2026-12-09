@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { app } from 'electron'
+import { app, powerMonitor } from 'electron'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
@@ -34,6 +34,9 @@ import { BotScheduler } from './bot-scheduler'
 import { BotStore } from './bot-store'
 import { BotVerbRunner } from './bot-verb-runner'
 import { bindBotServices } from './bot-services'
+import { BotChannelVault } from './bot-channel-vault'
+import { pickBotChannelCredentialFile } from './bot-channel-credential-picker'
+import { BotSlackService } from './channels/slack-service'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 const BOT_RUNTIME_CALLER_KEY = 'bot-runtime'
@@ -236,13 +239,15 @@ export function startBots(
   })
   // recomputed only when a bot is created or deleted, so the RPC boundary stays cheap
   let homeIds: string[] | null = null
-  const botRuntime = new BotRuntime({
+  const vault = new BotChannelVault(botStore)
+  const botRuntime: BotRuntime = new BotRuntime({
     store: botStore,
     launcher: createBotChatLauncher(runtime, store),
     avatar: createBotAvatarPort(options.avatarStores, requireAsks, liveRpc),
     onBotsChanged: () => {
       homeIds = null
     },
+    channelIsCurrent: (botId, thread) => thread.kind === 'slack' && slack.isCurrent(botId, thread),
     toolProfile: (sessionId) =>
       botToolProfile(sessionId, {
         invoke: (id, call) => {
@@ -263,9 +268,16 @@ export function startBots(
     },
     warn
   })
+  const slack: BotSlackService = new BotSlackService(botRuntime, vault)
+  const pollSlack = () => {
+    void slack.tick()
+  }
   asks = new BotAsks(botRuntime, () => runtime.getAskServices().registry, warn)
-  const runner = new BotVerbRunner(botRuntime, asks, (botId, body) =>
-    botRuntime.logUpdate(botId, body)
+  const runner = new BotVerbRunner(
+    botRuntime,
+    asks,
+    (botId, body) => botRuntime.logUpdate(botId, body),
+    { slackReply: (role, text) => slack.reply(role, text) }
   )
   gate = createAvatarAuthority({
     runtime,
@@ -288,7 +300,12 @@ export function startBots(
           isBotHomeFolderPath(folder.folderPath) ? [folder.id, `folder:${folder.id}`] : []
         ))
   })
-  bindBotServices(runtime, { runtime: botRuntime, scheduler })
+  bindBotServices(runtime, {
+    runtime: botRuntime,
+    scheduler,
+    slack,
+    pickCredentials: pickBotChannelCredentialFile
+  })
   setHostsBots(true)
   let stopCompletions: (() => void) | null = null
   const attach = (): void => {
@@ -311,9 +328,13 @@ export function startBots(
     attach()
     asks?.start()
     scheduler.start()
+    slack.start()
+    powerMonitor.on('resume', pollSlack)
   }, BOTS_STARTUP_DELAY_MS)
   timer.unref()
   app.once('will-quit', () => {
+    powerMonitor.off('resume', pollSlack)
+    slack.dispose()
     clearTimeout(timer)
     scheduler.dispose()
     asks?.dispose()

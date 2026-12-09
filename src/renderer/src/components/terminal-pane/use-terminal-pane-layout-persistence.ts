@@ -15,6 +15,7 @@ import type { TerminalPaneStartupController } from './use-terminal-pane-startup-
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { sendLayoutCommandToOwner } from '@/runtime/layout-owner-command'
 import { notePendingPaneTitleRename } from '@/runtime/pending-pane-title-renames'
+import { removeRetainedTerminalScrollback } from './terminal-mount-scrollback'
 
 export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartupController) {
   const {
@@ -24,6 +25,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
     isChatViewMode,
     expandedPaneIdRef,
     managerRef,
+    initialLayoutRef,
     paneCount,
     paneTitles,
     paneTitlesRef,
@@ -33,6 +35,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
     savedLayout,
     setPaneTitles,
     setTabLayout,
+    setTabLocalOnlyScrollback,
     tabId,
     terminalTab,
     worktreeId
@@ -152,19 +155,37 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
     persistLayoutSnapshot()
   }, [chatLeafId, isChatViewMode, persistLayoutSnapshot])
 
+  const forgetPaneScrollback = useCallback(
+    (leafId: string): void => {
+      initialLayoutRef.current = removeRetainedTerminalScrollback(initialLayoutRef.current, leafId)
+      clearedScrollbackLeafIdsRef.current.add(leafId)
+      const localOnly = useAppStore.getState().localOnlyScrollbackByTabId[tabId]
+      if (localOnly && Object.hasOwn(localOnly, leafId)) {
+        const { [leafId]: _removed, ...remaining } = localOnly
+        setTabLocalOnlyScrollback(tabId, Object.keys(remaining).length > 0 ? remaining : null)
+      }
+      persistLayoutSnapshot()
+    },
+    [
+      clearedScrollbackLeafIdsRef,
+      initialLayoutRef,
+      persistLayoutSnapshot,
+      setTabLocalOnlyScrollback,
+      tabId
+    ]
+  )
+
   const clearPaneScrollback = useCallback(
     (pane: ManagedPane): void => {
-      clearedScrollbackLeafIdsRef.current.add(pane.leafId)
       clearTerminalScrollbackAndFollowOutput(pane.terminal)
       const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null
       const clearedRemoteHostBuffer = clearWebRuntimeTerminalBuffer(ptyId)
       if (!clearedRemoteHostBuffer && ptyId) {
         window.api.pty.clearBuffer(ptyId)
       }
-      persistLayoutSnapshot()
+      forgetPaneScrollback(pane.leafId)
     },
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-    [paneTransportsRef, persistLayoutSnapshot]
+    [forgetPaneScrollback, paneTransportsRef]
   )
 
   const removePaneTitleLocally = useCallback(
@@ -299,6 +320,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
   return {
     persistLayoutSnapshot,
     clearPaneScrollback,
+    forgetPaneScrollback,
     changePaneTitle,
     showPaneTitle,
     removePaneTitle,
