@@ -47,6 +47,7 @@ import {
   isTransientReconnectError
 } from '../ssh-reconnect-error-classification'
 import { buildConnectConfig } from './ssh-connect-config'
+import { withSkippedIdentityFileDetail, type SkippedIdentityFiles } from '../ssh-auth-resolution'
 import { wrapRemoteCommandForPosixShell } from '../ssh-posix-command-wrapper'
 import { createSshOperationAbortError, type SshExecOptions } from './ssh-exec-options'
 import type { SshConnectionCallbacks, SshCredentialKind } from './ssh-connection-callbacks'
@@ -590,6 +591,18 @@ export class SshConnection {
   }
 
   private async attemptConnect(connectGeneration = ++this.connectGeneration): Promise<void> {
+    const skippedIdentityFiles: SkippedIdentityFiles = new Map()
+    try {
+      await this.attemptConnectWithIdentityTracking(connectGeneration, skippedIdentityFiles)
+    } catch (error) {
+      throw withSkippedIdentityFileDetail(error, skippedIdentityFiles)
+    }
+  }
+
+  private async attemptConnectWithIdentityTracking(
+    connectGeneration: number,
+    skippedIdentityFiles: SkippedIdentityFiles
+  ): Promise<void> {
     this.credentialAbortController.abort()
     this.credentialAbortController = new AbortController()
     this.setState('connecting')
@@ -630,7 +643,7 @@ export class SshConnection {
     // Why: a synchronous spawn throw bypasses the probe's catch, so clear system-transport state here or exec/sftp keep routing through the failed transport.
     this.resetSystemTransport()
 
-    const config = buildConnectConfig(this.target, resolved)
+    const config = buildConnectConfig(this.target, resolved, { skippedIdentityFiles })
 
     // Why: ssh2 doesn't support ProxyCommand/ProxyJump natively; spawn the resolved proxy and pipe its stdin/stdout as config.sock.
     const effectiveProxy = resolveEffectiveProxy(this.target, resolved)
@@ -703,7 +716,8 @@ export class SshConnection {
       if (isAgentFallbackError(authError) && config.agent && !config.privateKey) {
         const keyConfig = buildConnectConfig(this.target, resolved, {
           includeAgent: false,
-          includePrivateKey: true
+          includePrivateKey: true,
+          skippedIdentityFiles
         })
         // Why: if the agent path failed, password/passphrase retries must not reuse the same agent-only config.
         credentialRetryConfig = keyConfig

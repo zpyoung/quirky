@@ -229,12 +229,7 @@ Host unquoted-key
       'Include recursive.conf\nHost nested\n  HostName nested.example.com\n'
     )
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual([
-      'shared',
-      'shared',
-      'nested',
-      'recursive'
-    ])
+    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['shared', 'nested', 'recursive'])
   })
 
   it('returns an empty array when the user config does not exist', () => {

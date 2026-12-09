@@ -62,6 +62,8 @@ export type HostKeyDecisionInput = {
   displayHost: string
   /** Needed for the remedy string: an off-port entry is keyed `[host]:port` in known_hosts. */
   port: number
+  /** OpenSSH keys HostKeyAlias entries by the bare alias, whatever the port. */
+  isHostKeyAlias?: boolean
   /**
    * Our own store's path, named in a changed-key rejection.
    *
@@ -80,8 +82,8 @@ export type HostKeyDecisionInput = {
  * no port flag, `-R host -p 2222` is "Too many arguments". So for an off-port target the obvious
  * command removes nothing, the user reconnects, and it fails identically.
  */
-function keygenRemoveTarget(displayHost: string, port: number): string {
-  return port === 22 ? displayHost : `'[${displayHost}]:${port}'`
+function keygenRemoveTarget(displayHost: string, port: number, isHostKeyAlias = false): string {
+  return port === 22 || isHostKeyAlias ? displayHost : `'[${displayHost}]:${port}'`
 }
 
 /**
@@ -153,6 +155,7 @@ export function decideHostKey(input: HostKeyDecisionInput): HostKeyDecision {
     knownHostsUnreadable,
     displayHost,
     port,
+    isHostKeyAlias,
     hostKeyStoreFile
   } = input
   const strict = input.strictHostKeyChecking.toLowerCase()
@@ -177,7 +180,7 @@ export function decideHostKey(input: HostKeyDecisionInput): HostKeyDecision {
       disagreeingSource: 'known-hosts',
       reason: rejection(
         displayHost,
-        `The key does not match the entry in your known_hosts file. ssh and git will refuse this host too. Run: ssh-keygen -R ${keygenRemoveTarget(displayHost, port)}`
+        `The key does not match the entry in your known_hosts file. ssh and git will refuse this host too. Run: ssh-keygen -R ${keygenRemoveTarget(displayHost, port, isHostKeyAlias)}`
       )
     }
   }
@@ -225,7 +228,7 @@ export function decideHostKey(input: HostKeyDecisionInput): HostKeyDecision {
         // mismatch left this case with a diagnosis and no way out.
         `The host offered a key of a type we have not seen for it before, while a key of another type is already known. This can mean the host was rebuilt, or that something is impersonating it.${
           fromKnownHosts
-            ? ` ssh and git will refuse this host too. Run: ssh-keygen -R ${keygenRemoveTarget(displayHost, port)}`
+            ? ` ssh and git will refuse this host too. Run: ssh-keygen -R ${keygenRemoveTarget(displayHost, port, isHostKeyAlias)}`
             : ` ${changedKeyHint(hostKeyStoreFile)}`
         }`
       )

@@ -227,6 +227,7 @@ export function createHostKeyVerifier(
         knownHostsUnreadable: deps.knownHostsUnreadable,
         displayHost: deps.displayHost,
         port: deps.port,
+        isHostKeyAlias: deps.isHostKeyAlias,
         hostKeyStoreFile: deps.hostKeyStoreFile
       })
 
