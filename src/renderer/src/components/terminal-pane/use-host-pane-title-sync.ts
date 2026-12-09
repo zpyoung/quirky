@@ -3,7 +3,7 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { TerminalLayoutSnapshot } from '../../../../shared/terminal-tab-types'
 import { collectLeafIdsInOrder } from './terminal-layout-leaf-ids'
-import type { TerminalPaneLayoutController } from './use-terminal-pane-layout-persistence'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
 /**
  * The pane titles a host- or main-owned layout holds that an open pane does not show yet, by pane id.
@@ -34,16 +34,16 @@ export function hostPaneTitleUpdates(args: {
 }
 
 /** Open panes follow pane names the host publishes, not only the ones they opened with. */
-export function useHostPaneTitleSync(controller: TerminalPaneLayoutController): void {
-  const { managerRef, paneLayoutRevision, paneTitlesRef, savedLayout, setPaneTitles } = controller
+export function useHostPaneTitleSync(controller: TerminalPaneMountedController): void {
+  const { terminalManager, paneLayoutRevision, paneTitlesRef, savedLayout, setPaneTitles } =
+    controller
   useEffect(() => {
-    const manager = managerRef.current
-    if (!manager) {
+    if (!terminalManager) {
       return
     }
     const updates = hostPaneTitleUpdates({
       layout: savedLayout,
-      panes: manager.getPanes(),
+      panes: terminalManager.getPanes(),
       shownTitles: paneTitlesRef.current
     })
     if (updates.size === 0) {
@@ -63,5 +63,5 @@ export function useHostPaneTitleSync(controller: TerminalPaneLayoutController): 
     // The store already holds the owner's layout, so nothing is persisted or pushed back.
     paneTitlesRef.current = apply(paneTitlesRef.current)
     setPaneTitles(apply)
-  }, [managerRef, paneLayoutRevision, paneTitlesRef, savedLayout, setPaneTitles])
+  }, [terminalManager, paneLayoutRevision, paneTitlesRef, savedLayout, setPaneTitles])
 }

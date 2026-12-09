@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { EMPTY_LAYOUT } from './layout-serialization'
 import { useAppStore } from '../../store'
 import { useLinkRoutingPreferenceDialog } from '@/components/link-routing-preference-dialog'
 import { isWindowsUserAgent } from './pane-helpers'
@@ -7,7 +8,7 @@ import { useTerminalPaneStoreActions } from './use-terminal-pane-store-actions'
 import type { TerminalPaneChatController } from './use-terminal-pane-chat-state'
 
 export function useTerminalPaneStoreBindings(controller: TerminalPaneChatController) {
-  const { expectedLayoutLeafIds, isVisible, measureWhileHidden, restoredLayout, tabId } = controller
+  const { expectedLayoutLeafIds, isVisible, measureWhileHidden, tabId } = controller
   const {
     clearRuntimePaneTitle,
     clearTabPtyId,
@@ -25,7 +26,8 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
   } = useTerminalPaneStoreActions()
   const expectedLayoutLeafIdsAttr =
     expectedLayoutLeafIds.length > 0 ? expectedLayoutLeafIds.join(' ') : undefined
-  const initialLayoutRef = useRef(restoredLayout)
+  const initialLayoutRef = useRef(EMPTY_LAYOUT)
+  const failedScrollbackRefs = useRef<ReadonlySet<string> | undefined>(undefined)
   const settings = useAppStore((store) => store.settings)
   const requestLinkRoutingPreference = useLinkRoutingPreferenceDialog()
   const keybindings = useAppStore((store) => store.keybindings)
@@ -40,15 +42,13 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
   const [sessionRestoredBannerPaneIds, setSessionRestoredBannerPaneIds] = useState<
     Map<number, SessionRestoredBannerReason>
   >(() => new Map())
-  const [issueCommandSplit] = useState(
-    () => useAppStore.getState().pendingIssueCommandSplitByTabId[tabId]
-  )
 
   return {
     setTabLayout,
     setTabLocalOnlyScrollback,
     expectedLayoutLeafIdsAttr,
     initialLayoutRef,
+    failedScrollbackRefs,
     updateTabTitle,
     setRuntimePaneTitle,
     clearRuntimePaneTitle,
@@ -69,7 +69,6 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
     sessionRestoredBannerPaneIds,
     setSessionRestoredBannerPaneIds,
     consumeTabStartupCommand,
-    issueCommandSplit,
     consumeTabIssueCommandSplit
   }
 }

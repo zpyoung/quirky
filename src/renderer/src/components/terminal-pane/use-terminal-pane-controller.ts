@@ -26,15 +26,16 @@ export function useTerminalPaneController(props: TerminalPaneProps) {
   const store = Object.assign(chat, useTerminalPaneStoreBindings(chat))
   const startup = Object.assign(store, useTerminalPaneStartupActions(store))
   const layout = Object.assign(startup, useTerminalPaneLayoutPersistence(startup))
-  useHostPaneTitleSync(layout)
   const bindings = Object.assign(layout, useTerminalPaneLayoutBindings(layout))
   const close = Object.assign(bindings, useTerminalPaneCloseActions(bindings))
-  useTerminalPaneLifecycleStage(close)
-  const reconciliation = Object.assign(close, useTerminalPaneReconciliation(close))
+  const terminalManager = useTerminalPaneLifecycleStage(close)
+  const mounted = Object.assign(close, { terminalManager })
+  useHostPaneTitleSync(mounted)
+  const reconciliation = Object.assign(mounted, useTerminalPaneReconciliation(mounted))
   // Switch point: the mounted tab follows main's pane tree. A build constant, so the hook order is fixed.
   if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- SAFETY: the condition is a compile-time constant.
-    useLayoutOwnerPaneTree(close)
+    useLayoutOwnerPaneTree(mounted)
   }
   useTerminalPaneGlobalListeners(reconciliation)
   useTerminalPanePasteListeners(reconciliation)

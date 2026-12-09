@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { IDisposable } from '@xterm/xterm'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal-scrollback-policy'
 import { applyTerminalAppearance } from './terminal-appearance'
@@ -18,9 +19,9 @@ import { useTerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs
 import { listenForHibernatedAgentWake } from './hibernated-agent-wake-listener'
 
 /** Coordinates mount, visibility, and live appearance effects for terminal panes. */
-export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): void {
+export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): PaneManager | null {
   const refs = useTerminalPaneLifecycleRefs()
-  useTerminalPaneMountLifecycle(deps, refs)
+  const manager = useTerminalPaneMountLifecycle(deps, refs)
 
   const terminalScrollbackRows = normalizeDesktopTerminalScrollbackRows(
     deps.settings?.terminalScrollbackRows
@@ -46,6 +47,9 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): vo
       isVisible: deps.isVisible
     }
     deps.isVisibleRef.current = deps.isVisible
+    if (!manager) {
+      return
+    }
     const resumedFromHidden = isTerminalPaneVisibilityResume({
       previousIsVisible,
       isVisible: deps.isVisible
@@ -68,6 +72,7 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): vo
     deps.isVisible,
     deps.isVisibleRef,
     deps.panePtyBindingsRef,
+    manager,
     deps.tabId,
     refs.previousVisibleForReconcileRef
   ])
@@ -91,13 +96,13 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): vo
   }, [deps.isActive, deps.isVisible, deps.managerRef, deps.panePtyBindingsRef])
 
   useEffect(() => {
-    const manager = deps.managerRef.current
+    const currentManager = manager
     const currentSettings = deps.settingsRef.current
-    if (!manager || !deps.settings || !currentSettings) {
+    if (!currentManager || !deps.settings || !currentSettings) {
       return
     }
     applyTerminalAppearance(
-      manager,
+      currentManager,
       currentSettings,
       systemPrefersDarkRef.current,
       deps.paneTransportsRef.current,
@@ -109,7 +114,7 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): vo
     deps.settings,
     deps.systemPrefersDark,
     deps.effectiveMacOptionAsAlt,
-    deps.managerRef,
+    manager,
     deps.settingsRef,
     deps.paneTransportsRef,
     deps.effectiveMacOptionAsAltRef,
@@ -119,21 +124,17 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): vo
   ])
 
   useEffect(() => {
-    deps.managerRef.current?.setTerminalGpuAcceleration(
-      deps.settings?.terminalGpuAcceleration ?? 'auto'
-    )
-  }, [deps.settings?.terminalGpuAcceleration, deps.managerRef])
+    manager?.setTerminalGpuAcceleration(deps.settings?.terminalGpuAcceleration ?? 'auto')
+  }, [deps.settings?.terminalGpuAcceleration, manager])
 
   useEffect(() => {
-    const manager = deps.managerRef.current
     if (!manager) {
       return
     }
     applyTerminalScrollbackRowsToMountedPanes(manager, terminalScrollbackRows)
-  }, [deps.managerRef, terminalScrollbackRows])
+  }, [manager, terminalScrollbackRows])
 
   useEffect(() => {
-    const manager = deps.managerRef.current
     if (!manager) {
       return
     }
@@ -150,7 +151,8 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): vo
         refs.mouseHideDisposablesRef.current.delete(pane.id)
       }
     }
-  }, [deps.settings?.terminalMouseHideWhileTyping, deps.managerRef, refs.mouseHideDisposablesRef])
+  }, [deps.settings?.terminalMouseHideWhileTyping, manager, refs.mouseHideDisposablesRef])
+  return manager
 }
 
 type IDisposableWithVisibility = IDisposable & {
