@@ -10,11 +10,11 @@ import {
 type HookReviewTerminalHost = Pick<
   AutomationRunTerminalHost,
   'getTerminalHandleForPaneKey' | 'waitForTerminal'
-> & {
-  getTerminalPtyIdForHandle(handle: string): string | null
-  readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown'
-  closeTerminal(handle: string): Promise<unknown>
-}
+> &
+  Parameters<typeof runOwnHandle>[0] & {
+    readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown'
+    closeTerminal(handle: string): Promise<unknown>
+  }
 
 async function isStillOnHookReview(
   runtime: HookReviewTerminalHost,

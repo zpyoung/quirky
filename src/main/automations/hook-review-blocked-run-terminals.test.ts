@@ -34,6 +34,7 @@ describe('closeEarlierHookReviewRunTerminals', () => {
           // A cold restore put a new process in the 'restored' pane.
           getTerminalPtyIdForHandle: (handle) =>
             handle === 'restored' ? 'pty-restored-new' : `pty-${handle}`,
+          getPtyLivenessVerdict: () => null,
           readTerminalClientUse: (ptyId) =>
             ptyId === 'pty-typed' ? 'used' : ptyId === 'pty-unknown' ? 'unknown' : 'unused',
           waitForTerminal: async (handle) =>

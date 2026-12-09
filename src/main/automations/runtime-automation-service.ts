@@ -20,6 +20,7 @@ import {
 } from './runtime-terminal-run-observer'
 import { closeEarlierHookReviewRunTerminals } from './hook-review-blocked-run-terminals'
 import { automationSystemSettled } from './automation-wake-settle'
+import { runPaneKeepsRunPty } from './run-terminal-workspace-session'
 
 const MAX_REMEMBERED_LAUNCHES = 256
 
@@ -102,6 +103,7 @@ function bindHeadlessRunTerminalRetention(
     terminalClientUse: (run) =>
       run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown',
     runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
+    runPaneKept: (run) => runPaneKeepsRunPty(store, run),
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
         ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
@@ -148,7 +150,7 @@ function bindHeadlessRunTerminalRetention(
     },
     inAutomationLane: (automationId, operation) =>
       service.runInAutomationLane(automationId, operation),
-    forgetRunTerminal: async (run) => {
+    forgetRunTerminal: async (run, keepPane) => {
       // A run still dispatched had its agent exit without a result, proven by its idle shell.
       const unfinished = run.status === 'dispatched'
       await service.markDispatchResult({
@@ -157,8 +159,7 @@ function bindHeadlessRunTerminalRetention(
         error: unfinished
           ? (run.error ?? 'The agent exited without reporting completion.')
           : run.error,
-        terminalSessionId: null,
-        terminalPaneKey: null,
+        ...(keepPane ? {} : { terminalSessionId: null, terminalPaneKey: null }),
         terminalPtyId: null
       })
     }
