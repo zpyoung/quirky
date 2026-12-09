@@ -1,4 +1,5 @@
 import type { BrowserNetworkTunnelOpen } from '../../shared/browser-network-tunnel-protocol'
+import { runtimeHostKeyFingerprint } from '../ipc/runtime-environments/runtime-environment-host-key'
 import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connection'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../shared/workspace-ports-runtime-capabilities'
 import { PairedRuntimeBrowserNetworkTransport } from '../browser/paired-runtime-browser-network-transport'
@@ -23,6 +24,8 @@ export class PairedPortForwardTunnel {
 
   constructor(
     readonly environmentId: string,
+    /** The server these forwards were made for; a re-pair to another machine is never dialed. */
+    readonly hostKeyFingerprint: string,
     private readonly resolveConnection: () => Promise<PairedRuntimeConnection>
   ) {}
 
@@ -88,6 +91,9 @@ export class PairedPortForwardTunnel {
     const connection = await this.resolveConnection()
     if (this.disposed || this.generation !== generation) {
       throw new Error('Port forward tunnel was reset during startup')
+    }
+    if (runtimeHostKeyFingerprint(connection.hostPublicKeyB64) !== this.hostKeyFingerprint) {
+      throw new Error('This server was paired with another machine since its ports were forwarded.')
     }
     this.outboundMemory ??= outboundMemoryBudgets.acquire(this.environmentId)
     if (!this.outboundMemory) {

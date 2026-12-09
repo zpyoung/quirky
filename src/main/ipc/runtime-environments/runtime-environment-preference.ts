@@ -42,7 +42,9 @@ export function readSettingsWithRuntimeEnvironmentPreference(
 
 export function watchRuntimeEnvironmentPreference(
   store: PreferenceStore,
-  userDataPath: string
+  userDataPath: string,
+  /** Runs after each registry change, once the Active Server preference is reconciled. */
+  onRegistryChanged?: () => void | Promise<void>
 ): () => void {
   const registryName = basename(getEnvironmentStorePath(userDataPath))
   const repairPreference = (): void => {
@@ -51,6 +53,9 @@ export function watchRuntimeEnvironmentPreference(
     } catch (error) {
       console.warn('[runtime-environments] Active Server preference repair failed:', error)
     }
+    void Promise.resolve(onRegistryChanged?.()).catch((error: unknown) => {
+      console.warn('[runtime-environments] Registry change handler failed:', error)
+    })
   }
   // Reconcile changes made while the native watch was being installed.
   const initialCheck = setImmediate(repairPreference)

@@ -36,11 +36,12 @@ import { registerQuirkydRuntimeMaintenanceHandlers } from './quirkyd-runtime-mai
 import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
 import { clearManagedServerNotes } from './runtime-environment-managed-tunnel'
 import { reconcileOrphanedRuntimeSessions } from './runtime-environment-session-reconcile'
+import { readSavedRuntimeEnvironmentIds } from './runtime-environment-saved-ids'
 import { registerRuntimeSshAccessHandlers } from '../runtime-ssh-access-handlers'
 import { retirePairedRuntimeBrowserClientHostEnvironment } from '../../browser/paired-runtime-browser-client-host-runtime'
 import { registerRuntimeEnvironmentBrowserClientHostHandler } from './runtime-environment-browser-client-host-handler'
 import {
-  closePortForwardsOfRemovedEnvironments,
+  forgetPortForwardsOfRemovedEnvironments,
   registerRuntimeEnvironmentPortForwardHandlers
 } from './runtime-environment-port-forward-handlers'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './runtime-environment-capability-evidence'
@@ -120,7 +121,9 @@ let stopPreferenceWatch: (() => void) | undefined
 
 export function registerRuntimeEnvironmentHandlers(store: Store): void {
   stopPreferenceWatch?.()
-  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath())
+  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), () =>
+    forgetPortForwardsOfRemovedEnvironments(readSavedRuntimeEnvironmentIds(getUserDataPath()))
+  )
   for (const pending of pendingSubscriptions.values()) {
     pending.close()
   }
@@ -133,7 +136,6 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
   }
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
   reconcileOrphanedRuntimeSessions(store, getUserDataPath())
-  void closePortForwardsOfRemovedEnvironments(getUserDataPath())
 
   registerRuntimeEnvironmentConnectivityHandlers({
     store,
@@ -144,7 +146,7 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     getUserDataPath,
     getSettings: () => store.getSettings()
   })
-  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath })
+  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
   registerRuntimeEnvironmentRecoveryHandler()
   registerRuntimeEnvironmentRepairHandler({
     getUserDataPath,

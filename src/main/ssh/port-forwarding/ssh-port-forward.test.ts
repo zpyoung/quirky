@@ -92,9 +92,10 @@ function getLastMockServer() {
     | undefined
 }
 
-vi.mock('net', () => {
+vi.mock('node:net', () => {
   return {
-    createServer: vi.fn().mockImplementation((connectionHandler) => {
+    createServer: vi.fn().mockImplementation((...args: unknown[]) => {
+      const connectionHandler = args.find((arg) => typeof arg === 'function')
       const listeners = new Map<string, (...args: unknown[]) => void>()
       let boundPort = 0
       const server = {

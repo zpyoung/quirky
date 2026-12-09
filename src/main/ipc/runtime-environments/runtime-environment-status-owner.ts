@@ -13,6 +13,7 @@ import { RuntimeHostStatusOwner } from '../../../shared/runtime-host-status-owne
 import type { RuntimeStatus } from '../../../shared/runtime-types'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
+  type RuntimeHostStatusSnapshot,
   runtimeHostStatusError,
   runtimeHostStatusFailure,
   type RuntimeHostStatusResponse
@@ -27,10 +28,12 @@ import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environment-
 import { runtimeEnvironmentChangedFailure } from './runtime-environment-revision-guard'
 import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-tunnel'
 
-const statusListeners = new Set<() => void>()
+const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 
 /** Main's own readers of server status, alongside the windows it is sent to. */
-export function onRuntimeEnvironmentStatusPublished(listener: () => void): () => void {
+export function onRuntimeEnvironmentStatusPublished(
+  listener: (snapshot: RuntimeHostStatusSnapshot) => void
+): () => void {
   statusListeners.add(listener)
   return () => statusListeners.delete(listener)
 }
@@ -158,7 +161,7 @@ export function createRuntimeEnvironmentStatusOwner(
         }
       }
       for (const listener of statusListeners) {
-        listener()
+        listener(snapshot)
       }
     }
   })
