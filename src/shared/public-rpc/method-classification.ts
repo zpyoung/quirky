@@ -139,7 +139,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
 export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   // Namespaces a hand-written CLI family already wraps.
   'accounts.': legacy('account'),
-  'agent.': legacy('agent'), // Includes the session-ID send and receipt wait.
+  'agent.': legacy('agent'),
   'agentTeams.': legacy('claude-teams'),
   'aiVault.': legacy('search'),
   'ask.': legacy('ask'),

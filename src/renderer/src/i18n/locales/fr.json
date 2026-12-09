@@ -18,6 +18,7 @@
     "unavailable": "Cette CLI ne peut plus être mise à jour ici. Vérifiez son installation.",
     "failed": "La mise à jour de la CLI n’a pas abouti.",
     "updated": "{{agent}} est à jour sur {{host}}",
+    "updatedVersion": "{{agent}} a été mis à jour sur {{host}}",
     "failedOnHost": "La mise à jour de {{agent}} n’a pas abouti sur {{host}}"
   },
   "app": {

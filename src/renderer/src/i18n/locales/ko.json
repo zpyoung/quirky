@@ -18,6 +18,7 @@
     "unavailable": "이 CLI는 여기서 더 이상 업데이트할 수 없습니다. 설치 상태를 확인하세요.",
     "failed": "CLI 업데이트를 완료하지 못했습니다.",
     "updated": "{{host}}의 {{agent}}가 최신 버전입니다",
+    "updatedVersion": "{{host}}의 {{agent}}가 업데이트되었습니다",
     "failedOnHost": "{{host}}에서 {{agent}} 업데이트를 완료하지 못했습니다"
   },
   "app": {

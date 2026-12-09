@@ -4,9 +4,12 @@ import {
   AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
-  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from '../../../shared/agent-cli-update'
+import {
+  AgentCliUpdateCheckResultSchema,
+  AgentCliUpdateRunResultSchema
+} from '../../../shared/rpc-contract/agent-cli-update-results'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
@@ -127,19 +130,15 @@ function readHost(entry: HostState, force = false): Promise<void> | undefined {
   if (!host.online || (!force && Date.now() - entry.checkedAt < OPEN_REFRESH_MS)) {
     return entry.check
   }
-  entry.check ??= callHostRoute<AgentCliUpdateCheckResult>(
-    host.route,
-    'agentCliUpdate.check',
-    undefined,
-    {
-      timeoutMs: 35_000,
-      expectedEnvironmentRuntimeId: host.runtimeId
-    }
-  )
-    .then(({ updates, updating }) => {
+  entry.check ??= callHostRoute<unknown>(host.route, 'agentCliUpdate.check', undefined, {
+    timeoutMs: 35_000,
+    expectedEnvironmentRuntimeId: host.runtimeId
+  })
+    .then((response) => {
       if (hosts.get(host.key) !== entry || entry.revision !== revision) {
         return
       }
+      const { updates, updating } = AgentCliUpdateCheckResultSchema.parse(response)
       // The check doesn't probe a CLI while its updater is replacing it.
       const pending = updating && entry.updates.find(({ agent }) => agent === updating)
       entry.updates = pending ? [...updates, pending] : updates
@@ -232,7 +231,7 @@ export async function updateAgentCliOnHost(
   publish()
   let result: AgentCliUpdateRunResult
   try {
-    result = await callHostRoute(
+    const response = await callHostRoute<unknown>(
       route,
       'agentCliUpdate.run',
       { agent },
@@ -241,6 +240,11 @@ export async function updateAgentCliOnHost(
         expectedEnvironmentRuntimeId: runtimeId
       }
     )
+    const parsed = AgentCliUpdateRunResultSchema.safeParse(response)
+    if (!parsed.success) {
+      throw new Error('Host returned an invalid agent CLI update result.')
+    }
+    result = parsed.data
   } catch (error) {
     result = {
       ok: false,

@@ -176,6 +176,10 @@ Use the same `--environment` and caller for both commands. Use the send's reques
 not the session ID. A busy chat queues the message unless you use `--now` to steer the current
 turn. Terminal agents handle queued input in their own TUI, and `--now` is not supported for them.
 
+Quirky names the sending agent when the command comes from a verified chat session. A session
+can't send a message to itself. The avatar uses its separate `agent.message` action, which
+doesn't issue the CLI receipt that `agent wait` reads.
+
 `done` means the chat turn ended, even if it failed or was cancelled. On a terminal, it means
 Quirky observed the prompt's turn start and then terminal idle; read the output to check the
 answer. If Quirky can't correlate a terminal turn, it won't claim the agent is done. Exit codes:

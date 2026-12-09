@@ -24,6 +24,16 @@ export const AGENT_CLI_UPDATE_AGENTS = [
 
 export type AgentCliUpdateAgent = (typeof AGENT_CLI_UPDATE_AGENTS)[number]
 
+export const AGENT_CLI_UPDATE_INSTRUCTIONS = {
+  codex: 'https://developers.openai.com/codex/cli/',
+  kimi: 'https://moonshotai.github.io/kimi-code/',
+  hermes: 'https://hermes-agent.nousresearch.com/docs/',
+  aug: 'https://docs.augmentcode.com/cli/setup-auggie/install-auggie',
+  'qwen-code': 'https://qwenlm.github.io/qwen-code-docs/',
+  devin: 'https://devin.ai/cli',
+  dsh: 'https://deepseek-harness.github.io/deepseek-harness/'
+} as const satisfies Partial<Record<AgentCliUpdateAgent, string>>
+
 export type AgentCliUpdate = {
   agent: AgentCliUpdateAgent
   installedVersion: string
@@ -40,7 +50,7 @@ export type AgentCliUpdateCheckResult = {
 }
 
 export type AgentCliUpdateRunResult =
-  | { ok: true }
+  | { ok: true; verification?: 'version_changed' }
   | {
       ok: false
       reason: 'busy' | 'not_available' | 'timed_out' | 'unverified' | 'failed'

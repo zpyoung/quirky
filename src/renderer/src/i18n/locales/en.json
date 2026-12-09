@@ -18,6 +18,7 @@
     "unavailable": "This CLI can no longer update here. Check its install.",
     "failed": "The CLI update could not finish.",
     "updated": "{{agent}} is up to date on {{host}}",
+    "updatedVersion": "{{agent}} updated on {{host}}",
     "failedOnHost": "{{agent}} update did not finish on {{host}}"
   },
   "csv": {

@@ -44,7 +44,15 @@ async function runUpdate(group: AgentCliUpdateGroup, row: AgentCliUpdate): Promi
   if (result.ok) {
     toast.dismiss(`agent-cli-update:${group.key}:${row.agent}`)
     toast.success(
-      translate('agentCliUpdate.updated', '{{agent}} is up to date on {{host}}', { agent, host })
+      result.verification === 'version_changed'
+        ? translate('agentCliUpdate.updatedVersion', '{{agent}} updated on {{host}}', {
+            agent,
+            host
+          })
+        : translate('agentCliUpdate.updated', '{{agent}} is up to date on {{host}}', {
+            agent,
+            host
+          })
     )
     return
   }

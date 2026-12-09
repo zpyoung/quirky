@@ -35,9 +35,10 @@ type Settings = Parameters<typeof resolveHostStructuredAgentLaunchEnvironment>[1
   Partial<Pick<GlobalSettings, 'disabledTuiAgents'>>
 
 type PersonalCli = { program: string; realPath: string; env: Record<string, string>; cwd: string }
-type ReleaseState = { cli: PersonalCli; installed: string; latest: string }
+type ReleaseState = { cli: PersonalCli; installed: string; latest: string | null }
 type VersionRead = { stamp: string; version: string | null; expiresAt: number }
 
+const VERSION_PROBE_CACHE_MS = 5 * 60_000
 const probes = new PrioritySemaphore(3)
 const versions = new Map<AgentCliUpdateAgent, VersionRead>()
 const checks = new Map<AgentCliUpdateAgent, Promise<AgentCliUpdate | null>>()
@@ -96,8 +97,8 @@ async function installedVersion(
     cli,
     AGENT_CLI_UPDATE_DEFINITIONS[agent].parseVersion
   )
-  // Some install managers keep the launcher unchanged between releases.
-  versions.set(agent, { stamp, version, expiresAt: Date.now() + 10_000 })
+  // Share probes across callers; an actual file replacement still invalidates the stamp.
+  versions.set(agent, { stamp, version, expiresAt: Date.now() + VERSION_PROBE_CACHE_MS })
   return version
 }
 
@@ -126,7 +127,7 @@ async function readReleaseState(
     cli.realPath,
     cli.env
   )
-  return latest ? { cli, installed, latest } : null
+  return { cli, installed, latest }
 }
 
 function updatePlan(agent: AgentCliUpdateAgent, state: ReleaseState): AgentCliUpdatePlan {
@@ -143,7 +144,7 @@ async function readUpdate(
   settings: Settings
 ): Promise<AgentCliUpdate | null> {
   const state = await readReleaseState(agent, settings, false)
-  if (!state || compareAppVersions(state.installed, state.latest) >= 0) {
+  if (!state?.latest || compareAppVersions(state.installed, state.latest) >= 0) {
     return null
   }
   const plan = updatePlan(agent, state)
@@ -199,7 +200,7 @@ async function updateAgentCli(
   if (!before) {
     return { ok: false, reason: 'not_available' }
   }
-  if (compareAppVersions(before.installed, before.latest) >= 0) {
+  if (before.latest && compareAppVersions(before.installed, before.latest) >= 0) {
     return { ok: true }
   }
   const plan = updatePlan(agent, before)
@@ -223,16 +224,26 @@ async function updateAgentCli(
   agentModelCatalogStore.expireAgent(agent)
   // The updater may replace a different PATH entry, or return a failure after it installed.
   const after = await readReleaseState(agent, settings, true)
-  if (after && compareAppVersions(after.installed, after.latest) >= 0) {
+  const cleanExit = result.code === 0 && !result.timedOut
+  if (after?.latest && compareAppVersions(after.installed, after.latest) >= 0) {
     return { ok: true }
   }
+  if (
+    after &&
+    !after.latest &&
+    cleanExit &&
+    compareAppVersions(after.installed, before.installed) !== 0
+  ) {
+    return { ok: true, verification: 'version_changed' }
+  }
   const output = stripAnsiEscapeSequences(`${result.stdout}\n${result.stderr}`).trim()
+  const version = after
+    ? `${after.cli.program}: ${after.installed}${after.latest ? ` (latest: ${after.latest})` : ''}`
+    : null
   return {
     ok: false,
-    reason: result.timedOut ? 'timed_out' : !after && result.code === 0 ? 'unverified' : 'failed',
-    output: after
-      ? `${output ? `${output}\n\n` : ''}${after.cli.program}: ${after.installed} (latest: ${after.latest})`
-      : output
+    reason: result.timedOut ? 'timed_out' : cleanExit && !after?.latest ? 'unverified' : 'failed',
+    output: [output, version].filter(Boolean).join('\n\n')
   }
 }
 

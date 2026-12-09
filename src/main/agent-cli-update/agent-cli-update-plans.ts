@@ -1,6 +1,9 @@
 import { compareAppVersions, parseCliVersion } from '../../shared/app-version'
 import { parseCodexCliVersion } from '../../shared/codex-cli-installation'
-import type { AgentCliUpdateAgent } from '../../shared/agent-cli-update'
+import {
+  AGENT_CLI_UPDATE_INSTRUCTIONS,
+  type AgentCliUpdateAgent
+} from '../../shared/agent-cli-update'
 
 export type AgentCliUpdatePlan =
   | { kind: 'update'; args: readonly string[] }
@@ -21,7 +24,10 @@ const QWEN_UPDATE_SINCE = '0.20.0'
 
 const update = { kind: 'update', args: ['update'] } as const
 const upgrade = { kind: 'update', args: ['upgrade'] } as const
-const instructions = (url: string): AgentCliUpdatePlan => ({ kind: 'instructions', url })
+const instructions = (agent: keyof typeof AGENT_CLI_UPDATE_INSTRUCTIONS): AgentCliUpdatePlan => ({
+  kind: 'instructions',
+  url: AGENT_CLI_UPDATE_INSTRUCTIONS[agent]
+})
 const npm = (name: string): AgentCliReleaseSource => ({ kind: 'npm', name })
 
 type Definition = {
@@ -37,9 +43,7 @@ export const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, Definitio
     parseVersion: parseCodexCliVersion,
     release: { kind: 'codex' },
     plan: (version) =>
-      compareAppVersions(version, CODEX_UPDATE_SINCE) >= 0
-        ? update
-        : instructions('https://developers.openai.com/codex/cli/')
+      compareAppVersions(version, CODEX_UPDATE_SINCE) >= 0 ? update : instructions('codex')
   },
   grok: { release: npm('@xai-official/grok'), plan: update },
   opencode: {
@@ -55,7 +59,7 @@ export const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, Definitio
     plan: (version) =>
       compareAppVersions(version, KIMI_CODE_SINCE) >= 0
         ? { kind: 'update', args: ['update', '--yes'] }
-        : instructions('https://moonshotai.github.io/kimi-code/')
+        : instructions('kimi')
   },
   cursor: {
     parseVersion: (output) => parseCliVersion(output)?.split('-')[0] ?? null,
@@ -65,12 +69,12 @@ export const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, Definitio
   hermes: {
     release: { kind: 'github', repo: 'NousResearch/hermes-agent' },
     // Its updater restarts the gateways that serve open chats.
-    plan: { kind: 'command', command: 'hermes update' }
+    plan: instructions('hermes')
   },
   goose: { release: { kind: 'github', repo: 'aaif-goose/goose' }, plan: update },
   aug: {
     release: npm('@augmentcode/auggie'),
-    plan: instructions('https://docs.augmentcode.com/cli/setup-auggie/install-auggie')
+    plan: instructions('aug')
   },
   kilo: { release: npm('@kilocode/cli'), plan: upgrade },
   'mimo-code': { release: npm('@mimo-ai/cli'), plan: upgrade },
@@ -78,20 +82,18 @@ export const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, Definitio
     release: npm('@qwen-code/qwen-code'),
     // Older Qwen treats the word "update" as an agent prompt.
     plan: (version) =>
-      compareAppVersions(version, QWEN_UPDATE_SINCE) >= 0
-        ? update
-        : instructions('https://qwenlm.github.io/qwen-code-docs/')
+      compareAppVersions(version, QWEN_UPDATE_SINCE) >= 0 ? update : instructions('qwen-code')
   },
   devin: {
     release: { kind: 'acp', id: 'devin' },
-    plan: { kind: 'command', command: 'devin update' }
+    plan: instructions('devin')
   },
   codebuddy: { release: npm('@tencent-ai/codebuddy-code'), plan: update },
   antigravity: { command: 'agy', release: { kind: 'agy' }, plan: update },
   dsh: {
     command: 'dsh',
     release: npm('@deepseek-ai/dsh'),
-    plan: instructions('https://deepseek-harness.github.io/deepseek-harness/')
+    plan: instructions('dsh')
   }
 }
 

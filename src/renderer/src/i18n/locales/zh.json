@@ -18,6 +18,7 @@
     "unavailable": "此处已无法更新此 CLI。请检查安装。",
     "failed": "未能完成 CLI 更新。",
     "updated": "{{host}} 上的 {{agent}} 已是最新版本",
+    "updatedVersion": "{{host}} 上的 {{agent}} 已更新",
     "failedOnHost": "未能在 {{host}} 上完成 {{agent}} 更新"
   },
   "app": {

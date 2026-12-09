@@ -1,9 +1,8 @@
 import { z } from 'zod'
 import { isValidAppVersion } from '../../shared/app-version'
-import { claudeUpdateChannel, CLAUDE_MANAGED_RUNTIME } from '../claude/claude-managed-runtime'
-import { CODEX_MANAGED_RUNTIME } from '../codex/codex-managed-runtime'
+import { claudeUpdateChannel, readClaudePublishedVersion } from '../claude/claude-managed-runtime'
 import { getMainHttpClient } from '../network/http-client'
-import type { AgentCliReleaseSource } from './agent-cli-update-plans'
+import { homebrewCliUpdate, type AgentCliReleaseSource } from './agent-cli-update-plans'
 
 const RELEASE_TIMEOUT_MS = 10_000
 const REFRESH_MS = 60 * 60_000
@@ -12,7 +11,10 @@ const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/reg
 const AGY_MANIFESTS =
   'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
 const VERSION = z.object({ version: z.string().refine(isValidAppVersion) })
-const TAG = z.object({ tag_name: z.string().regex(/^v?\d+\.\d+\.\d+$/) })
+const TAG = z.object({ tag_name: z.string() })
+const BREW_FORMULA = z.object({
+  versions: z.object({ stable: z.string().refine(isValidAppVersion) })
+})
 const ACP_RELEASES = z.object({
   agents: z.array(z.object({ id: z.string(), version: z.unknown() }))
 })
@@ -64,13 +66,21 @@ function npmRelease(name: string, tag = 'latest'): Promise<string | null> {
   return versionAt(`https://registry.npmjs.org/${name.replace('/', '%2f')}/${tag}`)
 }
 
-async function managedRelease(runtime: typeof CLAUDE_MANAGED_RUNTIME): Promise<string | null> {
-  try {
-    await runtime.refreshPin?.(AbortSignal.timeout(RELEASE_TIMEOUT_MS))
-  } catch {
-    // A provider outage doesn't discard the cached release.
+function githubRelease(repo: string, tagPrefix = 'v'): Promise<string | null> {
+  const url = `https://api.github.com/repos/${repo}/releases/latest`
+  return cachedRelease(url, async () => {
+    const { tag_name: tag } = TAG.parse(await fetchJson(url))
+    const version = tag.startsWith(tagPrefix) ? tag.slice(tagPrefix.length) : tag
+    return /^\d+\.\d+\.\d+$/.test(version) ? version : null
+  })
+}
+
+function brewRelease(keg: string, cask: boolean): Promise<string | null> {
+  const url = `https://formulae.brew.sh/api/${cask ? 'cask' : 'formula'}/${encodeURIComponent(keg)}.json`
+  if (!cask) {
+    return cachedRelease(url, async () => BREW_FORMULA.parse(await fetchJson(url)).versions.stable)
   }
-  return runtime.pin()?.version ?? null
+  return versionAt(url)
 }
 
 export async function latestAgentCliRelease(
@@ -80,26 +90,35 @@ export async function latestAgentCliRelease(
 ): Promise<string | null> {
   switch (source.kind) {
     case 'claude': {
+      const brew = homebrewCliUpdate(realPath)
+      if (brew?.cask && (brew.keg === 'claude-code' || brew.keg === 'claude-code@latest')) {
+        return brewRelease(brew.keg, true)
+      }
+      const channel = await claudeUpdateChannel(env)
       if (realPath.includes('/node_modules/')) {
-        return npmRelease('@anthropic-ai/claude-code', await claudeUpdateChannel(env))
+        return npmRelease('@anthropic-ai/claude-code', channel)
       }
-      // The non-@latest cask follows stable even if Claude's own settings say latest.
-      if (realPath.includes('/Caskroom/claude-code/')) {
-        const url = 'https://formulae.brew.sh/api/cask/claude-code.json'
-        return versionAt(url)
-      }
-      return managedRelease(CLAUDE_MANAGED_RUNTIME)
+      return cachedRelease(`claude:${channel}`, async () => {
+        const version = await readClaudePublishedVersion(
+          channel,
+          AbortSignal.timeout(RELEASE_TIMEOUT_MS)
+        )
+        return isValidAppVersion(version) ? version : null
+      })
     }
-    case 'codex':
-      return managedRelease(CODEX_MANAGED_RUNTIME)
+    case 'codex': {
+      const brew = homebrewCliUpdate(realPath)
+      if (brew?.keg === 'codex') {
+        return brewRelease(brew.keg, brew.cask)
+      }
+      return realPath.includes('/node_modules/')
+        ? npmRelease('@openai/codex')
+        : githubRelease('openai/codex', 'rust-v')
+    }
     case 'npm':
       return npmRelease(source.name, source.tag)
-    case 'github': {
-      const url = `https://api.github.com/repos/${source.repo}/releases/latest`
-      return cachedRelease(url, async () =>
-        TAG.parse(await fetchJson(url)).tag_name.replace(/^v/, '')
-      )
-    }
+    case 'github':
+      return githubRelease(source.repo)
     case 'acp':
       return cachedRelease(`acp:${source.id}`, async () => {
         const registry = ACP_RELEASES.parse(await fetchJson(ACP_REGISTRY))

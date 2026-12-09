@@ -124,3 +124,53 @@ it('reports a stalled updater and allows retry without calling a still-behind cl
     updates: [{ agent: 'claude' }]
   })
 })
+
+it.each(['claude', 'codex'] as const)(
+  'verifies a changed personal %s install when release metadata is unavailable',
+  async (agent) => {
+    await executable(join(fake.path, agent))
+    const enabled = { disabledTuiAgents: ALL_TUI_AGENTS.filter((entry) => entry !== agent) }
+    fake.latest.mockResolvedValue(null)
+    fake.update.mockResolvedValueOnce({ code: 0, stdout: '', stderr: '', timedOut: false })
+    await expect(runAgentCliUpdate(agent, enabled)).resolves.toMatchObject({
+      ok: false,
+      reason: 'unverified'
+    })
+
+    fake.update.mockImplementationOnce(async () => {
+      fake.version.mockResolvedValue({ version: '1.1.0' })
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    })
+    await expect(runAgentCliUpdate(agent, enabled)).resolves.toEqual({
+      ok: true,
+      verification: 'version_changed'
+    })
+  }
+)
+
+it('shares version probes across requests for five minutes, but invalidates a replaced binary', async () => {
+  const program = join(fake.path, 'claude')
+  await executable(program)
+  const now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  try {
+    await expect(checkAgentCliUpdates(settings)).resolves.toMatchObject({
+      updates: [{ agent: 'claude', installedVersion: '1.0.0' }]
+    })
+    fake.version.mockResolvedValue({ version: '1.1.0' })
+    clock.mockReturnValue(now + 5 * 60_000 - 1)
+    await expect(checkAgentCliUpdates(settings)).resolves.toMatchObject({
+      updates: [{ agent: 'claude', installedVersion: '1.0.0' }]
+    })
+    clock.mockReturnValue(now + 5 * 60_000)
+    await expect(checkAgentCliUpdates(settings)).resolves.toMatchObject({
+      updates: [{ agent: 'claude', installedVersion: '1.1.0' }]
+    })
+
+    fake.version.mockResolvedValue({ version: '2.0.0' })
+    await writeFile(program, 'new binary')
+    await expect(checkAgentCliUpdates(settings)).resolves.toEqual({ updates: [], updating: null })
+  } finally {
+    clock.mockRestore()
+  }
+})

@@ -18,6 +18,7 @@
     "unavailable": "ここではこの CLI を更新できなくなりました。インストールを確認してください。",
     "failed": "CLI の更新を完了できませんでした。",
     "updated": "{{host}} の {{agent}} は最新です",
+    "updatedVersion": "{{host}} の {{agent}} を更新しました",
     "failedOnHost": "{{host}} の {{agent}} の更新が完了しませんでした"
   },
   "app": {

@@ -3,6 +3,7 @@ import {
   AgentChatSendCheckpointSchema,
   type AgentSendResult
 } from '../../../../shared/agent-send-wait-contract'
+import { formatQuirkySessionAddress } from '../../../../shared/quirky-session-address'
 import { isOrchestrationRetryRequestId } from '../../../../shared/orchestration-retry-request-id'
 import type { AgentSendParams } from '../../../../shared/rpc-contract/agent-send-wait-params'
 import { SendBody } from '../../../../shared/rpc-contract/structured-agent-session-message-params'
@@ -85,6 +86,24 @@ export async function sendToAgent(
       'The agent moved to a different workspace. No message was sent.'
     )
   }
+  const caller = ctx.orchestrationCaller
+  const terminalEvidence = ctx.orchestrationCompatibilityEvidence
+  if (
+    target.quirkySessionId === caller?.quirkySessionId ||
+    (target.kind === 'chat' && target.sessionId === caller?.sessionId) ||
+    (target.kind === 'terminal' &&
+      (target.handle === caller?.terminalHandle ||
+        (!ctx.pairedDeviceId &&
+          terminalEvidence?.terminalHandle === target.handle &&
+          runtime.verifyOrchestrationCompatibilityCaller(terminalEvidence, {
+            currentRuntimeLaunchSufficient: true
+          }) !== null)))
+  ) {
+    throw new InvalidArgumentError('An agent cannot send to its own session. Nothing was sent.')
+  }
+  const text = caller
+    ? `Message from Quirky agent ${formatQuirkySessionAddress(caller.quirkySessionId)}:\n\n${params.text}`
+    : params.text
   const identity = { v: 1, quirkySessionId: target.quirkySessionId, requestId } as const
   let effectPossible = saved !== undefined
   const markEffectPossible = () => {
@@ -123,7 +142,7 @@ export async function sendToAgent(
       const { send } = await sendTerminalInput(
         {
           terminal: target.handle,
-          text: params.text,
+          text,
           enter: true,
           agentPrompt: true,
           client: { id: 'quirky-cli', type: 'desktop' }
@@ -150,7 +169,7 @@ export async function sendToAgent(
   const body = SendBody.safeParse({
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'text', text: params.text }]
+    blocks: [{ type: 'text', text }]
   })
   if (!body.success) {
     throw new InvalidArgumentError('Message is too large. Nothing was sent.')
@@ -203,11 +222,20 @@ export async function sendToAgent(
       callerKey: `agent-send:${orchestrationMutation.callerFingerprint}`,
       admissionOnly: true,
       turn: {
-        body: body.data,
+        body: caller
+          ? {
+              ...body.data,
+              from: {
+                kind: 'agent',
+                senders: [runtime.orchestrationSenderNames.sender(caller.address)],
+                orchestration: null
+              }
+            }
+          : body.data,
         operationId: chat.operationId,
         expectedRuntimeFence: fence,
         delivery: params.now ? 'now' : 'queue',
-        personsMessage: true,
+        ...(!caller ? { personsMessage: true as const } : {}),
         beforeRun
       }
     })

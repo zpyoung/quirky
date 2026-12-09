@@ -18,6 +18,7 @@
     "unavailable": "Ya no se puede actualizar esta CLI aquí. Comprueba la instalación.",
     "failed": "No se pudo completar la actualización de la CLI.",
     "updated": "{{agent}} está al día en {{host}}",
+    "updatedVersion": "{{agent}} se actualizó en {{host}}",
     "failedOnHost": "No se completó la actualización de {{agent}} en {{host}}"
   },
   "app": {
