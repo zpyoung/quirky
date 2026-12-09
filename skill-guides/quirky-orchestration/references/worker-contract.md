@@ -28,6 +28,11 @@ QUIRKY orchestration ask --from <worker_handle> --question "<question>" --option
 QUIRKY orchestration ask --from <worker_handle> --resume <message_id> --timeout-ms 600000
 ```
 
+Each wait defaults to 600000 ms (10 minutes). `--timeout-ms` accepts a positive
+integer up to 1800000 ms (30 minutes); larger values are rejected before creating
+or resuming a question. For decisions that take longer, resume the same question
+after each timeout.
+
 A timeout or disconnect leaves the original question pending. Resume its
 message ID; do not create a duplicate question.
 
@@ -45,6 +50,14 @@ Run it at each natural checkpoint — before starting a new file, after a test
 run — and once more immediately before `worker_done`, so a redirect or a
 cancellation lands before the Task settles. `check` names its caller with
 `--terminal`, never `--from`. Stop checking after `worker_done`.
+
+Process every message in the batch, then acknowledge it with the returned
+`deliveryId`, which also reads the next batch; repeat until `count` is 0. An
+unacknowledged batch replays and hides newer mail:
+
+```text
+QUIRKY orchestration check --terminal <worker_handle> --ack <delivery_id> --json
+```
 
 If `check` returns `consumer_fenced`, this process no longer owns its Dispatch:
 the Attempt was re-attached to another worker or settled without you. Stop, do
