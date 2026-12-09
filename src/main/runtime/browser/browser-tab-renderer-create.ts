@@ -47,7 +47,7 @@ export async function createBrowserTabInRenderer(
       // Why: keep these undefined (not null) when no profile is chosen so the renderer still applies default-profile inheritance.
       sessionProfileId: profileId,
       sessionPartition,
-      activate,
+      activate: activate && win.isVisible() && !win.isMinimized(),
       ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {})
     }
     win.webContents.send('browser:requestTabCreate', request)

@@ -310,6 +310,16 @@ describe('quirky cli browser page targeting', () => {
     expect(errorSpy).toHaveBeenCalledWith('--split must be right, left, down, or up')
   })
 
+  it('does not silently turn --headless into a normal desktop tab on older runtimes', async () => {
+    queueFixtures(callMock, okFixture('req_status', { capabilities: [] }))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await main(['tab', 'create', '--headless', '--worktree', 'all'], '/tmp')
+
+    expect(callMock).toHaveBeenCalledExactlyOnceWith('status.get')
+    expect(error).toHaveBeenCalledWith('This Quirky host does not have a headless browser.')
+  })
+
   it('rejects --split with no direction instead of opening a plain tab', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 

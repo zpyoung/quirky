@@ -69,7 +69,8 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
   {
     path: ['fill'],
     summary: 'Clear and fill a browser input by ref',
-    usage: 'quirky fill --element <ref> (--value <text> | --value-stdin) [--worktree <selector>] [--json]',
+    usage:
+      'quirky fill --element <ref> (--value <text> | --value-stdin) [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'element', 'value', 'value-stdin', 'worktree'],
     notes: ['--value-stdin drops one trailing newline and rejects empty input.']
   },
@@ -238,9 +239,23 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
     path: ['tab', 'create'],
     summary: 'Create a new browser tab in the current worktree',
     usage:
-      'quirky tab create [--url <url>] [--type <browser>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'split', 'type'],
-    notes: TAB_TYPE_NOTES
+      'quirky tab create [--url <url>] [--type <browser>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless | --focus] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'url',
+      'worktree',
+      'profile',
+      'split',
+      'type',
+      'headless',
+      'focus'
+    ],
+    booleanFlags: ['headless'],
+    notes: [
+      ...TAB_TYPE_NOTES,
+      '--focus selects the new tab without switching workspaces or raising a window.',
+      'Use --headless to open a tab in a Quirky server’s own browser instead of on a paired desktop.'
+    ]
   },
   {
     path: ['tab', 'profile', 'list'],

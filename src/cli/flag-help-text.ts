@@ -24,11 +24,12 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   enter: '--enter                Append Enter after sending text',
   force:
     '--force                Force worktree removal when supported; does not force branch deletion',
-  focus: '--focus                Reveal the created terminal session in Quirky',
+  focus: '--focus                Select the terminal or browser tab in its workspace',
   for: '--for exit|tui-idle    Wait condition to satisfy',
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
+  headless: '--headless             Open the tab in the server’s own headless browser',
   help: '--help                 Show this help message',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',

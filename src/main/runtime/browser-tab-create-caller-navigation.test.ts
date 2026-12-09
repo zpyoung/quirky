@@ -256,6 +256,22 @@ describe('browser.tabCreate caller navigation', () => {
     expect(bystander.at(-1)?.activeTabId).toBe('page-alt')
   })
 
+  it('selects a new tab for connected clients when the host CLI explicitly asks for focus', async () => {
+    const { runtime, caller, bystander } = createPairedRuntime()
+    await seedSelections(runtime)
+    await runtime.browserTabCreate({
+      worktree: `id:${WT}`,
+      page: 'page-new',
+      url: 'about:blank',
+      activate: true,
+      navigation: 'all'
+    })
+    vi.advanceTimersByTime(300)
+
+    expect(caller.at(-1)?.activeTabId).toBe('page-new')
+    expect(bystander.at(-1)?.activeTabId).toBe('page-new')
+  })
+
   it('leaves a background create unselected on every device', async () => {
     const { runtime, caller, bystander, sharedActiveTabId } = createPairedRuntime()
     await seedSelections(runtime)

@@ -123,6 +123,12 @@ export class RuntimeBrowserTabCreation {
       })
       return { browserPageId: created.browserPageId }
     }
+    if (params.placement?.kind === 'server' && !caller?.pairedDeviceId) {
+      throw new BrowserError(
+        'invalid_argument',
+        '--headless is available only on a windowless Quirky host.'
+      )
+    }
     const { browserPageId } = await createBrowserTabInRenderer(
       this.host,
       url,

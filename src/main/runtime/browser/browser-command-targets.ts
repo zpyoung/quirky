@@ -220,6 +220,9 @@ export class RuntimeBrowserCommandTargets {
   notifyRendererBrowserPaneFocus(worktreeId: string | undefined, browserPageId: string): void {
     try {
       const win = this.host.getAuthoritativeWindow()
+      if (!win.isVisible() || win.isMinimized()) {
+        return
+      }
       win.webContents.send('browser:pane-focus', {
         worktreeId: worktreeId ?? null,
         browserPageId
