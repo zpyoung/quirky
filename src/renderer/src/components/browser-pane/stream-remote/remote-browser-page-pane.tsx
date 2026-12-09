@@ -7,6 +7,7 @@ import {
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY
 } from '../../../../../shared/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
+import { resolveRemoteFailureExternalUrl } from '../../../../../shared/browser-url'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
 import { openWorkspaceBrowserTab } from '@/lib/workspace-browser-tab-open'
@@ -41,6 +42,7 @@ import {
 } from './remote-browser-page-context-menu'
 import { RemoteBrowserPageToolbar } from './remote-browser-page-toolbar'
 import { RemoteBrowserPageViewport } from './remote-browser-page-viewport'
+import { useRemoteBrowserSiteDisplay } from './use-remote-browser-site-display'
 import { useRemoteBrowserPageAnnotate } from './use-remote-browser-page-annotate'
 
 export function RemoteBrowserPagePane({
@@ -279,6 +281,7 @@ export function RemoteBrowserPagePane({
   const { reconnectRemoteStream } = useRemoteBrowserPageStream({
     activeRuntimeEnvironmentId,
     browserPageId: browserTab.id,
+    viewportPresetId: browserTab.viewportPresetId,
     isActive,
     lifecycle,
     stagedPage,
@@ -301,6 +304,18 @@ export function RemoteBrowserPagePane({
     setFrameUrl,
     setFrameMetadata
   })
+
+  const siteDisplay = useRemoteBrowserSiteDisplay({
+    ...remotePageTarget,
+    browserPageId: browserTab.id,
+    url: browserTab.url,
+    runtimeEnvironmentId,
+    streaming: streamStatus.kind === 'live',
+    remoteCssViewportSizeRef,
+    enqueueRemoteInput,
+    setPaneNotice
+  })
+  const externalUrl = resolveRemoteFailureExternalUrl(browserTab.url)
 
   const {
     markup,
@@ -362,6 +377,7 @@ export function RemoteBrowserPagePane({
     getRemoteImagePoint,
     inputQueue,
     scheduleRemoteTabInfoRefresh,
+    requestZoom: siteDisplay.zoom ?? undefined,
     setPaneNotice
   })
 
@@ -382,6 +398,8 @@ export function RemoteBrowserPagePane({
     // and controls like the address bar are otherwise ambiguous across them.
     <div
       data-testid="remote-browser-pane"
+      data-browser-page-pane-id={browserTab.id}
+      data-browser-page-zoom-unavailable={siteDisplay.zoom === null ? '' : undefined}
       className="relative flex h-full min-h-0 flex-1 flex-col bg-background"
     >
       {contextMenu ? (
@@ -434,6 +452,14 @@ export function RemoteBrowserPagePane({
         loadFailed={browserTab.loadError !== null}
         pickerAvailable={pickerAvailable}
         annotateTools={annotateTools}
+        viewportPresetId={browserTab.viewportPresetId ?? null}
+        onApplyViewportPreset={(presetId) =>
+          useAppStore.getState().setBrowserPageViewportPreset(browserTab.id, presetId)
+        }
+        siteDisplay={siteDisplay.display}
+        onZoomPage={siteDisplay.zoom ?? undefined}
+        onSetSiteColorScheme={siteDisplay.setColorScheme ?? undefined}
+        onOpenExternal={externalUrl ? () => void window.api.shell.openUrl(externalUrl) : null}
         canGoBack={!supportsHistoryState || browserTab.canGoBack}
         canGoForward={!supportsHistoryState || browserTab.canGoForward}
         onStop={supportsLoadControls ? () => void runRemoteNavigation('browser.stop') : undefined}
@@ -448,6 +474,7 @@ export function RemoteBrowserPagePane({
       <RemoteBrowserPageViewport
         remoteViewportRef={remoteViewportRef}
         imageRef={imageRef}
+        feedbackBadgeRef={siteDisplay.feedbackBadgeRef}
         frameUrl={frameUrl}
         frameMetadata={frameMetadata}
         busy={busy}

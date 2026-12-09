@@ -5,10 +5,13 @@ import { decodeBrowserScreencastFrame } from '../../../../../shared/browser-scre
 import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser-screencast-protocol'
 import type { BrowserTabInfo } from '../../../../../shared/runtime-types'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type {
-  RemoteBrowserStreamToken,
-  RemoteBrowserViewportSize
+import {
+  areRemoteViewportSizesNear,
+  type RemoteBrowserStreamToken,
+  type RemoteBrowserViewportSize
 } from './remote-browser-stream-tokens'
+import { getBrowserViewportPreset } from '../../../../../shared/browser-viewport-presets'
+import type { BrowserViewportPresetId } from '../../../../../shared/browser-workspace-types'
 import { useRemoteBrowserStreamActivation } from './use-remote-browser-stream-activation'
 import {
   decodeRemoteBrowserFrameUrl,
@@ -21,6 +24,7 @@ import {
 export function useRemoteBrowserPageStream({
   activeRuntimeEnvironmentId,
   browserPageId,
+  viewportPresetId,
   isActive,
   lifecycle,
   stagedPage,
@@ -45,6 +49,7 @@ export function useRemoteBrowserPageStream({
 }: {
   activeRuntimeEnvironmentId: string
   browserPageId: string
+  viewportPresetId?: BrowserViewportPresetId | null
   isActive: boolean
   lifecycle: RemoteBrowserStreamLifecycle
   stagedPage: boolean
@@ -76,15 +81,11 @@ export function useRemoteBrowserPageStream({
   const rememberRemoteViewportSize = useCallback(
     (next: RemoteBrowserViewportSize): RemoteBrowserViewportSize => {
       const prev = remoteViewportSizeRef.current
-      if (
-        !prev ||
-        Math.abs(prev.width - next.width) > 3 ||
-        Math.abs(prev.height - next.height) > 3
-      ) {
-        remoteViewportSizeRef.current = next
-        return next
+      if (prev && areRemoteViewportSizesNear(prev, next)) {
+        return prev
       }
-      return prev
+      remoteViewportSizeRef.current = next
+      return next
     },
     [remoteViewportSizeRef]
   )
@@ -98,11 +99,16 @@ export function useRemoteBrowserPageStream({
     if (rect.width <= 0 || rect.height <= 0) {
       return null
     }
+    const preset = getBrowserViewportPreset(viewportPresetId)
+    if (preset) {
+      const { width, height, deviceScaleFactor, mobile } = preset
+      return { width, height, device: { deviceScaleFactor, mobile } }
+    }
     return {
       width: Math.max(320, Math.round(rect.width)),
       height: Math.max(240, Math.round(rect.height))
     }
-  }, [remoteViewportRef])
+  }, [remoteViewportRef, viewportPresetId])
 
   const readRemoteViewportSize = useCallback((): RemoteBrowserViewportSize | null => {
     const next = readCurrentRemoteViewportSize()
@@ -234,7 +240,7 @@ export function useRemoteBrowserPageStream({
           streamFrameUrlRef.current = nextUrl
           // Why: the host can change the viewport it shows on its own (it fits it to the view it
           // can paint), and the cached CSS size then describes a layout that is gone.
-          const deviceSize = `${frame.metadata.deviceWidth}x${frame.metadata.deviceHeight}`
+          const deviceSize = `${frame.metadata.deviceWidth}x${frame.metadata.deviceHeight}@${frame.metadata.zoomFactor ?? 1}`
           const previousDeviceSize = lastFrameDeviceSizeRef.current
           lastFrameDeviceSizeRef.current = deviceSize
           if (previousDeviceSize !== null && previousDeviceSize !== deviceSize) {

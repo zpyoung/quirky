@@ -28,6 +28,8 @@ import {
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_IDENTITY_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
   MANAGED_SERVER_RUNTIME_CAPABILITY,
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
@@ -117,6 +119,8 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
           runtimeBrowserCommandsFactorySupportsEngineCapability(capability)) &&
         (capability !== 'browser.screencast.v1' || canBrowse) &&
         ((capability !== BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY &&
+          capability !== BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY &&
+          capability !== BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY &&
           capability !== BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY) ||
           canBrowse) &&
         (capability !== BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY || canHostClientPages) &&

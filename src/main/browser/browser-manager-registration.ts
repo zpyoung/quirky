@@ -213,6 +213,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.worktreeIdByTabId.set(browserPageId, worktreeId)
     }
     this.certificateTrustController?.onGuestRegistered(webContentsId, browserPageId)
+    this.siteDisplayController?.onGuestRegistered(guest, sessionProfileId ?? null)
     return true
   }
 

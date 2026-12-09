@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { getShortcutPlatform } from '@/hooks/useShortcutLabel'
+import type { BrowserPageZoomDirection } from '../../../../../shared/browser-page-zoom'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
@@ -29,6 +31,7 @@ export function useRemoteBrowserPageWheel({
   isCurrentRemoteOperationToken,
   closeMissingRemotePage,
   scheduleRemoteTabInfoRefresh,
+  requestZoom,
   setPaneNotice
 }: {
   busy: boolean
@@ -47,6 +50,7 @@ export function useRemoteBrowserPageWheel({
   isCurrentRemoteOperationToken: (token: RemoteBrowserOperationToken) => boolean
   closeMissingRemotePage: (remotePageId?: string | null) => void
   scheduleRemoteTabInfoRefresh: (token: RemoteBrowserOperationToken, delayMs?: number) => void
+  requestZoom?: (direction: BrowserPageZoomDirection, source: 'wheel') => void
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
 }): void {
   const sendWheel = async (wheel: PendingRemoteBrowserWheel): Promise<void> => {
@@ -112,6 +116,17 @@ export function useRemoteBrowserPageWheel({
         event.preventDefault()
         return
       }
+      if (
+        requestZoom &&
+        event.deltaY !== 0 &&
+        !event.altKey &&
+        !event.shiftKey &&
+        (event.ctrlKey || (getShortcutPlatform() === 'darwin' && event.metaKey))
+      ) {
+        event.preventDefault()
+        requestZoom(event.deltaY < 0 ? 'in' : 'out', 'wheel')
+        return
+      }
       const target = runtimeTarget()
       const pageId = lifecycle.tokens.remotePage
       const operationToken = pageId ? createRemoteOperationToken(pageId) : null
@@ -140,6 +155,7 @@ export function useRemoteBrowserPageWheel({
       getRemoteImagePoint,
       lifecycle,
       remoteViewportRef,
+      requestZoom,
       runtimeTarget,
       setPaneNotice
     ]

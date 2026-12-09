@@ -16,6 +16,7 @@ type BrowserScreencastFramePacerDeps = {
   options: BrowserScreencastOptions
   isClosed: () => boolean
   isStopping: () => boolean
+  readZoomFactor: () => number
 }
 
 export type BrowserScreencastFramePacer = {
@@ -99,6 +100,10 @@ export function createBrowserScreencastFramePacer(
       return
     }
     const now = Date.now()
+    const zoom = deps.readZoomFactor()
+    if (Number.isFinite(zoom) && zoom > 0 && zoom !== 1) {
+      frame.metadata.zoomFactor = zoom
+    }
     const elapsed = now - lastFrameSentAt
     if (
       options.minFrameIntervalMs <= 0 ||

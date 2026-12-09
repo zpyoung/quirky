@@ -9,6 +9,9 @@ import type {
   RuntimeBrowserCommandHost
 } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
+import { browserSiteDisplayController } from '../../browser/browser-site-display-controller'
+import type { BrowserPageZoomDirection } from '../../../shared/browser-page-zoom'
+import type { BrowserSiteColorScheme } from '../../../shared/browser-site-display'
 
 export class RuntimeBrowserNavigation {
   constructor(
@@ -89,6 +92,32 @@ export class RuntimeBrowserNavigation {
     )
     webContents.stop()
     return { stopped: true }
+  }
+
+  private async resolvePageGuestId(params: BrowserCommandTargetParams): Promise<number> {
+    const target = await this.targets.resolveBrowserCommandTarget(params)
+    return this.targets.resolveBrowserPageWebContents(target.worktreeId, target.browserPageId)
+      .webContents.id
+  }
+
+  async browserZoom(params: BrowserCommandTargetParams & { direction: BrowserPageZoomDirection }) {
+    return browserSiteDisplayController.zoomPage(
+      await this.resolvePageGuestId(params),
+      params.direction
+    )
+  }
+
+  async browserSiteDisplay(params: BrowserCommandTargetParams) {
+    return browserSiteDisplayController.getPageDisplay(await this.resolvePageGuestId(params))
+  }
+
+  async browserSetSiteColorScheme(
+    params: BrowserCommandTargetParams & { colorScheme: BrowserSiteColorScheme | null }
+  ) {
+    return browserSiteDisplayController.setColorScheme(
+      await this.resolvePageGuestId(params),
+      params.colorScheme
+    )
   }
 
   async browserForward(params: BrowserCommandTargetParams): Promise<unknown> {

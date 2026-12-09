@@ -5,13 +5,21 @@ import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
-import { BrowserNavigationControlRow } from '../assemble-chrome/browser-navigation-control-row'
+import { BrowserChromeToolbar } from '../assemble-chrome/browser-chrome-toolbar'
+import { BrowserDisplayChips } from '../assemble-chrome/browser-address-chips'
+import { BrowserToolbarMenuDropdown } from '../assemble-chrome/browser-toolbar-menu-dropdown'
 import BrowserAddressBar from '../assemble-chrome/BrowserAddressBar'
 import type { BrowserAddressBarEditSessionBinding } from '../assemble-chrome/use-browser-address-bar-edit-session'
-import type { BrowserPageDocLocation } from '../../../../../shared/browser-workspace-types'
+import type {
+  BrowserPageDocLocation,
+  BrowserViewportPresetId
+} from '../../../../../shared/browser-workspace-types'
+import type {
+  BrowserPageSiteDisplay,
+  BrowserSiteColorScheme
+} from '../../../../../shared/browser-site-display'
+import type { BrowserPageZoomDirection } from '../../../../../shared/browser-page-zoom'
 import { RemoteRuntimeEgressIndicator } from '../assemble-chrome/browser-egress-indicator'
-import { MarkupDrawButton } from '../annotate/MarkupDrawButton'
-import { BrowserAnnotateSplitButton } from '../assemble-chrome/browser-annotate-split-button'
 import type { RemoteBrowserAnnotateTools } from './use-remote-browser-page-annotate'
 
 export function RemoteBrowserPageToolbar({
@@ -28,6 +36,12 @@ export function RemoteBrowserPageToolbar({
   loadFailed,
   pickerAvailable,
   annotateTools,
+  viewportPresetId,
+  onApplyViewportPreset,
+  siteDisplay,
+  onZoomPage,
+  onSetSiteColorScheme,
+  onOpenExternal,
   canGoBack,
   canGoForward,
   onStop,
@@ -50,6 +64,12 @@ export function RemoteBrowserPageToolbar({
   loadFailed: boolean
   pickerAvailable: boolean
   annotateTools: RemoteBrowserAnnotateTools
+  viewportPresetId: BrowserViewportPresetId | null
+  onApplyViewportPreset: (nextId: BrowserViewportPresetId | null) => void
+  siteDisplay: BrowserPageSiteDisplay | null
+  onZoomPage?: (direction: BrowserPageZoomDirection) => void
+  onSetSiteColorScheme?: (colorScheme: BrowserSiteColorScheme | null) => void
+  onOpenExternal: (() => void) | null
   canGoBack: boolean
   canGoForward: boolean
   onStop?: () => void
@@ -59,12 +79,13 @@ export function RemoteBrowserPageToolbar({
   onReload: () => void
 }): React.JSX.Element {
   const [reloadMenuOpen, setReloadMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const reloadShortcut = useShortcutLabel('browser.reload')
   const hardReloadShortcut = useShortcutLabel('browser.hardReload')
   const reloadLabel = translate('auto.components.browser.pane.BrowserPane.0e080d820e', 'Reload')
   const stop = loading ? onStop : undefined
   return (
-    <BrowserNavigationControlRow
+    <BrowserChromeToolbar
       controls={{
         canGoBack,
         canGoForward,
@@ -87,6 +108,14 @@ export function RemoteBrowserPageToolbar({
             <RemoteRuntimeEgressIndicator
               runtimeEnvironmentId={runtimeEnvironmentId}
               presentation="streamed"
+            />
+          }
+          trailing={
+            <BrowserDisplayChips
+              display={siteDisplay}
+              viewportPresetId={viewportPresetId}
+              onResetZoom={onZoomPage ? () => onZoomPage('reset') : undefined}
+              onResetViewport={() => onApplyViewportPreset(null)}
             />
           }
           loading={busy || loading}
@@ -126,24 +155,25 @@ export function RemoteBrowserPageToolbar({
           </Tooltip>
         )
       }
-    >
-      {pickerAvailable ? (
-        <BrowserAnnotateSplitButton
-          tools={annotateTools.tools}
-          markup={annotateTools.markup}
-          notes={annotateTools.notes}
-          compact
-          showTourAnchors={false}
-        />
-      ) : (
-        <MarkupDrawButton
-          onClick={annotateTools.markup.onToggle}
-          disabled={annotateTools.markup.disabled}
-          active={annotateTools.markup.active}
-          surfaceActive={annotateTools.markup.canShowDiscoveryHint}
-          className="h-7 w-7"
+      elementTools={pickerAvailable ? annotateTools.tools : null}
+      markup={annotateTools.markup}
+      notes={annotateTools.notes}
+      overflowMenu={(overflow) => (
+        <BrowserToolbarMenuDropdown
+          browserPageId={addressBarEditSession.pageId}
+          menuOpen={menuOpen}
+          onMenuOpenChange={setMenuOpen}
+          profile={null}
+          cookieImport={null}
+          pageActions={{ onHardReload, onOpenExternal }}
+          viewportPresetId={viewportPresetId}
+          onApplyViewportPreset={onApplyViewportPreset}
+          siteDisplay={siteDisplay}
+          onZoomPage={onZoomPage}
+          onSetSiteColorScheme={onSetSiteColorScheme}
+          overflow={overflow}
         />
       )}
-    </BrowserNavigationControlRow>
+    />
   )
 }

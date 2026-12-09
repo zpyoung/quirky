@@ -14,6 +14,7 @@ import {
   type BrowserChromeMarkupTool,
   type BrowserChromeNoteActions
 } from './browser-annotate-split-button'
+import { MarkupDrawButton } from '../annotate/MarkupDrawButton'
 
 export type {
   BrowserChromeElementTools,
@@ -54,7 +55,7 @@ export function BrowserChromeToolbar({
   addressSlot: React.ReactNode
   reloadControl?: React.ReactNode
   reloadLabel?: string
-  elementTools: BrowserChromeElementTools
+  elementTools: BrowserChromeElementTools | null
   markup: BrowserChromeMarkupTool
   notes?: BrowserChromeNoteActions | null
   overflowMenu: (props: BrowserChromeOverflowMenuProps) => React.ReactNode
@@ -97,13 +98,23 @@ export function BrowserChromeToolbar({
       reloadLabel={reloadLabel}
       showTourAnchors={showTourAnchors}
     >
-      <BrowserAnnotateSplitButton
-        tools={elementTools}
-        markup={markup}
-        notes={notes}
-        compact={folded.has('annotate-label')}
-        showTourAnchors={showTourAnchors}
-      />
+      {elementTools ? (
+        <BrowserAnnotateSplitButton
+          tools={elementTools}
+          markup={markup}
+          notes={notes}
+          compact={folded.has('annotate-label')}
+          showTourAnchors={showTourAnchors}
+        />
+      ) : (
+        <MarkupDrawButton
+          onClick={markup.onToggle}
+          disabled={markup.disabled}
+          active={markup.active}
+          surfaceActive={markup.canShowDiscoveryHint}
+          className="h-7 w-7"
+        />
+      )}
       <span className="flex shrink-0 items-center">
         {overflowMenu({
           triggerRef: overflowTriggerRef,

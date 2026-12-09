@@ -188,7 +188,7 @@ import {
   AvatarRulesParams,
   AvatarSetEnabledParams
 } from './avatar-params'
-import { CertificateProceed, Reload } from './browser-core-params'
+import { CertificateProceed, PageZoom, Reload, SiteColorScheme } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
 import {
   GrabAwait,
@@ -1080,6 +1080,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.setHeaders': SetHeaders,
   'browser.setMedia': SetMedia,
   'browser.setOffline': SetOffline,
+  'browser.setSiteColorScheme': SiteColorScheme,
+  'browser.siteDisplay': BrowserTarget,
   'browser.snapshot': Snapshot,
   'browser.stop': BrowserTarget,
   'browser.storage.local.clear': ExpectUrlBrowserTarget,
@@ -1102,6 +1104,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.upload': Upload,
   'browser.viewport': Viewport,
   'browser.wait': Wait,
+  'browser.zoom': PageZoom,
   'client.reportFocus': ClientReportFocusParams,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,

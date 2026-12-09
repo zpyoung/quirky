@@ -5,7 +5,9 @@ import { getPositiveFiniteNumber } from './remote-browser-page-input-model'
 // Why the device size and not the bitmap's: the host labels every frame with the CSS viewport it
 // shows, while the bitmap's own size moves with DPR and the frame budget's scaling.
 export function getRemoteBrowserFrameStyle(
-  metadata: BrowserScreencastFrameMetadata | null
+  metadata: BrowserScreencastFrameMetadata | null,
+  /** A viewport preset's page shows at its own size, as a local preset box does, and only shrinks to fit. */
+  capAtViewportSize = false
 ): CSSProperties {
   const width = getPositiveFiniteNumber(metadata?.deviceWidth)
   const height = getPositiveFiniteNumber(metadata?.deviceHeight)
@@ -19,8 +21,8 @@ export function getRemoteBrowserFrameStyle(
   return {
     inset: 0,
     margin: 'auto',
-    width: `min(100cqw, calc(100cqh * ${aspect}))`,
-    height: `min(100cqh, calc(100cqw / ${aspect}))`,
+    width: `min(100cqw, calc(100cqh * ${aspect})${capAtViewportSize ? `, ${width}px` : ''})`,
+    height: `min(100cqh, calc(100cqw / ${aspect})${capAtViewportSize ? `, ${height}px` : ''})`,
     objectFit: 'fill'
   }
 }

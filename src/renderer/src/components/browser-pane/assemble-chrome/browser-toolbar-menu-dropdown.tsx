@@ -50,9 +50,9 @@ import {
 
 /** Page actions that used to be toolbar buttons or hidden behind a right-click on Reload. */
 export type BrowserToolbarPageActions = {
-  onFind: () => void
-  onHardReload: () => void
-  onOpenDevTools: () => void
+  onFind?: () => void
+  onHardReload?: () => void
+  onOpenDevTools?: () => void
   /** Null when the page has no address another browser could open. */
   onOpenExternal: (() => void) | null
 }
@@ -69,8 +69,8 @@ type BrowserToolbarMenuDropdownProps = {
   viewportPresetId: BrowserViewportPresetId | null
   onApplyViewportPreset: (nextId: BrowserViewportPresetId | null) => void
   siteDisplay: BrowserPageSiteDisplay | null
-  onZoomPage: (direction: BrowserPageZoomDirection) => void
-  onSetSiteColorScheme: (colorScheme: BrowserSiteColorScheme | null) => void
+  onZoomPage?: (direction: BrowserPageZoomDirection) => void
+  onSetSiteColorScheme?: (colorScheme: BrowserSiteColorScheme | null) => void
   overflow: BrowserChromeOverflowMenuProps
 }
 
@@ -92,6 +92,7 @@ export function BrowserToolbarMenuDropdown({
   const historyShortcut = formatOptionalShortcutLabel('browser.showHistory', keybindings)
   const findShortcut = formatOptionalShortcutLabel('browser.find', keybindings)
   const hardReloadShortcut = formatOptionalShortcutLabel('browser.hardReload', keybindings)
+  const { onFind, onHardReload, onOpenDevTools } = pageActions
   const menuLabel = translate(
     'auto.components.browser.pane.BrowserToolbarMenu.7b838540c7',
     'Browser menu'
@@ -129,15 +130,14 @@ export function BrowserToolbarMenuDropdown({
           ) : null}
           {profile ? <BrowserToolbarProfileSub {...profile} /> : null}
           {cookieImport || profile ? <DropdownMenuSeparator /> : null}
-          <DropdownMenuItem
-            // Why deferred: focus returning to the ⋯ trigger would pull it out of the find field.
-            onSelect={() => overflow.deferUntilClose(pageActions.onFind)}
-          >
-            <Search className="mr-2 size-3.5" />
-            {translate('browser.toolbar.findOnPage', 'Find on page')}
-            {findShortcut ? <DropdownMenuShortcut>{findShortcut}</DropdownMenuShortcut> : null}
-          </DropdownMenuItem>
-          <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} />
+          {onFind ? (
+            <DropdownMenuItem onSelect={() => overflow.deferUntilClose(onFind)}>
+              <Search className="mr-2 size-3.5" />
+              {translate('browser.toolbar.findOnPage', 'Find on page')}
+              {findShortcut ? <DropdownMenuShortcut>{findShortcut}</DropdownMenuShortcut> : null}
+            </DropdownMenuItem>
+          ) : null}
+          {onZoomPage ? <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} /> : null}
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <Monitor className="mr-2 size-3.5" />
@@ -152,7 +152,9 @@ export function BrowserToolbarMenuDropdown({
                 <DropdownMenuRadioGroup
                   value={viewportPresetId ?? 'default'}
                   onValueChange={(v) =>
-                    onApplyViewportPreset(v === 'default' ? null : (v as BrowserViewportPresetId))
+                    onApplyViewportPreset(
+                      BROWSER_VIEWPORT_PRESETS.find((preset) => preset.id === v)?.id ?? null
+                    )
                   }
                 >
                   <DropdownMenuRadioItem value="default">
@@ -171,28 +173,34 @@ export function BrowserToolbarMenuDropdown({
               </DropdownMenuSubContent>
             </DropdownMenuPortal>
           </DropdownMenuSub>
-          <BrowserToolbarAppearanceSub
-            browserPageId={browserPageId}
-            display={siteDisplay}
-            onSetColorScheme={onSetSiteColorScheme}
-          />
+          {onSetSiteColorScheme ? (
+            <BrowserToolbarAppearanceSub
+              browserPageId={browserPageId}
+              display={siteDisplay}
+              onSetColorScheme={onSetSiteColorScheme}
+            />
+          ) : null}
 
           <DropdownMenuSeparator />
 
-          <DropdownMenuItem onSelect={pageActions.onHardReload}>
-            <RotateCcw className="mr-2 size-3.5" />
-            {translate('auto.components.browser.pane.BrowserPane.a1f3c2e4b5', 'Hard Reload')}
-            {hardReloadShortcut ? (
-              <DropdownMenuShortcut>{hardReloadShortcut}</DropdownMenuShortcut>
-            ) : null}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={pageActions.onOpenDevTools}>
-            <SquareCode className="mr-2 size-3.5" />
-            {translate(
-              'auto.components.browser.pane.BrowserPane.ec75d0c412',
-              'Open browser devtools'
-            )}
-          </DropdownMenuItem>
+          {onHardReload ? (
+            <DropdownMenuItem onSelect={onHardReload}>
+              <RotateCcw className="mr-2 size-3.5" />
+              {translate('auto.components.browser.pane.BrowserPane.a1f3c2e4b5', 'Hard Reload')}
+              {hardReloadShortcut ? (
+                <DropdownMenuShortcut>{hardReloadShortcut}</DropdownMenuShortcut>
+              ) : null}
+            </DropdownMenuItem>
+          ) : null}
+          {onOpenDevTools ? (
+            <DropdownMenuItem onSelect={onOpenDevTools}>
+              <SquareCode className="mr-2 size-3.5" />
+              {translate(
+                'auto.components.browser.pane.BrowserPane.ec75d0c412',
+                'Open browser devtools'
+              )}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             disabled={!pageActions.onOpenExternal}
             onSelect={() => pageActions.onOpenExternal?.()}

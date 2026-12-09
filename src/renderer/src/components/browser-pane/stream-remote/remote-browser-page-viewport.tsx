@@ -24,10 +24,15 @@ import {
 } from './remote-browser-stream-status'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
+import {
+  BrowserPageFeedbackBadge,
+  type BrowserPageFeedbackBadgeHandle
+} from '../assemble-chrome/browser-page-feedback-badge'
 
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
   imageRef,
+  feedbackBadgeRef,
   frameUrl,
   frameMetadata,
   busy,
@@ -56,6 +61,7 @@ export function RemoteBrowserPageViewport({
 }: {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   imageRef: React.RefObject<HTMLImageElement | null>
+  feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   frameUrl: string | null
   frameMetadata: BrowserScreencastFrameMetadata | null
   busy: boolean
@@ -83,7 +89,11 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerMove: ((event: React.PointerEvent<HTMLImageElement>) => void) | undefined
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
-  const remoteFrameStyle = useMemo(() => getRemoteBrowserFrameStyle(frameMetadata), [frameMetadata])
+  const hasViewportPreset = Boolean(browserTab.viewportPresetId)
+  const remoteFrameStyle = useMemo(
+    () => getRemoteBrowserFrameStyle(frameMetadata, hasViewportPreset),
+    [frameMetadata, hasViewportPreset]
+  )
   // Why: hosts clear the error when a re-attempt starts; hold it until this pane's command settles.
   const [standingFailure, setStandingFailure] = useState(browserTab.loadError)
   if (
@@ -165,6 +175,7 @@ export function RemoteBrowserPageViewport({
         <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
       ) : null}
       {annotateOverlays}
+      <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
       {showRemoteFailureOverlay && loadError ? (
         <BrowserLoadFailureOverlay
           loadError={loadError}
