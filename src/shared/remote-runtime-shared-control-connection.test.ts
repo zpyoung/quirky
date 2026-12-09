@@ -517,12 +517,12 @@ describe('RemoteRuntimeSharedControlConnection', () => {
     )
   })
 
-  it('treats remote binary frames as unsupported on the shared control lane', async () => {
+  it('fails the shared control lane on a binary frame that is not sealed', async () => {
     const server = await createServer({ sendBinaryAfterAuth: true })
     const connection = new RemoteRuntimeSharedControlConnection(server.pairing)
 
     await expect(connection.request('worktree.ps', undefined, 1000)).rejects.toThrow(
-      'unexpected binary frame'
+      'undecryptable frame'
     )
 
     connection.close()

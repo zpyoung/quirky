@@ -95,6 +95,7 @@ export class E2EEChannel {
       ws,
       () => Boolean(this.sharedKey),
       () => this.closeForOutboundBudget(),
+      () => this.clientCapabilities,
       options.outboundMemoryBudget
     )
 

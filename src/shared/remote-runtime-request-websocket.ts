@@ -8,10 +8,8 @@ import {
   remoteRuntimeConnectOptions
 } from './remote-runtime-connect-bound'
 import { REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES } from './remote-runtime-memory-limits'
-import {
-  invalidRemoteRuntimeResponseError,
-  remoteRuntimeUnavailableError
-} from './remote-runtime-request-frames'
+import { remoteRuntimeUnavailableError } from './remote-runtime-request-frames'
+import { readSealedFrame, type RemoteRuntimeSealedFrame } from './remote-runtime-sealed-frame'
 
 export type RemoteRuntimeWebSocket = {
   ws: WebSocket
@@ -24,9 +22,8 @@ export type RemoteRuntimeWebSocketCallbacks = {
   onOpen?: (ws: WebSocket) => void
   onClose: (ws: WebSocket, code: number, reason: Buffer) => void
   onError: (ws: WebSocket, error: RemoteRuntimeClientError) => void
-  onTextFrame: (ws: WebSocket, frame: string) => void
-  // Why optional: request sockets treat a binary frame as a protocol error; a relay forwards it.
-  onBinaryFrame?: (ws: WebSocket, frame: Uint8Array<ArrayBufferLike>) => void
+  // Binary frames may carry compressed text, so readers open both kinds the same way.
+  onFrame: (ws: WebSocket, frame: RemoteRuntimeSealedFrame) => void
   // Why: protocol-level pongs (and server heartbeat pings) are the liveness
   // signal for detecting half-open tunnels that never deliver `close` (#7718).
   onPong?: (ws: WebSocket) => void
@@ -59,20 +56,7 @@ export function openRemoteRuntimeWebSocket(
   }
   const onClose = (code: number, reason: Buffer): void => callbacks.onClose(ws, code, reason)
   const onMessage = (data: WebSocket.RawData, isBinary: boolean): void => {
-    if (isBinary && callbacks.onBinaryFrame && Buffer.isBuffer(data)) {
-      callbacks.onBinaryFrame(ws, new Uint8Array(data))
-      return
-    }
-    if (isBinary) {
-      callbacks.onError(
-        ws,
-        invalidRemoteRuntimeResponseError(
-          'Remote Quirky runtime returned an unexpected binary frame.'
-        )
-      )
-      return
-    }
-    callbacks.onTextFrame(ws, data.toString())
+    callbacks.onFrame(ws, readSealedFrame(data, isBinary))
   }
   const onPong = (): void => callbacks.onPong?.(ws)
   const onPing = (): void => callbacks.onPing?.(ws)

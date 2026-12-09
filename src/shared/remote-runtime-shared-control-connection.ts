@@ -19,7 +19,8 @@ import { SharedControlSocketGeneration } from './remote-runtime-shared-control-s
 import { refreshRemoteRuntimeSharedControl } from './remote-runtime-shared-control-refresh'
 import { SharedControlDiagnosticsTracker } from './remote-runtime-shared-control-diagnostics'
 import { ensureSharedControlReady } from './remote-runtime-shared-control-ready-wait'
-import { handleRuntimeControlTextFrame } from './remote-runtime-shared-control-connection-frame'
+import { handleRuntimeControlFrame } from './remote-runtime-shared-control-connection-frame'
+import type { RemoteRuntimeSealedFrame } from './remote-runtime-sealed-frame'
 import * as sharedControlActions from './remote-runtime-shared-control-connection-actions'
 import type * as SharedControlTypes from './remote-runtime-shared-control-types'
 type PendingRequest = SharedControlTypes.SharedControlPendingRequest<unknown>
@@ -193,7 +194,7 @@ export class RemoteRuntimeSharedControlConnection {
       },
       onError: (error) => this.handleSocketClosed(error, socketGeneration),
       onOpened: () => this.readiness.armReadyDeadline(socketGeneration),
-      onTextFrame: (frame) => this.handleTextFrame(frame, socketGeneration),
+      onFrame: (frame) => this.handleFrame(frame, socketGeneration),
       onActivity: this.options.onAnswered,
       liveness: {
         options: this.options.liveness,
@@ -211,9 +212,9 @@ export class RemoteRuntimeSharedControlConnection {
     this.publishDiagnostics()
   }
 
-  private handleTextFrame(frame: string, socketGeneration: number): void {
+  private handleFrame(frame: RemoteRuntimeSealedFrame, socketGeneration: number): void {
     this.readiness.noteAnswer()
-    handleRuntimeControlTextFrame({
+    handleRuntimeControlFrame({
       frame,
       socketGeneration,
       isCurrent: (generation) => this.socketGeneration.isCurrent(generation),
