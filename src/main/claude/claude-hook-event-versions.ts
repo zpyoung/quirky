@@ -21,7 +21,8 @@ export const CLAUDE_HOOK_EVENT_FIRST_VERSIONS = {
   Elicitation: '2.1.63',
   ElicitationResult: '2.1.63',
   PostCompact: '2.1.76',
-  StopFailure: '2.1.78'
+  StopFailure: '2.1.78',
+  PostToolBatch: '2.1.118'
 } as const
 
 // Why: 1.0.49 through 1.0.66 also discard the whole file over an unknown top-level key, and
