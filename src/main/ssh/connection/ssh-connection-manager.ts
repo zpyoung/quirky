@@ -1,3 +1,4 @@
+import { SSH_CONNECT_IN_PROGRESS_SUFFIX } from '../../../shared/ssh-sign-in-required-copy'
 import { markSshSessionStartFailure } from '../ssh-session-start-failure'
 import type { SshTarget, SshConnectionState } from '../../../shared/ssh-types'
 import { SshConnection, type SshCachedCredentials } from './ssh-connection'
@@ -72,7 +73,7 @@ export class SshConnectionManager {
     // Why: replacing a connection whose own reconnect is asking the user would close that dialog
     // and open another one.
     if (this.connectingTargets.has(target.id) || existing?.isAwaitingCredential()) {
-      throw new Error(`Connection to ${target.label} is already in progress`)
+      throw new Error(`Connection to ${target.label} ${SSH_CONNECT_IN_PROGRESS_SUFFIX}`)
     }
 
     const attempt = Symbol(target.id)
