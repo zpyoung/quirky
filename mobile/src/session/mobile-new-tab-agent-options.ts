@@ -1,7 +1,10 @@
 import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
 import { resolveNewChatEngine } from '../../../src/shared/chat-provider'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
-import { normalizeAgentLaunchDefault } from '../../../src/shared/agent-launch-picker-defaults'
+import {
+  AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY,
+  normalizeAgentLaunchDefault
+} from '../../../src/shared/agent-launch-picker-defaults'
 import type { AgentLaunchOptionSelection } from '../../../src/shared/fork-automation-launch-settings/agent-launch-overrides'
 import {
   filterEnabledMobileTuiAgents,
@@ -9,6 +12,14 @@ import {
   MOBILE_TUI_AGENT_AUTO_PICK_ORDER,
   MOBILE_TUI_AGENT_LABELS
 } from '../tasks/mobile-tui-agents'
+import { hostReadsAgentLaunchSurface } from '../tasks/agent-launch-request'
+
+export function hostCanPickTerminalLaunchOptions(caps: readonly string[] | null | undefined) {
+  return (
+    hostReadsAgentLaunchSurface(caps) &&
+    caps?.includes(AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY) === true
+  )
+}
 
 export type MobileNewTabAgentSettings = {
   defaultTuiAgent?: TuiAgent | 'blank' | null

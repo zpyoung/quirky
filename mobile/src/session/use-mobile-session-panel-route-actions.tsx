@@ -21,7 +21,7 @@ import type {
 import { newChatStartHint, newChatUnavailableMessage } from './mobile-new-chat-launch'
 import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-session-option-launch'
 import { useHostDescriptor } from '../transport/host-descriptor-store'
-import { hostCanPickTerminalLaunchOptions } from './new-tab-agent-host-launch'
+import { hostCanPickTerminalLaunchOptions } from './mobile-new-tab-agent-options'
 
 export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentationModel) {
   const executionHost = useWorkspaceExecutionHost()
