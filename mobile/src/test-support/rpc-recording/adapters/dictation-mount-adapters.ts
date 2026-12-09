@@ -54,7 +54,7 @@ export function dictationMountAdapters(
       let started: unknown = 'unstarted'
       let idle = false
       return {
-        action(name, args) {
+        action(name) {
           if (name === 'supersede') {
             generation += 1
             return
@@ -77,7 +77,7 @@ export function dictationMountAdapters(
             setIdle: () => {
               idle = true
             },
-            commitRecordingStart: () => args.recording !== false,
+            commitRecordingStart: () => {},
             rollbackRecordingStart: () => effect('rollback-recording', {})
           }).then((value: unknown) => {
             started = value
@@ -89,14 +89,18 @@ export function dictationMountAdapters(
       }
     },
     'speech.audio-chunk': ({ client, effect }) => {
-      const enqueue = modules.load<typeof import('../../../hooks/mobile-dictation-audio-chunk')>(
+      const chunks = modules.load<typeof import('../../../hooks/mobile-dictation-audio-chunk')>(
         'mobile/src/hooks/mobile-dictation-audio-chunk.ts'
-      ).enqueueMobileDictationAudioChunk
+      )
+      const enqueue = chunks.enqueueMobileDictationAudioChunk
       const budget = modules.load<
         typeof import('../../../hooks/mobile-dictation-pending-audio-budget')
       >('mobile/src/hooks/mobile-dictation-pending-audio-budget.ts')
       const pendingChunks = new Set<Promise<void>>()
       const pendingAudioBudget = new budget.MobileDictationPendingAudioBudget()
+      const heldAudio = new (modules.load<
+        typeof import('../../../hooks/mobile-dictation-held-audio')
+      >('mobile/src/hooks/mobile-dictation-held-audio.ts').MobileDictationHeldAudio)()
       const failures: string[] = []
       return {
         action: (_name, args) => {
@@ -112,7 +116,10 @@ export function dictationMountAdapters(
             {
               pendingChunks,
               pendingAudioBudget,
-              shouldReleaseBudget: () => true,
+              heldAudio,
+              isActive: () => true,
+              transcriptSoFar: new chunks.MobileDictationTranscriptSoFar(),
+              stopAtAudioLimit: () => {},
               failActiveDictation: (id: string, error: unknown) => {
                 failures.push(error instanceof Error ? error.message : String(error))
                 effect('dictation-failed', { id })

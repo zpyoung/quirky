@@ -8,7 +8,11 @@ import {
   TEXT_CONTROL_PASTE_DIRECT_MAX_BYTES,
   TEXT_CONTROL_PASTE_MAX_BYTES
 } from '@/lib/text-control-paste'
-import { insertText } from './dictation-insertion-target'
+import {
+  captureInsertionTarget,
+  insertText,
+  registerDictationTerminalTarget
+} from './dictation-insertion-target'
 
 type DocumentWithExecCommand = Document & {
   execCommand?: (commandId: string, showUi?: boolean, value?: string) => boolean
@@ -20,6 +24,7 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   Object.defineProperty(document, 'execCommand', {
     configurable: true,
     value: originalExecCommand
@@ -54,18 +59,39 @@ function installExecCommandMock(
 }
 
 describe('dictation insertion target', () => {
-  it('dispatches terminal dictation with the captured pane target', () => {
-    const listener = vi.fn()
-    document.addEventListener('dictation:insertText', listener)
-
-    insertText('git status', { kind: 'terminal', tabId: 'tab-1', paneId: 7 })
-
-    expect(listener).toHaveBeenCalledTimes(1)
-    expect((listener.mock.calls[0][0] as CustomEvent).detail).toEqual({
-      text: 'git status',
-      tabId: 'tab-1',
-      paneId: 7
+  it('delivers terminal dictation to the registered terminal target', async () => {
+    const insert = vi.fn(async () => true)
+    const unregister = registerDictationTerminalTarget('tab-1', {
+      insert,
+      pressEnter: vi.fn(async () => undefined)
     })
+    const pane = document.createElement('div')
+    try {
+      await expect(
+        insertText('git status', { kind: 'terminal', tabId: 'tab-1', paneId: 7, pane })
+      ).resolves.toBe(true)
+      expect(insert).toHaveBeenCalledWith('git status', 7)
+    } finally {
+      unregister()
+    }
+  })
+
+  it('sends text dictated into a focused browser page to that page', async () => {
+    const insertDictationText = vi.fn(async () => true)
+    vi.stubGlobal('api', { browser: { insertDictationText } })
+    const viewport = document.createElement('div')
+    viewport.dataset.browserPageViewportId = 'page-1'
+    const guest = document.createElement('webview')
+    guest.tabIndex = 0
+    viewport.appendChild(guest)
+    document.body.appendChild(viewport)
+    guest.focus()
+
+    const target = captureInsertionTarget()
+    expect(target).toEqual({ kind: 'browser', browserPageId: 'page-1' })
+    await expect(insertText('hello', target!)).resolves.toBe(true)
+
+    expect(insertDictationText).toHaveBeenCalledWith({ browserPageId: 'page-1', text: 'hello' })
   })
 
   it('chunks large textarea dictation without one large input event', async () => {

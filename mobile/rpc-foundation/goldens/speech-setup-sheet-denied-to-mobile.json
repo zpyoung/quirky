@@ -5,12 +5,12 @@
   "namedDeltas": [],
   "values": {
     "44136fa355b3": {},
-    "4f793e38be31": {
+    "5a366f7b9473": {
       "name": "speech.models.list#1",
       "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.list\",\"params\":null}"
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.list\",\"params\":{\"locale\":\"en-US\"}}"
     },
-    "9b9e5dcda8ac": {
+    "6864d8f06a40": {
       "name": "speech.models.list#1",
       "ordinal": 1,
       "args": [
@@ -21,7 +21,7 @@
         {
           "name": "params",
           "value": {
-            "$rpc": "null"
+            "locale": "en-US"
           }
         },
         {
@@ -45,12 +45,12 @@
         }
       }
     },
-    "e378fc66e7c2": {
+    "87efe99a76ff": {
       "status": "rejected",
       "startedAt": 0,
       "settledAt": 0,
       "error": {
-        "category": "Error",
+        "category": "DictationHostUpdateError",
         "message": "Update the paired desktop Quirky app to use mobile voice settings.",
         "isRpcDeliveryUnknown": false
       }
@@ -62,10 +62,10 @@
       {
         "id": "denied",
         "observation": {
-          "sender": ["9b9e5dcda8ac"],
-          "payloads": ["4f793e38be31"],
+          "sender": ["6864d8f06a40"],
+          "payloads": ["5a366f7b9473"],
           "settlements": {
-            "list": "e378fc66e7c2"
+            "list": "87efe99a76ff"
           },
           "state": "44136fa355b3",
           "effects": []

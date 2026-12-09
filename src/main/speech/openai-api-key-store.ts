@@ -46,7 +46,7 @@ function readLegacyJsonStoredOpenAiKey(): StoredOpenAiKey | null {
   }
 }
 
-export function hasOpenAiSpeechApiKey(): boolean {
+export async function hasOpenAiSpeechApiKey(): Promise<boolean> {
   // Why: Settings and model-state refresh call this on startup; checking file
   // existence avoids a decrypt that triggers macOS keychain prompts.
   return existsSync(getOpenAiKeyPath())
@@ -56,12 +56,12 @@ export function hasOpenAiSpeechApiKey(): boolean {
  * Whether the stored key decrypts on this host. Why quirkyd needs it: a key the desktop sealed with
  * Electron's safeStorage exists on disk but quirkyd's own secret store cannot open it.
  */
-export function canReadOpenAiSpeechApiKey(): boolean {
-  if (!hasOpenAiSpeechApiKey()) {
+export async function canReadOpenAiSpeechApiKey(): Promise<boolean> {
+  if (!(await hasOpenAiSpeechApiKey())) {
     return false
   }
   try {
-    readOpenAiSpeechApiKey()
+    await readOpenAiSpeechApiKey()
     return true
   } catch {
     return false
@@ -69,7 +69,7 @@ export function canReadOpenAiSpeechApiKey(): boolean {
 }
 
 /** How the stored speech key sits on disk, or null when none is stored. */
-export function getOpenAiSpeechApiKeyProtection(): SecretAtRestProtection | null {
+export async function getOpenAiSpeechApiKeyProtection(): Promise<SecretAtRestProtection | null> {
   // The legacy JSON wrapper only ever held base64 ciphertext, so it is sealed by shape.
   if (readLegacyJsonStoredOpenAiKey()) {
     return 'sealed'
@@ -77,7 +77,7 @@ export function getOpenAiSpeechApiKeyProtection(): SecretAtRestProtection | null
   return readCredentialFileProtection(getOpenAiKeyPath())
 }
 
-export function saveOpenAiSpeechApiKey(apiKey: string): void {
+export async function saveOpenAiSpeechApiKey(apiKey: string): Promise<void> {
   const trimmed = apiKey.trim()
   if (!trimmed) {
     throw new Error('OpenAI API key is required')
@@ -94,7 +94,7 @@ export function saveOpenAiSpeechApiKey(apiKey: string): void {
   cachedOpenAiSpeechApiKey = trimmed
 }
 
-export function readOpenAiSpeechApiKey(): string {
+export async function readOpenAiSpeechApiKey(): Promise<string> {
   if (cachedOpenAiSpeechApiKey !== null) {
     return cachedOpenAiSpeechApiKey
   }
@@ -141,7 +141,7 @@ function decryptOrLegacyPlaintext(raw: Buffer): string {
   }
 }
 
-export function clearOpenAiSpeechApiKey(): void {
+export async function clearOpenAiSpeechApiKey(): Promise<void> {
   cachedOpenAiSpeechApiKey = null
   rmSync(getOpenAiKeyPath(), { force: true })
 }
