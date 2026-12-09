@@ -24,6 +24,7 @@ import {
   isClaudeManagementTitle,
   isDshTerminalTitle,
   isGeminiTerminalTitle,
+  leadingGeminiGlyphStatus,
   isPiAgentTitle,
   isPiTerminalTitle,
   titleHasAgentName
@@ -186,9 +187,9 @@ export function normalizeTerminalTitle(title: string): string {
     if (status === 'working') {
       return `${GEMINI_WORKING} Gemini CLI`
     }
-    // Why only with the glyph: a bare `gemini` title (a shell auto-title) reads idle by default,
-    // and stamping Gemini's rest glyph on it turned a name into explicit readiness.
-    if (status === 'idle' && title.includes(GEMINI_IDLE)) {
+    // Why only with a leading glyph: a bare `gemini` title (a shell auto-title) reads idle by default,
+    // and a buried glyph is not readiness evidence either.
+    if (status === 'idle' && leadingGeminiGlyphStatus(title) === 'idle') {
       return `${GEMINI_IDLE} Gemini CLI`
     }
   }
@@ -274,14 +275,9 @@ function computeAgentStatusFromTitle(title: string): AgentStatus | null {
   // forever. DSH's own spinner prefixes are braille, which the spinner check below
   // already covers, and its hooks are the authority either way.
   if (!isDshTerminalTitle(title)) {
-    if (title.includes(GEMINI_PERMISSION)) {
-      return 'permission'
-    }
-    if (title.includes(GEMINI_WORKING) || title.includes(GEMINI_SILENT_WORKING)) {
-      return 'working'
-    }
-    if (title.includes(GEMINI_IDLE)) {
-      return 'idle'
+    const geminiGlyphStatus = leadingGeminiGlyphStatus(title)
+    if (geminiGlyphStatus) {
+      return geminiGlyphStatus
     }
   }
 

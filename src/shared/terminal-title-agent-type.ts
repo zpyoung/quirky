@@ -8,7 +8,8 @@ import {
 import {
   containsAgentSpinnerGlyph,
   isCursorAgentTitle,
-  isDshTerminalTitle
+  isDshTerminalTitle,
+  leadingGeminiGlyphStatus
 } from './agent-title-core'
 import { isDeepSeekBuildTerminalTitle } from './dsb-terminal-title'
 
@@ -52,12 +53,7 @@ export function isGeminiTerminalTitle(title: string): boolean {
     return false
   }
   // Why: Gemini OSC glyphs are stronger evidence than any cwd/session text.
-  if (
-    title.includes(GEMINI_PERMISSION) ||
-    title.includes(GEMINI_WORKING) ||
-    title.includes(GEMINI_SILENT_WORKING) ||
-    title.includes(GEMINI_IDLE)
-  ) {
+  if (leadingGeminiGlyphStatus(title) !== null) {
     return true
   }
   // Why: Pi/OMP titles include cwd/session text; substring matching made
