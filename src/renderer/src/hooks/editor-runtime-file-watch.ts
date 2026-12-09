@@ -13,9 +13,8 @@ export function subscribeEditorRuntimeFileWatch(
   target: EditorExternalWatchTarget & { runtimeEnvironmentId: string },
   onPayload: (payload: FsChangedPayload) => void,
   onError: (error: unknown) => void,
-  onFirstReady?: () => void
+  onCatchUp: () => void
 ): () => void {
-  let readySeen = false
   let disposed = false
   let attempt = 0
   let unsubscribe: (() => void) | null = null
@@ -28,7 +27,7 @@ export function subscribeEditorRuntimeFileWatch(
       retryTimer = null
     }
   }
-  const retryAfterPairingRefusal = (error: unknown, failedAttempt: number, resync: boolean) => {
+  const retryAfterPairingRefusal = (error: unknown, failedAttempt: number): boolean => {
     if (retryTimer) {
       return true
     }
@@ -41,13 +40,13 @@ export function subscribeEditorRuntimeFileWatch(
     retryTimer = setTimeout(() => {
       retryTimer = null
       if (!disposed && attempt === failedAttempt) {
-        start(resync)
+        start(true)
       }
     }, delayMs)
     return true
   }
 
-  const start = (resync: boolean): void => {
+  const start = (recovering: boolean): void => {
     if (disposed) {
       return
     }
@@ -56,10 +55,25 @@ export function subscribeEditorRuntimeFileWatch(
     unsubscribe?.()
     unsubscribe = null
     const isCurrent = (): boolean => !disposed && attempt === currentAttempt
-    const fail = (error: unknown): void => {
-      if (!isCurrent() || retryAfterPairingRefusal(error, currentAttempt, resync)) {
+    // Writes between a directory read and the host watcher's install reach neither, so every
+    // install re-reads. A recovery also re-reads on acceptance, since install can stay pending.
+    let acceptancePending = recovering
+    let installPending = true
+    const settleInstall = (catchUp: boolean): void => {
+      acceptancePending = false
+      if (!installPending) {
         return
       }
+      installPending = false
+      if (catchUp) {
+        onCatchUp()
+      }
+    }
+    const fail = (error: unknown): void => {
+      if (!isCurrent() || retryAfterPairingRefusal(error, currentAttempt)) {
+        return
+      }
+      settleInstall(recovering)
       onError(error)
     }
     void subscribeRuntimeFileChanges(
@@ -78,10 +92,7 @@ export function subscribeEditorRuntimeFileWatch(
       () => {
         if (isCurrent()) {
           pairingRetries = 0
-        }
-        if (isCurrent() && !readySeen) {
-          readySeen = true
-          onFirstReady?.()
+          settleInstall(true)
         }
       }
     )
@@ -91,13 +102,9 @@ export function subscribeEditorRuntimeFileWatch(
           return
         }
         unsubscribe = stop
-        // A restored stream cannot replay file changes missed while contact was lost.
-        if (resync) {
-          onPayload({
-            worktreePath: target.worktreePath,
-            events: [{ kind: 'overflow', absolutePath: target.worktreePath }],
-            resync: true
-          })
+        if (acceptancePending) {
+          acceptancePending = false
+          onCatchUp()
         }
       })
       .catch(fail)

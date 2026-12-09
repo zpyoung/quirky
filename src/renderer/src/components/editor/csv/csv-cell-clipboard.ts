@@ -6,7 +6,7 @@ import {
 import { CSV_MAX_COLUMNS, CSV_RECORD_BYTES } from './csv-byte-index'
 import { measureUtf8ByteLength } from '../../../../../shared/utf8-byte-limits'
 import { parseCsv } from './csv-parse'
-import { serializeCsvRecord } from './csv-serialization'
+import { serializeCsvCell } from './csv-serialization'
 import { csvSelectionBounds, type CsvCellSelection } from './csv-cell-selection'
 import { csvSourceRow } from './csv-inspection'
 import type { CsvCellEdit } from './csv-text-document'
@@ -32,9 +32,11 @@ export function copyCsvSelection(
       if (++cells > CLIPBOARD_CELLS) {
         throw new Error('Select fewer cells to copy at once.')
       }
-      values.push(source[column] ?? '')
+      values.push(serializeCsvCell(source[column] ?? '', '\t'))
     }
-    const record = serializeCsvRecord(values, '\t')
+    const fields = values.join('\t')
+    // Paste would read a bare empty last line as the final newline and drop the row.
+    const record = fields === '' && row > bounds.firstRow && row === bounds.lastRow ? '""' : fields
     bytes +=
       measureUtf8ByteLength(record, { stopAfterBytes: CLIPBOARD_TEXT_WRITE_MAX_BYTES }).byteLength +
       (records.length ? 1 : 0)

@@ -93,6 +93,7 @@ function renderShell(file: OpenFile, isCombinedDiff = false): string {
       onSave={async () => true}
       onSaveForFile={async () => true}
       onReloadContent={noop}
+      onReloadFromDisk={noop}
       onCloseMarkdownTableOfContents={noop}
       onCloseRenameDialog={noop}
       onRenameConfirm={async () => {}}

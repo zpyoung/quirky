@@ -342,7 +342,7 @@ describe('rich Markdown asynchronous image paste', () => {
     }
   )
 
-  it('keeps the captured selection and live caret through pending startup focus', async () => {
+  it('keeps the captured selection when a late startup focus frame is skipped', async () => {
     const editor = richEditor()
     const pending = pendingImport()
     vi.mocked(importExternalPathsToRuntime).mockReturnValue(pending.promise)
@@ -352,11 +352,11 @@ describe('rich Markdown asynchronous image paste', () => {
     pasteImage(editor)
     await flushPromises()
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    expect(editor.state.selection.from).toBe(1)
+    // the user already moved the caret, so the deferred startup focus leaves it alone
+    expect(editor.state.selection.from).toBe(7)
     pending.resolve(imported())
     await flushPromises()
-    editor.commands.insertContent('continued ')
-    expect(editor.getMarkdown()).toBe('continued hello ![](image.png)')
+    expect(editor.getMarkdown()).toBe('hello ![](image.png)')
     cancelFocus()
   })
 

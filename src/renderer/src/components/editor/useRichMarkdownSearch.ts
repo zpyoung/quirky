@@ -15,6 +15,7 @@ import {
 import { createRichMarkdownSearchMatchesCache } from './rich-markdown-search-matches-cache'
 import { useRichMarkdownSearchHighlights } from './useRichMarkdownSearchHighlights'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
+import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 
 export function useRichMarkdownSearch({
   editor,
@@ -93,10 +94,9 @@ export function useRichMarkdownSearch({
     })
   }, [editor, findMatches, isSearchOpen, matchCase, searchQuery, wholeWord])
 
-  // Why: mirror the guard used by replaceCurrentMatch/replaceAllMatches so the
-  // disabled state never disagrees with what a click will actually do during the
-  // debounce window when live matches diverge from the highlight set.
-  const replaceDisabled = getLiveMatches().some((match) => match.touchesReadOnlyAtom)
+  // Hidden replace controls must not bypass the find debounce with a live scan.
+  const replaceDisabled =
+    isReplaceMode && getLiveMatches().some((match) => match.touchesReadOnlyAtom)
 
   // Clamp the user-controlled index to the valid range on every render.
   // No state update needed — this is a pure derivation.
@@ -130,18 +130,16 @@ export function useRichMarkdownSearch({
   }, [isSearchOpen])
 
   const closeSearch = useCallback(() => {
+    // Focus the editor before Find unmounts its input; a deferred focus leaves Mod+F landing outside the editor.
+    if (editor && !editor.isDestroyed) {
+      editor.view.focus()
+    }
     setIsSearchOpen(false)
     setIsReplaceMode(false)
     setSearchQuery('')
     setReplaceQuery('')
     setDebouncedQuery('')
     setRawActiveMatchIndex(-1)
-    // Why: closing the bar unmounts the focused search input, dropping focus to
-    // <body> — outside the editor root — so the find/replace shortcut's
-    // targetInsideEditor guard would ignore the next keypress until the user
-    // re-clicks the editor. Returning focus to the editor keeps reopening via
-    // keyboard working and restores the caret to the document.
-    editor?.commands.focus()
   }, [editor])
 
   const toggleMatchCase = useCallback(() => setMatchCase((value) => !value), [])
@@ -282,7 +280,7 @@ export function useRichMarkdownSearch({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       const root = rootRef.current
-      if (!root) {
+      if (!root || isImeOwnedKeyboardEvent(event)) {
         return
       }
 

@@ -1,4 +1,5 @@
 import remarkFrontmatter from 'remark-frontmatter'
+import { MARKDOWN_FRONT_MATTER_FORMATS } from './markdown-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
@@ -23,7 +24,6 @@ export type MarkdownPreviewLocalImageCandidate = {
 type MarkdownImageAstNode = {
   children?: MarkdownImageAstNode[]
   identifier?: string
-  label?: string
   type?: string
   url?: string
 }
@@ -77,11 +77,11 @@ export function extractMarkdownPreviewLocalImageCandidates(
 
   // Why: parser extraction matches rendered Markdown image/reference/table
   // nodes without scanning raw text or accidentally prewarming HTML <img> tags.
-  const tree = unified()
+  const tree: MarkdownImageAstNode = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkFrontmatter, ['yaml', 'toml'])
-    .parse(markdown) as MarkdownImageAstNode
+    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
+    .parse(markdown)
   const definitions = new Map<string, string>()
   const candidates: MarkdownPreviewLocalImageCandidate[] = []
   const seenCacheKeys = new Set<string>()
