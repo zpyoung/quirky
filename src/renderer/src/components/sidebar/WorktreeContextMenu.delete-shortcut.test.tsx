@@ -5,6 +5,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { makeWorktree } from '@/store/slices/worktrees-slice-test-fixtures'
 import WorktreeContextMenu from './WorktreeContextMenu'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -150,6 +151,7 @@ function renderContextMenu(worktree: Worktree) {
     root.render(
       <WorktreeContextMenu worktree={worktree}>
         <div data-testid="card-child">Card Content</div>
+        <div className="agent-disclosure-row">Agent session</div>
       </WorktreeContextMenu>
     )
   })
@@ -198,6 +200,24 @@ describe('WorktreeContextMenu delete shortcut display', () => {
     const shortcuts = container.querySelectorAll('[data-testid="dropdown-menu-shortcut"]')
     const deleteShortcuts = Array.from(shortcuts).filter((el) => el.textContent === '⌘⇧⌫')
     expect(deleteShortcuts.length).toBe(1)
+  })
+
+  it('hides workspace deletion on agent rows and restores it on the workspace header', () => {
+    const worktree = makeWorktree({ id: 'repo::wt-1', repoId: 'repo', path: '/path/to/wt-1' })
+    const container = renderContextMenu(worktree)
+    const openMenu = (selector: string): void => {
+      act(() => {
+        container
+          .querySelector(selector)
+          ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+      })
+    }
+    openMenu('.agent-disclosure-row')
+    expect(container.textContent).toContain('Copy Path')
+    expect(container.querySelector('[data-variant="destructive"]')).toBeNull()
+    expect(container.textContent).not.toContain('⌘⇧⌫')
+    openMenu('[data-testid="card-child"]')
+    expect(container.textContent).toContain('⌘⇧⌫')
   })
 
   it('omits the delete shortcut on disabled Delete Worktree for primary checkout', () => {

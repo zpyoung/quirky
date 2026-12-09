@@ -159,6 +159,7 @@ export type ComposerProps = {
   working?: boolean
   canStop?: boolean
   onStop?: () => void
+  onDismissReply?: () => void
   /** Terminal only: sends are held, and `quarantineReason` says why. */
   quarantined?: boolean
   quarantineReason?: string

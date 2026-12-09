@@ -126,6 +126,7 @@ export function renderWorktreeItemRow(
     : undefined
   const worktreeDragGroupKey = ctx.groupKeyByRowKey.get(itemRow.rowKey)
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
+  const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   const isLineageDropTarget =
     ctx.worktreeDragState.draggingWorktreeId &&
     (ctx.worktreeDragState.lineageDropTargetId === itemRow.worktree.id ||
@@ -139,7 +140,7 @@ export function renderWorktreeItemRow(
       key={itemRow.rowKey}
       id={getWorktreeOptionId(itemRow.rowKey)}
       role="option"
-      aria-selected={ctx.selectedWorktreeIds.has(worktreeIdentity)}
+      aria-selected={isMultiSelected}
       aria-current={isActiveWorktree ? 'page' : undefined}
       data-worktree-id={itemRow.worktree.id}
       data-worktree-host-identity={worktreeIdentity}
@@ -183,12 +184,13 @@ export function renderWorktreeItemRow(
         activeSurfaceVariant={
           isActiveWorktree && !forceActiveSurface ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'
         }
-        isMultiSelected={ctx.selectedWorktreeIds.has(worktreeIdentity)}
+        isMultiSelected={isMultiSelected}
         revealHighlight={ctx.highlightedRevealRowKey === itemRow.rowKey}
         revealHighlightTone={
           ctx.agentSendTargetWorktreeId === itemRow.worktree.id ? 'ai' : 'default'
         }
-        selectedWorktrees={ctx.selectedWorktrees}
+        // Only selected rows act on the selection; passing it to the rest would re-render every card per click.
+        selectedWorktrees={isMultiSelected ? ctx.selectedWorktrees : undefined}
         nativeDragEnabled={false}
         isLineageDropTarget={Boolean(isLineageDropTarget)}
         contentIndent={cardContentIndent}
@@ -208,6 +210,7 @@ export function renderWorktreeItemRow(
         inProjectGroupLooseSection={isLooseProjectGroupTopRow(itemRow.sectionKey, nested)}
         renameRowKey={itemRow.rowKey}
         lineageChildCount={itemRow.lineageChildCount}
+        lineageChildWorktreeIds={itemRow.lineageChildWorktreeIds}
         lineageCollapsed={itemRow.lineageCollapsed}
         lineageChildren={lineageChildren}
         lineageChildrenStyle={lineageChildrenStyle}

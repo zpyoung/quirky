@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const callMock = vi.hoisted(() => vi.fn())
 const getTerminalHandleMock = vi.hoisted(() => vi.fn())
@@ -50,5 +53,28 @@ describe('orchestration task-create CLI mapping', () => {
       callerTerminalHandle: 'term_creator'
     })
     expect(getTerminalHandleMock).not.toHaveBeenCalled()
+  })
+
+  it('reads a relative --spec-file without stripping multiline instructions', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'quirky-task-spec-'))
+    try {
+      const spec = 'Edit only src/task.ts.\n\nKeep the old wire format.\n'
+      await writeFile(join(cwd, 'task.md'), `\uFEFF${spec}`)
+      callMock
+        .mockResolvedValueOnce({ result: { identity: { handle: 'term_creator', live: true } } })
+        .mockResolvedValueOnce({ result: { task: { id: 'task_2', status: 'pending' } } })
+      await ORCHESTRATION_HANDLERS['orchestration task-create']({
+        flags: new Map([['spec-file', 'task.md']]),
+        client: { call: callMock },
+        cwd,
+        json: true
+      } as never)
+      expect(callMock).toHaveBeenCalledWith(
+        'orchestration.taskCreate',
+        expect.objectContaining({ spec })
+      )
+    } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
   })
 })

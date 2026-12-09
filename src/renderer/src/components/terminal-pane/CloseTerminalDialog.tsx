@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { translate } from '@/i18n/i18n'
+import { useModalReturnFocus } from '@/hooks/useModalReturnFocus'
 
 export type CloseTerminalDialogCopyKind = 'command' | 'agent'
 
@@ -34,6 +35,14 @@ export default function CloseTerminalDialog({
   onConfirm: (dontAskAgain: boolean) => void
 }): React.JSX.Element {
   const checkboxId = useId()
+  // no Radix trigger, so dismiss would leave focus on body; Stop moves focus itself, and Cancel re-arms after a queued Stop
+  const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(open, {
+    preferCapturedElement: true
+  })
+  const cancel = (): void => {
+    rearmReturnFocus()
+    onCancel()
+  }
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousOpen, setPreviousOpen] = useState(open)
   const [previousSubjectKey, setPreviousSubjectKey] = useState(subjectKey)
@@ -65,19 +74,26 @@ export default function CloseTerminalDialog({
       open={open}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
-          onCancel()
+          cancel()
         }
       }}
     >
-      <DialogContent className="max-w-sm" showCloseButton={false}>
+      <DialogContent
+        className="max-w-sm"
+        showCloseButton={false}
+        onOpenAutoFocus={captureReturnFocus}
+      >
         <CloseTerminalDialogBody
           isAgent={isAgent}
           trimmedTabLabel={trimmedTabLabel}
           checkboxId={checkboxId}
           dontAskAgain={dontAskAgain}
           setDontAskAgain={setDontAskAgain}
-          onCancel={onCancel}
-          onConfirm={onConfirm}
+          onCancel={cancel}
+          onConfirm={(dontAskAgainChoice) => {
+            skipReturnFocus()
+            onConfirm(dontAskAgainChoice)
+          }}
         />
       </DialogContent>
     </Dialog>

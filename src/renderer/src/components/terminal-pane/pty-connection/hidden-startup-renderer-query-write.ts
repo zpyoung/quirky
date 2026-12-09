@@ -3,18 +3,60 @@ import {
   HIDDEN_STARTUP_RENDERER_QUERY_PENDING_CHARS,
   extractHiddenStartupRendererQueryData,
   findCsiFinalByteIndex,
+  isPrimaryDeviceAttributesQuerySequence,
   isStatefulRendererReplyCsiQuery,
   isStatelessRendererReplyCsiQuery
 } from '../../../../../shared/terminal-reply-query-extraction'
 import type { PtyDataMeta } from '../pty-dispatcher'
 import {
   DEFAULT_DA1_RESPONSE,
+  replyTerminalPixelSizeQuery,
   sendTerminalOscColorQueryReplies
 } from '../terminal-capability-replies'
 
 import { recordHiddenRendererSkip } from './e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+
+const MAX_DISCARDED_BACKLOG_QUERY_CHARS = 4096
+
+export function collectDiscardedBacklogQueries(
+  chunks: readonly { data: string }[],
+  startIndex: number
+): string {
+  let queries = ''
+  let pending = ''
+  for (let index = startIndex; index < chunks.length; index++) {
+    const data = chunks[index].data
+    if (!pending && !data.includes('\x1b')) {
+      continue
+    }
+    const extracted = extractHiddenStartupRendererQueryData(data, pending)
+    pending = extracted.pending
+    queries +=
+      extracted.statelessQueryData + extracted.statefulQueryData + extracted.oscColorQueryData
+    if (queries.length >= MAX_DISCARDED_BACKLOG_QUERY_CHARS) {
+      return queries.slice(0, MAX_DISCARDED_BACKLOG_QUERY_CHARS)
+    }
+  }
+  return queries
+}
+
+export function salvageDiscardedDeliveryQueries(
+  session: ConnectPanePtySession,
+  ptyId: string | null,
+  data: string,
+  startSeq: number | undefined,
+  endSeq: number | undefined
+): void {
+  const carry = session.skippedQueryCarry
+  const pending =
+    carry?.ptyId === ptyId && startSeq !== undefined && carry.endSeq === startSeq
+      ? carry.pending
+      : ''
+  const tail = session.salvageRendererQueriesFromDiscardedRestoreData(data, pending)
+  session.skippedQueryCarry = ptyId && tail ? { ptyId, endSeq, pending: tail } : null
+}
 
 /** Hidden-pane startup renderer query extraction, output skipping, and salvage from discarded restore data. */
 export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySession): void {
@@ -110,11 +152,14 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
   }
 
   // Why: discarding flood bytes must not swallow terminal queries (a lost DSR/CPR hangs the program); the snapshot repaint owns the content, so synthesize replies via the immediate input path, not xterm replay.
-  session.salvageRendererQueriesFromDiscardedRestoreData = function (data: string): void {
-    if (!data || !data.includes('\x1b')) {
-      return
+  session.salvageRendererQueriesFromDiscardedRestoreData = function (
+    data: string,
+    pending = ''
+  ): string {
+    if (!data || (!pending && !data.includes('\x1b'))) {
+      return pending
     }
-    const extracted = extractHiddenStartupRendererQueryData(data, '')
+    const extracted = extractHiddenStartupRendererQueryData(data, pending)
     if (extracted.oscColorQueryData && session.shouldAnswerPaneOscColorQueries()) {
       sendTerminalOscColorQueryReplies(
         extracted.oscColorQueryData,
@@ -132,9 +177,15 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
         const row = Math.min(buffer.cursorY + 1, session.pane.terminal.rows)
         const col = Math.min(buffer.cursorX + 1, session.pane.terminal.cols)
         session.sendDesktopQueryReplyImmediate(`\x1b[${row};${col}R`)
-      } else if (sequence === '\x1b[c' || sequence === '\x1b[0c') {
+      } else if (isPrimaryDeviceAttributesQuerySequence(sequence)) {
         session.sendDesktopQueryReplyImmediate(DEFAULT_DA1_RESPONSE)
-      } else {
+      } else if (
+        !replyTerminalPixelSizeQuery(
+          session.pane.terminal,
+          session.sendDesktopQueryReplyImmediate,
+          sequence
+        )
+      ) {
         unansweredQueryData += sequence
       }
     }
@@ -142,6 +193,7 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
       // Best-effort for rarer queries (DECRQM, DA2, XTVERSION): replay into xterm so its handlers answer when no replay is active.
       session.writePtyOutputToXterm(unansweredQueryData, true, { hiddenStartupRendererQuery: true })
     }
+    return extracted.pending
   }
 
   function splitCsiSequences(queryData: string): string[] {

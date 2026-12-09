@@ -126,6 +126,9 @@ export function projectFleetNextAction(
   if (worker.workerStage === 'released') {
     return { kind: 'none', argv: [] }
   }
+  if (worker.resource?.autoReleaseAt) {
+    return { kind: 'none', argv: [] }
+  }
   if (worker.terminalState === 'reclaimable') {
     return {
       kind: 'release',
@@ -143,8 +146,9 @@ export function projectFleetNextAction(
   }
   // A settled worker still owning its terminal owes the release decision. Pointing it at
   // worker-show was a self-loop: the command that reported the settlement.
-  if (SETTLED_WORKER_STATES.has(worker.workerState) && worker.resource) {
-    return worker.resource.ownershipState === 'owned' && worker.resource.releaseState !== 'released'
+  if (SETTLED_WORKER_STATES.has(worker.workerState)) {
+    return worker.resource?.ownershipState === 'owned' &&
+      worker.resource.releaseState !== 'released'
       ? {
           kind: 'release',
           argv: ['orchestration', 'worker-release', '--dispatch', worker.dispatchId]
@@ -254,6 +258,7 @@ export function projectOrchestrationFleetWorker(
       lastObservedAt: evidence ? evidence.clock.at : null
     },
     resource: projectResource(worker),
+    ...(worker.resource?.autoReleaseAt ? { autoReleaseAt: worker.resource.autoReleaseAt } : {}),
     nextAction: projectFleetNextAction(worker, liveness),
     attention: projectOrchestrationFleetAttention({
       isRoot: worker.parentTaskId === null,

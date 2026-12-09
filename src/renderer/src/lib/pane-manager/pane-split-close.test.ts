@@ -150,6 +150,7 @@ describe('splitManagedPane', () => {
       createDivider: () => new MockElement(['pane-divider']) as unknown as HTMLElement,
       publishPaneCreated,
       getDragCallbacks: () => ({}) as never,
+      activePaneId: null,
       setActivePaneId,
       isDestroyed: () => false
     })
@@ -199,6 +200,7 @@ describe('splitManagedPane', () => {
       createDivider: () => new MockElement(['pane-divider']) as unknown as HTMLElement,
       publishPaneCreated: vi.fn(),
       getDragCallbacks: () => ({}) as never,
+      activePaneId: null,
       setActivePaneId: vi.fn(),
       isDestroyed: () => false
     })

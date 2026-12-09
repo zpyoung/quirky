@@ -1,3 +1,10 @@
+function __quirky_cwd_report --on-event fish_prompt
+  if not set -q __quirky_cwd_reported; or test "$PWD" != "$__quirky_cwd_reported"
+    set -g __quirky_cwd_encoded (string escape --style=url -- "$PWD")
+    set -g __quirky_cwd_reported "$PWD"
+  end
+  builtin printf '\033]7;file://localhost%s\007' "$__quirky_cwd_encoded"
+end
 function __quirky_shell_ready_marker --on-event fish_prompt
   builtin printf "\033]777;quirky-shell-ready\007"
   functions -e __quirky_shell_ready_marker

@@ -4,6 +4,10 @@ import type { GitPushTarget } from '../../shared/worktree/types'
 import { materializeWorktreePushTargetRemote } from '../ipc/worktree-remote'
 import { fetchGitHubForkParent } from '../github/client/fetch/repo-slug-upstream'
 import type { LocalGitProvider } from '../providers/local-git-provider'
+import { runLocalBaseBranchSync } from '../git/local-base-branch-sync'
+import { isFolderRepo } from '../../shared/repo-kind'
+import type { LocalBaseBranchSyncAction } from '../../shared/worktree/base-ref-drift-types'
+import { requireLocalRuntimeGitRoute } from './runtime-git-command-target'
 import {
   localGitOptionsForTarget,
   requireRuntimeGitProvider,
@@ -86,6 +90,24 @@ export class RuntimeGitSyncCommands {
       expectedUpstream,
       (_originPath, signal) =>
         fetchGitHubForkParent(target.worktree.path, null, { localGitExecOptions, signal })
+    )
+  }
+
+  async syncRuntimeLocalBaseBranch(
+    worktreeSelector: string,
+    caller: string,
+    action: LocalBaseBranchSyncAction
+  ) {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    if (target.repo && isFolderRepo(target.repo)) {
+      throw new Error('Local base sync requires a Git workspace.')
+    }
+    return runLocalBaseBranchSync(
+      target.worktree.path,
+      caller,
+      action,
+      localGitOptionsForTarget(target)
     )
   }
 

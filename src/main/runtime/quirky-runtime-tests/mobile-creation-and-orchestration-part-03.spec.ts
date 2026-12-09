@@ -1,6 +1,7 @@
 import { settledWriteStub } from '../../providers/settled-pty-write-stub'
 import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from '../quirky-runtime-test-mocks.spec'
+import { MessageWake } from '../runtime-message-waiters'
 import {
   InMemoryOrchestrationMessages,
   TEST_WORKTREE_ID,
@@ -56,7 +57,7 @@ describe('QuirkyRuntimeService', () => {
       })
       runtime.notifyMessageArrived(terminal.handle, 'worker_done')
 
-      await expect(waitPromise).resolves.toBe('notified')
+      await expect(waitPromise).resolves.toBeInstanceOf(MessageWake)
       await vi.advanceTimersByTimeAsync(600)
       const payloads = write.mock.calls
         .map(([, data]) => data)
@@ -403,7 +404,7 @@ describe('QuirkyRuntimeService', () => {
       const waitPromise = runtime.waitForMessage(mailbox, { timeoutMs: 5_000 })
       runtime.notifyMessageArrived(terminal.handle, 'status')
 
-      await expect(waitPromise).resolves.toBe('notified')
+      await expect(waitPromise).resolves.toBeInstanceOf(MessageWake)
       expect(write).not.toHaveBeenCalled()
       expect(message.delivered_at).toBeNull()
       db.close()
@@ -554,7 +555,7 @@ describe('QuirkyRuntimeService', () => {
 
     const waitPromise = runtime.waitForMessage('term_abc', { timeoutMs: 5000 })
     runtime.notifyMessageArrived('term_abc')
-    await expect(waitPromise).resolves.toBe('notified')
+    await expect(waitPromise).resolves.toBeInstanceOf(MessageWake)
   })
 
   it('does not resolve type-filtered message waiters for unrelated message types', async () => {
@@ -649,7 +650,7 @@ describe('QuirkyRuntimeService', () => {
     }
   })
 
-  it('fails terminal waits closed when the handle goes stale during reload', async () => {
+  it('keeps an exit wait on its PTY across renderer reload', async () => {
     const runtime = new QuirkyRuntimeService(store)
 
     runtime.attachWindow(1)
@@ -678,6 +679,12 @@ describe('QuirkyRuntimeService', () => {
     const waitPromise = runtime.waitForTerminal(terminal.handle, { timeoutMs: 1000 })
     runtime.markRendererReloading(1)
 
-    await expect(waitPromise).rejects.toThrow('terminal_handle_stale')
+    await runtime.onPtyExit('pty-1', 0, undefined, { providerExitObserved: true })
+    await expect(waitPromise).resolves.toMatchObject({
+      handle: terminal.handle,
+      condition: 'exit',
+      status: 'exited',
+      exitCode: 0
+    })
   })
 })

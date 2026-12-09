@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDefaultWorkspaceCleanupFilterState } from '../../../../shared/workspace-cleanup-filter-model'
+import { TooltipProvider } from '../ui/tooltip'
+import {
+  createDefaultWorkspaceCleanupFilterState,
+  DEFAULT_WORKSPACE_CLEANUP_SORT
+} from '../../../../shared/workspace-cleanup-filter-model'
 import type { WorkspaceCleanupAppliedFilter } from '../../../../shared/workspace-cleanup-applied-filters'
 import { WorkspaceCleanupFilterBar } from './workspace-cleanup-filter-bar'
 
@@ -38,14 +42,17 @@ function renderFilterBar(
       }}
       facetPanelOpen={facetPanelOpen}
       onFacetPanelOpenChange={vi.fn()}
-      activeFacetGroupCount={0}
       matchedCount={100}
       hasActiveFilters={overrides.hasActiveFilters ?? false}
       gitEvidence={{ pendingCount: 0, totalCount: 0 }}
+      sizeScan={null}
+      sort={DEFAULT_WORKSPACE_CLEANUP_SORT}
+      onToggleSortField={vi.fn()}
       onQueryChange={vi.fn()}
       onClearFilters={overrides.onClearFilters ?? vi.fn()}
       onClearAppliedFilter={overrides.onClearAppliedFilter ?? vi.fn()}
-    />
+    />,
+    { wrapper: TooltipProvider }
   )
 }
 

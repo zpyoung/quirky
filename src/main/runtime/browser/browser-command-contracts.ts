@@ -24,6 +24,7 @@ export type ResolvedBrowserPageWebContents = {
 }
 
 export type RuntimeBrowserCommandHost = {
+  getRuntimeId(): string
   getAgentBrowserBridge(): AgentBrowserBridge | null
   resolveWorktreeSelector(selector: string): Promise<{
     id: string
@@ -56,5 +57,6 @@ export type RuntimeBrowserCommandHost = {
   /** True when a runtime-owned session row for that page existed and was retired. */
   retireRuntimeOwnedBrowserSessionTab?(worktreeId: string, browserPageId: string): boolean | void
   /** Saved browser tabs on a host with no window; their writes and starts do nothing with one. */
-  serveBrowserTabs?: Pick<ServeBrowserTabs, 'opened' | 'start'>
+  serveBrowserTabs?: Pick<ServeBrowserTabs, 'opened' | 'start'> &
+    Partial<Pick<ServeBrowserTabs, 'savedWorktreeOf'>>
 }

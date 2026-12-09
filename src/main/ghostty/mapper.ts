@@ -34,6 +34,46 @@ const normalizeHex = (v: string): string => (v.startsWith('#') ? v : `#${v}`)
 
 type FieldParser = (value: string, rawValue: string | string[]) => FieldResult
 
+// Mirrors Ghostty's cli.args.parseBool, which also reads 1/t/T and 0/f/F.
+const GHOSTTY_BOOLEANS = new Map([
+  ['1', true],
+  ['t', true],
+  ['T', true],
+  ['true', true],
+  ['0', false],
+  ['f', false],
+  ['F', false],
+  ['false', false]
+])
+
+const ghosttyBooleanField =
+  (key: keyof GlobalSettings): FieldParser =>
+  (v) => {
+    const value = GHOSTTY_BOOLEANS.get(v)
+    return value === undefined ? null : { key, value }
+  }
+
+const mapGhosttyBackgroundBlurRadius: FieldParser = (v) => {
+  const enabled = GHOSTTY_BOOLEANS.get(v)
+  const num = enabled === undefined ? parseStrictInt(v) : Number(enabled)
+  if (num === null || num < 0) {
+    return null
+  }
+  return { key: 'windowBackgroundBlur', value: num > 0 }
+}
+
+const GHOSTTY_BOOLEAN_FIELD_PARSERS: Record<string, FieldParser> = {
+  'mouse-hide-while-typing': ghosttyBooleanField('terminalMouseHideWhileTyping'),
+  'cursor-style-blink': ghosttyBooleanField('terminalCursorBlink'),
+  'focus-follows-mouse': ghosttyBooleanField('terminalFocusFollowsMouse'),
+  'background-blur-radius': mapGhosttyBackgroundBlurRadius
+}
+
+// Ghostty reads a line without `=` as a value-less flag, which sets these bool-typed keys to true.
+export const GHOSTTY_BARE_TRUE_KEYS: ReadonlySet<string> = new Set(
+  Object.keys(GHOSTTY_BOOLEAN_FIELD_PARSERS)
+)
+
 export function mapGhosttyToQuirky(
   parsed: Record<string, string | string[]>,
   isMacOS = process.platform === 'darwin'
@@ -46,6 +86,8 @@ export function mapGhosttyToQuirky(
   const colorOverrides: TerminalColorOverrides = {}
 
   const FIELD_PARSERS: Record<string, FieldParser> = {
+    ...GHOSTTY_BOOLEAN_FIELD_PARSERS,
+
     'macos-option-as-alt': (v) => {
       if (!isMacOS) {
         return null
@@ -130,14 +172,6 @@ export function mapGhosttyToQuirky(
       return { colorOverrides: overrides }
     },
 
-    'background-blur-radius': (v) => {
-      const num = parseStrictInt(v)
-      if (num === null || num < 0) {
-        return null
-      }
-      return { key: 'windowBackgroundBlur', value: num > 0 }
-    },
-
     'split-divider-color': (v) => {
       if (!HEX_COLOR_RE.test(v)) {
         return null
@@ -196,13 +230,6 @@ export function mapGhosttyToQuirky(
       return { colorOverrides: { cursorAccent: normalizeHex(v) } }
     },
 
-    'mouse-hide-while-typing': (v) => {
-      if (v !== 'true' && v !== 'false') {
-        return null
-      }
-      return { key: 'terminalMouseHideWhileTyping', value: v === 'true' }
-    },
-
     'cursor-opacity': (v) => {
       const num = Number(v)
       if (!Number.isFinite(num) || num < 0 || num > 1) {
@@ -239,24 +266,6 @@ export function mapGhosttyToQuirky(
         return null
       }
       return { key: 'terminalCursorStyle', value: v }
-    },
-
-    'cursor-style-blink': (v) => {
-      // Why: Ghostty uses 'true'/'false' strings for booleans; anything else
-      // is treated as unsupported rather than silently coerced.
-      if (v !== 'true' && v !== 'false') {
-        return null
-      }
-      return { key: 'terminalCursorBlink', value: v === 'true' }
-    },
-
-    'focus-follows-mouse': (v) => {
-      // Why: Ghostty's focus-follows-mouse is semantically identical to Quirky's
-      // terminalFocusFollowsMouse — both control pointer-hover focus transfer.
-      if (v !== 'true' && v !== 'false') {
-        return null
-      }
-      return { key: 'terminalFocusFollowsMouse', value: v === 'true' }
     },
 
     'middle-click-action': (v) => {
@@ -308,6 +317,7 @@ export function mapGhosttyToQuirky(
     // maps to `false` and there is no radius to lose.
     if (
       key === 'background-blur-radius' &&
+      !GHOSTTY_BOOLEANS.has(value) &&
       !Array.isArray(result) &&
       'key' in result &&
       result.value === true

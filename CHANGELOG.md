@@ -12,6 +12,12 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## Unreleased
+
+### Changed
+
+- Finished orchestration workers now close automatically unless kept open. The workstream dashboard shows the countdown and lets you choose **Keep open**.
+
 ## [2026.1208.0] - 2026-12-08
 
 ### Added

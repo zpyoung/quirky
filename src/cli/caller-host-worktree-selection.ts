@@ -9,6 +9,8 @@ import {
 import { readOrchestrationCompatibilityEvidence } from '../shared/orchestration-compatibility-evidence'
 import type { RuntimeWorktreeListResult, RuntimeWorktreeRecord } from '../shared/runtime-types'
 import type { RuntimeClient } from './runtime-client'
+import { RuntimeClientError } from './runtime/types'
+import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../shared/worktree/id'
 
 type CatalogRow = Pick<RuntimeWorktreeRecord, 'id' | 'path' | 'hostId'> & {
   identity?: { key: string }
@@ -40,30 +42,72 @@ function toHostScopedSelector(row: CatalogRow, catalog: readonly CatalogRow[]): 
 }
 
 /** A host-scoped selector plus the worktree id it names, which an `identity:` selector hides. */
-export type HostScopedWorktreeSelection = { selector: string; worktreeId: string }
+export type HostScopedWorktreeSelection = {
+  selector: string
+  worktreeId: string
+  hostId?: ExecutionHostId
+  parentAmbiguous?: true
+}
 
 /** The caller host's innermost worktree enclosing `cwd`; undefined when none does. */
 export function selectEnclosingWorktreeSelectionOnHost(
   catalog: readonly CatalogRow[],
   cwd: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  createContext?: { inferRepo: boolean; callerWorktreeId?: string }
 ): HostScopedWorktreeSelection | undefined {
   const currentPath = resolvePath(cwd)
   let enclosing: CatalogRow | undefined
   let enclosingPathLength = -1
+  let peers: CatalogRow[] | undefined
   for (const row of catalog) {
     if (!isOnCallerHost(row, hostId)) {
       continue
     }
     const rowPath = resolvePath(row.path)
-    if (!isPathInsideOrEqual(rowPath, currentPath) || rowPath.length <= enclosingPathLength) {
+    if (!isPathInsideOrEqual(rowPath, currentPath) || rowPath.length < enclosingPathLength) {
       continue
     }
+    if (rowPath.length === enclosingPathLength) {
+      if (createContext && enclosing) {
+        peers ??= [enclosing]
+        peers.push(row)
+      }
+      continue
+    }
+    peers = undefined
     enclosing = row
     enclosingPathLength = rowPath.length
   }
+  if (peers) {
+    const caller = createContext?.callerWorktreeId
+    const match = caller ? peers.find((row) => worktreeIdsEqual(row.id, caller)) : undefined
+    if (match) {
+      enclosing = match
+      peers = undefined
+    } else if (
+      createContext?.inferRepo &&
+      new Set(
+        peers.map(
+          (row) => `${row.hostId ?? LOCAL_EXECUTION_HOST_ID}\0${getRepoIdFromWorktreeId(row.id)}`
+        )
+      ).size > 1
+    ) {
+      throw new RuntimeClientError(
+        'selector_ambiguous',
+        `More than one Quirky project contains ${currentPath}. Choose a project with --repo or --project.`
+      )
+    }
+  }
   return enclosing
-    ? { selector: toHostScopedSelector(enclosing, catalog), worktreeId: enclosing.id }
+    ? {
+        selector: toHostScopedSelector(enclosing, catalog),
+        worktreeId: enclosing.id,
+        ...(createContext && enclosing.hostId ? { hostId: enclosing.hostId } : {}),
+        ...(peers && new Set(peers.map((row) => row.id)).size > 1
+          ? { parentAmbiguous: true as const }
+          : {})
+      }
     : undefined
 }
 

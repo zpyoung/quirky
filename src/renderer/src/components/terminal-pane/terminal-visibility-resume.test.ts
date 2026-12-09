@@ -10,11 +10,8 @@ vi.mock('@/lib/pane-manager/pane-manager-registry', () => ({
   resetAndRefreshAllTerminalWebglAtlases: vi.fn()
 }))
 const presentPaneViewport = vi.fn()
-const presentPaneViewportPreservingSynchronizedOutput = vi.fn()
 vi.mock('@/lib/pane-manager/pane-webgl-renderer', () => ({
-  presentPaneViewport: (pane: unknown) => presentPaneViewport(pane),
-  presentPaneViewportPreservingSynchronizedOutput: (pane: unknown) =>
-    presentPaneViewportPreservingSynchronizedOutput(pane)
+  presentPaneViewport: (pane: unknown) => presentPaneViewport(pane)
 }))
 vi.mock('@/lib/pane-manager/pane-terminal-output-scheduler', () => ({
   flushTerminalOutput: vi.fn(),
@@ -172,12 +169,12 @@ describe('resumeTerminalVisibility reveal repaint', () => {
     expect(resetTerminalLinkifierHoverState).toHaveBeenCalledWith(second)
   })
 
-  it('schedules the repaint after rendering resumes on a heavy reveal', () => {
+  it('schedules the settled present after rendering resumes on a heavy reveal', () => {
     const order: string[] = []
     const manager = createManager(order)
     resumeTerminalVisibility(resumeArgs(manager, false))
 
-    expect(order).toEqual(['resume-rendering', 'fit-reveal', 'reveal-repaint'])
+    expect(order).toEqual(['resume-rendering', 'fit-reveal', 'reveal-present'])
   })
 
   it('routes a heavy reveal through fitAllRevealedPanes, not the sync fit', () => {
@@ -217,7 +214,7 @@ describe('resumeTerminalVisibility reveal repaint', () => {
     expect(repairPaneWebglCanvasDprMismatch).toHaveBeenCalledWith(pane)
     expect(resetAndRefreshAllTerminalWebglAtlases).toHaveBeenCalledTimes(1)
     expect(resetAndRefreshAllTerminalWebglAtlases).toHaveBeenCalledWith('visibility-resume-dpr')
-    expect(presentPaneViewportPreservingSynchronizedOutput).not.toHaveBeenCalled()
+    expect(presentPaneViewport).not.toHaveBeenCalled()
     expect(manager.scheduleRevealRepaint).toHaveBeenCalledTimes(1)
   })
 
@@ -233,10 +230,10 @@ describe('resumeTerminalVisibility reveal repaint', () => {
 
     resumeTerminalVisibility(resumeArgs(manager, false))
 
-    expect(presentPaneViewportPreservingSynchronizedOutput).toHaveBeenCalledWith(pane)
-    // The expensive registry-wide rebuild is still deferred to the settled frame.
+    expect(presentPaneViewport).toHaveBeenCalledWith(pane)
+    // A healthy shared atlas is never cleared on an ordinary reveal.
     expect(resetAndRefreshAllTerminalWebglAtlases).not.toHaveBeenCalled()
-    expect(manager.scheduleRevealRepaint).toHaveBeenCalledTimes(1)
+    expect(manager.scheduleRevealRepaint).not.toHaveBeenCalled()
   })
 
   it('does not fit on a light tab reveal', () => {

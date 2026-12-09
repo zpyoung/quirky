@@ -200,7 +200,9 @@ describe('TerminalHost completed spawn inputs', () => {
       gate.resolve(true)
       const snapshot = await host.getSettledSnapshot('recovery')
       expect(snapshot?.terminalOwner).toBe('shell')
-      expect(snapshot?.snapshotAnsi).toContain('SHELL-PROMPT')
+      expect(snapshot && 'snapshotAnsi' in snapshot ? snapshot.snapshotAnsi : null).toContain(
+        'SHELL-PROMPT'
+      )
     } finally {
       gate.resolve(false)
       await host.dispose()

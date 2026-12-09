@@ -33,6 +33,7 @@ import { installQuirkydStopRequestListeners } from './quirkyd-stop-request-liste
 import { prepareQuirkydManagedStop } from './quirkyd-managed-stop-admission'
 import type { QuirkydHandle, QuirkydOptions } from './quirkyd-start-contract'
 import { beginQuirkydIdleExit, bindQuirkydIdleShutdown } from './quirkyd-managed-idle-exit-host'
+import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup'
 import { quirkydAutomationsKeepHostBusy, startQuirkydAutomations } from './quirkyd-automations'
 import {
   changedAiVaultSearchSettings,
@@ -47,7 +48,7 @@ import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoptio
 
 export { parseArgs }
 
-let closeQuirkydObservability = (): void => {}
+let closeQuirkydObservability = (): Promise<void> => Promise.resolve()
 
 /**
  * Boot the runtime and serve RPC. Resolves once the transport is listening and the
@@ -64,13 +65,14 @@ export async function startQuirkyd(options: QuirkydOptions = {}): Promise<Quirky
   const { readiness, instance, stop } = await startQuirkydWithHost(
     userDataPath,
     (registerCleanup) => startQuirkydRuntime(options, registerCleanup),
-    () => {
+    async () => {
       try {
         runQuirkydQuitHandlers()
       } finally {
         // Last, after every quit handler (even a failing one), so their spans still reach the file.
-        closeQuirkydObservability()
-        closeQuirkydObservability = () => {}
+        const closing = closeQuirkydObservability()
+        closeQuirkydObservability = () => Promise.resolve()
+        await closing
       }
     }
   )
@@ -355,6 +357,10 @@ async function startQuirkydRuntime(
   registerCleanup(() => rpc.stop())
   await rpc.start()
   startQuirkydAutomations(runtime, profileStore, registerCleanup)
+  const cleanupRunner = startWorkspaceCleanupRunner(runtime, profileStore)
+  if (cleanupRunner) {
+    registerCleanup(() => cleanupRunner.stop())
+  }
   console.error(`[quirkyd] ${describeQuirkydBindExposure(bindHost)}`)
 
   const readiness = await buildQuirkydServeReadiness({

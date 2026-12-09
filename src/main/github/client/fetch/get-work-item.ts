@@ -9,6 +9,10 @@ import {
 import { githubRepoIdentityKey } from '../../../../shared/github/repository-identity-key'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
 import {
+  getIssueDetailsViaGraphQL,
+  type CollapsedIssueDetails
+} from '../../issue-work-item-details'
+import {
   fetchIssueWorkItem,
   fetchPullRequestWorkItem,
   fetchPullRequestWorkItemFromCandidates
@@ -35,6 +39,7 @@ export async function getWorkItem(
 export type WorkItemRepositoryLookup = {
   item: MainWorkItem | null
   repository: GitHubApiRepository | null
+  issueDetails?: CollapsedIssueDetails | null
 }
 
 export async function getWorkItemWithRepository(
@@ -43,7 +48,8 @@ export async function getWorkItemWithRepository(
   type?: 'issue' | 'pr',
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  preference?: IssueSourcePreference
+  preference?: IssueSourcePreference,
+  includeIssueDetails = false
 ): Promise<WorkItemRepositoryLookup> {
   await acquire()
   try {
@@ -61,9 +67,23 @@ export async function getWorkItemWithRepository(
       if (!source && preference === 'origin') {
         return { item: null, repository: null }
       }
+      const issueDetails =
+        includeIssueDetails && source
+          ? await getIssueDetailsViaGraphQL(
+              repoPath,
+              number,
+              source,
+              connectionId,
+              localGitOptions,
+              true
+            )
+          : undefined
       return {
-        item: await fetchIssueWorkItem(repoPath, source, number, connectionId, localGitOptions),
-        repository: source
+        item:
+          issueDetails?.item ??
+          (await fetchIssueWorkItem(repoPath, source, number, connectionId, localGitOptions)),
+        repository: source,
+        ...(includeIssueDetails ? { issueDetails } : {})
       }
     }
     if (type === 'pr') {
@@ -130,12 +150,33 @@ export async function getWorkItemByOwnerRepo(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<MainWorkItem | null> {
+  const { item } = await getWorkItemWithExactRepository(
+    repoPath,
+    ownerRepo,
+    number,
+    type,
+    connectionId,
+    localGitOptions
+  )
+  return item
+}
+
+/** Reads an item from a configured remote's repository; issue reads can reuse the detail query. */
+export async function getWorkItemWithExactRepository(
+  repoPath: string,
+  ownerRepo: GitHubApiRepository,
+  number: number,
+  type: 'issue' | 'pr',
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {},
+  options: { includeIssueDetails?: boolean } = {}
+): Promise<WorkItemRepositoryLookup> {
   const requestedHost = ownerRepo.host?.trim().toLowerCase()
   const requestedRepository = requestedHost
     ? { ...ownerRepo, host: requestedHost }
     : await resolveGitHubApiRepository(repoPath, ownerRepo, connectionId, localGitOptions)
   if (!requestedRepository) {
-    return null
+    return { item: null, repository: null }
   }
   const { candidates } = await resolveGitHubApiRepositoryCandidates(
     repoPath,
@@ -149,28 +190,47 @@ export async function getWorkItemByOwnerRepo(
   // Why: this lookup is reachable from pasted links. Restricting it to a
   // configured remote prevents gh from sending credentials to an arbitrary host.
   if (!matchedRepository) {
-    return null
+    return { item: null, repository: null }
   }
   await acquire()
   try {
     if (type === 'issue') {
-      return await fetchIssueWorkItem(
+      const issueDetails = options.includeIssueDetails
+        ? await getIssueDetailsViaGraphQL(
+            repoPath,
+            number,
+            matchedRepository,
+            connectionId,
+            localGitOptions,
+            true
+          )
+        : undefined
+      return {
+        item:
+          issueDetails?.item ??
+          (await fetchIssueWorkItem(
+            repoPath,
+            matchedRepository,
+            number,
+            connectionId,
+            localGitOptions
+          )),
+        repository: matchedRepository,
+        ...(options.includeIssueDetails ? { issueDetails } : {})
+      }
+    }
+    return {
+      item: await fetchPullRequestWorkItem(
         repoPath,
         matchedRepository,
         number,
         connectionId,
         localGitOptions
-      )
+      ),
+      repository: matchedRepository
     }
-    return await fetchPullRequestWorkItem(
-      repoPath,
-      matchedRepository,
-      number,
-      connectionId,
-      localGitOptions
-    )
   } catch {
-    return null
+    return { item: null, repository: null }
   } finally {
     release()
   }

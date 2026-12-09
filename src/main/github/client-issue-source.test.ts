@@ -98,7 +98,7 @@ import { listWorkItems } from './client/list/list-work-items'
 import { _resetOwnerRepoCache } from './gh-utils'
 
 const PR_LIST_FIELDS =
-  'number,title,state,url,labels,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests'
+  'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests'
 
 function issueSearchArgs(
   ownerRepo: string,

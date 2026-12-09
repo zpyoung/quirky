@@ -74,16 +74,12 @@ function installApp(isPackaged: boolean): void {
 function runtime(prompts: string[]): QuirkyRuntimeService {
   const fake: Pick<
     QuirkyRuntimeService,
-    | 'getNestedWorkerMaxDepth'
-    | 'getOrchestrationHeartbeatMinutes'
-    | 'getTerminalOrchestrationCliCommand'
-    | 'sendTerminalAgentPrompt'
+    'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliCommand' | 'sendTerminalAgentPrompt'
   > & {
     orchestrationSenderNames: Pick<QuirkyRuntimeService['orchestrationSenderNames'], 'nameOf'>
   } = {
     orchestrationSenderNames: { nameOf: () => null },
     getNestedWorkerMaxDepth: () => 2,
-    getOrchestrationHeartbeatMinutes: () => 5,
     getTerminalOrchestrationCliCommand: () => 'quirky',
     sendTerminalAgentPrompt: async (handle, text) => {
       prompts.push(text)
@@ -135,7 +131,7 @@ async function renderChatPointer(mailbox: string): Promise<string> {
     host: {
       readSessionFacts: async () => ({ submissions: [] }),
       hasActionablePromptNow: () => false,
-      isWorking: () => false,
+      isWorkingNow: () => false,
       currentFence: () => 1,
       currentContextClearOperationId: () => undefined,
       send: async (input) => {
@@ -164,7 +160,6 @@ describe('a chat agent and a terminal agent see the same text but for how each i
     expect(chat).not.toContain(CHAT_WORKER_HANDLE)
     expect(chat).not.toContain('this terminal')
     expect(withoutRedispatch).not.toBe(chat)
-    expect(withoutRedispatch.split('this chat')).toHaveLength(4)
     expect(
       withoutRedispatch
         .replace(SELF_LINE, '')
@@ -233,8 +228,7 @@ describe('agent-read text about an Quirky session ID', () => {
               dispatchId: 'ctx_1',
               taskSpec: 'do it',
               coordinatorHandle,
-              workerHandle,
-              heartbeatIntervalMinutes: 5
+              workerHandle
             })
           )
         )

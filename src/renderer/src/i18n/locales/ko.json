@@ -258,6 +258,10 @@
         "runAdministratorHelp": "관리자 가이드",
         "standardStatus": "표준 사용자",
         "unknownAdministrator": "확인할 수 없음"
+      },
+      "wordSeparators": {
+        "description": "더블 클릭 선택 시 단어 경계로 취급할 문자(공백 포함)입니다.",
+        "noSpaceHint": "공백이 포함되지 않았습니다. 더블 클릭하면 공백을 넘어 선택됩니다."
       }
     },
     "appearance": {
@@ -422,6 +426,7 @@
     "view": "보기",
     "reload": "새로고침",
     "forceReload": "강제 새로고침",
+    "toggleDevTools": "개발자 도구 전환",
     "resetSize": "크기 재설정",
     "zoomIn": "확대",
     "zoomOut": "축소",
@@ -679,6 +684,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} 워크트리(로컬 {{value1}}이(가) 체크아웃된 위치)에 커밋되지 않은 변경이 있습니다. 커밋, stash 또는 삭제한 다음 로컬 {{value1}}을(를) 수동으로 업데이트하세요.",
           "localBaseRefRefreshFailedDetailDirty": "로컬 {{value0}}이(가) 체크아웃된 워크트리에 커밋되지 않은 변경이 있습니다. 커밋, stash 또는 삭제한 다음 로컬 {{value0}}을(를) 수동으로 업데이트하세요.",
           "localBaseRefRefreshFailedDetailNotFastForward": "로컬 {{value0}}이(가) 없거나 원격 베이스에서 깨끗하게 fast-forward할 수 없습니다. 수동으로 업데이트하기 전에 로컬 전용 커밋이 있는지 확인하세요.",
+          "createMissingBaseHelp": "초기 커밋을 만들거나(예: main) 생성 기준에서 기존 브랜치를 선택한 뒤 다시 시도하세요.",
+          "createPreparationNeedsInput": "작업 트리를 준비하려면 추가 입력이 필요합니다.",
+          "createPreparationTimedOut": "작업 트리 준비 시간이 초과되었습니다.",
+          "localBaseDisableCheck": "확인 중지",
+          "localBaseOnlyCommits": "로컬 {{branch}}에 원격 기준에 없는 커밋이 {{count}}개 있습니다.",
+          "localBaseShallowHistory": "이 얕은 복제본에는 공통 기록이 없습니다. 로컬 기준을 업데이트하기 전에 git fetch --unshallow를 실행하세요.",
+          "localBaseSync": "동기화",
+          "localBaseSyncCheck": "다시 확인",
+          "localBaseSyncCheckedOut": "기준 브랜치가 사용 중입니다. 동기화하기 전에 다른 브랜치로 전환하세요.",
+          "localBaseSyncPending": "로컬 기준 브랜치를 확인하는 중…",
+          "localBaseSyncRefused": "로컬 기준을 동기화할 수 없습니다. 현재 최신 커밋을 확인하고 다시 시도하세요.",
+          "localBaseSyncRestored": "로컬 기준이 복원되었습니다. 백업 {{branch}}은(는) 유지되었습니다.",
+          "localBaseSyncSaved": "로컬 커밋이 {{branch}}에 있습니다.",
+          "localBaseSyncUnconfirmed": "동기화 결과를 확인하지 못했습니다. 다시 시도하기 전에 브랜치와 백업을 확인하세요.",
+          "localBaseSyncUndo": "실행 취소",
+          "reopenCreateComposer": "다시 열기",
           "localBaseRefRefreshFailedDetailError": "로컬 {{value0}}을(를) 업데이트하는 중 Git이 오류를 반환했습니다. 잠긴 refs나 비정상적인 워크트리 상태가 있는지 확인한 다음 로컬 {{value0}}을(를) 수동으로 업데이트하세요.",
           "0216895fb5": "브랜치를 삭제하지 못했습니다.",
           "19db0085fb": "로컬 브랜치가 삭제되었습니다.",
@@ -701,6 +722,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "워크스페이스 이름 지정 오류를 숨기려면 원격 런타임을 업데이트하세요.",
                   "877e3638d8": "이 워크스페이스의 연결된 문제를 변경하려면 원격 런타임을 업데이트하세요.",
                   "4367540861": "Linear 문제를 연결하기 위해 원격 런타임을 업데이트합니다.",
                   "github": {
@@ -887,7 +909,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "새 terminal에서 {{value0}}을(를) 시작할 수 없습니다.",
-                "a5a1f7033f": "{{value0}}이(가) 전송되지 않았습니다. agent가 준비되면 붙여넣으세요."
+                "a5a1f7033f": "{{value0}}이(가) 전송되지 않았습니다. agent가 준비되면 붙여넣으세요.",
+                "agentExited": "프롬프트가 전송되기 전에 agent가 종료되었습니다.",
+                "copy": "복사"
               }
             }
           },
@@ -1154,8 +1178,6 @@
         "cookie": {
           "import": {
             "toast": {
-              "restartFallbackUnavailableNone": "None of the {{value0}} cookies could be loaded, and the restart fallback was unavailable. The previous cookies for this profile were replaced. Try the import again.",
-              "restartFallbackUnavailablePartial": "Imported {{value0}} of {{value1}} cookies. The rest could not be loaded, and the restart fallback was unavailable. Try the import again.",
               "googleCookiesSkipped": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}}의 Quirky에서 브라우저를 열고 Google에 로그인하세요.",
               "undecryptableAppBound": "Quirky는 앱 바인딩 암호화를 사용하기 때문에 이 브라우저 쿠키의 {{value0}}을(를) 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
               "undecryptableAppBoundMixed": "Quirky는 앱 바인딩 암호화를 사용하기 때문에 이 브라우저 쿠키의 {{value0}}을(를) 해독할 수 없습니다. 다른 이유로 인해 {{value1}} more을(를) 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
@@ -1164,7 +1186,8 @@
               "undecryptableUnknown": "{{value0}} 쿠키를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
               "unrecognizedWarning": "이 버전의 Quirky가 인식하지 못한다는 경고와 함께 쿠키 가져오기가 완료되었습니다. Quirky를 업데이트하여 세부 정보를 확인한 다음 쿠키를 사용하기 전에 이 프로필을 확인하세요.",
               "undecryptableUnrecognizedReason": "{{value0}} 쿠키는 이 버전의 Quirky가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Quirky를 업데이트하여 세부정보를 확인한 후 가져오기를 다시 시도하세요.",
-              "partitionSkippedBreakdown": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 기존 세션을 보호하기 위해 가져오지 않은 관련 쿠키: {{value1}}. 해당 사이트의 기존 쿠키는 변경되지 않았습니다. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
+              "cookiesSkipped": "쿠키 {{value0}}개를 건너뛰었습니다.",
+              "partitionSkippedCounts": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 함께 건너뛴 관련 쿠키: {{value1}}. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
               "partitionSkipped": "{{value0}} 쿠키는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Quirky에서 해당 사이트에 다시 로그인합니다.",
               "locationClientHosted": "이 기기에서 읽고 {{value0}} 워크스페이스를 위해 여기에 저장됩니다.",
               "locationRemoteHost": "{{value0}}의 브라우저에서 읽고 거기에 저장됩니다.",
@@ -2304,7 +2327,7 @@
         "99c2755218": "이슈 검색 또는 JQL 입력, 예: project = ABC",
         "2ff9fd71fd": "Jira 이슈 새로 고침",
         "0b65d3fb2c": "Linear 프로젝트 검색...",
-        "eec0c5c079": "Linear 이슈 검색...",
+        "eec0c5c079": "검색...",
         "8964184a8b": "Linear 새로고침",
         "3feb524d42": "새 Linear 이슈",
         "0cbf7e5cf3": "Linear 작업 모드",
@@ -2901,7 +2924,11 @@
           "4e50c7bc03": "담당자",
           "7bf3a6e5ac": "작성자",
           "66256a73b3": "상태",
-          "3ce4d5e96e": "PR"
+          "3ce4d5e96e": "PR",
+          "labelCount_one": "레이블 {{count}}개",
+          "labelCount_other": "레이블 {{count}}개",
+          "authorCount_one": "작성자 {{count}}명",
+          "authorCount_other": "작성자 {{count}}명"
         },
         "github": {
           "rate": {
@@ -3102,6 +3129,8 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "mergedStatus": "병합됨",
+            "unchangedStatus": "새 커밋 없음",
             "3828408538": "{{value0}} 제거",
             "352f15d6fc": "마지막 활동",
             "cbf2f664e2": "삭제",
@@ -3221,9 +3250,15 @@
             "volatileLocalContextBlocker": "휘발성 로컬 문맥",
             "recentVisibleContextBlocker": "최근 방문한 탭",
             "liveAgentBlocker": "활성 에이전트",
+            "workstreamMemberBlocker": "열린 워크스트림에 속함",
+            "avatarHeldBlocker": "아바타가 보류 중",
+            "openPrBlocker": "열린 풀 리퀘스트",
             "sshDisconnectedBlocker": "원격을 사용할 수 없음",
             "gitStatusErrorBlocker": "Git 상태를 사용할 수 없음",
             "dirtyFilesBlocker": "변경된 파일",
+            "ignoredFilesBlocker": "무시된 로컬 파일",
+            "ignoredFilesNamed": "무시된 파일: {{value0}}",
+            "ignoredFilesUnchecked": "무시된 파일을 완전히 확인하지 못했습니다",
             "unknownBaseBlocker": "푸시되지 않은 커밋을 확인할 수 없음",
             "dismissedBlocker": "무시됨"
           },
@@ -3236,6 +3271,12 @@
                 }
               }
             }
+          },
+          "reasonSentence": {
+            "merged": "기본 브랜치에 병합됨",
+            "orchestrationWorker": "워커가 해제되었고 작업이 반영됨",
+            "automationRun": "자동화 실행 완료",
+            "unchanged": "기본 브랜치와 차이 없음"
           }
         }
       },
@@ -3397,6 +3438,7 @@
             "retry": "다시 시도",
             "retrying": "재시도 중…",
             "retryUnavailable": "재시도는 아직 다시 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
+            "copyErrorDetails": "오류 세부 정보 복사",
             "openNewTerminal": "새 터미널 열기",
             "ownerUnknown": "Quirky가 이 터미널의 소유자를 확인할 수 없습니다.",
             "42b283ecfc": "호스트가 저장된 세션을 확인할 수 없기 때문에 Quirky가 이 터미널을 안전하게 다시 연결할 수 없습니다. 오르카는 저장된 세션을 변경하지 않고 그대로 두었습니다. 지금 다시 연결을 시도하려면 재시도를 클릭하세요. 그래도 다시 연결할 수 없으면 새 터미널을 엽니다.",
@@ -3578,8 +3620,11 @@
             "copyLinkFailed": "링크를 복사하지 못했습니다.",
             "downloadOpenWithDefaultApp": "기본 앱 다운로드 및 열기",
             "downloadOpenFailed": "'{{value0}}'을(를) 다운로드하지 못했습니다.",
-            "openInThisGroup": "이 그룹에서 열기",
-            "openInThisGroupRefused": "이 그룹에서 {{value0}}을(를) 열 수 없습니다"
+            "openInThisGroupRefused": "이 그룹에서 {{value0}}을(를) 열 수 없습니다",
+            "openInNewTab": "새 탭에서 열기",
+            "copyFilePath": "파일 경로 복사",
+            "copiedFilePath": "파일 경로를 복사했습니다",
+            "copyFilePathFailed": "파일 경로를 복사하지 못했습니다"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "호스트를 사용할 수 없음",
@@ -5238,6 +5283,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "오류 닫기",
           "aed1623b1e": "닫기",
           "eab8b45238": "복사 오류",
           "a23b22d16f": "복사됨",
@@ -5431,6 +5477,7 @@
           "keepDefaultBranchAria": "슬립 중인 워크스페이스를 숨겨도 기본 브랜치는 계속 표시"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "호스트 선택…",
           "projects": "프로젝트",
           "92154beb7e": "새로운 워크스페이스",
           "49f62c5665": "워크스페이스 보드",
@@ -5700,6 +5747,9 @@
           "fed49903c9": "{{value0}} 실시간 {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "새 하위 워크트리…",
+          "copySubmenu": "복사",
+          "relationshipsSubmenu": "워크트리 관계",
           "c39c37676a": "그룹을 만들고 이 프로젝트를 그룹으로 이동하세요.",
           "6664418e98": "새로운 프로젝트 그룹",
           "e091caab15": "프로젝트를 찾을 수 없습니다.",
@@ -5735,12 +5785,30 @@
           "deleteWithDescendants": "하위 항목과 함께 삭제…"
         },
         "WorktreeList": {
+          "hideProject": "프로젝트 숨기기",
+          "showProject": "프로젝트 표시",
+          "hiddenProjects": "숨긴 프로젝트",
+          "projectVisibilityFailed": "프로젝트 표시 설정을 변경할 수 없습니다. 호스트 연결과 버전을 확인하세요.",
+          "collapseProjects": "모든 프로젝트 접기",
+          "expandProjects": "모든 프로젝트 펼치기",
+          "refreshProjectGroup": "프로젝트 새로 고침",
+          "refreshingProjectGroup": "{{group}} 새로 고치는 중…",
+          "projectGroupScanFailed": "프로젝트 그룹을 스캔할 수 없습니다.",
+          "projectGroupScanIncomplete": "폴더 스캔이 중단되었습니다. 일부 프로젝트가 누락되었을 수 있습니다.",
+          "noNewProjects": "새 프로젝트를 찾지 못했습니다.",
+          "projectGroupRefreshPartial": "일부 프로젝트를 그룹에 추가하지 못했습니다.",
+          "projectGroupRefreshed": "{{group}}에 프로젝트를 추가했습니다.",
+          "placeProjectGroup": "그룹 위치 변경",
+          "placeGroupFirst": "프로젝트 앞",
+          "placeGroupAfter": "{{project}} 뒤",
+          "projectGroupOrderFailed": "그룹 순서를 변경하지 못했습니다. 호스트 연결과 버전을 확인하세요.",
           "d880ea0744": "그룹을 만들고 이 프로젝트를 그룹으로 이동하세요.",
           "bc1460beb3": "사이드바에 표시된 그룹 이름을 업데이트합니다.",
           "13757c053c": "새로운 프로젝트 그룹",
           "f9dc6cc5d3": "프로젝트 그룹 이름 바꾸기",
           "370c6a55dd": "필터 지우기",
           "b7acbf038b": "워크스페이스를 찾을 수 없습니다.",
+          "discovering": "워크스페이스를 찾는 중…",
           "0c6ee14f23": "하위",
           "5fc9d1891b": "삭제 중…",
           "c83968f87f": "프로젝트 제거",
@@ -5777,6 +5845,8 @@
           "failedNestWorkspace": "워크스페이스를 중첩하지 못했습니다",
           "sidebarRowMissing": "대상이 더 이상 존재하지 않습니다",
           "failedUnnestWorkspace": "워크트리 펼치기 실패",
+          "groupCreateFailed": "그룹을 만들지 못했습니다.",
+          "groupCreateFailedDesc": "Quirky가 프로젝트 호스트에서 새 그룹을 확인하지 못했습니다. 다시 연결한 후 그룹을 확인하고 다시 시도하세요.",
           "groupRenameFailed": "그룹 이름을 바꾸지 못했습니다.",
           "groupRenameFailedDesc": "Quirky는 그룹 호스트에게 새 이름을 확인할 수 없습니다. 다시 연결한 후 그룹을 다시 확인하세요.",
           "hostRepairRequired": "Re-pair required"
@@ -5830,8 +5900,10 @@
           "remoteEditorUnsupportedDetail": "VS Code, Cursor 또는 Zed를 선택하거나 앱을 로컬에서 사용하세요.",
           "remotePathInvalid": "Path is not valid for the SSH host.",
           "remotePathInvalidDetail": "Refresh the workspace before trying again.",
-          "remoteLaunchFailed": "편집기에서 경로를 열 수 없습니다.",
-          "remoteLaunchFailedDetail": "이 컴퓨터에 구성된 편집기 명령을 확인하세요.",
+          "pathLaunchFailed": "편집기에서 경로를 열 수 없습니다.",
+          "pathLaunchFailedDetail": "이 컴퓨터에 구성된 편집기 명령을 확인하세요.",
+          "pathNotFound": "파일 또는 폴더를 찾을 수 없습니다. 이동되었거나 삭제되었을 수 있습니다.",
+          "pathInvalid": "경로가 유효한 로컬 경로가 아닙니다.",
           "wsl": "WSL",
           "remoteEditorHint": "VS Code, Cursor, Zed만 SSH 호스트의 폴더를 열 수 있습니다."
         },
@@ -6420,6 +6492,10 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview": "검토할 브랜치 {{count}}개",
+                "branchesToReview_one": "검토할 브랜치 {{count}}개",
+                "branchesToReview_other": "검토할 브랜치 {{count}}개",
+                "review": "검토",
                 "a3cdd9d9e6": "Git은 병합되지 않은 커밋을 포함할 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Quirky는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
                 "a3cdd9d9e6_one": "Git에는 병합되지 않은 커밋이 포함될 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Quirky는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
                 "a3cdd9d9e6_other": "Git은 병합되지 않은 커밋을 포함할 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Quirky는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
@@ -6444,6 +6520,7 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
+          "keptReason": "병합되지 않은 커밋이 있을 수 있어 Git이 이 브랜치를 유지했습니다.",
           "c4bf8e7eaf": "유지된 브랜치 검토",
           "f21976c9a8": "강제 삭제하려는 로컬 브랜치을 선택하세요. 선택되지 않은 브랜치는 저장소에 유지됩니다.",
           "38c947f7c5": "모두 선택",
@@ -6461,7 +6538,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}}에 대한 작업 트리 스캔에 실패했습니다.",
           "retry": "스캔 재시도",
-          "retained": "기존 작업 트리는 스캔이 성공할 때까지 유지됩니다. 다시 시도하려면 경고 아이콘을 클릭하세요.",
+          "retained": "기존 작업 트리는 스캔이 성공할 때까지 유지됩니다.",
           "xcodeLicense": "Apple 개발자 도구를 사용하려면 Git을 실행하기 전에 라이선스 동의가 필요합니다.",
           "developerTools": "Apple 명령줄 개발자 도구가 없거나 사용할 수 없습니다.",
           "architectureMismatch": "CPU 아키텍처가 이 실행 호스트와 호환되지 않기 때문에 Git 관련 실행 파일을 실행할 수 없습니다. 호스트 아키텍처용 Git 및 관련 도구를 설치합니다.",
@@ -6967,8 +7044,6 @@
           "ee110e1830": "기본 기준 참조 없음"
         },
         "BrowserDefaultZoomSetting": {
-          "2622126877": "새로 열린 브라우저 탭에 적용되는 확대/축소 수준입니다.",
-          "bbeec087d3": "새로 열린 브라우저 탭에 적용됩니다.",
           "265597101f": "기본 줌"
         },
         "BrowserHomePageSetting": {
@@ -7810,14 +7885,10 @@
           "191ac34567": "에이전트 오케스트레이션",
           "nestedWorkerDepthTitle": "하위 에이전트 최대 생성 단계",
           "nestedWorkerDepthDescription": "하위 에이전트를 몇 단계까지 생성할 수 있는지 설정합니다. 1이면 조율 에이전트만 하위 에이전트를 생성할 수 있고, 생성된 하위 에이전트는 자신의 하위 에이전트를 생성할 수 없습니다.",
-          "heartbeatTitle": "워커 하트비트",
-          "heartbeatDescription": "할당된 워커가 몇 분마다 상태를 알려 코디네이터가 작업 중인 에이전트와 응답 없는 에이전트를 구분할 수 있습니다. 끄면 코디네이터로 가는 메시지가 줄지만 그 상태 신호를 더 이상 받을 수 없습니다. 변경 이후 할당된 워커에 적용됩니다.",
-          "heartbeatKeywordHeartbeat": "하트비트",
-          "heartbeatKeywordStalled": "멈춤",
-          "heartbeatKeywordInterval": "간격",
-          "heartbeatIntervalTitle": "하트비트 간격",
-          "heartbeatIntervalDescription": "간격이 짧을수록 코디네이터가 더 자주 상태를 받지만 메시지도 많아집니다. 간격이 길수록 메시지는 줄지만 상태 보고 사이의 공백이 길어집니다. 변경 이후 할당된 워커에 적용됩니다.",
-          "heartbeatIntervalSuffix": "분",
+          "workerAutoReleaseTitle": "작업을 마친 워커 자동 해제",
+          "workerAutoReleaseDescription": "워커가 완료를 보고하면 Quirky가 출력을 저장하고, 열린 상태로 유지하도록 선택하지 않은 경우 유예 기간 후 워커를 닫습니다.",
+          "coordinatorApprovalsTitle": "조율 에이전트가 워커의 권한 요청에 응답하도록 허용",
+          "coordinatorApprovalsDescription": "조율 에이전트는 워커의 채팅에서 권한 요청을 한 번에 하나씩 허용하거나 거부할 수 있습니다. 허용되면 다시 묻지 않고 명령을 실행하거나 파일을 변경할 수 있습니다.",
           "runRetentionTitle": "완료된 오케스트레이션 기록 지우기",
           "runRetentionDescription": "완료된 Run을 메시지 및 워커 기록과 함께 마지막 활동 하루 후에 삭제하여 오케스트레이션 데이터베이스를 작게 유지합니다. 워크스트림이 소유한 Run과 열린 터미널이 아직 사용하는 Run은 유지됩니다. 모든 Run을 보관하려면 끄세요.",
           "runRetentionKeywordHistory": "기록",
@@ -8733,7 +8804,6 @@
           "a016ffbeed": "자동은 현재 Windows PowerShell을 사용하고, PowerShell 7+가 설치되면 전환합니다.",
           "5ed5c95344": "새 터미널 패널을 위해 Windows PowerShell과 PowerShell 7+ 중에서 선택하세요.",
           "3d88af864d": "PowerShell 셸 옵션이 새 터미널 패널에 대해 Windows PowerShell을 시작할지 아니면 PowerShell 7+를 시작할지 선택합니다.",
-          "8a956cc91e": "두 번 클릭 선택 시 단어 경계로 처리되는 문자입니다.",
           "4bebcc2b2c": "단어 구분 기호",
           "12e06178fa": "행",
           "907b0b9d3e": "사용자 지정",
@@ -8759,7 +8829,7 @@
           "902f5dee1f": "선택 시 복사",
           "9129b7e805": "터미널 패널 위에 마우스를 올리면 클릭하지 않고도 활성화됩니다.",
           "8eefeaa3da": "마우스를 따라 포커스 이동",
-          "96fe15def8": "터미널 패널의 마우스 및 클립보드 동작.",
+          "96fe15def8": "터미널 패널의 스크롤, 마우스 및 클립보드 동작.",
           "45721f3e67": "터미널 상호작용",
           "9c0b1c1792": "켜짐",
           "c1fc9e9444": "GPU 가속",
@@ -9418,6 +9488,11 @@
               "modifier": "수정자",
               "invert": "반전",
               "opposite": "반대"
+            },
+            "linkRoutingBackground": {
+              "background": "백그라운드",
+              "focus": "포커스",
+              "tab": "탭"
             },
             "72c58f7792": "웹뷰",
             "82ba1c80ea": "로컬호스트",
@@ -11486,6 +11561,10 @@
           "titleQuirky": "Shift를 누른 채 클릭하면 Quirky에서 열기",
           "descriptionSystem": "링크가 Quirky에서 열리므로, {{chord}}+클릭 시 시스템 기본 브라우저에서 대신 열립니다.",
           "descriptionQuirky": "링크가 시스템 기본 브라우저에서 열립니다. 활성화하면 {{chord}}+클릭 시 Quirky 내장 브라우저에서 대신 열립니다."
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "링크를 백그라운드에서 열기",
+          "description": "터미널, 채팅, 마크다운의 링크를 클릭한 위치에서 포커스를 옮기지 않고 브라우저에서 엽니다."
         },
         "PluginConsentDialog": {
           "workerTrust": "백그라운드 워커 — 자체 프로세스 실행",
@@ -15019,7 +15098,6 @@
                 "06e10d7356": "에뮬레이터 종료",
                 "e7a0d1897e": "홈",
                 "6bd8dff42a": "회전",
-                "3d836b879c": "에뮬레이터 선택",
                 "81b3571a07": "연결",
                 "868c0f2938": "작업 중…"
               }
@@ -15106,7 +15184,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "붙여넣을 내용이 에뮬레이터 키보드 입력에 비해 너무 큽니다.",
-            "unsupportedPasteText": "에뮬레이터 키보드 붙여넣기는 US 키보드 텍스트만 지원합니다.",
             "pasteTargetUnavailable": "기기가 준비되지 않아 에뮬레이터 키보드 붙여넣기에 실패했습니다."
           }
         }
@@ -16126,7 +16203,6 @@
             "95af781091": "agent에게 피드백 보내기",
             "ac39b9366b": "보내기",
             "a3508d7e6e": "{{value0}} 주석{{value1}}이 준비되었습니다. 다른 요소를 선택하거나 모든 피드백을 복사하세요.",
-            "f796c774a4": "탐색을 시작하려면 위에 URL을 입력하세요.",
             "366bf5d62c": "새 탭",
             "1c78adc73d": "외부에서 열기",
             "da68d35f7b": "기본 브라우저에서 실패한 페이지 열기",
@@ -16140,7 +16216,6 @@
             "ec75d0c412": "브라우저 개발자 도구 열기",
             "fc9be38f6f": "페이지 요소에 주석 달기",
             "fdfc7fe0ef": "페이지 요소 가져오기",
-            "a8f37f70c3": "페이지 검사",
             "1b179ab561": "페이지 URL 복사",
             "f7ab83f7ed": "기본 브라우저에서 페이지 열기",
             "0e080d820e": "새로고침",
@@ -16203,7 +16278,26 @@
             "09a9489aa5": "표시",
             "2a4c4b8e1f": "복사",
             "b71dc3d930": "다시 연결",
-            "fileUrlUnsupported": "이 브라우저 탭은 로컬 파일을 열 수 없습니다. 대신 파일에서 \"측면으로 미리보기 열기\"를 사용하세요."
+            "fileUrlUnsupported": "이 브라우저 탭은 로컬 파일을 열 수 없습니다. 대신 파일에서 \"측면으로 미리보기 열기\"를 사용하세요.",
+            "addToDictionary": "사전에 추가",
+            "undo": "실행 취소",
+            "redo": "다시 실행",
+            "cut": "잘라내기",
+            "paste": "붙여넣기",
+            "pasteAndMatchStyle": "서식에 맞춰 붙여넣기",
+            "pasteAsPlainText": "일반 텍스트로 붙여넣기",
+            "selectAll": "모두 선택",
+            "openImageInNewTab": "새 탭에서 이미지 열기",
+            "saveImage": "이미지 저장",
+            "copyImage": "이미지 복사",
+            "copyImageAddress": "이미지 주소 복사",
+            "searchSelection": "{{value0}}에서 “{{value1}}” 검색",
+            "inspect": "검사",
+            "devToolsTitle": "DevTools",
+            "devToolsDockRight": "오른쪽에 도킹",
+            "devToolsDockBottom": "아래쪽에 도킹",
+            "devToolsUndock": "별도 창에서 열기",
+            "devToolsClose": "DevTools 닫기"
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "취소",
@@ -16252,7 +16346,8 @@
               "bar": {
                 "suggestions": {
                   "87fcdd0da9": "{{value0}} 검색"
-                }
+                },
+                "placeholder": "검색어 또는 URL 입력"
               }
             }
           },
@@ -18466,7 +18561,9 @@
         },
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
-          "closeTabsToLeft": "왼쪽의 모든 탭 닫기"
+          "closeTabsToLeft": "왼쪽의 모든 탭 닫기",
+          "muteTab": "탭 음소거",
+          "unmuteTab": "탭 음소거 해제"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "다른 탭 닫기",
@@ -18489,7 +18586,104 @@
     },
     "workspace": {
       "cleanup": {
+        "confirm": {
+          "back": "뒤로",
+          "deletePermanently": "영구 삭제",
+          "localFilesSection": "로컬 파일이 사라집니다",
+          "retryDescription": "{{name}} 및 해당 로컬 파일이 영구적으로 삭제됩니다.",
+          "showMore": "{{count}}개 더 보기",
+          "title": "워크스페이스 {{count}}개를 삭제할까요?",
+          "title_one": "워크스페이스 {{count}}개를 삭제할까요?",
+          "title_other": "워크스페이스 {{count}}개를 삭제할까요?"
+        },
+        "deleting": {
+          "progress": "{{total}}개 중 {{done}}개 삭제됨",
+          "runInBackground": "백그라운드에서 실행",
+          "statusDeleted": "삭제됨",
+          "statusDeleting": "삭제 중…",
+          "statusFailed": "삭제하지 못함",
+          "statusWaiting": "대기 중",
+          "title": "워크스페이스 {{count}}개 삭제 중",
+          "title_one": "워크스페이스 {{count}}개 삭제 중",
+          "title_other": "워크스페이스 {{count}}개 삭제 중",
+          "unconfirmed": "삭제를 확인하지 못했습니다. 새로고침해 확인하세요."
+        },
+        "done": {
+          "button": "완료",
+          "failedLine": "{{count}}개를 삭제하지 못했습니다.",
+          "failedLine_one": "{{count}}개를 삭제하지 못했습니다.",
+          "failedLine_other": "{{count}}개를 삭제하지 못했습니다.",
+          "singleTitle": "워크스페이스 {{total}}개 중 {{deleted}}개 삭제됨",
+          "title": "워크스페이스 {{total}}개 중 {{deleted}}개 삭제됨"
+        },
+        "footer": {
+          "delete": "워크스페이스 {{count}}개 삭제",
+          "delete_one": "워크스페이스 {{count}}개 삭제",
+          "delete_other": "워크스페이스 {{count}}개 삭제",
+          "selected": "{{count}}개 선택됨",
+          "waitForDelete": "현재 삭제가 끝날 때까지 기다리세요."
+        },
+        "group": {
+          "cannotDelete": "삭제 불가",
+          "empty": "여기에 워크스페이스가 없습니다.",
+          "label": "워크스페이스 그룹",
+          "localFiles": "로컬 파일 있음",
+          "nothingLocal": "로컬 변경 없음",
+          "selected": "{{count}}개 선택됨"
+        },
+        "review": {
+          "checking": "변경 사항 확인 중",
+          "refresh": "새로고침",
+          "title": "워크스페이스 검토",
+          "updatesAvailable": "업데이트가 있습니다. 새로고침"
+        },
+        "row": {
+          "avatarHeld": "아바타가 사용 중이므로 삭제할 수 없습니다.",
+          "couldntCheck": "변경 사항을 확인하지 못했습니다",
+          "mainCheckout": "프로젝트의 기본 체크아웃은 삭제할 수 없습니다.",
+          "notGit": "Git 워크스페이스가 아닙니다. 대신 Quirky에서 프로젝트를 제거하세요.",
+          "projectOnHost": "{{project}} · {{host}}",
+          "reviewLabel": "리뷰",
+          "signalsLabel": "신호",
+          "sizeLabel": "크기",
+          "statusLabel": "상태",
+          "uncommittedFiles": "커밋되지 않은 파일 {{count}}개",
+          "uncommittedFiles_one": "커밋되지 않은 파일 {{count}}개",
+          "uncommittedFiles_other": "커밋되지 않은 파일 {{count}}개",
+          "unreachable": "{{host}}에 연결할 수 없습니다. 다시 연결해 삭제하거나 Quirky에서 제거하세요.",
+          "workstreamMember": "열린 워크스트림에 속한 작업 공간은 삭제할 수 없습니다."
+        },
+        "runCard": {
+          "dismiss": "닫기",
+          "progress": "{{done}}/{{total}}",
+          "show": "보기",
+          "title": "워크스페이스 삭제 중"
+        },
+        "selectAll": {
+          "all": "{{count}}개 모두 선택",
+          "partial": "{{total}}개 중 {{selected}}개 선택됨"
+        },
         "browse": {
+          "copyPath": "경로 복사",
+          "gitNotChecked": "확인 안 됨",
+          "ignoreTooltip": "무시: 일괄 삭제에서 제외",
+          "lastActive": "마지막 활동: {{value0}}",
+          "pathLabel": "경로",
+          "projectNamed": "프로젝트: {{value0}}",
+          "restoreFailed": "{{value0}}의 무시를 해제할 수 없습니다",
+          "selectionVanishedCount": "선택한 워크스페이스 {{count}}개가 더 이상 존재하지 않습니다.",
+          "selectionVanishedCount_one": "선택한 워크스페이스 {{count}}개가 더 이상 없습니다.",
+          "selectionVanishedCount_other": "선택한 워크스페이스 {{count}}개가 더 이상 존재하지 않습니다.",
+          "selectionWithheldCount": "선택한 워크스페이스 {{count}}개가 현재 필터에 의해 숨겨져 선택 해제되었습니다.",
+          "selectionWithheldCount_one": "선택한 워크스페이스 {{count}}개가 현재 필터에 가려져 선택이 해제되었습니다.",
+          "selectionWithheldCount_other": "선택한 워크스페이스 {{count}}개가 현재 필터에 의해 숨겨져 선택 해제되었습니다.",
+          "sortAscending": "오름차순",
+          "sortDescending": "내림차순",
+          "stopIgnoring": "무시 해제",
+          "stopIgnoringNamed": "{{value0}} 무시 해제",
+          "workspaceCount": "워크스페이스 {{count}}개",
+          "workspaceCount_one": "워크스페이스 {{count}}개",
+          "workspaceCount_other": "워크스페이스 {{count}}개",
           "gitStatusCheckFailed": "Git 상태 확인 실패",
           "gitStatusUnverified": "Git 상태를 확인할 수 없음",
           "deleteAnyway": "그래도 삭제",
@@ -18745,6 +18939,10 @@
           "checkingDetails": "확인 중…",
           "unavailableDetails": "세부 정보를 사용할 수 없음"
         }
+      },
+      "atRiskLocalFiles": {
+        "namesAndMore": "{{names}} 외",
+        "namesWithCount": "{{names}} +{{value0}}"
       }
     },
     "agentSessionContinuation": {
@@ -18779,13 +18977,15 @@
       "TerminalContextMenu": {
         "copySessionId": "세션 ID 복사",
         "copySessionIdSuccess": "세션 ID를 복사했습니다",
-        "copySessionIdError": "세션 ID를 복사하지 못했습니다"
+        "copySessionIdError": "세션 ID를 복사하지 못했습니다",
+        "copySessionIdUnavailable": "복사할 세션 ID가 없습니다"
       }
     },
     "jiraUserPicker": {
       "select": "{{value0}}을(를) 선택하세요",
       "search": "사용자 검색",
-      "empty": "사용자를 찾을 수 없습니다."
+      "empty": "사용자를 찾을 수 없습니다.",
+      "useKnownId": "알고 있는 사용자 ID \"{{value0}}\" 사용"
     },
     "status": {
       "bar": {
@@ -18803,10 +19003,252 @@
       }
     },
     "settings": {
+      "repository": {
+        "workspaceCleanup": {
+          "custom": "사용자 지정",
+          "description": "{{name}}에만 적용되는 규칙입니다. 전역 설정 사용은 설정 / 워크스페이스 정리를 따릅니다.",
+          "globalDefault": "전역 기본값: {{rules}}",
+          "keywordCleanup": "정리",
+          "keywordDelete": "삭제",
+          "keywordMerged": "병합됨",
+          "off": "꺼짐",
+          "rules": "정리 규칙",
+          "rulesDescription": "이 프로젝트에 적용할 워크스페이스 정리 규칙입니다.",
+          "title": "워크스페이스 정리",
+          "useGlobal": "전역 설정 사용",
+          "usingGlobal": "전역 설정 사용 중: {{rules}}"
+        }
+      },
+      "workspaceCleanup": {
+        "activity": {
+          "archived": "보관됨",
+          "chatsDeletedCount": "기록 {{count}}개를 휴지통으로 이동",
+          "chatsDeletedCount_one": "기록 {{count}}개를 휴지통으로 이동",
+          "chatsDeletedCount_other": "기록 {{count}}개를 휴지통으로 이동",
+          "chatsDeleted": "삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다",
+          "chatsDeleted_one": "삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다",
+          "chatsDeleted_other": "삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다",
+          "chatsFailed": "기록 {{count}}개를 휴지통으로 옮길 수 없었습니다",
+          "chatsFailed_one": "기록 {{count}}개를 휴지통으로 옮길 수 없었습니다",
+          "chatsFailed_other": "기록 {{count}}개를 휴지통으로 옮길 수 없었습니다",
+          "deleted": "삭제됨",
+          "empty": "아직 정리를 실행하지 않았습니다.",
+          "failed": "실패 · {{count}}개",
+          "failedCount": "{{count}}개 실패",
+          "kept": "유지됨 · {{count}}개",
+          "keptCount": "{{count}}개 유지",
+          "loadFailed": "활동을 불러올 수 없습니다: {{error}}",
+          "notListed": "유지된 워크스페이스 {{count}}개가 더 있지만 표시하지 않았습니다.",
+          "notListed_one": "유지된 워크스페이스 {{count}}개가 더 있지만 표시하지 않았습니다.",
+          "notListed_other": "유지된 워크스페이스 {{count}}개가 더 있지만 표시하지 않았습니다.",
+          "nothingRemoved": "정리할 항목 없음",
+          "removed": "제거됨 · {{count}}개",
+          "removedCount": "{{count}}개 제거됨",
+          "showMore": "{{count}}개 더 보기",
+          "title": "활동",
+          "unfinished": "완료할 수 없음",
+          "waiting": "{{after}}일 중 {{elapsed}}일 비활성"
+        },
+        "automatic": {
+          "off": "꺼짐",
+          "offDetail": "규칙을 켜면 일정에 따라 워크스페이스를 제거합니다.",
+          "on": "켜짐",
+          "runNow": "규칙 지금 실행",
+          "running": "규칙에 맞는 항목을 제거하는 중…",
+          "runningButton": "실행 중…",
+          "title": "자동 정리"
+        },
+        "change": {
+          "apply": "적용",
+          "description": "이 변경으로 작업 공간 {{count}}개가 규칙에 추가로 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
+          "description_one": "이 변경으로 작업 공간 {{count}}개가 규칙에 추가로 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
+          "description_other": "이 변경으로 작업 공간 {{count}}개가 규칙에 추가로 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
+          "title": "{{rule}}을(를) 변경할까요?"
+        },
+        "chatHistory": {
+          "confirmDescription": "Quirky는 오늘 이전에 삭제된 작업 공간을 포함해 더 이상 존재하지 않는 작업 공간의 Claude Code 기록을 휴지통으로 옮깁니다. 남아 있는 작업 공간의 기록은 유지됩니다.",
+          "confirmTitle": "삭제된 작업 공간의 Claude Code 기록을 휴지통으로 옮길까요?",
+          "deleteWithWorkspace": "삭제된 작업 공간의 Claude Code 기록을 휴지통으로 이동",
+          "deleteWithWorkspaceDescription": "디스크 공간을 확보하기 위해 삭제된 작업 공간의 Claude Code 기록을 자동으로 휴지통으로 옮깁니다.",
+          "title": "채팅 기록",
+          "unsupported": "이 설정을 사용하려면 {{host}}의 Quirky를 업데이트하세요.",
+          "updateFailed": "{{host}}의 설정을 업데이트할 수 없습니다."
+        },
+        "description": "다 쓴 워크스페이스를 제거합니다. 제거하기 전에 Quirky가 저장하지 않은 작업이 있는지 다시 확인합니다.",
+        "disableIgnoredFiles": {
+          "description": "이 정리 규칙을 사용하는 프로젝트에서는 무시된 파일이 있어도 자동 정리가 진행됩니다. .env, 로컬 설정 같은 파일이 삭제될 수 있으며 복구할 수 없습니다.",
+          "matches": "보호를 끄면 고정하지 않은 작업 공간 {{count}}개가 정리 규칙에 추가로 해당합니다.",
+          "matches_one": "보호를 끄면 고정하지 않은 작업 공간 {{count}}개가 정리 규칙에 추가로 해당합니다.",
+          "matches_other": "보호를 끄면 고정하지 않은 작업 공간 {{count}}개가 정리 규칙에 추가로 해당합니다.",
+          "noMatches": "지금 추가로 조건에 맞는 워크스페이스는 없습니다. 이 설정은 이 규칙을 사용하는 프로젝트의 이후 정리에 영향을 줍니다.",
+          "title": "무시된 파일 보호를 끌까요?",
+          "turnOff": "보호 끄기"
+        },
+        "enable": {
+          "cancel": "취소",
+          "description": "현재 작업 공간 {{count}}개가 이 규칙에 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
+          "description_one": "현재 작업 공간 {{count}}개가 이 규칙에 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
+          "description_other": "현재 작업 공간 {{count}}개가 이 규칙에 해당합니다. 정리 시 삭제하기 전에 다시 확인합니다.",
+          "summary": "{{count}}개가 삭제됩니다",
+          "title": "{{rule}}을(를) 켤까요?",
+          "turnOn": "켜기"
+        },
+        "keep": {
+          "activeWorkspace": "현재 열려 있음",
+          "agentRunning": "에이전트 실행 중",
+          "archiveScript": "보관 스크립트 있음",
+          "archiveUnavailable": "보관할 수 없음",
+          "avatarHeld": "아바타가 사용 중",
+          "folderWorkspaceSibling": "이 워크스페이스의 다른 저장소가 아직 사용 중입니다",
+          "gitUnknown": "Git 상태를 읽을 수 없음",
+          "ignoredFiles": "무시된 파일",
+          "noRuleMatched": "해당하는 규칙 없음",
+          "notRemovable": "메인 워크스페이스 또는 폴더 프로젝트",
+          "openPr": "열린 풀 리퀘스트",
+          "pinned": "고정됨",
+          "projectOff": "이 프로젝트는 정리 꺼짐",
+          "recentlyActive": "최근 1시간 내 사용됨",
+          "removing": "이미 제거 중",
+          "rulesOff": "켜진 규칙 없음",
+          "terminalRunning": "터미널에서 프로세스 실행 중",
+          "terminalUnknown": "터미널 상태 알 수 없음",
+          "uncommittedChanges": "커밋되지 않은 변경 사항",
+          "unpushedCommits": "푸시되지 않은 커밋",
+          "unsavedEditorChanges": "저장하지 않은 편집기 변경",
+          "waiting": "대기 중",
+          "withDetail": "{{cause}} · {{detail}}",
+          "workstreamMember": "열린 워크스트림에 속함"
+        },
+        "manual": {
+          "description": "모든 워크스페이스를 확인하고 삭제할 항목을 선택합니다.",
+          "label": "선택한 워크스페이스 삭제",
+          "review": "워크스페이스 검토",
+          "title": "수동 정리"
+        },
+        "pinAndKeep": {
+          "description": "확인하면 선택한 워크스페이스가 고정됩니다. 고정한 워크스페이스는 고정을 해제할 때까지 자동 정리에서 제외됩니다.",
+          "label": "고정하고 유지",
+          "named": "{{name}} 고정하고 유지"
+        },
+        "pinFailed": "{{name}}을(를) 유지할 수 없습니다.",
+        "previewFailed": "이 변경에 해당하는 워크스페이스를 확인할 수 없습니다.",
+        "protection": {
+          "alwaysKeptLabel": "항상 유지",
+          "alwaysKeptList": "고정한 워크스페이스, 실행 중인 에이전트 또는 터미널, 저장하지 않은 편집기 변경, 커밋하지 않은 변경, 푸시하지 않은 커밋.",
+          "keepIgnoredFiles": "무시된 파일이 있는 워크스페이스 유지",
+          "keepIgnoredFilesDescription": ".env, 로컬 설정 같은 파일은 복구할 수 없습니다. node_modules와 빌드 결과물은 포함하지 않습니다.",
+          "title": "보호"
+        },
+        "reason": {
+          "automationRun": "자동화 실행",
+          "inactive": "비활성",
+          "merged": "병합됨",
+          "mergedNumber": "{{label}} · #{{number}}",
+          "orchestrationWorker": "오케스트레이션 워커",
+          "unchanged": "변경 없음"
+        },
+        "retry": "다시 시도",
+        "rules": {
+          "advancedDescription": "자동화 및 오케스트레이션 워커 워크스페이스",
+          "archive": "보관",
+          "archiveDescription": "보관하면 디스크 공간이 확보되고 워크스페이스는 사이드바에 남습니다.",
+          "automationRuns": "완료된 자동화 워크스페이스 삭제",
+          "automationRunsDescription": "자동화 실행이 만든 워크스페이스 중 실행이 끝난 것입니다.",
+          "branchNote": "병합된 브랜치는 워크스페이스와 함께 삭제됩니다. 병합되지 않은 브랜치는 유지됩니다.",
+          "checkFailed": "해당하는 워크스페이스를 확인할 수 없습니다.",
+          "checking": "해당하는 워크스페이스 확인 중…",
+          "days": "일",
+          "delete": "삭제",
+          "deleteDescription": "삭제하면 워크스페이스와 해당 폴더가 제거됩니다.",
+          "hideMatches": "숨기기",
+          "inactive": "비활성 워크스페이스 삭제",
+          "inactiveCleanUp": "비활성 워크스페이스 정리",
+          "inactiveDescription": "{{count}}일 동안 활동이 없습니다.",
+          "inactiveDescription_one": "{{count}}일 동안 활동이 없습니다.",
+          "inactiveDescription_other": "{{count}}일 동안 활동이 없습니다.",
+          "inactiveFor": "비활성 기간",
+          "matchesCount": "현재 워크스페이스 {{count}}개 해당",
+          "matchesCount_one": "현재 워크스페이스 {{count}}개 해당",
+          "matchesCount_other": "현재 워크스페이스 {{count}}개 해당",
+          "merged": "병합된 워크스페이스 삭제",
+          "mergedDescription": "PR이 병합되었고 워크스페이스의 모든 내용이 PR에 포함된 경우입니다.",
+          "orchestrationWorkers": "해제된 오케스트레이션 워커 워크스페이스 삭제",
+          "orchestrationWorkersDescription": "오케스트레이션 워커가 사용한 워크스페이스 중 코디네이터가 해제한 것입니다.",
+          "recommended": "권장",
+          "showMatches": "표시",
+          "then": "이후",
+          "unchanged": "변경 없는 워크스페이스 삭제",
+          "unchangedDescription": "기본 브랜치보다 앞선 커밋과 수정 사항이 없는 경우입니다."
+        },
+        "rulesLoadFailed": "이 호스트의 정리 규칙을 불러올 수 없습니다: {{error}}",
+        "runFailed": "정리를 실행할 수 없습니다.",
+        "search": {
+          "activityDescription": "정리를 실행할 때마다 제거한 항목과 유지한 항목입니다.",
+          "automatic": "자동",
+          "automaticDescription": "자동 정리의 사용 여부, 다음 실행 시각, 규칙 지금 실행을 설정합니다.",
+          "automations": "자동화",
+          "chat": "채팅",
+          "cleanUp": "정리하기",
+          "cleanUpNow": "지금 정리",
+          "cleanup": "정리",
+          "days": "일",
+          "delete": "삭제",
+          "diskSpace": "디스크 공간",
+          "envFile": ".env",
+          "history": "기록",
+          "inactiveDescription": "일정 일수 동안 활동이 없습니다.",
+          "manual": "수동",
+          "orchestration": "오케스트레이션",
+          "protection": "보호",
+          "pullRequest": "PR",
+          "runRulesNow": "규칙 지금 실행",
+          "runs": "실행",
+          "schedule": "일정",
+          "stale": "오래됨",
+          "transcripts": "대화 기록"
+        },
+        "status": {
+          "inUnderAMinute": "1분 이내",
+          "justNow": "방금",
+          "lastRunChats": "마지막 실행({{when}})에서 삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다.",
+          "lastRunChats_one": "마지막 실행({{when}})에서 삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다.",
+          "lastRunChats_other": "마지막 실행({{when}})에서 삭제된 작업 공간의 기록 {{count}}개를 휴지통으로 옮겼습니다.",
+          "lastRunFailed": "{{when}}의 마지막 실행을 완료하지 못했습니다: {{error}}",
+          "lastRunFreed": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거하고 {{size}}을(를) 확보했습니다.",
+          "lastRunFreed_one": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거하고 {{size}}을(를) 확보했습니다.",
+          "lastRunFreed_other": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거하고 {{size}}을(를) 확보했습니다.",
+          "lastRunNothing": "{{when}}의 마지막 실행에서 제거한 항목이 없습니다.",
+          "lastRunRemoved": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거했습니다.",
+          "lastRunRemoved_one": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거했습니다.",
+          "lastRunRemoved_other": "{{when}}의 마지막 실행에서 워크스페이스 {{count}}개를 제거했습니다.",
+          "nextRun": "다음 실행: {{when}}."
+        },
+        "summary": {
+          "automationRuns": "자동화 워크스페이스",
+          "inactive": "비활성 항목 삭제",
+          "inactiveCleanUp": "비활성 항목 정리",
+          "merged": "병합된 항목 삭제",
+          "off": "꺼짐",
+          "orchestrationWorkers": "오케스트레이션 워커",
+          "unchanged": "변경 없는 항목 삭제"
+        },
+        "title": "워크스페이스 정리",
+        "trigger": {
+          "cli": "CLI에서",
+          "hourly": "매시간",
+          "runNow": "규칙 지금 실행",
+          "settings": "규칙 변경 후",
+          "startup": "시작 시"
+        },
+        "unsupportedHost": "이 호스트의 Quirky 버전은 자동 정리를 지원하지 않습니다. 이 설정을 쓰려면 해당 호스트의 Quirky를 업데이트하세요.",
+        "updateFailed": "정리 규칙을 저장할 수 없습니다."
+      },
       "TerminalInteraction": {
         "copyTrimsGutter": "복사 시 여백 자르기",
         "copyTrimsGutterDescription": "복사한 텍스트에서 에이전트 출력의 왼쪽 여백을 제거합니다. 선택한 모든 줄에 공통된 들여쓰기만 제거됩니다.",
-        "copyOnSelectDescription": "터미널이나 채팅에서 선택한 내용을 클립보드에 자동으로 복사합니다."
+        "copyOnSelectDescription": "터미널이나 채팅에서 선택한 내용을 클립보드에 자동으로 복사합니다.",
+        "scrollOnUserInput": "입력 시 맨 아래로 스크롤",
+        "scrollOnUserInputDescription": "위로 스크롤한 상태에서 입력하거나 붙여넣으면 최신 출력으로 이동합니다. 현재 위치를 유지하려면 끄세요."
       },
       "terminal": {
         "clipboard": {
@@ -18821,6 +19263,18 @@
             "highlight": "강조",
             "chat": "채팅"
           }
+        },
+        "search": {
+          "bold": "굵게",
+          "bright": "밝은",
+          "ansi": "ansi",
+          "typing": "입력 중",
+          "input": "입력",
+          "jump": "이동",
+          "bottom": "맨 아래",
+          "scrollback": "스크롤백",
+          "snap": "맞춤",
+          "position": "위치"
         }
       },
       "nativeChat": {
@@ -18894,6 +19348,10 @@
         "navTitle": "피어",
         "navDescription": "채팅이 상담하거나 토론할 수 있는 이름 있는 모델입니다.",
         "namePlaceholder": "리뷰어"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "굵은 텍스트를 밝은 색으로",
+        "boldBrightDescription": "굵은 텍스트를 8가지 기본 ANSI 색의 밝은 변형으로 표시합니다. 끄면 일반 색을 유지합니다."
       },
       "notifications": {
         "server": {
@@ -19321,6 +19779,10 @@
         "peersWaiting": "{{agent}}이(가) 피어 {{n}}명을 기다리는 중"
       }
     },
+    "terminalPaneHeader": {
+      "needsInput": "입력 필요",
+      "failed": "실패"
+    },
     "dictation": {
       "DictationIndicator": {
         "cleaningUp": "정리하는 중…",
@@ -19432,12 +19894,8 @@
       "certificateDateInvalid": "{{value0}}의 인증서가 현재 날짜와 시간에는 유효하지 않습니다.",
       "certificateAuthorityInvalid": "Quirky는 {{value0}}의 인증서를 발급한 인증 기관을 신뢰하지 않습니다.",
       "certificateVerificationFailed": "Quirky가 {{value0}}의 인증서를 확인하지 못했습니다.",
-      "trustedCertificateGuidance": "로컬 개발에서는 가능하면 신뢰할 수 있는 로컬 인증서를 사용하세요.",
       "retry": "다시 시도",
-      "copyAddress": "주소 복사",
-      "addressCopied": "현재 페이지 주소를 복사했습니다.",
       "openExternally": "외부에서 열기",
-      "tryHttps": "HTTPS로 시도",
       "proceedUnsafe": "계속(안전하지 않음)",
       "connecting": "연결 중…",
       "certificateChallengeExpired": "이 인증서 승인이 만료되었습니다. 페이지를 다시 시도해 새로 요청하세요.",
@@ -19445,18 +19903,38 @@
       "certificateChallengeUnavailable": "이 인증서 요청은 더 이상 사용할 수 없습니다. 페이지를 다시 시도해 새로 요청하세요.",
       "certificateProceedFailed": "Quirky가 이 인증서 요청을 승인하지 못했습니다. 페이지를 다시 시도한 후 다시 요청하세요.",
       "sshRoutedHint": "이 페이지에서는 워크스페이스의 SSH 호스트를 탐색합니다. 호스트 연결이 끊어졌거나 이 사이트에 연결하지 못할 수 있습니다.",
-      "recheckSshRoute": "연결 확인 실행"
+      "recheckSshRoute": "연결 확인 실행",
+      "notRunningTitle": "{{host}}에서 아직 실행 중인 것이 없습니다",
+      "notRunningDescription": "이 주소의 개발 서버를 시작하세요.",
+      "refusedTitle": "{{host}}에서 연결을 거부했습니다",
+      "refusedDescription": "사이트가 중단되었거나 주소가 잘못되었을 수 있습니다.",
+      "dnsTitle": "{{host}}을(를) 찾을 수 없습니다",
+      "dnsDescription": "주소에 오타가 없는지 확인하세요.",
+      "offlineTitle": "오프라인 상태입니다",
+      "timeoutTitle": "{{host}}의 응답이 너무 오래 걸립니다",
+      "resetTitle": "{{host}} 연결이 중단되었습니다",
+      "routeDownTitle": "SSH 호스트에 연결할 수 없습니다",
+      "routeDownDescription": "이 페이지는 워크스페이스의 SSH 호스트를 통해 로드되는데, 지금은 그 호스트가 연결되어 있지 않습니다.",
+      "waiting": "서버가 응답하면 새로고침합니다",
+      "waitingForHost": "SSH 호스트가 다시 연결되면 새로고침합니다",
+      "waitingForNetwork": "다시 온라인이 되면 새로고침합니다",
+      "notRunningSshDescription": "워크스페이스의 SSH 호스트에서 개발 서버를 시작하세요.",
+      "waitingForServer": "서버가 시작되면 새로고침합니다"
     },
     "guestRecovery": {
       "title": "브라우저 페이지가 중지되었습니다.",
       "failed": "브라우저 페이지가 예기치 않게 중지되었습니다. 복원을 다시 시도하십시오."
     },
+    "loadStall": {
+      "waitingForHost": "{{host}} 응답을 기다리는 중…"
+    },
     "clientHosted": {
       "preparationFailed": "이 데스크톱에서 원격 브라우저를 시작할 수 없습니다. 페어링된 연결을 확인하고 다시 시도하세요.",
-      "unavailableTitle": "클라이언트 호스팅 브라우저를 사용할 수 없음",
-      "unavailableDescription": "이 페이지는 현재 이 데스크탑에서 사용할 수 없습니다.",
-      "unavailableOtherDesktopDescription": "이 페이지는 다른 데스크탑에서 열려 있습니다.",
-      "unavailableHostOfflineDescription": "{{host}}이(가) 오프라인입니다. 다시 연결되면 이 페이지가 여기에서 다시 로드됩니다.",
+      "runsOnServerTitle": "이 탭은 서버에서 실행됩니다",
+      "runsOnServerBody": "계속하려면 서버에서 여세요.",
+      "details": "세부 정보",
+      "noBrowserTitle": "여기에서 이 탭을 열 수 없습니다",
+      "noBrowserBody": "이 서버에는 브라우저가 없습니다.",
       "download": {
         "started": "{{filename}} 다운로드 중…",
         "completed": "{{filename}}을(를) 다운로드했습니다.",
@@ -19482,9 +19960,9 @@
       "reload": "새로고침"
     },
     "reopenOnServer": {
-      "action": "서버에서 다시 열기",
-      "pending": "다시 여는 중…",
-      "caveat": "그러면 이 페이지의 마지막 주소에 있는 원격 호스트에 새 페이지가 열립니다. 로그인된 상태와 기타 임시 페이지 상태는 다를 수 있으며 양식 제출 시 제공된 페이지가 공백으로 열립니다.",
+      "action": "서버에서 열기",
+      "pending": "여는 중…",
+      "caveat": "이 페이지의 마지막 주소로 서버에서 열립니다. 로그인 상태는 다를 수 있습니다.",
       "failed": "원격 호스트에서 이 페이지를 열 수 없습니다. 연결을 확인하고 다시 시도해 보세요."
     },
     "sshRoute": {
@@ -19568,11 +20046,35 @@
     }
   },
   "sidebar": {
+    "baseRefNotNow": "나중에",
+    "setupImport": {
+      "review": "설정 스크립트 검토",
+      "skipped": "가져오지 않음: {{fields}}",
+      "cancel": "취소",
+      "save": "스크립트 저장"
+    },
+    "groupScripts": {
+      "title": "폴더 작업 공간 스크립트",
+      "description": "스크립트는 그룹 호스트의 작업 공간 폴더에서 실행됩니다. 설정은 작업 공간을 만들 때 실행되고, 보관은 실행 전에 확인합니다.",
+      "notSaved": "호스트가 스크립트를 저장하지 않았습니다.",
+      "archiveConfirmation": "이 스크립트는 공유 폴더에서 실행됩니다. 작업 공간을 제거해도 폴더는 삭제되지 않습니다."
+    },
+    "hookApproval": {
+      "approve": "승인",
+      "reviewArchive": "보관 스크립트 검토",
+      "reviewDescription": "승인하면 이후 작업 공간 작업에서 이 명령을 실행할 수 있습니다. 지금은 실행되지 않습니다.",
+      "futureVersions": "{{repo}}의 향후 quirky.yaml 버전 신뢰"
+    },
     "revealFiltered": {
       "title": "숨겨진 워크스페이스를 공개하시겠습니까?",
       "description": "활성 워크스페이스는 사이드바에 숨겨져 있습니다. 이를 공개하면 이를 숨기는 필터만 조정됩니다.",
       "confirm": "필터 조정 및 공개",
       "cancel": "필터 유지"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}}개 유휴",
+      "hideIdleChildren": "유휴 하위 에이전트 {{count}}개 숨기기",
+      "showIdleChildren": "유휴 하위 에이전트 {{count}}개 표시"
     }
   },
   "editor": {
@@ -19829,7 +20331,9 @@
   },
   "common": {
     "retry": "다시 시도",
-    "cancel": "취소"
+    "cancel": "취소",
+    "close": "닫기",
+    "delete": "삭제"
   },
   "fileExplorer": {
     "root": {
@@ -20112,6 +20616,23 @@
       "body": "이 컴퓨터의 백그라운드 작업이 멈췄습니다. 입력과 새 터미널이 작동하지 않을 수 있습니다. 터미널 서비스를 다시 시작하면 실행 중인 터미널과 명령이 종료됩니다.",
       "review": "다시 시작 옵션 검토",
       "title": "터미널 서비스를 다시 시작해야 할 수 있습니다"
+    },
+    "recentImages": {
+      "setting": "붙여넣거나 놓은 이미지 미리보기",
+      "settingDescription": "붙여넣거나 놓은 최근 로컬 이미지를 패널 헤더에 표시합니다.",
+      "pasted": "붙여넣은 이미지",
+      "open": "미리보기 열기",
+      "copyPath": "경로 복사",
+      "copied": "복사됨"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "업로드는 끝났지만 경로를 터미널에 붙여넣을 수 없었습니다.",
+      "copyUploadedPaths": "경로 복사",
+      "copyUploadedPathsFailed": "업로드한 경로를 복사할 수 없습니다."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "다른 창에 맞춘 크기",
+      "fitHere": "여기에 맞추기"
     }
   },
   "fileSearch": {
@@ -20162,6 +20683,11 @@
     "inspectionOnly": "검사 전용 · 파일 행 순서 변경 없음"
   },
   "worktree": {
+    "delete": {
+      "allVerb": "모두 삭제",
+      "batchTitle": "워크스페이스 {{count}}개를 삭제할까요?",
+      "singleTitle": "{{name}}을(를) 삭제할까요?"
+    },
     "nestedRemoval": {
       "refreshFailed": "워크스페이스 목록을 새로고침하지 못했습니다",
       "review": "중첩 워크트리와 함께 삭제…",
@@ -20175,6 +20701,16 @@
       "deleting": "삭제 중…",
       "confirm": "나열된 모든 워크트리 삭제",
       "preservedBranches": "일부 중첩 워크트리 브랜치가 유지되었습니다"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인하세요.",
+      "failedExited": "삭제 전에 아카이브 스크립트가 실패했습니다 (종료 코드 {{exitCode}}).",
+      "failedHowToRun": "삭제는 그대로 진행되었습니다. 저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인하세요.",
+      "failedToStart": "아카이브 스크립트가 실행되지 않았습니다. 삭제 전에 시작하거나 끝내지 못했습니다.",
+      "checkoutMissing": "아카이브 스크립트가 실행되지 않았습니다. 워크트리 체크아웃이 이미 없었습니다.",
+      "checkoutMissingHowToRun": "정리가 아직 필요하면 저장소에서 아카이브 스크립트를 직접 실행하세요.",
+      "notAttempted": "아카이브 스크립트가 실행되지 않았습니다. 등록되지 않은 워크트리 체크아웃을 직접 삭제했습니다.",
+      "skipped": "아카이브 스크립트가 실행되지 않았습니다. 삭제 전에 건너뛰었습니다."
     }
   },
   "mediaPreview": {
@@ -20204,7 +20740,13 @@
     "preferenceSaveFailed": "삭제 환경설정을 저장하지 못했습니다",
     "alwaysForceDelete": "항상 강제 삭제",
     "moreActions": "추가 강제 삭제 옵션",
-    "alwaysForceDeleteTooltip": "이후 모든 워크스페이스 삭제에 적용됩니다."
+    "alwaysForceDeleteTooltip": "이후 모든 워크스페이스 삭제에 적용됩니다.",
+    "detachedCommitsWorkspaceTitle": "워크스페이스를 삭제했습니다. 커밋은 저장되었습니다",
+    "detachedCommitsWorktreeTitle": "워크트리를 삭제했습니다. 커밋은 저장되었습니다",
+    "detachedCommitsDescription": "푸시되지 않은 커밋은 이 새 브랜치에 있습니다.",
+    "detachedCommitsNotSavedTitle": "워크스페이스를 삭제했지만 커밋은 저장되지 않았습니다",
+    "detachedCommitsNotSavedDescription": "Quirky가 푸시되지 않은 커밋을 브랜치에 보관하지 못했습니다. 다음 명령으로 복구하세요: {{command}}",
+    "copyCommitId": "커밋 ID 복사"
   },
   "workspace": {
     "links": {
@@ -20368,7 +20910,9 @@
       "chooseTransition": "상태 변경을 선택하세요:",
       "cancel": "취소",
       "noTransition": "{{key}}에 대해 {{column}}(으)로 가는 상태 변경을 사용할 수 없습니다.",
-      "queryTooLong": "Jira 쿼리가 너무 깁니다. 쿼리를 줄이거나 필터를 지우세요."
+      "queryTooLong": "Jira 쿼리가 너무 깁니다. 쿼리를 줄이거나 필터를 지우세요.",
+      "reorderColumn": "{{column}} 순서 변경",
+      "reorderColumnHint": "이 레인의 이슈: {{count}}개. 왼쪽 및 오른쪽 화살표 키로 이동할 수 있습니다."
     },
     "favourites": {
       "activeLabel": "Jira 즐겨찾기: {{name}}",
@@ -20420,6 +20964,64 @@
   },
   "chatProvider": {
     "tabTitle": "채팅"
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "탭 있음",
+      "unbound": "탭 없음",
+      "unavailable": "사용할 수 없음",
+      "ownerPresent": "있음",
+      "ownerAbsent": "없음",
+      "ownerUnknown": "알 수 없음",
+      "sessionId": "Quirky 세션 ID",
+      "incarnation": "인카네이션",
+      "workspace": "작업 공간",
+      "cwd": "마지막으로 보고된 cwd",
+      "binding": "탭",
+      "agentOwnership": "에이전트 소유권 증거",
+      "observationTime": "관측 시간",
+      "pid": "PID",
+      "idCopied": "Quirky 세션 ID를 복사했습니다",
+      "copyFailed": "Quirky 세션 ID를 복사할 수 없습니다",
+      "detailsNamed": "{{terminal}} 세부 정보",
+      "goToTerminal": "터미널로 이동",
+      "copyId": "Quirky 세션 ID 복사",
+      "refreshBeforeEnd": "PTY를 새로 고칠 때까지 종료할 수 없습니다.",
+      "endUnsupported": "이 터미널은 종료할 수 없습니다. 호스트가 필요한 안전 확인을 지원하지 않습니다. 해당 탭이나 호스트에서 닫으세요.",
+      "checkingTabs": "탭 확인 중…",
+      "endTitle": "{{terminal}}을(를) 종료할까요?",
+      "endDescription": "터미널과 그 하위 프로세스를 종료합니다. 저장하지 않은 작업이 사라질 수 있습니다.",
+      "lastProcess": "마지막으로 확인한 프로세스: {{process}}",
+      "cancel": "취소",
+      "ending": "종료 중…",
+      "end": "터미널 종료",
+      "unassigned": "할당되지 않음",
+      "thisComputer": "이 컴퓨터",
+      "localOwnedCount_one": "이 컴퓨터의 Quirky PTY {{count}}개",
+      "localOwnedCount_other": "이 컴퓨터의 Quirky PTY {{count}}개",
+      "withoutTab": "탭 없음 {{count}}개",
+      "observedTime": "마지막 관측 {{time}}",
+      "failed": "확인 불가: 로컬 터미널을 새로 고칠 수 없습니다. 마지막으로 관측한 터미널을 표시합니다.",
+      "retry": "다시 시도",
+      "loading": "터미널 불러오는 중…",
+      "noLocalPtys": "로컬 Quirky PTY 없음",
+      "openNamed": "{{terminal}} 열기",
+      "endNamed": "{{terminal}} 종료",
+      "endShort": "종료",
+      "endHint": "이 터미널과 하위 프로세스를 종료합니다.",
+      "claimed": "이제 에이전트가 이 터미널을 소유합니다. 새로 고친 후 다시 시도하세요.",
+      "attached": "이제 클라이언트가 이 터미널에 연결되어 있습니다. 새로 고친 후 다시 시도하세요.",
+      "unverifiableEnd": "확인 불가: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다."
+    },
+    "resources": "리소스",
+    "ptys": "PTY",
+    "localDaemonScope": "이 컴퓨터의 터미널에 영향을 줍니다.",
+    "countUnavailable": "터미널 수를 사용할 수 없음",
+    "openToObserve": "리소스를 열어 터미널 세션을 확인하세요.",
+    "refresh": "새로 고침",
+    "restartLocal": "로컬 데몬 다시 시작",
+    "killAllLocal": "모든 로컬 세션 강제 종료",
+    "killFailed": "터미널을 종료할 수 없습니다. 마지막으로 관측한 세션을 유지합니다."
   },
   "speechModelUpdate": {
     "cancel": "취소",

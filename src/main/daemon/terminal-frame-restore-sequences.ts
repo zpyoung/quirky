@@ -2,7 +2,8 @@ import type { Terminal } from '@xterm/headless'
 import type { SerializeAddon } from '@xterm/addon-serialize'
 import {
   buildAbsoluteCursorRestoreSequence,
-  readSavedCursorRegister
+  readSavedCursorRegister,
+  serializeCurrentPenState
 } from '../../shared/terminal-serialize-absolute-cursor'
 import type { SavedCursorRegister } from '../../shared/terminal-serialize-absolute-cursor'
 import type { TerminalModes } from './types'
@@ -32,7 +33,7 @@ function buildTerminalFrameRestoreSequences(
   savedCursor: SavedCursorRegister | null
 ): string {
   const terminalModes = terminal.modes
-  const seqs: string[] = ['\x1b[0m\x1b[?1049h', serializeCurrentSgrState(serializer, terminal)]
+  const seqs: string[] = ['\x1b[0m\x1b[?1049h', serializeCurrentPenState(serializer, terminal)]
   if (terminalModes.applicationCursorKeysMode) {
     seqs.push('\x1b[?1h')
   }
@@ -84,14 +85,4 @@ function buildTerminalFrameRestoreSequences(
     })
   )
   return seqs.join('')
-}
-
-function serializeCurrentSgrState(serializer: SerializeAddon, terminal: Terminal): string {
-  // Unsupported addon behavior under our vendored patch: an out-of-range row emits only its authoritative pen-state diff.
-  const emptyRow = terminal.buffer.normal.length
-  return serializer.serialize({
-    range: { start: emptyRow, end: emptyRow },
-    excludeAltBuffer: true,
-    excludeModes: true
-  })
 }

@@ -1,3 +1,4 @@
+import { paneResumeRecord } from './pane-resume-record'
 import { useAppStore } from '@/store'
 import type { PtyReplayDataMeta } from '../pty-transport-types'
 import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal-color-scheme-protocol'
@@ -19,6 +20,7 @@ import { bindReplayDataDrain } from './replay-data-drain'
 import { bindStartFreshSpawn } from './fresh-spawn-start'
 
 import { bindFreshSpawnFollowReset } from './fresh-spawn-follow-reset'
+import { bindReplacedProcessInputModes } from './replaced-process-input-modes'
 import { deferHiddenAgentResume } from './hidden-agent-resume-deferral'
 import { holdInPlaceResumeUntilSettled } from './in-place-resume-hold'
 
@@ -38,22 +40,38 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     })
     return true
   }
-  session.clearSleepingRecordAfterColdRestoreSpawn = (
+  session.keepResumeRecordAfterColdRestoreSpawn = (
     startup: ColdRestoreAgentResumeStartup | null
   ): void => {
-    if (startup && !startup.useLiveEntry && startup.sleepingRecordEntry) {
+    if (!startup) {
+      return
+    }
+    const state = useAppStore.getState()
+    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
       // Switch point: main records the wake of this pane alone, the one this window resumed.
-      // Before the drop below, whose record-only wake would leave main's wake nothing to wake.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        recordPaneWakeThroughLayoutOwner(
-          useAppStore.getState(),
-          session.deps.worktreeId,
-          session.cacheKey
-        )
+      if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
+        recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
+        session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
       }
+      return
+    }
+    const captured = startup.sleepingRecordEntry
+    if (captured && state.sleepingAgentSessionsByPaneKey[captured.paneKey] !== captured.record) {
+      return
+    }
+    // Spawn proves a PTY exists, not that the agent has replaced its resume identity.
+    const record = paneResumeRecord(session, startup)
+    if (record) {
+      state.rememberSleepingAgentSession(
+        record,
+        captured && captured.paneKey === session.cacheKey ? captured.record : undefined
+      )
+    }
+    if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
       session.clearSleepingRecordProviderDuplicates(
         useAppStore.getState(),
-        startup.sleepingRecordEntry
+        startup.sleepingRecordEntry,
+        session.cacheKey
       )
     }
   }
@@ -158,6 +176,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     session.freshSpawnFollowResetDisposables = []
   }
   bindFreshSpawnFollowReset(session)
+  bindReplacedProcessInputModes(session)
   bindStartFreshSpawn(session)
   bindReplayDataDrain(session)
   session.replayDataCallback = (
@@ -179,6 +198,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
           }
         : {}),
       ...(meta.terminalOwner ? { terminalOwner: meta.terminalOwner } : {}),
+      ...(meta.lastTitle !== undefined ? { lastTitle: meta.lastTitle } : {}),
       ...(meta.alternateScreen !== undefined ? { alternateScreen: meta.alternateScreen } : {}),
       ...(meta.snapshotCols !== undefined && meta.snapshotRows !== undefined
         ? { snapshotCols: meta.snapshotCols, snapshotRows: meta.snapshotRows }

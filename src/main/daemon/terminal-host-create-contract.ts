@@ -30,6 +30,7 @@ export type CreateOrAttachOptions = {
   shellReadySupported?: boolean
   shellReadyTimeoutMs?: number
   historySeedChunks?: readonly string[]
+  historySeedAfterContent?: true
   startupIngress?: PtyStartupIngressIntent
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
@@ -38,6 +39,8 @@ export type CreateOrAttachOptions = {
   streamClient: {
     onData: (data: string, rawLength?: number, transformed?: boolean, seq?: number) => void
     onExit: (code: number, incarnationId: PtyIncarnationId, cause?: TerminalExitCause) => void
+    /** The child may still run, but its PTY master no longer takes input. */
+    onInputClosed?: (incarnationId: PtyIncarnationId) => void
   }
   /** Lets the daemon route output under the adopted owner's canonical id before
    *  attaching its stream callbacks. */
@@ -50,6 +53,7 @@ export type CreateOrAttachResult = {
   pid: number | null
   shellState: ShellReadyState
   historySeeded?: boolean
+  historySeedShellPosition?: string
   launchAgent?: TuiAgent
   wslDistro: string | null
   attachToken: symbol
@@ -57,4 +61,6 @@ export type CreateOrAttachResult = {
   agentSessionEnsure?: AgentSessionClaimedSpawnResult
   /** Daemon-process verdict on the spawn cwd; only set on a fresh spawn that was given a cwd. */
   cwdReadableByDaemon?: boolean
+  /** The live child can no longer take input through its PTY master. */
+  inputClosed?: true
 }

@@ -27,7 +27,7 @@ describe('retained terminal redraw text spans', () => {
     ['erase whole line', '\x1b[1A\rXY\x1b[2KZ\n', '  Z'],
     ['backspace', '\x1b[1A\rXY\bZ\n', 'XZcdef'],
     ['carriage return', '\x1b[1A\rXY\rZ\n', 'ZYcdef'],
-    ['split surrogate overwrite', '\x1b[1A\r😀\bZ\n', '\ud83dZcdef'],
+    ['the column of a partially overwritten emoji', '\x1b[1A\r😀\bZ\n', ' Zcdef'],
     [
       'Unicode and non-special controls',
       '\x1b[1A\r漢😀e\u0301\ud800\t\u0000\udfff\bZ\n',

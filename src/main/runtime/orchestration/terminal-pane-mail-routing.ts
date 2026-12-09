@@ -1,7 +1,6 @@
 import type { RuntimeTerminalAgentPresenceOptions } from '../runtime-terminal-agent-presence'
 import { QuirkyRuntimeWithPruneMobileSessionTabGroupLayout } from '../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
-import type { OrchestrationMailboxLeaf } from './mailbox-owner'
 import { isTerminalLeafId, makePaneKey, parsePaneKey } from '../../../shared/stable-pane-id'
 import {
   detectAgentStatusFromTitle,
@@ -11,10 +10,7 @@ import {
   GENERIC_PROCESS_NAME_AGENTS,
   recognizeAgentProcess
 } from '../../../shared/agent-process-recognition'
-import {
-  resolveStructuredWorkerAuthority,
-  resolveStructuredWorkerIdentityForSession
-} from '../structured-worker-authority'
+import { resolveStructuredWorkerAuthority } from '../structured-worker-authority'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import {
   chatDispatchMailTarget,
@@ -127,11 +123,9 @@ export abstract class QuirkyRuntimeWithGetPtyRecordForPaneKey extends QuirkyRunt
 
   async isTerminalRunningSettledPromptAgent(handle: string): Promise<boolean> {
     try {
-      const livePty = this.getLivePtyForHandle(handle)
-      const leaf = livePty ? null : this.getLiveLeafForHandle(handle).leaf
-      const ptyId = livePty?.pty.ptyId ?? leaf?.ptyId ?? null
-      const trackedPty = livePty?.pty ?? (ptyId ? this.ptysById.get(ptyId) : null)
-      if (!ptyId || !trackedPty || !this.ptyController) {
+      const { pty: trackedPty } = this.getTerminalPtyForHandle(handle)
+      const { ptyId } = trackedPty
+      if (!this.ptyController) {
         return false
       }
       let foregroundProcess = await this.ptyController.getForegroundProcess(ptyId)
@@ -173,20 +167,6 @@ export abstract class QuirkyRuntimeWithGetPtyRecordForPaneKey extends QuirkyRunt
         this.getLiveLeafForHandle(handle)
       }
     })
-  }
-
-  /**
-   * A structured worker's own pane key, for callers that can only name the session.
-   *
-   * Resolved HERE rather than published: the pane key is a random identity credential — anyone
-   * holding it can read and consume that worker's mailbox, and session ids are embedded in tab ids
-   * — so it must never travel to a renderer to be echoed back.
-   */
-  getStructuredWorkerPaneKeyForSession(sessionId: string): string | null {
-    const identity = resolveStructuredWorkerIdentityForSession(sessionId, this._orchestrationDb)
-    return identity && resolveStructuredWorkerAuthority(identity.handle, this._orchestrationDb)
-      ? identity.paneKey
-      : null
   }
 
   deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
@@ -383,9 +363,5 @@ export abstract class QuirkyRuntimeWithGetPtyRecordForPaneKey extends QuirkyRunt
     } catch {
       // The unref'd repair can outlive a test/runtime-owned database during shutdown.
     }
-  }
-
-  protected deliverPendingMessagesForLeaf(leaf: OrchestrationMailboxLeaf): void {
-    this.orchestrationMailboxNotifications.deliverForLeaf(leaf)
   }
 }

@@ -7,12 +7,15 @@ import {
   migrateMobilePairingDataToCanonicalUserDataPath
 } from '../persistence'
 import { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
+import { WS_BIND_HOST_LOOPBACK } from '../runtime/runtime-rpc/runtime-rpc-pairing-types'
+import { isQuirkydSidecarLaunch } from '../window/foreground-activation-policy'
 import { registerMobileHandlers } from '../ipc/mobile'
 import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
 import { registerHeadlessPtyRuntime } from '../ipc/pty/register-headless-runtime'
 import { LocalPtyProvider } from '../providers/local-pty-provider'
 import { publishHeadlessRuntimeGraph } from '../runtime/headless-runtime-graph'
 import { OffscreenBrowserBackend } from '../browser/offscreen-browser-backend'
+import { memorySaverIdleMs } from '../browser/offscreen-page-idle-freeing'
 import { browserManager } from '../browser/browser-manager'
 import { getServeOptions, getBundledWebClientRoot, printServeReady } from './main-process-serve'
 import {
@@ -41,10 +44,13 @@ import { scheduleAgentLaunchRecordWarmup } from './agent-launch-record-warmup'
 import { emitServeBrowserIdentityActionLine } from '../server/serve-stdout-boundary'
 import { getBrowserIdentityModeStatus } from '../browser/browser-identity-mode-store'
 
+import type { MainWindowOpenOptions } from '../window/main-window-contracts'
+import { startTerminalServicesAfterFirstWindowLoad } from './first-window-terminal-startup'
+
 type RuntimeService = NonNullable<typeof state.runtime>
 
 export type MainProcessRuntimeLaunchOptions = {
-  openMainWindow: (options?: { revealOnDidFinishLoad?: boolean }) => BrowserWindow
+  openMainWindow: (options?: MainWindowOpenOptions) => BrowserWindow
   handleMacAppActivation: () => void
 }
 
@@ -81,6 +87,8 @@ function installRuntimeRpc(
     // Why: STA-2370 — the desktop app binds the WS listener to loopback until the user pairs a device;
     // `quirky serve` is an explicit remote opt-in, and E2E keeps the wide bind its harness connects over.
     exposeNetworkByDefault: Boolean(serveOptions) || isE2E,
+    // Why: quirkyd reaches its browser sidecar only over the Unix socket; keep its WS off the network.
+    ...(isQuirkydSidecarLaunch() ? { pinnedBindHost: WS_BIND_HOST_LOOPBACK } : {}),
     ...(isE2E ? { wsPort: e2eWsPort } : {}),
     ...(devWsPort !== undefined ? { wsPort: devWsPort } : {}),
     ...(serveOptions?.wsPort !== undefined
@@ -150,7 +158,9 @@ async function launchServeMode(
     runtime.setOffscreenBrowserBackend(
       new OffscreenBrowserBackend(browserManager, {
         getAgentBrowserBridge: () => state.agentBrowserBridge,
-        onPageNavigated: (page) => runtime.serveBrowserPageNavigated(page)
+        onPageNavigated: (page) => runtime.serveBrowserPageNavigated(page),
+        isPageSaved: (page) => runtime.serveBrowserPageSaved(page),
+        idleFreeMs: () => memorySaverIdleMs(state.store?.getSettings())
       })
     )
   }
@@ -187,6 +197,7 @@ async function launchServeMode(
 async function launchDesktopMode(
   runtimeRpc: QuirkyRuntimeRpcServer,
   shellPathReady: Promise<void>,
+  firstWindow: BrowserWindow | null,
   openMainWindow: MainProcessRuntimeLaunchOptions['openMainWindow']
 ): Promise<void> {
   // Preserve the pre-split startup failure contract if composition ever hands
@@ -196,7 +207,7 @@ async function launchDesktopMode(
   }
   // Why: window and RPC startup run in parallel; registerPtyHandlers gates PTY spawns so RPC binds without racing the daemon provider swap.
   const [win, runtimeRpcStartResult] = await Promise.all([
-    Promise.resolve(openMainWindow()),
+    Promise.resolve(firstWindow ?? openMainWindow()),
     shellPathReady
       .then(() => runtimeRpc.start())
       .then(
@@ -250,12 +261,27 @@ export async function initializeMainProcessRuntimeLaunch(
   state.serveOptions = serveOptions
   const runtimeRpc = installRuntimeRpc(runtime, serveOptions)
   const shellPathReady = state.shellPathReady
-  await shellPathReady
-  bindTerminalRuntimeStartupServices(Promise.resolve(startTerminalRuntimeStartupServices()))
+  let firstWindow: BrowserWindow | null = null
+  if (app.isPackaged && !serveOptions) {
+    firstWindow = startTerminalServicesAfterFirstWindowLoad({
+      bindServices: bindTerminalRuntimeStartupServices,
+      openWindow: (loadObserver) => options.openMainWindow({ loadObserver }),
+      shellPathReady,
+      startServices: startTerminalRuntimeStartupServices,
+      fallbackServices: () => ({
+        firstWindowReady: Promise.resolve(),
+        localPtyReady: Promise.resolve(),
+        localPtyProviderReady: Promise.resolve()
+      })
+    }).window
+  } else {
+    await shellPathReady
+    bindTerminalRuntimeStartupServices(Promise.resolve(startTerminalRuntimeStartupServices()))
+  }
   app.on('activate', options.handleMacAppActivation)
   if (serveOptions) {
     await launchServeMode(runtime, runtimeRpc, serveOptions)
     return
   }
-  await launchDesktopMode(runtimeRpc, shellPathReady, options.openMainWindow)
+  await launchDesktopMode(runtimeRpc, shellPathReady, firstWindow, options.openMainWindow)
 }

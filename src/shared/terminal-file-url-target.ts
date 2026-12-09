@@ -1,3 +1,4 @@
+import { parseLineColumn, parseLineHashFragment, type LineHashLocation } from './file-link-location'
 import { fileUriToFilesystemPath } from './file-uri-path'
 
 export type TerminalFileUrlTarget = {
@@ -10,28 +11,14 @@ export type TerminalFileUrlTargetOptions = {
   allowUncHost?: boolean
 }
 
-function parseFileUrlLineHash(hash: string): { line: number; column: number | null } | null {
-  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
-  const match = /^L(\d+)(?:C(\d+))?$/i.exec(trimmed)
+function parseUrlPathLineSuffix(
+  pathname: string
+): ({ suffixLength: number } & LineHashLocation) | null {
+  const match = /^.+?(:(\d+)(?::(\d+))?)$/.exec(pathname)
   if (!match) {
     return null
   }
-  return {
-    line: Number(match[1]),
-    column: match[2] ? Number(match[2]) : null
-  }
-}
-
-function parseFilePathTrailingLineTarget(filePath: string): TerminalFileUrlTarget | null {
-  const match = /^(.*?)(?::(\d+))(?::(\d+))?$/.exec(filePath)
-  if (!match || !match[1] || match[1].endsWith('/') || match[1].endsWith('\\')) {
-    return null
-  }
-  return {
-    filePath: match[1],
-    line: Number(match[2]),
-    column: match[3] ? Number(match[3]) : null
-  }
+  return { suffixLength: match[1].length, ...parseLineColumn(match[2], match[3]) }
 }
 
 export function resolveTerminalFileUrlTarget(
@@ -47,10 +34,18 @@ export function resolveTerminalFileUrlTarget(
     return null
   }
 
-  const hashTarget = parseFileUrlLineHash(parsed.hash)
+  const hashTarget = parseLineHashFragment(parsed.hash)
   if (hashTarget) {
     return { filePath, line: hashTarget.line, column: hashTarget.column }
   }
 
-  return parseFilePathTrailingLineTarget(filePath) ?? { filePath, line: null, column: null }
+  // encoded colons belong to the filename; only a literal URL suffix denotes a location
+  const suffix = parseUrlPathLineSuffix(parsed.pathname)
+  if (suffix) {
+    const targetPath = filePath.slice(0, -suffix.suffixLength)
+    if (!targetPath.endsWith('/') && !targetPath.endsWith('\\')) {
+      return { filePath: targetPath, line: suffix.line, column: suffix.column }
+    }
+  }
+  return { filePath, line: null, column: null }
 }

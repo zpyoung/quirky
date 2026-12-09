@@ -251,7 +251,7 @@ describe('closeTerminalTab', () => {
       closeTab
     })
 
-    closeTerminalTab('retired-worker-tab')
+    closeTerminalTab('retired-worker-tab', { reason: 'user' })
 
     expect(closeTab).toHaveBeenCalledWith('retired-worker-tab', { reason: 'user' })
   })
@@ -287,10 +287,10 @@ describe('closeTerminalTab', () => {
       setActiveTab: vi.fn()
     })
 
-    closeTerminalTab('local-tab-1')
+    closeTerminalTab('local-tab-1', { reason: 'user' })
 
     expect(closeTab).toHaveBeenCalledWith('local-tab-1', {
-      reason: undefined,
+      reason: 'user',
       remoteCloseOwnedByHost: true
     })
     expect(closeWebRuntimeSessionTabMock).toHaveBeenCalledWith({
@@ -419,7 +419,7 @@ describe('closeTerminalTab', () => {
       setActiveTab: vi.fn()
     })
 
-    closeTerminalTab('local-tab-1')
+    closeTerminalTab('local-tab-1', { reason: 'user' })
 
     const args = closeWebRuntimeSessionTabMock.mock.calls[0]?.[0] as Record<string, unknown>
     expect(args).toMatchObject({
@@ -486,9 +486,9 @@ describe('closeTerminalTab', () => {
       setActiveWorktree: vi.fn()
     })
 
-    closeTerminalTab('terminal-entity-1')
+    closeTerminalTab('terminal-entity-1', { reason: 'user' })
 
-    expect(closeTab).toHaveBeenCalledWith('terminal-entity-1', { reason: undefined })
+    expect(closeTab).toHaveBeenCalledWith('terminal-entity-1', { reason: 'user' })
     expect(closeUnifiedTab).not.toHaveBeenCalled()
   })
 
@@ -541,13 +541,13 @@ describe('closeTerminalTab', () => {
       setActiveWorktree: vi.fn()
     })
 
-    closeTerminalTab('terminal-entity-1')
+    closeTerminalTab('terminal-entity-1', { reason: 'user' })
 
     // Why: a unified terminal must not pre-pick a terminal-only successor — the
     // store's closeUnifiedTab owns the MRU/neighbor repair (which may land on an
     // agent-session tab); terminal-tab-actions-unified-close.test.ts covers it.
     expect(setActiveTab).not.toHaveBeenCalled()
-    expect(closeTab).toHaveBeenCalledWith('terminal-entity-1', { reason: undefined })
+    expect(closeTab).toHaveBeenCalledWith('terminal-entity-1', { reason: 'user' })
     expect(closeUnifiedTab).not.toHaveBeenCalled()
   })
 
@@ -571,10 +571,10 @@ describe('closeTerminalTab', () => {
       setActiveTab: vi.fn()
     })
 
-    closeTerminalTab('plain-uuid-tab')
+    closeTerminalTab('plain-uuid-tab', { reason: 'user' })
 
     expect(closeTab).toHaveBeenCalledWith('plain-uuid-tab', {
-      reason: undefined,
+      reason: 'user',
       remoteCloseOwnedByHost: true
     })
     expect(closeWebRuntimeSessionTabMock).toHaveBeenCalledWith({
@@ -636,7 +636,7 @@ describe('closeTerminalTab', () => {
       })
     )
 
-    closeTerminalTab('pinned-entity-1')
+    closeTerminalTab('pinned-entity-1', { reason: 'user' })
 
     expect(closeUnifiedTab).not.toHaveBeenCalled()
     expect(requestPinnedTabCloseConfirm).toHaveBeenCalledTimes(1)
@@ -659,12 +659,12 @@ describe('closeTerminalTab', () => {
       })
     )
 
-    closeTerminalTab('pinned-entity-1', { onClosed })
+    closeTerminalTab('pinned-entity-1', { reason: 'user', onClosed })
     expect(onClosed).not.toHaveBeenCalled()
     const { onConfirm } = requestPinnedTabCloseConfirm.mock.calls[0][0] as { onConfirm: () => void }
     onConfirm()
 
-    expect(closeTab).toHaveBeenCalledWith('pinned-entity-1', { reason: undefined })
+    expect(closeTab).toHaveBeenCalledWith('pinned-entity-1', { reason: 'user' })
     expect(closeUnifiedTab).not.toHaveBeenCalled()
     expect(onClosed).toHaveBeenCalledTimes(1)
   })
@@ -682,7 +682,7 @@ describe('closeTerminalTab', () => {
       })
     )
 
-    closeTerminalTab('pinned-entity-1', { onClosed, onCancel })
+    closeTerminalTab('pinned-entity-1', { reason: 'user', onClosed, onCancel })
     const request = requestPinnedTabCloseConfirm.mock.calls[0][0] as { onCancel?: () => void }
     request.onCancel?.()
 
@@ -704,7 +704,7 @@ describe('closeTerminalTab', () => {
       })
     )
 
-    closeTerminalTab('pinned-entity-1', { rejectPinned: true, onClosed, onCancel })
+    closeTerminalTab('pinned-entity-1', { reason: 'user', rejectPinned: true, onClosed, onCancel })
 
     expect(requestPinnedTabCloseConfirm).not.toHaveBeenCalled()
     expect(closeUnifiedTab).not.toHaveBeenCalled()
@@ -725,7 +725,7 @@ describe('closeTerminalTab', () => {
 
     // Why: TerminalPaneOverlayLayer closes by terminalTab.id (the unified id),
     // not the entityId. The guard must still recognize it as pinned.
-    closeTerminalTab('unified-pinned-1')
+    closeTerminalTab('unified-pinned-1', { reason: 'user' })
 
     expect(closeUnifiedTab).not.toHaveBeenCalled()
     expect(requestPinnedTabCloseConfirm).toHaveBeenCalledTimes(1)
@@ -744,10 +744,10 @@ describe('closeTerminalTab', () => {
       })
     )
 
-    closeTerminalTab('pinned-entity-1')
+    closeTerminalTab('pinned-entity-1', { reason: 'user' })
 
     expect(requestPinnedTabCloseConfirm).not.toHaveBeenCalled()
-    expect(closeTab).toHaveBeenCalledWith('pinned-entity-1', { reason: undefined })
+    expect(closeTab).toHaveBeenCalledWith('pinned-entity-1', { reason: 'user' })
     expect(closeUnifiedTab).not.toHaveBeenCalled()
   })
 
@@ -788,12 +788,15 @@ describe('closeTerminalTab', () => {
       setActiveTab: vi.fn()
     })
 
-    closeTerminalTab('tab-1', { captureRecentlyClosed: false })
+    closeTerminalTab('tab-1', { reason: 'user', captureRecentlyClosed: false })
 
-    expect(closeTab).toHaveBeenCalledWith('tab-1', { captureRecentlyClosed: false })
+    expect(closeTab).toHaveBeenCalledWith('tab-1', {
+      reason: 'user',
+      captureRecentlyClosed: false
+    })
   })
 
-  it('keeps the plain user-close call shape when no close options are given', () => {
+  it('records a declared user close on the store', () => {
     const closeTab = vi.fn()
     getStateMock.mockReturnValue({
       settings: { activeRuntimeEnvironmentId: null },
@@ -809,9 +812,9 @@ describe('closeTerminalTab', () => {
       setActiveTab: vi.fn()
     })
 
-    closeTerminalTab('tab-1')
+    closeTerminalTab('tab-1', { reason: 'user' })
 
-    expect(closeTab).toHaveBeenCalledWith('tab-1')
+    expect(closeTab).toHaveBeenCalledWith('tab-1', { reason: 'user' })
   })
 })
 

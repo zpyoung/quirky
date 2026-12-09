@@ -36,7 +36,10 @@ export async function launchAndroidApp(
   packageName: string,
   activity?: string
 ): Promise<void> {
-  ensureAdbOk(await runner(sdk.adb, launchAppArgs(serial, packageName, activity)), 'adb launch')
+  // Older Android releases return exit 0 after am start reports an activity launch failure.
+  ensureAdbOk(await runner(sdk.adb, launchAppArgs(serial, packageName, activity)), 'adb launch', {
+    checkErrorOutput: true
+  })
 }
 
 export async function setAndroidPermission(
@@ -62,7 +65,8 @@ export async function dumpAndroidAccessibilityTree(
   // the dump first — otherwise `cat` can return a stale file from a prior dump.
   ensureAdbOk(
     await runner(sdk.adb, ['-s', serial, 'shell', 'uiautomator', 'dump', UIAUTOMATOR_DUMP_PATH]),
-    'uiautomator dump'
+    'uiautomator dump',
+    { checkErrorOutput: true }
   )
   const xml = ensureAdbOk(
     await runner(sdk.adb, ['-s', serial, 'shell', 'cat', UIAUTOMATOR_DUMP_PATH]),

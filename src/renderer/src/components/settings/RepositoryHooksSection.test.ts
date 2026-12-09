@@ -11,6 +11,8 @@ vi.mock('@/store', () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
       settings: {},
+      trustedQuirkyHooks: {},
+      repos: [repo],
       settingsSearchQuery: ''
     })
 }))

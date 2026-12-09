@@ -244,39 +244,18 @@ describe('OrchestrationPane', () => {
     expect(input.value).toBe('1')
   })
 
-  it('shows worker heartbeats on by default and saves the opposite choice when toggled', async () => {
+  it('lets the user prevent finished workers from closing automatically', async () => {
     const rendered = await renderPane()
-    const toggle = rendered.querySelector<HTMLButtonElement>('[aria-label="Worker heartbeats"]')
+    const toggle = rendered.querySelector<HTMLButtonElement>(
+      '[aria-label="Automatically release finished workers"]'
+    )
     expect(toggle?.getAttribute('aria-checked')).toBe('true')
-
     await act(async () => {
       toggle?.click()
     })
-    expect(mocks.updateSettings).toHaveBeenCalledWith({ orchestrationHeartbeatsEnabled: false })
-    expect(matchesSettingsSearch('heartbeat', getOrchestrationPaneSearchEntries())).toBe(true)
-  })
-
-  it('hides the heartbeat interval while heartbeats are off', async () => {
-    const rendered = await renderPane({
-      ...getDefaultSettings('/tmp'),
-      orchestrationHeartbeatsEnabled: false
+    expect(mocks.updateSettings).toHaveBeenCalledWith({
+      orchestrationWorkerAutoReleaseEnabled: false
     })
-    expect(rendered.textContent).not.toContain('Heartbeat interval')
-  })
-
-  it('saves a whole number of heartbeat minutes while heartbeats are on', async () => {
-    const rendered = await renderPane()
-    const input = rendered.querySelector<HTMLInputElement>('input[aria-label="Heartbeat interval"]')
-    if (!input) {
-      throw new Error('Heartbeat interval input was not rendered')
-    }
-    expect(input.value).toBe('5')
-    await act(async () => {
-      setNativeValue(input, '15')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-    })
-    expect(mocks.updateSettings).toHaveBeenCalledWith({ orchestrationHeartbeatIntervalMinutes: 15 })
   })
 
   it('keeps host-only nested depth out of paired web clients', () => {
@@ -284,7 +263,7 @@ describe('OrchestrationPane', () => {
     const markup = renderToStaticMarkup(<OrchestrationPane {...getPaneProps()} />)
 
     expect(markup).not.toContain('Nested worker depth')
-    expect(markup).not.toContain('Worker heartbeats')
+    expect(markup).not.toContain('Automatically release finished workers')
     expect(
       matchesSettingsSearch(
         'nested worker',

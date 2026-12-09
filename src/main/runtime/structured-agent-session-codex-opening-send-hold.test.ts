@@ -471,6 +471,7 @@ describe("a message queued behind a send whose turn hasn't opened", () => {
     await finishCompaction(compaction)
 
     await vi.waitFor(async () => expect((await submission(second))?.handedOverAt).toBeDefined())
+    await deliveryAtRest()
     expect(verdictOf((await settled()).submissions, first)).toBe('unknown')
     expect(answers).toBe(3)
   })

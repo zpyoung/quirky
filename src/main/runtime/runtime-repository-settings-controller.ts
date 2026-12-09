@@ -58,7 +58,9 @@ type RepositoryUpdates = Partial<
   >
 > & {
   sourceControlAi?: Repo['sourceControlAi'] | null
+  workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
+  hiddenAt?: number | null
   /** Only `null` clears; `omitUndefined` drops a stripped (undefined) field so it never unbinds. */
   ghAccount?: GhAccountBinding | null
 }

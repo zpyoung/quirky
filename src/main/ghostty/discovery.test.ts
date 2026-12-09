@@ -48,10 +48,10 @@ describe('getGhosttyConfigPaths', () => {
 
     const paths = getGhosttyConfigPaths()
     expect(paths).toEqual([
-      '/Users/alice/.config/ghostty/config.ghostty',
       '/Users/alice/.config/ghostty/config',
-      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config.ghostty',
-      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config'
+      '/Users/alice/.config/ghostty/config.ghostty',
+      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config',
+      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config.ghostty'
     ])
   })
 
@@ -62,10 +62,10 @@ describe('getGhosttyConfigPaths', () => {
 
     const paths = getGhosttyConfigPaths()
     expect(paths).toEqual([
-      '/custom/xdg/ghostty/config.ghostty',
       '/custom/xdg/ghostty/config',
-      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config.ghostty',
-      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config'
+      '/custom/xdg/ghostty/config.ghostty',
+      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config',
+      '/Users/alice/Library/Application Support/com.mitchellh.ghostty/config.ghostty'
     ])
   })
 
@@ -76,8 +76,8 @@ describe('getGhosttyConfigPaths', () => {
 
     const paths = getGhosttyConfigPaths()
     expect(paths).toEqual([
-      '/home/bob/.config/ghostty/config.ghostty',
-      '/home/bob/.config/ghostty/config'
+      '/home/bob/.config/ghostty/config',
+      '/home/bob/.config/ghostty/config.ghostty'
     ])
   })
 
@@ -88,8 +88,8 @@ describe('getGhosttyConfigPaths', () => {
 
     const paths = getGhosttyConfigPaths()
     expect(paths).toEqual([
-      '/custom/config/ghostty/config.ghostty',
-      '/custom/config/ghostty/config'
+      '/custom/config/ghostty/config',
+      '/custom/config/ghostty/config.ghostty'
     ])
   })
 
@@ -100,8 +100,8 @@ describe('getGhosttyConfigPaths', () => {
 
     const paths = getGhosttyConfigPaths()
     expect(paths).toEqual([
-      path.win32.join('C:\\Users\\Charlie\\AppData\\Roaming', 'ghostty', 'config.ghostty'),
-      path.win32.join('C:\\Users\\Charlie\\AppData\\Roaming', 'ghostty', 'config')
+      path.win32.join('C:\\Users\\Charlie\\AppData\\Roaming', 'ghostty', 'config'),
+      path.win32.join('C:\\Users\\Charlie\\AppData\\Roaming', 'ghostty', 'config.ghostty')
     ])
   })
 
@@ -196,8 +196,8 @@ describe('findGhosttyConfigPath', () => {
 
     const result = await findGhosttyConfigPaths()
     expect(result).toEqual([
-      '/Users/alice/.config/ghostty/config.ghostty',
-      '/Users/alice/.config/ghostty/config'
+      '/Users/alice/.config/ghostty/config',
+      '/Users/alice/.config/ghostty/config.ghostty'
     ])
   })
 

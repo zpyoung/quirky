@@ -41,6 +41,20 @@ export function BotItemView(props: {
         </div>
         <h3 className="text-sm font-medium">{item.title}</h3>
       </header>
+      {detail.outsider === undefined ? null : (
+        <section className="flex flex-col gap-1 rounded-md border p-2">
+          <p className="font-medium">
+            {translate(
+              'components.avatar.bots.outsider',
+              'Started by {{sender}} · outsider floor',
+              { sender: detail.outsider.sender }
+            )}
+          </p>
+          <pre className="max-h-48 overflow-auto scrollbar-sleek whitespace-pre-wrap break-words font-mono">
+            {detail.outsider.text}
+          </pre>
+        </section>
+      )}
       {item.question !== null && item.status === 'needs-you' ? (
         <div
           className="flex flex-col gap-2 rounded-md border border-border p-2"

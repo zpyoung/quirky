@@ -256,7 +256,15 @@ export function TaskPageLinearFilters({
                       'auto.components.TaskPage.linearHasWorktreeSearchPlaceholder',
                       'Filter issues linked to an Quirky workspace...'
                     )
-                  : translate('auto.components.TaskPage.eec0c5c079', 'Search Linear issues...')
+                  : translate('auto.components.TaskPage.eec0c5c079', 'Search...')
+              }
+              aria-label={
+                linearMode === 'in-quirky'
+                  ? undefined
+                  : translate(
+                      'auto.components.new.workspace.SmartWorkspaceNameField.searchLinear',
+                      'Search Linear issues'
+                    )
               }
               className="h-8 rounded-md border-border/50 bg-background pl-8 pr-8 text-xs"
             />

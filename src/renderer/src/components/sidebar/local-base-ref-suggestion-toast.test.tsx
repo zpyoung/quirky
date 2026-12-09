@@ -151,4 +151,13 @@ describe('showLocalBaseRefUpdateSuggestionToast', () => {
       localBaseRefSuggestionDismissed: true
     })
   })
+  it('dismisses Not now without recording a permanent opt-out', () => {
+    const deps = makeDeps()
+    showLocalBaseRefUpdateSuggestionToast(SUGGESTION, deps)
+    clickButton(renderToastBody(), 'Not now')
+    const options = vi.mocked(toast.info).mock.calls.at(-1)?.[1]
+    expect(toast.dismiss).toHaveBeenCalledWith(TOAST_ID)
+    options?.onDismiss?.({ id: TOAST_ID })
+    expect(deps.updateSettings).not.toHaveBeenCalled()
+  })
 })

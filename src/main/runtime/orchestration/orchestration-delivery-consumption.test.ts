@@ -20,7 +20,7 @@ describe('mailbox delivery consumption', () => {
     return { run, params, insert }
   }
 
-  it('advances past a heartbeat batch when completion suppresses its contents', () => {
+  it('never forms a delivery for a legacy heartbeat; worker_done still delivers', () => {
     const { run, params } = setup()
     const task = db.createTask({ runId: run.id, spec: 'work' })
     const dispatch = createRootDispatch(db, task.id, 'worker')
@@ -33,20 +33,16 @@ describe('mailbox delivery consumption', () => {
         type,
         payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' })
       })
-    insert('heartbeat')
-    const first = db.getOrCreateRunDelivery(params)!
+    const heartbeat = insert('heartbeat')
+    expect(reconcileLifecycleMessage(db, heartbeat).action).toBe('heartbeat_recorded')
+    expect(db.getOrCreateRunDelivery(params)).toBeUndefined()
+    expect(db.getOrCreateRunDelivery({ ...params, wakeTypes: ['heartbeat'] })).toBeUndefined()
     const done = insert('worker_done')
     expect(reconcileLifecycleMessage(db, done).action).toBe('completed')
-    expect(db.getDeliveryRaw(first.delivery.id)?.acknowledged_at).toBeNull()
     expect(db.hasOutstandingRunDelivery(run.id)).toBe(false)
-    expect(
-      db
-        .getOrCreateRunDelivery({ ...params, wakeTypes: ['worker_done'] })
-        ?.messages.map((m) => m.id)
-    ).toEqual([done.id])
-    expect(db.acknowledgeRunDelivery({ ...params, deliveryId: first.delivery.id }).duplicate).toBe(
-      false
-    )
+    const delivery = db.getOrCreateRunDelivery({ ...params, wakeTypes: ['worker_done'] })
+    expect(delivery?.messages.map((message) => message.id)).toEqual([done.id])
+    expect(db.getMessageById(heartbeat.id)).toMatchObject({ type: 'heartbeat', read: 1 })
   })
 
   it('ignores a fully read batch without rewriting it', () => {

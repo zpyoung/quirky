@@ -33,6 +33,7 @@ import {
 import {
   getRepoExecutionHostId,
   isOwnedSshTargetId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -216,6 +217,27 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           })
           restoreStructuredLaunchSurfaces()
           recoverStrandedEditorDrafts()
+          const localDiscovery = timeRendererStartupStep('local-worktree-discovery', () =>
+            actions.fetchAllWorktrees({ visibilityOwnerHostId: 'local', hydrationPurge: 'defer' })
+          ).catch((error: unknown) => {
+            console.warn('Local startup worktree discovery failed:', error)
+          })
+          const remoteDiscovery = Promise.allSettled([
+            actions.awaitOwnerWorktreeVisibilityDefaultsHydration(),
+            actions.fetchReposForAllHosts({
+              onHostLoaded: async (hostId) => {
+                if (!cancelled) {
+                  await actions.fetchAllWorktrees({
+                    visibilityOwnerHostId: hostId,
+                    hydrationPurge: 'defer'
+                  })
+                }
+              }
+            }),
+            actions
+              .fetchProjectGroupsForAllHosts()
+              .then(() => (cancelled ? undefined : actions.fetchFolderWorkspacesForAllHosts()))
+          ])
           await timeRendererStartupStep('prepare-terminal-startup-restoration', () =>
             window.api.app.prepareTerminalStartupRestoration()
           )
@@ -236,6 +258,8 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           void timeRendererStartupStep('fetch-browser-session-profiles', () =>
             actions.fetchBrowserSessionProfiles()
           ).catch(() => {})
+          // Why: local and SSH tabs use this desktop's profiles even when Settings shows a paired server.
+          void actions.fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
           const onboardingState = await onboardingPromise
           if (!cancelled) {
             onOnboardingLoadedRef.current(onboardingState)
@@ -313,18 +337,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           })
           void (async () => {
             try {
-              try {
-                // Why: remote rows must not render under a fallback visibility while their owner default is still loading.
-                await timeRendererStartupStep('owner-visibility-defaults', () =>
-                  actions.awaitOwnerWorktreeVisibilityDefaultsHydration()
-                )
-                await timeRendererStartupStep('remote-catalog-refresh', async () => {
-                  await actions.fetchReposForAllHosts()
-                  await actions.fetchProjectGroupsForAllHosts()
-                  await actions.fetchFolderWorkspacesForAllHosts()
-                })
-              } catch (err) {
-                console.warn('Remote startup catalog refresh failed:', err)
+              const [, outcomes] = await Promise.all([localDiscovery, remoteDiscovery])
+              for (const outcome of outcomes) {
+                if (outcome.status === 'rejected') {
+                  console.warn('Startup workspace catalog refresh failed:', outcome.reason)
+                }
               }
               if (!cancelled) {
                 try {
@@ -335,7 +352,9 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
                     // authoritative results to drop deleted-worktree visit timestamps that would
                     // otherwise accumulate unbounded (disconnected SSH stays non-authoritative and is kept).
                     actions.pruneLastVisitedTimestamps()
-                    await actions.fetchWorktreeLineage()
+                    void actions.fetchWorktreeLineage().catch((error: unknown) => {
+                      console.warn('Startup workspace lineage refresh failed:', error)
+                    })
                   })
                 } catch (err) {
                   console.warn('Deferred startup worktree refresh failed:', err)

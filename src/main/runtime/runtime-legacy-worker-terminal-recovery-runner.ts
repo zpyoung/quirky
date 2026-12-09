@@ -156,6 +156,18 @@ export async function runLegacyWorkerTerminalRecovery(
       continue
     }
     ports.rollback(candidate)
+    if (ports.resumeMissing) {
+      try {
+        const workspace = await workspaceById.get(candidate.worktreeId)
+        if (workspace && (await ports.resumeMissing(candidate, workspace.scope))) {
+          ports.notifyResolution(candidate, 'exited')
+          adoptedDispatchIds.push(candidate.dispatchId)
+          continue
+        }
+      } catch (error) {
+        console.warn('[orchestration] unable to resume lost worker', candidate.dispatchId, error)
+      }
+    }
     if (!ports.reconcileMissing(candidate)) {
       deferredDispatchIds.add(candidate.dispatchId)
       continue

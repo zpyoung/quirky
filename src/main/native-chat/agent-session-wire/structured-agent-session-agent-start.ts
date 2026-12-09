@@ -11,6 +11,7 @@ import {
   type ProviderDiagnostic
 } from '../../../shared/agent-session-failure'
 import { argumentProblemOf } from '../structured-agent-arguments-error'
+import { restorableAgentSessionRelay } from '../../../shared/agent-session-record'
 import {
   agentSessionRefusalFromReference,
   readAgentSessionRefusalReference,
@@ -68,7 +69,8 @@ export type StructuredAgentSessionStartClaim = {
 export function claimStructuredAgentSessionAgent(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
-  startedFor?: string
+  startedFor?: string,
+  relayOnly = false
 ): StructuredAgentSessionStartClaim {
   const session = context.sessions.get(sessionId)
   const child = session?.child
@@ -89,7 +91,7 @@ export function claimStructuredAgentSessionAgent(
   return {
     outcome:
       context.runtimeState.startFlights.get(sessionId)?.outcome ??
-      registerStart(context, sessionId, startedFor)
+      registerStart(context, sessionId, startedFor, relayOnly)
   }
 }
 
@@ -115,6 +117,25 @@ export function startStructuredAgentSessionAgentForOperation(
     .then((claim) => claim.outcome)
 }
 
+/** Restore a retained process without launching a replacement if it died during startup. */
+export async function reattachStructuredAgentSessionRelay(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string
+): Promise<void> {
+  try {
+    const claim = await context.serialize(sessionId, async () =>
+      claimStructuredAgentSessionAgent(context, sessionId, undefined, true)
+    )
+    await claim.outcome
+  } catch (error) {
+    context.deps.logger.warn('reattaching the chat provider did not finish', {
+      scope: 'relay-reattach',
+      sessionId,
+      error
+    })
+  }
+}
+
 export function claimOperationStart(
   context: StructuredAgentSessionAttachContext,
   sessionId: string
@@ -137,7 +158,8 @@ export function claimOperationStart(
 function registerStart(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
-  startedFor: string | undefined
+  startedFor: string | undefined,
+  relayOnly: boolean
 ): Promise<StructuredAgentSessionResumeOutcome> {
   const { runtimeState } = context
   const attemptId = randomUUID()
@@ -152,7 +174,7 @@ function registerStart(
   })
   const outcome = context.tasks.trackAttach(
     Promise.resolve()
-      .then(() => runStart(context, sessionId, startedFor, lock, attemptId))
+      .then(() => runStart(context, sessionId, startedFor, lock, attemptId, relayOnly))
       .catch((error: unknown) => {
         if (!acquire.signal.aborted) {
           throw error
@@ -183,7 +205,8 @@ async function runStart(
   sessionId: string,
   startedFor: string | undefined,
   lock: StructuredAgentSessionAttachLock,
-  attemptId: string
+  attemptId: string,
+  relayOnly: boolean
 ): Promise<StructuredAgentSessionResumeOutcome> {
   // A child a stop began closing takes no input, and none may start beside it: the start waits on
   // that close, and is refused while its exit stays unverifiable.
@@ -205,6 +228,10 @@ async function runStart(
     // A start needs the lease released; a release the exit's own wind-down could not write is
     // re-derived from this host's proof of that exit, never refused on.
     await releaseLeaseOfEndedStructuredAgentSessionChild(context, sessionId)
+    const record = relayOnly ? context.deps.store.getRecord(sessionId) : null
+    if (relayOnly && (!record || !restorableAgentSessionRelay(record))) {
+      return { ok: false as const, refusal: startFailedRefusal() }
+    }
     return structuredAgentSessionStartParams(context, sessionId, startedFor)
   })
   if (!eligible.ok) {

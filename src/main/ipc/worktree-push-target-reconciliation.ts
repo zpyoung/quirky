@@ -11,7 +11,11 @@
 import { gitExecFileAsync } from '../git/runner'
 import { listWorktrees } from '../git/worktree'
 import type { GitPushTarget } from '../../shared/worktree/types'
-import { WORKTREE_ID_SEPARATOR, worktreeIdentityKey } from '../../shared/worktree/id'
+import {
+  getRepoIdFromWorktreeId,
+  WORKTREE_ID_SEPARATOR,
+  worktreeIdentityKey
+} from '../../shared/worktree/id'
 import { parseGitRemoteFetchUrls } from '../../shared/git-remote-url-index'
 import {
   findWorktreeMetaReferencingRemote,
@@ -54,15 +58,24 @@ async function shouldReclaimPrRemote(
   repoId: string,
   store: WorktreePushTargetStore,
   remote: PrRemoteCandidate,
-  liveWorktreeKeys: ReadonlySet<string>
+  getLiveWorktreeKeys: () => Promise<ReadonlySet<string>>
 ): Promise<boolean> {
   const target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'> = {
     remoteName: remote.name,
     remoteUrl: remote.url
   }
-  const referencingEntries = findWorktreeMetaReferencingRemote(store, repoId, target)
+  const hasCreatedProvenance = (): boolean =>
+    findWorktreeMetaReferencingRemote(store, repoId, target).some(
+      ({ meta }) => meta.pushTarget?.remoteCreated === true
+    )
   // Provenance gate: only touch a remote some worktree's persisted pushTarget explicitly
   // recorded Quirky creating. Naming and URL shape are necessary but not sufficient proof.
+  if (!hasCreatedProvenance()) {
+    return false
+  }
+  const liveWorktreeKeys = await getLiveWorktreeKeys()
+  // metadata is re-read after the listing so a worktree created during the scan stays protected
+  const referencingEntries = findWorktreeMetaReferencingRemote(store, repoId, target)
   if (!referencingEntries.some(({ meta }) => meta.pushTarget?.remoteCreated === true)) {
     return false
   }
@@ -89,19 +102,43 @@ export async function reconcileOrphanedPrRemotesWithExec(
   repoId: string,
   store: WorktreePushTargetStore,
   execGit: GitRemoteExec,
-  liveWorktreePaths: readonly string[]
+  liveWorktreePaths: readonly string[] | (() => Promise<readonly string[]>)
 ): Promise<string[]> {
-  const liveWorktreeKeys = new Set(
-    liveWorktreePaths.map((path) => worktreeIdentityKey(`${repoId}${WORKTREE_ID_SEPARATOR}${path}`))
-  )
+  let cachedKeys: Promise<ReadonlySet<string>> | undefined
+  const getLiveWorktreeKeys = (): Promise<ReadonlySet<string>> => {
+    cachedKeys ??= Promise.resolve(
+      typeof liveWorktreePaths === 'function' ? liveWorktreePaths() : liveWorktreePaths
+    ).then(
+      (paths) =>
+        new Set(
+          paths.map((path) => worktreeIdentityKey(`${repoId}${WORKTREE_ID_SEPARATOR}${path}`))
+        )
+    )
+    return cachedKeys
+  }
   const reclaimed: string[] = []
   for (const remote of await listPrRemoteCandidates(execGit, repoPath)) {
-    if (await shouldReclaimPrRemote(execGit, repoPath, repoId, store, remote, liveWorktreeKeys)) {
+    if (
+      await shouldReclaimPrRemote(execGit, repoPath, repoId, store, remote, getLiveWorktreeKeys)
+    ) {
       await execGit(['remote', 'remove', remote.name], repoPath)
       reclaimed.push(remote.name)
     }
   }
   return reclaimed
+}
+
+function hasRepoRemoteCreatedPushTarget(store: WorktreePushTargetStore, repoId: string): boolean {
+  // partial or null test stores may omit getAllWorktreeMeta; treat them as having no provenance
+  if (typeof store?.getAllWorktreeMeta !== 'function') {
+    return false
+  }
+  for (const [worktreeId, meta] of Object.entries(store.getAllWorktreeMeta())) {
+    if (getRepoIdFromWorktreeId(worktreeId) === repoId && meta.pushTarget?.remoteCreated === true) {
+      return true
+    }
+  }
+  return false
 }
 
 // Why: the sweep costs a handful of git subprocesses (remote -v, worktree list, per-candidate
@@ -133,12 +170,12 @@ export async function reconcileOrphanedPrRemotes(
   store: WorktreePushTargetStore,
   gitOptions: { wslDistro?: string } = {}
 ): Promise<void> {
-  if (!shouldReconcileNow(repoId)) {
+  // without Quirky-created fork remote provenance for this repo nothing can be reclaimed
+  if (!shouldReconcileNow(repoId) || !hasRepoRemoteCreatedPushTarget(store, repoId)) {
     return
   }
   lastReconciledAtByRepoId.set(repoId, Date.now())
   try {
-    const liveWorktrees = await listWorktrees(repoPath, gitOptions)
     logReclaimed(
       repoPath,
       await reconcileOrphanedPrRemotesWithExec(
@@ -146,7 +183,7 @@ export async function reconcileOrphanedPrRemotes(
         repoId,
         store,
         (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
-        liveWorktrees.map((worktree) => worktree.path)
+        async () => (await listWorktrees(repoPath, gitOptions)).map((worktree) => worktree.path)
       )
     )
   } catch (error) {

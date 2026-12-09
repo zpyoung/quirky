@@ -195,6 +195,14 @@ const EVERY_REQUIRED_FLAG = {
   request: 'req_1'
 } as const
 
+function requiredFlagsFor(command: string) {
+  const flags = flagMap(EVERY_REQUIRED_FLAG)
+  if (command === 'worker-start') {
+    flags.delete('task')
+  }
+  return flags
+}
+
 function flagMap(flags: Record<string, string | true>): Map<string, string | boolean> {
   return new Map(Object.entries(flags))
 }
@@ -613,11 +621,11 @@ describe('which flag names the caller, declared on every spec', () => {
     )
   )('$command passes a --$flag target through unfenced', async ({ command, flag }) => {
     asSessionWithInheritedPane()
-    await invoke(command, flagMap({ ...EVERY_REQUIRED_FLAG, [flag]: 'term_sibling' })).catch(
-      (error: unknown) => {
-        expect(error).not.toMatchObject({ code: 'consumer_fenced' })
-      }
-    )
+    const flags = requiredFlagsFor(command)
+    flags.set(flag, 'term_sibling')
+    await invoke(command, flags).catch((error: unknown) => {
+      expect(error).not.toMatchObject({ code: 'consumer_fenced' })
+    })
     expect(callMock.mock.calls.flatMap(([, params]) => Object.values(params ?? {}))).toContain(
       'term_sibling'
     )
@@ -632,7 +640,7 @@ describe('every orchestration verb, enumerated', () => {
       const verb = command.replace('orchestration ', '')
       getTerminalHandleMock.mockClear()
       callMock.mockClear()
-      await invoke(verb, flagMap(EVERY_REQUIRED_FLAG)).catch(() => undefined)
+      await invoke(verb, requiredFlagsFor(verb)).catch(() => undefined)
       if (getTerminalHandleMock.mock.calls.length > 0) {
         guessed.push(verb)
       }

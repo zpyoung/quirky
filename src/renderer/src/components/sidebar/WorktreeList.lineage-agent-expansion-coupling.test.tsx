@@ -476,16 +476,15 @@ describe('WorktreeCard agent-list <-> child-worktrees expansion coupling', () =>
     // Same-tab lineage children must not inherit the parent's conversation name.
     expect(container.textContent).toContain('Parent Terminal')
     expect(container.textContent).not.toContain('PARENT_AGENT_PROMPT')
-    expect(container.textContent).toContain('CHILD_AGENT_PROMPT')
+    // Child agents stay collapsed until the user opens them; child worktrees stay open.
+    expect(container.textContent).not.toContain('CHILD_AGENT_PROMPT')
 
     // Both controls exist and are independent DOM elements.
     expect(childWorktreeChip(container)).not.toBeNull()
     expect(agentChildDisclosure(container)).not.toBeNull()
 
-    // Defaults: child worktrees expanded (chip aria-expanded true) AND child
-    // agents expanded (disclosure aria-expanded true).
     expect(childWorktreeChip(container)!.getAttribute('aria-expanded')).toBe('true')
-    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('true')
+    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('false')
     expect(childWorktreeCardPresent(container)).toBe(true)
   })
 
@@ -493,19 +492,15 @@ describe('WorktreeCard agent-list <-> child-worktrees expansion coupling', () =>
     setAgentLineageState({ agentActivityDisplayMode: 'full' })
     const { container } = await renderWorktreeList()
 
-    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('true')
+    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('false')
     expect(childWorktreeCardPresent(container)).toBe(true)
 
-    // Collapse the child AGENTS via the disclosure chevron.
     await click(agentChildDisclosure(container)!)
 
-    // Agent children now collapsed (local state)...
-    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('false')
-    expect(container.querySelector('.worktree-agent-lineage-children')).toBeNull()
-    // ...but the child WORKTREES are untouched: chip still expanded, child card present.
+    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('true')
+    expect(container.textContent).toContain('CHILD_AGENT_PROMPT')
     expect(childWorktreeChip(container)!.getAttribute('aria-expanded')).toBe('true')
     expect(childWorktreeCardPresent(container)).toBe(true)
-    // And collapsedGroups was never mutated by an agent toggle.
     expect((mockStore.state.collapsedGroups as Set<string>).size).toBe(0)
   })
 
@@ -516,9 +511,8 @@ describe('WorktreeCard agent-list <-> child-worktrees expansion coupling', () =>
     // Parent starts inside a lineage-group render row (children expanded).
     expect(parentVirtualRowKey(container)).toBe('lineage-group:all:lineage:parent')
 
-    // User collapses the child AGENTS.
     await click(agentChildDisclosure(container)!)
-    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('false')
+    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('true')
 
     // User now clicks the CHILD-WORKTREES chip to collapse child worktrees.
     await click(childWorktreeChip(container)!)
@@ -531,11 +525,8 @@ describe('WorktreeCard agent-list <-> child-worktrees expansion coupling', () =>
     expect(parentVirtualRowKey(container)).toBe('wt:all:|parent')
     expect(childWorktreeCardPresent(container)).toBe(false)
 
-    // FIXED: the card remounted, but the durable expansion cache means the
-    // child AGENTS the user collapsed stay collapsed — the child-worktrees
-    // toggle no longer bleeds into the agent list.
-    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('false')
-    expect(container.querySelector('.worktree-agent-lineage-children')).toBeNull()
+    expect(agentChildDisclosure(container)!.getAttribute('aria-expanded')).toBe('true')
+    expect(container.textContent).toContain('CHILD_AGENT_PROMPT')
   })
 
   it('[compact mode] toggling CHILD WORKTREES preserves the compact agent summary expansion (regression)', async () => {

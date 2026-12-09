@@ -71,7 +71,12 @@ export function codexApprovalOptions(params: unknown): AgentJournalPromptOption[
       )
     : []
   const decisions = offered.length > 0 ? offered : CODEX_APPROVAL_DECISIONS
-  return decisions.map((decision) => ({ id: decision, label: APPROVAL_DECISION_LABELS[decision] }))
+  return decisions.map((decision) => ({
+    id: decision,
+    label: APPROVAL_DECISION_LABELS[decision],
+    ...(decision === 'accept' ? { intent: 'allow_once' as const } : {}),
+    ...(decision === 'decline' ? { intent: 'reject_once' as const } : {})
+  }))
 }
 
 export function codexApprovalItem(input: {

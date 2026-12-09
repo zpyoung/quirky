@@ -338,6 +338,27 @@ describe('NeedsYouFeed', () => {
     expect(resumed.frames.map((frame) => frame.type)).toEqual(['item', 'item', 'ready'])
   })
 
+  it('drops open and recent purged cards and makes an existing cursor refetch', () => {
+    const { hold, ledger } = ledgerHost()
+    const feed = new NeedsYouFeed(ledger)
+    const removed = 'chat:target:pending'
+    const ended = 'chat:target:ended'
+    const remaining = 'chat:target-other:pending'
+    for (const holdKey of [removed, ended, remaining]) {
+      ledger.record(permission({ holdKey }))
+    }
+    ledger.resolve(ended)
+    const live = collect(feed)
+    const ready = live.frames.find((frame) => frame.type === 'ready')
+
+    hold.purgeItems((item) => item.holdKey === removed || item.holdKey === ended)
+
+    expect(live.frames.at(-1)).toEqual({ type: 'gap' })
+    expect(collect(feed, ready?.cursor).frames).toEqual([{ type: 'gap' }])
+    expect(ledger.recent(Date.now())).toEqual([])
+    expect(ledger.snapshot().map((item) => item.holdKey)).toEqual([remaining])
+  })
+
   it('answers a cursor it cannot resume with gap alone, so the client refetches', () => {
     const { ledger } = ledgerHost()
     const feed = new NeedsYouFeed(ledger)

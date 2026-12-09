@@ -22,6 +22,8 @@ export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): vo
       discardPendingLiveChunksSalvagingQueries()
       return 'overflow'
     }
+    // a chunk skipped after a gap left output only a fresher snapshot can repaint
+    let skippedAfterGap = false
     while (session.hiddenOutputRestorePendingChunks.length > 0) {
       const chunks = session.hiddenOutputRestorePendingChunks
       session.hiddenOutputRestorePendingChunks = []
@@ -36,6 +38,7 @@ export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): vo
           discardPendingLiveChunksSalvagingQueries()
           return 'refetch'
         }
+        session.answerSnapshotCoveredPrimaryDeviceAttributes(chunk, snapshotSeq)
         // Why: advance the continuity point so reconciliation neither re-drops drained chunks as duplicates nor misreads the next live chunk as a gap.
         if (typeof chunk.seq === 'number' && session.restoredSnapshotExpectedStartSeq !== null) {
           session.restoredSnapshotExpectedStartSeq = Math.max(
@@ -44,7 +47,12 @@ export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): vo
           )
         }
         if (data) {
-          session.writePtyOutputToXterm(data, true)
+          const admitted = session.admitStreamBytes(data, chunk, { repairsOwnSkips: true })
+          if (admitted === null) {
+            skippedAfterGap = true
+          } else {
+            session.writePtyOutputToXterm(admitted, true)
+          }
           session.recordRendererOrderedSeq(chunk)
         }
       }
@@ -54,7 +62,7 @@ export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): vo
         return 'overflow'
       }
     }
-    return 'drained'
+    return skippedAfterGap ? 'refetch' : 'drained'
   }
 
   function discardPendingLiveChunksSalvagingQueries(): void {

@@ -28,39 +28,55 @@ import {
   normalizeConcreteWorkspaceId
 } from './linear-project-models'
 import { readCollection } from './linear-project-collection-read'
+import { linearConnectionHasNextPage, readConnectionPages } from './issue-context-pagination'
+import { linearUncappedReadDeadline } from './linear-read-budget'
 
 export async function listProjects(
   query: string | undefined,
-  limit = 20,
+  limit: number | null = 20,
   workspaceId?: LinearWorkspaceSelection | null,
-  force = false
+  force = false,
+  { signal, summaryOnly = false }: { signal?: AbortSignal; summaryOnly?: boolean } = {}
 ): Promise<LinearCollectionResult<LinearProjectSummary>> {
-  const first = clampLimit(limit)
+  // A null limit reads every page, bounded by the uncapped read budget.
+  const cap = limit === null ? Number.POSITIVE_INFINITY : clampLimit(limit)
+  const deadline = limit === null ? linearUncappedReadDeadline() : undefined
   const trimmed = query?.trim()
-  const key = `listProjects:${workspaceId ?? 'default'}:${trimmed ?? ''}:${first}`
+  const detail = !summaryOnly
+  const key = `listProjects:${workspaceId ?? 'default'}:${trimmed ?? ''}:${cap}:${detail}`
   return readCollection(
     key,
     workspaceId,
-    async (entry) => {
-      const variables = trimmed ? { term: trimmed, first } : { first, orderBy: 'updatedAt' }
-      const result = await entry.client.client.rawRequest<
-        ProjectConnectionResponse,
-        LinearRawVariables
-      >(trimmed ? SEARCH_PROJECTS_QUERY : PROJECTS_QUERY, variables)
-      const connection = trimmed ? result.data?.searchProjects : result.data?.projects
+    async (entry, yieldSlot) => {
+      const { nodes, hasMore } = await readConnectionPages(
+        cap,
+        async (page) => {
+          const result = await entry.client.client.rawRequest<
+            ProjectConnectionResponse,
+            LinearRawVariables
+          >(
+            trimmed ? SEARCH_PROJECTS_QUERY : PROJECTS_QUERY,
+            trimmed ? { term: trimmed, ...page, detail } : { ...page, orderBy: 'updatedAt', detail }
+          )
+          return trimmed ? result.data?.searchProjects : result.data?.projects
+        },
+        { pageSize: LINEAR_PROJECT_API_PAGE_SIZE_MAX, deadline, beforeNextPage: yieldSlot }
+      )
       return {
-        items: (connection?.nodes ?? []).map((project) => mapProjectForWorkspace(entry, project)),
-        hasMore: !!connection?.pageInfo?.hasNextPage
+        items: nodes.map((project) => mapProjectForWorkspace(entry, project)),
+        hasMore
       }
     },
-    force
+    force,
+    signal
   )
 }
 
 export async function listProjectsByExactName(
   name: string,
   workspaceId: LinearConcreteWorkspaceId,
-  force = false
+  force = false,
+  signal?: AbortSignal
 ): Promise<LinearProjectSummary[]> {
   const projectName = name.trim()
   if (!projectName) {
@@ -72,16 +88,17 @@ export async function listProjectsByExactName(
   return coalesce(
     key,
     async () => {
-      const entries = getClients(concreteWorkspaceId)
+      const entries = getClients(concreteWorkspaceId, signal)
       const entry = entries[0]
       if (!entry) {
         return []
       }
-      await acquire()
+      await acquire(signal)
       try {
         const matches: LinearProjectSummary[] = []
         let after: string | undefined
         while (true) {
+          signal?.throwIfAborted()
           const result = await entry.client.client.rawRequest<
             ProjectConnectionResponse,
             LinearRawVariables
@@ -98,10 +115,10 @@ export async function listProjectsByExactName(
           }
           const nextCursor = connection?.pageInfo?.endCursor ?? undefined
           if (
-            connection?.pageInfo?.hasNextPage !== true ||
+            !linearConnectionHasNextPage(connection) ||
             !nextCursor ||
             nextCursor === after ||
-            (connection.nodes ?? []).length === 0
+            (connection?.nodes ?? []).length === 0
           ) {
             break
           }
@@ -124,7 +141,8 @@ export async function listProjectsByExactName(
 export async function getProject(
   id: string,
   workspaceId: LinearConcreteWorkspaceId,
-  force = false
+  force = false,
+  signal?: AbortSignal
 ): Promise<LinearProjectDetail | null> {
   const projectId = id.trim()
   const concreteWorkspaceId = normalizeConcreteWorkspaceId(workspaceId)
@@ -135,13 +153,14 @@ export async function getProject(
   return coalesce(
     key,
     async () => {
-      const entries = getClients(concreteWorkspaceId)
+      const entries = getClients(concreteWorkspaceId, signal)
       const entry = entries[0]
       if (!entry) {
         return null
       }
-      await acquire()
+      await acquire(signal)
       try {
+        signal?.throwIfAborted()
         const result = await entry.client.client.rawRequest<
           ProjectConnectionResponse,
           LinearRawVariables

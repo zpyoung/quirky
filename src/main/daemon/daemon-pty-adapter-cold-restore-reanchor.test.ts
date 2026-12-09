@@ -464,7 +464,7 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       writeFileSync(
         join(sessionDir, 'meta.json'),
         JSON.stringify({
-          cwd: '/projects/probeless',
+          cwd: historyDir,
           cols: 132,
           rows: 43,
           startedAt: '2026-04-15T10:00:00Z',
@@ -495,7 +495,7 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       expect(result.coldRestore!.scrollback).toContain('probeless output')
       expect(lastSpawnOpts).toMatchObject({
         sessionId,
-        cwd: '/projects/probeless',
+        cwd: historyDir,
         cols: 132,
         rows: 43
       })
@@ -702,6 +702,48 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
           checkpointSessions(sessionIds: Iterable<string>): Promise<Set<string>>
         }
         await internals.checkpointSessions([sessionId])
+
+        expect(existsSync(join(sessionDir, 'checkpoint.json'))).toBe(false)
+        expect(readFileSync(join(sessionDir, 'scrollback.bin'), 'utf8')).toContain(
+          'recovered marker'
+        )
+      } finally {
+        writeSyncSpy.mockRestore()
+      }
+    })
+
+    it('keeps a seed-failed session suspended when it is slept after an adapter restart', async () => {
+      const sessionId = 'cold-restore-seed-failure-sleep'
+      const sessionDir = join(historyDir, getHistorySessionDirName(sessionId))
+      mkdirSync(sessionDir, { recursive: true })
+      writeFileSync(
+        join(sessionDir, 'meta.json'),
+        JSON.stringify({
+          cwd: '/tmp',
+          cols: 80,
+          rows: 24,
+          startedAt: '2026-07-10T08:00:00Z',
+          endedAt: null,
+          exitCode: null
+        })
+      )
+      writeFileSync(join(sessionDir, 'scrollback.bin'), 'recovered marker\r\n')
+
+      const first = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath: historyDir })
+      const originalWriteSync = HeadlessEmulator.prototype.writeSync
+      const writeSyncSpy = vi
+        .spyOn(HeadlessEmulator.prototype, 'writeSync')
+        .mockImplementation(function (this: HeadlessEmulator, data) {
+          return data.includes('recovered marker') ? false : originalWriteSync.call(this, data)
+        })
+      try {
+        await first.spawn({ cols: 80, rows: 24, sessionId })
+        lastSubprocess._simulateData('fresh-only output\r\n')
+        await first.disconnectOnly()
+
+        historyAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath: historyDir })
+        await historyAdapter.spawn({ cols: 80, rows: 24, sessionId })
+        await historyAdapter.shutdown(sessionId, { immediate: true, keepHistory: true })
 
         expect(existsSync(join(sessionDir, 'checkpoint.json'))).toBe(false)
         expect(readFileSync(join(sessionDir, 'scrollback.bin'), 'utf8')).toContain(

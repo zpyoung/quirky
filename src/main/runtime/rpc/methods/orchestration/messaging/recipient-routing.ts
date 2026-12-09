@@ -6,6 +6,7 @@ import { resolveOrchestrationParty } from '../../../../orchestration/orchestrati
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import { CURRENT_CONTRACT_VERSION } from '../../../../orchestration/db/contract-constants'
 import { readAgentSessionRecordStore } from '../../../../orchestration/structured-session-lineage'
+import { potentiallyLiveRemoteAttachmentSql } from '../../../../orchestration/db/federation/remote-attachment-liveness'
 import {
   readSessionRecipient,
   refuseUndeliverableSessionRecipient,
@@ -22,7 +23,7 @@ const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatc
  * happen. Federated targets keep their own liveness check.
  */
 export function assertDispatchMailboxDeliverable(
-  runtime: QuirkyRuntimeService,
+  _runtime: QuirkyRuntimeService,
   db: OrchestrationDb,
   dispatchId: string
 ): void {
@@ -30,10 +31,9 @@ export function assertDispatchMailboxDeliverable(
   if (!dispatch || ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
     return
   }
-  const recipientRun = currentDispatchAssigneeRun(runtime, db, dispatch)?.id ?? dispatch.run_id
   throw new OrchestrationError(
     'dispatch_inactive',
-    `Dispatch ${dispatchId} is ${dispatch.status}; its worker will never read that mailbox. Send to run:${recipientRun} instead, or start a new Dispatch for follow-up work.`
+    `Dispatch ${dispatchId} is ${dispatch.status}; that mailbox cannot receive a reply. For new work, send to dispatch:${dispatchId}; if it cannot be reopened, start a new worker.`
   )
 }
 
@@ -135,6 +135,9 @@ export function resolveReplyRecipient(params: {
     handle: originalFrom,
     senderRunId: originalRunId
   })
+  if (!recipient.ok && recipient.code === 'capability_unsupported') {
+    throw new OrchestrationError(recipient.code, recipient.message, { effectsApplied: false })
+  }
   return recipient.ok ? { to: recipient.to, runId: recipient.runId ?? originalRunId } : unchanged
 }
 
@@ -145,6 +148,7 @@ export type SendRecipientWarning = {
     | 'recipient_unreachable'
     | 'recipient_ambiguous'
     | 'recipient_run_mismatch'
+    | 'superseded_reply'
   recipient: string
   message: string
 }
@@ -163,6 +167,7 @@ export type BareRecipientResolution =
         | 'recipient_ambiguous'
         | 'recipient_run_mismatch'
         | SessionRecipientRefusal['code']
+        | 'capability_unsupported'
       message: string
       warning: SendRecipientWarning
     }
@@ -187,6 +192,21 @@ export function resolveBareOrchestrationRecipient(params: {
     party.terminalHandle === null
       ? undefined
       : (runtime.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
+  const attachedElsewhere = paneKey
+    ? db.findActiveRemoteAttachmentForPane(paneKey)
+    : party.terminalHandle &&
+      db.db
+        .prepare(
+          `SELECT 1 FROM remote_dispatch_attachments
+         WHERE terminal_handle = ? AND ${potentiallyLiveRemoteAttachmentSql()} LIMIT 1`
+        )
+        .get(party.terminalHandle)
+  if (attachedElsewhere) {
+    return refused(params.handle, {
+      code: 'capability_unsupported',
+      message: `${handle} is working a Dispatch for another Quirky runtime. Send mail through that Dispatch's Run home.`
+    })
+  }
   // Why: a session-backed party's Run binding is durable, so it outranks whether its pane is live.
   const boundRun =
     party.quirkySessionId !== null
@@ -195,7 +215,29 @@ export function resolveBareOrchestrationRecipient(params: {
         ? db.getCurrentRunForPane(paneKey)
         : undefined
   if (boundRun) {
+    const requestedRun =
+      params.explicitRunId && params.explicitRunId !== boundRun.id
+        ? db.getCoordinatedRun(
+            { ...party, paneKey: paneKey ?? party.paneKey },
+            params.explicitRunId
+          )
+        : undefined
+    if (requestedRun) {
+      return { ok: true, to: `run:${requestedRun.id}`, runId: requestedRun.id }
+    }
     const mismatch = runMismatch(handle, boundRun.id, params.explicitRunId)
+    if (mismatch && !mismatch.ok) {
+      const worked = db
+        .getActiveDispatchMailboxOwners(handle, paneKey)
+        .filter((dispatch) => dispatch.run_id === params.explicitRunId)
+      const redirected =
+        worked.length === 1
+          ? resolveRunBoundDispatchRecipient(runtime, db, worked[0].id, params.explicitRunId)
+          : undefined
+      if (redirected) {
+        return { ok: true, ...redirected }
+      }
+    }
     return mismatch ?? { ok: true, to: `run:${boundRun.id}`, runId: boundRun.id }
   }
 
@@ -254,7 +296,10 @@ export function resolveBareOrchestrationRecipient(params: {
   }
 }
 
-function refused(recipient: string, refusal: SessionRecipientRefusal): BareRecipientResolution {
+function refused(
+  recipient: string,
+  refusal: SessionRecipientRefusal | { code: 'capability_unsupported'; message: string }
+): BareRecipientResolution {
   return {
     ok: false,
     code: refusal.code,

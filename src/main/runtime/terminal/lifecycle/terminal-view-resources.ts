@@ -3,7 +3,7 @@ import { QuirkyRuntimeWithStopRequestedPtyIds } from '../../construction/runtime
 import { RuntimeSubscriptionRegistry } from '../../runtime-subscription-registry'
 import { RuntimeMobileNotificationController } from '../../runtime-mobile-notification-controller'
 import type {
-  ProviderBufferAcquisition,
+  ProviderBufferAcquisitions,
   RuntimeHeadlessTerminal,
   RuntimePtyTitleTrackerEntry,
   RuntimePtyWorktreeRecord,
@@ -13,6 +13,7 @@ import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/termin
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
 import type { createAgentStatusOscProcessor } from '../../../../shared/agent-status-osc'
 import { RuntimeTerminalViewSubscribers } from '../../runtime-terminal-view-subscribers'
+import { MainDaemonAttachments } from './main-daemon-attachments'
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
 
 export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntimeWithStopRequestedPtyIds {
@@ -61,7 +62,7 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
     Set<TerminalKittyKeyboardModeTracker>
   >()
 
-  protected providerBufferAcquisitionsByPtyId = new Map<string, ProviderBufferAcquisition>()
+  protected providerBufferAcquisitionsByPtyId = new Map<string, ProviderBufferAcquisitions>()
 
   protected providerVisibleStateByPtyId = new Map<string, RuntimeVisibleTerminalState>()
 
@@ -178,6 +179,19 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
     >
   >()
 
+  protected readonly mainDaemonAttachments = new MainDaemonAttachments({
+    isAttachableLocalSession: (ptyId) => {
+      if (this.pendingPtyRegistrationIncarnations.has(ptyId) || parseAppSshPtyId(ptyId)) {
+        return false
+      }
+      const pty = this.ptysById.get(ptyId)
+      return pty !== undefined && pty.connectionId === null && pty.connected
+    },
+    hasMainTerminalState: (ptyId) =>
+      this.headlessTerminals.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId),
+    attachProvider: (ptyId) => this.ptyController?.attach?.(ptyId) ?? null
+  })
+
   // Why: Phase-5 query-responder suppression — a terminal-RPC subscribe
   // stream feeds a remote xterm view (mobile/web/remote desktop) that answers
   // queries with view authority, so main must yield while one is attached
@@ -187,21 +201,6 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
   protected readonly terminalViewSubscribers = new RuntimeTerminalViewSubscribers({
     notifyPresenceChanged: (ptyId) => this.notifyRemoteTerminalViewPresenceChanged(ptyId),
     hasMobileSubscribers: (ptyId) => (this.mobileSubscribers.get(ptyId)?.size ?? 0) > 0,
-    isUnattachedLocalCandidate: (ptyId) => {
-      if (
-        this.headlessTerminals.has(ptyId) ||
-        this.providerSnapshotPreferredPtys.has(ptyId) ||
-        this.pendingPtyRegistrationIncarnations.has(ptyId) ||
-        parseAppSshPtyId(ptyId)
-      ) {
-        return false
-      }
-      const pty = this.ptysById.get(ptyId)
-      return pty !== undefined && pty.connectionId === null && pty.connected
-    },
-    attachProvider: (ptyId) => {
-      const attach = this.ptyController?.attach
-      return attach ? (async () => attach(ptyId))() : null
-    }
+    ensureProviderAttach: (ptyId) => this.mainDaemonAttachments.ensure(ptyId)
   })
 }

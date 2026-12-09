@@ -127,6 +127,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   /** Wall clock for the recorded title; absent on older or unobserved records. */
   titleObservedAtEpochMs?: number | null
   lastOutputAt: number | null
+  /** When main began receiving a stream that had printed nothing yet; silence since then is measured quiet. */
+  outputObservedSince?: number | null
   /** See terminal-command-paint.ts; absent until the pane's first output, and again after a gap or a new process. */
   commandPaint?: TerminalCommandPaint
 }
@@ -160,6 +162,10 @@ export type RuntimeHeadlessTerminal = {
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
+  /** Output seq a renderer hydration seed already painted; queued live chunks at/below it are not rewritten. */
+  rendererSeedSeq?: number
+  /** Unfinished escape from skipped seed-covered chunks, written before the next uncovered chunk. */
+  rendererSeedEscapeTail?: string
   /** The grid a reattach reflowed the model onto, until a PTY resize off it repaints the TUI. */
   unrepaintedReflowGrid?: { cols: number; rows: number }
 }
@@ -178,6 +184,12 @@ export type ProviderBufferAcquisition = {
   scrollbackRows: number
   promise: Promise<PtyProviderBufferSnapshot | null>
   timedOut: boolean
+}
+
+/** ANSI and visible-projection captures are kept apart because a projection cannot be replayed. */
+export type ProviderBufferAcquisitions = {
+  ansi?: ProviderBufferAcquisition
+  visible?: ProviderBufferAcquisition
 }
 
 export type RuntimeTerminalBufferSnapshot = {

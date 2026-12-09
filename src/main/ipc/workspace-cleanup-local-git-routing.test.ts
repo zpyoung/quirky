@@ -7,6 +7,11 @@ const { listRepoWorktreesMock, getLocalProjectWorktreeGitOptionsMock } = vi.hois
   getLocalProjectWorktreeGitOptionsMock: vi.fn()
 }))
 
+vi.mock('../worktree-at-risk-local-files', () => ({
+  // the at-risk read spawns real git; these tests cover status, upstream and merge evidence
+  readWorktreeAtRiskLocalFiles: vi.fn(async () => ({ count: 0, samplePaths: [], complete: true }))
+}))
+
 vi.mock('../repo-worktrees', () => ({
   createFolderWorktree: vi.fn(),
   listRepoWorktrees: listRepoWorktreesMock
@@ -34,7 +39,8 @@ describe('workspace cleanup local Git routing', () => {
 
   it('uses the selected WSL distro while retaining the cleanup timeout signal', async () => {
     const store = {
-      getRepos: () => [REPO]
+      getRepos: () => [REPO],
+      getGitHubCache: () => ({ pr: {}, issue: {} })
     } as Store
     getLocalProjectWorktreeGitOptionsMock.mockReturnValue({ wslDistro: 'Ubuntu' })
 

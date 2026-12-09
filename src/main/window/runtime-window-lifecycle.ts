@@ -45,7 +45,9 @@ export function registerRuntimeWindowLifecycle(
     worktreeBaseStatus: (event) => send('worktree:baseStatus', event),
     worktreeRemoteBranchConflict: (event) => send('worktree:remoteBranchConflict', event),
     reposChanged: () => send('repos:changed'),
+    browserProfilesChanged: () => send('browser:session:profilesChanged'),
     automationsChanged: (payload) => send('automations:changed', payload),
+    workspaceCleanupRunFinished: (run) => send('workspaceCleanup:runFinished', run),
     issuesChanged: (payload) => send(ISSUES_CHANGED_IPC_CHANNEL, payload),
     activateWorktree: (
       repoId,
@@ -166,7 +168,8 @@ export function registerRuntimeWindowLifecycle(
         command: opts.command,
         worktreeId: opts.worktreeId,
         sourceLeafId: opts.sourceLeafId,
-        newLeafId: opts.newLeafId
+        newLeafId: opts.newLeafId,
+        ...(opts.activate === false ? { activate: false } : {})
       })
     },
     renameTerminal: (tabId, title, options) =>
