@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef } from 'react'
 import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from '../checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review-card-refresh'
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 
 import type { ChecksPanelContextState } from './use-checks-panel-context-state'
 import type { ChecksPanelControllerState } from './use-checks-panel-controller-state'
@@ -36,6 +37,8 @@ type ChecksPanelEntryRefreshAndTitleActionsInput = Pick<
     | 'fetchPRForBranch'
     | 'isPanelVisible'
     | 'mountedRef'
+    | 'panelContextKey'
+    | 'panelContextKeyRef'
     | 'pollIntervalRef'
     | 'prevChecksRef'
     | 'repo'
@@ -76,6 +79,8 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     linkedGitLabMR,
     linkedPR,
     mountedRef,
+    panelContextKey,
+    panelContextKeyRef,
     pollIntervalRef,
     pr,
     prCacheKey,
@@ -273,6 +278,12 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       setEditingTitle(false)
       return
     }
+    const failedMessage = translate(
+      'auto.components.right.sidebar.checks.panel.content.5e1b7d90a4',
+      'Failed to update title'
+    )
+    const requestContextKey = panelContextKey
+    let saved = false
     setTitleSaving(true)
     try {
       if (activeReview.provider === 'gitlab') {
@@ -287,31 +298,38 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           projectRef: activeReview.gitlabProject,
           updates: { title: nextTitle }
         })
+        saved = result.ok
         if (!result.ok) {
           toast.error(result.error)
           return
         }
         await refreshHostedReviewAfterMutation()
       } else {
-        if (!pr) {
-          return
-        }
-        const ok = await window.api.gh.updatePRTitle({
-          repoPath: repo.path,
-          repoId: repo.id,
-          prNumber: pr.number,
-          title: nextTitle,
-          prRepo: pr.prRepo ?? null
-        })
-        if (ok) {
+        saved =
+          pr !== null &&
+          (await window.api.gh.updatePRTitle({
+            repoPath: repo.path,
+            repoId: repo.id,
+            prNumber: pr.number,
+            title: nextTitle,
+            prRepo: pr.prRepo ?? null
+          }))
+        if (!saved) {
+          toast.error(failedMessage)
+        } else {
           await refreshHostedReviewAfterMutation()
         }
       }
+    } catch {
+      toast.error(failedMessage)
     } finally {
       clearTitleInputFocusTimer()
-      if (mountedRef.current) {
+      // the panel may show another review by now, whose own edit must stay open
+      if (mountedRef.current && panelContextKeyRef.current === requestContextKey) {
         setTitleSaving(false)
-        setEditingTitle(false)
+        if (saved) {
+          setEditingTitle(false)
+        }
       }
     }
   }, [
@@ -323,6 +341,8 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     refreshHostedReviewAfterMutation,
     clearTitleInputFocusTimer,
     mountedRef,
+    panelContextKey,
+    panelContextKeyRef,
     setEditingTitle,
     setTitleSaving
   ])
