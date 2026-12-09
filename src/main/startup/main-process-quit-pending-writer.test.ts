@@ -13,12 +13,14 @@ let flushesByNextMicrotask = -1
 
 // Every teardown member settles except the profile store, so only the writer can hold quit.
 const dependencies: Record<string, Record<string, unknown>> = {
-  '../ipc/filesystem-watcher': { closeAllWatchers: settled() },
+  '../ipc/filesystem-watcher-shutdown': { closeAllWatchers: settled() },
   '../ipc/worktree-base-directory-watcher': { disposeWorktreeBaseDirectoryWatchers: settled() },
   '../ipc/folder-repo-git-upgrade': { stopFolderRepoGitUpgradeWatch: idle() },
   '../ipc/pty/kill-all': { killAllPty },
   '../daemon/daemon-provider-state': { disconnectDaemon: settled(), shutdownDaemon: settled() },
   '../ipc/ssh/ssh-shutdown-drain': { beginSshShutdown },
+  '../fork-heimdall/kernel-shutdown': { beginHeimdallShutdown: settled() },
+  '../fork-loops/loops-shutdown': { beginLoopsShutdown: settled() },
   '../agent-hooks/server': { agentHookServer: { stop: stopAgentHookServer } },
   '../agent-hooks/managed-agent-hook-controls': {
     removeManagedAgentHooksAsync: vi.fn(async () => [])
@@ -36,7 +38,8 @@ const dependencies: Record<string, Record<string, unknown>> = {
     browserManager: { setBrowserGuestStateChangedListener: idle(), setOffscreenTabActions: idle() }
   },
   '../ports/paired-port-forwards': { closeAllPairedPortForwards: settled() },
-  '../browser/browser-session-registry': { browserSessionRegistry: {} },
+  '../ipc/desktop-browser-bridge-wiring': { disposeDesktopBrowserBridge: idle() },
+  '../browser/browser-session-cookie-persistence': { flushBrowserSessionCookiesOnQuit: settled() },
   '../browser/local-ssh-browser-route': { closeAllLocalSshBrowserRoutes: settled() },
   '../codex/codex-state-db-backfill-recovery': { stopCodexStateDbBackfillRecoveries: settled() },
   '../codex/codex-account-session-bridge': { stopCodexAccountSessionBridges: idle() },

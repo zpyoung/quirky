@@ -456,8 +456,12 @@ describe('SSH browser network execution route through the host proxy (#35217)', 
     }
   })
 
-  it('switches from OpenSSH dynamic forwarding to the exec relay on an administrative denial', async () => {
+  it('switches from OpenSSH dynamic forwarding to the exec relay on an administrative denial', async ({
+    onTestFinished
+  }) => {
     const network = await startHostNetwork()
+    const ownerHelper = await useVouchingSocketOwnerHelper()
+    onTestFinished(() => ownerHelper.restore())
     const stderr = new PassThrough()
     const process = Object.assign(new EventEmitter(), { stderr, exitCode: null, signalCode: null })
     let log = ''
