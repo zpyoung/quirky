@@ -52,6 +52,7 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
+  BrowserExtensionGuestMenuClick,
   BrowserLoadStallEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent,
@@ -94,6 +95,7 @@ export type BrowserApi = {
     callback: (popup: BrowserExtensionPopupRequest) => void
   ) => () => void
   onExtensionActionsChanged?: (callback: (browserPageId: string) => void) => () => void
+  selectExtensionContextMenuItem?: (click: BrowserExtensionGuestMenuClick) => Promise<boolean>
   /** Absent wherever this client hosts no guests of its own, which is how the web client reads. */
   readClientHostId?: () => string | null
   onClientPageRendererRequest?: (

@@ -2,10 +2,12 @@ import { createHash, generateKeyPairSync } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { app, BrowserWindow, protocol, session, type WebContents } from 'electron'
 import { BROWSER_EXTENSION_ACTION_CAPABILITY } from '../../../../shared/browser-extension-surfaces'
 import { applyBackgroundActivationPolicy } from '../../../window/foreground-activation-policy'
 import { BrowserExtensionProfile } from '../browser-extension-profile'
+import { readContextMenuTarget } from './context-menus'
 import {
   attachBrowserExtensionSurface,
   claimBrowserExtensionSurface,
@@ -14,7 +16,8 @@ import {
 import {
   EXTENSION_WORKER_CALL,
   EXTENSION_WORKER_CUSTOM_SCHEME,
-  EXTENSION_WORKER_SCHEME
+  EXTENSION_WORKER_SCHEME,
+  WORKER_EVENT_PROOF_PREFIX
 } from './worker-protocol'
 
 const root = __dirname
@@ -112,7 +115,23 @@ async function exercise(
   const directory = join(root, type)
   await mkdir(join(directory, 'scripts'), { recursive: true, mode: 0o700 })
   const report = Promise.withResolvers<unknown>()
+  const proofs: string[] = []
+  const protocolStatuses: number[] = []
+  const handleProtocol = ses.protocol.handle.bind(ses.protocol)
+  ses.protocol.handle = (scheme, handler) =>
+    handleProtocol(scheme, async (request) => {
+      const response = await handler(request)
+      protocolStatuses.push(response.status)
+      return response
+    })
+  const menuReady = Promise.withResolvers<void>()
   ses.serviceWorkers.on('console-message', (_event, details) => {
+    if (details.message.startsWith(WORKER_EVENT_PROOF_PREFIX)) {
+      proofs.push(`${details.source}: ${details.sourceUrl}`)
+    }
+    if (details.message === 'QUIRKY_MENU_READY') {
+      menuReady.resolve()
+    }
     if (details.message.startsWith(reportPrefix)) {
       const value: unknown = JSON.parse(details.message.slice(reportPrefix.length))
       report.resolve(value)
@@ -121,7 +140,7 @@ async function exercise(
   const metadata = {
     name: `Worker ${type}`,
     version: '1.0',
-    permissions: ['storage', 'nativeMessaging'],
+    permissions: ['storage', 'contextMenus', 'nativeMessaging'],
     hostPermissions: ['https://example.test/*']
   }
   await writeFile(
@@ -134,6 +153,12 @@ async function exercise(
       permissions: metadata.permissions,
       host_permissions: metadata.hostPermissions,
       action: { default_title: 'Manifest title', default_popup: '/regular.html' },
+      commands: {
+        toggle: {
+          suggested_key: { default: 'Alt+Shift+Period', mac: 'Option+Shift+Period' },
+          description: 'Toggle page mode'
+        }
+      },
       background: {
         service_worker: 'scripts/background.js',
         ...(type === 'module' ? { type } : {})
@@ -157,6 +182,24 @@ async function exercise(
         : 'importScripts("./dependency.js");'
     }
   (async () => {
+    const command = Promise.withResolvers();
+    chrome.commands.onCommand.addListener((name, tab) => command.resolve({ name, tab }));
+    const click = Promise.withResolvers();
+    chrome.contextMenus.onClicked.addListener((info, tab) => click.resolve({ info, tab }));
+    const menu = Promise.withResolvers();
+    let returnedId;
+    chrome.runtime.onInstalled.addListener(({ reason }) => {
+      if (reason !== 'install') return;
+      returnedId = chrome.contextMenus.create({
+        id: 'selection', type: 'checkbox', title: 'Find %s', contexts: ['selection'],
+        documentUrlPatterns: ['https://example.test/*']
+      }, () => {
+        const error = chrome.runtime.lastError?.message;
+        if (error) menu.reject(new Error(error));
+        else { console.log('QUIRKY_MENU_READY'); menu.resolve(); }
+      });
+    });
+    await menu.promise;
     const manifest = chrome.runtime.getManifest();
     const defaults = { nested: [fixtureDependency] };
     const callback = Promise.withResolvers();
@@ -180,6 +223,10 @@ async function exercise(
       lastErrorCleared: chrome.runtime.lastError === undefined,
       actionTitle,
       shellPreload: typeof globalThis.api,
+      commands: await chrome.commands.getAll(),
+      returnedId,
+      command: await command.promise,
+      click: await click.promise,
       node: typeof globalThis.require
     }));
   })().catch((error) => console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({ error: String(error.stack || error) })));`
@@ -211,6 +258,64 @@ async function exercise(
       `Chromium did not load ${type} extension: ${JSON.stringify(await profile.list())}`
     )
   }
+  const api = profile.apiForRuntime(ses)
+  if (!api) {
+    throw new Error('Extension API host is not available')
+  }
+  const target = readContextMenuTarget(
+    {
+      frameURL: '',
+      linkURL: '',
+      srcURL: '',
+      mediaType: 'none',
+      formControlType: 'none',
+      selectionText: 'selected words',
+      isEditable: false
+    },
+    `https://example.test/${type}`,
+    0
+  )
+  if (!target) {
+    throw new Error('Fixture context is not eligible')
+  }
+  const deadline = Date.now() + 4_000
+  let sent = false
+  const input = {
+    type: 'keyDown',
+    key: '˘',
+    code: 'Period',
+    alt: true,
+    shift: true,
+    control: false,
+    meta: false,
+    isAutoRepeat: false,
+    isComposing: false,
+    location: 0,
+    modifiers: []
+  }
+  while (Date.now() < deadline) {
+    if (api.command(tabId, input)?.kind === 'event') {
+      sent = true
+      break
+    }
+    await delay(10)
+  }
+  if (!sent) {
+    throw new Error(
+      `Command event stream missing (${proofs.join(', ')}); requests ${protocolStatuses.join(', ')}; workers ${JSON.stringify(ses.serviceWorkers.getAllRunning())}`
+    )
+  }
+  await Promise.race([
+    menuReady.promise,
+    delay(2_000).then(() => {
+      throw new Error('Context menu was not registered')
+    })
+  ])
+  const [group] = api.contextMenus(tabId, target)
+  if (group?.rows[0]?.title !== 'Find selected words') {
+    throw new Error('Extension selection menu missing')
+  }
+  group.click(group.rows[0])
   const result = await report.promise
   const window = new BrowserWindow({
     show: false,
@@ -243,6 +348,14 @@ async function exercise(
       `chrome.action.getTitle().then(() => false, () => true)`
     )
     const actionSurface = await exerciseActionSurface(window.webContents, extension, partition)
+    const forged = JSON.stringify({
+      token,
+      method: 'events.open',
+      args: [{ nonce: 'f'.repeat(64), events: ['commands.onCommand'] }]
+    })
+    const documentEvents: unknown = await window.webContents.executeJavaScript(
+      `fetch(${JSON.stringify(EXTENSION_WORKER_CALL)}, {method: 'POST', body: ${JSON.stringify(forged)}}).then(r => r.status)`
+    )
     await window.loadURL(`${origin}/sandbox.html`)
     const opaque: unknown = await window.webContents.executeJavaScript(`(async () => ({
       origin: self.origin,
@@ -262,6 +375,7 @@ async function exercise(
       result,
       extensionCanReadShim,
       allowed,
+      documentEvents,
       externalCanReadPublic,
       externalCanReadShim,
       externalApi,

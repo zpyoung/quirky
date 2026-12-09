@@ -3,12 +3,30 @@ export type ExtensionWorkerBoot = {
   token: string
   storage: boolean
   cookies?: boolean
+  contextMenus?: boolean
+  action?: boolean
+  proofPrefix?: string
 }
 type DocumentBoot = { origin: string; capability: string }
 
+type ApiObject = Record<string, unknown>
+export type ExtensionWorkerBindingContext = {
+  boot: ExtensionWorkerBoot
+  roots: readonly ApiObject[]
+  object: (value: unknown) => value is ApiObject
+  callable: (value: unknown) => value is (...args: unknown[]) => unknown
+  namespace: (owner: ApiObject, key: string) => ApiObject
+  install: (owner: ApiObject, key: string, value: unknown) => void
+  method: (name: string) => (...args: unknown[]) => unknown
+  invoke: (name: string, args: unknown[]) => Promise<unknown>
+  withLastError: (error: unknown, callback: () => void) => void
+}
+
 // Serialized for the worker and for an admitted document's main world. No free variables.
-export function installExtensionBindings(boot: ExtensionWorkerBoot | DocumentBoot): void {
-  type ApiObject = Record<string, unknown>
+export function installExtensionBindings(
+  boot: ExtensionWorkerBoot | DocumentBoot,
+  addWorkerNamespaces?: (context: ExtensionWorkerBindingContext) => void
+): void {
   const object = (value: unknown): value is ApiObject => typeof value === 'object' && value !== null
   const callable = (value: unknown): value is (...args: unknown[]) => unknown =>
     typeof value === 'function'
@@ -154,5 +172,18 @@ export function installExtensionBindings(boot: ExtensionWorkerBoot | DocumentBoo
   if (object(browser) && browser !== chrome) {
     // Electron may alias the namespace objects even when the roots differ.
     expose(browser)
+  }
+  if (addWorkerNamespaces && !('origin' in boot)) {
+    addWorkerNamespaces({
+      boot,
+      roots: object(browser) && browser !== chrome ? [chrome, browser] : [chrome],
+      object,
+      callable,
+      namespace,
+      install,
+      method,
+      invoke,
+      withLastError
+    })
   }
 }

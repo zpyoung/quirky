@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { BROWSER_EXTENSIONS_CHANNEL } from '../../shared/browser-extensions'
+import { BROWSER_EXTENSION_CONTEXT_MENU_CLICK_CHANNEL } from '../../shared/browser-guest-events'
 import {
   BROWSER_EXTENSION_ACTIONS_CHANGED_CHANNEL,
   BROWSER_EXTENSION_POPUP_CHANNEL,
@@ -19,6 +20,8 @@ export const browserApi = {
     ipcRenderer.on(BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL, listener)
     return () => ipcRenderer.removeListener(BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL, listener)
   },
+  selectExtensionContextMenuItem: (click) =>
+    ipcRenderer.invoke(BROWSER_EXTENSION_CONTEXT_MENU_CLICK_CHANNEL, click),
   onExtensionPopupRequested: (callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

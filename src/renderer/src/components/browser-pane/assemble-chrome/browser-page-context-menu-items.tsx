@@ -14,9 +14,8 @@ import {
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 
-// `focus:` rather than `focus-visible:` — items are only ever focused programmatically
-// while the menu is open, so every focus here is keyboard navigation.
-const MENU_ITEM_CLASS =
+// Programmatic focus in this menu also marks keyboard navigation.
+export const BROWSER_PAGE_MENU_ITEM_CLASS =
   'relative flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-0.5 text-[12px] leading-5 font-medium outline-none select-none hover:bg-black/8 focus:bg-black/8 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-white/14 dark:focus:bg-white/14'
 
 const SEARCH_LABEL_MAX_CHARS = 32
@@ -294,7 +293,7 @@ export function BrowserPageContextMenuItems(
               key={itemIndex}
               role="menuitem"
               disabled={menuItem.disabled}
-              className={MENU_ITEM_CLASS}
+              className={BROWSER_PAGE_MENU_ITEM_CLASS}
               onClick={menuItem.run}
             >
               {menuItem.label}
