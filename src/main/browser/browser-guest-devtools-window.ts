@@ -24,9 +24,7 @@ export function installGuestDevToolsWindowBehavior(args: {
       return
     }
     installCloseShortcut(guest, devTools, getKeybindings)
-    if (process.platform === 'darwin') {
-      installMacHoverRelay(guest, devTools, isViewportEmulated)
-    }
+    installMacHoverRelay(guest, devTools, isViewportEmulated)
   }
   guest.on('devtools-opened', handleOpened)
   return () => {
