@@ -2,6 +2,7 @@ import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../shared/
 import type { AutomationOwnerPrecondition } from '../../../../shared/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
   AutomationCreate,
@@ -53,15 +54,20 @@ export const AUTOMATION_METHODS = [
     name: 'automation.create',
     permission: 'workspace',
     params: AutomationCreate,
-    handler: async (params, { runtime }) => ({
-      automation: await runtime.createAutomation(params)
-    })
+    handler: async (params, context) => {
+      assertRpcLaunchPermissionMode(context, params.launchOverrides?.optionValues?.permissionMode)
+      return { automation: await context.runtime.createAutomation(params) }
+    }
   }),
   defineMethod({
     name: 'automation.update',
     permission: 'workspace',
     params: AutomationUpdate,
     handler: async (params, context) => {
+      assertRpcLaunchPermissionMode(
+        context,
+        params.updates.launchOverrides?.optionValues?.permissionMode
+      )
       const { rrule, timezone } = params.updates
       const scheduleError =
         rrule !== undefined || timezone !== undefined

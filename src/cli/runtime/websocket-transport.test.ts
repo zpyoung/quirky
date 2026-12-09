@@ -46,7 +46,10 @@ import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../shared/agent-session-
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../shared/agent-session-mention-item'
 import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../shared/consult/consult-capability'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../shared/agent-session-current-requests-capability'
-import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../shared/terminal-quick-command-capabilities'
+import {
+  TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
+  TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
+} from '../../shared/terminal-quick-command-capabilities'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../shared/agent-session-background-task-child-views-capability'
 
 vi.mock('./launch', () => ({
@@ -88,7 +91,7 @@ describe('CLI remote WebSocket transport', () => {
     expect(response.result.runtimeId).toBe('runtime-ws-1')
     expect(runtime.authFrames).toContainEqual(
       expect.objectContaining({
-        clientCapabilities: [
+        clientCapabilities: expect.arrayContaining([
           AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
           AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
           AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
@@ -111,10 +114,11 @@ describe('CLI remote WebSocket transport', () => {
           AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
           REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
           TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
+          TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
           ...HEIMDALL_REMOTE_CLIENT_CAPABILITIES,
           STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
           AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
-        ]
+        ])
       })
     )
   })

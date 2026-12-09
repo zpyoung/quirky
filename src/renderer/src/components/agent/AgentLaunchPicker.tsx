@@ -134,7 +134,7 @@ export default function AgentLaunchPicker({
   const [scope, setScope] = useState(host.scope)
   if (scope !== host.scope) {
     setScope(host.scope)
-    setDraft(value)
+    setDraft({ agent: value.agent, ...(value.engine ? { engine: value.engine } : {}) })
     setQuery('')
     setNotice(null)
     setMore(false)
@@ -192,7 +192,9 @@ export default function AgentLaunchPicker({
       : terminalLaunchPermissionMode(agent, cliArgs))
   const requestedMode = active.overrides?.optionValues?.permissionMode
   const modeChoices = agent
-    ? launchPermissionChoices(agent, chat, modelState.current?.supportsAutoMode === true)
+    ? launchPermissionChoices(agent, chat, modelState.current?.supportsAutoMode === true).filter(
+        ({ value: choice }) => target?.kind !== 'runtime' || choice !== 'full-access'
+      )
     : []
   const mode = typeof requestedMode === 'string' ? requestedMode : defaultMode || undefined
   const permissionRows =
