@@ -63,12 +63,14 @@ async function requireReachableDetachedHead(
   cwd: string,
   options: GitRuntimeOptions
 ): Promise<void> {
-  const { stdout: flags } = await gitExecFileAsync(
-    ['rev-parse', '--symbolic-full-name', 'HEAD'],
-    gitOptionsForWorktree(cwd, options)
-  )
-  if (flags.trim() !== 'HEAD') {
+  const exec = gitOptionsForWorktree(cwd, options)
+  try {
+    await gitExecFileAsync(['symbolic-ref', '--quiet', 'HEAD'], exec)
     return
+  } catch (error) {
+    if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 1) {
+      throw error
+    }
   }
   const { stdout: anchors } = await gitExecFileAsync(
     [
@@ -80,7 +82,7 @@ async function requireReachableDetachedHead(
       'refs/remotes',
       'refs/tags'
     ],
-    gitOptionsForWorktree(cwd, options)
+    exec
   )
   if (!anchors.trim()) {
     throw new Error('Create a branch to keep the commits on this detached HEAD before leaving it.')
@@ -134,12 +136,13 @@ export async function runGitGraphCommitAction(
       await gitExecFileAsync(['switch', '--no-recurse-submodules', '--detach', commit], exec)
       return
     }
-    const { stdout: branch } = await gitExecFileAsync(
-      ['rev-parse', '--symbolic-full-name', 'HEAD'],
-      exec
-    )
-    if (branch.trim() === 'HEAD') {
-      throw new Error('Switch to a branch before applying a commit.')
+    try {
+      await gitExecFileAsync(['symbolic-ref', '--quiet', 'HEAD'], exec)
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 1) {
+        throw new Error('Switch to a branch before applying a commit.')
+      }
+      throw error
     }
     const { stdout: parents } = await gitExecFileAsync(
       ['rev-list', '--parents', '-n1', commit, '--'],

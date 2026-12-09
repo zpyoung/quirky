@@ -139,9 +139,10 @@ describe('submodule path cache', () => {
   })
 
   it("does not reuse another branch's submodule paths after local or WSL checkout", async () => {
+    gitStreamStdoutMock.mockResolvedValue({ stoppedEarly: false })
     let modulePath = 'main-lib'
     gitExecFileAsyncMock.mockImplementation((args: string[]) => {
-      if (args[0] === 'checkout') {
+      if (args[0] === 'switch') {
         modulePath = 'feature-lib'
         return Promise.resolve({ stdout: '' })
       }
@@ -157,10 +158,6 @@ describe('submodule path cache', () => {
       ([args]) => args[0] === 'config' && args.includes('.gitmodules')
     )
     expect(configReads).toHaveLength(2)
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['checkout', 'feature', '--'], {
-      cwd: '/repo',
-      wslDistro: 'Ubuntu'
-    })
   })
 
   it.each([

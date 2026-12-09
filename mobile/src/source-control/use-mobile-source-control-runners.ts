@@ -284,7 +284,12 @@ export function useMobileSourceControlRunners(params: Params) {
             command: { kind: 'switch', branch, mode: 'local' }
           })
         } catch (error) {
-          if (error && typeof error === 'object' && 'code' in error && error.code === 'method_not_found') {
+          if (
+            error &&
+            typeof error === 'object' &&
+            'code' in error &&
+            error.code === 'method_not_found'
+          ) {
             throw new Error('Update the workspace host to switch branches safely.')
           }
           throw error
