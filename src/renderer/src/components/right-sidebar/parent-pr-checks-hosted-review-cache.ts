@@ -1,4 +1,5 @@
 import type { HostedReviewInfo } from '../../../../shared/hosted-review'
+import type { PRInfo } from '../../../../shared/github/pull-request-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isGitHubPRSuppressed } from '../../../../shared/worktree/github-pr-suppression'
 import {
