@@ -5,7 +5,7 @@ import {
   type AgentSessionProcessIdentity,
   type AgentSessionRecord
 } from '../../shared/agent-session-record'
-import { isDaemonTerminalAdmissionClosed } from '../daemon/daemon-provider-state'
+import { isDaemonTerminalAdmissionClosed } from '../daemon/desktop-daemon-retirement-fence'
 import type { ProviderRelayInfo } from '../daemon/daemon-provider-relay-protocol'
 import { endpointIsProvenDead, probeSocketConnect } from '../daemon/daemon-endpoint-probe'
 import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
@@ -123,7 +123,7 @@ export function openStructuredProviderRelay(
       }
     }
 
-    if (isDaemonTerminalAdmissionClosed() || !launch.cwd) {
+    if (!launch.cwd || isDaemonTerminalAdmissionClosed()) {
       return null
     }
     // No relay command was sent: a missing or older host is safe to launch directly on.

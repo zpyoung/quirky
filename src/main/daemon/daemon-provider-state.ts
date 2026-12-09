@@ -20,6 +20,7 @@ import {
 import { PROTOCOL_VERSION, type DaemonSessionInfo, type SessionInfo } from './types'
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
 import { countLiveDaemonSessionsAcrossAdapters } from './daemon-router-retirement'
+import { bindDaemonTerminalAdmission } from './desktop-daemon-retirement-fence'
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
@@ -113,6 +114,7 @@ export async function getCurrentDaemonMacTccAttributionHealth(): Promise<MacDaem
 // Why: keep the module-level adapter and ipc/pty.ts's localProvider in sync so app-quit can't dispose a stale reference.
 export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
   adapter = newAdapter
+  bindDaemonTerminalAdmission(isInstalledDaemonTerminalAdmissionClosed)
   setLocalPtyProvider(newAdapter)
 }
 
@@ -180,7 +182,7 @@ export async function requestIdleDaemonRetirement(): Promise<DaemonIdleRetiremen
 }
 
 /** Whether an idle-retirement attempt left the daemon refusing new terminals. */
-export function isDaemonTerminalAdmissionClosed(): boolean {
+function isInstalledDaemonTerminalAdmissionClosed(): boolean {
   if (!adapter || adapter instanceof DegradedDaemonPtyProvider) {
     return false
   }
