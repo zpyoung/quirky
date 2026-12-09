@@ -1,22 +1,3 @@
-// Canonical ignore list for recursive worktree watchers (mirrors VS Code's
-// predefined recursive-watch excludes). Shared by the explorer watcher and the
-// runtime file-watcher host so every @parcel/watcher subscription gets the
-// same high-churn exclusions.
-export const WATCHER_IGNORE_DIRS: string[] = [
-  '.git',
-  'node_modules',
-  'dist',
-  'build',
-  '.next',
-  '.cache',
-  'target',
-  '.venv',
-  '__pycache__',
-  '.dart_tool',
-  '.gradle',
-  '.turbo'
-]
-
 // Why: macOS FSEventStreamSetExclusionPaths accepts at most 8 paths and fails
 // closed — one entry over the cap and @parcel/watcher silently loses ALL
 // daemon-side exclusions, so fseventsd delivers every node_modules/.git event

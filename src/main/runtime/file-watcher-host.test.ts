@@ -6,10 +6,8 @@ import type {
   WatcherProcessSubscription
 } from '../ipc/parcel-watcher-process-subscription'
 import { WatcherProcessFailure } from '../ipc/parcel-watcher-process-failure'
-import {
-  WATCHER_IGNORE_DIRS,
-  buildParcelWatcherIgnoreOptions
-} from '../ipc/filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from '../ipc/filesystem-watcher-ignore'
+import { WATCHER_IGNORE_DIRS } from '../../shared/watcher-ignore-dirs'
 
 const {
   forgetRuntimeWatcherProcessRootMock,

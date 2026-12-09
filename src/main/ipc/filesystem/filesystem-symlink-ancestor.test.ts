@@ -2,13 +2,13 @@ import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { hasSymlinkBelowRoot } from './filesystem-symlink-ancestor'
+import { findDeepestSymlinkBelowRoot } from './filesystem-symlink-ancestor'
 
-describe('hasSymlinkBelowRoot', () => {
+describe('findDeepestSymlinkBelowRoot', () => {
   let base: string
 
   beforeEach(async () => {
-    base = await mkdtemp(join(tmpdir(), 'orca-symlink-ancestor-'))
+    base = await mkdtemp(join(tmpdir(), 'quirky-symlink-ancestor-'))
     await mkdir(join(base, 'outside', 'Tasks', 'sub'), { recursive: true })
     await mkdir(join(base, 'workspace', 'Documents', 'real'), { recursive: true })
     // Why junction: Windows creates it without admin rights; POSIX ignores the type.
@@ -26,19 +26,21 @@ describe('hasSymlinkBelowRoot', () => {
 
   it('finds a linked folder between the root and the path', async () => {
     const root = join(base, 'workspace')
-    await expect(hasSymlinkBelowRoot(root, join(root, 'Documents', 'Tasks'))).resolves.toBe(true)
-    await expect(hasSymlinkBelowRoot(root, join(root, 'Documents', 'Tasks', 'sub'))).resolves.toBe(
-      true
-    )
+    const link = join(root, 'Documents', 'Tasks')
+    await expect(findDeepestSymlinkBelowRoot(root, link)).resolves.toBe(link)
+    await expect(findDeepestSymlinkBelowRoot(root, join(link, 'sub'))).resolves.toBe(link)
   })
 
   it('ignores ordinary folders, including under a root that is itself a link', async () => {
     await expect(
-      hasSymlinkBelowRoot(join(base, 'workspace'), join(base, 'workspace', 'Documents', 'real'))
-    ).resolves.toBe(false)
+      findDeepestSymlinkBelowRoot(
+        join(base, 'workspace'),
+        join(base, 'workspace', 'Documents', 'real')
+      )
+    ).resolves.toBeNull()
     const linkedRoot = join(base, 'workspace-link')
     await expect(
-      hasSymlinkBelowRoot(linkedRoot, join(linkedRoot, 'Documents', 'real'))
-    ).resolves.toBe(false)
+      findDeepestSymlinkBelowRoot(linkedRoot, join(linkedRoot, 'Documents', 'real'))
+    ).resolves.toBeNull()
   })
 })

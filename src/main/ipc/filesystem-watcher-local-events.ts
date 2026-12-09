@@ -4,7 +4,8 @@ import type { FsChangeEvent, FsChangedPayload } from '../../shared/filesystem-en
 import { watchBatchFlushDelayMs } from '../../shared/filesystem-watch-batch-window'
 import { MAX_BATCHED_WATCHER_EVENTS, queueWatcherEvents } from './filesystem-watcher-event-batch'
 // Why: suppress high-churn dirs at the watcher level (separate from the File Explorer display filter, which only hides rows).
-import { WATCHER_IGNORE_DIRS, buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { WATCHER_IGNORE_DIRS } from '../../shared/watcher-ignore-dirs'
 import type { WatchedRoot } from './filesystem-watcher-lifecycle-state'
 import { subscribeViaWatcherProcess } from './parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'

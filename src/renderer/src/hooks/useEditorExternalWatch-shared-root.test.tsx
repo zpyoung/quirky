@@ -89,7 +89,7 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
   let previousApi: unknown
   let emitFsChanged: (payload: unknown) => void
   let watchWorktree: ReturnType<typeof vi.fn>
-  let hasSymlinkBelowRoot: ReturnType<typeof vi.fn>
+  let findDeepestSymlinkBelowRoot: ReturnType<typeof vi.fn>
   let reloads: string[]
   const onReload = (event: Event): void => {
     if (event instanceof CustomEvent) {
@@ -110,12 +110,12 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
     harness.setExternalMutation.mockClear()
     previousApi = (window as unknown as { api?: unknown }).api
     watchWorktree = vi.fn().mockResolvedValue(undefined)
-    hasSymlinkBelowRoot = vi.fn().mockResolvedValue(false)
+    findDeepestSymlinkBelowRoot = vi.fn().mockResolvedValue(null)
     ;(window as unknown as { api: unknown }).api = {
       fs: {
         watchWorktree,
         unwatchWorktree: vi.fn().mockResolvedValue(undefined),
-        hasSymlinkBelowRoot,
+        findDeepestSymlinkBelowRoot,
         onFsChanged: vi.fn((listener: (payload: unknown) => void) => {
           emitFsChanged = listener
           return vi.fn()
@@ -197,7 +197,7 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
       connectionId: undefined,
       runtimeEnvironmentId: null
     }
-    hasSymlinkBelowRoot.mockResolvedValue(true)
+    findDeepestSymlinkBelowRoot.mockResolvedValue('/w/Documents/Tasks')
     harness.openFiles.push({
       ...tab('wt', 'Documents/Tasks/progress.md'),
       filePath: '/w/Documents/Tasks/progress.md'
