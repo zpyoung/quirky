@@ -18,6 +18,7 @@ import type {
   RestCheckRun,
   RestCommitStatus
 } from './pr-checks-graphql-query'
+import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
 import { nullableString, nullableNumber, parseActionsRunId } from './check-detail-field-mapping'
 export function isGraphQLCheckRunContext(
   context: GraphQLStatusCheckContext
@@ -141,7 +142,10 @@ export function mapGraphQLPRChecksResponse(
     return []
   }
 
-  const contexts = commit.statusCheckRollup?.contexts?.nodes ?? []
+  const { contexts, suites } = withoutSupersededCheckRuns(
+    commit.statusCheckRollup?.contexts?.nodes ?? [],
+    commit.checkSuites?.nodes ?? []
+  )
   const checkRunContexts = contexts.filter(isGraphQLCheckRunContext)
   const checkRuns = checkRunContexts
     .map(mapGraphQLCheckRunContext)
@@ -159,7 +163,7 @@ export function mapGraphQLPRChecksResponse(
       .map(mapGraphQLStatusContext)
       .filter((check): check is PRCheckDetail => check !== null)
   )
-  const pendingApprovalChecks = (commit.checkSuites?.nodes ?? [])
+  const pendingApprovalChecks = suites
     .filter((suite) => suite.conclusion?.toLowerCase() === 'action_required')
     .filter((suite) => {
       const suiteId = nullableNumber(suite.databaseId)

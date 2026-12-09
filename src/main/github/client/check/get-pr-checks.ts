@@ -9,13 +9,7 @@ import { mapCheckStatus, mapCheckConclusion } from '../../mappers'
 import { noteRepositoryRateLimitSpend } from '../../rate-limit'
 import type { GhExecOptions } from './../github-exec-scope'
 import { assertRateLimitBudget } from './../lookup/pr-lookup-rate-limit'
-import {
-  PR_CHECKS_ROLLUP_QUERY,
-  type GraphQLPRChecksResponse,
-  type RestCheckRun,
-  type RestCommitStatus,
-  type RestCheckSuite
-} from './pr-checks-graphql-query'
+import type { RestCheckRun, RestCommitStatus, RestCheckSuite } from './pr-checks-graphql-query'
 import {
   mapRestCheckRun,
   mapRestCommitStatus,
@@ -25,6 +19,7 @@ import {
   getPendingApprovalCheckSuiteUrl
 } from './pr-checks-response-mapping'
 import { parseActionsRunId } from './check-detail-field-mapping'
+import { readGraphQLPRChecks } from './pr-check-graphql-read'
 export async function getPRChecksViaRestFallback(
   ownerRepo: GitHubApiRepository,
   headSha: string | undefined,
@@ -185,28 +180,9 @@ async function readPRChecks(
     if (canUseGraphQLRollup) {
       await acquire()
       try {
-        // Why: --cache 60s saves rate-limit budget during polling; explicit refresh skips it for fresh data.
-        const cacheArgs = options?.noCache ? [] : ['--cache', '60s']
-        const { stdout } = await ghExecFileAsync(
-          [
-            'api',
-            'graphql',
-            ...cacheArgs,
-            '-f',
-            `owner=${ownerRepo.owner}`,
-            '-f',
-            `repo=${ownerRepo.repo}`,
-            '-F',
-            `pr=${prNumber}`,
-            '-f',
-            `query=${PR_CHECKS_ROLLUP_QUERY}`
-          ],
-          ghOptions
-        )
-        noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
         const checks = mapGraphQLPRChecksResponse(
           ownerRepo,
-          JSON.parse(stdout) as GraphQLPRChecksResponse
+          await readGraphQLPRChecks(ownerRepo, prNumber, ghOptions, Boolean(options?.noCache))
         )
         if (checks !== null) {
           return checks
