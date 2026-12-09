@@ -9,7 +9,6 @@ import {
   appendPendingNativeChatImages,
   type PendingNativeChatImage
 } from './mobile-native-chat-image-attachment'
-import { NO_NATIVE_CHAT_IMAGE_ATTACHMENTS } from './mobile-native-chat-image-scope-state'
 import {
   MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS,
   pasteMobileNativeChatImagePaths
@@ -48,6 +47,7 @@ type Args = {
   readonly scopeKey: string | null
   /** The native-chat input lease is ready — same gate `handleNativeChatSend` uses. */
   readonly enabled: boolean
+  readonly queueOffline?: boolean
   readonly showToast: ShowToast
   /** Send failures go to the composer's inline banner, not the toast — the same
    *  channel the controller's own rejections use, so one failure paints once. */
@@ -93,6 +93,7 @@ export type MobileNativeChatImageAttachments = {
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
+const NO_NATIVE_CHAT_IMAGE_ATTACHMENTS: PendingNativeChatImage[] = []
 const storedImagesSchema = z.array(z.object({
   id: z.string(), path: z.string(), previewUri: z.string()
 }))
@@ -115,6 +116,7 @@ export function useMobileNativeChatImageAttachments({
   structuredNativeChat,
   files = NO_FILES,
   onFilesSent,
+  queueOffline = false,
   readSeededLaunchDraft,
   onAttachSuccess,
   onError,
@@ -191,8 +193,8 @@ export function useMobileNativeChatImageAttachments({
               file.path === null ? [] : [{ kind: 'file' as const, id: file.id, path: file.path }]
             )
           : []
-        if (structuredNativeChat && pendingImages.length + storedFiles.length > 0 && scope) {
-          if (connState === 'connected' && (!client || !enabled)) {
+        if ((structuredNativeChat || queueOffline) && pendingImages.length + storedFiles.length > 0 && scope) {
+          if (connState === 'connected' ? !client || !enabled : !queueOffline) {
             onError?.()
             onSendError('Message not sent (disconnected)')
             return false
@@ -216,7 +218,7 @@ export function useMobileNativeChatImageAttachments({
           // otherwise glue the stale image paste onto this message. Best-effort —
           // on failure the marker stays set and the text must not be submitted.
           const staleTerminal = activeHandleRef.current
-          if (connState === 'connected' && staleTerminal && isMobileNativeChatInputStale(staleTerminal)) {
+          if ((!queueOffline || connState === 'connected') && staleTerminal && isMobileNativeChatInputStale(staleTerminal)) {
             // Why: the heal is itself a terminal.send, so without the input lease it
             // can only be rejected — which used to latch the marker and fail every
             // later send with a bare "Message not sent" (#10681). Gate it like the
@@ -336,6 +338,7 @@ export function useMobileNativeChatImageAttachments({
       agent,
       deviceTokenRef,
       enabled,
+      queueOffline,
       files,
       onError,
       onFilesSent,

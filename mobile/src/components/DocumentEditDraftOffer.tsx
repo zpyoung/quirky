@@ -36,4 +36,3 @@ const styles = themedStyleSheet(() => ({
   label: { flex: 1, color: colors.textMuted },
   action: { color: colors.textPrimary, paddingVertical: spacing.sm }
 }))
-EOF

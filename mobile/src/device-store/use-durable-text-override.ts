@@ -22,4 +22,3 @@ export function useDurableTextOverride(
   }, [fields, initial, scope])
   return [text ?? initial, setText]
 }
-EOF

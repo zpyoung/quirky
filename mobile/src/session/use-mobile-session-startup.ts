@@ -56,6 +56,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     sessionTabActionSheetKeyboardHideSubRef.current?.remove()
     sessionTabActionSheetKeyboardHideSubRef.current = null
     clearTerminalCache()
+    activeSessionTabIdRef.current = null
     activeHandleRef.current = null
     activeSessionTabTypeRef.current = null
     pendingSelectionRef.current = null
@@ -78,6 +79,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     setTerminals([])
     terminalsRef.current = []
     setSessionTabs([])
+    sessionTabsRef.current = []
     setActiveSessionTabId(null)
     clearPendingLiveInputCommit()
     setMarkdownDocs(new Map())

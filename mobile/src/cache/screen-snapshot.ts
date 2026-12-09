@@ -34,4 +34,3 @@ export function saveScreenSnapshot(hostId: string, key: string, data: unknown, s
     }
   })
 }
-EOF

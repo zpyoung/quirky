@@ -254,9 +254,9 @@ export function useMobileNativeChatController(args: {
     onSendError
   })
 
-  const chatOffline = showNativeChat && connState !== 'connected'
+  const chatOffline = showNativeChat && connState !== 'connected' && connState !== 'auth-failed'
   const chatOutbox = useMobileChatOutbox({
-    key: showNativeChat ? promptScopeKey : null,
+    key: showNativeChat && connState !== 'auth-failed' ? promptScopeKey : null,
     offline: chatOffline,
     canDrain: showNativeChat && inputSendable && nativeChatSession.status === 'ready' &&
       (activeChatStructured || (!nativeChatDetectedAsk && !legacyNativeChatPermission && !legacyQuestion)),
@@ -270,7 +270,7 @@ export function useMobileNativeChatController(args: {
           undefined,
           entry.attachments
         )
-      : handleNativeChatSendQueued(entry.text),
+      : handleNativeChatSendQueued(entry.text, entry.attachments),
     appendDraft: appendComposerText,
     onSendError
   })

@@ -96,6 +96,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
       getActiveWorktreeConnectionId,
       beforeTerminalSend: flushPendingLiveInputBeforeAttachmentSend,
       nativeChatBaseSend: nativeChatController.handleNativeChatSendWithOutcome,
+      ...(nativeChatController.nativeChatOffline ? { queueOffline: true } : {}),
       structuredNativeChat,
       nativeChatSessionId,
       readSeededLaunchDraft: nativeChatController.readSeededLaunchDraft,

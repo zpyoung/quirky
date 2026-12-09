@@ -6,4 +6,3 @@ export const taskListSnapshotSchema = salvagingArray(z.object({
 }))
 
 export type TaskListSnapshotRow = z.infer<typeof taskListSnapshotSchema>[number]
-EOF

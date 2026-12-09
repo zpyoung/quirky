@@ -10,4 +10,3 @@ export function emitAppLeavingForeground(): void {
     listener()
   }
 }
-EOF

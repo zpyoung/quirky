@@ -67,4 +67,3 @@ export function createDeviceDraft<T>(args: {
     }
   }
 }
-EOF

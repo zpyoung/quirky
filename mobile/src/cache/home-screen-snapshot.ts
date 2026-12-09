@@ -17,4 +17,3 @@ export const homeWorktreeInfoSchema = z.object({
   catalogUnavailable: z.boolean().optional().catch(undefined),
   staleCounts: z.boolean().optional().catch(undefined)
 })
-EOF

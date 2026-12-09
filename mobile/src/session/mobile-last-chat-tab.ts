@@ -19,4 +19,3 @@ export async function readLastChatTab(hostId: string, worktreeId: string): Promi
     ? { ...tab.data, agent: tab.data.agent, type: 'agent-session', isActive: true }
     : null
 }
-EOF

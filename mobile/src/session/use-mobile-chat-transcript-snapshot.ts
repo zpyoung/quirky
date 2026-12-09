@@ -90,4 +90,3 @@ export function useMobileChatTranscriptSnapshot(args: {
     ? { session: { ...session, messages: stored.messages, hasMore: false, readFailedFinally: false }, savedAt: stored.at }
     : { session, savedAt: null }
 }
-EOF

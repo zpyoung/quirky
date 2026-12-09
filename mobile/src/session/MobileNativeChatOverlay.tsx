@@ -144,7 +144,8 @@ export function MobileNativeChatOverlay({
   })
   const trayWithAccessory = useMemo(
     () =>
-      composerAccessory || controller.nativeChatOutbox?.cards.length || controller.nativeChatSavedAt != null
+      composerAccessory || controller.nativeChatOffline || controller.nativeChatOutbox?.cards.length ||
+        controller.nativeChatSavedAt != null
         ? {
             ...composerTray,
             content: (
@@ -161,7 +162,7 @@ export function MobileNativeChatOverlay({
             )
           }
         : composerTray,
-    [composerAccessory, composerTray, controller.nativeChatOutbox, controller.nativeChatSavedAt]
+    [composerAccessory, composerTray, controller.nativeChatOffline, controller.nativeChatOutbox, controller.nativeChatSavedAt]
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
@@ -259,6 +260,7 @@ export function MobileNativeChatOverlay({
                     onMicPressIn={onMicPressIn}
                     onMicPressOut={onMicPressOut}
                     inputLockReason={controller.nativeChatOffline ? null : inputLockReason}
+                    queueOffline={controller.nativeChatOffline}
                     sendErrorMessage={sendErrorMessage}
                     onClearSendError={onClearSendError}
                     filePaths={controller.nativeChatFilePaths}

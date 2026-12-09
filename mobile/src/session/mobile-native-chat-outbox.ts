@@ -43,4 +43,3 @@ export function createChatDraftStorage(key: string, args: {
     }
   })
 }
-EOF

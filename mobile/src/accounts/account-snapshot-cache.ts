@@ -20,4 +20,3 @@ export async function readAccountsSnapshot(hostId: string) {
   }
   return null
 }
-EOF

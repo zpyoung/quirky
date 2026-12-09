@@ -36,6 +36,8 @@ const liveSends = new Set<string>()
 export type MobileChatOutboxControls = {
   send: Send
   cards: readonly MobileChatOutboxMessage[]
+  offline: boolean
+  sessionId: string | null
   resume: (id: string) => void
   discard: (id: string) => void
   edit: (entry: MobileChatOutboxMessage) => void
@@ -147,6 +149,8 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
 
   return {
     send,
+    offline: args.offline,
+    sessionId,
     cards: liveSends.size > 0 ? entries.filter((entry) => !liveSends.has(entry.id)) : entries,
     resume: (id: string) => {
       if (key) {
@@ -170,4 +174,3 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
     }
   }
 }
-EOF

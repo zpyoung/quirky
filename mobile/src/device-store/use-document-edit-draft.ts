@@ -94,4 +94,3 @@ export function useDocumentEditDraft({ hostId, documentId, base, content, editab
     }
   }
 }
-EOF
