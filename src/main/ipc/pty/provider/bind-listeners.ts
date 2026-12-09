@@ -32,7 +32,6 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       // Before the window check: a headless host has no window, only remote streams.
       publishPtyEndpointLoss(payload.id)
       session.runtime?.notePtyEndpointLoss(payload.id)
-      session.runtime?.notePtyEndpointLoss(payload.id)
       if (
         !session.mainWindow ||
         session.mainWindow.isDestroyed() ||
