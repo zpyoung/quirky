@@ -5,6 +5,8 @@ import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard
 import {
   cmdJPaletteTokenScore,
   isCmdJPaletteQueryOverTokenLimit,
+  isCmdJPaletteShortQueryAllowed,
+  keepShortQueryTitleMatches,
   normalizeCmdJPaletteQuery,
   uniqueCmdJPaletteQueryTokens,
   uniqueNormalizedCmdJPaletteKeywords
@@ -269,7 +271,10 @@ export function rankCmdJMiddleResults({
     return []
   }
   const normalizedQuery = normalizeCmdJPaletteQuery(query)
-  if (normalizedQuery.length < 2 || isCmdJPaletteQueryOverTokenLimit(normalizedQuery)) {
+  if (
+    (normalizedQuery.length < 2 && !isCmdJPaletteShortQueryAllowed(normalizedQuery)) ||
+    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
+  ) {
     return []
   }
   const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
@@ -278,7 +283,7 @@ export function rankCmdJMiddleResults({
   const actionVerbKeywords = actions.flatMap((action) => action.verbKeywords)
   const settingsConfigKeywords = settings.flatMap((setting) => setting.configKeywords)
 
-  return [...settings, ...actions]
+  return keepShortQueryTitleMatches(normalizedQuery, [...settings, ...actions])
     .map((candidate) =>
       rankingForCandidate(
         normalizedQuery,
@@ -290,5 +295,9 @@ export function rankCmdJMiddleResults({
     )
     .filter((entry): entry is RankedResult => entry !== null)
     .sort(compareRanked)
-    .map((entry) => ({ ...entry.result, qualityClass: middleRuleQualityClass(entry.rule) }))
+    .map((entry) => ({
+      ...entry.result,
+      qualityClass:
+        normalizedQuery.length === 1 ? 'partial-evidence' : middleRuleQualityClass(entry.rule)
+    }))
 }

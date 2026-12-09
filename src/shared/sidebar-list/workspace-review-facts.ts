@@ -29,7 +29,7 @@ export type PRCacheView<T extends CachedPR = CachedPR> = Readonly<
   Record<string, { data: T | null } | undefined>
 >
 
-/** A worktree's PR as the cache holds it, minus a PR the user unlinked. */
+/** Cached PR for the workspace branch, excluding one the user unlinked. */
 export function readWorkspaceReviewPR<T extends CachedPR>(
   worktree: Pick<Worktree, 'branch' | 'linkedPR' | 'suppressedGitHubPR'>,
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> | undefined,

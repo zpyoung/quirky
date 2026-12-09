@@ -27,6 +27,8 @@ import type {
   WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
+import { prepareFolderWorkspaceSetup } from '../folder-workspace-hooks'
+import { startRuntimeLocalWorktreeTerminals } from './runtime-local-worktree-terminal-startup'
 
 type RuntimeFolderWorktreeCreateDeps = {
   store: RuntimeStore
@@ -38,6 +40,7 @@ type RuntimeFolderWorktreeCreateDeps = {
   ) => Promise<RuntimeTerminalCreate>
   pasteDraft: (handle: string, draft: WorktreeStartupDraftPaste) => void
   sendFollowup: (handle: string, followup: WorktreeStartupFollowup) => void
+  provision: Parameters<typeof startRuntimeLocalWorktreeTerminals>[0]['ports']['provision']
   invalidateResolvedWorktrees: () => void
   notifyWorktreesChanged: (repoId: string) => void
   emitCreated: (event: {
@@ -49,7 +52,7 @@ type RuntimeFolderWorktreeCreateDeps = {
   activate: (
     repoId: string,
     worktreeId: string,
-    setup?: undefined,
+    setup?: CreateWorktreeResult['setup'],
     startup?: WorktreeStartupLaunch,
     providesInitialSurface?: boolean
   ) => void
@@ -137,12 +140,65 @@ export async function createRuntimeFolderWorktree(args: {
     path: worktree.path,
     branch: worktree.branch
   })
+  const savedApprovals = deps.store.getUI?.().trustedQuirkyHooks
+  const prepared = await prepareFolderWorkspaceSetup({
+    repo,
+    workspace: { id: worktree.id, name: worktree.displayName, path: worktree.path, portBlock },
+    decision: request.runHooks ? 'run' : request.setupDecision,
+    runInProcess:
+      !deps.ptySpawnAvailable &&
+      (request.runHooks === true || request.cliProvenance?.kind === 'created-by-cli'),
+    approval: {
+      explicit:
+        request.runHooks === true ||
+        (request.cliProvenance?.kind === 'created-by-cli' && request.setupDecision === 'run'),
+      contentHash: request.approvedSetupHash,
+      trusted: savedApprovals,
+      uniqueRepoId: Boolean(
+        savedApprovals && deps.store.getRepos().filter((row) => row.id === repo.id).length === 1
+      )
+    }
+  })
   const shouldActivate = request.activate === true || request.runHooks === true
-  let warning: string | undefined
+  let warning = prepared.warning
+  let returnedSetup = prepared.setup
+  let setupReceipt: CreateWorktreeResult['setupReceipt']
   let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Switch point: main starts the agent even with no terminal service, so its pane shows why not.
-  if (args.startup && (deps.ptySpawnAvailable || QUIRKY_LAYOUT_OWNER_IS_MAIN)) {
+  if (prepared.setup) {
+    const started = await startRuntimeLocalWorktreeTerminals({
+      ...args,
+      worktree,
+      setup: prepared.setup,
+      request: { ...request, awaitTerminalProvisioning: true },
+      ports: {
+        ...deps,
+        canSpawn: deps.ptySpawnAvailable,
+        activate: (repoId, id, startup, failedSetup, _defaultTabs, providesInitialSurface) =>
+          deps.activate(repoId, id, failedSetup, startup, providesInitialSurface)
+      }
+    })
+    warning = started.warning
+    returnedSetup = started.returnedSetup
+    setupReceipt = {
+      requested: request.runHooks ? 'run' : (request.setupDecision ?? 'inherit'),
+      hookFound: true,
+      startupPolicy: prepared.setup.waitForAgentStartup ? 'wait-for-setup' : 'start-immediately',
+      state: started.didSpawnSetup ? 'running' : 'spawn_failed',
+      ...(started.setupTerminalHandle ? { terminalHandle: started.setupTerminalHandle } : {})
+    }
+    if (started.didSpawnStartup) {
+      startupTerminal = {
+        spawned: true,
+        handle: started.startupTerminalHandle ?? undefined,
+        tabId: started.startupTerminalTabId ?? undefined,
+        paneKey: started.startupTerminalPaneKey ?? undefined,
+        ptyId: started.startupTerminalPtyId ?? undefined,
+        surface: 'background'
+      }
+    }
+  } else if (args.startup && (deps.ptySpawnAvailable || QUIRKY_LAYOUT_OWNER_IS_MAIN)) {
     try {
       const launchRuntime = args.startupLaunchRuntime
       if (launchRuntime instanceof Error && !QUIRKY_LAYOUT_OWNER_IS_MAIN) {
@@ -188,7 +244,7 @@ export async function createRuntimeFolderWorktree(args: {
       console.warn(`[worktree-create] ${warning}`)
     }
   }
-  if (shouldActivate) {
+  if (!prepared.setup && shouldActivate) {
     deps.activate(
       repo.id,
       worktree.id,
@@ -203,6 +259,7 @@ export async function createRuntimeFolderWorktree(args: {
     )
   }
   if (
+    !prepared.setup &&
     (!shouldActivate || deps.provisionInBackground?.() === true) &&
     deps.ptySpawnAvailable &&
     shouldSeedWorktreePrimaryTerminal({
@@ -237,6 +294,8 @@ export async function createRuntimeFolderWorktree(args: {
         isMainWorktree: worktree.isMainWorktree
       }
     },
+    ...(returnedSetup ? { setup: returnedSetup } : {}),
+    ...(setupReceipt ? { setupReceipt } : {}),
     ...(startupTerminal ? { startupTerminal } : {}),
     ...(warning ? { warning } : {}),
     ...(portBlock === null && isPortRangeExhausted(deps.store)

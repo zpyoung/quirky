@@ -174,7 +174,7 @@ describe('worktree removal against the real Git binary', () => {
     expect(await git(['branch', '--list', 'feature'], repoPath)).toContain('feature')
   })
 
-  it('prunes a proven malformed registration while retaining checkout files and its branch', async () => {
+  it('refuses a malformed registration whose path exists and keeps files, branch and admin record', async () => {
     const markerPath = join(worktreePath, '.git')
     const marker = await readFile(markerPath, 'utf8')
     const adminPath = marker.trim().replace(/^gitdir: /, '')
@@ -189,35 +189,73 @@ describe('worktree removal against the real Git binary', () => {
     }
     expect(await isPrunableGitFileWorktree(row)).toBe(true)
 
-    const result = await removeStaleLocalWorktreeRegistration({
-      canonicalWorktreePath: row.path,
-      repoPath,
-      localWorktreeGitOptions: {},
-      registeredWorktree: row,
-      deleteBranch: true
-    })
+    await expect(
+      removeStaleLocalWorktreeRegistration({
+        canonicalWorktreePath: row.path,
+        repoPath,
+        localWorktreeGitOptions: {},
+        registeredWorktree: row,
+        deleteBranch: true
+      })
+    ).rejects.toThrow(/git worktree repair.*git worktree prune/)
 
-    expect(result).toEqual({ preservedBranch: { branchName: 'feature', head: row.head } })
     expect(await readFile(markerPath, 'utf8')).toBe(marker)
     expect(await readFile(join(worktreePath, 'untracked.txt'), 'utf8')).toBe('keep this work\n')
     expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${row.head}\n`)
-    expect(await isRegistered(markerPath)).toBe(false)
+    expect(await isRegistered(markerPath)).toBe(true)
+    expect(existsSync(adminPath)).toBe(true)
+  })
+
+  it('unregisters only the requested missing worktree and keeps its branch', async () => {
+    const otherPath = join(workspaceRoot, 'repo', 'other-feature')
+    await git(['worktree', 'add', '-q', otherPath, '-b', 'other-feature'], repoPath)
+    const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+    const otherAdminPath = (await readFile(join(otherPath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+    await removeTree(worktreePath)
+    await removeTree(otherPath)
+    const row = (await listWorktreesStrict(repoPath)).find((entry) =>
+      areWorktreePathsEqual(entry.path, worktreePath)
+    )
+    if (!row) {
+      throw new Error('Missing stale registration')
+    }
+
+    await expect(
+      removeStaleLocalWorktreeRegistration({
+        canonicalWorktreePath: row.path,
+        repoPath,
+        localWorktreeGitOptions: {},
+        registeredWorktree: row,
+        deleteBranch: true
+      })
+    ).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head: row.head }
+    })
+    expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${row.head}\n`)
+    expect(await isRegistered(worktreePath)).toBe(false)
     expect(existsSync(adminPath)).toBe(false)
+    expect(await isRegistered(otherPath)).toBe(true)
+    expect(existsSync(otherAdminPath)).toBe(true)
   })
 
   it('sweeps trash an older release left behind', async () => {
-    const stalePath = join(
-      workspaceRoot,
-      'repo',
-      WORKTREE_TRASH_DIR_NAME,
-      'wt-1700000000000-deadbeef'
-    )
+    const staleName = 'wt-1700000000000-deadbeef'
+    const stalePath = join(workspaceRoot, 'repo', WORKTREE_TRASH_DIR_NAME, staleName)
+    const livePath = join(worktreePath, WORKTREE_TRASH_DIR_NAME, staleName)
     await mkdir(join(stalePath, 'node_modules'), { recursive: true })
+    await mkdir(livePath, { recursive: true })
+    await writeFile(join(livePath, 'keep.txt'), 'live\n')
 
-    await sweepStaleWorktreeTrash([workspaceRoot])
+    await sweepStaleWorktreeTrash([workspaceRoot, join(workspaceRoot, 'repo')])
 
     expect(existsSync(stalePath)).toBe(false)
-    expect(existsSync(worktreePath)).toBe(true)
+    expect(await readFile(join(livePath, 'keep.txt'), 'utf8')).toBe('live\n')
   })
 })
 

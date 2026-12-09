@@ -9,6 +9,7 @@ import {
   normalizeWorktreeVisibilitySourcePreferences
 } from '../worktree/visibility-sources'
 import { normalizeDictationTerms } from '../speech/dictation/dictation-dictionary'
+import { RepoWorkspaceCleanupPolicyParam } from './workspace-cleanup-policy-params'
 import { OptionalFiniteNumber, OptionalString } from './rpc-param-primitives'
 import { editorFormatterSchema } from '../editor-formatter'
 
@@ -91,9 +92,11 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
         .transform((value) => normalizeWorktreeVisibilitySourcePreferences(value))
         .optional(),
       externalWorktreeDiscoverySuppressedAt: z.number().finite().nullable().optional(),
+      hiddenAt: z.number().finite().nullable().optional(),
       projectGroupId: OptionalString.nullable().optional(),
       projectGroupOrder: OptionalFiniteNumber,
-      sourceControlAi: RepoSourceControlAiOverrides
+      sourceControlAi: RepoSourceControlAiOverrides,
+      workspaceCleanupPolicy: RepoWorkspaceCleanupPolicyParam.optional()
     })
   })
 }

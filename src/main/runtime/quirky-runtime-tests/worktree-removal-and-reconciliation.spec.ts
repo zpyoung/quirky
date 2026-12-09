@@ -389,7 +389,8 @@ describe('QuirkyRuntimeService', () => {
         'runtime-wsl',
         'origin/main',
         { wslDistro: 'Ubuntu' },
-        expect.any(Function)
+        expect.any(Function),
+        true
       )
       // Why: the lazy adoption callback is only invoked when the conflict probe
       // sees a local ref, so drive it here to prove adoption also routes via WSL.

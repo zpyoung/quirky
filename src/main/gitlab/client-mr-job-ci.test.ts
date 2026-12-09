@@ -124,6 +124,7 @@ describe('gitlab client — MR operations', () => {
         ok: true,
         job: {
           id: 100,
+          projectRef: { host: 'git.internal', path: 'g/p' },
           pipelineId: 50,
           name: 'test',
           stage: 'test',

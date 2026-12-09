@@ -59,7 +59,7 @@ export async function updateIssue(
       const cmd = updates.state === 'closed' ? 'close' : 'reopen'
       await glabExecFileAsync(['issue', cmd, String(issueNumber), '-R', repoFlag], {
         ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-        ...glabHostEnvOptions(projectRef, connectionId)
+        ...glabHostEnvOptions(projectRef)
       })
     } catch (err) {
       // Why: glab exits 0 for an issue already in the target state, so every failure is real.
@@ -125,7 +125,7 @@ export async function updateIssue(
     try {
       await glabExecFileAsync(editArgs, {
         ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-        ...glabHostEnvOptions(projectRef, connectionId)
+        ...glabHostEnvOptions(projectRef)
       })
     } catch (err) {
       const stderr = err instanceof Error ? err.message : String(err)

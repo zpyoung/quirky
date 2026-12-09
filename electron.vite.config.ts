@@ -22,6 +22,11 @@ const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'tldts',
   'smol-toml',
   'fflate',
+  // Jira Cloud publishing parses Markdown into ADF in main; these ESM-only packages must be bundled.
+  'unified',
+  'remark-parse',
+  'remark-gfm',
+  'remark-cjk-friendly',
   // Why: Windows NSIS deploys app.asar before external resources; bootstrap must
   // not race the later resources/node_modules copy.
   'zod'

@@ -8,6 +8,7 @@ import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspa
 import { DiffCommentSchema } from '../../../shared/diff-comment-schema'
 import { UNREAD_SOURCES } from '../../../shared/worktree/unread-source'
 import { normalizeExecutionHostId } from '../../../shared/execution-host'
+import { ProjectGroupFolderScriptsSchema } from '../../../shared/rpc-contract/repo-params'
 
 export const ProjectGroupCreateArgs = z.object({
   name: z.string().min(1),
@@ -23,7 +24,9 @@ export const ProjectGroupUpdateArgs = z.object({
     name: z.string().optional(),
     isCollapsed: z.boolean().optional(),
     tabOrder: z.number().finite().optional(),
-    color: z.string().nullable().optional()
+    rootProjectOrder: z.number().finite().nullable().optional(),
+    color: z.string().nullable().optional(),
+    folderScripts: ProjectGroupFolderScriptsSchema.nullable().optional()
   })
 })
 
@@ -187,7 +190,12 @@ export const FolderWorkspaceUpdateArgs = z.object({
 })
 
 export const FolderWorkspaceSelectorArgs = z.object({
-  folderWorkspaceId: z.string().min(1)
+  folderWorkspaceId: z.string().min(1),
+  approvedArchiveHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  includeArchiveResult: z.boolean().optional()
 })
 
 export const FolderWorkspacePathStatusArgs = z.discriminatedUnion('scope', [

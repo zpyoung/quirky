@@ -25,6 +25,11 @@ import {
   holdStructuredLaunchPicksForRequest
 } from '@/lib/structured-agent-session-launch-registry-request-picks'
 import { isWebClientLocation } from '@/lib/web-client-location'
+import { narrowStructuredLaunchSeedOptions } from '../../../shared/native-chat-session-option-defaults'
+import {
+  agentLaunchOverridesToSessionOptionValues,
+  type AgentLaunchOverrides
+} from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 
 /** Opens a chat on a built-in engine when none is runnable, so its composer can say why. */
 const NO_ENGINE_PLACEHOLDER: TuiAgent = 'claude'
@@ -42,6 +47,7 @@ export type LaunchChatInNewTabArgs = {
   engine?: StructuredAgentId
   /** Wins over the saved New chats model; only meaningful with `engine`. */
   model?: string
+  launchOverrides?: AgentLaunchOverrides
   prompt?: string
   groupId?: string
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
@@ -116,8 +122,12 @@ export function openChatTab(
   }
   const draft = !args.prompt?.trim()
   const requestId = newAgentLaunchRequestId()
-  if (resolved.engine !== null && resolved.model) {
-    holdStructuredLaunchPicksForRequest(requestId, { model: resolved.model })
+  const picks = narrowStructuredLaunchSeedOptions({
+    ...(resolved.model ? { model: resolved.model } : {}),
+    ...agentLaunchOverridesToSessionOptionValues(args.launchOverrides)
+  })
+  if (resolved.engine !== null && picks) {
+    holdStructuredLaunchPicksForRequest(requestId, picks)
   }
   const launch = launchAgentInNewTab({
     requestId,

@@ -6,7 +6,7 @@ import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
 import {
   getWorkItemCountedTotalPages,
   isGitHubWorkItemsSshRemoteRequiredError,
-  sortWorkItemsByNumber,
+  sortWorkItemsByRecency,
   PER_REPO_FETCH_LIMIT
 } from '../../../../shared/work-items'
 import { getTaskSourceCacheScope } from '../../../../shared/task-source-context'
@@ -92,7 +92,10 @@ export const createWorkItemAggregateActions = (
         }
       })
     )
-    const merged = sortWorkItemsByNumber(perProjectResults.flat()).slice(0, displayLimit)
+    const merged = sortWorkItemsByRecency(perProjectResults.flat(), (item) => item).slice(
+      0,
+      displayLimit
+    )
     // Why: only claim global unavailability when every eligible source failed for a reachability reason; skipped SSH repos aren't GitHub sources here.
     const githubUnavailable =
       requestFailureCount > 0 &&
@@ -187,7 +190,10 @@ export const createWorkItemAggregateActions = (
         }
       })
     )
-    const merged = sortWorkItemsByNumber(perProjectResults.flat()).slice(0, displayLimit)
+    const merged = sortWorkItemsByRecency(perProjectResults.flat(), (item) => item).slice(
+      0,
+      displayLimit
+    )
     return { items: merged, failedCount, errorTypes }
   },
 

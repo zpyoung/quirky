@@ -9,7 +9,6 @@ import {
   electronMocks,
   ensurePathWithinWorkspaceMock,
   getDefaultTabsLaunch,
-  getEffectiveHooks,
   listWorktrees,
   shouldRunSetupForCreate
 } from '../quirky-runtime-test-mocks.spec'
@@ -23,6 +22,7 @@ import {
 } from '../quirky-runtime-test-fixtures.spec'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
+import { mockWorktreeSetupHook } from '../quirky-runtime-test-scenario-builders.spec'
 
 describe('QuirkyRuntimeService', () => {
   it('does not surface the new workspace when a background create opens Setup', async () => {
@@ -64,8 +64,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-bg-split-setup')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-bg-split-setup')
-    vi.mocked(getEffectiveHooks).mockReturnValue({ scripts: { setup: 'pnpm install' } })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm install')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
@@ -86,7 +85,8 @@ describe('QuirkyRuntimeService', () => {
     const result = await runtime.createManagedWorktree({
       repoSelector: 'id:repo-1',
       name: 'runtime-bg-split-setup',
-      setupDecision: 'run'
+      setupDecision: 'run',
+      approvedSetupHash
     })
 
     expect(activateWorktree).not.toHaveBeenCalled()
@@ -146,8 +146,7 @@ describe('QuirkyRuntimeService', () => {
     electronMocks.BrowserWindow.fromId.mockReturnValue({ isDestroyed: () => false })
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-active-split-setup')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-active-split-setup')
-    vi.mocked(getEffectiveHooks).mockReturnValue({ scripts: { setup: 'pnpm install' } })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm install')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
@@ -170,6 +169,7 @@ describe('QuirkyRuntimeService', () => {
       name: 'runtime-active-split-setup',
       activate: true,
       setupDecision: 'run',
+      approvedSetupHash,
       createdWithAgent: 'claude',
       startup: { command: 'claude' }
     })
@@ -226,9 +226,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-cli-setup-skip')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-cli-setup-skip')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: { setup: 'pnpm worktree:setup' }
-    })
+    mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(listWorktrees).mockResolvedValue([
       {
         path: '/tmp/workspaces/runtime-cli-setup-skip',
@@ -290,8 +288,9 @@ describe('QuirkyRuntimeService', () => {
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-branch-added-setup')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-branch-added-setup')
     // The main checkout has no setup hook; only the new worktree's quirky.yaml does.
-    vi.mocked(getEffectiveHooks).mockImplementation((_repo, worktreePath) =>
-      worktreePath ? { scripts: { setup: 'pnpm worktree:setup' } } : null
+    const approvedSetupHash = mockWorktreeSetupHook(
+      'pnpm worktree:setup',
+      '/tmp/workspaces/runtime-branch-added-setup'
     )
     // An `ask` repo: an undecided create throws, as the real policy check does.
     vi.mocked(shouldRunSetupForCreate).mockImplementation((_repo, decision) => {
@@ -314,6 +313,7 @@ describe('QuirkyRuntimeService', () => {
       repoSelector: 'id:repo-1',
       name: 'runtime-branch-added-setup',
       setupDecision: 'inherit',
+      approvedSetupHash,
       awaitTerminalProvisioning: true
     })
 

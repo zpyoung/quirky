@@ -119,8 +119,8 @@ function primaryRemoteSortKey(entry: GitRemoteEntry): number {
   return 2
 }
 
-export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | null {
-  const entries = parseGitRemoteVerboseOutput(stdout)
+function networkRemotesInPrimaryOrder(stdout: string) {
+  return parseGitRemoteVerboseOutput(stdout)
     .map((entry) => ({
       ...entry,
       canonicalKey: normalizeGitRemoteUrl(entry.url)
@@ -130,7 +130,10 @@ export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | nul
       const priority = primaryRemoteSortKey(left) - primaryRemoteSortKey(right)
       return priority === 0 ? left.name.localeCompare(right.name) : priority
     })
-  const selected = entries[0]
+}
+
+export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | null {
+  const selected = networkRemotesInPrimaryOrder(stdout)[0]
   return selected
     ? {
         canonicalKey: selected.canonicalKey,
@@ -138,4 +141,10 @@ export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | nul
         remoteUrl: selected.url
       }
     : null
+}
+
+/** The remote that plays origin's role when origin is missing or a local path, picked as project identity picks it. */
+export function deriveOriginStandInRemoteName(stdout: string): string | null {
+  const selected = networkRemotesInPrimaryOrder(stdout).find((entry) => entry.name !== 'upstream')
+  return selected && selected.name !== 'origin' ? selected.name : null
 }

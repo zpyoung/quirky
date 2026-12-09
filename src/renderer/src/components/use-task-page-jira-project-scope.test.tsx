@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { getProviderRuntimeContextKey } from '@/lib/provider-runtime-context'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { Repo } from '../../../shared/repo-types'
+import { clearJiraProjectOverrides } from './jira-project-override-session'
 import { useTaskPageJiraProjectScope } from './use-task-page-jira-project-scope'
 import { useTaskPageJiraListState } from './use-task-page-jira-list-state'
 import { useTaskPageStoreBindings } from './use-task-page-store-bindings'
@@ -70,6 +71,7 @@ function useComposedJiraListState() {
 }
 afterEach(() => {
   cleanup()
+  clearJiraProjectOverrides()
   useAppStore.setState(originalState, true)
   localStorage.removeItem('quirky.jira.has-workspace.v1')
 })
@@ -254,5 +256,33 @@ describe('repository-scoped Jira Tasks', () => {
     expect(result.current.jiraProjectFilter).toBeNull()
     expect(repo.defaultJiraProject).toEqual(project)
     expect(result.current.selectedJiraStatuses).toEqual(['Blocked'])
+  })
+})
+
+describe('persisted Jira project pick', () => {
+  const pickedProject = { id: '20', key: 'PICK', name: 'Picked', siteId: 'site-a' }
+  const renderScope = (repoValue: Repo) =>
+    renderHook(() =>
+      useTaskPageJiraProjectScope([repoValue], [repoValue], undefined, 'local', 'site-a')
+    )
+
+  it('keeps a pick, including All projects, after the Tasks page remounts', () => {
+    const first = renderScope(repo)
+    act(() => first.result.current.setJiraProjectFilter(pickedProject))
+    first.unmount()
+    expect(renderScope(repo).result.current.jiraProjectFilter).toEqual(pickedProject)
+    const second = renderScope(repo)
+    act(() => second.result.current.setJiraProjectFilter(null))
+    second.unmount()
+    expect(renderScope(repo).result.current.jiraProjectFilter).toBeNull()
+  })
+
+  it('drops the pick once the repo default changes in Settings', () => {
+    const first = renderScope(repo)
+    act(() => first.result.current.setJiraProjectFilter(pickedProject))
+    first.unmount()
+    const newDefault = { ...project, id: '30', key: 'NEW', name: 'New' }
+    const changed = { ...repo, defaultJiraProject: newDefault }
+    expect(renderScope(changed).result.current.jiraProjectFilter).toEqual(newDefault)
   })
 })

@@ -3,6 +3,7 @@ import {
   type DashboardSpawnAgentArgs
 } from '../../shared/dashboard-snapshot'
 import { isTuiAgent } from '../../shared/tui-agent-config'
+import { parseExecutionHostId } from '../../shared/execution-host'
 
 const MAX_ID_LENGTH = 4_096
 const MAX_AGENTS_PER_WORKTREE = 64
@@ -16,7 +17,53 @@ export function isDashboardSpawnAgentArgs(value: unknown): value is DashboardSpa
     return false
   }
   const args = value as Record<string, unknown>
-  return isBoundedId(args.worktreeId) && isTuiAgent(args.agent)
+  return (
+    isBoundedId(args.worktreeId) &&
+    isTuiAgent(args.agent) &&
+    (args.executionHostId === undefined ||
+      (isBoundedId(args.executionHostId) && parseExecutionHostId(args.executionHostId) !== null)) &&
+    validLaunchOverrides(args.launchOverrides)
+  )
+}
+
+function validLaunchOverrides(value: unknown): boolean {
+  if (value === undefined) {
+    return true
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const fields = Object.entries(value)
+  return fields.every(([field, contents]) => {
+    if (field === 'model') {
+      return (
+        contents === undefined ||
+        (typeof contents === 'string' &&
+          contents.length > 0 &&
+          contents.length <= 512 &&
+          !contents.includes('\0'))
+      )
+    }
+    if (field !== 'optionValues') {
+      return false
+    }
+    if (contents === undefined) {
+      return true
+    }
+    return (
+      contents !== null &&
+      typeof contents === 'object' &&
+      !Array.isArray(contents) &&
+      Object.entries(contents).every(([id, option]) =>
+        id === 'fastMode'
+          ? typeof option === 'boolean'
+          : ['effort', 'serviceTier', 'permissionMode'].includes(id) &&
+            typeof option === 'string' &&
+            option.length <= 128 &&
+            !option.includes('\0')
+      )
+    )
+  })
 }
 
 export function isDashboardLaunchOptions(value: unknown): boolean {

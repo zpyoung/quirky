@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { LoaderCircle } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
@@ -22,6 +23,7 @@ import {
   runtimeTargetEnvironmentId
 } from '@/runtime/runtime-client-target'
 import { getEnvironmentRuntimeContextKey } from '@/lib/provider-runtime-context'
+import { getJiraBoardColumnOrderScopeKey } from '@/components/task-page-jira-board-column-order'
 export function TaskPageJiraContent({
   model
 }: {
@@ -55,6 +57,7 @@ export function TaskPageJiraContent({
     toggleJiraColumn,
     displayedJiraIssues,
     displayedJiraStatusOrder,
+    displayedJiraProjectScope,
     sortedJiraIssues,
     setJiraConnectOpen,
     handleUseJiraItem,
@@ -128,7 +131,11 @@ export function TaskPageJiraContent({
         </div>
 
         <div
-          className="min-h-0 flex-1 overflow-auto scrollbar-sleek"
+          className={cn(
+            'min-h-0 flex-1 overflow-auto scrollbar-sleek',
+            // The board is capped at the visible height, so its horizontal scrollbar stays on screen.
+            jiraViewMode === 'board' && 'flex flex-col'
+          )}
           style={{
             scrollbarGutter: 'stable'
           }}
@@ -207,6 +214,11 @@ export function TaskPageJiraContent({
               sourceContext={jiraTaskSourceContext}
               target={boardTarget}
               scopeKey={boardScopeKey}
+              columnOrderScopeKey={getJiraBoardColumnOrderScopeKey(
+                jiraTaskSourceContext,
+                boardTarget,
+                displayedJiraProjectScope
+              )}
               onOpenIssue={openJiraDetailPage}
               onStartWorkspace={handleUseJiraItem}
               showSiteContext={selectedJiraSiteId === 'all'}

@@ -52,6 +52,7 @@ function desktopSectionRepo(repo: HostRepoCatalogRow): SectionRepo {
     path: repo.path ?? repo.id,
     executionHostId: getRepoExecutionHostId(repo),
     ...(repo.badgeColor ? { badgeColor: repo.badgeColor } : {}),
+    ...(repo.hiddenAt !== undefined ? { hiddenAt: repo.hiddenAt } : {}),
     ...(repo.repoIcon ? { repoIcon: repo.repoIcon } : {})
   }
 }

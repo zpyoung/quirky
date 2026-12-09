@@ -70,7 +70,7 @@ export function ProjectAssigneesCell({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
+      <PopoverContent className="popover-scroll-content scrollbar-sleek w-64 p-1" wheelScroll>
         <RepositoryEditorState owner={owner} repo={repo} loading={metadata.loading} />
         {owner && repo && !metadata.loading
           ? metadata.data.map((user) => {
@@ -143,7 +143,7 @@ export function ProjectLabelsCell({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
+      <PopoverContent className="popover-scroll-content scrollbar-sleek w-64 p-1" wheelScroll>
         <RepositoryEditorState owner={owner} repo={repo} loading={metadata.loading} />
         {owner && repo && !metadata.loading && metadata.data.length === 0 ? (
           <div className="px-2 py-1 text-xs text-muted-foreground">

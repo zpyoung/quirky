@@ -101,6 +101,7 @@ export type SectionRepo = ProjectSectionRepo & {
   repoIcon?: unknown
   projectGroupId?: string | null
   projectGroupOrder?: number
+  hiddenAt?: number
 }
 
 /** A workspace the host is still creating; the feed names only its project, null under its own header. */

@@ -22,7 +22,7 @@ function fixture(ptyId = PTY, connectionId: string | null = null, worktreeId = W
     tabs: [{ tabId: 'file-tab', worktreeId, title: '', activeLeafId: LEAF, layout: null }],
     leaves: [{ tabId: 'file-tab', worktreeId, leafId: LEAF, paneRuntimeId: 1, ptyId }]
   })
-  runtime['resolveWorktreeSelector'] = vi.fn().mockResolvedValue({ path: '/workspace' })
+  runtime['resolveWorkspaceSelector'] = vi.fn().mockResolvedValue({ path: '/workspace' })
   return { runtime, handle }
 }
 
@@ -39,7 +39,7 @@ describe('Kitty file execution-host ownership', () => {
     expect(await runtime.readKittyFile(handle, request, controller.signal)).toEqual({
       base64: 'aW1hZ2U='
     })
-    expect(runtime['resolveWorktreeSelector']).toHaveBeenCalledWith(`id:${WORKSPACE}`)
+    expect(runtime['resolveWorkspaceSelector']).toHaveBeenCalledWith(`id:${WORKSPACE}`)
     expect(readFile).toHaveBeenCalledWith(
       request,
       { workspacePath: '/workspace', wslDistro: 'Ubuntu' },
@@ -51,7 +51,7 @@ describe('Kitty file execution-host ownership', () => {
     'reads floating-terminal temporary files in namespace %s',
     async (distro) => {
       const { runtime, handle } = fixture(PTY, null, FLOATING_TERMINAL_WORKTREE_ID)
-      runtime['resolveWorktreeSelector'] = vi
+      runtime['resolveWorkspaceSelector'] = vi
         .fn()
         .mockRejectedValue(new Error('selector_not_found'))
       if (distro) {
@@ -60,7 +60,7 @@ describe('Kitty file execution-host ownership', () => {
       expect(await runtime.readKittyFile(handle, { path: '/tmp/image' })).toEqual({
         base64: 'aW1hZ2U='
       })
-      expect(runtime['resolveWorktreeSelector']).not.toHaveBeenCalled()
+      expect(runtime['resolveWorkspaceSelector']).not.toHaveBeenCalled()
       expect(readFile).toHaveBeenCalledWith(
         { path: '/tmp/image' },
         { workspacePath: null, wslDistro: distro },
@@ -71,7 +71,7 @@ describe('Kitty file execution-host ownership', () => {
 
   it('does not treat an unresolved project as a floating terminal', async () => {
     const { runtime, handle } = fixture()
-    runtime['resolveWorktreeSelector'] = vi.fn().mockRejectedValue(new Error('selector_not_found'))
+    runtime['resolveWorkspaceSelector'] = vi.fn().mockRejectedValue(new Error('selector_not_found'))
     await expect(runtime.readKittyFile(handle, { path: '/tmp/image' })).rejects.toThrow(
       'selector_not_found'
     )

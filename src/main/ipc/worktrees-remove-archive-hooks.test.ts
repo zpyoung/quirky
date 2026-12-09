@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   removeWorktreeLinkedPathsMock,
@@ -49,7 +53,11 @@ vi.mock('../providers/ssh-filesystem-dispatch', async () =>
 vi.mock('./worktree-symlinks', async () =>
   (await import('./worktrees-test-module-mocks')).worktreeSymlinksModuleMock()
 )
-vi.mock('../hooks', async () => (await import('./worktrees-test-module-mocks')).hooksModuleMock())
+const runResolvedHook = vi.hoisted(() => vi.fn())
+vi.mock('../hooks', async () => ({
+  ...(await import('./worktrees-test-module-mocks')).hooksModuleMock(),
+  runResolvedHook
+}))
 vi.mock('../setup-runner-script-text', async (importOriginal) =>
   (await import('./worktrees-test-module-mocks')).setupRunnerScriptTextModuleMock(
     (await importOriginal()) as Record<string, unknown>
@@ -127,6 +135,7 @@ describe('registerWorktreeHandlers', () => {
 
   beforeEach(() => {
     runtimeStub = setupWorktreeHandlers()
+    runResolvedHook.mockReset()
   })
 
   it('runs the archive hook on remove when skipArchive is not set', async () => {
@@ -348,9 +357,7 @@ describe('registerWorktreeHandlers', () => {
     expect(removeWorktreeMock).toHaveBeenCalled()
   })
 
-  // The folder-workspace path runs no archive hook at all (no Git removal step), so the gate has
-  // nothing to evaluate there. Pinned so a future hook added to that path is a deliberate change.
-  it('removes a folder workspace without consulting the archive hook', async () => {
+  it('leaves shared folder scripts unexecuted for callers without an approved hash', async () => {
     const repo = {
       id: 'repo-folder',
       path: '/workspace/folder-project',
@@ -363,19 +370,61 @@ describe('registerWorktreeHandlers', () => {
     store.getRepos.mockReturnValue([repo])
     store.getRepo.mockReturnValue(repo)
     getEffectiveHooksMock.mockReturnValue({ scripts: { archive: 'exit 23' } })
-    runHookMock.mockResolvedValue({
-      success: false,
-      output: 'boom',
-      exitCode: 23
-    })
 
     const result = await removeWorktreeViaIpc({
       worktreeId: 'repo-folder::/workspace/folder-project/nested'
     })
 
-    expect(result).toEqual({ catalogVersion: anyCatalogVersion })
-    expect(runHookMock).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      archiveHookSkipped: { reason: 'skipped' },
+      catalogVersion: anyCatalogVersion
+    })
+    expect(runResolvedHook).not.toHaveBeenCalled()
     expect(removeWorktreeMock).not.toHaveBeenCalled()
     expect(store.removeWorktreeMeta).toHaveBeenCalled()
+  })
+
+  it('refuses a changed folder archive until the exact command is approved', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-folder-archive-'))
+    const repo = {
+      id: 'repo-folder',
+      path: root,
+      displayName: 'folder',
+      badgeColor: '#000',
+      addedAt: 0,
+      kind: 'folder' as const,
+      worktreeBaseRef: null
+    }
+    store.getRepos.mockReturnValue([repo])
+    store.getRepo.mockReturnValue(repo)
+    const worktreeId = `${repo.id}::${root}/nested`
+    const command = 'echo approved'
+    const hash = (script: string): string => createHash('sha256').update(script).digest('hex')
+    getEffectiveHooksMock.mockReturnValue({ scripts: { archive: command } })
+    runResolvedHook.mockResolvedValue({ success: true, output: '' })
+    try {
+      await expect(
+        removeWorktreeViaIpc({ worktreeId, approvedFolderArchiveHash: hash('echo previous') })
+      ).rejects.toThrow('The folder archive script changed')
+      expect(runResolvedHook).not.toHaveBeenCalled()
+      expect(store.removeWorktreeMeta).not.toHaveBeenCalled()
+
+      const result = await removeWorktreeViaIpc({
+        worktreeId,
+        approvedFolderArchiveHash: hash(command)
+      })
+      expect(result.archiveHookRan).toBe(true)
+      expect(runResolvedHook).toHaveBeenCalledExactlyOnceWith(
+        'archive',
+        root,
+        { path: root },
+        command,
+        expect.objectContaining({ workspace: expect.objectContaining({ id: worktreeId }) })
+      )
+      expect(removeWorktreeMock).not.toHaveBeenCalled()
+      expect(store.removeWorktreeMeta).toHaveBeenCalled()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

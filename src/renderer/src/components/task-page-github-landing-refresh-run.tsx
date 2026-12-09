@@ -7,7 +7,7 @@ import {
 } from '@/components/task-page-github-resume-cache'
 import type { GitHubWorkItem } from '../../../shared/github/work-item-types'
 import { getTaskPageRepoSourceContext } from './task-page-source-context'
-import { sortWorkItemsByNumber, taskPageToGitHubApiPage } from '../../../shared/work-items'
+import { sortWorkItemsByRecency, taskPageToGitHubApiPage } from '../../../shared/work-items'
 import {
   materializeTaskPageItemList,
   overlayPendingOnTaskPagePages,
@@ -134,7 +134,9 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
   }
   // Why: page-one metadata and the restored numbered page have independent lifecycles.
   const page0Raw =
-    preMerged.length > 0 ? sortWorkItemsByNumber(preMerged).slice(0, githubPageSize) : []
+    preMerged.length > 0
+      ? sortWorkItemsByRecency(preMerged, (item) => item).slice(0, githubPageSize)
+      : []
   // Why: pre-paint must still overlay in-flight mutations (K4/K18).
   const landingPages: (GitHubWorkItem[] | null)[] = Array.from(
     {

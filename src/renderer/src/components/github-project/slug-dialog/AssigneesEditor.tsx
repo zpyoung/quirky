@@ -54,7 +54,7 @@ export function AssigneesEditor({
             : selected.join(', ')}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
+      <PopoverContent className="popover-scroll-content scrollbar-sleek w-64 p-1" wheelScroll>
         {metadata.loading ? (
           <div className="px-2 py-1 text-xs text-muted-foreground">
             {translate(
