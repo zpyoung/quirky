@@ -255,7 +255,9 @@ it('uses one launchd label per profile and protocol', () => {
   expect(macDaemonJobLabel('/Users/a/Library/Application Support/quirky')).not.toBe(
     macDaemonJobLabel('/Users/a/Library/Application Support/quirky-dev')
   )
-  expect(macDaemonJobLabel('/p')).toMatch(/^com\.zpyoung\.quirky\.terminal\.[0-9a-f]{16}\.v50$/)
+  expect(macDaemonJobLabel('/p')).toMatch(
+    new RegExp(`^com\\.zpyoung\\.quirky\\.terminal\\.[0-9a-f]{16}\\.v${PROTOCOL_VERSION}$`)
+  )
 })
 
 it.each(['13.4.1', '12.7.6'])(

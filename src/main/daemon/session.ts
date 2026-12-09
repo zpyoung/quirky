@@ -247,7 +247,7 @@ export class Session {
     return this.subprocess.inspectChildProcesses?.(fresh, ignoreDetached) ?? 'unverifiable'
   }
 
-  getForegroundProcess(options?: { rawFallback?: boolean }): string | null {
+  getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null {
     return this.subprocess.getForegroundProcess(options)
   }
 
@@ -350,6 +350,9 @@ export class Session {
   }
 
   private handleSubprocessExit(code: number, cause?: TerminalExitCause): void {
+    if (this.termination.isTerminating) {
+      cause = { kind: 'operator_close' }
+    }
     this.termination.markPhysicalExit()
     if (this._disposed) {
       return
