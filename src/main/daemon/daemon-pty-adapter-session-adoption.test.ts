@@ -146,7 +146,9 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       lastSubprocess._simulateData('preserved output')
       await new Promise((r) => setTimeout(r, 50))
 
-      await expect(adapter.attach(sessionId)).resolves.toEqual({
+      await expect(adapter.attach(sessionId)).resolves.toMatchObject({
+        id: sessionId,
+        snapshot: 'preserved output',
         providerSequence: {
           value: 'preserved output'.length,
           generation: 'continued'
@@ -374,7 +376,9 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
         )
       const legacy = new DaemonPtyAdapter({ socketPath, tokenPath, protocolVersion: 30 })
       try {
-        await expect(legacy.attach('legacy-session')).resolves.toBeUndefined()
+        const attached = await legacy.attach('legacy-session')
+        expect(attached).toMatchObject({ id: 'legacy-session', isReattach: true })
+        expect(attached).not.toHaveProperty('providerSequence')
       } finally {
         legacy.dispose()
         request.mockRestore()

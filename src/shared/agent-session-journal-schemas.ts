@@ -149,7 +149,8 @@ const PromptOption = z.object({
   id: z.string(),
   label: z.string(),
   description: z.string().optional(),
-  intent: z.enum(['allow_once', 'reject_once']).optional()
+  // Older readers ignore this optional field. Unknown intents never authorize an answer.
+  intent: z.string().optional()
 })
 
 const FreeTextInput = z.object({

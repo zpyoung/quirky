@@ -93,6 +93,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     const pending = db.getPendingMailboxPointerMessages(mailboxHandle)
     if (
       pending.length > 0 &&
+      !this.state.heldByPty(mailboxHandle, ptyId) &&
       resumePendingOrchestrationMailboxPointer({ deps: this.deps, terminal, messages: pending })
     ) {
       return
@@ -219,14 +220,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     if (!parked) {
       return
     }
-    const current = this.deps.getTerminal(ptyId)
     for (const [mailboxHandle, reservedTypes] of parked) {
-      if (current) {
-        this.deliver(current, { mailboxHandle, reservedTypes })
-      } else {
-        this.parkRedelivery(mailboxHandle, reservedTypes)
-        this.redrive(mailboxHandle)
-      }
+      this.parkRedelivery(mailboxHandle, reservedTypes)
+      this.redrive(mailboxHandle)
     }
   }
 

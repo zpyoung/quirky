@@ -184,7 +184,7 @@ describe('QuirkyRuntimeService', () => {
     }
   })
 
-  it('repoints on the retry edge when live idle won the send race', async () => {
+  it('points queued mail once a name-only terminal explicitly goes idle', async () => {
     vi.useFakeTimers()
     try {
       const runtime = new QuirkyRuntimeService(store)
@@ -201,7 +201,7 @@ describe('QuirkyRuntimeService', () => {
 
       const [terminal] = (await runtime.listTerminals()).terminals
       bindSinglePtyRun(db, terminal.handle)
-      runtime.onPtyData('pty-1', '\x1b]0;Codex working\x07', 100)
+      runtime.onPtyData('pty-1', '\x1b]0;Codex\x07still streaming\n', Date.now())
       db.insertMessage({
         from: 'term_worker',
         to: terminal.handle,
@@ -212,21 +212,7 @@ describe('QuirkyRuntimeService', () => {
       await Promise.resolve()
       expect(write).not.toHaveBeenCalled()
 
-      const leaf = [
-        ...(
-          runtime as unknown as {
-            leaves: Map<
-              string,
-              {
-                lastAgentStatus: string | null
-                lastAgentStatusObservedLive: boolean
-              }
-            >
-          }
-        ).leaves.values()
-      ][0]
-      leaf.lastAgentStatus = 'idle'
-      leaf.lastAgentStatusObservedLive = true
+      runtime.onPtyData('pty-1', '\x1b]0;Codex done\x07', Date.now())
 
       await vi.advanceTimersByTimeAsync(2_000)
       expect(write).toHaveBeenCalledWith(
@@ -239,7 +225,7 @@ describe('QuirkyRuntimeService', () => {
     }
   })
 
-  it('leaves later delivery to the idle edge instead of polling a working mailbox', async () => {
+  it('does not re-offer a pointer already typed mid-turn', async () => {
     vi.useFakeTimers()
     try {
       const runtime = new QuirkyRuntimeService(store)
@@ -261,17 +247,21 @@ describe('QuirkyRuntimeService', () => {
       db.insertMessage({
         from: 'term_worker',
         to: terminal.handle,
-        subject: 'wait for idle'
+        subject: 'mid-turn update'
       })
       runtime.notifyMessageArrived(terminal.handle, 'status')
       await Promise.resolve()
 
       await vi.advanceTimersByTimeAsync(20_000)
-      expect(pendingReads).not.toHaveBeenCalled()
+      expect(pendingReads).toHaveBeenCalled()
       expect(pendingMailPointerRepoints(runtime)).toBe(0)
 
       runtime.onPtyData('pty-1', '\x1b]0;Codex done\x07', 101)
-      expect(pendingReads).toHaveBeenCalledTimes(1)
+      expect(
+        write.mock.calls.filter(
+          ([, payload]) => typeof payload === 'string' && payload.includes('orchestration check')
+        )
+      ).toHaveLength(1)
       expect(write).toHaveBeenCalledWith(
         'pty-1',
         expect.stringContaining('You have 1 orchestration message')

@@ -650,7 +650,7 @@ describe('QuirkyRuntimeService', () => {
     }
   })
 
-  it('fails terminal waits closed when the handle goes stale during reload', async () => {
+  it('keeps an exit wait on its PTY across renderer reload', async () => {
     const runtime = new QuirkyRuntimeService(store)
 
     runtime.attachWindow(1)
@@ -679,6 +679,12 @@ describe('QuirkyRuntimeService', () => {
     const waitPromise = runtime.waitForTerminal(terminal.handle, { timeoutMs: 1000 })
     runtime.markRendererReloading(1)
 
-    await expect(waitPromise).rejects.toThrow('terminal_handle_stale')
+    await runtime.onPtyExit('pty-1', 0, undefined, { providerExitObserved: true })
+    await expect(waitPromise).resolves.toMatchObject({
+      handle: terminal.handle,
+      condition: 'exit',
+      status: 'exited',
+      exitCode: 0
+    })
   })
 })

@@ -103,6 +103,10 @@ export class OrchestrationMailboxPointerState {
     return this.watermarkByMailbox.get(mailboxHandle)?.active === true
   }
 
+  heldByPty(mailboxHandle: string, ptyId: string): boolean {
+    return this.watermarkByMailbox.get(mailboxHandle)?.ptyId === ptyId
+  }
+
   releaseSupersededWatermark(
     mailboxHandle: string,
     newestSequence: number,

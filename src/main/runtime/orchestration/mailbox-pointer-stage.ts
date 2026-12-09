@@ -15,6 +15,7 @@ import type {
 import { submitOrchestrationMailboxPointer } from './mailbox-pointer-submit'
 import type { OrchestrationMailboxPointerSubmitTarget } from './mailbox-pointer-submit'
 import { isSettledWrite, type WriteSettlement } from '../../../shared/pty-write-settlement'
+import { MAILBOX_POINTER_WRITE_ATTEMPTED } from './db/messages/mailbox-pointer-enter-state'
 
 type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   deps: PointerDeliveryDependencies<TWaiter>
@@ -123,9 +124,12 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     }
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
-      db?.markAsUndelivered(flight.stagedMessageIds)
-      if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId)) {
-        // A delivery parked behind this watermark has to drain now that it is gone.
+      db?.releaseMailboxPointerEnter(
+        flight.stagedMessageIds,
+        { ptyId, processIncarnation: expectedTarget.processIncarnation },
+        [MAILBOX_POINTER_WRITE_ATTEMPTED]
+      )
+      if (args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId)) {
         args.redrive(args.mailboxHandle)
       }
       return

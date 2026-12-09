@@ -190,7 +190,7 @@ export type AgentJournalPromptOption = {
   id: string
   label: string
   description?: string
-  intent?: 'allow_once' | 'reject_once'
+  intent?: string
 }
 
 export type AgentJournalFreeTextInput = {

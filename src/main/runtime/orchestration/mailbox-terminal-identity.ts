@@ -3,9 +3,13 @@ import type { OrchestrationMailboxTerminal } from './mailbox-owner'
 import type { RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
 import { isEquivalentPaneKey } from './db/pane-key-match'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/runtime-types'
+import { ptyHoldsRecordedSurface, type PtySurfaceTopology } from '../pty-recorded-surface-topology'
 
 /** Which live terminal orchestration types mail into, and the handle it is known by. */
 export abstract class QuirkyRuntimeWithMailboxTerminalIdentity extends QuirkyRuntimeWithGetPtyRecordForPaneKey {
+  protected abstract ptySurfaceTopology(): PtySurfaceTopology
+
   protected getMailboxTerminalForPaneKey(paneKey: string): OrchestrationMailboxTerminal | null {
     const pty = this.getPtyRecordForPaneKey(paneKey)
     return pty ? this.getOrchestrationMailboxTerminal(pty.ptyId) : null
@@ -67,6 +71,13 @@ export abstract class QuirkyRuntimeWithMailboxTerminalIdentity extends QuirkyRun
     const shownIn = this.getLeavesForPty(pty.ptyId)
     if (shownIn.length > 0) {
       return shownIn.map((leaf) => `${leaf.tabId}:${leaf.leafId}`)
+    }
+    if (
+      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID ||
+      this.graphStatus !== 'ready' ||
+      !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
+    ) {
+      return []
     }
     const { paneKey } = pty
     const pane = parsePaneKey(paneKey ?? '')

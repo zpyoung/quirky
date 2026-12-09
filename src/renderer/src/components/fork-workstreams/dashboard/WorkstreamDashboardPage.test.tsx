@@ -369,13 +369,20 @@ describe('WorkstreamDashboardPage', () => {
         phase: 'done'
       }
     ]
-    mocks.callRuntimeRpc.mockImplementation(async (_target, method) =>
-      method === 'orchestration.workerAutoClose'
-        ? { autoClose: { kept: false, closesAt: '2026-12-09T10:01:30.000Z' } }
-        : method === 'orchestration.workerKeepOpen'
-          ? { autoClose: { kept: true } }
-          : null
-    )
+    let kept = false
+    mocks.callRuntimeRpc.mockImplementation(async (_target, method) => {
+      switch (method) {
+        case 'orchestration.workerKeepOpen':
+          kept = true
+          return { autoClose: { kept } }
+        case 'orchestration.workerAutoClose':
+          return kept
+            ? { autoClose: { kept } }
+            : { autoClose: { kept, closesAt: '2026-12-09T10:01:30.000Z' } }
+        default:
+          return null
+      }
+    })
     const container = await renderPage()
     const worker = byTestId(container, 'team-worker')[0]
     expect(worker.textContent).toContain('Closes in 1:30')

@@ -4,11 +4,12 @@ import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
 } from '../../terminal-wait-results'
-import type { AgentStatus } from '../../../../shared/agent-detection'
+import { detectAgentStatusFromTitle, type AgentStatus } from '../../../../shared/agent-detection'
 import { detectExplicitIdleStatusFromTitle } from '../../terminal-wait-detection'
 import { buildTerminalWaitText } from '../../terminal-wait-tail-state'
 import {
   evaluateTuiIdle,
+  hasFreshWorkingFirstPartyStatus,
   isTuiIdleReadyVerdict,
   type TuiIdleVerdict
 } from '../../tui-idle-evidence'
@@ -17,6 +18,7 @@ import { TUI_IDLE_QUIESCENCE_MS } from '../../quirky-runtime-postlude'
 import { USER_INPUT_HOLD_CAP_MS } from '../../claude-open-dialog-hold'
 import { detectTerminalComposerDraft } from '../../../../shared/terminal-composer-draft'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox-owner'
+import { resolveTerminalTitleAgentType } from '../../../../shared/terminal-title-agent-type'
 
 import type { QuirkyRuntimeWithResolveWaiter } from '../../quirky-runtime-resolve-waiter'
 
@@ -135,11 +137,21 @@ export abstract class QuirkyRuntimeWithResolveExitWaiters extends QuirkyRuntimeW
     // Why no blocked reader: a refusal here re-arms a recheck that a lingering tail prompt
     // would spin, so delivery keeps its own, blocked-blind, reading of the same ranking.
     const verdict = evaluateTuiIdle({ ...evidence, readTailBlockedReason: () => null })
-    // The ranking vetoes overlays only on ready verdicts; an overlay refuses input mid-turn too.
-    // Only a recognized agent queues mid-turn text; an unknown program would read it as stdin.
-    return verdict.kind === 'working'
-      ? !!this.getPaneTerminalAgent(ptyId) && evidence.readScreenInputVeto() !== true
-      : isTuiIdleReadyVerdict(verdict)
+    if (verdict.kind !== 'working') {
+      return isTuiIdleReadyVerdict(verdict)
+    }
+    // A retained working hint can outlast a name-only repaint. Mid-turn mail still needs a current signal.
+    const title = pty.lastOscTitle ?? ''
+    return (
+      pty.lastAgentStatus === 'working' &&
+      !!evidence.agent &&
+      ((detectAgentStatusFromTitle(title) === 'working' &&
+        resolveTerminalTitleAgentType(title) === evidence.agent) ||
+        (evidence.firstPartyStatus?.state === 'working' &&
+          hasFreshWorkingFirstPartyStatus(evidence.firstPartyStatus)) ||
+        evidence.readHookTurn?.()?.state === 'working') &&
+      evidence.readScreenInputVeto() !== true
+    )
   }
 
   /** An unsent draft would be submitted with the injected text; the cap bounds an abandoned or misread one. */
