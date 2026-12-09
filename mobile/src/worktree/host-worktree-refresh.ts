@@ -3,6 +3,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { HostSidebarFeedTriggers } from '../host-screen/host-sidebar-feed-reader'
 
 const WORKTREE_REFRESH_MS = 3000
+const WORKTREE_BACKSTOP_MS = 10_000
 
 type WorktreeRefreshOptions = { allowDuringModal?: boolean; queueIfInFlight?: boolean }
 type RepoRefreshOptions = { force?: boolean; queueIfInFlight?: boolean }
@@ -19,6 +20,7 @@ type HostWorktreeRefreshArgs = {
   fetchRepoMetadata: (options?: RepoRefreshOptions) => Promise<void>
   /** Re-reads the Workspace options the phone shares with the desktop; `resend` retries unanswered changes. */
   syncViewSettings: (options?: { resend?: boolean }) => Promise<void>
+  rowEvents?: boolean
   /** The host's sidebar feed, which replaces the poll: its notices say when anything changed. */
   sidebarFeed?: HostSidebarFeedTriggers | null
   /** React Native's AppState; passed in so the lifecycle also runs off the device. */
@@ -30,6 +32,7 @@ export function startHostWorktreeRefresh({
   fetchWorktrees,
   fetchRepoMetadata,
   syncViewSettings,
+  rowEvents,
   sidebarFeed,
   appState
 }: HostWorktreeRefreshArgs): () => void {
@@ -63,7 +66,7 @@ export function startHostWorktreeRefresh({
         // (60s), so this is ~1 request/min while foregrounded — the AppState gate is what removes
         // the waste (both stop while backgrounded).
         void fetchRepoMetadata()
-      }, WORKTREE_REFRESH_MS)
+      }, rowEvents ? WORKTREE_BACKSTOP_MS : WORKTREE_REFRESH_MS)
   const unsubscribe = client.subscribe(
     'runtime.clientEvents.subscribe',
     null,
@@ -99,6 +102,8 @@ export function startHostWorktreeRefresh({
         void syncViewSettings()
       } else if (event.type === 'worktreesChanged') {
         void fetchWorktrees()
+      } else if (event.type === 'worktreeRowsChanged' && appState.currentState === 'active') {
+        void fetchWorktrees({ queueIfInFlight: true })
       } else if (event.type === 'sshStateChanged') {
         // Why: host badges carry SSH health, read with the labels from ssh.listTargetSummaries.
         void fetchRepoMetadata({ force: true, queueIfInFlight: true })

@@ -35,6 +35,7 @@ import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../../src/shared/avatar/avat
 import { remoteRuntimeClientCapabilities } from '../../../src/shared/remote-runtime-client-capabilities'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../src/shared/agent-session-mention-item'
+import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../src/shared/paired-e2ee-compressed-frame'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -78,7 +79,8 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // It also docks a chat's pane-less ask in its workspace, so the host may register one with no desktop open.
   ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY,
   // The avatar's verified hold card shows the exact request, so the host accepts this phone's Approve.
-  AVATAR_VERIFIED_HOLD_CAPABILITY
+  AVATAR_VERIFIED_HOLD_CAPABILITY,
+  COMPRESSED_FRAMES_CLIENT_CAPABILITY
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =

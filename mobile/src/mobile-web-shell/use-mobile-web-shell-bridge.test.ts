@@ -421,12 +421,18 @@ describe('the bridge channel', () => {
     expect(fakeClient().requests.map((request) => request.method)).toEqual(['status.get'])
   })
 
-  it('builds no host while the ready session has no client, and answers nothing', async () => {
+  it('answers an early ready only once its bridge host exists', async () => {
     doubles.client = null
     const mounted = await mount(readyState('session-one'))
     expect(mounted.probe.view?.bridgeEnabled).toBe(true)
     await mounted.deliver(clientFrame({ type: 'ready' }))
     expect(mounted.posted).toEqual([])
+
+    doubles.client = createFakeRpcClient()
+    await mounted.update(readyState('session-one'))
+    expect(mounted.frames('session-one')).toEqual([
+      expect.objectContaining({ type: 'init', sessionId: 'session-one' })
+    ])
   })
 
   it('logs a frame it dropped for want of a host once per session, naming what is missing', async () => {

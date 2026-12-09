@@ -24,6 +24,7 @@ export function useHostWorktreeCatalog(args: {
   embedded: boolean
   fetchRepoMetadata: FetchHostRepoMetadata
   hostId: string | undefined
+  rowEvents?: boolean
   /** Null in a build that lists without the feed. */
   sidebarFeed: HostSidebarFeedTriggers | null
   state: HostScreenState
@@ -35,6 +36,7 @@ export function useHostWorktreeCatalog(args: {
     embedded,
     fetchRepoMetadata,
     hostId,
+    rowEvents,
     sidebarFeed,
     state,
     syncViewSettingsFromDesktop
@@ -174,6 +176,7 @@ export function useHostWorktreeCatalog(args: {
       client,
       fetchWorktrees,
       fetchRepoMetadata,
+      rowEvents,
       syncViewSettings: syncViewSettingsFromDesktop,
       sidebarFeed,
       appState: AppState
@@ -183,6 +186,7 @@ export function useHostWorktreeCatalog(args: {
     connState,
     fetchWorktrees,
     fetchRepoMetadata,
+    rowEvents,
     syncViewSettingsFromDesktop,
     sidebarFeed
   ])

@@ -10,6 +10,8 @@ import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
 } from './terminal-agent-phone-push'
+import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-inputs-switch'
+import { createKeyedTrailingEdgeCoalescer } from './keyed-trailing-edge-coalescer'
 
 /**
  * Owns the runtime's agent transition detector, and the phone push it drives while no window
@@ -21,6 +23,12 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
     now: Date.now
   })
+  private readonly worktreeRowNotices = QUIRKY_SIDEBAR_INPUTS_IS_MAIN
+    ? null
+    : createKeyedTrailingEdgeCoalescer(
+        () => this.emitClientEvent({ type: 'worktreeRowsChanged' }),
+        { flushMs: 500, maxWaitMs: 2_000 }
+      )
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // A desktop that has not shown its window yet counts as having one: that window seeds what it
     // missed rather than announcing it, so the phone hears no more than it does today.
@@ -52,7 +60,18 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
 
   /** Attaches the detector; layers above subscribe their readers first. */
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
-    return this.agentTransitions.attach(store)
+    const detachTransitions = this.agentTransitions.attach(store)
+    const detachRows = this.worktreeRowNotices
+      ? store.subscribeStatusRowMutations(() => this.onTitleAgentStatusChanged())
+      : undefined
+    return () => {
+      detachRows?.()
+      detachTransitions()
+    }
+  }
+
+  protected onTitleAgentStatusChanged(): void {
+    this.worktreeRowNotices?.schedule('rows')
   }
 
   // The window's labels (getNotificationWorkspaceLabels), read from this host's own records.

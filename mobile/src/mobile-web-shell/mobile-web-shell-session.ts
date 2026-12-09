@@ -55,6 +55,7 @@ export function createMobileWebShellSession(
     cached: null,
     updateNotice: null,
     requestedBuildId: null,
+    verifiedDownloadBuildId: null,
     flow: 0
   }
 }
@@ -201,6 +202,9 @@ function onShellFailed(session: MobileWebShellSession, reason: ShellFailure): Mo
       ? step(session, { state: failed })
       : step(session, { remountedOnce: true }, [{ kind: 'remount' }])
   }
+  if (session.state.kind === 'ready' && session.state.buildId === session.verifiedDownloadBuildId) {
+    return step(session, { state: failed })
+  }
   if (session.retriedOnce || session.gates === null) {
     return step(session, { state: failed })
   }
@@ -285,6 +289,7 @@ function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileW
   // Still counting flows, so nothing the old session has in flight lands on this one.
   const fresh = {
     ...createMobileWebShellSession(session.routePathname, wide, session.appNamesRoute),
+    verifiedDownloadBuildId: session.verifiedDownloadBuildId,
     flow: session.flow
   }
   return startFlow(fresh, session.gates)
@@ -337,6 +342,9 @@ export function reduceMobileWebShellSession(
         session,
         {
           ...CLEAR_PAGE_DOCUMENT_STATE,
+          ...(session.state.kind === 'activating' && session.state.source === 'download'
+            ? { verifiedDownloadBuildId: event.buildId }
+            : {}),
           state: {
             kind: 'ready',
             generationDirectory: event.generationDirectory,
@@ -369,8 +377,7 @@ export function reduceMobileWebShellSession(
     case 'layout-changed':
       return onLayoutChanged(session, event.wide)
     case 'retry-pressed':
-      // Clears both latches, so the delete-and-refetch and the remount are each available again.
-      // Only here: a reconnect is not a reason to grant a second remount of the same session.
+      // Retry checks the offered build again without making verified bytes eligible for deletion.
       return session.gates === null
         ? step(session, {
             retriedOnce: false,

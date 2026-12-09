@@ -196,8 +196,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   // The card is the page's block, not an overlay of the pane's: the host's `dialogClosed` is what
   // says the page took the answer, so clearing it on the press would report one it never got.
   const sendDialogCommand = useCallback(
-    async (method: 'browser.dialogAccept' | 'browser.dialogDismiss') => {
-      const command = method === 'browser.dialogAccept' ? browserDialogAccept : browserDialogDismiss
+    async (method: 'browser.dialogAccept' | 'browser.dialogDismiss', promptText?: string) => {
       // The token marks which answer this is. The host takes one per dialog, so the card's buttons
       // go dead while it is in flight, and only the answer that armed the card may write to it:
       // a reply that lands after the page raised its next dialog belongs to neither.
@@ -206,7 +205,16 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         current === null ? null : { ...current, error: undefined, pending: token }
       )
       const result = await sendBrowserRequest(
-        async (rpc, page, options) => command.interpret(await command.request(rpc, page, options)),
+        async (rpc, page, options) =>
+          method === 'browser.dialogAccept'
+            ? browserDialogAccept.interpret(
+                await browserDialogAccept.request(
+                  rpc,
+                  promptText === undefined ? page : { ...page, text: promptText },
+                  options
+                )
+              )
+            : browserDialogDismiss.interpret(await browserDialogDismiss.request(rpc, page, options)),
         { suppressError: true, timeoutMs: 5_000 }
       )
       // A refused or timed-out answer leaves the page blocked on the same dialog, so the card

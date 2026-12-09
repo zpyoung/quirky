@@ -1,5 +1,5 @@
-import { Buffer } from 'buffer/index.js'
 import { z } from 'zod'
+import { decodeBase64Bytes } from '../transport/base64-byte-codec'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
@@ -94,9 +94,7 @@ export async function downloadMobileFileMedia(
         await chunkRead.request(client, { ...params, offset, length }, options)
       )
       checkDownloadActive(signal)
-      const decoded = Buffer.from(chunk.contentBase64, 'base64')
-      // Hand sinks a plain Uint8Array: Expo's JSI rejects the polyfill's Buffer subclass.
-      const bytes = new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength)
+      const bytes = decodeBase64Bytes(chunk.contentBase64)
       if (
         bytes.byteLength !== chunk.bytesRead ||
         chunk.bytesRead === 0 ||

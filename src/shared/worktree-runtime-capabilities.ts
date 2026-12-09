@@ -1,4 +1,5 @@
 import { WORKSPACE_ATTACHMENT_RUNTIME_CAPABILITIES } from './workspace-attachment-capabilities'
+import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from './sidebar-inputs-switch'
 
 export const PROJECT_HOST_SETUP_RUNTIME_CAPABILITY = 'project-host-setup.v1' as const
 // Why: older hosts strip `hostId` from setup update/delete and act on the first same-id twin.
@@ -54,6 +55,8 @@ export const WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY = 'worktree-port-blocks.v1'
 export const WORKSPACE_UNREAD_SOURCE_RUNTIME_CAPABILITY = 'workspace-unread-source.v1' as const
 // Why: older hosts' strict ui.set rejects the whole call over `notificationsMutedByWorktree`.
 export const UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY = 'ui.notifications-mute.v1' as const
+export const WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY =
+  'worktree.rows-changed-event.v1' as const
 
 export const WORKTREE_RUNTIME_CAPABILITIES = [
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
@@ -74,5 +77,6 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_ARCHIVE_SLEEPS_RUNTIME_CAPABILITY,
   WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY,
   WORKSPACE_UNREAD_SOURCE_RUNTIME_CAPABILITY,
-  UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY
+  UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY,
+  ...(QUIRKY_SIDEBAR_INPUTS_IS_MAIN ? [] : [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY])
 ] as const

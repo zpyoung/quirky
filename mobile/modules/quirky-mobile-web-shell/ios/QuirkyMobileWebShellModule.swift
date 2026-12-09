@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import Foundation
 import QuickLook
 
 public class QuirkyMobileWebShellModule: Module {
@@ -6,6 +7,29 @@ public class QuirkyMobileWebShellModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("QuirkyMobileWebShell")
+
+    Function("generationStoreDirectory") { () throws -> String in
+      let files = FileManager.default
+      let support = try files.url(
+        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+      )
+      var directory = support.appendingPathComponent("mobile-web", isDirectory: true)
+      if !files.fileExists(atPath: directory.path) {
+        let cache = try files.url(
+          for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+        )
+        let legacy = cache.appendingPathComponent("mobile-web", isDirectory: true)
+        if files.fileExists(atPath: legacy.path) {
+          try files.moveItem(at: legacy, to: directory)
+        } else {
+          try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+      }
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try directory.setResourceValues(values)
+      return directory.absoluteString
+    }
 
     AsyncFunction("presentPdf") { (url: URL) in
       guard let presenter = self.appContext?.utilities?.currentViewController() else {

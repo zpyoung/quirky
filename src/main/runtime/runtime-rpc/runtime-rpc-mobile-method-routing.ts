@@ -21,6 +21,7 @@ export const EXECUTION_HOST_METHODS = [
   'agentTeams.prepareLaunch',
   'agentTeams.tmuxCompat',
   'browser.back',
+  'browser.certificate.proceed',
   'browser.dialogAccept',
   'browser.dialogDismiss',
   'browser.forward',

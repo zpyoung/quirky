@@ -5,10 +5,10 @@ import { buildAgentRowLineageTree, flattenAgentRowLineage } from '../worktree/ag
 import { WorktreeAgentRow } from './WorktreeAgentRow'
 import { WorktreeAgentSummary } from './WorktreeAgentSummary'
 import { worktreeAgentChildRows } from '../worktree/worktree-agent-child-rows'
+import { useSharedNow } from '../hooks/use-now'
 
 type Props = {
   agents: RuntimeWorktreeAgentRow[]
-  now: number
   unvisited: boolean
   statusLive?: boolean
   isReadOnly?: boolean
@@ -22,13 +22,13 @@ type Props = {
 // WorktreeCardAgents.
 export function WorktreeAgentList({
   agents,
-  now,
   unvisited,
   statusLive = false,
   isReadOnly = false,
   onAgentPress,
   fullList = false
 }: Props) {
+  const now = useSharedNow()
   const nodes = useMemo(() => flattenAgentRowLineage(agents), [agents])
   const summaryAgents = useMemo(() => {
     const lineage = buildAgentRowLineageTree(agents)
