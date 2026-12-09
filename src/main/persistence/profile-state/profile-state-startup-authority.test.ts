@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import * as runtimeHome from '../../../shared/runtime-home'
 import { buildProfileStateCutoverFixture } from '../profile-state-cutover-fixture'
 import {
   createProfileStateStoreForStartup,
@@ -225,6 +226,8 @@ describe('profile-state startup authority boundary', () => {
     temporaryDirectories.push(directory)
     const dataFile = join(directory, 'quirky-data.json')
     const databaseFile = profileStateDatabaseFile(directory)
+    const home = join(directory, 'service-home')
+    vi.spyOn(runtimeHome, 'resolveRuntimeHome').mockReturnValue(home)
     writeFileSync(dataFile, JSON.stringify({ settings: { theme: 'dark' } }))
 
     const result = await createProfileStateStoreForStartup({
@@ -235,10 +238,16 @@ describe('profile-state startup authority boundary', () => {
       storageAuthority: 'runtime'
     })
 
-    expect(result.backend).toBe('sqlite')
-    expect(result.migrated).toBe(true)
-    expect(result.store.getSettings().theme).toBe('dark')
-    await result.store.freezeWritesAsync()
+    try {
+      expect(result.backend).toBe('sqlite')
+      expect(result.migrated).toBe(true)
+      expect(result.store.getSettings()).toMatchObject({
+        theme: 'dark',
+        workspaceDir: join(home, 'quirky', 'workspaces')
+      })
+    } finally {
+      await result.store.freezeWritesAsync()
+    }
   })
 
   it('refuses a runtime with SQLite but no native backup', async () => {

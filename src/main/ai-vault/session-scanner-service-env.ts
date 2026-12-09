@@ -2,10 +2,11 @@
  * Environments for the AI Vault service children.
  *
  * Deliberately allowlists, never `...process.env` (the plugin worker takes the
- * same stance): the children are forked with a heap cap and no loader, and an
- * ambient NODE_OPTIONS would raise the cap or `--require` code straight into
- * them. Shell-exported secrets have no business in a transcript reader either.
+ * same stance): an ambient NODE_OPTIONS would override the Node heap cap or
+ * `--require` code straight into the child.
+ * Shell-exported secrets have no business in a transcript reader either.
  */
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 
 // What Node and libuv need to start and resolve a home, temp dir and locale.
 // Exported for sibling plain-node forks (the WSL transcript fs process).
@@ -95,7 +96,11 @@ export function buildAiVaultServiceEnv(
     baseEnv,
     platform
   )
-  env.ELECTRON_RUN_AS_NODE = '1'
+  if (isBunCompiledExecutable()) {
+    env.BUN_BE_BUN = '1'
+  } else {
+    env.ELECTRON_RUN_AS_NODE = '1'
+  }
   return env
 }
 
