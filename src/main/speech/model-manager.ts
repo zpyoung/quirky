@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import type { SpeechModelState, SpeechModelStatus } from '../../shared/speech/speech-types'
@@ -17,11 +17,16 @@ import { hasSpeechModelFiles } from './speech-model-files'
 import type { OpenSpeechDownloadRequest } from './speech-model-download-response'
 import { getAppEnvironment } from '../../shared/app-environment'
 import { removeModelDownloadStaging } from './speech-model-download-cleanup'
-import { previousSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
+import {
+  hasOrRestoreSpeechModelDir,
+  previousSpeechModelDir,
+  swapInSpeechModelDir
+} from './speech-model-dir-swap'
 
 type DownloadHandle = {
   abort: () => void
   settled: Promise<void>
+  state: SpeechModelState
 }
 
 type ProgressCallback = (modelId: string, progress: number) => void
@@ -31,7 +36,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
   private migrationSourceDir: string | null
   private migrationReady: Promise<void>
   private activeDownloads = new Map<string, DownloadHandle>()
-  private modelStates = new Map<string, SpeechModelState>()
   private progressCallbacks = new Set<ProgressCallback>()
 
   constructor(
@@ -92,9 +96,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
 
   async getModelState(modelId: string): Promise<SpeechModelState> {
     await this.migrationReady
-    const cached = this.modelStates.get(modelId)
-    if (cached && (cached.status === 'downloading' || cached.status === 'extracting')) {
-      return cached
+    const download = this.activeDownloads.get(modelId)
+    if (download) {
+      return download.state
     }
 
     const manifest = speechModelDownload(modelId)
@@ -108,12 +112,13 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
 
     const modelDir = this.getModelDir(modelId)
-    if (existsSync(modelDir) && hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
-      const state: SpeechModelState = { id: modelId, status: 'ready' }
-      this.modelStates.set(modelId, state)
-      return state
+    if (!hasOrRestoreSpeechModelDir(modelDir)) {
+      return { id: modelId, status: 'not-downloaded' }
     }
-    if (existsSync(modelDir) && hasSpeechModelFiles(manifest.legacyDownloadFiles, modelDir)) {
+    if (hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
+      return { id: modelId, status: 'ready' }
+    }
+    if (hasSpeechModelFiles(manifest.legacyDownloadFiles, modelDir)) {
       return { id: modelId, status: 'not-downloaded', needsUpdate: true }
     }
 
@@ -139,7 +144,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   async downloadModel(modelId: string): Promise<void> {
-    // Do not await migration: downloads cannot race it, and cancellation needs synchronous setup.
     if (this.activeDownloads.has(modelId)) {
       return
     }
@@ -156,23 +160,16 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
 
     const modelDir = this.getModelDir(modelId)
-    if (existsSync(modelDir) && hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
+    if (
+      hasOrRestoreSpeechModelDir(modelDir) &&
+      hasSpeechModelFiles(manifest.downloadFiles, modelDir)
+    ) {
       this.updateState(modelId, 'ready')
       return
     }
 
-    this.updateState(modelId, 'downloading', 0)
-
     const stagingDir = `${modelDir}.partial`
     const legacyArchivePath = join(this.modelsDir, `${modelId}.tar.bz2`)
-    // Crash leftovers are unverified; resuming could retain corrupt bytes.
-    rmSync(stagingDir, { recursive: true, force: true })
-    try {
-      rmSync(legacyArchivePath, { force: true })
-    } catch {
-      // best-effort legacy cleanup
-    }
-    mkdirSync(stagingDir, { recursive: true })
     let aborted = false
     const abortController = new AbortController()
     const settled = Promise.withResolvers<void>()
@@ -183,11 +180,21 @@ export class ModelManager extends SpeechModelDownloadTransport {
         // Abort immediately: stalled HTTPS may never deliver another chunk.
         abortController.abort()
       },
-      settled: settled.promise
+      settled: settled.promise,
+      state: { id: modelId, status: 'downloading' }
     }
     this.activeDownloads.set(modelId, handle)
 
     try {
+      this.updateState(modelId, 'downloading', 0)
+      // Crash leftovers are unverified; resuming could retain corrupt bytes.
+      rmSync(stagingDir, { recursive: true, force: true })
+      try {
+        rmSync(legacyArchivePath, { force: true })
+      } catch {
+        // best-effort legacy cleanup
+      }
+      mkdirSync(stagingDir, { recursive: true })
       await this.downloadModelFiles(
         manifest,
         stagingDir,
@@ -246,12 +253,12 @@ export class ModelManager extends SpeechModelDownloadTransport {
       modelDirs.push(this.getSafeModelDir(modelId, this.migrationSourceDir))
     }
     for (const modelDir of modelDirs) {
-      for (const path of [modelDir, `${modelDir}.partial`, previousSpeechModelDir(modelDir)]) {
+      // Remove the backup before the live model so state reads cannot restore it after deletion.
+      for (const path of [previousSpeechModelDir(modelDir), modelDir, `${modelDir}.partial`]) {
         await rm(path, { recursive: true, force: true })
       }
     }
     await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true })
-    this.modelStates.delete(modelId)
   }
 
   private updateState(
@@ -260,7 +267,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
     progress?: number,
     error?: string
   ): void {
-    const previous = this.modelStates.get(modelId)
+    const download = this.activeDownloads.get(modelId)
+    const previous = download?.state
     // Whole-percent state matches the UI and prevents chunk-level IPC/poll churn.
     const reportedProgress =
       status === 'downloading' && progress !== undefined
@@ -274,8 +282,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
     ) {
       return
     }
-    const state: SpeechModelState = { id: modelId, status, progress: reportedProgress, error }
-    this.modelStates.set(modelId, state)
+    if (download) {
+      download.state = { id: modelId, status, progress: reportedProgress, error }
+    }
     // Repeated non-download states may be a window's only resync signal.
     const progressValue = reportedProgress ?? (status === 'extracting' ? 0.95 : -1)
     for (const callback of this.progressCallbacks) {

@@ -1,34 +1,41 @@
-import { rm, stat } from 'node:fs/promises'
-import { renameFileWithWindowsRetryAsync } from '../../shared/windows-retry-file-operations'
-
-const exists = (path: string): Promise<boolean> =>
-  stat(path).then(
-    () => true,
-    () => false
-  )
+import { existsSync, renameSync } from 'node:fs'
+import { rename, rm } from 'node:fs/promises'
 
 export function previousSpeechModelDir(modelDir: string): string {
   return `${modelDir}.previous`
 }
 
-/** Moves the old download aside instead of deleting it, so a failed rename (e.g. a Windows file lock) keeps it. */
+export function hasOrRestoreSpeechModelDir(modelDir: string): boolean {
+  if (existsSync(modelDir)) {
+    return true
+  }
+  const previousDir = previousSpeechModelDir(modelDir)
+  if (!existsSync(previousDir)) {
+    return false
+  }
+  try {
+    // Keep recovery and the caller's file checks in the same turn.
+    renameSync(previousDir, modelDir)
+  } catch (error) {
+    if (!existsSync(modelDir)) {
+      console.error('[speech] Failed to restore the previous model files:', error)
+      return false
+    }
+  }
+  return true
+}
+
 export async function swapInSpeechModelDir(stagingDir: string, modelDir: string): Promise<void> {
   const previousDir = previousSpeechModelDir(modelDir)
   // With no modelDir, previousDir is the old copy an interrupted swap left; keep it until the new one is in.
-  if (await exists(modelDir)) {
+  if (existsSync(modelDir)) {
     await rm(previousDir, { recursive: true, force: true })
-    await renameFileWithWindowsRetryAsync(modelDir, previousDir)
+    await rename(modelDir, previousDir)
   }
   try {
-    await renameFileWithWindowsRetryAsync(stagingDir, modelDir)
+    await rename(stagingDir, modelDir)
   } catch (error) {
-    if (await exists(previousDir)) {
-      await renameFileWithWindowsRetryAsync(previousDir, modelDir).catch(
-        (restoreError: unknown) => {
-          console.error('[speech] Failed to restore the previous model files:', restoreError)
-        }
-      )
-    }
+    hasOrRestoreSpeechModelDir(modelDir)
     throw error
   }
   await rm(previousDir, { recursive: true, force: true }).catch(() => undefined)
