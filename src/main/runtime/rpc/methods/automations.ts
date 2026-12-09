@@ -1,14 +1,15 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
 import type { AutomationOwnerPrecondition } from '../../../../shared/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
-import { defineMethod, type RpcContext } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
   AutomationCreate,
   AutomationId,
   AutomationList,
   AutomationRuns,
-  AutomationUpdate
+  AutomationUpdate,
+  automationUpdateScheduleInputError
 } from '../../../../shared/rpc-contract/automation-params'
 
 function mutationOwner(
@@ -60,13 +61,22 @@ export const AUTOMATION_METHODS = [
     name: 'automation.update',
     permission: 'workspace',
     params: AutomationUpdate,
-    handler: async (params, context) => ({
-      automation: await context.runtime.updateAutomation(params.id, params.updates, {
+    handler: async (params, context) => {
+      const scheduleError = automationUpdateScheduleInputError(
+        context.runtime.showAutomation(params.id),
+        params.updates
+      )
+      if (scheduleError) {
+        throw new InvalidArgumentError(scheduleError)
+      }
+      return {
+        automation: await context.runtime.updateAutomation(params.id, params.updates, {
         expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
         destination: params.destination,
-        expectedWorkspaceMode: params.expectedWorkspaceMode
-      })
-    })
+          expectedWorkspaceMode: params.expectedWorkspaceMode
+        })
+      }
+    }
   }),
   defineMethod({
     name: 'automation.delete',
