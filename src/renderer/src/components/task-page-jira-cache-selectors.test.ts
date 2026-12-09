@@ -4,7 +4,7 @@ import {
   type TaskSourceContext
 } from '../../../shared/task-source-context'
 import type { JiraIssue } from '../../../shared/jira-types'
-import { findTaskPageJiraIssue } from './task-page-jira-cache-selectors'
+import { findTaskPageJiraIssue, resolveTaskPageJiraIssues } from './task-page-jira-cache-selectors'
 
 function jiraSourceContext(environmentId: string): TaskSourceContext {
   return {
@@ -90,5 +90,36 @@ describe('findTaskPageJiraIssue', () => {
     )
 
     expect(found?.title).toBe('Site two issue')
+  })
+})
+
+describe('newest cached Jira issue copy', () => {
+  const entry = <T>(data: T) => ({ data, fetchedAt: 1 }) as never
+  const withUpdate = (issue: JiraIssue, updatedAt: string, statusName: string): JiraIssue => ({
+    ...issue,
+    updatedAt,
+    status: { ...issue.status, name: statusName }
+  })
+
+  it('prefers the copy with the latest updatedAt and keeps the issue cache on ties', () => {
+    const base = jiraIssue('ALP-1', 'Alpha')
+    const older = withUpdate(base, '2026-01-02T00:00:00.000Z', 'Todo')
+    const newer = withUpdate(base, '2026-01-03T00:00:00.000Z', 'Done')
+    expect(
+      findTaskPageJiraIssue({}, { a: entry([older]), b: entry([newer]) }, 'ALP-1')?.status.name
+    ).toBe('Done')
+    const optimistic = withUpdate(base, '2026-01-02T00:00:00.000Z', 'Doing')
+    expect(
+      findTaskPageJiraIssue({ i: entry(optimistic) }, { a: entry([older]) }, 'ALP-1')?.status.name
+    ).toBe('Doing')
+  })
+
+  it('lets a refreshed row win over an older cached copy', () => {
+    const base = jiraIssue('ALP-1', 'Alpha')
+    const cached = withUpdate(base, '2026-01-02T00:00:00.000Z', 'Todo')
+    const fetched = withUpdate(base, '2026-01-04T00:00:00.000Z', 'Done')
+    expect(resolveTaskPageJiraIssues([fetched], {}, { a: entry([cached]) })[0].status.name).toBe(
+      'Done'
+    )
   })
 })
