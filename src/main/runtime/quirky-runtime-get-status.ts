@@ -1,3 +1,4 @@
+import type { WorkspaceCleanupRun } from '../../shared/workspace-cleanup-run'
 import { QuirkyRuntimeWithGetRuntimeId } from './workspaces/session-hosts/get-runtime-id'
 import type { PortBlockMirrorChange } from '../ports/workspace-port-block-assignment'
 import type { RuntimeDegradation, RuntimeStatus } from '../../shared/runtime-types'
@@ -369,5 +370,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
   notifyAutomationsChanged(payload: AutomationsChangedPayload = {}): void {
     this.notifier?.automationsChanged?.(payload)
     this.emitClientEvent({ type: 'automationsChanged', ...payload })
+  }
+
+  /** The workspace cleanup runner finished a run; clients may toast the summary. */
+  notifyWorkspaceCleanupRunFinished(run: Omit<WorkspaceCleanupRun, 'rows'>): void {
+    this.notifier?.workspaceCleanupRunFinished?.(run)
+    this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
   }
 }

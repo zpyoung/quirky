@@ -58,8 +58,7 @@ describe('parseJiraIssueUrl', () => {
     'https://jira.example.com/browse/-123',
     'https://jira.example.com/browse/QUIRKY_123',
     'https://jira.example.com/browse/QUIRKY-X',
-    'https://jira.example.com/browse/QUIRKY-123/extra',
-    'https://jira.example.com/browse/QUIRKY-123/'
+    'https://jira.example.com/browse/QUIRKY-123/extra'
   ])('rejects %s', (value) => {
     expect(parseJiraIssueUrl(value)).toBeNull()
   })
@@ -93,5 +92,43 @@ describe('Jira site and issue matching', () => {
         issue({ url: 'https://other.atlassian.net/browse/QUIRKY-123' })
       )
     ).toBe(false)
+  })
+})
+
+describe('Jira Cloud link shapes', () => {
+  const cloud = 'https://acme.atlassian.net'
+  const matchingSiteCount = (issueUrl: string, siteUrl: string): number => {
+    const parsed = parseJiraIssueUrl(issueUrl)
+    return parsed ? getMatchingJiraSites(parsed, [site('s', siteUrl)]).length : 0
+  }
+
+  it('reads trailing slashes and Cloud /jira/browse links', () => {
+    expect(parseJiraIssueUrl(`${cloud}/browse/ENG-42/`)?.sitePath).toBe('')
+    expect(matchingSiteCount(`${cloud}/jira/browse/ENG-42`, cloud)).toBe(1)
+    const server = 'https://jira.example.com/jira/browse/ENG-1'
+    expect(matchingSiteCount(server, 'https://jira.example.com/jira')).toBe(1)
+    expect(matchingSiteCount(server, 'https://jira.example.com')).toBe(0)
+  })
+
+  it.each([
+    [`${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=eng-42`, cloud, ''],
+    [`${cloud}/jira/software/c/projects/ENG/issues/ENG-42//`, cloud, ''],
+    [`${cloud}/browse/ENG-42?selectedIssue=ENG-1`, cloud, ''],
+    [
+      'https://jira.example.com/jira/secure/RapidBoard.jspa?rapidView=3&selectedIssue=ENG-42',
+      'https://jira.example.com',
+      '/jira'
+    ]
+  ])('reads the issue from %s', (url, origin, sitePath) => {
+    expect(parseJiraIssueUrl(url)).toEqual({ issueKey: 'ENG-42', origin, sitePath })
+  })
+
+  it.each([
+    `${cloud}/jira/software/c/projects/ENG/boards/1`,
+    `${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=garbage`,
+    `${cloud}/jira/software/c/projects/ENG/issues/ENG-42/extra`,
+    'https://github.com/acme/app/pull/1?selectedIssue=ENG-42'
+  ])('ignores %s', (url) => {
+    expect(parseJiraIssueUrl(url)).toBeNull()
   })
 })

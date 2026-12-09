@@ -40,6 +40,8 @@ export const CheckParams = z
     // Why: one-release RPC compatibility only; the public CLI uses --format because no terminal input is injected.
     inject: OptionalBoolean,
     ack: OptionalString,
+    // Also sent with the old non-consuming peek encoding so older hosts can safely apply the ack.
+    ackOnly: OptionalBoolean,
     compatibilityAck: OptionalString,
     compatibilityQuestionAck: OptionalString,
     compatibilityCliCommand: z.enum(['quirky', 'quirky-ide', 'quirky-dev']).optional(),
@@ -132,6 +134,7 @@ export const AskParams = z
     resume: OptionalString,
     options: OptionalString,
     timeoutMs: OptionalFiniteNumber,
+    wait: OptionalBoolean,
     from: OptionalString,
     run: OptionalString,
     compatibilityCliCommand: z.enum(['quirky', 'quirky-ide', 'quirky-dev']).optional(),

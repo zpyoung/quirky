@@ -44,6 +44,8 @@ export type FleetDurableWorker = {
     hostScope: string | null
     ownershipState: string
     releaseState: string
+    /** A scheduled automatic release; the coordinator owes no release of its own. */
+    autoReleaseAt?: string | null
     updatedAt: string
   } | null
 }
@@ -102,7 +104,7 @@ export type OrchestrationFleetWorker = {
     worker: string
     dispatch: string
     detail: string | null
-    activity: 'working' | 'blocked' | 'waiting' | 'done' | 'unknown'
+    activity: 'working' | 'stalled' | 'blocked' | 'waiting' | 'done' | 'unknown'
   }
   outcome: 'in_progress' | 'succeeded' | 'failed' | 'outcome_unknown' | 'finished_unverified'
   liveness: FleetLiveness
@@ -112,6 +114,9 @@ export type OrchestrationFleetWorker = {
     lastObservedAt: number | null
   }
   resource: FleetResourceProjection
+  /** When Quirky releases this settled worker's terminal on its own, from the host that owns it. */
+  autoReleaseAt?: string
+  stalledSince?: number
   nextAction: FleetNextAction
   attention: OrchestrationFleetAttention
 }

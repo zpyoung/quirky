@@ -22,10 +22,9 @@ import type {
 } from '../../../../shared/runtime-terminal-contracts'
 import {
   buildPtyTerminalWaitBlockedResult,
-  buildPtyTerminalWaitResult,
-  buildTerminalWaitBlockedResult,
-  buildTerminalWaitResult
+  buildPtyTerminalWaitResult
 } from '../../terminal-wait-results'
+import { outputClockOf } from '../../tui-idle-evidence-source'
 import { createSetupCompletionScanner } from '../../orchestration/setup-completion-signal'
 import { buildTerminalWaitText } from '../../terminal-wait-tail-state'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -74,7 +73,8 @@ export abstract class QuirkyRuntimeWithStartTuiIdleVisibleReadProbe extends Quir
       null
     )
       .then((projection) => {
-        if (!this.terminalWaiters.get(waiter.handle)?.has(waiter)) {
+        const pty = this.ptysById.get(waiter.ptyId)
+        if (!pty || !this.terminalWaiters.has(waiter)) {
           return
         }
         // Why re-arm on a missing screen too: a fresh pane's first snapshot can time out or come
@@ -92,17 +92,16 @@ export abstract class QuirkyRuntimeWithStartTuiIdleVisibleReadProbe extends Quir
               agent,
               () => restoreProjectedComposerDraft(projection.tail, projection.draft),
               // Why read now: output since the probe started makes the pane clocked.
-              (
-                this.getLivePtyForHandle(waiter.handle)?.pty ??
-                this.getLiveLeafForHandle(waiter.handle).leaf
-              ).lastOutputAt !== null
+              outputClockOf(this.tuiIdleEvidenceSource, pty) !== null
             )
           : isKnownReadyPromptSettled(snapshotText)
         if (!blockedReason && !ready) {
           this.rearmTuiIdleVisibleReadProbe(waiter, deadlineMs, agent)
           return
         }
-        const result = this.buildTuiIdleProbeResult(waiter.handle, blockedReason)
+        const result = blockedReason
+          ? buildPtyTerminalWaitBlockedResult(waiter.handle, 'tui-idle', pty, blockedReason)
+          : buildPtyTerminalWaitResult(waiter.handle, 'tui-idle', pty)
         if (waiter.cancelIdlePoll) {
           waiter.cancelIdlePoll()
         }
@@ -124,15 +123,14 @@ export abstract class QuirkyRuntimeWithStartTuiIdleVisibleReadProbe extends Quir
       return
     }
     setTimeout(() => {
-      if (!this.terminalWaiters.get(waiter.handle)?.has(waiter)) {
+      if (!this.terminalWaiters.has(waiter)) {
         return
       }
       // Why try: the handle can go stale between looks; the waiter's own timeout then settles it.
       try {
-        const record =
-          this.getLivePtyForHandle(waiter.handle)?.pty ??
-          this.getLiveLeafForHandle(waiter.handle).leaf
+        const record = this.ptysById.get(waiter.ptyId)
         if (
+          !record ||
           !tuiIdleNeedsVisibleScreenProbe(
             record.lastAgentStatus,
             buildTerminalWaitText(record.tailBuffer, record.tailPartialLine, record.preview),
@@ -152,16 +150,10 @@ export abstract class QuirkyRuntimeWithStartTuiIdleVisibleReadProbe extends Quir
     handle: string,
     blockedReason: RuntimeTerminalWaitBlockedReason | null
   ): RuntimeTerminalWait {
-    const pty = this.getLivePtyForHandle(handle)
-    if (pty) {
-      return blockedReason
-        ? buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty.pty, blockedReason)
-        : buildPtyTerminalWaitResult(handle, 'tui-idle', pty.pty)
-    }
-    const { leaf } = this.getLiveLeafForHandle(handle)
+    const { pty } = this.getTerminalPtyForHandle(handle)
     return blockedReason
-      ? buildTerminalWaitBlockedResult(handle, 'tui-idle', leaf, blockedReason)
-      : buildTerminalWaitResult(handle, 'tui-idle', leaf)
+      ? buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, blockedReason)
+      : buildPtyTerminalWaitResult(handle, 'tui-idle', pty)
   }
 
   async waitForSetupTerminalCompletion(

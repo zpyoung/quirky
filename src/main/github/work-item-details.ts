@@ -6,18 +6,14 @@ import {
   getPRChecks,
   getPRComments,
   getWorkItemWithRepository,
-  getWorkItemByOwnerRepo
+  getWorkItemWithExactRepository
 } from './client'
 import { acquire, release, type LocalGitExecOptions } from './gh-utils'
 import { resolveGitHubRepoExecution, type GitHubApiRepository } from './github-api-repository'
 import { isValidGitHubApiRepository } from './github-api-repository-validation'
 import { getIssueBodyAndComments, getIssueDetailsViaGraphQL } from './issue-work-item-details'
-import {
-  getPRFiles,
-  getPRFileViewedStates,
-  getPRMetadata,
-  mergePRFileViewedStates
-} from './pull-request-file-data'
+import { getPRFiles, getPRMetadata, mergePRFileViewedStates } from './pull-request-file-data'
+import { getPRDetailContext } from './pull-request-detail-context'
 import { getPRFileContents as loadPRFileContents } from './pull-request-file-contents'
 import {
   enrichItemDisplayAvatars,
@@ -86,25 +82,28 @@ export async function getWorkItemDetails(
       return null
     }
   }
-  const { item, repository: selectedRepository } = issueRepositoryOverride
-    ? {
-        item: await getWorkItemByOwnerRepo(
-          repoPath,
-          issueRepositoryOverride,
-          number,
-          'issue',
-          connectionId,
-          localGitOptions
-        ),
-        repository: issueRepositoryOverride
-      }
+  const {
+    item,
+    repository: selectedRepository,
+    issueDetails
+  } = issueRepositoryOverride
+    ? await getWorkItemWithExactRepository(
+        repoPath,
+        issueRepositoryOverride,
+        number,
+        'issue',
+        connectionId,
+        localGitOptions,
+        { includeIssueDetails: true }
+      )
     : await getWorkItemWithRepository(
         repoPath,
         number,
         type,
         connectionId,
         localGitOptions,
-        preference
+        preference,
+        type === 'issue'
       )
   if (!item) {
     return null
@@ -119,13 +118,16 @@ export async function getWorkItemDetails(
 
   if (item.type === 'issue') {
     return withWorkItemDetailsPermit(async () => {
-      const collapsed = await getIssueDetailsViaGraphQL(
-        repoPath,
-        item.number,
-        resolvedRepository,
-        connectionId,
-        localGitOptions
-      )
+      const collapsed =
+        issueDetails === undefined
+          ? await getIssueDetailsViaGraphQL(
+              repoPath,
+              item.number,
+              resolvedRepository,
+              connectionId,
+              localGitOptions
+            )
+          : issueDetails
       if (collapsed) {
         return {
           item: enrichItemDisplayAvatars(item, [
@@ -170,27 +172,21 @@ export async function getWorkItemDetails(
   }
 
   // Nested client reads own their semaphore permits, so they stay outside these permits.
-  const [[metadata, files, viewedStates, participants], comments] = await Promise.all([
-    Promise.all([
-      withWorkItemDetailsPermit(() =>
-        getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
-      ),
-      withWorkItemDetailsPermit(() =>
-        getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
-      ),
-      withWorkItemDetailsPermit(() =>
-        getPRFileViewedStates(
-          repoPath,
-          item.number,
-          resolvedRepository,
-          connectionId,
-          localGitOptions
+  const detailContext = withWorkItemDetailsPermit(() =>
+    getPRDetailContext(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+  )
+  const [{ viewedStates, participants }, metadata, files, comments] = await Promise.all([
+    detailContext,
+    detailContext.then(
+      ({ metadata }) =>
+        metadata ??
+        withWorkItemDetailsPermit(() =>
+          getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
         )
-      ),
-      withWorkItemDetailsPermit(() =>
-        getWorkItemParticipants(repoPath, item, resolvedRepository, connectionId, localGitOptions)
-      )
-    ]),
+    ),
+    withWorkItemDetailsPermit(() =>
+      getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+    ),
     resolvedRepository
       ? getPRComments(
           repoPath,

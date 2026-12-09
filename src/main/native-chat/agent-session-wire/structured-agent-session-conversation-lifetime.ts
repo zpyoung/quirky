@@ -351,11 +351,21 @@ export function createStructuredAgentSessionConversationLifetime(host: {
       })
     },
     /** Ends a chat's resources, not the chat: its record and journal stay on disk, and what is
-     *  still queued waits for the chat's next turn; a person's unsent message stays as a card. */
-    close: (sessionId: string, cause: StructuredAgentSessionCloseCause): Promise<void> => {
-      // Outside the queue: a start the provider never answers must not hold the close behind it.
-      host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
+     *  still queued waits for the chat's next turn; a person's unsent message stays as a card.
+     *  `admit` decides in the session lane, after any send admitted first; false throws. */
+    close: (
+      sessionId: string,
+      cause: StructuredAgentSessionCloseCause,
+      admit?: () => boolean
+    ): Promise<void> => {
+      if (!admit) {
+        // Outside the queue: a start the provider never answers must not hold the close behind it.
+        host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
+      }
       return serialize(sessionId, async () => {
+        if (admit && !admit()) {
+          throw new Error('The user kept this chat open.')
+        }
         readRefusals.forget(sessionId)
         host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         await holdStopClose(sessionId, () => stopAgent(sessionId, { cause }))

@@ -51,7 +51,6 @@ import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-
 import * as conversation from './structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
-import { hostStructuredAgentSessionCurrentWork } from './structured-agent-session-host-current-work'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import {
   createHostPlanObserver,
@@ -339,8 +338,8 @@ export class StructuredAgentSessionHost {
   }
   /** Releases a session's resources without ending the conversation; see the lifetime's close.
    *  `user-close` makes a turn it cuts short the user's cancellation; an `evict` leaves it news. */
-  close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause) =>
-    endClosedChatTabSession(this, sessionId, cause, this.lifetime.close)
+  close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause, admit) =>
+    endClosedChatTabSession(this, sessionId, cause, this.lifetime.close, admit)
 
   /** One bounded host-owned snapshot; a tab need not be visible for its child to be stopped. */
   sleepWorkspace = (workspaceId: string, markAsleep?: boolean) =>
@@ -531,16 +530,14 @@ export class StructuredAgentSessionHost {
   journalSnapshot = async (sessionId: string) =>
     (await this.lifetime.conversation(sessionId)).journal.snapshot()
 
+  readTurnProgress = this.clientDelivery.readTurnProgress
+  readCurrentApproval = this.clientDelivery.readCurrentApproval
+
   /** Whether the chat's own agent is working (a running turn or a send it owes); a closed chat
    *  is opened to read it. */
   isWorking = async (sessionId: string): Promise<boolean> => {
     await this.lifetime.conversation(sessionId)
-    return (
-      hostStructuredAgentSessionCurrentWork(
-        { store: this.deps.store, sessions: this.sessions },
-        sessionId
-      )?.working() ?? false
-    )
+    return this.currentWork(sessionId)?.working() ?? false
   }
 
   /** The `visual` items an agent shows with `quirky view`; a closed chat is opened to write them. */

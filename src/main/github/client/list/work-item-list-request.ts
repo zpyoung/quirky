@@ -13,6 +13,7 @@ import { WORK_ITEM_NUMBER_SORT_QUALIFIER, quoteGitHubSearchValue } from './work-
 export type WorkItemListRequest = {
   args: string[]
   offset: number
+  search: string
 }
 
 export function normalizeWorkItemPage(page: number | undefined): number {
@@ -52,8 +53,12 @@ export function buildWorkItemListRequest(args: {
   if (query.assignee) {
     searchParts.push(`assignee:${quoteGitHubSearchValue(query.assignee)}`)
   }
-  if (query.author) {
-    searchParts.push(`author:${quoteGitHubSearchValue(query.author)}`)
+  const authorTerms = query.authors.map((author) => `author:${quoteGitHubSearchValue(author)}`)
+  // Why: search/issues ORs repeated author:, but gh pr list's advanced search ANDs them.
+  if (kind === 'pr' && authorTerms.length > 1) {
+    searchParts.push(`(${authorTerms.join(' OR ')})`)
+  } else {
+    searchParts.push(...authorTerms)
   }
   if (query.labels.length > 0) {
     for (const label of query.labels) {
@@ -80,7 +85,8 @@ export function buildWorkItemListRequest(args: {
         '--jq',
         '.items'
       ],
-      offset: 0
+      offset: 0,
+      search: searchParts.join(' ')
     }
   }
 
@@ -98,7 +104,11 @@ export function buildWorkItemListRequest(args: {
   ]
   out.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
   out.push('--search', searchParts.join(' '))
-  return { args: out, offset: (page - 1) * limit }
+  return {
+    args: out,
+    offset: (page - 1) * limit,
+    search: `( ${searchParts.join(' ')} ) repo:${ownerRepo.owner}/${ownerRepo.repo} type:pr`
+  }
 }
 
 // Why: shared shape so listWorkItems can lift per-side errors (#1076 silent wrongness) into the IPC envelope — a swallowed side reads as end-of-data to pagination (#11485).

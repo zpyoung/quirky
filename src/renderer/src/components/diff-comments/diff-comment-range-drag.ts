@@ -1,5 +1,6 @@
 import * as monaco from 'monaco-editor'
 import type { editor as monacoEditor } from 'monaco-editor'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
 import { getDragAutoScrollStepPx, REFERENCE_FRAME_MS } from './diff-comment-drag-auto-scroll'
 import {
   areLineRangesEqual,
@@ -302,7 +303,8 @@ export function installDiffCommentRangeDrag({
     document.addEventListener('pointerup', handlePointerUp)
     document.addEventListener('pointercancel', handlePointerCancel)
     document.addEventListener('lostpointercapture', handlePointerCancel)
-    document.addEventListener('keydown', handleKeyDown, true)
+    // Why: first app owner, so page Esc owners (Tasks detail) see defaultPrevented and stay put.
+    addAppKeyListener('keydown', handleKeyDown, { first: true })
   }
 
   function detachDragListeners(): void {
@@ -310,7 +312,7 @@ export function installDiffCommentRangeDrag({
     document.removeEventListener('pointerup', handlePointerUp)
     document.removeEventListener('pointercancel', handlePointerCancel)
     document.removeEventListener('lostpointercapture', handlePointerCancel)
-    document.removeEventListener('keydown', handleKeyDown, true)
+    removeAppKeyListener('keydown', handleKeyDown)
   }
 
   editorDomNode.addEventListener('pointerdown', handlePointerDown, true)

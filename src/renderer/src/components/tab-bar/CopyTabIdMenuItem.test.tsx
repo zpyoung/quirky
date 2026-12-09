@@ -39,9 +39,16 @@ describe('CopyTabIdMenuItem', () => {
           finishWrite = resolve
         })
     )
-    render(<CopyTabIdMenuItem unifiedTabId="workspace-tab-123" />)
+    render(
+      <CopyTabIdMenuItem
+        unifiedTabId="workspace-tab-123"
+        target={{ kind: 'terminal', terminalTabId: 'term-1' }}
+      />
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Copy Tab ID' }))
-    expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith('quirkyTabId: workspace-tab-123')
+    expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(
+      'quirkyTabId: workspace-tab-123\ntabKind: terminal\nterminalTabId: term-1'
+    )
     expect(toast.success).not.toHaveBeenCalled()
     await act(async () => finishWrite?.())
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Tab ID copied')
@@ -50,7 +57,12 @@ describe('CopyTabIdMenuItem', () => {
 
   it('reports a failed write without exposing native error details or claiming success', async () => {
     writeClipboardText.mockRejectedValue(new Error('private native clipboard details'))
-    render(<CopyTabIdMenuItem unifiedTabId="workspace-tab-123" />)
+    render(
+      <CopyTabIdMenuItem
+        unifiedTabId="workspace-tab-123"
+        target={{ kind: 'terminal', terminalTabId: 'term-1' }}
+      />
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Copy Tab ID' }))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not copy tab ID')

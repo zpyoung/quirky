@@ -6,12 +6,13 @@ import {
   createSetupRunnerScript,
   electronMocks,
   ensurePathWithinWorkspaceMock,
-  getEffectiveHooks,
-  listWorktrees,
-  shouldRunSetupForCreate
+  listWorktrees
 } from './quirky-runtime-test-mocks.spec'
 import { store } from './quirky-runtime-test-fixtures.spec'
-import { createMobileCreateTestNotifier } from './quirky-runtime-test-scenario-builders.spec'
+import {
+  createMobileCreateTestNotifier,
+  mockWorktreeSetupHook
+} from './quirky-runtime-test-scenario-builders.spec'
 import { tmpdir } from 'node:os'
 import type { Worktree } from '../../shared/worktree/types'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
@@ -69,18 +70,20 @@ describe('host worktree creation while its renderer is unavailable', () => {
           isMainWorktree: false
         }
       ])
-      vi.mocked(getEffectiveHooks).mockReturnValue({ scripts: { setup: 'echo setup' } })
-      vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
-      vi.mocked(createSetupRunnerScript).mockReturnValue({
-        runnerScriptPath: '/tmp/setup-runner.sh',
-        envVars: {}
-      })
+      const approvedSetupHash = kind === 'git' ? mockWorktreeSetupHook('echo setup') : undefined
+      if (kind === 'git') {
+        vi.mocked(createSetupRunnerScript).mockReturnValue({
+          runnerScriptPath: '/tmp/setup-runner.sh',
+          envVars: {}
+        })
+      }
       const result = await runtime.createManagedWorktree({
         repoSelector: `id:${repo.id}`,
         name: 'renderer-unavailable',
         activate: true,
         navigation,
-        setupDecision: 'run'
+        setupDecision: 'run',
+        approvedSetupHash
       })
       expect(createTerminal).toHaveBeenCalled()
       expect(

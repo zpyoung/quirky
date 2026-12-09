@@ -1,58 +1,36 @@
 import React from 'react'
-import {
-  AlertTriangle,
-  Check,
-  ChevronDown,
-  CircleDot,
-  Clock3,
-  EyeOff,
-  ExternalLink,
-  FileWarning,
-  GitBranch,
-  GitPullRequest,
-  HardDrive,
-  Loader2,
-  Monitor,
-  SquareTerminal,
-  Trash2
-} from 'lucide-react'
+import { Loader2, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import {
   canQueueWorkspaceCleanupCandidate,
   type WorkspaceCleanupCandidate
 } from '../../../../shared/workspace-cleanup'
-import {
-  getWorkspaceCleanupGitLabel,
-  type WorkspaceCleanupReviewInfo
-} from './workspace-cleanup-presentation'
+import type { WorkspaceCleanupGroup } from '../../../../shared/workspace-cleanup-groups'
+import { getWorkspaceCleanupCandidateHostId } from '../../../../shared/workspace-cleanup-host-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import type { WorkspaceCleanupReviewInfo } from './workspace-cleanup-presentation'
 import { CandidateRowDetails } from './workspace-cleanup-candidate-row-details'
 import {
   formatBranchSafetyDetails,
   formatContextDetails,
-  formatGitStatus,
   getCandidateFactStatuses,
-  getContextCount,
-  getDirtyGitLabel,
-  getWorkspaceCleanupBlockerLabels,
-  shouldShowGitMetadataChip
+  getWorkspaceCleanupBlockerLabels
 } from './workspace-cleanup-candidate-row-data'
-import {
-  getReviewStateIcon,
-  getReviewStateTone
-} from '@/components/github/review-state-presentation'
-import { getWorkspaceCleanupReasonSentence } from './workspace-cleanup-candidate-labels'
-import { StatusPill } from './workspace-cleanup-status-pill'
-import { WorkspaceCleanupMetadataChip } from './workspace-cleanup-metadata-chip'
-import { WorkspaceCleanupForgetLocallyButton } from './workspace-cleanup-forget-locally-button'
+import { getWorkspaceCleanupRowNotice } from './workspace-cleanup-row-notice'
+import { RepoIconGlyph } from '@/components/repo/repo-icon'
+import { resolveRepoHeaderColor } from '@/components/sidebar/project-header-color'
+import type { Repo } from '../../../../shared/repo-types'
+import { CandidateRowTrailing } from './workspace-cleanup-candidate-row-trailing'
 import {
   getWorkspaceCleanupCandidateAccessibleName,
   getWorkspaceCleanupCandidateHostLabel
 } from './workspace-cleanup-host-label'
-import { formatCompactActivityLabel, getReviewTooltip } from './workspace-cleanup-row-labels'
-import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup'
+import { getReviewTooltip } from './workspace-cleanup-row-labels'
+import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup-removal'
+import { WorkspaceCleanupRetryButton } from './workspace-cleanup-retry-button'
 
 export type WorkspaceCleanupDeletionPhase = 'deleting' | 'queued'
 
@@ -60,11 +38,11 @@ type CandidateRowProps = {
   candidate: WorkspaceCleanupCandidate
   /** Host-qualified row key; the same `worktreeId` can appear once per host. */
   identity: string
+  /** The group the dialog froze this row into; decides checkbox vs lock and the second line. */
+  group: WorkspaceCleanupGroup
   deletionPhase?: WorkspaceCleanupDeletionPhase
   expanded: boolean
   failure?: WorkspaceCleanupFailure
-  /** A focused git re-scan is in flight, so "Not checked" is provisional. */
-  gitEvidencePending?: boolean
   last: boolean
   lastActivityLabel: string
   removing?: boolean
@@ -73,8 +51,11 @@ type CandidateRowProps = {
   /** User-configured status label; null when this broad-scan row is not in renderer state. */
   workspaceStatusLabel?: string | null
   reviewInfo: WorkspaceCleanupReviewInfo
+  /** Store record for the row's project; null when the repo is not loaded in this renderer. */
+  repo: Pick<Repo, 'badgeColor' | 'repoIcon'> | null
   selected: boolean
   onIgnore: (candidate: WorkspaceCleanupCandidate) => void
+  onRestore: (candidate: WorkspaceCleanupCandidate) => void
   onRemove: (candidate: WorkspaceCleanupCandidate) => void
   onForgetLocally?: (candidate: WorkspaceCleanupCandidate) => void
   onDeleteAnyway?: (candidate: WorkspaceCleanupCandidate) => void
@@ -83,26 +64,24 @@ type CandidateRowProps = {
   onView: (candidate: WorkspaceCleanupCandidate) => void
 }
 
-// Why: the cleanup list re-renders on every checkbox/expand/search keystroke;
-// memo keeps each unchanged row from re-rendering. Effective only while the
-// parent passes stable (useCallback) handlers — see WorkspaceCleanupDialog.
-// Scan stream-in still re-renders rows (candidates change, so the reviewInfo
-// prop identity changes); virtualization, not memo, bounds that cost.
+// Memoize unchanged rows with stable parent handlers; streaming candidate changes still render, so virtualization bounds that cost.
 export const CandidateRow = React.memo(function CandidateRow({
   candidate,
   identity,
+  group,
   deletionPhase,
   expanded,
   failure,
-  gitEvidencePending = false,
   last,
   lastActivityLabel,
   removing = false,
   sizeLabel = null,
   workspaceStatusLabel = null,
   reviewInfo,
+  repo,
   selected,
   onIgnore,
+  onRestore,
   onRemove,
   onForgetLocally,
   onDeleteAnyway,
@@ -111,308 +90,235 @@ export const CandidateRow = React.memo(function CandidateRow({
   onView
 }: CandidateRowProps): React.JSX.Element {
   const deleting = deletionPhase !== undefined
-  // Why: derive from `deleting` too, so the row never offers a checkbox or
-  // Remove button while it is queuing/deleting, even if `removing` was omitted.
-  const selectable = canQueueWorkspaceCleanupCandidate(candidate) && !removing && !deleting
-  const ignored = candidate.blockers.includes('dismissed')
+  const queueable = canQueueWorkspaceCleanupCandidate(candidate)
+  const selectable = queueable && !removing && !deleting
   const blockers = getWorkspaceCleanupBlockerLabels(candidate)
   const contextDetails = formatContextDetails(candidate)
   const branchSafetyDetails = formatBranchSafetyDetails(candidate)
-  const factStatuses = getCandidateFactStatuses(candidate)
-  const dirtyLabel = getDirtyGitLabel(candidate)
-  const gitLabel = getWorkspaceCleanupGitLabel(candidate)
-  const showGitMetadataChip = shouldShowGitMetadataChip(candidate)
-  const contextCount = getContextCount(candidate)
+  const facts = getCandidateFactStatuses(candidate)
+  const flags = facts.filter((fact) => !fact.git).map((fact) => fact.label)
+  const gitFactLabels = facts.filter((fact) => fact.git).map((fact) => fact.label)
   const candidateAccessibleName = getWorkspaceCleanupCandidateAccessibleName(candidate)
-  const reasonSentence = getWorkspaceCleanupReasonSentence(candidate)
   const hostLabel = getWorkspaceCleanupCandidateHostLabel(candidate)
-  const sizeValue =
-    sizeLabel ?? translate('components.workspace.cleanup.browse.notMeasured', 'Not measured')
+  const isLocalHost = getWorkspaceCleanupCandidateHostId(candidate) === LOCAL_EXECUTION_HOST_ID
+  const notice = getWorkspaceCleanupRowNotice(candidate, group)
+  const ignored = candidate.blockers.includes('dismissed')
+  const extraFacts = [
+    ...(sizeLabel
+      ? [
+          {
+            label: translate('components.workspace.cleanup.row.sizeLabel', 'Size'),
+            value: sizeLabel
+          }
+        ]
+      : []),
+    ...(reviewInfo.label
+      ? [
+          {
+            label: translate('components.workspace.cleanup.row.reviewLabel', 'Review'),
+            value: getReviewTooltip(reviewInfo)
+          }
+        ]
+      : []),
+    ...(workspaceStatusLabel
+      ? [
+          {
+            label: translate('components.workspace.cleanup.row.statusLabel', 'Status'),
+            value: workspaceStatusLabel
+          }
+        ]
+      : []),
+    ...(gitFactLabels.length > 0
+      ? [
+          {
+            label: translate('components.workspace.cleanup.row.signalsLabel', 'Signals'),
+            value: gitFactLabels.join(' · ')
+          }
+        ]
+      : [])
+  ]
   const hasExpandableDetails =
     blockers.length > 0 ||
     candidate.path.length > 0 ||
     candidate.branch.length > 0 ||
     contextDetails !== null ||
-    branchSafetyDetails.length > 0
+    branchSafetyDetails.length > 0 ||
+    extraFacts.length > 0
+  const lockReason = group === 'cannot-delete' && notice ? notice.text : null
+  const canForget = candidate.blockers.includes('ssh-disconnected') && onForgetLocally
 
   return (
     <div
+      // Pointer shortcut for the checkbox; controls and the details panel keep their own clicks.
+      onClick={
+        selectable
+          ? (event) => {
+              if (
+                event.target instanceof Element &&
+                !event.target.closest('button, a, input, [data-workspace-cleanup-row-details]') &&
+                window.getSelection()?.isCollapsed !== false
+              ) {
+                onToggleSelected(identity)
+              }
+            }
+          : undefined
+      }
       className={cn(
-        'group w-full border-b border-border/60 px-3 py-2.5 text-left text-foreground transition-colors hover:bg-accent/40',
+        'group/row w-full border-b border-border/60 px-4 py-2.5 text-left text-foreground transition-colors hover:bg-accent/40',
+        selectable && 'cursor-pointer select-none',
         selected && 'bg-accent/30',
         deleting && 'opacity-70',
         last && 'border-b-0'
       )}
     >
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1">
-        {selectable ? (
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={selected}
-            aria-label={translate(
-              'auto.components.workspace.cleanup.WorkspaceCleanupDialog.bbb1ab6a6f',
-              'Select {{value0}}',
-              { value0: candidateAccessibleName }
-            )}
-            onClick={() => onToggleSelected(identity)}
-            className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border border-border bg-background text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            {selected ? <Check className="size-3" strokeWidth={3} /> : null}
-          </button>
-        ) : deleting ? (
-          <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground" />
-        ) : (
-          <div className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        )}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3">
+        <div className="flex h-6 items-center">
+          {selectable ? (
+            <Checkbox
+              checked={selected}
+              aria-label={translate(
+                'auto.components.workspace.cleanup.WorkspaceCleanupDialog.bbb1ab6a6f',
+                'Select {{value0}}',
+                { value0: candidateAccessibleName }
+              )}
+              onCheckedChange={() => onToggleSelected(identity)}
+            />
+          ) : deleting ? (
+            <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+          ) : !queueable ? (
+            <span
+              role="img"
+              aria-label={lockReason ?? undefined}
+              className="flex size-4 shrink-0 items-center justify-center"
+            >
+              <Lock className="size-3.5 text-muted-foreground/70" aria-hidden="true" />
+            </span>
+          ) : (
+            <div className="size-4 shrink-0" aria-hidden="true" />
+          )}
+        </div>
 
         <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex h-6 min-w-0 items-center gap-2">
             <span data-workspace-cleanup-row-name className="min-w-0 truncate text-sm font-medium">
               {candidate.displayName}
             </span>
-            <WorkspaceCleanupMetadataChip
-              icon={Monitor}
-              label={translate('components.workspace.cleanup.host.label', 'Host: {{value0}}', {
-                value0: hostLabel
-              })}
-              value={hostLabel}
-            />
-            {deletionPhase ? (
-              <StatusPill tone="destructive">
-                {deletionPhase === 'queued'
-                  ? translate(
-                      'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.e1135728e3',
-                      'Queued for deletion'
-                    )
-                  : translate(
-                      'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.b5d2b33e47',
-                      'Deleting…'
-                    )}
-              </StatusPill>
-            ) : (
-              factStatuses.map((status) => (
-                <StatusPill key={status.label} tone={status.tone}>
-                  {status.label}
-                </StatusPill>
-              ))
-            )}
-            {workspaceStatusLabel ? (
-              <WorkspaceCleanupMetadataChip
-                icon={CircleDot}
-                label={translate(
-                  'components.workspace.cleanup.browse.workspaceStatus',
-                  'Workspace status: {{value0}}',
-                  { value0: workspaceStatusLabel }
-                )}
-                value={workspaceStatusLabel}
-              />
-            ) : null}
-            <WorkspaceCleanupMetadataChip
-              icon={Clock3}
-              label={`${translate(
-                'auto.components.workspace.cleanup.WorkspaceCleanupDialog.352f15d6fc',
-                'Last active'
-              )} ${lastActivityLabel}`}
-              value={formatCompactActivityLabel(lastActivityLabel)}
-            />
-            <WorkspaceCleanupMetadataChip
-              icon={HardDrive}
-              label={translate(
-                'components.workspace.cleanup.browse.sizeOnDisk',
-                'Size on disk: {{value0}}',
-                { value0: sizeValue }
+            <span
+              className="inline-flex min-w-0 max-w-64 shrink-[4] items-center gap-1 text-xs text-muted-foreground"
+              aria-label={translate(
+                'components.workspace.cleanup.browse.projectNamed',
+                'Project: {{value0}}',
+                { value0: candidate.repoName }
               )}
-              value={sizeValue}
-            />
-            {gitEvidencePending ? (
-              <span
-                role="status"
-                className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-border bg-background px-1.5 text-[11px] font-medium text-muted-foreground"
-                aria-label={translate(
-                  'components.workspace.cleanup.browse.checkingGitRow',
-                  'Checking git status'
-                )}
-              >
-                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+            >
+              <RepoIconGlyph
+                repoIcon={repo?.repoIcon}
+                color={resolveRepoHeaderColor(repo?.badgeColor)}
+                className="size-3 shrink-0"
+                iconClassName="size-3"
+              />
+              <span className="truncate">
+                {!isLocalHost
+                  ? translate(
+                      'components.workspace.cleanup.row.projectOnHost',
+                      '{{project}} · {{host}}',
+                      {
+                        project: candidate.repoName,
+                        host: hostLabel
+                      }
+                    )
+                  : candidate.repoName}
               </span>
-            ) : dirtyLabel && showGitMetadataChip ? (
-              <WorkspaceCleanupMetadataChip
-                icon={FileWarning}
-                label={dirtyLabel}
-                value={dirtyLabel}
-                tone="destructive"
-              />
-            ) : showGitMetadataChip ? (
-              <WorkspaceCleanupMetadataChip
-                icon={GitBranch}
-                label={formatGitStatus(candidate)}
-                value={gitLabel}
-                tone={gitLabel === 'Clean' ? 'ready' : 'review'}
-              />
-            ) : null}
-            {contextDetails ? (
-              <WorkspaceCleanupMetadataChip
-                icon={SquareTerminal}
-                label={contextDetails}
-                value={String(contextCount)}
-              />
-            ) : null}
-            {reviewInfo.label ? (
-              <WorkspaceCleanupMetadataChip
-                icon={getReviewStateIcon(reviewInfo.state) ?? GitPullRequest}
-                label={getReviewTooltip(reviewInfo)}
-                value={reviewInfo.label}
-                toneClassName={getReviewStateTone(reviewInfo.state)}
-              />
-            ) : null}
+            </span>
           </div>
 
-          {reasonSentence && !deleting ? (
-            <div data-workspace-cleanup-reason className="mt-1 text-xs text-muted-foreground">
-              {reasonSentence}
-            </div>
-          ) : null}
-
-          {failure ? (
-            <div className="mt-2 flex items-center gap-1.5 text-xs text-destructive">
-              <AlertTriangle className="size-3.5" />
-              <span>{failure.message}</span>
-              {failure.canDeleteAnyway && onDeleteAnyway ? (
+          {deleting || notice || ignored ? (
+            // One fixed-height line that never wraps: a long notice truncates (full text in its
+            // title) so late or live data cannot grow the row past two lines.
+            <div className="mt-0.5 flex h-5 min-w-0 flex-nowrap items-center gap-x-1.5 overflow-hidden text-xs">
+              {deleting ? (
+                <span className="truncate text-muted-foreground">
+                  {deletionPhase === 'queued'
+                    ? translate(
+                        'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.e1135728e3',
+                        'Queued for deletion'
+                      )
+                    : translate(
+                        'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.b5d2b33e47',
+                        'Deleting…'
+                      )}
+                </span>
+              ) : notice ? (
+                <span
+                  title={notice.text}
+                  className={cn(
+                    'min-w-0 truncate',
+                    notice.tone === 'warning' ? 'text-status-warning-foreground' : 'text-foreground'
+                  )}
+                >
+                  {notice.text}
+                </span>
+              ) : null}
+              {canForget && group === 'cannot-delete' ? (
                 <Button
                   variant="link"
                   size="xs"
-                  className="h-auto px-1 text-destructive"
-                  onClick={() => onDeleteAnyway(candidate)}
+                  className="h-auto shrink-0 p-0"
+                  onClick={() => onForgetLocally(candidate)}
                 >
-                  {translate('components.workspace.cleanup.browse.deleteAnyway', 'Delete anyway')}
+                  <span className="text-xs">
+                    {translate(
+                      'auto.components.sidebar.ForgetSshWorkspaceDialog.forget',
+                      'Remove from Quirky'
+                    )}
+                  </span>
                 </Button>
+              ) : null}
+              {ignored && !deleting ? (
+                <span className="shrink-0 text-muted-foreground">
+                  {translate(
+                    'auto.components.workspace.cleanup.WorkspaceCleanupDialog.e8b3741ff7',
+                    'Ignored'
+                  )}
+                </span>
               ) : null}
             </div>
           ) : null}
 
+          {failure ? (
+            <div className="mt-1 flex min-h-5 items-center gap-1.5 text-xs text-destructive">
+              <span>{failure.message}</span>
+              {failure.canDeleteAnyway && onDeleteAnyway ? (
+                <WorkspaceCleanupRetryButton candidate={candidate} onConfirm={onDeleteAnyway} />
+              ) : null}
+            </div>
+          ) : null}
           {hasExpandableDetails ? (
             <CandidateRowDetails
-              blockers={blockers}
+              flags={flags}
               branchSafetyDetails={branchSafetyDetails}
               candidate={candidate}
               contextDetails={contextDetails}
               expanded={expanded}
+              gitChecked={queueable}
+              extraFacts={extraFacts}
             />
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5">
-          {hasExpandableDetails ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={
-                    expanded
-                      ? translate(
-                          'auto.components.workspace.cleanup.candidateRow.collapseDetails',
-                          'Collapse details'
-                        )
-                      : translate(
-                          'auto.components.workspace.cleanup.candidateRow.expandDetails',
-                          'Expand details'
-                        )
-                  }
-                  aria-expanded={expanded}
-                  onClick={() => onToggleExpanded(identity)}
-                >
-                  <ChevronDown
-                    className={cn('size-3.5 transition-transform', expanded && 'rotate-180')}
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {expanded
-                  ? translate(
-                      'auto.components.workspace.cleanup.candidateRow.collapseDetails',
-                      'Collapse details'
-                    )
-                  : translate(
-                      'auto.components.workspace.cleanup.candidateRow.expandDetails',
-                      'Expand details'
-                    )}
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={translate(
-                  'components.workspace.cleanup.browse.openWorkspaceNamed',
-                  'Open {{value0}}',
-                  { value0: candidateAccessibleName }
-                )}
-                onClick={() => onView(candidate)}
-              >
-                <ExternalLink className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {translate('components.workspace.cleanup.browse.openWorkspace', 'Open workspace')}
-            </TooltipContent>
-          </Tooltip>
-          {!ignored ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={translate(
-                    'auto.components.workspace.cleanup.WorkspaceCleanupDialog.a9957007eb',
-                    'Ignore {{value0}}',
-                    { value0: candidateAccessibleName }
-                  )}
-                  onClick={() => onIgnore(candidate)}
-                >
-                  <EyeOff className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {translate(
-                  'auto.components.workspace.cleanup.WorkspaceCleanupDialog.4d0b72481c',
-                  'Ignore'
-                )}
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
-          {selectable ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={translate(
-                    'auto.components.workspace.cleanup.WorkspaceCleanupDialog.3828408538',
-                    'Remove {{value0}}',
-                    { value0: candidateAccessibleName }
-                  )}
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => onRemove(candidate)}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {translate(
-                  'auto.components.workspace.cleanup.WorkspaceCleanupDialog.9cc26c019d',
-                  'Remove'
-                )}
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
-          {candidate.blockers.includes('ssh-disconnected') && onForgetLocally ? (
-            <WorkspaceCleanupForgetLocallyButton candidate={candidate} onForget={onForgetLocally} />
-          ) : null}
-        </div>
+        <CandidateRowTrailing
+          candidate={candidate}
+          identity={identity}
+          expanded={expanded}
+          hasExpandableDetails={hasExpandableDetails}
+          selectable={selectable}
+          lastActivityLabel={lastActivityLabel}
+          onIgnore={onIgnore}
+          onRestore={onRestore}
+          onRemove={onRemove}
+          onToggleExpanded={onToggleExpanded}
+          onView={onView}
+        />
       </div>
     </div>
   )

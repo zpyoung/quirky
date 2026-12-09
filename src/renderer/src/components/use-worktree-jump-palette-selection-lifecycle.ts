@@ -152,6 +152,10 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   // A late cmdk callback can restore the old cursor after handleQueryChange clears it.
   // Commit the new list head explicitly when the deferred query changes.
   useLayoutEffect(() => {
+    if (!deferredQuery) {
+      setSelectedItemId('')
+      return
+    }
     setSelectedItemId(
       getNextWorktreePaletteSelection({
         currentSelectedItemId: '',

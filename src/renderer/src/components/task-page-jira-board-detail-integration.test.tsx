@@ -183,6 +183,7 @@ function StoreBackedBoardAndDetail({
         onClose={() => {}}
       />
       <TaskPageJiraBoardView
+        columnOrderScopeKey="test-board"
         issues={[cachedIssue]}
         selectedIssue={cachedIssue}
         sourceContext={sourceContext}

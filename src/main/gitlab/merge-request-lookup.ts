@@ -67,6 +67,10 @@ export async function getMergeRequest(
       head_pipeline?: { status?: string } | null
       pipeline?: { status?: string } | null
     }
+    // glab serializes GitLab's null changes_count as ''.
+    if (data.changes_count === '') {
+      data.changes_count = null
+    }
     // Why: older GitLab instances expose `pipeline` instead of `head_pipeline`; try both.
     const pipelineStatus = derivePipelineStatus(data.head_pipeline ?? data.pipeline ?? null)
     return { ...mapMRInfo(data, pipelineStatus), ...(projectRef ? { projectRef } : {}) }
@@ -103,21 +107,22 @@ export async function getMergeRequestForBranch(
   }
   await acquire()
   try {
-    if (typeof linkedMRIid === 'number') {
+    const fetchByIid = async (iid: number): Promise<MRInfo> => {
       const { stdout } = await glabExecFileAsync(
         [
           'api',
           ...glabHostnameArgs(projectRef, connectionId),
-          `projects/${encodedProject(projectRef.path)}/merge_requests/${linkedMRIid}?with_merge_status_recheck=true`
+          `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}?with_merge_status_recheck=true`
         ],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
-      const raw = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0] & {
-        head_pipeline?: { status?: string } | null
-        pipeline?: { status?: string } | null
-      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the single-MR endpoint returns the MR fields and its optional pipeline.
+      const raw = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0]
       const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
       return { ...mapMRInfo(raw, pipelineStatus), projectRef }
+    }
+    if (typeof linkedMRIid === 'number') {
+      return await fetchByIid(linkedMRIid)
     }
     if (branchName) {
       const { stdout } = await glabExecFileAsync(
@@ -132,15 +137,11 @@ export async function getMergeRequestForBranch(
         ],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
-      const data = JSON.parse(stdout) as (Parameters<typeof mapMRInfo>[0] & {
-        head_pipeline?: { status?: string } | null
-        pipeline?: { status?: string } | null
-      })[]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity is used.
+      const data = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0][]
       if (Array.isArray(data) && data.length > 0) {
-        const raw = data[0]
-        // Why: older GitLab list payloads expose `pipeline` instead of `head_pipeline`.
-        const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
-        const info = { ...mapMRInfo(raw, pipelineStatus), projectRef }
+        // Why: list summaries omit head_pipeline; only the detail read can supply an authoritative check result.
+        const info = await fetchByIid(data[0].iid ?? data[0].number ?? 0)
         // Why (#9171): discard a non-open implicit branch match on the repo default branch.
         const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
           state: info.state,

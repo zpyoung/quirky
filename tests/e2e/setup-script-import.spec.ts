@@ -146,6 +146,17 @@ async function expectSettingsCommandValue(
   await expect(container.getByRole('textbox', { name })).toHaveValue(value, { timeout: 10_000 })
 }
 
+async function openSetupImportReview(page: Page, source: string): Promise<Locator> {
+  const prompt = page.locator('[data-setup-script-prompt-layer]')
+  await expect(prompt.getByText(`Found a setup command in ${source}`, { exact: true })).toBeVisible(
+    {
+      timeout: 15_000
+    }
+  )
+  await prompt.getByRole('button', { name: 'Review setup script' }).click()
+  return page.getByRole('dialog', { name: 'Review setup script' })
+}
+
 test.describe('Setup script import prompt', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
@@ -158,13 +169,9 @@ test.describe('Setup script import prompt', () => {
     const repoPath = createSupersetSetupRepo(testInfo.outputPath('superset-setup-repo'))
     const repoId = await addAndActivateRepo(quirkyPage, repoPath)
 
-    await expect(
-      quirkyPage.getByText(
-        /Found a setup command in\s*Superset \(\.superset\/config\.json \+1\)\. Save it to run for new worktrees\./
-      )
-    ).toBeVisible({ timeout: 15_000 })
-
-    await quirkyPage.getByRole('button', { name: 'Save local setup' }).click()
+    const review = await openSetupImportReview(quirkyPage, 'Superset (.superset/config.json +1)')
+    await expect(review.getByText(/^Not imported:/)).toBeVisible()
+    await review.getByRole('button', { name: 'Save scripts' }).click()
 
     await expect(
       quirkyPage.getByText('2 unsupported fields skipped. Saved the setup command.')
@@ -187,13 +194,8 @@ test.describe('Setup script import prompt', () => {
     const repoPath = createCmuxSetupRepo(testInfo.outputPath('cmux-setup-repo'))
     const repoId = await addAndActivateRepo(quirkyPage, repoPath)
 
-    await expect(
-      quirkyPage.getByText(
-        /Found a setup command in\s*cmux \(\.cmux\/cmux\.json\)\. Save it to run for new worktrees\./
-      )
-    ).toBeVisible({ timeout: 15_000 })
-
-    await quirkyPage.getByRole('button', { name: 'Save local setup' }).click()
+    const review = await openSetupImportReview(quirkyPage, 'cmux (.cmux/cmux.json)')
+    await review.getByRole('button', { name: 'Save scripts' }).click()
 
     await expect(
       quirkyPage.getByRole('button', { name: "project's settings", exact: true })

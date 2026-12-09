@@ -192,3 +192,25 @@ describe('normalizeGitLabLinkQuery', () => {
     })
   })
 })
+
+describe('GitLab incident links', () => {
+  const project = 'https://gitlab.example.com/group/sub/project'
+
+  it.each([`${project}/-/issues/incident/1980/`, `${project}/-/issues/incident/1980/timeline?x=1`])(
+    'reads %s as the issue with the same iid',
+    (url) => {
+      expect(parseGitLabIssueOrMRNumber(url)).toBe(1980)
+      expect(parseGitLabIssueOrMRLink(url)).toEqual({
+        slug: { host: 'gitlab.example.com', path: 'group/sub/project' },
+        type: 'issue',
+        number: 1980
+      })
+    }
+  )
+
+  it('keeps a project literally named incident intact', () => {
+    expect(
+      parseGitLabIssueOrMRLink('https://gitlab.example.com/group/incident/-/issues/7')?.slug.path
+    ).toBe('group/incident')
+  })
+})

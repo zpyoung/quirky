@@ -49,6 +49,21 @@ describe('resolveExternalEditorLaunchSpec', () => {
     })
   })
 
+  it('falls back to the macOS app CLI when PATH misses code', () => {
+    const macCli = '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
+
+    expect(
+      resolveExternalEditorLaunchSpec('code', '/tmp/workspace', {
+        platform: 'darwin',
+        fileExists: (candidate) => candidate === macCli
+      })
+    ).toEqual({
+      kind: 'executable',
+      spawnCmd: macCli,
+      spawnArgs: ['/tmp/workspace']
+    })
+  })
+
   it('appends escaped paths to compound macOS open commands', () => {
     expect(
       resolveExternalEditorLaunchSpec('open -a "Typora"', "/tmp/note's.md", {

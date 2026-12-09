@@ -1,4 +1,9 @@
-import { BUN_STANDALONE_INTERPRETER_ARGS } from '../../shared/bun-compiled-executable'
+import { basename } from 'node:path'
+import {
+  BUN_STANDALONE_INTERPRETER_ARGS,
+  isBunCompiledExecutable
+} from '../../shared/bun-compiled-executable'
+import { QUIRKYD_STANDALONE_FILENAME } from '../../shared/quirkyd-artifacts'
 import { BUN_INTERPRETER_ENV } from '../daemon/daemon-child-environment'
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
@@ -265,11 +270,13 @@ export function supervisedPosixLaunch(
       nodeEnv
     })
   ).toString('base64')
-  const bunRuntime = Boolean(process.versions.bun)
+  const standalone =
+    process.versions.bun !== undefined &&
+    (isBunCompiledExecutable() || basename(process.execPath) === QUIRKYD_STANDALONE_FILENAME)
   return {
     command: process.execPath,
     args: [
-      ...(bunRuntime ? BUN_STANDALONE_INTERPRETER_ARGS : []),
+      ...(standalone ? BUN_STANDALONE_INTERPRETER_ARGS : []),
       '-e',
       POSIX_PROVIDER_SUPERVISOR_SCRIPT,
       '--',
@@ -280,7 +287,7 @@ export function supervisedPosixLaunch(
     // marker is removed above so providers never inherit Electron semantics.
     env: {
       ...supervisorEnv,
-      ...(bunRuntime ? { [BUN_INTERPRETER_ENV]: '1' } : { ELECTRON_RUN_AS_NODE: '1' }),
+      ...(standalone ? { [BUN_INTERPRETER_ENV]: '1' } : { ELECTRON_RUN_AS_NODE: '1' }),
       QUIRKY_PROVIDER_SUPERVISOR_SPEC: supervisorSpec
     }
   }

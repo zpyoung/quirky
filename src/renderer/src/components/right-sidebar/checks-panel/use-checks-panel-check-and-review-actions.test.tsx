@@ -187,17 +187,17 @@ function makeInput(overrides: Partial<Input> = {}): Input {
     setIsFixingChecksWithAI: vi.fn(),
     sourceControlAiActionsVisible: false,
     stateRequestKey: 'state',
-    updateWorktreeMeta: vi.fn(),
+    updateWorktreeMeta: vi.fn().mockResolvedValue({ ok: true }),
     ...overrides
   } as Input
 }
 
 describe('useChecksPanelCheckAndReviewActions GitLab links', () => {
-  it('unlinks the displayed MR through its provider slot', () => {
+  it('unlinks the displayed MR through its provider slot', async () => {
     const input = makeInput()
     const { result } = renderHook(() => useChecksPanelCheckAndReviewActions(input))
 
-    act(() => result.current.handleUnlinkReview())
+    await act(() => result.current.handleUnlinkReview())
 
     expect(input.updateWorktreeMeta).toHaveBeenCalledWith(
       input.activeWorktreeId,

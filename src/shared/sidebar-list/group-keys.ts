@@ -14,6 +14,16 @@ export function getProjectGroupHeaderKey(groupId: string | null): string {
 
 export const PINNED_GROUP_KEY = 'pinned'
 
+export function isProjectOrPinnedSectionKey(key: string): boolean {
+  return (
+    key === PINNED_GROUP_KEY ||
+    key.startsWith('pinned:host:') ||
+    key.startsWith('repo:') ||
+    key.startsWith('project:') ||
+    key.startsWith('project-group:')
+  )
+}
+
 export const ALL_GROUP_KEY = 'all'
 
 export const LINEAGE_GROUP_PREFIX = 'lineage:'

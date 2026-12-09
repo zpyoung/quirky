@@ -232,7 +232,7 @@ function previousDesktopFilterCount(t: Toggles): number {
 }
 
 describe('the shared Workspace options evaluator matches the sidebar it replaced', () => {
-  it('keeps the same rows under every toggle combination', () => {
+  it('preserves legacy visibility across filter combinations', () => {
     let combinations = 0
     for (const t of everyToggleCombination()) {
       combinations += 1

@@ -56,7 +56,8 @@ async function finishGitSideOfFailedRemoval(
     await deleteBranchOfUnregisteredWorktree(
       record.repoPath,
       record.worktreePath,
-      record.deleteBranch && record.branch ? { name: record.branch, head: record.head } : null
+      record.branch ? { name: record.branch, head: record.head } : null,
+      { deleteBranch: record.deleteBranch }
     )
   } catch (error) {
     console.warn(`[worktrees] could not delete the branch of ${record.worktreePath}`, error)
