@@ -75,6 +75,9 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchToken: string | null
   launchIncarnationId: PtyIncarnationId | null
   launchAgent: TuiAgent | null
+  /** The agent a runtime-spawned `--command` names even when flags keep it unmanaged; names the
+   *  pane before any foreground-process read lands. Null for adopted or restored panes. */
+  launchCommandAgent: TuiAgent | null
   /** Which agent Quirky launched here. Authority retires on the shell's first command-finished
    *  marker; the identity must outlive it, or a prompt write races that marker. */
   launchedAgent: TuiAgent | null

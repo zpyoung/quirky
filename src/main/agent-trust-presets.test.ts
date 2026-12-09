@@ -7,6 +7,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,7 +37,8 @@ const {
   markAntigravityWorkspaceTrusted,
   markCodexProjectTrusted,
   markCopilotFolderTrusted,
-  markCursorWorkspaceTrusted
+  markCursorWorkspaceTrusted,
+  markKimiWorkspaceTrusted
 } = await import('./agent-trust-presets')
 const { runExclusivelyForCodexTrustConfig } =
   await import('./codex/codex-trust-config-mutation-queue')
@@ -103,6 +105,30 @@ describe('markCursorWorkspaceTrusted', () => {
       expect(secondPayload).toBe(firstPayload)
     } finally {
       rmSync(workspace, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('markKimiWorkspaceTrusted', () => {
+  const kimiHome = () => join(testState.fakeHomeDir, '.kimi-code')
+  const records = () => readdirSync(join(kimiHome(), 'workspace-trust'))
+
+  it('uses the record name Kimi Code 2.3.1 wrote', () => {
+    markKimiWorkspaceTrusted('/private/tmp/kimi-inst/ws/Sample Project', kimiHome())
+    expect(records()).toEqual(['wd_sample-project_017c73b76124'])
+  })
+
+  it('keys a symlinked workspace by the physical cwd Kimi sees', () => {
+    const real = mkdtempSync(join(tmpdir(), 'quirky-kimi-ws-'))
+    const link = join(testState.fakeHomeDir, 'linked-ws')
+    symlinkSync(real, link)
+    try {
+      markKimiWorkspaceTrusted(link, kimiHome())
+      const [name] = records()
+      const record = JSON.parse(readFileSync(join(kimiHome(), 'workspace-trust', name), 'utf-8'))
+      expect(record).toEqual({ root: realpathSync.native(real), trustedAt: expect.any(Number) })
+    } finally {
+      rmSync(real, { recursive: true, force: true })
     }
   })
 })

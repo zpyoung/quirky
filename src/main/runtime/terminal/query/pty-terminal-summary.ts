@@ -85,7 +85,7 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
       ...this.terminalExecutionHostField(pty.ptyId, pty.worktreeId),
       ...this.resolvePaneAgentIdentityField(
-        pty.launchAgent,
+        pty.launchAgent ?? pty.launchCommandAgent,
         pty.foregroundAgent,
         title,
         pty.paneKey ?? null

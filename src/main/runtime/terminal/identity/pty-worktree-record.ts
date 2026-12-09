@@ -91,6 +91,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         launchToken: null,
         launchIncarnationId: null,
         launchAgent: null,
+        launchCommandAgent: null,
         launchedAgent: null,
         agentSessionOwners: (state.agentSessionOwners ?? []).map(cloneAgentSessionOwnerBinding),
         foregroundAgent: null,
