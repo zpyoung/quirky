@@ -87,7 +87,7 @@ it('a retired mount cannot consume a shared read or start another read', async (
   expect(read).toHaveBeenCalledTimes(1)
 })
 
-it('a missing or rejected disk read cannot suppress another leaf’s retained history', async () => {
+it('a rejected read leaves its ref intact and does not suppress sibling history', async () => {
   const read = vi
     .fn()
     .mockRejectedValueOnce(new Error('IPC disconnected'))
@@ -106,7 +106,10 @@ it('a missing or rejected disk read cannot suppress another leaf’s retained hi
     'tab',
     () => source,
     (current, snapshots) => {
-      replay(resolveTerminalMountScrollback(current, retained, snapshots).buffersByLeafId)
+      const layout = resolveTerminalMountScrollback(current, retained, snapshots)
+      replay(layout.buffersByLeafId)
+      expect(layout.scrollbackRefsByLeafId).toEqual({ [FIRST]: 'disk' })
+      expect(snapshots?.get('disk')).toEqual({ kind: 'read-failed' })
     }
   )
   await hydrateTerminalMountScrollback(

@@ -1,5 +1,8 @@
 import { resolveRootlessTerminalLayoutLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
-import type { TerminalLayoutSnapshot } from '../../../../shared/terminal-tab-types'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalScrollbackReadResult
+} from '../../../../shared/terminal-tab-types'
 import { collectLeafIdsInOrder } from './terminal-layout-leaf-ids'
 
 export type TerminalMountScrollbackSource = {
@@ -7,16 +10,18 @@ export type TerminalMountScrollbackSource = {
   localOnly: Record<string, string> | undefined
 }
 
-const pendingReads = new Map<string, Promise<string | null>>()
+export type TerminalMountScrollbackReads = ReadonlyMap<string, TerminalScrollbackReadResult>
 
-function readSnapshot(key: string, ref: string): Promise<string | null> {
+const pendingReads = new Map<string, Promise<TerminalScrollbackReadResult>>()
+
+function readSnapshot(key: string, ref: string): Promise<TerminalScrollbackReadResult> {
   const pending = pendingReads.get(key)
   if (pending) {
     return pending
   }
   const read = Promise.resolve()
     .then(() => window.api.session.readTerminalScrollback({ ref }))
-    .catch(() => null)
+    .catch((): TerminalScrollbackReadResult => ({ kind: 'read-failed' }))
     .finally(() => pendingReads.delete(key))
   pendingReads.set(key, read)
   return read
@@ -26,10 +31,7 @@ function readSnapshot(key: string, ref: string): Promise<string | null> {
 export function hydrateTerminalMountScrollback(
   ownerKey: string,
   getSource: () => TerminalMountScrollbackSource | null,
-  commit: (
-    source: TerminalMountScrollbackSource,
-    snapshots?: ReadonlyMap<string, string | null>
-  ) => void
+  commit: (source: TerminalMountScrollbackSource, snapshots?: TerminalMountScrollbackReads) => void
 ): Promise<void> | undefined {
   const source = getSource()
   if (!source) {
@@ -43,7 +45,7 @@ export function hydrateTerminalMountScrollback(
   return hydrate(refs)
 
   async function hydrate(refs: [leafId: string, ref: string][]): Promise<void> {
-    const snapshots = new Map<string, string | null>()
+    const snapshots = new Map<string, TerminalScrollbackReadResult>()
     while (true) {
       for (const [leafId, ref] of refs) {
         const current = getSource()
@@ -88,7 +90,7 @@ function missingRefs({
 export function resolveTerminalMountScrollback(
   { layout, localOnly }: TerminalMountScrollbackSource,
   retained: TerminalLayoutSnapshot,
-  snapshots: ReadonlyMap<string, string | null> | undefined
+  snapshots: TerminalMountScrollbackReads | undefined
 ): TerminalLayoutSnapshot {
   if (!retained.buffersByLeafId && !snapshots?.size) {
     return layout
@@ -111,7 +113,7 @@ export function resolveTerminalMountScrollback(
         ? retained.buffersByLeafId?.[leafId]
         : undefined
     const buffer = ref === undefined ? retainedBuffer : snapshots?.get(ref)
-    if (buffer !== undefined && buffer !== null) {
+    if (typeof buffer === 'string') {
       buffers ??= { ...layout.buffersByLeafId }
       buffers[leafId] = buffer
     }

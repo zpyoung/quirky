@@ -28,7 +28,10 @@ import { fitAndFocusPanes, fitPanes } from './pane-helpers'
 import { registerRuntimeTerminalTab } from '@/runtime/mounted-terminal-tab-registry'
 import { normalizeTerminalLayoutSnapshot } from './layout-serialization'
 import { applyTerminalAppearance } from './terminal-appearance'
-import { resolveTerminalMountScrollback } from './terminal-mount-scrollback'
+import {
+  resolveTerminalMountScrollback,
+  type TerminalMountScrollbackReads
+} from './terminal-mount-scrollback'
 import { terminalLinkClickBehaviorFor } from './terminal-link-click-behavior'
 import { createTerminalPanePtyDeps } from './terminal-pane-pty-deps'
 import type { DeferredSplitPaneHandoffHandle } from './deferred-split-pane-handoff'
@@ -79,7 +82,7 @@ export function prepareTerminalPaneMount(
   mountFollowsTerminalPark: boolean,
   retained: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current'],
   localOnly: Record<string, string> | undefined,
-  snapshots: ReadonlyMap<string, string | null> | undefined
+  snapshots: TerminalMountScrollbackReads | undefined
 ): TerminalPaneMountPreparation | null {
   const { containerRef, expandedStyleSnapshotRef, paneTransportsRef, panePtyBindingsRef } = deps
   const container = containerRef.current

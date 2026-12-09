@@ -4,6 +4,7 @@ import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../shared/app-environment'
 import type { WorkspaceSessionState } from '../shared/workspace-session-state-types'
+import type { TerminalScrollbackReadResult } from '../shared/terminal-tab-types'
 import {
   TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT,
   TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT
@@ -107,7 +108,19 @@ async function readTrailingUtf8(path: string): Promise<string> {
       return ''
     }
     const bytes = Buffer.allocUnsafe(length)
-    const { bytesRead } = await handle.read(bytes, 0, length, size - length)
+    let bytesRead = 0
+    while (bytesRead < length) {
+      const read = await handle.read(
+        bytes,
+        bytesRead,
+        length - bytesRead,
+        size - length + bytesRead
+      )
+      if (read.bytesRead === 0) {
+        break
+      }
+      bytesRead += read.bytesRead
+    }
     let start = 0
     while (start < bytesRead && (bytes[start] & 0xc0) === 0x80) {
       start++
@@ -191,14 +204,22 @@ export async function writeTerminalScrollbackSnapshot(args: {
 export function readTerminalScrollbackSnapshot(
   ref: string,
   storage?: TerminalScrollbackSnapshotStorage
-): Promise<string | null> {
+): Promise<TerminalScrollbackReadResult> {
   // Keep the old single-reader resource bound without blocking the main thread.
   return runKeyedSerializedOperation(snapshotReads, 'snapshot-read', async () => {
     for (const path of snapshotReadPaths(ref, storage)) {
       try {
         return await readTrailingUtf8(path)
-      } catch {
-        // Try the legacy/global fallback when the profile-local snapshot is absent.
+      } catch (error) {
+        if (
+          typeof error !== 'object' ||
+          error === null ||
+          !('code' in error) ||
+          error.code !== 'ENOENT'
+        ) {
+          return { kind: 'read-failed' }
+        }
+        // A missing profile snapshot may still exist in the legacy directory.
       }
     }
     return null

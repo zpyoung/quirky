@@ -29,6 +29,7 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneMountedContr
     clearedScrollbackLeafIdsRef,
     containerRef,
     expandedPaneId,
+    failedScrollbackRefs,
     isolatedPaneKey,
     initialLayoutRef,
     isVisible,
@@ -205,6 +206,7 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneMountedContr
         // A pane that serializes empty mid-replay still has its last good copy.
         priorBuffersByLeafId: resolveLeafScrollbackBuffers({ shared, localOnly }),
         captureBuffers: shouldCaptureScrollbackBuffers,
+        failedSnapshotRefs: failedScrollbackRefs.current,
         clearedScrollbackLeafIds: clearedScrollbackLeafIdsRef.current
       })
       if (options?.localOnly && layout.buffersByLeafId) {

@@ -13,6 +13,7 @@ import { pruneLocalTerminalScrollbackBuffers } from '../../../shared/workspace-s
 import { pruneWorkspaceSessionBrowserHistory } from '../../../shared/workspace-session-browser-history'
 import { withoutRedundantGlobalFields } from '../../../shared/workspace-session-host-field-ownership'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import type { TerminalScrollbackReadResult } from '../../../shared/terminal-tab-types'
 import { readTerminalScrollbackSnapshot } from '../../terminal-scrollback-snapshots'
 import { preserveRuntimeAuthoredWorkspaceSessionFields } from '../runtime-authored-workspace-session-fields'
 import { dropClosedTerminalTabs } from '../closed-terminal-tab-write-fence'
@@ -101,7 +102,7 @@ export class SessionHostPartitionOperations {
     )
   }
 
-  readTerminalScrollbackSnapshotAsync(ref: string): Promise<string | null> {
+  readTerminalScrollbackSnapshotAsync(ref: string): Promise<TerminalScrollbackReadResult> {
     return readTerminalScrollbackSnapshot(
       ref,
       this[sessionHostPartitionOperationsContext].runtime.terminalScrollbackSnapshotStorage

@@ -2,7 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore, type AppState } from '@/store'
 import { sanitizeTerminalLayoutPaneTitles } from '../../../../shared/terminal-pane-title-sanitization'
 import { EMPTY_LAYOUT } from './layout-serialization'
-import { hydrateTerminalMountScrollback } from './terminal-mount-scrollback'
+import {
+  hydrateTerminalMountScrollback,
+  type TerminalMountScrollbackReads
+} from './terminal-mount-scrollback'
 import { getCachedTerminalTabForWorktree } from './terminal-tab-lookup'
 import { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { configureTerminalOutputBacklogCap } from '@/lib/pane-manager/pane-terminal-output-scheduler'
@@ -92,6 +95,16 @@ export function useTerminalPaneMountLifecycle(
         }
         const current = latest.current
         const retained = current.initialLayoutRef.current
+        let failed: Set<string> | undefined
+        if (snapshots) {
+          for (const [ref, result] of snapshots) {
+            if (result !== null && typeof result === 'object') {
+              failed ??= new Set()
+              failed.add(ref)
+            }
+          }
+        }
+        current.failedScrollbackRefs.current = failed
         current.initialLayoutRef.current = sanitizeTerminalLayoutPaneTitles(layout, tab)
         dispose = mountTerminalPane(
           current,
@@ -139,7 +152,7 @@ function mountTerminalPane(
   mountFollowsTerminalPark: boolean,
   retained: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current'],
   localOnly: Record<string, string> | undefined,
-  snapshots: ReadonlyMap<string, string | null> | undefined
+  snapshots: TerminalMountScrollbackReads | undefined
 ): (() => void) | undefined {
   const preparation = prepareTerminalPaneMount(
     deps,

@@ -27,6 +27,7 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
   const expectedLayoutLeafIdsAttr =
     expectedLayoutLeafIds.length > 0 ? expectedLayoutLeafIds.join(' ') : undefined
   const initialLayoutRef = useRef(EMPTY_LAYOUT)
+  const failedScrollbackRefs = useRef<ReadonlySet<string> | undefined>(undefined)
   const settings = useAppStore((store) => store.settings)
   const requestLinkRoutingPreference = useLinkRoutingPreferenceDialog()
   const keybindings = useAppStore((store) => store.keybindings)
@@ -47,6 +48,7 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
     setTabLocalOnlyScrollback,
     expectedLayoutLeafIdsAttr,
     initialLayoutRef,
+    failedScrollbackRefs,
     updateTabTitle,
     setRuntimePaneTitle,
     clearRuntimePaneTitle,

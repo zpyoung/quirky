@@ -155,6 +155,47 @@ describe('Store', () => {
     ).toBeUndefined()
   })
 
+  it('does not delete a saved history file when a local tab becomes live and persists its layout', async () => {
+    const store = await createStore()
+    store.addRepo(makeRepo({ id: 'local-repo', connectionId: null }))
+    const worktreeId = 'local-repo::/worktree'
+    const tabId = 'tab-local'
+    const dormant = makeTerminalTab({ id: tabId, ptyId: null, worktreeId })
+    store.setWorkspaceSession({
+      activeRepoId: 'local-repo',
+      activeWorktreeId: worktreeId,
+      activeTabId: tabId,
+      tabsByWorktree: { [worktreeId]: [dormant] },
+      terminalLayoutsByTabId: {
+        [tabId]: {
+          root: { type: 'leaf', leafId: TEST_LEAF_1 },
+          activeLeafId: TEST_LEAF_1,
+          expandedLeafId: null,
+          buffersByLeafId: { [TEST_LEAF_1]: 'saved dormant history' }
+        }
+      }
+    })
+    const layout = store.getWorkspaceSession().terminalLayoutsByTabId[tabId]
+    const ref = layout.scrollbackRefsByLeafId?.[TEST_LEAF_1]
+    if (!ref) {
+      throw new Error('dormant history was not saved')
+    }
+
+    store.patchWorkspaceSession({
+      tabsByWorktree: { [worktreeId]: [{ ...dormant, ptyId: 'pty-live' }] },
+      terminalLayoutsByTabId: {
+        [tabId]: { ...layout, ptyIdsByLeafId: { [TEST_LEAF_1]: 'pty-live' } }
+      }
+    })
+
+    expect(
+      store.getWorkspaceSession().terminalLayoutsByTabId[tabId].scrollbackRefsByLeafId
+    ).toEqual({ [TEST_LEAF_1]: ref })
+    await expect(store.readTerminalScrollbackSnapshotAsync(ref)).resolves.toBe(
+      'saved dormant history'
+    )
+  })
+
   it('stores remote terminal scrollback out of workspace session JSON', async () => {
     const store = await createStore()
     store.addRepo(makeRepo({ id: 'local-repo', connectionId: null }))
