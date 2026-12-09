@@ -624,7 +624,7 @@ it('forwards tab commands through startup to the Electron sidecar', async () => 
       ...host,
       getRuntimeBrowserPageRegistry: () => new RuntimeBrowserPageRegistry()
     })
-    await commands.browserTabCreate({ worktree: 'wt-a' })
+    await commands.browserTabCreate({ worktree: 'wt-a', placement: { kind: 'server' } })
     await commands.browserTabList({ worktree: 'wt-a' })
     expect((await browserRequests()).map((request) => request.method)).toEqual([
       'browser.tabCreate',

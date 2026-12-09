@@ -18,6 +18,8 @@ import {
   type ExternalChromiumPageRecord as PageRecord
 } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
+import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
+import { deleteBrowserCookiesByName } from '../browser/browser-cookie-delete-by-name'
 import { agentBrowserSnapshotArgs } from '../browser/agent-browser-snapshot-arguments'
 import { Snapshot } from '../../shared/rpc-contract/browser-observation-params'
 import { ExpectedPageUrlGuard } from '../browser/browser-expected-page-url'
@@ -108,6 +110,10 @@ export class ExternalChromiumBrowserProcess {
     }
     if (method === 'browserTabClose') {
       return this.tabs.closeTab(host, params)
+    }
+    if (method === 'browserTabSetProfile' && params.profileId === 'default') {
+      const tab = await this.tabs.describeTab(host, params)
+      return { browserPageId: tab.browserPageId, profileId: 'default', profileLabel: 'Default' }
     }
     if (
       method.startsWith('browserProfile') ||
@@ -215,6 +221,15 @@ export class ExternalChromiumBrowserProcess {
       await session.run(['focus', String(params.element ?? '')])
       await session.run(['press', 'Meta+a'])
       return { selected: String(params.element ?? '') }
+    }
+    if (method === 'browserCookieDelete') {
+      return withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send, tab) =>
+        deleteBrowserCookiesByName(send, String(params.name ?? ''), {
+          domain: typeof params.domain === 'string' ? params.domain : undefined,
+          url: typeof params.url === 'string' ? params.url : undefined,
+          pageUrl: tab.url
+        })
+      )
     }
     if (method === 'browserBack' || method === 'browserForward' || method === 'browserReload') {
       await session.run([method.slice('browser'.length).toLowerCase()])

@@ -5,6 +5,7 @@ import { posix, win32 } from 'node:path'
 import {
   setRuntimeBrowserUnavailableCause,
   type RuntimeBrowserCommandsFactory,
+  type RuntimeBrowserIdentity,
   type RuntimeBrowserUnavailableCause
 } from '../runtime/runtime-browser-commands-factory'
 import { ExternalChromiumBrowserProcess } from './external-chromium-browser-process'
@@ -17,6 +18,7 @@ export type QuirkydBrowserProvider = {
   kind: 'electron' | 'chromium'
   factory: RuntimeBrowserCommandsFactory
   isAvailable(): boolean
+  identity?(): RuntimeBrowserIdentity | null
   stop(): Promise<void>
 }
 
@@ -177,6 +179,7 @@ async function startElectronServeProvider(
   })
   return {
     kind: 'electron',
+    identity: () => processHandle.identity(),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),
     stop: async () => {

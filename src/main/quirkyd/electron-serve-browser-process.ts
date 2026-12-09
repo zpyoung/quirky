@@ -4,6 +4,7 @@ import {
   BrowserExpectedUrlMismatch
 } from '../../shared/browser-expected-url'
 import { browserExpectedUrlMismatchError } from '../browser/browser-expected-page-url'
+import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { BrowserError } from '../browser/browser-error'
@@ -15,10 +16,16 @@ import { readRuntimeMetadata } from '../runtime/runtime-metadata'
 import { spawnProcess } from '@quirky/process-host'
 import { isProcessAlive } from '../../shared/serve-bundle-coordination'
 import { removeTree } from '../../shared/windows-transient-lock-removal'
-import { BROWSER_SIDECAR_OWNER_ENV } from '../../shared/browser-sidecar-lifetime'
+import {
+  BROWSER_SIDECAR_IDENTITY_CAPABILITY,
+  BROWSER_SIDECAR_IDENTITY_RECORD_ENV,
+  BROWSER_SIDECAR_OWNER_ENV
+} from '../../shared/browser-sidecar-lifetime'
 import { electronIsolatedProfileSwitches } from '../../shared/electron-isolated-profile-switches'
 import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-ozone-platform'
 import { sendQuirkydSidecarRequest } from './quirkyd-sidecar-runtime-client'
+import { electronSidecarIdentity } from './electron-sidecar-identity'
+import type { RuntimeBrowserIdentity } from '../runtime/runtime-browser-commands-factory'
 import { browserWaitRequestTimeoutMs } from '../../shared/browser-wait-timeout'
 import { electronServeEnvironment } from './electron-serve-browser-environment'
 import { reserveLoopbackPort } from './loopback-port-reservation'
@@ -75,7 +82,14 @@ export class ElectronServeBrowserProcess {
         ...headlessServeOzonePlatformSwitches(process.platform),
         `--user-data-dir=${userDataPath}`
       ],
-      env: { ...electronServeEnvironment(userDataPath), [BROWSER_SIDECAR_OWNER_ENV]: '1' },
+      env: {
+        ...electronServeEnvironment(userDataPath),
+        [BROWSER_SIDECAR_OWNER_ENV]: '1',
+        [BROWSER_SIDECAR_IDENTITY_RECORD_ENV]: resolve(
+          this.quirkydUserDataPath,
+          'browser-sidecar-identity-mode.json'
+        )
+      },
       stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
       serialization: 'json'
     })
@@ -145,6 +159,20 @@ export class ElectronServeBrowserProcess {
     return this.metadata !== null && isProcessAlive(this.metadata.pid)
   }
 
+  identity(): RuntimeBrowserIdentity | null {
+    const { metadata } = this
+    if (
+      !metadata ||
+      !this.isAvailable() ||
+      !this.sidecarCapabilities.includes(BROWSER_SIDECAR_IDENTITY_CAPABILITY)
+    ) {
+      return null
+    }
+    return electronSidecarIdentity((method, params) =>
+      sendQuirkydSidecarRequest(metadata, method, params)
+    )
+  }
+
   /** From the child's own exit state, so a recycled pid is never reported as the helper. */
   pid(): number | null {
     const child = this.child
@@ -206,6 +234,9 @@ export class ElectronServeBrowserProcess {
         ? (await host.resolveBrowserWorkspace(original.worktree)).id
         : undefined
     const params: Record<string, unknown> = { ...original, worktree: undefined }
+    if (method === 'browserTabCreate') {
+      delete params.placement
+    }
     const requestedPageId = typeof original.page === 'string' ? original.page : undefined
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
     let targetPage: ElectronSidecarPage | undefined
