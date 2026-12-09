@@ -33,6 +33,7 @@ it('only measures registered visible tab surfaces in the exact Session, using pe
       getType: () => type,
       isDestroyed: () => false,
       isLoadingMainFrame: () => false,
+      on: vi.fn(),
       isCurrentlyAudible: () => false,
       isAudioMuted: () => false
     }

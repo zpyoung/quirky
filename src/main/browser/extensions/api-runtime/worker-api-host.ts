@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
+import { dispatchExtensionAction, forgetExtensionAction } from './action-api'
 import {
   extensionTabId,
   extensionTabQuery,
@@ -132,6 +133,7 @@ export class ExtensionWorkerApiHost {
 
   revoke(extensionId: string): void {
     this.grants.delete(extensionId)
+    forgetExtensionAction(this.session, extensionId)
   }
 
   close(): void {
@@ -164,17 +166,22 @@ export class ExtensionWorkerApiHost {
       return new Response(null, { status: 400 })
     }
     const { token, method, args } = parsed.data
+    const extension = this.session.extensions.getExtension(id)
     if (
       token !== grant.token ||
       this.grants.get(id) !== grant ||
       !this.admitted() ||
-      this.session.extensions.getExtension(id)?.path !== grant.path
+      extension?.path !== grant.path
     ) {
       return new Response(null, { status: 403 })
     }
     const headers = { 'access-control-allow-origin': origin, 'cache-control': 'no-store' }
     try {
-      return Response.json(dispatch(id, grant, { method, args }, this.tabs), { headers })
+      const call = { method, args }
+      const reply = method.startsWith('action.')
+        ? await dispatchExtensionAction(this.session, extension, call, this.tabs)
+        : dispatch(id, grant, call, this.tabs)
+      return Response.json(reply, { headers })
     } catch {
       // Never pass a Node/Electron error (which can contain filesystem paths) to the extension.
       return Response.json({ ok: false, error: 'Extension API call failed' }, { headers })

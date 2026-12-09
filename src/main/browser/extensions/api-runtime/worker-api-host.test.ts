@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { compileExtensionUrlPattern } from './chromium-pattern'
+import { forgetExtensionTabActions, registerExtensionActionUI } from './action-api'
 import type { ExtensionTab } from './tabs-api'
 import { ExtensionWorkerApiHost, type ExtensionProtocolSession } from './worker-api-host'
 import type { WorkerGrant } from './worker-load'
@@ -50,7 +51,11 @@ function sessionFixture(tabs: ExtensionTab[] = []) {
   }
   const readTabs = vi.fn(() => ({ tabs, currentWindowId: 10 }))
   const host = new ExtensionWorkerApiHost(session, () => current, readTabs)
-  const load = (load: WorkerGrant, extensionId = id): void => {
+  const load = (
+    load: WorkerGrant,
+    extensionId = id,
+    manifest: Electron.Extension['manifest'] = {}
+  ): void => {
     extensions.set(extensionId, {
       id: extensionId,
       name: 'Extension',
@@ -58,7 +63,7 @@ function sessionFixture(tabs: ExtensionTab[] = []) {
       dynamicId: extensionId,
       path: load.path,
       version: '1',
-      manifest: {}
+      manifest
     })
     host.admit(extensionId, load)
   }
@@ -99,6 +104,115 @@ function sessionFixture(tabs: ExtensionTab[] = []) {
     }
   }
 }
+describe('chrome.action through the worker bridge', () => {
+  it('layers title and popup overrides over manifest defaults, by loaded extension, Session and document', async () => {
+    const firstTab = tab(1, 'https://site.test/', 'One')
+    const anotherTab = tab(2, 'https://site.test/', 'Two')
+    const main = sessionFixture([firstTab, anotherTab])
+    const other = sessionFixture([tab(3, 'https://site.test/', 'Three')])
+    const manifest = { action: { default_title: 'Manifest title', default_popup: '/popup.html' } }
+    main.load(grant(), id, manifest)
+    main.load(grant('/profile/another', secondToken), otherId, manifest)
+    other.load(grant(), id, manifest)
+    const call = (method: string, details?: unknown) =>
+      json(main.call(`action.${method}`, details === undefined ? [] : [details]))
+    expect(await call('getTitle')).toEqual({ ok: true, value: 'Manifest title' })
+    expect(await call('getPopup', { tabId: null })).toEqual({
+      ok: true,
+      value: `${origin}/popup.html`
+    })
+    expect(await call('setTitle', { title: 'Global', tabId: null })).toEqual({ ok: true })
+    expect(await call('setTitle', { title: '', tabId: 1 })).toEqual({ ok: true })
+    expect(await call('getTitle', { tabId: 1 })).toEqual({ ok: true, value: '' })
+    expect(await call('getTitle', { tabId: 2 })).toEqual({ ok: true, value: 'Global' })
+    expect(await call('setPopup', { popup: '/new.html?mode=test#anchor' })).toEqual({ ok: true })
+    expect(await call('setPopup', { popup: '', tabId: 1 })).toEqual({ ok: true })
+    for (const popup of [
+      'https://site.test/popup.html',
+      '//site.test/popup.html',
+      `chrome-extension://${otherId}/popup.html`,
+      'file:///private/popup.html',
+      'javascript:void(0)'
+    ]) {
+      expect(await call('setPopup', { popup, tabId: 1 })).toMatchObject({ ok: false })
+    }
+    expect(await call('getPopup', { tabId: 1 })).toEqual({ ok: true, value: '' })
+    expect(await call('getPopup', { tabId: 2 })).toEqual({
+      ok: true,
+      value: `${origin}/new.html?mode=test#anchor`
+    })
+    expect(await call('getPopup', { tabId: 3 })).toMatchObject({ ok: false })
+    expect(await call('setTitle', { title: 'Other Session', tabId: 3 })).toMatchObject({
+      ok: false
+    })
+    expect(await json(other.call('action.getTitle', []))).toEqual({
+      ok: true,
+      value: 'Manifest title'
+    })
+    expect(
+      await json(
+        main.call('action.getTitle', [], {
+          token: secondToken,
+          initiator: `chrome-extension://${otherId}`
+        })
+      )
+    ).toEqual({ ok: true, value: 'Manifest title' })
+    forgetExtensionTabActions(firstTab.contents)
+    expect(await call('getTitle', { tabId: 1 })).toEqual({ ok: true, value: 'Global' })
+    main.host.revoke(id)
+    main.load(grant(), id, manifest)
+    expect(await call('getTitle', { tabId: 1 })).toEqual({ ok: true, value: 'Manifest title' })
+  })
+
+  it('selects only the named window’s active local tab and propagates denied opens', async () => {
+    const fixture = sessionFixture([
+      tab(1, 'https://site.test/', 'One'),
+      tab(3, 'https://site.test/', 'Three', 11),
+      tab(4, 'https://site.test/', 'Four', 12)
+    ])
+    fixture.load(grant(), id, { action: { default_popup: 'popup.html' } })
+    const requested = vi.fn(async () => false)
+    registerExtensionActionUI(requested, undefined)
+    const open = (...args: unknown[]) => json(fixture.call('action.openPopup', args))
+    for (const args of [
+      [null],
+      [{ windowId: '11' }],
+      [{ windowId: 11.5 }],
+      [{ windowId: 99 }],
+      [{ windowId: 12 }],
+      [{ windowId: 11, tabId: 1 }]
+    ]) {
+      expect(await open(...args)).toMatchObject({ ok: false })
+    }
+    expect(requested).not.toHaveBeenCalled()
+    await json(fixture.call('action.setPopup', [{ popup: '/window-11.html', tabId: 3 }]))
+    for (const args of [[], [{}], [{ windowId: -2 }]]) {
+      expect(await open(...args)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('visible')
+      })
+      expect(requested).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tabId: 1, windowId: 10 })
+      )
+    }
+    requested.mockResolvedValueOnce(true)
+    expect(await open({ windowId: 11 })).toEqual({ ok: true })
+    expect(requested).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        extension: expect.objectContaining({ id }),
+        tabId: 3,
+        windowId: 11,
+        url: `${origin}/window-11.html`
+      })
+    )
+    await json(fixture.call('action.setPopup', [{ popup: '', tabId: 3 }]))
+    expect(await open({ windowId: 11 })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('No popup')
+    })
+    expect(requested).toHaveBeenCalledTimes(4)
+  })
+})
 
 async function json(response: Promise<Response>): Promise<unknown> {
   return (await response).json()

@@ -6,6 +6,10 @@ type BundledScript = { code: string; moduleIds: string[] }
 const SANDBOXED_GUEST_PRELOADS = [
   { entry: 'src/preload/browser-window-close.ts', fileName: 'browser-window-close-preload.js' },
   {
+    entry: 'src/preload/browser-extension-action.ts',
+    fileName: 'browser-extension-action-preload.js'
+  },
+  {
     entry: 'src/preload/browser-shared-worker-guard.ts',
     fileName: 'browser-shared-worker-guard-preload.js'
   },

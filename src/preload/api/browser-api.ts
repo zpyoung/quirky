@@ -79,6 +79,7 @@ import type {
   BrowserExtensionRequest
 } from '../../shared/browser-extensions'
 import type {
+  BrowserExtensionPopupRequest,
   BrowserExtensionSurfaceReply,
   BrowserExtensionSurfaceRequest
 } from '../../shared/browser-extension-surfaces'
@@ -89,6 +90,10 @@ export type BrowserApi = {
     request: BrowserExtensionSurfaceRequest
   ) => Promise<BrowserExtensionSurfaceReply>
   onExtensionSurfaceClosed?: (callback: (token: string) => void) => () => void
+  onExtensionPopupRequested?: (
+    callback: (popup: BrowserExtensionPopupRequest) => void
+  ) => () => void
+  onExtensionActionsChanged?: (callback: (browserPageId: string) => void) => () => void
   /** Absent wherever this client hosts no guests of its own, which is how the web client reads. */
   readClientHostId?: () => string | null
   onClientPageRendererRequest?: (

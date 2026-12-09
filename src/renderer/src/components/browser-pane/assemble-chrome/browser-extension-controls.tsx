@@ -50,6 +50,7 @@ export function BrowserExtensionControls({
   const [surface, setSurface] = useState<OpenSurface | null>(null)
   const [failed, setFailed] = useState(false)
   const opening = useRef(0)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const closeLabel = translate('settings.browser.extensions.actions.close', 'Close extension')
   const activeToken = surface?.token
 
@@ -77,27 +78,74 @@ export function BrowserExtensionControls({
     }
   }, [activeToken, request])
 
+  useEffect(
+    () =>
+      window.api?.browser?.onExtensionPopupRequested?.(
+        ({ browserPageId: target, name, surface }) => {
+          if (target !== browserPageId) {
+            return
+          }
+          const trigger = triggerRef.current
+          if (
+            !trigger ||
+            trigger.closest('[inert]') ||
+            !trigger.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
+            document.visibilityState !== 'visible'
+          ) {
+            void request({ kind: 'close', token: surface.token }).catch(() => {})
+            return
+          }
+          opening.current++
+          setFailed(false)
+          setSurface({ ...surface, name, kind: 'popup' })
+          setOpen(true)
+        }
+      ),
+    [browserPageId, request]
+  )
+
+  const showingPopup = surface?.kind === 'popup'
+  useEffect(() => {
+    if (!open || showingPopup) {
+      return
+    }
+    let generation = 0
+    function refresh(): void {
+      const pending = ++generation
+      void request({ kind: 'list', browserPageId }).then(
+        (reply) => {
+          if (generation === pending) {
+            setItems(reply && 'items' in reply ? reply.items : [])
+          }
+        },
+        () => {
+          if (generation === pending) {
+            setFailed(true)
+          }
+        }
+      )
+    }
+    const unsubscribe = window.api?.browser?.onExtensionActionsChanged?.((changedPageId) => {
+      if (changedPageId === browserPageId) {
+        refresh()
+      }
+    })
+    refresh()
+    return () => {
+      generation++
+      unsubscribe?.()
+    }
+  }, [browserPageId, open, request, showingPopup])
+
   function onOpenChange(next: boolean): void {
     setOpen(next)
-    const generation = ++opening.current
+    opening.current++
     if (!next) {
       setSurface((active) => (active?.kind === 'popup' ? null : active))
       return
     }
     setItems(null)
     setFailed(false)
-    void request({ kind: 'list', browserPageId }).then(
-      (reply) => {
-        if (opening.current === generation) {
-          setItems(reply && 'items' in reply ? reply.items : [])
-        }
-      },
-      () => {
-        if (opening.current === generation) {
-          setFailed(true)
-        }
-      }
-    )
   }
 
   async function openSurface(
@@ -122,7 +170,7 @@ export function BrowserExtensionControls({
       void request({ kind: 'close', token: reply.surface.token }).catch(() => {})
       return
     }
-    setSurface({ ...reply.surface, name: item.name, kind })
+    setSurface({ ...reply.surface, name: kind === 'popup' ? item.title : item.name, kind })
     if (kind === 'sidePanel') {
       setOpen(false)
     }
@@ -138,6 +186,7 @@ export function BrowserExtensionControls({
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
               <Button
+                ref={triggerRef}
                 className="size-7 shrink-0"
                 size="icon-sm"
                 variant="ghost"
@@ -190,7 +239,7 @@ export function BrowserExtensionControls({
               ) : null}
               {items?.map((item) => (
                 <div key={item.id} className="space-y-1 border-b px-2 py-1 last:border-0">
-                  <p className="truncate text-sm font-medium">{item.name}</p>
+                  <p className="truncate text-sm font-medium">{item.title}</p>
                   <div className="flex flex-wrap gap-1">
                     {item.surfaces.includes('popup') ? (
                       <Button
