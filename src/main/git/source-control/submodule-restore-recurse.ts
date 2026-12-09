@@ -10,15 +10,22 @@ export async function markRecursiveSubmoduleRestores(
   entries: GitStatusEntry[],
   options: GitRuntimeOptions = {}
 ): Promise<GitStatusEntry[]> {
-  if (!entries.some(isWorktreeUndiscardableGitlink)) {
+  if (!entries.some(isRecursiveRestoreCandidate)) {
     return entries
   }
   if (!(await readSubmoduleRecurse(worktreePath, options))) {
     return entries
   }
   return entries.map((entry) =>
-    entry.submodule ? { ...entry, submodule: { ...entry.submodule, restoreRecurses: true } } : entry
+    entry.submodule && isRecursiveRestoreCandidate(entry)
+      ? { ...entry, submodule: { ...entry.submodule, restoreRecurses: true } }
+      : entry
   )
+}
+
+/** A moved gitlink stays undiscardable: recursive restore would check the old commit out as a detached HEAD. */
+function isRecursiveRestoreCandidate(entry: GitStatusEntry): boolean {
+  return isWorktreeUndiscardableGitlink(entry) && entry.submodule?.commitChanged !== true
 }
 
 async function readSubmoduleRecurse(
