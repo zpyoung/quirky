@@ -143,7 +143,7 @@ describe('createBrowserSlice runtime guard', () => {
     expect(store.getState().settings?.activeRuntimeEnvironmentId).toBeNull()
   })
 
-  it('does not let an import completion refresh or overwrite a newly selected host', async () => {
+  it('refreshes only the importing host after selecting a different host', async () => {
     let resolveImport: ((value: unknown) => void) | undefined
     runtimeEnvironmentCall.mockImplementation((request: RuntimeEnvironmentCallRequest) => {
       const { selector, method } = request as RuntimeEnvironmentCallRequest & { selector: string }
@@ -181,6 +181,7 @@ describe('createBrowserSlice runtime guard', () => {
       timeoutMs: 30_000
     })
     await store.getState().setBrowserSessionHostId('runtime:linux-3')
+    const selectedProfiles = store.getState().browserSessionProfiles
     const callsBeforeCompletion = runtimeEnvironmentCall.mock.calls.length
     resolveImport?.({
       id: 'windows-import',
@@ -201,6 +202,9 @@ describe('createBrowserSlice runtime guard', () => {
     })
     expect(store.getState().browserSessionHostIdOverride).toBe('runtime:linux-3')
     expect(store.getState().browserSessionImportState).toBeNull()
-    expect(runtimeEnvironmentCall.mock.calls).toHaveLength(callsBeforeCompletion)
+    expect(store.getState().browserSessionProfiles).toBe(selectedProfiles)
+    expect(runtimeEnvironmentCall.mock.calls.slice(callsBeforeCompletion)).toEqual([
+      [expect.objectContaining({ selector: 'windows-2', method: 'browser.profileList' })]
+    ])
   })
 })
