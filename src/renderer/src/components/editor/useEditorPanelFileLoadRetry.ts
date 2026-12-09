@@ -4,7 +4,6 @@ import { useWorktreeHostConnection } from '@/lib/worktree-host-connection-phase'
 import { displayIpcErrorMessage } from '@/lib/ipc-error'
 import { isFileTooLargeMessage } from '../../../../shared/file-write-disk-precondition'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/runtime-rpc-error-code'
-import { isFileTooLargeMessage } from '../../../../shared/file-write-disk-precondition'
 import {
   WORKTREE_HOST_SELECTOR_NOT_FOUND_CODE,
   WORKTREE_HOST_UNRESOLVED_CODE,
