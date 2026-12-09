@@ -264,7 +264,8 @@ export function RemoteBrowserPagePane({
     getRemoteImagePoint,
     handleRemotePointerDown,
     handleRemotePointerUp,
-    handleRemoteScreenshotKeyDown
+    handleRemoteScreenshotKeyDown,
+    sendRemoteKeyboardInput
   } = useRemoteBrowserPageInput({
     busy,
     imageRef,
@@ -426,6 +427,7 @@ export function RemoteBrowserPagePane({
         handleRemotePointerUp={handleRemotePointerUp}
         handleRemoteContextMenu={handleRemoteContextMenu}
         handleRemoteScreenshotKeyDown={handleRemoteScreenshotKeyDown}
+        sendRemoteKeyboardInput={sendRemoteKeyboardInput}
       />
     </div>
   )
