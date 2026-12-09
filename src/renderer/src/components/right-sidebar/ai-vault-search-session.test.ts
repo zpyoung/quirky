@@ -3,7 +3,8 @@ import { searchHit } from '../../../../shared/ai-vault-search-test-fixture'
 import {
   aiVaultSearchHitToSession,
   canResumeAiVaultSearchHit,
-  hasAiVaultSearchHitPath
+  hasAiVaultSearchHitPath,
+  withAiVaultHistoryPreviews
 } from './ai-vault-search-session'
 
 describe('aiVaultSearchHitToSession', () => {
@@ -49,5 +50,37 @@ describe('aiVaultSearchHitToSession', () => {
 
     expect(canResumeAiVaultSearchHit(withoutResume)).toBe(false)
     expect(hasAiVaultSearchHitPath(withoutResume)).toBe(true)
+  })
+})
+
+describe('withAiVaultHistoryPreviews', () => {
+  const hit = (): ReturnType<typeof aiVaultSearchHitToSession> =>
+    aiVaultSearchHitToSession(searchHit(), 'runtime:cloud')
+
+  it('borrows the scanned row preview for a hit with no turns of its own', () => {
+    const row = {
+      ...hit(),
+      filePath: '/host/transcript.jsonl',
+      previewMessages: [{ role: 'user' as const, text: 'hello', timestamp: null }],
+      firstUserPrompt: 'hello'
+    }
+
+    const [merged] = withAiVaultHistoryPreviews([hit()], [row])
+
+    expect(merged.previewMessages).toEqual(row.previewMessages)
+    expect(merged.firstUserPrompt).toBe('hello')
+  })
+
+  it('leaves a hit alone when the history row is ambiguous or absent', () => {
+    const row = {
+      ...hit(),
+      previewMessages: [{ role: 'user' as const, text: 'x', timestamp: null }]
+    }
+    const single = hit()
+
+    expect(withAiVaultHistoryPreviews([single], [])[0]).toBe(single)
+    expect(withAiVaultHistoryPreviews([single], [row, { ...row, filePath: '/other' }])[0]).toBe(
+      single
+    )
   })
 })
