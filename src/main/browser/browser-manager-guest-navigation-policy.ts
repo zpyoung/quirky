@@ -14,6 +14,16 @@ import {
   pickDisplayableFaviconUrl,
   remoteTabFaviconUrl
 } from '../../shared/browser-favicon-url'
+import {
+  clearBrowserGuestSubframeUserAgentDemand,
+  installBrowserGuestSubframeUserAgentTracking,
+  noteBrowserGuestSubframeNavigation
+} from './browser-guest-frame-user-agent-demand'
+import { clearBrowserGuestUserAgentDemand } from './browser-session-ua-demand'
+import {
+  clearBrowserGuestFormData,
+  preserveBrowserGuestFormData
+} from './browser-guest-discard-protection'
 
 export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManagerGuestPopupPolicy {
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
@@ -54,7 +64,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       _isInPlace: boolean,
       isMainFrame: boolean
     ): void => {
-      if (!navigationGuard(event, url) || !isMainFrame || isChromiumInternalErrorUrl(url)) {
+      if (!navigationGuard(event, url) || isChromiumInternalErrorUrl(url)) {
+        return
+      }
+      if (!isMainFrame) {
+        noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
       }
       this.updatePendingNavigationForRedirect(guest.id, url)
@@ -112,13 +126,22 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     }
 
     const didStartNavigationHandler = (
-      _event: Electron.Event,
+      event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
       url: string,
       isInPlace: boolean,
       isMainFrame: boolean
     ): void => {
-      if (!isMainFrame || isChromiumInternalErrorUrl(url)) {
+      if (!isMainFrame) {
+        if (!isInPlace) {
+          noteBrowserGuestSubframeNavigation(guest, url, event.frame)
+        }
         return
+      }
+      if (isChromiumInternalErrorUrl(url)) {
+        return
+      }
+      if (isInPlace) {
+        preserveBrowserGuestFormData(guest)
       }
       // Why: a load that fails on the new origin never commits to clear the old site's icon.
       if (!isInPlace && browserNavigationLeavesFaviconOrigin(guest.getURL(), url)) {
@@ -152,6 +175,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       publishedUrl = guest.getURL()
       // Why: once committed, getURL() reports this url, so the pending target is redundant.
       this.pendingNavigationByGuestId.delete(guest.id)
+      this.settleUserAgentDemand(guest)
+      clearBrowserGuestSubframeUserAgentDemand(guest)
+      clearBrowserGuestFormData(guest)
       // Why: a committed nav makes the did-start-navigation stash obsolete; drop it so a later ERR_ABORTED can't restore an error over it.
       this.clearedLoadErrorsByGuestId.delete(guest.id)
       this.certificateTrustController?.onMainFrameNavigationCommitted(guest.id, url)
@@ -186,6 +212,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     guest.on('page-favicon-updated', faviconUpdatedHandler)
     guest.on('did-fail-load', didFailLoadHandler)
     guest.on('will-prevent-unload', allowPageUnload)
+    const disposeSubframeTracking = installBrowserGuestSubframeUserAgentTracking(guest)
     const handleDestroyed = (): void => {
       const browserTabId = this.tabIdByWebContentsId.get(guest.id)
       // A destroyed primary guest also owns per-page callbacks that capture its WebContents.
@@ -198,6 +225,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     guest.on('destroyed', handleDestroyed)
 
     return () => {
+      disposeSubframeTracking()
+      clearBrowserGuestUserAgentDemand(guest)
+      clearBrowserGuestFormData(guest)
       try {
         guest.off('destroyed', handleDestroyed)
       } catch {

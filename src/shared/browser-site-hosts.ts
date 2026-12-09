@@ -3,7 +3,13 @@ const CHROME_SHAPED_SITE_DOMAINS = ['chase.com']
 // Coupang, Danawa and SSG answer a top-level Electron request UA with a 403 bot-block page.
 const CHROME_SHAPED_TOP_LEVEL_DOMAINS = ['coupang.com', 'danawa.com', 'ssg.com']
 // Teams' server sends Electron request UAs to a blank page; its page script accepts them.
-const TEAMS_HOSTS = new Set(['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'])
+const TEAMS_DOMAINS = ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'] as const
+const TEAMS_HOSTS = new Set<string>(TEAMS_DOMAINS)
+
+export const BROWSER_HEADER_REWRITE_HOSTS = {
+  exact: TEAMS_DOMAINS,
+  domains: [...CHROME_SHAPED_SITE_DOMAINS, ...CHROME_SHAPED_TOP_LEVEL_DOMAINS]
+}
 
 function matchesDomain(hostname: string, domains: readonly string[]): boolean {
   return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`))
@@ -19,4 +25,8 @@ export function isChromeShapedSiteHost(hostname: string): boolean {
 
 export function isTeamsHost(hostname: string): boolean {
   return TEAMS_HOSTS.has(hostname)
+}
+
+export function isHeaderRewriteSiteHost(hostname: string): boolean {
+  return isTeamsHost(hostname) || isChromeShapedSiteHost(hostname)
 }

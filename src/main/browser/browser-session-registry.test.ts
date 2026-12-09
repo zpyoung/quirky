@@ -56,6 +56,10 @@ import {
 } from './browser-site-permission-store'
 import { googleAuthUserAgent } from './browser-site-user-agent'
 import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
+import {
+  clearBrowserGuestUserAgentDemand,
+  setBrowserGuestUserAgentDemand
+} from './browser-session-ua-demand'
 import { setBrowserNetworkProxySettingsResolver } from './browser-session-proxy'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { applyProxySettingsToSession } from '../network/proxy-settings'
@@ -546,21 +550,30 @@ describe('BrowserSessionRegistry', () => {
   })
 
   describe('installBrowserSessionUserAgentPolicy', () => {
-    function install(): (details: unknown, callback: ReturnType<typeof vi.fn>) => void {
+    function install(
+      needsRewrite = false
+    ): (details: unknown, callback: ReturnType<typeof vi.fn>) => void {
       const onBeforeSendHeaders = vi.fn()
-      installBrowserSessionUserAgentPolicy(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only the mocked webRequest member exercised here.
-        { webRequest: { onBeforeSendHeaders } } as never,
-        (request) =>
-          request.currentUserAgent === googleAuthUserAgent()
-            ? { kind: 'site', userAgent: googleAuthUserAgent() }
-            : undefined
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the webRequest listener on this stub.
+      const session = { webRequest: { onBeforeSendHeaders } } as unknown as Electron.Session
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: demand tracking reads only this stub's session.
+      const guest = { session } as Electron.WebContents
+      if (needsRewrite) {
+        setBrowserGuestUserAgentDemand(guest, 'page', true)
+      }
+      const dispose = installBrowserSessionUserAgentPolicy(session, (request) =>
+        request.currentUserAgent === googleAuthUserAgent()
+          ? { kind: 'site', userAgent: googleAuthUserAgent() }
+          : undefined
       )
       expect(onBeforeSendHeaders).toHaveBeenCalledWith(
         { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
         expect.any(Function)
       )
-      return onBeforeSendHeaders.mock.calls[0][1]
+      const listener = onBeforeSendHeaders.mock.calls[0][1]
+      dispose()
+      clearBrowserGuestUserAgentDemand(guest)
+      return listener
     }
 
     it('leaves ordinary-host identity headers untouched', () => {
@@ -637,7 +650,7 @@ describe('BrowserSessionRegistry', () => {
     it('drops the Electron token from Teams request headers under Native only', () => {
       processUserAgentMode.value = 'native'
       const callback = vi.fn()
-      install()(
+      install(true)(
         {
           url: 'https://teams.microsoft.com/v2/',
           requestHeaders: {

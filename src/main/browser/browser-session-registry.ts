@@ -27,6 +27,7 @@ import {
   installBrowserSessionPartitionPolicies,
   retireBrowserSessionUserAgentPolicy
 } from './browser-session-partition-policies'
+import { unregisterBrowserSessionPagePreload } from './browser-session-frame-preloads'
 import {
   isValidPersistedBrowserSessionProfile,
   inspectRetiredBrowserSessionProfileUserAgentModes
@@ -305,6 +306,7 @@ class BrowserSessionRegistry {
       const sess = session.fromPartition(profile.partition)
       forgetBrowserSessionPartitionConfiguration(profile.partition)
       retireBrowserSessionUserAgentPolicy(sess)
+      unregisterBrowserSessionPagePreload(sess)
       invalidateBrowserSessionProxyApplication(sess)
       const release = retireProxySessionApplication(sess)
       // Why: persistent partitions can retain service workers after every WebContents dies, so a retired session's deny policies must remain permanent.

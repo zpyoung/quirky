@@ -35,3 +35,17 @@ export function unregisterBrowserSessionFramePreload(browserSession: Session, id
     browserSession.unregisterPreloadScript(id)
   }
 }
+
+const PAGE_PRELOAD_ID = 'quirky-browser-session-frame'
+
+export function registerBrowserSessionPagePreload(browserSession: Session): boolean {
+  return registerBrowserSessionFramePreload(
+    browserSession,
+    PAGE_PRELOAD_ID,
+    'browser-session-frame-preload.js'
+  )
+}
+
+export function unregisterBrowserSessionPagePreload(browserSession: Session): void {
+  unregisterBrowserSessionFramePreload(browserSession, PAGE_PRELOAD_ID)
+}

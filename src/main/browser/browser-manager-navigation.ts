@@ -1,6 +1,13 @@
+import { webContents } from 'electron'
+import type { BrowserViewportOverride } from '../../shared/browser-workspace-types'
 import { openPopupWithOriginBar, type PopupChildWindowOptions } from './popup-origin-bar-window'
-import { getBrowserProcessUserAgentIdentity } from './browser-process-user-agent'
+import {
+  getBrowserProcessUserAgentIdentity,
+  isBrowserProcessUserAgentInitialized
+} from './browser-process-user-agent'
 import type { BrowserSessionRequestUserAgentResolver } from './browser-session-ua'
+import { setBrowserGuestUserAgentDemand } from './browser-session-ua-demand'
+import { teamsRequestUserAgent } from './browser-site-user-agent'
 import {
   distinctSiteTabIdentities,
   resolveBrowserTabIdentity,
@@ -79,6 +86,7 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     sameDocument: boolean
   ): Promise<boolean> {
     const identity = this.resolveGuestTabIdentity(guest, url)
+    this.noteUserAgentDemand(guest, url, identity)
     // The WebContents UA carries no mobile identity: that needs metadata only CDP can send.
     const webContentsUserAgent =
       identity.kind === 'site' ? identity.userAgent : getBrowserProcessUserAgentIdentity().userAgent
@@ -92,11 +100,83 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
 
   /** Every other identity change (redirects, failed loads, preset changes) goes over CDP only. */
   protected retargetTabIdentity(guest: Electron.WebContents, url: string): Promise<boolean> {
-    return this.writeTabIdentityOverride(
+    const identity = this.resolveGuestTabIdentity(guest, url)
+    this.noteUserAgentDemand(guest, url, identity)
+    return this.writeTabIdentityOverride(guest, identity, guest.getUserAgent())
+  }
+
+  private noteUserAgentDemand(
+    guest: Electron.WebContents,
+    url: string,
+    identity: BrowserTabIdentity
+  ): void {
+    const { mode, userAgent } = getBrowserProcessUserAgentIdentity()
+    if (mode !== 'native') {
+      return
+    }
+    const confirmed = this.cdpUserAgentOverrideStateByGuestId.get(guest.id)?.confirmed?.override
+      .userAgent
+    // A redirect may need the hook to correct the previous page's UA until Chromium clears it.
+    if (
+      guest.getUserAgent() !== userAgent ||
+      (confirmed && confirmed !== userAgent) ||
+      this.standingCdpUserAgentOverride(guest.id)?.userAgentMetadata?.mobile
+    ) {
+      setBrowserGuestUserAgentDemand(guest, 'page', true)
+      return
+    }
+    const committedUrl = guest.getURL()
+    setBrowserGuestUserAgentDemand(
       guest,
-      this.resolveGuestTabIdentity(guest, url),
-      guest.getUserAgent()
+      'page',
+      this.requiresUserAgentRewrite(url, identity, userAgent) ||
+        (committedUrl !== url &&
+          this.requiresUserAgentRewrite(
+            committedUrl,
+            this.resolveGuestTabIdentity(guest, committedUrl),
+            userAgent
+          ))
     )
+  }
+
+  private requiresUserAgentRewrite(
+    url: string,
+    identity: BrowserTabIdentity,
+    processUserAgent: string
+  ): boolean {
+    return (
+      identity.kind === 'mobile' ||
+      identity.userAgent !== processUserAgent ||
+      teamsRequestUserAgent(url, processUserAgent) !== processUserAgent
+    )
+  }
+
+  private refreshUserAgentDemand(guest: Electron.WebContents): void {
+    if (
+      !guest.isDestroyed() &&
+      this.policyAttachedGuestIds.has(guest.id) &&
+      isBrowserProcessUserAgentInitialized() &&
+      getBrowserProcessUserAgentIdentity().mode === 'native'
+    ) {
+      const url = this.getInFlightNavigationUrl(guest) ?? guest.getURL()
+      this.noteUserAgentDemand(guest, url, this.resolveGuestTabIdentity(guest, url))
+    }
+  }
+
+  protected override recordAppliedViewportOverride(
+    browserTabId: string,
+    guestWebContentsId: number,
+    applied: BrowserViewportOverride | null
+  ): void {
+    super.recordAppliedViewportOverride(browserTabId, guestWebContentsId, applied)
+    const guest = webContents.fromId(guestWebContentsId)
+    if (guest) {
+      this.refreshUserAgentDemand(guest)
+    }
+  }
+
+  protected settleUserAgentDemand(guest: Electron.WebContents): void {
+    this.refreshUserAgentDemand(guest)
   }
 
   private resolveGuestTabIdentity(guest: Electron.WebContents, url: string): BrowserTabIdentity {
@@ -169,7 +249,13 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     state.pending.push(operation)
     this.cdpUserAgentOverrideStateByGuestId.set(guest.id, state)
     return guest.debugger.sendCommand('Emulation.setUserAgentOverride', override).then(
-      () => this.settleCdpUserAgentOverride(guest.id, state, operation, true),
+      () => {
+        const applied = this.settleCdpUserAgentOverride(guest.id, state, operation, true)
+        if (applied && override.userAgent === '') {
+          this.refreshUserAgentDemand(guest)
+        }
+        return applied
+      },
       (error: unknown) => {
         this.settleCdpUserAgentOverride(guest.id, state, operation, false)
         console.warn('[browser-manager] failed to write the tab user agent override', {
