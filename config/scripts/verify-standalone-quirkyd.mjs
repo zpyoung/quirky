@@ -7,6 +7,7 @@ import {
   QUIRKYD_STANDALONE_FILENAME,
   quirkydStandaloneMachOs
 } from '../../src/shared/quirkyd-artifacts.ts'
+import { QUIRKYD_PROFILE_PREFLIGHT_FLAG } from '../../src/shared/quirkyd-profile-preflight.ts'
 import { currentTarget } from './server-build-target.mjs'
 
 const target = currentTarget()
@@ -30,7 +31,7 @@ try {
       console.log(assessment)
     }
   }
-  run(join(slot, QUIRKYD_STANDALONE_FILENAME), ['--quirkyd-profile-preflight', randomUUID()], {
+  run(join(slot, QUIRKYD_STANDALONE_FILENAME), [QUIRKYD_PROFILE_PREFLIGHT_FLAG, randomUUID()], {
     cwd: isolated,
     env: { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }
   })
