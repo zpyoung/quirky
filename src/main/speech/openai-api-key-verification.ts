@@ -6,11 +6,7 @@ import {
 } from './openai-compatible-speech-provider-store'
 import type { OpenAiCompatibleSpeechProvider } from '../../shared/speech/speech-types'
 import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
-import {
-  postOpenAiTranscription,
-  readOpenAiErrorMessage,
-  type OpenAiTranscriptionResponse
-} from './openai-transcription-client'
+import { postOpenAiTranscription, readOpenAiErrorMessage } from './openai-transcription-client'
 
 const KEY_CHECK_TIMEOUT_MS = 10_000
 
@@ -54,7 +50,7 @@ async function rejectUnauthorizedKey(url: string, apiKey: string, label: string)
     void response.body?.cancel().catch(() => undefined)
     return
   }
-  const data: OpenAiTranscriptionResponse = await response.json().catch(() => ({}))
+  const data: unknown = await response.json().catch(() => undefined)
   const fallback = apiKey ? `${label} rejected this API key.` : `${label} needs an API key.`
   throw new Error(readOpenAiErrorMessage(data, apiKey) ?? fallback)
 }

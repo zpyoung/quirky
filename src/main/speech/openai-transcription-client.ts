@@ -9,13 +9,6 @@ import {
 
 const MAX_CLOUD_AUDIO_SAMPLES = MAX_CLOUD_TRANSCRIPTION_SECONDS * CLOUD_TRANSCRIPTION_SAMPLE_RATE
 
-export type OpenAiTranscriptionResponse = {
-  text?: unknown
-  error?: {
-    message?: unknown
-  }
-}
-
 export function sanitizeOpenAiTranscriptionErrorMessage(message: string, apiKey = ''): string {
   if (/incorrect api key provided:/i.test(message)) {
     return 'Incorrect OpenAI API key provided.'
@@ -77,6 +70,8 @@ export function postOpenAiTranscription(
     method: 'POST',
     // Bearer auth only: keep the provider's cookies out of the shared desktop session.
     credentials: 'omit',
+    // Do not let redirects forward audio or credentials outside the configured endpoint.
+    redirect: 'error',
     signal,
     // Local servers that take no key get no Authorization header.
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
@@ -84,12 +79,16 @@ export function postOpenAiTranscription(
   })
 }
 
-export function readOpenAiErrorMessage(
-  data: OpenAiTranscriptionResponse,
-  apiKey = ''
-): string | undefined {
-  return typeof data.error?.message === 'string'
-    ? sanitizeOpenAiTranscriptionErrorMessage(data.error.message, apiKey)
+export function readOpenAiErrorMessage(data: unknown, apiKey = ''): string | undefined {
+  if (typeof data !== 'object' || data === null || !('error' in data)) {
+    return undefined
+  }
+  const error = data.error
+  return typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string'
+    ? sanitizeOpenAiTranscriptionErrorMessage(error.message, apiKey)
     : undefined
 }
 
@@ -165,12 +164,17 @@ async function upload(
   signal: AbortSignal
 ): Promise<string> {
   const response = await postOpenAiTranscription(target.url, target.apiKey, form, signal)
-  const data = (await response.json().catch(() => ({}))) as OpenAiTranscriptionResponse
+  const data: unknown = await response.json().catch(() => undefined)
   const error = readOpenAiErrorMessage(data, target.apiKey)
   if (!response.ok) {
     throw new Error(`${target.label} transcription failed: ${error ?? response.statusText}`)
   }
-  if (typeof data.text === 'string') {
+  if (
+    typeof data === 'object' &&
+    data !== null &&
+    'text' in data &&
+    typeof data.text === 'string'
+  ) {
     return data.text.trim()
   }
   throw new Error(error ?? `${target.label} transcription response did not include text`)

@@ -111,4 +111,22 @@ describe('OpenAiTranscriptionSession', () => {
     expect(form.has('languages[]')).toBe(false)
     expect(sent?.headers).toEqual({})
   })
+
+  it.each([
+    [200, 'Compatible provider transcription response did not include text'],
+    [502, 'Compatible provider transcription failed: Bad Gateway']
+  ])('handles a null JSON response with status %i', async (status, message) => {
+    vi.stubGlobal('fetch', async () => new Response('null', { status, statusText: 'Bad Gateway' }))
+    const session = new OpenAiTranscriptionSession(
+      () => ({
+        url: 'https://example.com/v1/audio/transcriptions',
+        model: 'whisper-large-v3-turbo',
+        apiKey: '',
+        label: 'Compatible provider'
+      }),
+      'en'
+    )
+    session.feedAudio(new Float32Array(160), 16000)
+    await expect(session.finish()).rejects.toThrow(message)
+  })
 })

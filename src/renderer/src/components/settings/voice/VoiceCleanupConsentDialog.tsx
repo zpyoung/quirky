@@ -35,7 +35,7 @@ function destination(
       )
 }
 
-/** Asked before dictated text first goes to an agent, and again for each new agent. */
+/** Asked before dictated text first goes to an agent, and again if its command changes. */
 export function VoiceCleanupConsentDialog({
   request,
   onCancel,
@@ -89,6 +89,10 @@ export function VoiceCleanupConsentDialog({
               'components.settings.voice.cleanup.consent.description',
               'After each dictation, Quirky sends the text to {{agent}} to tidy it before it lands.',
               { agent: agentLabel }
+            )}{' '}
+            {t(
+              'components.settings.voice.cleanup.consent.history',
+              'The agent may keep the transcript in its own history.'
             )}
           </DialogDescription>
         </DialogHeader>

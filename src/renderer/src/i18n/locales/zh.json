@@ -18763,6 +18763,7 @@
             "goesToAgent": "取决于这台计算机上的 {{agent}} 将提示词发往何处",
             "goesToKnown": "{{company}}，经由这台计算机上的 {{agent}}，计入你的 {{plan}} 套餐用量",
             "goesToLabel": "发送至",
+            "history": "智能体可能会在自己的历史记录中保留转录文本。",
             "notSent": "音频、文件或屏幕上的内容",
             "notSentLabel": "不会发送",
             "sent": "听写文本、你的词汇和你的指令",

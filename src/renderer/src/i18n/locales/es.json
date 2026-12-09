@@ -18699,6 +18699,7 @@
             "goesToAgent": "Al destino al que {{agent}} esté configurado para enviar instrucciones en este equipo.",
             "goesToKnown": "A {{company}}, a través de {{agent}} en este equipo. Se contabiliza en tu plan {{plan}}.",
             "goesToLabel": "Destino",
+            "history": "El agente puede conservar la transcripción en su propio historial.",
             "notSent": "Audio, archivos o lo que aparece en pantalla.",
             "notSentLabel": "No se envía",
             "sent": "El texto dictado, tu vocabulario y tus instrucciones.",

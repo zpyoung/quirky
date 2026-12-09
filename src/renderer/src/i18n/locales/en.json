@@ -19347,6 +19347,7 @@
             "goesToAgent": "Wherever {{agent}} on this computer is set up to send prompts.",
             "goesToKnown": "{{company}}, through {{agent}} on this computer. Counts toward your {{plan}} plan.",
             "goesToLabel": "Goes to",
+            "history": "The agent may keep the transcript in its own history.",
             "notSent": "Audio, files, or what’s on screen.",
             "notSentLabel": "Not sent",
             "sent": "The dictated text, your vocabulary and your instructions.",

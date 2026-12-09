@@ -18867,6 +18867,7 @@
             "goesToAgent": "À la destination configurée pour l’envoi des requêtes de {{agent}} sur cet ordinateur.",
             "goesToKnown": "À {{company}}, via {{agent}} sur cet ordinateur. Est comptabilisé dans votre forfait {{plan}}.",
             "goesToLabel": "Destination",
+            "history": "L’agent peut conserver la transcription dans son propre historique.",
             "notSent": "L’audio, les fichiers ou le contenu de l’écran.",
             "notSentLabel": "Non envoyé",
             "sent": "Le texte dicté, votre vocabulaire et vos instructions.",

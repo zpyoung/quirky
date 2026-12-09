@@ -48,8 +48,20 @@ export function useDictationControls(
     if (!enabled) {
       return
     }
-    const handleControl = (event: Event): void =>
-      run((event as CustomEvent<DictationControlAction>).detail)
+    const handleControl = (event: Event): void => {
+      if (!(event instanceof CustomEvent)) {
+        return
+      }
+      const action: unknown = event.detail
+      switch (action) {
+        case 'toggle':
+        case 'start':
+        case 'stop':
+        case 'cancel':
+        case 'retry':
+          run(action)
+      }
+    }
     document.addEventListener(DICTATION_CONTROL_EVENT, handleControl)
     return () => document.removeEventListener(DICTATION_CONTROL_EVENT, handleControl)
   }, [enabled])

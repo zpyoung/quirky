@@ -1,5 +1,30 @@
 const TRANSCRIPTION_PATH = '/audio/transcriptions'
 
+function allowsCleartext(hostname: string): boolean {
+  const host = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname
+  if (
+    host === 'localhost' ||
+    host === '[::1]' ||
+    host.endsWith('.local') ||
+    /^\[f[cd][0-9a-f]{2}:/.test(host)
+  ) {
+    return true
+  }
+  // URL has already normalized IPv4 literals to four decimal octets.
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host)
+  if (!ipv4) {
+    return false
+  }
+  const first = Number(ipv4[1])
+  const second = Number(ipv4[2])
+  return (
+    first === 10 ||
+    first === 127 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168)
+  )
+}
+
 /** Accepts a base like `https://api.groq.com/openai/v1` or the full transcriptions URL. */
 export function openAiCompatibleTranscriptionUrl(baseUrl: string): string {
   let url: URL
@@ -8,8 +33,8 @@ export function openAiCompatibleTranscriptionUrl(baseUrl: string): string {
   } catch {
     throw new Error('Enter a full base URL, such as https://api.groq.com/openai/v1')
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new Error('The base URL must start with https:// or http://')
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && allowsCleartext(url.hostname))) {
+    throw new Error('Use https:// for the base URL. http:// is only allowed on local networks.')
   }
   // fetch refuses these, and its error would echo the password.
   if (url.username || url.password) {

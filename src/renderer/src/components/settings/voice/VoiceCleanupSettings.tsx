@@ -13,7 +13,8 @@ import {
   dictationCleanupUsesCustomCommand,
   dictationCorrectionWord,
   isDictationCleanupOn,
-  resolveDictationCleanupAgent
+  resolveDictationCleanupTarget,
+  type DictationCleanupTarget
 } from '../../../../../shared/speech/dictation/dictation-cleanup'
 import { AgentIcon, getAgentLabel } from '@/lib/agent-catalog'
 import { translate } from '@/i18n/i18n'
@@ -53,17 +54,17 @@ export function VoiceCleanupSettings({
     [settings.sourceControlAi, settings.commitMessageAi]
   )
   // Turning cleanup on, or picking an agent text hasn't gone to yet, waits for the user's OK.
-  const [pending, setPending] = useState<{
-    agentId: string
-    selection: string | null
-  } | null>(null)
+  const [pending, setPending] = useState<
+    (DictationCleanupTarget & { selection: string | null }) | null
+  >(null)
   const [correctionDraft, setCorrectionDraft] = useState<string | null>(null)
   const customLabel = translate(
     'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
     'Custom command'
   )
   const on = isDictationCleanupOn(settings)
-  const agentId = resolveDictationCleanupAgent(settings)
+  const target = resolveDictationCleanupTarget(settings)
+  const agentId = target?.agentId
   const agentLabel = agentId ? agentDisplayName(agentId, customLabel) : ''
   const recipe = config.actions?.dictationCleanup
   const selectedAgent = recipe?.agentId ?? null
@@ -86,7 +87,7 @@ export function VoiceCleanupSettings({
 
   const pickAgent = (value: string): void => {
     const selection = value === DEFAULT_AGENT_VALUE ? null : value
-    const next = resolveDictationCleanupAgent({
+    const next = resolveDictationCleanupTarget({
       ...settings,
       sourceControlAi: {
         ...config,
@@ -95,8 +96,8 @@ export function VoiceCleanupSettings({
         })
       }
     })
-    if (on && next && next !== voiceSettings.aiCleanupConsentAgent) {
-      setPending({ agentId: next, selection })
+    if (on && next && next.consentKey !== voiceSettings.aiCleanupConsentAgent) {
+      setPending({ ...next, selection })
       return
     }
     void writeAgent(selection).catch(saveFailed)
@@ -105,10 +106,10 @@ export function VoiceCleanupSettings({
   const toggle = (): void => {
     if (on) {
       onUpdateVoiceSettings({ aiCleanup: false })
-    } else if (agentId && voiceSettings.aiCleanupConsentAgent === agentId) {
+    } else if (target && voiceSettings.aiCleanupConsentAgent === target.consentKey) {
       onUpdateVoiceSettings({ aiCleanup: true })
-    } else if (agentId) {
-      setPending({ agentId, selection: selectedAgent })
+    } else if (target) {
+      setPending({ ...target, selection: selectedAgent })
     } else {
       toast.error(
         translate(
@@ -127,7 +128,7 @@ export function VoiceCleanupSettings({
     if (pending.selection !== selectedAgent) {
       await writeAgent(pending.selection)
     }
-    onUpdateVoiceSettings({ aiCleanup: true, aiCleanupConsentAgent: pending.agentId })
+    onUpdateVoiceSettings({ aiCleanup: true, aiCleanupConsentAgent: pending.consentKey })
   }
 
   const saveCorrectionWord = (): void => {
@@ -266,9 +267,7 @@ export function VoiceCleanupSettings({
             ? {
                 agentId: pending.agentId,
                 agentLabel: agentDisplayName(pending.agentId, customLabel),
-                commandOverridden: Object.entries(settings.agentCmdOverrides ?? {}).some(
-                  ([id, command]) => id === pending.agentId && Boolean(command?.trim())
-                )
+                commandOverridden: pending.commandOverridden
               }
             : null
         }

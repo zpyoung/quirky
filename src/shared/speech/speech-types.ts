@@ -140,7 +140,7 @@ export type VoiceSettings = {
   dictationRepoNameHint?: boolean
   /** Sends each dictation's text through the AI cleanup agent before it lands. Absent = off. */
   aiCleanup?: boolean
-  /** The agent the user agreed to send dictated text to; cleanup stays off for any other. */
+  /** Consent key for the cleanup agent and command. Stock commands use the agent ID alone. */
   aiCleanupConsentAgent?: string
   /** Replaces the built-in cleanup instructions. Absent = built-in. */
   aiCleanupInstructions?: string
