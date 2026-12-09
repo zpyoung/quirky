@@ -32,6 +32,9 @@ import {
 import { runWindowsBreakawayLaunchIfRequested } from '../../shared/windows-breakaway-launcher'
 import { parseArgs } from './quirkyd-command-arguments'
 import { QUIRKYD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/quirkyd-stale-lock-reclaim'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
+import { preflightQuirkydPtyRuntime } from './quirkyd-runtime-native-preflight'
+import { checkNodePtyPrecondition } from './node-pty-precondition'
 
 // Why exit before the preflight: reaching this line means the whole module graph resolved
 // under plain Node, which is all the build guard needs to prove. Probing natives or
@@ -72,6 +75,23 @@ if (process.argv[2] === '--quirkyd-structured-provider-load-check') {
   startQuirkydProcess()
 }
 
+async function printNativePreflightReport(): Promise<void> {
+  let report: string
+  if (isBunCompiledExecutable()) {
+    try {
+      await preflightQuirkydPtyRuntime()
+      report = formatQuirkydNativePreflightReport('ok', null)
+    } catch (error) {
+      console.error('quirkyd: standalone terminal host failed readiness:', error)
+      report = formatQuirkydNativePreflightReport('blocked', 'standalone_terminal_host_failed')
+    }
+  } else {
+    const verdict = checkNodePtyPrecondition()
+    report = formatQuirkydNativePreflightReport(verdict.status, verdict.reason ?? null)
+  }
+  process.stdout.write(`${report}\n`, () => process.exit(0))
+}
+
 function startQuirkydProcess(): void {
   try {
     const argv = process.argv.slice(2)
@@ -82,11 +102,7 @@ function startQuirkydProcess(): void {
     assertQuirkydServerRuntime()
     const flag = process.argv[2]
     if (flag === QUIRKYD_NATIVE_PREFLIGHT_FLAG && process.argv.length === 3) {
-      void import('./node-pty-precondition').then(({ checkNodePtyPrecondition }) => {
-        const verdict = checkNodePtyPrecondition()
-        const report = formatQuirkydNativePreflightReport(verdict.status, verdict.reason ?? null)
-        process.stdout.write(`${report}\n`, () => process.exit(0))
-      }, failStartup)
+      void printNativePreflightReport().catch(failStartup)
     } else if (
       (flag === QUIRKYD_PROFILE_PREFLIGHT_FLAG || flag === QUIRKYD_STARTUP_PREFLIGHT_FLAG) &&
       process.argv.length === 4
@@ -101,7 +117,11 @@ function startQuirkydProcess(): void {
       // Why: stdout is the serve readiness API; incidental diagnostics go to stderr.
       reserveServeStdoutForReadiness()
       void preflightBundledQuirkydStartup()
-        .then((qualified) => {
+        .then(async (qualified) => {
+          if (isBunCompiledExecutable()) {
+            await preflightQuirkydPtyRuntime()
+            return main()
+          }
           onNodePtyLoadFailure(() => void discardBundledQuirkydStartupQualification())
           // Why: must run before anything requires node-pty; the bundle defers require("node-pty")
           // so no import does. See ./node-pty-precondition.ts. A slot qualified on this unchanged

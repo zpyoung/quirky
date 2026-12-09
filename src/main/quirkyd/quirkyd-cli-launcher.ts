@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   QUIRKYD_CLI_ENTRY_FILENAME,
   QUIRKYD_WINDOWS_CLI_LAUNCHER_FILENAME
 } from '../../shared/quirkyd-artifacts'
 import { nodeFileContentsEqual } from '../../shared/node-file-content-equality'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import { buildUnixCliLauncher } from '../cli/cli-dev-launcher'
 import { writeFileAtomically } from '../codex-accounts/fs-utils'
 import { resolveQuirkydInstallRoot, resolveUserDataPath } from './quirkyd-app-paths'
@@ -35,7 +36,13 @@ export async function prepareQuirkydCliLauncher(): Promise<void> {
     launcherPath = await prepareWindowsLauncher(installRoot, entry, userDataPath, binDir)
     return
   }
-  const script = buildUnixCliLauncher(process.execPath, entry, userDataPath, 'node')
+  const standalone = isBunCompiledExecutable()
+  const script = buildUnixCliLauncher(
+    standalone ? realpathSync(process.execPath) : process.execPath,
+    entry,
+    userDataPath,
+    standalone ? 'bun-compiled' : 'node'
+  )
   await mkdir(binDir, { recursive: true })
   // Older clients type the Linux desktop `quirky-ide claude-teams` into server terminals.
   const names = process.platform === 'linux' ? ['quirky', 'quirky-ide'] : ['quirky']

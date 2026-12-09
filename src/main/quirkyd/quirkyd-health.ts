@@ -9,6 +9,7 @@
  * travels back over the daemon's socket.
  */
 import { hashQuirkydLauncher } from '../../shared/quirkyd-build-identity'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import {
   confirmPtyProcessCeiling,
   type PtyProcessCeilingState
@@ -111,7 +112,9 @@ export type QuirkydHealth = {
  * exported, so two different builds can carry one version. A rollback that did not actually
  * replace the file is precisely what this has to catch.
  */
-export function computeQuirkydBuildHash(entryPath = process.argv[1]): string {
+export function computeQuirkydBuildHash(
+  entryPath = isBunCompiledExecutable() ? process.execPath : process.argv[1]
+): string {
   if (!entryPath) {
     return 'unknown'
   }

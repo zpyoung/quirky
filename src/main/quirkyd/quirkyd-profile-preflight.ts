@@ -17,6 +17,7 @@ import {
   QUIRKYD_VERSION_FILENAME
 } from '../../shared/quirkyd-artifacts'
 import { QUIRKYD_NODE_RUNTIME_IDENTITY } from '../../shared/quirkyd-node-runtime-identity'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import { runProcess } from '@quirky/process-host'
 import { preflightQuirkydNativeRuntime } from './quirkyd-runtime-native-preflight'
 import { quirkydCompileCacheEnv } from './quirkyd-compile-cache'
@@ -95,12 +96,24 @@ export async function confirmBundledQuirkydStartupQualified(): Promise<void> {
 
 async function runStartupPreflightChild(directory: string, identity: string): Promise<void> {
   const nonce = randomUUID()
+  const bunVersion = isBunCompiledExecutable() ? process.versions.bun : undefined
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    QUIRKY_BACKGROUND_LAUNCH: '1',
+    ...(bunVersion ? {} : quirkydCompileCacheEnv(directory))
+  }
+  if (bunVersion) {
+    // This child runs the embedded server entry, not Bun in interpreter mode.
+    delete env.BUN_BE_BUN
+    delete env.NODE_COMPILE_CACHE
+  }
   // Keep disposable SQLite ownership and native state out of the serving process.
   const result = await runProcess({
     program: process.execPath,
-    args: [join(directory, QUIRKYD_SERVER_ENTRY_FILENAME), QUIRKYD_STARTUP_PREFLIGHT_FLAG, nonce],
-    // The preflight compiles the same bundle again, so it shares the server's code cache.
-    env: { ...process.env, QUIRKY_BACKGROUND_LAUNCH: '1', ...quirkydCompileCacheEnv(directory) },
+    args: bunVersion
+      ? [QUIRKYD_STARTUP_PREFLIGHT_FLAG, nonce]
+      : [join(directory, QUIRKYD_SERVER_ENTRY_FILENAME), QUIRKYD_STARTUP_PREFLIGHT_FLAG, nonce],
+    env,
     timeoutMs: QUIRKYD_PROFILE_PREFLIGHT_TIMEOUT_MS,
     maxOutputBytes: 64 * 1024,
     terminationBarrier: true
@@ -110,7 +123,12 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
     throw new Failure(`The bundled Quirky runtime failed readiness: ${result.stderr}`)
   }
   try {
-    parseQuirkydProfilePreflight(result.stdout, nonce, QUIRKYD_NODE_RUNTIME_IDENTITY, identity)
+    parseQuirkydProfilePreflight(
+      result.stdout,
+      nonce,
+      bunVersion ? { runtime: 'bun', runtimeVersion: bunVersion } : QUIRKYD_NODE_RUNTIME_IDENTITY,
+      identity
+    )
   } catch (cause) {
     throw new QuirkydBundledRuntimeError(
       'The bundled runtime returned invalid readiness identity',
@@ -137,15 +155,16 @@ export async function runQuirkydProfilePreflight(
     })
   }
   const result = await preflightProfileStateRuntime()
-  // Why only inside the pinned runtime: a host Node rollback launcher never serves this slot.
+  // Why only inside the bundled runtime: a host Node rollback launcher never serves this slot.
   if (isRunningAsBundledQuirkydRuntime(directory)) {
     await preflightQuirkydNativeRuntime(options)
   }
+  const bunVersion = isBunCompiledExecutable() ? process.versions.bun : undefined
   const response: QuirkydProfilePreflightResponse = {
     type: 'quirky_profile_state_ready',
     nonce: checkedNonce,
-    runtime: 'node',
-    runtimeVersion: process.versions.node,
+    runtime: bunVersion ? 'bun' : 'node',
+    runtimeVersion: bunVersion ?? process.versions.node,
     artifactVersion,
     ...result
   }

@@ -60,6 +60,11 @@ vi.mock('./quirkyd-native-preflight', () => ({
     return slot.verdict
   }
 }))
+vi.mock('./quirkyd-runtime-native-preflight', () => ({
+  preflightQuirkydPtyRuntime: async () => {
+    order.push('rust-pty-preflight')
+  }
+}))
 
 vi.mock('./quirkyd-managed-stop-command', () => ({
   runQuirkydManagedStopCommandAndExit: async (argv: string[]) => {
@@ -153,6 +158,15 @@ describe('quirkyd entry', () => {
     reportNodePtyLoadFailure(new Error('pty.node failed to load'))
 
     await vi.waitFor(() => expect(order).toContain('discard-qualification'))
+  })
+
+  it('qualifies the standalone terminal host instead of the Node addon before serving', async () => {
+    vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.3.0' })
+    vi.spyOn(process, 'argv', 'get').mockReturnValue([process.execPath, '/$bunfs/root/quirkyd.js'])
+    await import('./main')
+    await vi.waitFor(() => expect(order).toContain('main'))
+
+    expect(order).toEqual(['profile-admission', 'rust-pty-preflight', 'main'])
   })
 
   it.each([QUIRKYD_COMPLETE_MANAGED_STOP_FLAG, QUIRKYD_CANCEL_MANAGED_STOP_FLAG])(

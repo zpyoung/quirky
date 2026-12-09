@@ -44,17 +44,17 @@ export function serveOptionArgs(args: ServeQuirkyAppArgs, prefix: '--' | '--serv
   ]
 }
 
-// Why loopback: quirkyd pins its bind, so a wide default would expose every unattended host.
-// `--bind` widens it, and `--mobile-pairing` is itself the opt-in to LAN reach.
+// Why loopback: quirkyd pins its bind, so a wide default would expose every unattended host;
+// `--mobile-pairing` opts in to LAN reach. A null default leaves the bind to standalone quirkyd.
 export function quirkydServeArgs(
   args: ServeQuirkyAppArgs,
   webClientRoot?: string,
-  bindHost = args.mobilePairing ? ALL_INTERFACES_BIND_HOST : QUIRKYD_LOOPBACK_BIND_HOST
+  defaultBindHost: string | null = QUIRKYD_LOOPBACK_BIND_HOST
 ): string[] {
   const { bind, ...options } = args
+  const bindHost = bind ?? (args.mobilePairing ? ALL_INTERFACES_BIND_HOST : defaultBindHost)
   return [
-    '--bind',
-    bind ?? bindHost,
+    ...(bindHost === null ? [] : ['--bind', bindHost]),
     ...serveOptionArgs(options, '--'),
     ...(webClientRoot ? ['--web-client-root', webClientRoot] : [])
   ]

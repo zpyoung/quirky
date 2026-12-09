@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProcessResult, ProcessSpec } from '@quirky/process-host/process-spec'
 import { NODE_RUNTIME_PIN } from '../../shared/node-runtime-pin'
-import { QUIRKYD_STARTUP_PREFLIGHT_FLAG } from '../../shared/quirkyd-profile-preflight'
+import {
+  QUIRKYD_STARTUP_PREFLIGHT_FLAG,
+  type QuirkydPreflightRuntimeIdentity
+} from '../../shared/quirkyd-profile-preflight'
 import { QuirkydBundledRuntimeError } from './quirkyd-bundled-runtime'
 import type * as BundledRuntime from './quirkyd-bundled-runtime'
 import { resolveQuirkydExitCode } from './quirkyd-exit-code'
@@ -38,7 +41,13 @@ vi.mock('@quirky/process-host', () => ({ runProcess: fixture.run }))
 const identity = '0.1.0+aaaaaaaaaaaa'
 const nonce = '743bf9c8-2e58-4c79-a0ac-52c8d3e8e103'
 
-function readyResult(challenge: string | undefined): ProcessResult {
+function readyResult(
+  challenge: string | undefined,
+  runtime: QuirkydPreflightRuntimeIdentity = {
+    runtime: 'node',
+    runtimeVersion: NODE_RUNTIME_PIN.version
+  }
+): ProcessResult {
   return {
     code: 0,
     signal: null,
@@ -47,8 +56,7 @@ function readyResult(challenge: string | undefined): ProcessResult {
     stdout: JSON.stringify({
       type: 'quirky_profile_state_ready',
       nonce: challenge,
-      runtime: 'node',
-      runtimeVersion: NODE_RUNTIME_PIN.version,
+      ...runtime,
       artifactVersion: identity,
       sqliteVersion: '3.53.2',
       revision: 1
@@ -70,6 +78,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.resetAllMocks()
 })
@@ -98,6 +107,30 @@ describe('bundled Quirky startup readiness', () => {
       expect(fixture.native).not.toHaveBeenCalled()
     }
   )
+
+  it('reexecutes the compiled server without a script or interpreter-only environment', async () => {
+    const runtime = { runtime: 'bun', runtimeVersion: '1.3.0' } as const
+    vi.spyOn(process, 'versions', 'get').mockReturnValue({
+      ...process.versions,
+      bun: runtime.runtimeVersion
+    })
+    vi.spyOn(process, 'argv', 'get').mockReturnValue([process.execPath, '/$bunfs/root/quirkyd.js'])
+    vi.stubEnv('BUN_BE_BUN', '1')
+    vi.stubEnv('NODE_COMPILE_CACHE', '/alien/cache')
+    fixture.run.mockImplementation(async (spec) => readyResult(spec.args?.[1], runtime))
+
+    await preflightBundledQuirkydStartup()
+    const spec = fixture.run.mock.calls[0]?.[0]
+    expect(spec?.args).toEqual([QUIRKYD_STARTUP_PREFLIGHT_FLAG, expect.any(String)])
+    expect(spec?.env).not.toHaveProperty('BUN_BE_BUN')
+    expect(spec?.env).not.toHaveProperty('NODE_COMPILE_CACHE')
+
+    const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await runQuirkydProfilePreflight(nonce, { nativeFeatures: false })
+    expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toEqual(
+      JSON.parse(readyResult(nonce, runtime).stdout)
+    )
+  })
 
   it('leaves an unpackaged or host-Node start on its existing readiness path', async () => {
     fixture.bundled.mockReturnValue(false)

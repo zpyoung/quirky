@@ -1,9 +1,20 @@
 import { forkProcess, type ForkSpec } from '@quirky/process-host/fork-process'
 import { spawnProcess } from '@quirky/process-host'
 import type { SpawnedProcess } from '@quirky/process-host/process-spec'
+import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
+import {
+  BUN_STANDALONE_INTERPRETER_ARGS,
+  isBunCompiledExecutable
+} from '../../shared/bun-compiled-executable'
+import { resolveQuirkydInstallRoot } from '../quirkyd/quirkyd-app-paths'
 import { removeChromiumDisabledSessionBus } from '../pty/chromium-session-bus-env'
 import { buildDurableDaemonScopeCommand } from './daemon-cgroup-scope'
+import {
+  BUN_INTERPRETER_ENV,
+  stripDaemonLaunchEnvironment,
+  TERMINAL_HOST_BIN_ENV
+} from './daemon-child-environment'
 import { daemonLogArgs } from './daemon-launch-paths'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from './terminal-spawn-gate'
 
@@ -67,12 +78,22 @@ export function spawnDaemonChildProcess(
 ): SpawnedProcess {
   const { forkEntryPath, relocatedExecPath, userDataPath, launchNonce } = options
   const scriptArgs = buildDaemonScriptArgs(options)
-  // Why: run as plain Node so Electron's GPU/display init can't interfere with node-pty's posix_spawn of the spawn-helper.
+  const standalone = isBunCompiledExecutable()
   const daemonEnv: NodeJS.ProcessEnv = {
     ...process.env,
-    ELECTRON_RUN_AS_NODE: '1',
-    // Why: the detached plain-Node daemon has no AppEnvironment, but shell rcfiles must live outside swept tmp.
+    // The detached daemon has no AppEnvironment, but shell rcfiles must live outside swept tmp.
     QUIRKY_USER_DATA_PATH: userDataPath
+  }
+  stripDaemonLaunchEnvironment(daemonEnv)
+  if (standalone) {
+    daemonEnv[BUN_INTERPRETER_ENV] = '1'
+    daemonEnv[TERMINAL_HOST_BIN_ENV] = join(
+      resolveQuirkydInstallRoot(),
+      'bin',
+      'quirky-terminal-host'
+    )
+  } else {
+    daemonEnv.ELECTRON_RUN_AS_NODE = '1'
   }
   // Why: this env becomes the daemon's, and so every PTY's (#21119).
   removeChromiumDisabledSessionBus(daemonEnv)
@@ -90,6 +111,7 @@ export function spawnDaemonChildProcess(
       args: scriptArgs,
       // Why: run the byte-identical relocated Quirky.exe so the image path sits outside the updater's kill zone.
       ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
+      ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {}),
       env: daemonEnv
     })
   }

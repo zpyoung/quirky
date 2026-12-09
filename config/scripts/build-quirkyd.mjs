@@ -57,13 +57,27 @@ import { quirkydAgentBrowserNativeName } from '../../src/shared/quirkyd-agent-br
 import { runProcessSync } from '@quirky/process-host'
 import { describeProcessFailure } from './process-failure-message.mjs'
 import { resolveBuildSourceCommit } from './build-source-commit.mjs'
+import { buildStandaloneQuirkyd } from './quirkyd-standalone-build.mjs'
+import { currentTarget } from './server-build-target.mjs'
 
 const { darkBuildMarkers } = createRequire(import.meta.url)('../dark-build-switches.cjs')
 
 const ROOT = join(import.meta.dirname, '..', '..')
-const OUT_DIR = process.env.QUIRKYD_OUT_DIR
-  ? resolve(process.env.QUIRKYD_OUT_DIR)
-  : join(ROOT, 'out', 'quirkyd')
+const standalone = process.argv.includes('--standalone')
+const BUILD_TARGET = standalone
+  ? (process.env.QUIRKYD_BUILD_TARGET ?? currentTarget())
+  : process.env.QUIRKYD_BUILD_TARGET
+if (!BUILD_TARGET) {
+  throw new Error('QUIRKYD_BUILD_TARGET is required; run `pnpm build:quirkyd`')
+}
+if (standalone && (process.platform !== 'darwin' || !/^darwin-(arm64|x64)$/.test(BUILD_TARGET))) {
+  throw new Error(`The standalone quirkyd build requires a macOS host and target: ${BUILD_TARGET}`)
+}
+const OUT_DIR = standalone
+  ? join(ROOT, 'out', 'quirkyd-standalone', BUILD_TARGET, 'quirkyd')
+  : process.env.QUIRKYD_OUT_DIR
+    ? resolve(process.env.QUIRKYD_OUT_DIR)
+    : join(ROOT, 'out', 'quirkyd')
 // Why beside quirkyd.js: every forked child and worker resolves its entry in the app root, and a
 // deployment has no desktop out/main to fall back to. A missing one only shows on a host as a
 // feature that never starts (the daemon's absence makes every restart kill every terminal).
@@ -73,10 +87,6 @@ const WATCHER_OUT_FILE = childOutFile('watcher')
 const DAEMON_OUT_FILE = childOutFile('daemon')
 const OUT_FILE = join(OUT_DIR, QUIRKYD_LAUNCHER_FILENAME)
 const SERVER_OUT_FILE = join(OUT_DIR, QUIRKYD_SERVER_ENTRY_FILENAME)
-const BUILD_TARGET = process.env.QUIRKYD_BUILD_TARGET
-if (!BUILD_TARGET) {
-  throw new Error('QUIRKYD_BUILD_TARGET is required; run `pnpm build:quirkyd`')
-}
 const [targetPlatform, targetArch] = BUILD_TARGET.split('-')
 const targetIsWindows = targetPlatform === 'win32'
 const runtimeAsset = NODE_RUNTIME_ASSETS[BUILD_TARGET]
@@ -86,7 +96,7 @@ if (!runtimeAsset) {
 // Set only when the build host can run this target's runtime.
 const nodeRuntimePath = process.env.QUIRKYD_NODE_RUNTIME_PATH || null
 const PREBUILDS_DIR = process.env.QUIRKYD_PREBUILDS_DIR
-if (!PREBUILDS_DIR) {
+if (!standalone && !PREBUILDS_DIR) {
   throw new Error('QUIRKYD_PREBUILDS_DIR is required; run `pnpm build:quirkyd`')
 }
 const AGENT_BROWSER_NAME = quirkydAgentBrowserNativeName(
@@ -163,11 +173,13 @@ writeFileSync(join(OUT_DIR, QUIRKYD_SERVER_TARGET_FILENAME), `${BUILD_TARGET}\n`
 for (const marker of darkBuildMarkers()) {
   writeFileSync(join(OUT_DIR, marker.fileName), marker.text)
 }
-writeFileSync(
-  join(OUT_DIR, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME),
-  `${runtimeAsset.executableSha256}\n`
-)
-stageNodePty(BUILD_TARGET)
+if (!standalone) {
+  writeFileSync(
+    join(OUT_DIR, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME),
+    `${runtimeAsset.executableSha256}\n`
+  )
+  stageNodePty(BUILD_TARGET)
+}
 await stageParcelWatcher(BUILD_TARGET)
 const emojiDatasetOutput = join(OUT_DIR, QUIRKYD_EMOJI_SHORTCODE_DATASET)
 mkdirSync(dirname(emojiDatasetOutput), { recursive: true })
@@ -246,7 +258,7 @@ const cliPackage = {
   commit: resolveBuildSourceCommit()
 }
 writeFileSync(join(OUT_DIR, QUIRKYD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
-const launcherResult = await buildQuirkydLauncher(OUT_FILE)
+const launcherResult = standalone ? null : await buildQuirkydLauncher(OUT_FILE)
 
 const output = Object.values(result.metafile.outputs).find(
   (o) => o.entryPoint === 'src/main/quirkyd/main.ts'
@@ -272,11 +284,13 @@ function collectImporters(metafiles, matches) {
 }
 
 const metafiles = [
-  launcherResult.metafile,
   result.metafile,
   cliResult.metafile,
   ...childResults.map((child) => child.metafile)
 ]
+if (launcherResult) {
+  metafiles.push(launcherResult.metafile)
+}
 const electronImporters = collectImporters(
   metafiles,
   (specifier) => specifier === 'electron' || specifier.startsWith('electron/')
@@ -306,6 +320,13 @@ if (graphErrors.length > 0) {
   // install the PTY controller. Once quirkyd ships, it should become a ratchet entry
   // point so the two numbers cannot drift.
   process.exitCode = 1
+} else if (standalone) {
+  buildStandaloneQuirkyd({
+    root: ROOT,
+    outDir: OUT_DIR,
+    target: BUILD_TARGET,
+    serverEntry: SERVER_OUT_FILE
+  })
 } else {
   // Why smoke-load and not just read the metafile: the import scan proves no module
   // *names* electron, but the rollback graph can still fail to resolve under plain Node — a
@@ -386,7 +407,7 @@ const workerSmokes = [
   { label: 'session scanner service', smoke: smokeSessionScannerService }
 ]
 // Each shipped child is checked under the build's Node and, when set, the pinned runtime.
-for (const { label, smoke } of workerSmokes) {
+for (const { label, smoke } of standalone ? [] : workerSmokes) {
   try {
     await smoke(OUT_DIR)
     if (nodeRuntimePath) {
@@ -405,12 +426,17 @@ for (const { label, smoke } of workerSmokes) {
 if (process.exitCode !== 1) {
   const fullVersion = computeQuirkydFullVersion(OUT_DIR, {
     target: BUILD_TARGET,
-    agentBrowserFilename: AGENT_BROWSER_NAME
+    agentBrowserFilename: AGENT_BROWSER_NAME,
+    standalone
   })
   writeFileSync(join(OUT_DIR, QUIRKYD_VERSION_FILENAME), fullVersion)
-  console.log(
-    `[build-quirkyd] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
-  )
+  if (standalone) {
+    console.log(`[build-quirkyd] ok — ${fullVersion} (standalone Bun)`)
+  } else {
+    console.log(
+      `[build-quirkyd] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
+    )
+  }
 }
 
 // Verify the shipped native watcher actually subscribes under the bundled runtime.

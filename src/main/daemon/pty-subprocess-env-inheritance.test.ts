@@ -75,6 +75,8 @@ describe('createPtySubprocess', () => {
         cwd: 'C:\\repo',
         env: {
           QUIRKY_AGENT_TEAMS_TEAM_ID: 'team-test',
+          BUN_BE_BUN: '1',
+          QUIRKY_TERMINAL_HOST_BIN: '/stale/quirky-terminal-host',
           quirky_agent_hook_node: 'C:\\Stale\\node.exe',
           QUIRKY_PATH_ROOT: 'C:\\Users\\quirky\\AppData\\Local',
           PATH: '%quirky_path_root%\\agy\\bin;C:\\Windows'
@@ -88,6 +90,8 @@ describe('createPtySubprocess', () => {
 
     expect(spawnMock.mock.calls.at(-1)?.[2].env.QUIRKY_AGENT_HOOK_NODE).toBe(process.execPath)
     expect(spawnMock.mock.calls.at(-1)?.[2].env.quirky_agent_hook_node).toBeUndefined()
+    expect(spawnMock.mock.calls.at(-1)?.[2].env).not.toHaveProperty('BUN_BE_BUN')
+    expect(spawnMock.mock.calls.at(-1)?.[2].env).not.toHaveProperty('QUIRKY_TERMINAL_HOST_BIN')
     expect(spawnMock.mock.calls.at(-1)?.[2].env.PATH).toBe(
       'C:\\Users\\quirky\\AppData\\Local\\agy\\bin;C:\\Windows'
     )
