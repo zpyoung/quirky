@@ -61,7 +61,10 @@ function getPosixManagedCommand(scriptPath: string, event: AntigravityEvent): st
     scriptPath,
     { QUIRKY_ANTIGRAVITY_EVENT: event.eventName },
     // Why: a missing managed script must not brick tools; the guard answers PreToolUse itself instead of staying silent.
-    event.eventName === 'PreToolUse' ? { fallbackStdout: ANTIGRAVITY_PRE_TOOL_USE_DECISION } : {}
+    // Antigravity can hold stdin open, so outside a Quirky pane a foreground drain would block the hook.
+    event.eventName === 'PreToolUse'
+      ? { fallbackStdout: ANTIGRAVITY_PRE_TOOL_USE_DECISION, stdinMayStayOpen: true }
+      : { stdinMayStayOpen: true }
   )
   // ACP hosts tokenize the command into argv; the shell must be the executable, not `if`.
   return `/bin/sh -c ${quotePosixShell(command)}`

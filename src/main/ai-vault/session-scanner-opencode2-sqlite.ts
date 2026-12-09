@@ -22,6 +22,11 @@ import {
 } from './session-scanner-opencode2-message'
 import SyncDatabase from '../sqlite/sync-database'
 import { columnExists, tableExists } from '../opencode-usage/schema-helpers'
+import { withOpenCode2SessionParts } from '../native-chat/opencode2-session-parts'
+import {
+  sessionTokenTotal,
+  type OpenCodeSessionTokens
+} from '../opencode-usage/opencode-usage-row-queries'
 import type { TranscriptMessage, TranscriptMessageSink } from './session-transcript-consumers'
 
 // Why: opencode2 (beta) stores sessions in a channel-scoped SQLite DB with its
@@ -39,17 +44,15 @@ const OPENCODE2_PREVIEW_LIMIT = 5
 // window can stay small; a heavy session's assistant content can still hold
 // large tool blobs.
 const OPENCODE2_PREVIEW_MESSAGE_WINDOW = 100
+// Capture rows looked up in session_part per query.
+const CAPTURE_PART_BATCH = 100
 
-type SessionRow = {
+type SessionRow = OpenCodeSessionTokens & {
   id: string
   title: string | null
   directory: string | null
   agent: string | null
   model: string | null
-  tokens_input: number
-  tokens_output: number
-  tokens_reasoning: number
-  tokens_cache_read: number
   cost: number
   message_count: number
   time_created: number
@@ -57,6 +60,7 @@ type SessionRow = {
 }
 
 type PreviewRow = {
+  id: string
   type: string | null
   data: string
   time_created: number
@@ -107,6 +111,7 @@ function buildSessionQuery(db: SyncDatabase): string {
                  ${sessionNumberColumnSelect(db, 'tokens_output')} AS tokens_output,
                  ${sessionNumberColumnSelect(db, 'tokens_reasoning')} AS tokens_reasoning,
                  ${sessionNumberColumnSelect(db, 'tokens_cache_read')} AS tokens_cache_read,
+                 ${sessionNumberColumnSelect(db, 'tokens_cache_write')} AS tokens_cache_write,
                  ${sessionNumberColumnSelect(db, 'cost')} AS cost,
                  ${messageCountSubquery} AS message_count,
                  s.time_created,
@@ -184,8 +189,8 @@ function buildPreviewQuery(db: SyncDatabase): string | null {
   if (!canReadOpenCode2Messages(db)) {
     return null
   }
-  return `SELECT type, data, time_created
-          FROM (SELECT type, data, time_created, seq FROM ${OPENCODE2_MESSAGE_TABLE}
+  return `SELECT id, type, data, time_created
+          FROM (SELECT id, type, data, time_created, seq FROM ${OPENCODE2_MESSAGE_TABLE}
                 WHERE session_id = ?
                   AND type IN ('user','assistant')
                 ORDER BY time_created DESC, seq DESC
@@ -197,7 +202,7 @@ function buildPreviewQuery(db: SyncDatabase): string | null {
 function canReadOpenCode2Messages(db: SyncDatabase): boolean {
   return (
     canCountOpenCode2Messages(db) &&
-    ['data', 'time_created', 'seq'].every((column) =>
+    ['id', 'data', 'time_created', 'seq'].every((column) =>
       columnExists(db, OPENCODE2_MESSAGE_TABLE, column)
     )
   )
@@ -208,19 +213,34 @@ function* readCaptureRows(db: SyncDatabase, sessionId: string): Generator<Previe
     throw new Error('OpenCode 2 transcript schema is unreadable')
   }
   const rows = db
-    .prepare(`SELECT type, data, time_created FROM session_message
+    .prepare(`SELECT id, type, data, time_created FROM session_message
     WHERE session_id = ? AND type IN ('user','assistant','tool') ORDER BY time_created, seq`)
     .iterate(sessionId)
   let count = 0
   let bytes = 0
+  let batch: PreviewRow[] = []
+  const flush = function* (): Generator<PreviewRow> {
+    for (const row of withOpenCode2SessionParts(db, sessionId, batch)) {
+      bytes += Buffer.byteLength(row.data)
+      if (bytes > OPENCODE_CAPTURE_TEXT_LIMIT) {
+        throw new Error(
+          'OpenCode 2 transcript exceeds capture limits; no partial read was published'
+        )
+      }
+      yield row
+    }
+    batch = []
+  }
   for (const value of rows) {
-    const row = parseOpenCode2MessageRow(value)
-    bytes += Buffer.byteLength(row.data)
-    if (++count > OPENCODE_CAPTURE_RECORD_LIMIT || bytes > OPENCODE_CAPTURE_TEXT_LIMIT) {
+    if (++count > OPENCODE_CAPTURE_RECORD_LIMIT) {
       throw new Error('OpenCode 2 transcript exceeds capture limits; no partial read was published')
     }
-    yield { type: row.type, data: row.data, time_created: row.time_created }
+    batch.push(parseOpenCode2MessageRow(value))
+    if (batch.length === CAPTURE_PART_BATCH) {
+      yield* flush()
+    }
   }
+  yield* flush()
 }
 
 /**
@@ -272,8 +292,7 @@ export async function parseOpenCode2SqliteSession(args: {
     accumulator.title = normalizeTitleText(row.title ?? '')
     accumulator.cwd = row.directory
     accumulator.model = extractModelId(row.model)
-    accumulator.totalTokens =
-      (row.tokens_input ?? 0) + (row.tokens_output ?? 0) + (row.tokens_reasoning ?? 0)
+    accumulator.totalTokens = sessionTokenTotal(row)
     accumulator.messageCount = row.message_count ?? 0
     updateTimeline(accumulator, row.time_created)
     updateTimeline(accumulator, row.time_updated)
@@ -282,10 +301,14 @@ export async function parseOpenCode2SqliteSession(args: {
     if (args.messages?.active || previewSql) {
       const probedRows =
         previewSql && !args.messages?.active
-          ? db
-              .prepare(previewSql)
-              .all(sessionId, OPENCODE2_PREVIEW_LIMIT + 1)
-              .map(parseOpenCode2MessageRow)
+          ? withOpenCode2SessionParts(
+              db,
+              sessionId,
+              db
+                .prepare(previewSql)
+                .all(sessionId, OPENCODE2_PREVIEW_LIMIT + 1)
+                .map(parseOpenCode2MessageRow)
+            )
           : []
       if (probedRows.length > OPENCODE2_PREVIEW_LIMIT) {
         accumulator.previewMessagesTruncated = true

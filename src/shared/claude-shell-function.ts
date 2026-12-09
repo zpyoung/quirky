@@ -52,19 +52,20 @@ if test -n "$QUIRKY_CLAUDE_PROFILE_POINTER"; and test "$__quirky_claude_type" = 
       command claude $argv
       return $status
     end
+    # Why command env: a user env function (e.g. grc's) pipes stdout, so Claude would start in --print mode.
     if test -z "$profile"; and test -n "$CLAUDE_CONFIG_DIR"; and test -n "$QUIRKY_CLAUDE_USER_CONFIG_DIR"
-      env -u QUIRKY_CLAUDE_INJECTED_CONFIG_DIR CLAUDE_CONFIG_DIR="$QUIRKY_CLAUDE_USER_CONFIG_DIR" claude $argv
+      command env -u QUIRKY_CLAUDE_INJECTED_CONFIG_DIR CLAUDE_CONFIG_DIR="$QUIRKY_CLAUDE_USER_CONFIG_DIR" claude $argv
       return $status
     end
     if test -z "$profile"
-      env -u CLAUDE_CONFIG_DIR -u QUIRKY_CLAUDE_INJECTED_CONFIG_DIR claude $argv
+      command env -u CLAUDE_CONFIG_DIR -u QUIRKY_CLAUDE_INJECTED_CONFIG_DIR claude $argv
       return $status
     end
     if not string match -qr '^(/|[A-Za-z]:)' -- "$profile"
       return 1
     end
     test -d "$profile"; or mkdir -p -m 700 -- "$profile" 2>/dev/null
-    env CLAUDE_CONFIG_DIR="$profile" QUIRKY_CLAUDE_INJECTED_CONFIG_DIR="$profile" claude $argv
+    command env CLAUDE_CONFIG_DIR="$profile" QUIRKY_CLAUDE_INJECTED_CONFIG_DIR="$profile" claude $argv
   end
 end
 set -e __quirky_claude_type

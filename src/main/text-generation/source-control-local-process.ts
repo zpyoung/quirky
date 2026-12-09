@@ -7,6 +7,11 @@ import {
   userFacingUnsafeWindowsBatchArgs
 } from './source-control-agent-failure'
 import {
+  createPromptFileDirectory,
+  removePromptFileDirectory,
+  stageLocalPromptFiles
+} from './source-control-prompt-files'
+import {
   clearLocalGenerationCancelToken,
   localGenerationLaneKey,
   setLocalGenerationCancelToken
@@ -88,7 +93,14 @@ export function runLocalSourceControlPlan(input: {
   holdHomeLockUntilExit: boolean
   spawnAgent: SpawnSourceControlAgent
 }): LocalProcessExecution<InternalTextGenerationResult> {
-  const { plan, cwd, operation, holdHomeLockUntilExit } = input
+  const { cwd, operation, holdHomeLockUntilExit } = input
+  const promptDirectory = input.plan.promptFile ? createPromptFileDirectory() : null
+  let plan = input.plan
+  const removePromptFiles = (): void => {
+    if (promptDirectory) {
+      removePromptFileDirectory(promptDirectory)
+    }
+  }
   let markProcessClosed!: () => void
   const processClosed = new Promise<void>((resolve) => {
     markProcessClosed = resolve
@@ -97,10 +109,14 @@ export function runLocalSourceControlPlan(input: {
   const result = new Promise<InternalTextGenerationResult>((resolve) => {
     let child: SpawnedSourceControlAgentProcess
     try {
+      if (promptDirectory) {
+        plan = stageLocalPromptFiles(plan, promptDirectory)
+      }
       // Why before spawn: agents like jcode ride the whole prompt on argv, so a large
       // staged diff fails at execve with an error the user cannot act on.
       const budgetFailure = argumentBudgetFailure(plan)
       if (budgetFailure) {
+        removePromptFiles()
         markProcessClosed()
         resolve({ success: false, error: budgetFailure })
         return
@@ -116,6 +132,7 @@ export function runLocalSourceControlPlan(input: {
         useCwdForNative: true
       })
     } catch (error) {
+      removePromptFiles()
       markProcessClosed()
       if (error instanceof WindowsCmdLineBreakError) {
         resolve({
@@ -156,6 +173,7 @@ export function runLocalSourceControlPlan(input: {
         timer = null
       }
       detachChildListeners()
+      removePromptFiles()
       clearLocalGenerationCancelToken(laneKey, cancel)
       if (!holdHomeLockUntilExit) {
         markProcessClosed()

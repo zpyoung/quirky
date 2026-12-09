@@ -228,8 +228,10 @@ export function createPtyIpcSuiteEnvironment(): PtyIpcSuiteEnvironment {
         ? '/tmp/quirky-opencode2-overlay'
         : '/tmp/quirky-opencode2-config'
     }))
-    mimoCodeBuildPtyEnvMock.mockImplementation((_ptyId: string, existingHome?: string) => ({
-      MIMOCODE_HOME: existingHome ? '/tmp/quirky-mimocode-overlay' : '/tmp/quirky-mimocode-shared'
+    mimoCodeBuildPtyEnvMock.mockImplementation((_ptyId: string, existingConfigDir?: string) => ({
+      MIMOCODE_CONFIG_DIR: existingConfigDir
+        ? '/tmp/quirky-mimocode-overlay'
+        : '/tmp/quirky-mimocode-shared'
     }))
     buildAgentHookEnvMock.mockReturnValue({
       QUIRKY_AGENT_HOOK_PORT: '5678',

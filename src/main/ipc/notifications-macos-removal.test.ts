@@ -51,6 +51,7 @@ function register(): void {
   registerNotificationHandlers(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these paths read only getSettings; Store is a class, so a structural double needs the cast.
     {
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,

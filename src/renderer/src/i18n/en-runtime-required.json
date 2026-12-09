@@ -900,11 +900,12 @@
             "15b7f210d7": "Review the prompt before starting an agent.",
             "1f7119f604": "Base",
             "2830dd64a2": "deleted",
+            "2f609a2e7c": "Delete all untracked",
             "3636d0f686": "ready",
             "383cf92c73": "tree",
             "3a231c845b": "unknown",
             "424ee0e5bf": "error",
-            "48a003c1b1": "Staged Changes",
+            "48a003c1b1": "Staged",
             "522f44dce5": "Untracked Files",
             "527e130b6f": "Stop generating",
             "77afaa8152": "All",
@@ -1344,7 +1345,8 @@
           "show": "Show"
         },
         "GitPane": {
-          "f35007e6e8": "git-username"
+          "f35007e6e8": "git-username",
+          "untrackedFirst": "Untracked first"
         },
         "GrokAccountsSection": {
           "c3d4e5f6a7": "Signed in. Quirky only reads that file on disk — run grok login again if usage fails.",
@@ -1445,6 +1447,14 @@
         "NotificationsPane": {
           "274af61bc0": "system",
           "d3756cf5bc": "disabled"
+        },
+        "OrchestrationPane": {
+          "heartbeatKeywordHeartbeat": "heartbeat",
+          "heartbeatKeywordInterval": "interval",
+          "heartbeatKeywordStalled": "stalled",
+          "runRetentionKeywordCleanup": "cleanup",
+          "runRetentionKeywordDatabase": "database",
+          "runRetentionKeywordHistory": "history"
         },
         "OrchestrationSkillAgentCoverage": {
           "fullCoverage_one": "All 1 detected agent has the skill.",

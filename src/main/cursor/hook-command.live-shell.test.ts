@@ -75,7 +75,7 @@ describe.skipIf(process.platform === 'win32')('local Cursor hooks through login 
       QUIRKY_AGENT_HOOK_ENDPOINT: '',
       QUIRKY_AGENT_HOOK_PORT: '',
       QUIRKY_AGENT_HOOK_TOKEN: '',
-      QUIRKY_PANE_KEY: '',
+      QUIRKY_PANE_KEY: 'tab-1:leaf-1',
       QUIRKY_TEST_EXPAND: 'expanded',
       QUIRKY_TEST_LITERAL: hostileLiteral,
       HOME: fixture,

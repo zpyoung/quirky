@@ -1,12 +1,10 @@
 import { titleShowsNoAgent } from './agent-detection'
-import {
-  isClaudeIdentityFrameTitle,
-  resolveExplicitTerminalTitleAgentType
-} from './terminal-title-agent-type'
+import { resolveExplicitTerminalTitleAgentType } from './terminal-title-agent-type'
 import {
   resolveCompatibleAgentTypeForOwner,
   shareCompatibleTitleIdentityGroup
 } from './agent-title-owner'
+import { titlePresentsAgent } from './agent-title-evidence'
 import { isOpenCodeNativeTitle } from './opencode-terminal-title'
 import { resolvePaneAgentOwnerRecord } from './pane-agent-owner'
 import type { TerminalAgent } from './terminal-agent'
@@ -112,9 +110,10 @@ export function resolveTabAgentFromSignals(args: {
   const explicitTitleAgent = resolveSignalAgentForLaunchOwner(rawTitleAgent, owner, ownerIsLaunch)
   const priorIdentity = idleFocusedIdentity ?? launchAgent
   const nativeOpenCodeTitle = explicitTitleAgent === 'opencode' && isOpenCodeNativeTitle(args.title)
-  // A task mentioning claude cannot take another agent’s pane; only titles presenting Claude establish identity (#8940).
+  // Why: an agent's name inside another agent's task text is a mention, not identity, so it must
+  // not take a pane from its known owner; only a title that PRESENTS that agent may.
   const titleClaimsIdentity =
-    explicitTitleAgent !== 'claude' || isClaudeIdentityFrameTitle(args.title)
+    explicitTitleAgent === null || titlePresentsAgent(args.title, explicitTitleAgent)
   // Why: native OpenCode titles can reclaim stale launch intent before any observed hook signal.
   // Raw title group, not the fallback-rewritten agent: inferred Pi owners would otherwise treat an OMP wrapper title as a different identity.
   const titleReclaimsReusedPane =

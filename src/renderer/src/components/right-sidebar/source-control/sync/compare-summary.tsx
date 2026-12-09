@@ -24,9 +24,11 @@ export function shouldRefreshBranchCompareForStatusHead(
   previous: BranchCompareStatusHeadSnapshot | null,
   current: BranchCompareStatusHeadSnapshot
 ): boolean {
+  // A first status load is not a HEAD move; the visible-entry compare already read HEAD.
   return (
     current.statusHead !== null &&
     previous !== null &&
+    previous.statusHead !== null &&
     previous.worktreeId === current.worktreeId &&
     previous.baseRef === current.baseRef &&
     previous.statusHead !== current.statusHead
@@ -37,8 +39,10 @@ export function shouldRefreshBranchCompareForRemoteStatus(
   previous: BranchCompareRemoteStatusSnapshot | null,
   current: BranchCompareRemoteStatusSnapshot
 ): boolean {
+  // A first upstream load is not a push.
   return (
     previous !== null &&
+    previous.hasUpstream !== null &&
     previous.worktreeId === current.worktreeId &&
     previous.baseRef === current.baseRef &&
     (previous.hasUpstream !== current.hasUpstream ||
@@ -210,14 +214,14 @@ export function CompareUnavailable({
               'Branch compare unavailable'
             )}
       </div>
-      <div className="mt-1 text-muted-foreground">
+      <div className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">
         {summary.errorMessage ??
           translate(
             'auto.components.right.sidebar.SourceControl.b6922abb13',
             'Unable to load branch compare.'
           )}
       </div>
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {changeBaseRefAllowed && (
           <Button
             type="button"

@@ -202,7 +202,10 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
             repo: `id:${repo.id}`,
             prNumber: row.content.number,
             prRepo: projectRowGitHubRepository(row, activeGitHubProjectHost),
-            method
+            method,
+            ...(projectRowDetail?.provider === 'github' && projectRowDetail.headSha
+              ? { expectedHeadSha: projectRowDetail.headSha }
+              : {})
           },
           { timeoutMs: 60_000 }
         )
@@ -235,7 +238,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating]
+    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating, projectRowDetail]
   )
 
   const toggleGitHubStatus = useCallback(

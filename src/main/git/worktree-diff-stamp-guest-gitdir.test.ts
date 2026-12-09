@@ -36,7 +36,7 @@ describe('readWorktreeDiffStamp with a non-drvfs gitdir pointer', () => {
     })
     statMock.mockImplementation(async (target: string) =>
       slashed(target) === `${HOST_WORKTREE}/src/a.ts`
-        ? { mtimeMs: 1_000, size: 12, ino: 7 }
+        ? { mtimeMs: 1_000, ctimeMs: 1_000, size: 12, ino: 7 }
         : Promise.reject(missing())
     )
   })
@@ -52,7 +52,7 @@ describe('readWorktreeDiffStamp with a non-drvfs gitdir pointer', () => {
       // Null here means "cannot prove unchanged", which is what an unreadable HEAD produces —
       // correct, but it retires the settled-diff cache for every file in the worktree.
       expect(stamp).not.toBeNull()
-      expect(stamp?.newestMtimeMs).toBe(1_000)
+      expect(stamp?.newestTimestampMs).toBe(1_000)
     } finally {
       platformSpy.mockRestore()
     }

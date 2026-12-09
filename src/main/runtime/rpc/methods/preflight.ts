@@ -1,7 +1,9 @@
 import { defineMethod } from '../core'
 import {
+  agentCommandOverrideDetectionOptions,
   detectRemoteWindowsTerminalCapabilities,
-  runPreflightCheck
+  runPreflightCheck,
+  type InstalledAgentDetectionOptions
 } from '../../../preflight/agent-detection'
 import {
   detectAgentsOnHost,
@@ -13,6 +15,21 @@ import {
   PreflightDetectRemoteAgents,
   PreflightDetectRemoteWindowsTerminalCapabilities
 } from '../../../../shared/rpc-contract/preflight-params'
+
+/** This host's command overrides, so a configured CLI outside PATH is listed like a detected one. */
+function hostDetectionOptions(runtime: {
+  requireStore: () => {
+    getSettings: () => { agentCmdOverrides?: InstalledAgentDetectionOptions['agentCmdOverrides'] }
+  }
+}): InstalledAgentDetectionOptions | undefined {
+  try {
+    return agentCommandOverrideDetectionOptions(
+      runtime.requireStore().getSettings().agentCmdOverrides
+    )
+  } catch {
+    return undefined
+  }
+}
 
 export const PREFLIGHT_METHODS = [
   defineMethod({
@@ -27,7 +44,10 @@ export const PREFLIGHT_METHODS = [
     params: PreflightAgentDetection,
     // Why the host resolves: only it knows the workspace's project runtime, including WSL.
     handler: async (params, { runtime }) =>
-      detectAgentsOnHost(await runtime.resolveAgentDetectionHost(params.worktreeId))
+      detectAgentsOnHost(
+        await runtime.resolveAgentDetectionHost(params.worktreeId),
+        hostDetectionOptions(runtime)
+      )
   }),
   defineMethod({
     name: 'preflight.detectRemoteAgents',
@@ -47,6 +67,9 @@ export const PREFLIGHT_METHODS = [
     permission: 'workspace',
     params: PreflightAgentDetection,
     handler: async (params, { runtime }) =>
-      refreshAgentsOnHost(await runtime.resolveAgentDetectionHost(params.worktreeId))
+      refreshAgentsOnHost(
+        await runtime.resolveAgentDetectionHost(params.worktreeId),
+        hostDetectionOptions(runtime)
+      )
   })
 ]

@@ -31,7 +31,6 @@ import type { ProjectHostSetup } from '../../../../shared/project-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { RuntimeEnvironmentStatus } from '../../../../shared/runtime-host-status'
-import type { TaskSourceHostAvailability } from '../task-source-context-summary'
 import type { AutomationRowAction } from './automation-captured-owner'
 import type { AutomationHostTarget } from './automation-host-client'
 import {
@@ -39,7 +38,7 @@ import {
   getLocalAutomationLastRunSnapshot
 } from './automation-list-last-run'
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
-import { formatAutomationDateTimeWithRelative } from './automation-page-parts'
+import { formatAutomationDateTime, formatAutomationNextRun } from './automation-page-parts'
 import { getAutomationTargetAvailability } from './automation-target-availability'
 import { getAgentLabel } from './automation-draft-model'
 import type { AutomationListRow } from './automation-list-row-identity'
@@ -72,7 +71,6 @@ export type AutomationListLocalRowProps = {
   sshConnectionStates: ReadonlyMap<string, Pick<SshConnectionState, 'status'>>
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
   hostTargetFor: (row: AutomationListRow) => AutomationHostTarget | null
-  automationSourceHostAvailabilityByRowKey: ReadonlyMap<string, TaskSourceHostAvailability[]>
   hostLabelById?: ReadonlyMap<string, string>
   isActionEnabled?: (row: AutomationListRow, action: AutomationRowAction) => boolean
   onSelect: (rowKey: string) => void
@@ -123,7 +121,6 @@ export function AutomationListLocalRow({
   sshConnectionStates,
   runtimeStatusByEnvironmentId,
   hostTargetFor,
-  automationSourceHostAvailabilityByRowKey,
   hostLabelById = EMPTY_HOST_LABELS,
   isActionEnabled,
   onSelect,
@@ -146,16 +143,19 @@ export function AutomationListLocalRow({
     projectHostSetups,
     sshConnectionStates,
     runtimeStatusByEnvironmentId,
-    automationHostTarget: hostTargetFor(row),
-    sourceHostAvailability: automationSourceHostAvailabilityByRowKey.get(row.key)
+    automationHostTarget: hostTargetFor(row)
   })
   const projectLabel =
     automationRepo?.displayName ??
     translate('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
   const scheduleLabel = formatUiAutomationSchedule(automation.rrule)
   const nextRunLabel = automation.enabled
-    ? formatAutomationDateTimeWithRelative(automation.nextRunAt, relativeNow)
+    ? formatAutomationNextRun(automation.nextRunAt, relativeNow)
     : translate('auto.components.automations.enablement.paused', 'Paused')
+  const nextRunTitle =
+    automation.enabled && automation.nextRunAt
+      ? formatAutomationDateTime(automation.nextRunAt)
+      : nextRunLabel
   const isSelected = isSelectedLocal && selectedRowKey === row.key
   const agentLabel = getAgentLabel(automation.agentId)
   const hostId =
@@ -254,7 +254,7 @@ export function AutomationListLocalRow({
           <span className="min-w-0 truncate text-muted-foreground" title={hostLabel}>
             {hostLabel}
           </span>
-          <span className="min-w-0 truncate text-muted-foreground" title={nextRunLabel}>
+          <span className="min-w-0 truncate pr-1 text-muted-foreground" title={nextRunTitle}>
             {nextRunLabel}
           </span>
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />

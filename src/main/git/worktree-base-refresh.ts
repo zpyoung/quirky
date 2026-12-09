@@ -13,6 +13,7 @@ import {
   type LocalBaseBranchGit
 } from '../../shared/worktree/local-base-branch-fast-forward'
 import { gitExecFileAsync } from './runner'
+import { findGitSubcommandIndex } from '../../shared/git-command-classification'
 import { runWithGitReadCacheInvalidation } from './status'
 import type { AddWorktreeOptions, GitWorktreeExecOptions } from './worktree-operation-options'
 
@@ -116,7 +117,13 @@ function localBaseBranchGit(options: GitWorktreeExecOptions): LocalBaseBranchGit
     ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
   })
   return {
-    exec: (args, cwd) => gitExecFileAsync(args, execOptions(cwd)),
+    exec: (args, cwd) =>
+      gitExecFileAsync(args, {
+        ...execOptions(cwd),
+        ...(args[findGitSubcommandIndex(args)] === 'merge'
+          ? { admissionClass: 'checkout' as const }
+          : {})
+      }),
     listWorktrees: async (repoPath) => {
       const { stdout } = await gitExecFileAsync(
         ['worktree', 'list', '--porcelain'],

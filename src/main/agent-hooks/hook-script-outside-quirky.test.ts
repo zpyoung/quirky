@@ -66,7 +66,7 @@ describe('antigravity out-of-band event name', () => {
     const lines = buildPosixHookSpoolLines('antigravity', 'QUIRKY_ANTIGRAVITY_EVENT').join('\n')
     expect(lines).toContain('"hookEventName":"%s"')
     expect(lines).toContain('${QUIRKY_ANTIGRAVITY_EVENT:-}')
-    expect(lines).toContain('in PreToolUse|PostToolUse|PostToolUseFailure) return 0')
+    expect(lines).toContain('in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0')
     // payload-based filtering stays the default for every other provider
     expect(buildPosixHookSpoolLines('codex').join('\n')).toContain('case "$payload" in')
   })

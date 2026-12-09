@@ -14,7 +14,6 @@ export function createAutomationRunActions({
   store,
   local,
   destination,
-  sourceAvailability,
   pageRefresh
 }: AutomationsPageActionContext) {
   const {
@@ -31,7 +30,6 @@ export function createAutomationRunActions({
     reportOwnerAction,
     invalidateRowHost
   } = destination
-  const { automationSourceHostAvailabilityByRowKey } = sourceAvailability
 
   const runNow = async (row: AutomationListRow): Promise<void> => {
     const repo = repoForRow(row) ?? null
@@ -46,8 +44,7 @@ export function createAutomationRunActions({
       projectHostSetups,
       sshConnectionStates,
       runtimeStatusByEnvironmentId,
-      automationHostTarget: rowHostTarget,
-      sourceHostAvailability: automationSourceHostAvailabilityByRowKey.get(row.key)
+      automationHostTarget: rowHostTarget
     })
     if (!availability.canRunNow) {
       toast.error(availability.message)

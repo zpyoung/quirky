@@ -57,6 +57,26 @@ describe('openUncommittedEntry', () => {
     expect(store.getState().openFiles[0]).toMatchObject({ mode: 'diff', diffSource: 'staged' })
   })
 
+  it('opens a staged rename against its HEAD source path', () => {
+    const store = createEditorStore()
+    openUncommittedEntry(
+      store.getState(),
+      'wt-1',
+      '/repo',
+      markdownEntry({
+        path: 'docs/b.txt',
+        oldPath: 'docs/a.txt',
+        status: 'renamed',
+        area: 'staged'
+      })
+    )
+
+    expect(store.getState().openFiles[0]).toMatchObject({
+      diffSource: 'staged',
+      branchOldPath: 'docs/a.txt'
+    })
+  })
+
   it.each(['source', 'changes'] as const)('preserves an explicit %s choice on reselect', (mode) => {
     const store = createEditorStore()
     const entry = markdownEntry()

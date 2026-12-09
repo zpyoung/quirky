@@ -26,12 +26,6 @@ vi.mock('../tray/system-tray', async () =>
 import { registerNotificationHandlers } from './notifications'
 
 describe('registerNotificationHandlers', () => {
-  function expectedNativeNotificationOptions<T extends Record<string, unknown>>(
-    options: T
-  ): T & { sound?: string } {
-    return process.platform === 'darwin' ? { ...options, sound: 'default' } : options
-  }
-
   beforeEach(() => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-28T16:00:00Z'))
@@ -40,6 +34,7 @@ describe('registerNotificationHandlers', () => {
 
   it('delivers a notification when the event is allowed', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -61,17 +56,16 @@ describe('registerNotificationHandlers', () => {
         }
       )
     ).toEqual({ delivered: true })
-    expect(notificationCtorMock).toHaveBeenCalledWith(
-      expectedNativeNotificationOptions({
-        title: 'Pending question in feat/notis',
-        body: 'Waiting for your answer.'
-      })
-    )
+    expect(notificationCtorMock).toHaveBeenCalledWith({
+      title: 'Pending question in feat/notis',
+      body: 'Waiting for your answer.'
+    })
     expect(notificationShowMock).toHaveBeenCalledTimes(1)
   })
 
   it('formats a blocked agent snapshot as needing input', async () => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -97,13 +91,10 @@ describe('registerNotificationHandlers', () => {
       )
     ).toEqual({ delivered: true })
 
-    expect(notificationCtorMock).toHaveBeenNthCalledWith(
-      1,
-      expectedNativeNotificationOptions({
-        title: 'feat/notis - Claude needs input',
-        body: 'Please approve the command.'
-      })
-    )
+    expect(notificationCtorMock).toHaveBeenNthCalledWith(1, {
+      title: 'feat/notis - Claude needs input',
+      body: 'Please approve the command.'
+    })
   })
 
   it.each([
@@ -111,6 +102,7 @@ describe('registerNotificationHandlers', () => {
     { agentState: 'waiting', expected: 'feat/notis - Claude needs input' }
   ] as const)('titles agentState $agentState as needing input', async (scenario) => {
     registerNotificationHandlers({
+      getUI: () => ({}),
       getSettings: () => ({
         notifications: {
           enabled: true,
@@ -133,8 +125,9 @@ describe('registerNotificationHandlers', () => {
       }
     )
 
-    expect(notificationCtorMock).toHaveBeenCalledWith(
-      expectedNativeNotificationOptions({ title: scenario.expected, body: 'Ran the suite.' })
-    )
+    expect(notificationCtorMock).toHaveBeenCalledWith({
+      title: scenario.expected,
+      body: 'Ran the suite.'
+    })
   })
 })

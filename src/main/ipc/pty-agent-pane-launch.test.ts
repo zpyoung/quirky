@@ -75,6 +75,7 @@ describe('a pane that starts its own agent launch', () => {
     const runtime = {
       ...createLaunchRaceRuntime(),
       setPtyController: vi.fn(),
+      requireStore: vi.fn(() => ({ getSettings: () => ({ disabledTuiAgents: [] }) })),
       createPreAllocatedTerminalHandle: vi.fn(() => 'term_pane'),
       registerPreAllocatedHandleForPty: vi.fn(),
       onPtySpawned: vi.fn(),

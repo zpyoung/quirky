@@ -42,7 +42,7 @@ function session(overrides: Partial<AiVaultSession> = {}): AiVaultSession {
 describe('buildMobileAiVaultResumeCommand', () => {
   it('delegates POSIX command construction to the shared AI Vault builder', () => {
     expect(buildMobileAiVaultResumeCommand({ session: session(), hostPlatform: 'darwin' })).toBe(
-      "cd '/Users/ada/repo' && claude --resume 'session 1'"
+      "cd '/Users/ada/repo' 2>/dev/null; claude --resume 'session 1'"
     )
   })
 
@@ -58,7 +58,7 @@ describe('buildMobileAiVaultResumeCommand', () => {
         hostPlatform: 'win32'
       })
     ).toBe(
-      "Set-Location -LiteralPath 'C:\\repo app'; $env:CODEX_HOME='C:\\Users\\Ada\\.codex'; codex resume 'codex-1'"
+      "Set-Location -LiteralPath 'C:\\repo app' -ErrorAction SilentlyContinue; $env:CODEX_HOME='C:\\Users\\Ada\\.codex'; codex resume 'codex-1'"
     )
   })
 
@@ -75,7 +75,9 @@ describe('buildMobileAiVaultResumeCommand', () => {
         }),
         hostPlatform: 'darwin'
       })
-    ).toBe("cd '/Users/ada/repo' && omp --resume '/Users/ada/.omp/agent/sessions/repo/sess.jsonl'")
+    ).toBe(
+      "cd '/Users/ada/repo' 2>/dev/null; omp --resume '/Users/ada/.omp/agent/sessions/repo/sess.jsonl'"
+    )
   })
 
   it('uses direct cmd syntax when the host Windows terminal is already cmd', () => {
@@ -107,7 +109,7 @@ describe('buildMobileAiVaultResumeCommand', () => {
         }),
         hostPlatform: 'linux'
       })
-    ).toBe("cd '/home/ada/repo' && CODEX_HOME='/home/ada/.codex' codex resume 'codex-1'")
+    ).toBe("cd '/home/ada/repo' 2>/dev/null; CODEX_HOME='/home/ada/.codex' codex resume 'codex-1'")
   })
 
   it('passes command overrides through to the shared builder', () => {
@@ -117,7 +119,7 @@ describe('buildMobileAiVaultResumeCommand', () => {
         hostPlatform: 'linux',
         commandOverride: 'claude-dev'
       })
-    ).toBe("cd '/Users/ada/repo' && claude-dev --resume 'abc'")
+    ).toBe("cd '/Users/ada/repo' 2>/dev/null; claude-dev --resume 'abc'")
   })
 })
 
@@ -135,7 +137,7 @@ describe('buildMobileAiVaultResumeLaunch', () => {
 
     expect(launch).toMatchObject({
       command:
-        "cd '/Users/ada/repo' && kimi '--yolo' '--session' 'session_431324d7-2165-42f0-9ecd-9f93437b3201'",
+        "cd '/Users/ada/repo' 2>/dev/null; kimi '--yolo' '--session' 'session_431324d7-2165-42f0-9ecd-9f93437b3201'",
       launchConfig: { agentCommand: "kimi '--yolo'" },
       launchAgent: 'kimi'
     })
@@ -157,7 +159,7 @@ describe('buildMobileAiVaultResumeLaunch', () => {
 
     expect(launch).toMatchObject({
       command:
-        "cd '/Users/ada/repo' && omp '--model' 'custom' --resume '/custom/omp-sessions/project/session.jsonl'",
+        "cd '/Users/ada/repo' 2>/dev/null; omp '--model' 'custom' --resume '/custom/omp-sessions/project/session.jsonl'",
       env: { OMP_PROFILE: 'custom' },
       launchConfig: {
         agentCommand: "omp '--model' 'custom'",
@@ -200,7 +202,7 @@ describe('buildMobileAiVaultResumeLaunch', () => {
       }
     })
     expect(launch.command).toBe(
-      "cd '/Users/ada/repo' && claude-dev '--model' 'opus' '--resume' 'abc 123'"
+      "cd '/Users/ada/repo' 2>/dev/null; claude-dev '--model' 'opus' '--resume' 'abc 123'"
     )
     expect(launch.env).toEqual({ ANTHROPIC_BASE_URL: 'http://localhost:3000' })
     expect(launch.launchAgent).toBe('claude')

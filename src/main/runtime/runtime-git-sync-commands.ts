@@ -2,6 +2,7 @@ import type { GitForkSyncExpectedUpstream, GitForkSyncResult } from '../../share
 import type { GitUpstreamStatus } from '../../shared/git-status-types'
 import type { GitPushTarget } from '../../shared/worktree/types'
 import { materializeWorktreePushTargetRemote } from '../ipc/worktree-remote'
+import { fetchGitHubForkParent } from '../github/client/fetch/repo-slug-upstream'
 import type { LocalGitProvider } from '../providers/local-git-provider'
 import {
   localGitOptionsForTarget,
@@ -76,9 +77,15 @@ export class RuntimeGitSyncCommands {
     expectedUpstream: GitForkSyncExpectedUpstream
   ): Promise<GitForkSyncResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const localGitExecOptions = {
+      ...localGitOptionsForTarget(target),
+      admissionTier: 'interactive' as const
+    }
     return requireRuntimeGitProvider(target).syncForkDefaultBranch(
       target.worktree.path,
-      expectedUpstream
+      expectedUpstream,
+      (_originPath, signal) =>
+        fetchGitHubForkParent(target.worktree.path, null, { localGitExecOptions, signal })
     )
   }
 

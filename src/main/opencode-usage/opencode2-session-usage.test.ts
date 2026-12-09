@@ -457,4 +457,38 @@ describe('OpenCode 2 migrated session column merge', () => {
       db.close()
     }
   })
+
+  it('takes the model from the latest assistant message when the session row has none', () => {
+    const path = createFixture({
+      generation: 'v2-only',
+      v2Sessions: [
+        { id: 'ses_acp', directory: WORKTREE, model: null, tokensInput: 10 },
+        { id: 'ses_tui', directory: WORKTREE, tokensInput: 10 }
+      ],
+      assistantMessages: [
+        { sessionId: 'ses_acp', model: 'claude-sonnet-4-5', timeCreated: 1_740_000_000_000 },
+        { sessionId: 'ses_acp', model: 'claude-opus-4-5', timeCreated: 1_740_000_600_000 },
+        { sessionId: 'ses_tui', model: 'claude-opus-4-5', timeCreated: 1_740_000_600_000 }
+      ]
+    })
+
+    expect(
+      readEvents(path)
+        .map((event) => [event.sessionId, event.model])
+        .sort()
+    ).toEqual([
+      ['ses_acp', 'anthropic/claude-opus-4-5'],
+      ['ses_tui', 'anthropic/claude-sonnet-4-5']
+    ])
+  })
+
+  it('keeps reading when the latest assistant message holds malformed JSON', () => {
+    const path = createFixture({
+      generation: 'v2-only',
+      v2Sessions: [{ id: 'ses_bad', directory: WORKTREE, model: null, tokensInput: 10 }],
+      assistantMessages: [{ sessionId: 'ses_bad', rawData: '{not json' }]
+    })
+
+    expect(readEvents(path).map((event) => event.sessionId)).toEqual(['ses_bad'])
+  })
 })

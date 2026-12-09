@@ -43,8 +43,8 @@ function linesOf(count: number, bytes: number): string {
 /** A prompt that brings the quoted `claude '<prompt>'` line to exactly `bytes`. */
 function promptForClaudeLineOf(bytes: number): string {
   const base = offer('claude', '').plan?.launchCommand ?? ''
-  // `<base> '<prompt>'`: one space and two quotes around the text.
-  return 'x'.repeat(bytes - base.length - 3)
+  // `<base> -- '<prompt>'`: the separator, two spaces and two quotes around the text.
+  return 'x'.repeat(bytes - base.length - 6)
 }
 
 describe('whether a launch prompt rides the typed startup line', () => {

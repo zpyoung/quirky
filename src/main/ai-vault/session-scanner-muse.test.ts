@@ -38,7 +38,7 @@ describe('scanAiVaultSessions muse', () => {
     expect(session.totalTokens).toBe(15)
     expect(session.messageCount).toBe(2)
     expect(session.filePath).toBe(sessionFile)
-    expect(session.resumeCommand).toBe("cd '/tmp/muse' && muse resume 'muse-session'")
+    expect(session.resumeCommand).toBe("cd '/tmp/muse' 2>/dev/null; muse resume 'muse-session'")
   })
 
   it('publishes user and assistant turns to transcript consumers', () => {

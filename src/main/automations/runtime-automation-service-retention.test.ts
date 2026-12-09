@@ -44,6 +44,7 @@ function build(headless: boolean) {
     setAutomationService: vi.fn(),
     notifyAutomationsChanged: vi.fn(),
     getTerminalHandleForPaneKey: vi.fn((paneKey: string) => `handle:${paneKey}`),
+    getPtyLivenessVerdict: vi.fn((_ptyId: string): { status: string } | null => null),
     // Each run's pane still holds its own PTY unless a test restarts it.
     getTerminalPtyIdForHandle: vi.fn((handle: string) => `pty-${handle.split('tab-')[1]?.[0]}`),
     // pty-1's terminal has a client on it: typed into or being viewed.
@@ -64,6 +65,7 @@ function build(headless: boolean) {
   const store = {
     listAutomationRuns: vi.fn(() => finishedRuns(5)),
     listAutomations: () => [],
+    getWorkspaceSession: () => ({ terminalLayoutsByTabId: {} }),
     getWorktreeMeta: vi.fn(
       (_worktreeId: string): { automationProvenance: { automationRunId: string } } | undefined =>
         undefined

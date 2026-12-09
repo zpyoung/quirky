@@ -66,6 +66,10 @@ export function isQuittingForUpdate(): boolean {
   return updater.isQuittingForUpdate()
 }
 
+export function isNativeUpdateInstallUnderWay(): boolean {
+  return updater.isNativeUpdateInstallUnderWay()
+}
+
 export async function listAvailableReleaseBuilds(
   channel: ReleaseChannel,
   options?: ReleaseBuildListOptions

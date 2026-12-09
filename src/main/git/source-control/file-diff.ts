@@ -8,6 +8,7 @@ import { fileDiffReadLeaseOwner, settledDiffCache } from './git-read-cache-inval
 import { readWorktreeDiffStamp } from './worktree-diff-stamp'
 import { buildDiffResult } from './diff-result'
 import {
+  blobConversion,
   type GitBlobReadResult,
   readGitBlobAtIndexPath,
   readGitBlobAtOidPath,
@@ -26,6 +27,9 @@ import {
 } from './submodule-gitlink-oid'
 import { buildSubmoduleInnerCommitRangeDiff, buildSubmodulePointerDiff } from './submodule-diff'
 
+/** `oldPath` is the HEAD-side name of a staged rename, so its diff compares against the real source. */
+type FileDiffOptions = GitRuntimeOptions & { oldPath?: string }
+
 /**
  * Get original and modified content for diffing a file.
  */
@@ -34,7 +38,7 @@ export async function getDiff(
   filePath: string,
   staged: boolean,
   compareAgainstHead = false,
-  options: GitRuntimeOptions = {}
+  options: FileDiffOptions = {}
 ): Promise<GitDiffResult> {
   const readKey = stableInFlightKey([
     'diff',
@@ -42,6 +46,7 @@ export async function getDiff(
     filePath,
     staged,
     compareAgainstHead,
+    staged ? (options.oldPath ?? null) : null,
     ...gitRuntimeOptionsKey(options)
   ])
   return fileDiffReadLeaseOwner.lease(readKey, options.signal, (sharedSignal) =>
@@ -66,7 +71,7 @@ async function loadDiffThroughSettledCache(
   filePath: string,
   staged: boolean,
   compareAgainstHead: boolean,
-  options: GitRuntimeOptions
+  options: FileDiffOptions
 ): Promise<GitDiffResult> {
   // Why before the stamp read: the stamp is itself several awaited stats, and a mutation that
   // lands entirely inside that window would otherwise leave the fence covering only the git read.
@@ -97,7 +102,7 @@ async function loadDiff(
   filePath: string,
   staged: boolean,
   compareAgainstHead: boolean,
-  options: GitRuntimeOptions
+  options: FileDiffOptions
 ): Promise<LoadedDiff> {
   // Why: gitlink paths can't be read as blobs, so route submodule diffs explicitly (root → pointer, inner → recurse).
   const submodulePaths = await listSubmodulePaths(worktreePath, options)
@@ -135,13 +140,18 @@ async function loadDiff(
             innerPath,
             fromOid,
             toOid,
-            options
+            options,
+            // The unstaged route is editable, so it shows checkout bytes.
+            staged ? 'textconv' : 'checkout'
           )
         )
       }
       // The inner read stamps and caches against the submodule's own repo state.
       return notReusable(
-        await getDiff(submoduleWorktreePath, innerPath, staged, compareAgainstHead, options)
+        await getDiff(submoduleWorktreePath, innerPath, staged, compareAgainstHead, {
+          ...options,
+          oldPath: undefined
+        })
       )
     }
   }
@@ -152,14 +162,31 @@ async function loadDiff(
   let modifiedIsBinary = false
   let modifiedDeleted = false
   let readFailed = false
+  const conversion = blobConversion(
+    worktreePath,
+    filePath,
+    options,
+    // The working-tree side is editable, so show the Git side as checkout would write it.
+    staged ? 'textconv' : 'checkout'
+  )
+  const leftConversion =
+    staged && options.oldPath !== undefined
+      ? blobConversion(worktreePath, options.oldPath, options)
+      : conversion
 
   try {
     if (staged) {
-      // Why concurrent: HEAD and the index are independent `git show` spawns.
+      // Why concurrent: HEAD and the index are independent blob reads.
       // Only this branch qualifies — the unstaged left read chains index→HEAD.
       const [leftBlob, rightBlob] = await Promise.all([
-        readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options),
-        readGitBlobAtIndexPath(worktreePath, filePath, options)
+        readGitBlobAtOidPath(
+          worktreePath,
+          'HEAD',
+          options.oldPath ?? filePath,
+          options,
+          leftConversion
+        ),
+        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
       ])
       originalContent = leftBlob.content
       originalIsBinary = leftBlob.isBinary
@@ -174,8 +201,8 @@ async function loadDiff(
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
       const [leftBlob, workingTreeBlob] = await Promise.all([
         compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options)
-          : readUnstagedLeftBlob(worktreePath, filePath, options),
+          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+          : readUnstagedLeftBlob(worktreePath, filePath, options, conversion),
         hostWorktreePath
           ? readWorkingTreeFile(path.join(hostWorktreePath, filePath))
           : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
@@ -200,11 +227,13 @@ async function loadDiff(
     modifiedIsBinary,
     filePath
   )
+  // Converted output depends on config, keys and tools the stamp doesn't cover.
+  const reusable = !readFailed && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)
   // Why: mark a proven deletion so previewers don't mistake a read failure's empty side for one.
   if (result.kind === 'binary' && modifiedDeleted) {
-    return { result: { ...result, modifiedDeleted: true }, reusable: !readFailed }
+    return { result: { ...result, modifiedDeleted: true }, reusable }
   }
-  return { result, reusable: !readFailed }
+  return { result, reusable }
 }
 
 /** A worktree path with no host spelling is a read failure, never a proven deletion. */

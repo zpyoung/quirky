@@ -58,26 +58,6 @@ export function readValidGitConfigEnvCount(env: NodeJS.ProcessEnv): number | nul
   return hasDanglingIndex ? null : count
 }
 
-/** Compose indexed Git config without clobbering caller-provided entries. */
-export function appendGitConfigEnv(
-  env: NodeJS.ProcessEnv,
-  entries: readonly (readonly [key: string, value: string])[]
-): NodeJS.ProcessEnv {
-  const next = { ...env }
-  const base = readValidGitConfigEnvCount(env)
-  if (base === null) {
-    // Why: ambiguous protocol state may contain caller data at any index, so
-    // scalar guards are safer than overwriting it with Quirky-owned entries.
-    return next
-  }
-  entries.forEach(([key, value], index) => {
-    next[`GIT_CONFIG_KEY_${base + index}`] = key
-    next[`GIT_CONFIG_VALUE_${base + index}`] = value
-  })
-  next.GIT_CONFIG_COUNT = String(base + entries.length)
-  return next
-}
-
 /**
  * Disable interactive Git credential UI while preserving cached credentials
  * and caller-provided askpass programs.
@@ -86,22 +66,16 @@ export function gitCredentialPromptGuardEnv(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  const next = appendGitConfigEnv(
-    {
-      ...env,
-      GIT_TERMINAL_PROMPT: '0',
-      GIT_ASKPASS: env.GIT_ASKPASS ?? '',
-      SSH_ASKPASS: env.SSH_ASKPASS ?? '',
-      // Why: GCM can ignore terminal/askpass guards and open its own GUI.
-      GCM_INTERACTIVE: 'never'
-    },
-    // Why: keep the helper so cached credentials continue to work; disable
-    // only its interactive fallback.
-    [
-      ['credential.interactive', 'false'],
-      ['credential.guiPrompt', 'false']
-    ]
-  )
+  // Why: scalar guards only. Agents scrub env names matching KEY/TOKEN/..., which drops
+  // GIT_CONFIG_KEY_n but keeps GIT_CONFIG_COUNT, and Git then refuses every command.
+  // GCM_INTERACTIVE is GCM's env form of credential.interactive and also suppresses its GUI.
+  const next: NodeJS.ProcessEnv = {
+    ...env,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_ASKPASS: env.GIT_ASKPASS ?? '',
+    SSH_ASKPASS: env.SSH_ASKPASS ?? '',
+    GCM_INTERACTIVE: 'never'
+  }
   if (platform === 'win32') {
     // Why: wsl.exe imports only variables registered in WSLENV. Indexed Git
     // config must cross as a complete set or Git rejects the count.

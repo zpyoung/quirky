@@ -112,7 +112,7 @@ describe('agent launch caller arguments and permission bypass', () => {
     const args = profile.args.agentArgs === undefined ? `'${CODEX_BYPASS}'` : "'--model' 'gpt-5.5'"
     // Why: quick-command is the ONE call site that carries a prompt and names no delivery mode, so
     // it takes the default auto-submit path and folds the prompt into argv for an argv agent.
-    const argvPrompt = profile.id === 'quick-command' ? ` '${profile.args.prompt}'` : ''
+    const argvPrompt = profile.id === 'quick-command' ? ` -- '${profile.args.prompt}'` : ''
     expect(command).toBe(`codex ${args}${argvPrompt}`)
   })
 

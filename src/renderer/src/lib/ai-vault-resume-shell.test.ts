@@ -50,7 +50,7 @@ describe('copied real-home Codex resume command', () => {
         session
       })
     ).toBe(
-      `cd '/home/alice/repo' && env -u CODEX_HOME -u QUIRKY_CODEX_HOME codex '-c' 'tui.resume_cwd=current' 'resume' 'session one'`
+      `cd '/home/alice/repo' 2>/dev/null; env -u CODEX_HOME -u QUIRKY_CODEX_HOME codex '-c' 'tui.resume_cwd=current' 'resume' 'session one'`
     )
   })
 })

@@ -195,6 +195,11 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
     )
   }
 
+  /** True once the native updater is closing windows to install; false during preflight, cleanup or deferred staging. */
+  isNativeUpdateInstallUnderWay(): boolean {
+    return this.quitAndInstallNativeInvoked && !this.isAwaitingMacStaging()
+  }
+
   /** Squirrel staged the bundle that quitAndInstall asked for; the installer now owns the swap. */
   protected commitStagedMacInstall(): void {
     if (!this.isAwaitingMacStaging()) {
