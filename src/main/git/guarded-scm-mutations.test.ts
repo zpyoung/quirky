@@ -36,14 +36,58 @@ it('leaves the branch and file untouched when Git itself could carry an uncommit
   await withCheckout(async (cwd, git) => {
     await writeFile(join(cwd, 'file.txt'), 'do not carry me\n')
     await expect(switchGitScmBranch(cwd, 'topic', 'local')).rejects.toThrow('uncommitted changes')
-    await expect(switchGitScmBranch(cwd, 'new-branch', 'create')).rejects.toThrow(
-      'uncommitted changes'
-    )
     expect(git(['symbolic-ref', '--short', 'HEAD'])).toBe('main')
-    expect(git(['branch', '--list', 'new-branch'])).toBe('')
     expect(await readFile(join(cwd, 'file.txt'), 'utf8')).toBe('do not carry me\n')
   })
 })
+
+it('creates a branch at the same commit while keeping the index and working edits intact', async () => {
+  await withCheckout(async (cwd, git) => {
+    const oid = git(['rev-parse', 'HEAD'])
+    const file = join(cwd, 'file.txt')
+    await writeFile(file, 'staged\n')
+    git(['add', 'file.txt'])
+    await writeFile(file, 'unstaged\n')
+    await writeFile(join(cwd, 'new.txt'), 'untracked\n')
+    const status = git(['status', '--porcelain'])
+    await switchGitScmBranch(cwd, 'new-branch', 'create', {}, { ref: 'refs/heads/main', oid })
+    expect(git(['symbolic-ref', '--short', 'HEAD'])).toBe('new-branch')
+    expect(git(['rev-parse', 'HEAD'])).toBe(oid)
+    expect(git(['status', '--porcelain'])).toBe(status)
+    expect(git(['show', ':file.txt'])).toBe('staged')
+    expect(await readFile(file, 'utf8')).toBe('unstaged\n')
+    expect(await readFile(join(cwd, 'new.txt'), 'utf8')).toBe('untracked\n')
+  })
+})
+
+it('refuses a header branch switch after the branch changes at the same commit', async () => {
+  await withCheckout(async (cwd, git) => {
+    const oid = git(['rev-parse', 'HEAD'])
+    git(['checkout', '-q', 'topic'])
+    await expect(
+      switchGitScmBranch(cwd, 'main', 'local', {}, { ref: 'refs/heads/main', oid })
+    ).rejects.toThrow('HEAD changed')
+    expect(git(['symbolic-ref', '--short', 'HEAD'])).toBe('topic')
+    expect(git(['rev-parse', 'HEAD'])).toBe(oid)
+  })
+})
+
+it.each(['cherry-pick', 'revert'] as const)(
+  'refuses to %s after the current branch advances',
+  async (action) => {
+    await withCheckout(async (cwd, git) => {
+      const oid = git(['rev-parse', 'HEAD'])
+      await writeFile(join(cwd, 'file.txt'), 'changed\n')
+      git(['commit', '-qam', 'advance main'])
+      const advanced = git(['rev-parse', 'HEAD'])
+      await expect(
+        runGitGraphCommitAction(cwd, advanced, action, { ref: 'refs/heads/main', oid })
+      ).rejects.toThrow('HEAD changed')
+      expect(git(['rev-parse', 'HEAD'])).toBe(advanced)
+      expect(git(['status', '--porcelain'])).toBe('')
+    })
+  }
+)
 
 it('refuses branch creation in a clean paused merge', async () => {
   await withCheckout(async (cwd, git) => {
@@ -64,7 +108,7 @@ it('refuses branch creation in a clean paused merge', async () => {
 it('protects detached commits until branch creation makes them reachable', async () => {
   await withCheckout(async (cwd, git) => {
     const base = git(['rev-parse', 'HEAD'])
-    await runGitGraphCommitAction(cwd, base, 'detach')
+    await runGitGraphCommitAction(cwd, base, 'detach', { ref: 'refs/heads/main', oid: base })
     git(['commit', '--allow-empty', '-qm', 'detached change'])
     const detached = git(['rev-parse', 'HEAD'])
     await expect(switchGitScmBranch(cwd, 'topic', 'local')).rejects.toThrow('keep the commits')

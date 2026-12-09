@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { GitBranch, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
+import type { GitScmHead } from '../../../../../shared/git-graph-types'
 import type { GitHistoryItem, GitHistoryItemRef } from '../../../../../shared/git-history-types'
 import {
   appendGitHistoryViewModels,
@@ -32,6 +33,8 @@ function GitGraphHistory({
   const [pages, setPages] = useState<GitHistoryItemViewModel[][]>([])
   const [count, setCount] = useState(0)
   const [cursor, setCursor] = useState<string | null>(null)
+  const [truncated, setTruncated] = useState(false)
+  const [expectedHead, setExpectedHead] = useState<GitScmHead>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
   const [selected, setSelected] = useState<GitHistoryItem>()
@@ -62,6 +65,15 @@ function GitGraphHistory({
         if (!next) {
           onRefs(page.refs)
           setSelected(page.items[0])
+          const head = page.currentRef
+          setExpectedHead(
+            head?.revision
+              ? {
+                  ref: head.id.startsWith('refs/heads/') ? head.id : null,
+                  oid: head.revision
+                }
+              : undefined
+          )
         }
         const { rows, next: nextFrontier } = appendGitHistoryViewModels(
           page.items,
@@ -73,6 +85,7 @@ function GitGraphHistory({
         setPages((previous) => [...previous, rows])
         setCount((previous) => previous + rows.length)
         setCursor(page.nextCursor)
+        setTruncated(page.truncated === true)
       } catch (failure) {
         if (!controller.signal.aborted) {
           setError(failure instanceof Error ? failure.message : String(failure))
@@ -126,6 +139,8 @@ function GitGraphHistory({
     setPages([])
     setCount(0)
     setCursor(null)
+    setTruncated(false)
+    setExpectedHead(undefined)
     setSelected(undefined)
     setVersion((previous) => previous + 1)
   }
@@ -151,12 +166,14 @@ function GitGraphHistory({
               }
               const { historyItem: commit } = row
               return (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   key={commit.id}
                   data-current={selected?.id === commit.id}
                   aria-pressed={selected?.id === commit.id}
-                  className="absolute inset-x-0 flex h-6 min-w-full items-center gap-2 px-2 text-left text-xs hover:bg-accent focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[current=true]:bg-accent"
+                  className="absolute inset-x-0 min-w-full justify-start rounded-none px-2 text-left font-normal focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[current=true]:bg-accent"
                   style={{ top: start }}
                   onClick={() => setSelected(commit)}
                 >
@@ -179,12 +196,17 @@ function GitGraphHistory({
                     </span>
                   ))}
                   <span className="min-w-0 flex-1 truncate">{commit.subject}</span>
-                </button>
+                </Button>
               )
             })}
           </div>
           {!count && !loading && !error && (
             <p className="p-3 text-sm text-muted-foreground">No commits in this history.</p>
+          )}
+          {truncated && (
+            <p className="p-3 text-xs text-muted-foreground">
+              This view reached its history limit. Select a ref to narrow the results.
+            </p>
           )}
           {loading && (
             <p role="status" className="p-3 text-xs text-muted-foreground">
@@ -202,7 +224,13 @@ function GitGraphHistory({
         </div>
       </div>
       {selected && (
-        <GitGraphDetails key={selected.id} client={client} commit={selected} onChanged={reload} />
+        <GitGraphDetails
+          key={selected.id}
+          client={client}
+          commit={selected}
+          expectedHead={expectedHead}
+          onChanged={reload}
+        />
       )}
     </div>
   )

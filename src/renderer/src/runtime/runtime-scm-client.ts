@@ -25,8 +25,19 @@ export async function callScm(
   const target =
     'worktree' in scope ? { worktree: toRuntimeWorktreeSelector(scope.worktree) } : scope
   const options = { timeoutMs: 30_000, signal }
+  const mutates =
+    command.kind === 'switch' ||
+    command.kind === 'commit-action' ||
+    command.kind === 'commit' ||
+    command.kind === 'stage' ||
+    command.kind === 'unstage'
   try {
-    return await callRuntimeRpc<GitScmReply>(owner, 'git.scm', { target, command }, options)
+    return await callRuntimeRpc<GitScmReply>(
+      owner,
+      mutates ? 'git.scmMutate' : 'git.scm',
+      { target, command },
+      options
+    )
   } catch (error) {
     if (
       !error ||
@@ -36,6 +47,9 @@ export async function callScm(
     ) {
       throw error
     }
+  }
+  if (mutates) {
+    throw new ScmHostUpdateRequiredError()
   }
   if ('worktree' in target) {
     const { worktree } = target

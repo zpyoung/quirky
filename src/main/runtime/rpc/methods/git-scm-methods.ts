@@ -1,5 +1,9 @@
 import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
-import { GitScmParams } from '../../../../shared/rpc-contract/git-scm-params'
+import {
+  GitScmMutateParams,
+  GitScmParams,
+  GitSwitchLocalBranchParams
+} from '../../../../shared/rpc-contract/git-scm-params'
 import { defineMethod } from '../core'
 
 export const GIT_SCM_METHODS = [
@@ -13,6 +17,28 @@ export const GIT_SCM_METHODS = [
         params.command,
         signal,
         clientKind && requestId ? remoteRpcContentBudget(requestId) : undefined
+      )
+  }),
+  defineMethod({
+    name: 'git.scmMutate',
+    permission: 'workspace',
+    params: GitScmMutateParams,
+    handler: (params, { runtime, clientKind, signal }) => {
+      if (clientKind === 'mobile') {
+        throw new Error('This Source Control action is available only on desktop.')
+      }
+      return runtime.runRuntimeScm(params.target, params.command, signal)
+    }
+  }),
+  defineMethod({
+    name: 'git.switchLocalBranch',
+    permission: 'workspace',
+    params: GitSwitchLocalBranchParams,
+    handler: ({ worktree, branch, expectedHead }, { runtime, signal }) =>
+      runtime.runRuntimeScm(
+        { worktree },
+        { kind: 'switch', branch, mode: 'local', expectedHead },
+        signal
       )
   })
 ]

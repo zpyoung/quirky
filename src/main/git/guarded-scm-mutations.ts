@@ -1,12 +1,12 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { GitGraphCommitAction } from '../../shared/git-graph-types'
+import type { GitGraphCommitAction, GitScmHead } from '../../shared/git-graph-types'
 import { runWithGitOperationLock } from '../../shared/git-operation-lock'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from './git-runtime-options'
 import { gitExecFileAsync, gitOptionalLocksDisabledEnv, gitStreamStdout } from './runner'
 import { resolveGitDir } from './source-control/resolve-git-dir'
 import { runWithGitReadCacheInvalidation } from './source-control/git-read-cache-invalidation'
-import { readGitGraphHead } from './git-graph'
+import { readGitScmHead } from './git-scm-head'
 
 const pausedMarkers = [
   'rebase-merge',
@@ -30,14 +30,16 @@ async function markerExists(path: string): Promise<boolean> {
   }
 }
 
-async function withCleanCheckout<T>(
+async function withCheckoutMutation(
   cwd: string,
   options: GitRuntimeOptions,
-  run: () => Promise<T>
-): Promise<T> {
+  requireCleanTree: boolean,
+  expectedHead: GitScmHead | undefined,
+  run: (head: GitScmHead) => Promise<void>
+): Promise<void> {
   const execution = gitOptionsForWorktree(cwd, { ...options, admissionTier: 'interactive' })
   const gitDir = await resolveGitDir(cwd, options)
-  return runWithGitOperationLock(gitDir, options.signal, async () => {
+  await runWithGitOperationLock(gitDir, options.signal, async () => {
     const paused = await Promise.all(
       pausedMarkers.map((marker) => markerExists(join(gitDir, marker)))
     )
@@ -46,16 +48,22 @@ async function withCleanCheckout<T>(
         'Finish or abort the Git operation in progress before changing this checkout.'
       )
     }
-    const { stoppedEarly: dirty } = await gitStreamStdout(
-      ['status', '--porcelain=v1', '-z', '--untracked-files=normal', '--ignore-submodules=none'],
-      { ...execution, env: gitOptionalLocksDisabledEnv(), onStdout: (chunk) => chunk.length > 0 }
-    )
-    if (dirty) {
-      throw new Error(
-        'Commit, stash, or discard uncommitted changes before changing this checkout.'
+    if (requireCleanTree) {
+      const { stoppedEarly: dirty } = await gitStreamStdout(
+        ['status', '--porcelain=v1', '-z', '--untracked-files=normal', '--ignore-submodules=none'],
+        { ...execution, env: gitOptionalLocksDisabledEnv(), onStdout: (chunk) => chunk.length > 0 }
       )
+      if (dirty) {
+        throw new Error(
+          'Commit, stash, or discard uncommitted changes before changing this checkout.'
+        )
+      }
     }
-    return runWithGitReadCacheInvalidation(run)
+    const head = await readGitScmHead(cwd, { ...options, admissionTier: 'interactive' })
+    if (expectedHead && (expectedHead.ref !== head.ref || expectedHead.oid !== head.oid)) {
+      throw new Error('HEAD changed. Refresh Source Control before trying again.')
+    }
+    await runWithGitReadCacheInvalidation(() => run(head))
   })
 }
 
@@ -63,15 +71,6 @@ async function requireReachableDetachedHead(
   cwd: string,
   options: GitRuntimeOptions
 ): Promise<void> {
-  const exec = gitOptionsForWorktree(cwd, options)
-  try {
-    await gitExecFileAsync(['symbolic-ref', '--quiet', 'HEAD'], exec)
-    return
-  } catch (error) {
-    if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 1) {
-      throw error
-    }
-  }
   const { stdout: anchors } = await gitExecFileAsync(
     [
       'for-each-ref',
@@ -82,7 +81,7 @@ async function requireReachableDetachedHead(
       'refs/remotes',
       'refs/tags'
     ],
-    exec
+    gitOptionsForWorktree(cwd, options)
   )
   if (!anchors.trim()) {
     throw new Error('Create a branch to keep the commits on this detached HEAD before leaving it.')
@@ -93,7 +92,8 @@ export async function switchGitScmBranch(
   cwd: string,
   branch: string,
   mode: 'local' | 'remote' | 'create',
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  expectedHead?: GitScmHead
 ): Promise<void> {
   if (!branch || branch.startsWith('-') || branch === 'HEAD') {
     throw new Error('Enter a valid branch name.')
@@ -101,15 +101,17 @@ export async function switchGitScmBranch(
   const exec = gitOptionsForWorktree(cwd, { ...options, admissionTier: 'interactive' })
   const ref = `${mode === 'remote' ? 'refs/remotes' : 'refs/heads'}/${branch}`
   await gitExecFileAsync(['check-ref-format', ref], exec)
-  await withCleanCheckout(cwd, options, async () => {
+  await withCheckoutMutation(cwd, options, mode !== 'create', expectedHead, async (head) => {
     if (mode === 'create') {
       await gitExecFileAsync(['switch', '--no-recurse-submodules', '--create', branch], exec)
       return
     }
-    if (!(await readGitGraphHead(cwd, options))) {
+    if (!head.oid) {
       throw new Error('Make a first commit before switching branches.')
     }
-    await requireReachableDetachedHead(cwd, options)
+    if (!head.ref) {
+      await requireReachableDetachedHead(cwd, options)
+    }
     await gitExecFileAsync(['show-ref', '--verify', '--quiet', ref], exec)
     await gitExecFileAsync(
       mode === 'remote'
@@ -124,25 +126,23 @@ export async function runGitGraphCommitAction(
   cwd: string,
   commit: string,
   action: GitGraphCommitAction,
+  expectedHead: GitScmHead,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commit)) {
     throw new Error('Invalid commit ID.')
   }
   const exec = gitOptionsForWorktree(cwd, { ...options, admissionTier: 'interactive' })
-  await withCleanCheckout(cwd, options, async () => {
+  await withCheckoutMutation(cwd, options, true, expectedHead, async (head) => {
     if (action === 'detach') {
-      await requireReachableDetachedHead(cwd, options)
+      if (!head.ref) {
+        await requireReachableDetachedHead(cwd, options)
+      }
       await gitExecFileAsync(['switch', '--no-recurse-submodules', '--detach', commit], exec)
       return
     }
-    try {
-      await gitExecFileAsync(['symbolic-ref', '--quiet', 'HEAD'], exec)
-    } catch (error) {
-      if (error && typeof error === 'object' && 'code' in error && error.code === 1) {
-        throw new Error('Switch to a branch before applying a commit.')
-      }
-      throw error
+    if (!head.ref) {
+      throw new Error('Switch to a branch before applying a commit.')
     }
     const { stdout: parents } = await gitExecFileAsync(
       ['rev-list', '--parents', '-n1', commit, '--'],

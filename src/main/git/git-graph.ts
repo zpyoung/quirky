@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { GitGraphPage } from '../../shared/git-graph-types'
 import {
   GIT_HISTORY_COMMIT_FORMAT,
@@ -7,23 +7,37 @@ import {
 } from '../../shared/git-history-log-parser'
 import type { GitHistoryItemRef } from '../../shared/git-history-types'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from './git-runtime-options'
+import { readGitScmHead } from './git-scm-head'
 import { gitExecFileAsync } from './runner'
 
 const PAGE_SIZE = 80
+const SNAPSHOT_COMMIT_LIMIT = 24_000
+const SNAPSHOT_LIMIT = 8
+const SNAPSHOT_IDLE_MS = 5 * 60_000
 const namespaces = ['refs/heads', 'refs/remotes', 'refs/tags']
 
-export async function readGitGraphHead(cwd: string, options: GitRuntimeOptions): Promise<string> {
-  try {
-    const result = await gitExecFileAsync(
-      ['rev-parse', '--verify', '--quiet', 'HEAD'],
-      gitOptionsForWorktree(cwd, options)
-    )
-    return result.stdout.trim()
-  } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 1) {
-      return ''
+type GraphSnapshot = {
+  cwd: string
+  ref?: string
+  wslDistro?: string
+  commits: string[]
+  refs: GitHistoryItemRef[]
+  refsByCommit: Map<string, GitHistoryItemRef[]>
+  currentRef?: GitHistoryItemRef
+  touchedAt: number
+}
+
+const snapshots = new Map<string, GraphSnapshot>()
+
+function rememberSnapshot(id: string, snapshot: GraphSnapshot): void {
+  snapshots.delete(id)
+  snapshot.touchedAt = Date.now()
+  snapshots.set(id, snapshot)
+  if (snapshots.size > SNAPSHOT_LIMIT) {
+    const oldest = snapshots.keys().next().value
+    if (oldest !== undefined) {
+      snapshots.delete(oldest)
     }
-    throw error
   }
 }
 
@@ -32,41 +46,59 @@ export async function getGitGraphPage(
   request: { ref?: string; cursor?: string },
   options: GitRuntimeOptions = {}
 ): Promise<GitGraphPage> {
+  const [cursorId, position] = request.cursor?.split(':') ?? []
+  const offset = Number(position)
+  if (request.cursor) {
+    const cached = cursorId ? snapshots.get(cursorId) : undefined
+    if (
+      !cursorId ||
+      !cached ||
+      cached.cwd !== cwd ||
+      cached.ref !== request.ref ||
+      cached.wslDistro !== options.wslDistro ||
+      Date.now() - cached.touchedAt >= SNAPSHOT_IDLE_MS ||
+      !Number.isSafeInteger(offset) ||
+      offset < PAGE_SIZE ||
+      offset % PAGE_SIZE !== 0 ||
+      offset >= Math.min(cached.commits.length, SNAPSHOT_COMMIT_LIMIT)
+    ) {
+      throw new Error('This Git Graph snapshot expired. Refresh Git Graph to continue.')
+    }
+    rememberSnapshot(cursorId, cached)
+    return readPage(cached, cursorId, offset, options)
+  }
+
+  const snapshot = await captureSnapshot(cwd, request.ref, options)
+  const id = randomUUID()
+  const page = await readPage(snapshot, id, 0, options)
+  if (page.nextCursor) {
+    rememberSnapshot(id, snapshot)
+  }
+  return page
+}
+
+async function captureSnapshot(
+  cwd: string,
+  selectedRef: string | undefined,
+  options: GitRuntimeOptions
+): Promise<GraphSnapshot> {
   const exec = gitOptionsForWorktree(cwd, options)
   const [{ stdout: rawRefs }, head] = await Promise.all([
     gitExecFileAsync(
       [
         'for-each-ref',
-        '--format=%(refname)%09%(objectname)%09%(objecttype)%09%(*objectname)%09%(*objecttype)%09%(symref)%09%(HEAD)',
+        '--format=%(refname)%09%(objectname)%09%(objecttype)%09%(*objectname)%09%(*objecttype)%09%(symref)',
         ...namespaces
       ],
       exec
     ),
-    readGitGraphHead(cwd, options)
+    readGitScmHead(cwd, options)
   ])
-  const snapshot = createHash('sha256')
-    .update(cwd)
-    .update('\0')
-    .update(request.ref ?? '')
-    .update('\0')
-    .update(head)
-    .update('\0')
-    .update(rawRefs)
-    .digest('hex')
-  const [previousSnapshot, offset] = request.cursor?.split(':') ?? []
-  const skip = offset === undefined ? 0 : Number(offset)
-  if (
-    request.cursor &&
-    (snapshot !== previousSnapshot || !Number.isSafeInteger(skip) || skip < 1 || skip > 1_000_000)
-  ) {
-    throw new Error('Repository history changed. Refresh Git Graph to continue.')
-  }
 
   const refs: GitHistoryItemRef[] = []
   const refsByCommit = new Map<string, GitHistoryItemRef[]>()
-  let currentRef: GitHistoryItemRef | undefined
   for (const line of rawRefs.split('\n')) {
-    const [name, oid, kind, peeled, peeledKind, symbolic, current] = line.split('\t')
+    const [name, oid, kind, peeled, peeledKind, symbolic] = line.split('\t')
     const revision = kind === 'commit' ? oid : peeledKind === 'commit' ? peeled : undefined
     if (!name || !revision || symbolic) {
       continue
@@ -79,26 +111,53 @@ export async function getGitGraphPage(
       refsByCommit.set(revision, [ref])
     }
     refs.push(ref)
-    if (current === '*') {
-      currentRef = ref
-    }
   }
-  if (!currentRef && head) {
-    currentRef = gitHistoryRefFromFullName(null, head.slice(0, 7), head)
-  }
-  const selected = request.ref ? refs.find((ref) => ref.id === request.ref) : undefined
-  if (request.ref && !selected) {
+  const currentRef = head.oid
+    ? gitHistoryRefFromFullName(head.ref, head.oid.slice(0, 7), head.oid)
+    : undefined
+  const selected = selectedRef ? refs.find((ref) => ref.id === selectedRef) : undefined
+  if (selectedRef && !selected) {
     throw new Error('This ref no longer points to a commit. Choose another ref or refresh.')
   }
-  const pageRefs = skip === 0 ? refs : undefined
-  if (!head && refs.length === 0) {
-    return { items: [], refs: pageRefs, currentRef, nextCursor: null }
+  const tips = selected?.revision ? new Set([selected.revision]) : new Set(refsByCommit.keys())
+  if (!selected && head.oid) {
+    tips.add(head.oid)
   }
-
-  // Walk only documented ref namespaces. Keep bodies out of page responses; details load on selection.
-  const revisions = selected
-    ? [selected.revision ?? selected.id]
-    : ['--branches', '--remotes', '--tags', ...(head ? [head] : [])]
+  const commits =
+    tips.size > 0
+      ? (
+          await gitExecFileAsync(
+            ['rev-list', '--topo-order', `--max-count=${SNAPSHOT_COMMIT_LIMIT + 1}`, '--stdin'],
+            { ...exec, stdin: [...tips].join('\n') + '\n' }
+          )
+        ).stdout
+          .trimEnd()
+          .split('\n')
+      : []
+  return {
+    cwd,
+    ref: selectedRef,
+    wslDistro: options.wslDistro,
+    commits,
+    refs,
+    refsByCommit,
+    currentRef,
+    touchedAt: 0
+  }
+}
+async function readPage(
+  snapshot: GraphSnapshot,
+  id: string,
+  offset: number,
+  options: GitRuntimeOptions
+): Promise<GitGraphPage> {
+  const { cwd, commits, refs, refsByCommit, currentRef } = snapshot
+  const nextOffset = Math.min(offset + PAGE_SIZE, SNAPSHOT_COMMIT_LIMIT)
+  const oids = commits.slice(offset, nextOffset)
+  if (oids.length === 0) {
+    return { items: [], refs, currentRef, nextCursor: null }
+  }
+  // No graph walk: hydrate only these OIDs in the order captured by rev-list.
   const { stdout } = await gitExecFileAsync(
     [
       'log',
@@ -107,27 +166,23 @@ export async function getGitGraphPage(
       '--encoding=UTF-8',
       `--format=${GIT_HISTORY_COMMIT_FORMAT.replace('%B', '%s')}`,
       '-z',
-      '--topo-order',
+      '--no-walk=unsorted',
       '--no-decorate',
-      `--max-count=${PAGE_SIZE + 1}`,
-      `--skip=${skip}`,
-      ...revisions,
+      ...oids,
       '--'
     ],
-    exec
+    gitOptionsForWorktree(cwd, options)
   )
   const items = parseGitHistoryLog(stdout)
   for (const item of items) {
     item.references = refsByCommit.get(item.id)
   }
-  const hasMore = items.length > PAGE_SIZE
-  if (hasMore) {
-    items.pop()
-  }
+  const hasMore = nextOffset < Math.min(commits.length, SNAPSHOT_COMMIT_LIMIT)
   return {
     items,
-    refs: pageRefs,
+    refs: offset === 0 ? refs : undefined,
     currentRef,
-    nextCursor: hasMore ? `${snapshot}:${skip + PAGE_SIZE}` : null
+    nextCursor: hasMore ? `${id}:${nextOffset}` : null,
+    truncated: !hasMore && commits.length > SNAPSHOT_COMMIT_LIMIT
   }
 }

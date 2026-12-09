@@ -366,7 +366,7 @@ import {
   GitUpdatePausedOperation,
   WorktreeSelector as WorktreeSelectorOfGitParams
 } from './git-params'
-import { GitScmParams } from './git-scm-params'
+import { GitScmMutateParams, GitScmParams, GitSwitchLocalBranchParams } from './git-scm-params'
 import { BindableAccounts, ValidateAccountBinding } from './github-account-binding-params'
 import { CreateIssue, Issue, IssueComment, UpdateIssue } from './github-issue-params'
 import {
@@ -1188,9 +1188,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.remoteCommitUrl': GitRemoteCommitUrl,
   'git.remoteFileUrl': GitRemoteFileUrl,
   'git.scm': GitScmParams,
+  'git.scmMutate': GitScmMutateParams,
   'git.stage': GitFilePath,
   'git.status': GitStatusParams,
   'git.submoduleStatus': GitSubmoduleStatus,
+  'git.switchLocalBranch': GitSwitchLocalBranchParams,
   'git.unstage': GitFilePath,
   'git.updatePausedOperation': GitUpdatePausedOperation,
   'git.upstreamStatus': GitTargetedRemote,

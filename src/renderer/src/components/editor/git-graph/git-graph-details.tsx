@@ -15,7 +15,11 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
-import type { GitGraphCommitAction, GitScmReply } from '../../../../../shared/git-graph-types'
+import type {
+  GitGraphCommitAction,
+  GitScmHead,
+  GitScmReply
+} from '../../../../../shared/git-graph-types'
 import type { GitHistoryItem } from '../../../../../shared/git-history-types'
 import { formatGitHistoryTimestamp } from '../../right-sidebar/source-control/sync/git-history-format'
 import { ScmDiffPreview, type ScmDiffRequest } from './scm-diff-preview'
@@ -24,25 +28,27 @@ type Details = Extract<GitScmReply, { kind: 'details' }>
 const copy: Record<GitGraphCommitAction, { label: string; description: string }> = {
   detach: {
     label: 'Check out commit',
-    description: 'This detaches HEAD without moving your branch.'
+    description: 'This detaches HEAD without moving the branch.'
   },
   'cherry-pick': {
     label: 'Cherry-pick commit',
-    description: 'Apply this commit to the current branch.'
+    description: 'Apply this commit to the branch below.'
   },
   revert: {
     label: 'Revert commit',
-    description: 'Create a new commit undoing these changes on the current branch.'
+    description: 'Create a new commit undoing these changes on the branch below.'
   }
 }
 
 export function GitGraphDetails({
   client,
   commit,
+  expectedHead,
   onChanged
 }: {
   client: ScmClient
   commit: GitHistoryItem
+  expectedHead?: GitScmHead
   onChanged: () => void
 }): React.JSX.Element {
   const [details, setDetails] = useState<Details>()
@@ -68,13 +74,13 @@ export function GitGraphDetails({
   }, [client, commit.id])
 
   const handleCommitAction = async (): Promise<void> => {
-    if (!action || working) {
+    if (!action || !expectedHead || working) {
       return
     }
     setActionError(undefined)
     setWorking(true)
     try {
-      await callScm(client, { kind: 'commit-action', commit: commit.id, action })
+      await callScm(client, { kind: 'commit-action', commit: commit.id, action, expectedHead })
       setAction(undefined)
       onChanged()
     } catch (failure) {
@@ -94,7 +100,7 @@ export function GitGraphDetails({
         <h3 className="min-w-0 break-words text-sm font-medium">{commit.subject}</h3>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="xs">
+            <Button variant="outline" size="xs" disabled={!expectedHead}>
               Commit actions
             </Button>
           </DropdownMenuTrigger>
@@ -108,7 +114,7 @@ export function GitGraphDetails({
               {copy.detach.label}
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={commit.parentIds.length > 1}
+              disabled={!expectedHead?.ref || commit.parentIds.length > 1}
               onSelect={() => {
                 setActionError(undefined)
                 setAction('cherry-pick')
@@ -117,7 +123,7 @@ export function GitGraphDetails({
               {copy['cherry-pick'].label}
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={commit.parentIds.length > 1}
+              disabled={!expectedHead?.ref || commit.parentIds.length > 1}
               onSelect={() => {
                 setActionError(undefined)
                 setAction('revert')
@@ -152,9 +158,11 @@ export function GitGraphDetails({
         <ul className="mt-2">
           {details.compare.entries.map((entry) => (
             <li key={entry.path}>
-              <button
+              <Button
                 type="button"
-                className="flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                variant="ghost"
+                size="xs"
+                className="w-full justify-start px-1 text-left font-normal focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 onClick={() =>
                   setDiff({
                     kind: 'commit-diff',
@@ -169,7 +177,7 @@ export function GitGraphDetails({
                   {entry.path}
                 </span>
                 <span className="text-muted-foreground">{entry.status}</span>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -182,7 +190,7 @@ export function GitGraphDetails({
           onClose={() => setDiff(undefined)}
         />
       )}
-      {action && (
+      {action && expectedHead && (
         <Dialog
           open
           onOpenChange={(open) => {
@@ -196,6 +204,12 @@ export function GitGraphDetails({
               <DialogTitle>{copy[action].label}?</DialogTitle>
               <DialogDescription>
                 {copy[action].description} <code>{commit.displayId}</code> {commit.subject}
+                <span className="mt-1 block">
+                  {expectedHead.ref ? 'Current branch: ' : 'Detached HEAD: '}
+                  <code>
+                    {expectedHead.ref?.slice('refs/heads/'.length) ?? expectedHead.oid?.slice(0, 7)}
+                  </code>
+                </span>
               </DialogDescription>
             </DialogHeader>
             {actionError && (

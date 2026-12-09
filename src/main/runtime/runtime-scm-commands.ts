@@ -1,6 +1,7 @@
 import type { GitScmOperation, GitScmReply } from '../../shared/git-graph-types'
 import { getGitGraphPage } from '../git/git-graph'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git/git-runtime-options'
+import { readGitScmHead } from '../git/git-scm-head'
 import { runGitGraphCommitAction, switchGitScmBranch } from '../git/guarded-scm-mutations'
 import { gitExecFileAsync } from '../git/runner'
 import type { LocalGitProvider } from '../providers/local-git-provider'
@@ -20,18 +21,25 @@ export async function runRuntimeScmOperation(
     case 'graph':
       return { kind: 'graph', page: await getGitGraphPage(cwd, command, options) }
     case 'branches': {
-      const [{ current, branches }, refs] = await Promise.all([
+      const [{ branches }, refs, head] = await Promise.all([
         provider.listLocalBranches(cwd),
         gitExecFileAsync(
           ['for-each-ref', '--format=%(refname:strip=2)%09%(symref)', 'refs/remotes'],
           exec
-        )
+        ),
+        readGitScmHead(cwd, options)
       ])
       const remote = refs.stdout.split('\n').flatMap((line) => {
         const [name, symbolic] = line.split('\t')
         return name && !symbolic ? [name] : []
       })
-      return { kind: 'branches', current, local: branches, remote }
+      return {
+        kind: 'branches',
+        current: head.ref?.slice('refs/heads/'.length) ?? null,
+        head,
+        local: branches,
+        remote
+      }
     }
     case 'details': {
       const compare = await provider.getCommitCompare(cwd, command.commit)
@@ -85,10 +93,16 @@ export async function runRuntimeScmOperation(
       break
     }
     case 'commit-action':
-      await runGitGraphCommitAction(cwd, command.commit, command.action, options)
+      await runGitGraphCommitAction(
+        cwd,
+        command.commit,
+        command.action,
+        command.expectedHead,
+        options
+      )
       break
     case 'switch':
-      await switchGitScmBranch(cwd, command.branch, command.mode, options)
+      await switchGitScmBranch(cwd, command.branch, command.mode, options, command.expectedHead)
       break
   }
   return { kind: 'done' }

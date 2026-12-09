@@ -15,8 +15,13 @@ import { useAppStore } from '@/store'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
 import { getConnectionIdFromState } from '@/lib/connection-owner-resolution'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import type { GitScmReply } from '../../../../../shared/git-graph-types'
+import type { GitScmHead, GitScmReply } from '../../../../../shared/git-graph-types'
 import { refreshGitStatusForWorktree } from '../git-status-refresh'
+
+type BranchPickerSnapshot = Extract<GitScmReply, { kind: 'branches' }> & {
+  client: ScmClient
+  head: GitScmHead
+}
 
 export function ScmBranchPicker({
   client,
@@ -31,7 +36,8 @@ export function ScmBranchPicker({
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [branches, setBranches] = useState<Extract<GitScmReply, { kind: 'branches' }>>()
+  const [snapshot, setSnapshot] = useState<BranchPickerSnapshot>()
+  const branches = snapshot?.client === client ? snapshot : undefined
   const [error, setError] = useState<string>()
   const [working, setWorking] = useState(false)
   const busy = useRef(false)
@@ -43,7 +49,11 @@ export function ScmBranchPicker({
     void callScm(client, { kind: 'branches' }, controller.signal)
       .then((reply) => {
         if (!controller.signal.aborted && reply.kind === 'branches') {
-          setBranches(reply)
+          if (!reply.head) {
+            setError('Update the workspace host to switch branches safely.')
+            return
+          }
+          setSnapshot({ ...reply, client, head: reply.head })
         }
       })
       .catch((failure: unknown) => {
@@ -58,10 +68,10 @@ export function ScmBranchPicker({
     branch: string,
     mode: 'local' | 'remote' | 'create'
   ): Promise<void> => {
-    if (disabled || busy.current) {
+    if (disabled || busy.current || !branches) {
       return
     }
-    if (mode === 'local' && branch === branches?.current) {
+    if (mode === 'local' && branch === branches.current) {
       setOpen(false)
       return
     }
@@ -69,7 +79,7 @@ export function ScmBranchPicker({
     setWorking(true)
     setError(undefined)
     try {
-      await callScm(client, { kind: 'switch', branch, mode })
+      await callScm(client, { kind: 'switch', branch, mode, expectedHead: branches.head })
       setOpen(false)
       onChanged()
     } catch (failure) {
@@ -90,7 +100,7 @@ export function ScmBranchPicker({
         if (!busy.current) {
           if (next) {
             setQuery('')
-            setBranches(undefined)
+            setSnapshot(undefined)
             setError(undefined)
           }
           setOpen(next)
@@ -120,6 +130,13 @@ export function ScmBranchPicker({
             disabled={working}
           />
           <CommandList>
+            {branches && (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                {branches.current
+                  ? `Current branch: ${branches.current}`
+                  : `Detached HEAD: ${branches.head.oid?.slice(0, 7) ?? ''}`}
+              </p>
+            )}
             {!branches && !error && (
               <p role="status" className="p-3 text-xs text-muted-foreground">
                 Loading branches…

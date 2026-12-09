@@ -90,6 +90,7 @@ export const EXECUTION_HOST_METHODS = [
   'git.scm',
   'git.stage',
   'git.status',
+  'git.switchLocalBranch',
   'git.unstage',
   'git.upstreamStatus',
   // Repo-scoped provider calls run where the desktop runs them: on the repo's host, with its login.
