@@ -116,10 +116,23 @@ export type RuntimeMobileSessionAgentTab = {
   agent: StructuredAgentId
   /** Marks a chat tab; sent only to clients declaring the chat identity capability. */
   chatProvider?: true
+  /** The host's structured status row for this chat. Optional: old hosts never send it. */
+  chatStatus?: RuntimeMobileSessionAgentTabStatus
   color?: string | null
   isPinned?: boolean
   isActive: boolean
 }
+
+export type RuntimeMobileSessionAgentTabStatus = Pick<
+  AgentStatusEntry,
+  | 'state'
+  | 'workingMode'
+  | 'interrupted'
+  | 'mainAgent'
+  | 'updatedAt'
+  | 'evidenceObservedAt'
+  | 'structuredHostOwned'
+>
 
 export type RuntimeMobileSessionSnapshotTab =
   | RuntimeMobileSessionTerminalTab
