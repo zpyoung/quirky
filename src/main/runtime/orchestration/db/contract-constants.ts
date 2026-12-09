@@ -21,4 +21,6 @@ export const CURRENT_CONTRACT_VERSION = ORCHESTRATION_CONTRACT_VERSION
 // v42: structured-session Quirky session id columns.
 // v43: stored `session:<id>` addresses respelled `quirky_session_id:<id>`.
 // v44: `runs.workstream_id` and the `workstream_signal` message type.
-export const SCHEMA_VERSION = 44
+// v45: settled worker terminal auto-release deadlines.
+// v46: federated home auto-release deadlines.
+export const SCHEMA_VERSION = 46
