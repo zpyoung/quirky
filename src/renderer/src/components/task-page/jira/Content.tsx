@@ -1,3 +1,4 @@
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
@@ -29,6 +30,7 @@ export function TaskPageJiraContent({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
   const {
     jiraStatus,
     jiraHasWorkspace,
@@ -106,7 +108,12 @@ export function TaskPageJiraContent({
     ) : (
       <div
         style={jiraListGridStyle(jiraColumns)}
-        className="@container flex min-h-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm"
+        className={cn(
+          '@container flex min-h-0 max-h-full flex-col overflow-hidden bg-background',
+          railPage
+            ? 'flex-1'
+            : 'rounded-md rounded-t-none border border-t-0 border-border/50 shadow-sm'
+        )}
       >
         <div className="flex min-h-10 flex-none flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-3 py-1">
           <div className="min-w-0 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">

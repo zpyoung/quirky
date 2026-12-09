@@ -134,7 +134,8 @@ function click(element: Element): void {
 async function renderSection(
   settings: GlobalSettings = { ...getDefaultSettings('/tmp'), pluginSystemEnabled: true },
   updateSettings = vi.fn().mockResolvedValue(undefined),
-  mounted = true
+  mounted = true,
+  railPage = false
 ): Promise<{ root: Root; container: HTMLDivElement; updateSettings: typeof updateSettings }> {
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -143,6 +144,7 @@ async function renderSection(
     root.render(
       <PluginsSettingsSection
         mounted={mounted}
+        railPage={railPage}
         settings={settings}
         updateSettings={updateSettings}
       />
@@ -229,6 +231,34 @@ describe('PluginsSettingsSection lifecycle', () => {
     expect(container.textContent).not.toContain('Older Notes')
     act(() => root.unmount())
     expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('recovers the rail page in place when installed plugins fail to load', async () => {
+    const retryResult = deferred<PluginHostListEntry[]>()
+    installApi({
+      list: vi.fn().mockRejectedValue(new Error('plugin host unavailable')),
+      refresh: vi.fn().mockReturnValue(retryResult.promise)
+    })
+    const { root, container } = await renderSection(undefined, undefined, true, true)
+    try {
+      const heading = container.querySelector('h1')
+      const retry = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Retry'
+      )
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe('Could not load plugins.')
+      expect(container.textContent).not.toContain('No plugins installed yet')
+      if (!retry) {
+        throw new Error('Missing retry action')
+      }
+      act(() => retry.click())
+      expect(retry.disabled).toBe(true)
+      await act(async () => retryResult.resolve([plugin]))
+      expect(container.querySelector('h1')).toBe(heading)
+      expect(container.textContent).toContain('Notes')
+      expect(container.querySelector('[role="alert"]')).toBeNull()
+    } finally {
+      act(() => root.unmount())
+    }
   })
 
   it('persists the feature switch before refreshing discovery', async () => {
