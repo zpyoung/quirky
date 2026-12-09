@@ -90,7 +90,13 @@ describe('createLocalGitObjectQuarantine on a Windows host', () => {
     readRepoCommonDirFromGitMock.mockResolvedValue('/mnt/c/repo/.git')
     seedWslLinkedWorktreeGitRoutingForTests('C:\\wt')
 
-    await expect(envSeenBy('C:\\wt', { wslDistro: 'Ubuntu' })).resolves.toBeUndefined()
+    await expect(envSeenBy('C:\\wt', { wslDistro: 'Ubuntu' })).resolves.toMatchObject({
+      GIT_NO_LAZY_FETCH: '1',
+      GIT_ALLOW_PROTOCOL: ''
+    })
+    await expect(envSeenBy('C:\\wt', { wslDistro: 'Ubuntu' })).resolves.not.toHaveProperty(
+      'GIT_OBJECT_DIRECTORY'
+    )
   })
 })
 

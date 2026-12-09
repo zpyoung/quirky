@@ -135,7 +135,8 @@ describe('getPRForBranch', () => {
       ],
       {
         cwd: '/repo-root',
-        wslDistro: 'Ubuntu'
+        wslDistro: 'Ubuntu',
+        env: expect.objectContaining({ GIT_NO_LAZY_FETCH: '1' })
       }
     )
   })
@@ -226,6 +227,7 @@ describe('getPRForBranch', () => {
       .mockResolvedValueOnce({ stdout: 'merge-base-oid\n' })
       .mockResolvedValueOnce({ stdout: '2\n' })
       .mockRejectedValueOnce({
+        code: 1,
         stdout: 'result-tree-oid\u0000src/conflict.ts\u0000'
       })
 
@@ -261,6 +263,7 @@ describe('getPRForBranch', () => {
         stderr: "error: unknown option `merge-base'"
       })
       .mockRejectedValueOnce({
+        code: 1,
         stdout: 'result-tree-oid\u0000src/conflict.ts\u0000'
       })
 
@@ -278,7 +281,7 @@ describe('getPRForBranch', () => {
         'head-oid',
         'latest-base-oid'
       ],
-      { cwd: '/repo-root' }
+      { cwd: '/repo-root', env: expect.objectContaining({ GIT_NO_LAZY_FETCH: '1' }) }
     )
     expect(gitExecFileAsyncMock).toHaveBeenLastCalledWith(
       [
@@ -290,7 +293,7 @@ describe('getPRForBranch', () => {
         'head-oid',
         'latest-base-oid'
       ],
-      { cwd: '/repo-root' }
+      { cwd: '/repo-root', env: expect.objectContaining({ GIT_NO_LAZY_FETCH: '1' }) }
     )
     expect(pr?.conflictSummary?.files).toEqual(['src/conflict.ts'])
   })
@@ -406,7 +409,7 @@ describe('getPRForBranch', () => {
         'head-oid',
         'latest-base-oid'
       ],
-      { cwd: '/repo-root' }
+      { cwd: '/repo-root', env: expect.objectContaining({ GIT_NO_LAZY_FETCH: '1' }) }
     )
     expect(pr?.mergeable).toBe('CONFLICTING')
     expect(pr?.conflictSummary).toBeUndefined()

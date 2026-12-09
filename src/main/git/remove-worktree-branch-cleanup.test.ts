@@ -228,7 +228,7 @@ branch refs/heads/main
       'git rev-list --ancestry-path --max-count=201 base123..target123': {
         stdout: 'squash123\n'
       },
-      'git show --format= squash123': {
+      'git show --no-show-signature --format= squash123': {
         stdout: 'squash diff\n'
       },
       'git patch-id --stable#2': {
@@ -368,8 +368,8 @@ branch refs/heads/main
       'git rev-list --right-only --merges --count base123...refs/heads/feature/test': {
         stdout: '0\n'
       },
-      'git cherry -v base123 refs/heads/feature/test': {
-        stdout: '- def456 fix: already squash-merged\n'
+      'git cherry base123 refs/heads/feature/test': {
+        stdout: '- def456\n'
       },
       'git update-ref -d refs/heads/feature/test def456': {
         error: new Error('cannot lock ref')
