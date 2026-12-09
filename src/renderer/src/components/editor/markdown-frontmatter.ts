@@ -1,3 +1,4 @@
+import type { Options as RemarkFrontMatterOptions } from 'remark-frontmatter'
 import {
   detectDominantEol,
   restoreEol,
@@ -6,6 +7,8 @@ import {
 } from './markdown-line-endings'
 
 const FRONTMATTER_RE = /^\uFEFF?(---|\+\+\+)\r?\n(?:[\s\S]*?\r?\n)?\1(?:\r?\n|$)/
+// Parsers must accept the same --- (YAML) and +++ (TOML) blocks as FRONTMATTER_RE.
+export const MARKDOWN_FRONT_MATTER_FORMATS: RemarkFrontMatterOptions = ['yaml', 'toml']
 
 export type FrontMatter = {
   /** The full raw front-matter block including delimiters and trailing newline. */

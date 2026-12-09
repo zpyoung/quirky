@@ -7,6 +7,7 @@ import rehypeSlug from 'rehype-slug'
 import remarkBreaks from 'remark-breaks'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkFrontmatter from 'remark-frontmatter'
+import { MARKDOWN_FRONT_MATTER_FORMATS } from './markdown-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import { remarkMarkdownDocLinks } from './markdown-doc-links'
@@ -71,7 +72,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkCjkFriendly,
   remarkGitHubCallouts,
   remarkBreaks,
-  remarkFrontmatter,
+  [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
   remarkMath,
   remarkMarkdownDocLinks
 ]

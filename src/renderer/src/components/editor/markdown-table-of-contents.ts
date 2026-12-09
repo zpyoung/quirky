@@ -1,5 +1,6 @@
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkFrontmatter from 'remark-frontmatter'
+import { MARKDOWN_FRONT_MATTER_FORMATS } from './markdown-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
@@ -143,7 +144,7 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkCjkFriendly)
-    .use(remarkFrontmatter, ['yaml', 'toml'])
+    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
     .parse(markdown)
 
   function visit(node: MarkdownAstNode): void {
