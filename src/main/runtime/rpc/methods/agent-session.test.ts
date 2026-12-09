@@ -125,6 +125,28 @@ describe('agent session RPC methods', () => {
     }
   })
 
+  it.each([
+    ['full-access', 'Paired clients cannot launch an agent with Full access.'],
+    ['unsupported', 'Unknown launch permission mode.']
+  ])('refuses %s before dispatching a paired terminal launch', async (permissionMode, message) => {
+    const runtime = runtimeStub()
+    const dispatcher = new RpcDispatcher({
+      runtime: runtime as unknown as QuirkyRuntimeService,
+      methods: AGENT_SESSION_METHODS
+    })
+    const response = await dispatcher.dispatch(
+      request('terminal.createAgentSession', {
+        clientOperationId: '1752883200000-0123456789abcdef0123456789abcdef',
+        worktree: 'id:worktree-1',
+        agent: 'claude',
+        launchPreferences: { optionValues: { permissionMode } }
+      }),
+      { clientKind: 'runtime', pairedDeviceId: 'device-1' }
+    )
+    expect(response).toMatchObject({ ok: false, error: { code: 'invalid_argument', message } })
+    expect(runtime.createAgentSession).not.toHaveBeenCalled()
+  })
+
   it('keeps automatic authority checkpoint-only', async () => {
     const runtime = runtimeStub()
     const dispatcher = new RpcDispatcher({
