@@ -4,7 +4,7 @@ import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { buildShellCommandFromArgv } from '../../src/shared/tui-agent-startup-shell'
 import { TEST_REPO_PATH_FILE } from './global-setup'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
+import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
 import { expect, test } from './helpers/quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
 import { waitForSessionReady } from './helpers/store'
@@ -55,7 +55,7 @@ test('the same Claude turn writes while Quirky is closed and finishes after rest
     await chatComposer(chat).click()
     await first.page.keyboard.type('Continue this Claude turn across the restart')
     await chatSendButton(chat).click()
-    await expect(chatStopButton(chat)).toBeVisible({ timeout: 30_000 })
+    await expect(chat.getByTitle('Stop (Esc)', { exact: true })).toBeVisible({ timeout: 30_000 })
 
     const startedPattern = /^initialize ([1-9]\d*)\nturn-start \1\n$/
     await expect.poll(readEvents, { timeout: 30_000 }).toMatch(startedPattern)
@@ -81,10 +81,11 @@ test('the same Claude turn writes while Quirky is closed and finishes after rest
     const answer = reopened.getByText('Claude wrote this while Quirky was closed.', { exact: true })
     await expect(answer).toHaveCount(1, { timeout: 30_000 })
     await expect(answer).toBeVisible()
-    await expect(chatStopButton(reopened)).toBeVisible()
+    const stop = reopened.getByTitle('Stop (Esc)', { exact: true })
+    await expect(stop).toBeVisible()
 
     writeFileSync(join(dir, 'finish'), 'finish')
-    await expect(chatStopButton(reopened)).toHaveCount(0, { timeout: 30_000 })
+    await expect(stop).toHaveCount(0, { timeout: 30_000 })
     await expect(answer).toHaveCount(1)
     await expect.poll(readEvents).toBe(`${continued}result ${pid}\n`)
   } finally {
