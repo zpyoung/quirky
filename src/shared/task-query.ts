@@ -244,7 +244,7 @@ export function withQualifier(
 ): string {
   const parsed = parseTaskQuery(rawQuery)
   switch (key) {
-    case 'author':
+    case 'authors':
       parsed.authors = Array.isArray(value) ? value : []
       break
     case 'assignee':

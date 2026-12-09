@@ -30,6 +30,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     linearStatusContextKey,
     checkLinearConnection,
     refreshPreflightStatus,
+    expectedPreflightContextKey,
     jiraStatusContextKey,
     checkJiraConnection,
     providerRuntimeContextKey,
@@ -121,7 +122,6 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
   }, [
     checkJiraConnection,
     checkLinearConnection,
-    expectedPreflightContextKey,
     jiraStatusContextKey,
     jiraStatusReady,
     linearStatusContextKey,
