@@ -11,7 +11,7 @@
       "files": "ファイル",
       "sourceControl": "ソース管理",
       "checks": "チェック",
-      "agentSessions": "エージェントセッション",
+      "agentSessions": "Agent セッション",
       "loops": "ループ",
       "sessionInfo": "セッション情報",
       "ports": "ポート"
