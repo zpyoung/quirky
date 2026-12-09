@@ -209,12 +209,11 @@ export function glabHostnameArgs(
   return connectionId && projectRef?.host ? ['--hostname', projectRef.host] : []
 }
 
-/** Why: only `api`/`auth` define `--hostname`; `mr` and `issue` subcommands reject it (#12193). */
-export function glabHostEnvOptions(
-  projectRef: Pick<ProjectRef, 'host'> | null | undefined,
-  connectionId?: string | null
-): { env?: NodeJS.ProcessEnv } {
-  if (!connectionId || !projectRef?.host) {
+/** Why: `mr` and `issue` subcommands reject `--hostname` (#12193), and a bare `-R` resolves against glab's default host, not the cwd remote; use GITLAB_HOST. */
+export function glabHostEnvOptions(projectRef: Pick<ProjectRef, 'host'> | null | undefined): {
+  env?: NodeJS.ProcessEnv
+} {
+  if (!projectRef?.host) {
     return {}
   }
   return { env: { ...process.env, GITLAB_HOST: projectRef.host } }
