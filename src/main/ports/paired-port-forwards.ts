@@ -1,15 +1,17 @@
 import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connection'
 import type { PortForwardEntry } from '../../shared/ssh-types'
-import { pairedPortForwardDialHost } from '../../shared/port-forward-loopback-host'
+import { loopbackPortForwardDialHost } from '../../shared/port-forward-loopback-host'
 import {
   PortForwardTornDownError,
   SshPortForwardManager
 } from '../ssh/port-forwarding/ssh-port-forward'
-import { assertIpv6LoopbackPortFree } from '../ssh/port-forwarding/local-forward-ipv6-loopback-probe'
+import {
+  addForwardOnFreeLocalPort,
+  assertLoopbackPortFree,
+  registerForwardPortHolder
+} from '../ssh/port-forwarding/forward-local-port-choice'
 import { serializePortForwardChange } from '../ssh/port-forwarding/port-forward-change-queue'
 import { forwardKey, type ForwardMapping } from '../ssh/port-forwarding/saved-port-forward-list'
-import { assertPortNotShadowingListener } from '../runtime/rpc/shadowed-port-probe'
-import { portForwardManager as sshPortForwardManager } from '../ipc/ssh/ssh-ipc-context'
 import { runtimeHostKeyFingerprint } from '../ipc/runtime-environments/runtime-environment-host-key'
 import { PairedPortForwardProvider } from './paired-port-forward-provider'
 import type { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
@@ -33,14 +35,6 @@ import {
   tearDownPairedForwardTunnel
 } from './paired-port-forward-tunnels'
 
-// Loopback answers at once on POSIX, so a short wait also means nothing listens.
-const LOOPBACK_PROBE_TIMEOUT_MS = 150
-// Keep the remote number when free, else the next few; past them, any free port beats a long scan.
-const NEXT_PORT_ATTEMPTS = 20
-const OS_PORT_ATTEMPTS = 5
-// One automatic start at a time: a start that hasn't bound yet leaves its port looking free.
-const AUTOMATIC_FORWARD_START_KEY = 'automatic-forward-start'
-
 type PairedPortForwardsDeps = {
   resolveConnection: (environmentId: string) => Promise<PairedRuntimeConnection>
   onChanged: (environmentId: string) => void
@@ -53,6 +47,7 @@ const manager = new SshPortForwardManager<PairedPortForwardTunnel>(
   { onForwardClosed: (entry) => deps?.onChanged(entry.connectionId) },
   [new PairedPortForwardProvider()]
 )
+registerForwardPortHolder(() => manager.heldLocalPorts())
 
 export function configurePairedPortForwards(next: PairedPortForwardsDeps): void {
   deps = next
@@ -231,92 +226,28 @@ export function restorePairedPortForwards(environmentId: string): Promise<void> 
   })
 }
 
-/** The forward on `preferred.localPort` when nothing here answers there, else the next free port,
- *  else one the OS picks. */
+/** The forward on `preferred.localPort` when nothing here answers there, else the next free port. */
 function addOnFirstFreePort(
   tunnel: PairedPortForwardTunnel,
   preferred: ForwardMapping & { label?: string },
   reserved: ReadonlySet<number> = savedForwardLocalPorts()
 ): Promise<PortForwardEntry> {
-  const add = (localPort: number): Promise<PortForwardEntry> =>
-    manager.addForward(
-      tunnel.environmentId,
-      tunnel,
-      localPort,
-      preferred.remoteHost,
-      preferred.remotePort,
-      preferred.label
-    )
-  return serializePortForwardChange(AUTOMATIC_FORWARD_START_KEY, async () => {
-    const lastCandidate = Math.min(preferred.localPort + NEXT_PORT_ATTEMPTS - 1, 65_535)
-    for (let candidate = preferred.localPort; candidate <= lastCandidate; candidate++) {
-      if (
-        reserved.has(candidate) ||
-        heldByForwardHere(candidate) ||
-        (await loopbackPortAnswers(candidate))
-      ) {
-        continue
-      }
-      try {
-        return await add(candidate)
-      } catch (error) {
-        // Lost races and privileged ports move on to the next number; a dead tunnel stops here.
-        if (!isLocalBindFailure(error)) {
-          throw error
-        }
-      }
-    }
-    return addOnFreeOsPort(add, manager.removeForwardAndWait.bind(manager), reserved)
+  return addForwardOnFreeLocalPort({
+    remotePort: preferred.remotePort,
+    preferredLocalPort: preferred.localPort,
+    add: (localPort) =>
+      manager.addForward(
+        tunnel.environmentId,
+        tunnel,
+        localPort,
+        preferred.remoteHost,
+        preferred.remotePort,
+        preferred.label
+      ),
+    remove: (id) => manager.removeForwardAndWait(id),
+    holdsIpv6Loopback: true,
+    reservedLocalPorts: reserved
   })
-}
-
-/** The OS picks a port free on 127.0.0.1 only; the forward also holds [::1], so a collision there
- *  fails the start. A reserved port, or a collision, picks again. */
-async function addOnFreeOsPort(
-  add: (localPort: number) => Promise<PortForwardEntry>,
-  remove: (id: string) => Promise<unknown>,
-  reserved: ReadonlySet<number>
-): Promise<PortForwardEntry> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const entry = await add(0)
-      if (reserved.has(entry.localPort)) {
-        await remove(entry.id)
-        throw Object.assign(
-          new Error(`Local port ${entry.localPort} is saved for another forward`),
-          { code: 'EADDRINUSE' }
-        )
-      }
-      return entry
-    } catch (error) {
-      if (attempt >= OS_PORT_ATTEMPTS || !isLocalBindFailure(error)) {
-        throw error
-      }
-    }
-  }
-}
-
-const BIND_FAILURE_CODES = new Set(['EADDRINUSE', 'EACCES', 'EADDRNOTAVAIL'])
-const BIND_FAILURE_MESSAGE = /\b(EADDRINUSE|EACCES|EADDRNOTAVAIL)\b/
-
-/** Whether a forward failed to listen here, as opposed to its tunnel failing. */
-function isLocalBindFailure(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false
-  }
-  const code = 'code' in error ? error.code : undefined
-  return (
-    (typeof code === 'string' && BIND_FAILURE_CODES.has(code)) ||
-    BIND_FAILURE_MESSAGE.test(error.message)
-  )
-}
-
-/** Taken without probing: connecting to a forward's own listener would open its remote stream. */
-function heldByForwardHere(port: number): boolean {
-  return (
-    manager.heldLocalPorts().includes(port) ||
-    (sshPortForwardManager?.heldLocalPorts().includes(port) ?? false)
-  )
 }
 
 /** A person disconnected the server: its forwards stop listening here until it reconnects. */
@@ -412,7 +343,7 @@ function retireIdleTunnelAfter(environmentId: string): (error: unknown) => never
 }
 
 function requireLoopbackRemoteHost(remoteHost: string): string {
-  const host = pairedPortForwardDialHost(remoteHost)
+  const host = loopbackPortForwardDialHost(remoteHost)
   if (!host) {
     throw new Error('Only localhost ports on a paired server can be forwarded.')
   }
@@ -421,20 +352,4 @@ function requireLoopbackRemoteHost(remoteHost: string): string {
 
 function forwardChangeKey(environmentId: string): string {
   return `runtime:${environmentId}`
-}
-
-/** Throws EADDRINUSE when a local server already answers on the port: a [::] or [::1] one would take
- *  a browser's localhost first, and macOS lets a 127.0.0.1 bind shadow a 0.0.0.0 one. */
-async function assertLoopbackPortFree(port: number): Promise<void> {
-  await Promise.all([
-    assertIpv6LoopbackPortFree(port),
-    assertPortNotShadowingListener('127.0.0.1', port, LOOPBACK_PROBE_TIMEOUT_MS)
-  ])
-}
-
-async function loopbackPortAnswers(port: number): Promise<boolean> {
-  return assertLoopbackPortFree(port).then(
-    () => false,
-    () => true
-  )
 }

@@ -11,7 +11,14 @@ import {
 } from './ssh-ipc-context'
 import { persistPortForwards } from './ssh-port-forward-persistence'
 import { PortForwardTornDownError } from '../../ssh/port-forwarding/ssh-port-forward'
+import { addForwardOnFreeLocalPort } from '../../ssh/port-forwarding/forward-local-port-choice'
+import { serializePortForwardChange } from '../../ssh/port-forwarding/port-forward-change-queue'
+import { savedForwardLocalPorts } from '../../ports/paired-port-forward-saved'
+import { loopbackPortForwardDialHost } from '../../../shared/port-forward-loopback-host'
 import { broadcastPortForwards, enrichDetected } from './ssh-renderer-broadcast'
+
+// Covers a fresh OpenSSH login through a jump host; past it the click reports a failure.
+const FORWARD_LISTENER_TIMEOUT_MS = 20_000
 
 export function registerSshPortForwardHandlers(): void {
   ipcMain.handle(
@@ -41,6 +48,55 @@ export function registerSshPortForwardHandlers(): void {
       persistPortForwards(args.targetId)
       broadcastPortForwards(getCurrentMainWindow, args.targetId)
       return entry
+    }
+  )
+
+  // The renderer calls this only from a person's click on the host's localhost link or port.
+  ipcMain.handle(
+    'ssh:ensurePortForward',
+    (_event, args: { targetId: string; remotePort: number }) => {
+      const targetId = typeof args?.targetId === 'string' ? args.targetId : ''
+      const remotePort = args?.remotePort
+      if (!targetId || !Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65_535) {
+        throw new Error('Invalid port forward request')
+      }
+      return serializePortForwardChange(`ssh:${targetId}`, async () => {
+        const existing = portForwardManager!
+          .listForwards(targetId)
+          .find(
+            (forward) =>
+              forward.remotePort === remotePort &&
+              loopbackPortForwardDialHost(forward.remoteHost) !== null
+          )
+        if (existing) {
+          return { entry: existing, created: false }
+        }
+        const conn = connectionManager!.getConnection(targetId)
+        if (!conn) {
+          throw new Error(`SSH connection "${targetId}" not found`)
+        }
+        const entry = await addForwardOnFreeLocalPort({
+          remotePort,
+          add: (localPort) =>
+            portForwardManager!.addForward(targetId, conn, localPort, 'localhost', remotePort),
+          remove: (id) => portForwardManager!.removeForwardAndWait(id),
+          // SSH forwards listen on 127.0.0.1 only.
+          holdsIpv6Loopback: false,
+          // Persisting a new forward on a saved one's port would also drop that saved mapping.
+          reservedLocalPorts: savedForwardLocalPorts(),
+          // The caller opens the address next; a slow SSH login must not hand it a port nothing answers yet.
+          listening: {
+            timeoutMs: FORWARD_LISTENER_TIMEOUT_MS,
+            isOpen: (started) =>
+              portForwardManager!
+                .listForwards(targetId)
+                .some((forward) => forward.id === started.id)
+          }
+        })
+        persistPortForwards(targetId)
+        broadcastPortForwards(getCurrentMainWindow, targetId)
+        return { entry, created: true }
+      })
     }
   )
 

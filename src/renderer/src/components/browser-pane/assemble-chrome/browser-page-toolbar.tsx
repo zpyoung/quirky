@@ -2,6 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { useAppStore } from '@/store'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './BrowserAddressBar'
 import { BrowserChromeToolbar } from './browser-chrome-toolbar'
@@ -214,7 +215,7 @@ export function BrowserPageToolbar({
           if (!externalUrl) {
             return
           }
-          void window.api.shell.openUrl(externalUrl)
+          openPageInSystemBrowser(externalUrl, { worktreeId })
         },
         label: translate(
           'auto.components.browser.pane.BrowserPane.0f41bf80c7',

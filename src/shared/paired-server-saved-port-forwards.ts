@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { SavedPortForward } from './ssh-types'
-import { pairedPortForwardDialHost } from './port-forward-loopback-host'
+import { loopbackPortForwardDialHost } from './port-forward-loopback-host'
 
 /** A paired server's forwards, restored when it reconnects. */
 export type PairedServerSavedPortForwards = {
@@ -32,7 +32,7 @@ export function readPairedServerSavedPortForwards(
   const forwards: SavedPortForward[] = []
   for (const candidate of record.data.forwards) {
     const forward = SavedForward.safeParse(candidate)
-    const remoteHost = forward.success ? pairedPortForwardDialHost(forward.data.remoteHost) : null
+    const remoteHost = forward.success ? loopbackPortForwardDialHost(forward.data.remoteHost) : null
     if (forward.success && remoteHost) {
       forwards.push({ ...forward.data, remoteHost })
     }

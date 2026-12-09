@@ -32,6 +32,7 @@ const dependencies: Record<string, Record<string, unknown>> = {
   '../browser/paired-runtime-browser-client-host-runtime': {
     shutdownPairedRuntimeBrowserClientHosts: settled()
   },
+  '../ports/paired-port-forwards': { closeAllPairedPortForwards: settled() },
   '../browser/browser-manager': { browserManager: { setBrowserGuestStateChangedListener: idle() } },
   '../browser/local-ssh-browser-route': { closeAllLocalSshBrowserRoutes: settled() },
   '../codex/codex-state-db-backfill-recovery': { stopCodexStateDbBackfillRecoveries: settled() },

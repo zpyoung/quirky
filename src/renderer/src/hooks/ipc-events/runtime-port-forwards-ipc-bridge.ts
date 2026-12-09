@@ -4,7 +4,7 @@ import { announceRestoredPortForwardMoves } from '../../lib/server-port-forward-
 
 /** Mirrors paired servers' forwards into the store; a renderer reload re-reads the ones main still holds. */
 export function registerRuntimePortForwardsIpcBridge(unsubs: (() => void)[]): void {
-  const api = window.api.runtimeEnvironments.portForwards
+  const api = window.api?.runtimeEnvironments?.portForwards
   if (!api) {
     return
   }

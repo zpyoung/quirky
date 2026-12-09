@@ -5,7 +5,7 @@ import { connectNativeLoopbackTarget } from '../../../browser/browser-network-ex
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/workspace-ports-runtime-capabilities'
 import {
   NetworkPortForwardAttachParams,
-  pairedPortForwardDialHost
+  loopbackPortForwardDialHost
 } from '../../../../shared/port-forward-loopback-host'
 import { defineStreamingMethod } from '../core'
 
@@ -19,7 +19,7 @@ export function connectPairedPortForwardTarget(
   target: Parameters<ConnectTarget>[0],
   connect: ConnectTarget = connectNativeLoopbackTarget
 ): ReturnType<ConnectTarget> {
-  const host = pairedPortForwardDialHost(target.host)
+  const host = loopbackPortForwardDialHost(target.host)
   if (!host) {
     throw new Error('port_forward_destination_not_loopback')
   }

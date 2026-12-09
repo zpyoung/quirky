@@ -12,6 +12,7 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { normalizeExternalBrowserUrl } from '../../../../../shared/browser-url'
 import { resolveBrowserSourceUnifiedTab } from '@/lib/browser-workspace-source-resolution'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
 
@@ -215,7 +216,7 @@ export function BrowserPageContextMenu({
               onClick={() => {
                 const targetUrl = normalizeExternalBrowserUrl(contextMenu.linkUrl!)
                 if (targetUrl) {
-                  void window.api.shell.openUrl(targetUrl)
+                  openPageInSystemBrowser(targetUrl, { worktreeId })
                 }
                 closeMenu()
               }}
@@ -295,7 +296,7 @@ export function BrowserPageContextMenu({
           onClick={() => {
             const targetUrl = normalizeExternalBrowserUrl(contextMenu.pageUrl)
             if (targetUrl) {
-              void window.api.shell.openUrl(targetUrl)
+              openPageInSystemBrowser(targetUrl, { worktreeId })
             }
             closeMenu()
           }}

@@ -90,6 +90,7 @@ const SSH_IPC_CHANNELS = [
   'ssh:needsPassphrasePrompt',
   'ssh:testConnection',
   'ssh:addPortForward',
+  'ssh:ensurePortForward',
   'ssh:updatePortForward',
   'ssh:removePortForward',
   'ssh:listPortForwards',
