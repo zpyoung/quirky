@@ -41,6 +41,20 @@ export const getAdvancedPaneSearchEntries = createLocalizedCatalog((): SettingsS
       ...translateSearchKeyword('auto.components.settings.advanced.search.e61ed8ab33', 'updates'),
       ...translateSearchKeyword('auto.components.settings.advanced.search.a7002e1ac4', 'updater')
     ]
+  },
+  {
+    title: translate('settings.uninstall.title', 'Uninstall Quirky'),
+    description: translate(
+      'settings.uninstall.searchDescription',
+      'Remove agent hooks, the quirky command, the quirky serve server and hooks on SSH hosts.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.uninstall.keywords.uninstall', 'uninstall'),
+      ...translateSearchKeyword('settings.uninstall.keywords.remove', 'remove'),
+      ...translateSearchKeyword('settings.uninstall.keywords.delete', 'delete'),
+      ...translateSearchKeyword('settings.uninstall.keywords.cleanup', 'cleanup'),
+      ...translateSearchKeyword('settings.uninstall.keywords.hooks', 'hooks')
+    ]
   }
 ])
 
@@ -56,6 +70,7 @@ export function getAdvancedSearchEntry() {
   return {
     http1Compatibility: findEntry(
       translate('auto.components.settings.advanced.search.11eea3da72', 'HTTP/1.1 Compatibility')
-    )
+    ),
+    uninstall: findEntry(translate('settings.uninstall.title', 'Uninstall Quirky'))
   } as const
 }

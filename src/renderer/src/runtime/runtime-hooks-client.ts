@@ -28,6 +28,7 @@ export type IssueCommandReadResult = {
   effectiveContent: string | null
   localFilePath: string
   source: 'local' | 'shared' | 'none'
+  localUntracked?: true
 }
 
 export async function checkRuntimeHooks(

@@ -447,6 +447,7 @@
       "savedEnvironment": "Saved value · enter to replace",
       "newEnvironment": "Value",
       "removeEnvironment": "Remove",
+      "environmentUnclosedQuote": "Close the quote to save the environment.",
       "loadingHost": "Loading agent settings…",
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
@@ -500,6 +501,75 @@
     "followSymlinkedDirectoriesDescription": "Search linked folders in Quick Open and expand local linked folders in File Explorer.",
     "accounts": {
       "claudeRemoveFolder": "Quirky deletes this account's Claude folder and its sign-in from this computer. Chat history shared with System default stays. If it is selected, the next Claude you start uses System default."
+    },
+    "uninstall": {
+      "summary": {
+        "hooksIn": "hooks in {{targets}}",
+        "cliCommand": "the {{name}} CLI",
+        "service": "the quirky serve server",
+        "hookScripts": "hook scripts",
+        "nothing": "Nothing outside the app to remove.",
+        "loading": "Checking what Quirky installed…",
+        "stillInUse": "Some Quirky files are still in use, so they stay for now.",
+        "done": "Removed. Delete the app to finish.",
+        "problems_one": "1 item needs you before you delete the app.",
+        "problems_other": "{{count}} items need you before you delete the app."
+      },
+      "loadFailed": "Quirky could not check what it installed.",
+      "title": "Uninstall Quirky",
+      "retry": "Retry",
+      "host": {
+        "ssh": "SSH",
+        "connected": "Connected",
+        "notConnectedRetry": "Not connected. Connect this host, then Retry.",
+        "notConnected": "Not connected."
+      },
+      "hookTargets": {
+        "agents_one": "1 agent",
+        "agents_other": "{{count}} agents",
+        "sshHosts_one": "1 SSH host",
+        "sshHosts_other": "{{count}} SSH hosts"
+      },
+      "rows": {
+        "hooksIn": "Hooks in {{targets}}",
+        "hookScripts": "Hook scripts",
+        "cliCommandSuffix": "CLI on your PATH",
+        "serviceSuffix": "server"
+      },
+      "path": {
+        "codexAccount": "Quirky-managed Codex account",
+        "appData": "Quirky app data"
+      },
+      "stepFailed": "Quirky could not finish this step.",
+      "finishFailed": "Quirky could not do that.",
+      "next": {
+        "macApp": "Quit Quirky, then drag it from Applications to the Trash.",
+        "unknown": "Quit Quirky, then delete the app."
+      },
+      "quit": "Quit Quirky",
+      "agentStatusOff": "Agent status is off. Quirky won't add hooks again unless you turn it on in Settings → Agents.",
+      "tryAgain": "Try again",
+      "keeps": "Projects, worktrees and Quirky settings stay.",
+      "keepsShared": "{{name}} is also installed, so hooks it shares stay too.",
+      "removing": "Removing…",
+      "button": "Uninstall",
+      "uninstalling": "Uninstalling…",
+      "status": {
+        "running": "Removing",
+        "done": "Done",
+        "problem": "Needs attention",
+        "kept": "Kept"
+      },
+      "searchDescription": "Remove agent hooks, the quirky command, the quirky serve server and hooks on SSH hosts.",
+      "keywords": {
+        "uninstall": "uninstall",
+        "remove": "remove",
+        "delete": "delete",
+        "cleanup": "cleanup",
+        "hooks": "hooks"
+      },
+      "groupTitle": "Uninstall",
+      "groupDescription": "Remove what Quirky installed outside its own folder before you delete the app."
     }
   },
   "menu": {
@@ -20771,6 +20841,16 @@
     "alwaysForceDeleteBranchesTooltip": "Applies to branches kept after future workspace deletions."
   },
   "worktree": {
+    "setupTrust": {
+      "createdBranchSkipped": "Setup didn't run: this workspace's branch has different quirky.yaml setup commands than the ones you approved.",
+      "changedAgain": "Setup didn't run: this workspace's quirky.yaml changed again since you reviewed it.",
+      "reviewAction": "Review setup",
+      "hostUnsupported": "Approved. Update Quirky on the workspace host to run setup for an existing workspace.",
+      "runFailed": "Could not start setup.",
+      "branchDiffersTitle": "This workspace's branch has different setup commands",
+      "branchDiffersBody": "The workspace was created, but its setup didn't run: its branch's quirky.yaml differs from what you approved. Run these for this workspace only if you trust {{repo}}.",
+      "branchSetupScript": "Branch's setup script"
+    },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
       "review": "Delete with nested worktrees…",

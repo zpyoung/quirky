@@ -14,6 +14,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { getWorkspaceEditorSshHost } from '@/lib/workspace-editor-ssh-target'
 import { OpenInApplicationIcon } from '@/lib/open-in-app-catalog'
+import type { OpenInApplication } from '../../../../../../shared/ui-chrome-types'
 import { translate } from '@/i18n/i18n'
 import { LocalOnlyMenuHint } from '@/components/local-only-menu-hint'
 import {
@@ -102,7 +103,7 @@ export function SourceControlEntryContextMenu({
   }, [absolutePath, revealOwner])
 
   const handleOpenInApplication = useCallback(
-    (command: string) => {
+    (application: OpenInApplication) => {
       if (!absolutePath) {
         return
       }
@@ -111,7 +112,8 @@ export function SourceControlEntryContextMenu({
         worktreePath: absolutePath,
         ...openInRoute,
         workspace: { workspaceId: currentWorktreeId },
-        command
+        openInApplicationId: application.id,
+        command: application.command
       })
     },
     [absolutePath, currentWorktreeId, openInRoute]
@@ -158,7 +160,7 @@ export function SourceControlEntryContextMenu({
               return (
                 <ContextMenuItem
                   key={application.id}
-                  onSelect={() => handleOpenInApplication(application.command)}
+                  onSelect={() => handleOpenInApplication(application)}
                   disabled={!absolutePath || availability.disabled}
                 >
                   {application.command ? (

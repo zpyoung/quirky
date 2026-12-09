@@ -1,10 +1,12 @@
 // Why: `.quirky/issue-command` is the per-user override; `quirky.yaml` is the tracked project default.
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { loadHooks } from './hooks'
 import { resolveRepoConfigPath } from '../shared/repo-config-paths'
 import type { GitRuntimeOptions } from './git/git-runtime-options'
 import { checkIgnoredPaths } from './git/check-ignored-paths'
+import { gitExecFileAsync } from './git/runner'
+import { gitReadOptionsForWorktree } from './git/git-runtime-options'
 
 type IssueCommandGitOptions = GitRuntimeOptions | (() => GitRuntimeOptions)
 
@@ -25,6 +27,8 @@ export type ResolvedIssueCommand = {
   effectiveContent: string | null
   localFilePath: string
   source: 'local' | 'shared' | 'none'
+  /** Set only once Git confirms the local file is not committed; a committed file came from the repo. */
+  localUntracked?: true
 }
 
 /**
@@ -57,6 +61,18 @@ export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
   }
 }
 
+/** Like `readIssueCommand`, and marks a local override Git does not track as user-owned. */
+export async function readIssueCommandWithTrust(
+  repoPath: string,
+  options: IssueCommandGitOptions = {}
+): Promise<ResolvedIssueCommand> {
+  const result = readIssueCommand(repoPath)
+  if (result.source === 'local' && (await isIssueCommandUntracked(repoPath, options))) {
+    return { ...result, localUntracked: true }
+  }
+  return result
+}
+
 /**
  * Write the per-user issue command override to `{repoRoot}/.quirky/issue-command`.
  * Empty content deletes the override so the shared `quirky.yaml` command applies again.
@@ -87,6 +103,23 @@ export async function writeIssueCommand(
     console.error('[hooks] Failed to write issue command:', err)
     // Why: re-throw so the IPC handler surfaces the write failure to the renderer's .catch().
     throw err
+  }
+}
+
+async function isIssueCommandUntracked(
+  repoPath: string,
+  options: IssueCommandGitOptions
+): Promise<boolean> {
+  const configDir = resolveRepoConfigPath(repoPath, 'dir')
+  const relativePath = `${configDir ? basename(configDir) : QUIRKY_DIR}/${ISSUE_COMMAND_FILENAME}`
+  try {
+    const { stdout } = await gitExecFileAsync(['ls-files', '-z', '--', relativePath], {
+      ...gitReadOptionsForWorktree(repoPath, typeof options === 'function' ? options() : options)
+    })
+    return stdout.trim().length === 0
+  } catch (error) {
+    // Folder workspaces have no Git, so nothing can be committed; any other failure still asks.
+    return error instanceof Error && /not a git repository/i.test(error.message)
   }
 }
 

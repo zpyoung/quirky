@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 const {
   getSpawnArgsForWindowsMock,
   handleMock,
+  inspectLinkedFileMock,
   openPathMock,
   resolveCliCommandMock,
   showItemInFolderMock,
@@ -14,6 +15,7 @@ const {
 } = vi.hoisted(() => ({
   getSpawnArgsForWindowsMock: vi.fn(),
   handleMock: vi.fn(),
+  inspectLinkedFileMock: vi.fn(),
   openPathMock: vi.fn(),
   resolveCliCommandMock: vi.fn(),
   showItemInFolderMock: vi.fn(),
@@ -42,6 +44,10 @@ vi.mock('node:fs/promises', () => ({
   stat: statMock
 }))
 
+vi.mock('./linked-file-inspection', () => ({
+  inspectLinkedFile: inspectLinkedFileMock
+}))
+
 vi.mock('node:child_process', () => ({
   spawn: spawnMock
 }))
@@ -53,6 +59,7 @@ vi.mock('../codex-cli/command', () => ({
 import { EXTERNAL_EDITOR_CLI_COMMAND, registerShellHandlers } from './shell'
 import { resolveExternalEditorLaunchSpec } from '../external-editor-launch'
 import type { SshTarget } from '../../shared/ssh-types'
+import type { OpenInApplication } from '../../shared/ui-chrome-types'
 
 // Why shell:false: hidden launches go through @quirky/process-host, which pins it.
 const HIDDEN_EDITOR_LAUNCH_OPTIONS = expect.objectContaining({
@@ -96,7 +103,10 @@ function createSshTarget(overrides: Partial<SshTarget> = {}): SshTarget {
 }
 
 describe('registerShellHandlers', () => {
-  const settings = { activeRuntimeEnvironmentId: null as string | null }
+  const settings: {
+    activeRuntimeEnvironmentId: string | null
+    openInApplications: OpenInApplication[]
+  } = { activeRuntimeEnvironmentId: null, openInApplications: [] }
   const sshTargets = new Map<string, SshTarget>()
   const store = {
     getSettings: () => settings,
@@ -113,6 +123,7 @@ describe('registerShellHandlers', () => {
     spawnMock.mockReset()
     statMock.mockReset()
     settings.activeRuntimeEnvironmentId = null
+    settings.openInApplications = []
     sshTargets.clear()
     openPathMock.mockResolvedValue('')
     resolveCliCommandMock.mockReturnValue('editor-cli')
@@ -122,6 +133,8 @@ describe('registerShellHandlers', () => {
     }))
     spawnMock.mockReturnValue(createSpawnedProcess())
     statMock.mockResolvedValue({ isDirectory: () => true })
+    inspectLinkedFileMock.mockReset()
+    inspectLinkedFileMock.mockResolvedValue('open')
   })
 
   function getHandler(channel: string): (event: unknown, ...args: unknown[]) => Promise<unknown> {
@@ -287,6 +300,29 @@ describe('registerShellHandlers', () => {
   })
 
   describe('shell:openInExternalEditor', () => {
+    it('launches only editors main resolves from settings or built-ins', async () => {
+      settings.openInApplications = [{ id: 'mine', label: 'Mine', command: 'my-editor --wait' }]
+      const handler = getHandler('shell:openInExternalEditor')
+      const local = { path: resolve('project'), ownerHostId: 'local' }
+
+      for (const request of [
+        { openInApplicationId: 'unknown' },
+        { builtInEditorId: 'unknown' },
+        { command: 'touch /tmp/pwned' }
+      ]) {
+        await expect(handler({}, { ...local, ...request })).resolves.toEqual({
+          ok: false,
+          reason: 'launch-failed'
+        })
+      }
+      expect(spawnMock).not.toHaveBeenCalled()
+
+      await expect(handler({}, { ...local, openInApplicationId: 'mine' })).resolves.toEqual({
+        ok: true
+      })
+      expect(spawnMock).toHaveBeenCalledTimes(1)
+    })
+
     it('rejects relative paths', async () => {
       const handler = getHandler('shell:openInExternalEditor')
 
@@ -360,13 +396,14 @@ describe('registerShellHandlers', () => {
       expect(openPathMock).not.toHaveBeenCalled()
     })
 
-    it('uses a provided launcher command', async () => {
+    it('uses a saved launcher command', async () => {
+      settings.openInApplications = [{ id: 'mine', label: 'Mine', command: 'custom-editor' }]
       resolveCliCommandMock.mockReturnValueOnce('custom-editor')
       const workspacePath = resolve('workspace')
       const handler = getHandler('shell:openInExternalEditor')
 
       await expect(
-        handler({}, { path: workspacePath, command: 'custom-editor', ownerHostId: 'local' })
+        handler({}, { path: workspacePath, openInApplicationId: 'mine', ownerHostId: 'local' })
       ).resolves.toEqual({
         ok: true
       })
@@ -461,12 +498,13 @@ describe('registerShellHandlers', () => {
     })
 
     it('runs compound shell commands through the platform shell', async () => {
+      settings.openInApplications = [{ id: 'typora', label: 'Typora', command: 'open -a "Typora"' }]
       const filePath = normalize(resolve('note.md'))
       const handler = getHandler('shell:openInExternalEditor')
       const launchSpec = resolveExternalEditorLaunchSpec('open -a "Typora"', filePath)
 
       await expect(
-        handler({}, { path: filePath, command: 'open -a "Typora"', ownerHostId: 'local' })
+        handler({}, { path: filePath, openInApplicationId: 'typora', ownerHostId: 'local' })
       ).resolves.toEqual({
         ok: true
       })
@@ -723,25 +761,23 @@ describe('registerShellHandlers', () => {
     it('does not open non-file URIs', async () => {
       const handler = getHandler('shell:openFileUri')
 
-      await expect(handler({}, 'https://example.com/file.md', 'local')).resolves.toBeUndefined()
+      await expect(handler({}, 'https://example.com/file.md', 'local')).resolves.toBe('failed')
       expect(openPathMock).not.toHaveBeenCalled()
     })
 
     it('does not open remote file URIs', async () => {
       const handler = getHandler('shell:openFileUri')
 
-      await expect(handler({}, 'file://server/share/file.md', 'local')).resolves.toBeUndefined()
+      await expect(handler({}, 'file://server/share/file.md', 'local')).resolves.toBe('failed')
       expect(openPathMock).not.toHaveBeenCalled()
     })
 
-    it('swallows host launcher failures for file URIs', async () => {
+    it('reports host launcher failures for file URIs', async () => {
       openPathMock.mockRejectedValueOnce(new Error('launcher unavailable'))
       const filePath = resolve('note.md')
       const handler = getHandler('shell:openFileUri')
 
-      await expect(
-        handler({}, pathToFileURL(filePath).toString(), 'local')
-      ).resolves.toBeUndefined()
+      await expect(handler({}, pathToFileURL(filePath).toString(), 'local')).resolves.toBe('failed')
       expect(openPathMock).toHaveBeenCalledWith(normalize(filePath))
     })
   })
@@ -795,6 +831,39 @@ describe('registerShellHandlers', () => {
         ok: true
       })
       expect(spawnMock).toHaveBeenCalledTimes(1)
+    })
+  })
+  describe('linked file opens', () => {
+    const scriptPath = '/x/run.sh'
+    const scriptUri = 'file:///x/run.sh'
+
+    it.each([
+      ['open', 'opened', true],
+      ['reveal', 'revealed', true],
+      ['view-as-text', 'open-in-editor', true]
+    ] as const)('maps %s to %s for Markdown links', async (action, uriResult, pathResult) => {
+      inspectLinkedFileMock.mockResolvedValue(action)
+
+      await expect(getHandler('shell:openFileUri')({}, scriptUri, 'local')).resolves.toBe(uriResult)
+      await expect(getHandler('shell:openFilePath')({}, scriptPath, 'local')).resolves.toBe(
+        pathResult
+      )
+      // Only plain documents reach the OS default app; scripts never do.
+      expect(openPathMock).toHaveBeenCalledTimes(action === 'open' ? 2 : 0)
+      // A path open has no editor to fall back on, so scripts are revealed there.
+      expect(showItemInFolderMock).toHaveBeenCalledTimes(
+        action === 'reveal' ? 2 : action === 'view-as-text' ? 1 : 0
+      )
+    })
+
+    it('refuses non-local owners and remote file URIs before inspecting', async () => {
+      const handler = getHandler('shell:openFileUri')
+
+      await expect(handler({}, scriptUri, 'ssh:ssh-1')).resolves.toBe('failed')
+      await expect(handler({}, 'file://server/share/run.sh', 'local')).resolves.toBe('failed')
+      await expect(handler({}, 'https://example.com/run.sh', 'local')).resolves.toBe('failed')
+      expect(inspectLinkedFileMock).not.toHaveBeenCalled()
+      expect(openPathMock).not.toHaveBeenCalled()
     })
   })
 })

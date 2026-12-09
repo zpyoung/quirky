@@ -26,6 +26,7 @@ export const hooksApi = {
     effectiveContent: string | null
     localFilePath: string
     source: 'local' | 'shared' | 'none'
+    localUntracked?: true
   }> => ipcRenderer.invoke('hooks:readIssueCommand', args),
 
   writeIssueCommand: (args: {

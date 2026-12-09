@@ -2256,6 +2256,9 @@
         "SetupScriptPromptCard": {
           "dcaa645da5": "ok"
         },
+        "SetupScriptPromptCardViews": {
+          "96a7f4198c": "Save local setup"
+        },
         "SidebarFilter": {
           "638a2d221d": "Hide sleeping"
         },
@@ -4181,6 +4184,18 @@
         "runAdministratorHelp": "Administrator guide",
         "standardStatus": "Standard user",
         "unknownAdministrator": "Unable to determine"
+      }
+    },
+    "uninstall": {
+      "hookTargets": {
+        "agents_one": "1 agent",
+        "agents_other": "{{count}} agents",
+        "sshHosts_one": "1 SSH host",
+        "sshHosts_other": "{{count}} SSH hosts"
+      },
+      "summary": {
+        "problems_one": "1 item needs you before you delete the app.",
+        "problems_other": "{{count}} items need you before you delete the app."
       }
     }
   },
