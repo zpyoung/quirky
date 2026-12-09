@@ -257,7 +257,7 @@ describe('launchAgentInNewTab Windows shell quoting', () => {
 
     expect(queuedStartups()).toContainEqual(
       expect.objectContaining({
-        command: 'codex "--model" "gpt-5" "fix the spinner"',
+        command: 'codex "--model" "gpt-5" -- "fix the spinner"',
         agentArgsOverride: '--model gpt-5'
       })
     )

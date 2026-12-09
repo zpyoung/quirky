@@ -231,7 +231,8 @@ describe('buildDashboardSnapshot folder workspaces', () => {
       [PANE_KEY]: {
         ...entry(),
         state: 'done',
-        sessionBoundary: true
+        sessionBoundary: true,
+        stateHistory: [{ state: 'working', prompt: 'Review the docs', startedAt: NOW - 120_000 }]
       }
     }
 
