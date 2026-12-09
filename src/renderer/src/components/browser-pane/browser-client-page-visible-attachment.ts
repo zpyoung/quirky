@@ -122,10 +122,18 @@ function showRetainedHost(host: HTMLDivElement, container: HTMLElement): () => v
   host.inert = false
   host.removeAttribute('aria-hidden')
   applyRetainedHostPointerEvents(host, true, isWebviewDragPassthroughActive())
+  const scroller = container.closest('[data-browser-page-scroller]')
   let appliedBounds = ''
   const syncViewport = (): void => {
     const bounds = container.getBoundingClientRect()
-    const next = `${bounds.left}|${bounds.top}|${bounds.width}|${bounds.height}`
+    const clip = scroller?.getBoundingClientRect()
+    const top = clip ? Math.max(0, clip.top - bounds.top) : 0
+    const right = clip ? Math.max(0, bounds.right - clip.right) : 0
+    const bottom = clip ? Math.max(0, bounds.bottom - clip.bottom) : 0
+    const left = clip ? Math.max(0, clip.left - bounds.left) : 0
+    const clipPath =
+      top || right || bottom || left ? `inset(${top}px ${right}px ${bottom}px ${left}px)` : ''
+    const next = `${bounds.left}|${bounds.top}|${bounds.width}|${bounds.height}|${clipPath}`
     if (next === appliedBounds) {
       return
     }
@@ -134,7 +142,8 @@ function showRetainedHost(host: HTMLDivElement, container: HTMLElement): () => v
       left: `${bounds.left}px`,
       top: `${bounds.top}px`,
       width: `${bounds.width}px`,
-      height: `${bounds.height}px`
+      height: `${bounds.height}px`,
+      clipPath
     })
   }
   const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncViewport)
@@ -168,6 +177,7 @@ function hideRetainedHost(host: HTMLDivElement): void {
     top: '0',
     width: '1px',
     height: '1px',
+    clipPath: '',
     pointerEvents: 'none'
   })
 }

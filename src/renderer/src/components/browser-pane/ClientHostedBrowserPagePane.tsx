@@ -1,4 +1,4 @@
-import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserPageFeedbackBadge } from './assemble-chrome/browser-page-feedback-badge'
 import { useBrowserAgentCursor } from './agent-cursor/use-browser-agent-cursor'
 import { BrowserLinkStatusBubble } from './assemble-chrome/browser-link-status-bubble'
@@ -21,11 +21,11 @@ import { watchBrowserClientPageGuestLoss } from './host-guest/browser-client-pag
 import { useRestoredClientHostedRecoveryWindow } from './restored-client-hosted-recovery-window'
 import { useClientHostedBrowserAnnotate } from './annotate/use-client-hosted-browser-annotate'
 import BrowserFind from './assemble-chrome/BrowserFind'
-import { BrowserNavigationControlRow } from './assemble-chrome/browser-navigation-control-row'
-import { BrowserAnnotateSplitButton } from './assemble-chrome/browser-annotate-split-button'
+import { BrowserChromeToolbar } from './assemble-chrome/browser-chrome-toolbar'
+import { BrowserPageStateChips } from './assemble-chrome/browser-address-chips'
+import { BrowserReloadControl } from './assemble-chrome/browser-reload-control'
 import BrowserAddressBar from './assemble-chrome/BrowserAddressBar'
 import { BrowserToolbarMenu } from './assemble-chrome/BrowserToolbarMenu'
-import type { BrowserChromeOverflowMenuProps } from './assemble-chrome/browser-chrome-toolbar'
 import { BrowserPageContextMenu } from './assemble-chrome/browser-page-context-menu'
 import { useClientHostedBrowserProfileId } from './use-client-hosted-browser-profile-id'
 import { useBrowserPageChromeFocus } from './assemble-chrome/use-browser-page-chrome-focus'
@@ -51,7 +51,16 @@ import {
   toDisplayUrl
 } from './describe-page/browser-page-url-display'
 import type { ClientHostedBrowserPagePaneProps } from './describe-page/browser-page-types'
-import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from './host-guest/browser-page-viewport'
+import {
+  applyViewportPresetSizeStyles,
+  BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME,
+  readBrowserPageViewportScrollState
+} from './host-guest/browser-page-viewport'
+import { useBrowserPageViewportScrollReporting } from './host-guest/use-browser-page-viewport-scroll-reporting'
+import {
+  browserViewportPresetToOverride,
+  getBrowserViewportPreset
+} from '../../../../shared/browser-viewport-presets'
 import { BrowserDevToolsDock } from './devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from './devtools-dock/browser-devtools-docked-pages'
 
@@ -67,8 +76,8 @@ export function ClientHostedBrowserPagePane({
   onSetUrl
 }: ClientHostedBrowserPagePaneProps): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null)
-  const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const deferredMenuActionRef = useRef<(() => void) | null>(null)
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const viewportPresetId = browserTab.viewportPresetId ?? null
   const browserProfileId = useClientHostedBrowserProfileId(browserTab.id)
   const devToolsPageFlex = useBrowserDevToolsDockPageFlex(browserTab.id)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
@@ -189,6 +198,47 @@ export function ClientHostedBrowserPagePane({
   })
 
   useLayoutEffect(() => {
+    const content = viewportRef.current
+    if (scroller && content) {
+      applyViewportPresetSizeStyles(
+        { scroller, content },
+        getBrowserViewportPreset(viewportPresetId)
+      )
+    }
+  }, [scroller, viewportPresetId])
+  useBrowserPageViewportScrollReporting(browserTab.id, scroller, viewportPresetId)
+  useEffect(() => {
+    return scroller
+      ? window.api.ui.onScrollBrowserPage?.((event) => {
+          if (event.browserPageId === browserTab.id) {
+            scroller.scrollLeft += event.deltaX
+            scroller.scrollTop += event.deltaY
+          }
+        })
+      : undefined
+  }, [browserTab.id, scroller])
+
+  const applyGuestViewport = useEffectEvent((afterNavigation: boolean) => {
+    const preset = getBrowserViewportPreset(viewportPresetId)
+    if (!preset && !afterNavigation) {
+      return
+    }
+    void window.api.browser
+      .setViewportOverride({
+        browserPageId: browserTab.id,
+        override: preset ? browserViewportPresetToOverride(preset) : null
+      })
+      .then(() => {
+        if (scroller?.isConnected) {
+          window.api.browser.reportViewportScrollState?.({
+            browserPageId: browserTab.id,
+            state: readBrowserPageViewportScrollState(scroller)
+          })
+        }
+      })
+  })
+
+  useLayoutEffect(() => {
     const viewport = viewportRef.current
     // Wait for host adoption before attaching an optimistic page the registry has not seen.
     if (
@@ -249,6 +299,7 @@ export function ClientHostedBrowserPagePane({
     let hasCommittedNavigation =
       !isBlankBrowserUrl(attachedMetadata.url) && !isChromiumErrorPage(attachedMetadata.url)
     webviewRef.current = webview
+    applyGuestViewport(false)
     setAttachmentError(null)
     const unbindAnnotationDocument = bindAnnotationGuest(webview, attachedMetadata.url)
     // Reconcile restored failures once; failed navigations this session may never commit a URL.
@@ -345,6 +396,7 @@ export function ClientHostedBrowserPagePane({
         updatePageStateFromGuest(browserTab.id, { loading: false, loadError })
       }
     )
+    const onDomReady = () => applyGuestViewport(true)
     const cleanupGuest = (): void => {
       webview.removeEventListener('did-start-navigation', onStart)
       webview.removeEventListener('did-stop-loading', syncNavigation)
@@ -352,6 +404,7 @@ export function ClientHostedBrowserPagePane({
       webview.removeEventListener('did-navigate-in-page', syncNavigation)
       webview.removeEventListener('page-title-updated', syncNavigation)
       webview.removeEventListener('did-fail-load', onFailLoad)
+      webview.removeEventListener('dom-ready', onDomReady)
       unbindAnnotationDocument()
       guestLoss.dispose()
       publisher.dispose()
@@ -365,6 +418,7 @@ export function ClientHostedBrowserPagePane({
     webview.addEventListener('did-navigate-in-page', syncNavigation)
     webview.addEventListener('page-title-updated', syncNavigation)
     webview.addEventListener('did-fail-load', onFailLoad)
+    webview.addEventListener('dom-ready', onDomReady)
     syncNavigation()
     // Resume navigation submitted before host adoption.
     const deferredUrl = consumeBrowserPageDeferredNavigation(browserTab.id)
@@ -385,20 +439,6 @@ export function ClientHostedBrowserPagePane({
   // Why the unrecovered case reads not-loading: nothing is coming, and a loading cue nobody
   // will ever stop is the one state this pane must not sit in.
   const loading = !restoredPageUnrecovered && (placement === null || browserTab.loading)
-  const overflowMenu: BrowserChromeOverflowMenuProps = {
-    triggerRef: menuTriggerRef,
-    deferUntilClose: (action) => {
-      deferredMenuActionRef.current = action
-    },
-    onMenuCloseAutoFocus: (event) => {
-      const action = deferredMenuActionRef.current
-      deferredMenuActionRef.current = null
-      if (action) {
-        event.preventDefault()
-        action()
-      }
-    }
-  }
 
   return (
     <div
@@ -415,7 +455,7 @@ export function ClientHostedBrowserPagePane({
         onReload={() => reload.reloadWebviewOrRecoverGuest(false)}
       />
       <div data-contextual-tour-target="client-hosted-browser-controls">
-        <BrowserNavigationControlRow
+        <BrowserChromeToolbar
           controls={{
             canGoBack: browserTab.canGoBack,
             canGoForward: browserTab.canGoForward,
@@ -442,45 +482,75 @@ export function ClientHostedBrowserPagePane({
                   presentation="client-hosted"
                 />
               }
+              trailing={
+                <BrowserPageStateChips
+                  browserPageId={browserTab.id}
+                  url={browserTab.url}
+                  viewportPresetId={viewportPresetId}
+                  isActive={isActive}
+                />
+              }
               loading={loading}
               loadFailed={browserTab.loadError !== null}
             />
           }
-          reloadLabel={reload.reloadButtonLabel}
-          reloadShowsStop={reload.reloadButtonLabelKind === 'stop'}
-        >
-          <BrowserAnnotateSplitButton {...tools} compact showTourAnchors={false} />
-          <BrowserToolbarMenu
-            currentProfileId={browserProfileId}
-            workspaceId={workspaceId}
-            worktreeId={worktreeId}
-            browserPageId={browserTab.id}
-            viewportPresetId={browserTab.viewportPresetId ?? null}
-            onDestroyWebview={() => {}}
-            isActive={isActive}
-            isBlankTab={showNewTab}
-            pageActions={{
-              onFind: () => setFindOpen(true),
-              onHardReload: () => reload.runReloadTrigger('hard-reload'),
-              onOpenDevTools: () =>
-                void window.api.browser.openDevTools({ browserPageId: browserTab.id }),
-              onOpenExternal: showNewTab
-                ? null
-                : () => void window.api.shell.openUrl(browserTab.url)
-            }}
-            clientHostEnvironmentId={runtimeEnvironmentId}
-            overflow={overflowMenu}
-          />
-        </BrowserNavigationControlRow>
+          reloadControl={
+            <BrowserReloadControl
+              menuOpen={reload.reloadMenuOpen}
+              onMenuOpenChange={reload.setReloadMenuOpen}
+              label={reload.reloadButtonLabel}
+              showStop={reload.reloadButtonLabelKind === 'stop'}
+              showShortcutHint={reload.reloadButtonLabelKind === 'reload'}
+              reloadShortcut={reload.reloadShortcut}
+              hardReloadShortcut={reload.hardReloadShortcut}
+              onPrimary={() => reload.runReloadTrigger('button')}
+              onReload={() => reload.runReloadTrigger('reload')}
+              onHardReload={() => reload.runReloadTrigger('hard-reload')}
+            />
+          }
+          elementTools={tools.tools}
+          markup={tools.markup}
+          notes={tools.notes}
+          overflowMenu={(overflow) => (
+            <BrowserToolbarMenu
+              currentProfileId={browserProfileId}
+              workspaceId={workspaceId}
+              worktreeId={worktreeId}
+              browserPageId={browserTab.id}
+              viewportPresetId={viewportPresetId}
+              onDestroyWebview={() => {}}
+              isActive={isActive}
+              isBlankTab={showNewTab}
+              pageActions={{
+                onFind: () => setFindOpen(true),
+                onHardReload: () => reload.runReloadTrigger('hard-reload'),
+                onOpenDevTools: () =>
+                  void window.api.browser.openDevTools({ browserPageId: browserTab.id }),
+                onOpenExternal: showNewTab
+                  ? null
+                  : () => void window.api.shell.openUrl(browserTab.url)
+              }}
+              clientHostEnvironmentId={runtimeEnvironmentId}
+              overflow={overflow}
+            />
+          )}
+        />
       </div>
       {banner}
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
-          ref={viewportRef}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
           style={devToolsPageFlex === null ? undefined : { flex: devToolsPageFlex }}
         >
-          {overlays}
+          <div
+            ref={setScroller}
+            data-browser-page-scroller=""
+            className="scrollbar-sleek absolute inset-0 overflow-hidden"
+          >
+            <div ref={viewportRef} className="relative mx-auto h-full w-full">
+              {overlays}
+            </div>
+          </div>
           <BrowserPageFeedbackBadge ref={zoom.feedbackBadgeRef} />
           <BrowserFind
             browserPageId={browserTab.id}
