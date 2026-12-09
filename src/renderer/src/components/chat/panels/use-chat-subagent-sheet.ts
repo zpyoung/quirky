@@ -27,7 +27,9 @@ export function useChatSubagentSheet(
     () => ({
       details,
       open(id: string, source: HTMLElement) {
-        if (!source.closest('[data-chat-subagent-sheet]')) opener.current = source
+        if (!source.closest('[data-chat-subagent-sheet]')) {
+          opener.current = source
+        }
         select(id)
       }
     }),
@@ -35,13 +37,19 @@ export function useChatSubagentSheet(
   )
   const id = selected?.scope === scope ? selected.id : undefined
   const entry = id === undefined ? undefined : (roster.get(id)?.entry ?? details.get(id)?.entry)
-  if (selected && entry === undefined) setSelected(null)
+  if (selected && entry === undefined) {
+    setSelected(null)
+  }
   const shown = entry !== undefined
   const entries = useMemo(() => {
-    if (!shown) return NO_ENTRIES
+    if (!shown) {
+      return NO_ENTRIES
+    }
     const all = [...roster.values()].map((row) => row.entry)
     for (const [id, detail] of details) {
-      if (detail.entry && !roster.has(id)) all.push(detail.entry)
+      if (detail.entry && !roster.has(id)) {
+        all.push(detail.entry)
+      }
     }
     return all
   }, [shown, roster, details])

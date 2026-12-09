@@ -53,8 +53,9 @@ export function ChatSubagentSheet({
   const back = useRef<HTMLButtonElement>(null)
   const activeId = entry?.id
   useLayoutEffect(() => {
-    if (activeId && document.activeElement === document.body)
+    if (activeId && document.activeElement === document.body) {
       back.current?.focus({ preventScroll: true })
+    }
   }, [activeId])
   const messages = details?.messages ?? []
   const parentId = details?.parentId
@@ -81,7 +82,9 @@ export function ChatSubagentSheet({
       modal={false}
       open={entry !== undefined}
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open) {
+          onClose()
+        }
       }}
     >
       {entry && (
@@ -93,7 +96,9 @@ export function ChatSubagentSheet({
         data-chat-subagent-sheet=""
         aria-describedby={undefined}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' || /^[1-9]$/.test(event.key)) event.stopPropagation()
+          if (event.key === 'Escape' || /^[1-9]$/.test(event.key)) {
+            event.stopPropagation()
+          }
         }}
         className="absolute max-h-[85%] min-h-[40%] rounded-t-xl border-border bg-card text-card-foreground shadow-floating backdrop-blur-none motion-reduce:animate-none dark:bg-card dark:shadow-floating"
         onOpenAutoFocus={(event) => {
@@ -203,7 +208,9 @@ export function ChatSubagentSheet({
                         .trim()
                     : ''
                 const calls = message.blocks.filter(isToolCallBlock)
-                if (!text && calls.length === 0) return null
+                if (!text && calls.length === 0) {
+                  return null
+                }
                 return (
                   <div key={message.id} className="space-y-1">
                     {text && (

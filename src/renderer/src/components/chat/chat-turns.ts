@@ -320,7 +320,9 @@ export function projectChatTurns(
       const sourceBlocks = item.body.blocks
       const blocks = singleSubagent
         ? sourceBlocks.filter((block) => {
-            if (block.type !== 'text') return true
+            if (block.type !== 'text') {
+              return true
+            }
             const { label } = singleSubagent
             return (
               block.text !== `Kicked off subagent ${label}` &&

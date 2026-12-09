@@ -112,7 +112,9 @@ export function AgentsCard({
   const showsRows = !folded || open
   const cardRef = useWatchedCard(watch, showsRows ? agentIds : NONE)
   const context = useContext(ChatSubagentDetailsContext)
-  if (agentIds.length === 0) return null
+  if (agentIds.length === 0) {
+    return null
+  }
   const entries = agentIds.map(
     (id) =>
       roster.get(id)?.entry ??

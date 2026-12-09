@@ -68,7 +68,9 @@ export function AgentDock({
   )
   const expanded = order !== null
   if (!summary || (!summary.visible && !expanded)) {
-    if (expanded) setOrder(null)
+    if (expanded) {
+      setOrder(null)
+    }
     return null
   }
   const { rows, workerCount, subagentCount, attention, failures, unavailable } = summary

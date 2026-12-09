@@ -55,7 +55,9 @@ export function indexNativeChatSubagentDetails(
     rows.push(message)
     for (const block of message.blocks) {
       for (const child of namedSubagents(block)) {
-        if (child.id === message.agentId) continue
+        if (child.id === message.agentId) {
+          continue
+        }
         const nested = (held.children ??= new Set())
         nested.add(child.id)
         const known = byId.get(child.id)

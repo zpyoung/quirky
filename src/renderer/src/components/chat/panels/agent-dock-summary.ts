@@ -37,7 +37,9 @@ export function dockSummary(
       key: JSON.stringify(['worker', worker.hostId, worker.paneKey]),
       worker
     })
-    if (worker.phase === 'needs-you') attention++
+    if (worker.phase === 'needs-you') {
+      attention++
+    }
     visible ||= worker.phase === 'needs-you' || worker.phase === 'working'
   }
   for (const { entry, rosterItemId, rosterRevision } of roster.values()) {
@@ -48,7 +50,9 @@ export function dockSummary(
           entry.id,
           entry.settledAt ?? entry.startedAt ?? rosterRevision
         ])
-        if (dismissed.has(failure)) continue
+        if (dismissed.has(failure)) {
+          continue
+        }
         failures.push(failure)
         visible = true
         break
@@ -65,7 +69,9 @@ export function dockSummary(
     }
     rows.push({ kind: 'subagent', key: `subagent:${entry.id}`, entry })
   }
-  if (!rows.length) return null
+  if (!rows.length) {
+    return null
+  }
   rows.sort((a, b) => priority(a) - priority(b))
   return {
     rows,
