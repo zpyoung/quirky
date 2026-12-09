@@ -29,9 +29,10 @@ it('runs classic and module workers at their original URLs with real Chromium au
       expect(result[type]).toMatchObject({
         hidden: true,
         extensionCanReadShim: true,
+        allowed: 200,
         externalCanReadPublic: true,
         externalCanReadShim: false,
-        opaque: { origin: 'null', result: 'refused' },
+        opaque: { origin: 'null', result: 403 },
         result: {
           workerUrl: `chrome-extension://${result.id}/scripts/background.js`,
           workerManifestPath: 'scripts/background.js',
@@ -46,6 +47,7 @@ it('runs classic and module workers at their original URLs with real Chromium au
           node: 'undefined'
         }
       })
+      expect([403, 'refused']).toContain(result[type].externalApi)
     }
   } finally {
     await rm(root, { recursive: true, force: true })

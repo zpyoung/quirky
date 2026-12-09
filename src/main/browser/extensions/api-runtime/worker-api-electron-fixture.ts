@@ -135,15 +135,27 @@ async function exercise(
     if (!shim) {
       throw new Error('Prepared worker did not load a private shim')
     }
+    const shimSource = await readFile(join(extension.path, shim), 'utf8')
+    const token = /"token":"([\da-f]{64})"/.exec(shimSource)?.[1]
+    if (!token) {
+      throw new Error('Prepared shim did not contain a worker credential')
+    }
+    // Send the same valid credential from every origin so these refusals exercise Chromium
+    // provenance, not the independent request schema or token guard.
+    const body = JSON.stringify({ token, method: 'tabs.query', args: [{}] })
+    const fetchApi =
+      `fetch(${JSON.stringify(EXTENSION_WORKER_CALL)}, {method: 'POST', body: ${JSON.stringify(body)}})` +
+      `.then(r => r.status, () => 'refused')`
     const path = JSON.stringify(`${origin}${shim}`)
     await window.loadURL(`${origin}/regular.html`)
     const extensionCanReadShim: unknown = await window.webContents.executeJavaScript(
       `fetch(${path}).then(r => r.ok, () => false)`
     )
+    const allowed: unknown = await window.webContents.executeJavaScript(fetchApi)
     await window.loadURL(`${origin}/sandbox.html`)
     const opaque: unknown = await window.webContents.executeJavaScript(`(async () => ({
       origin: self.origin,
-      result: await fetch(${JSON.stringify(EXTENSION_WORKER_CALL)}, {method: 'POST', body: '{}'}).then(r => r.status, () => 'refused')
+      result: await ${fetchApi}
     }))()`)
     await window.loadURL(webOrigin)
     const externalCanReadPublic: unknown = await window.webContents.executeJavaScript(
@@ -152,11 +164,14 @@ async function exercise(
     const externalCanReadShim: unknown = await window.webContents.executeJavaScript(
       `fetch(${path}).then(r => r.ok, () => false)`
     )
+    const externalApi: unknown = await window.webContents.executeJavaScript(fetchApi)
     return {
       result,
       extensionCanReadShim,
+      allowed,
       externalCanReadPublic,
       externalCanReadShim,
+      externalApi,
       opaque,
       hidden: !window.isVisible()
     }
