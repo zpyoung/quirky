@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeServeModeArgv } from '../main/startup/serve-mode-argv'
-import { getServeOptions } from '../main/startup/serve-options'
 import { BOOLEAN_FLAGS } from './args'
 import { SERVE_COMMAND_SPECS } from './specs/serve'
 
