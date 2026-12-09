@@ -21,14 +21,16 @@ vi.mock('os', () => ({
   homedir: () => '/home/testuser'
 }))
 
-vi.mock('ssh2', () => {
+vi.mock('./ssh2-module-load', () => {
   class MockBaseAgent {}
   return {
-    BaseAgent: MockBaseAgent,
-    createAgent: (...args: unknown[]) => mocks.createAgent(...args),
-    utils: {
-      parseKey: (...args: unknown[]) => mocks.parseKey(...args)
-    }
+    loadSsh2: () => ({
+      BaseAgent: MockBaseAgent,
+      createAgent: (...args: unknown[]) => mocks.createAgent(...args),
+      utils: {
+        parseKey: (...args: unknown[]) => mocks.parseKey(...args)
+      }
+    })
   }
 })
 

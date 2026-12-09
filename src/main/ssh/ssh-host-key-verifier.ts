@@ -56,6 +56,8 @@ export type HostKeyVerifierDeps = {
   isCurrentAttempt?: () => boolean
 }
 
+let defaultServerHostKeyAlgorithms: string[] | null | undefined
+
 /**
  * ssh2's own default host-key proposal order, which we reorder rather than replace.
  *
@@ -64,7 +66,13 @@ export type HostKeyVerifierDeps = {
  * ssh2 is an external dependency in the main bundle, so it resolves at runtime from the packaged
  * node_modules rather than being inlined.
  */
-export const DEFAULT_SERVER_HOST_KEY_ALGORITHMS = readSsh2DefaultServerHostKeyAlgorithms()
+export function getDefaultServerHostKeyAlgorithms(): string[] | null {
+  // Read on first connect: requiring ssh2's constants loads half of ssh2, too costly for startup.
+  if (defaultServerHostKeyAlgorithms === undefined) {
+    defaultServerHostKeyAlgorithms = readSsh2DefaultServerHostKeyAlgorithms()
+  }
+  return defaultServerHostKeyAlgorithms
+}
 
 /**
  * Null rather than a copied list when ssh2's own cannot be read.

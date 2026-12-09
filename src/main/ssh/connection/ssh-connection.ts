@@ -1,5 +1,4 @@
 /* eslint-disable max-lines -- Why: SSH connection lifecycle, credential retries, reconnect policy, and transport fallback are intentionally co-located so state transitions stay auditable in one file. */
-import { Client as SshClient } from 'ssh2'
 import {
   createSshFileUploadSession,
   downloadSshFile,
@@ -12,6 +11,7 @@ import {
 import { trackSshConnectionChannelLifetime } from './ssh-connection-channel-lifetime'
 import type { ChildProcess } from 'node:child_process'
 import type {
+  Client as SshClient,
   ClientChannel,
   ConnectConfig,
   KeyboardInteractiveCallback,
@@ -59,7 +59,7 @@ import { collectKeyboardInteractiveResponses } from '../ssh-keyboard-interactive
 import { resolveEffectiveProxy, spawnProxyCommand } from '../ssh-proxy-command'
 import {
   createHostKeyVerifier,
-  DEFAULT_SERVER_HOST_KEY_ALGORITHMS,
+  getDefaultServerHostKeyAlgorithms,
   orderServerHostKeyAlgorithms
 } from '../ssh-host-key-verifier'
 import {
@@ -103,6 +103,7 @@ import {
 import type { FileUploadSession } from '../../providers/filesystem-provider-contract'
 import { openSshSessionChannelWithRetry, waitForSshChannelOpen } from '../ssh-channel-open'
 import { tagSftpHandshakeCorruption } from '../sftp-handshake-corruption'
+import { loadSsh2 } from '../ssh2-module-load'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
 import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../shared/ssh-network-failure-vocabulary'
 import { isSshUserDisconnected } from '../ssh-user-disconnect'
@@ -1247,18 +1248,19 @@ export class SshConnection {
     if (storedKeyTypes.length > 0 && this.isCurrentConnectAttempt(connectGeneration)) {
       this.quirkyStorePinnedGeneration = connectGeneration
     }
-    const serverHostKeyOrder = DEFAULT_SERVER_HOST_KEY_ALGORITHMS
+    const defaultServerHostKeyAlgorithms = getDefaultServerHostKeyAlgorithms()
+    const serverHostKeyOrder = defaultServerHostKeyAlgorithms
       ? orderServerHostKeyAlgorithms(
           knownHostsEntries,
           hostKeyLookupHost,
           config.port ?? 22,
-          DEFAULT_SERVER_HOST_KEY_ALGORITHMS,
+          defaultServerHostKeyAlgorithms,
           storedKeyTypes,
           isHostKeyAlias
         )
       : undefined
     return new Promise<void>((resolve, reject) => {
-      const client = new SshClient()
+      const client = new (loadSsh2().Client)()
       this.pendingSsh2Clients.add(client)
       let settled = false
       let startupTimer: ReturnType<typeof setTimeout> | null = null
