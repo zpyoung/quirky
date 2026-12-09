@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
 import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat-visual-directive'
@@ -15,7 +15,7 @@ import { mobileChatIdentityOf, mobileChatIdentityText } from './mobile-chat-prov
 import type { AgentChildRowModel } from '../../../src/shared/agent-child-row-model'
 import { mobileAgentChildRowText } from '../session/mobile-agent-child-row-text'
 
-const INDENT_PER_DEPTH = 14
+export const AGENT_ROW_INDENT_PER_DEPTH = 14
 
 type Props = {
   agent: RuntimeWorktreeAgentRow
@@ -27,6 +27,7 @@ type Props = {
   childRow?: AgentChildRowModel
   isReadOnly?: boolean
   onPress?: (paneKey: string) => void
+  trailing?: ReactNode
 }
 
 // One inline agent row: state dot → identity → last message/prompt → time ago.
@@ -38,7 +39,8 @@ function WorktreeAgentRowComponent({
   unvisited,
   childRow,
   isReadOnly,
-  onPress
+  onPress,
+  trailing
 }: Props) {
   const dotState = childRow?.displayState ?? agentDotState(agent, now)
   // A visual line renders only in the transcript; the row shows the words around it, and a reply
@@ -56,7 +58,7 @@ function WorktreeAgentRowComponent({
   const ts = childRow && timeAt <= 0 ? '' : formatTimeAgo(timeAt, now)
 
   const content = (
-    <View style={[styles.row, { paddingLeft: depth * INDENT_PER_DEPTH }]}>
+    <View style={[styles.row, { paddingLeft: depth * AGENT_ROW_INDENT_PER_DEPTH }]}>
       <AgentStateDot state={dotState} />
       {/* Agent identity logo (Claude/Codex/…), matching the desktop sidebar's
           agent icons instead of a two-letter text code. */}
@@ -77,6 +79,7 @@ function WorktreeAgentRowComponent({
           label
         )}
       </Text>
+      {trailing}
       <Text style={styles.time}>{ts}</Text>
     </View>
   )

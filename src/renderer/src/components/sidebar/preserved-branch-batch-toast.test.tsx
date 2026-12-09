@@ -35,7 +35,7 @@ vi.mock('@/store', () => {
 
 vi.mock('sonner', () => ({
   toast: {
-    warning: vi.fn(),
+    custom: vi.fn(),
     loading: vi.fn(),
     success: vi.fn(),
     error: vi.fn(),
@@ -46,13 +46,15 @@ vi.mock('sonner', () => ({
 const mountedRoots: Root[] = []
 
 function renderToastBody(): HTMLElement {
-  const description = vi.mocked(toast.warning).mock.calls.at(-1)?.[1]
-    ?.description as React.ReactElement
+  const render = vi.mocked(toast.custom).mock.calls.at(-1)?.[0]
+  if (!render) {
+    throw new Error('Expected a preserved-branch toast')
+  }
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
   mountedRoots.push(root)
-  act(() => root.render(description))
+  act(() => root.render(render('preserved-branch-test')))
   return container
 }
 
@@ -105,7 +107,7 @@ afterEach(() => {
 })
 
 describe('showPreservedBranchBatchToast', () => {
-  it('explains disk cleanup and opens one review dialog for the batch', async () => {
+  it('opens review without deleting any of the kept branches', async () => {
     const branches = [
       { worktreeId: 'repo-a::one', branchName: 'feature/one', expectedHead: 'head-one' },
       { worktreeId: 'repo-b::two', branchName: 'feature/two', expectedHead: 'head-two' }
@@ -113,14 +115,9 @@ describe('showPreservedBranchBatchToast', () => {
     showPreservedBranchBatchToast(12, branches)
     const body = renderToastBody()
 
-    expect(toast.warning).toHaveBeenCalledWith(
-      '12 workspaces removed, 2 branches kept',
-      expect.objectContaining({ dismissible: true, duration: Infinity })
-    )
-    expect(body.textContent).toContain('Kept branches do not retain workspace folders')
-    expect(body.textContent).toContain('Quirky may continue freeing workspace disk space')
-
-    await clickButton(body, 'Review 2 Branches')
+    expect(body.textContent).toContain('12 workspaces removed')
+    expect(body.textContent).toContain('2 branches to review')
+    await clickButton(body, 'Review')
 
     expect(mocks.state.openModal).toHaveBeenCalledWith('preserved-branch-review', { branches })
     expect(toast.dismiss).toHaveBeenCalledWith('preserved-branch-batch:repo-a::one:2')
@@ -159,11 +156,8 @@ describe('showPreservedBranchBatchToast', () => {
     showPreservedBranchBatchToast(3, [{ worktreeId: 'repo-a::one', branchName: 'feature/one' }])
     const body = renderToastBody()
 
-    expect(body.querySelector('button')).toBeNull()
-    expect(toast.warning).toHaveBeenCalledWith(
-      '3 workspaces removed, 1 branch kept',
-      expect.not.objectContaining({ duration: Infinity })
-    )
+    expect(body.textContent).toContain('1 branch kept')
+    expect(body.textContent).not.toContain('Review')
   })
 
   it('serializes branch deletion within one repository', async () => {

@@ -36,6 +36,7 @@ export const WorktreeCreate = z
     baseBranch: OptionalString,
     compareBaseRef: OptionalString,
     branchNameOverride: OptionalString,
+    branchIntent: z.enum(['reuse', 'create-new']).optional(),
     linkedIssue: TriStateLinkedIssue,
     linkedPR: TriStateLinkedIssue,
     linkedLinearIssue: z.string().optional(),
@@ -100,6 +101,10 @@ export const WorktreeCreate = z
         typeof v === 'string' && (v === 'run' || v === 'skip' || v === 'inherit') ? v : undefined
       )
       .pipe(z.union([z.enum(['run', 'skip', 'inherit']), z.undefined()]))
+      .optional(),
+    approvedSetupHash: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
       .optional(),
     // Why: some clients (e.g. desktop) pass a pre-built launch command so the
     // first terminal pane launches the selected agent instead of an idle shell.

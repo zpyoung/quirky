@@ -1,7 +1,9 @@
 import {
   GIT_REMOTE_PROJECT_ID_PREFIX,
   getGitRemoteProviderIdentity,
-  getProjectIdForProviderIdentity
+  getProjectIdForProviderIdentity,
+  getProjectIdentityKey,
+  isHostLocalProjectId
 } from './project-host-setup-projection'
 import type { ProjectProviderIdentity } from './project-types'
 import type { Repo } from './repo-types'
@@ -41,12 +43,17 @@ export function assertImportedFolderRemoteMatchesProject(
  * since a freshly cloned folder's remote may not have been probed yet.
  */
 export function resolveImportedFolderProjectLink(
-  folder: Pick<Repo, 'gitRemoteIdentity'>,
+  folder: Pick<Repo, 'id' | 'gitRemoteIdentity'>,
   projectId: string,
   providerIdentity: ProjectProviderIdentity | undefined
 ): Pick<Repo, 'upstream'> | Pick<Repo, 'gitRemoteIdentity'> {
   if (providerIdentity && getProjectIdForProviderIdentity(providerIdentity) === projectId) {
-    assertImportedFolderRemoteMatchesProject(folder, providerIdentity)
+    try {
+      assertImportedFolderRemoteMatchesProject(folder, providerIdentity)
+    } catch (error) {
+      const mismatch = describeFolderProjectMismatch(folder, projectId)
+      throw mismatch && error instanceof Error ? new Error(`${mismatch} ${error.message}`) : error
+    }
     return {
       upstream: {
         owner: providerIdentity.owner,
@@ -63,5 +70,19 @@ export function resolveImportedFolderProjectLink(
   ) {
     return { gitRemoteIdentity: remote }
   }
-  throw new Error('Imported folder does not match the selected project identity.')
+  throw new Error(
+    describeFolderProjectMismatch(folder, projectId) ??
+      'Imported folder does not match the selected project identity.'
+  )
+}
+
+function describeFolderProjectMismatch(
+  folder: Pick<Repo, 'id' | 'gitRemoteIdentity'>,
+  projectId: string
+): string | undefined {
+  const folderProjectId = getProjectIdentityKey(folder)
+  if (!isHostLocalProjectId(folderProjectId) && folderProjectId !== projectId) {
+    return `Imported folder resolves to project "${folderProjectId}", not the selected project "${projectId}".`
+  }
+  return undefined
 }

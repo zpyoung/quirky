@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useRemoteRepo } from './AddRepoSteps'
 import { useCreateRepo } from './useCreateRepo'
@@ -31,6 +31,8 @@ export default React.memo(function AddRepoDialog({
   const droppedLocalPath = useAppStore((s) =>
     !hosted && typeof s.modalData.droppedLocalPath === 'string' ? s.modalData.droppedLocalPath : ''
   )
+  const entryAction = useAppStore((s) => (!hosted && isOpen ? s.modalData.entryAction : undefined))
+  const appliedEntry = useRef(false)
   const addRepoPath = useAppStore((s) => s.addRepoPath)
   const scanNestedRepos = useAppStore((s) => s.scanNestedRepos)
   const cancelNestedRepoScan = useAppStore((s) => s.cancelNestedRepoScan)
@@ -41,6 +43,11 @@ export default React.memo(function AddRepoDialog({
   const settings = useAppStore((s) => s.settings)
   const { closeModal, closeForFolderHandoff, finishProjectAdd } = useAddRepoHostedController(hosted)
   const [step, setStep] = useState<AddRepoDialogStep>('add')
+  const resetStepForHost = useCallback((next: AddRepoDialogStep) => {
+    setStep((current) =>
+      next === 'add' && (current === 'clone' || current === 'create') ? current : next
+    )
+  }, [])
   const [isAdding, setIsAdding] = useState(false)
   const [addProjectBusyLabel, setAddProjectBusyLabel] = useState<string | null>(null)
   const completeGitRepoAdd = useCompleteGitRepoAdd({
@@ -50,7 +57,7 @@ export default React.memo(function AddRepoDialog({
   })
   const hostSelection = useAddRepoHostSelection({
     isOpen,
-    setStep,
+    setStep: resetStepForHost,
     preferredHostId: null
   })
   const selectedRuntimeEnvironmentId =
@@ -252,6 +259,35 @@ export default React.memo(function AddRepoDialog({
     onResetHostScopedState: resetHostScopedState
   })
 
+  useEffect(() => {
+    if (!isOpen) {
+      appliedEntry.current = false
+      return
+    }
+    if (
+      appliedEntry.current ||
+      !hostSelection.selectedParsedHost ||
+      !hostSelection.hostSelectionReady
+    ) {
+      return
+    }
+    appliedEntry.current = true
+    if (entryAction === 'clone' || entryAction === 'create') {
+      setStep(entryAction)
+    } else if (entryAction === 'browse') {
+      routeAddRepoBrowse(hostSelection.selectedParsedHost, {
+        browseLocal: () => void handleBrowse(),
+        browseRuntime: () => setStep('server-path')
+      })
+    }
+  }, [
+    entryAction,
+    handleBrowse,
+    hostSelection.hostSelectionReady,
+    hostSelection.selectedParsedHost,
+    isOpen
+  ])
+
   const handleBack = useCallback(() => {
     resetState()
   }, [resetState])
@@ -276,6 +312,9 @@ export default React.memo(function AddRepoDialog({
       onCloseAutoFocus={hosted?.onCloseAutoFocus}
       onOpenChange={handleOpenChange}
     >
+      {(step === 'clone' || step === 'create') && !isCloning && !isCreating ? (
+        <AddRepoHostSelectorSlot hostSelection={hostSelection} />
+      ) : null}
       <AddRepoDialogStepContent
         step={step}
         isRuntimeEnvironmentActive={isRuntimeEnvironmentActive}

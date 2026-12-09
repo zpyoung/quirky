@@ -34,8 +34,10 @@ import {
   isFolderWorkspaceDelete as getIsFolderWorkspaceDelete
 } from './delete-worktree-dialog-copy'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/utils'
 import type { WorktreeRemovalTarget } from '../../../../shared/worktree/removal'
 import { useDeleteWorktreeStatusHydration } from './use-delete-worktree-status-hydration'
+import { useDeleteWorktreeLocalFiles } from './use-delete-worktree-local-files'
 import { useConfirmedWorktreeDeleteTargets } from './use-confirmed-worktree-delete-targets'
 import { runLineageDeleteAll } from './delete-worktree-lineage-delete-all'
 import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
@@ -177,6 +179,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     visibleTargets: worktrees,
     repoMap
   })
+  const atRiskLocalFiles = useDeleteWorktreeLocalFiles(isOpen, deleteTargets, repoMap)
   const dirtyChanges = useMemo(() => {
     const statusInput = { deleteTargets, gitStatusByWorktree, gitStatusByWorktreeIdentity, repoMap }
     return {
@@ -333,7 +336,12 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="max-w-md"
+        surface="security"
+        className={cn(
+          'flex max-h-[calc(100vh-3rem)] flex-col gap-3 overflow-hidden sm:max-w-md',
+          (isBatchDelete || childWorkspaceCount > 0) &&
+            'h-[min(32rem,calc(100vh-3rem))] sm:max-w-lg'
+        )}
         onOpenAutoFocus={(event) => {
           if (isMainWorktree) {
             return
@@ -348,16 +356,20 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         }}
       >
         <DialogHeader>
-          <DialogTitle className="text-sm">
+          <DialogTitle size="compact">
             {isBatchDelete
-              ? translate(
-                  'auto.components.sidebar.DeleteWorktreeDialog.86f0ae1257',
-                  'Delete Workspaces'
-                )
-              : translate(
-                  'auto.components.sidebar.DeleteWorktreeDialog.fc23c4cbdf',
-                  'Delete Workspace'
-                )}
+              ? translate('worktree.delete.batchTitle', 'Delete {{count}} workspaces?', {
+                  count: worktrees.length,
+                  defaultValue_one: 'Delete {{count}} workspace?'
+                })
+              : worktree
+                ? translate('worktree.delete.singleTitle', 'Delete {{name}}?', {
+                    name: worktree.displayName
+                  })
+                : translate(
+                    'auto.components.sidebar.DeleteWorktreeDialog.fc23c4cbdf',
+                    'Delete Workspace'
+                  )}
           </DialogTitle>
           <DeleteWorktreeDialogDescription
             showChangeLossWarning={dirtyChanges.checkStates.size > 0}
@@ -373,7 +385,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           />
         </DialogHeader>
 
-        <div className="scrollbar-sleek max-h-[50vh] min-w-0 space-y-4 overflow-y-auto">
+        <div className="scrollbar-sleek min-h-0 min-w-0 space-y-3 overflow-y-auto">
           <DeleteWorktreeTargetPreview
             isBatchDelete={isBatchDelete}
             worktree={worktree}
@@ -384,6 +396,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
             changeCheckStatesByWorktreeId={dirtyChanges.checkStates}
             dirtyChangeCountsByWorktreeId={dirtyChanges.counts}
             dirtyChangePreviewsByWorktreeId={dirtyChanges.previews}
+            atRiskLocalFilesByIdentity={atRiskLocalFiles}
           />
 
           {childWorkspaceCount > 0 && (
@@ -394,15 +407,15 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
               changeCheckStatesByWorktreeId={dirtyChanges.checkStates}
               dirtyChangeCountsByWorktreeId={dirtyChanges.counts}
               dirtyChangePreviewsByWorktreeId={dirtyChanges.previews}
+              atRiskLocalFilesByIdentity={atRiskLocalFiles}
             />
           )}
+          <DeleteWorktreeWarningPanels
+            isMainWorktree={isMainWorktree}
+            mainWorktreeBlocker={deleteCopy.mainWorktreeBlocker}
+            deleteError={deleteError}
+          />
         </div>
-
-        <DeleteWorktreeWarningPanels
-          isMainWorktree={isMainWorktree}
-          mainWorktreeBlocker={deleteCopy.mainWorktreeBlocker}
-          deleteError={deleteError}
-        />
 
         <DeleteWorktreeSkipConfirmOption
           showDontAskAgain={!isMainWorktree && allowSkipConfirm && !canForceDelete}
@@ -410,7 +423,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           onToggleDontAskAgain={() => setDontAskAgain((prev) => !prev)}
         />
 
-        <DialogFooter>
+        <DialogFooter className="mt-auto shrink-0">
           <DeleteWorktreeDialogFooter
             isMainWorktree={isMainWorktree}
             isDeleting={isDeleting || isSavingForcePreference}

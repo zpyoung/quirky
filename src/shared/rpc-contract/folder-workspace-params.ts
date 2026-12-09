@@ -78,6 +78,15 @@ export const FolderWorkspaceSelector = z.object({
   folderWorkspaceId: requiredString('Missing folder workspace id')
 })
 
+export const FolderWorkspaceDelete = FolderWorkspaceSelector.extend({
+  approvedArchiveHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  runHooks: z.boolean().optional(),
+  allowFailedArchiveHook: z.boolean().optional()
+})
+
 export const FolderWorkspacePathStatus = z.discriminatedUnion('scope', [
   z.object({
     scope: z.literal('folder-workspace'),

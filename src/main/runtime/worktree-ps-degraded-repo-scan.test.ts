@@ -177,22 +177,26 @@ describe('worktree.ps on a degraded repo scan', () => {
     }
   })
 
-  // Why: `withTimeout` resolves its fallback on rejection as well as on timeout, so an unabsorbed rejection would silently widen
-  // selector resolution for local repos the way a stall does.
-  it('treats a rejected scan as a real answer instead of restoring persisted worktrees', async () => {
+  it('keeps persisted worktrees in worktree.ps when a local scan rejects', async () => {
     listWorktreesStrictMock.mockRejectedValue(new Error('git unavailable'))
     const runtime = new QuirkyRuntimeService(makeStore() as never)
 
     const result = await runtime.getWorktreePs(10_000)
 
-    expect(result.worktrees.map((worktree) => worktree.worktreeId)).not.toContain(WORKTREE_ID)
+    expect(result.worktrees.map((worktree) => worktree.worktreeId)).toContain(WORKTREE_ID)
   })
 
-  it('still reports selector_not_found for a local worktree when the scan rejects', async () => {
+  it('resolves a persisted local worktree, but not an unknown id, when the scan rejects', async () => {
     listWorktreesStrictMock.mockRejectedValue(new Error('git unavailable'))
     const runtime = new QuirkyRuntimeService(makeStore() as never)
 
-    await expect(runtime.showManagedWorktree(`id:${WORKTREE_ID}`)).rejects.toThrow(
+    await expect(runtime.showManagedWorktree(`id:${WORKTREE_ID}`)).resolves.toMatchObject({
+      id: WORKTREE_ID,
+      path: WORKTREE_PATH,
+      branch: '',
+      head: ''
+    })
+    await expect(runtime.showManagedWorktree(`id:${REPO_ID}::/unknown`)).rejects.toThrow(
       'selector_not_found'
     )
   })

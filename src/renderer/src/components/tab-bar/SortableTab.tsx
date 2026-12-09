@@ -20,6 +20,7 @@ import {
   type DropIndicator
 } from './drop-indicator'
 import { preventMiddleButtonDefault } from './middle-button-default-guard'
+import { keepFocusPressProps } from '@/lib/focus-keeping-press'
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
 import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
@@ -336,12 +337,14 @@ export default function SortableTab({
           )}
           type="button"
           data-tab-close-button="true"
+          {...keepFocusPressProps}
           onPointerDown={(e) => {
             if (e.button === 0) {
               e.stopPropagation()
             }
           }}
           onMouseDown={(e) => {
+            keepFocusPressProps.onMouseDown(e)
             if (e.button === 0) {
               e.stopPropagation()
             }

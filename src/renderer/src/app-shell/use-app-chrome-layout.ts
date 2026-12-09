@@ -40,13 +40,19 @@ export function useAppChromeLayout() {
       s.activePendingCreationId !== null &&
       s.pendingWorktreeCreations[s.activePendingCreationId] !== undefined
   )
-  const {
-    activeWorktreeId,
-    tabCount,
-    effectiveActiveTabId,
-    activeTabCanExpand,
-    effectiveActiveTabExpanded
-  } = useAppStore(useShallow(selectActiveTerminalChromeState))
+  // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
+  const { hasActiveWorktree, hasTabBar, activeTabCanExpand, effectiveActiveTabExpanded } =
+    useAppStore(
+      useShallow((s) => {
+        const chrome = selectActiveTerminalChromeState(s)
+        return {
+          hasActiveWorktree: chrome.activeWorktreeId !== null,
+          hasTabBar: chrome.tabCount >= 2,
+          activeTabCanExpand: chrome.activeTabCanExpand,
+          effectiveActiveTabExpanded: chrome.effectiveActiveTabExpanded
+        }
+      })
+    )
   const backgroundTerminalMountRequested = useSyncExternalStore(
     subscribeBackgroundTerminalWorktreeMountRequests,
     hasRequestedBackgroundTerminalWorktreeMount,
@@ -65,7 +71,7 @@ export function useAppChromeLayout() {
     (s) => (s.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
   )
   const canMountTerminalWorkbenchNow =
-    activeWorktreeId !== null || backgroundTerminalMountRequested || floatingWorkspaceHasTabs
+    hasActiveWorktree || backgroundTerminalMountRequested || floatingWorkspaceHasTabs
   // Why a latch in state, not a ref: the write has to be visible to the next render, and a
   // render-phase ref write would also survive a render React discards. Setting state during
   // render is the supported way to derive it, and the `||` below keeps this render correct.
@@ -82,8 +88,7 @@ export function useAppChromeLayout() {
     hasActivePendingCreation: activePendingCreationExists
   })
   const workspaceChromeActive =
-    activeView === 'terminal' && activeWorktreeId !== null && !creationLayoutActive
-  const hasTabBar = tabCount >= 2
+    activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
   // Space is a full-page navigation surface (like Settings), so the worktree sidebar is hidden there.
   const showSidebar = activeView !== 'settings' && activeView !== 'space'
   // Tasks/Landing show the full titlebar only when the sidebar is collapsed; open, they mirror workspace view (creation suppresses it).
@@ -130,12 +135,11 @@ export function useAppChromeLayout() {
 
   return {
     activeView,
-    activeWorktreeId,
     activePendingCreationId,
     activeTabCanExpand,
-    effectiveActiveTabId,
     collapsedSidebarHeaderWidth,
     creationLayoutActive,
+    hasActiveWorktree,
     isFullScreen,
     leftSidebarStyle,
     leftTitlebarChromeLayout,

@@ -16,6 +16,7 @@ vi.mock('./use-workspace-cleanup-facet-rows', () => ({
   useWorkspaceCleanupFacetRows: () => {
     probes.facets()
     return {
+      allRows: [],
       rows: [],
       selectableIdentities: [],
       facetMatchedIdentities: new Set(),

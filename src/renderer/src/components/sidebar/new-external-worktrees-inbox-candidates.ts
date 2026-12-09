@@ -8,6 +8,7 @@ import type { Repo } from '../../../../shared/repo-types'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../shared/worktree/types'
 import { getNewExternalWorktreeInboxWorktrees } from '../../../../shared/external-worktree-inbox'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
+import { isRepoHidden } from '../../../../shared/hidden-projects'
 import type { NewExternalWorktreesInboxCandidate } from '../../../../shared/sidebar-list/row-types'
 
 export function buildNewExternalWorktreesInboxCandidates(args: {
@@ -24,7 +25,7 @@ export function buildNewExternalWorktreesInboxCandidates(args: {
   const filterRepoIds = args.filterRepoIds?.length ? new Set(args.filterRepoIds) : null
   const candidates = new Map<string, NewExternalWorktreesInboxCandidate>()
   for (const repo of args.repos) {
-    if (filterRepoIds && !filterRepoIds.has(repo.id)) {
+    if (isRepoHidden(repo) || (filterRepoIds && !filterRepoIds.has(repo.id))) {
       continue
     }
     if (visibleRepoIds && !visibleRepoIds.has(repo.id)) {

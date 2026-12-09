@@ -4,7 +4,8 @@
 # the default host, through defaultCreationHost. Everything else routes by the owner.
 # Prune after removing reads: pnpm check:focus-read-ratchet --prune
 2 src/renderer/src/App.tsx
-3 src/renderer/src/app-shell/use-app-shell-services.ts
+1 src/renderer/src/app-shell/ActiveWorkspaceSyncGate.tsx
+2 src/renderer/src/app-shell/use-app-shell-services.ts
 1 src/renderer/src/components/JiraIssueWorkspace.tsx
 1 src/renderer/src/components/Landing.tsx
 2 src/renderer/src/components/LinearIssueTextEditor.tsx

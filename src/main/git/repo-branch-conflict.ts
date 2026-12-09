@@ -18,6 +18,34 @@ export function foldGitRefNameCase(name: string): string {
 
 export type BranchConflictKind = 'local' | 'remote'
 
+class BlockingBranchAncestor extends Error {
+  constructor(readonly branch: string) {
+    super(`Branch namespace is blocked by "${branch}".`)
+  }
+}
+
+export async function resolveBranchNamespace(
+  branch: string,
+  check: (branch: string) => Promise<BranchConflictKind | null>
+): Promise<{ branch: string; conflict: BranchConflictKind | null }> {
+  for (;;) {
+    try {
+      return { branch, conflict: await check(branch) }
+    } catch (error) {
+      if (!(error instanceof BlockingBranchAncestor)) {
+        throw error
+      }
+      const segments = branch.split('/')
+      const index = error.branch.split('/').length - 1
+      if (index < 0 || index + 1 >= segments.length) {
+        throw error
+      }
+      segments.splice(index, 2, `${segments[index]}-${segments[index + 1]}`)
+      branch = segments.join('/')
+    }
+  }
+}
+
 function runGit(
   exec: ExactRefProbeExec,
   args: string[],
@@ -68,7 +96,8 @@ async function listRemoteNamesViaExec(
 async function hasCaseFoldedLocalConflict(
   exec: ExactRefProbeExec,
   ref: string,
-  options: ExactRefProbeExecOptions
+  options: ExactRefProbeExecOptions,
+  flattenNamespace: boolean
 ): Promise<boolean> {
   // Git's case-insensitive patterns miss Unicode aliases accepted by ref filesystems.
   const { stdout } = await runGit(
@@ -81,7 +110,14 @@ async function hasCaseFoldedLocalConflict(
     if (!existingRef.startsWith('refs/heads/') || !isSafeGitRefName(existingRef)) {
       throw new Error('Cannot verify branch-name case conflicts.')
     }
-    if (foldGitRefNameCase(existingRef) === foldedRef) {
+    const foldedExisting = foldGitRefNameCase(existingRef)
+    if (foldedRef.startsWith(`${foldedExisting}/`)) {
+      if (flattenNamespace) {
+        throw new BlockingBranchAncestor(existingRef.slice('refs/heads/'.length))
+      }
+      return true
+    }
+    if (foldedExisting === foldedRef || foldedExisting.startsWith(`${foldedRef}/`)) {
       return true
     }
   }
@@ -144,7 +180,8 @@ export async function getBranchConflictKindViaExec(
   allowedBaseRef?: string,
   options: ExactRefProbeExecOptions = {},
   batchedExec?: ExactRefProbeStdinExec,
-  allowLocalBranch?: () => Promise<boolean>
+  allowLocalBranch?: () => Promise<boolean>,
+  flattenNamespace = false
 ): Promise<BranchConflictKind | null> {
   if (!canQueryRemoteBranchName(branchName)) {
     return null
@@ -165,26 +202,40 @@ export async function getBranchConflictKindViaExec(
   if (presence === 'present') {
     return 'local'
   }
-  if (await hasCaseFoldedLocalConflict(exec, localRef, probeOptions)) {
+  if (await hasCaseFoldedLocalConflict(exec, localRef, probeOptions, flattenNamespace)) {
     return 'local'
   }
 
   try {
     const remoteNames = await listRemoteNamesViaExec(exec, probeOptions)
     const candidateRefs = buildRemoteBranchConflictRefs(remoteNames, branchName, allowedBaseRef)
-    if (candidateRefs.length === 0) {
-      return null
+    if (
+      candidateRefs.length &&
+      (await probeAnyRemoteConflictRef(exec, batchedExec, candidateRefs, probeOptions)).found
+    ) {
+      return 'remote'
     }
-
-    const { found: hasRemoteConflict } = await probeAnyRemoteConflictRef(
-      exec,
-      batchedExec,
-      candidateRefs,
-      probeOptions
-    )
-
-    return hasRemoteConflict ? 'remote' : null
-  } catch {
+    if (flattenNamespace) {
+      for (
+        let slash = branchName.indexOf('/');
+        slash >= 0;
+        slash = branchName.indexOf('/', slash + 1)
+      ) {
+        const ancestor = branchName.slice(0, slash)
+        const refs = buildRemoteBranchConflictRefs(remoteNames, ancestor, undefined)
+        if (
+          refs.length &&
+          (await probeAnyRemoteConflictRef(exec, batchedExec, refs, probeOptions)).found
+        ) {
+          throw new BlockingBranchAncestor(ancestor)
+        }
+      }
+    }
+    return null
+  } catch (error) {
+    if (error instanceof BlockingBranchAncestor) {
+      throw error
+    }
     return null
   }
 }
@@ -194,7 +245,8 @@ export function getBranchConflictKind(
   branchName: string,
   allowedBaseRef?: string,
   options: LocalGitExecOptions = {},
-  allowLocalBranch?: () => Promise<boolean>
+  allowLocalBranch?: () => Promise<boolean>,
+  flattenNamespace = false
 ): Promise<BranchConflictKind | null> {
   const execOptions = gitExecOptions(path, options)
   const runLocalGit = (
@@ -221,7 +273,8 @@ export function getBranchConflictKind(
     // `show-ref --verify --quiet` prints nothing and is read by exit code, so it needs
     // no fence; the capture wrapper preserves the payload's exit status either way.
     (argv, commandOptions) => runLocalGit(argv, commandOptions, true),
-    allowLocalBranch
+    allowLocalBranch,
+    flattenNamespace
   )
 }
 
