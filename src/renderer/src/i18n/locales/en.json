@@ -21719,6 +21719,7 @@
     }
   },
   "browserTab": {
-    "agentDriving": "An agent is using this page"
+    "agentDriving": "An agent is using this page",
+    "pendingPrompt": "Page is waiting for a response"
   }
 }

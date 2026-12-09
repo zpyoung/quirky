@@ -32,6 +32,10 @@ export type BrowserPagePromptRequest<K extends BrowserPagePromptKind = BrowserPa
   [P in K]: { requestId: string; kind: P; details: BrowserPagePromptDetails<P> }
 }[K]
 
+/** Local requests identify their page; older senders can still ask without a page id. */
+export type BrowserLocalPagePrompt<K extends BrowserPagePromptKind = BrowserPagePromptKind> =
+  BrowserPagePromptRequest<K> & { browserPageId?: string }
+
 export type BrowserPagePromptResponse = {
   requestId: string
   /** Null: the user declined or dismissed it. */

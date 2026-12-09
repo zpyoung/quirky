@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import {
   X,
@@ -44,6 +44,7 @@ import { cn } from '@/lib/utils'
 import { BrowserFavicon } from '@/components/browser-favicon'
 import { AgentCursorGlyph } from '../browser-pane/agent-cursor/agent-cursor-glyph'
 import { useBrowserAgentDrivesAnyPage } from '../browser-pane/agent-cursor/browser-agent-activity-state'
+import { useBrowserPagesHaveHeldPrompt } from '../browser-pane/browser-page-prompt-held-state'
 import { CopyTabIdMenuItem } from './CopyTabIdMenuItem'
 import { CloseSplitPaneMenuItem } from './CloseSplitPaneMenuItem'
 import { useAppStore } from '@/store'
@@ -144,7 +145,14 @@ export default function BrowserTab({
   const toggleAudioMutedLabel = audioMuted
     ? translate('components.tab.bar.BrowserTab.unmuteTab', 'Unmute Tab')
     : translate('components.tab.bar.BrowserTab.muteTab', 'Mute Tab')
-  const agentDriving = useBrowserAgentDrivesAnyPage(tab.pageIds ?? [tab.activePageId])
+  const tabPageIds = useMemo(
+    () => (tab.pageIds?.length ? tab.pageIds : [tab.activePageId ?? tab.id]),
+    [tab.pageIds, tab.activePageId, tab.id]
+  )
+  const agentDriving = useBrowserAgentDrivesAnyPage(tabPageIds)
+  const pendingPromptLabel = useBrowserPagesHaveHeldPrompt(tabPageIds)
+    ? translate('browserTab.pendingPrompt', 'Page is waiting for a response')
+    : null
   const agentDrivingLabel = translate('browserTab.agentDriving', 'An agent is using this page')
 
   useEffect(() => {
@@ -226,6 +234,14 @@ export default function BrowserTab({
       )}
       {isPinned && <Pin className="mr-1 size-3 shrink-0 text-muted-foreground" aria-hidden />}
       <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>
+      {pendingPromptLabel && (
+        <span
+          data-browser-tab-prompt-badge=""
+          role="img"
+          aria-label={pendingPromptLabel}
+          className="mr-1 size-1.5 shrink-0 rounded-full bg-status-warning"
+        />
+      )}
       {showAudioControl && (
         // Why: unlike close, stays visible on inactive tabs; finding the playing tab is the point.
         <button
@@ -278,11 +294,12 @@ export default function BrowserTab({
             title={tabLabel}
             icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
             programName={
-              agentDriving
+              pendingPromptLabel ??
+              (agentDriving
                 ? agentDrivingLabel
                 : isBlankBrowserTab(tab)
                   ? translate('tabHoverCard.browser', 'Browser')
-                  : formatBrowserTabUrlLabel(redactKagiSessionToken(tab.url))
+                  : formatBrowserTabUrlLabel(redactKagiSessionToken(tab.url)))
             }
           >
             {tabRoot}
