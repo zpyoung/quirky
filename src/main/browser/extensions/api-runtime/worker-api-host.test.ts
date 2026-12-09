@@ -17,7 +17,14 @@ function grant(
   permissions: string[] = [],
   hosts: WorkerGrant['hosts'] = []
 ): WorkerGrant {
-  return { path, token, permissions: new Set(permissions), hosts }
+  return {
+    path,
+    token,
+    permissions: new Set(permissions),
+    hosts,
+    scriptPath: 'worker.js',
+    shimPath: 'private/api.js'
+  }
 }
 
 function tab(id: number, url: string, title: string, windowId = 10): ExtensionTab {

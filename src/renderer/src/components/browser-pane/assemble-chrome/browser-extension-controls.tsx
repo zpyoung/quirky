@@ -62,6 +62,20 @@ export function BrowserExtensionControls({
   )
 
   useEffect(
+    () =>
+      window.api?.browser?.onExtensionPopupShortcut?.((event) => {
+        if (event.browserPageId !== browserPageId) {
+          return
+        }
+        opening.current++
+        setFailed(false)
+        setOpen(true)
+        setSurface({ ...event.surface, name: event.name, kind: 'popup' })
+      }),
+    [browserPageId]
+  )
+
+  useEffect(
     () => () => {
       opening.current++
     },

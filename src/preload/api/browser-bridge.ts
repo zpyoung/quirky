@@ -1,6 +1,9 @@
 import { ipcRenderer } from 'electron'
 import { BROWSER_EXTENSIONS_CHANNEL } from '../../shared/browser-extensions'
+import { BROWSER_EXTENSION_CONTEXT_MENU_CLICK_CHANNEL } from '../../shared/browser-guest-events'
 import {
+  BROWSER_EXTENSION_POPUP_SHORTCUT_CHANNEL,
+  type BrowserExtensionPopupShortcut,
   BROWSER_EXTENSION_SURFACE_CHANNEL,
   BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL
 } from '../../shared/browser-extension-surfaces'
@@ -15,6 +18,16 @@ export const browserApi = {
     const listener = (_event: Electron.IpcRendererEvent, token: string): void => callback(token)
     ipcRenderer.on(BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL, listener)
     return () => ipcRenderer.removeListener(BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL, listener)
+  },
+  selectExtensionContextMenuItem: (click) =>
+    ipcRenderer.invoke(BROWSER_EXTENSION_CONTEXT_MENU_CLICK_CHANNEL, click),
+  onExtensionPopupShortcut: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      value: BrowserExtensionPopupShortcut
+    ): void => callback(value)
+    ipcRenderer.on(BROWSER_EXTENSION_POPUP_SHORTCUT_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_EXTENSION_POPUP_SHORTCUT_CHANNEL, listener)
   },
   ...browserGuestRegistrationAndDownloadsApi,
   ...browserPageInteractionAndSessionsApi

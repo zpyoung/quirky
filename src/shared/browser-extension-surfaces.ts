@@ -14,6 +14,12 @@ export type BrowserExtensionSurface = {
   token: string
 }
 
+export type BrowserExtensionPopupShortcut = {
+  browserPageId: string
+  name: string
+  surface: BrowserExtensionSurface
+}
+
 export type BrowserExtensionSurfaceRequest =
   | { kind: 'list'; browserPageId: string }
   | {
@@ -31,6 +37,7 @@ export type BrowserExtensionSurfaceReply =
 
 export const BROWSER_EXTENSION_SURFACE_CHANNEL = 'browser:extensions:surface'
 export const BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL = 'browser:extensions:surfaceClosed'
+export const BROWSER_EXTENSION_POPUP_SHORTCUT_CHANNEL = 'browser:extensions:popupShortcut'
 
 export function extensionDocumentOrigin(url: string): string | null {
   try {

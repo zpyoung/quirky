@@ -30,6 +30,7 @@ it('runs classic and module workers at their original URLs with real Chromium au
         hidden: true,
         extensionCanReadShim: true,
         allowed: 200,
+        documentEvents: 409,
         externalCanReadPublic: true,
         externalCanReadShim: false,
         opaque: { origin: 'null', result: 403 },
@@ -44,6 +45,18 @@ it('runs classic and module workers at their original URLs with real Chromium au
           invalid: 'No tab with id: 999.',
           lastErrorCleared: true,
           shellPreload: 'undefined',
+          commands: [{ name: 'toggle', description: 'Toggle page mode', shortcut: '⌥⇧Period' }],
+          returnedId: 'selection',
+          command: { name: 'toggle', tab: { id: tabId } },
+          click: {
+            info: {
+              menuItemId: 'selection',
+              selectionText: 'selected words',
+              wasChecked: false,
+              checked: true
+            },
+            tab: { id: tabId }
+          },
           node: 'undefined'
         }
       })

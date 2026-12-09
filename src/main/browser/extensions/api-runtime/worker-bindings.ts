@@ -1,7 +1,20 @@
-type WorkerBoot = { endpoint: string; token: string; storage: boolean }
+import { createWorkerEventBindings } from './worker-event-bindings'
+import { WORKER_EVENT_PROOF_PREFIX } from './worker-protocol'
+
+type WorkerBoot = {
+  endpoint: string
+  token: string
+  storage: boolean
+  contextMenus?: boolean
+  action?: boolean
+  proofPrefix: string
+}
 
 // Serialized into a standalone classic script or module. No imports or free variables.
-function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
+function installWorkerBindings(
+  { endpoint, token, storage, contextMenus, action, proofPrefix }: WorkerBoot,
+  bindEvents: typeof createWorkerEventBindings
+): void {
   type ApiObject = Record<string, unknown>
   const object = (value: unknown): value is ApiObject => typeof value === 'object' && value !== null
   const callable = (value: unknown): value is (...args: unknown[]) => unknown =>
@@ -15,6 +28,7 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
   const stringify = JSON.stringify.bind(JSON)
   const descriptor = Object.getOwnPropertyDescriptor.bind(Object)
   const define = Object.defineProperty.bind(Object)
+  let menuCalls = Promise.resolve<unknown>(undefined)
 
   const install = (owner: ApiObject, key: string, value: unknown): void => {
     const existing = descriptor(owner, key)
@@ -33,9 +47,17 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
     install(owner, key, created)
     return created
   }
-  async function invoke(method: string, args: unknown[]): Promise<unknown> {
-    // Serialization precedes the first await: defaults are snapshotted even for callback calls.
+  function invoke(method: string, args: unknown[]): Promise<unknown> {
     const body = stringify({ token, method, args })
+    if (!method.startsWith('contextMenus.')) {
+      return send(body)
+    }
+    // Chrome orders mutations even if the caller doesn't wait for callbacks.
+    const result = menuCalls.then(() => send(body))
+    menuCalls = result.catch(() => {})
+    return result
+  }
+  async function send(body: string): Promise<unknown> {
     const response = await post(endpoint, {
       method: 'POST',
       credentials: 'omit',
@@ -108,6 +130,46 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
   const getTab = method('tabs.get')
   const getCurrentTab = method('tabs.getCurrent')
   const getManagedStorage = storage ? method('storage.managed.get') : null
+  const bindEvent = bindEvents(endpoint, token, proofPrefix)
+  const onCommand = bindEvent('commands.onCommand')
+  const onMenuClicked = contextMenus ? bindEvent('contextMenus.onClicked') : null
+  const onActionClicked = action ? bindEvent('action.onClicked') : null
+  const onInstalled = bindEvent('runtime.onInstalled')
+  const getAllCommands = method('commands.getAll')
+  const updateMenu = method('contextMenus.update')
+  const removeMenu = method('contextMenus.remove')
+  const removeAllMenus = method('contextMenus.removeAll')
+  let nextMenuId = 0
+  function createMenu(properties: unknown, callback?: unknown): unknown {
+    if (
+      !object(properties) ||
+      Array.isArray(properties) ||
+      'onclick' in properties ||
+      (callback !== undefined && !callable(callback))
+    ) {
+      throw new TypeError('Invalid context menu arguments; use contextMenus.onClicked in a worker')
+    }
+    nextMenuId ||= crypto.getRandomValues(new Uint32Array(1))[0] >>> 1
+    const id = properties.id ?? ++nextMenuId
+    if (typeof id !== 'string' && !Number.isSafeInteger(id)) {
+      throw new TypeError('Invalid context menu id')
+    }
+    void invoke('contextMenus.create', [{ ...properties, id }]).then(
+      () => {
+        if (callable(callback)) {
+          callback()
+        }
+      },
+      (error: unknown) => {
+        if (callable(callback)) {
+          withLastError(error, callback)
+        } else {
+          console.error('chrome.contextMenus.create:', error)
+        }
+      }
+    )
+    return id
+  }
   function expose(root: ApiObject): void {
     const tabs = namespace(root, 'tabs')
     install(tabs, 'query', queryTabs)
@@ -116,6 +178,22 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
     if (getManagedStorage) {
       const managed = namespace(namespace(root, 'storage'), 'managed')
       install(managed, 'get', getManagedStorage)
+    }
+    install(namespace(root, 'runtime'), 'onInstalled', onInstalled)
+    const commands = namespace(root, 'commands')
+    install(commands, 'getAll', getAllCommands)
+    install(commands, 'onCommand', onCommand)
+    if (onMenuClicked) {
+      const menus = namespace(root, 'contextMenus')
+      install(menus, 'create', createMenu)
+      install(menus, 'update', updateMenu)
+      install(menus, 'remove', removeMenu)
+      install(menus, 'removeAll', removeAllMenus)
+      install(menus, 'onClicked', onMenuClicked)
+      install(menus, 'ACTION_MENU_TOP_LEVEL_LIMIT', 6)
+    }
+    if (onActionClicked) {
+      install(namespace(root, 'action'), 'onClicked', onActionClicked)
     }
   }
   expose(chrome)
@@ -126,6 +204,9 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
   }
 }
 
-export function browserExtensionWorkerSource(boot: WorkerBoot): string {
-  return `(${installWorkerBindings.toString()})(${JSON.stringify(boot)});\n`
+export function browserExtensionWorkerSource(boot: Omit<WorkerBoot, 'proofPrefix'>): string {
+  return `(${installWorkerBindings.toString()})(${JSON.stringify({
+    ...boot,
+    proofPrefix: WORKER_EVENT_PROOF_PREFIX
+  })}, (${createWorkerEventBindings.toString()}));\n`
 }

@@ -10,7 +10,12 @@ import {
 import { createPortal } from 'react-dom'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
-import { BrowserPageContextMenuItems } from './browser-page-context-menu-items'
+import {
+  BrowserPageContextMenuItems,
+  BROWSER_PAGE_MENU_ITEM_CLASS
+} from './browser-page-context-menu-items'
+import { BrowserPageExtensionMenuRows } from './browser-page-extension-menu-rows'
+import type { BrowserExtensionGuestMenuRow } from '../../../../../shared/browser-guest-events'
 
 export function BrowserPageContextMenu({
   browserPageId,
@@ -28,6 +33,8 @@ export function BrowserPageContextMenu({
   onReload: () => void
 }): React.JSX.Element | null {
   const [contextMenu, setContextMenu] = useState<BrowserPageContextMenuState | null>(null)
+  const [extensionLevels, setExtensionLevels] = useState<BrowserExtensionGuestMenuRow[][]>([])
+  const extensionLevel = extensionLevels.at(-1)
   const contextMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -38,6 +45,7 @@ export function BrowserPageContextMenu({
       // Why: convert OS screen cursor coords to renderer CSS pixels — immune to guest/renderer coordinate-space mismatches from zoom/DPI.
       const x = Math.round(windowDipToCssPx(event.screenX - window.screenX))
       const y = Math.round(windowDipToCssPx(event.screenY - window.screenY))
+      setExtensionLevels([])
       setContextMenu({
         x,
         y,
@@ -46,7 +54,8 @@ export function BrowserPageContextMenu({
         pageUrl: event.pageUrl,
         selectionText: event.selectionText ?? '',
         editable: event.editable,
-        image: event.image
+        image: event.image,
+        extensionMenu: event.extensionMenu
       })
     })
   }, [browserPageId])
@@ -76,7 +85,7 @@ export function BrowserPageContextMenu({
     if (!el) {
       return []
     }
-    return [...el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')]
+    return [...el.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)')]
   }, [])
 
   useEffect(() => {
@@ -99,7 +108,7 @@ export function BrowserPageContextMenu({
       return
     }
     menuItems()[0]?.focus()
-  }, [contextMenu, menuItems])
+  }, [contextMenu, extensionLevel, menuItems])
 
   const handleMenuKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -109,6 +118,16 @@ export function BrowserPageContextMenu({
       }
       const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement)
       let nextIndex: number
+      if (e.key === 'ArrowRight' && items[currentIndex]?.getAttribute('aria-haspopup') === 'menu') {
+        e.preventDefault()
+        items[currentIndex].click()
+        return
+      }
+      if (e.key === 'ArrowLeft' && extensionLevel) {
+        e.preventDefault()
+        setExtensionLevels((levels) => levels.slice(0, -1))
+        return
+      }
       if (e.key === 'ArrowDown') {
         nextIndex = (currentIndex + 1) % items.length
       } else if (e.key === 'ArrowUp') {
@@ -124,7 +143,7 @@ export function BrowserPageContextMenu({
       e.stopPropagation()
       items[nextIndex]?.focus()
     },
-    [menuItems]
+    [extensionLevel, menuItems]
   )
 
   // Why: ancestor CSS (transform/backdrop-filter) can shift position:fixed even via a body Portal, so measure/correct before paint; also flip on viewport overflow.
@@ -157,11 +176,14 @@ export function BrowserPageContextMenu({
 
     el.style.left = `${renderX + offsetX}px`
     el.style.top = `${renderY + offsetY}px`
-  }, [contextMenu])
+  }, [contextMenu, extensionLevel])
 
   if (!contextMenu) {
     return null
   }
+
+  const extensionMenu = contextMenu.extensionMenu
+  const rows = extensionLevel ?? extensionMenu?.rows
 
   return createPortal(
     <>
@@ -176,16 +198,38 @@ export function BrowserPageContextMenu({
         style={{ left: contextMenu.x, top: contextMenu.y }}
         className="fixed z-50 max-h-screen min-w-[13rem] scrollbar-sleek overflow-y-auto rounded-[11px] border border-black/14 bg-[rgba(255,255,255,0.82)] p-1 text-black shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl dark:border-white/14 dark:bg-[rgba(0,0,0,0.72)] dark:text-white dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
       >
-        <BrowserPageContextMenuItems
-          menu={contextMenu}
-          browserPageId={browserPageId}
-          worktreeId={worktreeId}
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          webviewRef={webviewRef}
-          onReload={onReload}
-          onClose={closeMenu}
-        />
+        {!extensionLevel ? (
+          <BrowserPageContextMenuItems
+            menu={contextMenu}
+            browserPageId={browserPageId}
+            worktreeId={worktreeId}
+            canGoBack={canGoBack}
+            canGoForward={canGoForward}
+            webviewRef={webviewRef}
+            onReload={onReload}
+            onClose={closeMenu}
+          />
+        ) : null}
+        {extensionMenu && rows ? (
+          <BrowserPageExtensionMenuRows
+            rows={rows}
+            itemClass={BROWSER_PAGE_MENU_ITEM_CLASS}
+            back={
+              extensionLevel ? () => setExtensionLevels((levels) => levels.slice(0, -1)) : undefined
+            }
+            open={(children) => setExtensionLevels((levels) => [...levels, children])}
+            select={(command) => {
+              void window.api.browser
+                .selectExtensionContextMenuItem?.({
+                  browserPageId,
+                  id: extensionMenu.id,
+                  command
+                })
+                .catch(() => {})
+              closeMenu()
+            }}
+          />
+        ) : null}
       </div>
     </>,
     document.body
