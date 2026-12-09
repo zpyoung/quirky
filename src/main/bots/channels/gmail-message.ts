@@ -73,7 +73,7 @@ export function mailboxes(value: string): string[] {
     } else if (char === '<' && angle === undefined) {
       const end = input.indexOf('>', i + 1)
       const phrase = token.replace(/"(?:[^"\\]|\\.)*"/g, '')
-      if (end === -1 || /[@:;<>\[\]\\]/.test(phrase)) {
+      if (end === -1 || /[@:;<>[\]\\]/.test(phrase)) {
         return []
       }
       const address = bareMailbox(input.slice(i + 1, end).trim())
@@ -132,6 +132,7 @@ export type GmailMessage = {
   subject: string
   text: string
   receivedAt: number
+  /** The From domain authorized the message, or Gmail reports it as sent by this account. */
   senderVerified: boolean
   isOwner: boolean
 }
@@ -163,13 +164,12 @@ export function messageAddresses(message: GmailProviderMessage) {
 export function messageDetails(
   message: GmailProviderMessage,
   owner: string
-): Omit<GmailMessage, 'text'> | null {
+): Omit<GmailMessage, 'text' | 'senderVerified'> | null {
   if (message.labelIds.some((label) => IGNORED_LABELS.includes(label))) {
     return null
   }
   const { from, to } = messageAddresses(message)
-  // Gmail exposes no exact-mailbox authentication for ordinary inbound mail. Even a real DMARC
-  // result only authenticates a domain. SENT is a server label, not an email header.
+  // Only the provider's SENT label can elevate this to the owner's individual identity.
   const isOwner = message.labelIds.includes('SENT') && from === owner
   if (isOwner && uniqueHeader(message.payload, BOT_REPLY_HEADER) === '1') {
     return null
@@ -182,7 +182,6 @@ export function messageDetails(
     labelIds: message.labelIds,
     subject: unfold(uniqueHeader(message.payload, 'Subject') ?? '')?.trim() ?? '',
     receivedAt: Number(message.internalDate),
-    senderVerified: isOwner,
     isOwner
   }
 }

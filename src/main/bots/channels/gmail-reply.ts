@@ -32,7 +32,7 @@ export function makeReply(
   accountEmail: string,
   input: GmailDraftInput,
   message: GmailProviderMessage
-): { reply: GmailReply; raw: string } {
+): { content: ReplyContent; raw: string } {
   if (message.id !== input.messageId || message.threadId !== input.threadId) {
     throw new Error('Gmail reply target does not match the original message and thread.')
   }
@@ -53,12 +53,16 @@ export function makeReply(
     text: input.text,
     inReplyTo
   }
-  const raw = mime(content)
-  return { reply: Object.freeze({ ...content, digest: digestOf(content, raw) }), raw }
+  return { content, raw: mime(content) }
+}
+
+export function bindDraft(id: string, content: ReplyContent, raw: string): GmailReply {
+  return Object.freeze({ ...content, digest: digestOf(id, content, raw) })
 }
 
 export function approvedMessage(
   accountEmail: string,
+  id: string,
   reply: GmailReply,
   approval: GmailReplyApproval
 ): { threadId: string; raw: string } {
@@ -66,15 +70,15 @@ export function approvedMessage(
     throw new Error('Gmail reply does not match the approved account and recipient.')
   }
   const raw = mime(reply)
-  if (digestOf(reply, raw) !== approval.digest || reply.digest !== approval.digest) {
+  if (digestOf(id, reply, raw) !== approval.digest || reply.digest !== approval.digest) {
     throw new Error('Gmail reply no longer matches the approved content.')
   }
   return { threadId: reply.threadId, raw }
 }
 
-function digestOf(content: ReplyContent, raw: string): string {
+function digestOf(id: string, content: ReplyContent, raw: string): string {
   return createHash('sha256')
-    .update(JSON.stringify([content.accountEmail, content.threadId, raw]))
+    .update(JSON.stringify([id, content.accountEmail, content.threadId, raw]))
     .digest('hex')
 }
 
@@ -116,7 +120,7 @@ function validMessageId(id: string): boolean {
   return (
     id.length <= 250 &&
     !/\s/.test(id) &&
-    /^<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~\-]+@[a-zA-Z0-9.\-]+>$/.test(id)
+    /^<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9.-]+>$/.test(id)
   )
 }
 

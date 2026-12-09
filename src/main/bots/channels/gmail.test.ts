@@ -1,5 +1,14 @@
+import { generateKeyPairSync } from 'node:crypto'
+import { sealMessage } from 'mailauth/lib/arc'
+import { dkimSign } from 'mailauth/lib/dkim/sign'
 import { describe, expect, it } from 'vitest'
-import { GmailClient, type GmailCursor, type GmailFetch, type GmailMessage } from './gmail'
+import {
+  GmailClient,
+  type GmailCursor,
+  type GmailFetch,
+  type GmailMessage,
+  type GmailResolveTxt
+} from './gmail'
 
 const owner = 'ada@example.com'
 const vendor = 'Lee@vendors.example'
@@ -42,7 +51,8 @@ const history = (ids: string[], historyId = next) => ({
 })
 
 function clientFor(
-  route: (resource: string, url: URL, init?: RequestInit) => Response | Promise<Response>
+  route: (resource: string, url: URL, init?: RequestInit) => Response | Promise<Response>,
+  resolveTxt?: GmailResolveTxt
 ) {
   const fetch: GmailFetch = async (address, init) => {
     const url = new URL(address)
@@ -54,10 +64,143 @@ function clientFor(
     }
     return route(url.pathname.split('/users/me/')[1], url, init)
   }
-  return new GmailClient(credentials, { fetch })
+  return new GmailClient(credentials, { fetch, ...(resolveTxt && { resolveTxt }) })
 }
 
 describe('Gmail polling', () => {
+  it('accepts directly signed or Google-sealed aligned mail, not forged results or changed content', async () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 1024 })
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' })
+    const dnsKey = `v=DKIM1; k=rsa; p=${publicKey.export({ type: 'spki', format: 'der' }).toString('base64')}`
+    const headerList = 'from:to:message-id:subject'
+    const original = (sender: string, to = owner) =>
+      [
+        `From: ${sender}`,
+        `To: ${to}`,
+        'Message-ID: <review@vendors.example>',
+        'Subject: Vendor update',
+        '',
+        'Please review the update.',
+        ''
+      ].join('\r\n')
+    const signed = async (text: string, signingDomain: string, maxBodyLength?: number) => {
+      const { signatures, errors } = await dkimSign(text, {
+        strict: true,
+        signatureData: [
+          { signingDomain, selector: 'approved', privateKey: pem, headerList, maxBodyLength }
+        ]
+      })
+      expect(errors).toEqual([])
+      return signatures + text
+    }
+    const seal = async (signingDomain: string, result: string) =>
+      (
+        await sealMessage(Buffer.from(original(vendor)), {
+          strict: true,
+          signingDomain,
+          selector: 'approved',
+          privateKey: pem,
+          headerList,
+          authResults: `mx.google.com; ${result}`
+        })
+      ).toString('utf8')
+    const direct = await signed(original(vendor), 'vendors.example')
+    const google = await seal(
+      'google.com',
+      'dmarc=pass header.from=vendors.example; spf=pass smtp.mailfrom=bounce@vendors.example'
+    )
+    const raw = new Map([
+      ['direct', direct],
+      ['google', google],
+      ['google-dkim', await seal('google.com', 'dkim=pass header.d=vendors.example')],
+      [
+        'unsigned-google-results',
+        `Authentication-Results: mx.google.com; dmarc=pass header.from=vendors.example\r\n${original(vendor)}`
+      ],
+      [
+        'forged-aar',
+        google.replace(
+          'smtp.mailfrom=bounce@vendors.example',
+          'smtp.mailfrom=forged@vendors.example'
+        )
+      ],
+      [
+        'forged-google',
+        (await seal('vendors.example', 'dkim=pass header.d=vendors.example')).replaceAll(
+          'd=vendors.example;',
+          'd=google.com;'
+        )
+      ],
+      ['non-google', await seal('vendors.example', 'dkim=pass header.d=vendors.example')],
+      [
+        'relaxed-alignment',
+        await seal(
+          'google.com',
+          'dmarc=pass header.from=vendors.example; spf=pass smtp.mailfrom=bounce@mta.vendors.example'
+        )
+      ],
+      ['subdomain', await signed(original(vendor), 'mta.vendors.example')],
+      ['wrong-recipient', await signed(original(vendor, 'other@example.com'), 'vendors.example')],
+      ['unsigned-body-tail', await signed(original(vendor), 'vendors.example', 5)],
+      ['changed-body', direct.replace('Please review', 'Please delete')],
+      ['duplicate-from', `From: ${vendor}\r\n${direct}`],
+      ['inbound-owner-claim', await signed(original(owner), 'example.com')]
+    ])
+    const client = clientFor(
+      (path, url) => {
+        if (path === 'history') {
+          return Response.json(history([...raw.keys()]))
+        }
+        const id = path.slice('messages/'.length)
+        const from = id === 'inbound-owner-claim' ? owner : vendor
+        const wire = raw.get(id) ?? ''
+        const item = message(id, [
+          ['From', from],
+          ['DKIM-Signature', 'candidate'],
+          ['ARC-Seal', 'candidate']
+        ])
+        return Response.json(
+          url.searchParams.get('format') === 'raw'
+            ? { id, threadId: item.threadId, raw: bodyData(wire) }
+            : {
+                ...item,
+                payload: {
+                  ...item.payload,
+                  headers: item.payload.headers.map((header) =>
+                    header.name === 'To' && id === 'wrong-recipient'
+                      ? { ...header, value: 'other@example.com' }
+                      : header
+                  ),
+                  body: { data: bodyData(wire.split('\r\n\r\n')[1] ?? '') }
+                }
+              }
+        )
+      },
+      async (name) => {
+        expect(name).toMatch(/^approved\._domainkey\.(google\.com|vendors\.example|example\.com)$/)
+        return [[dnsKey]]
+      }
+    )
+    const received: GmailMessage[] = []
+    await client.poll({
+      cursor,
+      onMessage: async (mail) => {
+        received.push(mail)
+      }
+    })
+    expect(
+      received
+        .filter((mail) => mail.senderVerified)
+        .map(({ id, from, isOwner }) => [id, from, isOwner])
+    ).toEqual([
+      ['direct', vendor, false],
+      ['google', vendor, false],
+      ['google-dkim', vendor, false],
+      ['inbound-owner-claim', owner, false]
+    ])
+    expect(received.map(({ id }) => id)).toEqual([...raw.keys()])
+  })
+
   it('keeps sender claims separate from mailbox authority and excludes the bot’s own replies', async () => {
     const proof = ['Authentication-Results', 'mx.google.com; dmarc=pass header.from=example.com']
     const messages = new Map([
@@ -261,9 +404,11 @@ describe('Gmail polling', () => {
 })
 
 describe('Gmail replies', () => {
-  it('drafts and sends only approved MIME even if the Gmail draft changes', async () => {
-    let preview: { raw: string; threadId: string } | undefined
-    const sent: (typeof preview)[] = []
+  it('atomically sends and consumes only the approved snapshot even if the draft changes', async () => {
+    type Preview = { raw: string; threadId: string }
+    let preview: Preview | undefined
+    let fetched = false
+    const sent: { id: string; message: Preview }[] = []
     const client = clientFor((path, _url, init) => {
       if (path === 'messages/original') {
         return Response.json(
@@ -273,13 +418,21 @@ describe('Gmail replies', () => {
           ])
         )
       }
+      if (path === 'drafts/draft') {
+        fetched = true
+        return Response.json({ id: 'draft', message: preview })
+      }
       const body = JSON.parse(String(init?.body))
       if (path === 'drafts') {
         preview = body.message
         return Response.json({ id: 'draft', message: { id: 'draft-message', threadId: 'thread' } })
       }
-      if (path === 'messages/send') {
+      if (path === 'drafts/send') {
+        if (body.id !== 'draft' || !preview) {
+          return new Response(null, { status: 404 })
+        }
         sent.push(body)
+        preview = undefined
         return Response.json({ id: 'sent', threadId: 'thread' })
       }
       throw new Error('unexpected Gmail request')
@@ -294,7 +447,7 @@ describe('Gmail replies', () => {
       client.createDraft({ ...input, recipient: 'elsewhere@vendors.example' })
     ).rejects.toThrow('recipient')
     await expect(client.createDraft({ ...input, threadId: 'other' })).rejects.toThrow('thread')
-    const { reply } = await client.createDraft(input)
+    const { draftId, reply } = await client.createDraft(input)
     const approval = { recipient: reply.recipient, digest: reply.digest }
     const initial = preview
     const mime = Buffer.from(initial?.raw ?? '', 'base64url').toString()
@@ -305,19 +458,25 @@ describe('Gmail replies', () => {
     expect(Buffer.from(body, 'base64').toString()).toBe(input.text)
     preview = { threadId: 'thread', raw: bodyData('To: else@vendors.example') }
     await expect(
-      client.sendApprovedReply({ ...reply, recipient: 'else@vendors.example' }, approval)
+      client.sendApprovedReply(draftId, { ...reply, recipient: 'else@vendors.example' }, approval)
     ).rejects.toThrow('recipient')
     await expect(
-      client.sendApprovedReply({ ...reply, threadId: 'other' }, approval)
+      client.sendApprovedReply(draftId, { ...reply, threadId: 'other' }, approval)
     ).rejects.toThrow('content')
-    await expect(client.sendApprovedReply({ ...reply, text: 'changed' }, approval)).rejects.toThrow(
+    await expect(
+      client.sendApprovedReply(draftId, { ...reply, text: 'changed' }, approval)
+    ).rejects.toThrow('content')
+    await expect(client.sendApprovedReply('another-draft', reply, approval)).rejects.toThrow(
       'content'
     )
     expect(sent).toEqual([])
-    await expect(client.sendApprovedReply(reply, approval)).resolves.toEqual({
+    await expect(client.sendApprovedReply(draftId, reply, approval)).resolves.toEqual({
       id: 'sent',
       threadId: 'thread'
     })
-    expect(sent).toEqual([initial])
+    await expect(client.sendApprovedReply(draftId, reply, approval)).rejects.toThrow('404')
+    expect(fetched).toBe(false)
+    expect(preview).toBeUndefined()
+    expect(sent).toEqual([{ id: draftId, message: initial }])
   })
 })

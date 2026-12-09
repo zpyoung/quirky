@@ -11,6 +11,11 @@ import {
   type GmailMessageRef
 } from './gmail-api'
 import {
+  defaultGmailResolveTxt,
+  verifyInboundGmail,
+  type GmailResolveTxt
+} from './gmail-authentication'
+import {
   bareMailbox,
   BOT_REPLY_HEADER,
   gmailMessage,
@@ -27,6 +32,7 @@ import {
 } from './gmail-oauth'
 import {
   approvedMessage,
+  bindDraft,
   makeReply,
   type GmailDraftInput,
   type GmailReply,
@@ -36,6 +42,7 @@ import {
 export { connectGmail } from './gmail-oauth'
 export type { GmailCredentials, GmailProfile } from './gmail-oauth'
 export type { GmailFetch, GmailMessageRef } from './gmail-api'
+export type { GmailResolveTxt } from './gmail-authentication'
 export type { GmailMessage } from './gmail-message'
 export type { GmailDraftInput, GmailReply, GmailReplyApproval } from './gmail-reply'
 
@@ -51,6 +58,7 @@ export type GmailPollInput = {
 
 type ClientOptions = {
   fetch?: GmailFetch
+  resolveTxt?: GmailResolveTxt
   onCredentialsChanged?: (credentials: GmailCredentials) => void | Promise<void>
 }
 
@@ -60,6 +68,7 @@ const labelList = z.object({
   labels: z.array(z.object({ id: gmailId, name: z.string() })).default([])
 })
 const draftResult = z.object({ id: gmailId, message: messageRef })
+const rawMessage = messageRef.extend({ raw: z.string().min(1) })
 const attachmentResult = z.object({ data: z.string() })
 const idRef = z.object({ id: gmailId })
 const page = z.object({ nextPageToken: z.string().optional() })
@@ -84,14 +93,20 @@ export class GmailClient {
   #token: Token | undefined
   #refreshing: Promise<Token> | undefined
   readonly #fetch: GmailFetch
+  readonly #resolveTxt: GmailResolveTxt
   readonly #onCredentialsChanged: ClientOptions['onCredentialsChanged']
 
   constructor(
     credentials: GmailCredentials,
-    { fetch = defaultGmailFetch, onCredentialsChanged }: ClientOptions = {}
+    {
+      fetch = defaultGmailFetch,
+      resolveTxt = defaultGmailResolveTxt,
+      onCredentialsChanged
+    }: ClientOptions = {}
   ) {
     this.#credentials = { ...credentials }
     this.#fetch = fetch
+    this.#resolveTxt = resolveTxt
     this.#onCredentialsChanged = onCredentialsChanged
   }
 
@@ -147,12 +162,25 @@ export class GmailClient {
       ) {
         return
       }
+      let senderVerified = details.isOwner
+      if (
+        !details.labelIds.includes('SENT') &&
+        details.from &&
+        message.payload.headers?.some(({ name }) => /^(dkim-signature|arc-seal)$/i.test(name))
+      ) {
+        senderVerified = await this.#verifyInbound(
+          message,
+          details.from,
+          recipient ?? accountEmail,
+          signal
+        )
+      }
       const text = await messageText(message, async (attachment) => {
         const path = `messages/${id}/attachments/${encodeURIComponent(attachment)}`
         return (await this.#request(path, attachmentResult, { signal })).data
       })
       assertActive(signal)
-      await onMessage({ ...details, text })
+      await onMessage({ ...details, text, senderVerified })
     }
     const latest = await this.#pollHistory(cursor.historyId, labelId, deliver, signal)
     if (latest !== null) {
@@ -188,25 +216,51 @@ export class GmailClient {
     if (!message) {
       throw new Error('The Gmail message to reply to no longer exists.')
     }
-    const { reply, raw } = makeReply(this.#credentials.accountEmail, target, message)
+    const { content, raw } = makeReply(this.#credentials.accountEmail, target, message)
     const draft = await this.#request('drafts', draftResult, {
-      body: { message: { threadId: reply.threadId, raw } },
+      body: { message: { threadId: content.threadId, raw } },
       signal
     })
-    if (draft.message.threadId !== reply.threadId) {
+    if (draft.message.threadId !== content.threadId) {
       throw new Error('Gmail did not put the draft in the requested thread.')
     }
-    return { draftId: draft.id, reply }
+    return { draftId: draft.id, reply: bindDraft(draft.id, content, raw) }
   }
 
-  /** Send the approved snapshot, never the independently editable draft. */
+  /** Atomically replace the draft with the approved MIME and send it. */
   async sendApprovedReply(
+    draftId: string,
     reply: GmailReply,
     approval: GmailReplyApproval,
     signal?: AbortSignal
   ): Promise<GmailMessageRef> {
-    const body = approvedMessage(this.#credentials.accountEmail, reply, approval)
-    return this.#request('messages/send', messageRef, { body, signal })
+    const id = checkedId(draftId)
+    const message = approvedMessage(this.#credentials.accountEmail, id, reply, approval)
+    return this.#request('drafts/send', messageRef, { body: { id, message }, signal })
+  }
+
+  async #verifyInbound(
+    { id, threadId }: GmailMessageRef,
+    from: string,
+    recipient: string,
+    signal?: AbortSignal
+  ): Promise<boolean> {
+    const query = new URLSearchParams({ format: 'raw', fields: 'id,threadId,raw' })
+    const message = await gmailFind(() =>
+      this.#request(`messages/${id}`, rawMessage, { query, signal })
+    )
+    if (!message) {
+      return false
+    }
+    if (message.id !== id || message.threadId !== threadId) {
+      throw new Error('Google returned a different Gmail message than requested.')
+    }
+    return verifyInboundGmail(
+      Buffer.from(message.raw, 'base64url'),
+      from,
+      recipient,
+      this.#resolveTxt
+    )
   }
 
   async #labelId(label: string, signal?: AbortSignal): Promise<string> {
