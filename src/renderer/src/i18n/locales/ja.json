@@ -1382,6 +1382,11 @@
         "pasteTooLarge": "貼り付け内容が大きすぎます。"
       },
       "useMacosTccPromptNotice": {
+        "titleOne": "macOS がエージェントの処理を中断しました",
+        "titleMany": "macOS がエージェントの処理を {{count}} 回中断しました",
+        "subtitle": "フルディスクアクセスを許可すると、このファイルアクセスの確認は表示されなくなります。",
+        "enable": "フルディスクアクセスを許可",
+        "close": "閉じる",
         "dismiss": "今後表示しない"
       },
       "useInstalledAgentSkills": {

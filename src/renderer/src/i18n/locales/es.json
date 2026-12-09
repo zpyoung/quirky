@@ -1381,6 +1381,11 @@
         "pasteTooLarge": "El contenido pegado es demasiado grande."
       },
       "useMacosTccPromptNotice": {
+        "titleOne": "macOS acaba de interrumpir a un agente",
+        "titleMany": "macOS ha interrumpido a tus agentes {{count}} veces",
+        "subtitle": "El acceso total al disco evita estos avisos de acceso a archivos.",
+        "enable": "Activar el acceso total al disco",
+        "close": "Cerrar",
         "dismiss": "No volver a mostrar"
       },
       "useInstalledAgentSkills": {

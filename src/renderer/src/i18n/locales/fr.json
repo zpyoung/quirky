@@ -1506,6 +1506,11 @@
         "unreadableSkillSource": "Un dossier de skill n'a pas répondu ; cet état peut donc être incomplet."
       },
       "useMacosTccPromptNotice": {
+        "titleOne": "macOS vient d’interrompre un agent",
+        "titleMany": "macOS a interrompu vos agents {{count}} fois",
+        "subtitle": "L’accès complet au disque évite ces demandes d’accès aux fichiers.",
+        "enable": "Activer l’accès complet au disque",
+        "close": "Fermer",
         "dismiss": "Ne plus afficher"
       },
       "useMacTccAttributionSeveredNotice": {

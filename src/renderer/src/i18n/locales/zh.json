@@ -1382,6 +1382,11 @@
         "pasteTooLarge": "粘贴内容过大。"
       },
       "useMacosTccPromptNotice": {
+        "titleOne": "macOS 刚刚中断了一个智能体",
+        "titleMany": "macOS 已中断智能体 {{count}} 次",
+        "subtitle": "授予完全磁盘访问权限后，不再显示这些文件访问提示。",
+        "enable": "开启完全磁盘访问权限",
+        "close": "关闭",
         "dismiss": "不再显示"
       },
       "useInstalledAgentSkills": {
