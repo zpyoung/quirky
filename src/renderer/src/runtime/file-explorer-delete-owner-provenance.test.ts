@@ -266,7 +266,11 @@ describe('file explorer deletion owner provenance', () => {
         worktreeId: LOCAL_WORKTREE_ID,
         worktreePath: '/tmp/project'
       })
-    ).rejects.toThrow("Couldn't determine which host owns this workspace")
+    ).resolves.toBeUndefined()
+    // a rename that cannot start reports it instead of throwing
+    expect(toastError).toHaveBeenCalledWith(
+      expect.stringContaining("Couldn't determine which host owns this workspace")
+    )
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(fsRenamePath).not.toHaveBeenCalled()
   })
@@ -304,7 +308,11 @@ describe('file explorer deletion owner provenance', () => {
         worktreePath: '/tmp/project',
         operationOwner: listingOwner
       })
-    ).rejects.toThrow("Couldn't determine which host owns this workspace")
+    ).resolves.toBeUndefined()
+    // a rename that cannot start reports it instead of throwing
+    expect(toastError).toHaveBeenCalledWith(
+      expect.stringContaining("Couldn't determine which host owns this workspace")
+    )
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(fsRenamePath).not.toHaveBeenCalled()
   })
@@ -331,7 +339,11 @@ describe('file explorer deletion owner provenance', () => {
         worktreePath: '/tmp/project',
         operationOwner: listingOwner
       })
-    ).rejects.toThrow("Couldn't determine which host owns this workspace")
+    ).resolves.toBeUndefined()
+    // a rename that cannot start reports it instead of throwing
+    expect(toastError).toHaveBeenCalledWith(
+      expect.stringContaining("Couldn't determine which host owns this workspace")
+    )
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(fsRenamePath).not.toHaveBeenCalled()
   })

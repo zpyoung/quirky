@@ -88,20 +88,18 @@ describe('filesystem-list-files', () => {
     )
   })
 
-  it.each(['invalid', 'incomplete'] as const)('rejects %s UTF-8 filename bytes', async (kind) => {
+  it('skips a file name that is not valid UTF-8 and lists the rest', async () => {
     const child = createMockProcess()
     spawnMock.mockReturnValue(child)
     const store: Store = Object.create(null)
     const promise = listQuickOpenFiles('/repo', store)
     await vi.waitFor(() => expect(spawnMock).toHaveBeenCalledTimes(1))
-    child.stdout?.emit('data', Buffer.from(kind === 'invalid' ? [0xff] : [0xe2, 0x82]))
-    if (kind === 'incomplete') {
-      child.emit('close', 0, null)
-    }
-    await expect(promise).rejects.toThrow('not valid UTF-8')
-    if (kind === 'invalid') {
-      expect(child.kill).toHaveBeenCalled()
-    }
+    child.stdout?.emit(
+      'data',
+      Buffer.concat([Buffer.from('a.ts\0'), Buffer.from([0xff, 0]), Buffer.from('b.ts\0')])
+    )
+    child.emit('close', 0, null)
+    await expect(promise).resolves.toEqual(['a.ts', 'b.ts'])
   })
 
   it('retains a late 25,002nd file in a complete inventory', async () => {

@@ -107,7 +107,8 @@
           "narrow": "適用先",
           "project": "プロジェクト: {{name}}",
           "repo": "リポジトリ: {{name}}",
-          "workstream": "ワークストリーム: {{name}}"
+          "workstream": "ワークストリーム: {{name}}",
+          "bot": "ボット: {{name}}"
         },
         "settled": {
           "reopen": "再オープン",
@@ -226,7 +227,8 @@
         "shownWithLiaison": "アバターとリエゾンに表示",
         "suggested": "{{day}} に提案",
         "title": "ルール",
-        "youSaid": "{{day}} にあなたが指定"
+        "youSaid": "{{day}} にあなたが指定",
+        "scopeBot": "ボット: {{name}}"
       },
       "settings": {
         "description": "Quirky で動いているすべてにつながる、常時稼働の Agent チャット。",
@@ -248,6 +250,75 @@
         "offAria": "アバターはオフです。クリックして開きます。",
         "stopped": "アバター停止中",
         "stoppedAria": "アバターは実行されていません。{{count}} 件が直接届いています。クリックして開きます。"
+      },
+      "bots": {
+        "activity": "アクティビティ",
+        "agent": "使用モデルとツール",
+        "agentLine": "Claude · ツールは Quirky の1つだけ(ボットのロール)。シェル・ファイル・Web は使わず、ワーカーが担当します。",
+        "alsoInAvatar": "アバターのバッチと「対応待ち」にもあります。どこで答えても解消されます。",
+        "back": "ホームに戻る",
+        "cancel": "キャンセル",
+        "channels": "チャンネル",
+        "clearSchedule": "削除",
+        "confirmSchedule": "スケジュールを確定",
+        "create": "ボットを作成",
+        "danger": "削除",
+        "delete": "ボットを削除",
+        "deleteConfirm": "{{name}} を削除しますか?未完了のアイテムと待機はキャンセルされ、チャットは読めるまま残ります。起動したワーカーは動き続け、「対応待ち」に表示されます。",
+        "draftTitle": "新しいボット: {{name}}",
+        "drafts": "確認待ちのボット下書き {{count}} 件",
+        "empty": "ボットはまだありません。アバターに頼むか、ここで作成してください。",
+        "firstScreen": "{{name}} があなたの環境を把握しています。ホームチャットで用件を伝えてください。作業はここにアイテムとして表示されます。",
+        "firstScreenSchedule": "自動で動かすには、設定でスケジュールを確定してください。",
+        "instructions": "指示",
+        "item": {
+          "canceled": "キャンセル済み",
+          "done": "完了",
+          "needsYou": "対応待ち",
+          "planned": "予定",
+          "snoozed": "スヌーズ中",
+          "waiting": "待機中",
+          "working": "進行中"
+        },
+        "itemHeader": "アイテム {{number}} · {{status}}",
+        "loading": "読み込み中…",
+        "memory": "メモリ",
+        "name": "名前",
+        "new": "新しいボット",
+        "newBlank": "空のボットを作成",
+        "noSchedule": "定期実行はありません。",
+        "options": "ボットのオプション",
+        "pause": "一時停止",
+        "pauseAll": "すべてのボットを一時停止",
+        "paused": "一時停止中。再開するまで何も実行されません。",
+        "pick": "サイドバーでボットを選ぶとホームが表示されます。",
+        "resume": "再開",
+        "resumeAll": "すべてのボットを再開",
+        "resumeItem": "上限をリセットして再開",
+        "schedule": "スケジュール",
+        "settings": "ボットの設定",
+        "soul": "ソウル",
+        "status": {
+          "idle": "未完了なし",
+          "needsYou": "{{count}} 件が対応待ち",
+          "paused": "一時停止中"
+        },
+        "templateSchedule": "{{summary}} の実行を提案します。設定での確定を待ちます。",
+        "tidyNow": "今すぐ整理",
+        "title": "ボット",
+        "undo": "元に戻す",
+        "undone": "元に戻しました",
+        "upcoming": {
+          "proposed": "確定が必要です",
+          "reminder": "リマインダー: {{note}}",
+          "tidy": "毎晩 03:00 以降にメモリを整理",
+          "title": "予定",
+          "wait": "待機: {{note}}"
+        },
+        "usage": "{{turns}} ターン · {{wakes}} 回起動",
+        "waitingOn": "{{what}} まで待機",
+        "whoMayAsk": "依頼できる人",
+        "youOnly": "あなたのみ"
       }
     }
   }

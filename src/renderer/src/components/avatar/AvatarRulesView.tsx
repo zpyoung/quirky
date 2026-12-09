@@ -44,6 +44,8 @@ function useScopeLabel(scope: RuleScope): string {
       return translate('components.avatar.rules.scopeWorkstream', 'workstream: {{name}}', {
         name: target
       })
+    case 'bot':
+      return translate('components.avatar.rules.scopeBot', 'bot: {{name}}', { name: target })
   }
 }
 

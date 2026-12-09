@@ -63,6 +63,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let modifiedContent = ''
   let originalIsBinary = false
   let modifiedIsBinary = false
+  let tooLarge = false
   try {
     const left = await readGitBlobAtOidPath(
       submoduleWorktreePath,
@@ -82,6 +83,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     )
     modifiedContent = right.content
     modifiedIsBinary = right.isBinary
+    tooLarge = left.tooLarge === true || right.tooLarge === true
   } catch {
     // Fallback to empty content; a missing blob (add/delete) reads as one side.
   }
@@ -90,6 +92,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     modifiedContent,
     originalIsBinary,
     modifiedIsBinary,
-    innerPath
+    innerPath,
+    tooLarge
   )
 }

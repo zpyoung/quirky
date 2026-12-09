@@ -1,10 +1,12 @@
+import { ChildProcess } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 import { formatServeRuntimeSelection } from '../../shared/quirkyd-local-serve-selection'
-import type { runProcess } from '@quirky/process-host'
-import { resolveLocalServeRuntime } from './serve-quirkyd-launch'
+import { spawnProcess } from '@quirky/process-host'
+import type * as ProcessHost from '@quirky/process-host'
+import { resolveLocalServeRuntime, serveWithQuirkyd } from './serve-quirkyd-launch'
 import { quirkydServeArgs, serveOptionArgs } from '../../shared/quirkyd-serve-argv'
 
-type RunProcess = typeof runProcess
+type RunProcess = typeof ProcessHost.runProcess
 
 function answering(stdout: string, code = 0): RunProcess {
   return vi.fn<RunProcess>(async () => ({
@@ -15,6 +17,15 @@ function answering(stdout: string, code = 0): RunProcess {
     timedOut: false
   }))
 }
+
+vi.mock('@quirky/process-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof ProcessHost>()),
+  spawnProcess: vi.fn(() => {
+    const child = new ChildProcess()
+    queueMicrotask(() => child.emit('exit', 0, null))
+    return child
+  })
+}))
 
 const options = {
   executable: '/Applications/Quirky.app/Contents/MacOS/Quirky',
@@ -102,6 +113,14 @@ describe('quirky serve asking the app which host to run', () => {
     expect(quirkydServeArgs({})).toEqual(['--bind', '0.0.0.0'])
   })
 
+  it('passes an explicit standalone bind exactly once and otherwise uses the host default', () => {
+    expect(quirkydServeArgs({ port: '6768' }, undefined, null)).toEqual(['--port', '6768'])
+    expect(quirkydServeArgs({ bind: '127.0.0.1' }, undefined, null)).toEqual([
+      '--bind',
+      '127.0.0.1'
+    ])
+  })
+
   // #30100: the slot carries no browser client, so without this quirkyd served no web page.
   it("hands quirkyd the app's browser client directory when the app has one", () => {
     expect(
@@ -145,5 +164,45 @@ describe('quirky serve asking the app which host to run', () => {
       '/work/app'
     ])
     expect(serveOptionArgs({ recipeJson: true }, '--serve-')).toEqual([])
+  })
+})
+
+describe('quirky serve launching quirkyd', () => {
+  const standalone = {
+    kind: 'quirkyd' as const,
+    runtime: '/standalone/quirkyd',
+    entry: '',
+    version: '1'
+  }
+
+  it('omits --bind by default so standalone quirkyd binds to loopback', async () => {
+    await serveWithQuirkyd(standalone, { json: true }, undefined, {})
+
+    expect(spawnProcess).toHaveBeenLastCalledWith(
+      expect.objectContaining({ program: standalone.runtime, args: ['--json'] })
+    )
+  })
+
+  it('passes only the explicit bind address to standalone quirkyd', async () => {
+    await serveWithQuirkyd(standalone, { bind: '0.0.0.0', json: true }, undefined, {})
+
+    expect(spawnProcess).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        program: standalone.runtime,
+        args: ['--bind', '0.0.0.0', '--json']
+      })
+    )
+  })
+
+  it("lets an explicit bind override a desktop slot's wide bind", async () => {
+    const selection = { ...standalone, runtime: '/rt/node', entry: '/slot/quirkyd.js' }
+    await serveWithQuirkyd(selection, { bind: '127.0.0.1' }, options.userDataPath, {})
+
+    expect(spawnProcess).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        program: selection.runtime,
+        args: [selection.entry, '--bind', '127.0.0.1']
+      })
+    )
   })
 })

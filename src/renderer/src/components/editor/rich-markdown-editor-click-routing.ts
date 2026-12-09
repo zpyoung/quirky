@@ -1,6 +1,7 @@
 import type { MutableRefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { toast } from 'sonner'
 import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { httpLinkActionDestinationsFor, openRoutedHttpLink } from '@/lib/http-link-destinations'
@@ -11,6 +12,7 @@ import {
 } from '@/lib/workspace-browser-tab-open'
 import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
+import { openMarkdownExternalUrl } from './markdown-external-url-open'
 import {
   absolutePathToFileUri as toFileUrlForOsEscape,
   resolveMarkdownLinkTarget
@@ -25,6 +27,7 @@ import {
   classifyHtmlSuperscriptLinkAction,
   type RichMarkdownHtmlSuperscriptLinkContext
 } from './rich-markdown-html-superscript-link-context'
+import { getClickedLinkHref } from './rich-markdown-link-dom-events'
 
 export type ActivateMarkdownLink = (
   href: string,
@@ -81,6 +84,66 @@ export function handleRichMarkdownEditorClick({
   if (!editor) {
     return false
   }
+  const clickedNode = getClickedNode(view, pos, event)
+  if (modKey) {
+    if (clickedNode?.type.name === 'image') {
+      return activateMarkdownImageClick({
+        activateMarkdownLink,
+        filePath,
+        runtimeEnvironmentId,
+        src: (clickedNode.attrs.src as string | undefined) ?? '',
+        sourceOwner,
+        worktreeId,
+        worktreeRoot
+      })
+    }
+    if (clickedNode?.type.name === 'markdownDocLink') {
+      onOpenDocLinkRef.current?.(clickedNode.attrs.target as string)
+      return true
+    }
+  }
+  const isSuperscriptLink = clickedNode?.type.name === 'richMarkdownHtmlSuperscriptLink'
+  const href = isSuperscriptLink
+    ? String(clickedNode.attrs.href ?? '')
+    : getClickedLinkHref(view, event)
+  if (isSuperscriptLink && !classifyHtmlSuperscriptLinkAction(href, sourceSnapshot)) {
+    return modKey
+  }
+  if (href) {
+    if (href.startsWith('#')) {
+      scrollToAnchorInEditor(rootRef.current, href.slice(1))
+      return true
+    }
+    if (modKey && event.shiftKey) {
+      openShiftModifiedMarkdownLink({
+        activateMarkdownLink,
+        href,
+        filePath,
+        runtimeEnvironmentId,
+        sourceOwner,
+        worktreeId,
+        worktreeRoot
+      })
+      return true
+    }
+    const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
+    if (classified?.kind === 'external') {
+      openMarkdownExternalUrl(classified.url, {
+        state: useAppStore.getState(),
+        worktreeId,
+        sourceOwner
+      })
+      return true
+    }
+    void activateMarkdownLink(href, {
+      sourceFilePath: filePath,
+      worktreeId,
+      worktreeRoot,
+      runtimeEnvironmentId,
+      sourceOwner
+    })
+    return true
+  }
   if (!modKey) {
     const selectedComment = getRichMarkdownCommentAtPos(
       editor,
@@ -91,61 +154,8 @@ export function handleRichMarkdownEditorClick({
     if (selectedComment) {
       scrollRichMarkdownReviewNoteCardIntoView(selectedComment.id)
     }
-    return false
   }
-  const clickedNode = view.state.doc.nodeAt(pos)
-  if (clickedNode?.type.name === 'image') {
-    return activateMarkdownImageClick({
-      activateMarkdownLink,
-      filePath,
-      runtimeEnvironmentId,
-      src: (clickedNode.attrs.src as string | undefined) ?? '',
-      sourceOwner,
-      worktreeId,
-      worktreeRoot
-    })
-  }
-  if (clickedNode?.type.name === 'markdownDocLink') {
-    onOpenDocLinkRef.current?.(clickedNode.attrs.target as string)
-    return true
-  }
-  const href =
-    clickedNode?.type.name === 'richMarkdownHtmlSuperscriptLink'
-      ? String(clickedNode.attrs.href ?? '')
-      : getClickedLinkHref(view, pos)
-  if (
-    clickedNode?.type.name === 'richMarkdownHtmlSuperscriptLink' &&
-    !classifyHtmlSuperscriptLinkAction(href, sourceSnapshot)
-  ) {
-    return true
-  }
-  if (!href) {
-    return false
-  }
-  if (href.startsWith('#')) {
-    scrollToAnchorInEditor(rootRef.current, href.slice(1))
-    return true
-  }
-  if (event.shiftKey) {
-    openShiftModifiedMarkdownLink({
-      activateMarkdownLink,
-      href,
-      filePath,
-      runtimeEnvironmentId,
-      sourceOwner,
-      worktreeId,
-      worktreeRoot
-    })
-    return true
-  }
-  void activateMarkdownLink(href, {
-    sourceFilePath: filePath,
-    worktreeId,
-    worktreeRoot,
-    runtimeEnvironmentId,
-    sourceOwner
-  })
-  return true
+  return false
 }
 
 function activateMarkdownImageClick({
@@ -178,12 +188,17 @@ function activateMarkdownImageClick({
   return true
 }
 
-function getClickedLinkHref(view: EditorView, pos: number): string {
-  const linkMark = view.state.doc
-    .resolve(pos)
-    .marks()
-    .find((mark) => mark.type.name === 'link')
-  return linkMark ? (linkMark.attrs.href as string) || '' : ''
+// posAtCoords resolves a click on an inline atom's right half to the position after it.
+function getClickedNode(view: EditorView, pos: number, event: MouseEvent): ProseMirrorNode | null {
+  const before = view.state.doc.resolve(pos).nodeBefore
+  if (
+    before?.isAtom &&
+    event.target instanceof Node &&
+    view.nodeDOM(pos - before.nodeSize)?.contains(event.target)
+  ) {
+    return before
+  }
+  return view.state.doc.nodeAt(pos)
 }
 
 function openShiftModifiedMarkdownLink({

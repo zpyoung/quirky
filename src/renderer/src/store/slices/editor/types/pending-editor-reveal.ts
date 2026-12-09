@@ -9,10 +9,15 @@ export type PendingEditorReveal = {
   onApplied?: () => void
 }
 
+/** A heading a `file.md#heading` link asked the opened markdown view to reveal. */
+export type PendingMarkdownAnchor = { fileId: string; anchor: string }
+
 export type PendingEditorFocusRequest = {
   fileId: string
   worktreeId: string
   viewStateId: string
+  /** What held focus when the open asked; weak so a stale request cannot keep a removed node alive. */
+  focusedAtOpen: WeakRef<Element> | null
   expiresAt: number
   token: number
 }

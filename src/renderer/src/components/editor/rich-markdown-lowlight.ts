@@ -1,4 +1,4 @@
-import { getChangedRanges } from '@tiptap/core'
+import { getChangedRanges, getExtensionField } from '@tiptap/core'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import CodeBlockLowlight, {
   type CodeBlockLowlightOptions
@@ -202,9 +202,39 @@ function createRichMarkdownLowlightPlugin({
   return plugin
 }
 
+// CommonMark lets a fence sit up to three spaces in, e.g. a list item's 4-space fence; Tiptap's parser drops those.
+// Marked 17 strips the fence indent from code text for ``` fences, but not for ~~~ fences, so dedent ~~~ lines here.
+const INDENTED_FENCE_START = /^( {1,3})(```|~~~)/
+
+function normalizeIndentedFenceToken<T extends { raw?: string; text?: string }>(token: T): T {
+  const match = token.raw ? INDENTED_FENCE_START.exec(token.raw) : null
+  if (!match || !token.raw) {
+    return token
+  }
+  const [, indent, fence] = match
+  const raw = token.raw.slice(indent.length)
+  if (fence !== '~~~' || typeof token.text !== 'string' || token.text.length === 0) {
+    return { ...token, raw }
+  }
+  const lineIndent = new RegExp(`^ {1,${indent.length}}`, 'gm')
+  return { ...token, raw, text: token.text.replace(lineIndent, '') }
+}
+
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
+  parseMarkdown(token, helpers) {
+    return CodeBlock.config.parseMarkdown?.(normalizeIndentedFenceToken(token), helpers) ?? []
+  },
   addOptions() {
     return { ...CodeBlockLowlight.options }
+  },
+  addKeyboardShortcuts() {
+    // Why: Tiptap's Mod-Alt-c conflicts with Quirky keybindings and AltGr+C.
+    const addBaseShortcuts = getExtensionField<
+      NonNullable<typeof CodeBlock.config.addKeyboardShortcuts>
+    >(CodeBlock, 'addKeyboardShortcuts', this)
+    const shortcuts = { ...addBaseShortcuts?.() }
+    delete shortcuts['Mod-Alt-c']
+    return shortcuts
   },
   addProseMirrorPlugins() {
     return [

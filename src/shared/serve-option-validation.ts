@@ -1,5 +1,8 @@
 import { levenshtein } from './edit-distance'
 
+export const SERVE_BIND_REQUIRES_QUIRKYD =
+  '--bind requires quirkyd; Electron serve does not support it.'
+
 export type ServeOptionValidationInput = {
   bind?: string | null
   noPairing: boolean

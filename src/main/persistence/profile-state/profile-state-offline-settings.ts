@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { resolveRuntimeHome } from '../../../shared/runtime-home'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { getDefaultPersistedState } from '../../../shared/constants'
 import { normalizeDisabledTuiAgents } from '../../../shared/tui-agent-selection'
@@ -89,7 +89,7 @@ export function updateAgentHookSettingsInProfileState(
     }
     const persistedSettings = domains.values.get('settings')
     const settings = {
-      ...getDefaultPersistedState(homedir()).settings,
+      ...getDefaultPersistedState(resolveRuntimeHome()).settings,
       ...(isRecord(persistedSettings) ? persistedSettings : {}),
       agentStatusHooksEnabled: enabled
     }
@@ -122,7 +122,7 @@ export function updateAgentHookSettingsFromProfileState(
     const migrated = migrateProfileStateToSqlite({
       ...location,
       expectedLegacyJson: rawJson,
-      serializedState: rawJson ?? JSON.stringify(getDefaultPersistedState(homedir()))
+      serializedState: rawJson ?? JSON.stringify(getDefaultPersistedState(resolveRuntimeHome()))
     })
     migrated.authority.close()
   }
@@ -187,7 +187,7 @@ function assertAcceptedLegacyJson(
 function readAgentHookSettingsFromJson(dataFile: string): AgentHookSettings {
   const settings = existsSync(dataFile)
     ? parseProfileStateRoot(readFileSync(dataFile, 'utf8')).settings
-    : getDefaultPersistedState(homedir()).settings
+    : getDefaultPersistedState(resolveRuntimeHome()).settings
   return readAgentHookSettingsFromSettingsValue(settings)
 }
 

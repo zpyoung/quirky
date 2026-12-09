@@ -1,16 +1,15 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
-import { openHttpLink } from '@/lib/http-link-routing'
 import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
 import { useAppStore } from '@/store'
+import { openMarkdownExternalUrl } from './markdown-external-url-open'
 import { absolutePathToFileUri, resolveMarkdownLinkTarget } from './markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from './markdown-file-link-system-open'
 import type { MarkdownPreviewLinkContext } from './markdown-preview-link-actions'
 import {
   getMarkdownPreviewLinkTarget,
-  isMarkdownPreviewSystemBrowserModifier,
-  resolveMarkdownPreviewHttpOpenOptions
+  isMarkdownPreviewSystemBrowserModifier
 } from './markdown-preview-links'
 
 export function handleMarkdownPreviewSystemLinkClick({
@@ -42,10 +41,12 @@ export function handleMarkdownPreviewSystemLinkClick({
     return true
   }
   if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-    openHttpLink(
-      parsed.toString(),
-      resolveMarkdownPreviewHttpOpenOptions(event, isMac, sourceRoutingWorktreeId, sourceOwner)
-    )
+    openMarkdownExternalUrl(parsed.toString(), {
+      state: useAppStore.getState(),
+      worktreeId: sourceRoutingWorktreeId,
+      sourceOwner,
+      modifierHeld: true
+    })
     return true
   }
   if (parsed.protocol !== 'file:') {

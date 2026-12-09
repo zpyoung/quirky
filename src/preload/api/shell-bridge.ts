@@ -5,6 +5,7 @@ import type {
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
+import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contracts'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { PreloadApi } from '../api-types'
 
@@ -25,8 +26,11 @@ export const shellApi = {
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
 
-  openFilePath: (path: string, ownerHostId: ExecutionHostId): Promise<boolean> =>
-    ipcRenderer.invoke('shell:openFilePath', path, ownerHostId),
+  openFilePath: (
+    path: string,
+    ownerHostId: ExecutionHostId,
+    location?: RuntimeFileOpenPosition
+  ): Promise<boolean> => ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location),
 
   openFileUri: (uri: string, ownerHostId: ExecutionHostId): Promise<ShellOpenFileResult> =>
     ipcRenderer.invoke('shell:openFileUri', uri, ownerHostId),

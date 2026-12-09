@@ -16,9 +16,13 @@ import { CollapseUnchangedRegionsSetting } from './CollapseUnchangedRegionsSetti
 import { SettingsSegmentedControl, SettingsSwitchRow } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
 import { RichMarkdownSpellcheckSetting } from './RichMarkdownSpellcheckSetting'
+import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
 import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
 import { EditorWordWrapSetting } from './EditorWordWrapSetting'
 import { EditorFontFamilySetting } from './EditorFontFamilySetting'
+import { EditorFormatOnSaveSetting } from './EditorFormatOnSaveSetting'
+import { EditorInsertFinalNewlineSetting } from './EditorInsertFinalNewlineSetting'
+import { EditorEndOfLineSetting } from './EditorEndOfLineSetting'
 import {
   createAutoSaveDelayDraftState,
   resolveAutoSaveDelayDraftState,
@@ -95,6 +99,10 @@ export function GeneralEditorSettingsSection({
           'Configure how Quirky persists file edits.'
         )}
       >
+        <EditorFormatOnSaveSetting settings={settings} updateSettings={updateSettings} />
+        <EditorInsertFinalNewlineSetting settings={settings} updateSettings={updateSettings} />
+        <EditorEndOfLineSetting settings={settings} updateSettings={updateSettings} />
+
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.autoSave}
           title={translate(
@@ -390,6 +398,8 @@ export function GeneralEditorSettingsSection({
       </SettingsGroup>
 
       <SettingsGroup title={translate('settings.general.editor.markdownTitle', 'Markdown')}>
+        <MarkdownDefaultViewSetting settings={settings} />
+
         <div id={GENERAL_SETTING_ANCHORS.spellcheck} className="scroll-mt-6">
           <RichMarkdownSpellcheckSetting settings={settings} updateSettings={updateSettings} />
         </div>

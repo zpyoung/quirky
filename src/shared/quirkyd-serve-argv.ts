@@ -5,7 +5,7 @@
 export type ServeQuirkyAppArgs = {
   json?: boolean
   port?: string | null
-  bind?: string | null
+  bind?: string
   pairingAddress?: string | null
   noPairing?: boolean
   mobilePairing?: boolean
@@ -33,16 +33,15 @@ export function serveOptionArgs(args: ServeQuirkyAppArgs, prefix: '--' | '--serv
   ]
 }
 
-/** `bindHost` exists for tests, which must not listen on every interface. */
+/** Desktop slots keep Electron serve's wide bind; standalone leaves the default to quirkyd. */
 export function quirkydServeArgs(
   args: ServeQuirkyAppArgs,
   webClientRoot?: string,
-  bindHost = '0.0.0.0'
+  defaultBindHost: string | null = '0.0.0.0'
 ): string[] {
-  const { bind, ...options } = args
+  const { bind = defaultBindHost, ...options } = args
   return [
-    '--bind',
-    bind ?? bindHost,
+    ...(bind === null ? [] : ['--bind', bind]),
     ...serveOptionArgs(options, '--'),
     ...(webClientRoot ? ['--web-client-root', webClientRoot] : [])
   ]

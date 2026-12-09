@@ -121,7 +121,11 @@ export function applyOpenFileToState(
     // View Log is the only read-only open path. A normal open of the same path
     // is an explicit request to edit it, so drop the log-only restrictions while
     // keeping View Log from downgrading an already writable tab.
-    const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined
+    // A host-grant tab stays read-only: its grant authorizes reads only.
+    const nextReadOnly =
+      (existing.readOnly === true && file.readOnly === true) || nextGrantId !== undefined
+        ? true
+        : undefined
     const nextLiveTail = file.liveTail === true && nextReadOnly === true ? true : undefined
     const needsExistingUpdate =
       existing.mode !== file.mode ||

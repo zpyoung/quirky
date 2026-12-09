@@ -115,7 +115,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const exitCode = await serveQuirkyApp({
       json,
       port,
-      ...(bind !== undefined ? { bind } : {}),
+      ...(bind === undefined ? {} : { bind }),
       pairingAddress: typeof pairingAddressValue === 'string' ? pairingAddressValue : null,
       noPairing,
       mobilePairing,

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { definePublicMethod, type PublicMethodSpec } from '../public-method-spec'
 import { SettingsUpdate } from '../../rpc-contract/client-settings-params'
 import { FileDelete, FileWrite } from '../../rpc-contract/files-mutation-params'
-import { FilePathSearch, FileSearch, FileTreePath } from '../../rpc-contract/files-params'
+import { FileDirRead, FilePathSearch, FileSearch } from '../../rpc-contract/files-params'
 import { FileOpen } from '../../rpc-contract/files-target-params'
 import { NotificationGetMissedSinceParams } from '../../rpc-contract/notifications-params'
 import {
@@ -115,7 +115,7 @@ export const ADMIN_PUBLIC_METHODS: readonly PublicMethodSpec[] = [
     summary: 'List the entries of a directory in a workspace',
     stability: 'stable',
     effect: 'read',
-    params: FileTreePath,
+    params: FileDirRead,
     positionals: ['relativePath'],
     result: OPAQUE_RESULT,
     errors: [...COMMON_ERRORS, 'not_found']

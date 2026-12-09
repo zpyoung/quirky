@@ -23,6 +23,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Runs in the foreground and prints the bound endpoint, advertised endpoint, and pairing status. Stop it with Ctrl+C.',
       'With --port, serve exits with an error when that port is already in use. Without it, serve uses 6778 and moves to another port when 6778 is taken.',
+      '--bind sets the quirkyd listen address and is not supported by Electron serve. Standalone quirkyd defaults to loopback; pass --bind 0.0.0.0 to listen on every IPv4 interface.',
       '--pairing-address changes only the client-advertised address; use a reachable LAN, Tailscale, SSH-forward, or reverse-proxy endpoint.',
       '--bind controls the interface the runtime listens on; it accepts a literal IP such as 127.0.0.1, a Tailscale address, or 0.0.0.0. --mobile-pairing needs no --bind or --bind 0.0.0.0.',
       'Use --recipe-json with --project-root from VM recipes to print the recipe result JSON and leave the server running.',

@@ -2,6 +2,7 @@ import { isShellProcess } from '../../shared/agent-detection'
 import { recognizeAgentProcess } from '../../shared/agent-process-recognition'
 import type { PtyChildProcessVerdict } from '../../shared/terminal-process-inspection'
 import type { RemoteForegroundEvidence } from '../../shared/foreground-process-evidence'
+import { isProvenProcessExit } from '../../shared/terminal-exit-cause'
 import { getCheapProcessTableSnapshot } from '../../shared/cheap-process-table-snapshot-reader'
 import { getStrictProcessTableSnapshotWithAge } from '../../shared/process-table-snapshot-reader'
 import { resolveRemoteForegroundEvidence } from '../providers/agent-foreground-process'
@@ -53,17 +54,20 @@ export async function inspectTerminalHostProcess(args: {
       retiredIncarnation.expiresAt > Date.now() &&
       expectedIncarnationId === retiredIncarnation.incarnationId
     ) {
+      const proven = isProvenProcessExit(retiredIncarnation.code)
       return {
         foregroundProcess: null,
-        hasChildProcesses: false,
+        hasChildProcesses: !proven,
+        ...(!proven ? { childProcessEvidence: 'unverifiable' } : {}),
         foregroundProcessEvidence: {
           authorityGeneration: args.authorityGeneration,
           observationEpoch: args.nextObservationEpoch(),
           capturedAgeMs: 0,
           ptyId: sessionId,
           ptyIncarnationId: retiredIncarnation.incarnationId,
-          verdict: 'exited',
-          reason: `pty_exit_${retiredIncarnation.code}`
+          ...(proven
+            ? { verdict: 'exited', reason: `pty_exit_${retiredIncarnation.code}` }
+            : { verdict: 'unverifiable', reason: 'pty_exit_unverified' })
         }
       }
     }

@@ -4,7 +4,7 @@ import { getClientCreationActionPolicy } from '@/lib/client-creation-action-poli
 import { webClientDocPreviewRefusal } from '@/lib/doc-preview-web-client'
 import { useCallback } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { basename, getRelativePathInsideRoot } from '@/lib/path'
+import { basename } from '@/lib/path'
 import { getConnectionIdForFileFromState } from '@/lib/connection-owner-resolution'
 import { activateBrowserWorkspaceTab } from '@/lib/browser-workspace-tab-activation'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
@@ -14,7 +14,6 @@ import {
   TWIN_FILE_BROWSER_UNSUPPORTED_MESSAGE
 } from '@/lib/workspace-file-browser-open-target'
 import { selectWorkspaceSurface } from '@/lib/workspace-surface-reveal'
-import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { findSiblingGroupId } from '@/store/slices/tabs'
@@ -24,17 +23,8 @@ import type { BrowserPageDocLocation } from '../../../shared/browser-workspace-t
 import { findPage } from '@/store/slices/browser-page-records'
 import type { BrowserPageConversionLeg } from '@/store/slices/browser-page-conversion'
 import { QUIRKY_BROWSER_BLANK_URL } from '../../../shared/constants'
-import { chatScratchFileAddress } from '@/runtime/runtime-chat-scratch-file-address'
 
 export type PreviewableLanguage = 'html'
-
-/** Localized lazily: a module constant would freeze the language at import time. */
-function pairedOutsideWorktreeMessage(): string {
-  return translate(
-    'auto.lib.file.preview.pairedOutsideWorktree',
-    "Files outside the workspace can't be previewed on a paired server yet."
-  )
-}
 
 /**
  * How a previewable document should be rendered.
@@ -48,7 +38,7 @@ function pairedOutsideWorktreeMessage(): string {
 export type WorkspaceFilePreviewPlan =
   | { status: 'browser-tab'; url: string; title: string }
   | { status: 'doc-preview' }
-  | { status: 'unsupported'; message: string; reason: 'no-channel' | 'outside-worktree' }
+  | { status: 'unsupported'; message: string; reason: 'no-channel' }
 
 export function getWorkspaceFilePreviewPlan(
   state: AppState,
@@ -79,17 +69,6 @@ export function getWorkspaceFilePreviewPlan(
   // Why: the doc preview needs no browser at all, so a paired runtime without the
   // screencast capability still previews documents.
   if (runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)) {
-    const worktreeRoot = state.getKnownWorktreeById(worktreeId)?.path ?? null
-    const outsideWorktree = worktreeRoot && !getRelativePathInsideRoot(filePath, worktreeRoot)
-    // Why: the host's files.read is worktree-scoped (plus chat scratch folders, served by path), so
-    // this would 404 at request time with nothing telling the user which boundary they hit.
-    if (outsideWorktree && !chatScratchFileAddress(filePath)) {
-      return {
-        status: 'unsupported',
-        message: pairedOutsideWorktreeMessage(),
-        reason: 'outside-worktree'
-      }
-    }
     return webClientDocPreviewRefusal() ?? { status: 'doc-preview' }
   }
   const availability = getClientCreationActionPolicy(state, worktreeId)['managed-browser']
@@ -109,9 +88,7 @@ export function canShowWorkspaceFileBrowserAction(
   filePath: string
 ): boolean {
   const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath)
-  // Why: an out-of-worktree paired doc keeps its action so activating it can say why it cannot
-  // render; hiding the control would leave the limitation unexplained.
-  return plan.status !== 'unsupported' || plan.reason === 'outside-worktree'
+  return plan.status !== 'unsupported'
 }
 
 export function useWorkspaceFileBrowserActionPredicate(
