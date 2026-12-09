@@ -128,6 +128,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Use the full automation UUID from quirky automations list; shortened prefixes are not accepted.',
       'Like Run now in Quirky, this manually starts a run without executing the precheck; prechecks gate scheduled runs only.',
+      'Waits up to 10 seconds for the run to launch. If the host refuses or fails the launch (for example the project or host is unavailable), it exits non-zero with the reason.',
       'A queued or dispatching run has been accepted but may not have a workspace or terminal yet. Use quirky automations runs --id <automation-id> to follow its progress.'
     ],
     examples: [

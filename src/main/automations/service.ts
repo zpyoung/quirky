@@ -49,6 +49,8 @@ import { recordAutomationRunEnd } from '../needs-you/sources/automation-run'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
+const MANUAL_RUN_CANCELLED_ERROR = 'Quirky cancelled this run before it launched.'
+
 export class AutomationService {
   private readonly store: Store
   private readonly tickMs: number
@@ -84,6 +86,8 @@ export class AutomationService {
       headlessDispatcher?: HeadlessAutomationDispatcher
       terminalObserver?: AutomationRunTerminalObserver
       isHostQuitting?: () => boolean
+      /** False while asleep, in a dark wake, or just woken; scheduled passes wait for it. */
+      wakeSettled?: () => boolean
       onAutomationsChanged?: PublishAutomationsChanged
     } = {}
   ) {
@@ -93,6 +97,9 @@ export class AutomationService {
     this.codexUsage = opts.codexUsage ?? null
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
     this.headlessDispatcher = opts.headlessDispatcher ?? null
+    if (opts.wakeSettled) {
+      this.wakeGate.settled = opts.wakeSettled
+    }
     this.publish = opts.onAutomationsChanged ?? null
     this.runs = createAutomationRunWriter(store, this.publish)
     this.completionWatcher = opts.terminalObserver
@@ -174,15 +181,23 @@ export class AutomationService {
     return run
   }
 
-  /** Only an unlaunched run of this generation fails; a flush error after launch is not a launch failure. */
+  /** Only an unlaunched run fails; a flush error after launch is not a launch failure. A run a
+   *  stop or a newer generation cancelled says so instead of staying queued. */
   private async recordFailedLaunch(run: AutomationRun, generation: number, error: unknown) {
     const current = this.store.listAutomationRuns(run.automationId).find((r) => r.id === run.id)
-    const unlaunched = current?.status === 'pending' || current?.status === 'dispatching'
-    const active = !this.stopped && generation === this.dispatchGeneration
-    if (unlaunched && active && !(error instanceof AutomationDispatchCancelledError)) {
-      const message = error instanceof Error ? error.message : String(error)
-      await this.markDispatchResult({ runId: run.id, status: 'dispatch_failed', error: message })
+    if (current?.status !== 'pending' && current?.status !== 'dispatching') {
+      return
     }
+    const cancelled =
+      error instanceof AutomationDispatchCancelledError ||
+      this.stopped ||
+      generation !== this.dispatchGeneration
+    const message = cancelled
+      ? MANUAL_RUN_CANCELLED_ERROR
+      : error instanceof Error
+        ? error.message
+        : String(error)
+    await this.markDispatchResult({ runId: run.id, status: 'dispatch_failed', error: message })
   }
 
   /** The run-history row doc:94 pairs with the typed refusal an execute fence throws. */
@@ -255,12 +270,15 @@ export class AutomationService {
   private evaluateDueRuns(): Promise<void> {
     const now = Date.now()
     return this.duePasses('due', 'due', async () => {
+      if (this.stopped) {
+        return
+      }
       // A run started in a dark wake is cut off by the next sleep.
-      if (this.stopped || !this.wakeGate.admits(this.store)) {
+      const wakeGateDelayMs = this.wakeGate.admit(this.store, now, this.tickMs)
+      if (wakeGateDelayMs === null) {
         return
       }
       const generation = this.dispatchGeneration
-      const wakeGateDelayMs = this.wakeGate.takeDelayMs(now, this.tickMs)
       for (const automation of this.store.listAutomations()) {
         if (this.stopped || generation !== this.dispatchGeneration) {
           break

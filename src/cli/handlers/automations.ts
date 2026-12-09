@@ -36,6 +36,10 @@ import {
   readAllAutomationRuns,
   readAutomationRunsPage
 } from '../automation-runs-paging'
+import {
+  AUTOMATION_RUN_LAUNCH_REFUSED,
+  awaitAutomationRunLaunch
+} from '../automation-run-launch-wait'
 import { RuntimeClientError } from '../runtime-client'
 import { getOptionalWorktreeSelector, resolveCurrentWorktreeSelector } from '../selectors'
 import {
@@ -325,10 +329,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   'automations run': async ({ flags, client, json }) => {
     const id = getRequiredStringFlag(flags, 'id')
     const expectedOwner = await resolveExpectedOwner(client, id)
-    const result = await client.call<{ run: AutomationRun }>('automation.runNow', {
+    const accepted = await client.call<{ run: AutomationRun }>('automation.runNow', {
       id,
       ...(expectedOwner ? { expectedOwner } : {})
     })
+    const run = await awaitAutomationRunLaunch(client, accepted.result.run, expectedOwner)
+    const result = { ...accepted, result: { ...accepted.result, run } }
     const environment =
       getOptionalStringFlag(flags, 'environment') ?? process.env.QUIRKY_ENVIRONMENT
     const preserveConnectionSettings = Boolean(
@@ -339,6 +345,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       json,
       (value) => formatAutomationRun(value, { environment, preserveConnectionSettings })
     )
+    if (AUTOMATION_RUN_LAUNCH_REFUSED.has(run.status)) {
+      process.exitCode = 1
+    }
   },
   'automations runs': async ({ flags, client, json }) => {
     const automationId = getOptionalStringFlag(flags, 'id')
