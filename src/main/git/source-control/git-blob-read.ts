@@ -74,6 +74,15 @@ export function readGitBlobAtOidPath(
   return readGitBlob(worktreePath, oid, filePath, options, conversion)
 }
 
+export function readRawGitBlobAtOidPath(
+  worktreePath: string,
+  oid: string,
+  filePath: string,
+  options: GitRuntimeOptions
+): Promise<GitBlobReadResult> {
+  return readGitBlob(worktreePath, oid, filePath, options, 'raw')
+}
+
 /** For fixed commit and branch diffs: an unreadable side throws instead of showing an empty file. */
 export async function readComparedBlobAtOidPath(
   worktreePath: string,
@@ -123,7 +132,7 @@ async function readGitBlob(
   oid: string | undefined,
   filePath: string,
   options: GitRuntimeOptions,
-  conversion: BlobConversion | undefined
+  conversion: BlobConversion | 'raw' | undefined
 ): Promise<GitBlobReadResult> {
   // A backslash is an ordinary file-name character on POSIX hosts.
   const gitPath = gitReportedPath(filePath, options)
@@ -134,7 +143,8 @@ async function readGitBlob(
     ...gitReadOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
-  const { mode, hasDriver } = conversion ?? blobConversion(worktreePath, filePath, options)
+  const driver =
+    conversion === 'raw' ? null : (conversion ?? blobConversion(worktreePath, filePath, options))
   let raw: Buffer
   try {
     // cat-file, unlike `git show`, never treats a glob path as a pathspec that falls back to the HEAD commit.
@@ -152,12 +162,12 @@ async function readGitBlob(
       failed: !(await verifyMissingBlobPath(error, worktreePath, gitPath, options, rev))
     }
   }
-  if (!(await hasDriver)) {
+  if (!driver || !(await driver.hasDriver)) {
     return { ...bufferToBlob(raw, filePath), exists: true }
   }
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
-      ['cat-file', mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
+      ['cat-file', driver.mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
       readOptions
     )
     return { ...bufferToBlob(stdout, filePath), exists: true }

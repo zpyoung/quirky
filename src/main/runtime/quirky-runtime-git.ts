@@ -13,6 +13,7 @@ export class RuntimeGitCommands {
   readonly getRuntimeGitConflictOperation: RuntimeGitStatusCommands['getRuntimeGitConflictOperation']
   readonly checkoutRuntimeGitBranch: RuntimeGitStatusCommands['checkoutRuntimeGitBranch']
   readonly listRuntimeGitLocalBranches: RuntimeGitStatusCommands['listRuntimeGitLocalBranches']
+  readonly getRuntimeGitBlame: RuntimeGitDiffCommands['getRuntimeGitBlame']
   readonly getRuntimeGitDiff: RuntimeGitDiffCommands['getRuntimeGitDiff']
   readonly getRuntimeGitBranchCompare: RuntimeGitDiffCommands['getRuntimeGitBranchCompare']
   readonly getRuntimeGitCommitCompare: RuntimeGitDiffCommands['getRuntimeGitCommitCompare']
@@ -56,6 +57,7 @@ export class RuntimeGitCommands {
     this.getRuntimeGitConflictOperation = status.getRuntimeGitConflictOperation.bind(status)
     this.checkoutRuntimeGitBranch = status.checkoutRuntimeGitBranch.bind(status)
     this.listRuntimeGitLocalBranches = status.listRuntimeGitLocalBranches.bind(status)
+    this.getRuntimeGitBlame = diff.getRuntimeGitBlame.bind(diff)
     this.getRuntimeGitDiff = diff.getRuntimeGitDiff.bind(diff)
     this.getRuntimeGitBranchCompare = diff.getRuntimeGitBranchCompare.bind(diff)
     this.getRuntimeGitCommitCompare = diff.getRuntimeGitCommitCompare.bind(diff)
