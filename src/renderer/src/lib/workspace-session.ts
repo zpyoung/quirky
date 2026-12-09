@@ -143,6 +143,8 @@ export function buildEditorSessionData(
       isPreview: f.isPreview || undefined,
       runtimeEnvironmentId: f.runtimeEnvironmentId,
       externalSshTargetId: f.externalSshTargetId,
+      isUntitled: f.isUntitled || undefined,
+      deleteUntouchedOnClose: f.isUntitled ? f.deleteUntouchedOnClose : undefined,
       // Why: persist readOnly only when true; absence is the writable default on restore.
       ...(f.readOnly === true ? { readOnly: true } : {}),
       ...(f.readOnly === true && f.liveTail === true ? { liveTail: true } : {}),

@@ -1,6 +1,7 @@
 import { detectLanguage } from '@/lib/language-detect'
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/tab-types'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session-state-types'
+import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import { reconcileEditorBufferMembership } from '../buffers/editor-buffer-record'
@@ -110,6 +111,10 @@ export function buildHydratedEditorSessionState(
         externalSshTargetId: pf.externalSshTargetId,
         ...(isReadOnly ? { readOnly: true } : {}),
         ...(isReadOnly && pf.liveTail === true ? { liveTail: true } : {}),
+        // Main-owned layouts get no Keep-name clear, so a stored flag there can be stale.
+        ...(pf.isUntitled === true && !QUIRKY_LAYOUT_OWNER_IS_MAIN
+          ? { isUntitled: true, deleteUntouchedOnClose: pf.deleteUntouchedOnClose }
+          : {}),
         lastKnownDiskSignature: isReadOnly ? undefined : pf.lastKnownDiskSignature,
         mode: 'edit'
       })
