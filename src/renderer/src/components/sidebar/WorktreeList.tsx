@@ -35,6 +35,7 @@ import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs-switch'
 import { useWorktreeStatusMutations } from './worktree-list/drag/use-status-mutations'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
+import { useWorkspaceBoardStatuses } from './use-workspace-board-statuses'
 import { WorkspaceFilterLine } from './workspace-views/WorkspaceFilterLine'
 import { NeedsYouEmptyState, isNeedsYouViewEmpty } from './workspace-views/NeedsYouEmptyState'
 import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
@@ -89,7 +90,7 @@ const WorktreeList = React.memo(function WorktreeList({
   // Why the view's own: a saved view brings its grouping and sort, and Needs you takes All's.
   const { groupBy, sortBy } = view
   const showArchivedWorkspaces = !view.activityFilters.hideArchivedWorkspaces
-  const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
+  const boardStatuses = useWorkspaceBoardStatuses()
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
   const openModal = useAppStore((s) => s.openModal)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
@@ -139,7 +140,7 @@ const WorktreeList = React.memo(function WorktreeList({
     projectOrderBy,
     pinnedDisplayPolicy,
     defaultHostId,
-    workspaceStatuses,
+    workspaceStatuses: boardStatuses,
     settings,
     collapsedGroups,
     repos,
@@ -165,7 +166,7 @@ const WorktreeList = React.memo(function WorktreeList({
   })
   const statusMutations = useWorktreeStatusMutations({
     manualOrderCatalog,
-    workspaceStatuses,
+    workspaceStatuses: boardStatuses,
     sortBy
   })
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
@@ -380,7 +381,7 @@ const WorktreeList = React.memo(function WorktreeList({
         onHostDragActiveChange={rowModel.setHostDragActive}
         prCache={prCache}
         hostedReviewCache={hostedReviewCache}
-        workspaceStatuses={workspaceStatuses}
+        workspaceStatuses={boardStatuses}
         projectGrouping={projectGrouping}
         projectGroups={projectGroups}
         visibleProjectGroups={visibleScope.visibleProjectGroupsForRows}
