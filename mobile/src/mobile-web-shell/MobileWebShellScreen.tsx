@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Linking, Pressable, Text, View } from 'react-native'
 import { useNavigation, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -9,6 +9,8 @@ import {
 import { HostRouteNoticeBanner } from '../components/HostRouteNoticeBanner'
 import { ProtocolBlockScreen } from '../components/ProtocolBlockScreen'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { BridgeInitRoute } from './bridge/bridge-envelope'
 import type { BridgeClearableRouteParam } from './bridge/bridge-route-update'
 import type {
@@ -69,6 +71,7 @@ function updateNoticeMessage(notice: MobileWebShellUpdateNotice): string {
 }
 
 function Centered({ children }: { children: ReactNode }) {
+  useMobileColorScheme()
   return <View style={styles.centered}>{children}</View>
 }
 
@@ -87,6 +90,7 @@ function Failed({
   state: Extract<MobileWebShellSessionState, { kind: 'failed' }>
   onRetry: () => void
 }) {
+  useMobileColorScheme()
   // No retry for the fence, and none for an unread status: a device whose WebView cannot be
   // isolated will not grow one on a tap, and a retry re-reads the same settled gate it already has.
   const retryable = state.reason !== 'isolation-unavailable' && state.reason !== 'status-unreadable'
@@ -115,6 +119,7 @@ function DevFacts({
   state: Extract<MobileWebShellSessionState, { kind: 'ready' }>
   droppedBinaryFrames: number
 }) {
+  useMobileColorScheme()
   if (!isDevelopmentBuild()) {
     return null
   }
@@ -161,6 +166,7 @@ export function MobileWebShellScreen({
   onRouteParamClear,
   runtime
 }: MobileWebShellScreenProps) {
+  const colorScheme = useMobileColorScheme()
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const navigation = useNavigation()
@@ -232,6 +238,7 @@ export function MobileWebShellScreen({
     route,
     safeAreaInsets: pageInsets,
     keyboardInset,
+    colorScheme,
     pageRoutes,
     pageRouteGrants,
     routeGrants,
@@ -445,7 +452,7 @@ export function MobileWebShellScreen({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   shellRoot: {
     flex: 1,
     backgroundColor: colors.bgBase
@@ -499,4 +506,4 @@ const styles = StyleSheet.create({
     fontSize: typography.metaSize,
     color: colors.textMuted
   }
-})
+}))

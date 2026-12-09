@@ -3,13 +3,16 @@ import { registerPushDismissalTask } from '../src/notifications/push-background-
 import { readNativeNotificationData } from '../src/notifications/native-notification-data'
 import { setNotificationViewingWorkspace } from '../src/notifications/notification-viewing-policy'
 import { useCallback, useEffect, useRef } from 'react'
-import { View, StyleSheet } from 'react-native'
+import { View } from 'react-native'
 import { Stack, useRouter, useGlobalSearchParams, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
 import { colors } from '../src/theme/mobile-theme'
+import { startMobileAppearance } from '../src/theme/mobile-appearance'
+import { themedStyleSheet } from '../src/theme/themed-styles'
+import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import { QuirkyLogo } from '../src/components/QuirkyLogo'
 import { RpcClientProvider } from '../src/transport/client-context'
 import { getNotificationNavigationTarget } from '../src/notifications/notification-routing'
@@ -31,6 +34,8 @@ import { recordMobileScreenVisit } from '../src/avatar/avatar-screen-context'
 // and ready to render. Without this the user sees a blank white/black frame
 // between the native splash and the first React paint.
 SplashScreen.preventAutoHideAsync()
+// Apply the phone's scheme before the first render; the saved choice lands under the splash.
+const appearanceReady = startMobileAppearance()
 
 // Why at boot and not only on subscribe: the gateway's FCM payload targets the
 // 'quirky-desktop' channel, and a background push can land before any socket has
@@ -44,6 +49,7 @@ Notifications.setNotificationHandler({
 })
 
 export default function RootLayout() {
+  const colorScheme = useMobileColorScheme()
   const router = useRouter()
   const pathname = usePathname()
   const { hostId, worktreeId, executionHost, name } = useGlobalSearchParams<{
@@ -199,13 +205,14 @@ export default function RootLayout() {
   // Previously the splash hid when a placeholder View rendered, leaving a
   // grey gap before the real screen appeared.
   const onNavigatorLayout = useCallback(async () => {
+    await appearanceReady
     await SplashScreen.hideAsync()
   }, [])
 
   return (
     <RpcClientProvider>
       <View style={styles.root} onLayout={onNavigatorLayout}>
-        <StatusBar style="light" />
+        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
         <SideSafeArea>
           <Stack
             screenOptions={{
@@ -239,6 +246,7 @@ export default function RootLayout() {
               options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
             />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
+            <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
             <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
             <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
             <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
@@ -255,9 +263,9 @@ export default function RootLayout() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   root: {
     flex: 1,
     backgroundColor: colors.bgBase
   }
-})
+}))
