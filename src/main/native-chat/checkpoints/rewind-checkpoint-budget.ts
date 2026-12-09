@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import type { AgentSessionRewindCheckpointUnavailableReason } from '../../../shared/agent-session-rewind'
-import type { AgentSessionRewindReason } from '../../../shared/agent-session-rewind'
+import type {
+  AgentSessionRewindCheckpointUnavailableReason,
+  AgentSessionRewindReason
+} from '../../../shared/agent-session-rewind'
 import { GitCommandTimeoutError } from '../../../shared/git-command-timeout'
 import { CHECKPOINT_REFS_PREFIX } from './git-checkpoint-env'
 

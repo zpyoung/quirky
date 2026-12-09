@@ -94,6 +94,13 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   harnessHandoff?: HarnessHandoffDelivery
   /** The unified skill catalog a send is translated against; absent, bodies go as written. */
   sharedSkills?: AgentSessionHandoverSharedSkills
+  /** Snapshots the workspace before a new top-level turn so a rewind can restore its files. */
+  captureTurnBaseline?: (
+    sessionId: string,
+    clientMessageId: string,
+    signal?: AbortSignal,
+    skipSnapshot?: boolean
+  ) => Promise<void>
 }
 
 type Prepared =
@@ -342,7 +349,12 @@ export class StructuredAgentSessionDeliveryLoop {
         workChanged: () => this.deps.workChanged?.(sessionId),
         recordRanOptions: this.deps.recordRanOptions?.(sessionId, awaitedChild.fence),
         ...(this.deps.harnessHandoff ? { harnessHandoff: this.deps.harnessHandoff } : {}),
-        ...(this.deps.sharedSkills ? { sharedSkills: this.deps.sharedSkills } : {})
+        ...(this.deps.sharedSkills ? { sharedSkills: this.deps.sharedSkills } : {}),
+        ...(this.deps.captureTurnBaseline
+          ? {
+              captureTurnBaseline: this.deps.captureTurnBaseline.bind(undefined, sessionId)
+            }
+          : {})
       },
       next,
       // Re-read right before the provider call, which runs outside the serialize.

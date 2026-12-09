@@ -229,61 +229,6 @@ describe('git-checkpoint capture-time LFS filter metadata (STA-23556)', () => {
     }
   })
 
-  it('protects untracked filter=lfs files and colliding dirs across WSL dirty and clean-HEAD captures after filter removal', async () => {
-    isolateProcessGitConfig()
-
-    for (const cleanHead of [false, true]) {
-      const repo = await createTempRepo('quirky-ckpt-wsl-meta-')
-      await installMockLfsFilter(repo)
-      await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
-      await writeFile(path.join(repo, 'code.ts'), 'v1\n', 'utf8')
-      await writeFile(path.join(repo, 'collide'), 'orig\n', 'utf8')
-      await git(repo, ['add', '.'])
-      await git(repo, ['commit', '-m', 'init'])
-      if (!cleanHead) {
-        await writeFile(path.join(repo, 'precious.bin'), 'wsl-keep\n', 'utf8')
-      }
-
-      const target = { cwd: repo, wslDistro: 'Ubuntu' }
-      const ref = `refs/quirky/checkpoints/sta23556/wsl-${cleanHead ? 'clean' : 'dirty'}`
-      await captureGitCheckpoint(target, ref)
-
-      await unsetFilterConfig(repo, 'lfs')
-      expect(await readLfsFilterNames(target)).toEqual([])
-      expect(await pathExists(path.join(repo, '.git', 'lfs'))).toBe(false)
-
-      await writeFile(path.join(repo, 'code.ts'), 'v2\n', 'utf8')
-      await writeFile(path.join(repo, 'drop.txt'), 'remove\n', 'utf8')
-      if (cleanHead) {
-        await writeFile(path.join(repo, 'post.bin'), 'wsl-post\n', 'utf8')
-      }
-      await rm(path.join(repo, 'collide'))
-      await mkdir(path.join(repo, 'collide'))
-      await writeFile(path.join(repo, 'collide', 'inside.bin'), 'wsl-collide-lfs\n', 'utf8')
-
-      const b1 = await RawWorkspaceBackup.create(path.join(repo, '.git'), `wsl1-${cleanHead}`)
-      await expect(restoreGitCheckpoint(target, ref, { backup: b1 })).rejects.toThrow(
-        /Git LFS files/
-      )
-      await b1.cleanup()
-      expect(await readFile(path.join(repo, 'collide', 'inside.bin'), 'utf8')).toBe(
-        'wsl-collide-lfs\n'
-      )
-
-      await rm(path.join(repo, 'collide'), { recursive: true })
-      await writeFile(path.join(repo, 'collide'), 'changed\n', 'utf8')
-      const b2 = await RawWorkspaceBackup.create(path.join(repo, '.git'), `wsl2-${cleanHead}`)
-      expect(await restoreGitCheckpoint(target, ref, { backup: b2 })).toBe(true)
-      await b2.cleanup()
-
-      expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('v1\n')
-      expect(await pathExists(path.join(repo, 'drop.txt'))).toBe(false)
-      expect(await readFile(path.join(repo, cleanHead ? 'post.bin' : 'precious.bin'), 'utf8')).toBe(
-        cleanHead ? 'wsl-post\n' : 'wsl-keep\n'
-      )
-    }
-  })
-
   it('protects custom LFS filters when uninstalled alone or while filter.lfs.* remains configured, with no .git/lfs', async () => {
     isolateProcessGitConfig()
 

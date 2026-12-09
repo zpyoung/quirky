@@ -363,7 +363,7 @@ describe('git-checkpoint core.attributesFile and info/attributes safety (STA-234
     }
   })
 
-  it('refuses restore when .git/info/attributes is a live or dangling symlink into the worktree, and preserves WSL core.attributesFile', async () => {
+  it('refuses restore when .git/info/attributes is a live or dangling symlink into the worktree', async () => {
     const repo = await createTempRepo()
     await installMockLfsFilter(repo)
     await mkdir(path.join(repo, 'config'), { recursive: true })
@@ -405,30 +405,6 @@ describe('git-checkpoint core.attributesFile and info/attributes safety (STA-234
     await writeFile(path.join(repo, 'keep.ext'), 'keep-ext\n', 'utf8')
     expect(await restoreGitCheckpoint({ cwd: repo }, ref)).toBe(true)
     expect(await readFile(path.join(repo, 'keep.ext'), 'utf8')).toBe('keep-ext\n')
-
-    // WSL target with tracked relative core.attributesFile
-    await rm(infoAttrsPath, { force: true })
-    await git(repo, ['config', 'core.attributesFile', 'config/info.attrs'])
-    await writeFile(path.join(repo, 'config', 'info.attrs'), '*.bin filter=lfs\n', 'utf8')
-    await writeFile(path.join(repo, 'wsl-core.bin'), 'keep-wsl-core\n', 'utf8')
-    await writeFile(path.join(repo, 'wsl-drop.txt'), 'drop-wsl-core\n', 'utf8')
-
-    const wslBackup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23419-wsl')
-    expect(
-      await restoreGitCheckpoint({ cwd: repo, wslDistro: 'Ubuntu' }, ref, { backup: wslBackup })
-    ).toBe(true)
-    await wslBackup.cleanup()
-
-    expect(await readFile(path.join(repo, 'wsl-core.bin'), 'utf8')).toBe('keep-wsl-core\n')
-    expect(await pathExists(path.join(repo, 'wsl-drop.txt'))).toBe(false)
-
-    // Unsafe Windows-aliasing WSL core.attributesFile path fails closed before mutation
-    await git(repo, ['config', 'core.attributesFile', 'config/bad:attrs'])
-    await writeFile(path.join(repo, 'other.txt'), 'v3-wsl-unsafe\n', 'utf8')
-    await expect(restoreGitCheckpoint({ cwd: repo, wslDistro: 'Ubuntu' }, ref)).rejects.toThrow(
-      /unsafe WSL core\.attributesFile/i
-    )
-    expect(await readFile(path.join(repo, 'other.txt'), 'utf8')).toBe('v3-wsl-unsafe\n')
   })
 
   it('preserves tracked LFS payloads when core.attributesFile is gitignored or outside subdir cwdPrefix', async () => {

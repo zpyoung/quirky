@@ -25,6 +25,7 @@ export {
   RespondToQuestionParams,
   RestartResumableParams,
   RestartResumeParams,
+  RewindCheckpointParams,
   RewindParams,
   SendParams,
   SleepWorkspaceParams,

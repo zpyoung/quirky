@@ -1,5 +1,7 @@
-import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session-rewind'
-import type { AgentSessionRewindReason } from '../../../shared/agent-session-rewind'
+import type {
+  AgentSessionRewindCheckpointAvailability,
+  AgentSessionRewindReason
+} from '../../../shared/agent-session-rewind'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
 import {

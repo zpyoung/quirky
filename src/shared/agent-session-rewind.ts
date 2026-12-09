@@ -46,6 +46,17 @@ export type AgentSessionRewindParams = {
   /** Only sent to hosts advertising agent-session.rewind-files.v1. */
   restoreFiles?: boolean
 }
+/** The fields an `agentSession.rewind` names, as both its params and its payload fingerprint. A
+ *  rewind that says nothing of files omits `restoreFiles`, so an older host reads it unchanged. */
+export function agentSessionRewindFields(
+  params: Pick<AgentSessionRewindParams, 'itemId' | 'expectedEpoch' | 'restoreFiles'>
+): Omit<AgentSessionRewindParams, 'envelope'> {
+  return {
+    itemId: params.itemId,
+    expectedEpoch: params.expectedEpoch,
+    ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {})
+  }
+}
 export type AgentSessionRewindResult = {
   itemId: string
   epoch: string

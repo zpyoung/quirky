@@ -1,7 +1,9 @@
 import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
-import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session-rewind'
-import type { AgentSessionRewindReason } from '../../../shared/agent-session-rewind'
+import type {
+  AgentSessionRewindCheckpointAvailability,
+  AgentSessionRewindReason
+} from '../../../shared/agent-session-rewind'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
@@ -57,13 +59,13 @@ export function createStructuredAgentSessionRewindCheckpoints(
       startFlights?: { has: (id: string) => boolean }
     }
     clientDelivery: { childWorkOpen: (id: string) => boolean }
-    now: () => number
   }
 ): StructuredAgentSessionRewindCheckpoints {
   let service: RewindCheckpointService | null = null
   const getService = (): RewindCheckpointService => {
     if (!service) {
-      const { deps, sessions, now } = readHost()
+      const { deps, sessions } = readHost()
+      const now = () => deps.now?.() ?? Date.now()
       service = new RewindCheckpointService(
         rewindCheckpointStorage(deps.journalDatabase, (sessionId, itemId) => {
           const journal = sessions.get(sessionId)?.journal
