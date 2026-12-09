@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -18,12 +18,26 @@ export function getHermesHome(env: NodeJS.ProcessEnv = process.env): string {
   return explicit ? explicit : join(homedir(), '.hermes')
 }
 
-export function getConfigPath(): string {
-  return join(getHermesHome(), 'config.yaml')
+export function getConfigPath(home = getHermesHome()): string {
+  return join(home, 'config.yaml')
 }
 
-export function getPluginDir(): string {
-  return join(getHermesHome(), 'plugins', HERMES_PLUGIN_NAME)
+export function getPluginDir(home = getHermesHome()): string {
+  return join(home, 'plugins', HERMES_PLUGIN_NAME)
+}
+
+/** Named profiles (`hermes -p <name>`) that carry an Quirky-managed copy of the plugin. */
+export function listManagedProfileHomes(): string[] {
+  const profilesDir = join(getHermesHome(), 'profiles')
+  let names: string[]
+  try {
+    names = readdirSync(profilesDir)
+  } catch {
+    return []
+  }
+  return names
+    .map((name) => join(profilesDir, name))
+    .filter((home) => getPluginFilesState(getPluginDir(home)).managed)
 }
 
 function getManifestPath(pluginDir = getPluginDir()): string {

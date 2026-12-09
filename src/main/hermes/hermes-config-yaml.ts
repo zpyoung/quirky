@@ -93,11 +93,15 @@ function updatePassthrough(
     : { ...config, terminal: { ...terminal, client_env_passthrough: next } }
 }
 
-export function installQuirkyStatusConfig(config: HermesConfig): HermesConfig {
-  return updatePassthrough(enablePlugin(config), (names) => [
+function addQuirkyPassthrough(config: HermesConfig): HermesConfig {
+  return updatePassthrough(config, (names) => [
     ...names,
     ...HERMES_CLIENT_ENV_PASSTHROUGH.filter((name) => !names.includes(name))
   ])
+}
+
+export function installQuirkyStatusConfig(config: HermesConfig): HermesConfig {
+  return addQuirkyPassthrough(enablePlugin(config))
 }
 
 export function removeQuirkyStatusConfig(config: HermesConfig): HermesConfig {
@@ -160,4 +164,18 @@ export function getConfigEnablement(config: HermesConfig): {
     disabled: disabled.includes(HERMES_PLUGIN_NAME),
     detail: null
   }
+}
+
+/** A named profile's passthrough, refreshed only while the user keeps quirky-status enabled there; null skips the profile. */
+export function refreshProfileQuirkyStatusContent(content: string | null): {
+  content: string | null
+} {
+  const parsed = parseHermesConfig(content)
+  if (!parsed.ok) {
+    return { content: null }
+  }
+  const { enabled, disabled } = getConfigEnablement(parsed.config)
+  return enabled && !disabled
+    ? updateConfigContent(content, addQuirkyPassthrough)
+    : { content: null }
 }

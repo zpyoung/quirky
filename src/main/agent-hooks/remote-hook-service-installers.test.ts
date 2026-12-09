@@ -120,7 +120,14 @@ function createFakeSftp(initialFiles: Record<string, string> = {}): {
     },
     readdir: (path: string, cb: (err: unknown, list?: { filename: string }[]) => void): void => {
       if (fs.dirs.has(path)) {
-        cb(null, [])
+        const prefix = `${path}/`
+        const names = [...fs.files.keys(), ...fs.dirs]
+          .filter((entry) => entry.startsWith(prefix))
+          .map((entry) => entry.slice(prefix.length).split('/')[0])
+        cb(
+          null,
+          [...new Set(names)].map((filename) => ({ filename }))
+        )
         return
       }
       cb(noEntryError(path))
@@ -857,6 +864,44 @@ describe('remote hook service installers', () => {
     expect(fs.files.get('/home/dev/.hermes/plugins/quirky-status/__init__.py')).toContain(
       '/hook/hermes'
     )
+    expect(fs.files.get('/home/dev/.hermes/config.yaml')).toContain('quirky-status')
+  })
+
+  it('refreshes remote named profiles that keep the plugin enabled, and only those', async () => {
+    const marker = '# Managed by Quirky. Do not edit; changes may be overwritten.\n'
+    const profiles = '/home/dev/.hermes/profiles'
+    const disabledConfig = 'plugins:\n  enabled: [quirky-status]\n  disabled: [quirky-status]\n'
+    const { sftp, fs } = createFakeSftp({
+      [`${profiles}/work/plugins/quirky-status/plugin.yaml`]: marker,
+      [`${profiles}/work/plugins/quirky-status/__init__.py`]: marker,
+      [`${profiles}/work/config.yaml`]: 'plugins:\n  enabled: [quirky-status]\n',
+      [`${profiles}/off/plugins/quirky-status/plugin.yaml`]: marker,
+      [`${profiles}/off/plugins/quirky-status/__init__.py`]: marker,
+      [`${profiles}/off/config.yaml`]: disabledConfig,
+      [`${profiles}/user/plugins/quirky-status/plugin.yaml`]: marker,
+      [`${profiles}/user/plugins/quirky-status/__init__.py`]: 'user code\n',
+      [`${profiles}/user/config.yaml`]: 'plugins:\n  enabled: [quirky-status]\n'
+    })
+    fs.dirs.add(profiles)
+
+    expect((await new HermesHookService().installRemote(sftp, '/home/dev')).state).toBe('installed')
+
+    expect(fs.files.get(`${profiles}/work/config.yaml`)).toContain('QUIRKY_AGENT_PANE')
+    expect(fs.files.get(`${profiles}/work/plugins/quirky-status/__init__.py`)).toContain(
+      '/hook/hermes'
+    )
+    expect(fs.files.get(`${profiles}/off/config.yaml`)).toBe(disabledConfig)
+    expect(fs.files.get(`${profiles}/user/plugins/quirky-status/__init__.py`)).toBe('user code\n')
+  })
+
+  it('still installs the default Hermes profile when remote profiles cannot be listed', async () => {
+    const { sftp, fs } = createFakeSftp()
+    sftp.readdir = (_path, callback) => {
+      callback(Object.assign(new Error('permission denied'), { code: 3 }), [])
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    expect((await new HermesHookService().installRemote(sftp, '/home/dev')).state).toBe('installed')
     expect(fs.files.get('/home/dev/.hermes/config.yaml')).toContain('quirky-status')
   })
 
