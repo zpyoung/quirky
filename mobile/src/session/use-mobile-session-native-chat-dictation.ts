@@ -1,8 +1,16 @@
-import { useEffect, useCallback, useRef } from 'react'
-import { AppState } from 'react-native'
+import { useEffect, useCallback, useRef, useState } from 'react'
+import { AppState, BackHandler } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useMobileDictation } from '../hooks/use-mobile-dictation'
-import { triggerError } from '../platform/haptics'
+import { triggerEdgeBump, triggerError } from '../platform/haptics'
+import { useMobileDictationHaptics } from '../dictation/use-mobile-dictation-haptics'
+import {
+  DEFAULT_STOP_AFTER_SILENCE_SECONDS,
+  STOP_AFTER_SILENCE_SECONDS_CHOICES,
+  type StopAfterSilenceSeconds
+} from '../../../src/shared/speech/dictation/dictation-silence-stop'
+import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
+import { useMobileDictationSilenceStop } from '../dictation/use-mobile-dictation-silence-stop'
 import {
   appendBufferedDictation,
   routeDictationTranscript
@@ -38,6 +46,7 @@ export function useMobileSessionNativeChatDictation(
     diffComments,
     diffCommentsRef,
     setShowDictationSetup,
+    dictationMode,
     setDictationMode,
     dictationEnabled,
     setDictationEnabled,
@@ -117,8 +126,19 @@ export function useMobileSessionNativeChatDictation(
     [setShowDictationSetup, showToast]
   )
 
+  // The computer's text settings, kept for phone-side recognition and the silence stop.
+  const [removeFillerWords, setRemoveFillerWords] = useState<boolean | undefined>(undefined)
+  const [dictationTerms, setDictationTerms] = useState<readonly DictationTerm[]>([])
+  const [silenceSeconds, setSilenceSeconds] = useState<StopAfterSilenceSeconds>(
+    DEFAULT_STOP_AFTER_SILENCE_SECONDS
+  )
+
   const dictation = useMobileDictation({
     client,
+    worktreeId,
+    removeFillerWords,
+    dictationTerms,
+    onAudioLimitReached: () => showToast('Dictation stopped at the upload limit'),
     enabled: canSend && dictationEnabled,
     onTranscript: (text) => {
       // Why: dictation belongs to the visible composer — native chat consumes it locally, terminal mode keeps live-input routing.
@@ -156,7 +176,13 @@ export function useMobileSessionNativeChatDictation(
       setInput((current) => appendBufferedDictation(current, route.text))
       showToast('Dictation inserted')
     },
-    onError: (err) => {
+    onError: (err, { kept }) => {
+      if (kept) {
+        // The recording stays for Retry, so this is a hint rather than a dead end.
+        triggerError()
+        showToast(`${err.message} Tap the mic to retry.`)
+        return
+      }
       dictationRouteContextRef.current = null
       reportDictationFailure(err)
     }
@@ -181,17 +207,33 @@ export function useMobileSessionNativeChatDictation(
   }, [dictation])
 
   // Toggle mode: one tap starts, the next stops; long-press cancels mid-record.
+  const stopWithHaptics = useMobileDictationHaptics(dictation)
   const handleDictationToggle = useCallback(() => {
-    if (dictation.isProcessing) {
+    if (dictation.failure) {
+      void dictation.retry()
+    } else if (dictation.isProcessing) {
       cancelDictation()
     } else if (dictation.isStarting) {
       // The start request is still settling; a second toggle is intentionally ignored.
     } else if (dictation.isRecording) {
-      void dictation.stop()
+      stopWithHaptics()
     } else {
+      triggerEdgeBump()
       startDictation()
     }
-  }, [cancelDictation, dictation, startDictation])
+  }, [cancelDictation, dictation, startDictation, stopWithHaptics])
+
+  // The first Back while dictating stops it and keeps what was said, instead of leaving the screen.
+  useEffect(() => {
+    if (!dictation.isRecording && !dictation.isStarting) {
+      return
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      void dictation.stop()
+      return true
+    })
+    return () => subscription.remove()
+  }, [dictation])
 
   // Hold mode: press starts, release stops — like a walkie-talkie.
   const handleDictationPressIn = useCallback(() => {
@@ -209,6 +251,14 @@ export function useMobileSessionNativeChatDictation(
     }
   }, [cancelDictation, dictation])
 
+  useMobileDictationSilenceStop(
+    dictation,
+    dictationMode,
+    silenceSeconds,
+    () => void dictation.stop(),
+    showToast
+  )
+
   const dictationSettingsReadRef = useRef(0)
   const refreshDictationMode = useCallback(async () => {
     const read = ++dictationSettingsReadRef.current
@@ -220,6 +270,15 @@ export function useMobileSessionNativeChatDictation(
       if (read === dictationSettingsReadRef.current) {
         setDictationMode(setup.dictationMode)
         setDictationEnabled(setup.enabled !== false)
+        setRemoveFillerWords(setup.removeFillerWords)
+        setDictationTerms(setup.dictationTerms ?? [])
+        const saved = setup.stopAfterSilenceSeconds
+        setSilenceSeconds(
+          saved === null
+            ? null
+            : (STOP_AFTER_SILENCE_SECONDS_CHOICES.find((seconds) => seconds === saved) ??
+                DEFAULT_STOP_AFTER_SILENCE_SECONDS)
+        )
       }
     } catch {
       // Keep the last settings when an older host cannot report them.
