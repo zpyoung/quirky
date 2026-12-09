@@ -3,12 +3,16 @@ import process from 'node:process'
 import { main } from './quirkyd-entry'
 import { resolveQuirkydExitCode } from './quirkyd-exit-code'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
-import { runQuirkydNativePreflight } from './quirkyd-native-preflight'
+import { runQuirkydNativePreflightVerdict } from './quirkyd-native-preflight'
 import {
   QUIRKYD_PROFILE_PREFLIGHT_FLAG,
   QUIRKYD_STARTUP_PREFLIGHT_FLAG
 } from '../../shared/quirkyd-profile-preflight'
+import { onNodePtyLoadFailure } from '../providers/node-pty-load-failure'
 import {
+  confirmBundledQuirkydStartupQualified,
+  discardBundledQuirkydStartupQualification,
+  forgetBundledQuirkydStartupQualification,
   preflightBundledQuirkydStartup,
   runQuirkydProfilePreflight
 } from './quirkyd-profile-preflight'
@@ -97,12 +101,17 @@ function startQuirkydProcess(): void {
       // Why: stdout is the serve readiness API; incidental diagnostics go to stderr.
       reserveServeStdoutForReadiness()
       void preflightBundledQuirkydStartup()
-        .then(() => {
+        .then((qualified) => {
+          onNodePtyLoadFailure(() => void discardBundledQuirkydStartupQualification())
           // Why: must run before anything requires node-pty; the bundle defers require("node-pty")
-          // so no import does. See ./node-pty-precondition.ts.
-          runQuirkydNativePreflight()
+          // so no import does. See ./node-pty-precondition.ts. A slot qualified on this unchanged
+          // host passed the probe on its last launch.
+          if (runQuirkydNativePreflightVerdict({ qualified }) !== 'ok') {
+            forgetBundledQuirkydStartupQualification()
+          }
           return main()
         })
+        .then(confirmBundledQuirkydStartupQualified)
         .catch(failStartup)
     }
   } catch (error) {

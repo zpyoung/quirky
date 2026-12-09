@@ -13,9 +13,13 @@ import {
  * catchable, so a preflight that lands after `main()` has already imported
  * the PTY runtime prevents nothing.
  */
-const { order, profileProbe, reserveStdout } = vi.hoisted(() => {
+const { order, profileProbe, reserveStdout, slot } = vi.hoisted(() => {
   const order: string[] = []
-  return { order, profileProbe: vi.fn(async () => {}), reserveStdout: vi.fn() }
+  const slot: { qualified: boolean; verdict: 'ok' | 'degraded' } = {
+    qualified: false,
+    verdict: 'ok'
+  }
+  return { order, profileProbe: vi.fn(async () => {}), reserveStdout: vi.fn(), slot }
 })
 
 vi.mock('../server/serve-stdout-boundary', () => ({
@@ -25,6 +29,16 @@ vi.mock('./quirkyd-bundled-runtime', () => ({ assertQuirkydServerRuntime: () => 
 vi.mock('./quirkyd-profile-preflight', () => ({
   preflightBundledQuirkydStartup: async () => {
     order.push('profile-admission')
+    return slot.qualified
+  },
+  confirmBundledQuirkydStartupQualified: async () => {
+    order.push('qualified')
+  },
+  discardBundledQuirkydStartupQualification: async () => {
+    order.push('discard-qualification')
+  },
+  forgetBundledQuirkydStartupQualification: () => {
+    order.push('forget-qualification')
   },
   runQuirkydProfilePreflight: profileProbe
 }))
@@ -32,6 +46,8 @@ vi.mock('./quirkyd-profile-preflight', () => ({
 beforeEach(() => {
   vi.resetModules()
   order.length = 0
+  slot.qualified = false
+  slot.verdict = 'ok'
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -39,9 +55,9 @@ afterEach(() => {
 })
 
 vi.mock('./quirkyd-native-preflight', () => ({
-  runQuirkydNativePreflight: () => {
-    order.push('preflight')
-    return true
+  runQuirkydNativePreflightVerdict: ({ qualified }: { qualified?: boolean }) => {
+    order.push(qualified ? 'preflight-qualified' : 'preflight')
+    return slot.verdict
   }
 }))
 
@@ -79,9 +95,9 @@ describe('quirkyd entry', () => {
   ])('keeps startup probes when help is consumed as a value: %j', async (...argv) => {
     vi.spyOn(process, 'argv', 'get').mockReturnValue(['runtime', 'quirkyd.js', ...argv])
     await import('./main')
-    await vi.waitFor(() => expect(order).toContain('main'))
+    await vi.waitFor(() => expect(order).toContain('qualified'))
 
-    expect(order).toEqual(['profile-admission', 'preflight', 'main'])
+    expect(order).toEqual(['profile-admission', 'preflight', 'main', 'qualified'])
     expect(reserveStdout).toHaveBeenCalledOnce()
   })
 
@@ -101,11 +117,42 @@ describe('quirkyd entry', () => {
     }
   )
 
-  it('runs the native preflight before starting the runtime', async () => {
+  it('runs the native preflight before starting the runtime, and records qualification after it', async () => {
+    await import('./main')
+    await vi.waitFor(() => expect(order).toContain('qualified'))
+
+    expect(order).toEqual(['profile-admission', 'preflight', 'main', 'qualified'])
+  })
+
+  it('tells the native preflight a qualified slot, so it skips the node-pty probe child', async () => {
+    slot.qualified = true
+    await import('./main')
+    await vi.waitFor(() => expect(order).toContain('qualified'))
+
+    expect(order).toEqual(['profile-admission', 'preflight-qualified', 'main', 'qualified'])
+  })
+
+  it('drops the qualification when the node-pty probe does not pass cleanly', async () => {
+    slot.verdict = 'degraded'
     await import('./main')
     await vi.waitFor(() => expect(order).toContain('main'))
 
-    expect(order).toEqual(['profile-admission', 'preflight', 'main'])
+    expect(order.slice(0, 4)).toEqual([
+      'profile-admission',
+      'preflight',
+      'forget-qualification',
+      'main'
+    ])
+  })
+
+  it('discards the slot qualification when node-pty later fails to load in this process', async () => {
+    await import('./main')
+    await vi.waitFor(() => expect(order).toContain('qualified'))
+    const { reportNodePtyLoadFailure } = await import('../providers/node-pty-load-failure')
+
+    reportNodePtyLoadFailure(new Error('pty.node failed to load'))
+
+    await vi.waitFor(() => expect(order).toContain('discard-qualification'))
   })
 
   it.each([QUIRKYD_COMPLETE_MANAGED_STOP_FLAG, QUIRKYD_CANCEL_MANAGED_STOP_FLAG])(
