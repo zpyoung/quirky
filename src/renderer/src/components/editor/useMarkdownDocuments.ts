@@ -9,6 +9,7 @@ import {
   getRuntimeTargetForFileOwner,
   requireRuntimeTargetForFileOwner
 } from '@/lib/file-owner-runtime-target'
+import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor'
 import {
   createMarkdownDocumentIndex,
@@ -80,6 +81,13 @@ export function useMarkdownDocuments(
     null
   )
   const requestRef = useRef(0)
+  // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
+  const settledListingRef = useRef<{ requestId: number; relativePaths: Set<string> } | null>(null)
+
+  const isListed = useCallback((relativePath: string): boolean => {
+    const listing = settledListingRef.current
+    return listing?.requestId === requestRef.current && listing.relativePaths.has(relativePath)
+  }, [])
 
   const refreshMarkdownDocuments = useCallback(
     async (
@@ -130,6 +138,10 @@ export function useMarkdownDocuments(
         )
         if (requestRef.current !== requestId) {
           return
+        }
+        settledListingRef.current = {
+          requestId,
+          relativePaths: new Set(documents.map((document) => document.relativePath))
         }
         setSnapshot({ key: scopeKey, documents })
       } catch (err) {
@@ -258,7 +270,8 @@ export function useMarkdownDocuments(
     enabled: isMarkdown && !!worktreeId,
     worktreePath,
     runtimeEnvironmentId: activeFile.runtimeEnvironmentId,
-    refresh: refreshMarkdownDocuments
+    refresh: refreshMarkdownDocuments,
+    isListed
   })
 
   const markdownDocuments = useMemo(
@@ -273,8 +286,16 @@ export function useMarkdownDocuments(
 
   const mdSave = useCallback(
     (content: string) =>
-      saveMarkdownAndRefreshDocuments(content, onSave, () => refreshMarkdownDocuments(true)),
-    [onSave, refreshMarkdownDocuments]
+      saveMarkdownAndRefreshDocuments(content, onSave, async () => {
+        const relativePath = worktreePath
+          ? relativePathInsideRoot(worktreePath, activeFile.filePath)
+          : null
+        // Saving a listed document cannot change membership; only a new one needs a listing.
+        if (relativePath === null || !isListed(relativePath)) {
+          await refreshMarkdownDocuments(true)
+        }
+      }),
+    [activeFile.filePath, isListed, onSave, refreshMarkdownDocuments, worktreePath]
   )
 
   const docIndex = useMemo(
