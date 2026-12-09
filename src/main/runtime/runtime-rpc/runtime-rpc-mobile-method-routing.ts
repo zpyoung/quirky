@@ -87,6 +87,7 @@ export const EXECUTION_HOST_METHODS = [
   'git.pull',
   'git.push',
   'git.rebaseFromBase',
+  'git.scm',
   'git.stage',
   'git.status',
   'git.unstage',

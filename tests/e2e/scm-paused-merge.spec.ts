@@ -3,9 +3,9 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import {
+  activateGoldenWorktree,
   cleanupGoldenWorktree,
-  createGoldenWorktree,
-  openGoldenSourceControl
+  createGoldenWorktree
 } from './helpers/golden-source-control'
 import { waitForSessionReady } from './helpers/store'
 
@@ -42,7 +42,13 @@ test('Changes completes a paused merge after the last conflict is staged', async
   git(cwd, ['add', '--', relativePath])
 
   await waitForSessionReady(quirkyPage)
-  await openGoldenSourceControl(quirkyPage, testRepoPath, primary)
+  await activateGoldenWorktree(quirkyPage, testRepoPath, primary.worktreePath)
+  await quirkyPage.evaluate(() => {
+    const state = window.__store?.getState()
+    state?.setRightSidebarTab('explorer')
+    state?.setRightSidebarOpen(true)
+  })
+  await quirkyPage.getByRole('button', { name: /Source Control/ }).click()
   await expect(quirkyPage.getByText('Merge paused', { exact: true })).toBeVisible()
   await quirkyPage.getByRole('button', { name: 'Complete merge' }).click()
   await expect(quirkyPage.getByText('Merge paused', { exact: true })).toHaveCount(0)
