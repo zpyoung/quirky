@@ -12,10 +12,14 @@ const PRUNE_INTERVAL_MS = 60 * MINUTE
 // Runs examined per page, kept or not.
 const RUNS_PER_PAGE = 64
 const EXPIRED_ROWS_PER_STEP = 256
+// Bound each minute's reclaim of free pages, as the chat journal does.
+const RECLAIM_PAGES_PER_PASS = 1024
+const RECLAIM_PAGES_PER_STEP = 16
 
 /**
- * Retires settled history from the orchestration database every hour, at a tenth of the thread.
- * Runs a workstream owns, and Runs with a live coordinator, are never retired.
+ * Retires settled history from the orchestration database every hour and returns free pages of an
+ * incremental file, at a tenth of the thread. Runs a workstream owns, and Runs with a live
+ * coordinator, are never retired.
  */
 export class OrchestrationDbMaintenance {
   private readonly stopped = new AbortController()
@@ -62,9 +66,31 @@ export class OrchestrationDbMaintenance {
   }
 
   private async pass(): Promise<void> {
-    if (this.pruneIsDue()) {
-      await this.prune()
+    if (this.pruneIsDue() && !(await this.prune())) {
+      return
     }
+    // Only incremental files can return pages; others reuse them as they are freed.
+    if (Number(this.orchestrationDb.db.pragma('auto_vacuum', { simple: true })) !== 2) {
+      return
+    }
+    for (let page = 0; page < RECLAIM_PAGES_PER_PASS; page += RECLAIM_PAGES_PER_STEP) {
+      if (!(await this.slice(() => this.reclaimFreePages()))) {
+        return
+      }
+    }
+  }
+
+  /** True while free pages remain. */
+  private reclaimFreePages(): boolean {
+    const { db } = this.orchestrationDb
+    if (db.isTransaction) {
+      return false
+    }
+    const free = Number(db.pragma('freelist_count', { simple: true }))
+    if (free > 0) {
+      db.exec(`PRAGMA incremental_vacuum(${RECLAIM_PAGES_PER_STEP})`)
+    }
+    return free > RECLAIM_PAGES_PER_STEP
   }
 
   /** False when stopped mid-way. */
