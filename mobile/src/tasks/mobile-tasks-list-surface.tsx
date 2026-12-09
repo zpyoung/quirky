@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
+import { ScrollView } from 'react-native'
 import {
   View,
   Text,
@@ -33,6 +34,19 @@ export function renderMobileTasksListSurface(
     tasksSupported,
     tasksUnsupported
   } = model
+  if (model.cachedTaskList) {
+    return (
+      <ScrollView>
+        <Text style={styles.centeredHint}>Last saved {new Date(model.cachedTaskList.at).toLocaleString()}</Text>
+        {model.cachedTaskList.rows.map((row) => (
+          <View key={row.key} style={styles.cachedTaskRow}>
+            <Text style={styles.cachedTaskTitle}>{row.title}</Text>
+            <Text style={styles.centeredHint}>{row.subtitle}{row.status ? ` · ${row.status}` : ''}</Text>
+          </View>
+        ))}
+      </ScrollView>
+    )
+  }
   return !tasksSupported ? (
     tasksUnsupported ? (
       <View style={styles.centered}>

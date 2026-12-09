@@ -1,4 +1,4 @@
-import { themedStyles } from './mobile-tasks-dependencies'
+import { colors, spacing, themedStyles } from './mobile-tasks-dependencies'
 import { mobileTasksChromeStyles } from './mobile-tasks-chrome-styles'
 import { mobileTasksListStyles } from './mobile-tasks-list-styles'
 import { mobileTasksProjectPickerStyles } from './mobile-tasks-project-picker-styles'
@@ -8,6 +8,8 @@ import { mobileTasksDiffCommentStyles } from './mobile-tasks-diff-comment-styles
 import { mobileTasksComposerActionStyles } from './mobile-tasks-composer-action-styles'
 
 export const styles = themedStyles(() => ({
+  cachedTaskRow: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  cachedTaskTitle: { color: colors.textPrimary, fontWeight: '600' },
   ...mobileTasksChromeStyles,
   ...mobileTasksListStyles,
   ...mobileTasksProjectPickerStyles,
