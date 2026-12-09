@@ -32,6 +32,15 @@ export function getOptionalStringFlag(
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
+export function getOptionalStringFlagAllowingEmpty(
+  flags: Map<string, string | boolean>,
+  name: string
+): string | undefined {
+  const value = flags.get(name)
+  rejectValuelessFlag(value, name)
+  return typeof value === 'string' ? value : undefined
+}
+
 /**
  * A valued flag whose value the shell (or a missing variable) ate parses as `true`. Dropping it
  * silently mints a fresh mutation identity and can deliver a prompt twice (#15180), so every

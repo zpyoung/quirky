@@ -19,6 +19,7 @@ import { RuntimeClientError } from '../runtime-client'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../flags'
@@ -253,7 +254,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
     const result = await client.call<RuntimeWorktreeSetResult>('worktree.set', {
       worktree,
-      displayName: getOptionalStringFlag(flags, 'display-name'),
+      displayName: getOptionalStringFlagAllowingEmpty(flags, 'display-name'),
       ...reviewLinks,
       ...linearIssueLink,
       comment: getOptionalStringFlag(flags, 'comment'),
