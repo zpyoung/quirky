@@ -6,7 +6,8 @@ import {
   useIntegrationCommandRowClass,
   useIntegrationSubordinateRowClass
 } from './integration-card-presentation'
-import { getProviderAccountScope } from './provider-account-scope'
+import { getPreflightHostScope } from './provider-account-scope'
+import type { PreflightStatusHost } from '@/store/slices/preflight'
 import { ProviderHostScopeControl } from './ProviderHostScopeControl'
 import { usePreflightCardStatuses } from './source-control-preflight-card-status'
 import { translate } from '@/i18n/i18n'
@@ -41,12 +42,15 @@ function integrationStatusLabel(
 }
 
 function ProviderAccountScopeDetails({
+  host,
   children
 }: {
+  host: PreflightStatusHost | null
   children?: React.ReactNode
 }): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
-  const accountScope = getProviderAccountScope(settings)
+  // the status badge comes from the preflight host, which may be the open workspace's server
+  const accountScope = getPreflightHostScope(host, settings)
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
 
   return (
@@ -65,7 +69,7 @@ function ProviderAccountScopeDetails({
 }
 
 export function GitHubIntegrationCard(): React.JSX.Element {
-  const { statuses, unavailable, refresh } = usePreflightCardStatuses('gh')
+  const { statuses, unavailable, host, refresh } = usePreflightCardStatuses('gh')
   const status = unavailable ? 'unavailable' : statuses.ghStatus
   const connected = status === 'connected'
   const commandRowClass = useIntegrationCommandRowClass()
@@ -96,7 +100,7 @@ export function GitHubIntegrationCard(): React.JSX.Element {
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={integrationStatusLabel(status)}
     >
-      <ProviderAccountScopeDetails>
+      <ProviderAccountScopeDetails host={host}>
         {status !== 'checking' && !connected ? (
           status === 'unavailable' ? (
             <>
@@ -186,7 +190,7 @@ export function GitHubIntegrationCard(): React.JSX.Element {
 }
 
 export function GitLabIntegrationCard(): React.JSX.Element {
-  const { statuses, unavailable, refresh } = usePreflightCardStatuses('glab')
+  const { statuses, unavailable, host, refresh } = usePreflightCardStatuses('glab')
   const status = unavailable ? 'unavailable' : statuses.glabStatus
   const connected = status === 'connected'
   const commandRowClass = useIntegrationCommandRowClass()
@@ -217,7 +221,7 @@ export function GitLabIntegrationCard(): React.JSX.Element {
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={integrationStatusLabel(status)}
     >
-      <ProviderAccountScopeDetails>
+      <ProviderAccountScopeDetails host={host}>
         {status !== 'checking' && !connected ? (
           status === 'unavailable' ? (
             <>

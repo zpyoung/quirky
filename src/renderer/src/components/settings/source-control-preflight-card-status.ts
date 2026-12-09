@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getLocalPreflightContext, localPreflightContextKey } from '@/lib/local-preflight-context'
 import { useAppStore } from '@/store'
+import type { PreflightStatusHost } from '@/store/slices/preflight'
 import {
   getPreflightIntegrationStatuses,
   type PreflightIntegrationStatuses,
@@ -47,6 +48,8 @@ export function deriveCliProviderCardState(input: {
 export type PreflightCardStatuses = {
   statuses: PreflightIntegrationStatuses
   unavailable: boolean
+  /** The host the shown status came from; null before the first answer. */
+  host: PreflightStatusHost | null
   refresh: () => void
 }
 
@@ -58,6 +61,7 @@ export function usePreflightCardStatuses(
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
   const preflightStatusError = useAppStore((s) => s.preflightStatusError)
   const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
+  const preflightStatusHost = useAppStore((s) => s.preflightStatusHost)
   const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
@@ -90,6 +94,7 @@ export function usePreflightCardStatuses(
   return {
     statuses: getPreflightIntegrationStatuses(statusInput, refreshingProviders),
     unavailable,
+    host: preflightStatusHost,
     refresh
   }
 }

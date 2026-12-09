@@ -51,9 +51,17 @@ async function withPreflightTimeout<T>(
 export async function execLocalPreflightCommandOrThrow(
   command: string,
   args: string[],
-  options: { env?: NodeJS.ProcessEnv; timeoutMs?: number; terminationBarrier?: boolean } = {}
+  options: {
+    env?: NodeJS.ProcessEnv
+    extraEnv?: Record<string, string>
+    timeoutMs?: number
+    terminationBarrier?: boolean
+  } = {}
 ): Promise<PreflightCommandResult> {
-  const env = options.env ?? buildLocalPreflightEnv()
+  const defaultEnv = options.env ?? buildLocalPreflightEnv()
+  const env = options.extraEnv
+    ? { ...(defaultEnv ?? process.env), ...options.extraEnv }
+    : defaultEnv
   const timeoutMs = options.timeoutMs ?? PREFLIGHT_COMMAND_TIMEOUT_MS
   // Node cannot execFile a batch shim; the shared runner handles its argv safely.
   if (

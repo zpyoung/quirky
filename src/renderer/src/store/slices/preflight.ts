@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { PreflightRuntimeContext, PreflightStatus } from '../../../../preload/api-types'
 import type { AppState } from '../types'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { defaultScopeHost } from '@/lib/default-creation-host'
 import { getActiveWorkspaceOwnerTarget } from '@/lib/resolved-worktree-execution-host'
 import {
@@ -10,8 +11,12 @@ import {
   type LocalPreflightContext
 } from '@/lib/local-preflight-context'
 
+/** The host a preflight answer came from, and whether it follows the focused workspace. */
+export type PreflightStatusHost = { target: RuntimeClientTarget; followsWorkspace: boolean }
+
 export type PreflightSlice = {
   preflightStatus: PreflightStatus | null
+  preflightStatusHost: PreflightStatusHost | null
   preflightStatusChecked: boolean
   preflightStatusContextKey: string | null
   preflightStatusLoading: boolean
@@ -49,6 +54,7 @@ function buildPreflightArgs(
 
 export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice> = (set, get) => ({
   preflightStatus: null,
+  preflightStatusHost: null,
   preflightStatusChecked: false,
   preflightStatusContextKey: null,
   preflightStatusLoading: false,
@@ -60,6 +66,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     forcedPreflightRequest = null
     set({
       preflightStatus: null,
+      preflightStatusHost: null,
       preflightStatusChecked: false,
       preflightStatusContextKey: null,
       preflightStatusLoading: false,
@@ -84,12 +91,18 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     const requestId = ++latestPreflightRequestId
     const contextChanged = get().preflightStatusContextKey !== contextKey
     // Why: the host the context key names: the focused workspace's owner, else the default scope host.
-    const runtimeTarget = getActiveWorkspaceOwnerTarget(get()) ?? defaultScopeHost(get().settings)
+    const workspaceTarget = getActiveWorkspaceOwnerTarget(get())
+    const runtimeTarget = workspaceTarget ?? defaultScopeHost(get().settings)
+    const statusHost = { target: runtimeTarget, followsWorkspace: workspaceTarget !== null }
     const preflightArgs = buildPreflightArgs(force, context)
+    // a background re-ask keeps the shown answer; only a Re-check or a new context shows checking
+    const revalidating =
+      !force && !contextChanged && get().preflightStatus !== null && !get().preflightStatusError
     set({
       preflightStatus: contextChanged ? null : get().preflightStatus,
+      preflightStatusHost: contextChanged ? null : get().preflightStatusHost,
       preflightStatusChecked: contextChanged ? false : get().preflightStatusChecked,
-      preflightStatusLoading: true,
+      preflightStatusLoading: !revalidating,
       preflightStatusError: null
     })
 
@@ -107,6 +120,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
         }
         set({
           preflightStatus: status,
+          preflightStatusHost: statusHost,
           preflightStatusChecked: true,
           preflightStatusContextKey: contextKey,
           preflightStatusLoading: false,

@@ -25,6 +25,10 @@ const mocks = vi.hoisted(() => ({
       glabStatus: 'connected'
     },
     unavailable: false,
+    host: null as {
+      target: { kind: string; environmentId?: string }
+      followsWorkspace: boolean
+    } | null,
     refresh: vi.fn()
   }
 }))
@@ -69,6 +73,7 @@ describe('CLI source-control integration card account scope', () => {
     mocks.preflight.statuses.ghStatus = 'connected'
     mocks.preflight.statuses.glabStatus = 'connected'
     mocks.preflight.unavailable = false
+    mocks.preflight.host = null
     mocks.preflight.refresh.mockClear()
   })
 
@@ -119,5 +124,25 @@ describe('CLI source-control integration card account scope', () => {
       'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Quirky Servers > New projects open on.'
     )
     expect(rendered.textContent).toContain('glab auth login')
+  })
+
+  it('names the server a workspace-following status was read from, not the default host', async () => {
+    mocks.store.current = {
+      settings: { activeRuntimeEnvironmentId: null },
+      openSettingsPage: vi.fn(),
+      openSettingsTarget: vi.fn()
+    }
+    mocks.preflight.statuses.ghStatus = 'not-installed'
+    mocks.preflight.host = {
+      target: { kind: 'environment', environmentId: 'runtime-1' },
+      followsWorkspace: true
+    }
+
+    const rendered = await renderCard(<GitHubIntegrationCard />)
+
+    expect(rendered.textContent).toContain('Account scope: Remote server: runtime-1')
+    expect(rendered.textContent).toContain(
+      'Checked with the CLI on the host that runs the open workspace.'
+    )
   })
 })
