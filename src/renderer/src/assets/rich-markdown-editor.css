@@ -1218,19 +1218,10 @@
 .rich-markdown-editor a,
 .rich-markdown-editor .ProseMirror a {
   color: var(--primary);
+  cursor: pointer;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 2px;
-}
-
-/* Why: plain click places the caret inside the contenteditable region, so the
-   link only activates on Cmd/Ctrl-click. Surface the pointer affordance only
-   while that modifier is held so users can discover it without being misled
-   into expecting a plain click to open. Class is toggled by RichMarkdownEditor
-   in response to keydown/keyup of the platform modifier. */
-.rich-markdown-mod-held .rich-markdown-editor a,
-.rich-markdown-mod-held .rich-markdown-editor .ProseMirror a {
-  cursor: pointer;
 }
 
 .rich-markdown-editor sup[data-rich-markdown-html-superscript-link] {
@@ -1244,9 +1235,7 @@
   text-underline-offset: 2px;
 }
 
-.rich-markdown-mod-held
-  .rich-markdown-editor
-  .rich-markdown-html-superscript-link[data-actionable] {
+.rich-markdown-editor .rich-markdown-html-superscript-link[data-actionable] {
   cursor: pointer;
 }
 
@@ -1620,6 +1609,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono, monospace);
+  cursor: text;
+  user-select: text;
+  outline: none;
 }
 
 .rich-markdown-link-button {

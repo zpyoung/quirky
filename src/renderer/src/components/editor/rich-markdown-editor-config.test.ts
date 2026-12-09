@@ -17,7 +17,7 @@ import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { createRichMarkdownHtmlSuperscriptLinkContext } from './rich-markdown-html-superscript-link-context'
 
 vi.mock('./rich-markdown-editor-click-routing', () => ({
-  handleRichMarkdownEditorClick: vi.fn()
+  handleRichMarkdownEditorClick: vi.fn(() => false)
 }))
 
 function ref<T>(current: T): MutableRefObject<T> {

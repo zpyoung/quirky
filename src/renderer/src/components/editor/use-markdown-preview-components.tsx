@@ -15,7 +15,12 @@ import {
   getMarkdownPreviewBlockRange,
   hasMarkdownPreviewNestedBlock
 } from './markdown-preview-block-model'
-import { handleMarkdownPreviewLinkClick } from './markdown-preview-link-actions'
+import { preventMiddleButtonDefault } from '@/components/tab-bar/middle-button-default-guard'
+import {
+  handleMarkdownPreviewLinkAuxClick,
+  handleMarkdownPreviewLinkClick,
+  isMarkdownPreviewExternalHttpHref
+} from './markdown-preview-link-actions'
 import { isMarkdownPreviewOpenModifier } from './markdown-preview-links'
 import type { MarkdownPreviewPositionNode } from './markdown-preview-types'
 import type { MarkdownPreviewAnnotationRenderers } from './use-markdown-preview-annotation-renderers'
@@ -117,11 +122,26 @@ export function useMarkdownPreviewComponents({
           )
         }
 
+        const isMiddleClickable = isMarkdownPreviewExternalHttpHref(href, filePath)
+
         return (
           <a
             {...props}
             href={href}
             className={className}
+            onMouseDown={isMiddleClickable ? preventMiddleButtonDefault : undefined}
+            onMouseUp={isMiddleClickable ? preventMiddleButtonDefault : undefined}
+            onAuxClick={
+              isMiddleClickable
+                ? (event) =>
+                    handleMarkdownPreviewLinkAuxClick({
+                      event,
+                      href,
+                      filePath,
+                      context: linkContext
+                    })
+                : undefined
+            }
             onClick={(event) =>
               void handleMarkdownPreviewLinkClick({ event, href, filePath, context: linkContext })
             }
