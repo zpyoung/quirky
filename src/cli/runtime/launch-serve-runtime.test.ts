@@ -27,7 +27,6 @@ vi.mock('./serve-quirkyd-launch', async (importOriginal) => ({
 }))
 
 import { serveQuirkyApp } from './launch'
-import transcribeCppPackages from '../../shared/speech/native-recognizer/transcribe-cpp-packages.json'
 
 class FakeChildProcess extends EventEmitter {
   stdout = new EventEmitter()
@@ -103,11 +102,13 @@ describe('quirky serve host selection', () => {
 
   // #30100: the slot carries no browser client, so quirkyd must be handed the app's.
   it("serves on quirkyd by default, handing it the app's browser client", async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(process, 'arch', 'get').mockReturnValue('arm64')
     const appRoot = await mkdtemp(join(tmpdir(), 'quirky-serve-quirkyd-web-'))
     try {
       await mkdir(join(appRoot, 'out', 'web'), { recursive: true })
       await writeFile(join(appRoot, 'out', 'web', 'web-index.html'), '<html></html>')
-      const nativeEngine = transcribeCppPackages[`${process.platform}-${process.arch}`]
+      const nativeEngine = '@transcribe-cpp/darwin-arm64-metal'
       await mkdir(join(appRoot, 'node_modules', 'transcribe-cpp'), { recursive: true })
       await writeFile(join(appRoot, 'node_modules', 'transcribe-cpp', 'package.json'), '{}')
       await mkdir(join(appRoot, 'node_modules', nativeEngine), { recursive: true })

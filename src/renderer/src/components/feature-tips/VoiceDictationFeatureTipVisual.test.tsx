@@ -41,7 +41,12 @@ describe('VoiceDictationFeatureTipVisual', () => {
     vi.useFakeTimers()
     const { container, root } = await renderVisual()
 
-    await act(async () => vi.runAllTimers())
+    // Each rendered beat schedules the next one in an effect.
+    for (let step = 0; step < 100 && vi.getTimerCount() > 0; step++) {
+      await act(async () => {
+        vi.advanceTimersToNextTimer()
+      })
+    }
     const prompt = container.querySelector('[data-testid="dictated-prompt"]')
     expect(prompt?.textContent).toBe('The checkout button overlaps the footer on small screens.')
     expect(container.querySelector('[data-testid="feature-tip-dictation-pill"]')).not.toBeNull()

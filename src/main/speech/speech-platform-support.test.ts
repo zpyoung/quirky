@@ -38,24 +38,13 @@ const models: SpeechModelManifest[] = [
   }
 ]
 
-describe('Windows ARM64 speech support', () => {
-  it('offers cloud providers without a native engine, and keeps local models on supported hosts', () => {
-    expect(getSupportedSpeechModels(models, 'win32', 'arm64').map((model) => model.id)).toEqual([
-      'cloud',
-      'compatible'
-    ])
-    expect(getSupportedSpeechModels(models, 'win32', 'x64').map((model) => model.id)).toEqual([
-      'local',
-      'cloud',
-      'compatible'
-    ])
+describe.each(['arm64', 'x64'])('macOS %s speech support', (arch) => {
+  it('offers both local and cloud models', () => {
+    expect(getSupportedSpeechModels(models, 'darwin', arch)).toEqual(models)
   })
 
-  it('clears unsupported persisted selections while preserving cloud selections', () => {
-    expect(getSupportedSpeechModelSelection('local', models, 'win32', 'arm64')).toBe('')
-    expect(getSupportedSpeechModelSelection('cloud', models, 'win32', 'arm64')).toBe('cloud')
-    expect(getSupportedSpeechModelSelection('compatible', models, 'win32', 'arm64')).toBe(
-      'compatible'
-    )
+  it('preserves a supported local model selection and clears an unknown one', () => {
+    expect(getSupportedSpeechModelSelection('local', models, 'darwin', arch)).toBe('local')
+    expect(getSupportedSpeechModelSelection('missing', models, 'darwin', arch)).toBe('')
   })
 })
