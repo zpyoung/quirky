@@ -1,6 +1,10 @@
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor'
 import { keybindingMatchesAction, type KeybindingOverrides } from '../../../../shared/keybindings'
 import type { EditorToggleValue } from './EditorViewToggle'
+import {
+  normalizeMarkdownDefaultViewMode,
+  type MarkdownDefaultViewMode
+} from '../../../../shared/markdown-default-view-mode'
 
 type MarkdownPreviewTarget = Pick<OpenFile, 'mode' | 'diffSource'> & {
   language: string
@@ -68,9 +72,17 @@ export function getMarkdownViewModes(target: MarkdownPreviewTarget): readonly Ma
   return NO_VIEW_MODES
 }
 
-export function getDefaultMarkdownViewMode(target: MarkdownPreviewTarget): MarkdownViewMode {
+/** The view a tab shows before its own toggle is used; only Markdown edit tabs honor the user preference. */
+export function getDefaultMarkdownViewMode(
+  target: MarkdownPreviewTarget,
+  markdownDefaultViewMode?: MarkdownDefaultViewMode
+): MarkdownViewMode {
   if (target.language === 'markdown' && target.mode === 'diff') {
     return 'source'
+  }
+  // Why: Mermaid/SVG/CSV/notebook "rich" slots are viewers unrelated to how the user reads Markdown.
+  if (target.language === 'markdown' && target.mode === 'edit') {
+    return normalizeMarkdownDefaultViewMode(markdownDefaultViewMode)
   }
   const modes = getMarkdownViewModes(target)
   return modes.includes('rich') ? 'rich' : 'source'
