@@ -1440,8 +1440,6 @@ export class SshConnection {
         this.proxyProcess = null
         this.setupDisconnectHandler(client)
         cleanupStartupListeners()
-        // Why: ssh2 leaves Nagle on; enable TCP_NODELAY so keystrokes don't stack with delayed-ACK (~40ms each). No-op for proxy sockets.
-        client.setNoDelay(true)
         this.setState('connected')
         resolve()
       }
@@ -1490,6 +1488,8 @@ export class SshConnection {
       client.on('close', onStartupClose)
       rearmStartupTimer(config.readyTimeout ?? CONNECT_TIMEOUT_MS)
       client.connect({ ...config, readyTimeout: 0 })
+      // Why: connect creates the socket synchronously; ssh2 leaves Nagle on, which stacks delayed ACKs (~40ms) on key exchange, authentication and keystrokes alike. No-op for proxy sockets.
+      client.setNoDelay(true)
     })
   }
 

@@ -64,7 +64,7 @@ describe('SshConnection', () => {
     )
   })
 
-  it('enables TCP_NODELAY on the ssh2 client after ready', async () => {
+  it('enables TCP_NODELAY on the ssh2 client', async () => {
     const conn = new SshConnection(createTarget(), createCallbacks())
     await conn.connect()
 
