@@ -37,6 +37,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
+      app: { onKeyboardLayoutChanged: () => () => undefined },
       emulator: {
         startFrameStream,
         stopFrameStream,
