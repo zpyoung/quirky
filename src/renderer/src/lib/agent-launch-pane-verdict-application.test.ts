@@ -120,7 +120,7 @@ describe("a launch pane's verdict in the window", () => {
     })
     apply({ kind: 'withdrawn' })
     expect(launchTab()).toBeDefined()
-    expect(applyClosedTerminalLeafNotice).toHaveBeenCalledWith(tabId, LEAF)
+    expect(applyClosedTerminalLeafNotice).toHaveBeenCalledWith(tabId, LEAF, 'cleanup')
   })
 
   it('never touches a pane no launch laid out', () => {

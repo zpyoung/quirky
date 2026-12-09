@@ -221,6 +221,7 @@ export type UiCommandEventApi = {
       worktreeId?: string
       sourceLeafId?: string
       newLeafId?: string
+      activate?: false
     }) => void
   ) => () => void
   onRenameTerminal: (

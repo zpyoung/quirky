@@ -13,6 +13,8 @@ import {
   formatXColorRgbSpec,
   parseXColorSpec,
   TERMINAL_VIEW_ANSI_COLOR_COUNT,
+  type TerminalColorState,
+  type TerminalOscSpecialColorSlot,
   type TerminalViewAttributes,
   type TerminalViewRgb
 } from '../../shared/terminal-view-attributes'
@@ -36,9 +38,11 @@ export type TerminalViewAttributeResponder = {
    *  on a visible pane's theme apply. Identical re-pushes (fresh renderer
    *  process) are filtered in main's store and never reach this. */
   clearColorOverrides: () => void
+  /** Sets and resets for every slot touched since the last clear; serialized images never carry them. */
+  exportColorState: () => TerminalColorState | undefined
 }
 
-type SpecialColorSlot = 'foreground' | 'background' | 'cursor'
+type SpecialColorSlot = TerminalOscSpecialColorSlot
 
 // OSC 10/11/12 stack extra params onto consecutive slots (xterm's
 // _setOrReportSpecialColor): `OSC 10;?;?` reports foreground then background.
@@ -73,8 +77,10 @@ export function installTerminalViewAttributeResponder(
   // color SETs): the TUI never reset its SET, so holding it is
   // protocol-correct — the visible-side loss is the pre-existing restore
   // limitation, not this model's.
-  const ansiOverrides = new Map<number, TerminalViewRgb>()
-  const specialOverrides = new Map<SpecialColorSlot, TerminalViewRgb>()
+  // null records a reset, so a restore can undo an override the renderer still holds; untouched slots stay unknown.
+  const ansiOverrides = new Map<number, TerminalViewRgb | null>()
+  const specialOverrides = new Map<SpecialColorSlot, TerminalViewRgb | null>()
+  let ansiPaletteReset = false
 
   const reportColor = (ident: string, rgb: TerminalViewRgb): void => {
     // Why ST (not BEL) and 16-bit channels: byte-for-byte parity with the
@@ -142,25 +148,29 @@ export function installTerminalViewAttributeResponder(
   deps.parser.registerOscHandler(104, (data) => {
     if (!data) {
       ansiOverrides.clear()
+      ansiPaletteReset = true
       return true
     }
     for (const slot of data.split(';')) {
       if (/^\d+$/.test(slot)) {
-        ansiOverrides.delete(Number.parseInt(slot, 10))
+        const index = Number.parseInt(slot, 10)
+        if (isValidColorIndex(index)) {
+          ansiOverrides.set(index, null)
+        }
       }
     }
     return true
   })
   deps.parser.registerOscHandler(110, () => {
-    specialOverrides.delete('foreground')
+    specialOverrides.set('foreground', null)
     return true
   })
   deps.parser.registerOscHandler(111, () => {
-    specialOverrides.delete('background')
+    specialOverrides.set('background', null)
     return true
   })
   deps.parser.registerOscHandler(112, () => {
-    specialOverrides.delete('cursor')
+    specialOverrides.set('cursor', null)
     return true
   })
 
@@ -188,6 +198,11 @@ export function installTerminalViewAttributeResponder(
     clearColorOverrides: () => {
       ansiOverrides.clear()
       specialOverrides.clear()
-    }
+      ansiPaletteReset = false
+    },
+    exportColorState: () =>
+      ansiPaletteReset || ansiOverrides.size > 0 || specialOverrides.size > 0
+        ? { ansiReset: ansiPaletteReset, ansi: [...ansiOverrides], special: [...specialOverrides] }
+        : undefined
   }
 }

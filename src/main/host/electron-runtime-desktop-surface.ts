@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron'
+import { isResourceWindowVisible } from '../window/resource-view-admission'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 import type { RuntimeDesktopSurface } from '../runtime/runtime-desktop-surface'
 import { translateMain } from '../i18n/main-i18n'
@@ -30,6 +31,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     powerMonitor.on('lock-screen', listener)
     return () => powerMonitor.off('lock-screen', listener)
   },
+  isResourceViewVisible: (sender) => isResourceWindowVisible(BrowserWindow.fromWebContents(sender)),
   onIpc: (channel, listener) => {
     ipcMain.on(channel, listener as Parameters<typeof ipcMain.on>[1])
   },

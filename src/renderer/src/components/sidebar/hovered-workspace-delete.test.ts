@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import type { AppState } from '@/store/types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -131,24 +133,18 @@ describe('hovered workspace delete', () => {
   })
 
   it('rejects hovered rows while an editable control has focus', () => {
-    class EditableElement {
-      matches = () => false
-      isContentEditable = false
-      closest = () => this
-    }
-    vi.stubGlobal('HTMLElement', EditableElement)
     const target = worktree({ hostId: 'local' })
     const doc = hoveredDocument({
       workspaceId: target.id,
       hostIdentity: 'local|repo::/feature'
-    }) as Pick<Document, 'activeElement' | 'querySelectorAll'>
-    Object.defineProperty(doc, 'activeElement', { value: new EditableElement() })
+    })
 
-    try {
-      expect(resolveHoveredWorkspaceDeleteTarget(state([target]), doc)).toBeNull()
-    } finally {
-      vi.unstubAllGlobals()
-    }
+    expect(
+      resolveHoveredWorkspaceDeleteTarget(state([target]), {
+        ...doc,
+        activeElement: document.createElement('input')
+      })
+    ).toBeNull()
   })
 
   it('routes the hovered worktree through the host-qualified safety flow', () => {

@@ -11,7 +11,7 @@ import { makePaneKey } from '../../shared/stable-pane-id'
 import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '../runtime/worktree-terminals-sleeping-error'
 import { registerPtyHandlers } from './pty/register-handlers'
 
-type IpcHandlerMap = Map<string, (_event: unknown, args: unknown) => unknown>
+type IpcHandlerMap = Map<string, (_event: unknown, ...args: unknown[]) => unknown>
 type LaunchRaceSpawnReply = {
   id: string
   incarnationId?: string

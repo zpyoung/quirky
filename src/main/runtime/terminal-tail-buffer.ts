@@ -1,5 +1,6 @@
 import { containsTerminalVerticalLineControl } from './terminal-ansi-normalization'
 import { ownRetainedString } from '../../shared/own-retained-string'
+import { sliceTailAtCodeUnitLimit } from '../../shared/surrogate-safe-text-slice'
 import { carryTerminalTailSentinelMatches } from './terminal-tail-sentinel-index'
 import {
   applyTerminalLineControls,
@@ -156,7 +157,10 @@ export function appendNormalizedToTailBuffer(
 
   // Why: fullscreen TUIs emit long newline-free redraw streams; keep the line transcript for pagination but bound partial-line work.
   const previousPartialWasCapped = previousPartialLine.length > MAX_TAIL_PARTIAL_CHARS
-  const boundedPreviousPartialLine = previousPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
+  const boundedPreviousPartialLine = sliceTailAtCodeUnitLimit(
+    previousPartialLine,
+    MAX_TAIL_PARTIAL_CHARS
+  )
   const combinedChunk = `${boundedPreviousPartialLine}${normalizedChunk}`
   if (previousRedrawCursor || containsTerminalVerticalLineControl(combinedChunk)) {
     return appendNormalizedToMultilineTailBuffer(
@@ -179,7 +183,9 @@ export function appendNormalizedToTailBuffer(
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
   const nextPartialLine = trimTerminalLineRight(partialResult.text)
-  const retainedPartialLine = ownRetainedString(nextPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS))
+  const retainedPartialLine = ownRetainedString(
+    sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
+  )
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - pieces.length
 

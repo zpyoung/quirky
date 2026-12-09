@@ -3,6 +3,7 @@ import { onMock, spawnMock, classifyErrorMock } from './pty-ipc-mock-registry'
 import { setupPtyIpcSuite } from './pty-ipc-test-harness'
 import { registerPtyHandlers } from './pty/register-handlers'
 import { setLocalPtyProvider } from './pty/provider/registry'
+import type { TerminalColorState } from '../../shared/terminal-view-attributes'
 
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
@@ -263,6 +264,7 @@ describe('registerPtyHandlers', () => {
       const runtime = {
         setPtyController: vi.fn(),
         getPtyOutputSequence: vi.fn(() => 42),
+        readHeadlessTerminalColorState: () => undefined,
         serializeHiddenOutputRecoveryBuffer: vi.fn().mockResolvedValue({
           data: 'snapshot\r\n',
           cols: 120,
@@ -294,7 +296,7 @@ describe('registerPtyHandlers', () => {
         source: 'headless'
       })
     })
-    it('uses the complete provider model after daemon stream thinning', async () => {
+    it("uses the complete provider model and main's OSC colors after daemon stream thinning", async () => {
       const provider = installObservableDaemonTestProvider()
       provider.getBufferSnapshot.mockResolvedValue({
         data: 'complete daemon scrollback\r\n',
@@ -303,9 +305,15 @@ describe('registerPtyHandlers', () => {
         seq: 900,
         source: 'headless'
       })
+      const colorState: TerminalColorState = {
+        ansiReset: false,
+        ansi: [],
+        special: [['background', [0x40, 0x60, 0x20]]]
+      }
       const runtime = {
         setPtyController: vi.fn(),
         getPtyOutputSequence: vi.fn(() => 640),
+        readHeadlessTerminalColorState: vi.fn(() => colorState),
         notePtyDataGap: vi.fn(),
         onPtyExit: vi.fn(),
         serializeHiddenOutputRecoveryBuffer: vi.fn().mockResolvedValue({
@@ -330,12 +338,14 @@ describe('registerPtyHandlers', () => {
         scrollbackRows: 5000
       })
       expect(runtime.serializeHiddenOutputRecoveryBuffer).not.toHaveBeenCalled()
+      expect(runtime.readHeadlessTerminalColorState).toHaveBeenCalledWith('daemon-pty', 640)
       expect(result).toEqual({
         data: 'complete daemon scrollback\r\n',
         cols: 100,
         rows: 30,
         seq: 900,
         source: 'headless',
+        colorState,
         // Bytes between main's absolute seq and the daemon snapshot may still be queued on the stream socket and must dedupe on arrival.
         pendingDeliveryStartSeq: 640
       })
@@ -347,6 +357,7 @@ describe('registerPtyHandlers', () => {
       const runtime = {
         setPtyController: vi.fn(),
         getPtyOutputSequence: vi.fn(() => 640),
+        readHeadlessTerminalColorState: () => undefined,
         notePtyDataGap: vi.fn(),
         onPtyExit: vi.fn(),
         serializeHiddenOutputRecoveryBuffer: vi.fn().mockResolvedValue({
@@ -386,6 +397,7 @@ describe('registerPtyHandlers', () => {
         onPtyData: vi.fn(),
         preAllocateHandleForPty: vi.fn(() => null),
         getPtyOutputSequence: vi.fn(() => 2_472),
+        readHeadlessTerminalColorState: () => undefined,
         hasRemoteTerminalViewSubscriber: vi.fn(() => false),
         serializeHiddenOutputRecoveryBuffer: vi.fn().mockResolvedValue({
           data: 'snapshot\r\n',
@@ -407,11 +419,11 @@ describe('registerPtyHandlers', () => {
         // Starved pending entry: bytes ingested but not yet flushed to the renderer — they can still arrive after the snapshot.
         mockProc.emitData('frame-bytes')
 
-        const result = (await handlers.get('pty:getMainBufferSnapshot')!(null, {
+        const result = await handlers.get('pty:getMainBufferSnapshot')!(null, {
           id: spawnResult.id
-        })) as { pendingDeliveryStartSeq?: number }
+        })
 
-        expect(result.pendingDeliveryStartSeq).toBe(2_472 - 'frame-bytes'.length)
+        expect(result).toMatchObject({ pendingDeliveryStartSeq: 2_472 - 'frame-bytes'.length })
       } finally {
         vi.useRealTimers()
       }

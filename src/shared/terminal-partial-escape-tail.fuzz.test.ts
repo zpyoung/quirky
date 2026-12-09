@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   advancePartialEscapeTail,
+  capPartialEscapeTail,
   extractPartialEscapeTail,
   MAX_PARTIAL_ESCAPE_TAIL_LENGTH
 } from './terminal-partial-escape-tail'
@@ -15,9 +16,16 @@ import {
 // fold breaks in those exact states shipped undetected while the fold check was only asserted
 // on already-normalized pendings (where it is a tautology).
 
+const INERT_STRING_PENDINGS = new Set(['\x1b]x;', '\x1bP0<'])
+// oxlint-disable-next-line no-control-regex -- the C0 bytes that can end an open OSC/DCS string.
+const STRING_END_BYTE = /[\x07\x18\x1a\x1b]/
+
 const oracle = (pending: string, chunk: string): string => {
-  const tail = extractPartialEscapeTail(pending + chunk)
-  return tail.length > MAX_PARTIAL_ESCAPE_TAIL_LENGTH ? '' : tail
+  // an inert string prefix stays itself until a byte that can end the string
+  if (INERT_STRING_PENDINGS.has(pending) && !STRING_END_BYTE.test(chunk)) {
+    return pending
+  }
+  return capPartialEscapeTail(extractPartialEscapeTail(pending + chunk))
 }
 
 // Every byte class the scanner branches on, plus code units the gate's `includes` must not confuse.

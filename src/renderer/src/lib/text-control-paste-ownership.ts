@@ -1,4 +1,5 @@
 import { isPrimarySelectionTextControl } from './primary-selection-capture'
+import { INPUT_PROXY_SELECTOR } from './editable-target'
 import {
   TEXT_CONTROL_PASTE_DIRECT_MAX_BYTES,
   TEXT_CONTROL_PASTE_MAX_BYTES,
@@ -30,9 +31,8 @@ export function findOwnedTextControlPasteTarget(
   if (!(activeElement instanceof Element)) {
     return null
   }
-  // xterm focuses a hidden helper textarea; it is terminal input, not a native
-  // text-control target for app-menu or large-paste ownership.
-  if (activeElement.closest('.xterm-helper-textarea')) {
+  // input proxies belong to terminal or emulator input, never app-menu or large-paste ownership
+  if (activeElement.closest(INPUT_PROXY_SELECTOR)) {
     return null
   }
   const textControl = activeElement.closest('input, textarea')
@@ -52,7 +52,7 @@ export function findOwnedPasteEventTextControlTarget(
   if (!(eventTarget instanceof Element)) {
     return null
   }
-  if (eventTarget.closest('.xterm-helper-textarea')) {
+  if (eventTarget.closest(INPUT_PROXY_SELECTOR)) {
     return null
   }
   const textControl = eventTarget.closest('input, textarea')

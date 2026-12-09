@@ -130,6 +130,7 @@ function resolveNativeChatFileLinkContextForOwner(
 function resolvePathText(
   pathText: string,
   fallbackLine: number | null,
+  fallbackColumn: number | null,
   context: NativeChatFileLinkContext
 ): NativeChatResolvedFileLink | null {
   const parsed = parseExplicitFileLinkTarget(pathText, { allowRelativeDirectoryPath: true })
@@ -145,7 +146,7 @@ function resolvePathText(
   return {
     absolutePath: resolved.absolutePath,
     line: resolved.line ?? fallbackLine,
-    column: resolved.column
+    column: resolved.column ?? fallbackColumn
   }
 }
 
@@ -164,5 +165,5 @@ export function resolveNativeChatFileLink(
     const absolutePath = resolveExplicitFileLinkTargetPath(route.pathText, context.worktreePath)
     return absolutePath ? { absolutePath, line: null, column: null } : null
   }
-  return resolvePathText(route.pathText, route.line, context)
+  return resolvePathText(route.pathText, route.line, route.column, context)
 }

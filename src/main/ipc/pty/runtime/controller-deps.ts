@@ -63,6 +63,7 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
   retiredRejectedPtyIds: Map<string, NodeJS.Timeout>
   mainWindow?: PtyRendererDelivery
   transitionSpawnHiddenRendererPtyDeliveryState?: (id: string, hidden: boolean) => void
+  invalidateHiddenRendererPtyTail?: (id: string) => void
   syncPtyBackgroundedDelivery?: (id: string, caller: string) => void
 }
 

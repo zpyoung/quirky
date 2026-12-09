@@ -97,6 +97,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             </p>
           ) : null}
           <EmulatorDeviceFrame
+            worktreeId={worktreeId}
             previewUrl={previewUrl}
             wsUrl={wsUrl}
             streamKey={streamKey}

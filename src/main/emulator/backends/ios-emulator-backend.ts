@@ -27,6 +27,8 @@ import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
 import { requestServeSimAccessibilityTree } from '../serve-sim-accessibility-tree'
 import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
+import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
+import { typeSimulatorText } from '../simulator-text-input'
 import type {
   BackendAvailability,
   EmulatorBackend,
@@ -49,9 +51,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   private cachedServeSimExecutable: ServeSimExecutable | undefined
+  private readonly hardwareKeyboardSync = new SimulatorHardwareKeyboardSync()
   private readonly waitForEndpointReady: (endpoint: string) => Promise<boolean>
 
-  constructor(options: EmulatorBridgeOptions = {}) {
+  constructor(
+    options: EmulatorBridgeOptions = {},
+    // the bridge owns sessions; the backend only needs a device's helper socket for text input
+    private readonly helperWsUrl: (udid: string) => string | null = () => null
+  ) {
     this.waitForEndpointReady = options.waitForEndpointReady ?? waitForServeSimEndpointReady
   }
 
@@ -155,10 +162,26 @@ export class IosEmulatorBackend implements EmulatorBackend {
     await sendEmulatorGestureSequence(wsUrl, points)
   }
 
-  async type(deviceId: string, text: string): Promise<void> {
+  async type(deviceId: string, text: string, paste = false): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
-    await this.execServeSim(['type', text, '-d', udid])
+    await typeSimulatorText({
+      udid,
+      text,
+      paste,
+      wsUrl: this.helperWsUrl(udid),
+      usHardwareKeyboard: () => this.hardwareKeyboardSync.isUSHardwareKeyboard(udid),
+      // `--` keeps text such as "--help" from being read as a serve-sim option
+      typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
+      pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
+    })
+  }
+
+  restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
+    this.hardwareKeyboardSync.restore(deviceId)
+
+  async syncHardwareKeyboardLayout(deviceId: string): Promise<boolean> {
+    return this.hardwareKeyboardSync.sync(await this.resolveDeviceId(deviceId))
   }
 
   async button(deviceId: string, name: string): Promise<void> {
@@ -262,10 +285,12 @@ export class IosEmulatorBackend implements EmulatorBackend {
     deviceId: string,
     options: { helperPid?: number; includeOrphaned?: boolean } = {}
   ): Promise<void> {
+    const restoreKeyboardLayout = this.hardwareKeyboardSync.restore(deviceId)
     await this.execServeSim(serveSimKillArgs(deviceId)).catch(() => {})
     // Why: serve-sim --kill depends on its state file; stale helper binaries
     // can survive state loss and keep old streams/listeners around.
     await killServeSimHelperProcessesForDevice(deviceId, options).catch(() => {})
+    await restoreKeyboardLayout
   }
 
   async shutdownDevice(deviceId: string): Promise<void> {

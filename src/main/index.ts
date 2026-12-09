@@ -6,6 +6,7 @@ import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
 } from './startup/main-window-actions'
+import type { MainWindowOpenOptions } from './window/main-window-contracts'
 import { openMainWindow as openMainWindowController } from './startup/main-window-controller'
 import type { MainWindowOpenOptions } from './window/main-window-contracts'
 import type { DesktopActivationRequest } from './startup/serve-desktop-activation'

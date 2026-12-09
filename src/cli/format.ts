@@ -12,7 +12,6 @@ export {
   formatSnapshot,
   formatTabAnnotations,
   formatTabList,
-  formatTabListWithProfiles,
   formatTabProfileClone,
   formatTabProfileShow,
   formatTabShow,

@@ -14,6 +14,7 @@ import type {
   TerminalSubscribeBinaryState,
   TerminalSubscriptionArgs
 } from './terminal-subscribe-types'
+import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 
 const MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS = 3_000
 
@@ -126,6 +127,7 @@ export async function publishTerminalSubscribeBinarySnapshot(
       state.lateRendererReadyPromise = rendererReadyPromise
     }
   }
+  let rendererSeed: { seq?: number } | null = null
   if (rendererReady) {
     read = await runtime.readTerminal(params.terminal)
     const stableRendererSnapshot = await serializeStableMobileRendererSnapshot(
@@ -155,6 +157,7 @@ export async function publishTerminalSubscribeBinarySnapshot(
         stableRendererSnapshot,
         trailingOutput
       )
+      rendererSeed = stableRendererSnapshot
     }
   }
   let initialOutputOverflowed = false
@@ -211,6 +214,7 @@ export async function publishTerminalSubscribeBinarySnapshot(
     oscLinks: serialized?.oscLinks,
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
+    lastTitle: serialized?.lastTitle,
     data: serialized?.data ?? ''
   })
   console.log('[mobile-terminal-stream] snapshot', {
@@ -222,6 +226,9 @@ export async function publishTerminalSubscribeBinarySnapshot(
     scrollbackRows: serialized?.scrollbackRows,
     truncatedByByteBudget: serialized?.truncatedByByteBudget === true
   })
+  if (rendererSeed) {
+    void deepenHeadlessCopyToDesktopDepth(runtime, ptyId, rendererSeed, () => !state.closed)
+  }
   // Why: baseline for resize re-stream gating; the client already rewrapped to these cols via the initial snapshot replay.
   state.lastResizeCols = serialized?.cols ?? size?.cols
   let recoveryAttempts = 0

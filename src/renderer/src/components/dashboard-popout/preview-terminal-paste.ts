@@ -8,6 +8,7 @@ import { pasteTerminalText } from '@/components/terminal-pane/terminal-bracketed
 import { isTerminalPanePasteFocusCurrent } from '@/components/terminal-pane/terminal-paste-target-state'
 import type { DashboardCardTerminalInput } from '../../../../shared/dashboard-snapshot'
 import { terminalPreviewApiFor } from './terminal-preview-api'
+import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-webgl-atlas-rebuild-interaction'
 
 export type PreviewTerminalPasteSource = 'keyboard' | 'app-menu' | 'right-click'
 
@@ -65,7 +66,10 @@ export function createPreviewClipboardPaster(deps: {
     await executeTerminalPastePlan(plan, {
       // Why: stream large pastes so the renderer never emits one huge IPC payload.
       pasteText: (text, options) => pasteTerminalText(pasteTerminal, text, options),
-      writePty: (data) => terminalPreviewApiFor(deps.ptyId).input(deps.ptyId, data),
+      writePty: (data) => {
+        noteTerminalWebglAtlasTyping()
+        return terminalPreviewApiFor(deps.ptyId).input(deps.ptyId, data)
+      },
       isTargetCurrent: targetIsCurrent,
       // Why: if focus changes mid-bracketed paste, the closing marker must still reach the live PTY.
       canContinue: () => true

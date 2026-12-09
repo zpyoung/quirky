@@ -27,7 +27,8 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
     path: ['open-url'],
     summary: 'Open a URL on the paired client that hosts this terminal',
     usage: 'quirky open-url --url <url> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree'],
+    notes: ['`quirky <http(s) url>` is shorthand, so headless terminals can use quirky as BROWSER.']
   },
   {
     path: ['snapshot'],
@@ -218,7 +219,10 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
     usage:
       'quirky tab list [--type <all|terminal|editor|markdown|chat|browser>] [--worktree <selector|all>] [--show-profile] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'show-profile', 'type'],
-    notes: TAB_TYPE_NOTES
+    notes: [
+      ...TAB_TYPE_NOTES,
+      'Without --worktree, lists the current worktree, or every worktree when none resolves. Pass --worktree all to list every worktree.'
+    ]
   },
   {
     path: ['tab', 'show'],

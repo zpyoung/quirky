@@ -23,6 +23,7 @@ import type {
   QuirkyRuntimeWithResolveMobileSessionTerminalCommand as MobileTerminalStartup
 } from '../../terminal/launch/mobile-terminal-startup'
 import type { QuirkyRuntimeWithStopTerminalsForWorktree as SessionEditHost } from '../../terminal/stop/worktree-terminal-stop'
+import { hookRowPaneResumeRecord, isPaneLocalHookRow } from './hook-row-pane-resume-record'
 import { claimWindowWakeRecordForPane, isWindowWakeSleepRecord } from './window-wake-sleep-record'
 import {
   buildHeadlessMobileSessionTabGroups,
@@ -178,11 +179,23 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab
   ): Promise<MobileTerminalResumeCommand | Record<string, never> | undefined> {
-    const record = this.getPaneOwnedResumeRecord(worktreeId, tab)
+    const stored = this.getPaneSleepingAgentRecord(worktreeId, tab)
+    // a record read from the hook store is no promise to keep: its vetoes launch the tab's agent fresh
+    const vetoed = stored ? {} : undefined
+    const record = stored
+      ? this.getPaneOwnedResumeRecord(worktreeId, tab)
+      : hookRowPaneResumeRecord({
+          rows:
+            this.getAgentProviderSessionRowsForPaneFn?.(makePaneKey(tab.parentTabId, tab.leafId)) ??
+            [],
+          worktreeId,
+          tab: this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]?.find(
+            (candidate) => candidate.id === tab.parentTabId
+          )
+        })
     if (!record) {
-      const unowned = this.getPaneSleepingAgentRecord(worktreeId, tab)
       // Why: a fresh launch would drop the conversation and its recorded flags (#29672).
-      return unowned && isWindowWakeSleepRecord(unowned) ? {} : undefined
+      return stored && isWindowWakeSleepRecord(stored) ? {} : undefined
     }
     // Why: nothing here spends the record, so a session another pane also records could be
     // resumed twice (two writers on one transcript), as could one already live in another pane.
@@ -196,19 +209,19 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
     if (
       sharedWithAnotherPane ||
       (await this.isProviderSessionLiveInAnotherPane(record)) ||
-      this.hookStoreNamesAnotherSessionForPane(record)
+      this.hookStoreNamesAnotherSessionForPane(record, !stored)
     ) {
-      return {}
+      return vetoed
     }
     let resume: MobileTerminalResumeCommand | null
     try {
       const workspace = await this.resolveTerminalWorkspaceLaunchScope(`id:${worktreeId}`)
       resume = this.resolveMobileSessionResumeCommand(workspace, record)
     } catch {
-      return {}
+      return vetoed
     }
     if (!resume || !isWindowWakeSleepRecord(record)) {
-      return resume ?? {}
+      return resume ?? vetoed
     }
     const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
     const claimed = await claimWindowWakeRecordForPane(
@@ -255,10 +268,15 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
   }
 
   /** The pane moved on to another conversation after the record was saved; the hook store is authoritative. */
-  private hookStoreNamesAnotherSessionForPane(record: SleepingAgentSessionRecord): boolean {
+  private hookStoreNamesAnotherSessionForPane(
+    record: SleepingAgentSessionRecord,
+    fromHookRows: boolean
+  ): boolean {
     return (this.getAgentProviderSessionRowsForPaneFn?.(record.paneKey) ?? []).some(
       (row) =>
         row.providerSession !== undefined &&
+        // judge a hook-read record by the rows it was read from
+        (!fromHookRows || isPaneLocalHookRow(row, record.worktreeId)) &&
         !agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession)
     )
   }

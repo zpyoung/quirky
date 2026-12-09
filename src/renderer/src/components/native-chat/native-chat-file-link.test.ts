@@ -228,9 +228,11 @@ describe('resolveNativeChatFileLink', () => {
       line: 12,
       column: 4
     })
-    expect(
-      resolveNativeChatFileLink(createNativeChatFileHref('/repo/report:0'), context)
-    ).toBeNull()
+    expect(resolveNativeChatFileLink(createNativeChatFileHref('/repo/report:0'), context)).toEqual({
+      absolutePath: '/repo/report',
+      line: null,
+      column: null
+    })
   })
 
   it('resolves parent-relative reply locations against the same base', () => {

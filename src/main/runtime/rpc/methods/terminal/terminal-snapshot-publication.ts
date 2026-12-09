@@ -23,7 +23,7 @@ const REQUESTED_SNAPSHOT_BYTE_BUDGET = 2 * 1024 * 1024
 /** E2E-only: reproduce a host that retains nothing for a pty — the state a client cannot tell
  *  apart from a host that is merely slow, and the one a parked pane must survive. Mirrors
  *  QUIRKY_E2E_FORCE_REMOTE_TERMINAL_INITIAL_SNAPSHOT_TRUNCATED. */
-function isTerminalSnapshotForcedUnavailable(): boolean {
+export function isTerminalSnapshotForcedUnavailable(): boolean {
   return process.env.QUIRKY_E2E_FORCE_REMOTE_TERMINAL_SNAPSHOT_UNAVAILABLE === '1'
 }
 
@@ -100,6 +100,7 @@ type SnapshotVariableMeta = Pick<
   | 'kittyKeyboardFlags'
   | 'alternateScreen'
   | 'terminalOwner'
+  | 'lastTitle'
 >
 
 /** Narrowed to the one method this reads, so a caller can hand it a buffer source and nothing else. */
@@ -130,6 +131,7 @@ export type MobileSnapshotByteBudget = {
     | 'kittyKeyboardFlags'
     | 'alternateScreen'
     | 'terminalOwner'
+    | 'lastTitle'
     | 'truncatedByByteBudget'
   >
 }
@@ -188,6 +190,7 @@ function budgetedPublication(
     kittyKeyboardFlags: serialized.kittyKeyboardFlags,
     alternateScreen: serialized.alternateScreen,
     terminalOwner: serialized.terminalOwner,
+    lastTitle: serialized.lastTitle,
     data
   }
 }

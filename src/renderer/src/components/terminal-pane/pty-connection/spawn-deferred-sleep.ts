@@ -1,9 +1,9 @@
+import { paneResumeRecord } from './pane-resume-record'
 import { useAppStore } from '@/store'
 import { writeTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 import type { SpawnDeferralReason } from '../../../../../shared/host-spawn-admission'
 import {
   agentProviderSessionsEqual,
-  isResumableTuiAgent,
   type AgentProviderSessionMetadata,
   type SleepingAgentSessionRecord
 } from '../../../../../shared/agent-session-resume'
@@ -24,11 +24,7 @@ import {
 } from '@/runtime/resume-host-automatic-restores'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { releaseHiddenAgentResumeHold } from './hidden-agent-resume-deferral'
-import type {
-  ColdRestoreAgentResumeStartup,
-  FreshSpawnOptions,
-  PendingStartupCommand
-} from './fresh-spawn-types'
+import type { FreshSpawnOptions, PendingStartupCommand } from './fresh-spawn-types'
 
 const SESSION_RUNNING_ELSEWHERE_NOTICE =
   '\r\n\x1b[2mThis agent session is already running in another tab.\x1b[0m\r\n'
@@ -37,45 +33,6 @@ type DeferredSpawn = {
   reason: SpawnDeferralReason
   startupOverride: PendingStartupCommand | null | undefined
   options: FreshSpawnOptions
-}
-
-function isColdRestoreStartup(
-  startup: PendingStartupCommand | null | undefined
-): startup is ColdRestoreAgentResumeStartup {
-  return Boolean(startup && 'launchConfig' in startup && 'resumeProviderSession' in startup)
-}
-
-/** The record a deferred restore leaves behind, so the session stays listed and resumable even if
- *  this pane goes away before the user opens it. */
-function deferredResumeRecord(
-  session: ConnectPanePtySession,
-  startupOverride: PendingStartupCommand | null | undefined
-): SleepingAgentSessionRecord | null {
-  const coldRestore = isColdRestoreStartup(startupOverride) ? startupOverride : null
-  const agent = coldRestore?.agent ?? session.paneStartup?.launchAgent
-  const providerSession =
-    coldRestore?.resumeProviderSession ?? session.paneStartup?.resumeProviderSession
-  if (!agent || !isResumableTuiAgent(agent) || !providerSession) {
-    return null
-  }
-  const launchConfig = coldRestore?.launchConfig ?? session.paneStartup?.launchConfig
-  const now = Date.now()
-  return {
-    paneKey: session.cacheKey,
-    tabId: session.deps.tabId,
-    worktreeId: session.deps.worktreeId,
-    agent,
-    providerSession,
-    prompt: '',
-    state: 'done',
-    capturedAt: now,
-    updatedAt: now,
-    ...(launchConfig ? { launchConfig } : {}),
-    // Why `quit`: like a quit capture it names a pane that still exists and is unfinished work,
-    // so a sweep never discards it as passive history (a `live` done note is).
-    origin: 'quit',
-    restoreOnTabOpenOnly: true
-  }
 }
 
 function providerSessionLiveInAnotherPane(resume: SleepingAgentSessionRecord): boolean {
@@ -155,7 +112,7 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     options: FreshSpawnOptions,
     visibleAtSpawn: boolean
   ): void => {
-    const record = deferredResumeRecord(session, startupOverride)
+    const record = paneResumeRecord(session, startupOverride)
     if (record) {
       // Why left after a later resume: the next quit capture replaces it, and a pane with a live PTY owns it.
       useAppStore.getState().rememberSleepingAgentSession(record)
@@ -186,7 +143,7 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     }
     session.deferredSpawn = null
     cancelDeferredRestoreRetry(session.cacheKey)
-    const resume = deferredResumeRecord(session, deferred.startupOverride)
+    const resume = paneResumeRecord(session, deferred.startupOverride)
     if (
       resume &&
       (providerSessionLiveInAnotherPane(resume) ||

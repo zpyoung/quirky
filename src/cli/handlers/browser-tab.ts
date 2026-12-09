@@ -7,13 +7,7 @@ import type {
   RuntimeStatus
 } from '../../shared/runtime-types'
 import type { CommandHandler } from '../dispatch'
-import {
-  formatTabAnnotations,
-  formatTabList,
-  formatTabListWithProfiles,
-  formatTabShow,
-  printResult
-} from '../format'
+import { formatTabAnnotations, formatTabList, formatTabShow, printResult } from '../format'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
@@ -60,9 +54,12 @@ const BROWSER_ONLY_TAB_HANDLERS: Record<string, CommandHandler> = {
   'tab list': async ({ flags, client, cwd, json }) => {
     const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
     const result = await client.call<BrowserTabListResult>('browser.tabList', { worktree })
-    const showProfile = flags.has('show-profile')
     printResult(result, json, (value) =>
-      showProfile ? formatTabListWithProfiles(value, true) : formatTabList(value)
+      formatTabList(value, {
+        showProfile: flags.has('show-profile'),
+        // without a selector the runtime lists every worktree
+        scopedToWorktree: worktree !== undefined
+      })
     )
   },
   'tab show': async ({ flags, client, cwd, json }) => {

@@ -35,6 +35,7 @@ import { useEmulatorScreenKeyboard } from './use-emulator-screen-keyboard'
 import { useEmulatorStreamWindowVisible } from './use-emulator-stream-window-visibility'
 
 type EmulatorDeviceFrameProps = {
+  worktreeId: string
   previewUrl?: string
   wsUrl?: string
   streamKey?: string
@@ -64,6 +65,7 @@ type ScreenCoordinateEvent = Pick<
 >
 
 export function EmulatorDeviceFrame({
+  worktreeId,
   previewUrl,
   wsUrl,
   streamKey,
@@ -95,12 +97,21 @@ export function EmulatorDeviceFrame({
   )
   // serve-sim takes touches in raw panel coordinates, so input undoes the picture's turn.
   const inputRotation = scrcpyDeviceId ? 0 : visualStreamGeometry.streamRotation
-  const { enableKeyboardCapture, handleBlur, handleKeyDown, handlePaste, keyboardCaptureActive } =
-    useEmulatorScreenKeyboard({
-      cancelKeyboardFrames,
-      canInteract,
-      sendKeyboardFrames
-    })
+  const {
+    enableKeyboardCapture,
+    handleBlur,
+    handleKeyDown,
+    handlePaste,
+    keyboardCaptureActive,
+    keyboardProxyRef,
+    onKeyboardProxyCompositionEnd,
+    onKeyboardProxyInput
+  } = useEmulatorScreenKeyboard({
+    cancelKeyboardFrames,
+    canInteract,
+    sendKeyboardFrames,
+    worktreeId
+  })
 
   useEffect(() => {
     setStreamError(false)
@@ -173,9 +184,7 @@ export function EmulatorDeviceFrame({
         return
       }
       event.preventDefault()
-      try {
-        event.currentTarget.focus({ preventScroll: true })
-      } catch {}
+      // focuses the screen's keyboard proxy
       enableKeyboardCapture()
       const point = mapEventToScreenPoint(event)
       if (!point) {
@@ -402,8 +411,11 @@ export function EmulatorDeviceFrame({
             frameLayout={frameLayout}
             isLive={isLive}
             keyboardCaptureActive={keyboardCaptureActive}
+            keyboardProxyRef={keyboardProxyRef}
             loading={loading}
             onBlur={handleBlur}
+            onKeyboardProxyCompositionEnd={onKeyboardProxyCompositionEnd}
+            onKeyboardProxyInput={onKeyboardProxyInput}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             onPointerCancel={handlePointerCancel}

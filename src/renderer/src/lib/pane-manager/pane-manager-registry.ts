@@ -1,20 +1,24 @@
 import { recordTerminalWebglDiagnostic } from '../../../../shared/terminal-webgl-diagnostics'
 import { registerRendererMemoryProfileContributor } from '../renderer-memory-profile'
-import type { PaneRenderingDiagnostics } from './pane-manager-types'
+import type { ManagedPaneInternal, PaneRenderingDiagnostics } from './pane-manager-types'
 
-type RegisteredPaneManager = {
+export type RegisteredPaneManager = {
   resetWebglTextureAtlases(): void
   clearWebglTextureAtlases?: () => void
-  presentForcedViewports?: () => void
+  presentViewports?: () => void
   fitAllPanes?: () => void
   refreshAllPanes?: () => void
   getRenderingDiagnostics?: () => PaneRenderingDiagnostics[]
   getPanes?: (limit?: number) => { id: number; terminal: unknown }[]
   getPaneCount?: () => number
   isVisibleForAtlasRecovery?: () => boolean
+  containsElement?: (element: Element) => boolean
+  forEachInternalPane?: (visit: (pane: ManagedPaneInternal) => boolean | void) => boolean
 }
 
 const liveManagers = new Set<RegisteredPaneManager>()
+// Kept at visibility changes so atlas rebuilds never walk hidden managers.
+const visibleManagers = new Set<RegisteredPaneManager>()
 const managerIds = new WeakMap<RegisteredPaneManager, number>()
 let nextManagerId = 1
 
@@ -23,13 +27,71 @@ export function registerLivePaneManager(manager: RegisteredPaneManager): void {
     managerIds.set(manager, nextManagerId++)
   }
   liveManagers.add(manager)
+  notePaneManagerVisibility(manager)
 }
 
 export function unregisterLivePaneManager(manager: RegisteredPaneManager): void {
   liveManagers.delete(manager)
+  visibleManagers.delete(manager)
 }
 
-export function resetAndRefreshAllTerminalWebglAtlases(reason?: string): void {
+export function notePaneManagerVisibility(manager: RegisteredPaneManager): void {
+  if (liveManagers.has(manager) && manager.isVisibleForAtlasRecovery?.() !== false) {
+    visibleManagers.add(manager)
+  } else {
+    visibleManagers.delete(manager)
+  }
+}
+
+/** Visits leaves of on-screen managers until `visit` returns true; one manager's teardown never stops the rest. */
+export function forEachVisibleInternalPane(
+  visit: (pane: ManagedPaneInternal, manager: RegisteredPaneManager) => boolean | void
+): void {
+  for (const manager of visibleManagers) {
+    try {
+      if (manager.forEachInternalPane?.((pane) => visit(pane, manager))) {
+        return
+      }
+    } catch {
+      // one manager's teardown must not stop the rest
+    }
+  }
+}
+
+function visibleRootContains(manager: RegisteredPaneManager, element: Element): boolean {
+  try {
+    return (
+      manager.isVisibleForAtlasRecovery?.() !== false && manager.containsElement?.(element) === true
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Whether an element sits inside an on-screen manager; checks only visible managers' roots, preferring the enumerated one, which may have changed during a pane move. */
+export function isElementInVisiblePaneManager(
+  element: Element,
+  associatedManager?: RegisteredPaneManager
+): boolean {
+  if (
+    associatedManager &&
+    visibleManagers.has(associatedManager) &&
+    visibleRootContains(associatedManager, element)
+  ) {
+    return true
+  }
+  for (const manager of visibleManagers) {
+    if (manager !== associatedManager && visibleRootContains(manager, element)) {
+      return true
+    }
+  }
+  return false
+}
+
+export function resetAndRefreshAllTerminalWebglAtlases(
+  reason?: string,
+  options?: { includeHidden?: boolean }
+): void {
   // Why: the atlas wipe is the heavy recovery path; recording it lets a freeze
   // report show whether a post-wake repaint actually ran. Silent breadcrumb.
   const recoveryManagers = Array.from(liveManagers).filter(
@@ -40,6 +102,18 @@ export function resetAndRefreshAllTerminalWebglAtlases(reason?: string): void {
     mountedManagers: liveManagers.size,
     ...(reason ? { reason } : {})
   })
+  if (options?.includeHidden) {
+    // light reveal only presents, so hidden atlases are cleared without painting or they keep stale glyphs
+    for (const manager of liveManagers) {
+      if (!recoveryManagers.includes(manager)) {
+        try {
+          manager.clearWebglTextureAtlases?.()
+        } catch {
+          // a manager torn down while hidden must not block the rest
+        }
+      }
+    }
+  }
   const resetManagers: RegisteredPaneManager[] = []
   // Why: clearTextureAtlas() is module-global. Clearing then presenting per
   // pane interleaves a present against generation N with the next pane's wipe
@@ -60,8 +134,8 @@ export function resetAndRefreshAllTerminalWebglAtlases(reason?: string): void {
   }
   for (const manager of resetManagers) {
     try {
-      if (manager.presentForcedViewports) {
-        manager.presentForcedViewports()
+      if (manager.presentViewports) {
+        manager.presentViewports()
       } else {
         manager.refreshAllPanes?.()
       }
