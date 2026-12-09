@@ -125,14 +125,16 @@ export function createRichMarkdownExtensions({
           // ProseMirror's node-level drag (which serializes the schema node
           // for relocation within the document).
           const dom = document.createElement('span')
-          // Why: the wrapper sits in inline content, so it must not introduce a
-          // block box or the surrounding text would break onto its own line.
-          dom.style.display = 'inline-block'
+          // Why: inline, not inline-block, because a shrink-to-fit wrapper collapses an SVG that
+          // has a viewBox but no width to 0x0.
+          dom.style.display = 'inline'
           dom.style.lineHeight = '0'
-          dom.style.maxWidth = '100%'
 
           const img = document.createElement('img')
           img.draggable = false
+          // Undo preflight's block, middle-aligned images so text keeps flowing around them.
+          img.style.display = 'inline-block'
+          img.style.verticalAlign = 'baseline'
           for (const [key, value] of Object.entries(HTMLAttributes)) {
             if (key !== 'src' && value != null && value !== false) {
               img.setAttribute(key, String(value))
