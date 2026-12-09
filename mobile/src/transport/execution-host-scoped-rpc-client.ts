@@ -64,7 +64,6 @@ export function routeRpcClientCalls(
     onStateChange: (listener) => client.onStateChange(listener),
     notifyForeground: (reason) => client.notifyForeground(reason),
     probeLivenessNow: client.probeLivenessNow && (() => client.probeLivenessNow?.()),
-    probeLivenessNow: client.probeLivenessNow && (() => client.probeLivenessNow?.()),
     close: () => {}
   }
 }

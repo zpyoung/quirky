@@ -9,7 +9,7 @@ const LATIN_LETTERS_RE = /^[a-z]+$/
 let isCommonWord: ((word: string) => boolean) | undefined
 let commonWordsLoad: Promise<void> | undefined
 function loadCommonWords(): void {
-  commonWordsLoad ??= import('./dictation-english-words').then(
+  commonWordsLoad ??= import('./dictation-english-words.js').then(
     ({ COMMON_ENGLISH_WORDS }) => {
       isCommonWord = createWordFilterLookup(COMMON_ENGLISH_WORDS)
     },
