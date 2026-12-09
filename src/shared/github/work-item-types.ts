@@ -35,6 +35,8 @@ export type GitHubWorkItem = {
   // the cached check-runs endpoint instead of one `gh pr checks` call per row.
   headSha?: string
   prRepo?: GitHubRepositoryIdentity
+  /** GHES API host that read this issue when its web URL may name another host. */
+  apiHost?: string
   additions?: number
   deletions?: number
   changedFiles?: number
