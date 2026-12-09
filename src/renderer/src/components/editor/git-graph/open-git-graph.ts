@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
@@ -35,7 +36,9 @@ function openGraphInWorkspace(
     return
   }
   const id = `git-graph:${JSON.stringify([workspaceId, hostId, graph.client.owner, graph.client.scope])}`
-  const label = `Git Graph · ${graph.repositoryLabel}`
+  const label = translate('scmGraph.repositoryTitle', 'Git Graph · {{repository}}', {
+    repository: graph.repositoryLabel
+  })
   useAppStore.setState((current) => {
     const file: OpenFile = {
       id,
@@ -70,7 +73,9 @@ export function openGitGraph(worktree: Worktree): void {
     hostId: worktree.hostId
   })
   if (!owner) {
-    toast.error('Git Graph cannot resolve this workspace’s host.')
+    toast.error(
+      translate('scmGraph.hostUnresolved', 'Git Graph cannot resolve this workspace’s host.')
+    )
     return
   }
   const lineage = state.workspaceLineageByChildKey[worktreeWorkspaceKey(worktree.id)]

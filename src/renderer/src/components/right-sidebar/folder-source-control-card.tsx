@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { translate } from '@/i18n/i18n'
 import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
 import type { GitScmOperation } from '../../../../shared/git-graph-types'
 import type { GitStatusResult } from '../../../../shared/git-status-types'
@@ -101,24 +102,31 @@ export function FolderSourceControlCard({
         <div className="flex shrink-0 gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button size="icon-xs" variant="ghost" aria-label="Open Git Graph" onClick={onGraph}>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={translate('scmGraph.open', 'Open Git Graph')}
+                onClick={onGraph}
+              >
                 <GitBranch />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Open Git Graph</TooltipContent>
+            <TooltipContent>{translate('scmGraph.open', 'Open Git Graph')}</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label="Refresh repository"
+                aria-label={translate('scmFolder.refreshRepository', 'Refresh repository')}
                 onClick={reload}
               >
                 <RefreshCw />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Refresh repository</TooltipContent>
+            <TooltipContent>
+              {translate('scmFolder.refreshRepository', 'Refresh repository')}
+            </TooltipContent>
           </Tooltip>
         </div>
       </div>
@@ -126,18 +134,23 @@ export function FolderSourceControlCard({
         <div className="flex min-w-0 items-center justify-between gap-1">
           <ScmBranchPicker
             client={client}
-            label={status.branch?.replace(/^refs\/heads\//, '') ?? 'Detached HEAD'}
+            label={
+              status.branch?.replace(/^refs\/heads\//, '') ??
+              translate('scmBranch.detached', 'Detached HEAD')
+            }
             onChanged={reload}
             disabled={busy}
           />
           <span className="shrink-0 text-xs text-muted-foreground">
-            {status.didHitLimit ? `${entries.length}+` : entries.length} changes
+            {translate('scmFolder.changeCount', 'Changes: {{total}}', {
+              total: status.didHitLimit ? `${entries.length}+` : entries.length
+            })}
           </span>
         </div>
       )}
       {!status && !readError && (
         <p role="status" className="text-xs text-muted-foreground">
-          Loading changes…
+          {translate('scmFolder.loadingChanges', 'Loading changes…')}
         </p>
       )}
       {readError && (
@@ -151,17 +164,43 @@ export function FolderSourceControlCard({
         </p>
       )}
       {status && status.conflictOperation !== 'unknown' && (
-        <p className="text-xs text-status-warning-foreground">
-          {status.conflictOperation} in progress
-        </p>
+        <div role="status" className="space-y-1 text-xs text-status-warning-foreground">
+          <p>
+            {translate(
+              'scmFolder.operationInProgress',
+              'Git operation in progress: {{operation}}',
+              {
+                operation: status.conflictOperation
+              }
+            )}
+          </p>
+          <p>
+            {status.conflictOperation === 'revert'
+              ? translate(
+                  'scmFolder.revertHint',
+                  'After staging the resolutions, run git revert --continue in the repository terminal. To cancel, run git revert --abort.'
+                )
+              : status.conflictOperation === 'bisect'
+                ? translate(
+                    'scmPaused.bisectHint',
+                    'Run git bisect reset in the terminal to end the bisect.'
+                  )
+                : translate(
+                    'scmPaused.sequencerHint',
+                    'Run git status in the terminal for the continue or abort command.'
+                  )}
+          </p>
+        </div>
       )}
       {!readError && entries.length > 0 && (
         <ul className="scrollbar-sleek max-h-48 overflow-auto">
           {entries.map((entry) => (
             <li key={`${entry.area}:${entry.path}`} className="flex items-center gap-1">
-              <button
+              <Button
                 type="button"
-                className="flex min-w-0 flex-1 items-center gap-1 rounded-sm px-1 py-1 text-left text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                variant="ghost"
+                size="xs"
+                className="min-w-0 flex-1 justify-start gap-1 px-1 text-left font-normal"
                 onClick={() =>
                   setDiff({
                     kind: 'file-diff',
@@ -175,9 +214,9 @@ export function FolderSourceControlCard({
                   {entry.path}
                 </span>
                 <span className="text-muted-foreground">
-                  {entry.area === 'staged' ? 'Staged' : entry.status}
+                  {entry.area === 'staged' ? translate('scmFolder.staged', 'Staged') : entry.status}
                 </span>
-              </button>
+              </Button>
               <Button
                 size="xs"
                 variant="ghost"
@@ -189,7 +228,9 @@ export function FolderSourceControlCard({
                   })
                 }
               >
-                {entry.area === 'staged' ? 'Unstage' : 'Stage'}
+                {entry.area === 'staged'
+                  ? translate('scmFolder.unstage', 'Unstage')
+                  : translate('scmFolder.stage', 'Stage')}
               </Button>
             </li>
           ))}
@@ -206,13 +247,17 @@ export function FolderSourceControlCard({
           }}
         >
           <Input
-            aria-label={`Commit message for ${label}`}
-            placeholder="Commit message"
+            aria-label={translate(
+              'scmFolder.repositoryCommitMessage',
+              'Commit message for {{repository}}',
+              { repository: label }
+            )}
+            placeholder={translate('scmFolder.commitMessage', 'Commit message')}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
           />
           <Button type="submit" size="sm" disabled={busy || !canCommit}>
-            Commit
+            {translate('scmFolder.commit', 'Commit')}
           </Button>
         </form>
       )}
@@ -224,7 +269,7 @@ export function FolderSourceControlCard({
           className="self-start"
           onClick={() => void mutate(onDetach)}
         >
-          Remove from Parent
+          {translate('scmFolder.removeFromParent', 'Remove from Parent')}
         </Button>
       )}
       {diff && (

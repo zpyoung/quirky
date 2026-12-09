@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { detectLanguage } from '@/lib/language-detect'
+import { translate } from '@/i18n/i18n'
 import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
 import type { GitDiffResult } from '../../../../../shared/git-diff-compare-types'
 import type { GitScmOperation } from '../../../../../shared/git-graph-types'
@@ -49,14 +50,20 @@ export function ScmDiffPreview({
           <DialogTitle className="truncate font-mono">{filePath}</DialogTitle>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-hidden">
-          <Suspense fallback={<p className="p-3 text-sm text-muted-foreground">Loading diff…</p>}>
+          <Suspense
+            fallback={
+              <p className="p-3 text-sm text-muted-foreground">
+                {translate('scmGraph.loadingDiff', 'Loading diff…')}
+              </p>
+            }
+          >
             {error ? (
               <p role="alert" className="p-3 text-sm text-destructive">
                 {error}
               </p>
             ) : !diff ? (
               <p role="status" className="p-3 text-sm text-muted-foreground">
-                Loading diff…
+                {translate('scmGraph.loadingDiff', 'Loading diff…')}
               </p>
             ) : diff.kind === 'text' ? (
               <DiffViewer
@@ -79,7 +86,9 @@ export function ScmDiffPreview({
                 sideBySide
               />
             ) : (
-              <p className="p-3 text-sm text-muted-foreground">Binary file changed.</p>
+              <p className="p-3 text-sm text-muted-foreground">
+                {translate('scmGraph.binaryFile', 'Binary file changed.')}
+              </p>
             )}
           </Suspense>
         </div>

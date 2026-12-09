@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
 import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
@@ -153,7 +154,12 @@ function FolderSourceControl({
       lineage?.parentWorkspaceKey !== workspaceId ||
       (lineage.childInstanceId && lineage.childInstanceId !== worktree.instanceId)
     ) {
-      throw new Error('This worktree is no longer attached to the folder.')
+      throw new Error(
+        translate(
+          'scmFolder.attachmentChanged',
+          'This worktree is no longer attached to the folder.'
+        )
+      )
     }
     await state.updateWorktreeLineage(worktree.id, { noParent: true })
   }
@@ -161,16 +167,16 @@ function FolderSourceControl({
   return (
     <section
       className="flex min-h-0 flex-1 flex-col bg-background"
-      aria-label="Folder Source Control"
+      aria-label={translate('scmFolder.sourceControl', 'Folder Source Control')}
     >
       <div className="flex items-center justify-between gap-1 border-b border-border px-3 py-2">
         <h2 className="min-w-0 truncate text-sm font-medium">{folder.name}</h2>
         {repositories.length > 1 && (
           <ScmOptionPicker
-            label={selected?.label ?? 'All repositories'}
-            ariaLabel="Select repository"
+            label={selected?.label ?? translate('scmFolder.allRepositories', 'All repositories')}
+            ariaLabel={translate('scmFolder.selectRepository', 'Select repository')}
             options={[
-              { value: '', label: 'All repositories' },
+              { value: '', label: translate('scmFolder.allRepositories', 'All repositories') },
               ...repositories.map(({ id, label, path }) => ({
                 value: id,
                 label: `${label} · ${path}`
@@ -183,24 +189,30 @@ function FolderSourceControl({
       <div className="scrollbar-sleek min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {(!client || error) && (
           <div role="alert" className="space-y-1 px-1 py-2 text-xs text-destructive">
-            <p>{error ?? 'The folder workspace host could not be resolved.'}</p>
+            <p>
+              {error ??
+                translate(
+                  'scmFolder.hostUnresolved',
+                  'The folder workspace host could not be resolved.'
+                )}
+            </p>
             {client && (
               <Button variant="outline" size="xs" onClick={() => setRevision((value) => value + 1)}>
-                Refresh repositories
+                {translate('scmFolder.refreshRepositories', 'Refresh repositories')}
               </Button>
             )}
           </div>
         )}
         {client && !paths && !error && (
           <p role="status" className="p-2 text-xs text-muted-foreground">
-            Finding Git repositories…
+            {translate('scmFolder.detection', 'Finding Git repositories…')}
           </p>
         )}
         {paths && list.length === 0 && (
           <div className="space-y-2 p-2 text-sm text-muted-foreground">
-            <p>No Git repositories or attached worktrees.</p>
+            <p>{translate('scmFolder.empty', 'No Git repositories or attached worktrees.')}</p>
             <Button variant="outline" size="xs" onClick={() => setRevision((value) => value + 1)}>
-              Refresh repositories
+              {translate('scmFolder.refreshRepositories', 'Refresh repositories')}
             </Button>
           </div>
         )}
@@ -234,6 +246,8 @@ export default function FolderSourceControlPanel({
   return folder ? (
     <FolderSourceControl key={`${hostId ?? ''}:${folder.id}`} folder={folder} hostId={hostId} />
   ) : (
-    <p className="p-3 text-sm text-muted-foreground">Folder workspace unavailable.</p>
+    <p className="p-3 text-sm text-muted-foreground">
+      {translate('scmFolder.unavailable', 'Folder workspace unavailable.')}
+    </p>
   )
 }

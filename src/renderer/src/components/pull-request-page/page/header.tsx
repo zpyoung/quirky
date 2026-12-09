@@ -218,7 +218,7 @@ export function PullRequestPageHeader({
         {/* Why: base ← head scans faster than prose and matches how reviewers think about merge direction. */}
         <span className="flex flex-wrap items-center gap-1.5">
           {baseBranch ? (
-            <span className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[12px] text-foreground">
+            <span className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-xs text-foreground">
               {baseBranch}
             </span>
           ) : (
@@ -228,7 +228,7 @@ export function PullRequestPageHeader({
           )}
           <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground/70" />
           {headBranch ? (
-            <span className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[12px] text-foreground">
+            <span className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-xs text-foreground">
               {headBranch}
             </span>
           ) : (

@@ -58,7 +58,7 @@ export function SourceControlHeaderOverflowMenu({
         {onOpenGitGraph && (
           <DropdownMenuItem onSelect={onOpenGitGraph}>
             <GitFork className="size-3.5" />
-            Git Graph
+            {translate('scmGraph.title', 'Git Graph')}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={onChangeBaseRef}>

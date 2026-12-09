@@ -15,6 +15,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
+import { translate } from '@/i18n/i18n'
 import type {
   GitGraphCommitAction,
   GitScmHead,
@@ -25,20 +26,6 @@ import { formatGitHistoryTimestamp } from '../../right-sidebar/source-control/sy
 import { ScmDiffPreview, type ScmDiffRequest } from './scm-diff-preview'
 
 type Details = Extract<GitScmReply, { kind: 'details' }>
-const copy: Record<GitGraphCommitAction, { label: string; description: string }> = {
-  detach: {
-    label: 'Check out commit',
-    description: 'This detaches HEAD without moving the branch.'
-  },
-  'cherry-pick': {
-    label: 'Cherry-pick commit',
-    description: 'Apply this commit to the branch below.'
-  },
-  revert: {
-    label: 'Revert commit',
-    description: 'Create a new commit undoing these changes on the branch below.'
-  }
-}
 
 export function GitGraphDetails({
   client,
@@ -91,17 +78,43 @@ export function GitGraphDetails({
   }
   const timestamp = formatGitHistoryTimestamp(commit.timestamp)
   const detailError = error ?? details?.compare.summary.errorMessage
+  const copy = {
+    detach: {
+      label: translate('scmGraph.detach', 'Check out commit'),
+      title: translate('scmGraph.detachTitle', 'Check out commit?'),
+      description: translate(
+        'scmGraph.detachDescription',
+        'This detaches HEAD without moving the branch.'
+      )
+    },
+    'cherry-pick': {
+      label: translate('scmGraph.cherryPick', 'Cherry-pick commit'),
+      title: translate('scmGraph.cherryPickTitle', 'Cherry-pick commit?'),
+      description: translate(
+        'scmGraph.cherryPickDescription',
+        'Apply this commit to the branch below.'
+      )
+    },
+    revert: {
+      label: translate('scmGraph.revert', 'Revert commit'),
+      title: translate('scmGraph.revertTitle', 'Revert commit?'),
+      description: translate(
+        'scmGraph.revertDescription',
+        'Create a new commit undoing these changes on the branch below.'
+      )
+    }
+  }
   return (
     <section
       className="scrollbar-editor max-h-[45%] min-h-24 overflow-auto border-t border-border px-3 py-2"
-      aria-label="Commit details"
+      aria-label={translate('scmGraph.details', 'Commit details')}
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="min-w-0 break-words text-sm font-medium">{commit.subject}</h3>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="xs" disabled={!expectedHead}>
-              Commit actions
+              {translate('scmGraph.actions', 'Commit actions')}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -150,10 +163,12 @@ export function GitGraphDetails({
         </p>
       ) : !details ? (
         <p role="status" className="mt-2 text-xs text-muted-foreground">
-          Loading changed files…
+          {translate('scmGraph.loadingFiles', 'Loading changed files…')}
         </p>
       ) : details.compare.entries.length === 0 ? (
-        <p className="mt-2 text-xs text-muted-foreground">No changed files.</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {translate('scmGraph.noFiles', 'No changed files.')}
+        </p>
       ) : (
         <ul className="mt-2">
           {details.compare.entries.map((entry) => (
@@ -201,14 +216,17 @@ export function GitGraphDetails({
         >
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{copy[action].label}?</DialogTitle>
+              <DialogTitle>{copy[action].title}</DialogTitle>
               <DialogDescription>
                 {copy[action].description} <code>{commit.displayId}</code> {commit.subject}
                 <span className="mt-1 block">
-                  {expectedHead.ref ? 'Current branch: ' : 'Detached HEAD: '}
-                  <code>
-                    {expectedHead.ref?.slice('refs/heads/'.length) ?? expectedHead.oid?.slice(0, 7)}
-                  </code>
+                  {expectedHead.ref
+                    ? translate('scmGraph.currentBranch', 'Current branch: {{branch}}', {
+                        branch: expectedHead.ref.slice('refs/heads/'.length)
+                      })
+                    : translate('scmGraph.detachedAt', 'Detached HEAD: {{revision}}', {
+                        revision: expectedHead.oid?.slice(0, 7) ?? ''
+                      })}
                 </span>
               </DialogDescription>
             </DialogHeader>
@@ -219,10 +237,10 @@ export function GitGraphDetails({
             )}
             <DialogFooter>
               <Button variant="ghost" disabled={working} onClick={() => setAction(undefined)}>
-                Cancel
+                {translate('scmGraph.cancel', 'Cancel')}
               </Button>
               <Button disabled={working} onClick={() => void handleCommitAction()}>
-                {working ? 'Running…' : copy[action].label}
+                {working ? translate('scmGraph.running', 'Running…') : copy[action].label}
               </Button>
             </DialogFooter>
           </DialogContent>

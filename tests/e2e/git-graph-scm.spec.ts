@@ -10,7 +10,7 @@ import {
 } from './helpers/golden-source-control'
 import { waitForSessionReady } from './helpers/store'
 
-test('shows commit files in Git Graph and refuses checkout with local edits', async ({
+test('Graph refuses a dirty checkout and an action confirmed against a stale HEAD', async ({
   quirkyPage,
   testRepoPath,
   registerPostElectronShutdownCleanup
@@ -46,6 +46,29 @@ test('shows commit files in Git Graph and refuses checkout with local edits', as
   expect(
     execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd, encoding: 'utf8' }).trim()
   ).toBe(fixture.branchName)
+
+  await confirmation.getByRole('button', { name: 'Cancel' }).click()
+  await writeFile(path.join(cwd, relativePath), 'tracked graph line\n')
+  await details.getByRole('button', { name: 'Commit actions' }).click()
+  await quirkyPage.getByRole('menuitem', { name: 'Revert commit' }).click()
+  const revert = quirkyPage.getByRole('dialog', { name: 'Revert commit?' })
+  await expect(revert).toContainText(fixture.branchName)
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'commit.gpgSign=false',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'Move HEAD after confirmation'
+    ],
+    { cwd }
+  )
+  const newHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim()
+  await revert.getByRole('button', { name: 'Revert commit' }).click()
+  await expect(revert.getByRole('alert')).toContainText(/changed|refresh/i)
+  expect(execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim()).toBe(newHead)
 })
 
 test('a branch selected in Changes survives worktree removal', async ({

@@ -10,6 +10,7 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { translate } from '@/i18n/i18n'
 
 export type ScmOption = { value: string; label: string; group?: string }
 
@@ -50,9 +51,9 @@ export function ScmOptionPicker({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-0">
         <Command>
-          <CommandInput placeholder="Search…" />
+          <CommandInput placeholder={translate('scmGraph.searchOptions', 'Search…')} />
           <CommandList>
-            <CommandEmpty>No matches.</CommandEmpty>
+            <CommandEmpty>{translate('scmGraph.noOptions', 'No matches.')}</CommandEmpty>
             {[...groups].map(([heading, items]) => (
               <CommandGroup key={heading ?? ''} heading={heading}>
                 {items.map((option) => (

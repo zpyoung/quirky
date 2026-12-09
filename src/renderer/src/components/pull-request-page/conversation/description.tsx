@@ -49,7 +49,7 @@ export function ConversationDescription({
 }): React.JSX.Element {
   return (
     <div className="rounded-lg border border-border/50 bg-card shadow-xs">
-      <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2 text-[12px] text-muted-foreground">
+      <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2 text-xs text-muted-foreground">
         <span className="font-medium text-foreground">{authorLabel}</span>
         <span>
           {translate('auto.components.PullRequestPage.169a93b29a', 'updated')}{' '}

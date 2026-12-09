@@ -98,7 +98,7 @@ export function PullRequestPageTabs({
           <ListChecks className="size-3.5" />
           {translate('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
           {checks.length > 0 && (
-            <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
+            <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
               {checks.length}
             </span>
           )}
@@ -107,7 +107,7 @@ export function PullRequestPageTabs({
           <FileText className="size-3.5" />
           {translate('auto.components.PullRequestPage.4d18310d55', 'Files changed')}
           {files.length > 0 && (
-            <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
+            <span className="ml-1 rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
               {files.length}
             </span>
           )}
@@ -179,7 +179,7 @@ export function PullRequestPageTabs({
           ) : filesUnavailable && files.length === 0 ? (
             // Why: fetch failed (rate limit/auth/unresolved remote); offer retry instead of implying the PR is empty.
             <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-              <div className="text-[12px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 {translate(
                   'auto.components.PullRequestPage.filesUnavailable',
                   "Couldn't load changed files."
@@ -191,7 +191,7 @@ export function PullRequestPageTabs({
               </Button>
             </div>
           ) : files.length === 0 ? (
-            <div className="px-4 py-10 text-center text-[12px] text-muted-foreground">
+            <div className="px-4 py-10 text-center text-xs text-muted-foreground">
               {translate('auto.components.PullRequestPage.6ad2c1ab9c', 'No files changed.')}
             </div>
           ) : (

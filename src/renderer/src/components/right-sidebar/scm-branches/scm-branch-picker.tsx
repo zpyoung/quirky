@@ -14,6 +14,7 @@ import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
 import { useAppStore } from '@/store'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
 import { getConnectionIdFromState } from '@/lib/connection-owner-resolution'
+import { translate } from '@/i18n/i18n'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { GitScmHead, GitScmReply } from '../../../../../shared/git-graph-types'
 import { refreshGitStatusForWorktree } from '../git-status-refresh'
@@ -50,7 +51,12 @@ export function ScmBranchPicker({
       .then((reply) => {
         if (!controller.signal.aborted && reply.kind === 'branches') {
           if (!reply.head) {
-            setError('Update the workspace host to switch branches safely.')
+            setError(
+              translate(
+                'scmBranch.updateHost',
+                'Update the workspace host to switch branches safely.'
+              )
+            )
             return
           }
           setSnapshot({ ...reply, client, head: reply.head })
@@ -112,7 +118,7 @@ export function ScmBranchPicker({
           variant="ghost"
           size="xs"
           disabled={disabled}
-          aria-label={`Switch branch: ${label}`}
+          aria-label={translate('scmBranch.switch', 'Switch branch: {{branch}}', { branch: label })}
           className="min-w-0 max-w-full px-1"
           title={label}
           data-testid="source-control-head-identity"
@@ -124,7 +130,7 @@ export function ScmBranchPicker({
       <PopoverContent align="start" className="w-80 p-0">
         <Command shouldFilter={false}>
           <CommandInput
-            placeholder="Search or enter a new branch"
+            placeholder={translate('scmBranch.search', 'Search or enter a new branch')}
             value={query}
             onValueChange={setQuery}
             disabled={working}
@@ -133,18 +139,22 @@ export function ScmBranchPicker({
             {branches && (
               <p className="px-3 py-2 text-xs text-muted-foreground">
                 {branches.current
-                  ? `Current branch: ${branches.current}`
-                  : `Detached HEAD: ${branches.head.oid?.slice(0, 7) ?? ''}`}
+                  ? translate('scmGraph.currentBranch', 'Current branch: {{branch}}', {
+                      branch: branches.current
+                    })
+                  : translate('scmGraph.detachedAt', 'Detached HEAD: {{revision}}', {
+                      revision: branches.head.oid?.slice(0, 7) ?? ''
+                    })}
               </p>
             )}
             {!branches && !error && (
               <p role="status" className="p-3 text-xs text-muted-foreground">
-                Loading branches…
+                {translate('scmBranch.loading', 'Loading branches…')}
               </p>
             )}
             {branches && (
               <>
-                <CommandGroup heading="Local branches">
+                <CommandGroup heading={translate('scmBranch.local', 'Local branches')}>
                   {branches.local
                     .filter((branch) => branch.toLowerCase().includes(search))
                     .map((branch) => (
@@ -157,12 +167,15 @@ export function ScmBranchPicker({
                       >
                         {branch}
                         {branch === branches.current && (
-                          <Check className="ml-auto" aria-label="Current branch" />
+                          <Check
+                            className="ml-auto"
+                            aria-label={translate('scmBranch.current', 'Current branch')}
+                          />
                         )}
                       </CommandItem>
                     ))}
                 </CommandGroup>
-                <CommandGroup heading="Remote branches">
+                <CommandGroup heading={translate('scmBranch.remote', 'Remote branches')}>
                   {branches.remote
                     .filter((branch) => branch.toLowerCase().includes(search))
                     .map((branch) => (
@@ -185,18 +198,23 @@ export function ScmBranchPicker({
                       onSelect={() => void selectBranch(newBranch, 'create')}
                       className="jump-palette-item"
                     >
-                      <Plus /> Create branch <span className="truncate font-mono">{newBranch}</span>
+                      <Plus />{' '}
+                      <span className="truncate">
+                        {translate('scmBranch.create', 'Create branch {{branch}}', {
+                          branch: newBranch
+                        })}
+                      </span>
                     </CommandItem>
                   </CommandGroup>
                 )}
-                <CommandEmpty>No matching branches.</CommandEmpty>
+                <CommandEmpty>{translate('scmBranch.empty', 'No matching branches.')}</CommandEmpty>
               </>
             )}
           </CommandList>
         </Command>
         {working && (
           <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
-            Changing branch…
+            {translate('scmBranch.changing', 'Changing branch…')}
           </p>
         )}
         {error && (

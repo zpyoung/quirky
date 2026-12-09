@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { GitBranch, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { translate } from '@/i18n/i18n'
 import { callScm, type ScmClient } from '@/runtime/runtime-scm-client'
 import type { GitScmHead } from '../../../../../shared/git-graph-types'
 import type { GitHistoryItem, GitHistoryItemRef } from '../../../../../shared/git-history-types'
@@ -157,7 +158,7 @@ function GitGraphHistory({
           <div
             className="relative min-w-max"
             style={{ height: virtualizer.getTotalSize() }}
-            aria-label="Commit history"
+            aria-label={translate('scmGraph.history', 'Commit history')}
           >
             {virtualizer.getVirtualItems().map(({ index, start }) => {
               const row = pages[Math.floor(index / firstPageSize)]?.[index % firstPageSize]
@@ -201,23 +202,28 @@ function GitGraphHistory({
             })}
           </div>
           {!count && !loading && !error && (
-            <p className="p-3 text-sm text-muted-foreground">No commits in this history.</p>
+            <p className="p-3 text-sm text-muted-foreground">
+              {translate('scmGraph.empty', 'No commits in this history.')}
+            </p>
           )}
           {truncated && (
             <p className="p-3 text-xs text-muted-foreground">
-              This view reached its history limit. Select a ref to narrow the results.
+              {translate(
+                'scmGraph.historyLimit',
+                'This view reached its history limit. Select a ref to narrow the results.'
+              )}
             </p>
           )}
           {loading && (
             <p role="status" className="p-3 text-xs text-muted-foreground">
-              Loading commits…
+              {translate('scmGraph.loading', 'Loading commits…')}
             </p>
           )}
           {error && (
             <div role="alert" className="flex items-center gap-2 p-3 text-xs text-destructive">
               {error}
               <Button variant="outline" size="xs" onClick={reload}>
-                Refresh
+                {translate('scmGraph.refresh', 'Refresh')}
               </Button>
             </div>
           )}
@@ -246,20 +252,33 @@ export default function GitGraphTab({
   const [refs, setRefs] = useState<GitHistoryItemRef[]>()
   const [refName, setRefName] = useState('')
   const [revision, setRevision] = useState(0)
+  const allRefs = translate('scmGraph.allRefs', 'All refs')
+  const refGroups = {
+    branches: translate('scmGraph.branches', 'Branches'),
+    'remote branches': translate('scmGraph.remoteBranches', 'Remote branches'),
+    tags: translate('scmGraph.tags', 'Tags'),
+    commits: translate('scmGraph.commits', 'Commits')
+  }
   return (
     <section className="flex h-full min-h-0 flex-col bg-background" data-testid="git-graph-tab">
       <div className="flex min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
         <GitBranch className="size-4 shrink-0" />
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium" title={repositoryLabel}>
-          Git Graph · {repositoryLabel}
+          {translate('scmGraph.repositoryTitle', 'Git Graph · {{repository}}', {
+            repository: repositoryLabel
+          })}
         </h2>
         {refs && (
           <ScmOptionPicker
-            label={refName ? (refs.find((ref) => ref.id === refName)?.name ?? refName) : 'All refs'}
-            ariaLabel="Filter Git Graph by ref"
+            label={refName ? (refs.find((ref) => ref.id === refName)?.name ?? refName) : allRefs}
+            ariaLabel={translate('scmGraph.filterByRef', 'Filter Git Graph by ref')}
             options={[
-              { value: '', label: 'All refs' },
-              ...refs.map((ref) => ({ value: ref.id, label: ref.name, group: ref.category }))
+              { value: '', label: allRefs },
+              ...refs.map((ref) => ({
+                value: ref.id,
+                label: ref.name,
+                group: ref.category && refGroups[ref.category]
+              }))
             ]}
             onSelect={setRefName}
           />
@@ -267,14 +286,19 @@ export default function GitGraphTab({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Refresh Git Graph"
+          aria-label={translate('scmGraph.refreshGraph', 'Refresh Git Graph')}
           onClick={() => setRevision((current) => current + 1)}
         >
           <RefreshCw />
         </Button>
       </div>
       {refs === undefined && (
-        <span className="sr-only">Only current-branch history is available on older hosts.</span>
+        <span className="sr-only">
+          {translate(
+            'scmGraph.oldHostHistory',
+            'Only current-branch history is available on older hosts.'
+          )}
+        </span>
       )}
       <GitGraphHistory
         key={`${refName}:${revision}`}
