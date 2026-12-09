@@ -7,9 +7,9 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
   COMPOSER_CONTROL_SIZE,
-  composerInputStylesSheet
-} from '../components/composer-input/composer-input-styles'
-import { radii, spacing, typography } from '../theme/mobile-theme'
+  mobileNativeChatComposerStyles as composerInputStyles
+} from '../session/mobile-native-chat-composer-styles'
+import { spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
@@ -38,7 +38,6 @@ export function MobileDictationCancelButton({
   discards?: boolean
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
@@ -142,7 +141,6 @@ export function MobileDictationRetryButton({
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
   return (
     <Pressable
@@ -295,7 +293,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   retryPill: {
     height: COMPOSER_CONTROL_SIZE,
-    borderRadius: radii.pill,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',

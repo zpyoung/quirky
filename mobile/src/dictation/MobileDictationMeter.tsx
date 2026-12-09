@@ -2,7 +2,7 @@ import { memo, useSyncExternalStore } from 'react'
 import { Text, View } from 'react-native'
 import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
 import { useNow } from '../hooks/use-now'
-import { useReduceMotion } from '../platform/use-reduced-motion'
+import { useReducedMotionEnabled } from '../platform/use-reduced-motion'
 import { typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -18,7 +18,7 @@ export const MobileDictationGrapes = memo(function MobileDictationGrapes({
 }: MeterProps & { dotSize: number }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const reduceMotion = useReduceMotion()
+  const reduceMotion = useReducedMotionEnabled() === true
   const isClipping = useSyncExternalStore(meter.subscribe, () => meter.getSnapshot().isClipping)
   return (
     <View
