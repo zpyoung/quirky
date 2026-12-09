@@ -1,5 +1,7 @@
 import {
   getConnectionExecutionHostId,
+  getWorktreeExecutionHostId,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
@@ -10,6 +12,7 @@ import {
 } from '../../../../shared/worktree/host-qualified-identity'
 import { resolveWorktreeLaunchHost, type LaunchHostRepo } from '../../worktree-launch-host-repo'
 import type { WorktreePtyHostFence } from '../../worktree-pty-host-fence'
+import { projectGroupIdFromRepoId } from '../../../../shared/folder-workspace-worktree'
 
 /**
  * Keys a worktree's sleep by the host its terminals run on: a same-id SSH twin is another
@@ -36,6 +39,17 @@ export function resolveSleepScope(
   repos: readonly LaunchHostRepo[],
   worktree: { id: string; repoId: string; hostId?: string | null }
 ): WorktreeSleepScope {
+  if (projectGroupIdFromRepoId(worktree.repoId)) {
+    const hostId = getWorktreeExecutionHostId(worktree)
+    const host = parseExecutionHostId(hostId)
+    return {
+      key: hostSleepKey(hostId, worktree.id),
+      fence:
+        host?.kind === 'runtime'
+          ? { resolvedRuntimeEnvironmentId: host.environmentId }
+          : { resolvedConnectionId: host?.kind === 'ssh' ? host.targetId : null }
+    }
+  }
   const launch = resolveWorktreeLaunchHost(repos, worktree)
   if (launch.kind === 'ambiguous') {
     throw new Error('worktree_execution_host_unresolved')
