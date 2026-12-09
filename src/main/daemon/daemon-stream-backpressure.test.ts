@@ -80,7 +80,8 @@ describe('DaemonStreamBackpressure', () => {
     const pressure = new DaemonStreamBackpressure(
       setPaused,
       () => false,
-      (clientId) => clientId === owner
+      () => {},
+      { isSessionAttachedToClient: (clientId) => clientId === owner }
     )
     pressure.setQueued('old', new Map([['session', 2 * MiB]]))
     expect(setPaused).toHaveBeenLastCalledWith('session', true, expect.any(Function))
@@ -168,7 +169,6 @@ describe('DaemonStreamBackpressure', () => {
     const pressure = new DaemonStreamBackpressure(
       setPaused,
       (sessionId) => stallReleased.has(sessionId),
-      () => true,
       onDroppabilityChanged
     )
     pressure.setQueued('a', new Map([['flood', 2 * MiB]]))
