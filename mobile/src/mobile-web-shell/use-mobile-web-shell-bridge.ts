@@ -70,6 +70,7 @@ export type MobileWebShellBridgeView = {
    * serves never said it takes one — the caller then leaves the key to the navigator.
    */
   readonly sendBack: () => boolean
+  readonly sendAppInactive: () => void
 }
 
 /** Everything one render of the screen hands the bridge. Named rather than inline because the host
@@ -359,6 +360,12 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     sendBack: useCallback(() => {
       const mounted = hostRef.current
       return mounted !== null && mounted.sessionId === sessionId && mounted.host.sendBack()
+    }, [sessionId]),
+    sendAppInactive: useCallback(() => {
+      const mounted = hostRef.current
+      if (mounted && mounted.sessionId === sessionId) {
+        mounted.host.sendAppInactive()
+      }
     }, [sessionId])
   }
 }

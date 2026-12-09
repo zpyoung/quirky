@@ -1,4 +1,5 @@
 import { readDeviceRow, writeDeviceRow } from './device-rows'
+import { onAppLeavingForeground } from './app-foreground'
 
 const pending = new Set<() => void>()
 
@@ -7,6 +8,8 @@ export function flushDeviceDrafts(): void {
     flush()
   }
 }
+
+onAppLeavingForeground(flushDeviceDrafts)
 
 export type DeviceDraft = {
   load(): Promise<void>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { onAppLeavingForeground } from '../device-store/app-foreground'
 import { z } from 'zod'
 import {
   NATIVE_CHAT_ROLES,
@@ -45,40 +46,45 @@ export function useMobileChatTranscriptSnapshot(args: {
   }, [hostId, identity, key])
 
   const written = useRef<{ identity: string; messages: NativeChatMessage[] } | null>(null)
-  useEffect(() => {
-    if (!key || !hostId || !connected || !settled || session.status !== 'ready' || session.transcriptLoading) {
+  const save = useCallback(() => {
+    if (!key || !hostId || !connected || session.status !== 'ready' || session.transcriptLoading) {
       return
     }
     const messages = session.messages
     if (written.current?.identity === identity && written.current.messages === messages) {
       return
     }
-    const save = () => {
-      let remaining = 320_000
-      const tail: NativeChatMessage[] = []
-      for (let index = messages.length - 1; index >= Math.max(0, messages.length - 500) && remaining > 0; index--) {
-        const row = messages[index]
-        if (!row || row.awaitsRetry || row.queued || row.unsent) {
-          continue
-        }
-        const blocks = row.blocks.flatMap((block) => {
-          if (block.type !== 'text' || remaining <= 0) {
-            return []
-          }
-          const text = block.text.slice(0, Math.min(16_000, remaining))
-          remaining -= text.length
-          return [{ type: 'text' as const, text }]
-        })
-        if (blocks.length > 0) {
-          tail.push({ id: row.id, role: row.role, source: row.source, timestamp: row.timestamp, blocks })
-        }
+    let remaining = 320_000
+    const tail: NativeChatMessage[] = []
+    for (let index = messages.length - 1; index >= Math.max(0, messages.length - 500) && remaining > 0; index--) {
+      const row = messages[index]
+      if (!row || row.awaitsRetry || row.queued || row.unsent) {
+        continue
       }
-      written.current = { identity, messages }
-      saveScreenSnapshot(hostId, key, tail.reverse())
+      const blocks = row.blocks.flatMap((block) => {
+        if (block.type !== 'text' || remaining <= 0) {
+          return []
+        }
+        const text = block.text.slice(0, Math.min(16_000, remaining))
+        remaining -= text.length
+        return [{ type: 'text' as const, text }]
+      })
+      if (blocks.length > 0) {
+        tail.push({ id: row.id, role: row.role, source: row.source, timestamp: row.timestamp, blocks })
+      }
+    }
+    written.current = { identity, messages }
+    saveScreenSnapshot(hostId, key, tail.reverse())
+  }, [connected, hostId, identity, key, session.messages, session.status, session.transcriptLoading])
+
+  useLayoutEffect(() => onAppLeavingForeground(save), [save])
+  useEffect(() => {
+    if (!settled) {
+      return
     }
     const timer = setTimeout(save, 100)
     return () => { clearTimeout(timer) }
-  }, [connected, hostId, identity, key, session.messages, session.status, session.transcriptLoading, settled])
+  }, [save, settled])
   return key && stored?.identity === identity && stored.messages.length > 0 &&
     (session.transcriptLoading || (!connected && session.messages.length === 0) || session.status === 'error')
     ? { session: { ...session, messages: stored.messages, hasMore: false, readFailedFinally: false }, savedAt: stored.at }

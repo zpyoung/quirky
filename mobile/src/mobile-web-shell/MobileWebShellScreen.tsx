@@ -40,6 +40,7 @@ import { useResponsiveLayout } from '../layout/responsive-layout'
 import { storageReadParamsSchema, type BridgeNativeVerb } from './bridge/bridge-native-verbs'
 import { BRIDGE_DEVICE_ROW_VERB, deviceRowParamsSchema } from './bridge/bridge-device-row'
 import { processDeviceStore } from '../device-store/device-store'
+import { useAppLeavesForeground } from './use-app-leaves-foreground'
 import { SHELL_OPENING_LABEL, ShellPageCover } from './ShellWaitingFrame'
 import { pageSafeAreaInsets, usePublishedSafeAreaInsets } from './page-safe-area-insets'
 import { ShellStateScreen } from './ShellStateScreen'
@@ -297,6 +298,7 @@ export function MobileWebShellScreen({
     // and the diagnostic beside it prints once per host.
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
+  useAppLeavesForeground(bridge.sendAppInactive)
 
   // A route that moved under a screen that stayed mounted: the session route keeps `paneKey` out
   // of its key so a notification tap for another pane is a tab switch rather than a page reload,

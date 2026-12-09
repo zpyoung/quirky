@@ -11,6 +11,8 @@ import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
 import { publishDeviceRows } from '../src/device-store/device-rows'
 import { processDeviceStore, startDeviceStore } from '../src/device-store/device-store'
+import { emitAppLeavingForeground } from '../src/device-store/app-foreground'
+import { useAppLeavesForeground } from '../src/mobile-web-shell/use-app-leaves-foreground'
 import { colors } from '../src/theme/mobile-theme'
 import { startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet } from '../src/theme/themed-styles'
@@ -56,6 +58,7 @@ Notifications.setNotificationHandler({
 })
 
 export default function RootLayout() {
+  useAppLeavesForeground(emitAppLeavingForeground)
   const colorScheme = useMobileColorScheme()
   const router = useRouter()
   const pathname = usePathname()

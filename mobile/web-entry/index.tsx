@@ -19,6 +19,7 @@ import {
 import { storageReadResultSchema } from '../src/mobile-web-shell/bridge/bridge-native-verbs'
 import { publishPageStorage } from '../src/mobile-web-shell/bridge/page-async-storage'
 import { publishDeviceRows } from '../src/device-store/device-rows'
+import { emitAppLeavingForeground } from '../src/device-store/app-foreground'
 import {
   BRIDGE_DEVICE_ROW_VERB,
   deviceRowReadSchema,
@@ -157,6 +158,11 @@ bootstrapShellPage({
           }
         }
         return { written: false, refusal: 'unavailable' }
+      }
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        emitAppLeavingForeground()
       }
     })
     // Same reason, and the same shape: the seam is a plain function in render trees the provider
