@@ -211,9 +211,11 @@ export function openDetectedFilePath(
     if (openWithSystemDefault && canOpenWithSystemDefault) {
       // Why: Shift+Cmd/Ctrl mirrors URL links by escaping Quirky and honoring the
       // user's OS file associations without adding editor-specific settings.
+      const location = line === null ? undefined : { line, column: column ?? undefined }
       const openedWithSystemDefault = await window.api.shell.openFilePath(
         mappedFilePath,
-        LOCAL_EXECUTION_HOST_ID
+        LOCAL_EXECUTION_HOST_ID,
+        location
       )
       if (openedWithSystemDefault || statResult.isDirectory) {
         return

@@ -72,7 +72,6 @@ function useViewer(props: Viewer) {
   const [sections, setSections] = useState<DiffSection[]>([])
   const [sectionHeights, setSectionHeights] = useState<Record<number, number>>({})
   const [, setGeneration] = useState(0)
-  const [, setSideBySide] = useState(false)
   const registry = useCombinedDiffSectionLoadRegistry(sections)
   const restore = useCombinedDiffViewRestore({
     entrySet: props.entrySet,
@@ -81,7 +80,6 @@ function useViewer(props: Viewer) {
     setGeneration,
     setSectionHeights,
     setSections,
-    setSideBySide,
     viewStateKey: props.viewStateKey,
     worktreeId: props.file.worktreeId
   })

@@ -1,5 +1,4 @@
 import { translate } from '@/i18n/i18n'
-import { getConnectionIdForFile } from '@/lib/connection-context'
 import type { MarkdownViewMode, OpenFile, PendingEditorReveal } from '@/store/slices/editor'
 import type { GitDiffResult } from '../../../../shared/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../shared/git-status-types'
@@ -18,6 +17,7 @@ import type { EditorConflictNavigation } from './useEditorConflictNavigation'
 import { EditorFileLoadErrorView } from './EditorFileLoadErrorView'
 import { RecoverableRenderErrorBoundary } from '../error-boundaries/RecoverableRenderErrorBoundary'
 import type { FileContent } from './editor-panel-content-types'
+import { BinaryFileDefaultAppButton } from './BinaryFileDefaultAppButton'
 import { ExternalFileChangeBanner } from './ExternalFileChangeBanner'
 import type { useMarkdownDocuments } from './useMarkdownDocuments'
 import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
@@ -138,11 +138,7 @@ export function EditorEditFileSurface({
           mimeType={fileContent.mimeType ?? 'video/mp4'}
           filePath={activeFile.filePath}
           playbackCacheKey={pdfViewStateKey}
-          canOpenLocally={
-            !activeFile.externalSshTargetId &&
-            !activeFile.runtimeEnvironmentId &&
-            getConnectionIdForFile(activeFile.worktreeId, activeFile.filePath) === null
-          }
+          source={fileContent.byteSource}
         />
       )
     }
@@ -161,10 +157,13 @@ export function EditorEditFileSurface({
       )
     }
     return (
-      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+      <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
         {translate(
           'auto.components.editor.EditorContent.b9de81ba52',
           'Binary file — cannot display'
+        )}
+        {fileContent.byteSource && (
+          <BinaryFileDefaultAppButton key={activeFile.id} source={fileContent.byteSource} />
         )}
       </div>
     )

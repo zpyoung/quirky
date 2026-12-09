@@ -101,8 +101,11 @@ vi.mock('@/lib/lazy-with-retry', async () => {
           // Why: exercising the real mount reconciler makes outer key ordering
           // observable without replacing Monaco's retained-model semantics.
           syncContentOnMount(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: content sync calls only the editor methods stubbed here.
             {
               getModel: () => model,
+              saveViewState: () => null,
+              restoreViewState: () => {},
               pushUndoStop: () => {
                 retained.undo.push('unexpected undo stop')
                 return true

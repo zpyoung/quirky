@@ -15,6 +15,7 @@ import { imageClipboardPngDataUrl } from './image-png-export'
 import type { PanZoomSize } from './pan-zoom-view'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from './use-pan-zoom-viewport'
+import { useViewerZoomCommands } from './use-viewer-zoom-commands'
 
 type PanZoomImageDialogProps = Omit<
   React.ComponentProps<typeof DialogContent>,
@@ -159,6 +160,7 @@ function PanZoomImageCanvas({
     zoomedDragPans: true,
     onClickOutsideContent: onClose
   })
+  useViewerZoomCommands(panZoom, 'popup')
 
   return (
     <>

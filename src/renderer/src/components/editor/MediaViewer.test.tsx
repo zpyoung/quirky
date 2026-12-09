@@ -27,7 +27,6 @@ describe('MediaViewer', () => {
             src="quirky-media://file/token"
             mimeType="video/mp4"
             filePath="clip.mp4"
-            canOpenLocally
             playbackCacheKey={playbackCacheKey}
           />
         </StrictMode>
@@ -49,12 +48,7 @@ describe('MediaViewer', () => {
     await act(async () =>
       root.render(
         <StrictMode>
-          <MediaViewer
-            src="quirky-media://file/token"
-            mimeType="video/mp4"
-            filePath="clip.mp4"
-            canOpenLocally
-          />
+          <MediaViewer src="quirky-media://file/token" mimeType="video/mp4" filePath="clip.mp4" />
         </StrictMode>
       )
     )
@@ -131,19 +125,14 @@ describe('MediaViewer', () => {
     await act(async () => otherRestored.root.unmount())
   })
 
-  it('shows a persistent playback error and only offers the default app for local files', async () => {
+  it('shows a persistent playback error and offers no default-app button without a byte source', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
     const container = document.createElement('div')
     const root = createRoot(container)
     await act(async () =>
       root.render(
-        <MediaViewer
-          src="quirky-media://file/token"
-          mimeType="video/mp4"
-          filePath="remote.mp4"
-          canOpenLocally={false}
-        />
+        <MediaViewer src="quirky-media://file/token" mimeType="video/mp4" filePath="remote.mp4" />
       )
     )
     await act(async () => container.querySelector('video')?.dispatchEvent(new Event('error')))
@@ -167,7 +156,6 @@ describe('MediaViewer', () => {
             src="quirky-media://file/song"
             mimeType="audio/mpeg"
             filePath="song.mp3"
-            canOpenLocally
           />
         </StrictMode>
       )
@@ -188,7 +176,6 @@ describe('MediaViewer', () => {
           src="quirky-media://file/clip"
           mimeType="video/mp4"
           filePath="clip.mp4"
-          canOpenLocally
         />
       )
     )

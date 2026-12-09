@@ -5813,14 +5813,14 @@
           "sshTargetNotFoundDetail": "Actualisez les espaces de travail ou reconnectez l'hôte, puis réessayez.",
           "sshTargetInvalid": "La configuration de l'hôte SSH est incomplète.",
           "sshTargetInvalidDetail": "Modifiez l'hôte SSH ou reconnectez-le, puis réessayez.",
-          "sshAliasRequired": "VS Code a besoin d'un alias de config SSH pour cet hôte.",
+          "sshAliasRequired": "Cet éditeur a besoin d'un alias de config SSH pour cet hôte.",
           "sshAliasRequiredDetail": "Ajoutez un alias Host pour {{host}}:{{port}} dans votre config SSH locale, reconnectez l'espace de travail, puis réessayez.",
           "remoteEditorUnsupported": "Cette application ne peut pas ouvrir les espaces de travail SSH.",
-          "remoteEditorUnsupportedDetail": "Choisissez VS Code ou utilisez l'application localement.",
+          "remoteEditorUnsupportedDetail": "Choisissez VS Code, Cursor ou Zed, ou utilisez l'application en local.",
           "remotePathInvalid": "Le chemin n'est pas valide pour l'hôte SSH.",
           "remotePathInvalidDetail": "Actualisez l'espace de travail avant de réessayer.",
-          "remoteLaunchFailed": "Impossible d'ouvrir le chemin dans VS Code.",
-          "remoteLaunchFailedDetail": "Vérifiez la commande VS Code configurée sur cette machine.",
+          "remoteLaunchFailed": "Impossible d'ouvrir le chemin dans l'éditeur.",
+          "remoteLaunchFailedDetail": "Vérifiez la commande de l'éditeur configurée sur cette machine.",
           "1417fd8380": "Personnaliser les applications...",
           "8009ab69a6": "Ouvrir dans",
           "bd0e8159f8": "Vérifiez la commande de l'éditeur ou la configuration du gestionnaire de fichiers sur cette machine.",
@@ -5829,7 +5829,8 @@
           "3921d3d9a5": "Le dossier de l'espace de travail est introuvable.",
           "f387af445b": "Le chemin de l'espace de travail n'est pas un chemin local valide.",
           "3ec372b664": "file-manager",
-          "wsl": "WSL"
+          "wsl": "WSL",
+          "remoteEditorHint": "Seuls VS Code, Cursor et Zed peuvent ouvrir des dossiers sur un hôte SSH."
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "Non lus :",
@@ -15416,7 +15417,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "Supprimer le lien",
           "cdfe166f6f": "Modifier le lien",
-          "bfc813e909": "Ouvrir le lien",
           "7b0b945fdc": "Collez ou saisissez un lien…",
           "copyLink": "Copier le lien"
         },
@@ -19737,9 +19737,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "Impossible de lire ce fichier multimédia. Le fichier peut être indisponible ou utiliser un codec non pris en charge.",
-    "openFailed": "Impossible d’ouvrir ce fichier dans l’application par défaut.",
-    "openDefault": "Ouvrir dans l’application par défaut"
+    "unavailable": "Impossible de lire ce fichier multimédia. Le fichier peut être indisponible ou utiliser un codec non pris en charge."
   },
   "projectBoard": {
     "noColumnField": "Cette vue Board n'a pas de champ à sélection unique ni d'itération pour regrouper les éléments ; Quirky les affiche donc sous forme de liste.",

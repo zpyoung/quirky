@@ -5681,15 +5681,16 @@
           "sshTargetNotFoundDetail": "Refresh workspaces or reconnect the host, then try again.",
           "sshTargetInvalid": "SSH host configuration is incomplete.",
           "sshTargetInvalidDetail": "Edit or reconnect the SSH host, then try again.",
-          "sshAliasRequired": "VS Code needs an SSH config alias for this host.",
+          "sshAliasRequired": "Este editor necesita un alias de configuración SSH para este host.",
           "sshAliasRequiredDetail": "Add a Host alias for {{host}}:{{port}} to your local SSH config, reconnect the workspace, then try again.",
           "remoteEditorUnsupported": "This app cannot open SSH workspaces.",
-          "remoteEditorUnsupportedDetail": "Choose VS Code or use the app locally.",
+          "remoteEditorUnsupportedDetail": "Elige VS Code, Cursor o Zed, o usa la aplicación localmente.",
           "remotePathInvalid": "Path is not valid for the SSH host.",
           "remotePathInvalidDetail": "Refresh the workspace before trying again.",
-          "remoteLaunchFailed": "Could not open the path in VS Code.",
-          "remoteLaunchFailedDetail": "Comprueba el comando de VS Code configurado en este equipo.",
-          "wsl": "WSL"
+          "remoteLaunchFailed": "No se pudo abrir la ruta en el editor.",
+          "remoteLaunchFailedDetail": "Comprueba el comando del editor configurado en esta máquina.",
+          "wsl": "WSL",
+          "remoteEditorHint": "Sólo VS Code, Cursor y Zed pueden abrir carpetas en un host SSH."
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "No leído:",
@@ -15303,7 +15304,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "Quitar enlace",
           "cdfe166f6f": "Editar enlace",
-          "bfc813e909": "Abrir enlace",
           "7b0b945fdc": "Pega o escribe un enlace…",
           "copyLink": "Copiar enlace"
         },
@@ -19725,9 +19725,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible.",
-    "openFailed": "No se pudo abrir el archivo en la aplicación predeterminada.",
-    "openDefault": "Abrir en la aplicación predeterminada"
+    "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible."
   },
   "projectBoard": {
     "noColumnField": "Esta vista de tablero no tiene un campo de selección única ni de iteración para agrupar, así que Quirky muestra los elementos en una lista.",

@@ -5667,15 +5667,16 @@
           "sshTargetNotFoundDetail": "请刷新工作区或重新连接主机，然后重试。",
           "sshTargetInvalid": "SSH 主机配置不完整。",
           "sshTargetInvalidDetail": "请编辑或重新连接 SSH 主机，然后重试。",
-          "sshAliasRequired": "VS Code 需要此主机的 SSH 配置别名。",
+          "sshAliasRequired": "此编辑器需要此主机的 SSH 配置别名。",
           "sshAliasRequiredDetail": "请在本地 SSH 配置中为 {{host}}:{{port}} 添加 Host 别名，重新连接工作区，然后重试。",
           "remoteEditorUnsupported": "此应用无法打开 SSH 工作区。",
-          "remoteEditorUnsupportedDetail": "请选择 VS Code 或在本地使用该应用。",
+          "remoteEditorUnsupportedDetail": "请选择 VS Code、Cursor 或 Zed，或在本地使用该应用。",
           "remotePathInvalid": "路径对此 SSH 主机无效。",
           "remotePathInvalidDetail": "请先刷新工作区，再重试。",
-          "remoteLaunchFailed": "无法在 VS Code 中打开此路径。",
-          "remoteLaunchFailedDetail": "请检查此机器上配置的 VS Code 命令。",
-          "wsl": "WSL"
+          "remoteLaunchFailed": "无法在编辑器中打开此路径。",
+          "remoteLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
+          "wsl": "WSL",
+          "remoteEditorHint": "只有 VS Code、Cursor 和 Zed 可以打开 SSH 主机上的文件夹。"
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "未读：",
@@ -15308,7 +15309,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "删除链接",
           "cdfe166f6f": "编辑链接",
-          "bfc813e909": "打开链接",
           "7b0b945fdc": "粘贴或输入链接...",
           "copyLink": "复制链接"
         },
@@ -19732,9 +19732,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "无法播放此媒体文件。文件可能不可用或使用了不支持的编解码器。",
-    "openFailed": "无法在默认应用中打开此文件。",
-    "openDefault": "在默认应用中打开"
+    "unavailable": "无法播放此媒体文件。文件可能不可用或使用了不支持的编解码器。"
   },
   "projectBoard": {
     "noColumnField": "此看板视图没有可用于分组的单选或迭代字段，因此 Quirky 改为列出各项。",

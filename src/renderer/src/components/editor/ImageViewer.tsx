@@ -1,6 +1,7 @@
 import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { type JSX, type SyntheticEvent, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { useViewerZoomCommands } from './use-viewer-zoom-commands'
 import PdfViewer from './PdfViewer'
 import type { ViewerFocusPane } from './use-viewer-pending-focus'
 import { IMAGE_VIEWER_ZOOM_STEP } from './image-viewer-zoom'
@@ -199,6 +200,7 @@ function FilledImage({
   estimatedSize: string
 } & ImageLoadHandlers): JSX.Element {
   const panZoom = usePanZoomViewport({ content: imageSize, upscale: isVector, contain: true })
+  useViewerZoomCommands(panZoom, 'pane')
   const zoomPercent = Math.round(panZoom.scale * 100)
 
   return (

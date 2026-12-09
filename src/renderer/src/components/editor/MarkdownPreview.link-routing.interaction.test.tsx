@@ -84,6 +84,9 @@ vi.mock('@/runtime/use-worktree-runtime-target', () => ({
       ? { kind: 'environment', environmentId: runtimeEnvironmentId }
       : { kind: 'local' }
 }))
+vi.mock('@/lib/client-creation-action-policy', () => ({
+  getClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } })
+}))
 vi.mock('@/runtime/runtime-file-metadata-client', () => ({ statRuntimePath: statRuntimePathMock }))
 vi.mock('@/lib/connection-context', () => ({
   getConnectionIdForFile: (worktreeId: string) => targetConnectionOwners.get(worktreeId)
@@ -188,6 +191,27 @@ describe('MarkdownPreview http link routing (Cmd vs Cmd+Shift click)', () => {
     })
   }
 
+  it('plain left-click follows Link routing and opens in Quirky when it is on', () => {
+    const anchor = render()
+    click(anchor, { button: 0 })
+    expect(createBrowserTabMock).toHaveBeenCalledWith('wt-1', 'https://example.com/', {
+      activate: true
+    })
+    expect(openUrlMock).not.toHaveBeenCalled()
+  })
+
+  it('plain left-click opens in the system browser when Link routing is off', () => {
+    registerHttpLinkStoreAccessor(() => ({
+      settings: { openLinksInApp: false, activeRuntimeEnvironmentId: null },
+      setActiveWorktree: setActiveWorktreeMock,
+      createBrowserTab: createBrowserTabMock
+    }))
+    const anchor = render()
+    click(anchor, { button: 0 })
+    expect(openUrlMock).toHaveBeenCalledWith('https://example.com/')
+    expect(createBrowserTabMock).not.toHaveBeenCalled()
+  })
+
   it('plain Cmd-click opens the link in the Quirky browser', () => {
     const anchor = render()
     click(anchor, { metaKey: true })
@@ -195,6 +219,17 @@ describe('MarkdownPreview http link routing (Cmd vs Cmd+Shift click)', () => {
       activate: true
     })
     expect(openUrlMock).not.toHaveBeenCalled()
+  })
+
+  it('middle-click opens an HTTP link in the system browser', () => {
+    const anchor = render()
+    act(() => {
+      anchor.dispatchEvent(
+        new window.MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })
+      )
+    })
+    expect(openUrlMock).toHaveBeenCalledWith('https://example.com/')
+    expect(createBrowserTabMock).not.toHaveBeenCalled()
   })
 
   it('Cmd+Shift-click opens the link in the system default browser', () => {

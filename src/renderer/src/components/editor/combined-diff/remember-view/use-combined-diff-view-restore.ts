@@ -40,7 +40,6 @@ export function useCombinedDiffViewRestore({
   setGeneration,
   setSectionHeights,
   setSections,
-  setSideBySide,
   succession,
   viewStateKey,
   worktreeId
@@ -51,7 +50,6 @@ export function useCombinedDiffViewRestore({
   setGeneration: React.Dispatch<React.SetStateAction<number>>
   setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
-  setSideBySide: React.Dispatch<React.SetStateAction<boolean>>
   /** Set for tab-scoped keys so a reopened tab restores the view its closed predecessor left. */
   succession?: CombinedDiffViewSuccession
   viewStateKey: string
@@ -160,7 +158,6 @@ export function useCombinedDiffViewRestore({
             }))
       setSections(restoredSections)
       setSectionHeights(cached.sectionHeights)
-      setSideBySide(combinedDiffViewPreferences.sideBySide ?? cached.sideBySide)
       loadedIndicesRef.current = new Set(
         cached.loadedIndices.filter((index) => {
           const section = restoredSections[index]
@@ -237,7 +234,6 @@ export function useCombinedDiffViewRestore({
     setGeneration,
     setSectionHeights,
     setSections,
-    setSideBySide,
     shouldAutoReloadFromGitStatus,
     treeMode,
     viewStateKey

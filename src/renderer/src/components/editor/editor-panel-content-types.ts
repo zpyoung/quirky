@@ -1,4 +1,5 @@
 import type { GitDiffResult } from '../../../../shared/git-diff-compare-types'
+import type { RuntimeFileReadArgs } from '@/runtime/runtime-file-client-types'
 import type { CsvFilePreview } from './csv/csv-file-content'
 
 /**
@@ -60,6 +61,8 @@ export type FileContent = {
   terminalArtifactGrantId?: string
   /** This copy can't be saved where it was read from, such as a file larger than its grant saves. */
   readOnly?: true
+  /** How a binary file was read, so the "cannot display" view can hand it to the OS default app. */
+  byteSource?: RuntimeFileReadArgs
   loadError?: string
   /** Machine code from a runtime RPC failure; `loadError` alone may be prose (#21041). */
   loadErrorCode?: string

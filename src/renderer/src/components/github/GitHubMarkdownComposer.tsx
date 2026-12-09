@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -16,8 +16,11 @@ import {
 } from '@/components/editor/RichMarkdownLinkBubble'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/raw-markdown-html'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown-source-transport'
-import { createEditableMarkdownLinkBubble } from '@/components/editor/rich-markdown-selected-link-actions'
-import { copyRichMarkdownLink } from '@/components/editor/rich-markdown-link-clipboard'
+import {
+  createEditableMarkdownLinkBubble,
+  getRichMarkdownSelectionLinkBubble
+} from '@/components/editor/rich-markdown-selected-link-actions'
+import { useLinkBubble } from '@/components/editor/useLinkBubble'
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown-normalize'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
@@ -34,6 +37,7 @@ import {
   getRichMarkdownSpellcheckAttribute,
   useRichMarkdownSpellcheckAttribute
 } from '@/components/editor/rich-markdown-spellcheck'
+import { createGitHubComposerLinkEventHandlers } from './github-markdown-composer-link-events'
 
 type GitHubMarkdownComposerProps = {
   value: string
@@ -87,10 +91,12 @@ export function GitHubMarkdownComposer({
     insertImageUrl
   } = useImageInput(editorRef, disabledRef, () => setActiveTab('write'))
 
-  onChangeRef.current = onChange
-  onSubmitShortcutRef.current = onSubmitShortcut
-  disabledRef.current = disabled
-  isEditingLinkRef.current = isEditingLink
+  useLayoutEffect(() => {
+    onChangeRef.current = onChange
+    onSubmitShortcutRef.current = onSubmitShortcut
+    disabledRef.current = disabled
+    isEditingLinkRef.current = isEditingLink
+  }, [disabled, isEditingLink, onChange, onSubmitShortcut])
 
   const extensions = useMemo(
     () => [
@@ -103,20 +109,35 @@ export function GitHubMarkdownComposer({
     [codec, placeholder]
   )
 
+  const cancelHoverBubbleRef = useRef<() => void>(() => {})
+  const closeLinkBubble = useCallback(() => {
+    cancelHoverBubbleRef.current()
+    setIsEditingLink(false)
+    setLinkBubble(null)
+  }, [])
   const openLinkEditor = useCallback(() => {
-    const editor = editorRef.current
-    if (!editor || disabledRef.current) {
+    const currentEditor = editorRef.current
+    if (!currentEditor || disabledRef.current) {
       return
     }
-    const position = getLinkBubblePosition(editor, rootRef.current)
+    const selectionBubble = getRichMarkdownSelectionLinkBubble(currentEditor, rootRef.current)
+    if (selectionBubble && selectionBubble.kind === 'markdown') {
+      cancelHoverBubbleRef.current()
+      setLinkBubble(selectionBubble)
+      setIsEditingLink(true)
+      return
+    }
+    const position = getLinkBubblePosition(currentEditor, rootRef.current)
     if (!position) {
-      editor.commands.focus()
+      currentEditor.commands.focus()
       return
     }
-    const href = editor.isActive('link') ? String(editor.getAttributes('link').href ?? '') : ''
-    setLinkBubble(createEditableMarkdownLinkBubble(href, position))
+    cancelHoverBubbleRef.current()
+    setLinkBubble(createEditableMarkdownLinkBubble('', position))
     setIsEditingLink(true)
   }, [])
+
+  const [linkEvents] = useState(() => createGitHubComposerLinkEventHandlers(closeLinkBubble))
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -125,6 +146,8 @@ export function GitHubMarkdownComposer({
     content: encodeRawMarkdownHtmlForRichEditor(value, codec),
     contentType: 'markdown',
     editorProps: {
+      handleDOMEvents: linkEvents.domEvents,
+      handleClick: linkEvents.handleProseMirrorClick,
       attributes: {
         class: cn('rich-markdown-editor github-markdown-composer-editor', minHeightClassName),
         spellcheck: getRichMarkdownSpellcheckAttribute(richMarkdownSpellcheckEnabled)
@@ -175,25 +198,25 @@ export function GitHubMarkdownComposer({
       lastSyncedMarkdownRef.current = markdown
       onChangeRef.current(markdown)
     },
-    onSelectionUpdate: ({ editor: nextEditor }) => {
+    onSelectionUpdate: () => {
       if (isEditingLinkRef.current) {
-        return
+        setIsEditingLink(false)
+        setLinkBubble(null)
       }
-      if (nextEditor.isActive('link')) {
-        const position = getLinkBubblePosition(nextEditor, rootRef.current)
-        if (position) {
-          setLinkBubble(
-            createEditableMarkdownLinkBubble(
-              String(nextEditor.getAttributes('link').href ?? ''),
-              position
-            )
-          )
-          return
-        }
-      }
-      setLinkBubble(null)
     }
   })
+  const {
+    handleLinkSave,
+    handleLinkRemove,
+    handleLinkEditCancel,
+    handleLinkCopy,
+    cancelHoverBubble,
+    onBubblePointerEnter,
+    onBubblePointerLeave
+  } = useLinkBubble(editor, rootRef, linkBubble, isEditingLink, setLinkBubble, setIsEditingLink)
+  useEffect(() => {
+    cancelHoverBubbleRef.current = cancelHoverBubble
+  }, [cancelHoverBubble])
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
   useEffect(() => {
@@ -241,49 +264,6 @@ export function GitHubMarkdownComposer({
       applyingExternalValueRef.current = false
     }
   }, [codec, editor, value])
-
-  const handleLinkSave = useCallback((href: string) => {
-    const editor = editorRef.current
-    if (!editor) {
-      return
-    }
-    if (href) {
-      if (editor.isActive('link')) {
-        editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
-      } else if (editor.state.selection.empty) {
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: 'text',
-            text: href,
-            marks: [{ type: 'link', attrs: { href } }]
-          })
-          .run()
-      } else {
-        editor.chain().focus().setLink({ href }).run()
-      }
-    } else if (editor.isActive('link')) {
-      editor.chain().focus().extendMarkRange('link').unsetLink().run()
-    }
-    setIsEditingLink(false)
-  }, [])
-
-  const handleLinkRemove = useCallback(() => {
-    const editor = editorRef.current
-    if (!editor) {
-      return
-    }
-    editor.chain().focus().extendMarkRange('link').unsetLink().run()
-    setLinkBubble(null)
-    setIsEditingLink(false)
-  }, [])
-
-  const handleLinkOpen = useCallback(() => {
-    if (linkBubble?.href) {
-      window.api.shell.openUrl(linkBubble.href)
-    }
-  }, [linkBubble?.href])
 
   const toolbar = (
     <RichMarkdownToolbar
@@ -387,22 +367,23 @@ export function GitHubMarkdownComposer({
           anchorElement={rootRef.current}
           linkBubble={linkBubble}
           isEditing={isEditingLink}
+          readOnly={disabled}
           onDismiss={() => {
+            cancelHoverBubble()
             setLinkBubble(null)
             setIsEditingLink(false)
           }}
           onSave={handleLinkSave}
           onRemove={handleLinkRemove}
-          onEditStart={() => setIsEditingLink(true)}
-          onEditCancel={() => {
-            setIsEditingLink(false)
-            if (!linkBubble.href) {
-              setLinkBubble(null)
-            }
-            editorRef.current?.commands.focus()
+          onEditStart={() => {
+            cancelHoverBubble()
+            setIsEditingLink(true)
           }}
-          onOpen={handleLinkOpen}
-          onCopy={() => void copyRichMarkdownLink(linkBubble.href)}
+          onEditCancel={handleLinkEditCancel}
+          onCopy={handleLinkCopy}
+          onPointerEnter={onBubblePointerEnter}
+          onPointerLeave={onBubblePointerLeave}
+          portalToDocument
         />
       ) : null}
     </div>

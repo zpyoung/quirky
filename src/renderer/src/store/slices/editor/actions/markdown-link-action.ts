@@ -3,10 +3,11 @@ import type { EditorSlice } from '../types/editor-slice'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { detectLanguage } from '@/lib/language-detect'
-import { openHttpLink, type HttpLinkSourceOwner } from '@/lib/http-link-routing'
+import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { getConnectionIdForFileFromState } from '@/lib/connection-owner-resolution'
 import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
+import { openMarkdownExternalUrl } from '@/components/editor/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown-internal-links'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { statRuntimePath } from '@/runtime/runtime-file-metadata-client'
@@ -75,7 +76,11 @@ export function createMarkdownLinkAction(
         return
       }
       if (target.kind === 'external') {
-        openHttpLink(target.url, { worktreeId: ctx.worktreeId, sourceOwner })
+        openMarkdownExternalUrl(target.url, {
+          state: initialState,
+          worktreeId: ctx.worktreeId,
+          sourceOwner
+        })
         return
       }
       if (target.kind === 'file') {
