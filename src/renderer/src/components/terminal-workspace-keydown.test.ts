@@ -44,6 +44,7 @@ vi.mock('@/lib/floating-workspace-terminal-actions', () => ({
   createFloatingWorkspaceTerminalTab: vi.fn(),
   handleEmptyFloatingWorkspacePanelCloseShortcut: () => false,
   isEventTargetInsideFloatingWorkspacePanel: () => mocks.targetInsideFloatingPanel,
+  isFloatingWorkspaceKeyTarget: () => mocks.targetInsideFloatingPanel || mocks.floatingFocused,
   isFloatingWorkspacePanelFocused: () => mocks.floatingFocused,
   switchFloatingWorkspaceTab: vi.fn()
 }))

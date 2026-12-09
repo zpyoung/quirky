@@ -3356,6 +3356,7 @@
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
             "retryUnavailable": "Réessayez mais impossible de vous reconnecter pour l'instant. Réessayez sous peu.",
+            "copyErrorDetails": "Copier les détails de l'erreur",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Quirky n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Quirky n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Quirky a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",

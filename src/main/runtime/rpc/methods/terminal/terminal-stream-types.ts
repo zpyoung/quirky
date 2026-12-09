@@ -74,6 +74,8 @@ export type TerminalMultiplexStream = {
   supportsEndpointLossNotice: boolean
   // Set only when the client negotiated `inputAck`; sequenced Input frames are then deduped and acked.
   inputSessionId: string | null
+  // unsequenced input runs one frame at a time so a chunked paste cannot interleave with later frames
+  unsequencedInputTail: Promise<unknown>
   outputPaused: boolean
   supportsDesktopViewportClaims: boolean
   desktopClaimTail: Promise<boolean>

@@ -17,6 +17,8 @@ import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
 import { splitTerminalPaneWithInheritedCwd } from './terminal-pane-split-with-inherited-cwd'
 import type { TerminalPaneContextController } from './use-terminal-pane-context-actions'
+import { isTerminalMiddleClickActivation } from './terminal-link-activation'
+import { isTerminalLinkAtMouseEvent } from './terminal-url-link-hit-testing'
 import { terminalDockLeafOwnsFocus } from './fork-terminal-dock/terminal-dock-controller-bridge'
 
 // Why: mirrors xterm's SelectionService.shouldForceSelection — a shifted click
@@ -142,6 +144,15 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
       // must not have propagation stopped — unless the modifier makes xterm
       // withhold the report, in which case nobody else will paste.
       event.preventDefault()
+      if (
+        settingsRef.current?.terminalUrlMiddleClickBehavior !== 'none' &&
+        isTerminalMiddleClickActivation(event.nativeEvent) &&
+        !targetPane.terminal.hasSelection() &&
+        isTerminalLinkAtMouseEvent(targetPane.terminal, event.nativeEvent)
+      ) {
+        // the link opens on mouseup and its preventDefault blocks Chromium's paste, so nothing pastes here
+        return
+      }
       armPrimarySelectionNativePasteSuppression()
       if (
         targetPane.terminal.modes.mouseTrackingMode !== 'none' &&
@@ -195,7 +206,7 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
       })
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-    [findTerminalPaneForMiddleClick, tabId]
+    [findTerminalPaneForMiddleClick, settingsRef, tabId]
   )
   const handlePrimarySelectionAuxClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>): void => {

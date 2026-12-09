@@ -1,4 +1,4 @@
-import { parseLineColumn, parseLineHashFragment } from './file-link-location'
+import { parseLineColumn, parseLineHashFragment, type LineHashLocation } from './file-link-location'
 import { fileUriToFilesystemPath } from './file-uri-path'
 
 export type TerminalFileUrlTarget = {
@@ -11,12 +11,14 @@ export type TerminalFileUrlTargetOptions = {
   allowUncHost?: boolean
 }
 
-function parseFilePathTrailingLineTarget(filePath: string): TerminalFileUrlTarget | null {
-  const match = /^(.*?)(?::(\d+))(?::(\d+))?$/.exec(filePath)
-  if (!match || !match[1] || match[1].endsWith('/') || match[1].endsWith('\\')) {
+function parseUrlPathLineSuffix(
+  pathname: string
+): ({ suffixLength: number } & LineHashLocation) | null {
+  const match = /^.+?(:(\d+)(?::(\d+))?)$/.exec(pathname)
+  if (!match) {
     return null
   }
-  return { filePath: match[1], ...parseLineColumn(match[2], match[3]) }
+  return { suffixLength: match[1].length, ...parseLineColumn(match[2], match[3]) }
 }
 
 export function resolveTerminalFileUrlTarget(
@@ -37,5 +39,13 @@ export function resolveTerminalFileUrlTarget(
     return { filePath, line: hashTarget.line, column: hashTarget.column }
   }
 
-  return parseFilePathTrailingLineTarget(filePath) ?? { filePath, line: null, column: null }
+  // encoded colons belong to the filename; only a literal URL suffix denotes a location
+  const suffix = parseUrlPathLineSuffix(parsed.pathname)
+  if (suffix) {
+    const targetPath = filePath.slice(0, -suffix.suffixLength)
+    if (!targetPath.endsWith('/') && !targetPath.endsWith('\\')) {
+      return { filePath: targetPath, line: suffix.line, column: suffix.column }
+    }
+  }
+  return { filePath, line: null, column: null }
 }

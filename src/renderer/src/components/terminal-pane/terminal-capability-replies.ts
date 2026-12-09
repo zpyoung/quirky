@@ -6,8 +6,10 @@ import {
   terminalOscColorQuerySlotsForBody,
   type TerminalOscColorQuerySlot
 } from '../../../../shared/terminal-osc-color-reply'
+import { readTerminalMouseEncoding } from '../../../../shared/terminal-mouse-encoding'
 import { isTerminalPixelSizeQuerySequence } from '../../../../shared/terminal-reply-query-extraction'
 import { guardParserHandler } from './terminal-parser-handler-guard'
+import { parseSgrMouseReport } from './terminal-pointer-input-sequences'
 import { installProgramStatusQueryResponder } from '../../../../shared/program-status/query-responder'
 
 export const DEFAULT_DA1_RESPONSE = '\x1b[?1;2c'
@@ -15,6 +17,14 @@ export const CONPTY_DA1_RESPONSE = '\x1b[?61;4c'
 
 // DEC DA1 "Sixel graphics" capability code; image tools feature-detect on it.
 const SIXEL_DA1_ATTRIBUTE = '4'
+
+type CellSize = { width: number; height: number }
+
+// apps convert pixel reports with the last size they were told until they ask again
+const reportedCellSizeByTerminal = new WeakMap<
+  Pick<Terminal, 'cols' | 'rows' | 'element'>,
+  CellSize
+>()
 
 type TerminalCapabilityRepliesDeps = {
   terminal: Pick<Terminal, 'cols' | 'rows' | 'element' | 'options'>
@@ -62,9 +72,9 @@ function getTerminalScreenElement(
   return terminal.element.querySelector('.xterm-screen') ?? null
 }
 
-function measureCellPixels(
+function measureCssCellSize(
   terminal: Pick<Terminal, 'cols' | 'rows' | 'element'>
-): { width: number; height: number } | null {
+): CellSize | null {
   if (terminal.cols <= 0 || terminal.rows <= 0) {
     return null
   }
@@ -72,10 +82,56 @@ function measureCellPixels(
   if (!rect || !(rect.width > 0) || !(rect.height > 0)) {
     return null
   }
+  return { width: rect.width / terminal.cols, height: rect.height / terminal.rows }
+}
+
+function toCellPixels(cell: CellSize): CellSize {
   return {
-    width: Math.max(1, Math.round(rect.width / terminal.cols)),
-    height: Math.max(1, Math.round(rect.height / terminal.rows))
+    width: Math.max(1, Math.round(cell.width)),
+    height: Math.max(1, Math.round(cell.height))
   }
+}
+
+function measureCellPixels(terminal: Pick<Terminal, 'cols' | 'rows' | 'element'>): CellSize | null {
+  const cell = measureCssCellSize(terminal)
+  return cell ? toCellPixels(cell) : null
+}
+
+// keeps the cell the pixel falls in and scales only its offset inside that cell
+function toReportedCellPixel(
+  pixel: number,
+  cssCell: number,
+  reportedCell: number,
+  cells: number
+): number {
+  const cell = Math.min(cells - 1, Math.floor(pixel / cssCell))
+  // multiply first: dividing first rounds 15 / 22 * 22 down to 14, moving whole-px cells
+  const offset = Math.floor(((pixel - cell * cssCell) * reportedCell) / cssCell)
+  return cell * reportedCell + Math.min(reportedCell - 1, Math.max(0, offset))
+}
+
+/** Rescales an SGR-Pixels (1016) mouse report onto the whole-px cell size given to CSI 14t/16t. */
+export function rescalePixelMouseReport(
+  terminal: Pick<Terminal, 'cols' | 'rows' | 'element'>,
+  data: string
+): string {
+  // xterm reports unrounded CSS px but 14t/16t can only answer whole px, so clicks drift
+  if (readTerminalMouseEncoding(terminal) !== 'sgr-pixels') {
+    return data
+  }
+  const report = parseSgrMouseReport(data)
+  if (!report) {
+    return data
+  }
+  const css = measureCssCellSize(terminal)
+  if (!css) {
+    return data
+  }
+  // a remounted xterm's app was answered by the one it replaced, at this size
+  const reported = reportedCellSizeByTerminal.get(terminal) ?? toCellPixels(css)
+  const x = toReportedCellPixel(report.x, css.width, reported.width, terminal.cols)
+  const y = toReportedCellPixel(report.y, css.height, reported.height, terminal.rows)
+  return `\x1b[<${report.button};${x};${y}${report.final}`
 }
 
 function disposeAll(disposables: IDisposable[]): void {
@@ -118,7 +174,9 @@ function replyTerminalPixelSize(
   }
   const width = cell.width * (reportsWindowPixels ? terminal.cols : 1)
   const height = cell.height * (reportsWindowPixels ? terminal.rows : 1)
-  sendInput(`\x1b[${reportsWindowPixels ? 4 : 6};${height};${width}t`)
+  if (sendInput(`\x1b[${reportsWindowPixels ? 4 : 6};${height};${width}t`) !== false) {
+    reportedCellSizeByTerminal.set(terminal, cell)
+  }
 }
 
 /** Replies to a bare CSI 14t/16t; returns false without replying for any other sequence. */

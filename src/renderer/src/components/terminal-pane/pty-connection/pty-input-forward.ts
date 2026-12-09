@@ -12,6 +12,7 @@ import { getAppliedSizeReadE2eDelayMs } from '../pty-applied-size-read-e2e-delay
 import { createPtySizeReassertion } from '../pty-size-reassertion'
 import { isPaneReplaying } from '../replay-guard'
 import { isXtermMouseReport, isXtermWheelCursorKey } from '../terminal-pointer-input-sequences'
+import { rescalePixelMouseReport } from '../terminal-capability-replies'
 import { shouldDropQuarantinedTerminalInput } from '../terminal-input-quarantine'
 import {
   PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,
@@ -177,7 +178,9 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
   const forwardUnclassifiedInput = (data: string): void => session.forwardPtyInput(data, false)
   session.onDataDisposable = subscribeToTerminalInputData(
     session.pane.terminal,
-    (data, wasUserInput) => {
+    (rawData, wasUserInput) => {
+      // rescale before deferral so the report uses the geometry xterm measured the click on
+      const data = rescalePixelMouseReport(session.pane.terminal, rawData)
       const forward = wasUserInput ? forwardUserInput : forwardUnclassifiedInput
       if (session.deps.deferPtyInput) {
         session.deps.deferPtyInput(session.pane.id, data, forward)

@@ -10,9 +10,15 @@ import {
   releaseTerminalFocusForOutsidePointerDown,
   releaseTerminalFocusForWindowBlur,
   resyncTerminalFocusForWindowFocus,
+  consumePageFocusLossForTerminalIme,
+  syncFocusAfterFailedReclaim,
+  trackPageFocusLossForTerminalIme,
   setRegularTerminalInputFocusAttribute
 } from './regular-terminal-focus-ownership'
-import { refreshTerminalImeInputContext } from './terminal-ime-input-context-refresh'
+import {
+  isTextEntryElement,
+  refreshTerminalImeInputContext
+} from './terminal-ime-input-context-refresh'
 import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
 
 export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseController): void {
@@ -162,6 +168,7 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseCont
     if (!container) {
       return
     }
+    trackPageFocusLossForTerminalIme()
     let ownsRegularTerminalFocus = false
     let releasedHelperOnWindowBlur: HTMLElement | null = null
     let refreshingImeInputContext = false
@@ -178,10 +185,17 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneCloseCont
         return
       }
       syncFocused(true)
-      if (isXtermHelperTextarea(event.relatedTarget) && event.relatedTarget !== event.target) {
+      // macOS keeps the input context of the field or browser page focus came from
+      const pageFocusWasLost = consumePageFocusLossForTerminalIme()
+      if (
+        pageFocusWasLost ||
+        (isTextEntryElement(event.relatedTarget) && event.relatedTarget !== event.target)
+      ) {
         refreshingImeInputContext = true
         try {
-          refreshTerminalImeInputContext(event.target, {})
+          refreshTerminalImeInputContext(event.target, {
+            onRefocusSkipped: (active) => syncFocusAfterFailedReclaim(active, syncFocused)
+          })
         } finally {
           refreshingImeInputContext = false
         }
