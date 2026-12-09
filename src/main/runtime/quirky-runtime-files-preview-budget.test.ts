@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolveAuthorizedPathMock } from './quirky-runtime-files-mock-registry'
+import { resolveAuthorizedPathMock, statMock } from './quirky-runtime-files-mock-registry'
 import {
   createRuntimeFileCommands,
   useRuntimeFileCommandsLifecycle
@@ -36,6 +36,12 @@ describe('RuntimeFileCommands', () => {
   // reachable way to overflow the outbound envelope and kill the socket.
   describe('previewable binary budget', () => {
     const previewTempDirs: string[] = []
+
+    // previews read regular files only, so the real fixture has to answer the stat check
+    beforeEach(async () => {
+      const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+      statMock.mockImplementation((path: string) => actual.stat(path))
+    })
 
     afterEach(async () => {
       await Promise.all(previewTempDirs.map((dir) => rm(dir, { recursive: true, force: true })))

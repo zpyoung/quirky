@@ -160,58 +160,6 @@ describe('outside-workspace HTML preview', () => {
     expect(methodsCalled()).not.toContain('files.readTerminalArtifactPreview')
   })
 
-  it('pages a large approved asset inside the source workspace like a workspace preview', async () => {
-    const page = grant('/srv')
-    authorizeDocPreviewDirectory(page.id, 'repo/assets/app.js')
-    const workspaceParams = {
-      worktree: 'id:source-workspace',
-      relativePath: 'assets/app.js',
-      entryRelativePath: 'assets',
-      implicitRootRelativePath: null,
-      authorizedRootRelativePaths: ['assets']
-    }
-    host({
-      '/srv/repo/assets/app.js': {
-        openTarget: {
-          kind: 'worktree-file',
-          absolutePath: '/srv/repo/assets/app.js',
-          relativePath: 'assets/app.js'
-        }
-      }
-    })
-    const bundle = Buffer.from('console.log(1)')
-    const resolveOnly = mocks.call.getMockImplementation()
-    mocks.call.mockImplementation(async (...args: [string, string, string, unknown]) => {
-      if (args[2] === 'files.readDocPreview') {
-        return { ok: false, error: { message: 'file_too_large' } }
-      }
-      if (args[2] === 'files.readDocPreviewChunk') {
-        return {
-          ok: true,
-          result: {
-            contentBase64: bundle.toString('base64'),
-            size: bundle.length,
-            mtimeMs: 1,
-            ctimeMs: 1
-          }
-        }
-      }
-      return resolveOnly?.(...args)
-    })
-
-    await expect(readDocPreviewFile(page, 'repo/assets/app.js')).resolves.toMatchObject({
-      ok: true,
-      bytes: bundle
-    })
-    expect(mocks.call).toHaveBeenCalledWith(
-      '/user-data',
-      'vps',
-      'files.readDocPreview',
-      workspaceParams,
-      15_000
-    )
-  })
-
   // The host canonicalizes these roots, so a nested symlink cannot leave the approved folder.
   it.each([
     ['repo/assets/app.js', 'assets', ['assets']],

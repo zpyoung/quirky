@@ -5,6 +5,13 @@ const { handleMock, subscribeMock } = vi.hoisted(() => ({
   subscribeMock: vi.fn()
 }))
 
+// pause notices have their own tests; keep them out of this file's send counts
+vi.mock('./filesystem-watcher-pause-state', () => ({
+  publishLocalWatchPause: () => new Set<number>(),
+  sendLocalWatchPauseTo: () => {},
+  noteLocalWatchErrored: () => {},
+  resetLocalWatchPauseState: () => {}
+}))
 vi.mock('electron', () => ({ ipcMain: { handle: handleMock } }))
 vi.mock('fs/promises', () => ({ stat: vi.fn(async () => ({ isDirectory: () => true })) }))
 vi.mock('./parcel-watcher-process', () => ({
