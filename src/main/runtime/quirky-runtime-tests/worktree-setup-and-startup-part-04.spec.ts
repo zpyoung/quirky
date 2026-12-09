@@ -10,9 +10,7 @@ import {
   detectInstalledAgentsWithShellPathHydrationMock,
   electronMocks,
   ensurePathWithinWorkspaceMock,
-  getEffectiveHooks,
-  listWorktrees,
-  shouldRunSetupForCreate
+  listWorktrees
 } from '../quirky-runtime-test-mocks.spec'
 import type { WorktreeMeta } from '../quirky-runtime-test-mocks.spec'
 import {
@@ -26,6 +24,7 @@ import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { collectLeafIds } from '../../../shared/terminal-pane-layout-tree'
 import { ProvisioningRuntime } from '../quirky-runtime-layout-owner-start-fixture'
+import { mockWorktreeSetupHook } from '../quirky-runtime-test-scenario-builders.spec'
 
 describe('QuirkyRuntimeService', () => {
   it('sends follow-up prompts for CLI-created stdin-after-start startup agents', async () => {
@@ -287,12 +286,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-split')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-split')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: {
-        setup: 'pnpm worktree:setup'
-      }
-    })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
@@ -316,6 +310,7 @@ describe('QuirkyRuntimeService', () => {
       name: 'runtime-startup-setup-split',
       startupDraft: 'https://github.com/stablyai/orca/issues/123',
       setupDecision: 'run',
+      approvedSetupHash,
       activate: true,
       awaitTerminalProvisioning: true
     })
@@ -417,12 +412,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-retry')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-retry')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: {
-        setup: 'pnpm worktree:setup'
-      }
-    })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
       shell: { family: 'posix', executable: 'wsl.exe' },
@@ -446,6 +436,7 @@ describe('QuirkyRuntimeService', () => {
       repoSelector: 'id:repo-1',
       name: 'runtime-startup-setup-retry',
       setupDecision: 'run',
+      approvedSetupHash,
       activate: true,
       navigation: 'all',
       startup: { command: 'claude' }

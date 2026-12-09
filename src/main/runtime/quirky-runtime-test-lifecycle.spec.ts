@@ -25,7 +25,7 @@ const { electronMocks, ensurePathWithinWorkspaceMock } = mocks
 const { findExistingWorktreeSymlinkPathsMock, forceDeleteLocalBranchMock } = mocks
 const { forgetLocalWatcherRemovalSnapshotMock, forgetRemoteWatcherRemovalSnapshotMock } = mocks
 const { describeCreatedWorktree } = mocks
-const { getDefaultTabsLaunch, getEffectiveHooks } = mocks
+const { getBranchConflictKind, getDefaultTabsLaunch, getEffectiveHooks } = mocks
 const { getEffectiveHooksFromConfig, getGitHubPRCheckDetailsMock, getGitHubPRChecksMock } = mocks
 const { getGitHubPRCommentsMock, getGitHubPRFileContentsMock, getGitHubWorkItemByOwnerRepoMock } =
   mocks
@@ -55,7 +55,8 @@ const { resolveGitLabMRDiscussionMock, resolveLocalGitUsernameMock, resolveSetup
   mocks
 const { restoreLocalWatcherAfterFailedRemovalMock, restoreRemoteWatcherAfterFailedRemovalMock } =
   mocks
-const { retryGitLabJobMock, runHook, scanLocalRepoWorktreesForResolutionMock } = mocks
+const { retryGitLabJobMock, runHook, runResolvedHook, scanLocalRepoWorktreesForResolutionMock } =
+  mocks
 const { setGitHubPRAutoMergeMock, setGitHubPRFileViewedMock, setRuntimeBrowserCommandsFactory } =
   mocks
 const { setRuntimeBrowserUnavailableCause, setRuntimeDesktopSurface } = mocks
@@ -147,6 +148,7 @@ function resetRuntimeTestMocks(): void {
   vi.mocked(forceDeleteLocalBranchMock).mockReset()
   vi.mocked(forceDeleteLocalBranchMock).mockResolvedValue(undefined)
   applyAgentStatusHooksEnabledMock.mockReset().mockResolvedValue([])
+  vi.mocked(getBranchConflictKind).mockReset().mockResolvedValue(null)
   vi.mocked(createSetupRunnerScript).mockReset()
   vi.mocked(getEffectiveHooks).mockReset()
   vi.mocked(getEffectiveHooksFromConfig).mockReset()
@@ -156,6 +158,7 @@ function resetRuntimeTestMocks(): void {
   vi.mocked(hasHooksFile).mockReset()
   vi.mocked(parseQuirkyYaml).mockReset()
   vi.mocked(runHook).mockReset()
+  vi.mocked(runResolvedHook).mockReset().mockResolvedValue({ success: true, output: '' })
   vi.mocked(shouldRunSetupForCreate).mockReset()
   vi.mocked(shouldRunSetupForCreate).mockImplementation((_repo, decision) => decision === 'run')
   vi.mocked(getEffectiveHooks).mockReturnValue(null)

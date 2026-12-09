@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import './quirky-runtime-test-lifecycle.spec'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
@@ -7,12 +6,13 @@ import {
   createSetupRunnerScript,
   electronMocks,
   ensurePathWithinWorkspaceMock,
-  getEffectiveHooksFromConfig,
-  listWorktrees,
-  loadHooks
+  listWorktrees
 } from './quirky-runtime-test-mocks.spec'
 import { store } from './quirky-runtime-test-fixtures.spec'
-import { createMobileCreateTestNotifier } from './quirky-runtime-test-scenario-builders.spec'
+import {
+  createMobileCreateTestNotifier,
+  mockWorktreeSetupHook
+} from './quirky-runtime-test-scenario-builders.spec'
 import { tmpdir } from 'node:os'
 import type { Worktree } from '../../shared/worktree/types'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
@@ -70,11 +70,8 @@ describe('host worktree creation while its renderer is unavailable', () => {
           isMainWorktree: false
         }
       ])
-      const setupCommand = 'echo setup'
+      const approvedSetupHash = kind === 'git' ? mockWorktreeSetupHook('echo setup') : undefined
       if (kind === 'git') {
-        const hooks = { scripts: { setup: setupCommand } }
-        vi.mocked(loadHooks).mockReturnValue(hooks)
-        vi.mocked(getEffectiveHooksFromConfig).mockReturnValue(hooks)
         vi.mocked(createSetupRunnerScript).mockReturnValue({
           runnerScriptPath: '/tmp/setup-runner.sh',
           envVars: {}
@@ -86,8 +83,7 @@ describe('host worktree creation while its renderer is unavailable', () => {
         activate: true,
         navigation,
         setupDecision: 'run',
-        approvedSetupHash:
-          kind === 'git' ? createHash('sha256').update(setupCommand).digest('hex') : undefined
+        approvedSetupHash
       })
       expect(createTerminal).toHaveBeenCalled()
       expect(

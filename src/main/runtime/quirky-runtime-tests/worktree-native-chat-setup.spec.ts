@@ -12,7 +12,6 @@ import {
   createSetupRunnerScript,
   ensurePathWithinWorkspaceMock,
   getDefaultTabsLaunch,
-  getEffectiveHooks,
   listWorktrees
 } from '../quirky-runtime-test-mocks.spec'
 import {
@@ -20,6 +19,7 @@ import {
   spawnedPtyEnv,
   store
 } from '../quirky-runtime-test-fixtures.spec'
+import { mockWorktreeSetupHook } from '../quirky-runtime-test-scenario-builders.spec'
 
 const WORKTREE_PATH = '/tmp/workspaces/native-chat-setup'
 const RUNNER = '/tmp/repo/.git/quirky/setup-runner.sh'
@@ -62,7 +62,7 @@ async function createFromRendererPayload(options: {
       isMainWorktree: false
     }
   ])
-  vi.mocked(getEffectiveHooks).mockReturnValue({ scripts: { setup: 'pnpm install' } })
+  const approvedSetupHash = mockWorktreeSetupHook('pnpm install')
   vi.mocked(createSetupRunnerScript).mockReturnValue({
     runnerScriptPath: RUNNER,
     envVars: SETUP_ENV
@@ -79,6 +79,7 @@ async function createFromRendererPayload(options: {
         repoId: 'repo-1',
         name: 'native-chat-setup',
         setupDecision: options.withSetup === false ? 'skip' : 'run',
+        options: { approvedSetupHash },
         ...(options.agent ? { createdWithAgent: options.agent } : {}),
         ...(options.startup ? { startup: { command: 'codex' } } : {})
       },
