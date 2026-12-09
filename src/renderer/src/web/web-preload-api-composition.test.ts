@@ -35,6 +35,7 @@ describe('web preload API composition', () => {
       'cache',
       'runtime',
       'nativeChat',
+      'speech',
       'runtimeEnvironments',
       'repos',
       'worktrees',
