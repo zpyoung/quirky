@@ -50,6 +50,7 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
         const current = db.getDispatchContextById(dispatch.id)
         if (
           current?.status !== 'dispatched' ||
+          current.assignee_handle !== handle ||
           current.consumer_generation !== dispatch.consumer_generation
         ) {
           return false
@@ -151,6 +152,7 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
         {
           kind: 'approval',
           ...fields,
+          canCommit: permitted,
           envelope: {
             sessionId,
             clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
