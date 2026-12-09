@@ -188,7 +188,13 @@ import {
   AvatarRulesParams,
   AvatarSetEnabledParams
 } from './avatar-params'
-import { CertificateProceed, PageZoom, Reload, SiteColorScheme } from './browser-core-params'
+import {
+  CertificateProceed,
+  FindInPage,
+  PageZoom,
+  Reload,
+  SiteColorScheme
+} from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
 import {
   GrabAwait,
@@ -1028,6 +1034,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.exec': Exec,
   'browser.fill': Fill,
   'browser.find': Find,
+  'browser.findInPage': FindInPage,
   'browser.focus': Element,
   'browser.forward': ExpectUrlBrowserTarget,
   'browser.fullScreenshot': FullScreenshot,
@@ -1084,6 +1091,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.siteDisplay': BrowserTarget,
   'browser.snapshot': Snapshot,
   'browser.stop': BrowserTarget,
+  'browser.stopFindInPage': BrowserTarget,
   'browser.storage.local.clear': ExpectUrlBrowserTarget,
   'browser.storage.local.get': StorageKey,
   'browser.storage.local.set': StorageKeyValue,

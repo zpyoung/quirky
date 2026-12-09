@@ -12,6 +12,7 @@ import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import { browserSiteDisplayController } from '../../browser/browser-site-display-controller'
 import type { BrowserPageZoomDirection } from '../../../shared/browser-page-zoom'
 import type { BrowserSiteColorScheme } from '../../../shared/browser-site-display'
+import { findBrowserGuestText } from '../../browser/browser-guest-find'
 
 export class RuntimeBrowserNavigation {
   constructor(
@@ -94,28 +95,49 @@ export class RuntimeBrowserNavigation {
     return { stopped: true }
   }
 
-  private async resolvePageGuestId(params: BrowserCommandTargetParams): Promise<number> {
+  async browserFindInPage(
+    params: BrowserCommandTargetParams & { text: string; forward?: boolean; findNext?: boolean },
+    signal?: AbortSignal
+  ) {
+    const { text, forward, findNext } = params
+    return findBrowserGuestText(
+      await this.resolvePageGuest(params),
+      text,
+      { forward, findNext },
+      signal
+    )
+  }
+
+  async browserStopFindInPage(params: BrowserCommandTargetParams): Promise<{ stopped: true }> {
+    const guest = await this.resolvePageGuest(params)
+    guest.stopFindInPage('clearSelection')
+    return { stopped: true }
+  }
+
+  private async resolvePageGuest(
+    params: BrowserCommandTargetParams
+  ): Promise<Electron.WebContents> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets.resolveBrowserPageWebContents(target.worktreeId, target.browserPageId)
-      .webContents.id
+      .webContents
   }
 
   async browserZoom(params: BrowserCommandTargetParams & { direction: BrowserPageZoomDirection }) {
     return browserSiteDisplayController.zoomPage(
-      await this.resolvePageGuestId(params),
+      (await this.resolvePageGuest(params)).id,
       params.direction
     )
   }
 
   async browserSiteDisplay(params: BrowserCommandTargetParams) {
-    return browserSiteDisplayController.getPageDisplay(await this.resolvePageGuestId(params))
+    return browserSiteDisplayController.getPageDisplay((await this.resolvePageGuest(params)).id)
   }
 
   async browserSetSiteColorScheme(
     params: BrowserCommandTargetParams & { colorScheme: BrowserSiteColorScheme | null }
   ) {
     return browserSiteDisplayController.setColorScheme(
-      await this.resolvePageGuestId(params),
+      (await this.resolvePageGuest(params)).id,
       params.colorScheme
     )
   }

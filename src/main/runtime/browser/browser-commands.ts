@@ -25,6 +25,8 @@ export class RuntimeBrowserCommands {
   readonly browserZoom: RuntimeBrowserNavigation['browserZoom']
   readonly browserSiteDisplay: RuntimeBrowserNavigation['browserSiteDisplay']
   readonly browserSetSiteColorScheme: RuntimeBrowserNavigation['browserSetSiteColorScheme']
+  readonly browserFindInPage: RuntimeBrowserNavigation['browserFindInPage']
+  readonly browserStopFindInPage: RuntimeBrowserNavigation['browserStopFindInPage']
   readonly browserFill: RuntimeBrowserElementActions['browserFill']
   readonly browserType: RuntimeBrowserElementActions['browserType']
   readonly browserSelect: RuntimeBrowserElementActions['browserSelect']
@@ -146,6 +148,8 @@ export class RuntimeBrowserCommands {
     this.browserZoom = navigation.browserZoom.bind(navigation)
     this.browserSiteDisplay = navigation.browserSiteDisplay.bind(navigation)
     this.browserSetSiteColorScheme = navigation.browserSetSiteColorScheme.bind(navigation)
+    this.browserFindInPage = navigation.browserFindInPage.bind(navigation)
+    this.browserStopFindInPage = navigation.browserStopFindInPage.bind(navigation)
     this.browserFill = elements.browserFill.bind(elements)
     this.browserType = elements.browserType.bind(elements)
     this.browserSelect = elements.browserSelect.bind(elements)

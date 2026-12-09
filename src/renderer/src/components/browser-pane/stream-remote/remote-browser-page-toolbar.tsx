@@ -42,6 +42,7 @@ export function RemoteBrowserPageToolbar({
   onZoomPage,
   onSetSiteColorScheme,
   onOpenExternal,
+  onFind,
   canGoBack,
   canGoForward,
   onStop,
@@ -70,6 +71,7 @@ export function RemoteBrowserPageToolbar({
   onZoomPage?: (direction: BrowserPageZoomDirection) => void
   onSetSiteColorScheme?: (colorScheme: BrowserSiteColorScheme | null) => void
   onOpenExternal: (() => void) | null
+  onFind?: () => void
   canGoBack: boolean
   canGoForward: boolean
   onStop?: () => void
@@ -165,7 +167,7 @@ export function RemoteBrowserPageToolbar({
           onMenuOpenChange={setMenuOpen}
           profile={null}
           cookieImport={null}
-          pageActions={{ onHardReload, onOpenExternal }}
+          pageActions={{ onHardReload, onOpenExternal, onFind }}
           viewportPresetId={viewportPresetId}
           onApplyViewportPreset={onApplyViewportPreset}
           siteDisplay={siteDisplay}

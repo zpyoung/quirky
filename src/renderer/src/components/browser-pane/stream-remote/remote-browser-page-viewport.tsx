@@ -33,6 +33,7 @@ export function RemoteBrowserPageViewport({
   remoteViewportRef,
   imageRef,
   feedbackBadgeRef,
+  findOverlay,
   frameUrl,
   frameMetadata,
   busy,
@@ -62,6 +63,7 @@ export function RemoteBrowserPageViewport({
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   imageRef: React.RefObject<HTMLImageElement | null>
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
+  findOverlay?: React.ReactNode
   frameUrl: string | null
   frameMetadata: BrowserScreencastFrameMetadata | null
   busy: boolean
@@ -176,6 +178,7 @@ export function RemoteBrowserPageViewport({
       ) : null}
       {annotateOverlays}
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
+      {findOverlay}
       {showRemoteFailureOverlay && loadError ? (
         <BrowserLoadFailureOverlay
           loadError={loadError}

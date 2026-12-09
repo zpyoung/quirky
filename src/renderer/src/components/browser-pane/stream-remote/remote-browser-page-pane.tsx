@@ -43,6 +43,8 @@ import {
 import { RemoteBrowserPageToolbar } from './remote-browser-page-toolbar'
 import { RemoteBrowserPageViewport } from './remote-browser-page-viewport'
 import { useRemoteBrowserSiteDisplay } from './use-remote-browser-site-display'
+import { useRemoteBrowserPageFind } from './use-remote-browser-page-find'
+import BrowserFind from '../assemble-chrome/BrowserFind'
 import { useRemoteBrowserPageAnnotate } from './use-remote-browser-page-annotate'
 
 export function RemoteBrowserPagePane({
@@ -259,10 +261,24 @@ export function RemoteBrowserPagePane({
     }
   }, [browserTab.id, navigateToUrl, stagedPage])
 
+  const find = useRemoteBrowserPageFind({
+    ...remotePageTarget,
+    runtimeEnvironmentId,
+    active: isActive,
+    url: browserTab.url,
+    loading: browserTab.loading,
+    remotePageId:
+      remotePageHandle?.environmentId === runtimeEnvironmentId
+        ? remotePageHandle.remotePageId
+        : null,
+    setPaneNotice
+  })
+
   useRemoteBrowserPageChromeChords({
     chromeShortcutScope,
     workspaceId,
     supportsHardReload: supportsLoadControls,
+    openFind: find.open,
     runRemoteNavigation,
     setPaneNotice
   })
@@ -460,6 +476,7 @@ export function RemoteBrowserPagePane({
         onZoomPage={siteDisplay.zoom ?? undefined}
         onSetSiteColorScheme={siteDisplay.setColorScheme ?? undefined}
         onOpenExternal={externalUrl ? () => void window.api.shell.openUrl(externalUrl) : null}
+        onFind={find.open}
         canGoBack={!supportsHistoryState || browserTab.canGoBack}
         canGoForward={!supportsHistoryState || browserTab.canGoForward}
         onStop={supportsLoadControls ? () => void runRemoteNavigation('browser.stop') : undefined}
@@ -475,6 +492,14 @@ export function RemoteBrowserPagePane({
         remoteViewportRef={remoteViewportRef}
         imageRef={imageRef}
         feedbackBadgeRef={siteDisplay.feedbackBadgeRef}
+        findOverlay={
+          <BrowserFind
+            browserPageId={browserTab.id}
+            isOpen={find.isOpen}
+            onClose={find.close}
+            webviewRef={find.findTargetRef}
+          />
+        }
         frameUrl={frameUrl}
         frameMetadata={frameMetadata}
         busy={busy}
@@ -496,7 +521,19 @@ export function RemoteBrowserPagePane({
         handleRemotePointerDown={handleRemotePointerDown}
         handleRemotePointerUp={handleRemotePointerUp}
         handleRemoteContextMenu={handleRemoteContextMenu}
-        handleRemoteScreenshotKeyDown={handleRemoteScreenshotKeyDown}
+        handleRemoteScreenshotKeyDown={(event) => {
+          if (
+            event.key === 'Escape' &&
+            !event.nativeEvent.isComposing &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            !event.shiftKey
+          ) {
+            find.close()
+          }
+          handleRemoteScreenshotKeyDown(event)
+        }}
         handleRemoteScreenshotPaste={handleRemoteScreenshotPaste}
         handleRemotePointerMove={handleRemotePointerMove}
         annotateOverlays={annotateOverlays}

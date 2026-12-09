@@ -8,6 +8,12 @@ export const SiteColorScheme = BrowserTarget.extend({
   colorScheme: z.enum(['light', 'dark']).nullable()
 })
 
+export const FindInPage = BrowserTarget.extend({
+  text: z.string().min(1, 'Missing required text').max(2048),
+  forward: z.boolean().optional(),
+  findNext: z.boolean().optional()
+})
+
 export const CertificateProceed = BrowserTarget.extend({
   challengeId: requiredString('Missing required challengeId')
 })

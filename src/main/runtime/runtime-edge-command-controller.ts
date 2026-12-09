@@ -44,6 +44,8 @@ const BROWSER_COMMAND_NAMES = [
   'browserZoom',
   'browserSiteDisplay',
   'browserSetSiteColorScheme',
+  'browserFindInPage',
+  'browserStopFindInPage',
   'browserScreenshot',
   'browserScreencast',
   'browserEval',

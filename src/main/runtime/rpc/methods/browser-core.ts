@@ -35,7 +35,11 @@ import {
 } from '../../../../shared/rpc-contract/browser-tab-create-params'
 import { BROWSER_TEXT_METHODS } from './browser-text-rpc-methods'
 import { BROWSER_PROFILE_METHODS } from './browser-profile-rpc-methods'
-import { CertificateProceed, Reload } from '../../../../shared/rpc-contract/browser-core-params'
+import {
+  CertificateProceed,
+  FindInPage,
+  Reload
+} from '../../../../shared/rpc-contract/browser-core-params'
 import { isAgentRpcCaller } from '../rpc-caller-identity'
 
 export const BROWSER_CORE_METHODS = [
@@ -93,6 +97,18 @@ export const BROWSER_CORE_METHODS = [
     permission: 'workspace',
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserStop(params)
+  }),
+  defineMethod({
+    name: 'browser.findInPage',
+    permission: 'workspace',
+    params: FindInPage,
+    handler: async (params, { runtime, signal }) => runtime.browserFindInPage(params, signal)
+  }),
+  defineMethod({
+    name: 'browser.stopFindInPage',
+    permission: 'workspace',
+    params: BrowserTarget,
+    handler: async (params, { runtime }) => runtime.browserStopFindInPage(params)
   }),
   defineMethod({
     name: 'browser.screenshot',

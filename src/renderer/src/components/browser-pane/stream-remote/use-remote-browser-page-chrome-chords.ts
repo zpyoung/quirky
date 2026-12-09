@@ -25,12 +25,14 @@ export function useRemoteBrowserPageChromeChords({
   chromeShortcutScope,
   workspaceId,
   supportsHardReload,
+  openFind,
   runRemoteNavigation,
   setPaneNotice
 }: {
   chromeShortcutScope: BrowserChromeShortcutScope
   workspaceId: string
   supportsHardReload: boolean
+  openFind?: () => void
   runRemoteNavigation: (
     method: 'browser.reload' | 'browser.hardReload' | 'browser.back' | 'browser.forward'
   ) => Promise<void> | void
@@ -72,10 +74,10 @@ export function useRemoteBrowserPageChromeChords({
       if (keybindingMatchesAction('browser.find', event, shortcutPlatform, keybindings)) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        // Why: the pane shows decoded frames, not a live DOM, so there is nothing here to search.
-        // Saying so beats forwarding a keystroke that provably does nothing on the host.
-        // 'consequence' keeps a live stream error (which sits next to Reconnect) ranked above it,
-        // and the id makes OS key repeat a no-op instead of a re-render of the screencast image.
+        if (openFind) {
+          openFind()
+          return
+        }
         setPaneNotice((current) =>
           current?.id === REMOTE_BROWSER_FIND_UNAVAILABLE_NOTICE_ID
             ? current
@@ -135,6 +137,7 @@ export function useRemoteBrowserPageChromeChords({
   }, [
     chromeShortcutScope,
     keybindings,
+    openFind,
     runRemoteNavigation,
     setPaneNotice,
     supportsHardReload,
