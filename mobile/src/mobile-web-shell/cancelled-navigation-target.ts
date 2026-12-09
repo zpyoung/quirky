@@ -18,7 +18,9 @@ import { BRIDGE_LEGACY_EXTERNAL_LINK_CHARS, readBridgeExternalLinkUrl } from './
  * open nothing rather than to throw on the native frame handler.
  */
 export function cancelledShellNavigationTarget(url: unknown): string | null {
-  return typeof url === 'string' ? readBridgeExternalLinkUrl(url, BRIDGE_LEGACY_EXTERNAL_LINK_CHARS) : null
+  return typeof url === 'string'
+    ? readBridgeExternalLinkUrl(url, BRIDGE_LEGACY_EXTERNAL_LINK_CHARS)
+    : null
 }
 
 /**

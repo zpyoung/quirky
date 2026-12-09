@@ -84,7 +84,9 @@ import { renderMobileTasksItemDetailDrawer } from './mobile-tasks-item-detail-dr
 
 export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentationModel }) {
   const colorScheme = useMobileColorScheme()
-  const [jiraSheet, setJiraSheet] = useState<{ client: NonNullable<typeof model.client> } | null>(null)
+  const [jiraSheet, setJiraSheet] = useState<{ client: NonNullable<typeof model.client> } | null>(
+    null
+  )
   const { client, tasksSupportState } = model
   const canConnectJira =
     client !== null &&
@@ -205,11 +207,15 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
       {/* Why: Tasks stacks sheets (an issue detail under Create Workspace or a confirm), and iOS
           refuses a native modal over a presented sibling, so they share one Modal, ordered by zIndex. */}
       <BottomDrawerModalHost>
-        {jiraSheet && jiraSheet.client === client && canConnectJira && taskUiReady && provider === 'jira' ? (
+        {jiraSheet &&
+        jiraSheet.client === client &&
+        canConnectJira &&
+        taskUiReady &&
+        provider === 'jira' ? (
           <MobileTasksJiraConnectDrawer
             client={jiraSheet.client}
             refreshConnection={() => model.refreshJiraConnection(true)}
-            onClose={() => setJiraSheet((current) => current === jiraSheet ? null : current)}
+            onClose={() => setJiraSheet((current) => (current === jiraSheet ? null : current))}
           />
         ) : null}
         {renderMobileTasksProviderPicker(model)}

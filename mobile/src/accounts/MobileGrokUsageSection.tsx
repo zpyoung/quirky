@@ -9,7 +9,13 @@ import {
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-accounts-screen-styles'
 
-export function MobileGrokUsageSection({ limits, now }: { limits: ProviderRateLimits; now: number }) {
+export function MobileGrokUsageSection({
+  limits,
+  now
+}: {
+  limits: ProviderRateLimits
+  now: number
+}) {
   useMobileColorScheme()
   if (!hasActiveProviderUsage(limits) && limits.status !== 'error') {
     return null

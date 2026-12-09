@@ -7,7 +7,8 @@ export const ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY = 'accounts.antigravity-nat
 export const ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY =
   'accounts.antigravity-chat-sign-in.v1' as const
 export const DATA_ACCOUNT_RUNTIME_CAPABILITY = 'accounts.managed-data-profiles.v1' as const
-export const PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY = 'accounts.phone-provider-switch.v1' as const
+export const PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY =
+  'accounts.phone-provider-switch.v1' as const
 // Why: MiniMax and GLM Coding Plan keys saved on the host its usage poller reads.
 export const USAGE_CREDENTIALS_RUNTIME_CAPABILITY = 'accounts.usage-credentials.v1' as const
 

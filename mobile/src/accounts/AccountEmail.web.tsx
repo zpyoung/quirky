@@ -51,7 +51,11 @@ function fitEmail(text: string, width: number, font: string): string {
 export function AccountEmail({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
   const ref = useRef<HostInstance>(null)
   const [box, setBox] = useState<{ width: number; font: string } | null>(null)
-  const onLayout = ({ nativeEvent: { layout: { width } } }: LayoutChangeEvent) => {
+  const onLayout = ({
+    nativeEvent: {
+      layout: { width }
+    }
+  }: LayoutChangeEvent) => {
     if (!(ref.current instanceof HTMLElement)) {
       return
     }

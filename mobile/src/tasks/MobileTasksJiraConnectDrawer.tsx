@@ -77,7 +77,9 @@ export function MobileTasksJiraConnectDrawer({
           <Text style={styles.sheetTitle}>Connect Jira Cloud</Text>
         </View>
         <Text style={styles.sheetSubtitle}>
-          {saved ? 'Credentials saved. Check the connection to continue.' : 'Connect this Jira site to the paired host.'}
+          {saved
+            ? 'Credentials saved. Check the connection to continue.'
+            : 'Connect this Jira site to the paired host.'}
         </Text>
       </View>
       <View style={styles.createForm}>

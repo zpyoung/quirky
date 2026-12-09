@@ -24,7 +24,10 @@ export async function selectAntigravityAccount(
   client: RpcClient,
   accountId: string
 ): Promise<AntigravityAccountState> {
-  const result = await client.sendRequest('accounts.antigravitySelect', { target: hostTarget, accountId })
+  const result = await client.sendRequest('accounts.antigravitySelect', {
+    target: hostTarget,
+    accountId
+  })
   if (!result.ok) {
     throw new Error(result.error.message)
   }

@@ -111,7 +111,9 @@ export function createBridgeClientNotifications(
       // carrying a stripped tab or newline, and the shell would open what the parser read anyway.
       const target = readBridgeExternalLinkUrl(
         url,
-        deps.hasGrant(BRIDGE_LONG_EXTERNAL_LINK_GRANT) ? undefined : BRIDGE_LEGACY_EXTERNAL_LINK_CHARS
+        deps.hasGrant(BRIDGE_LONG_EXTERNAL_LINK_GRANT)
+          ? undefined
+          : BRIDGE_LEGACY_EXTERNAL_LINK_CHARS
       )
       if (target === null) {
         return false
