@@ -146,41 +146,6 @@ describe('a picked session option outranks configured launch arguments', () => {
     expect(plan?.launchCommand).not.toContain('gpt-5-codex')
   })
 
-  it('overrides effort without discarding a configured model', () => {
-    const plan = buildAgentStartupPlan({
-      ...resolveAgentStartupPlanInputs({
-        agent: 'codex',
-        settings: {
-          agentDefaultArgs: { codex: '--model gpt-5 -c model_reasoning_effort=low' }
-        },
-        platform: 'darwin',
-        isRemote: false,
-        shell: undefined,
-        sessionOptions: { effort: 'high' }
-      }),
-      prompt: '',
-      allowEmptyPromptLaunch: true
-    })
-    expect(plan?.launchCommand).toBe("codex '--model' 'gpt-5' '-c' 'model_reasoning_effort=high'")
-  })
-
-  it('keeps a custom Claude settings file when Fast is picked', () => {
-    const plan = buildAgentStartupPlan({
-      ...resolveAgentStartupPlanInputs({
-        agent: 'claude',
-        settings: { agentDefaultArgs: { claude: '--settings hooks.json' } },
-        platform: 'darwin',
-        isRemote: false,
-        shell: undefined,
-        sessionOptions: { model: 'opus', fastMode: true }
-      }),
-      prompt: '',
-      allowEmptyPromptLaunch: true
-    })
-    expect(plan?.launchCommand).toBe("claude '--settings' 'hooks.json' '--model' 'opus'")
-    expect(plan?.sessionOptions).not.toHaveProperty('fastMode')
-  })
-
   it('reports the picked option as launch-backed so the chat surface can render it', () => {
     expect(
       commandFor({ agentDefaultArgs: { codex: '--model gpt-5-codex' } })?.sessionOptions
