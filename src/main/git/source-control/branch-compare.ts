@@ -20,6 +20,13 @@ import {
   resolveRefOid
 } from './compare-ref-oids'
 
+const BRANCH_COMPARE_FAILED_MESSAGE = 'Failed to load branch compare'
+
+// `rev-parse --verify --quiet` exits 1 only for a missing ref; git's own failures exit 128.
+function isMissingRefExit(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
+}
+
 export async function getBranchCompare(
   worktreePath: string,
   baseRef: string,
@@ -67,6 +74,14 @@ export async function getBranchCompare(
     headOid = headOidResult.oid
     summary.headOid = headOid
   } else {
+    if (!isMissingRefExit(headOidResult.error)) {
+      summary.status = 'error'
+      summary.errorMessage =
+        headOidResult.error instanceof Error
+          ? headOidResult.error.message
+          : BRANCH_COMPARE_FAILED_MESSAGE
+      return { summary, entries: [] }
+    }
     if (baseOidResult.ok) {
       baseOid = baseOidResult.oid
       summary.baseOid = baseOid
@@ -142,7 +157,7 @@ export async function getBranchCompare(
     return { summary, entries }
   } catch (error) {
     summary.status = 'error'
-    summary.errorMessage = error instanceof Error ? error.message : 'Failed to load branch compare'
+    summary.errorMessage = error instanceof Error ? error.message : BRANCH_COMPARE_FAILED_MESSAGE
     return { summary, entries: [] }
   }
 }
