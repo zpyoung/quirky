@@ -84,7 +84,7 @@ export function createRemoteRuntimeClientHandshake(
     serializeJson: serializeRemoteRuntimePayload
   })
   let readyAccepted = false
-  let authShapeRefused = false
+  let v2AuthRefused = false
   return {
     ...handshake,
     acceptReadyText: (frame) => {
@@ -99,7 +99,7 @@ export function createRemoteRuntimeClientHandshake(
         policy.noteV2Authenticated()
       }
       // Hosts that predate capabilities on v2 token auth answer bad_auth.
-      authShapeRefused ||= reply.kind === 'rejected' && reply.errorCode === 'bad_auth'
+      v2AuthRefused ||= reply.kind === 'rejected' && reply.errorCode === 'bad_auth'
       return reply
     },
     v2Refusal: (error) => {
@@ -107,7 +107,7 @@ export function createRemoteRuntimeClientHandshake(
         !readyAccepted &&
         error instanceof RemoteRuntimeClientError &&
         error.closeCode === UNSUPPORTED_HELLO_CLOSE_CODE
-      if (handshake.framing !== 'v2' || (!helloRefused && !authShapeRefused)) {
+      if (handshake.framing !== 'v2' || (!helloRefused && !v2AuthRefused)) {
         return null
       }
       // Why: an on-path party can fake a refusal, so a latched host is never redialed with legacy here.

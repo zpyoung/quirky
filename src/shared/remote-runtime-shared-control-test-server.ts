@@ -85,6 +85,7 @@ export async function createSharedControlTestServer(
       }
       const frame = data.toString()
       if (!sharedKey) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test server's first frame is the client hello JSON.
         const hello = JSON.parse(frame) as { publicKeyB64?: string }
         if (!hello.publicKeyB64) {
           // Legacy-only host: refuses a v2 hello the way hosts before v2 do.
