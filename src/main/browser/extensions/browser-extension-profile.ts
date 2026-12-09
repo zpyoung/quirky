@@ -6,11 +6,14 @@ import type {
   BrowserExtensionPackage
 } from '../../../shared/browser-extensions'
 import { BrowserExtensionCatalog, type StoredBrowserExtension } from './browser-extension-catalog'
+import type { BrowserTabLifecycle } from './api-runtime/tab-operations'
+import type { NavigationEvent } from './api-runtime/web-navigation'
 import type { ExtensionTabSnapshot } from './api-runtime/tabs-api'
 import {
   ExtensionWorkerApiHost,
   type ExtensionProtocolSession
 } from './api-runtime/worker-api-host'
+import type { WorkerCookieStore } from './api-runtime/worker-cookie-store'
 import { prepareExtensionLoad, type PreparedExtensionLoad } from './api-runtime/worker-load'
 
 const IDLE_TIMEOUT_MS = 60_000
@@ -59,10 +62,12 @@ export class BrowserExtensionProfile {
     )
   }
 
-  prepare(
-    runtime: Runtime,
+  prepare<RuntimeSession extends Runtime>(
+    runtime: RuntimeSession,
     readTabs: () => ExtensionTabSnapshot,
-    route?: RouteAdmission
+    route?: RouteAdmission,
+    cookieStore?: (session: RuntimeSession) => WorkerCookieStore,
+    lifecycle?: BrowserTabLifecycle
   ): Promise<void> {
     return this.enqueue(async () => {
       const prepared = this.runtimes.get(runtime)
@@ -87,7 +92,13 @@ export class BrowserExtensionProfile {
         api: new ExtensionWorkerApiHost(
           runtime,
           () => this.isCurrentRuntime(runtime, state),
-          readTabs
+          readTabs,
+          cookieStore?.(runtime),
+          {
+            list: () => this.list(),
+            disable: (id, authorized) => this.changeEnabled(id, false, authorized)
+          },
+          lifecycle
         )
       }
       this.runtimes.set(runtime, state)
@@ -100,6 +111,10 @@ export class BrowserExtensionProfile {
         }
       }
     })
+  }
+
+  deliverNavigation(guest: Electron.WebContents, event: NavigationEvent): void {
+    this.apiForRuntime(guest.session)?.deliverNavigation(guest, event)
   }
 
   apiForRuntime(runtime: Runtime): ExtensionWorkerApiHost | undefined {
@@ -157,8 +172,15 @@ export class BrowserExtensionProfile {
   }
 
   setEnabled(id: string, enabled: boolean): Promise<void> {
+    return this.changeEnabled(id, enabled)
+  }
+
+  private changeEnabled(id: string, enabled: boolean, authorized?: () => boolean): Promise<void> {
     return this.enqueue(async () => {
       const entries = await this.catalog.read()
+      if (authorized && !authorized()) {
+        throw new Error('Browser extension grant is no longer available')
+      }
       const entry = entries.find((item) => item.id === id && !item.removed)
       if (!entry) {
         throw new Error('Unknown browser extension')

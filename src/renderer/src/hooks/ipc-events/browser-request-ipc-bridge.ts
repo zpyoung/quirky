@@ -1,4 +1,8 @@
-import { destroyPersistentWebview } from '@/components/browser-pane/host-guest/webview-registry'
+import {
+  destroyPersistentWebview,
+  registeredWebContentsIds,
+  webviewRegistry
+} from '@/components/browser-pane/host-guest/webview-registry'
 import {
   guardPinnedTabClose,
   isUnifiedTabPinned,
@@ -174,8 +178,28 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             )
           })
         }
+        // A worker targets one native guest, not a worktree tab that may have since switched profile.
+        if (data.expectedGuestId !== undefined) {
+          const view = explicitTargetId ? webviewRegistry.get(explicitTargetId) : undefined
+          if (
+            !explicitTargetId ||
+            !view ||
+            registeredWebContentsIds.get(explicitTargetId) !== data.expectedGuestId ||
+            view.getWebContentsId() !== data.expectedGuestId
+          ) {
+            replyBrowserTabNotFound(explicitTargetId ?? '')
+            return
+          }
+        }
         const closeBrowserWorkspaceWithReply = (worktreeId: string, workspaceId: string): void => {
           const currentStore = useAppStore.getState()
+          if (
+            data.expectedGuestId !== undefined &&
+            isUnifiedTabPinned(currentStore, worktreeId, workspaceId)
+          ) {
+            replyPinnedBrowserCloseCanceled(workspaceId)
+            return
+          }
           guardPinnedTabClose({
             isPinned: isUnifiedTabPinned(currentStore, worktreeId, workspaceId),
             tabLabel: resolvePinnedTabLabel(currentStore, worktreeId, workspaceId),
@@ -215,7 +239,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const isWorkspaceId = Object.values(store.browserTabsByWorktree)
           .flat()
           .some((ws) => ws.id === tabToClose)
-        if (!isWorkspaceId) {
+        if (!isWorkspaceId || data.expectedGuestId !== undefined) {
           const owningWorkspace = Object.entries(store.browserPagesByWorkspace).find(([, pages]) =>
             pages.some((p) => p.id === tabToClose)
           )
@@ -239,6 +263,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
               store.closeBrowserPage(tabToClose)
             }
             window.api.ui.replyTabClose({ requestId: data.requestId })
+            return
+          }
+          if (data.expectedGuestId !== undefined) {
+            replyBrowserTabNotFound(tabToClose)
             return
           }
         }

@@ -1,14 +1,20 @@
 import { BrowserWindow, webContents, type Session, type WebContents } from 'electron'
 import { browserManager } from '../../browser-manager'
+import { forgetExtensionTabActions } from './action-api'
 import type { ExtensionTab, ExtensionTabSnapshot } from './tabs-api'
 
 let activation = 0
 const activePages = new WeakMap<WebContents, { pageId: string; activation: number }>()
+const observedActionTabs = new WeakSet<WebContents>()
 
 export function recordExtensionTabActivation(host: WebContents, pageId: string): void {
   // The renderer may announce selection before the webview registers. Only the registered
   // page and its exact native host and Session are consulted when a worker reads it.
   activePages.set(host, { pageId, activation: ++activation })
+}
+
+export function getActiveExtensionPageId(host: WebContents): string | undefined {
+  return activePages.get(host)?.pageId
 }
 
 export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
@@ -35,6 +41,10 @@ export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
     if (!window || window.isDestroyed()) {
       continue
     }
+    if (!observedActionTabs.has(guest)) {
+      observedActionTabs.add(guest)
+      guest.on('did-navigate', () => forgetExtensionTabActions(guest))
+    }
     const windowId = window.id
     const index = windows.get(windowId) ?? 0
     windows.set(windowId, index + 1)
@@ -60,7 +70,8 @@ export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
       status: guest.isLoadingMainFrame() ? 'loading' : 'complete',
       audible: guest.isCurrentlyAudible(),
       muted: guest.isAudioMuted(),
-      contents: guest
+      contents: guest,
+      guest
     })
   }
   return { tabs, currentWindowId }

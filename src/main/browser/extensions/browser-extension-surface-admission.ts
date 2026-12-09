@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { app, type Session, type WebContents } from 'electron'
+import { app, type Session, type WebContents, type WebFrameMain } from 'electron'
 import {
+  BROWSER_EXTENSION_ACTION_CHANNEL,
   BROWSER_EXTENSION_SURFACE_CLOSED_CHANNEL,
   extensionDocumentOrigin,
   type BrowserExtensionSurface
 } from '../../../shared/browser-extension-surfaces'
+import { dispatchExtensionAction } from './api-runtime/action-api'
+import type { ExtensionTabSnapshot } from './api-runtime/tabs-api'
 import { isBrowserRoutePartition } from '../browser-route-identity'
 import { enforceBrowserRouteWebRtcPolicy } from '../browser-route-webrtc-policy'
 
@@ -17,8 +20,11 @@ type Grant = {
   attachUrl: string
   partition: string
   extensionId: string
+  extensionPath: string
   host: WebContents
   page: WebContents
+  isTargetCurrent?: () => boolean
+  onResult?: (opened: boolean) => void
   timer?: NodeJS.Timeout
   attached?: WebContents
   admitted: boolean
@@ -27,16 +33,52 @@ type Grant = {
 
 const grants = new Map<string, Grant>()
 const creatingGuests = new WeakMap<WebContents, Grant>()
+const attachedGuests = new WeakMap<WebContents, Grant>()
 
-/** The renderer echoes a one-shot attach URL; Chromium loads the original manifest URL. */
+function currentExtension(grant: Grant): Electron.Extension | null {
+  const extension = grant.session.extensions.getExtension(grant.extensionId)
+  return !grant.host.isDestroyed() &&
+    !grant.page.isDestroyed() &&
+    grant.page.session === grant.session &&
+    extension?.path === grant.extensionPath &&
+    (grant.isTargetCurrent?.() ?? true)
+    ? extension
+    : null
+}
+
+function getBrowserExtensionSurfaceCaller(
+  guest: WebContents,
+  frame: WebFrameMain | null
+): Electron.Extension | null {
+  const grant = attachedGuests.get(guest)
+  if (
+    !grant ||
+    grant.attached !== guest ||
+    guest.isDestroyed() ||
+    guest.session !== grant.session ||
+    guest.hostWebContents !== grant.host ||
+    !frame ||
+    frame !== guest.mainFrame ||
+    frame.origin !== `chrome-extension://${grant.extensionId}` ||
+    extensionDocumentOrigin(frame.url) !== frame.origin
+  ) {
+    return null
+  }
+  return currentExtension(grant)
+}
+
+/** The renderer echoes a one-shot attach URL; Chromium loads the original extension URL. */
 export function grantBrowserExtensionSurface(input: {
   host: WebContents
   page: WebContents
   partition: string
-  extensionId: string
+  extension: Electron.Extension
   url: string
+  isTargetCurrent?: () => boolean
+  onResult?: (opened: boolean) => void
 }): BrowserExtensionSurface {
-  const { host, page, partition, extensionId, url } = input
+  const { host, page, partition, extension, url, isTargetCurrent, onResult } = input
+  const extensionId = extension.id
   const session = page.session
   const token = randomUUID()
   const target = new URL(url)
@@ -47,17 +89,35 @@ export function grantBrowserExtensionSurface(input: {
       close()
     }
   }
-  const grant: Grant = { ...input, session, attachUrl, admitted: false, close }
+  const grant: Grant = {
+    host,
+    page,
+    partition,
+    extensionId,
+    extensionPath: extension.path,
+    url,
+    session,
+    attachUrl,
+    isTargetCurrent,
+    onResult,
+    admitted: false,
+    close
+  }
   function close(): void {
     if (!grants.delete(token)) {
       return
     }
     clearTimeout(grant.timer)
+    grant.onResult?.(false)
+    grant.onResult = undefined
     host.off('destroyed', close)
     page.off('destroyed', close)
     session.extensions.off('extension-unloaded', onUnload)
     const attached = grant.attached
     grant.attached = undefined
+    if (attached) {
+      attachedGuests.delete(attached)
+    }
     if (attached && !attached.isDestroyed()) {
       attached.off('destroyed', close)
       attached.close({ waitForBeforeUnload: false })
@@ -98,8 +158,7 @@ export function claimBrowserExtensionSurface(input: {
     grant.host !== input.host ||
     grant.partition !== input.partition ||
     grant.attachUrl !== input.url ||
-    grant.page.isDestroyed() ||
-    !grant.session.extensions.getExtension(grant.extensionId)
+    !currentExtension(grant)
   ) {
     return false
   }
@@ -116,7 +175,10 @@ export function claimBrowserExtensionSurface(input: {
   return true
 }
 
-export function attachBrowserExtensionSurface(guest: WebContents): boolean {
+export function attachBrowserExtensionSurface(
+  guest: WebContents,
+  readTabs: (session: Session) => ExtensionTabSnapshot
+): boolean {
   const grant = creatingGuests.get(guest)
   if (!grant) {
     return false
@@ -127,14 +189,18 @@ export function attachBrowserExtensionSurface(guest: WebContents): boolean {
     !token ||
     grants.get(token) !== grant ||
     guest.hostWebContents !== grant.host ||
-    guest.session !== grant.session
+    guest.session !== grant.session ||
+    !currentExtension(grant)
   ) {
     guest.close({ waitForBeforeUnload: false })
     return true
   }
-  clearTimeout(grant.timer)
-  grant.timer = undefined
+  if (!grant.onResult) {
+    clearTimeout(grant.timer)
+    grant.timer = undefined
+  }
   grant.attached = guest
+  attachedGuests.set(guest, grant)
   guest.once('destroyed', grant.close)
   if (
     isBrowserRoutePartition(grant.partition) &&
@@ -142,6 +208,16 @@ export function attachBrowserExtensionSurface(guest: WebContents): boolean {
   ) {
     return true
   }
+  guest.ipc.handle(BROWSER_EXTENSION_ACTION_CHANNEL, (event, raw: unknown) => {
+    const extension =
+      event.sender === guest && getBrowserExtensionSurfaceCaller(guest, event.senderFrame ?? null)
+    if (!extension) {
+      return { ok: false, error: 'Extension action capability is unavailable' }
+    }
+    return dispatchExtensionAction(grant.session, extension, raw, () =>
+      readTabs(grant.session)
+    ).catch(() => ({ ok: false, error: 'Extension action call failed' }))
+  })
   guest.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') {
       return
@@ -180,6 +256,21 @@ export function attachBrowserExtensionSurface(guest: WebContents): boolean {
     }
   })
   guest.setWindowOpenHandler(() => ({ action: 'deny' }))
-  void guest.loadURL(grant.url).catch(grant.close)
+  void guest
+    .loadURL(grant.url)
+    .then(() => {
+      if (!grant.onResult) {
+        return
+      }
+      if (!getBrowserExtensionSurfaceCaller(guest, guest.mainFrame)) {
+        grant.close()
+        return
+      }
+      clearTimeout(grant.timer)
+      grant.timer = undefined
+      grant.onResult(true)
+      grant.onResult = undefined
+    })
+    .catch(grant.close)
   return true
 }

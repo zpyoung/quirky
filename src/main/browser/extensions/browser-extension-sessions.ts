@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { session, type Session, type WebContents } from 'electron'
+import { session, webFrameMain, type Session, type WebContents } from 'electron'
 import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { browserSessionRegistry } from '../browser-session-registry'
 import { isBrowserRoutePartition } from '../browser-route-identity'
 import { BrowserExtensionProfile } from './browser-extension-profile'
 import { snapshotExtensionTabs } from './api-runtime/browser-tabs'
+import { browserTabLifecycle, registeredExtensionPage } from './api-runtime/browser-tab-lifecycle'
+import { observeExtensionNavigation } from './api-runtime/web-navigation'
+import { createWorkerCookieStore } from './api-runtime/worker-cookie-store'
 
 const FIRST_LOAD_WAIT_MS = 3_000
 
@@ -109,7 +112,9 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
   const ready = owner.prepare(
     browserSession,
     () => snapshotExtensionTabs(browserSession),
-    route ? { partition, admitted: isCurrent } : undefined
+    route ? { partition, admitted: isCurrent } : undefined,
+    createWorkerCookieStore,
+    browserTabLifecycle(browserSession, profile.id, partition)
   )
   const deadline = Promise.withResolvers<void>()
   const timer = setTimeout(deadline.resolve, FIRST_LOAD_WAIT_MS)
@@ -138,6 +143,17 @@ export function retainBrowserExtensionGuest(guest: WebContents): void {
   if (!binding) {
     return
   }
+  const browserSession = guest.session
+  observeExtensionNavigation(
+    guest,
+    (processId, routingId) => webFrameMain.fromId(processId, routingId),
+    (event) => {
+      const current = browserExtensionOwnerForSession(browserSession)
+      if (current && registeredExtensionPage(guest, browserSession)) {
+        current.profile.deliverNavigation(guest, event)
+      }
+    }
+  )
   const retain = (): void => {
     if (!guest.isDestroyed() && binding.isCurrent()) {
       const release = binding.profile.retain(guest.session)

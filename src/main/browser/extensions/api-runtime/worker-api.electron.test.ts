@@ -18,6 +18,16 @@ it('runs classic and module workers at their original URLs with real Chromium au
       format: 'cjs',
       external: ['electron']
     })
+    await build({
+      entryPoints: [
+        fileURLToPath(new URL('../../../../preload/browser-extension-action.ts', import.meta.url))
+      ],
+      outfile: join(root, 'action-preload.cjs'),
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      external: ['electron']
+    })
     const result = JSON.parse(
       await runBrowserCookieFixture(main, join(root, 'result.json'), { timeoutMs: 20_000 })
     )
@@ -33,7 +43,22 @@ it('runs classic and module workers at their original URLs with real Chromium au
         documentEvents: 409,
         externalCanReadPublic: true,
         externalCanReadShim: false,
-        opaque: { origin: 'null', result: 403 },
+        opaque: { origin: 'null', result: 403, capability: 'undefined' },
+        externalCapability: 'undefined',
+        ungranted: true,
+        actionSurface: {
+          wrongHost: false,
+          wrongPartition: false,
+          reuse: false,
+          sameSession: true,
+          action: {
+            title: 'Worker title',
+            updated: 'Document title',
+            popup: `chrome-extension://${result.id}/regular.html`,
+            shell: 'undefined',
+            node: 'undefined'
+          }
+        },
         result: {
           workerUrl: `chrome-extension://${result.id}/scripts/background.js`,
           workerManifestPath: 'scripts/background.js',
@@ -44,6 +69,7 @@ it('runs classic and module workers at their original URLs with real Chromium au
           current: null,
           invalid: 'No tab with id: 999.',
           lastErrorCleared: true,
+          actionTitle: 'Manifest title',
           shellPreload: 'undefined',
           commands: [{ name: 'toggle', description: 'Toggle page mode', shortcut: '⌥⇧Period' }],
           returnedId: 'selection',

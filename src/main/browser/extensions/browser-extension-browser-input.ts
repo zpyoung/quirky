@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
-  BROWSER_EXTENSION_POPUP_SHORTCUT_CHANNEL,
-  type BrowserExtensionPopupShortcut
+  BROWSER_EXTENSION_POPUP_CHANNEL,
+  type BrowserExtensionPopupRequest
 } from '../../../shared/browser-extension-surfaces'
 import type {
   BrowserExtensionGuestMenu,
@@ -173,15 +173,15 @@ export function routeExtensionGuestShortcut(
     const surface = grantBrowserExtensionSurface({
       host,
       page: guest,
-      extensionId: result.id,
+      extension: result.extension,
       url: result.url,
       partition: owner.partition
     })
-    host.send(BROWSER_EXTENSION_POPUP_SHORTCUT_CHANNEL, {
+    host.send(BROWSER_EXTENSION_POPUP_CHANNEL, {
       browserPageId,
-      name: result.name,
+      name: result.extension.name,
       surface
-    } satisfies BrowserExtensionPopupShortcut)
+    } satisfies BrowserExtensionPopupRequest)
   }
   return result !== undefined
 }

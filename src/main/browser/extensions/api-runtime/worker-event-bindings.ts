@@ -1,13 +1,19 @@
 import type { WorkerEvent } from './worker-events'
 
 // Serialized into the private shim alongside the method bindings.
-export function createWorkerEventBindings(endpoint: string, token: string, prefix: string) {
+export function createWorkerEventBindings(
+  endpoint: string,
+  token: string,
+  prefix: string,
+  persistentEvents: readonly WorkerEvent[] = []
+) {
   type Listener = (...args: unknown[]) => unknown
   const subscribers = new Map<WorkerEvent, Set<Listener>>()
   type RequestSubscription = { id: number; event: WorkerEvent; filter: unknown; extra?: unknown }
   const requests = new Map<Listener, Map<WorkerEvent, RequestSubscription>>()
   const requestCallbacks = new Map<number, Listener>()
   let nextRequestId = 0
+  const persistent = new Set(persistentEvents)
   const post = globalThis.fetch.bind(globalThis)
   const debug = console.debug.bind(console)
   const warn = console.error.bind(console)
@@ -77,7 +83,9 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
     const nonce = hex(crypto.getRandomValues(new Uint8Array(32)))
     const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(nonce))))
     const webRequests = [...requests.values()].flatMap((byEvent) => [...byEvent.values()])
-    const events = [...new Set([...subscribers.keys(), ...webRequests.map(({ event }) => event)])]
+    const events = [
+      ...new Set([...persistent, ...subscribers.keys(), ...webRequests.map(({ event }) => event)])
+    ]
     // Main sees the digest via Chromium's native worker observer, never the capability nonce.
     debug(`${prefix}${digest}`)
     const body = JSON.stringify({
@@ -121,7 +129,11 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
     })
   }
 
-  return (name: WorkerEvent) => ({
+  if (persistent.size) {
+    // One navigation produces several events in the same native loading turn.
+    update()
+  }
+  const bind = (name: WorkerEvent) => ({
     addListener(listener: Listener, filter?: unknown, extra?: unknown): void {
       if (typeof listener !== 'function') {
         throw new TypeError('Expected a listener function')
@@ -162,7 +174,9 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
         listeners.add(listener)
       } else {
         subscribers.set(name, new Set([listener]))
-        update()
+        if (!persistent.has(name)) {
+          update()
+        }
       }
     },
     removeListener(listener: Listener): void {
@@ -180,7 +194,9 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
       const listeners = subscribers.get(name)
       if (listeners?.delete(listener) && !listeners.size) {
         subscribers.delete(name)
-        update()
+        if (!persistent.has(name)) {
+          update()
+        }
       }
     },
     hasListener: (listener: Listener): boolean =>
@@ -188,4 +204,11 @@ export function createWorkerEventBindings(endpoint: string, token: string, prefi
     hasListeners: (): boolean =>
       subscribers.has(name) || [...requests.values()].some((byEvent) => byEvent.has(name))
   })
+  return {
+    bind,
+    ready: () =>
+      new Promise<void>((resolve) => {
+        queueMicrotask(() => void opening.then(resolve))
+      })
+  }
 }

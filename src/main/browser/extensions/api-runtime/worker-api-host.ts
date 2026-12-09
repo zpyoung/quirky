@@ -1,8 +1,6 @@
 import { z } from 'zod'
-import {
-  extensionDocumentOrigin,
-  resolveExtensionDocument
-} from '../../../../shared/browser-extension-surfaces'
+import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
+import { dispatchExtensionAction, forgetExtensionAction, readExtensionAction } from './action-api'
 import { matchesExtensionCommand } from './commands'
 import {
   ContextMenuError,
@@ -10,6 +8,22 @@ import {
   type ContextMenuTarget,
   type VisibleExtensionMenu
 } from './context-menus'
+import { dispatchCookieCall } from './cookies-api'
+import { dispatchManagement, managementCalls, type ManagementOwner } from './management-api'
+import {
+  dispatchTabOperation,
+  tabOperationCalls,
+  TabOperationError,
+  type BrowserTabLifecycle
+} from './tab-operations'
+import {
+  allFramesQuery,
+  frameQuery,
+  getExtensionFrame,
+  getExtensionFrames,
+  type NavigationEvent
+} from './web-navigation'
+import type { WorkerCookieStore } from './worker-cookie-store'
 import {
   extensionTabId,
   extensionTabQuery,
@@ -55,7 +69,14 @@ const invocation = z.discriminatedUnion('method', [
   z.strictObject({ method: z.literal('tabs.query'), args: z.tuple([extensionTabQuery]) }),
   z.strictObject({ method: z.literal('tabs.get'), args: z.tuple([extensionTabId]) }),
   z.strictObject({ method: z.literal('tabs.getCurrent'), args: z.tuple([]) }),
+  z.strictObject({ method: z.literal('webNavigation.getFrame'), args: z.tuple([frameQuery]) }),
+  z.strictObject({
+    method: z.literal('webNavigation.getAllFrames'),
+    args: z.tuple([allFramesQuery])
+  }),
   z.strictObject({ method: z.literal('commands.getAll'), args: z.tuple([]) }),
+  ...managementCalls,
+  ...tabOperationCalls,
   ...contextMenuCalls,
   z.strictObject({
     method: z.literal('storage.managed.get'),
@@ -94,21 +115,19 @@ async function readRequest(request: Request): Promise<unknown> {
   }
 }
 
-async function dispatch(
+function dispatchRead(
   id: string,
   grant: WorkerGrant,
-  raw: unknown,
+  call: Extract<
+    z.infer<typeof invocation>,
+    { method: 'tabs.query' | 'tabs.get' | 'tabs.getCurrent' | 'storage.managed.get' }
+  >,
   tabs: () => ExtensionTabSnapshot
-): Promise<Reply> {
-  const call = invocation.safeParse(raw)
-  if (!call.success) {
-    return { ok: false, error: 'Unsupported extension API method or invalid arguments' }
-  }
-  const { method, args } = call.data
-  switch (method) {
+): Reply {
+  switch (call.method) {
     case 'tabs.query':
       try {
-        return { ok: true, value: queryExtensionTabs({ id, grant }, tabs(), args[0]) }
+        return { ok: true, value: queryExtensionTabs({ id, grant }, tabs(), call.args[0]) }
       } catch (error) {
         if (!(error instanceof InvalidExtensionTabPattern)) {
           throw error
@@ -116,34 +135,18 @@ async function dispatch(
         return { ok: false, error: 'Invalid tab URL pattern' }
       }
     case 'tabs.get': {
-      const tab = getExtensionTab({ id, grant }, tabs(), args[0])
-      return tab ? { ok: true, value: tab } : { ok: false, error: `No tab with id: ${args[0]}.` }
+      const tabId = call.args[0]
+      const tab = getExtensionTab({ id, grant }, tabs(), tabId)
+      return tab ? { ok: true, value: tab } : { ok: false, error: `No tab with id: ${tabId}.` }
     }
     case 'tabs.getCurrent':
       // A background worker never belongs to a browser tab, even if a tab is active.
       return { ok: true, value: undefined }
-    case 'commands.getAll':
-      return {
-        ok: true,
-        value: (grant.commands ?? []).map(({ name, description, shortcut }) => ({
-          name,
-          description,
-          shortcut
-        }))
-      }
-    case 'contextMenus.create':
-    case 'contextMenus.update':
-    case 'contextMenus.remove':
-    case 'contextMenus.removeAll':
-      if (!grant.permissions.has('contextMenus') || !grant.menus) {
-        return { ok: false, error: 'The contextMenus permission is required' }
-      }
-      return { ok: true, value: await grant.menus.invoke(call.data) }
     case 'storage.managed.get': {
       if (!grant.permissions.has('storage')) {
         return { ok: false, error: 'The storage permission is required' }
       }
-      const keys = args[0]
+      const keys = call.args[0]
       // Quirky has no enterprise policies. Return the caller's snapshotted defaults, if any.
       return {
         ok: true,
@@ -161,7 +164,7 @@ type MenuGroup = {
 
 export type ExtensionCommandResult =
   | { kind: 'event' }
-  | { kind: 'popup'; id: string; name: string; url: string }
+  | { kind: 'popup'; extension: Electron.Extension; url: string }
 
 /** One handler for one admitted Session, kept off the app/default profile. */
 export class ExtensionWorkerApiHost {
@@ -173,7 +176,10 @@ export class ExtensionWorkerApiHost {
   constructor(
     private readonly session: ExtensionProtocolSession,
     private readonly admitted: () => boolean,
-    private readonly tabs: () => ExtensionTabSnapshot
+    private readonly tabs: () => ExtensionTabSnapshot,
+    private readonly cookies?: WorkerCookieStore,
+    private readonly management?: ManagementOwner,
+    private readonly lifecycle?: BrowserTabLifecycle
   ) {}
   private readonly onProof = (_event: Electron.Event, details: Electron.MessageDetails): void => {
     const origin = extensionDocumentOrigin(details.sourceUrl)
@@ -270,7 +276,8 @@ export class ExtensionWorkerApiHost {
       if (!command || !this.isLoaded(id, grant)) {
         continue
       }
-      const tab = getExtensionTab({ id, grant }, this.tabs(), tabId)
+      const snapshot = this.tabs()
+      const tab = getExtensionTab({ id, grant }, snapshot, tabId)
       if (!tab) {
         return undefined
       }
@@ -280,10 +287,13 @@ export class ExtensionWorkerApiHost {
           ? { kind: 'event' }
           : undefined
       }
-      if (grant.action?.default_popup) {
-        const url = resolveExtensionDocument(id, grant.action.default_popup)
-        const extension = this.session.extensions.getExtension(id)
-        return url && extension ? { kind: 'popup', id, name: extension.name, url } : undefined
+      const extension = this.session.extensions.getExtension(id)
+      const contents = snapshot.tabs.find((entry) => entry.id === tabId)?.contents
+      if (extension && contents) {
+        const { popup } = readExtensionAction(this.session, extension, contents)
+        if (popup) {
+          return { kind: 'popup', extension, url: popup }
+        }
       }
       return events?.emit('action.onClicked', [tab]) ? { kind: 'event' } : undefined
     }
@@ -323,6 +333,7 @@ export class ExtensionWorkerApiHost {
 
   revoke(extensionId: string): void {
     this.grants.delete(extensionId)
+    forgetExtensionAction(this.session, extensionId)
     this.events.get(extensionId)?.close()
     this.events.delete(extensionId)
     if (
@@ -344,6 +355,102 @@ export class ExtensionWorkerApiHost {
       this.session.serviceWorkers?.off('running-status-changed', this.onStatus)
       this.session.extensions.off?.('extension-unloaded', this.onUnload)
       this.session.protocol.unhandle(EXTENSION_WORKER_SCHEME)
+    }
+  }
+
+  deliverNavigation(guest: Electron.WebContents, event: NavigationEvent): void {
+    if (guest.isDestroyed() || guest.session !== this.session) {
+      return
+    }
+    const name = `webNavigation.${event.name}` as const
+    for (const [id, events] of this.events) {
+      const grant = this.grants.get(id)
+      if (!grant?.permissions.has('webNavigation') || !this.isLoaded(id, grant)) {
+        continue
+      }
+      const details = event.detailsFor(id)
+      if (details) {
+        events.emit(name, [details])
+      }
+    }
+  }
+
+  private async dispatch(
+    id: string,
+    grant: WorkerGrant,
+    raw: unknown,
+    headers: HeadersInit
+  ): Promise<Response> {
+    const json = (value: unknown) => Response.json(value, { headers })
+    const ok = (value: unknown) => json({ ok: true, value })
+    const error = (message: string) => json({ ok: false, error: message })
+    const parsed = invocation.safeParse(raw)
+    if (!parsed.success) {
+      return error('Unsupported extension API method or invalid arguments')
+    }
+    const call = parsed.data
+    const authorized = () => this.isLoaded(id, grant)
+    switch (call.method) {
+      case 'tabs.query':
+      case 'tabs.get':
+      case 'tabs.getCurrent':
+      case 'storage.managed.get':
+        return json(dispatchRead(id, grant, call, this.tabs))
+      case 'commands.getAll':
+        return ok(
+          (grant.commands ?? []).map(({ name, description, shortcut }) => ({
+            name,
+            description,
+            shortcut
+          }))
+        )
+      case 'contextMenus.create':
+      case 'contextMenus.update':
+      case 'contextMenus.remove':
+      case 'contextMenus.removeAll':
+        if (!grant.permissions.has('contextMenus') || !grant.menus) {
+          return error('The contextMenus permission is required')
+        }
+        return ok(await grant.menus.invoke(call))
+      case 'webNavigation.getAllFrames':
+      case 'webNavigation.getFrame':
+        if (!grant.permissions.has('webNavigation')) {
+          return error('The webNavigation permission is required')
+        }
+        return ok(
+          call.method === 'webNavigation.getFrame'
+            ? getExtensionFrame(this.tabs(), this.session, id, call.args[0])
+            : getExtensionFrames(this.tabs(), this.session, id, call.args[0].tabId)
+        )
+      case 'management.getSelf':
+      case 'management.getAll':
+      case 'management.get':
+      case 'management.setEnabled':
+        if (call.method !== 'management.getSelf' && !grant.permissions.has('management')) {
+          return error('The management permission is required')
+        }
+        return this.management
+          ? json(
+              await dispatchManagement(
+                call,
+                id,
+                this.management,
+                this.session.extensions,
+                authorized
+              )
+            )
+          : error('Extension management is unavailable')
+      default: {
+        const result = await dispatchTabOperation(
+          call,
+          { id, grant },
+          this.session,
+          this.tabs,
+          authorized,
+          this.lifecycle
+        )
+        return authorized() ? ok(result) : error('Extension API request was refused')
+      }
     }
   }
 
@@ -369,7 +476,9 @@ export class ExtensionWorkerApiHost {
       return new Response(null, { status: 400 })
     }
     const { token, method, args } = parsed.data
-    if (token !== grant.token || !this.isLoaded(id, grant)) {
+    const current = () => this.isLoaded(id, grant)
+    const extension = this.session.extensions.getExtension(id)
+    if (token !== grant.token || !extension || !current()) {
       return new Response(null, { status: 403 })
     }
     const headers = { 'access-control-allow-origin': origin, 'cache-control': 'no-store' }
@@ -381,13 +490,27 @@ export class ExtensionWorkerApiHost {
               new Response(null, { status: 403, headers }))
           : new Response(null, { status: 400, headers })
       }
-      const reply = await dispatch(id, grant, { method, args }, this.tabs)
-      if (!this.isLoaded(id, grant)) {
+      const call = { method, args }
+      let response: Response
+      if (method.startsWith('cookies.')) {
+        response = Response.json(
+          await dispatchCookieCall(grant, call, this.tabs, this.cookies, current),
+          { headers }
+        )
+      } else if (method.startsWith('action.')) {
+        response = Response.json(
+          await dispatchExtensionAction(this.session, extension, call, this.tabs),
+          { headers }
+        )
+      } else {
+        response = await this.dispatch(id, grant, call, headers)
+      }
+      return current() ? response : new Response(null, { status: 403 })
+    } catch (error) {
+      if (!current()) {
         return new Response(null, { status: 403 })
       }
-      return Response.json(reply, { headers })
-    } catch (error) {
-      if (error instanceof ContextMenuError) {
+      if (error instanceof ContextMenuError || error instanceof TabOperationError) {
         return Response.json({ ok: false, error: error.message }, { headers })
       }
       // Never pass a Node/Electron error (which can contain filesystem paths) to the extension.

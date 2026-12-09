@@ -1,155 +1,42 @@
+import {
+  installExtensionBindings,
+  type ExtensionWorkerBindingContext,
+  type ExtensionWorkerBoot
+} from '../../../../shared/browser-extension-bindings'
+import { navigationUrlFilter } from './navigation-url-filter'
+import { navigationEvents } from './web-navigation'
+import { WEB_REQUEST_EVENTS, type ExtensionWebRequestEvent } from './web-request-filter'
 import { createWorkerEventBindings } from './worker-event-bindings'
 import { WORKER_EVENT_PROOF_PREFIX } from './worker-protocol'
-import { WEB_REQUEST_EVENTS, type ExtensionWebRequestEvent } from './web-request-filter'
 
-type WorkerBoot = {
-  endpoint: string
-  token: string
-  storage: boolean
-  contextMenus?: boolean
-  action?: boolean
-  webRequest?: boolean
-  requestEventNames: readonly ExtensionWebRequestEvent[]
-  proofPrefix: string
-}
-
-// Serialized into a standalone classic script or module. No imports or free variables.
-function installWorkerBindings(
+// Serialized with the common worker and document bindings.
+function installWorkerNamespaces(
   {
-    endpoint,
-    token,
-    storage,
-    contextMenus,
-    action,
-    proofPrefix,
-    webRequest,
-    requestEventNames
-  }: WorkerBoot,
-  bindEvents: typeof createWorkerEventBindings
-): void {
-  type ApiObject = Record<string, unknown>
-  const object = (value: unknown): value is ApiObject => typeof value === 'object' && value !== null
-  const callable = (value: unknown): value is (...args: unknown[]) => unknown =>
-    typeof value === 'function'
-  const chrome: unknown = Reflect.get(globalThis, 'chrome')
-  if (!object(chrome) || !object(chrome.runtime)) {
-    return
-  }
-  const runtime = chrome.runtime
-  const post = globalThis.fetch.bind(globalThis)
-  const stringify = JSON.stringify.bind(JSON)
-  const descriptor = Object.getOwnPropertyDescriptor.bind(Object)
-  const define = Object.defineProperty.bind(Object)
-  let menuCalls = Promise.resolve<unknown>(undefined)
-
-  const install = (owner: ApiObject, key: string, value: unknown): void => {
-    const existing = descriptor(owner, key)
-    if (!existing || existing.configurable) {
-      define(owner, key, { configurable: true, writable: true, enumerable: true, value })
-    } else if (existing.writable) {
-      owner[key] = value
-    }
-  }
-  const namespace = (owner: ApiObject, key: string): ApiObject => {
-    const existing = owner[key]
-    if (object(existing)) {
-      return existing
-    }
-    const created = {}
-    install(owner, key, created)
-    return created
-  }
-  function invoke(method: string, args: unknown[]): Promise<unknown> {
-    const body = stringify({ token, method, args })
-    if (!method.startsWith('contextMenus.')) {
-      return send(body)
-    }
-    // Chrome orders mutations even if the caller doesn't wait for callbacks.
-    const result = menuCalls.then(() => send(body))
-    menuCalls = result.catch(() => {})
-    return result
-  }
-  async function send(body: string): Promise<unknown> {
-    const response = await post(endpoint, {
-      method: 'POST',
-      credentials: 'omit',
-      cache: 'no-store',
-      redirect: 'error',
-      // A simple request needs no CORS preflight. Main checks Chromium's initiator, not headers.
-      headers: { 'content-type': 'text/plain' },
-      body
-    })
-    if (!response.ok) {
-      throw new Error('Extension API request was refused')
-    }
-    const reply: unknown = await response.json()
-    if (!object(reply) || reply.ok !== true) {
-      throw new Error(
-        object(reply) && typeof reply.error === 'string' ? reply.error : 'Extension API call failed'
-      )
-    }
-    return reply.value
-  }
-  function withLastError(error: unknown, callback: () => void): void {
-    const existing = descriptor(runtime, 'lastError')
-    const replaceable = !existing || existing.configurable
-    if (replaceable) {
-      define(runtime, 'lastError', {
-        configurable: true,
-        value: { message: error instanceof Error ? error.message : 'Extension API call failed' }
-      })
-    }
-    try {
-      callback()
-    } finally {
-      if (replaceable) {
-        if (existing) {
-          define(runtime, 'lastError', existing)
-        } else {
-          delete runtime.lastError
-        }
-      }
-    }
-  }
-  const method =
-    (name: string) =>
-    (...args: unknown[]): unknown => {
-      while (args.length && args.at(-1) === undefined) {
-        args.pop()
-      }
-      const last = args.at(-1)
-      const callback = callable(last) ? last : null
-      if (callback) {
-        args.pop()
-      }
-      while (args.length && args.at(-1) === undefined) {
-        args.pop()
-      }
-      // JSON would silently turn a non-trailing callback or undefined into null.
-      const result = args.some((arg) => typeof arg === 'function' || arg === undefined)
-        ? Promise.reject(new TypeError('Invalid extension API arguments'))
-        : invoke(name, args)
-      if (!callback) {
-        return result
-      }
-      void result.then(
-        (value) => (value === undefined ? callback() : callback(value)),
-        (error: unknown) => withLastError(error, callback)
-      )
-      return undefined
-    }
-  const queryTabs = method('tabs.query')
-  const getTab = method('tabs.get')
-  const getCurrentTab = method('tabs.getCurrent')
-  const getManagedStorage = storage ? method('storage.managed.get') : null
-  const bindEvent = bindEvents(endpoint, token, proofPrefix)
+    boot,
+    roots,
+    object,
+    callable,
+    namespace,
+    install,
+    method,
+    invoke,
+    withLastError
+  }: ExtensionWorkerBindingContext,
+  bindEvents: typeof createWorkerEventBindings,
+  filterUrl: typeof navigationUrlFilter,
+  events: typeof navigationEvents,
+  requestEvents: readonly ExtensionWebRequestEvent[]
+): () => Promise<void> {
+  const { bind: bindEvent, ready } = bindEvents(
+    boot.endpoint,
+    boot.token,
+    boot.proofPrefix ?? '',
+    boot.webNavigation ? events.map((name) => `webNavigation.${name}` as const) : []
+  )
   const onCommand = bindEvent('commands.onCommand')
-  const onMenuClicked = contextMenus ? bindEvent('contextMenus.onClicked') : null
-  const onActionClicked = action ? bindEvent('action.onClicked') : null
   const onInstalled = bindEvent('runtime.onInstalled')
-  const requestEvents = webRequest
-    ? requestEventNames.map((name) => [name.slice('webRequest.'.length), bindEvent(name)] as const)
-    : []
+  const onMenuClicked = boot.contextMenus ? bindEvent('contextMenus.onClicked') : null
+  const onActionClicked = boot.action ? bindEvent('action.onClicked') : null
   const getAllCommands = method('commands.getAll')
   const updateMenu = method('contextMenus.update')
   const removeMenu = method('contextMenus.remove')
@@ -185,14 +72,78 @@ function installWorkerBindings(
     )
     return id
   }
-  function expose(root: ApiObject): void {
+  const navigation = boot.webNavigation
+    ? events.map((key) => {
+        type Listener = (...args: unknown[]) => unknown
+        const event = bindEvent(`webNavigation.${key}`)
+        const bindings = new Map<Listener, Listener>()
+        return [
+          key,
+          {
+            addListener(listener: unknown, filter?: unknown) {
+              if (!callable(listener)) {
+                throw new TypeError('Expected a webNavigation listener')
+              }
+              if (bindings.has(listener)) {
+                return
+              }
+              const accept = filterUrl(filter, object)
+              const wrapped: Listener = (details) =>
+                object(details) && accept(details) ? listener(details) : undefined
+              bindings.set(listener, wrapped)
+              event.addListener(wrapped)
+            },
+            removeListener(listener: unknown) {
+              const wrapped = callable(listener) ? bindings.get(listener) : undefined
+              if (wrapped && callable(listener)) {
+                bindings.delete(listener)
+                event.removeListener(wrapped)
+              }
+            },
+            hasListener: (listener: unknown) => callable(listener) && bindings.has(listener),
+            hasListeners: () => bindings.size > 0
+          }
+        ] as const
+      })
+    : []
+  const requestBindings = boot.webRequest
+    ? requestEvents.map((name) => [name.slice('webRequest.'.length), bindEvent(name)] as const)
+    : []
+  for (const root of roots) {
+    if (boot.webRequest) {
+      const requests = namespace(root, 'webRequest')
+      for (const [name, event] of requestBindings) {
+        install(requests, name, event)
+      }
+    }
     const tabs = namespace(root, 'tabs')
-    install(tabs, 'query', queryTabs)
-    install(tabs, 'get', getTab)
-    install(tabs, 'getCurrent', getCurrentTab)
-    if (getManagedStorage) {
-      const managed = namespace(namespace(root, 'storage'), 'managed')
-      install(managed, 'get', getManagedStorage)
+    for (const key of [
+      'update',
+      'reload',
+      'goBack',
+      'goForward',
+      'detectLanguage',
+      'create',
+      'duplicate',
+      'remove'
+    ]) {
+      install(tabs, key, method(`tabs.${key}`))
+    }
+    const management = namespace(root, 'management')
+    install(management, 'getSelf', method('management.getSelf'))
+    install(management, 'uninstallSelf', method('management.uninstallSelf'))
+    if (boot.management) {
+      for (const key of ['get', 'getAll', 'setEnabled']) {
+        install(management, key, method(`management.${key}`))
+      }
+    }
+    if (boot.webNavigation) {
+      const api = namespace(root, 'webNavigation')
+      install(api, 'getFrame', method('webNavigation.getFrame'))
+      install(api, 'getAllFrames', method('webNavigation.getAllFrames'))
+      for (const [key, event] of navigation) {
+        install(api, key, event)
+      }
     }
     install(namespace(root, 'runtime'), 'onInstalled', onInstalled)
     const commands = namespace(root, 'commands')
@@ -210,27 +161,13 @@ function installWorkerBindings(
     if (onActionClicked) {
       install(namespace(root, 'action'), 'onClicked', onActionClicked)
     }
-    if (webRequest) {
-      const requests = namespace(root, 'webRequest')
-      for (const [name, event] of requestEvents) {
-        install(requests, name, event)
-      }
-    }
   }
-  expose(chrome)
-  const browser: unknown = Reflect.get(globalThis, 'browser')
-  if (object(browser) && browser !== chrome) {
-    // Electron may alias the namespace objects even when the roots differ.
-    expose(browser)
-  }
+  return ready
 }
 
 export function browserExtensionWorkerSource(
-  boot: Omit<WorkerBoot, 'proofPrefix' | 'requestEventNames'>
+  boot: Omit<ExtensionWorkerBoot, 'proofPrefix'>
 ): string {
-  return `(${installWorkerBindings.toString()})(${JSON.stringify({
-    ...boot,
-    proofPrefix: WORKER_EVENT_PROOF_PREFIX,
-    requestEventNames: WEB_REQUEST_EVENTS
-  })}, (${createWorkerEventBindings.toString()}));\n`
+  const configuration = JSON.stringify({ ...boot, proofPrefix: WORKER_EVENT_PROOF_PREFIX })
+  return `(${installExtensionBindings.toString()})(${configuration}, context => (${installWorkerNamespaces.toString()})(context, (${createWorkerEventBindings.toString()}), (${navigationUrlFilter.toString()}), ${JSON.stringify(navigationEvents)}, ${JSON.stringify(WEB_REQUEST_EVENTS)}));\n`
 }

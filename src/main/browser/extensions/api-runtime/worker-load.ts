@@ -254,6 +254,9 @@ export async function prepareExtensionLoad(
         endpoint: EXTENSION_WORKER_CALL,
         token,
         storage: permissions.has('storage'),
+        management: permissions.has('management'),
+        webNavigation: permissions.has('webNavigation'),
+        cookies: permissions.has('cookies'),
         contextMenus: permissions.has('contextMenus'),
         webRequest: permissions.has('webRequest'),
         action: manifest.action !== undefined

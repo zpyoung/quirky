@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
+import { navigationEvents } from './web-navigation'
 import type { WorkerGrant } from './worker-load'
 import { WORKER_EVENT_PROOF_PREFIX } from './worker-protocol'
 import {
@@ -22,7 +23,8 @@ const event = z.enum([
   'commands.onCommand',
   'action.onClicked',
   'runtime.onInstalled',
-  ...WEB_REQUEST_EVENTS
+  ...WEB_REQUEST_EVENTS,
+  ...navigationEvents.map((name) => `webNavigation.${name}` as const)
 ])
 export type WorkerEvent = z.infer<typeof event>
 export const workerEventSubscription = z.strictObject({
@@ -146,7 +148,8 @@ export class ExtensionWorkerEvents {
         (name) =>
           (name === 'contextMenus.onClicked' && !this.grant.permissions.has('contextMenus')) ||
           (name === 'action.onClicked' && !this.grant.action) ||
-          (name.startsWith('webRequest.') && !this.grant.permissions.has('webRequest'))
+          (name.startsWith('webRequest.') && !this.grant.permissions.has('webRequest')) ||
+          (name.startsWith('webNavigation.') && !this.grant.permissions.has('webNavigation'))
       )
     ) {
       return new Response(null, { status: 403, headers })
