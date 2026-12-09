@@ -38,7 +38,7 @@ import {
   getLocalAutomationLastRunSnapshot
 } from './automation-list-last-run'
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
-import { formatAutomationDateTimeWithRelative } from './automation-page-parts'
+import { formatAutomationDateTime, formatAutomationNextRun } from './automation-page-parts'
 import { getAutomationTargetAvailability } from './automation-target-availability'
 import { getAgentLabel } from './automation-draft-model'
 import type { AutomationListRow } from './automation-list-row-identity'
@@ -150,8 +150,12 @@ export function AutomationListLocalRow({
     translate('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
   const scheduleLabel = formatUiAutomationSchedule(automation.rrule)
   const nextRunLabel = automation.enabled
-    ? formatAutomationDateTimeWithRelative(automation.nextRunAt, relativeNow)
+    ? formatAutomationNextRun(automation.nextRunAt, relativeNow)
     : translate('auto.components.automations.enablement.paused', 'Paused')
+  const nextRunTitle =
+    automation.enabled && automation.nextRunAt
+      ? formatAutomationDateTime(automation.nextRunAt)
+      : nextRunLabel
   const isSelected = isSelectedLocal && selectedRowKey === row.key
   const agentLabel = getAgentLabel(automation.agentId)
   const hostId =
@@ -250,7 +254,7 @@ export function AutomationListLocalRow({
           <span className="min-w-0 truncate text-muted-foreground" title={hostLabel}>
             {hostLabel}
           </span>
-          <span className="min-w-0 truncate text-muted-foreground" title={nextRunLabel}>
+          <span className="min-w-0 truncate pr-1 text-muted-foreground" title={nextRunTitle}>
             {nextRunLabel}
           </span>
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />
