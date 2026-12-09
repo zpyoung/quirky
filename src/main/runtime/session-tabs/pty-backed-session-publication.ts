@@ -3,6 +3,7 @@ import { QuirkyRuntimeWithHasLiveOrPersistedServeOrSshOwnedPtyBinding } from '..
 import type { RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
 import { normalizeCompatibleAgentTitleForOwner } from '../../../shared/agent-title-owner'
 import { getLatestPtyTitle } from '../runtime-worktree-status-projection'
+import type { QuirkyRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../terminal/query/pty-terminal-summary'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeMobileSessionTerminalTab
@@ -19,6 +20,9 @@ import {
 
 export abstract class QuirkyRuntimeWithPublishPtyBackedMobileSessionTerminal extends QuirkyRuntimeWithHasLiveOrPersistedServeOrSshOwnedPtyBinding {
   protected abstract markPaneLiveTitlesDirty(): void
+  protected abstract getSavedTerminalTabCustomTitle(
+    ...args: Parameters<PtyTerminalSummaryMethods['getSavedTerminalTabCustomTitle']>
+  ): ReturnType<PtyTerminalSummaryMethods['getSavedTerminalTabCustomTitle']>
   protected abstract isMobileSessionSurfaceMembershipAllowed(
     ...args: Parameters<
       TouchMobileSessionTabsForWorktreeMethods['isMobileSessionSurfaceMembershipAllowed']
@@ -105,8 +109,8 @@ export abstract class QuirkyRuntimeWithPublishPtyBackedMobileSessionTerminal ext
           candidate.parentTabId === args.tabId &&
           candidate.terminalDockByPaneKey !== undefined
       )?.terminalDockByPaneKey
-    // Why: republishing a surface must not drop the tab's manual name; a new split leaf inherits it.
-    const customTitle = (
+    // Why: republishing a surface must not drop the tab's manual name, null included; a new split leaf inherits it.
+    const rowCustomTitle = (
       existingTab ??
       existing?.tabs.find(
         (candidate): candidate is RuntimeMobileSessionTerminalTab =>
@@ -115,6 +119,11 @@ export abstract class QuirkyRuntimeWithPublishPtyBackedMobileSessionTerminal ext
           candidate.customTitle !== undefined
       )
     )?.customTitle
+    // A restart has no earlier row, so the name comes from the saved tab.
+    const customTitle =
+      rowCustomTitle !== undefined
+        ? rowCustomTitle
+        : this.getSavedTerminalTabCustomTitle(worktreeId, args.tabId) || undefined
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${args.tabId}::${args.leafId}`,

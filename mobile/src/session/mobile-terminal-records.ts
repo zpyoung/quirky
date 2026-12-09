@@ -69,6 +69,7 @@ type MobileSessionTabLike =
       sessionId?: string
       agent?: string
       chatProvider?: true
+      chatStatus?: unknown
       isActive?: boolean
     }
 
@@ -166,7 +167,8 @@ function mobileSessionTabEqual(
         b.type === 'agent-session' &&
         a.sessionId === b.sessionId &&
         a.agent === b.agent &&
-        a.chatProvider === b.chatProvider
+        a.chatProvider === b.chatProvider &&
+        JSON.stringify(a.chatStatus ?? null) === JSON.stringify(b.chatStatus ?? null)
       )
   }
 }

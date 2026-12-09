@@ -2,7 +2,7 @@ import { View, Text, Pressable } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft, Folder, GitBranch, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
 import { MobileSessionHeaderIconButton } from './MobileSessionHeaderIconButton'
-import { MobileSessionTabStrip } from './MobileSessionTabStrip'
+import { MobileSessionTabBar } from './MobileSessionTabBar'
 import { StatusDot } from '../components/StatusDot'
 import { styles } from './mobile-session-styles'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
@@ -31,7 +31,7 @@ export function MobileSessionHeader({ controller }: { controller: MobileSessionC
   const hasTabs = visibleTabs.length > 0
   const tabsInTopBar = useResponsiveLayout().isLandscapePhone && hasTabs
   const tabStrip = hasTabs ? (
-    <MobileSessionTabStrip controller={controller} inTopBar={tabsInTopBar} />
+    <MobileSessionTabBar controller={controller} inTopBar={tabsInTopBar} />
   ) : null
   return (
     <SafeAreaView style={styles.sessionChrome} edges={['top']}>

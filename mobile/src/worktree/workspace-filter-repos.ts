@@ -1,5 +1,5 @@
 import { getRepoExecutionHostId } from '../../../src/shared/execution-host'
-import { repoColor } from './repo-color'
+import { resolveRepoBadgeColor } from '../../../src/shared/repo-badge-color'
 import { buildSectionRepoMap, type SectionRepo, type Worktree } from './workspace-list-sections'
 
 export type WorkspaceSectionRepo = {
@@ -10,9 +10,9 @@ export type WorkspaceSectionRepo = {
   color: string
 }
 
-/** A repo's badge colour, else the colour its name hashes to. */
-export function sectionRepoColor(repo: Pick<SectionRepo, 'badgeColor' | 'displayName'>): string {
-  return (typeof repo.badgeColor === 'string' && repo.badgeColor) || repoColor(repo.displayName)
+/** A repo's badge colour, else desktop's neutral. */
+export function sectionRepoColor(repo: Pick<SectionRepo, 'badgeColor'>): string {
+  return resolveRepoBadgeColor(repo.badgeColor)
 }
 
 /**

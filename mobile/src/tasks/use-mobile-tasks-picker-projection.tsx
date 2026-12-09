@@ -49,12 +49,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
             label: repo.displayName,
             subtitle: repo.path,
             renderIcon: () => (
-              <View
-                style={[
-                  styles.pickerRepoDot,
-                  { backgroundColor: getRepoBadgeColor(repo, repo.displayName) }
-                ]}
-              />
+              <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
             )
           }))
         : linearTeams.map((team) => ({
@@ -135,12 +130,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
         label: repo.displayName,
         subtitle: repo.path,
         renderIcon: () => (
-          <View
-            style={[
-              styles.pickerRepoDot,
-              { backgroundColor: getRepoBadgeColor(repo, repo.displayName) }
-            ]}
-          />
+          <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
         )
       })),
     [workspaceRepos]

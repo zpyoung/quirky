@@ -44,6 +44,11 @@ export const runtimeRepoListSchema = z
  */
 export const detectedAgentsSchema = z.array(z.unknown())
 
+/** `preflight.refreshAgents` wraps the same list with PATH diagnostics the drawer never reads. */
+export const refreshedAgentsSchema = z
+  .looseObject({ agents: detectedAgentsSchema })
+  .transform((reply) => reply.agents)
+
 /**
  * The workspace file paths native chat suggests, from either the search or the legacy inventory.
  *
@@ -95,12 +100,16 @@ export const sessionWorktreeRecordSchema = z
         id: salvagedOptional('id', z.string()),
         displayName: salvagedOptional('displayName', z.string().nullable()),
         repo: salvagedOptional('repo', z.string().nullable()),
+        branch: salvagedOptional('branch', z.string().nullable()),
         diffComments: z.unknown().optional()
       })
     )
   })
   .transform(
-    (reply): (WorktreeDisplayNameSource & { diffComments?: unknown }) | undefined => reply.worktree
+    (
+      reply
+    ): (WorktreeDisplayNameSource & { branch?: string | null; diffComments?: unknown }) | undefined =>
+      reply.worktree
   )
 
 /**

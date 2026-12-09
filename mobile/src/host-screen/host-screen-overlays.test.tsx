@@ -94,6 +94,17 @@ describe('the workspace long-press sheet', () => {
     expect(await actionLabels({})).toContain('Sleep')
   })
 
+  it("keeps Delete disabled on a primary checkout with the desktop's reason", async () => {
+    const { sheet } = await renderSheet({ isMainWorktree: true })
+    const remove = sheet.props.actions.find(
+      (action: { label: string }) => action.label === 'Delete'
+    )
+    expect(remove).toMatchObject({
+      disabled: true,
+      hint: "Primary worktree — can't be deleted. Remove the project instead."
+    })
+  })
+
   it('marks Pin with the pin icon, and Unpin with the crossed-out one', async () => {
     const icon = async (row: Partial<Worktree>, label: string) =>
       (await renderSheet(row)).sheet.props.actions.find(

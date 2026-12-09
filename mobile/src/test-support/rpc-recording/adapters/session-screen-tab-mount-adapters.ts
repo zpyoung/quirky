@@ -150,6 +150,7 @@ export function sessionScreenTabMountAdapters(
               timers.push(setTimeout(callback, delayMs))
             },
             unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle }),
+            showToast: (message: string) => effect('toast', { message }),
             subscribeToTerminal: (handle: string) => {
               effect('subscribe-terminal', { handle })
               return true

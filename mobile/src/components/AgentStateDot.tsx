@@ -10,7 +10,10 @@ import { useWorkingRingRotation } from './use-working-ring-rotation'
 // ('interrupted'), amber for 'unconfirmed' (desktop's missing-evidence tone), neutral for idle. Distinct from the
 // worktree-level AgentSpinner, which collapses the agent vocabulary into the 5-state
 // rollup the sidebar dot uses.
-const DOT_COLORS: Record<Exclude<AgentDotState, 'working' | 'monitoring'>, string> = {
+const DOT_COLORS: Record<
+  Exclude<AgentDotState, 'working' | 'monitoring' | 'unverifiable'>,
+  string
+> = {
   done: colors.statusGreen,
   blocked: colors.statusAmber,
   waiting: colors.statusAmber,
@@ -21,9 +24,9 @@ const DOT_COLORS: Record<Exclude<AgentDotState, 'working' | 'monitoring'>, strin
 }
 export const AGENT_WORKING_COLOR = colors.statusBlue
 
-/** `unverifiable` is a child row's lost contact: desktop's dashed amber ring, a missing-evidence
+/** `unverifiable` is a row's lost contact: desktop's dashed amber ring, a missing-evidence
  *  mark rather than a state claim. */
-export function AgentStateDot({ state }: { state: AgentDotState | 'unverifiable' }) {
+export function AgentStateDot({ state }: { state: AgentDotState }) {
   const rotate = useWorkingRingRotation(state === 'working')
 
   if (state === 'working') {

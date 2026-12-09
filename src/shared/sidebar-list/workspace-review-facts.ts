@@ -6,6 +6,7 @@ import { isGitHubPRSuppressed } from '../worktree/github-pr-suppression'
 import { getPRGroupKeyForState, type PRGroupKey } from '../workspace-view/workspace-pr-groups'
 import type { PairedServerWorkspaceRow } from './paired-server-rows'
 import { parseExecutionHostId } from '../execution-host'
+import { UNCACHED_LINKED_PR_STATE } from '../runtime-worktree-contracts'
 
 /** Grouping by PR reads GitHub PRs only, so only a row with a GitHub PR carries a fact. */
 const WorkspaceReviewFactSchema = z.object({
@@ -21,17 +22,19 @@ export const WorkspaceReviewFactsSnapshotSchema = z.object({
 export type WorkspaceReviewFact = z.infer<typeof WorkspaceReviewFactSchema>
 export type WorkspaceReviewFactsSnapshot = z.infer<typeof WorkspaceReviewFactsSnapshotSchema>
 
+type CachedPR = { number?: number; state?: string }
+
 /** The window's PR cache, or main's persisted copy of it. */
-export type PRCacheView = Readonly<
-  Record<string, { data: { number?: number; state?: string } | null } | undefined>
+export type PRCacheView<T extends CachedPR = CachedPR> = Readonly<
+  Record<string, { data: T | null } | undefined>
 >
 
 /** A worktree's PR as the cache holds it, minus a PR the user unlinked. */
-export function readWorkspaceReviewFact(
+export function readWorkspaceReviewPR<T extends CachedPR>(
   worktree: Pick<Worktree, 'branch' | 'linkedPR' | 'suppressedGitHubPR'>,
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> | undefined,
-  prCache: PRCacheView
-): WorkspaceReviewFact | null {
+  prCache: PRCacheView<T>
+): T | null {
   const branch = worktree.branch.replace(/^refs\/heads\//, '')
   if (!repo || !branch) {
     return null
@@ -44,11 +47,27 @@ export function readWorkspaceReviewFact(
   if (!pr || (typeof pr.number === 'number' && isGitHubPRSuppressed(worktree, pr.number))) {
     return null
   }
-  return { provider: 'github', reviewState: pr.state ?? '' }
+  return pr
+}
+
+export function readWorkspaceReviewFact(
+  worktree: Pick<Worktree, 'branch' | 'linkedPR' | 'suppressedGitHubPR'>,
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> | undefined,
+  prCache: PRCacheView
+): WorkspaceReviewFact | null {
+  const pr = readWorkspaceReviewPR(worktree, repo, prCache)
+  return pr ? { provider: 'github', reviewState: pr.state ?? '' } : null
 }
 
 export function prGroupOfReviewFact(fact: WorkspaceReviewFact | null | undefined): PRGroupKey {
   return fact ? getPRGroupKeyForState(fact.reviewState) : 'in-progress'
+}
+
+/** PR lane for a worktree.ps row, whose uncached linked PR carries no review fact. */
+export function prGroupOfPsLinkedPR(linkedPR: { state: string } | null | undefined): PRGroupKey {
+  return linkedPR && linkedPR.state !== UNCACHED_LINKED_PR_STATE
+    ? getPRGroupKeyForState(linkedPR.state)
+    : 'in-progress'
 }
 
 export function workspaceReviewFactsEqual(
