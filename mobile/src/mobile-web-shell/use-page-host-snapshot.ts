@@ -27,6 +27,7 @@ export type PageHostSnapshotView = {
    * `ready` with the view un-hidden, no host behind it, and the page re-posting `ready` forever.
    */
   unreadable: boolean
+  retry: () => void
   /**
    * The allowlisted keys as the app currently holds them, for the host to put on every `init`.
    * Synchronous because `init` is; the app's own writers keep it current as they write.
@@ -58,6 +59,7 @@ export function usePageHostSnapshot(
 ): PageHostSnapshotView {
   const [snapshot, setSnapshot] = useState<PageHostSnapshot | null>(null)
   const [unreadable, setUnreadable] = useState(false)
+  const [readAttempt, setReadAttempt] = useState(0)
 
   // The allowlist is the shell's, not the mirror's: what the page may be handed is named here on
   // every read and every seat, so nothing else the app happens to mirror can reach it.
@@ -112,7 +114,7 @@ export function usePageHostSnapshot(
     return () => {
       stale = true
     }
-  }, [hostId, refreshStorage])
+  }, [hostId, readAttempt, refreshStorage])
 
   const writeStorage = useCallback(
     (key: string, value: string | null): void => {
@@ -140,6 +142,7 @@ export function usePageHostSnapshot(
   return {
     snapshot,
     unreadable,
+    retry: useCallback(() => setReadAttempt((attempt) => attempt + 1), []),
     readStorage: useCallback(() => {
       // Bounded here rather than at the mirror, which holds no policy about the keys it is asked
       // for: a value over the cap would otherwise reach `init`, where the page's own schema

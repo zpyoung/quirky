@@ -122,6 +122,7 @@ vi.mock('./use-page-host-snapshot', () => ({
   usePageHostSnapshot: () => ({
     snapshot: SNAPSHOT,
     unreadable: false,
+    retry: () => {},
     readStorage: () => ({ storage: {}, storageOversize: [] }),
     refreshStorage: () => {},
     writeStorage: () => {}
