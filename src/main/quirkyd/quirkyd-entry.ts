@@ -291,6 +291,12 @@ async function startQuirkydRuntime(
     () => runtime
   )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
+  const { installFirstWorkRenameHookSubscription } =
+    await import('../agent-hooks/first-work-rename-hook-subscription')
+  const { firstWorkRenameDeps } = await import('../agent-hooks/first-work-rename-runtime')
+  registerCleanup(
+    installFirstWorkRenameHookSubscription(firstWorkRenameDeps(profileStore, runtime))
+  )
 
   // Why the headless entry point rather than registerPtyHandlers directly: this is the
   // same call `--serve` makes, and it threads the store through. Without the store the
@@ -350,6 +356,11 @@ async function startQuirkydRuntime(
     // once a device has connected, so a loopback deployment would silently go wide one
     // restart after its first client paired.
     pinnedBindHost: bindHost,
+    serveNetworkSources: {
+      allowPublic: options.allowPublic === true,
+      refusePublic: options.refusePublic === true,
+      pairingAddress: options.pairingAddress ?? null
+    },
     webClientRoot: resolveQuirkydWebClientRoot(options.webClientRoot),
     ...quirkydWsPortOptions(options.port)
   })

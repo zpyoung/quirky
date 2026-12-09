@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { EnrichedAgentHookEventPayload } from '../agent-hooks/server'
+import type { EnrichedAgentHookEventPayload } from './server'
 
 const hooks = vi.hoisted(() => {
   const listeners: ((event: EnrichedAgentHookEventPayload) => void)[] = []
   return { listeners, rename: vi.fn(() => Promise.resolve()) }
 })
 
-vi.mock('../agent-hooks/server', () => ({
+vi.mock('./server', () => ({
   agentHookServer: {
     subscribeEnrichedStatus: (listener: (event: EnrichedAgentHookEventPayload) => void) => {
       hooks.listeners.push(listener)
@@ -14,13 +14,11 @@ vi.mock('../agent-hooks/server', () => ({
     }
   }
 }))
-vi.mock('../agent-hooks/first-work-branch-rename', () => ({
+vi.mock('./first-work-branch-rename', () => ({
   maybeAutoRenameBranchOnFirstWork: hooks.rename
 }))
-vi.mock('../agent-hooks/first-work-rename-runtime', () => ({ firstWorkRenameDeps: () => ({}) }))
 
-import { installFirstWorkRenameHookSubscription } from './branch-rename-hook'
-import { mainProcessState } from './main-process-state'
+import { installFirstWorkRenameHookSubscription } from './first-work-rename-hook-subscription'
 
 function working(over: Partial<EnrichedAgentHookEventPayload> = {}): EnrichedAgentHookEventPayload {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the subscription reads only the routing, payload and gate fields set here.
@@ -36,30 +34,29 @@ function working(over: Partial<EnrichedAgentHookEventPayload> = {}): EnrichedAge
   } as EnrichedAgentHookEventPayload
 }
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the subscription only forwards the deps to the mocked rename entry.
+const deps = {} as Parameters<typeof installFirstWorkRenameHookSubscription>[0]
+
 beforeEach(() => {
   hooks.listeners.length = 0
   hooks.rename.mockClear()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rename entry only checks these singletons exist before handing them to the mocked deps.
-  mainProcessState.store = {} as typeof mainProcessState.store
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-  mainProcessState.runtime = {} as typeof mainProcessState.runtime
 })
 
 // Why: the rename used to hang off the window's hook listener, which headless serve never installs.
 describe('first-work rename hook subscription', () => {
   it('arms rename from the hook store with no window', () => {
-    installFirstWorkRenameHookSubscription()
+    installFirstWorkRenameHookSubscription(deps)
     hooks.listeners[0](working())
 
     expect(hooks.rename).toHaveBeenCalledTimes(1)
     expect(hooks.rename.mock.calls[0]).toEqual([
       expect.objectContaining({ paneKey: 'pane-1', state: 'working', prompt: 'Fix the auth bug' }),
-      {}
+      deps
     ])
   })
 
   it('keeps the window path gates: identity refreshes, restored rows and structured rows', () => {
-    installFirstWorkRenameHookSubscription()
+    installFirstWorkRenameHookSubscription(deps)
     hooks.listeners[0](working({ providerSessionOnly: true }))
     hooks.listeners[0](working({ restoredUnconfirmed: true }))
     hooks.listeners[0](working({ structuredHost: 'owned' }))
