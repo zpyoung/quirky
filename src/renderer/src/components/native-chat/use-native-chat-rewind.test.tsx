@@ -101,6 +101,51 @@ describe('structured chat rewind', () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
+  it('offers the workspace files when the host has their snapshot and says when they stay', async () => {
+    const props = input()
+    props.send.mockResolvedValue({ ...done, value: { ...done.value, filesRestored: false } })
+    const checkFiles = vi.fn().mockResolvedValue({ canRestoreFiles: true })
+    // the person confirms with the files option left checked
+    const confirm = vi.fn(async (options: { option?: { onConfirmed: (c: boolean) => void } }) => {
+      options.option?.onConfirmed(true)
+      return true
+    })
+    const view = render({ ...props, checkFiles })
+    await act(() => view.result.current.request('user', confirm))
+    expect(checkFiles).toHaveBeenCalledWith('user', expect.any(AbortSignal))
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: expect.not.stringMatching(/File changes on disk are kept/),
+        option: expect.objectContaining({ label: 'Also rewind workspace files', checked: true })
+      })
+    )
+    expect(props.send).toHaveBeenCalledWith({
+      itemId: 'user',
+      expectedEpoch: 'old',
+      restoreFiles: true
+    })
+    expect(toastError).toHaveBeenCalledWith(
+      'Chat was rewound, but workspace files could not be restored. File changes on disk were kept.'
+    )
+  })
+
+  it('shows the files option disabled with its reason in a folder that is not a repository', async () => {
+    const props = input()
+    const checkFiles = vi.fn().mockResolvedValue({ canRestoreFiles: false, reason: 'non-git' })
+    const confirm = vi.fn().mockResolvedValue(true)
+    const view = render({ ...props, checkFiles })
+    await act(() => view.result.current.request('user', confirm))
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        option: expect.objectContaining({
+          disabled: true,
+          note: 'This folder is not a Git repository.'
+        })
+      })
+    )
+    expect(props.send).toHaveBeenCalledWith({ itemId: 'user', expectedEpoch: 'old' })
+  })
+
   it('names the harness and the turns it removes when the rewind crosses a switch', async () => {
     const props = input()
     const confirm = vi.fn().mockResolvedValue(true)

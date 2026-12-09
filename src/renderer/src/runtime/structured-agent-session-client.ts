@@ -8,6 +8,7 @@ import type {
   AgentSessionTurnCompletionEvent
 } from '../../../shared/agent-session-wire'
 import type { AgentSessionConversationOutline } from '../../../shared/agent-session-conversation-outline'
+import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session-rewind'
 import { AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS } from '../../../shared/agent-session-conversation-command'
 import {
   AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY,
@@ -15,6 +16,7 @@ import {
   AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY,
   AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY,
@@ -125,6 +127,30 @@ export async function readStructuredAgentSessionItem(
     { sessionId, itemId }
   )
   return result?.item ?? null
+}
+
+/** Whether a rewind to this message can also restore the workspace files. Null when the host
+ *  predates file rewind, without calling it. A failed read rejects. */
+export async function readStructuredAgentSessionRewindCheckpoint(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  itemId: string,
+  signal?: AbortSignal
+): Promise<AgentSessionRewindCheckpointAvailability | null> {
+  if (
+    !(await structuredAgentSessionHostSupports(
+      target,
+      AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY
+    ))
+  ) {
+    return null
+  }
+  return callRuntimeRpc<AgentSessionRewindCheckpointAvailability>(
+    target,
+    'agentSession.rewindCheckpoint',
+    { sessionId, itemId },
+    signal ? { signal } : {}
+  )
 }
 
 const STRUCTURED_AGENT_SESSION_METHOD_TIMEOUT_MS: ReadonlyMap<string, number> = new Map([

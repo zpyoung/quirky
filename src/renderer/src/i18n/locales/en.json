@@ -18551,7 +18551,22 @@
         "messageReturns": "The message returns to the composer so you can edit and resend it. File changes on disk are kept.",
         "startsFresh": "For pi or omp turns, or when the old session is gone, the engine starts fresh with the transcript up to this turn.",
         "titleAgentTurn": "Rewind to this {{agent}} turn?",
-        "confirmAgent": "Rewind to {{agent}}"
+        "confirmAgent": "Rewind to {{agent}}",
+        "confirmationBase": "Discard this message and everything after it? The message returns to the composer so you can edit and resend it.",
+        "messageReturnsBase": "The message returns to the composer so you can edit and resend it.",
+        "restoreFilesLabel": "Also rewind workspace files",
+        "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
+        "checkpointUnavailable": "The file snapshot for this message is no longer available. Nothing was changed.",
+        "workspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.",
+        "gitIndexLocked": "Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.",
+        "fileRestoreFailed": "Quirky couldn't restore the workspace files for this message. Nothing was changed.",
+        "unavailableNonGit": "This folder is not a Git repository.",
+        "unavailableWorkspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files.",
+        "unavailableCaptureFailed": "The file snapshot for this message could not be saved.",
+        "unavailableNoCheckpoint": "No file snapshot was saved for this message.",
+        "unavailableExpired": "The file snapshot for this message is no longer available.",
+        "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk.",
+        "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept."
       },
       "drop": {
         "messageTitle": "Drop to attach to this message",

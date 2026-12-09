@@ -29,7 +29,9 @@ let queuedMessages: AgentSessionQueuedMessage[] | null = null
 
 vi.mock('@/runtime/structured-agent-session-client', () => ({
   callStructuredAgentSession: mocks.call,
-  supportsStructuredAgentSessionQuietRepeatedStop: vi.fn(async () => false)
+  supportsStructuredAgentSessionQuietRepeatedStop: vi.fn(async () => false),
+  // a host without file rewind: the confirmation offers no files option
+  readStructuredAgentSessionRewindCheckpoint: vi.fn(async () => null)
 }))
 
 vi.mock('./native-chat-session-option-settings-write', () => ({
