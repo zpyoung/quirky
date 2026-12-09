@@ -1,136 +1,88 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { Maximize2 } from 'lucide-react'
-import type mermaidNamespace from 'mermaid'
-import DOMPurify from 'dompurify'
-import { getMermaidConfig } from './mermaid-config'
-import { readMermaidThemeColors } from './mermaid-theme-colors'
+import {
+  mermaidSvgHasAuthoredLabelColors,
+  readableMermaidLabels,
+  standaloneMermaidSvg
+} from './mermaid-diagram'
+import { mermaidRenderer } from './mermaid-renderer'
 import { translate } from '@/i18n/i18n'
-
-type MermaidApi = typeof mermaidNamespace
-
-// Why: mermaid is ~650KB and only needed when a diagram actually renders, yet a
-// static import drags it into the eager startup chunk (it is reachable from the
-// sidebar comment-markdown path). Load it on first render and cache the promise
-// so subsequent diagrams reuse the same module instance.
-let mermaidModulePromise: Promise<MermaidApi> | null = null
-function loadMermaid(): Promise<MermaidApi> {
-  if (!mermaidModulePromise) {
-    mermaidModulePromise = import('mermaid').then((mod) => mod.default)
-  }
-  return mermaidModulePromise
-}
 
 /** A diagram with the page background it was themed against. */
 export type RenderedMermaidDiagram = { svg: string; background?: string }
 
 type MermaidBlockProps = {
   content: string
-  isDark: boolean
-  htmlLabels?: boolean
   className?: string
   pendingContent?: React.ReactNode
   renderEnabled?: boolean
+  onRenderComplete?: () => void
   onExpand?: (diagram: RenderedMermaidDiagram) => void
 }
 
-// Why: mermaid.render() manipulates global DOM state (element IDs, internal
-// parser state). Running multiple renders concurrently causes race conditions
-// where one render can clobber another's temporary DOM node. Serializing all
-// render calls through a single promise chain avoids this.
-//
-// The queue is replaced with a fresh promise once all waiting renders complete so
-// that old .then() closures (which capture content and id)
-// become unreachable and can be GC'd. Without this, the chain grows with
-// every MermaidBlock mount/unmount cycle for the lifetime of the renderer.
-let renderQueue: Promise<void> = Promise.resolve()
-
-function enqueueRender(fn: () => Promise<void>): void {
-  const tail = renderQueue.then(fn, fn).then(() => {
-    // Why: collapse the chain back to a single resolved promise so previous
-    // closures do not remain reachable through a growing .then() chain.
-    if (renderQueue === tail) {
-      renderQueue = Promise.resolve()
-    }
-  })
-  renderQueue = tail
+function errorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : translate('auto.components.editor.MermaidBlock.invalidSyntax', 'Invalid mermaid syntax')
 }
 
 /**
  * Renders a mermaid diagram string as SVG. Falls back to raw source with an
- * error banner if the syntax is invalid — never breaks the rest of the preview.
+ * error banner if the syntax is invalid, so it never breaks the rest of the preview.
  */
 export default function MermaidBlock({
   content,
-  isDark,
-  htmlLabels = false,
   className,
   pendingContent,
   renderEnabled = true,
+  onRenderComplete,
   onExpand
 }: MermaidBlockProps): React.JSX.Element {
-  const id = useId().replace(/:/g, '_')
-  const [rendered, setRendered] = useState<{
-    content: string
-    result: RenderedMermaidDiagram | { error: string }
-  } | null>(null)
-  // Why: new source waits as source, but a theme change keeps the old diagram until it re-renders.
-  const result =
-    pendingContent !== undefined && rendered?.content !== content
-      ? null
-      : (rendered?.result ?? null)
+  // Pele IDs may only hold letters, digits, - and _.
+  const idPrefix = `quirky-mermaid-${useId().replace(/[^\w-]/g, '')}`
+  const [loadError, setLoadError] = useState<string | null>(null)
+  // While disabled (a streaming fence), skip type detection on every growing revision.
+  const renderer = useSyncExternalStore(mermaidRenderer.subscribe, () =>
+    renderEnabled ? mermaidRenderer.read(content) : null
+  )
 
   useEffect(() => {
-    if (!renderEnabled) {
+    if (!renderEnabled || renderer) {
       return
     }
     let cancelled = false
-
-    const render = async (): Promise<void> => {
-      try {
-        const mermaid = await loadMermaid()
-        if (cancelled) {
-          return
-        }
-        // Why: Mermaid stores initialize() config in global module state. Apply
-        // the config inside the same serialized render task so another
-        // MermaidBlock cannot overwrite htmlLabels/theme between initialize()
-        // and render(), which would make markdown preview fall back to the
-        // broken foreignObject label path again.
-        const colors = readMermaidThemeColors()
-        mermaid.initialize(getMermaidConfig(isDark, htmlLabels, colors))
-        const { svg } = await mermaid.render(`mermaid-${id}`, content)
-        if (!cancelled) {
-          // Why: although mermaid uses DOMPurify internally, we add an explicit
-          // sanitization pass as defense-in-depth against XSS in case upstream
-          // behaviour changes or a mermaid version ships without sanitization.
-          setRendered({
-            content,
-            result: {
-              svg: DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true } }),
-              background: colors?.background
-            }
-          })
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setRendered({
-            content,
-            result: { error: err instanceof Error ? err.message : 'Invalid mermaid syntax' }
-          })
-          // Mermaid leaves an error element in the DOM on failure — clean it up.
-          const errorEl = document.getElementById(`d${`mermaid-${id}`}`)
-          errorEl?.remove()
-        }
-      }
-    }
-
-    // Serialize render calls through a module-level queue to avoid race
-    // conditions from concurrent mermaid.render() invocations.
-    enqueueRender(render)
+    mermaidRenderer
+      .load(content)
+      .catch((error: unknown) => !cancelled && setLoadError(errorMessage(error)))
     return () => {
       cancelled = true
     }
-  }, [content, htmlLabels, isDark, id, renderEnabled])
+  }, [content, renderEnabled, renderer])
+
+  const result = useMemo((): RenderedMermaidDiagram | { error: string } | null => {
+    if (!renderer) {
+      return renderEnabled && loadError ? { error: loadError } : null
+    }
+    try {
+      return { svg: renderer(content, idPrefix).svg }
+    } catch (error) {
+      return { error: errorMessage(error) }
+    }
+  }, [content, idPrefix, loadError, renderEnabled, renderer])
+
+  useLayoutEffect(() => {
+    if (result) {
+      onRenderComplete?.()
+    }
+  }, [result, onRenderComplete])
 
   if ((!renderEnabled || result === null) && pendingContent !== undefined) {
     return <>{pendingContent}</>
@@ -150,12 +102,46 @@ export default function MermaidBlock({
     ) : result && onExpand ? (
       <ExpandableDiagram diagram={result} onExpand={onExpand} />
     ) : (
-      <div
-        className="mermaid-block"
-        dangerouslySetInnerHTML={result ? { __html: result.svg } : undefined}
-      />
+      <DrawnDiagram svg={result?.svg} />
     )
   return className ? <div className={className}>{diagram}</div> : diagram
+}
+
+function DrawnDiagram({ svg }: { svg?: string }): React.JSX.Element {
+  const blockRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const drawn = blockRef.current?.querySelector('svg')
+    if (!drawn || !svg || !mermaidSvgHasAuthoredLabelColors(svg)) {
+      return
+    }
+    readableMermaidLabels(drawn)
+    // Re-check when the theme repaints the root; only diagrams with authored label colours watch, and
+    // only a palette change (not a zoom write to the same style attribute) rescans their labels.
+    const palette = (): string => {
+      const style = getComputedStyle(drawn)
+      return `${style.getPropertyValue('--pele-surface')}|${style.getPropertyValue('--pele-bg')}`
+    }
+    let painted = palette()
+    const themeChange = new MutationObserver(() => {
+      const next = palette()
+      if (next !== painted) {
+        painted = next
+        readableMermaidLabels(drawn)
+      }
+    })
+    themeChange.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'data-code-editor-theme']
+    })
+    return () => themeChange.disconnect()
+  }, [svg])
+  return (
+    <div
+      ref={blockRef}
+      className="mermaid-block"
+      dangerouslySetInnerHTML={svg ? { __html: svg } : undefined}
+    />
+  )
 }
 
 function ExpandableDiagram({
@@ -167,6 +153,13 @@ function ExpandableDiagram({
 }): React.JSX.Element {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const label = translate('auto.components.editor.MermaidBlock.expand', 'Expand diagram')
+  const expand = (): void => {
+    const drawn =
+      buttonRef.current?.parentElement?.querySelector<SVGSVGElement>('.mermaid-block > svg')
+    if (drawn) {
+      onExpand(standaloneMermaidSvg(drawn))
+    }
+  }
   return (
     <div
       className="group/diagram relative cursor-zoom-in"
@@ -177,18 +170,19 @@ function ExpandableDiagram({
         }
         // Why: closing the viewer returns focus to whatever was focused when it opened.
         buttonRef.current?.focus({ preventScroll: true })
-        onExpand(diagram)
+        expand()
       }}
     >
-      <div className="mermaid-block" dangerouslySetInnerHTML={{ __html: diagram.svg }} />
+      <DrawnDiagram svg={diagram.svg} />
       <button
         ref={buttonRef}
         type="button"
+        data-quirky-export-hide="true"
         aria-label={label}
         title={label}
         onClick={(event) => {
           event.stopPropagation()
-          onExpand(diagram)
+          expand()
         }}
         className="absolute top-0 right-0 flex size-6 items-center justify-center rounded-md bg-background/80 text-muted-foreground transition-opacity hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none can-hover:opacity-0 can-hover:group-hover/diagram:opacity-100 can-hover:focus-visible:opacity-100"
       >

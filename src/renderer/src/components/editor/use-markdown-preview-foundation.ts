@@ -6,7 +6,7 @@ import {
   type MarkdownReviewNote
 } from '@/lib/markdown-review-notes'
 import type { MarkdownDocument } from '../../../../shared/filesystem-entry-types'
-import { createMarkdownDocumentIndex } from './markdown-doc-links'
+import { getMarkdownDocumentIndex } from './markdown-doc-links'
 import { exceedsMarkdownRichModeSizeLimit } from './markdown-rich-size-limit'
 import { previewHasAnnotationBlockKey } from './markdown-preview-annotation-shortcut'
 import { selectMarkdownTableOfContents } from './markdown-toc-visibility-gate'
@@ -60,7 +60,7 @@ export function useMarkdownPreviewFoundation({
     [renderedContent, showTableOfContents]
   )
   const markdownDocumentIndex = useMemo(
-    () => createMarkdownDocumentIndex(markdownDocuments),
+    () => getMarkdownDocumentIndex(markdownDocuments),
     [markdownDocuments]
   )
   const toggleableSourceFileId: string | null = sourceFileId ?? null

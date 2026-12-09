@@ -4,9 +4,12 @@ import { motionSafeScrollBehavior } from '@/hooks/usePrefersReducedMotion'
 
 // Why: duplicate headings need the same stateful suffixes as the preview
 // renderer (foo, foo-1, foo-2) or anchor links can jump to the wrong heading.
-export function scrollToAnchorInEditor(root: HTMLElement | null, anchor: string): void {
+export function scrollToAnchorInEditor(
+  root: HTMLElement | null,
+  anchor: string
+): HTMLElement | null {
   if (!root || !anchor) {
-    return
+    return null
   }
   let decoded = anchor
   try {
@@ -22,7 +25,8 @@ export function scrollToAnchorInEditor(root: HTMLElement | null, anchor: string)
         behavior: motionSafeScrollBehavior(),
         block: 'start'
       })
-      return
+      return heading
     }
   }
+  return null
 }

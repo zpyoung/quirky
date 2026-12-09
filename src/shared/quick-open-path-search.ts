@@ -57,7 +57,7 @@ export function isQuickOpenRemoteQueryTooLarge(query: string): boolean {
 // match a subset of a shorter term's files. Rescore just those instead of the whole listing.
 const lastMatches = new WeakMap<
   readonly QuickOpenIndexedFile[],
-  { terms: readonly string[]; matches: readonly QuickOpenIndexedFile[] }
+  { terms: readonly QuickOpenQueryTerm[]; matches: readonly QuickOpenIndexedFile[] }
 >()
 
 export function rankQuickOpenFiles(
@@ -87,12 +87,15 @@ export function rankQuickOpenFiles(
 }
 
 /** True when every earlier term is a prefix of some new term, so new matches are a subset. */
-function narrowsQuickOpenQuery(previous: readonly string[], next: readonly string[]): boolean {
-  return previous.every((text) => next.some((term) => term.startsWith(text)))
+function narrowsQuickOpenQuery(
+  previous: readonly QuickOpenQueryTerm[],
+  next: readonly QuickOpenQueryTerm[]
+): boolean {
+  return previous.every(({ text }) => next.some((term) => term.text.startsWith(text)))
 }
 
 export class QuickOpenPathRanker {
-  private readonly normalizedQuery: readonly string[] | null
+  private readonly normalizedQuery: readonly QuickOpenQueryTerm[] | null
   private readonly retained: QuickOpenRankedResult[] = []
   private inputIndex = 0
   private matchCount = 0
@@ -130,6 +133,8 @@ export class QuickOpenPathRanker {
   }
 }
 
+type QuickOpenQueryTerm = { text: string; withoutSeparators: string | undefined }
+
 export const NON_ASCII = /[\u0080-\u{10ffff}]/u
 
 // macOS often stores names decomposed (NFD) while keyboards type composed (NFC); recompose after
@@ -138,26 +143,36 @@ export function composeQuickOpenText(text: string): string {
   return NON_ASCII.test(text) ? text.normalize('NFC') : text
 }
 
-function normalizeQuickOpenQuery(query: string): readonly string[] {
+function normalizeQuickOpenQuery(query: string): readonly QuickOpenQueryTerm[] {
   const lowerQuery = composeQuickOpenText(query.trim().replace(/\\/g, '/').toLowerCase())
   // `./x` names the same file as `x` (compiler and grep output); a bare `./` keeps matching as typed.
-  return [...new Set(lowerQuery.split(/\s+/).map((term) => term.replace(/^(?:\.\/)+(?!$)/, '')))]
+  const terms = [
+    ...new Set(lowerQuery.split(/\s+/).map((term) => term.replace(/^(?:\.\/)+(?!$)/, '')))
+  ]
     .filter(Boolean)
     .sort()
+  return terms.map((text) => ({
+    text,
+    withoutSeparators:
+      text.includes('-') || text.includes('_') ? text.replace(/[-_]/g, '') : undefined
+  }))
 }
 
-function scoreQuickOpenTerms(terms: readonly string[], file: QuickOpenIndexedFile): number | null {
+function scoreQuickOpenTerms(
+  terms: readonly QuickOpenQueryTerm[],
+  file: QuickOpenIndexedFile
+): number | null {
   let score = 0
-  for (const term of terms) {
+  for (const { text: term, withoutSeparators } of terms) {
     let termScore = fuzzyMatchIndexedFile(term, file)
-    if (termScore === null && (term.includes('-') || term.includes('_'))) {
+    if (termScore === null && withoutSeparators !== undefined) {
       const filenameStart = file.lowerPath.lastIndexOf('/') + 1
       const parentStart = file.lowerPath.lastIndexOf('/', filenameStart - 2) + 1
       const fallback =
-        fuzzyMatchIndexedFile(term, file, true) ??
-        fuzzyMatchIndexedFile(term, file, true, filenameStart) ??
-        fuzzyMatchIndexedFile(term, file, true, parentStart) ??
-        (fuzzyMatchIndexedFile(term.replace(/[-_]/g, ''), file) === null
+        fuzzyMatchIndexedFile(term, file, withoutSeparators) ??
+        fuzzyMatchIndexedFile(term, file, withoutSeparators, filenameStart) ??
+        fuzzyMatchIndexedFile(term, file, withoutSeparators, parentStart) ??
+        (fuzzyMatchIndexedFile(withoutSeparators, file) === null
           ? null
           : matchQuickOpenSeparatorAlternatives(
               term,
@@ -207,9 +222,10 @@ function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexe
 function fuzzyMatchIndexedFile(
   query: string,
   file: QuickOpenIndexedFile,
-  equivalentSeparators = false,
+  queryWithoutSeparators?: string,
   searchStart = 0
 ): number | null {
+  const equivalentSeparators = queryWithoutSeparators !== undefined
   let qi = 0
   let score = 0
   let lastMatchIdx = -1
@@ -248,13 +264,10 @@ function fuzzyMatchIndexedFile(
     qi++
   }
 
-  if (qi < query.length) {
-    return null
-  }
   if (
     equivalentSeparators
       ? filenameContainsSeparatorVariant(file.lowerFilename, query) ||
-        file.lowerFilename.includes(query.replace(/[-_]/g, ''))
+        file.lowerFilename.includes(queryWithoutSeparators ?? query)
       : file.lowerFilename.includes(query)
   ) {
     score -= 100
