@@ -90,6 +90,9 @@ export function useChatFind(
 
   const open = useCallback(
     (returnFocusTo = rootRef.current?.ownerDocument.activeElement) => {
+      if (rootRef.current?.querySelector('[data-chat-subagent-sheet][data-state="open"]')) {
+        return
+      }
       // A mounted input means the bar is open: refocus it, keeping the current match.
       if (inputRef.current) {
         focusInput(inputRef.current)
@@ -136,6 +139,7 @@ export function useChatFind(
         event.defaultPrevented ||
         event.nativeEvent.isComposing ||
         event.keyCode === 229 ||
+        (event.target instanceof Element && event.target.closest('[data-chat-subagent-sheet]')) ||
         ownsEscape(event.target)
       ) {
         return
