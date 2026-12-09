@@ -146,7 +146,7 @@ describe('createTextMateTokensProvider', () => {
     ['Nim', loadNimTextMateGrammar, 'abcdefghij'.repeat(8000), 'proc greet() = discard'],
     ['Typst', loadTypstTextMateGrammar, '#let x = 12pt; *b* $x^2$ '.repeat(2000), '#let y = 2']
   ])(
-    'leaves a minified %s line and the lines after it plain instead of freezing',
+    'leaves a minified %s line plain and keeps highlighting the lines after it',
     async (_language, loadGrammar, longLine, nextLine) => {
       const provider = await createTextMateTokensProvider({ loadGrammar })
       const initial = provider.getInitialState()
@@ -157,13 +157,9 @@ describe('createTextMateTokensProvider', () => {
       // Untimed, these lines take tens of seconds; the length cap skips them outright.
       expect(performance.now() - started).toBeLessThan(1000)
       expect(long.tokens).toHaveLength(1)
-      expect(next.tokens).toHaveLength(1)
-      expect(next.tokens[0].scopes).toBe(long.tokens[0].scopes)
-      expect(next.endState.equals(long.endState)).toBe(true)
-      // Shortening the line recolors from the state before it, so the plain tail re-tokenizes.
-      const shortened = provider.tokenize(nextLine, initial)
-      expect(shortened.tokens.length).toBeGreaterThan(1)
-      expect(shortened.endState.equals(long.endState)).toBe(false)
+      expect(next.tokens.length).toBeGreaterThan(1)
+      // The skipped line keeps the state before it, so the next line colors as if it were first.
+      expect(next.endState.equals(provider.tokenize(nextLine, initial).endState)).toBe(true)
     }
   )
 })
