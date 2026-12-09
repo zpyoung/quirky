@@ -28,6 +28,7 @@ type AgentTerminalDialogProps = {
   /** Focus the agent's pane. The pop-out relays over IPC; the in-window host
    *  activates the worktree/pane locally. */
   onReveal: (args: AgentRevealArgs) => void
+  actions?: React.ReactNode
 }
 
 type AgentTerminalFrameProps = Omit<AgentTerminalDialogProps, 'card'> & {
@@ -41,7 +42,8 @@ function AgentTerminalFrame({
   title,
   previewClassName,
   onOpenChange,
-  onReveal
+  onReveal,
+  actions
 }: AgentTerminalFrameProps): React.JSX.Element {
   const agentIdentity = resolveCardAgentIdentity(card)
   const reveal = (): void => {
@@ -89,6 +91,7 @@ function AgentTerminalFrame({
         </div>
       )}
       <div className="flex shrink-0 items-center gap-1.5 px-2.5 py-1.5">
+        {actions}
         <Button type="button" variant="outline" size="xs" className="ml-auto" onClick={reveal}>
           <SquareArrowOutUpRight className="size-3" />
           {translate('dashboardPopout.terminal.focusWorktree', 'Open worktree')}
@@ -108,7 +111,8 @@ function AgentTerminalFrame({
 export function AgentTerminalDialog({
   card,
   onOpenChange,
-  onReveal
+  onReveal,
+  actions
 }: AgentTerminalDialogProps): React.JSX.Element {
   return (
     <Dialog open={card !== null} onOpenChange={onOpenChange}>
@@ -147,6 +151,7 @@ export function AgentTerminalDialog({
             }
             onOpenChange={onOpenChange}
             onReveal={onReveal}
+            actions={actions}
           />
         </DialogContent>
       ) : null}

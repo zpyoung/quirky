@@ -55,6 +55,7 @@ type AgentLaunchPickerProps = {
   value: AgentLaunchPick
   onValueChange: (pick: AgentLaunchPick) => void
   agents?: readonly AgentCatalogEntry[]
+  detectedAgents?: readonly TuiAgent[]
   target?: AgentDetectionTarget | null
   worktreeId?: string | null
   defaultAgent?: DefaultAgent
@@ -89,6 +90,7 @@ export default function AgentLaunchPicker({
   value,
   onValueChange,
   agents,
+  detectedAgents,
   target: requestedTarget,
   worktreeId,
   defaultAgent,
@@ -117,7 +119,7 @@ export default function AgentLaunchPicker({
   const [savingDefault, setSavingDefault] = useState(false)
   const workspaceTarget = useAgentDetectionTargetForWorktree(worktreeId ?? null)
   const target = requestedTarget === undefined ? workspaceTarget : requestedTarget
-  const host = useAgentLaunchPickerHost(target, open, allowChat, agents)
+  const host = useAgentLaunchPickerHost(target, open, allowChat, agents, detectedAgents)
   const [scope, setScope] = useState(host.scope)
   if (scope !== host.scope) {
     setScope(host.scope)

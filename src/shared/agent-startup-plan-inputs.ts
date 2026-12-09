@@ -59,10 +59,11 @@ export function resolveAgentStartupPlanInputs(args: {
 }): AgentStartupPlanInputs {
   const { agent, settings, platform, isRemote, sessionOptions: explicit } = args
   const configured = isRemote ? undefined : settings.agentLaunchDefaults?.[agent]
+  const model = configured?.model
   const useConfigured =
-    configured?.model && (explicit?.model === undefined || explicit.model === configured.model)
-  const sessionOptions = useConfigured
-    ? { ...configured.optionValues, model: configured.model, ...explicit }
+    model !== undefined && (explicit?.model === undefined || explicit.model === model)
+  const sessionOptions: Record<string, SessionOptionValue> | undefined = useConfigured
+    ? { ...configured?.optionValues, model, ...explicit }
     : explicit
   // A per-launch override wins over the Settings default; `null` is "no arguments", so this
   // tests for absence rather than falsiness.

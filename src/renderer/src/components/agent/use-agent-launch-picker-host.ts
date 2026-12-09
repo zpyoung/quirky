@@ -39,7 +39,8 @@ export function useAgentLaunchPickerHost(
   target: AgentDetectionTarget | null | undefined,
   open: boolean,
   allowChat: boolean,
-  agents: readonly AgentCatalogEntry[] | undefined
+  agents: readonly AgentCatalogEntry[] | undefined,
+  detectedAgents?: readonly TuiAgent[]
 ) {
   const environmentId = target?.kind === 'runtime' ? target.environmentId : null
   const connectionId = target?.kind === 'ssh' ? target.connectionId : null
@@ -70,7 +71,9 @@ export function useAgentLaunchPickerHost(
     environmentId !== null ? runtimeTarget : null,
     AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
   )
-  const { detectedIds, needsServerUpdate, refresh: refreshDetection } = useDetectedAgents(target)
+  const detection = useDetectedAgents(detectedAgents ? undefined : target)
+  const detectedIds = detectedAgents ?? detection.detectedIds
+  const { needsServerUpdate, refresh: refreshDetection } = detection
   const localSettings = useAppStore((s) => s.settings)
   const [paired, setPaired] = useState<{
     owner: NonNullable<typeof owner>

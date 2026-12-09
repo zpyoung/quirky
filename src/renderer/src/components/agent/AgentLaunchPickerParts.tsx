@@ -22,7 +22,6 @@ import {
   type PickerModeRow
 } from '../../../../shared/native-chat-picker-rules'
 import type { SessionOptionValue } from '../../../../shared/native-chat-session-options'
-import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentLaunchPick } from './AgentLaunchPicker'
 import type { LaunchModelState } from './agent-launch-picker-models'
 
