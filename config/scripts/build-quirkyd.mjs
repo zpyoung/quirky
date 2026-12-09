@@ -6,7 +6,7 @@ import {
   buildQuirkydEntry,
   buildQuirkydCli,
   buildQuirkydLauncher,
-  externalNativeAddons,
+  QUIRKYD_BUNDLE_PLUGINS,
   QUIRKYD_EXTERNAL_MODULES,
   QUIRKYD_CHILD_ENTRY_POINTS,
   QUIRKYD_COMMONJS_MODULE_OPTIONS,
@@ -216,7 +216,7 @@ function buildForkedChild(entryPoint, outfile) {
     format: 'cjs',
     outfile,
     external: QUIRKYD_EXTERNAL_MODULES,
-    plugins: [externalNativeAddons],
+    plugins: QUIRKYD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
@@ -281,6 +281,9 @@ const electronImporters = collectImporters(
   (specifier) => specifier === 'electron' || specifier.startsWith('electron/')
 )
 const sqliteImporters = collectImporters(metafiles, (specifier) => specifier === 'node:sqlite')
+const umdInputs = metafiles.flatMap((metafile) =>
+  Object.keys(metafile.inputs).filter((file) => /[\\/]lib[\\/]umd[\\/]/.test(file))
+)
 
 const graphErrors = []
 if (electronImporters.size > 0) {
@@ -293,6 +296,13 @@ if (electronImporters.size > 0) {
 if (sqliteImporters.size > 0) {
   graphErrors.push(
     `${sqliteImporters.size} module(s) in the bundle import node:sqlite:\n${[...sqliteImporters]
+      .map((file) => `  - ${file}`)
+      .join('\n')}`
+  )
+}
+if (umdInputs.length > 0) {
+  graphErrors.push(
+    `${umdInputs.length} UMD module(s) in the bundle; resolve their ESM build in QUIRKYD_BUNDLE_PLUGINS:\n${umdInputs
       .map((file) => `  - ${file}`)
       .join('\n')}`
   )

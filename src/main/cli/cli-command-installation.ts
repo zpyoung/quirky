@@ -8,6 +8,7 @@ import {
   hasSameIdentity,
   hasSameSnapshot,
   inspectStableCommand,
+  isSameDirectoryEntry,
   isUnreadableSymlink,
   quarantineCommandPath,
   readEntrySnapshot,
@@ -22,6 +23,9 @@ export class CliCommandInstallation extends CliCommandInspection {
     const launcherPath = status.launcherPath
     if (!commandPath || !launcherPath || status.state === 'installed') {
       return
+    }
+    if (await isSameDirectoryEntry(commandPath, launcherPath)) {
+      throw new Error(`Refusing to register ${commandPath} as a link to itself.`)
     }
 
     const inspected = await this.inspectStableSymlink(commandPath, launcherPath)

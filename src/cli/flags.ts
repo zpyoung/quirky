@@ -37,6 +37,21 @@ export function getOptionalStringFlag(
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
+export function getPresentStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string,
+  options: { allowEmpty?: boolean } = {}
+): string | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const value = flags.get(name)
+  if (typeof value === 'string' && (options.allowEmpty || value.length > 0)) {
+    return value
+  }
+  throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+}
+
 /**
  * A valued flag whose value the shell (or a missing variable) ate parses as `true`. Dropping it
  * silently mints a fresh mutation identity and can deliver a prompt twice (#15180), so every

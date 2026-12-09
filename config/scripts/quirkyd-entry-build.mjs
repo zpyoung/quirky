@@ -62,6 +62,8 @@ const jsoncParserEsm = {
   }
 }
 
+export const QUIRKYD_BUNDLE_PLUGINS = [jsoncParserEsm, externalNativeAddons]
+
 export function buildQuirkydEntry(outfile) {
   return build({
     ...QUIRKYD_COMMONJS_MODULE_OPTIONS,
@@ -72,7 +74,7 @@ export function buildQuirkydEntry(outfile) {
     format: 'cjs',
     outfile,
     external: QUIRKYD_EXTERNAL_MODULES,
-    plugins: [jsoncParserEsm, externalNativeAddons],
+    plugins: QUIRKYD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
@@ -92,6 +94,7 @@ export function buildQuirkydCli(outfile) {
     target: 'node18',
     format: 'cjs',
     outfile,
+    plugins: QUIRKYD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
