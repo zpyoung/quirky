@@ -12,9 +12,7 @@ import { assertRateLimitBudget } from './../lookup/pr-lookup-rate-limit'
 import {
   PR_CHECKS_ROLLUP_QUERY,
   type GraphQLPRChecksResponse,
-  type RestCheckRun,
-  type RestCommitStatus,
-  type RestCheckSuite
+  type RestCommitStatus
 } from './pr-checks-graphql-query'
 import {
   mapRestCheckRun,
@@ -24,6 +22,7 @@ import {
   getPendingApprovalCheckSuiteUrl
 } from './pr-checks-response-mapping'
 import { parseActionsRunId } from './check-detail-field-mapping'
+import { readRestCheckRuns, readRestCheckSuites } from './actions-jobs-as-checks'
 export async function getPRChecksViaRestFallback(
   ownerRepo: GitHubApiRepository,
   headSha: string | undefined,
@@ -44,19 +43,9 @@ export async function getPRChecksViaRestFallback(
   try {
     const cacheArgs = noCache ? [] : ['--cache', '60s']
     const encodedHeadSha = encodeURIComponent(headSha)
-    const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        ...cacheArgs,
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/commits/${encodedHeadSha}/check-runs?per_page=100`
-      ],
-      ghOptions
-    )
-    noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
-    const checkRunData = JSON.parse(stdout) as {
-      check_runs?: RestCheckRun[]
-    }
-    const checkRuns = (checkRunData.check_runs ?? []).map(mapRestCheckRun)
+    const checkRuns = (
+      await readRestCheckRuns(ownerRepo, encodedHeadSha, ghOptions, cacheArgs)
+    ).map(mapRestCheckRun)
     const checkRunNames = new Set(checkRuns.map((check) => check.name))
 
     let legacyStatuses: PRCheckDetail[] = []
@@ -83,19 +72,8 @@ export async function getPRChecksViaRestFallback(
 
     let pendingApprovalChecks: PRCheckDetail[] = []
     try {
-      const suitesResult = await ghExecFileAsync(
-        [
-          'api',
-          ...cacheArgs,
-          `repos/${ownerRepo.owner}/${ownerRepo.repo}/commits/${encodedHeadSha}/check-suites?per_page=100`
-        ],
-        ghOptions
-      )
-      noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
-      const suitesData = JSON.parse(suitesResult.stdout) as {
-        check_suites?: RestCheckSuite[]
-      }
-      pendingApprovalChecks = (suitesData.check_suites ?? [])
+      const checkSuites = await readRestCheckSuites(ownerRepo, encodedHeadSha, ghOptions, cacheArgs)
+      pendingApprovalChecks = checkSuites
         .filter((suite) => suite.conclusion?.toLowerCase() === 'action_required')
         .map((suite, index) => ({
           name: getPendingApprovalCheckSuiteName(suite, headSha, index),
