@@ -1,7 +1,8 @@
 import React from 'react'
-import { CircleX } from 'lucide-react'
+import { CircleX, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 
 export function SidebarWorktreeListEmptyState({
   hasFilters,
@@ -10,6 +11,7 @@ export function SidebarWorktreeListEmptyState({
   hasFilters: boolean
   onClearFilters: () => void
 }): React.JSX.Element {
+  const discovering = useAppStore((state) => state.startupWorktreeRefreshCompleted === false)
   return (
     <div
       data-worktree-sidebar-container
@@ -19,9 +21,22 @@ export function SidebarWorktreeListEmptyState({
       <div className="worktree-sidebar-scrollbar flex h-full flex-col overflow-y-auto overflow-x-hidden pl-1 scrollbar-sleek pt-px">
         <div className="flex flex-col items-center gap-2 px-4 py-6 text-center text-[11px] text-muted-foreground">
           <span>
-            {translate('auto.components.sidebar.WorktreeList.b7acbf038b', 'No workspaces found')}
+            {discovering ? (
+              <span role="status" className="inline-flex items-center gap-2">
+                <Loader2
+                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                {translate(
+                  'auto.components.sidebar.WorktreeList.discovering',
+                  'Discovering workspaces…'
+                )}
+              </span>
+            ) : (
+              translate('auto.components.sidebar.WorktreeList.b7acbf038b', 'No workspaces found')
+            )}
           </span>
-          {hasFilters && (
+          {!discovering && hasFilters && (
             <Button
               variant="secondary"
               size="xs"

@@ -1,6 +1,7 @@
 import React from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -58,58 +59,65 @@ export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JS
     `Failure: ${reason}`
   ].join('\n')
   return (
-    <TooltipProvider disableHoverableContent={false}>
-      <Tooltip delayDuration={400}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            data-repo-header-action=""
-            className={cn(
-              'inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] text-destructive',
-              pending && 'opacity-60'
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          data-repo-header-action=""
+          className={cn(
+            'inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] text-destructive',
+            pending && 'opacity-60'
+          )}
+          aria-label={title}
+          onKeyDown={stopRepoHeaderKeyboardToggle}
+          onPointerDown={handleRepoHeaderActionPointerDown}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <TriangleAlert className="size-3.5" aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="bottom" align="end" sideOffset={6} className="w-72 text-xs">
+        <div className="space-y-1">
+          <div className="font-medium">{title}</div>
+          <pre className="scrollbar-sleek max-h-36 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs text-muted-foreground">
+            {failureMessage}
+          </pre>
+          <div className="text-muted-foreground">
+            {translate(
+              'auto.components.sidebar.RepoScanUnavailableIndicator.retained',
+              'Existing worktrees are kept until a scan succeeds.'
             )}
-            aria-label={`${title}. ${retryLabel}`}
-            aria-busy={pending}
-            disabled={pending}
-            onKeyDown={stopRepoHeaderKeyboardToggle}
-            onPointerDown={handleRepoHeaderActionPointerDown}
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              setPending(true)
-              void fetchWorktrees(repo.id, {
-                executionHostId
-              }).finally(() => setPending(false))
-            }}
-          >
-            <TriangleAlert className="size-3.5" aria-hidden="true" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6} className="pointer-events-auto max-w-72">
-          <div className="space-y-1">
-            <div className="font-medium">{title}</div>
-            <div className="break-words text-muted-foreground">{failureMessage}</div>
-            <div className="text-muted-foreground">
-              {translate(
-                'auto.components.sidebar.RepoScanUnavailableIndicator.retained',
-                'Existing worktrees are kept until a scan succeeds. Click the warning icon to retry.'
-              )}
-            </div>
-            <div className="flex items-center justify-start gap-3 border-t border-border/60 pt-1">
-              <button
-                type="button"
-                className="text-xs underline"
-                onClick={() => void window.api.ui.writeClipboardText(diagnosticText)}
-              >
-                {translate(
-                  'auto.components.sidebar.RepoScanUnavailableIndicator.copyDiagnostics',
-                  'Copy diagnostics'
-                )}
-              </button>
-            </div>
           </div>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+          <div className="flex items-center justify-start gap-3 border-t border-border/60 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={pending}
+              aria-busy={pending}
+              onClick={() => {
+                setPending(true)
+                void fetchWorktrees(repo.id, { executionHostId }).finally(() => setPending(false))
+              }}
+            >
+              {retryLabel}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => void window.api.ui.writeClipboardText(diagnosticText)}
+            >
+              {translate(
+                'auto.components.sidebar.RepoScanUnavailableIndicator.copyDiagnostics',
+                'Copy diagnostics'
+              )}
+            </Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }

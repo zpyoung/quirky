@@ -48,14 +48,15 @@ describe('WorkspaceCleanupConfirmStopAgents', () => {
     act(() =>
       root.render(
         <WorkspaceCleanupConfirmStopAgents
-          candidates={candidates}
+          request={{ candidates, unverifiedCandidate: null }}
+          activeGroup="nothing-local"
           onBack={onBack}
           onConfirm={onConfirm}
         />
       )
     )
 
-    expect(container.textContent).toContain('Stop these agents?')
+    expect(container.textContent).toContain('2 workspaces')
     expect(container.textContent).toContain("Deleting will stop these agents' current work.")
     for (const candidate of candidates) {
       expect(
@@ -66,26 +67,30 @@ describe('WorkspaceCleanupConfirmStopAgents', () => {
     }
     const buttons = [...container.querySelectorAll('button')]
     act(() => buttons.find((button) => button.textContent === 'Back')?.click())
-    act(() => buttons.find((button) => button.textContent === 'Stop agents and delete')?.click())
+    act(() => buttons.find((button) => button.textContent === 'Delete')?.click())
     expect(onBack).toHaveBeenCalledTimes(1)
     expect(onConfirm).toHaveBeenCalledTimes(1)
   })
 
-  it('reuses the close-terminal wording for a single agent', () => {
+  it('reuses the singular wording for a single agent', () => {
     act(() =>
       root.render(
         <WorkspaceCleanupConfirmStopAgents
-          candidates={[makeFacetCandidate({ worktreeId: 'repo-1::/b', displayName: 'b' })]}
+          request={{
+            candidates: [makeFacetCandidate({ worktreeId: 'repo-1::/b', displayName: 'b' })],
+            unverifiedCandidate: null
+          }}
+          activeGroup="nothing-local"
           onBack={vi.fn()}
           onConfirm={vi.fn()}
         />
       )
     )
 
-    expect(container.textContent).toContain('Stop this agent?')
+    expect(container.textContent).toContain('1 workspace')
     expect(container.textContent).toContain("Deleting will stop the agent's current work.")
     expect([...container.querySelectorAll('button')].map((button) => button.textContent)).toContain(
-      'Stop agent and delete'
+      'Delete'
     )
   })
 })

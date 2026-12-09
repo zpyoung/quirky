@@ -13,6 +13,7 @@ export function getWorktreeRemovalOptionsKey(
     | 'force'
     | 'allowUnverifiedPtyStop'
     | 'skipArchive'
+    | 'approvedArchiveHash'
     | 'approvedFolderArchiveHash'
     | 'allowFailedArchiveHook'
     | 'approvedNestedWorktrees'
@@ -32,8 +33,7 @@ export function getWorktreeRemovalOptionsKey(
     args.approvedNestedWorktrees || args.expectedCheckout
       ? `:${JSON.stringify([args.approvedNestedWorktrees, args.expectedCheckout])}`
       : ''
-  const approval = args.approvedFolderArchiveHash ? `:${args.approvedFolderArchiveHash}` : ''
-  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}${checkoutKey}${approval}`
+  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}:${args.approvedArchiveHash ?? 'legacy'}:${args.approvedFolderArchiveHash ?? ''}${checkoutKey}`
 }
 
 export function getWorktreeRemovalInFlightKey(

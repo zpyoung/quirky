@@ -270,7 +270,8 @@ describe('deep-link resolution', () => {
     const map = buildRepoIdToHostSelection(projects)
     expect(map.get('remote-9')).toEqual({
       selectionKey: projects[0].selectionKey,
-      hostId: 'runtime:home-mac'
+      hostId: 'runtime:home-mac',
+      setupId: projects[0].setups.find((setup) => setup.repoId === 'remote-9')?.id
     })
   })
 
@@ -363,14 +364,14 @@ describe('deep-link resolution', () => {
       path: '/jump/repo'
     })
     const sameHubProjects = buildSettingsProjectList([directRepo, jumpRepo])
-    const jumpSetup = sameHubProjects[0].setups.find((setup) => setup.repoId === 'jump-repo')
+    const jumpSelection = buildRepoIdToHostSelection(sameHubProjects).get('jump-repo')
 
     expect(
       getSettingsProjectHostRepo(
         sameHubProjects[0],
         [directRepo, jumpRepo],
-        'runtime:home-mac',
-        jumpSetup?.id
+        jumpSelection?.hostId,
+        jumpSelection?.setupId
       )?.path
     ).toBe('/jump/repo')
   })

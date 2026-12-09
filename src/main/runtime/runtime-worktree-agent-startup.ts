@@ -171,23 +171,24 @@ export function buildWorktreeStartupForAgent(
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
+  const base = resolveAgentStartupPlanInputs({
+    agent,
+    settings,
+    platform,
+    shell,
+    isRemote: repoIsRemote(repo),
+    ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
+    ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
+    sessionOptions: launchOverrides
+      ? agentLaunchOverridesToSessionOptionValues(launchOverrides)
+      : environment.toSessionOptions(environment.launchPreferences)
+  })
   const planInputs = {
-    ...resolveAgentStartupPlanInputs({
-      agent,
-      settings,
-      platform,
-      shell,
-      isRemote: repoIsRemote(repo),
-      ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
-      ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
-      sessionOptions: launchOverrides
-        ? agentLaunchOverridesToSessionOptionValues(launchOverrides)
-        : environment.toSessionOptions(environment.launchPreferences)
-    }),
+    ...base,
     includeSessionOptionCatalogDefaults:
       launchOverrides || environment.launchPreferences?.optionValues !== undefined
         ? false
-        : undefined
+        : base.includeSessionOptionCatalogDefaults
   }
   const prompt = environment.prompt ?? ''
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>

@@ -267,7 +267,8 @@ export async function createLocalWatcher(
   rootPath: string,
   signal?: AbortSignal,
   /** Receives the listeners of a root the crash fuse dropped, so they can rewatch after the cooldown. */
-  onCrashFuseFailure?: (listeners: WatchedRoot['listeners']) => void
+  onCrashFuseFailure?: (listeners: WatchedRoot['listeners']) => void,
+  onRootDeleted?: (listeners: Map<number, Electron.WebContents>) => void
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
     subscription: null!,
@@ -319,6 +320,9 @@ export async function createLocalWatcher(
             if (isWatcherCrashFuseFailure(err)) {
               onCrashFuseFailure?.(root.listeners)
             }
+          }
+          if (err.message === 'File watcher root was deleted') {
+            onRootDeleted?.(root.listeners)
           }
           return
         }

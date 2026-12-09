@@ -13,6 +13,8 @@ import { getFolderWorkspaceRootId } from '../folder-workspace-model'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import { removeWorktreeMetadataAndTransientState } from './worktree-removal-ownership'
 import { teardownStops } from '../../../runtime/owned-session-teardown-policy'
+import { removeFolderWorkspaceSetupRunner } from '../../../folder-workspace-hooks'
+import { resolveWorktreeRemovalMetadata } from '../../../worktree-removal-repo-owner'
 import { runApprovedFolderArchiveHook } from '../../../folder-archive-hook'
 
 export async function removeFolderWorkspace(
@@ -27,11 +29,18 @@ export async function removeFolderWorkspace(
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
   const ownerHost = parseExecutionHostId(removalHostId)
-  const archiveHookOverride = await runApprovedFolderArchiveHook(
+  const meta = resolveWorktreeRemovalMetadata(store, repo.id, args.worktreeId, removalHostId)
+  const archive = await runApprovedFolderArchiveHook({
     repo,
-    args.skipArchive ? undefined : args.approvedFolderArchiveHash,
-    args.allowFailedArchiveHook === true
-  )
+    workspace: {
+      id: args.worktreeId,
+      name: meta?.displayName ?? repo.displayName,
+      path: repo.path,
+      portBlock: meta?.portBlock
+    },
+    approvedHash: args.skipArchive ? undefined : args.approvedFolderArchiveHash,
+    allowFailure: args.allowFailedArchiveHook
+  })
   // Why: folder workspaces share one root, so there's no Git remove step to close shells; sweep PTYs before dropping metadata.
   await withWorktreeRemoveStageSpan('pty_sweep', 'folder', async () => {
     // Folder projects can be SSH-backed, so fence the sweep to the owning host exactly
@@ -56,6 +65,7 @@ export async function removeFolderWorkspace(
       console.warn(`[worktree-teardown] failed for ${args.worktreeId}:`, err)
     })
   })
+  await removeFolderWorkspaceSetupRunner(args.worktreeId)
   await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {
     removeWorktreeMetadataAndTransientState(
       { store, runtime, entryPoint: 'folder-removal' },
@@ -68,5 +78,5 @@ export async function removeFolderWorkspace(
     preservedBranchCleanupScopeKey({ worktreeId: args.worktreeId, hostId: removalHostId })
   )
   notifyWorktreesChanged(mainWindow, repoId)
-  return archiveHookOverride ? { archiveHookOverride } : {}
+  return archive
 }

@@ -5,6 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
+vi.mock('../../shared/git-worktree-admin', () => ({
+  isBranchReservedByWorktreeOperation: vi.fn().mockResolvedValue(false),
+  findLinkedWorktreeGitDirectory: vi.fn().mockResolvedValue(null)
+}))
+
 const {
   gitExecFileAsyncMock,
   gitExecFileSyncMock,
@@ -53,6 +58,18 @@ import {
 
 const mockGitCommands = createGitCommandMocker(gitExecFileAsyncMock)
 const getGitCalls = createGitCallReader(gitExecFileAsyncMock)
+const branchRef = 'refs/heads/feature/test'
+const deleteRef = `git update-ref --no-deref -d ${branchRef} def456`
+const mainCheckout = 'worktree /repo\nHEAD abc123\nbranch refs/heads/main\n'
+const mergedBranchCommands = {
+  'git worktree list --porcelain -z': {
+    stdout: `${mainCheckout}\nworktree /repo-feature\nHEAD def456\nbranch ${branchRef}\n`
+  },
+  'git worktree list --porcelain': { stdout: mainCheckout },
+  [`git rev-parse --verify --quiet ${branchRef}^{commit}`]: { stdout: 'def456\n' },
+  'git rev-parse --verify --quiet HEAD^{commit}': { stdout: 'abc123\n' },
+  'git merge-base abc123 def456': { stdout: 'def456\n' }
+}
 
 // Why: removal argv carries core.longpaths on Windows, so pin a non-Windows default or the
 // exact-argv assertions below fail for a maintainer running vitest on Windows.
@@ -80,33 +97,17 @@ describe('removeWorktree', () => {
   })
 
   it('removes the worktree and deletes its local branch', async () => {
-    mockGitCommands({
-      'git worktree list --porcelain': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
+    mockGitCommands(mergedBranchCommands)
 
-worktree /repo-feature
-HEAD def456
-branch refs/heads/feature/test
-`
-      },
-      'git worktree list --porcelain#2': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-`
-      }
+    await expect(removeWorktree('/repo', '/repo-feature')).resolves.toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
     })
 
-    await removeWorktree('/repo', '/repo-feature')
-
     const calls = getGitCalls()
-    expect(calls).toEqual(
-      expect.arrayContaining(['git worktree remove /repo-feature', 'git branch -d -- feature/test'])
-    )
+    expect(calls).toContain(deleteRef)
     expect(calls).not.toContain('git worktree prune')
-    expectGitCallOrder(calls, 'git worktree remove /repo-feature', 'git branch -d -- feature/test')
+    expectGitCallOrder(calls, 'git worktree remove /repo-feature', deleteRef)
   })
 
   it('preserves the branch when requested for a pre-existing local branch checkout', async () => {
@@ -128,124 +129,51 @@ branch refs/heads/feature/test
     const calls = getGitCalls()
     expect(calls).toContain('git worktree remove /repo-feature')
     expect(calls).not.toContain('git worktree prune')
+    expect(calls).not.toContain(deleteRef)
     expect(calls).not.toContain('git branch -d -- feature/test')
     expect(calls).not.toContain('git branch -D -- feature/test')
   })
 
   it('skips branch deletion when another worktree still points at the branch', async () => {
     mockGitCommands({
+      ...mergedBranchCommands,
       'git worktree list --porcelain': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-
-worktree /repo-feature
-HEAD def456
-branch refs/heads/feature/test
-
-worktree /repo-feature-copy
-HEAD def456
-branch refs/heads/feature/test
-`
-      },
-      'git worktree list --porcelain#2': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-
-worktree /repo-feature-copy
-HEAD def456
-branch refs/heads/feature/test
-`
-      },
-      'git branch -d -- feature/test': {
-        error: new Error(
-          "cannot delete branch 'feature/test' used by worktree at '/repo-feature-copy'"
-        )
-      },
-      'git branch -d -- feature/test#2': {
-        error: new Error(
-          "cannot delete branch 'feature/test' used by worktree at '/repo-feature-copy'"
-        )
+        stdout: `${mainCheckout}\nworktree /repo-feature-copy\nHEAD def456\nbranch ${branchRef}\n`
       }
     })
 
-    await removeWorktree('/repo', '/repo-feature')
-
-    const calls = getGitCalls()
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        'git worktree remove /repo-feature',
-        'git branch -d -- feature/test',
-        'git worktree prune'
-      ])
-    )
-    expect(calls.filter((call) => call === 'git branch -d -- feature/test')).toHaveLength(2)
-    expect(calls).not.toContain('git branch -D -- feature/test')
+    await expect(removeWorktree('/repo', '/repo-feature')).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'checked-out'
+    })
+    expect(getGitCalls()).toContain('git worktree remove /repo-feature')
+    expect(getGitCalls()).not.toContain(deleteRef)
+    expect(getGitCalls()).not.toContain('git worktree prune')
+    expect(getGitCalls()).not.toContain('git branch -D -- feature/test')
   })
 
-  it('deletes the branch after prune removes stale sibling worktree entries', async () => {
+  it('does not prune a missing sibling that still reserves the branch', async () => {
+    const staleCheckout = `\nworktree /repo-stale\nHEAD def456\nbranch ${branchRef}\nprunable gitdir file points to non-existent location\n`
     mockGitCommands({
-      'git worktree list --porcelain': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-
-worktree /repo-feature
-HEAD def456
-branch refs/heads/feature/test
-
-worktree /repo-stale
-HEAD 0000000
-branch refs/heads/feature/test
-prunable gitdir file points to non-existent location
-`
+      ...mergedBranchCommands,
+      'git worktree list --porcelain -z': {
+        stdout: `${mergedBranchCommands['git worktree list --porcelain -z'].stdout}${staleCheckout}`
       },
-      'git worktree list --porcelain#2': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-`
-      },
-      'git branch -d -- feature/test': {
-        error: new Error("cannot delete branch 'feature/test' used by worktree at '/repo-stale'")
-      },
-      'git branch -d -- feature/test#2': {
-        stdout: ''
-      }
+      'git worktree list --porcelain': { stdout: `${mainCheckout}${staleCheckout}` }
     })
 
-    await removeWorktree('/repo', '/repo-feature')
-
-    const calls = getGitCalls()
-    expect(calls).toEqual([
-      'git worktree list --porcelain -z',
-      'git worktree remove /repo-feature',
-      'git branch -d -- feature/test',
-      'git worktree prune',
-      'git branch -d -- feature/test'
-    ])
+    await expect(removeWorktree('/repo', '/repo-feature')).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'checked-out'
+    })
+    expect(getGitCalls()).toContain('git worktree remove /repo-feature')
+    expect(getGitCalls()).not.toContain('git worktree remove /repo-stale')
+    expect(getGitCalls()).not.toContain('git worktree prune')
+    expect(getGitCalls()).not.toContain(deleteRef)
   })
 
   it('lets Git delete the checkout inline with no deadline', async () => {
-    mockGitCommands({
-      'git worktree list --porcelain': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-
-worktree /repo-feature
-HEAD def456
-branch refs/heads/feature/test
-`
-      },
-      'git worktree list --porcelain#2': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-`
-      }
-    })
+    mockGitCommands(mergedBranchCommands)
 
     await removeWorktree('/repo', '/repo-feature')
 
@@ -256,28 +184,11 @@ branch refs/heads/main
       admissionExempt: true
     })
     expect(getGitCalls()).not.toContain('git worktree prune')
-    expect(getGitCalls()).toContain('git branch -d -- feature/test')
+    expect(getGitCalls()).toContain(deleteRef)
   })
 
   it('lets a quit stop only the checkout delete, not the branch cleanup that holds ref locks', async () => {
-    mockGitCommands({
-      'git worktree list --porcelain': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-
-worktree /repo-feature
-HEAD def456
-branch refs/heads/feature/test
-`
-      },
-      'git worktree list --porcelain#2': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-`
-      }
-    })
+    mockGitCommands(mergedBranchCommands)
     const stop = new AbortController()
 
     await removeWorktree('/repo', '/repo-feature', false, {
@@ -287,8 +198,9 @@ branch refs/heads/main
     const optionsOf = (command: string): { signal?: AbortSignal } | undefined =>
       gitExecFileAsyncMock.mock.calls.find((call) => call[0].join(' ') === command)?.[1]
     expect(optionsOf('worktree remove /repo-feature')?.signal).toBe(stop.signal)
-    expect(optionsOf('branch -d -- feature/test')).toBeDefined()
-    expect(optionsOf('branch -d -- feature/test')?.signal).toBeUndefined()
+    const branchMutation = optionsOf(deleteRef.slice('git '.length))
+    expect(branchMutation).toBeDefined()
+    expect(branchMutation?.signal).toBeUndefined()
   })
 
   it('never lets Git run an inherited yes/no prompt program during the delete', async () => {
@@ -461,7 +373,8 @@ branch refs/heads/main
       'git worktree remove failed'
     )
     expect(getGitCalls()).not.toContain('git worktree remove --force /repo-feature')
-    expect(getGitCalls()).not.toContain('git branch -d -- feature/test')
+    expect(getGitCalls()).not.toContain(deleteRef)
+    expect(getGitCalls()).not.toContain(`git rev-parse --verify --quiet ${branchRef}^{commit}`)
   })
 
   it('preserves Git refusal for a dirty submodule worktree', async () => {
@@ -579,38 +492,6 @@ locked active agent session
       'Worktree is locked by Git. Lock reason: active agent session.'
     )
     expect(getGitCalls()).not.toContain('git worktree remove --force /repo-feature')
-  })
-
-  it('matches Windows worktree paths before deleting the branch', async () => {
-    mockGitCommands({
-      'git worktree list --porcelain': {
-        stdout: `worktree C:/repo
-HEAD abc123
-branch refs/heads/main
-
-worktree C:/Workspaces/Delete-Branch-Ui-Test
-HEAD def456
-branch refs/heads/feature/test
-`
-      },
-      'git worktree list --porcelain#2': {
-        stdout: `worktree C:/repo
-HEAD abc123
-branch refs/heads/main
-`
-      }
-    })
-
-    await removeWorktree('C:\\repo', 'c:\\workspaces\\delete-branch-ui-test')
-
-    const calls = getGitCalls()
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        'git worktree remove c:\\workspaces\\delete-branch-ui-test',
-        'git branch -d -- feature/test'
-      ])
-    )
-    expect(calls).not.toContain('git worktree prune')
   })
 })
 

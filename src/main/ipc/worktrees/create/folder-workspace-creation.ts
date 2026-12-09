@@ -12,12 +12,13 @@ import {
   ensureWorktreePortBlock,
   isPortRangeExhausted
 } from '../../../ports/workspace-port-block-assignment'
+import { prepareFolderWorkspaceSetup } from '../../../folder-workspace-hooks'
 
-export function createFolderWorkspace(
+export async function createFolderWorkspace(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store
-): CreateWorktreeResult {
+): Promise<CreateWorktreeResult> {
   const now = Date.now()
   const instanceId = randomUUID()
   const worktreeId = getFolderWorkspaceInstanceId(repo, instanceId)
@@ -67,8 +68,24 @@ export function createFolderWorkspace(
   })
   const portBlock = ensureWorktreePortBlock(store, target)
   const meta = portBlock ? { ...persistedMeta, portBlock } : persistedMeta
+  const setup = await prepareFolderWorkspaceSetup({
+    repo,
+    workspace: {
+      id: worktreeId,
+      name: displayNameRequest.value || args.name,
+      path: repo.path,
+      portBlock
+    },
+    decision: args.setupDecision,
+    approval: {
+      contentHash: args.approvedSetupHash,
+      trusted: store.getUI?.().trustedQuirkyHooks,
+      uniqueRepoId: store.getRepos().filter((row) => row.id === repo.id).length === 1
+    }
+  })
   return {
     worktree: mergeFolderWorkspace(repo, worktreeId, meta),
+    ...setup,
     ...(portBlock === null && isPortRangeExhausted(store)
       ? { portBlockWarning: PORT_RANGE_EXHAUSTED_WARNING }
       : {})

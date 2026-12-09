@@ -1,7 +1,8 @@
-import { readFile, readdir, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { NestedRepoCandidate, NestedRepoScanResult } from '../../shared/project-group-types'
 import { inspectGitRepoAccessAsync } from '../git/repo'
+import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import {
   isIgnoredNestedRepoDirectory,
   normalizeNestedRepoScanOptions,
@@ -26,6 +27,43 @@ async function hasGitMarker(dirPath: string): Promise<boolean> {
     stat(join(dirPath, 'refs')).catch(() => null)
   ])
   return head?.isFile() === true && objects?.isDirectory() === true && refs?.isDirectory() === true
+}
+
+async function mayNeedGitDiscovery(path: string, signal?: AbortSignal): Promise<boolean> {
+  if (
+    Object.keys(process.env).some(
+      (key) =>
+        key.startsWith('GIT_CONFIG') ||
+        key === 'GIT_DIR' ||
+        key === 'GIT_WORK_TREE' ||
+        key === 'GIT_COMMON_DIR'
+    )
+  ) {
+    return true
+  }
+  try {
+    const visited = new Set<string>()
+    for (const root of [resolve(path), await realpath(path)]) {
+      let current = root
+      while (!signal?.aborted && !visited.has(current)) {
+        visited.add(current)
+        for (const marker of ['.git', 'HEAD']) {
+          try {
+            await lstat(join(current, marker))
+            return true
+          } catch (error) {
+            if (!isDefinitiveAbsence(error)) {
+              return true
+            }
+          }
+        }
+        current = dirname(current)
+      }
+    }
+    return false
+  } catch {
+    return true
+  }
 }
 
 async function readLocalDirectory(dirPath: string): Promise<NestedRepoDirectoryEntry[]> {
@@ -59,7 +97,9 @@ export async function scanNestedRepos(args: {
     basename,
     hasGitMarker,
     isSelectedPathGitRepo: async (path: string) =>
-      (await inspectGitRepoAccessAsync(path)).isRepo || (await hasGitMarker(path))
+      (await mayNeedGitDiscovery(path, args.signal)) &&
+      !args.signal?.aborted &&
+      ((await inspectGitRepoAccessAsync(path)).isRepo || (await hasGitMarker(path)))
   }
   const buildResult = (selectedPathKind: NestedRepoScanResult['selectedPathKind']) => ({
     selectedPath: args.path,

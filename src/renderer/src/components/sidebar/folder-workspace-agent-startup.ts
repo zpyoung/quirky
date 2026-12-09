@@ -13,6 +13,7 @@ import {
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentStartupShell } from '../../../../shared/tui-agent-startup-shell'
+import type { SessionOptionValue } from '../../../../shared/native-chat-session-options'
 
 /** OS of the host that owns a folder group; its agents are quoted for that host's shell. */
 export function getFolderWorkspaceAgentLaunchFact(
@@ -49,6 +50,7 @@ export function buildFolderWorkspaceLinkedStartupPlan(args: {
   agentCmdOverrides: Record<string, string> | undefined
   agentArgs?: string | null
   agentEnv?: Record<string, string>
+  sessionOptions?: Record<string, SessionOptionValue>
   platform: NodeJS.Platform
   shell?: AgentStartupShell
   isRemote: boolean
@@ -61,6 +63,9 @@ export function buildFolderWorkspaceLinkedStartupPlan(args: {
         cmdOverrides: args.agentCmdOverrides ?? {},
         agentArgs: args.agentArgs,
         agentEnv: args.agentEnv,
+        ...(args.sessionOptions
+          ? { sessionOptions: args.sessionOptions, includeSessionOptionCatalogDefaults: false }
+          : {}),
         platform: args.platform,
         shell: args.shell,
         isRemote: args.isRemote
@@ -87,6 +92,9 @@ export function buildFolderWorkspaceLinkedStartupPlan(args: {
     cmdOverrides: args.agentCmdOverrides ?? {},
     agentArgs: args.agentArgs,
     agentEnv: args.agentEnv,
+    ...(args.sessionOptions
+      ? { sessionOptions: args.sessionOptions, includeSessionOptionCatalogDefaults: false }
+      : {}),
     platform: args.platform,
     shell: args.shell,
     isRemote: args.isRemote,

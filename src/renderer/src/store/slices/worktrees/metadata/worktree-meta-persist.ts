@@ -171,7 +171,9 @@ async function persistWorktreeMetaUntracked(
       compatibleUpdates = olderHostUpdates
     }
   }
-  await callRuntimeRpc(
+  const result = await callRuntimeRpc<{
+    worktree: { firstAgentMessageRenameError?: string | null }
+  }>(
     target,
     'worktree.set',
     {
@@ -180,4 +182,15 @@ async function persistWorktreeMetaUntracked(
     },
     { timeoutMs: 15_000 }
   )
+  if (
+    updates.firstAgentMessageRenameError === null &&
+    result.worktree.firstAgentMessageRenameError
+  ) {
+    throw new Error(
+      translate(
+        'auto.store.slices.worktrees.metadata.worktree.meta.persist.dismissNameFailure',
+        'Update the remote runtime to dismiss workspace naming failures.'
+      )
+    )
+  }
 }

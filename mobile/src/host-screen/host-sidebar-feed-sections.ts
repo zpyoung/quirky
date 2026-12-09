@@ -3,6 +3,7 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host'
+import type { HiddenProjects } from '../../../src/shared/hidden-projects'
 import { folderWorkspaceToWorktree } from '../../../src/shared/folder-workspace-worktree'
 import { getFolderWorkspaceHostId } from '../../../src/shared/sidebar-list/folder-workspace-host-id'
 import type { HostSectionRow } from '../../../src/shared/sidebar-list/host-section-rows'
@@ -211,12 +212,14 @@ export function buildPreFeedSections(sources: {
   view: MobileViewState
   search: string
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
+  hiddenProjects?: HiddenProjects
 }): Section[] {
   const rows = filterWorktrees(
     sources.rows,
     rowFiltersForView(sources.view),
     sources.search,
-    sources.repoHostIdByRepoId
+    sources.repoHostIdByRepoId,
+    sources.hiddenProjects
   )
   return rows.length > 0 ? [{ key: 'all', title: '', data: rows }] : []
 }

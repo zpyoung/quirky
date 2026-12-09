@@ -14,6 +14,7 @@ import { createNestedRepoScanId } from './add-repo-dialog-types'
 import { translate } from '@/i18n/i18n'
 import { worktreeRefreshOptions } from './add-repo-runtime-owner'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
+import { useAppStore } from '@/store'
 
 type ShowNestedRepoReview = (args: {
   scan: NestedRepoScanResult
@@ -147,6 +148,11 @@ export function useAddRepoLocalFolderFlow({
             scanId,
             runtimeEnvironmentId: activeRuntimeEnvironmentId
           })
+          return { status: 'paused' }
+        }
+        if (scan?.selectedPathKind === 'non_git_folder') {
+          closeModal()
+          useAppStore.getState().openModal('confirm-non-git-folder', { folderPath: path })
           return { status: 'paused' }
         }
         setAddProjectBusyLabel('Opening project...')

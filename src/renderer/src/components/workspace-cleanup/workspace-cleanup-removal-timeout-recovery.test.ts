@@ -210,6 +210,7 @@ describe('workspace cleanup removal timeout recovery', () => {
           worktreeId: child.worktreeId,
           executionHostId: 'local',
           displayName: child.displayName,
+          provisional: true,
           message:
             'Removing child is taking longer than expected. It will keep running in the background.'
         },
@@ -217,18 +218,13 @@ describe('workspace cleanup removal timeout recovery', () => {
           worktreeId: parent.worktreeId,
           executionHostId: 'local',
           displayName: parent.displayName,
+          provisional: true,
           message: 'Skipped because a nested workspace has not finished removing.'
         }
       ]
     })
-    // The still-pending row is reported as still removing, not as a failure.
-    expect(toast.info).toHaveBeenCalledWith('Still removing workspaces: 1')
-    expect(toast.error).toHaveBeenCalledWith(
-      'Workspaces not removed: 1',
-      expect.objectContaining({
-        description: 'Skipped because a nested workspace has not finished removing.'
-      })
-    )
+    expect(toast.info).toHaveBeenCalledWith('Still removing workspaces: 2')
+    expect(toast.error).not.toHaveBeenCalled()
 
     resolveChild({
       removedIds: [child.worktreeId],

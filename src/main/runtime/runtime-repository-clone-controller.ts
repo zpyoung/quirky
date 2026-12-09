@@ -18,6 +18,7 @@ import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots
 import { detectRepoIconAndUpstream } from '../repo-icon-autodetect'
 import { getRepoName } from '../git/repo'
 import { prepareLocalWorktreeRootForRepo } from '../worktree-root-preparation'
+import { resolveCreatePathAlias } from '../worktree-create-in-flight'
 import type { RuntimeStore } from './runtime-store-contract'
 import { runtimeRepoIsRegistrationCandidate } from './runtime-worktree-selection'
 import { resolveClonedFolderConversion } from '../folder-repo-git-conversion'
@@ -90,11 +91,14 @@ export class RuntimeRepositoryCloneController {
     if (!store) {
       throw new Error('runtime_unavailable')
     }
+    const canonicalPath = await resolveCreatePathAlias(clonePath)
+    const canonicalPathKey = getClonePathComparisonKey(canonicalPath)
     // Why: git runs in this process, so an SSH project at the same path string is another machine's.
     const findSaved = (): Repo | undefined =>
       store.getRepos().find((repo) => {
         return (
-          getClonePathComparisonKey(repo.path) === clonePathKey &&
+          (getClonePathComparisonKey(repo.path) === clonePathKey ||
+            getClonePathComparisonKey(repo.path) === canonicalPathKey) &&
           runtimeRepoIsRegistrationCandidate(repo, executionHostId)
         )
       })
@@ -181,13 +185,13 @@ export class RuntimeRepositoryCloneController {
     // `cloneRepo` ran `git clone` in this process (see `assertCloneHostIsSupported`), so the
     // checkout is here regardless of the host id stamped on the row.
     const detected = await detectRepoIconAndUpstream({
-      repoPath: clonePath,
+      repoPath: canonicalPath,
       kind: 'git',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
     const repo: Repo = {
       id: randomUUID(),
-      path: clonePath,
+      path: canonicalPath,
       displayName: getRepoName(clonePath),
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...(executionHostId != null ? { executionHostId } : {}),

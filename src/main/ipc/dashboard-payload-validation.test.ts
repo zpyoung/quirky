@@ -308,6 +308,24 @@ describe('dashboard payload validation', () => {
     expect(isDashboardSpawnAgentArgs({ worktreeId: 'worktree-1', agent: 'codex' })).toBe(true)
     expect(isDashboardSpawnAgentArgs({ worktreeId: '', agent: 'codex' })).toBe(false)
     expect(isDashboardSpawnAgentArgs({ worktreeId: 'worktree-1', agent: 'unknown' })).toBe(false)
+    expect(
+      isDashboardSpawnAgentArgs({
+        worktreeId: 'worktree-1',
+        executionHostId: 'runtime:studio',
+        agent: 'codex',
+        launchOverrides: {
+          model: 'gpt-5.5',
+          optionValues: { effort: 'high', permissionMode: 'ask' }
+        }
+      })
+    ).toBe(true)
+    expect(
+      isDashboardSpawnAgentArgs({
+        worktreeId: 'worktree-1',
+        agent: 'codex',
+        launchOverrides: { agentArgs: '--dangerously-bypass-approvals-and-sandbox' }
+      })
+    ).toBe(false)
   })
 
   it('bounds the conversation name', () => {

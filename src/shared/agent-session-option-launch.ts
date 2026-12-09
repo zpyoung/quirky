@@ -6,6 +6,7 @@ import type {
   CatalogOptionApply
 } from './agent-session-option-catalog-types'
 import type { SessionOptionValue } from './native-chat-session-options'
+import { removeAgentArgOption } from './agent-session-option-agent-args'
 
 export type ResolvedSessionOptionLaunch = {
   args: string[]
@@ -107,6 +108,29 @@ export function resolveAgentSessionOptionLaunch(
     }
     args.push(...option.apply.launchArgs(value))
     appliedValues[option.id] = value
+  }
+  if (
+    !modelOverridden &&
+    agent === 'codex' &&
+    (values.serviceTier === 'fast' || values.serviceTier === 'default') &&
+    removeAgentArgOption(agent, trailingAgentArgs, ['-c', '--config'], (value) =>
+      /^service_tier\s*=/.test(value ?? '')
+    ).length === trailingAgentArgs.length
+  ) {
+    args.push('-c', `service_tier=${JSON.stringify(values.serviceTier)}`)
+    appliedValues.serviceTier = values.serviceTier
+  }
+  const fastMode = values.fastMode
+  if (
+    !modelOverridden &&
+    agent === 'claude' &&
+    (typeof fastMode === 'boolean' || fastMode === 'true' || fastMode === 'false') &&
+    removeAgentArgOption(agent, trailingAgentArgs, ['--settings']).length ===
+      trailingAgentArgs.length
+  ) {
+    const fast = fastMode === true || fastMode === 'true'
+    args.push('--settings', JSON.stringify({ fastMode: fast }))
+    appliedValues.fastMode = fast
   }
   return { args, appliedValues }
 }
