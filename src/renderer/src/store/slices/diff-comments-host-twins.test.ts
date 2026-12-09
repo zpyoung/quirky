@@ -221,17 +221,18 @@ describe('diff comments on twin worktrees', () => {
     expect(updateMeta.mock.calls[0][0]).not.toHaveProperty('executionHostId')
   })
 
-  it('picks an SSH twin a paired server proxies by its own stamp', () => {
+  it('picks an SSH twin a paired server proxies by its own stamp', async () => {
     const store = createTwinStore('ssh:box')
     const proxied = { ...worktree('ssh:box'), runtimeOwnerEnvironmentId: 'hub' }
     store.setState({ worktreesByRepo: { [REPO]: [worktree('local'), proxied] } })
 
     // The optimistic write lands synchronously; its transport is not under test here.
-    void addNote(store).catch(() => {})
+    const pending = addNote(store)
 
     const ssh = store.getState().worktreesByRepo[REPO][1]
     expect(ssh.diffComments?.map((c) => c.body)).toEqual(['ssh note'])
     expect(rowNotes(store, 'local')).toEqual([])
+    await pending
   })
 
   it('treats an unstamped row as local when the local twin is open', async () => {
@@ -262,21 +263,26 @@ describe('diff comments on twin worktrees', () => {
   it('keeps saves in order when a listing stamps the row mid-burst', async () => {
     const store = createTwinStore(null)
     store.setState({ worktreesByRepo: { [REPO]: [worktree(undefined)] } })
-    let releaseFirst = () => {}
-    updateMeta.mockImplementationOnce(
-      () => new Promise((resolve) => (releaseFirst = () => resolve({})))
-    )
+    const started = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<object>()
+    updateMeta.mockImplementationOnce(() => {
+      started.resolve()
+      return held.promise
+    })
 
     const first = addNote(store)
-    await Promise.resolve()
-    const [row] = store.getState().worktreesByRepo[REPO]
-    store.setState({ worktreesByRepo: { [REPO]: [{ ...row, hostId: 'local' }] } })
-    const second = addNote(store)
-    await Promise.resolve()
-    // The second save waits for the first, which had already taken its snapshot.
-    expect(updateMeta).toHaveBeenCalledTimes(1)
-    releaseFirst()
-    await Promise.all([first, second])
+    let second: Promise<DiffComment | null> | undefined
+    try {
+      await started.promise
+      const [row] = store.getState().worktreesByRepo[REPO]
+      store.setState({ worktreesByRepo: { [REPO]: [{ ...row, hostId: 'local' }] } })
+      second = addNote(store)
+      await Promise.resolve()
+      expect(updateMeta).toHaveBeenCalledTimes(1)
+    } finally {
+      held.resolve({})
+      await Promise.all([first, second])
+    }
     expect(updateMeta).toHaveBeenCalledTimes(2)
     expect(updateMeta.mock.calls[1][0].diffCommentChanges.upsert).toHaveLength(1)
   })
@@ -296,7 +302,7 @@ describe('diff comments on twin worktrees', () => {
     expect(rowNotes(store, 'local')).toEqual([])
   })
 
-  it('keeps two paired servers proxying one SSH target apart', () => {
+  it('keeps two paired servers proxying one SSH target apart', async () => {
     const store = createTwinStore('runtime:hub-a')
     const viaA = { ...worktree('ssh:box'), runtimeOwnerEnvironmentId: 'hub-a' }
     const viaB = {
@@ -306,11 +312,12 @@ describe('diff comments on twin worktrees', () => {
     store.setState({ worktreesByRepo: { [REPO]: [viaA, viaB] } })
 
     expect(selectWorktreeDiffCommentsOrEmpty(store.getState(), WT)).toEqual([])
-    void addNote(store).catch(() => {})
+    const pending = addNote(store)
 
     const [a, b] = store.getState().worktreesByRepo[REPO]
     expect(a.diffComments?.map((c) => c.body)).toEqual(['ssh note'])
     expect(b.diffComments?.map((c) => c.body)).toEqual(['hub b note'])
+    await pending
   })
 
   it("rolls a failed twin write back to its own notes, not the other twin's", async () => {
@@ -422,27 +429,33 @@ describe('diff comments on twin worktrees', () => {
   it('never sends a copy listed after a queued save, even after a refresh replaced its notes', async () => {
     const store = createTwinStore('local')
     store.setState({ worktreesByRepo: { [REPO]: [worktree('local')] } })
-    let releaseFirst = () => {}
-    updateMeta.mockImplementationOnce(
-      () => new Promise((resolve) => (releaseFirst = () => resolve({})))
-    )
+    const started = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<object>()
+    updateMeta.mockImplementationOnce(() => {
+      started.resolve()
+      return held.promise
+    })
 
     const first = addNote(store)
     const second = addNote(store)
-    await vi.waitFor(() => expect(updateMeta).toHaveBeenCalledTimes(1))
-    // A refresh rebuilds the local row's list and lists an SSH copy, which the user opens.
-    const [local] = store.getState().worktreesByRepo[REPO]
-    store.setState({
-      activeWorkspaceExecutionHostId: 'ssh:box',
-      worktreesByRepo: {
-        [REPO]: [
-          { ...local, diffComments: [...(local.diffComments ?? [])] },
-          worktree('ssh:box', [note('s1', 'remote')])
-        ]
-      }
-    })
-    releaseFirst()
-    await Promise.all([first, second])
+    try {
+      await started.promise
+      expect(updateMeta).toHaveBeenCalledTimes(1)
+      // A refresh rebuilds the local row's list and lists an SSH copy, which the user opens.
+      const [local] = store.getState().worktreesByRepo[REPO]
+      store.setState({
+        activeWorkspaceExecutionHostId: 'ssh:box',
+        worktreesByRepo: {
+          [REPO]: [
+            { ...local, diffComments: [...(local.diffComments ?? [])] },
+            worktree('ssh:box', [note('s1', 'remote')])
+          ]
+        }
+      })
+    } finally {
+      held.resolve({})
+      await Promise.all([first, second])
+    }
 
     expect(updateMeta).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
