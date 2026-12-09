@@ -27,14 +27,16 @@ export type RepoMaintenanceIdleInputs = {
 export function installRepoMaintenanceIdleGate(
   inputs: RepoMaintenanceIdleInputs
 ): () => Promise<void> {
+  // Pack-index writes are lock-free, so they may run while agents work; otherwise continuous sessions starve them.
+  const isPackIndexBusy = (): boolean =>
+    inputs.isQuitting() ||
+    hasPendingWorktreeCreatePreparations() ||
+    hasWorktreeRemovalsInFlight() ||
+    hasPendingWorktreeRemovals() ||
+    isOnBatteryPower()
   setRepoMaintenanceActivityProbe(
-    () =>
-      inputs.isQuitting() ||
-      inputs.getWorkingAgentCount() > 0 ||
-      hasPendingWorktreeCreatePreparations() ||
-      hasWorktreeRemovalsInFlight() ||
-      hasPendingWorktreeRemovals() ||
-      isOnBatteryPower()
+    () => isPackIndexBusy() || inputs.getWorkingAgentCount() > 0,
+    isPackIndexBusy
   )
   // Do-not-start, never stop-what-is-running. Killing a pack to honour a battery
   // or focus change would strand a ref lock roughly one time in five to save at
