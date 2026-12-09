@@ -9,6 +9,7 @@ import type { WorkspacePort, WorkspacePortScanResult } from '../../../shared/wor
 import { toast } from 'sonner'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { reselectWorkspaceKeepingHost } from './active-workspace-host'
+import { isRemoteLoopbackHttpLink } from './http-link-localhost-route'
 
 export type OpenHttpLinkOptions = {
   worktreeId?: string | null
@@ -136,16 +137,20 @@ export function openHttpLink(url: string, opts: OpenHttpLinkOptions = {}): void 
     ? effectiveSourceOwner.kind === 'local'
     : !remoteRuntimeActive
   const openLinksInApp = state?.settings?.openLinksInApp === true
+  // Why: a remote loopback URL only resolves in its owner's Quirky browser; a desktop fallback tab would load this machine.
+  const prefersQuirky =
+    openLinksInApp ||
+    (allowRemoteInApp === true && isRemoteLoopbackHttpLink(url, effectiveSourceOwner))
   const modifier = resolveModifierRouting(
     Boolean(modifierHeld),
-    openLinksInApp,
+    prefersQuirky,
     state?.settings?.openLinksInAppModifierInverts === true
   )
   const wantsQuirky =
     !forceSystemBrowser &&
     !modifier.wantsSystemBrowser &&
     Boolean(worktreeId) &&
-    (forceInApp || openLinksInApp || modifier.wantsQuirky)
+    (forceInApp || prefersQuirky || modifier.wantsQuirky)
 
   if (
     wantsQuirky &&

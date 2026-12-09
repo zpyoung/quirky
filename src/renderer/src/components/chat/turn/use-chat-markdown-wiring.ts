@@ -97,7 +97,11 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
         return
       }
       if (route.kind === 'web' && /^https?:/i.test(route.url)) {
-        const routing = resolveNativeChatHttpLinkRouting(useAppStore.getState(), context.worktreeId)
+        const routing = resolveNativeChatHttpLinkRouting(
+          useAppStore.getState(),
+          context.worktreeId,
+          route.url
+        )
         openNativeChatWebLink(
           route.url,
           { worktreeId: context.worktreeId, sourceOwner: routing.sourceOwner },

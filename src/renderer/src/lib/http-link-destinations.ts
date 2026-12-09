@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { openHttpLink, type HttpLinkSourceOwner } from '@/lib/http-link-routing'
+import { isRemoteLoopbackHttpLink } from '@/lib/http-link-localhost-route'
 
 // Catalog keys keep their original terminal namespace: they are opaque ids with
 // shipped translations, and the popover is now shared with native chat.
@@ -32,12 +33,13 @@ export function canSourceOwnerOpenInQuirky(
 export function httpLinkActionDestinationsFor(
   settings: { openLinksInApp?: boolean } | null | undefined,
   sourceOwner: HttpLinkSourceOwner,
-  canOpenOwnedBrowser: boolean
+  canOpenOwnedBrowser: boolean,
+  url?: string
 ): HttpLinkActionDestinations {
   if (!canSourceOwnerOpenInQuirky(sourceOwner, canOpenOwnedBrowser)) {
     return { primary: 'system' }
   }
-  return settings?.openLinksInApp === true
+  return settings?.openLinksInApp === true || isRemoteLoopbackHttpLink(url, sourceOwner)
     ? { primary: 'quirky', alternate: 'system' }
     : { primary: 'system', alternate: 'quirky' }
 }
