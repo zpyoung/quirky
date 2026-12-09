@@ -34,6 +34,8 @@ QUIRKY wait --url <substring> --json
 QUIRKY wait --selector <css> --json
 QUIRKY wait --load networkidle --json
 QUIRKY eval --expression <js> --json
+QUIRKY set device --name "iPhone 15" --json
+QUIRKY viewport --width 390 --height 844 --scale 3 --mobile --json
 QUIRKY tab list --json
 QUIRKY tab create --url <url> --json
 QUIRKY tab switch --index <n> --json
@@ -52,6 +54,7 @@ Browser rules:
 - Browser commands default to the current worktree and its active tab. Use `--worktree all` only intentionally.
 - For concurrent browser work, run `QUIRKY tab list --json`, read `tabs[].browserPageId`, and pass `--page <browserPageId>` on later commands.
 - Use typed tab commands (`QUIRKY tab list/create/close/switch`), not `QUIRKY exec --command "tab ..."`, so Quirky keeps UI state synchronized.
+- Use `QUIRKY set device` or `QUIRKY viewport --mobile`, not `QUIRKY exec --command "set device ..."`, so the page also gets touch input and `pointer: coarse`. Each page load (reload, `goto`, link click) resets it, so run it again after navigating.
 - Prefer `wait --text`, `--url`, `--selector`, or `--load` after async page changes instead of bare timeouts.
 - Anything not listed above goes through `QUIRKY exec --command "<agent-browser command>"`.
 - If `fill` or `type` fails on a custom input, try `QUIRKY focus --element @e1 --json` then `QUIRKY inserttext --text "text" --json`.
