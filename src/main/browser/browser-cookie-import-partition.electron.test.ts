@@ -1,13 +1,13 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { build as buildVite } from 'vite'
+import {
+  buildBrowserCookieFixture,
+  runBrowserCookieFixture
+} from './browser-cookie-electron-fixture'
 import { createChromiumCookieTestDatabase } from './browser-cookie-import-test-database'
 
-const electronBinary = createRequire(import.meta.url)('electron') as string
 const fixtureRoots: string[] = []
 
 afterAll(() => {
@@ -15,17 +15,6 @@ afterAll(() => {
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
-
-// Retry once when Electron startup times out before `ready`; keep later failures fatal.
-const FIXTURE_LAUNCH_ATTEMPTS = 2
-
-function neverReachedElectronReady(fixtureResult: string): boolean {
-  try {
-    return (JSON.parse(fixtureResult) as { step?: string }).step === 'timed out after starting'
-  } catch {
-    return false
-  }
-}
 
 type FixtureResult = {
   before: Record<string, unknown>
@@ -43,7 +32,6 @@ function buildFixtureMain(
   return `
 const { app, BrowserWindow, session } = require('electron')
 const { writeFileSync } = require('node:fs')
-const { importCookiesFromBrowser } = require(${JSON.stringify(importPath)})
 const resultPath = ${JSON.stringify(resultPath)}
 let currentStep = 'starting'
 const mark = (step) => {
@@ -56,8 +44,10 @@ async function run() {
     writeFileSync(resultPath, JSON.stringify({ step: 'timed out after ' + currentStep }))
     app.exit(1)
   }, 15000)
+  mark('starting')
   await app.whenReady()
   mark('ready')
+  const { importCookiesFromBrowser } = require(${JSON.stringify(importPath)})
   const partition = 'persist:partition-cookie-test'
   const targetSession = session.fromPartition(partition)
   const window = new BrowserWindow({ show: false, webPreferences: { partition } })
@@ -153,66 +143,19 @@ async function runFixture(): Promise<FixtureResult> {
   const root = mkdtempSync(join(tmpdir(), 'quirky-partition-cookie-'))
   fixtureRoots.push(root)
   const importPath = join(root, 'browser-cookie-import.cjs')
-  const registryStubPath = join(root, 'browser-session-registry.cjs')
   const resultPath = join(root, 'result.json')
   const sourceCookiesPath = join(root, 'source', 'Network', 'Cookies')
   const fixturePath = join(root, 'main.cjs')
   createChromiumCookieTestDatabase(sourceCookiesPath, [
     { domain: '.example.com', name: 'imported', value: 'new-value' }
   ]).close()
-  writeFileSync(
-    registryStubPath,
-    'exports.browserSessionRegistry = { clearPendingCookieImport() {}, setPendingCookieImport() {} }\n'
-  )
-  await buildVite({
-    configFile: false,
-    logLevel: 'silent',
-    plugins: [
-      {
-        name: 'stub-browser-session-registry',
-        resolveId(source, importer) {
-          return source === './browser-session-registry' &&
-            importer?.endsWith('browser-cookie-import.ts')
-            ? registryStubPath
-            : null
-        }
-      }
-    ],
-    build: {
-      emptyOutDir: false,
-      lib: {
-        entry: join(process.cwd(), 'src/main/browser/browser-cookie-import.ts'),
-        formats: ['cjs'],
-        fileName: () => 'browser-cookie-import.cjs'
-      },
-      outDir: root,
-      target: 'node20',
-      rollupOptions: { external: ['electron', /^node:/] }
-    }
-  })
+  await buildBrowserCookieFixture(importPath)
   writeFileSync(fixturePath, buildFixtureMain(importPath, resultPath, sourceCookiesPath))
-  const { ELECTRON_RUN_AS_NODE: _electronRunAsNode, ...env } = process.env
-  const executable = process.platform === 'linux' ? 'xvfb-run' : electronBinary
-  for (let attempt = 1; ; attempt += 1) {
-    rmSync(resultPath, { force: true })
-    // Why a fresh profile per attempt: a launch that never reached `ready` may have left the
-    // Chromium profile mid-initialization, and reusing it would bias the retry.
-    const electronArgs = [fixturePath, `--user-data-dir=${join(root, `profile-${attempt}`)}`]
-    const run = spawnSync(
-      executable,
-      process.platform === 'linux'
-        ? ['--auto-servernum', electronBinary, ...electronArgs, '--no-sandbox']
-        : electronArgs,
-      { encoding: 'utf8', env, timeout: 60_000 }
-    )
-    const fixtureResult = existsSync(resultPath) ? readFileSync(resultPath, 'utf8') : 'no result'
-    if (attempt < FIXTURE_LAUNCH_ATTEMPTS && neverReachedElectronReady(fixtureResult)) {
-      continue
-    }
-    expect(run.error).toBeUndefined()
-    expect(run.status, `${fixtureResult}\n${run.stdout}\n${run.stderr}`).toBe(0)
-    return JSON.parse(fixtureResult) as FixtureResult
-  }
+  const fixtureResult = await runBrowserCookieFixture(fixturePath, resultPath, {
+    timeoutMs: 60_000,
+    retryBeforeReady: true
+  })
+  return JSON.parse(fixtureResult) as FixtureResult
 }
 
 describe('native Chromium excluded partition cookie under Electron', () => {
