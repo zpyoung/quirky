@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveAuthorizedPathMock, statMock } from './quirky-runtime-files-mock-registry'
@@ -39,7 +40,7 @@ describe('RuntimeFileCommands', () => {
 
     // previews read regular files only, so the real fixture has to answer the stat check
     beforeEach(async () => {
-      const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+      const actual = await vi.importActual<typeof FsPromises>('node:fs/promises')
       statMock.mockImplementation((path: string) => actual.stat(path))
     })
 

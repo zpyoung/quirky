@@ -9,12 +9,8 @@ describe('remote SSH editor launcher capability', () => {
     'zed',
     '/usr/local/bin/code',
     '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code',
-    '/usr/bin/zeditor',
-    'C:\\Program Files\\Microsoft VS Code\\Code.exe',
-    'C:\\Program Files\\Microsoft VS Code Insiders\\Code - Insiders.exe',
-    'C:\\Tools\\CODE.CMD',
-    'C:\\Tools\\code-insiders.bat',
-    'C:\\Program Files\\cursor\\Cursor.exe'
+    '/Applications/Cursor.app/Contents/Resources/app/bin/cursor',
+    '/Applications/Zed.app/Contents/MacOS/cli'
   ])('recognizes a safe configured launcher: %s', (command) => {
     expect(isRemoteSshEditorCommand(command)).toBe(true)
   })
@@ -27,11 +23,9 @@ describe('remote SSH editor launcher capability', () => {
   )
 
   it('routes Cursor through Remote-SSH arguments and Zed through its SSH URL', () => {
-    expect(getRemoteSshEditorKind('C:\\Tools\\Code - Insiders.exe')).toBe('vscode-remote')
-    expect(getRemoteSshEditorKind('C:\\Tools\\cursor.cmd')).toBe('vscode-remote')
-    expect(
-      getRemoteSshEditorKind('C:\\Users\\ada\\AppData\\Local\\Programs\\Zed\\bin\\zed.exe')
-    ).toBe('zed')
+    expect(getRemoteSshEditorKind('/usr/local/bin/code-insiders')).toBe('vscode-remote')
+    expect(getRemoteSshEditorKind('/usr/local/bin/cursor')).toBe('vscode-remote')
+    expect(getRemoteSshEditorKind('/Applications/Zed Preview.app/Contents/MacOS/cli')).toBe('zed')
     expect(getRemoteSshEditorKind('/usr/bin/subl')).toBeNull()
   })
 })

@@ -5,6 +5,8 @@ import {
   editorFormatterSchema
 } from '../../../../shared/editor-formatter'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
@@ -72,6 +74,26 @@ export function RepositoryFormatterSection({
       if (saved === false) {
         setError(
           translate('settings.repositoryFormatter.saveFailed', 'Could not save formatter settings.')
+        )
+        return
+      }
+      // Why: a host on an older Quirky drops fields it doesn't know and still reports success.
+      const persisted = useAppStore
+        .getState()
+        .repos.find(
+          (candidate) =>
+            candidate.id === repo.id &&
+            getRepoExecutionHostId(candidate) === getRepoExecutionHostId(repo)
+        )
+      if (
+        persisted &&
+        JSON.stringify(persisted.editorFormatter ?? null) !== JSON.stringify(editorFormatter)
+      ) {
+        setError(
+          translate(
+            'settings.repositoryFormatter.hostTooOld',
+            'This project’s host runs an older Quirky that can’t store formatter settings. Update Quirky on that host, then save again.'
+          )
         )
       }
     } catch (reason) {

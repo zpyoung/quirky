@@ -12,7 +12,8 @@ import {
 import { __clearSelfWriteRegistryForTests } from './editor-self-write-registry'
 import { registerPendingEditorFlush } from './editor-pending-flush'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
-import { editorFormatOnSave } from './editor-format-on-save'
+import { editorFormatOnSave, resetEditorFormatterSupportForTests } from './editor-format-on-save'
+import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { bumpEditorDiscardEpoch, EditorSaveDiscardedError } from './editor-discard-epoch'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 
@@ -32,6 +33,7 @@ describe('format on the guarded save path', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    resetEditorFormatterSupportForTests()
     disk = stubEditorWindowWithDisk(createFakeEditorDisk({ '/repo/a.ts': '' }))
     store = createEditorStore()
     store.setState({
@@ -61,6 +63,23 @@ describe('format on the guarded save path', () => {
     queue.dispose()
     __clearSelfWriteRegistryForTests()
     vi.unstubAllGlobals()
+  })
+
+  it('saves unformatted and stops asking a host that predates files.formatText', async () => {
+    vi.mocked(callRuntimeRpc).mockRejectedValue(
+      new RuntimeRpcCallError({
+        id: 'format-1',
+        ok: false,
+        error: { code: 'method_not_found', message: 'Unknown method' }
+      })
+    )
+    edit('const x=1')
+    expect(await queue.queueSave(file(), 'const x=1', 'user')).toBe('written')
+    edit('const x=2')
+    expect(await queue.queueSave(file(), 'const x=2', 'user')).toBe('written')
+    expect(disk.files.get('/repo/a.ts')).toBe('const x=2')
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it.each(['user', 'autosave'] as const)(

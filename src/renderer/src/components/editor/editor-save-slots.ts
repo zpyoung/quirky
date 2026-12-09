@@ -31,11 +31,14 @@ const ignore = (): void => undefined
 
 /** Per record: one running save, plus at most one queued save that later requests join. */
 export function createEditorSaveSlots(
-  run: (request: EditorSaveRequest) => Promise<EditorSaveResult>
+  run: (request: EditorSaveRequest) => Promise<EditorSaveResult>,
+  onIdle: (key: string) => void = () => {}
 ): {
   enqueue: (key: string, request: EditorSaveRequest) => Promise<EditorSaveResult>
   /** Waits for the running and queued saves; cancels neither. */
   settle: (key: string) => Promise<void>
+  /** No save is running or queued for this record. */
+  isIdle: (key: string) => boolean
   clear: () => void
 } {
   const slots = new Map<string, SaveSlot>()
@@ -76,6 +79,7 @@ export function createEditorSaveSlots(
       const current = slots.get(key)
       if (current?.running === running && !current.queued) {
         slots.delete(key)
+        onIdle(key)
       }
     })
     return promise
@@ -86,5 +90,5 @@ export function createEditorSaveSlots(
     await (slot?.queued?.promise.then(ignore, ignore) ?? slot?.running)
   }
 
-  return { enqueue, settle, clear: () => slots.clear() }
+  return { enqueue, settle, isIdle: (key) => !slots.has(key), clear: () => slots.clear() }
 }

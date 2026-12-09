@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor'
-import { createEditorSaveQueue, type EditorSaveQueue } from './editor-save-queue'
+import {
+  createEditorSaveQueue,
+  HOST_GRANT_SAVE_REFUSAL,
+  type EditorSaveQueue
+} from './editor-save-queue'
 import { __clearSelfWriteRegistryForTests } from './editor-self-write-registry'
 import {
   createEditorStore,
@@ -76,6 +80,17 @@ describe('editor save queue: one running and one queued save per record', () => 
     queue.dispose()
     __clearSelfWriteRegistryForTests()
     vi.unstubAllGlobals()
+  })
+
+  it('refuses to save a tab opened through a host file grant, even if it lost read-only', async () => {
+    store.setState({ openFiles: [tab('a', { terminalArtifactGrantId: 'grant-1' })] })
+    edit('a', 'edited')
+
+    await expect(queue.queueSave(file('a'), 'edited', 'user')).rejects.toThrow(
+      HOST_GRANT_SAVE_REFUSAL
+    )
+    await expect(queue.queueSave(file('a'), 'edited', 'autosave')).resolves.toBe('failed')
+    expect(disk.fs.writeFile).not.toHaveBeenCalled()
   })
 
   it('coalesces requests behind a running save into one save of the latest text', async () => {

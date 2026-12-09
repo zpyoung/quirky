@@ -555,7 +555,8 @@
       "includeHelp": "Match paths relative to the workspace root. No matching glob means no formatting. * and ** skip dot-prefixed names; list them explicitly, e.g. .github/**/*.yml. Enable Format on Save in General > Editor to use this command.",
       "saving": "Saving…",
       "save": "Save formatter",
-      "placeholder": "npx --no-install prettier --stdin-filepath \"${file}\""
+      "placeholder": "npx --no-install prettier --stdin-filepath \"${file}\"",
+      "hostTooOld": "This project’s host runs an older Quirky that can’t store formatter settings. Update Quirky on that host, then save again."
     },
     "editorInsertFinalNewline": {
       "title": "Insert Final Newline",

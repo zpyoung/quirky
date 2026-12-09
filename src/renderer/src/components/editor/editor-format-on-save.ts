@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import {
   getRelativePathInsideWorktree,
   withSshMutationExpectation
@@ -14,6 +15,19 @@ import type { EditorFormatResult } from '../../../../shared/editor-formatter'
 import type { AppStoreApi } from './editor-save-queue'
 import type { EditorSaveTrigger } from './editor-save-disk-precondition'
 import { adoptEditorSaveText } from './editor-save-text-transform'
+
+// Hosts that predate files.formatText; asked once per session so every save doesn't toast.
+const hostsWithoutFormatter = new Set<string>()
+
+function formatterHostKey(context: RuntimeFileOperationArgs): string {
+  return context.target.kind === 'environment'
+    ? `environment:${context.target.environmentId}`
+    : `local:${context.connectionId ?? ''}`
+}
+
+export function resetEditorFormatterSupportForTests(): void {
+  hostsWithoutFormatter.clear()
+}
 
 export function editorFormatOnSave(
   store: AppStoreApi,
@@ -33,6 +47,10 @@ export function editorFormatOnSave(
   }
   const relativePath = getRelativePathInsideWorktree(context.worktreePath, file.filePath)
   if (relativePath === null) {
+    return null
+  }
+  const hostKey = formatterHostKey(context)
+  if (hostsWithoutFormatter.has(hostKey)) {
     return null
   }
   const recordId = editorBufferIdOfView(store.getState(), file.id)
@@ -57,6 +75,10 @@ export function editorFormatOnSave(
       )
     } catch (error) {
       assertCurrent()
+      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+        hostsWithoutFormatter.add(hostKey)
+        return text
+      }
       toast.error(
         translate(
           'components.editor.formatOnSave.failed',

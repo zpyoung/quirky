@@ -1,5 +1,4 @@
 const VSCODE_LAUNCHER_NAMES = new Set(['code', 'code-insiders', 'code - insiders'])
-const WINDOWS_ABSOLUTE_PATH = /^(?:[a-z]:[\\/]|\\\\)/i
 const ZED_MAC_BUNDLE_CLI = /\/Zed[^/]*\.app\/Contents\/MacOS\/cli$/
 
 /** `vscode-remote` editors take `--remote ssh-remote+<authority>`; Zed takes an `ssh://` URL. */
@@ -15,9 +14,8 @@ function stripMatchingQuotes(value: string): string {
 }
 
 function getLauncherName(command: string): string {
-  const segments = stripMatchingQuotes(command).split(/[\\/]/)
-  const fileName = segments.at(-1) ?? ''
-  return fileName.replace(/\.(?:cmd|exe|bat)$/i, '').toLowerCase()
+  const segments = stripMatchingQuotes(command).split('/')
+  return (segments.at(-1) ?? '').toLowerCase()
 }
 
 export function isVsCodeLauncherExecutable(command: string): boolean {
@@ -29,12 +27,8 @@ export function getRemoteSshEditorKind(executable: string): RemoteSshEditorKind 
   if (VSCODE_LAUNCHER_NAMES.has(name) || name === 'cursor') {
     return 'vscode-remote'
   }
-  // Arch and Fedora package the Zed CLI as zeditor; macOS bundles it as Zed*.app/Contents/MacOS/cli.
-  return name === 'zed' ||
-    name === 'zeditor' ||
-    ZED_MAC_BUNDLE_CLI.test(stripMatchingQuotes(executable))
-    ? 'zed'
-    : null
+  // macOS bundles the Zed CLI as Zed*.app/Contents/MacOS/cli.
+  return name === 'zed' || ZED_MAC_BUNDLE_CLI.test(stripMatchingQuotes(executable)) ? 'zed' : null
 }
 
 export function isRemoteSshEditorCommand(command: string | undefined): boolean {
@@ -44,6 +38,5 @@ export function isRemoteSshEditorCommand(command: string | undefined): boolean {
     return getRemoteSshEditorKind(unquoted) !== null
   }
 
-  const isAbsolutePath = unquoted.startsWith('/') || WINDOWS_ABSOLUTE_PATH.test(unquoted)
-  return isAbsolutePath && getRemoteSshEditorKind(unquoted) !== null
+  return unquoted.startsWith('/') && getRemoteSshEditorKind(unquoted) !== null
 }

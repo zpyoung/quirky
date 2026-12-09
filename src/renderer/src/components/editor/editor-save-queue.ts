@@ -51,7 +51,12 @@ import {
 } from './editor-save-writer-view'
 import { editorBufferIdForFile } from '@/store/slices/editor/buffers/editor-buffer-identity-cache'
 import { createEditorSaveSlots, type EditorSaveRequest } from './editor-save-slots'
-import { EditorSaveDiscardedError, editorDiscardEpoch } from './editor-discard-epoch'
+import {
+  discardedEditorRecordIds,
+  EditorSaveDiscardedError,
+  editorDiscardEpoch,
+  forgetEditorDiscardEpoch
+} from './editor-discard-epoch'
 import { releaseNonUtf8PausesWithoutDirtyTab } from './editor-non-utf8-autosave-pause'
 
 export type AppStoreApi = Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
@@ -68,6 +73,25 @@ export type EditorSaveQueue = {
   holdAutoSave: (keys: ReadonlySet<string>) => () => void
   syncAutoSave: () => void
   dispose: () => void
+}
+
+class EditorSaveMovedError extends Error {}
+
+export const HOST_GRANT_SAVE_REFUSAL =
+  'This file was opened from outside your workspaces and is read-only. Open it in its workspace to edit it.'
+
+function normalizedOwner(file: OpenFile): string | null {
+  return file.runtimeEnvironmentId?.trim() || null
+}
+
+/** A file renamed or re-owned mid-save keeps its edits dirty; autosave retries at the new location. */
+function refuseMovedSave(trigger: EditorSaveTrigger): EditorSaveResult {
+  if (trigger === 'autosave') {
+    return 'failed'
+  }
+  throw new Error(
+    'This file moved while it was saving. Save again to write it at its new location.'
+  )
 }
 
 // Why: keeping the save queue, settle coordination, and the debounce timers that feed it together avoids split-brain saves.
@@ -92,7 +116,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
   const writeSave = async (
     writerId: string,
     writerViewIds: readonly string[],
-    request: EditorSaveRequest
+    request: EditorSaveRequest,
+    lockedPath: string
   ): Promise<EditorSaveResult> => {
     const { trigger, requestedFromCodeView } = request
     const state = store.getState()
@@ -101,12 +126,24 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (!liveFile) {
       return 'failed'
     }
+    // A move during the lock wait leaves this save holding the old path's lock.
+    if (liveFile.filePath !== lockedPath) {
+      return refuseMovedSave(trigger)
+    }
     const fileId = liveFile.id
     // Why views, not the record id: `fileId` may close mid-write, and a re-key keeps views, not ids.
     const recordViewIds = [fileId, ...editorBufferSiblingViewIds(state, fileId)]
     const identityKey = editorBufferIdForFile(liveFile, state)
     if (liveFile.csvPreviewOnly === true) {
       throw new Error('Large CSV previews are read-only.')
+    }
+
+    // Why: a host grant authorizes reading one file outside every workspace, never writing it.
+    if (liveFile.terminalArtifactGrantId) {
+      if (trigger === 'autosave') {
+        return 'failed'
+      }
+      throw new Error(HOST_GRANT_SAVE_REFUSAL)
     }
 
     // Why: read-only tabs (AI Vault View Log) must never write the agent-owned artifact through editor paths.
@@ -144,26 +181,59 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (!isDirty && request.requestedDirty && trigger !== 'overwrite') {
       return nothingToWrite
     }
-    const worktree = liveFile.worktreeId
-      ? findWorktreeById(state.worktreesByRepo ?? {}, liveFile.worktreeId)
-      : null
-    const fileContext = getEditorFileOperationContext(state, liveFile, worktree?.path ?? null)
-    const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
-    const formatted = editorFormatOnSave(store, liveFile, fileContext, trigger, buffered, () => {
-      if (discarded()) {
-        throw new EditorSaveDiscardedError()
+    const contextFor = (current: OpenFile) => {
+      const latest = store.getState()
+      const worktree = current.worktreeId
+        ? findWorktreeById(latest.worktreesByRepo ?? {}, current.worktreeId)
+        : null
+      return getEditorFileOperationContext(latest, current, worktree?.path ?? null)
+    }
+    // The tab this save may still write: same file on the same owner as when it started.
+    const currentWriter = (): OpenFile | 'gone' | 'moved' => {
+      const current = liveEditorSaveWriter(store.getState(), fileId, recordViewIds, trigger)
+      if (!current) {
+        return 'gone'
       }
-    })
+      return current.filePath === liveFile.filePath &&
+        normalizedOwner(current) === normalizedOwner(liveFile)
+        ? current
+        : 'moved'
+    }
+    const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
+    const formatted = editorFormatOnSave(
+      store,
+      liveFile,
+      contextFor(liveFile),
+      trigger,
+      buffered,
+      () => {
+        if (discarded()) {
+          throw new EditorSaveDiscardedError()
+        }
+      }
+    )
     const formattedContent = formatted ? await formatted : buffered
+    // Why re-resolve: formatting can take seconds, and a rename, owner change or re-stamp may land meanwhile.
+    const writer = formatted ? currentWriter() : liveFile
+    if (writer === 'gone') {
+      if (trigger === 'autosave') {
+        return 'failed'
+      }
+      throw new Error('This file is no longer open for saving.')
+    }
+    if (writer === 'moved') {
+      return refuseMovedSave(trigger)
+    }
     if (
       trigger === 'autosave' &&
       hasPendingEditorBufferChange(store.getState(), fileId) &&
-      liveFile.lastKnownDiskSignature === getDiskBaselineSignature(formattedContent)
+      writer.lastKnownDiskSignature === getDiskBaselineSignature(formattedContent)
     ) {
       return 'failed'
     }
+    const fileContext = contextFor(writer)
     const connectionId = fileContext.connectionId
-    const precondition = editorSavePrecondition(liveFile, trigger)
+    const precondition = editorSavePrecondition(writer, trigger)
     if (precondition.kind === 'blocked') {
       setModelExternalMutation(store.getState(), fileId, 'changed')
       return 'blocked-stale'
@@ -173,13 +243,9 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       if (discarded()) {
         return nothingToWrite
       }
-      const current = liveEditorSaveWriter(store.getState(), fileId, recordViewIds, trigger)
-      if (!current) {
-        throw new Error('This file is no longer open for saving.')
-      }
       contentToSave = insertFinalNewlineBeforeSave(
         store.getState(),
-        current,
+        writer,
         formattedContent,
         buffered
       )
@@ -195,14 +261,17 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     try {
       writeResult = await writeEditorSave(
         fileContext,
-        liveFile.filePath,
+        writer.filePath,
         contentToSave,
-        editorTabFileAccess(state, liveFile),
+        editorTabFileAccess(store.getState(), writer),
         precondition,
-        // Why: a remote write awaits host checks first; a discard in that window must stop the bytes.
+        // Why: a remote write awaits host checks first; a discard or move in that window must stop the bytes.
         () => {
           if (discarded()) {
             throw new EditorSaveDiscardedError()
+          }
+          if (currentWriter() === 'moved') {
+            throw new EditorSaveMovedError()
           }
         }
       )
@@ -211,6 +280,9 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
       if (error instanceof EditorSaveDiscardedError) {
         return nothingToWrite
+      }
+      if (error instanceof EditorSaveMovedError) {
+        return refuseMovedSave(trigger)
       }
       throw error
     }
@@ -251,6 +323,17 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     return 'written'
   }
 
+  // A dropped record's discard epoch goes once no view or save could still hold it.
+  function forgetDroppedDiscardEpochs(): void {
+    const state = store.getState()
+    const liveRecords = new Set(state.openFiles.map((file) => editorBufferIdOfView(state, file.id)))
+    for (const recordId of discardedEditorRecordIds()) {
+      if (!liveRecords.has(recordId) && slots.isIdle(recordId)) {
+        forgetEditorDiscardEpoch(recordId)
+      }
+    }
+  }
+
   const slots = createEditorSaveSlots(async (request) => {
     // Why: the asking view may close while this waits; the record it was queued under still saves.
     const askedView = (): OpenFile | null =>
@@ -272,8 +355,13 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     const viewIds = editorBufferSiblingViewIds(store.getState(), view.id)
     // Why: an edit tab, its unstaged diff and a combined-diff section can all write one file.
     return withEditorFileWriteLock(editorPathHoldKey(store.getState(), view, view.filePath), () =>
-      writeSave(view.id, viewIds, request)
+      writeSave(view.id, viewIds, request, view.filePath)
     )
+  }, forgetDroppedDiscardEpochs)
+  const unsubscribeRecordDrops = store.subscribe((state, prev) => {
+    if (state.openFiles !== prev.openFiles) {
+      forgetDroppedDiscardEpochs()
+    }
   })
 
   const queueSave = (
@@ -349,6 +437,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     autoSaveTimers.clear()
     autoSaveScheduledContent.clear()
     slots.clear()
+    unsubscribeRecordDrops()
     holds.dispose()
   }
 
