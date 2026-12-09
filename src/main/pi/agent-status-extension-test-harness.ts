@@ -210,6 +210,7 @@ export function createAgentStatusExtensionHarness(args: {
     Buffer,
     URL,
     AbortController,
+    Date,
     setTimeout,
     clearTimeout
   } as Record<string, unknown>

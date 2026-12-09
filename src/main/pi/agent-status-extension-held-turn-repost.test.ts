@@ -65,7 +65,7 @@ it('stops re-posting after a day without child lifecycle events', async () => {
   await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
   const capped = posts(harness).length
   const reposts = posts(harness).filter((post) => post.hook_event_name === 'subagents_update')
-  expect(reposts).toHaveLength(144)
+  expect(reposts).toHaveLength(143)
   await vi.advanceTimersByTimeAsync(2 * REPOST_INTERVAL_MS)
   expect(posts(harness)).toHaveLength(capped)
   expect(agentEndCount(harness)).toBe(0)
