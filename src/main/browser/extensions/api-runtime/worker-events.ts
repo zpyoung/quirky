@@ -5,17 +5,30 @@ import { z } from 'zod'
 import { extensionDocumentOrigin } from '../../../../shared/browser-extension-surfaces'
 import type { WorkerGrant } from './worker-load'
 import { WORKER_EVENT_PROOF_PREFIX } from './worker-protocol'
+import {
+  WEB_REQUEST_EVENTS,
+  compileWebRequestSubscription,
+  extensionMayObserveRequest,
+  webRequestDelivery,
+  webRequestNetworkUrl,
+  webRequestSubscription,
+  type CompiledWebRequestSubscription,
+  type ExtensionWebRequestEvent,
+  type WebRequestDetails
+} from './web-request-filter'
 
 const event = z.enum([
   'contextMenus.onClicked',
   'commands.onCommand',
   'action.onClicked',
-  'runtime.onInstalled'
+  'runtime.onInstalled',
+  ...WEB_REQUEST_EVENTS
 ])
 export type WorkerEvent = z.infer<typeof event>
 export const workerEventSubscription = z.strictObject({
   nonce: z.string().regex(/^[a-f\d]{64}$/),
-  events: z.array(event).max(event.options.length)
+  events: z.array(event).max(event.options.length),
+  webRequests: z.array(webRequestSubscription).max(64).optional()
 })
 export type WorkerEventSubscription = z.infer<typeof workerEventSubscription>
 
@@ -45,6 +58,7 @@ export class ExtensionWorkerEvents {
   private channel?: Channel
   private queue: Pending[] = []
   private starting = false
+  private requests = new Map<ExtensionWebRequestEvent, CompiledWebRequestSubscription[]>()
 
   constructor(
     id: string,
@@ -115,6 +129,7 @@ export class ExtensionWorkerEvents {
     this.proofs.clear()
     this.queue = []
     this.listeners.clear()
+    this.requests.clear()
   }
 
   private closeChannel(): void {
@@ -123,16 +138,39 @@ export class ExtensionWorkerEvents {
     channel?.controller.error(new Error('Worker event channel ended'))
   }
 
-  open({ nonce, events }: WorkerEventSubscription, headers: HeadersInit): Response {
+  open({ nonce, events, webRequests }: WorkerEventSubscription, headers: HeadersInit): Response {
     if (
       !this.current() ||
       events.some(
         (name) =>
           (name === 'contextMenus.onClicked' && !this.grant.permissions.has('contextMenus')) ||
-          (name === 'action.onClicked' && !this.grant.action)
+          (name === 'action.onClicked' && !this.grant.action) ||
+          (name.startsWith('webRequest.') && !this.grant.permissions.has('webRequest'))
       )
     ) {
       return new Response(null, { status: 403, headers })
+    }
+    const filters = new Map<ExtensionWebRequestEvent, CompiledWebRequestSubscription[]>()
+    const ids = new Set<number>()
+    for (const request of webRequests ?? []) {
+      if (
+        !this.grant.permissions.has('webRequest') ||
+        ids.has(request.id) ||
+        !events.includes(request.event)
+      ) {
+        return new Response(null, { status: 400, headers })
+      }
+      const compiled = compileWebRequestSubscription(request)
+      if (!compiled) {
+        return new Response(null, { status: 400, headers })
+      }
+      ids.add(request.id)
+      const group = filters.get(compiled.event)
+      if (group) {
+        group.push(compiled)
+      } else {
+        filters.set(compiled.event, [compiled])
+      }
     }
     // The protocol identifies the loaded extension, not the JS context. Only Chromium's
     // worker observer can attest that the shim ran in this Session's exact worker version.
@@ -148,6 +186,8 @@ export class ExtensionWorkerEvents {
     }
     this.closeChannel()
     this.listeners = new Set(events)
+    this.requests = filters
+    this.queue = this.queue.filter(({ event: pending }) => !pending.startsWith('webRequest.'))
     if (!this.listeners.size) {
       this.queue = []
       return new Response(null, { status: 204, headers })
@@ -190,6 +230,46 @@ export class ExtensionWorkerEvents {
     } catch (error) {
       if (!(error && typeof error === 'object' && 'code' in error && error.code === 'EEXIST')) {
         console.warn('[browser-extensions] Could not record worker installation')
+      }
+    }
+  }
+
+  observes(event: ExtensionWebRequestEvent): boolean {
+    return this.channel !== undefined && this.requests.has(event)
+  }
+
+  observe(
+    event: ExtensionWebRequestEvent,
+    details: WebRequestDetails,
+    tab: { id: number; windowId: number }
+  ): void {
+    const filters = this.requests.get(event)
+    if (!this.channel || !filters || !this.current() || details.webContentsId !== tab.id) {
+      return
+    }
+    const url = webRequestNetworkUrl(details.url)
+    if (
+      !url ||
+      !extensionMayObserveRequest(
+        this.scope.slice('chrome-extension://'.length, -1),
+        this.grant.hosts,
+        details,
+        url
+      )
+    ) {
+      return
+    }
+    const redirect = details.redirectURL ? webRequestNetworkUrl(details.redirectURL) : null
+    const projected =
+      redirect && this.grant.hosts.some((matches) => matches(redirect))
+        ? details
+        : details.redirectURL
+          ? { ...details, redirectURL: undefined }
+          : details
+    for (const filter of filters) {
+      const payload = webRequestDelivery(projected, url, tab.id, tab.windowId, filter)
+      if (payload) {
+        this.emit(event, [payload, filter.id])
       }
     }
   }

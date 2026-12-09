@@ -1,5 +1,6 @@
 import { createWorkerEventBindings } from './worker-event-bindings'
 import { WORKER_EVENT_PROOF_PREFIX } from './worker-protocol'
+import { WEB_REQUEST_EVENTS, type ExtensionWebRequestEvent } from './web-request-filter'
 
 type WorkerBoot = {
   endpoint: string
@@ -7,12 +8,23 @@ type WorkerBoot = {
   storage: boolean
   contextMenus?: boolean
   action?: boolean
+  webRequest?: boolean
+  requestEventNames: readonly ExtensionWebRequestEvent[]
   proofPrefix: string
 }
 
 // Serialized into a standalone classic script or module. No imports or free variables.
 function installWorkerBindings(
-  { endpoint, token, storage, contextMenus, action, proofPrefix }: WorkerBoot,
+  {
+    endpoint,
+    token,
+    storage,
+    contextMenus,
+    action,
+    proofPrefix,
+    webRequest,
+    requestEventNames
+  }: WorkerBoot,
   bindEvents: typeof createWorkerEventBindings
 ): void {
   type ApiObject = Record<string, unknown>
@@ -135,6 +147,9 @@ function installWorkerBindings(
   const onMenuClicked = contextMenus ? bindEvent('contextMenus.onClicked') : null
   const onActionClicked = action ? bindEvent('action.onClicked') : null
   const onInstalled = bindEvent('runtime.onInstalled')
+  const requestEvents = webRequest
+    ? requestEventNames.map((name) => [name.slice('webRequest.'.length), bindEvent(name)] as const)
+    : []
   const getAllCommands = method('commands.getAll')
   const updateMenu = method('contextMenus.update')
   const removeMenu = method('contextMenus.remove')
@@ -195,6 +210,12 @@ function installWorkerBindings(
     if (onActionClicked) {
       install(namespace(root, 'action'), 'onClicked', onActionClicked)
     }
+    if (webRequest) {
+      const requests = namespace(root, 'webRequest')
+      for (const [name, event] of requestEvents) {
+        install(requests, name, event)
+      }
+    }
   }
   expose(chrome)
   const browser: unknown = Reflect.get(globalThis, 'browser')
@@ -204,9 +225,12 @@ function installWorkerBindings(
   }
 }
 
-export function browserExtensionWorkerSource(boot: Omit<WorkerBoot, 'proofPrefix'>): string {
+export function browserExtensionWorkerSource(
+  boot: Omit<WorkerBoot, 'proofPrefix' | 'requestEventNames'>
+): string {
   return `(${installWorkerBindings.toString()})(${JSON.stringify({
     ...boot,
-    proofPrefix: WORKER_EVENT_PROOF_PREFIX
+    proofPrefix: WORKER_EVENT_PROOF_PREFIX,
+    requestEventNames: WEB_REQUEST_EVENTS
   })}, (${createWorkerEventBindings.toString()}));\n`
 }

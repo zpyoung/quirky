@@ -14,6 +14,7 @@ import {
   teamsRequestUserAgent
 } from './browser-site-user-agent'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
+import { reportExtensionWebRequest } from './extensions/api-runtime/web-request-observer'
 
 export type BrowserSessionRequestUserAgentResolver = (args: {
   session: Session
@@ -75,6 +76,7 @@ export function installBrowserSessionUserAgentPolicy(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (details, callback) => {
       reportBrowserSessionWebRequest(sess, 'onBeforeSendHeaders', details)
+      reportExtensionWebRequest(sess, 'webRequest.onBeforeSendHeaders', details)
       const headers = details.requestHeaders
       const requestUserAgent = currentUserAgent(headers)
       let effectiveUserAgent: string | undefined

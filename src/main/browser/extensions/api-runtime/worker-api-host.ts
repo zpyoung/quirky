@@ -25,12 +25,18 @@ import {
   workerEventSubscription,
   type ServiceWorkers
 } from './worker-events'
+import type { ExtensionWebRequestEvent, WebRequestDetails } from './web-request-filter'
+import {
+  observeBrowserExtensionRequests,
+  type ExtensionWebRequestNative
+} from './web-request-observer'
 
 export type ExtensionProtocolSession = {
   protocol: Pick<Electron.Protocol, 'handle' | 'unhandle'>
   extensions: Pick<Electron.Extensions, 'getExtension'> &
     Partial<Pick<Electron.Extensions, 'on' | 'off'>>
   serviceWorkers?: ServiceWorkers
+  webRequest?: ExtensionWebRequestNative
 }
 
 const MAX_REQUEST_BYTES = 64 * 1024
@@ -162,6 +168,7 @@ export class ExtensionWorkerApiHost {
   private readonly grants = new Map<string, WorkerGrant>()
   private readonly events = new Map<string, ExtensionWorkerEvents>()
   private attached = false
+  private stopWebRequests?: () => void
 
   constructor(
     private readonly session: ExtensionProtocolSession,
@@ -189,6 +196,25 @@ export class ExtensionWorkerApiHost {
   private readonly onUnload = (_event: Electron.Event, extension: Electron.Extension): void => {
     if (this.grants.get(extension.id)?.path === extension.path) {
       this.revoke(extension.id)
+    }
+  }
+
+  private readonly onWebRequest = (
+    event: ExtensionWebRequestEvent,
+    details: WebRequestDetails
+  ): void => {
+    if (!this.admitted() || details.webContentsId === undefined) {
+      return
+    }
+    let tab: ExtensionTabSnapshot['tabs'][number] | undefined
+    for (const worker of this.events.values()) {
+      if (worker.observes(event)) {
+        tab ??= this.tabs().tabs.find((entry) => entry.id === details.webContentsId)
+        if (!tab) {
+          return
+        }
+        worker.observe(event, details, tab)
+      }
     }
   }
 
@@ -282,12 +308,30 @@ export class ExtensionWorkerApiHost {
         )
       )
     }
+    if (
+      grant.permissions.has('webRequest') &&
+      this.session.webRequest &&
+      this.session.serviceWorkers
+    ) {
+      this.stopWebRequests ??= observeBrowserExtensionRequests(
+        this.session,
+        this.session.webRequest,
+        this.onWebRequest
+      )
+    }
   }
 
   revoke(extensionId: string): void {
     this.grants.delete(extensionId)
     this.events.get(extensionId)?.close()
     this.events.delete(extensionId)
+    if (
+      this.stopWebRequests &&
+      ![...this.grants.values()].some((grant) => grant.permissions.has('webRequest'))
+    ) {
+      this.stopWebRequests()
+      this.stopWebRequests = undefined
+    }
   }
 
   close(): void {

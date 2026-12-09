@@ -255,6 +255,7 @@ export async function prepareExtensionLoad(
         token,
         storage: permissions.has('storage'),
         contextMenus: permissions.has('contextMenus'),
+        webRequest: permissions.has('webRequest'),
         action: manifest.action !== undefined
       }),
       { flag: 'wx', mode: 0o600 }
