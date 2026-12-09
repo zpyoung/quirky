@@ -6,15 +6,13 @@ import type {
 import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
 import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
-import { namedSubagents } from '../../../../shared/native-chat-subagent-items'
+import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
+import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
-
-/** How many agents a turn's Agents card lists before it folds them into one counts line. */
-export const FOLD_AT = 4
 
 export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalRenderItem & {
   body: Extract<AgentJournalItemBody, { kind: K }>
@@ -303,8 +301,11 @@ export function projectChatTurns(
 
     if (isKind(item, 'message')) {
       const draft = current(item)
+      const singleSubagent = subagentItemBlock(item.body)
+      let hasGroup = false
       for (const block of item.body.blocks) {
         if (block.type === 'subagent' || block.type === 'subagent-group') {
+          hasGroup ||= block.type === 'subagent-group' && block.agents.length > 0
           draft.agents ??= pushAgents(draft)
           for (const entry of namedSubagents(block)) {
             if (!draft.agents.agentIds.includes(entry.id)) {
@@ -316,14 +317,28 @@ export function projectChatTurns(
       if (!root) {
         continue
       }
+      const sourceBlocks = item.body.blocks
+      const blocks = singleSubagent
+        ? sourceBlocks.filter((block) => {
+            if (block.type !== 'text') return true
+            const { label } = singleSubagent
+            return (
+              block.text !== `Kicked off subagent ${label}` &&
+              block.text.replace(/ \((?:failed|stopped|unverifiable)\)$/, '') !==
+                `Ran subagent ${label}`
+            )
+          })
+        : hasGroup
+          ? withoutSubagentGroupTwins(sourceBlocks)
+          : sourceBlocks
       if (item.body.role === 'assistant') {
-        const text = textOf(item.body.blocks)
+        const text = textOf(blocks)
         const streaming = item.body.state === 'running'
         if (text.trim() !== '' || streaming) {
           draft.turn.blocks.push({ type: 'prose', itemId: item.itemId, text, streaming })
         }
       } else if (item.body.role === 'reasoning') {
-        const text = textOf(item.body.blocks)
+        const text = textOf(blocks)
         const streaming = item.body.state === 'running'
         if (text.trim() !== '' || streaming) {
           const { completedAt } = item.body
@@ -337,8 +352,11 @@ export function projectChatTurns(
               : { durationMs: Math.max(0, completedAt - item.observedAt) })
           })
         }
-      } else if (item.body.role === 'system' && textOf(item.body.blocks).trim() !== '') {
-        draft.turn.blocks.push({ type: 'status', item })
+      } else if (item.body.role === 'system' && textOf(blocks).trim() !== '') {
+        draft.turn.blocks.push({
+          type: 'status',
+          item: blocks === sourceBlocks ? item : { ...item, body: { ...item.body, blocks } }
+        })
       }
       continue
     }
