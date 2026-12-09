@@ -9,6 +9,17 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// the voice code imports the native audio module, which needs Expo's runtime globals
+vi.mock('@quirky/expo-two-way-audio', () => ({
+  addExpoTwoWayAudioEventListener: () => ({ remove: () => {} }),
+  hasNativeSpeech: () => false,
+  speechAvailability: () => Promise.resolve({ status: 'unsupported', locale: null }),
+  speechDownload: () => Promise.resolve(false),
+  speechStart: () => Promise.resolve({ started: false, reason: 'unsupported' }),
+  speechFinish: () => Promise.resolve(''),
+  speechCancel: () => {},
+  speechFeed: () => {}
+}))
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   Platform: { OS: 'ios' }
@@ -26,7 +37,9 @@ vi.mock('../transport/host-client-hooks', () => ({
   useRefreshHostClient: () => () => {}
 }))
 // The page bundle resolves the `.web` sibling; vitest would take the native one.
-vi.mock('../platform/dictation-capture', () => import('../platform/dictation-capture.web'))
+vi.mock('../platform/audio-capture/dictation-capture', () =>
+  import('../platform/audio-capture/dictation-capture.web')
+)
 
 import { RpcClientProvider } from '../transport/client-context.web'
 import { useMobileDictation, type UseMobileDictationResult } from '../hooks/use-mobile-dictation'

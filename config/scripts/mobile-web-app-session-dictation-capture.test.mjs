@@ -39,10 +39,10 @@ const bundles = mobileWebAppDependenciesPresent()
 const describeClosure = bundles ? describe : describe.skip
 
 /** The seam, as the web build resolves it: `.web.ts` wins under the builder's resolveExtensions. */
-const SEAM = 'src/platform/dictation-capture.web.ts'
+const SEAM = 'src/platform/audio-capture/dictation-capture.web.ts'
 
 /** The native half, which must resolve out of a page closure rather than sit in it unused. */
-const NATIVE_SEAM = 'src/platform/dictation-capture.ts'
+const NATIVE_SEAM = 'src/platform/audio-capture/dictation-capture.ts'
 
 /** Every verb the seam calls. Named here so the rule below is the census's own answer and not a
  *  second list to keep true; `bridge-audio-verbs.test.ts` pins them against the verb table. */

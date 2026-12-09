@@ -7,6 +7,17 @@ import type { VoiceSettingsOperations } from './voice-settings-operations'
 // Why: the sibling state test stubs the poller, so it can only prove the screen's local
 // machine. This one runs the real useDictationSetupPoller, whose refreshNow is gated on
 // visible && foreground, to prove the rejected-save recovery actually reaches the wire.
+// the voice code imports the native audio module, which needs Expo's runtime globals
+vi.mock('@quirky/expo-two-way-audio', () => ({
+  addExpoTwoWayAudioEventListener: () => ({ remove: () => {} }),
+  hasNativeSpeech: () => false,
+  speechAvailability: () => Promise.resolve({ status: 'unsupported', locale: null }),
+  speechDownload: () => Promise.resolve(false),
+  speechStart: () => Promise.resolve({ started: false, reason: 'unsupported' }),
+  speechFinish: () => Promise.resolve(''),
+  speechCancel: () => {},
+  speechFeed: () => {}
+}))
 vi.mock('react-native', () => ({
   View: 'View',
   Text: 'Text',
