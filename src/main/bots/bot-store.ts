@@ -62,6 +62,28 @@ export class BotStore extends BotSideStore {
   // chats
 
   saveChat(chat: BotChat): void {
+    const channel = chat.channel
+    if (channel !== undefined) {
+      this.database.write((db) =>
+        db
+          .prepare(
+            `INSERT INTO bot_channel_chats (id, bot_id, session_id, last_ms, chat_json, binding_id, thread_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET session_id = excluded.session_id,
+               last_ms = excluded.last_ms, chat_json = excluded.chat_json`
+          )
+          .run(
+            chat.id,
+            chat.botId,
+            chat.sessionId,
+            chat.lastActiveAt,
+            JSON.stringify(chat),
+            channel.bindingId,
+            channel.threadId
+          )
+      )
+      return
+    }
     this.database.write((db) =>
       db
         .prepare(
@@ -76,7 +98,7 @@ export class BotStore extends BotSideStore {
   getChat(id: string): BotChat | null {
     const row = this.database
       .connection()
-      .prepare('SELECT chat_json FROM bot_chats WHERE id = ?')
+      .prepare('SELECT chat_json FROM all_bot_chats WHERE id = ?')
       .get(id)
     return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
   }
@@ -84,9 +106,77 @@ export class BotStore extends BotSideStore {
   chatBySession(sessionId: string): BotChat | null {
     const row = this.database
       .connection()
-      .prepare('SELECT chat_json FROM bot_chats WHERE session_id = ?')
+      .prepare('SELECT chat_json FROM all_bot_chats WHERE session_id = ?')
       .get(sessionId)
     return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
+  }
+
+  chatByChannelThread(botId: string, bindingId: string, threadId: string): BotChat | null {
+    const row = this.database
+      .connection()
+      .prepare(
+        'SELECT chat_json FROM bot_channel_chats WHERE bot_id = ? AND binding_id = ? AND thread_id = ?'
+      )
+      .get(botId, bindingId, threadId)
+    return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
+  }
+
+  channelThreadIds(botId: string, bindingId: string): string[] {
+    return this.database
+      .connection()
+      .prepare('SELECT thread_id FROM bot_channel_chats WHERE bot_id = ? AND binding_id = ?')
+      .all(botId, bindingId)
+      .flatMap((row) => {
+        const id = typeof row === 'object' && row !== null ? Reflect.get(row, 'thread_id') : null
+        return typeof id === 'string' ? [id] : []
+      })
+  }
+
+  retireChannelSession(chat: BotChat): BotChat {
+    const sessionId = chat.sessionId
+    return this.database.write((db) => {
+      if (sessionId !== null) {
+        db.prepare('INSERT OR IGNORE INTO bot_retired_channel_sessions VALUES (?)').run(sessionId)
+      }
+      const next = { ...chat, sessionId: null, tabId: null }
+      this.saveChat(next)
+      return next
+    })
+  }
+
+  listRetiredChannelSessionIds(): string[] {
+    return this.database
+      .connection()
+      .prepare('SELECT session_id FROM bot_retired_channel_sessions')
+      .all()
+      .flatMap((row) => {
+        const id = typeof row === 'object' && row !== null ? Reflect.get(row, 'session_id') : null
+        return typeof id === 'string' ? [id] : []
+      })
+  }
+
+  enqueueChannelEvent(
+    botId: string,
+    bindingId: string,
+    eventId: string,
+    push: () => boolean
+  ): 'queued' | 'duplicate' | 'full' {
+    return this.database.write((db) => {
+      if (
+        db
+          .prepare(
+            'SELECT 1 FROM bot_channel_receipts WHERE bot_id = ? AND binding_id = ? AND event_id = ?'
+          )
+          .get(botId, bindingId, eventId) !== undefined
+      ) {
+        return 'duplicate'
+      }
+      if (!push()) {
+        return 'full'
+      }
+      db.prepare('INSERT INTO bot_channel_receipts VALUES (?, ?, ?)').run(botId, bindingId, eventId)
+      return 'queued'
+    })
   }
 
   /** A bot's chats, newest activity first. */
@@ -95,7 +185,9 @@ export class BotStore extends BotSideStore {
       botChatSchema,
       this.database
         .connection()
-        .prepare('SELECT chat_json FROM bot_chats WHERE bot_id = ? ORDER BY last_ms DESC LIMIT ?')
+        .prepare(
+          'SELECT chat_json FROM all_bot_chats WHERE bot_id = ? ORDER BY last_ms DESC LIMIT ?'
+        )
         .all(botId, limit),
       'chat_json'
     )
@@ -107,7 +199,7 @@ export class BotStore extends BotSideStore {
       botChatSchema,
       this.database
         .connection()
-        .prepare('SELECT chat_json FROM bot_chats WHERE session_id IS NOT NULL')
+        .prepare('SELECT chat_json FROM all_bot_chats WHERE session_id IS NOT NULL')
         .all(),
       'chat_json'
     )
@@ -116,7 +208,9 @@ export class BotStore extends BotSideStore {
   // items
 
   /** Opens an item with the bot's next number. */
-  openItem(input: Pick<BotItem, 'botId' | 'title' | 'askedBy' | 'status' | 'chatId'>): BotItem {
+  openItem(
+    input: Pick<BotItem, 'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId'>
+  ): BotItem {
     return this.database.write((db) => {
       const at = this.now()
       const next = db

@@ -116,6 +116,7 @@ describe('useTerminalScrollVisibilityMemory', () => {
     beginHookRender()
     const visibilityMemory = useTerminalScrollVisibilityMemory({
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       isVisibleRef: { current: true },
       visibleResumeCompleteRef: { current: true },
       paneCount: 1
@@ -150,6 +151,7 @@ describe('useTerminalScrollVisibilityMemory', () => {
     beginHookRender()
     const visibilityMemory = useTerminalScrollVisibilityMemory({
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       isVisibleRef: { current: true },
       visibleResumeCompleteRef: { current: true },
       paneCount: 1
@@ -182,6 +184,7 @@ describe('useTerminalScrollVisibilityMemory', () => {
     beginHookRender()
     const visibilityMemory = useTerminalScrollVisibilityMemory({
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       isVisibleRef: { current: true },
       visibleResumeCompleteRef: { current: true },
       paneCount: 1
