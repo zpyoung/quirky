@@ -23,20 +23,14 @@ type WorkspaceKindFields = Pick<
 
 /** Keeps provisioned roots visible because they are the recipe-created workspace, not a source-repo row. */
 export function isDefaultBranchWorkspace(
-  worktree: Pick<
-    WorkspaceKindFields,
-    'isMainWorktree' | 'branch' | 'head' | 'ephemeralVmCheckoutMode'
-  >,
+  worktree: Pick<WorkspaceKindFields, 'isMainWorktree' | 'branch' | 'ephemeralVmCheckoutMode'>,
   repo: Pick<Repo, 'kind'> | undefined
 ): boolean {
   if (!worktree.isMainWorktree || worktree.ephemeralVmCheckoutMode === 'provisioned-root') {
     return false
   }
-  return (
-    worktree.branch.trim() !== '' ||
-    (repo !== undefined && isFolderRepo(repo)) ||
-    isDetachedHeadWorkspace(worktree)
-  )
+  // Detached HEAD and unverified Git rows are not default branches. Folder roots have no branch.
+  return worktree.branch.trim() !== '' || (repo !== undefined && isFolderRepo(repo))
 }
 
 export function isAutomationGeneratedWorkspace(

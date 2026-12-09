@@ -6,10 +6,8 @@ import {
   computeWorktreePathMock,
   createSetupRunnerScript,
   ensurePathWithinWorkspaceMock,
-  getEffectiveHooks,
   listWorktrees,
-  runHook,
-  shouldRunSetupForCreate
+  runResolvedHook
 } from '../quirky-runtime-test-mocks.spec'
 import {
   expectStablePaneKeyEnv,
@@ -17,6 +15,7 @@ import {
   store,
   makeRuntimeStoreWithWorkspaceSession
 } from '../quirky-runtime-test-fixtures.spec'
+import { mockWorktreeSetupHook } from '../quirky-runtime-test-scenario-builders.spec'
 
 describe('QuirkyRuntimeService', () => {
   it('sequences setup before startup for opted-in local headless worktree creates', async () => {
@@ -64,12 +63,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-headless-startup-setup')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-headless-startup-setup')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: {
-        setup: 'pnpm worktree:setup'
-      }
-    })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
       shell: { family: 'posix', executable: 'wsl.exe' },
@@ -93,11 +87,12 @@ describe('QuirkyRuntimeService', () => {
       repoSelector: 'id:repo-1',
       name: 'runtime-headless-startup-setup',
       setupDecision: 'run',
+      approvedSetupHash,
       startup: { command: 'claude', viewMode: 'chat' }
     })
 
     expect(createSetupRunnerScript).toHaveBeenCalled()
-    expect(runHook).not.toHaveBeenCalled()
+    expect(runResolvedHook).not.toHaveBeenCalled()
     expect(createTerminal).toHaveBeenCalledWith(
       `id:${result.worktree.id}`,
       expect.objectContaining({ viewMode: 'chat' }),
@@ -158,12 +153,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-headless-parallel')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-headless-parallel')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: {
-        setup: 'pnpm worktree:setup'
-      }
-    })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
@@ -185,6 +175,7 @@ describe('QuirkyRuntimeService', () => {
       repoSelector: 'id:repo-1',
       name: 'runtime-headless-parallel',
       setupDecision: 'run',
+      approvedSetupHash,
       startup: { command: 'claude' },
       observeSetupCompletion: true,
       awaitTerminalProvisioning: true
@@ -235,12 +226,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-observed-wsl-shell')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-observed-wsl-shell')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: {
-        setup: 'pnpm worktree:setup'
-      }
-    })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
       shell: { family: 'posix', executable: 'wsl.exe' },
@@ -263,6 +249,7 @@ describe('QuirkyRuntimeService', () => {
       repoSelector: 'id:repo-1',
       name: 'runtime-observed-wsl-shell',
       setupDecision: 'run',
+      approvedSetupHash,
       startup: { command: 'claude' },
       observeSetupCompletion: true,
       awaitTerminalProvisioning: true
@@ -303,7 +290,6 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-initial-terminal')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-initial-terminal')
-    vi.mocked(getEffectiveHooks).mockReturnValue(null)
     vi.mocked(listWorktrees).mockResolvedValue([
       {
         path: '/tmp/workspaces/runtime-initial-terminal',
@@ -373,7 +359,6 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-background-agent')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-background-agent')
-    vi.mocked(getEffectiveHooks).mockReturnValue(null)
     vi.mocked(listWorktrees).mockResolvedValue([
       {
         path: '/tmp/workspaces/runtime-background-agent',
@@ -432,7 +417,6 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-activated-agent')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-activated-agent')
-    vi.mocked(getEffectiveHooks).mockReturnValue(null)
     vi.mocked(listWorktrees).mockResolvedValue([
       {
         path: '/tmp/workspaces/runtime-activated-agent',
@@ -491,7 +475,6 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-hooks-agent')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-hooks-agent')
-    vi.mocked(getEffectiveHooks).mockReturnValue(null)
     vi.mocked(listWorktrees).mockResolvedValue([
       {
         path: '/tmp/workspaces/runtime-hooks-agent',
@@ -559,12 +542,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-cli-setup-split')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-cli-setup-split')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: {
-        setup: 'pnpm install'
-      }
-    })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm install')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
@@ -585,7 +563,8 @@ describe('QuirkyRuntimeService', () => {
     const result = await runtime.createManagedWorktree({
       repoSelector: 'id:repo-1',
       name: 'runtime-cli-setup-split',
-      setupDecision: 'run'
+      setupDecision: 'run',
+      approvedSetupHash
     })
 
     expect(activateWorktree).not.toHaveBeenCalled()

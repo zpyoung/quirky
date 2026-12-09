@@ -617,7 +617,8 @@ describe('QuirkyRuntimeService', () => {
       'feature/something',
       'origin/feature/something',
       {},
-      undefined
+      undefined,
+      true
     )
     expect(addWorktree).toHaveBeenCalledWith(
       TEST_REPO_PATH,
