@@ -71,10 +71,10 @@ export async function importIntoRoutePartition(
   return { ok: true, result, partition, source }
 }
 
-export function browserCookieImportSource(request: {
+export async function browserCookieImportSource(request: {
   browserFamily: string
   browserProfile?: string
-}): RouteCookieImportSource | RouteCookieImportFailure {
+}): Promise<RouteCookieImportSource | RouteCookieImportFailure> {
   // Why: browserProfile reaches a filesystem path, so reject traversal before use.
   if (
     request.browserProfile &&
@@ -82,13 +82,15 @@ export function browserCookieImportSource(request: {
   ) {
     return { ok: false, reason: 'Invalid browser profile name.' }
   }
-  const detected = detectInstalledBrowsers().find((entry) => entry.family === request.browserFamily)
+  const detected = (await detectInstalledBrowsers()).find(
+    (entry) => entry.family === request.browserFamily
+  )
   if (!detected) {
     return { ok: false, reason: 'Browser not found on this system.' }
   }
   let browser: DetectedBrowser = detected
   if (request.browserProfile && request.browserProfile !== detected.selectedProfile) {
-    const reselected = selectBrowserProfile(detected, request.browserProfile)
+    const reselected = await selectBrowserProfile(detected, request.browserProfile)
     if (!reselected) {
       return {
         ok: false,

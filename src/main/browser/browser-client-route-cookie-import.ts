@@ -33,7 +33,7 @@ export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
 export async function importCookiesIntoClientRoutePartition(
   request: ClientRouteCookieImportRequest
 ): Promise<BrowserCookieImportResult | null> {
-  return importIntoClientRoutePartition(request, async () => browserCookieImportSource(request))
+  return importIntoClientRoutePartition(request, () => browserCookieImportSource(request))
 }
 
 /** Null when this desktop does not host the environment's pages; a remote file is never read. */

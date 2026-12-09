@@ -668,8 +668,8 @@ describe('importCookiesFromBrowser Chromium', () => {
 })
 
 describe('detectInstalledBrowsers', () => {
-  it('returns an array of detected browsers', () => {
-    const browsers = detectInstalledBrowsers()
+  it('returns an array of detected browsers', async () => {
+    const browsers = await detectInstalledBrowsers()
     expect(Array.isArray(browsers)).toBe(true)
     for (const browser of browsers) {
       expect(browser).toHaveProperty('family')
@@ -683,8 +683,8 @@ describe('detectInstalledBrowsers', () => {
     }
   })
 
-  it('each detected browser has a valid family', () => {
-    const browsers = detectInstalledBrowsers()
+  it('each detected browser has a valid family', async () => {
+    const browsers = await detectInstalledBrowsers()
     const validFamilies = [
       'chrome',
       'edge',

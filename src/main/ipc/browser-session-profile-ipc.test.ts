@@ -134,7 +134,7 @@ describe('browser session profile IPC', () => {
 
   // Why: the import runs wherever the pages are hosted, so the picker must be sourced from the same
   // machine — a remote-sourced list is either empty (headless) or names profiles this desktop lacks.
-  it('detects this desktop’s browsers only while the environment is client-hosted', () => {
+  it('detects this desktop’s browsers only while the environment is client-hosted', async () => {
     detectBrowsersMock.mockReturnValue([
       {
         family: 'chrome',
@@ -150,7 +150,7 @@ describe('browser session profile IPC', () => {
 
     const handler = clientHostDetectHandler()
 
-    expect(handler({ sender: trustedSender() }, { environmentId: 'env-1' })).toEqual([
+    expect(await handler({ sender: trustedSender() }, { environmentId: 'env-1' })).toEqual([
       {
         family: 'chrome',
         label: 'Google Chrome',
@@ -161,12 +161,12 @@ describe('browser session profile IPC', () => {
     expect(routeIdentityMock).toHaveBeenCalledWith('env-1')
   })
 
-  it('returns null so detection falls back to the server when nothing is client-hosted', () => {
+  it('returns null so detection falls back to the server when nothing is client-hosted', async () => {
     routeIdentityMock.mockReturnValue(null)
 
     const handler = clientHostDetectHandler()
 
-    expect(handler({ sender: trustedSender() }, { environmentId: 'env-1' })).toBeNull()
+    expect(await handler({ sender: trustedSender() }, { environmentId: 'env-1' })).toBeNull()
     expect(detectBrowsersMock).not.toHaveBeenCalled()
   })
 

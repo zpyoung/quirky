@@ -159,18 +159,24 @@ export function registerBrowserSessionProfileHandlers(): void {
   ipcMain.removeHandler('browser:session:detectBrowsersForClientHost')
   ipcMain.removeHandler('browser:session:importFromBrowser')
 
-  ipcMain.handle('browser:session:detectBrowsers', (event): DetectedBrowserPickerEntry[] => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return []
+  ipcMain.handle(
+    'browser:session:detectBrowsers',
+    async (event): Promise<DetectedBrowserPickerEntry[]> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return []
+      }
+      return detectedBrowserPickerEntries()
     }
-    return detectedBrowserPickerEntries()
-  })
+  )
 
   // Why: the picker must list the machine the import will actually read from, and for a
   // client-hosted environment that is this desktop — never the (usually headless) remote.
   ipcMain.handle(
     'browser:session:detectBrowsersForClientHost',
-    (event, args: { environmentId: string }): DetectedBrowserPickerEntry[] | null => {
+    async (
+      event,
+      args: { environmentId: string }
+    ): Promise<DetectedBrowserPickerEntry[] | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
@@ -210,7 +216,7 @@ export function registerBrowserSessionProfileHandlers(): void {
       }
       // Why: browserProfile comes from the renderer and is used to construct a filesystem path;
       // the source resolver rejects traversal so a compromised renderer cannot read arbitrary files.
-      const source = browserCookieImportSource(args)
+      const source = await browserCookieImportSource(args)
       if ('reason' in source) {
         return source
       }
@@ -244,8 +250,8 @@ type DetectedBrowserPickerEntry = {
 // Why: the renderer only needs family/label/profiles for the UI picker. Strip cookiesPath,
 // keychainService, and keychainAccount to avoid exposing filesystem paths and credential store
 // identifiers to the renderer.
-function detectedBrowserPickerEntries(): DetectedBrowserPickerEntry[] {
-  return detectInstalledBrowsers().map((browser) => ({
+async function detectedBrowserPickerEntries(): Promise<DetectedBrowserPickerEntry[]> {
+  return (await detectInstalledBrowsers()).map((browser) => ({
     family: browser.family,
     label: browser.label,
     profiles: browser.profiles,

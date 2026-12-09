@@ -23,7 +23,7 @@ const SSH_HOST_DISCONNECTED: RouteCookieImportFailure = {
 export function importCookiesIntoSshRoutePartition(
   request: SshRouteCookieImportTarget & { browserFamily: string; browserProfile?: string }
 ): Promise<BrowserCookieImportResult> {
-  return importIntoSshRoutePartition(request, async () => browserCookieImportSource(request))
+  return importIntoSshRoutePartition(request, () => browserCookieImportSource(request))
 }
 
 export function importCookieFileIntoSshRoutePartition(

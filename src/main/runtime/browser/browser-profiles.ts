@@ -259,7 +259,7 @@ export class RuntimeBrowserProfiles {
   async browserProfileDetectBrowsers(): Promise<BrowserDetectProfilesResult> {
     return {
       // Why: expose only display metadata; filesystem paths and keychain identifiers stay on the runtime server.
-      browsers: detectInstalledBrowsers().map((browser) => ({
+      browsers: (await detectInstalledBrowsers()).map((browser) => ({
         family: browser.family,
         label: browser.label,
         profiles: browser.profiles,
@@ -285,14 +285,14 @@ export class RuntimeBrowserProfiles {
       return { ok: false, reason: 'Invalid browser profile name.' }
     }
 
-    const browsers = detectInstalledBrowsers()
+    const browsers = await detectInstalledBrowsers()
     let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
     }
 
     if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
-      const reselected = selectBrowserProfile(browser, params.browserProfile)
+      const reselected = await selectBrowserProfile(browser, params.browserProfile)
       if (!reselected) {
         return {
           ok: false,

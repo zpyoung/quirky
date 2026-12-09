@@ -18,14 +18,14 @@ import { summarizeCookieImportError as summarizeError } from './browser-cookie-i
 export type { BrowserProfile, DetectedBrowser, CookieImportOptions }
 export { summarizeError as summarizeCookieImportError }
 
-export function detectInstalledBrowsers(): DetectedBrowser[] {
+export function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   return detectBrowsers()
 }
 
 export function selectBrowserProfile(
   browser: DetectedBrowser,
   profileDirectory: string
-): DetectedBrowser | null {
+): Promise<DetectedBrowser | null> {
   return selectProfile(browser, profileDirectory)
 }
 

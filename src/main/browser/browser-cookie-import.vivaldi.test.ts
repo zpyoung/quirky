@@ -25,11 +25,13 @@ afterEach(() => {
 })
 
 describe('Vivaldi cookie import source', () => {
-  it('detects the macOS profile store', () => {
+  it('detects the macOS profile store', async () => {
     const cookiesPath = '/Users/test/Library/Application Support/Vivaldi/Default/Cookies'
     existingPaths.add(cookiesPath)
 
-    const vivaldi = detectInstalledBrowsers().find((browser) => browser.family === 'vivaldi')
+    const vivaldi = (await detectInstalledBrowsers()).find(
+      (browser) => browser.family === 'vivaldi'
+    )
 
     expect(vivaldi?.label).toBe('Vivaldi')
     expect(vivaldi?.cookiesPath).toBe(cookiesPath)
