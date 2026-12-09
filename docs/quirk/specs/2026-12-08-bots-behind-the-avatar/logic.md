@@ -1,6 +1,6 @@
 # Bots: standing workers behind the avatar
 
-**Status:** Approved (2026-12-09). One open question remains: SC-14, whether deleting a bot stops the workers it launched.
+**Status:** Approved (2026-12-09).
 
 This spec decides how bots work in Quirky. It is written for the owner, who signs it off, and for the port lanes that build it. A bot is a standing worker that runs behind the avatar, under the avatar's rules list and floor. The avatar stays the front door ([avatar spec](../2026-12-04-avatar-entry-point/logic.md)), and bots use the same chat engine as every chat ([chat engine spec](../2026-12-08-chat-engine-upstream/logic.md#what-the-bots-brainstorm-can-rely-on)).
 
@@ -8,7 +8,9 @@ Phase 1 ships bots that work for the owner alone. Phase 2 adds other people thro
 
 ## Status & amendments
 
-**Amendments:** none yet.
+**Amendments:**
+
+- 2026-12-09: SC-14 settled by the owner. Deleting a bot leaves the workers it launched running; each shows in Needs you as orphaned so the owner decides whether to stop it.
 
 ## Conceptual model
 
@@ -156,7 +158,7 @@ Examples use a PR shepherd bot named "Shepherd" and a release and dependency wat
     - **Data before:** **Bot "Shepherd"**: Item 12 working, Item 14 waiting; one wait under Upcoming; a fix agent running for Item 12
     - **Walkthrough:**
       1. You choose Delete in Shepherd's menu and confirm
-    - **Data after:** **Item 12**: ✓ canceled; **Item 14**: ✓ canceled; **Wait**: ✓ canceled; **Chats**: ✓ readable; **Fix agent**: [ASK: is a worker the bot launched stopped too, or left running for you to decide?]
+    - **Data after:** **Item 12**: ✓ canceled; **Item 14**: ✓ canceled; **Wait**: ✓ canceled; **Chats**: ✓ readable; **Fix agent**: ✓ left running; it shows in Needs you as orphaned so you decide whether to stop it
 
 15. **SC-15 A stranger asks in Slack (phase 2)**
     - **Given** Shepherd is bound to #eng and Priya* is not on its who-may-ask list
