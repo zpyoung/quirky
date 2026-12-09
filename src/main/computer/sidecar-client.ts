@@ -16,6 +16,7 @@ import {
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import { validateComputerSidecarPasteText } from './computer-sidecar-paste-validation'
 import { RuntimeClientError } from './runtime-client-error'
+import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 
 type ComputerSidecarMethod =
   | 'capabilities'
@@ -231,7 +232,9 @@ class ComputerSidecarProcess {
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
-        QUIRKY_COMPUTER_SIDECAR: '1'
+        QUIRKY_COMPUTER_SIDECAR: '1',
+        [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
+          hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
       },
       ...(process.platform === 'win32' ? { windowsHide: true } : {})
     })

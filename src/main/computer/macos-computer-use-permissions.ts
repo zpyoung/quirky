@@ -258,7 +258,7 @@ async function resetComputerUsePermissionsAsync(): Promise<ComputerUsePermission
 }
 
 function closeExistingPermissionHelpers(): void {
-  // Why: status probes use --permission-status-file and must not be killed
+  // Why: status probes use --permission-status and must not be killed
   // while setup helpers are being replaced.
   const setupHelperPatterns = [
     'quirky-computer-use-macos[[:space:]]+--permission([[:space:]]|$)',
