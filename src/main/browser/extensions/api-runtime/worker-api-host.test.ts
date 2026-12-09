@@ -336,6 +336,27 @@ describe('extension worker protocol', () => {
     expect(fixture.readTabs).not.toHaveBeenCalled()
   })
 
+  it('decodes a multibyte argument split across protocol body chunks', async () => {
+    const fixture = sessionFixture()
+    fixture.load(grant('/profile/one', firstToken, ['storage']))
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({
+        token: firstToken,
+        method: 'storage.managed.get',
+        args: [{ label: 'café' }]
+      })
+    )
+    const split = bytes.indexOf(0xc3) + 1
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, split))
+        controller.enqueue(bytes.subarray(split))
+        controller.close()
+      }
+    })
+    expect(await json(fixture.serve(body))).toEqual({ ok: true, value: { label: 'café' } })
+  })
+
   it('requires declared permissions on navigation queries and management calls', async () => {
     const fixture = sessionFixture()
     fixture.load(grant('/profile/one', firstToken, ['tabs']))
