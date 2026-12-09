@@ -320,6 +320,9 @@
       },
       "browser": {
         "pane": {
+          "BrowserImportHintButton": {
+            "b24fef25be": "Import"
+          },
           "BrowserPane": {
             "1c78adc73d": "Open Externally",
             "26615e116b": "error",
@@ -331,6 +334,7 @@
             "93be92f8d1": "Copy Address",
             "a3508d7e6e": "{{value0}} annotation{{value1}} ready. Select another element or copy all feedback.",
             "a5dcd0fd1d": "confirming",
+            "acbe79fd01": "Grab page element ({{value0}})",
             "b2856516e2": "Can't load this page",
             "c6be71329e": "Refresh",
             "c8bc7f1f9e": "requested",
@@ -3335,7 +3339,6 @@
         "imageNumber": "Image #{{number}}",
         "imagePreviewUnavailable": "Preview unavailable",
         "imageReferenceMissing": "Image removed",
-        "imageSaving": "Saving pasted image…",
         "imageUnsupported": "Image paste is not supported for this agent.",
         "loadingFiles": "Loading files...",
         "loadingSkills": "Loading skills...",
@@ -3767,6 +3770,8 @@
         },
         "runAgentMany": "Ran {{value0}} agents",
         "runAgentOne": "Ran 1 agent",
+        "runBrowserMany": "Used the browser {{value0}} times",
+        "runBrowserOne": "Used the browser",
         "runCommandMany": "Ran {{value0}} commands",
         "runCommandOne": "Ran 1 command",
         "runFileChangeMany": "Edited {{value0}} files",
@@ -3778,6 +3783,8 @@
         "runListFilesOne": "Listed 1 directory",
         "runLiveAgentMany": "Running {{value0}} agents",
         "runLiveAgentOne": "Running 1 agent",
+        "runLiveBrowserMany": "Using the browser {{value0}} times",
+        "runLiveBrowserOne": "Using the browser",
         "runLiveCommandMany": "Running {{value0}} commands",
         "runLiveCommandOne": "Running 1 command",
         "runLiveFileChangeMany": "Editing {{value0}} files",
