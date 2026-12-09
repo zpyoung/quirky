@@ -1,7 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DirCache, FileExplorerTreeRefreshOutcome } from './file-explorer-types'
-import { splitPathSegments } from './path-tree'
 import { createFileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
   getFileExplorerOperationOwner,
@@ -9,11 +8,12 @@ import {
   getFileExplorerOperationRoute
 } from './file-explorer-operation-owner'
 import {
-  fileExplorerEntriesToTreeNodes,
   keepOpenedDirectoryLinks,
   clearFailedOpenedDirectoryLink,
   readFileExplorerDirectory
 } from './file-explorer-directory-listing'
+import { fileExplorerDirDepth, fileExplorerListingToDirCache } from './file-explorer-dir-pages'
+import { useFileExplorerLoadMoreDir } from './use-file-explorer-load-more'
 import { refreshFileExplorerExpandedDirs } from './file-explorer-expanded-dirs-refresh'
 import { collectStaleDirCachePaths } from './file-explorer-stale-dir-cache'
 import { fileExplorerRefreshConcurrency } from './file-explorer-refresh-concurrency'
@@ -44,6 +44,8 @@ type UseFileExplorerTreeResult = {
   markPathAsDirectory: (path: string) => void
   refreshTree: () => Promise<FileExplorerTreeRefreshOutcome>
   refreshDir: (dirPath: string) => Promise<void>
+  /** Reads the next page of a folder a remote server listed only in part. */
+  loadMoreDir: (dirPath: string) => Promise<void>
   /** True while a dir's cached listing predates the last full refresh that skipped it. */
   isDirStale: (dirPath: string) => boolean
   resetAndLoad: () => void
@@ -111,6 +113,8 @@ export function useFileExplorerTree(
         return true
       }
       const loadToken = dirLoadTrackerRef.current.begin(dirPath)
+      const minEntries = cache[dirPath]?.children.length
+      const paged = cache[dirPath]?.paged
       // Why: this read starts after the refresh that marked the dir, so its result is current.
       staleDirsRef.current.delete(dirPath)
       // Why: an already-cached dir keeps its children visible for the whole read — clearing to []
@@ -118,7 +122,10 @@ export function useFileExplorerTree(
       setDirCache((prev) => withPendingFileExplorerDirCacheEntries(prev, [dirPath]))
       updateLoadingDirPaths((prev) => markFileExplorerDirsLoading(prev, [dirPath]))
       try {
-        const listing = await readFileExplorerDirectory(activeWorktreeId, worktreePath, dirPath)
+        const listing = await readFileExplorerDirectory(activeWorktreeId, worktreePath, dirPath, {
+          paged,
+          minEntries
+        })
         // Why: only the current owner may clear the flag — a superseded read clearing it would
         // drop the spinner while the load that replaced it is still in flight.
         if (!dirLoadTrackerRef.current.isCurrent(loadToken)) {
@@ -128,18 +135,12 @@ export function useFileExplorerTree(
           setRootError(null)
           setSourceWorkspaceId(activeWorktreeId?.trim() || null)
         }
-        const children = fileExplorerEntriesToTreeNodes(
-          listing.entries,
-          dirPath,
-          depth,
-          worktreePath,
-          listing.operationOwner
-        )
+        const listed = fileExplorerListingToDirCache(listing, dirPath, depth, worktreePath)
         setDirCache((prev) => ({
           ...prev,
           [dirPath]: {
-            children: keepOpenedDirectoryLinks(prev[dirPath]?.children, children, prev),
-            operationOwner: listing.operationOwner
+            ...listed,
+            children: keepOpenedDirectoryLinks(prev[dirPath]?.children, listed.children, prev)
           }
         }))
         updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, [dirPath]))
@@ -263,10 +264,7 @@ export function useFileExplorerTree(
     // refreshFileExplorerExpandedDirs doesn't queue a duplicate read of root.
     const expandedDirs = Array.from(expanded)
       .filter((dirPath) => dirPath !== worktreePath)
-      .map((dirPath) => ({
-        dirPath,
-        depth: splitPathSegments(dirPath.slice(worktreePath.length + 1)).length - 1
-      }))
+      .map((dirPath) => ({ dirPath, depth: fileExplorerDirDepth(worktreePath, dirPath) }))
     const allDirsCommitted = await refreshFileExplorerExpandedDirs({
       dirs: expandedDirs,
       worktreePath,
@@ -274,7 +272,10 @@ export function useFileExplorerTree(
       setDirCache,
       updateLoadingDirPaths,
       readDirectory: (dirPath) =>
-        readFileExplorerDirectory(activeWorktreeId, worktreePath, dirPath),
+        readFileExplorerDirectory(activeWorktreeId, worktreePath, dirPath, {
+          paged: dirCacheRef.current[dirPath]?.paged,
+          minEntries: dirCacheRef.current[dirPath]?.children.length
+        }),
       maxConcurrentReads: fileExplorerRefreshConcurrency(
         getFileExplorerOperationOwner(activeWorktreeId)
       ),
@@ -301,6 +302,16 @@ export function useFileExplorerTree(
     },
     [worktreePath, loadDir]
   )
+
+  const loadMoreDir = useFileExplorerLoadMoreDir({
+    activeWorktreeId,
+    worktreePath,
+    dirCacheRef,
+    loadingDirPathsRef,
+    dirLoadTrackerRef,
+    setDirCache,
+    updateLoadingDirPaths
+  })
 
   const isDirStale = useCallback((dirPath: string) => staleDirsRef.current.has(dirPath), [])
 
@@ -333,6 +344,7 @@ export function useFileExplorerTree(
     markPathAsDirectory,
     refreshTree,
     refreshDir,
+    loadMoreDir,
     isDirStale,
     resetAndLoad
   }
