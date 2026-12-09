@@ -34,7 +34,10 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   const cdp = await page.context().newCDPSession(page)
   try {
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    await testInfo.attach(name, { body: Buffer.from(data, 'base64'), contentType: 'image/png' })
+    const screenshot = testInfo.outputPath('rail-screenshots', `${name}.png`)
+    await mkdir(path.dirname(screenshot), { recursive: true })
+    await writeFile(screenshot, Buffer.from(data, 'base64'))
+    await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
   } finally {
     await cdp.detach()
   }
