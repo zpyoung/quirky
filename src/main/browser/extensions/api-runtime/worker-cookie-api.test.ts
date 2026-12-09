@@ -17,6 +17,8 @@ function fixture(permissions = ['cookies'], host = 'https://child.example.test/*
   }
   const grant: WorkerGrant = {
     path: '/extensions/load-1',
+    scriptPath: 'worker.js',
+    shimPath: 'private/shim.js',
     token,
     permissions: new Set(permissions),
     hosts: [pattern]

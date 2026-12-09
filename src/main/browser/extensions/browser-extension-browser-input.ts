@@ -173,13 +173,13 @@ export function routeExtensionGuestShortcut(
     const surface = grantBrowserExtensionSurface({
       host,
       page: guest,
-      extensionId: result.id,
+      extension: result.extension,
       url: result.url,
       partition: owner.partition
     })
     host.send(BROWSER_EXTENSION_POPUP_CHANNEL, {
       browserPageId,
-      name: result.name,
+      name: result.extension.name,
       surface
     } satisfies BrowserExtensionPopupRequest)
   }

@@ -155,7 +155,7 @@ type MenuGroup = {
 
 export type ExtensionCommandResult =
   | { kind: 'event' }
-  | { kind: 'popup'; id: string; name: string; url: string }
+  | { kind: 'popup'; extension: Electron.Extension; url: string }
 
 /** One handler for one admitted Session, kept off the app/default profile. */
 export class ExtensionWorkerApiHost {
@@ -261,7 +261,7 @@ export class ExtensionWorkerApiHost {
       if (extension && contents) {
         const { popup } = readExtensionAction(this.session, extension, contents)
         if (popup) {
-          return { kind: 'popup', id, name: extension.name, url: popup }
+          return { kind: 'popup', extension, url: popup }
         }
       }
       return events?.emit('action.onClicked', [tab]) ? { kind: 'event' } : undefined
