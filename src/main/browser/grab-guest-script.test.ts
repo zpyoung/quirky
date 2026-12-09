@@ -85,12 +85,6 @@ describe('buildGuestOverlayScript', () => {
     expect(script).toContain("pointerEvents = 'none'")
   })
 
-  it('awaitClick script blocks right-click', () => {
-    const script = buildGuestOverlayScript('awaitClick')
-    expect(script).toContain('contextmenu')
-    expect(script).toContain('preventDefault')
-  })
-
   it('teardown script cleans up the overlay', () => {
     const script = buildGuestOverlayScript('teardown')
     expect(script).toContain('cleanup')
@@ -248,30 +242,24 @@ describe('awaitClick under a Zone.js-patched global Promise', () => {
     contextmenu: () => void
     cancel: () => void
   } {
-    const handlers: Record<string, (event: unknown) => void> = {}
-    const noopEvent = {
-      preventDefault(): void {},
-      stopPropagation(): void {},
-      stopImmediatePropagation(): void {}
-    }
     const grab: Record<string, unknown> = {
-      host: {
-        addEventListener(type: string, fn: (event: unknown) => void): void {
-          handlers[type] = fn
-        },
-        removeEventListener(): void {}
-      },
       extractPayload: options?.extractPayload ?? validPayload,
       getCurrentElement: options?.getCurrentElement ?? ((): unknown => ({})),
       freezeHighlight(): void {},
       cleanup(): void {}
     }
     const window = { __quirkyGrab: grab }
+    // The overlay hands each real pointer pick to the awaiting script.
+    const pick = (type: string): void => {
+      const onPick = grab.onPick
+      if (typeof onPick === 'function') {
+        onPick({ type })
+      }
+    }
     return {
       window,
-      click: () => handlers.click?.(noopEvent),
-      contextmenu: () => handlers.contextmenu?.(noopEvent),
-      // cancelAwait is installed on __quirkyGrab by the script itself at runtime.
+      click: () => pick('click'),
+      contextmenu: () => pick('contextmenu'),
       cancel: () => (window.__quirkyGrab.cancelAwait as (() => void) | undefined)?.()
     }
   }
