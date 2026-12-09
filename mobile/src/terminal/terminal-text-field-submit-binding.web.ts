@@ -18,7 +18,8 @@ import type { TerminalLiveAccessoryInput } from './terminal-live-accessory-input
 export function bindTerminalTextFieldSubmit(
   node: TextInput | null,
   onSubmit: () => void,
-  onKeyChord?: (input: TerminalLiveAccessoryInput) => boolean
+  onKeyChord?: (input: TerminalLiveAccessoryInput) => boolean,
+  onCompositionEnd?: (text: string) => void
 ): () => void {
   if (!(node instanceof HTMLInputElement) && !(node instanceof HTMLTextAreaElement)) {
     return () => {}
@@ -41,6 +42,7 @@ export function bindTerminalTextFieldSubmit(
   }
   const endComposition = (): void => {
     composing = false
+    onCompositionEnd?.(field.value)
   }
   const captureKeyChord = (event: Event): void => {
     if (!(event instanceof KeyboardEvent)) {

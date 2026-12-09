@@ -51,6 +51,7 @@ type TerminalLiveInputCommitHandlers = {
     input: TerminalLiveAccessoryInput
   ) => Promise<TerminalLiveAccessoryInputCommitResult>
   readonly handleLiveInputChange: (event: TerminalLiveInputChangeEvent) => void
+  readonly handleLiveInputCompositionEnd: (text: string) => void
   readonly handleLiveInputKeyPress: (event: TerminalLiveInputKeyPressEvent) => void
   readonly handleLiveInputSubmit: () => Promise<boolean>
   readonly sendLiveInputClick: (handle: string, bytes: string) => Promise<boolean>
@@ -220,6 +221,11 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
     ]
   )
 
+  const handleLiveInputCompositionEnd = useCallback(
+    (text: string) => handleLiveInputChange({ nativeEvent: { text, isComposing: false } }),
+    [handleLiveInputChange]
+  )
+
   const getLiveInputInteractionGeneration = useCallback(
     () => liveInputInteractionGenerationRef.current,
     []
@@ -295,6 +301,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
     getLiveInputInteractionGeneration,
     handleLiveInputAccessoryBytes,
     handleLiveInputChange,
+    handleLiveInputCompositionEnd,
     handleLiveInputKeyPress,
     handleLiveInputSubmit,
     sendLiveInputClick: endFieldSessionThenSend

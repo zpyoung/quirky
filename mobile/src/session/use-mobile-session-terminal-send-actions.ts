@@ -50,6 +50,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     getSendCompletionGeneration,
     getLiveInteractionGeneration,
     handleLiveInputAccessoryBytes,
+    handleLiveInputCompositionEnd,
     handleLiveInputSubmit,
     canSend,
     scheduleDelayedAction,
@@ -93,7 +94,8 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       }
       void handleAccessoryKey(input)
       return true
-    }
+    },
+    handleLiveInputCompositionEnd
   )
   // Per-render, like handleSend itself: the binding refreshes its handler every commit, so there is
   // no identity here worth pretending is stable.
