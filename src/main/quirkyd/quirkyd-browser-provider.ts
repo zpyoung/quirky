@@ -154,9 +154,10 @@ async function startProvider(
 
 async function startElectronServeProvider(
   executablePath: string,
+  userDataPath: string,
   signal?: AbortSignal
 ): Promise<QuirkydBrowserProvider> {
-  const processHandle = new ElectronServeBrowserProcess(executablePath)
+  const processHandle = new ElectronServeBrowserProcess(executablePath, userDataPath)
   try {
     await processHandle.start(signal)
   } catch (error) {
@@ -212,7 +213,11 @@ export async function resolveQuirkydBrowserProvider(
   if (installedElectronExecutable) {
     try {
       setRuntimeBrowserUnavailableCause(null)
-      return await startElectronServeProvider(installedElectronExecutable, options.signal)
+      return await startElectronServeProvider(
+        installedElectronExecutable,
+        options.userDataPath,
+        options.signal
+      )
     } catch (error) {
       if (error instanceof QuirkydBrowserCleanupError) {
         throw error

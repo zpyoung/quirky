@@ -1,7 +1,4 @@
-import { mkdtemp } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { BrowserError } from '../browser/browser-error'
@@ -19,6 +16,11 @@ import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-
 import { sendQuirkydSidecarRequest } from './quirkyd-sidecar-runtime-client'
 import { electronServeEnvironment } from './electron-serve-browser-environment'
 import {
+  createElectronSidecarProfile,
+  removeLeftoverElectronSidecarProfile,
+  stopElectronSidecar
+} from './electron-sidecar-profile'
+import {
   ElectronSidecarTabRegistry,
   ElectronSidecarTabSchema,
   type ElectronSidecarPage
@@ -29,7 +31,6 @@ import {
 } from './electron-sidecar-method-routing'
 
 const START_TIMEOUT_MS = 120_000
-const STOP_TIMEOUT_MS = 5_000
 const BrowserPageResult = z.object({ browserPageId: z.string() }).passthrough()
 const BrowserCloseResult = z.object({ closed: z.boolean() }).passthrough()
 const BrowserTabListResult = z.object({ tabs: z.array(ElectronSidecarTabSchema) }).passthrough()
@@ -56,13 +57,6 @@ async function reserveLoopbackPort(): Promise<number> {
   })
   return address.port
 }
-function signalProcess(pid: number, signal: NodeJS.Signals): void {
-  try {
-    process.kill(pid, signal)
-  } catch {
-    // The sidecar already exited.
-  }
-}
 
 export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
@@ -70,12 +64,15 @@ export class ElectronServeBrowserProcess {
   private readonly tabs = new ElectronSidecarTabRegistry()
   private sidecarDataPath: string | null = null
 
-  constructor(private readonly executablePath: string) {}
+  constructor(
+    private readonly executablePath: string,
+    private readonly quirkydUserDataPath: string
+  ) {}
 
   async start(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
-    const temporaryRoot = process.platform === 'win32' ? tmpdir() : '/tmp'
-    const userDataPath = await mkdtemp(join(temporaryRoot, 'quirkyd-browser-'))
+    await removeLeftoverElectronSidecarProfile(this.quirkydUserDataPath)
+    const userDataPath = await createElectronSidecarProfile(this.quirkydUserDataPath)
     this.sidecarDataPath = userDataPath
     const port = await reserveLoopbackPort()
     signal?.throwIfAborted()
@@ -175,14 +172,7 @@ export class ElectronServeBrowserProcess {
     this.sidecarDataPath = null
     this.tabs.clear()
     if (sidecarPid) {
-      signalProcess(sidecarPid, 'SIGTERM')
-      const deadline = Date.now() + STOP_TIMEOUT_MS
-      while (isProcessAlive(sidecarPid) && Date.now() < deadline) {
-        await delay(50)
-      }
-      if (isProcessAlive(sidecarPid)) {
-        signalProcess(sidecarPid, 'SIGKILL')
-      }
+      await stopElectronSidecar(sidecarPid)
     }
     if (sidecarDataPath) {
       // Why best-effort: on Windows the killed sidecar's helpers hold this throwaway profile for a
