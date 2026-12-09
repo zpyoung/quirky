@@ -22,6 +22,7 @@ import {
 } from './file-tree'
 import type { RpcFailure } from '../transport/types'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   beginDirectoryLoad,
   createDirectoryLoadRevisions,
@@ -44,6 +45,7 @@ export function MobileFileExplorerPanel(props: {
   embedded?: boolean
   onRequestClose?: () => void
 }) {
+  useMobileColorScheme()
   const { hostId, worktreeId, name, embedded, onRequestClose } = props
   const router = useWorkspaceRouteHandoff()
   const { client, state: connState } = useWorkspaceClient(hostId)
