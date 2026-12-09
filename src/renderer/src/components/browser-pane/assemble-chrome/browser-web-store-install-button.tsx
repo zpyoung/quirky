@@ -4,10 +4,10 @@ import { translate } from '@/i18n/i18n'
 import { BrowserExtensionApprovalDialog } from '@/components/settings/BrowserExtensionApprovalDialog'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  type BrowserExtensionApproval,
-  type BrowserExtensionReply,
-  type BrowserExtensionRequest
+import type {
+  BrowserExtensionApproval,
+  BrowserExtensionReply,
+  BrowserExtensionRequest
 } from '../../../../../shared/browser-extensions'
 
 type Props = {
