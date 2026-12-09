@@ -13,6 +13,20 @@ export type EmulatorAvailability = {
   message: string
 }
 
+export const EMULATOR_DISABLED_MESSAGE = 'Mobile Emulator is disabled in Settings.'
+
+export function disabledEmulatorAvailability(): EmulatorAvailability {
+  return {
+    platform: platform(),
+    available: false,
+    devices: [],
+    simctl: { ok: false },
+    serveSim: { ok: false },
+    android: { sdkFound: false, message: '' },
+    message: EMULATOR_DISABLED_MESSAGE
+  }
+}
+
 export function pickDefaultSimulatorDevice(devices: SimulatorDevice[]): SimulatorDevice | null {
   const available = devices.filter((device) => device.isAvailable !== false)
   const booted = available.filter((device) => device.state === 'Booted')
