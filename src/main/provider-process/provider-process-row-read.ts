@@ -47,16 +47,16 @@ async function readLinuxProcStatRow(pid: number): Promise<ProcessRowRead> {
 async function readPsProcessRow(pid: number): Promise<ProcessRowRead> {
   try {
     const result = await runProcess({
-      program: 'ps',
+      program: '/bin/ps',
       args: ['-o', 'pid=,ppid=,pgid=,lstart=', '-p', String(pid)],
-      // The same locale on every read, so two reads of one process compare equal.
-      env: { ...process.env, LANG: 'C', LC_ALL: 'C' },
+      // Journaled start markers must compare across daemon starts and timezone changes.
+      env: { ...process.env, LANG: 'C', LC_ALL: 'C', TZ: 'UTC' },
       timeoutMs: PROCESS_ROW_TIMEOUT_MS,
       maxOutputBytes: 4096
     })
     const row = parseProcessTable(result.stdout).find((entry) => entry.pid === pid)
     if (row) {
-      return { ...row, startResolution: 'second' }
+      return { ...row, startedAt: `${row.startedAt} UTC`, startResolution: 'second' }
     }
     // ps exits 1 with no rows for a pid that does not exist; anything else is a failed read.
     return !result.timedOut && result.code === 1 ? null : 'unverifiable'

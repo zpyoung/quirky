@@ -38,6 +38,12 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 | `@@handle` pings                     | Quirky | zpyoung/quirky #804                                                                                                                                                                                                                      |                                                                                                                                                                                                                                                                                              |
 | Pull request and CI cards            | Ported | [stablyai/orca #38750](https://github.com/stablyai/orca/pull/38750), [#39020](https://github.com/stablyai/orca/pull/39020), [#39658](https://github.com/stablyai/orca/pull/39658), [#44399](https://github.com/stablyai/orca/pull/44399) | Review opens and GitHub CI results sit in the chat turn that opened the review or pushed the commit. The phone has a row linking to the review or checked commit. A phone without `agent-session.review-cards.v1` sees an update notice; an older host publishes no review cards or actions. |
 
+## Restart survival
+
+| Feature             | Origin | Source                                                     | Notes                                                                         |
+| ------------------- | ------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Provider relay host | Ported | [Orca #47229](https://github.com/stablyai/orca/pull/47229) | Terminal daemon can keep an agent and replay its output. No chat uses it yet. |
+
 ## Upstream items looked at and not taken
 
 These stay open for the owner at the next review.

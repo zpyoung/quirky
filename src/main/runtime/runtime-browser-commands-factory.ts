@@ -30,6 +30,8 @@ export type RuntimeBrowserCommandsFactory = (
 export type RuntimeBrowserCommandsFactoryOptions = {
   /** The provider creates pages against this runtime's client-host lease registry. */
   clientHosting?: boolean
+  /** Capabilities only the browser engine can serve; absent means none. */
+  supportsEngineCapability?: (capability: string) => boolean
   /** Client pages live in this runtime's own registries, so they need no healthy engine. */
   clientHostingWithoutEngine?: boolean
   /** The provider owns browser pages without a renderer window. */
@@ -68,6 +70,13 @@ export function runtimeBrowserCommandsFactorySupportsClientHosting(): boolean {
     return true
   }
   return runtimeBrowserCommandsFactoryIsAvailable() && currentOptions.clientHosting === true
+}
+
+export function runtimeBrowserCommandsFactorySupportsEngineCapability(capability: string): boolean {
+  return (
+    runtimeBrowserCommandsFactoryIsAvailable() &&
+    currentOptions.supportsEngineCapability?.(capability) === true
+  )
 }
 
 export type RuntimeBrowserUnavailableCause = {

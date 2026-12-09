@@ -120,7 +120,7 @@ describe('runtime browser client page recovery', () => {
     expect(releaseUnrecoverablePage).not.toHaveBeenCalled()
   })
 
-  it('releases a page whose recovery left it without any placement', async () => {
+  it('keeps a saved page recoverable when creation fails without leaving a placement', async () => {
     const { authority, notifyWorkspace, pages } = harness({
       pageIds: ['page-a', 'page-b'],
       creationFailures: ['page-a']
@@ -135,10 +135,8 @@ describe('runtime browser client page recovery', () => {
       releaseUnrecoverablePage
     })
 
-    expect(releaseUnrecoverablePage).toHaveBeenCalledOnce()
-    expect(releaseUnrecoverablePage).toHaveBeenCalledWith(
-      expect.objectContaining({ browserPageId: 'page-a' })
-    )
+    expect(releaseUnrecoverablePage).not.toHaveBeenCalled()
+    expect(pages.getPage('page-a')).toMatchObject({ url: 'https://server-known.internal/' })
     expect(pages.getPage('page-b')).toMatchObject({ placement: { pageHostGeneration: 10 } })
   })
 

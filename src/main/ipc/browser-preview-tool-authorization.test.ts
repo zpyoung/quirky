@@ -34,9 +34,16 @@ const {
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: vi.fn() },
-  ipcMain: { removeHandler: removeHandlerMock, handle: handleMock },
+  ipcMain: {
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
+    removeHandler: removeHandlerMock,
+    handle: handleMock
+  },
   webContents: { fromId: vi.fn(() => ({ isDestroyed: () => false })) }
 }))
+
+vi.mock('./ssh/ssh', () => ({ getSshConnectionStore: () => null }))
 
 vi.mock('../browser/browser-manager', () => ({
   browserCertificateTrustController: { proceed: vi.fn(() => ({ ok: true })) },
@@ -129,16 +136,30 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:proceedCertificate',
   'browser:activeTabChanged',
   'browser:openDevTools',
+  'browser:closeDevTools',
+  'browser:setDevToolsDockBounds',
+  'browser:addWordToDictionary',
+  'browser:copyImageAt',
   'browser:setViewportOverride',
+  'browser:setPageAudioMuted',
+  'browser:getPageSiteDisplay',
+  'browser:zoomPage',
+  'browser:setPageSiteColorScheme',
   'browser:insertDictationText',
   'browser:publishClientPageMetadata',
   'browser:cancelDownload',
   'browser:session:listProfiles',
   'browser:session:createProfile',
   'browser:session:deleteProfile',
+  'browser:session:ensureManagedProfile',
   'browser:session:importCookies',
+  'browser:session:importCookiesForClientHost',
   'browser:session:resolvePartition',
-  'browser:session:clearDefaultCookies',
+  'browser:session:clearCookies',
+  'browser:session:clearCookiesForClientHost',
+  'browser:session:clearCookiesForSshHost',
+  'browser:session:clearGoogleCookies',
+  'browser:session:googleCookieClearTarget',
   'browser:session:importFromBrowserForClientHost',
   'browser:session:clientRouteImportSources',
   'browser:session:detectBrowsers',
@@ -146,7 +167,10 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:session:importFromBrowser',
   // Process-wide identity: reads/writes the host's own user-agent choice, never a viewed guest.
   'browser:identity:get',
-  'browser:identity:set'
+  'browser:identity:set',
+  // Remembered site answers for a browser profile, never a viewed guest.
+  'browser:sitePermissions:list',
+  'browser:sitePermissions:set'
 ]
 
 type Handler = (event: { sender: Electron.WebContents }, args: unknown) => unknown
@@ -341,6 +365,7 @@ describe('doc preview tool authorization', () => {
         browserPageId: preview.browserPageId,
         profileId: preview.browserPageId,
         environmentId: preview.browserPageId,
+        sshTargetId: preview.browserPageId,
         text: 'dictated text'
       })
     } catch {

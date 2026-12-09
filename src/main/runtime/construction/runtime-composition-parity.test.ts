@@ -94,11 +94,6 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
     reason: 'It notifies a desktop window.'
   },
   {
-    wiring: 'rpc-option:pinnedBindHost',
-    missingOn: 'electron',
-    reason: 'The desktop binds loopback until a device pairs (STA-2370).'
-  },
-  {
     wiring: 'host:setMainHttpClient',
     missingOn: 'quirkyd',
     reason: "The port's default is Node's fetch; Chromium's network stack is desktop-only."
@@ -132,6 +127,11 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
     wiring: 'host:setBrowserHostClientProfileResolver',
     missingOn: 'quirkyd',
     reason: 'Browser profiles live in Chromium sessions; quirkyd pages carry profile ids only.'
+  },
+  {
+    wiring: 'host:setManagedBrowserProfileDeleter',
+    missingOn: 'quirkyd',
+    reason: 'Managed profiles live in Chromium sessions; quirkyd has none to delete on removal.'
   },
   {
     wiring: 'host:setDesktopBrowserBridgeHostEnabled',

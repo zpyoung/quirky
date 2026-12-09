@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
@@ -26,10 +29,12 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('./browser-process-user-agent', () => ({
+vi.mock('./browser-process-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   getBrowserProcessUserAgentIdentity: () => ({
     mode: processUserAgentMode.value,
-    userAgent: 'Mozilla/5.0 Chrome/150.0.0.0 Safari/537.36'
+    userAgent: 'Mozilla/5.0 Chrome/150.0.0.0 Safari/537.36',
+    electronUserAgent: 'Mozilla/5.0 Quirky/1.0.0 Chrome/150.0.0.0 Electron/43.0.0 Safari/537.36'
   })
 }))
 
@@ -38,12 +43,23 @@ vi.mock('./browser-manager', () => ({
     notifyPermissionDenied: vi.fn(),
     handleGuestWillDownload: vi.fn(),
     installCertificateRequestGuard: vi.fn(),
-    removeCertificateRequestGuard: removeCertificateRequestGuardMock
+    removeCertificateRequestGuard: removeCertificateRequestGuardMock,
+    resolvePagePromptTarget: vi.fn(() => null)
   }
 }))
 
 import { browserSessionRegistry } from './browser-session-registry'
-import { googleAuthUserAgent } from './browser-google-auth-ua'
+import {
+  configureBrowserSitePermissionStore,
+  listBrowserSitePermissions,
+  setBrowserSitePermissionDecisions
+} from './browser-site-permission-store'
+import { googleAuthUserAgent } from './browser-site-user-agent'
+import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
+import {
+  deleteManagedBrowserProfile,
+  ensureManagedBrowserProfile
+} from './browser-managed-session-profiles'
 import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
 import { setBrowserNetworkProxySettingsResolver } from './browser-session-proxy'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
@@ -276,14 +292,17 @@ describe('BrowserSessionRegistry', () => {
     expect(updated!.source?.browserFamily).toBe('comet')
   })
 
-  it('deletes a non-default profile', async () => {
+  it('deletes a non-default profile and its remembered site answers', async () => {
+    configureBrowserSitePermissionStore(mkdtempSync(join(tmpdir(), 'quirky-site-permissions-')))
     const profile = await browserSessionRegistry.createProfile('isolated', 'Delete Test')
     expect(profile).not.toBeNull()
     expect(browserSessionRegistry.isAllowedPartition(profile!.partition)).toBe(true)
+    setBrowserSitePermissionDecisions(profile!.id, 'https://example.com', ['camera'], 'allow')
     const deleted = await browserSessionRegistry.deleteProfile(profile!.id)
     expect(deleted).toBe(true)
     expect(browserSessionRegistry.isAllowedPartition(profile!.partition)).toBe(false)
     expect(browserSessionRegistry.getProfile(profile!.id)).toBeNull()
+    expect(listBrowserSitePermissions(profile!.id)).toEqual([])
   })
 
   it('retains session security policies when deleting a profile', async () => {
@@ -336,6 +355,57 @@ describe('BrowserSessionRegistry', () => {
     expect(removeCertificateRequestGuardMock).not.toHaveBeenCalled()
   })
 
+  it('creates one managed profile per owner and a fresh one after its owner is removed', async () => {
+    const owner = { kind: 'worktree' as const, id: 'repo-1::/work/feature' }
+    const [first, concurrent] = await Promise.all([
+      ensureManagedBrowserProfile(owner, 'Workspace: feature'),
+      ensureManagedBrowserProfile(owner, 'Workspace: feature')
+    ])
+    const repoProfile = await ensureManagedBrowserProfile({ kind: 'repo', id: 'repo-1' }, 'Repo')
+    if (!first || !repoProfile) {
+      throw new Error('Expected managed profiles')
+    }
+
+    expect(concurrent).toBe(first)
+    expect(repoProfile.partition).not.toBe(first.partition)
+    expect(isValidPersistedBrowserSessionProfile(first, DEFAULT_LOCAL_QUIRKY_PROFILE_ID)).toBe(true)
+
+    expect(await deleteManagedBrowserProfile(owner)).toBe(true)
+    expect(browserSessionRegistry.isAllowedPartition(first.partition)).toBe(false)
+    expect(browserSessionRegistry.getProfile(repoProfile.id)).not.toBeNull()
+    // A workspace recreated at the same path must not land on the deleted, retired session.
+    const recreated = await ensureManagedBrowserProfile(owner, 'Workspace: feature')
+    expect(recreated?.partition).not.toBe(first.partition)
+  })
+
+  it('announces each profile change after the list reflects it', async () => {
+    const seen: string[][] = []
+    browserSessionRegistry.onProfilesChanged = () =>
+      seen.push(browserSessionRegistry.listProfiles().map((profile) => profile.label))
+    try {
+      const made = await browserSessionRegistry.createProfile('isolated', 'Made by CLI')
+      const managed = await ensureManagedBrowserProfile({ kind: 'repo', id: 'announce' }, 'Repo')
+      if (!made || !managed) {
+        throw new Error('Expected created profiles')
+      }
+      browserSessionRegistry.updateProfileSource(made.id, {
+        browserFamily: 'manual',
+        importedAt: 1
+      })
+      await browserSessionRegistry.deleteProfile(made.id)
+      await browserSessionRegistry.deleteProfile('default')
+      await browserSessionRegistry.createProfile('default', 'Refused')
+
+      expect(seen).toHaveLength(4)
+      expect(seen[0]).toContain('Made by CLI')
+      expect(seen[1]).toContain('Repo')
+      expect(seen[2]).toContain('Made by CLI')
+      expect(seen[3]).not.toContain('Made by CLI')
+    } finally {
+      browserSessionRegistry.onProfilesChanged = null
+    }
+  })
+
   it('refuses to delete the default profile', async () => {
     const deleted = await browserSessionRegistry.deleteProfile('default')
     expect(deleted).toBe(false)
@@ -371,15 +441,6 @@ describe('BrowserSessionRegistry', () => {
 
     expect(browserSessionRegistry.getProfile(profileId)).toBeNull()
     expect(browserSessionRegistry.isAllowedPartition(claimedPartition)).toBe(false)
-  })
-
-  it('sets up session policies for new partitions', async () => {
-    await browserSessionRegistry.createProfile('isolated', 'Policy Test')
-    expect(sessionFromPartitionMock).toHaveBeenCalled()
-    const mockSession = sessionFromPartitionMock.mock.results[0]?.value
-    expect(mockSession?.setPermissionRequestHandler).toHaveBeenCalled()
-    expect(mockSession?.setPermissionCheckHandler).toHaveBeenCalled()
-    expect(mockSession?.setDevicePermissionHandler).toHaveBeenCalled()
   })
 
   it('applies and clears existing browser-profile policy on an opaque route partition', async () => {
@@ -428,42 +489,34 @@ describe('BrowserSessionRegistry', () => {
     expect(checkHandler(null, 'pointerLock', '', {})).toBe(true)
   })
 
-  it('auto-grants storage-access for isolated partitions', async () => {
-    // Why: mirrors the pointerLock precedent directly above — the default-partition suite does not
-    // reach this install path.
-    await browserSessionRegistry.createProfile('isolated', 'Storage Access Test')
-    const mockSession = sessionFromPartitionMock.mock.results[0]?.value
-    const requestHandler = mockSession.setPermissionRequestHandler.mock.calls[0][0]
-    const checkHandler = mockSession.setPermissionCheckHandler.mock.calls[0][0]
-    const callback = vi.fn()
-    const guestWc = { id: 7, getURL: vi.fn(() => 'https://example.com/') }
-
-    requestHandler(guestWc, 'storage-access', callback, {})
-
-    expect(callback).toHaveBeenCalledWith(true)
-    expect(checkHandler(null, 'storage-access', '', {})).toBe(true)
-    expect(checkHandler(null, 'top-level-storage-access', '', {})).toBe(false)
-  })
-
-  it('routes media permission requests through macOS TCC for isolated partitions', async () => {
-    // Why: verify the parallel fix to the default partition — isolated/imported
-    // profiles must also defer media permission checks to macOS instead of
-    // denying outright, otherwise pages inside them still hit NotAllowedError
-    // after the user grants Camera/Microphone to Quirky.
-    await browserSessionRegistry.createProfile('isolated', 'Media Test')
+  it('asks macOS for the camera only after the user allowed the site', async () => {
+    // Why: isolated/imported profiles must also defer to macOS, otherwise pages inside them still
+    // hit NotAllowedError after the user grants Camera to Quirky.
+    configureBrowserSitePermissionStore(mkdtempSync(join(tmpdir(), 'quirky-site-permissions-')))
+    const profile = await browserSessionRegistry.createProfile('isolated', 'Media Test')
+    if (!profile) {
+      throw new Error('Expected the profile')
+    }
+    setBrowserSitePermissionDecisions(profile.id, 'https://example.com', ['camera'], 'allow')
     const mockSession = sessionFromPartitionMock.mock.results[0]?.value
     const requestHandler = mockSession.setPermissionRequestHandler.mock.calls[0][0]
     const checkHandler = mockSession.setPermissionCheckHandler.mock.calls[0][0]
 
-    const cb = vi.fn()
-    const guestWc = { id: 7, getURL: vi.fn(() => 'https://example.com/') }
-    requestHandler(guestWc, 'media', cb, { mediaTypes: ['video'] })
-    await vi.waitFor(() => expect(cb).toHaveBeenCalledWith(true))
+    const allowedSite = vi.fn()
+    const otherSite = vi.fn()
+    const allowedGuest = { id: 7, getURL: vi.fn(() => 'https://example.com/') }
+    const otherGuest = { id: 8, getURL: vi.fn(() => 'https://other.test/') }
+    requestHandler(allowedGuest, 'media', allowedSite, { mediaTypes: ['video'] })
+    requestHandler(otherGuest, 'media', otherSite, { mediaTypes: ['video'] })
+    await vi.waitFor(() => expect(allowedSite).toHaveBeenCalledWith(true))
+    // No window to ask in, so a site nobody answered gets nothing.
+    await vi.waitFor(() => expect(otherSite).toHaveBeenCalledWith(false))
 
-    expect(checkHandler(null, 'media', '', { mediaType: 'video' })).toBe(true)
-    expect(checkHandler(null, 'notifications', '', {})).toBe(true)
+    expect(checkHandler(allowedGuest, 'media', '', { mediaType: 'video' })).toBe(true)
+    expect(checkHandler(otherGuest, 'media', '', { mediaType: 'video' })).toBe(false)
+    expect(checkHandler(null, 'notifications', 'https://example.com', {})).toBe(false)
     expect(checkHandler(null, 'persistent-storage', '', {})).toBe(true)
-    expect(checkHandler(null, 'geolocation', '', {})).toBe(false)
+    expect(checkHandler(null, 'geolocation', 'https://example.com', {})).toBe(false)
   })
 
   it('wires WebAuthn device selection for isolated partitions', async () => {
@@ -556,7 +609,7 @@ describe('BrowserSessionRegistry', () => {
         { webRequest: { onBeforeSendHeaders } } as never,
         (request) =>
           request.currentUserAgent === googleAuthUserAgent()
-            ? { kind: 'google-auth', userAgent: googleAuthUserAgent() }
+            ? { kind: 'site', userAgent: googleAuthUserAgent() }
             : undefined
       )
       expect(onBeforeSendHeaders).toHaveBeenCalledWith(
@@ -587,71 +640,71 @@ describe('BrowserSessionRegistry', () => {
       })
     })
 
-    it('presents a Firefox UA and strips client hints on Google auth hosts', () => {
+    it("presents Electron's own UA on Google auth hosts and keeps its client hints", () => {
       const callback = vi.fn()
       install()(
         {
           url: 'https://accounts.google.com/v3/signin/identifier',
           requestHeaders: {
-            'User-Agent': 'Chrome/147',
-            'sec-ch-ua': 'old',
-            'SEC-CH-UA-Full-Version-List': 'old',
-            'sec-ch-ua-platform': '"macOS"',
+            'User-Agent': 'Mozilla/5.0 Chrome/150.0.0.0 Safari/537.36',
+            'sec-ch-ua': 'browser-owned',
             Accept: 'text/html'
           }
         },
         callback
       )
-      const modified = callback.mock.calls[0][0].requestHeaders
-      expect(modified['User-Agent']).toMatch(/Firefox\/\d/)
-      expect(modified['User-Agent']).not.toContain('Chrome')
-      expect(Object.keys(modified).some((key) => key.toLowerCase().startsWith('sec-ch-ua'))).toBe(
-        false
-      )
-      expect(modified.Accept).toBe('text/html')
+      expect(callback.mock.calls[0][0].requestHeaders).toEqual({
+        'User-Agent': googleAuthUserAgent(),
+        'sec-ch-ua': 'browser-owned',
+        Accept: 'text/html'
+      })
     })
 
-    it('keeps native requests untouched on Google auth hosts', () => {
-      processUserAgentMode.value = 'native'
+    it('drops mobile-preset client hints on Google auth hosts', () => {
       const callback = vi.fn()
       install()(
         {
-          url: 'https://accounts.google.com/v3/signin/identifier',
+          url: 'https://accounts.google.com/gsi/button',
+          resourceType: 'subFrame',
           requestHeaders: {
-            'User-Agent': 'NativeElectron/43.0',
-            'sec-ch-ua': 'browser-owned'
+            'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) CriOS/150.0.0.0',
+            'sec-ch-ua': '"Google Chrome";v="150"',
+            'sec-ch-ua-mobile': '?1',
+            'sec-ch-ua-platform': '"iOS"'
           }
         },
         callback
       )
       expect(callback.mock.calls[0][0].requestHeaders).toEqual({
-        'User-Agent': 'NativeElectron/43.0',
-        'sec-ch-ua': 'browser-owned'
+        'User-Agent': googleAuthUserAgent()
       })
     })
 
-    it('strips client hints on a cross-host request that carries the Firefox auth UA', () => {
+    it("keeps a request already carrying Electron's UA untouched on Google auth hosts", () => {
+      const headers = { 'User-Agent': googleAuthUserAgent(), 'sec-ch-ua': 'browser-owned' }
+      const callback = vi.fn()
+      install()(
+        { url: 'https://accounts.google.com/v3/signin/identifier', requestHeaders: { ...headers } },
+        callback
+      )
+      expect(callback.mock.calls[0][0].requestHeaders).toEqual(headers)
+    })
+
+    it('drops the Electron token from Teams request headers under Native only', () => {
+      processUserAgentMode.value = 'native'
       const callback = vi.fn()
       install()(
         {
-          url: 'https://play.google.com/log',
+          url: 'https://teams.microsoft.com/v2/',
           requestHeaders: {
-            'User-Agent': googleAuthUserAgent(),
-            'sec-ch-ua': 'old',
-            'sec-ch-ua-full-version-list': 'old',
-            'sec-ch-ua-platform': '"macOS"',
-            'sec-ch-ua-mobile': '?0'
+            'User-Agent': 'Mozilla/5.0 Chrome/150.0.0.0 Electron/43.0.0 Safari/537.36'
           }
         },
         callback
       )
-      const modified = callback.mock.calls[0][0].requestHeaders
-      // UA stays Firefox and every client hint is dropped — one consistent identity.
-      expect(modified['User-Agent']).toBe(googleAuthUserAgent())
-      expect(modified['sec-ch-ua']).toBeUndefined()
-      expect(modified['sec-ch-ua-full-version-list']).toBeUndefined()
-      expect(modified['sec-ch-ua-platform']).toBeUndefined()
-      expect(modified['sec-ch-ua-mobile']).toBeUndefined()
+      expect(callback.mock.calls[0][0].requestHeaders['User-Agent']).toBe(
+        'Mozilla/5.0 Chrome/150.0.0.0 Safari/537.36'
+      )
     })
 
     it('keeps the session identity on Google app subdomains', () => {

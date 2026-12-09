@@ -5,7 +5,10 @@ export type JsonRpcPrefix =
   | { kind: 'response-unknown' }
   | { kind: 'unknown' }
 
-type LeadingProperty = { key: string; value?: string | number }
+export type LeadingProperty = { key: string; value?: string | number }
+
+type LeadingScanOptions = { stopAtContainer?: boolean; maxFields?: number }
+const JSON_NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
 
 function readJsonStringEnd(value: string, start: number): number | null {
   if (value[start] !== '"') {
@@ -73,21 +76,39 @@ function skipJsonLiteral(value: string, start: number): number | null {
   return null
 }
 
-function leadingJsonRpcProperties(prefix: string): LeadingProperty[] {
+/** Scans leading top-level fields. A container or closing brace ends a complete scan. */
+export function leadingJsonEnvelope(
+  prefix: string,
+  options: LeadingScanOptions = {}
+): { properties: LeadingProperty[]; complete: boolean } {
   const properties: LeadingProperty[] = []
+  let complete = false
   let cursor = 0
   const skipWhitespace = (): void => {
     while (/\s/.test(prefix[cursor] ?? '')) {
       cursor += 1
     }
   }
+  const next = (): boolean => {
+    skipWhitespace()
+    complete = prefix[cursor] === '}'
+    if (prefix[cursor] !== ',') {
+      return false
+    }
+    cursor += 1
+    return true
+  }
   skipWhitespace()
   if (prefix[cursor] !== '{') {
-    return properties
+    return { properties, complete }
   }
   cursor += 1
-  while (properties.length < 8) {
+  while (properties.length < (options.maxFields ?? 8)) {
     skipWhitespace()
+    if (prefix[cursor] === '}') {
+      complete = true
+      break
+    }
     const keyEnd = readJsonStringEnd(prefix, cursor)
     if (keyEnd === null) {
       break
@@ -107,27 +128,27 @@ function leadingJsonRpcProperties(prefix: string): LeadingProperty[] {
     skipWhitespace()
     if (prefix[cursor] === '{' || prefix[cursor] === '[') {
       properties.push({ key: String(key) })
+      if (options.stopAtContainer) {
+        complete = true
+        break
+      }
       const valueEnd = skipJsonContainer(prefix, cursor)
       if (valueEnd === null) {
         break
       }
       cursor = valueEnd
-      skipWhitespace()
-      if (prefix[cursor] !== ',') {
+      if (!next()) {
         break
       }
-      cursor += 1
       continue
     }
     const literalEnd = skipJsonLiteral(prefix, cursor)
     if (literalEnd !== null) {
       properties.push({ key: String(key) })
       cursor = literalEnd
-      skipWhitespace()
-      if (prefix[cursor] !== ',') {
+      if (!next()) {
         break
       }
-      cursor += 1
       continue
     }
     const stringEnd = readJsonStringEnd(prefix, cursor)
@@ -138,32 +159,29 @@ function leadingJsonRpcProperties(prefix: string): LeadingProperty[] {
         break
       }
       cursor = stringEnd
-      skipWhitespace()
-      if (prefix[cursor] !== ',') {
+      if (!next()) {
         break
       }
-      cursor += 1
       continue
     }
-    const match = /^-?(?:0|[1-9]\d*)/.exec(prefix.slice(cursor))
+    JSON_NUMBER.lastIndex = cursor
+    const match = JSON_NUMBER.exec(prefix)
     if (!match) {
       break
     }
     properties.push({ key: String(key), value: Number(match[0]) })
     cursor += match[0].length
-    skipWhitespace()
-    if (prefix[cursor] !== ',') {
+    if (!next()) {
       break
     }
-    cursor += 1
   }
-  return properties
+  return { properties, complete }
 }
 
 export function classifyJsonRpcPrefix(prefix: string): JsonRpcPrefix {
   // Only inspect complete top-level properties. Searching arbitrary quoted
   // keys would let a nested result/params object impersonate JSON-RPC fields.
-  const properties = leadingJsonRpcProperties(prefix)
+  const { properties } = leadingJsonEnvelope(prefix)
   const method = properties.find((property) => property.key === 'method')?.value
   const id = properties.find((property) => property.key === 'id')?.value
   if (typeof method === 'string' && (typeof id === 'number' || typeof id === 'string')) {

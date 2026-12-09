@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type MutableRefObject } from 'react'
+import { useCallback, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
@@ -14,13 +14,11 @@ import type { BrowserTabPageState } from '../describe-page/browser-page-types'
 export function useBrowserPageReloadActions({
   browserTab,
   webviewRef,
-  trackNextLoadingEventRef,
   retryGuestRecoveryRef,
   onUpdatePageStateRef
 }: {
   browserTab: BrowserPageState
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
-  trackNextLoadingEventRef?: MutableRefObject<boolean>
   retryGuestRecoveryRef: MutableRefObject<() => void>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
 }): {
@@ -40,36 +38,30 @@ export function useBrowserPageReloadActions({
     () => ({ loading: browserTab.loading, loadErrorCode: browserTab.loadError?.code ?? null }),
     [browserTab.loading, browserTab.loadError]
   )
+  const browserTabRef = useRef(browserTab)
+  browserTabRef.current = browserTab
+  // Stable so shortcut listeners don't re-register on every page-state update.
   const reloadWebviewOrRecoverGuest = useCallback(
     (ignoreCache: boolean) => {
       const webview = webviewRef.current
       if (!webview) {
         return
       }
-      if (trackNextLoadingEventRef) {
-        trackNextLoadingEventRef.current = true
-      }
       const result = reloadBrowserPageWebview(webview, { ignoreCache })
-      if (result === 'reloaded') {
-        onUpdatePageStateRef.current(browserTab.id, { loading: true })
-      } else if (result === 'guest-missing') {
-        if (trackNextLoadingEventRef) {
-          trackNextLoadingEventRef.current = false
-        }
-        // Why: reload cannot revive a destroyed guest (STA-3448) — recreate it instead.
-        onUpdatePageStateRef.current(browserTab.id, { loading: true })
+      if (result === 'not-ready') {
+        return
+      }
+      if (result === 'nothing-to-reload') {
+        retryBrowserTabLoad(webview, browserTabRef.current, onUpdatePageStateRef.current)
+        return
+      }
+      onUpdatePageStateRef.current(browserTabRef.current.id, { loading: true })
+      if (result === 'guest-missing') {
+        // Reload cannot revive a destroyed guest — recreate it instead.
         retryGuestRecoveryRef.current()
-      } else if (trackNextLoadingEventRef) {
-        trackNextLoadingEventRef.current = false
       }
     },
-    [
-      browserTab.id,
-      onUpdatePageStateRef,
-      retryGuestRecoveryRef,
-      trackNextLoadingEventRef,
-      webviewRef
-    ]
+    [onUpdatePageStateRef, retryGuestRecoveryRef, webviewRef]
   )
   const runReloadTrigger = useCallback(
     (trigger: BrowserReloadTrigger) => {
