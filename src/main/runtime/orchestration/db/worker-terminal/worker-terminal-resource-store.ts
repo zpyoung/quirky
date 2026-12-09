@@ -118,7 +118,7 @@ export function getWorkerTerminalResourceByHandle(
   return this.db
     .prepare(
       `SELECT * FROM worker_terminal_resources
-        WHERE terminal_handle = ? ORDER BY updated_at DESC LIMIT 1`
+        WHERE terminal_handle = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1`
     )
     .get(terminalHandle) as WorkerTerminalResourceRow | undefined
 }
@@ -130,7 +130,7 @@ export function getWorkerTerminalResourceByProcessIncarnation(
   const row = this.db
     .prepare(
       `SELECT * FROM worker_terminal_resources
-        WHERE process_incarnation = ? ORDER BY updated_at DESC LIMIT 1`
+        WHERE process_incarnation = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1`
     )
     .get(processIncarnation)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns the row shape its schema and row type define, like every row cast in db/.

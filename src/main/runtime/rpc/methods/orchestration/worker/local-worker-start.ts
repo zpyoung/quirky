@@ -47,6 +47,8 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { holdStructuredWorker } from '../../../../structured-worker-authority'
 import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
 import { stopWorker } from './worker-stop'
+import { publishClosedWorkerChat, type ClosedWorkerChat } from './worker-closed-chat'
+import { worktreeIdsEqual } from '../../../../../../shared/worktree/id'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -54,6 +56,7 @@ export async function startLocalWorker(args: {
   db: OrchestrationDb
   run: RunRow | (() => RunRow)
   followUpOf?: string
+  reopenedChat?: ClosedWorkerChat
   coordinator: OrchestrationCallerIdentity | null
   callerSession?: OrchestrationSessionCaller
   existingTask?: TaskRow
@@ -75,14 +78,21 @@ export async function startLocalWorker(args: {
     reusedIdentity && reusedHost && reusedIdentity.handle === params.terminal
       ? holdStructuredWorker(reusedIdentity, db)
       : null
+  const reopened = args.reopenedChat
   const reusedStructured =
-    reused?.kind === 'held' && reusedHost
+    reusedHost && reusedIdentity && reopened?.structured
       ? {
-          identity: { ...reused.identity, sessionId: reused.running.sessionId },
+          identity: { ...reusedIdentity, sessionId: reopened.sessionId },
           host: reusedHost,
-          fence: reused.running.record.lease.runtimeFence
+          fence: reopened.fence
         }
-      : null
+      : reused?.kind === 'held' && reusedHost
+        ? {
+            identity: { ...reused.identity, sessionId: reused.running.sessionId },
+            host: reusedHost,
+            fence: reused.running.record.lease.runtimeFence
+          }
+        : null
   const chat = terminal ? chatAssigneeOf(terminal) : null
   const requestedWorktree = params.worktree ?? 'current'
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
@@ -154,7 +164,16 @@ export async function startLocalWorker(args: {
       : requestedWorktree === 'current'
         ? await runtime.showManagedTerminalWorkspace(`id:${coordinatorWorktreeId}`)
         : await runtime.showManagedTerminalWorkspace(requestedWorktree)
-  if (terminal && !reusedStructured) {
+  if (
+    reopened &&
+    (!resolvedWorktree || !worktreeIdsEqual(resolvedWorktree.id, reopened.worktreeId))
+  ) {
+    throw new OrchestrationError(
+      'terminal_worktree_mismatch',
+      'The saved worker conversation belongs to a different workspace.'
+    )
+  }
+  if (terminal && !reusedStructured && !reopened) {
     await assertExplicitWorkerUsable({
       runtime,
       db,
@@ -307,9 +326,19 @@ export async function startLocalWorker(args: {
       }
     }
     // A chat has no pane or process; its Dispatch names it by its Quirky session ID alone.
-    const terminalAuthority = chat
-      ? CHAT_WORKER_AUTHORITY
-      : requireWorkerAuthority(runtime, terminalHandle)
+    const terminalAuthority = reopened?.structured
+      ? {
+          paneKey: reopened.structured.paneKey,
+          processIncarnation: reopened.structured.processIncarnation,
+          hostScope: JSON.stringify(reopened.structured.hostScope)
+        }
+      : chat
+        ? CHAT_WORKER_AUTHORITY
+        : requireWorkerAuthority(runtime, terminalHandle)
+    const releasedChat =
+      reopened?.structured &&
+      args.followUpOf &&
+      db.getWorkerTerminalResourceByOwner(args.followUpOf)?.release_state === 'released'
     db.prepareStartingWorkerAuthority({
       dispatchId: started.dispatch.id,
       handle: terminalHandle,
@@ -317,10 +346,13 @@ export async function startLocalWorker(args: {
       worktreeId: resolvedWorktree.id,
       effects,
       setupState: setupReceipt.state,
-      terminalOwnership: params.terminal ? 'external' : 'created',
+      terminalOwnership: params.terminal && !releasedChat ? 'external' : 'created',
       keepOpen: params.keepOpen,
       followUpOf: args.followUpOf
     })
+    if (reopened) {
+      await publishClosedWorkerChat(runtime, reopened)
+    }
 
     const receipt = await deliverAndSettleWorkerStartReadiness({
       runtime,

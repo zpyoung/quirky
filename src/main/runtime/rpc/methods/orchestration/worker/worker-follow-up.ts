@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { chatAssigneeSessionId } from '../../../../orchestration/chat-assignee'
+import { isStructuredWorkerHandle } from '../../../../../../shared/structured-worker-handle'
 import { latestWorkerFollowUp } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -12,6 +13,7 @@ import { startLocalWorker } from './local-worker-start'
 import { recordedWorkerLaunch } from './worker-launch-preferences'
 import { inspectWorkerTerminal } from './worker-observation'
 import { resolveWorkerStartRun } from './worker-start-authority'
+import { planClosedWorkerChat } from './worker-closed-chat'
 
 const Receipt = z.object({
   dispatchId: z.string(),
@@ -88,15 +90,38 @@ export async function reopenSettledWorker(
     const launch = recordedWorkerLaunch(worker)
     const assignee = dispatch.assignee_handle
     const structured = resolveStructuredWorkerForDispatch(db, id)
-    if (structured) {
+    const chat = chatAssigneeSessionId(assignee)
+    if (assignee && isStructuredWorkerHandle(assignee) && !structured) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        'The worker’s durable chat identity is missing. No replacement was started.'
+      )
+    }
+    if (structured || chat) {
       await runtime.ensureStructuredAgentSessionHost()
     }
     const seen = await inspectWorkerTerminal(runtime, db, id)
+    const releaseState = resource?.release_state
+    if (
+      releaseState === 'requested' ||
+      releaseState === 'releasing' ||
+      releaseState === 'unknown'
+    ) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        'The worker’s release has not settled. No follow-up was started.'
+      )
+    }
     const canReuse =
       seen.exact &&
-      seen.status === 'live' &&
-      !['requested', 'releasing', 'unknown', 'released'].includes(resource?.release_state ?? '')
-    const terminal = canReuse ? (seen.terminalHandle ?? assignee) : null
+      (seen.status === 'live' || seen.addressable === true) &&
+      releaseState !== 'released'
+    const chatRoot = structured?.sessionId ?? chat
+    const reopenedChat =
+      !canReuse && chatRoot && worker.worktree_id
+        ? planClosedWorkerChat(chatRoot, worker.worktree_id, structured)
+        : undefined
+    const terminal = canReuse || reopenedChat ? (seen.terminalHandle ?? assignee) : null
     if (!terminal && !launch?.agent) {
       throw new OrchestrationError(
         'dispatch_inactive',
@@ -104,15 +129,10 @@ export async function reopenSettledWorker(
         { effectsApplied: false }
       )
     }
-    if (
-      !terminal &&
-      seen.status !== 'exited' &&
-      resource?.release_state !== 'released' &&
-      seen.status !== 'unattached'
-    ) {
+    if (!terminal && (assignee || seen.status !== 'unattached' || resource)) {
       throw new OrchestrationError(
         'dispatch_inactive',
-        'The worker host could not prove whether this worker is still live. No replacement was started.',
+        'The worker’s original terminal conversation cannot be resumed here. Start a new worker explicitly rather than losing its history.',
         { effectsApplied: false }
       )
     }
@@ -128,9 +148,7 @@ export async function reopenSettledWorker(
             agent: launch?.agent ?? undefined,
             model: launch?.model ?? undefined,
             effort: launch?.effort ?? undefined,
-            ...(launch?.structured || structured || chatAssigneeSessionId(assignee)
-              ? { surface: 'chat' as const }
-              : {})
+            ...(launch?.structured ? { surface: 'chat' as const } : {})
           }),
       ...(resource && isUserKeptWorkerTerminal(resource) ? { keepOpen: true } : {})
     }
@@ -144,6 +162,7 @@ export async function reopenSettledWorker(
         callerSession,
         helperCreator,
         followUpOf: id,
+        reopenedChat,
         mode: decideWorkerStartMode({ params })
       })
     )
