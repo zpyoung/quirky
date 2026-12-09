@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
-import { useNavigation, useRouter } from 'expo-router'
+import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   QuirkyMobileWebShellView,
@@ -34,6 +34,7 @@ import { useMobileWebShellSession } from './use-mobile-web-shell-session'
 import { usePageHostSnapshot } from './use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-area-serving'
 import { isHostRouteOf } from './page-route-policy'
+import { nativeStackReturn } from './native-stack-return'
 import { usePageLocationOnFold } from './page-location-on-fold'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { storageReadParamsSchema, type BridgeNativeVerb } from './bridge/bridge-native-verbs'
@@ -110,6 +111,7 @@ export function MobileWebShellScreen({
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const navigation = useNavigation()
+  const navigationContainer = useNavigationContainerRef()
   const popShellStack = useShellStackPop()
   const { isWideLayout } = useResponsiveLayout()
   const { droppedBinaryFrames, reportDroppedBinaryFrames } = useMobileWebShellDroppedFrames()
@@ -180,6 +182,21 @@ export function MobileWebShellScreen({
     })
   }
   const openPageRoute = (href: string) => {
+    // A screen already on the stack is returned to, as system Back would, rather than pushed twice.
+    const rootState = navigationContainer.getRootState()
+    const onStack = rootState ? nativeStackReturn(rootState, href) : null
+    if (onStack === 'current') {
+      return
+    }
+    if (onStack) {
+      navigation.dispatch({
+        type: 'POP',
+        payload: { count: onStack.count },
+        target: onStack.target,
+        source: onStack.source
+      })
+      return
+    }
     // Wide, this host's route is the area-owning session below: back to it, or in place of this
     // one from a cold deep link, never a second on top. `dismissTo` takes the href's params.
     if (isWideLayout && isHostRouteOf(href, hostId)) {

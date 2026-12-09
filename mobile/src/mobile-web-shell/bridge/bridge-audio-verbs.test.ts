@@ -442,15 +442,22 @@ describe('the shell capture', () => {
     const gate = new Promise<void>((resolve) => {
       prompt.release = resolve
     })
+    let entered: () => void = () => {}
+    const opening = new Promise<void>((resolve) => {
+      entered = resolve
+    })
     // The race lost after the permission, inside the open itself, which is the longer of the two.
     const { engine, log, liveListeners } = createTestEngine({
       open: async (sampleRate) => {
+        entered()
         await gate
         return { opened: true, sampleRate }
       }
     })
     const capture = createNativeAudioCapture(engine)
     const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
+    // starts queue behind the shared device, so dispose only once the open is under way
+    await opening
     capture.dispose()
     prompt.release()
     await expect(pending).resolves.toEqual({
