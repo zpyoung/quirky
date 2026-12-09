@@ -7,7 +7,6 @@ import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { getConnectionIdForFileFromState } from '@/lib/connection-owner-resolution'
 import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
-import { openMarkdownExternalUrl } from '@/components/editor/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown-internal-links'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { statRuntimePath } from '@/runtime/runtime-file-metadata-client'
@@ -76,11 +75,15 @@ export function createMarkdownLinkAction(
         return
       }
       if (target.kind === 'external') {
-        openMarkdownExternalUrl(target.url, {
-          state: initialState,
-          worktreeId: ctx.worktreeId,
-          sourceOwner
-        })
+        // loaded on demand: its browser-tab helpers import the store, which builds this slice
+        void import('@/components/editor/markdown-external-url-open').then(
+          ({ openMarkdownExternalUrl }) =>
+            openMarkdownExternalUrl(target.url, {
+              state: initialState,
+              worktreeId: ctx.worktreeId,
+              sourceOwner
+            })
+        )
         return
       }
       if (target.kind === 'file') {
