@@ -1,4 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import type * as ChildProcessModule from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,10 +28,35 @@ import { resolveWithSshG } from '../config/ssh-g-config-resolution'
 import { writeFileViaSystemSsh } from '../system-transport/system-ssh-file-transfer'
 import { CONNECT_TIMEOUT_MS } from './ssh-connection-timing'
 import type { SshTarget } from '../../../shared/ssh-types'
+import type * as SystemSshCommand from '../system-transport/system-ssh-command'
 import {
   createOpenSshPrivateKeyFixture,
   createOpenSshPublicKeyFixture
 } from '../ssh-security-key-identity.test-fixture'
+
+const { spawnMock, actualSystemSshCommand } = vi.hoisted(() => {
+  const actual: { module?: typeof SystemSshCommand } = {}
+  return { spawnMock: vi.fn(), actualSystemSshCommand: actual }
+})
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof ChildProcessModule>()),
+  spawn: spawnMock
+}))
+
+function fakeSshProcessExitingOnStdinEnd(stdout: string) {
+  const proc = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: vi.fn()
+  })
+  spawnMock.mockReturnValue(proc)
+  proc.stdin.resume()
+  // Like a real child, close only after its stdout has drained.
+  proc.stdout.once('end', () => proc.emit('close', 0))
+  proc.stdin.on('finish', () => proc.stdout.end(stdout))
+  return proc
+}
 
 vi.mock('ssh2', async () =>
   (await import('../__tests__/ssh-connection-test-client')).createSsh2Module()
@@ -39,9 +67,12 @@ vi.mock('../system-transport/system-ssh-binary', async () =>
 vi.mock('../system-transport/system-ssh-args', async (importOriginal) =>
   (await import('./ssh-connection-test-harness')).withSystemSshArgsMocks(await importOriginal())
 )
-vi.mock('../system-transport/system-ssh-command', async (importOriginal) =>
-  (await import('./ssh-connection-test-harness')).withSystemSshCommandMocks(await importOriginal())
-)
+vi.mock('../system-transport/system-ssh-command', async (importOriginal) => {
+  actualSystemSshCommand.module = await importOriginal<typeof SystemSshCommand>()
+  return (await import('./ssh-connection-test-harness')).withSystemSshCommandMocks(
+    actualSystemSshCommand.module
+  )
+})
 vi.mock('../system-transport/system-ssh-file-binary-transfer', async (importOriginal) =>
   (await import('./ssh-connection-test-harness')).withSystemSshFileBinaryTransferMocks(
     await importOriginal()
@@ -84,6 +115,7 @@ describe('SshConnection', () => {
       'echo QUIRKY-SYSTEM-SSH-OK',
       {
         wrapCommand: false,
+        closeStdin: true,
         resolvedConfig: expect.objectContaining({ proxyUseFdpass: true })
       }
     )
@@ -136,6 +168,7 @@ describe('SshConnection', () => {
       'echo QUIRKY-SYSTEM-SSH-OK',
       expect.objectContaining({
         wrapCommand: false,
+        closeStdin: true,
         resolvedConfig: expect.objectContaining({ proxyUseFdpass: true })
       })
     )
@@ -146,6 +179,7 @@ describe('SshConnection', () => {
       expect.objectContaining({
         disableControlMaster: true,
         wrapCommand: false,
+        closeStdin: true,
         resolvedConfig: expect.objectContaining({ proxyUseFdpass: true })
       })
     )
@@ -168,6 +202,34 @@ describe('SshConnection', () => {
       })
     )
     expect(conn.canRunConcurrentExecCommands()).toBe(false)
+  })
+
+  it('ends the ssh child input for a command that sends none', async () => {
+    findSystemSshMock.mockReturnValue('/usr/bin/ssh')
+    vi.mocked(resolveWithSshG).mockResolvedValueOnce(createResolvedConfig())
+    const conn = new SshConnection(
+      createTarget({ configHost: 'fdpass-host', systemSshConnectionReuse: false }),
+      createCallbacks()
+    )
+    await conn.connect()
+    const actual = actualSystemSshCommand.module
+    if (!actual) {
+      throw new Error('system-ssh-command mock factory did not run')
+    }
+    spawnSystemSshCommandMock.mockImplementation(actual.spawnSystemSshCommand)
+    const proc = fakeSshProcessExitingOnStdinEnd('answer')
+
+    const channel = await conn.execWithClosedStdin('probe')
+    const stdout = await new Promise<string>((resolve) => {
+      let received = ''
+      channel.on('data', (data: Buffer) => {
+        received += data.toString()
+      })
+      channel.once('close', () => resolve(received))
+    })
+
+    expect(stdout).toBe('answer')
+    expect(proc.stdin.writableFinished).toBe(true)
   })
 
   it('retries a generic system SSH probe timeout without ControlMaster', async () => {
@@ -243,7 +305,7 @@ describe('SshConnection', () => {
     expect(spawnSystemSshCommandMock).toHaveBeenCalledWith(
       expect.objectContaining({ proxyCommand: 'ssh -W %h:%p bastion.example.com' }),
       'echo QUIRKY-SYSTEM-SSH-OK',
-      { wrapCommand: false }
+      { wrapCommand: false, closeStdin: true }
     )
   })
 
@@ -308,7 +370,7 @@ describe('SshConnection', () => {
     expect(spawnSystemSshCommandMock).toHaveBeenCalledWith(
       expect.objectContaining({ host: '192.168.0.210' }),
       'echo QUIRKY-SYSTEM-SSH-OK',
-      { wrapCommand: false }
+      { wrapCommand: false, closeStdin: true }
     )
   })
 

@@ -124,7 +124,7 @@ async function runBrowseCommand(
   // Why: login-shell rc output would otherwise be read as the resolved path.
   const fence = options?.wrapCommand === false ? null : buildPosixStdoutFence(command, 'SSH')
   const remoteCommand = fence?.command ?? command
-  const channel = options ? await conn.exec(remoteCommand, options) : await conn.exec(remoteCommand)
+  const channel = await conn.execWithClosedStdin(remoteCommand, options)
 
   return new Promise((resolve, reject) => {
     let stdout = ''

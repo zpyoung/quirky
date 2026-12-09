@@ -26,7 +26,10 @@ import {
   isOpenSshConfigBackedTarget,
   type SystemSshBuildArgsOptions
 } from '../system-transport/system-ssh-args'
-import { spawnSystemSshCommand } from '../system-transport/system-ssh-command'
+import {
+  spawnSystemSshCommand,
+  type SystemSshCommandOptions
+} from '../system-transport/system-ssh-command'
 import { removeControlSocketPath } from '../ssh-control-socket'
 import {
   INITIAL_RETRY_ATTEMPTS,
@@ -315,7 +318,11 @@ export class SshConnection {
     return { password: this.cachedPassword, passphrase: this.cachedPassphrase }
   }
 
-  async exec(cmd: string, options?: SshExecOptions): Promise<ClientChannel> {
+  /** closeStdin applies to system SSH only; ssh2 channels exit without stdin EOF. */
+  async exec(
+    cmd: string,
+    options?: SshExecOptions & Pick<SystemSshCommandOptions, 'closeStdin'>
+  ): Promise<ClientChannel> {
     this.assertNotDisposed()
     if (options?.signal?.aborted) {
       throw createSshOperationAbortError()
@@ -345,6 +352,10 @@ export class SshConnection {
         this.reportUnhandledChannelError('exec')
       )
     }, options?.signal)
+  }
+
+  execWithClosedStdin(cmd: string, options?: SshExecOptions): Promise<ClientChannel> {
+    return this.exec(cmd, { ...options, closeStdin: true })
   }
 
   /** Interactive login shell over a session channel with pty-req; ssh2 transport only. */
@@ -951,7 +962,8 @@ export class SshConnection {
 
     // Why: this probe runs before remote platform detection; a raw echo works under POSIX shells, cmd.exe, and PowerShell, but `/bin/sh` wrapping does not.
     const channel = this.spawnTrackedSystemSshCommand('echo QUIRKY-SYSTEM-SSH-OK', {
-      wrapCommand: false
+      wrapCommand: false,
+      closeStdin: true
     })
     try {
       await new Promise<void>((resolve, reject) => {
@@ -1077,7 +1089,10 @@ export class SshConnection {
     return !this.disposed && connectGeneration === this.connectGeneration
   }
 
-  private spawnTrackedSystemSshCommand(command: string, options?: SshExecOptions): ClientChannel {
+  private spawnTrackedSystemSshCommand(
+    command: string,
+    options?: SshExecOptions & Pick<SystemSshCommandOptions, 'closeStdin'>
+  ): ClientChannel {
     if (options?.signal?.aborted) {
       throw createSshOperationAbortError()
     }
