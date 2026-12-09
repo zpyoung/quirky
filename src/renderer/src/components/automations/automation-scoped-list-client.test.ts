@@ -372,7 +372,7 @@ describe('orphan-fenced mutations', () => {
     expect(callRuntimeRpc).toHaveBeenCalledWith(
       { kind: 'environment', environmentId: 'env-1' },
       'automation.runs',
-      { automationId: 'a1', expectedOwner: { selector: { kind: 'orphan' } } },
+      { automationId: 'a1', expectedOwner: { selector: { kind: 'orphan' } }, preview: true },
       expect.objectContaining({ expectedEnvironmentPairingRevision: 4 })
     )
   })
@@ -384,7 +384,7 @@ describe('orphan-fenced mutations', () => {
     expect(callRuntimeRpc).toHaveBeenCalledWith(
       { kind: 'local' },
       'automation.runs',
-      { automationId: 'a1', expectedOwner: { selector: { kind: 'orphan' } } },
+      { automationId: 'a1', expectedOwner: { selector: { kind: 'orphan' } }, preview: true },
       expect.anything()
     )
   })

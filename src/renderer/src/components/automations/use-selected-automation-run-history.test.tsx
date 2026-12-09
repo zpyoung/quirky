@@ -105,6 +105,8 @@ describe('useSelectedAutomationRunHistory', () => {
         ownerKey: 'uncaptured',
         navigation: null,
         reloadToken: 0,
+        capturedOwner: { owner: null, selector: null },
+        authority: { kind: 'desktop' },
         runs: [],
         notice: { message: 'web-01 is not connected', recovery: 'reconnect', severity: 'failure' }
       }
@@ -142,6 +144,8 @@ describe('useSelectedAutomationRunHistory', () => {
         ownerKey: 'uncaptured',
         navigation: null,
         reloadToken: 0,
+        capturedOwner: { owner: null, selector: null },
+        authority: { kind: 'desktop' },
         runs,
         notice: null
       }
@@ -168,6 +172,8 @@ describe('useSelectedAutomationRunHistory', () => {
       ownerKey: 'uncaptured',
       navigation: null,
       reloadToken: 1,
+      capturedOwner: { owner: null, selector: null },
+      authority: { kind: 'desktop' },
       runs: [],
       notice: null
     })
@@ -230,6 +236,8 @@ describe('useSelectedAutomationRunHistory', () => {
         ownerKey: null,
         navigation: null,
         reloadToken: 0,
+        capturedOwner: null,
+        authority: null,
         runs: [],
         notice: null
       }

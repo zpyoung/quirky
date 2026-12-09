@@ -38,6 +38,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
       ownerKey: null,
       navigation: null,
       reloadToken: -1,
+      capturedOwner: null,
+      authority: null,
       runs: [],
       notice: null
     })

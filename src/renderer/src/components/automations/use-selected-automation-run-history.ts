@@ -3,7 +3,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { AutomationRun } from '../../../../shared/automations-types'
 import type { AutomationAuthorityRef } from '../../../../shared/automation-owner-ref'
-import { capturedAutomationOwner, capturedAutomationOwnerKey } from './automation-captured-owner'
+import {
+  capturedAutomationOwner,
+  capturedAutomationOwnerKey,
+  type AutomationCapturedOwner
+} from './automation-captured-owner'
 import type { AutomationListRow } from './automation-list-row-identity'
 import {
   type AutomationActionNotice,
@@ -33,6 +37,9 @@ export type SelectedAutomationRunHistoryOutcome = {
   /** The exact navigation this read answered, including repeated clicks on the same run. */
   navigation: SelectedAutomationRunNavigation
   reloadToken: number
+  /** The owner this read went through; Details re-reads one full row through it. */
+  capturedOwner: AutomationCapturedOwner | null
+  authority: AutomationAuthorityRef | null
   runs: AutomationRun[]
   /**
    * Non-null when the host refused or failed the read. The runs are then unknown
@@ -112,6 +119,8 @@ export function useSelectedAutomationRunHistory(input: SelectedAutomationRunHist
         ownerKey: null,
         navigation: null,
         reloadToken,
+        capturedOwner: null,
+        authority: null,
         runs: [],
         notice: null
       })
@@ -147,6 +156,8 @@ export function useSelectedAutomationRunHistory(input: SelectedAutomationRunHist
         ownerKey: owner,
         navigation,
         reloadToken,
+        capturedOwner: capturedAutomationOwner(context.capturedOwners, rowKey),
+        authority: rowAuthority,
         runs: result.ok ? result.value : [],
         notice: result.ok ? null : result.notice
       })
