@@ -60,6 +60,7 @@ export const mobileApi = {
       name: string
       pairedAt: number
       lastSeenAt: number
+      usesLegacyEncryption?: boolean
       olderPairingMethod?: true
     }[]
   }> => ipcRenderer.invoke('mobile:listDevices'),

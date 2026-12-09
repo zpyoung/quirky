@@ -11,6 +11,7 @@ import {
   requestMobilePairingOffer,
   requestRuntimePairingOffer
 } from '../runtime/pairing-offer-requests'
+import { usesLegacyE2EE } from '../runtime/device-sighting'
 import { usesOlderPairingMethod } from '../runtime/pairing-ticket-exchange'
 import type { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
 import {
@@ -35,6 +36,7 @@ function toRuntimeAccessGrant(
     name: device.name,
     createdAt: device.pairedAt,
     lastSeenAt: device.lastSeenAt > 0 ? device.lastSeenAt : null,
+    usesLegacyEncryption: usesLegacyE2EE(device),
     ...(usesOlderPairingMethod(device, devices) ? { olderPairingMethod: true as const } : {})
   }
 }
@@ -165,6 +167,7 @@ export function registerMobileHandlers(
           name: d.name,
           pairedAt: d.pairedAt,
           lastSeenAt: d.lastSeenAt,
+          usesLegacyEncryption: usesLegacyE2EE(d),
           ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {})
         }))
     }

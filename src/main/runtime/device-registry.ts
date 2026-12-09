@@ -21,6 +21,7 @@ import {
   reusablePairingOffer,
   withoutExpiredOffers
 } from './pairing-offer-expiry'
+import { withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
 import { DeviceRegistryWriter } from './device-registry-disk-merge'
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import type { DelegatedPhone } from '../../shared/delegated-mobile-device-contract'
@@ -365,17 +366,25 @@ export class DeviceRegistry {
     return device && isStillAuthenticated(device, principal) ? device : null
   }
 
-  updateLastSeen(deviceId: string, sourceClass?: NetworkSourceClass): void {
+  updateLastSeen(
+    deviceId: string,
+    sourceClass?: NetworkSourceClass,
+    framing?: DeviceSightingFraming
+  ): void {
     // Why: a failed write must not leave a scanned device never-scanned on disk, where rotation drops it.
     this.seenDeviceIds.add(deviceId)
     const seenAt = Date.now()
     const sight = ({ offerExpiresAt: _paired, ...device }: DeviceEntry): DeviceEntry =>
-      seen(
-        device.ticket === true && device.lastSeenAt === 0
-          ? { ...device, ticketFirstSeenAt: seenAt }
-          : device,
+      withDeviceSighting(
+        seen(
+          device.ticket === true && device.lastSeenAt === 0
+            ? { ...device, ticketFirstSeenAt: seenAt }
+            : device,
+          seenAt,
+          sourceClass
+        ),
         seenAt,
-        sourceClass
+        framing
       )
     try {
       this.replaceRow(deviceId, sight)
@@ -394,14 +403,20 @@ export class DeviceRegistry {
    * The first-ever sighting still persists inline: rotatePendingDevice drops entries that disk says were
    * never scanned, so only that 0 -> non-zero transition is load-bearing.
    */
-  updateLastSeenDeferred(deviceId: string, sourceClass?: NetworkSourceClass): void {
+  updateLastSeenDeferred(
+    deviceId: string,
+    sourceClass?: NetworkSourceClass,
+    framing?: DeviceSightingFraming
+  ): void {
     const existing = this.getDevice(deviceId)
     if (!existing || existing.lastSeenAt === 0) {
-      return existing ? this.updateLastSeen(deviceId, sourceClass) : undefined
+      return existing ? this.updateLastSeen(deviceId, sourceClass, framing) : undefined
     }
     const seenAt = Date.now()
     this.devices = this.devices.map((device) =>
-      device === existing ? seen(device, seenAt, sourceClass) : device
+      device === existing
+        ? withDeviceSighting(seen(device, seenAt, sourceClass), seenAt, framing)
+        : device
     )
     this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
   }

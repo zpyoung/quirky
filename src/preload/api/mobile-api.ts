@@ -65,6 +65,7 @@ export type MobileApi = {
       name: string
       pairedAt: number
       lastSeenAt: number
+      usesLegacyEncryption?: boolean
       olderPairingMethod?: true
     }[]
   }>

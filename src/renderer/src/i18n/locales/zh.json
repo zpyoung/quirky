@@ -7606,7 +7606,8 @@
           "pairingCodeReady": "配对码已准备就绪",
           "copyPairingCode": "复制配对码",
           "5e2c7a1f84": "当您在手机上使用终端时，Quirky 会将其缩小以适合您的手机屏幕。当您关闭应用程序或切换离开时，这可以控制它是保持手机大小（因此交互式 CLI 工具不会回流）还是将大小调整回桌面。您始终可以使用横幅上的“还原”或“全部还原”来手动调整大小。",
-          "olderPairingMethod": "使用较旧的配对方式。请更新这部手机上的 Quirky 应用。"
+          "olderPairingMethod": "使用较旧的配对方式。请更新这部手机上的 Quirky 应用。",
+          "legacyEncryption": "使用较旧的加密。请更新此设备上的 Quirky 应用。"
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub 发布",
@@ -8021,7 +8022,8 @@
           "noActiveLinks": "没有有效链接。",
           "createdAt": "创建于 {{value0}}",
           "revoke": "撤销",
-          "olderPairingMethod": "使用较旧的配对方式。请更新使用此链接的设备上的 Quirky。"
+          "olderPairingMethod": "使用较旧的配对方式。请更新使用此链接的设备上的 Quirky。",
+          "legacyEncryption": "上次使用的是较旧的加密。请更新使用此链接处的 Quirky。"
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "删除 {{value0}}",

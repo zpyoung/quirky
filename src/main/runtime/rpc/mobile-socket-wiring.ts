@@ -213,7 +213,11 @@ export class MobileSocketWiring {
           this.authenticatedSockets.set(ws, socket)
           transport.setClientId(ws, device.deviceId)
           // Why: deferred — the client's e2ee_authenticated must not wait on a secure-file rewrite.
-          this.deviceRegistry.updateLastSeenDeferred(device.deviceId, metadata.sourceClass)
+          this.deviceRegistry.updateLastSeenDeferred(
+            device.deviceId,
+            metadata.sourceClass,
+            channel.transcriptHashB64 ? 'v2' : 'legacy'
+          )
           if (device.deviceToken === undefined) {
             this.deviceRegistry.retireForkedTicket(device.deviceId)
           }

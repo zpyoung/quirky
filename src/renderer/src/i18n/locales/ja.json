@@ -7643,7 +7643,8 @@
           "pairingCodeReady": "ペアリングコードの準備完了",
           "copyPairingCode": "ペアリングコードをコピーする",
           "5e2c7a1f84": "スマートフォンでターミナルを使用している間、Quirky はスマートフォンの画面に合わせてターミナルを縮小します。アプリを閉じるか別のアプリに切り替えるときに、アプリをスマートフォンサイズのままにするか (インタラクティブ CLI ツールがリフローしないように)、サイズを変更してデスクトップに戻るかを制御します。バナーの [復元] または [すべて復元] を使用すると、いつでも手動でサイズを変更できます。",
-          "olderPairingMethod": "古いペアリング方式を使用しています。この電話のQuirkyアプリを更新してください。"
+          "olderPairingMethod": "古いペアリング方式を使用しています。この電話のQuirkyアプリを更新してください。",
+          "legacyEncryption": "古い暗号化を使用しています。このデバイスのQuirkyアプリを更新してください。"
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub リリース",
@@ -8058,7 +8059,8 @@
           "noActiveLinks": "有効なリンクはありません。",
           "createdAt": "作成 {{value0}}",
           "revoke": "取り消す",
-          "olderPairingMethod": "古いペアリング方式を使用しています。このリンクを使用しているデバイスのQuirkyを更新してください。"
+          "olderPairingMethod": "古いペアリング方式を使用しています。このリンクを使用しているデバイスのQuirkyを更新してください。",
+          "legacyEncryption": "最後の使用は古い暗号化でした。このリンクを使用している場所のQuirkyを更新してください。"
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "{{value0}} を削除",

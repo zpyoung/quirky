@@ -7761,7 +7761,8 @@
           "pairingCodeReady": "Code d'appairage prêt",
           "copyPairingCode": "Copier le code d'appairage",
           "5e2c7a1f84": "Lorsque vous utilisez un terminal sur votre téléphone, Quirky le réduit pour l'adapter à l'écran de votre téléphone. Lorsque vous fermez l'application ou si vous la quittez, cela contrôle si elle reste à la taille du téléphone (afin que les outils CLI interactifs ne soient pas redistribués) ou si elle est redimensionnée sur votre bureau. Vous pouvez toujours utiliser Restaurer ou Tout restaurer sur la bannière pour la redimensionner manuellement.",
-          "olderPairingMethod": "Utilise une ancienne méthode d’appairage. Mettez à jour l’app Quirky sur ce téléphone."
+          "olderPairingMethod": "Utilise une ancienne méthode d’appairage. Mettez à jour l’app Quirky sur ce téléphone.",
+          "legacyEncryption": "Utilise un ancien chiffrement. Mettez à jour l’app Quirky sur cet appareil."
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub Releases",
@@ -8182,7 +8183,8 @@
           "noActiveLinks": "Aucun lien actif.",
           "createdAt": "Créé le {{value0}}",
           "revoke": "Révoquer",
-          "olderPairingMethod": "Utilise une ancienne méthode d’appairage. Mettez à jour Quirky sur l’appareil qui utilise ce lien."
+          "olderPairingMethod": "Utilise une ancienne méthode d’appairage. Mettez à jour Quirky sur l’appareil qui utilise ce lien.",
+          "legacyEncryption": "Dernière utilisation avec un ancien chiffrement. Mettez à jour Quirky là où ce lien est utilisé."
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "Supprimer {{value0}}",

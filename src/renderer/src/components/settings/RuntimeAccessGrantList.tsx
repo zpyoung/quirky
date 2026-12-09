@@ -1,3 +1,4 @@
+import { LegacyEncryptionNotice } from './legacy-encryption-notice'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { RuntimeAccessGrant } from '../../../../shared/runtime-access-grants'
@@ -165,7 +166,14 @@ export function RuntimeAccessGrantList({
                           'Not used yet'
                         )}
                   </div>
-                  {grant.olderPairingMethod ? (
+                  {grant.usesLegacyEncryption ? (
+                    <LegacyEncryptionNotice
+                      message={translate(
+                        'auto.components.settings.RuntimeAccessGrantList.legacyEncryption',
+                        'Last used with older encryption. Update Quirky where this link is used.'
+                      )}
+                    />
+                  ) : grant.olderPairingMethod ? (
                     <div className="text-muted-foreground text-xs">
                       {translate(
                         'auto.components.settings.RuntimeAccessGrantList.olderPairingMethod',

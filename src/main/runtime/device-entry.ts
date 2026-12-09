@@ -48,6 +48,8 @@ export type DeviceEntry = {
   ticketFirstSeenAt?: number
   // A plain-http browser re-registers a session-only key from this link on each page load.
   servesSessionBrowsers?: true
+  // Last sign-in used the older E2EE framing (set then; a v2 sign-in clears it). Local-only notice data.
+  legacyE2EEAuthAt?: number
 }
 
 /** A row that authenticates by bearer token: every pairing offer and delegated child. */
