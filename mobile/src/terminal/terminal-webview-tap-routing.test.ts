@@ -162,7 +162,7 @@ describe('terminal WebView tap routing', () => {
     expect(posted.find((m) => m.type === 'open-url')?.url).toBe('https://example.com/foo')
   })
 
-  it('focuses native input after reporting a touch tap to a mouse-tracking TUI', async () => {
+  it('reports a touch tap to a mouse-tracking TUI without focusing native input', async () => {
     const { posted } = boot('interactive prompt', undefined, 'drag')
     await settle()
     window.dispatchEvent(
@@ -178,7 +178,7 @@ describe('terminal WebView tap routing', () => {
       posted
         .filter((message) => message.type === 'terminal-input' || message.type === 'terminal-tap')
         .map((message) => message.type)
-    ).toEqual(['terminal-input', 'terminal-tap'])
+    ).toEqual(['terminal-input'])
   })
 
   it('marks the mouse report a touch tap sends as a click', async () => {

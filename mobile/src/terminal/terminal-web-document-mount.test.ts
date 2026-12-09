@@ -7,6 +7,7 @@ import type { TerminalDocumentTerminal } from './document/document-terminal-shap
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
 import type { TerminalWebViewHandle } from './terminal-webview-contract'
 import { TerminalPaneView } from '../session/TerminalPaneView'
+import { useMountedTerminalHandles } from '../session/use-mounted-terminal-handles'
 import { TERMINAL_DOCUMENT_MARKUP } from './terminal-webview-html'
 import terminalNerdFontUrl from '../../assets/fonts/SymbolsNerdFontMono-Regular.woff2'
 
@@ -51,7 +52,7 @@ vi.mock('react-native', () => ({
   Text: 'Text',
   Pressable: 'Pressable',
   StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
-  AppState: { addEventListener: () => ({ remove() {} }) }
+  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
 }))
 vi.mock('expo-router', async () => {
   const { useEffect } = await import('react')
@@ -76,6 +77,8 @@ function plantHost() {
 
 /** Long enough for init's frame and its write drain, which is where a swap commits. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+const settleDocumentImport = () => act(() => vi.dynamicImportSettled())
 
 const INIT = { type: 'init', cols: 80, rows: 24, initialData: '', preserveScroll: false } as const
 
@@ -178,9 +181,9 @@ describe('a stopped document takes its engines with it', () => {
 })
 
 describe('terminal panes start when first selected', () => {
-  it('starts only the selected document among several terminal tabs', () => {
+  it('starts only the selected document among several terminal tabs', async () => {
     vi.useFakeTimers()
-    const count = 3
+    const terminals = Array.from({ length: 3 }, (_, index) => ({ handle: `terminal-${index}` }))
     const refs = new Map<string, TerminalWebViewHandle>()
     const ready: string[] = []
     const engines: ReturnType<typeof terminalDocumentDouble>[] = []
@@ -210,39 +213,49 @@ describe('terminal panes start when first selected', () => {
       expect(ref).toBeDefined()
       void ref?.init({ ...INIT, initialData: `snapshot:${handle}`, frame: null })
     }
-    const panes = (selected: number) =>
-      Array.from({ length: count }, (_, index) =>
-        createElement(TerminalPaneView, {
-          key: index,
-          handle: `terminal-${index}`,
-          active: index === selected,
-          keyboardLift: 0,
-          textScale: 1,
-          onRef,
-          onWebReady,
-          onTextScaleChange: noop,
-          onCellBoxChange: noop,
-          onSelectionMode: noop,
-          onSelectionCopy: noop,
-          onSelectionEvicted: noop,
-          onClipboardWrite: noop,
-          onModesChanged: noop,
-          onKeyboardAvoidanceMetrics: noop,
-          onHaptic: noop,
-          onTerminalInput: noop,
-          onTerminalQueryReply: noop,
-          onTerminalTap: noop,
-          onFileTap: noop,
-          onOpenUrl: noop
-        })
+    function Panes({ selected }: { selected: number }) {
+      const activeHandle = `terminal-${selected}`
+      const mounted = useMountedTerminalHandles(terminals, activeHandle, true)
+      return createElement(
+        'div',
+        null,
+        terminals
+          .filter(({ handle }) => mounted.includes(handle))
+          .map(({ handle }) =>
+            createElement(TerminalPaneView, {
+              key: handle,
+              handle,
+              active: handle === activeHandle,
+              keyboardLift: 0,
+              textScale: 1,
+              onRef,
+              onWebReady,
+              onTextScaleChange: noop,
+              onCellBoxChange: noop,
+              onSelectionMode: noop,
+              onSelectionCopy: noop,
+              onSelectionEvicted: noop,
+              onClipboardWrite: noop,
+              onModesChanged: noop,
+              onKeyboardAvoidanceMetrics: noop,
+              onHaptic: noop,
+              onTerminalInput: noop,
+              onTerminalQueryReply: noop,
+              onTerminalTap: noop,
+              onFileTap: noop,
+              onOpenUrl: noop
+            })
+          )
       )
+    }
     const documentListeners = () => addListener.mock.calls.length - removeListener.mock.calls.length
     try {
       act(() => {
-        renderer = create(createElement('div', null, panes(0)), {
+        renderer = create(createElement(Panes, { selected: 0 }), {
           createNodeMock: () => plantHost()
         })
       })
+      await settleDocumentImport()
       expect(startedBuilds).toEqual([true])
       expect(ready).toEqual(['terminal-0'])
       expect(refs.size).toBe(1)
@@ -255,7 +268,8 @@ describe('terminal panes start when first selected', () => {
       })
       expect(replayed).toEqual(['\x1b[0msnapshot:terminal-0'])
 
-      act(() => renderer?.update(createElement('div', null, panes(1))))
+      act(() => renderer?.update(createElement(Panes, { selected: 1 })))
+      await settleDocumentImport()
       expect(startedBuilds).toEqual([true, true])
       expect(ready).toEqual(['terminal-0', 'terminal-1'])
       expect(refs.size).toBe(2)
@@ -265,7 +279,7 @@ describe('terminal panes start when first selected', () => {
       })
       expect(replayed).toEqual(['\x1b[0msnapshot:terminal-0', '\x1b[0msnapshot:terminal-1'])
 
-      act(() => renderer?.update(createElement('div', null, panes(0))))
+      act(() => renderer?.update(createElement(Panes, { selected: 0 })))
       expect(document.querySelector(`.${HOST_CLASS}`)).toBe(firstHost)
       expect(startedBuilds).toEqual([true, true])
       expect(ready).toEqual(['terminal-0', 'terminal-1'])
@@ -374,7 +388,7 @@ describe("the document's overlays on the page", () => {
 })
 
 describe('the component names the cause of a start that threw', () => {
-  it('reports it to onEngineError instead of waiting out the readiness watchdog', () => {
+  it('reports it to onEngineError instead of waiting out the readiness watchdog', async () => {
     const host = plantHost()
     startThrows = new Error('engine missing')
     const engineErrors: string[] = []
@@ -385,13 +399,14 @@ describe('the component names the cause of a start that threw', () => {
         { createNodeMock: () => host }
       )
     })
+    await settleDocumentImport()
 
     // The cause, not just the failure: the readiness watchdog's own message is what the page said
     // before this path existed, and it names nothing.
     expect(engineErrors).toEqual(['terminal document failed to start - engine missing'])
   })
 
-  it('reports nothing when the document starts', () => {
+  it('reports nothing when the document starts', async () => {
     const host = plantHost()
     const engineErrors: string[] = []
 
@@ -401,13 +416,14 @@ describe('the component names the cause of a start that threw', () => {
         { createNodeMock: () => host }
       )
     })
+    await settleDocumentImport()
 
     expect(engineErrors).toEqual([])
   })
 })
 
 describe('the text scale a document is built at', () => {
-  it('is the one the view mounted with, for a reloaded document too, as on native', () => {
+  it('is the one the view mounted with, for a reloaded document too, as on native', async () => {
     const host = plantHost()
     startThrows = new Error('engine missing')
     act(() => {
@@ -415,21 +431,24 @@ describe('the text scale a document is built at', () => {
         createNodeMock: () => host
       })
     })
+    await settleDocumentImport()
     act(() => renderer?.update(createElement(TerminalWebView, { textScale: 1.5 })))
     startThrows = null
     act(() => {
       renderer?.root.find((node) => node.props.accessibilityRole === 'button').props.onPress()
     })
+    await settleDocumentImport()
     expect(startedScales).toEqual([1.25, 1.25])
   })
 
-  it('builds nothing before ready on the page for a view hidden when it mounted', () => {
+  it('builds nothing before ready on the page for a view hidden when it mounted', async () => {
     const host = plantHost()
     act(() => {
       renderer = create(createElement(TerminalWebView, { shownAtMount: false }), {
         createNodeMock: () => host
       })
     })
+    await settleDocumentImport()
     expect(startedBuilds).toEqual([false])
   })
 })
@@ -532,7 +551,7 @@ async function framesUntil(done: () => boolean, frames = 30) {
 }
 
 describe("the page pushes its terminal frame's box into the document", () => {
-  it('refits on a box RN laid out, through the host View, with no ResizeObserver of its own', () => {
+  it('refits on a box RN laid out, through the host View, with no ResizeObserver of its own', async () => {
     let observers = 0
     vi.stubGlobal(
       'ResizeObserver',
@@ -551,6 +570,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
       act(() => {
         renderer = create(createElement(TerminalWebView, {}), { createNodeMock: () => host })
       })
+      await settleDocumentImport()
       const surface = host.querySelector<HTMLElement>('#terminal-surface')!
       expect(surface.style.transform).toBe('')
       const laidOut = renderer!.root.findAll((node) => typeof node.props.onLayout === 'function')
