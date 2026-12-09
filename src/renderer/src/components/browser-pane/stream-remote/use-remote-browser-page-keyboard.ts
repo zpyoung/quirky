@@ -14,7 +14,8 @@ import { assertClipboardTextWithinLimitWithYield } from '../../../../../shared/c
 import { isEditableKeyboardTarget } from '../host-guest/browser-keyboard'
 import {
   getRemoteBrowserKeyboardShortcut,
-  getRemoteBrowserKeypressKey
+  getRemoteBrowserKeypressKey,
+  remoteBrowserInputMethodOwnsKey
 } from './remote-browser-keyboard'
 import {
   isRemoteBrowserInputOpenedDialogError,
@@ -38,7 +39,7 @@ type CopyWrite = { text: string }
 
 type RemoteKeyboardInput =
   | { method: 'browser.keypress'; key: string }
-  | { method: 'browser.keyboardInsertText'; text: string; copyWriteAtPaste: CopyWrite | null }
+  | { method: 'browser.keyboardInsertText'; text: string; copyWriteAtPaste?: CopyWrite | null }
   | {
       method: 'clipboardCommand'
       command: RemoteBrowserClipboardCommand
@@ -69,8 +70,9 @@ export function useRemoteBrowserPageKeyboard({
   scheduleRemoteTabInfoRefresh: (token: RemoteBrowserOperationToken, delayMs?: number) => void
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
 }): {
-  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
-  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLImageElement>) => void
+  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
+  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
+  handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
 } {
   const lastCopyWriteRef = useRef<CopyWrite | null>(null)
 
@@ -140,7 +142,9 @@ export function useRemoteBrowserPageKeyboard({
           // Why: a paste pressed before our queued copy finished carries the clipboard from before it.
           const lastCopyWrite = lastCopyWriteRef.current
           const pasteText =
-            lastCopyWrite && lastCopyWrite !== input.copyWriteAtPaste
+            input.copyWriteAtPaste !== undefined &&
+            lastCopyWrite &&
+            lastCopyWrite !== input.copyWriteAtPaste
               ? lastCopyWrite.text
               : input.text
           await assertClipboardTextWithinLimitWithYield(pasteText)
@@ -197,8 +201,11 @@ export function useRemoteBrowserPageKeyboard({
     return true
   }
 
-  const handleRemoteScreenshotKeyDown = (event: React.KeyboardEvent<HTMLImageElement>): void => {
-    if (isEditableKeyboardTarget(event.target)) {
+  const handleRemoteScreenshotKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
+    if (
+      remoteBrowserInputMethodOwnsKey(event.nativeEvent) ||
+      isEditableKeyboardTarget(event.target)
+    ) {
       return
     }
     const platform = getShortcutPlatform()
@@ -243,7 +250,7 @@ export function useRemoteBrowserPageKeyboard({
     }
   }
 
-  const handleRemoteScreenshotPaste = (event: React.ClipboardEvent<HTMLImageElement>): void => {
+  const handleRemoteScreenshotPaste = (event: React.ClipboardEvent<HTMLElement>): void => {
     const text = getClipboardEventText(event.nativeEvent)
     const copyWriteAtPaste = lastCopyWriteRef.current
     if (
@@ -253,5 +260,16 @@ export function useRemoteBrowserPageKeyboard({
     }
   }
 
-  return { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste }
+  const handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement> = (event) => {
+    if (event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing) {
+      return
+    }
+    const text = event.currentTarget.value
+    event.currentTarget.value = ''
+    if (text) {
+      enqueueRemoteKeyboardInput({ method: 'browser.keyboardInsertText', text })
+    }
+  }
+
+  return { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste, handleRemoteTextInput }
 }

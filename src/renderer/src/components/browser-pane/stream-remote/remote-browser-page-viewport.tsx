@@ -28,10 +28,15 @@ import {
   BrowserPageFeedbackBadge,
   type BrowserPageFeedbackBadgeHandle
 } from '../assemble-chrome/browser-page-feedback-badge'
+import {
+  recordRemoteBrowserInputAnchor,
+  RemoteBrowserKeyboardProxy
+} from './remote-browser-keyboard-proxy'
 
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
   imageRef,
+  keyboardProxyRef,
   feedbackBadgeRef,
   findOverlay,
   inputBlocked,
@@ -59,11 +64,13 @@ export function RemoteBrowserPageViewport({
   handleRemoteContextMenu,
   handleRemoteScreenshotKeyDown,
   handleRemoteScreenshotPaste,
+  handleRemoteTextInput,
   handleRemotePointerMove,
   annotateOverlays
 }: {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   imageRef: React.RefObject<HTMLImageElement | null>
+  keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   findOverlay?: React.ReactNode
   inputBlocked?: boolean
@@ -90,8 +97,9 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerDown: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemoteContextMenu: (event: React.MouseEvent<HTMLImageElement>) => void
-  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
-  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLImageElement>) => void
+  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
+  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
+  handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
   handleRemotePointerMove: ((event: React.PointerEvent<HTMLImageElement>) => void) | undefined
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
@@ -118,6 +126,7 @@ export function RemoteBrowserPageViewport({
     <div
       ref={remoteViewportRef}
       tabIndex={-1}
+      onPointerDownCapture={recordRemoteBrowserInputAnchor}
       // Why a size container: the frame letterboxes itself in cq units of this pane.
       className="@container-size relative min-h-0 flex-1 overflow-hidden bg-background"
     >
@@ -138,7 +147,7 @@ export function RemoteBrowserPageViewport({
           ref={imageRef}
           src={frameUrl}
           alt=""
-          tabIndex={0}
+          tabIndex={-1}
           inert={inputBlocked}
           style={remoteFrameStyle}
           className="absolute top-0 left-0 max-w-none cursor-default bg-white outline-none"
@@ -146,8 +155,6 @@ export function RemoteBrowserPageViewport({
           onPointerMove={handleRemotePointerMove}
           onPointerUp={handleRemotePointerUp}
           onContextMenu={handleRemoteContextMenu}
-          onKeyDown={handleRemoteScreenshotKeyDown}
-          onPaste={handleRemoteScreenshotPaste}
           draggable={false}
         />
       ) : (
@@ -178,6 +185,16 @@ export function RemoteBrowserPageViewport({
           </div>
         </div>
       )}
+      {frameUrl && !inputBlocked ? (
+        <RemoteBrowserKeyboardProxy
+          ref={keyboardProxyRef}
+          aria-label={translate('browser.remote.pageInput', 'Remote page input')}
+          onKeyDown={handleRemoteScreenshotKeyDown}
+          onPaste={handleRemoteScreenshotPaste}
+          onInput={handleRemoteTextInput}
+          onCompositionEnd={handleRemoteTextInput}
+        />
+      ) : null}
       {isBlankBrowserUrl(browserTab.url) ? (
         <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
       ) : null}

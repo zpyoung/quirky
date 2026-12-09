@@ -82,10 +82,9 @@ export function RemoteBrowserPagePane({
   )
   const addressBarInputRef = useRef<HTMLInputElement | null>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
+  const keyboardProxyRef = useRef<HTMLTextAreaElement | null>(null)
   const remoteViewportRef = useRef<HTMLDivElement | null>(null)
-  // Why: the screencast <img> only exists once a frame lands, so before the first one the
-  // viewport is the only place guest focus can go.
-  const guestFocus = useElementGuestFocus(imageRef, remoteViewportRef)
+  const guestFocus = useElementGuestFocus(keyboardProxyRef, remoteViewportRef)
   const { startAddressBarFocusGrab } = useBrowserPageChromeFocus({
     browserTabId: browserTab.id,
     workspaceId,
@@ -297,15 +296,14 @@ export function RemoteBrowserPagePane({
     runRemoteNavigation
   })
 
-  // Why: focus given to the pane before the first frame can only land on the viewport, but the
-  // screencast <img> is what carries key input — hand it over as soon as there is one.
+  // Transfer focus only if the viewport was focused before its keyboard proxy mounted.
   const hasStreamFrame = frameUrl !== null
   useEffect(() => {
-    if (!hasStreamFrame || document.activeElement !== remoteViewportRef.current) {
+    if (!hasStreamFrame || inputBlocked || document.activeElement !== remoteViewportRef.current) {
       return
     }
-    imageRef.current?.focus()
-  }, [hasStreamFrame])
+    keyboardProxyRef.current?.focus({ preventScroll: true })
+  }, [hasStreamFrame, inputBlocked])
 
   const { reconnectRemoteStream } = useRemoteBrowserPageStream({
     activeRuntimeEnvironmentId,
@@ -380,7 +378,8 @@ export function RemoteBrowserPagePane({
     handleRemotePointerUp,
     handleRemotePointerMove,
     handleRemoteScreenshotKeyDown,
-    handleRemoteScreenshotPaste
+    handleRemoteScreenshotPaste,
+    handleRemoteTextInput
   } = useRemoteBrowserPageInput({
     ...remotePageTarget,
     busy: busy || inputBlocked,
@@ -388,6 +387,7 @@ export function RemoteBrowserPagePane({
     pagePointerOwned,
     inputQueue,
     imageRef,
+    keyboardProxyRef,
     remoteViewportRef,
     remoteCssViewportSizeRef,
     remoteViewportSizeRef,
@@ -506,6 +506,7 @@ export function RemoteBrowserPagePane({
       <RemoteBrowserPageViewport
         remoteViewportRef={remoteViewportRef}
         imageRef={imageRef}
+        keyboardProxyRef={keyboardProxyRef}
         feedbackBadgeRef={siteDisplay.feedbackBadgeRef}
         inputBlocked={inputBlocked}
         driverOverlay={
@@ -574,6 +575,7 @@ export function RemoteBrowserPagePane({
           handleRemoteScreenshotKeyDown(event)
         }}
         handleRemoteScreenshotPaste={handleRemoteScreenshotPaste}
+        handleRemoteTextInput={handleRemoteTextInput}
         handleRemotePointerMove={handleRemotePointerMove}
         annotateOverlays={annotateOverlays}
       />

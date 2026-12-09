@@ -5,10 +5,12 @@ import { BROWSER_TEXT_INSERT_CHUNK_BYTES } from '../../../../../shared/browser-t
 import { createHarness } from './remote-browser-stream-lifecycle-test-harness'
 import { useRemoteBrowserPageInputQueue } from './use-remote-browser-page-input'
 import { useRemoteBrowserPageKeyboard } from './use-remote-browser-page-keyboard'
+import { RemoteBrowserKeyboardProxy } from './remote-browser-keyboard-proxy'
 
 const callRuntimeRpc = vi.hoisted(() => vi.fn(async () => ({})))
+const keyboardPlatform = vi.hoisted<{ current: 'linux' | 'darwin' }>(() => ({ current: 'linux' }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc }))
-vi.mock('@/hooks/useShortcutLabel', () => ({ getShortcutPlatform: () => 'linux' }))
+vi.mock('@/hooks/useShortcutLabel', () => ({ getShortcutPlatform: () => keyboardPlatform.current }))
 vi.mock('@/store', () => ({
   useAppStore: { getState: () => ({ keybindings: { 'browser.annotateElement': ['Alt+K'] } }) }
 }))
@@ -22,7 +24,7 @@ function StreamedFrame({
   pickerAvailable?: boolean
 }): React.JSX.Element {
   const { enqueueRemoteInput } = useRemoteBrowserPageInputQueue()
-  const { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste } =
+  const { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste, handleRemoteTextInput } =
     useRemoteBrowserPageKeyboard({
       pickerAvailable,
       runtimeTarget: () => ({ kind: 'environment', environmentId: 'environment-a' }),
@@ -41,12 +43,12 @@ function StreamedFrame({
       setPaneNotice: vi.fn()
     })
   return (
-    <img
-      alt=""
-      tabIndex={0}
+    <RemoteBrowserKeyboardProxy
       data-testid="frame"
       onKeyDown={handleRemoteScreenshotKeyDown}
       onPaste={handleRemoteScreenshotPaste}
+      onInput={handleRemoteTextInput}
+      onCompositionEnd={handleRemoteTextInput}
     />
   )
 }
@@ -58,9 +60,32 @@ function sentInput(): unknown[][] {
 afterEach(() => {
   cleanup()
   callRuntimeRpc.mockClear()
+  keyboardPlatform.current = 'linux'
 })
 
 describe('streamed browser page keyboard input', () => {
+  it('sends committed IME and Option text without sending their precursor keys', async () => {
+    keyboardPlatform.current = 'darwin'
+    render(<StreamedFrame />)
+    const proxy = screen.getByTestId('frame')
+
+    expect(fireEvent.keyDown(proxy, { key: 'Dead', altKey: true })).toBe(true)
+    fireEvent.compositionStart(proxy)
+    fireEvent.input(proxy, { target: { value: 'ni' }, isComposing: true })
+    expect(fireEvent.keyDown(proxy, { key: 'Enter', isComposing: true })).toBe(true)
+    fireEvent.compositionEnd(proxy, { target: { value: '你' }, data: '你' })
+    expect(fireEvent.keyDown(proxy, { key: 'ø', altKey: true })).toBe(true)
+    fireEvent.input(proxy, { target: { value: 'ø' } })
+
+    const params = { worktree: 'worktree-a', page: 'page-a' }
+    await waitFor(() =>
+      expect(sentInput()).toEqual([
+        ['browser.keyboardInsertText', { ...params, text: '你' }],
+        ['browser.keyboardInsertText', { ...params, text: 'ø' }]
+      ])
+    )
+  })
+
   it('inserts the local clipboard on paste, in order with surrounding typing', async () => {
     render(<StreamedFrame />)
     const frame = screen.getByTestId('frame')

@@ -45,6 +45,7 @@ export function useRemoteBrowserPageInput({
   pagePointerOwned,
   inputQueue,
   imageRef,
+  keyboardProxyRef,
   remoteViewportRef,
   remoteCssViewportSizeRef,
   remoteViewportSizeRef,
@@ -65,6 +66,7 @@ export function useRemoteBrowserPageInput({
   pagePointerOwned: boolean
   inputQueue: RemoteBrowserInputQueue
   imageRef: React.RefObject<HTMLImageElement | null>
+  keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   remoteCssViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
   remoteViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
@@ -87,8 +89,9 @@ export function useRemoteBrowserPageInput({
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
   /** Present only while a page tool owns the pointer. */
   handleRemotePointerMove: ((event: React.PointerEvent<HTMLImageElement>) => void) | undefined
-  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
-  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLImageElement>) => void
+  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
+  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
+  handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
 } {
   const rightPressForwardedRef = useRef(false)
   const getRemoteImagePoint = useCallback(
@@ -133,7 +136,7 @@ export function useRemoteBrowserPageInput({
       rightPressForwardedRef.current = true
     }
     event.preventDefault()
-    image.focus()
+    keyboardProxyRef.current?.focus({ preventScroll: true })
     // Why: a release over the letterbox gutter or outside the pane must still send mouseUp, or
     // the host page keeps the button held.
     if (typeof image.setPointerCapture === 'function') {
@@ -237,7 +240,7 @@ export function useRemoteBrowserPageInput({
     })
   }
 
-  const { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste } =
+  const { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste, handleRemoteTextInput } =
     useRemoteBrowserPageKeyboard({
       pickerAvailable,
       runtimeTarget,
@@ -282,7 +285,8 @@ export function useRemoteBrowserPageInput({
     handleRemotePointerUp,
     handleRemotePointerMove: pagePointerOwned ? handleRemotePointerMove : undefined,
     handleRemoteScreenshotKeyDown,
-    handleRemoteScreenshotPaste
+    handleRemoteScreenshotPaste,
+    handleRemoteTextInput
   }
 }
 

@@ -9,6 +9,7 @@ import {
   pasteTextIntoTextControl
 } from '@/lib/text-control-paste'
 import { DICTATION_FOCUS_INPUT_EVENT } from './dictation-control-events'
+import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/editable-target'
 
 export type DictationInsertionTarget =
   | { kind: 'terminal'; tabId: string; paneId: number }
@@ -39,6 +40,9 @@ function readFocusedInsertionTarget(): DictationInsertionTarget | null {
     if (tabId && Number.isFinite(paneId)) {
       return { kind: 'terminal', tabId, paneId }
     }
+    return null
+  }
+  if (activeElement.matches(BROWSER_KEYBOARD_PROXY_SELECTOR)) {
     return null
   }
 

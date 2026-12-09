@@ -1,5 +1,7 @@
 import { getShortcutPlatform } from './shortcut-platform'
 
+export const BROWSER_KEYBOARD_PROXY_SELECTOR = '[data-browser-keyboard-proxy]'
+
 // Why: shared across global keyboard listeners (App-level shortcuts and the
 // onboarding flow) so an in-progress text edit never gets hijacked by a
 // capture-phase keydown handler.
@@ -11,7 +13,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   // xterm.js focuses a hidden <textarea class="xterm-helper-textarea"> for
   // keyboard input.  That element IS an editable target, but we must NOT
   // suppress global shortcuts when the terminal itself is focused.
-  if (target.classList.contains('xterm-helper-textarea')) {
+  if (target.matches(`.xterm-helper-textarea, ${BROWSER_KEYBOARD_PROXY_SELECTOR}`)) {
     return false
   }
 

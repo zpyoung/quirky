@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { getShortcutPlatform } from '@/hooks/useShortcutLabel'
+import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings'
@@ -49,6 +50,9 @@ export function useRemoteBrowserPageChromeChords({
     }
     const shortcutPlatform = getShortcutPlatform()
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (isImeOwnedKeyboardEvent(event)) {
+        return
+      }
       if (!browserChromeShortcutOwnsEvent(chromeShortcutScope, event, workspaceId)) {
         return
       }
