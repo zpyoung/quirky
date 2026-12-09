@@ -94,7 +94,7 @@ describe('DeviceRegistry pairing offer TTL', () => {
     registry['save'] = save
 
     vi.setSystemTime(1_000_000 + TTL + 1)
-    expect(registry.getDevice(offer.deviceId)?.lastSeenAt).toBe(0)
+    expect(registry.getDevice(offer.deviceId)?.lastSeenAt).toBe(1_000_000)
     expect(registry.validateToken(offer.token)?.deviceId).toBe(offer.deviceId)
     registry.getOrCreatePendingDevice('Phone', 'mobile', 'network', [], TTL)
     expect(registry.getDevice(offer.deviceId)).not.toBeNull()

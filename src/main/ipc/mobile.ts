@@ -177,7 +177,7 @@ export function registerMobileHandlers(
     }
     // Why: generated web/runtime links are bearer credentials even before a
     // client first connects, so pending runtime grants must stay revocable.
-    const all = registry.listDevices()
+    const all = registry.listDevices({ fresh: true })
     return {
       grants: all
         .filter((d) => d.scope === 'runtime')
