@@ -10,7 +10,12 @@ export async function callOrchestrationMutation<TResult>(
   flags: Map<string, string | boolean>,
   method: string,
   params: unknown,
-  options?: { timeoutMs?: number; orchestrationCapability?: string },
+  options?: {
+    timeoutMs?: number
+    orchestrationCapability?: string
+    publicContract?: true
+    confirm?: boolean
+  },
   unavailableRetryMs = 0
 ) {
   // Why: every retry reuses one request id, so the host replays instead of applying the mutation twice.

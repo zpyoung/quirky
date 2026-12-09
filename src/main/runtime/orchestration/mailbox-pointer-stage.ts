@@ -7,7 +7,7 @@ import {
   shouldReleaseOrchestrationPointer,
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
-import type { OrchestrationMailboxLeaf } from './mailbox-owner'
+import type { OrchestrationMailboxTerminal } from './mailbox-owner'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -15,18 +15,18 @@ import type {
 import { submitOrchestrationMailboxPointer } from './mailbox-pointer-submit'
 import type { OrchestrationMailboxPointerSubmitTarget } from './mailbox-pointer-submit'
 import { isSettledWrite, type WriteSettlement } from '../../../shared/pty-write-settlement'
+import { MAILBOX_POINTER_WRITE_ATTEMPTED } from './db/messages/mailbox-pointer-enter-state'
 
 type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   deps: PointerDeliveryDependencies<TWaiter>
   state: OrchestrationMailboxPointerState
-  leaf: OrchestrationMailboxLeaf
+  terminal: OrchestrationMailboxTerminal
   mailboxHandle: string
   messages: readonly OrchestrationMailboxPointerMessage[]
-  /** The consumer's unacknowledged batch: the pointer names it and waits for the agent's idle edge. */
-  ackDeliveryId?: string
+  heldDeliveryId?: string
   newestSequence: number
   enterDelayMs: number
-  leafKey: string
+  waitForPublishedPane?: (ptyId: string, mailboxHandle: string) => boolean
   settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
 }
@@ -34,11 +34,8 @@ type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
 export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMessageWaiter>(
   args: StagePointerArgs<TWaiter>
 ): void {
-  const ptyId = args.leaf.ptyId
-  if (!ptyId) {
-    return
-  }
-  const expectedTarget = args.deps.resolveSubmitTarget(args.leaf, ptyId)
+  const { ptyId } = args.terminal
+  const expectedTarget = args.deps.resolveSubmitTarget(ptyId)
   if (!expectedTarget) {
     return
   }
@@ -78,7 +75,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     return
   }
   // The watermark parks concurrent deliveries, so it must never outlive the DB reservation.
-  args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId, args.leafKey)
+  args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId)
   // Only `refused` proves no bytes left, so only `refused` may release the reservation.
   const settlePointerWrite = (settlement: WriteSettlement): void => {
     if (settlement.outcome === 'unverifiable') {
@@ -100,8 +97,8 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       formatMessagePointer(
         args.messages.length,
         args.mailboxHandle,
-        args.deps.getCliCommand(expectedTarget.terminalHandle),
-        args.ackDeliveryId
+        args.deps.getCliCommand(expectedTarget.terminal.handle),
+        args.heldDeliveryId
       )
     )
     if (isSettledWrite(writeResult)) {
@@ -128,9 +125,12 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     }
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
-      db?.markAsUndelivered(flight.stagedMessageIds)
-      if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId)) {
-        // A delivery parked behind this watermark has to drain now that it is gone.
+      db?.releaseMailboxPointerEnter(
+        flight.stagedMessageIds,
+        { ptyId, processIncarnation: expectedTarget.processIncarnation },
+        [MAILBOX_POINTER_WRITE_ATTEMPTED]
+      )
+      if (args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId)) {
         args.redrive(args.mailboxHandle)
       }
       return
@@ -156,6 +156,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           state: args.state,
           getDb: args.deps.getDb,
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
+          waitForPublishedPane: args.waitForPublishedPane,
           getMessageWaiters: args.deps.getMessageWaiters,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
@@ -164,10 +165,8 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           redrive: args.redrive
         },
         {
-          leaf: args.leaf,
           mailboxHandle: args.mailboxHandle,
           messages: args.messages,
-          ackDeliveryId: args.ackDeliveryId,
           newestSequence: args.newestSequence,
           ptyId,
           flight,

@@ -263,12 +263,12 @@ describe('Run coordinator Quirky session address', () => {
     backfillStructuredWorkerQuirkySessionIds(db.db)
     expect(db.getRunRaw(first.id)?.coordinator_quirky_session_id).toBe(WORKER_SESSION_ID)
 
-    // A second Run from the same pane unbinds the first.
     const second = db.createRun({
       objective: 'second',
       coordinatorHandle: handle,
       coordinatorPaneKey: pane
     })
+    db.bindRun({ runId: second.id, coordinatorHandle: handle, coordinatorPaneKey: pane })
     expect(db.getRunRaw(first.id)).toMatchObject({
       coordinator_handle: null,
       coordinator_quirky_session_id: null

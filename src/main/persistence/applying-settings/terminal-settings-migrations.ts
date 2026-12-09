@@ -98,6 +98,8 @@ type RetiredGlobalSettings = {
   experimentalNativeChat?: unknown
   // Hosted relay is gone; pairing is LAN-only.
   mobilePairingConnectionMode?: unknown
+  orchestrationHeartbeatsEnabled?: unknown
+  orchestrationHeartbeatIntervalMinutes?: unknown
 }
 
 export function stripRetiredGlobalSettings(
@@ -114,6 +116,8 @@ export function stripRetiredGlobalSettings(
     openAgentTabsInChatByDefault: _legacyChatDefaultView,
     experimentalNativeChat: _retiredNativeChatSwitch,
     mobilePairingConnectionMode: _retiredPairingConnectionMode,
+    orchestrationHeartbeatsEnabled: _retiredWorkerHeartbeats,
+    orchestrationHeartbeatIntervalMinutes: _retiredWorkerHeartbeatInterval,
     ...rest
   } = (settings ?? {}) as Partial<GlobalSettings> & RetiredGlobalSettings
   void _legacySetupScriptLaunchMode
@@ -126,6 +130,8 @@ export function stripRetiredGlobalSettings(
   void _legacyChatDefaultView
   void _retiredNativeChatSwitch
   void _retiredPairingConnectionMode
+  void _retiredWorkerHeartbeats
+  void _retiredWorkerHeartbeatInterval
   return rest
 }
 

@@ -10,8 +10,6 @@ import { terminalAgentSessionId } from './terminal-agent-session-id'
 export abstract class QuirkyRuntimeWithBindPtyIncarnationHandle extends QuirkyRuntimeWithBuildPtyTerminalSummary {
   protected abstract getLeafKey(tabId: string, leafId: string): string
 
-  protected abstract rejectWaitersForHandle(handle: string, code: string): void
-
   resolveTerminalAgentSession(id: string): { handle: string; worktreeId: string } | null {
     for (const pty of this.ptysById.values()) {
       if (terminalAgentSessionId(pty) === id) {
@@ -23,9 +21,7 @@ export abstract class QuirkyRuntimeWithBindPtyIncarnationHandle extends QuirkyRu
 
   matchesTerminalAgentSession(handle: string, id: string): boolean {
     try {
-      const ptyId =
-        this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.getLiveLeafForHandle(handle).leaf.ptyId
-      return ptyId !== null && terminalAgentSessionId(this.ptysById.get(ptyId)) === id
+      return terminalAgentSessionId(this.getTerminalPtyForHandle(handle).pty) === id
     } catch {
       return false
     }
@@ -66,7 +62,6 @@ export abstract class QuirkyRuntimeWithBindPtyIncarnationHandle extends QuirkyRu
     }
     this.handles.delete(retained.handle)
     this.syntheticTerminalHandles.delete(retained.handle)
-    this.rejectWaitersForHandle(retained.handle, 'terminal_handle_stale')
   }
 
   protected clearPtyIncarnationHandles(): void {
@@ -132,7 +127,7 @@ export abstract class QuirkyRuntimeWithBindPtyIncarnationHandle extends QuirkyRu
         existingRecord.runtimeId === this.runtimeId &&
         existingRecord.ptyId === pty.ptyId
       ) {
-        this.handleByPtyId.set(pty.ptyId, existingHandle)
+        this.setPtyHandle(pty.ptyId, existingHandle)
         return existingHandle
       }
     }
@@ -152,7 +147,7 @@ export abstract class QuirkyRuntimeWithBindPtyIncarnationHandle extends QuirkyRu
       ptyId: pty.ptyId,
       ptyGeneration: 0
     })
-    this.handleByPtyId.set(pty.ptyId, handle)
+    this.setPtyHandle(pty.ptyId, handle)
     return handle
   }
 
@@ -187,7 +182,6 @@ export abstract class QuirkyRuntimeWithBindPtyIncarnationHandle extends QuirkyRu
     this.handleByLeafKey.delete(leafKey)
     this.handles.delete(handle)
     this.syntheticTerminalHandles.delete(handle)
-    this.rejectWaitersForHandle(handle, 'terminal_handle_stale')
   }
 
   protected adoptFirstPtyForLeafHandle(
