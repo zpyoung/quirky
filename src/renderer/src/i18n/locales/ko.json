@@ -1,4 +1,25 @@
 {
+  "agentCliUpdate": {
+    "title": "에이전트 CLI 업데이트",
+    "updating": "에이전트 CLI 업데이트 중",
+    "updatingAgent": "{{agent}} 업데이트 중…",
+    "thisComputer": "이 컴퓨터",
+    "offline": "오프라인",
+    "none": "사용 가능한 에이전트 CLI 업데이트가 없습니다.",
+    "update": "업데이트",
+    "running": "업데이트 중…",
+    "retry": "다시 시도",
+    "instructions": "안내",
+    "copy": "복사",
+    "copyFailed": "업데이트 명령을 복사하지 못했습니다.",
+    "timedOut": "제한 시간 내에 업데이트가 완료되지 않았습니다.",
+    "unverified": "업데이트 후 설치된 버전을 확인하지 못했습니다.",
+    "busy": "이 호스트에서 다른 CLI를 업데이트 중입니다.",
+    "unavailable": "이 CLI는 여기서 더 이상 업데이트할 수 없습니다. 설치 상태를 확인하세요.",
+    "failed": "CLI 업데이트를 완료하지 못했습니다.",
+    "updated": "{{host}}의 {{agent}}가 최신 버전입니다",
+    "failedOnHost": "{{host}}에서 {{agent}} 업데이트를 완료하지 못했습니다"
+  },
   "app": {
     "saving": {
       "delayedTitle": "프로필 저장소 작업에 평소보다 오래 걸리고 있습니다",

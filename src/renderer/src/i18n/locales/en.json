@@ -1,4 +1,25 @@
 {
+  "agentCliUpdate": {
+    "title": "Agent CLI updates",
+    "updating": "Updating agent CLIs",
+    "updatingAgent": "Updating {{agent}}…",
+    "thisComputer": "This computer",
+    "offline": "Offline",
+    "none": "No agent CLI updates available.",
+    "update": "Update",
+    "running": "Updating…",
+    "retry": "Retry",
+    "instructions": "Instructions",
+    "copy": "Copy",
+    "copyFailed": "Could not copy the update command.",
+    "timedOut": "The updater did not finish in time.",
+    "unverified": "Could not verify the installed version after the update.",
+    "busy": "Another CLI is updating on this host.",
+    "unavailable": "This CLI can no longer update here. Check its install.",
+    "failed": "The CLI update could not finish.",
+    "updated": "{{agent}} is up to date on {{host}}",
+    "failedOnHost": "{{agent}} update did not finish on {{host}}"
+  },
   "csv": {
     "detectingDelimiter": "Detecting delimiter…",
     "indexProgress": "Indexing CSV… {{percent}}%",

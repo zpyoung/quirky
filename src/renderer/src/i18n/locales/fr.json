@@ -1,4 +1,25 @@
 {
+  "agentCliUpdate": {
+    "title": "Mises à jour des CLI d’agents",
+    "updating": "Mise à jour des CLI d’agents",
+    "updatingAgent": "Mise à jour de {{agent}}…",
+    "thisComputer": "Cet ordinateur",
+    "offline": "Hors ligne",
+    "none": "Aucune mise à jour disponible pour les CLI d’agents.",
+    "update": "Mettre à jour",
+    "running": "Mise à jour…",
+    "retry": "Réessayer",
+    "instructions": "Instructions",
+    "copy": "Copier",
+    "copyFailed": "Impossible de copier la commande de mise à jour.",
+    "timedOut": "La mise à jour n’a pas abouti à temps.",
+    "unverified": "Impossible de vérifier la version installée après la mise à jour.",
+    "busy": "Une autre CLI est en cours de mise à jour sur cet hôte.",
+    "unavailable": "Cette CLI ne peut plus être mise à jour ici. Vérifiez son installation.",
+    "failed": "La mise à jour de la CLI n’a pas abouti.",
+    "updated": "{{agent}} est à jour sur {{host}}",
+    "failedOnHost": "La mise à jour de {{agent}} n’a pas abouti sur {{host}}"
+  },
   "app": {
     "saving": {
       "delayedTitle": "Le stockage du profil prend plus de temps que d’habitude",
