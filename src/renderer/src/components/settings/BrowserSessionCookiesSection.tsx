@@ -1,4 +1,6 @@
 import { useGoogleCookieClear } from '../use-google-cookie-clear'
+import { useProfileCookieClear } from './use-profile-cookie-clear'
+import type { BrowserSessionHostOption } from './browser-session-host-selection'
 import { Plus } from 'lucide-react'
 import type { BrowserSessionProfile } from '../../../../shared/browser-workspace-types'
 import { Button } from '../ui/button'
@@ -6,15 +8,9 @@ import { Label } from '../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { SearchableSetting } from './SearchableSetting'
 import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfileRow'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
-
-type BrowserSessionHostOption = {
-  id: ExecutionHostId
-  label: string
-  detail: string
-}
 
 type BrowserSessionCookiesSectionProps = {
   defaultProfile: BrowserSessionProfile | undefined
@@ -52,6 +48,19 @@ export function BrowserSessionCookiesSection({
     activeProfile?.label
   )
   const selectedHost = hostOptions.find((host) => host.id === selectedHostId) ?? hostOptions[0]
+  const parsedSelectedHost = parseExecutionHostId(selectedHost?.id)
+  const sshRoute =
+    parsedSelectedHost?.kind === 'ssh' && selectedHost
+      ? { sshTargetId: parsedSelectedHost.targetId, hostLabel: selectedHost.label }
+      : null
+  const profileCookieClear = useProfileCookieClear(
+    selectedHost ?? { id: selectedHostId, kind: 'local', label: '' },
+    activeProfileId,
+    activeProfile?.label ||
+      (activeProfileId === 'default'
+        ? translate('auto.components.settings.BrowserPane.4399c77caa', 'Default')
+        : 'Browser profile')
+  )
   return (
     <SearchableSetting
       id="browser-session-cookies"
@@ -119,7 +128,11 @@ export function BrowserSessionCookiesSection({
             <SelectContent align="end">
               {hostOptions.map((host) => (
                 <SelectItem key={host.id} value={host.id}>
-                  {host.label}
+                  {host.kind === 'ssh'
+                    ? translate('browser.profileCookieClear.sshHostOption', '{{host}} (SSH)', {
+                        host: host.label
+                      })
+                    : host.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -142,7 +155,7 @@ export function BrowserSessionCookiesSection({
           importState={importState}
           isActive={activeProfileId === 'default'}
           onSelect={onSelectDefaultProfile}
-          isDefault
+          sshRoute={sshRoute}
         />
         {nonDefaultProfiles.map((profile) => (
           <BrowserProfileRow
@@ -152,8 +165,32 @@ export function BrowserSessionCookiesSection({
             importState={importState}
             isActive={activeProfileId === profile.id}
             onSelect={() => onSelectProfile(profile.id)}
+            sshRoute={sshRoute}
           />
         ))}
+      </div>
+      <div className="flex items-center justify-between gap-3 pt-3">
+        <div className="min-w-0 space-y-0.5">
+          <Label>{translate('browser.profileCookieClear.label', 'Cookies')}</Label>
+          <p className="text-xs text-muted-foreground">{profileCookieClear.rowText}</p>
+          {profileCookieClear.available ? null : (
+            <p className="text-xs text-muted-foreground">
+              {translate(
+                'browser.profileCookieClear.unavailable',
+                'Unavailable for this profile on the selected host.'
+              )}
+            </p>
+          )}
+        </div>
+        <Button
+          variant="destructive"
+          size="xs"
+          className="shrink-0"
+          disabled={!profileCookieClear.available || profileCookieClear.busy}
+          onClick={() => void profileCookieClear.onClick()}
+        >
+          {translate('browser.profileCookieClear.action', 'Clear cookies…')}
+        </Button>
       </div>
       <div className="flex items-center justify-between gap-3 pt-3">
         <div className="min-w-0 space-y-0.5">

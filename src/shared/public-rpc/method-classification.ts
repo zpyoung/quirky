@@ -96,6 +96,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'speech.openAiKey.clear': legacyDestructive('speech', 'workspace-delete'),
 
   'browser.profileDelete': legacyDestructive('browser', 'workspace-delete'),
+  'browser.profileClearCookies': legacyDestructive('browser', 'workspace-delete'),
   'browser.profileClearDefaultCookies': legacyDestructive('browser', 'workspace-delete'),
   'browser.profileClearGoogleCookies': legacyDestructive('browser', 'workspace-delete'),
   'linear.commentDelete': legacyDestructive('linear', 'workspace-delete'),

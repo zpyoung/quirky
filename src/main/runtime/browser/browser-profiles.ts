@@ -1,4 +1,5 @@
 import { clearGoogleCookiesForRuntimeProfile } from '../../browser/browser-google-cookie-clear'
+import { clearCookiesForRuntimeProfile } from '../../browser/browser-profile-cookie-clear'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
 import type {
   BrowserDetectProfilesResult,
@@ -325,6 +326,10 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileClearDefaultCookies(): Promise<BrowserProfileClearDefaultCookiesResult> {
-    return { cleared: await browserSessionRegistry.clearDefaultSessionCookies() }
+    return { cleared: await browserSessionRegistry.clearProfileSessionCookies('default') }
+  }
+
+  async browserProfileClearCookies(params: { profileId: string; executorRuntimeId: string }) {
+    return clearCookiesForRuntimeProfile(params, this.host.getRuntimeId())
   }
 }

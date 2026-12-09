@@ -1,4 +1,3 @@
-import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '../../shared/browser-runtime-capabilities'
 import { createServer, type AddressInfo } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
@@ -63,7 +62,7 @@ export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
   private metadata: RuntimeMetadata | null = null
   private readonly tabs = new ElectronSidecarTabRegistry()
-  private googleCookieClearSupported = false
+  private capabilities: ReadonlySet<string> = new Set()
   private sidecarDataPath: string | null = null
 
   constructor(
@@ -72,7 +71,7 @@ export class ElectronServeBrowserProcess {
   ) {}
 
   async start(signal?: AbortSignal): Promise<void> {
-    this.googleCookieClearSupported = false
+    this.capabilities = new Set()
     signal?.throwIfAborted()
     await removeLeftoverElectronSidecarProfile(this.quirkydUserDataPath)
     const userDataPath = await createElectronSidecarProfile(this.quirkydUserDataPath)
@@ -117,9 +116,7 @@ export class ElectronServeBrowserProcess {
           )
           signal?.throwIfAborted()
           if (status.capabilities?.includes('browser.headless.v1')) {
-            this.googleCookieClearSupported = status.capabilities.includes(
-              BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
-            )
+            this.capabilities = new Set(status.capabilities)
             this.metadata = metadata
             return
           }
@@ -156,8 +153,8 @@ export class ElectronServeBrowserProcess {
       }
     })
   }
-  supportsGoogleCookieClear(): boolean {
-    return this.isAvailable() && this.googleCookieClearSupported
+  supportsEngineCapability(capability: string): boolean {
+    return this.isAvailable() && this.capabilities.has(capability)
   }
 
   isAvailable(): boolean {
@@ -176,7 +173,7 @@ export class ElectronServeBrowserProcess {
     const sidecarDataPath = this.sidecarDataPath
     this.child = null
     this.metadata = null
-    this.googleCookieClearSupported = false
+    this.capabilities = new Set()
     this.sidecarDataPath = null
     this.tabs.clear()
     if (sidecarPid) {

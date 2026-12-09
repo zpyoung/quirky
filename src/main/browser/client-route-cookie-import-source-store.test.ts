@@ -32,7 +32,7 @@ describe('clientRouteCookieImportSources', () => {
 
   it('keys sources per environment so one import never badges another server', async () => {
     await recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+      route: 'env-a',
       profileId: 'default',
       source: chromeSource
     })
@@ -43,7 +43,7 @@ describe('clientRouteCookieImportSources', () => {
 
   it('survives a process restart', async () => {
     await recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+      route: 'env-a',
       profileId: 'default',
       source: chromeSource
     })
@@ -54,13 +54,13 @@ describe('clientRouteCookieImportSources', () => {
 
   it('replaces the source on re-import of the same jar', async () => {
     await recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+      route: 'env-a',
       profileId: 'default',
       source: chromeSource
     })
     const edge = { browserFamily: 'edge' as const, importedAt: 2_000 }
     await recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+      route: 'env-a',
       profileId: 'default',
       source: edge
     })
@@ -70,7 +70,7 @@ describe('clientRouteCookieImportSources', () => {
 
   it('tolerates a corrupt store file by starting empty', async () => {
     await recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+      route: 'env-a',
       profileId: 'default',
       source: chromeSource
     })
@@ -83,7 +83,7 @@ describe('clientRouteCookieImportSources', () => {
   it('evicts oldest imports past the cap', async () => {
     for (let index = 0; index < 130; index += 1) {
       await recordClientRouteCookieImportSource({
-        environmentId: `env-${index}`,
+        route: `env-${index}`,
         profileId: 'default',
         source: { ...chromeSource, importedAt: index }
       })

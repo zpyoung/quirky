@@ -36,7 +36,10 @@ import {
 } from '../../../../shared/execution-host'
 import { isMacUserAgent } from '@/components/terminal-pane/pane-helpers'
 import { translate } from '@/i18n/i18n'
-import { resolveAvailableBrowserSessionHostId } from './browser-session-host-selection'
+import {
+  browserSessionHostOption,
+  resolveAvailableBrowserSessionHostId
+} from './browser-session-host-selection'
 import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/browser-host-state'
 import { motionSafeScrollBehavior } from '@/hooks/usePrefersReducedMotion'
 export { getBrowserPaneCombinedSearchEntries }
@@ -140,19 +143,7 @@ export function BrowserPane({
         runtimeEnvironments,
         runtimeStatusByEnvironmentId,
         hostLabelOverrides
-      })
-        .filter((host) => host.kind === 'local' || host.kind === 'runtime')
-        .map((host) => ({
-          id: host.id,
-          label: host.label,
-          detail:
-            host.kind === 'local'
-              ? translate('auto.components.settings.BrowserPane.86b7c83fee', 'This computer')
-              : translate(
-                  'auto.components.settings.BrowserPane.c0f85056d9',
-                  'Browser profiles on this Quirky server.'
-                )
-        })),
+      }).map((host) => browserSessionHostOption(host)),
     [
       repos,
       sshTargetLabels,

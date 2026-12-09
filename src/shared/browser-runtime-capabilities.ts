@@ -1,4 +1,6 @@
 export const BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY = 'browser.google-cookie-clear.v1' as const
+// Older hosts clear only Default's cookies (browser.profileClearDefaultCookies), so Settings can't clear another profile's there.
+export const BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY = 'browser.profile-cookie-clear.v1' as const
 // Why: signals a host owns browser pages with no renderer (headless serve via the
 // offscreen backend). Advertised only when that backend is actually available, so
 // clients never fall back to a local desktop browser tab for a remote-owned page.
@@ -31,6 +33,7 @@ export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY =
 // Headless, identity and certificate trust are host-conditional, so getStatus adds them itself.
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,

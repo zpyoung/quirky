@@ -313,7 +313,14 @@ export type BrowserSlice = {
     browserProfile?: string,
     pageRoute?: BrowserPageCookieImportRoute | null
   ) => Promise<BrowserCookieImportExecutionResult>
-  clearDefaultSessionCookies: () => Promise<boolean>
+  /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
+  clearBrowserProfileCookies: (target: {
+    hostId: ExecutionHostId
+    profileId: string
+    pairingRevision?: number
+    /** The paired server advertises browser.profile-cookie-clear.v1. */
+    serverClearsAnyProfile?: boolean
+  }) => Promise<boolean>
   browserUrlHistory: BrowserHistoryEntry[]
   /** A load or route change counts one visit; a title or icon refresh (bump: false) only renames the row. */
   addBrowserHistoryEntry: (

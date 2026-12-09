@@ -240,10 +240,10 @@ export type BrowserApi = {
   sessionImportFromBrowserForClientHost: (
     args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
   ) => Promise<BrowserCookieImportResult | null>
-  /** Import-source badges for one environment's client-hosted jars, keyed by profile id. */
-  sessionClientRouteImportSources: (args: {
-    environmentId: string
-  }) => Promise<Record<string, BrowserSessionProfileSource>>
+  /** Import-source badges for a paired server's or SSH host's jars on this desktop, keyed by profile id. */
+  sessionClientRouteImportSources: (
+    args: { environmentId: string } | { sshTargetId: string }
+  ) => Promise<Record<string, BrowserSessionProfileSource>>
   /** Remembered Allow and Block answers for one browser profile on this computer, by site. */
   sitePermissionsList: (args: { profileId: string }) => Promise<BrowserSitePermissionEntry[]>
   /** Null forgets the answer so the site is asked again; resolves the profile's updated list. */

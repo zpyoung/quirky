@@ -109,7 +109,7 @@ describe('importCookiesIntoClientRoutePartition', () => {
       expect.stringMatching(/^[a-f0-9]{64}$/)
     )
     expect(recordClientRouteImportSourceMock).toHaveBeenCalledWith({
-      environmentId: 'env-a',
+      route: 'env-a',
       profileId: 'default',
       source: {
         browserFamily: 'chrome',

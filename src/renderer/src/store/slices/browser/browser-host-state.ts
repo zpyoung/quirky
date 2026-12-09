@@ -71,7 +71,8 @@ export function retainCookieImportExecutionHost(
     executionHostId,
     executionHostLabel,
     executionMachine,
-    executionRemoteEnvironment: parseExecutionHostId(executionHostId)?.kind === 'runtime'
+    // An SSH host's import (from Settings) lands in that host's jar, like its page's import.
+    executionRemoteEnvironment: (parseExecutionHostId(executionHostId)?.kind ?? 'local') !== 'local'
   }
 }
 
@@ -148,14 +149,17 @@ export function getBrowserProfilesForHost(
   )
 }
 
+/** Only paired runtimes keep their own profiles; every other host renders on this desktop's. */
+export function getBrowserProfileHostId(hostId: ExecutionHostId): ExecutionHostId {
+  return parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : LOCAL_EXECUTION_HOST_ID
+}
+
 /** The host's chosen default profile for new tabs, or null for Default. */
 export function getDefaultBrowserProfileForHost(
   state: Pick<AppState, 'settings'>,
   hostId: ExecutionHostId
 ): string | null {
-  // Why: only paired runtimes keep their own profiles; every other host renders on this desktop's.
-  const profileHostId =
-    parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : LOCAL_EXECUTION_HOST_ID
+  const profileHostId = getBrowserProfileHostId(hostId)
   const profileId = state.settings?.browserDefaultProfileIdByHostId?.[profileHostId]
   return typeof profileId === 'string' ? profileId : null
 }

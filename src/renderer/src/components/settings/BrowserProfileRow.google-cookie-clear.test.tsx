@@ -132,8 +132,8 @@ function SessionSection() {
       detectedBrowsers={[browser]}
       importState={null}
       hostOptions={[
-        { id: 'local', label: 'This computer', detail: 'Local profiles' },
-        { id: 'runtime:server', label: 'Server', detail: 'Remote profiles' }
+        { id: 'local', kind: 'local', label: 'This computer', detail: 'Local profiles' },
+        { id: 'runtime:server', kind: 'runtime', label: 'Server', detail: 'Remote profiles' }
       ]}
       onAddProfile={() => {}}
       onSelectHost={(host) => void store.getState().setBrowserSessionHostId(host)}
