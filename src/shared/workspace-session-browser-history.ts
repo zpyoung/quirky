@@ -1,13 +1,12 @@
-import { redactBrowserMetadata } from './browser-metadata-redaction'
 import type { BrowserHistoryEntry } from './browser-workspace-types'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 import { redactKagiSessionToken } from './browser-url'
 
 export const MAX_BROWSER_HISTORY_ENTRIES = 200
 
-export function normalizeBrowserHistoryUrl(url: string): string {
+function normalizeRedactedBrowserHistoryUrl(url: string): string {
   try {
-    const parsed = new URL(redactKagiSessionToken(url))
+    const parsed = new URL(url)
     parsed.hostname = parsed.hostname.toLowerCase()
     parsed.protocol = parsed.protocol.toLowerCase()
     let normalized = parsed.toString()
@@ -16,8 +15,12 @@ export function normalizeBrowserHistoryUrl(url: string): string {
     }
     return normalized
   } catch {
-    return redactKagiSessionToken(url).toLowerCase()
+    return url.toLowerCase()
   }
+}
+
+export function normalizeBrowserHistoryUrl(url: string): string {
+  return normalizeRedactedBrowserHistoryUrl(redactKagiSessionToken(url))
 }
 
 export function normalizeBrowserHistoryEntries(
@@ -28,18 +31,31 @@ export function normalizeBrowserHistoryEntries(
   // Persisted history may be unordered; normalize only until the retained cap is filled.
   const candidates = [...entries].sort((a, b) => b.lastVisitedAt - a.lastVisitedAt)
 
-  for (const candidate of candidates) {
-    const entry = redactBrowserMetadata(candidate)
-    const safeUrl = redactKagiSessionToken(entry.url)
-    const key = normalizeBrowserHistoryUrl(safeUrl)
+  for (const entry of candidates) {
+    const url = entry.url
+    const safeUrl = redactKagiSessionToken(url)
+    const key = normalizeRedactedBrowserHistoryUrl(safeUrl)
     if (seen.has(key)) {
       continue
     }
     seen.add(key)
+    const rawTitle = entry.title
+    const rawFaviconUrl = entry.faviconUrl
+    const title = redactKagiSessionToken(rawTitle)
+    const faviconUrl = rawFaviconUrl ? redactKagiSessionToken(rawFaviconUrl) : rawFaviconUrl
     normalizedEntries.push(
-      entry.url === safeUrl && entry.normalizedUrl === key
+      url === safeUrl &&
+        entry.normalizedUrl === key &&
+        title === rawTitle &&
+        faviconUrl === rawFaviconUrl
         ? entry
-        : { ...entry, url: safeUrl, normalizedUrl: key }
+        : {
+            ...entry,
+            url: safeUrl,
+            normalizedUrl: key,
+            title,
+            ...(faviconUrl === rawFaviconUrl ? {} : { faviconUrl })
+          }
     )
     if (normalizedEntries.length >= MAX_BROWSER_HISTORY_ENTRIES) {
       break
