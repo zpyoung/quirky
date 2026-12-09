@@ -6,7 +6,7 @@
  * or unanswering daemon stays up, and quirkyd's own stop never waits on that outcome.
  */
 import {
-  listLiveDaemonSessions,
+  countLiveDaemonSessionsAndRelays,
   releaseDaemonRetirementFence,
   requestIdleDaemonRetirement
 } from '../daemon/daemon-provider-state'
@@ -23,11 +23,10 @@ export type QuirkydDaemonRetirement = {
   lateRetirement?: Promise<boolean>
 }
 
-/** Live sessions across every daemon generation, or `null` when any could not answer. */
+/** Live PTYs and relays across daemon generations, or `null` when any could not answer. */
 export async function countLiveQuirkydDaemonSessions(): Promise<number | null> {
   try {
-    // The inventory lists live sessions only.
-    return (await listLiveDaemonSessions())?.length ?? null
+    return await countLiveDaemonSessionsAndRelays()
   } catch {
     return null
   }
@@ -81,7 +80,7 @@ export async function retireQuirkydDaemonIfIdle(
       retirement: 'live',
       liveSessions,
       reason:
-        `${liveSessions} terminal ${liveSessions === 1 ? 'session is' : 'sessions are'} still ` +
+        `${liveSessions} daemon ${liveSessions === 1 ? 'session is' : 'sessions are'} still ` +
         'live, so the daemon stays up and keeps them.'
     }
   }

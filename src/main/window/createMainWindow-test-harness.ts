@@ -50,7 +50,12 @@ export type ElectronModuleMock = {
   ipcMain: IpcMainMock
   Menu: { buildFromTemplate: typeof buildFromTemplateMock }
   Notification: typeof notificationMock
-  nativeTheme: { shouldUseDarkColors: boolean; themeSource: string; on: MainWindowSpy }
+  nativeTheme: {
+    shouldUseDarkColors: boolean
+    themeSource: string
+    on: MainWindowSpy
+    removeListener: MainWindowSpy
+  }
   powerMonitor: { on: MainWindowSpy; removeListener: MainWindowSpy }
   screen: {
     getPrimaryDisplay: () => { workAreaSize: { width: number; height: number } }
@@ -75,7 +80,12 @@ export function electronModuleMock(): ElectronModuleMock {
     ipcMain: ipcMainMock,
     Menu: { buildFromTemplate: buildFromTemplateMock },
     Notification: notificationMock,
-    nativeTheme: { shouldUseDarkColors: false, themeSource: 'system', on: vi.fn() },
+    nativeTheme: {
+      shouldUseDarkColors: false,
+      themeSource: 'system',
+      on: vi.fn(),
+      removeListener: vi.fn()
+    },
     powerMonitor: { on: powerMonitorOnMock, removeListener: powerMonitorRemoveListenerMock },
     screen: {
       getPrimaryDisplay: () => ({ workAreaSize: { width: 1440, height: 900 } }),

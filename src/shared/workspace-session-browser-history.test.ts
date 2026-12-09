@@ -41,6 +41,32 @@ describe('normalizeBrowserHistoryEntries', () => {
     expect(normalized[199]).toBe(history[9800])
   })
 
+  it('deduplicates private Kagi visits without retaining tokens in history metadata', () => {
+    const entry = {
+      url: 'https://kagi.com/search?token=private-one&q=docs',
+      normalizedUrl: 'https://kagi.com/search?token=private-one&q=docs',
+      title: 'https://kagi.com/search?token=private-one&q=docs',
+      faviconUrl: 'https://kagi.com/favicon.ico?token=private-one',
+      lastVisitedAt: 2,
+      visitCount: 1
+    }
+
+    expect(
+      normalizeBrowserHistoryEntries([
+        entry,
+        { ...entry, url: 'https://kagi.com/search?q=docs&token=private-two', lastVisitedAt: 1 }
+      ])
+    ).toEqual([
+      {
+        ...entry,
+        url: 'https://kagi.com/search?q=docs',
+        normalizedUrl: 'https://kagi.com/search?q=docs',
+        title: 'https://kagi.com/search?q=docs',
+        faviconUrl: 'https://kagi.com/favicon.ico'
+      }
+    ])
+  })
+
   it('preserves the session on repeated normalization while still repairing and deduplicating history', () => {
     const entry = {
       url: 'https://example.com/page',

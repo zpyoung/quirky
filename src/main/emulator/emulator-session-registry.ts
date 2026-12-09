@@ -1,4 +1,8 @@
-import type { EmulatorBackendKind, EmulatorSessionInfo } from './emulator-types'
+import type {
+  EmulatorActiveSession,
+  EmulatorBackendKind,
+  EmulatorSessionInfo
+} from './emulator-types'
 import type { EmulatorSessionState } from './emulator-bridge-types'
 
 export class EmulatorSessionRegistry {
@@ -59,6 +63,22 @@ export class EmulatorSessionRegistry {
     return [...this.activeByWorktree.values()].some((activeKey) => activeKey === key)
   }
 
+  /** One row per worktree's active session; a shared device appears once per worktree. */
+  listActive(worktreeId?: string): EmulatorActiveSession[] {
+    const rows: EmulatorActiveSession[] = []
+    for (const [activeWorktreeId, key] of this.activeByWorktree) {
+      const session = this.sessions.get(key)
+      if (session && (!worktreeId || activeWorktreeId === worktreeId)) {
+        rows.push({
+          worktreeId: activeWorktreeId,
+          backend: session.backend,
+          ...toSessionInfo(session)
+        })
+      }
+    }
+    return rows
+  }
+
   listSessions(): EmulatorSessionState[] {
     return [...this.sessions.values()]
   }
@@ -85,6 +105,7 @@ function toSessionInfo(session: EmulatorSessionState): EmulatorSessionInfo {
     streamUrl: session.streamUrl,
     axUrl: session.axUrl,
     helperPid: session.pid,
-    streamCodec: session.streamCodec
+    streamCodec: session.streamCodec,
+    backend: session.backend
   }
 }

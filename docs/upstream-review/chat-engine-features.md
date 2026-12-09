@@ -15,6 +15,7 @@ The base under every row is Orca's v1.4.237 engine, which Quirky forked and now 
 | OpenCode Plan agent | Ported | [stablyai/orca #43738](https://github.com/stablyai/orca/pull/43738) | OpenCode 1.x and 2.x switch between their native Build and Plan agents before the next prompt. |
 | Harness switch mid-chat | Quirky                        | zpyoung/quirky #754                                                                                                  | Usage-limit hand-off stays manual.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Queue and steering      | Orca base                     |                                                                                                                      | Wave 2 rebuilds it on journal schema 4 (Send all, per-message agent, reply to a message, `/btw`).                                                                                                                                                                                                                                                                                                                                                                                               |
+| Reply to a message      | Ported                        | [stablyai/orca #42650](https://github.com/stablyai/orca/pull/42650)                                                  | Desktop adds a quote to the next message; the phone adds an editable quote from the message menu. Replies use ordinary message text, so older clients can still read the quote.                                                                                                                                                                                                                                                                                                                 |
 
 ### Stripped from the lifted checkpoint module
 
@@ -36,6 +37,12 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 | Unified skills                       | Quirky | zpyoung/quirky #770       |                                             |
 | Consult and debate                   | Quirky | zpyoung/quirky #797, #808 |                                             |
 | `@@handle` pings                     | Quirky | zpyoung/quirky #804       |                                             |
+
+## Restart survival
+
+| Feature             | Origin | Source                                                     | Notes                                                                         |
+| ------------------- | ------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Provider relay host | Ported | [Orca #47229](https://github.com/stablyai/orca/pull/47229) | Terminal daemon can keep an agent and replay its output. No chat uses it yet. |
 
 ## Upstream items looked at and not taken
 
