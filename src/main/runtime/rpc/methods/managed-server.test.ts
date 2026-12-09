@@ -43,7 +43,8 @@ function actions(): ManagedServerActions {
       verdict: 'unverifiable' as const,
       environmentId: 'env-1',
       sshTargetId: 'ssh-1'
-    }))
+    })),
+    forgetRedundant: vi.fn()
   }
 }
 

@@ -28,6 +28,8 @@ export type ManagedServerActions = {
   cancelStop: (selector: string) => Promise<QuirkydManagedCancelStopResult>
   /** Unlinks a server whose host cannot answer, without stopping it there. */
   forget: (selector: string) => Promise<QuirkydManagedForgetResult>
+  /** Forget only while another saved entry still manages the same server. */
+  forgetRedundant: (selector: string) => Promise<QuirkydManagedForgetResult>
 }
 
 let registered: ManagedServerActions | null = null
