@@ -15,6 +15,7 @@ import { getLocalWatcherRoot } from './filesystem-watcher-paths'
 import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from './parcel-watcher-crash-fuse'
 
 export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>
+
 /** Calls `retry` when installing may succeed again; returns a cancel. */
 export type WaitForLocalWatcherRetry = (retry: () => Promise<void>) => () => void
 
@@ -23,6 +24,7 @@ export const waitForWatcherCrashFuseCooldown: WaitForLocalWatcherRetry = (retry)
   const timer = setTimeout(() => void retry(), CRASH_FUSE_COOLDOWN_INITIAL_MS)
   timer.unref?.()
   return () => clearTimeout(timer)
+}
 
 export function waitForMountedWatcherRoot(rootPath: string): WaitForLocalWatcherRetry | undefined {
   const root = getExternalVolumeRoot(rootPath)
