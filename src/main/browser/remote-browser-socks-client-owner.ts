@@ -37,8 +37,21 @@ export function createSocksClientAdmission(
       socket.destroy()
       return
     }
-    void verifySocksClientOwner(socket).then((verdict) => {
+    // A connection that closes before its owner check never costs one. A half-close is not a close:
+    // forwards stay half-open, and the client may still be reading.
+    const closed = new AbortController()
+    const abort = (): void => closed.abort()
+    socket.once('close', abort)
+    // A pauseOnConnect socket doesn't notice a reset until it reads; bytes stay buffered.
+    socket.read(0)
+    void verifySocksClientOwner(socket, closed.signal).then((verdict) => {
+      socket.off('close', abort)
       if (socket.destroyed) {
+        return
+      }
+      // Its lookup was dropped because the client left; nothing to report.
+      if (!verdict.allowed && closed.signal.aborted) {
+        socket.destroy()
         return
       }
       if (verdict.allowed) {
@@ -69,7 +82,9 @@ export function holdSocksClientOwnerLookup(): () => void {
 
 /** The client end of the connection must belong to this account: the helper looks among this account's own processes. */
 export async function verifySocksClientOwner(
-  socket: AcceptedSocket
+  socket: AcceptedSocket,
+  /** Aborts when the connection closes, so a queued lookup is dropped unscanned. */
+  closed?: AbortSignal
 ): Promise<SocksClientOwnerVerdict> {
   const unavailable = await ownerLookupUnavailableReason()
   if (unavailable !== null) {
@@ -82,7 +97,7 @@ export async function verifySocksClientOwner(
   }
   try {
     // Another account's sockets are unreadable without root, so they read as not ours.
-    return (await isOwnDarwinConnection(client, listener))
+    return (await isOwnDarwinConnection(client, listener, closed))
       ? { allowed: true }
       : { allowed: false, reason: 'lookup-failed', detail: 'no process of this account holds it' }
   } catch (error) {
