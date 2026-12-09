@@ -20,6 +20,7 @@ export type BrowserScreencastParams = {
   everyNthFrame?: number
   minFrameIntervalMs?: number
   downloads?: 1
+  downloadCopyStreams?: 1
   prints?: 1
   driverEvents?: 1
   pointerEvents?: 1

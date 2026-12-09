@@ -4,6 +4,10 @@ import type {
   BrowserProfileCookieImportArgs
 } from '../../shared/browser-workspace-types'
 import { ipcRenderer } from 'electron'
+import type {
+  BrowserServerDownloadCopyArgs,
+  BrowserServerDownloadCopyResult
+} from '../../shared/browser-server-download-copy'
 import {
   BROWSER_AGENT_ACTIVITY_CHANNEL,
   BROWSER_AGENT_CURSOR_ARRIVED_CHANNEL,
@@ -145,6 +149,12 @@ export const browserPageInteractionAndSessionsApi = {
   },
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelDownload', args),
+  copyServerDownload: (
+    args: BrowserServerDownloadCopyArgs
+  ): Promise<BrowserServerDownloadCopyResult> =>
+    ipcRenderer.invoke('browser:copyServerDownload', args),
+  cancelServerDownloadCopy: (args: { copyId: string }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:cancelServerDownloadCopy', args),
   setGrabMode: (args: BrowserSetGrabModeArgs) => ipcRenderer.invoke('browser:setGrabMode', args),
   awaitGrabSelection: (args: BrowserAwaitGrabSelectionArgs) =>
     ipcRenderer.invoke('browser:awaitGrabSelection', args),

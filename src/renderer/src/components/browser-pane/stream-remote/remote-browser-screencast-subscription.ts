@@ -12,6 +12,7 @@ import type {
 } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
 import { showRemoteBrowserDownloadNotice } from './remote-browser-download-notice'
+import { supportsRemoteBrowserDownloadCopies } from './remote-browser-download-copy'
 import { saveRemoteBrowserPagePrint } from './remote-browser-page-print'
 import type {
   BrowserScreencastContextMenuResult,
@@ -112,6 +113,7 @@ export async function openRemoteBrowserScreencastStream(
           request.viewportSize?.device?.deviceScaleFactor ?? request.deviceScaleFactor,
         mobile: request.viewportSize?.device?.mobile === true,
         downloads: 1,
+        ...(supportsRemoteBrowserDownloadCopies() ? { downloadCopyStreams: 1 } : {}),
         ...(isWebClientLocation() ? {} : { prints: 1 }),
         driverEvents: 1,
         pointerEvents: 1,
@@ -208,10 +210,15 @@ function dispatchScreencastResponse(
     events.pagePrompts?.show(event.request, dialogPage, response._meta.runtimeId)
   } else if (event.type === 'pagePromptClosed') {
     events.pagePrompts?.close(event.requestId)
-  } else if (event.type === 'downloadRequested' || event.type === 'downloadFinished') {
+  } else if (
+    (event.type === 'downloadRequested' || event.type === 'downloadFinished') &&
+    dialogPage.target.kind === 'environment'
+  ) {
     showRemoteBrowserDownloadNotice(
       event,
-      dialogPage.target.kind === 'environment' ? dialogPage.target.environmentId : ''
+      dialogPage.target.environmentId,
+      pairingRevision,
+      response._meta.runtimeId
     )
   } else if (event.type === 'print' && !isWebClientLocation()) {
     void saveRemoteBrowserPagePrint(

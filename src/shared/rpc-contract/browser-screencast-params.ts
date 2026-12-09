@@ -20,3 +20,5 @@ export const ReleasePrintPdf = z.object({ printId: z.string().min(1) })
 export const ReadPrintPdf = ReleasePrintPdf.extend({
   offset: z.number().int().nonnegative().optional()
 })
+
+export const BrowserDownloadCopyToken = z.object({ copyId: z.string().min(1).max(128) })

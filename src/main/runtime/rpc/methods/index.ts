@@ -15,6 +15,7 @@ import { BROWSER_CORE_METHODS } from './browser-core'
 import { BROWSER_IDENTITY_METHODS } from './browser-identity-rpc'
 import { BROWSER_EXTRA_METHODS } from './browser-extras'
 import { BROWSER_SCREENCAST_METHODS } from './browser-screencast'
+import { BROWSER_VIEWER_DOWNLOAD_METHODS } from './browser-viewer-downloads'
 import { BROWSER_VIEWER_PRINT_METHODS } from './browser-viewer-print'
 import { BROWSER_VIEWER_FILE_METHODS } from './browser-viewer-files'
 import { BROWSER_GRAB_METHODS } from './browser-grab'
@@ -132,6 +133,7 @@ export const ALL_RPC_METHODS = [
   ...BROWSER_CORE_METHODS,
   ...BROWSER_IDENTITY_METHODS,
   ...BROWSER_SCREENCAST_METHODS,
+  ...BROWSER_VIEWER_DOWNLOAD_METHODS,
   ...BROWSER_VIEWER_PRINT_METHODS,
   ...BROWSER_VIEWER_FILE_METHODS,
   ...BROWSER_GRAB_METHODS,

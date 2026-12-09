@@ -7,6 +7,7 @@ import { askScreencastViewerPagePrompts } from './browser-screencast-page-prompt
 import { watchInjectedGuestContextMenus } from '../../browser/browser-guest-context-menu-target'
 import { attachScreencastBrowserFileViewer } from './browser-screencast-file-viewer'
 import { addBrowserPrintViewer } from '../../browser/browser-print-viewers'
+import { watchScreencastDownloads } from './browser-screencast-downloads'
 import type { RuntimeCapability } from '../../../shared/protocol-version'
 import { browserManager } from '../../browser/browser-manager'
 import { rendererPublicationThrottle } from '../../window/renderer-publication-throttle'
@@ -210,7 +211,15 @@ export class RuntimeBrowserScreencasts {
       pairedDeviceId: stream.pairedDeviceId,
       stopObservingDownloads:
         params.downloads === 1 && stream.emit
-          ? browserManager.watchDownloads(browserPageId, stream.emit)
+          ? watchScreencastDownloads(
+              browserPageId,
+              stream.emit,
+              params.downloadCopyStreams === 1 &&
+                stream.clientKind === 'runtime' &&
+                browserManager.isListedAsServerPage(guest.id)
+                ? stream.pairedDeviceId
+                : undefined
+            )
           : undefined,
       ...(params.contextMenus === 1 && stream.pairedDeviceId ? { takesContextMenus: true } : {}),
       delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY

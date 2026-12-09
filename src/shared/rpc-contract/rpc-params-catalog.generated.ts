@@ -278,6 +278,7 @@ import {
   Wait
 } from './browser-params'
 import {
+  BrowserDownloadCopyToken,
   PagePromptAnswer,
   ReadPrintPdf,
   ReleasePrintPdf,
@@ -1088,6 +1089,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.dialogAccept': DialogAccept,
   'browser.dialogDismiss': ExpectUrlBrowserTarget,
   'browser.download': SelectorPath,
+  'browser.downloadCopyStream': BrowserDownloadCopyToken,
   'browser.drag': Drag,
   'browser.dropFiles.prepare': ViewerFileDropPrepare,
   'browser.eval': Eval,
@@ -1142,6 +1144,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.profileImportFromBrowser': ProfileImportFromBrowser,
   'browser.profileList': null,
   'browser.readPrintPdf': ReadPrintPdf,
+  'browser.releaseDownloadCopy': BrowserDownloadCopyToken,
   'browser.releasePrintPdf': ReleasePrintPdf,
   'browser.reload': Reload,
   'browser.screencast': Screencast,
