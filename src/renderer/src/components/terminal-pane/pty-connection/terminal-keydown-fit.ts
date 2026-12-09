@@ -258,6 +258,7 @@ export function installTerminalKeydownFit(session: ConnectPanePtySession): void 
       const ptyId = session.transport.getPtyId()
       return !isRemoteExecutionHostPtyId(ptyId)
     },
+    relaxQuietProcessCadence: true,
     isLive: () => {
       if (session.disposed) {
         return false

@@ -28,6 +28,7 @@ function createCoordinator(
     dispatchCompletion,
     isLive: () => true,
     shouldPollProcessCadence: () => true,
+    relaxQuietProcessCadence: true,
     ...overrides
   })
   return { coordinator, dispatchCompletion }

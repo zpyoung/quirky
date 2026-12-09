@@ -66,6 +66,8 @@ export type AgentCompletionCoordinatorOptions = {
   // this renderer CONSUMES that evidence and can tell "no evidence published"
   // from "host too old to publish it" — mixed-version hosts omit the field.
   shouldPollNoEvidenceProcessCadence?: () => boolean
+  /** Back off host inspection until output, title or hook activity gives the pane evidence. */
+  relaxQuietProcessCadence?: boolean
 }
 
 export type AgentCompletionCoordinator = {
