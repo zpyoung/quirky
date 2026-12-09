@@ -50,6 +50,16 @@ export function CommitScopeFiles({
       )
     }
   }, [normalizedFilter, state])
+  if (normalizedFilter && visible.status === 'ready' && visible.entries.length === 0) {
+    return (
+      <p className="px-3 py-2 text-xs text-muted-foreground">
+        {translate(
+          'auto.components.right.sidebar.source.control.content.status.1b6caf533d',
+          'No matching files'
+        )}
+      </p>
+    )
+  }
   return (
     <GitHistoryCommitFiles
       state={visible}
