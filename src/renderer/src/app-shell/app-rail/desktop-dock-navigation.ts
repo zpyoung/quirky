@@ -11,7 +11,6 @@ import {
   dockHome,
   legacyDockTool,
   type DockOpenTools,
-  type DockToolId,
   type RailPage,
   type RailPageId
 } from './dock-layout'
