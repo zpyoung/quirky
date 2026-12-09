@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { extractFrontMatter, prependFrontMatter } from './markdown-frontmatter'
+import {
+  extractFrontMatter,
+  markdownFrontMatterInner,
+  prependFrontMatter
+} from './markdown-frontmatter'
 
 describe('extractFrontMatter', () => {
   it('extracts YAML front-matter delimited by ---', () => {
@@ -90,4 +94,13 @@ describe('prependFrontMatter', () => {
     expect(fm).not.toBeNull()
     expect(prependFrontMatter(fm!.raw, fm!.body)).toBe(original)
   })
+})
+
+it('keeps a UTF-8 BOM and CRLF front matter intact when the document body is edited', () => {
+  const raw = '\uFEFF---\r\ntitle: Report\r\n---\r\n'
+  const frontMatter = extractFrontMatter(`${raw}# Draft\r\n`)
+
+  expect(frontMatter).toEqual({ raw, body: '# Draft\r\n' })
+  expect(markdownFrontMatterInner(frontMatter)).toBe('title: Report')
+  expect(prependFrontMatter(raw, '# Final\r\n')).toBe(`${raw}# Final\r\n`)
 })

@@ -5,7 +5,11 @@ import { Button } from '@/components/ui/button'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../shared/constants'
 import { formatBytes } from '../status-bar/workspace-space-format'
 import { MarkdownPreview, RichMarkdownEditor } from './editor-lazy-views'
-import { extractFrontMatter, prependFrontMatter } from './markdown-frontmatter'
+import {
+  extractFrontMatter,
+  markdownFrontMatterInner,
+  prependFrontMatter
+} from './markdown-frontmatter'
 import { exceedsMarkdownRenderOverrideSizeLimit } from './markdown-rich-size-limit'
 import type { MarkdownRenderState } from './markdown-render-mode'
 import { RichMarkdownErrorBoundary } from './RichMarkdownErrorBoundary'
@@ -128,7 +132,7 @@ export function EditorMarkdownFileSurface({
               // Why: banner goes below the toolbar (inside the editor shell) so formatting controls stay at the top of the pane.
               headerSlot={
                 frontMatter && showMarkdownFrontmatter ? (
-                  <FrontMatterBanner raw={frontMatter.raw} />
+                  <FrontMatterBanner inner={markdownFrontMatterInner(frontMatter)} />
                 ) : null
               }
             />
@@ -168,12 +172,7 @@ export function EditorMarkdownFileSurface({
   return <div className="h-full min-h-0">{monacoEditor}</div>
 }
 
-function FrontMatterBanner({ raw }: { raw: string }): React.JSX.Element {
-  const inner = raw
-    .replace(/^(?:---|\+\+\+)\r?\n/, '')
-    .replace(/\r?\n(?:---|\+\+\+)\r?\n?$/, '')
-    .trim()
-
+function FrontMatterBanner({ inner }: { inner: string }): React.JSX.Element {
   return (
     <div className="border-b border-border/60 bg-muted/40 px-3 py-2">
       <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
