@@ -27,7 +27,7 @@ import {
 import { BrowserCookieImportDisclosure } from '@/components/BrowserCookieImportDisclosure'
 import { BrowserCookieImportMachineNotice } from '@/components/BrowserCookieImportMachineNotice'
 import { useAppStore } from '@/store'
-import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
+import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { formatOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import { BROWSER_FAMILY_LABELS } from '../../../../../shared/constants'
 import type {
@@ -61,13 +61,16 @@ type BrowserToolbarMenuDropdownProps = {
   browserPageId: string
   menuOpen: boolean
   onMenuOpenChange: (open: boolean) => void
+  showProfileSubmenu?: boolean
+  switchingProfile?: boolean
   allProfiles: BrowserSessionProfile[]
   effectiveProfileId: string
   onSwitchProfile: (profileId: string | null) => void
   onNewProfile: () => void
+  showImportCookies?: boolean
   detectedBrowsers: DetectedBrowserEntry[]
-  /** Set when the page browses through an SSH host, whose jar the import fills. */
-  sshRoute: BrowserSshPageCookieImportRoute | null
+  /** The page's own jar, which the import fills. */
+  pageRoute?: BrowserPageCookieImportRoute | null
   onFetchDetectedBrowsers: () => void
   browserSessionImportState: { profileId: string; status: string } | null | undefined
   onImportFromBrowser: (browserFamily: string, browserProfile?: string) => void
@@ -85,12 +88,15 @@ export function BrowserToolbarMenuDropdown({
   browserPageId,
   menuOpen,
   onMenuOpenChange,
+  showProfileSubmenu = true,
+  switchingProfile = false,
   allProfiles,
   effectiveProfileId,
   onSwitchProfile,
   onNewProfile,
+  showImportCookies = true,
   detectedBrowsers,
-  sshRoute,
+  pageRoute = null,
   onFetchDetectedBrowsers,
   browserSessionImportState,
   onImportFromBrowser,
@@ -127,120 +133,126 @@ export function BrowserToolbarMenuDropdown({
         data-browser-page-menu-id={browserPageId}
         onCloseAutoFocus={overflow.onMenuCloseAutoFocus}
       >
-        <DropdownMenuSub
-          onOpenChange={(open) => {
-            if (open) {
-              // Why: macOS treats other browsers' profile folders as app
-              // data. Only probe them when the user opens the import menu.
-              onFetchDetectedBrowsers()
-            }
-          }}
-        >
-          <DropdownMenuSubTrigger
-            disabled={
-              browserSessionImportState?.profileId === effectiveProfileId &&
-              browserSessionImportState.status === 'importing'
-            }
-            data-contextual-tour-target="browser-import-cookies-control"
+        {showImportCookies ? (
+          <DropdownMenuSub
+            onOpenChange={(open) => {
+              if (open) {
+                // Why: macOS treats other browsers' profile folders as app
+                // data. Only probe them when the user opens the import menu.
+                onFetchDetectedBrowsers()
+              }
+            }}
           >
-            <Import className="mr-2 size-3.5" />
-            {translate(
-              'auto.components.browser.pane.BrowserToolbarMenu.2293adf620',
-              'Import Cookies'
-            )}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
-              <BrowserCookieImportMachineNotice sshRoute={sshRoute} />
-              {detectedBrowsers.map((browser) =>
-                browser.profiles.length > 1 ? (
-                  <DropdownMenuSub key={browser.family}>
-                    <DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger
+              disabled={
+                browserSessionImportState?.profileId === effectiveProfileId &&
+                browserSessionImportState.status === 'importing'
+              }
+              data-contextual-tour-target="browser-import-cookies-control"
+            >
+              <Import className="mr-2 size-3.5" />
+              {translate(
+                'auto.components.browser.pane.BrowserToolbarMenu.2293adf620',
+                'Import Cookies'
+              )}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
+                <BrowserCookieImportMachineNotice pageRoute={pageRoute} />
+                {detectedBrowsers.map((browser) =>
+                  browser.profiles.length > 1 ? (
+                    <DropdownMenuSub key={browser.family}>
+                      <DropdownMenuSubTrigger>
+                        {translate(
+                          'auto.components.browser.pane.BrowserToolbarMenu.eb280bfb11',
+                          'From {{value0}}',
+                          { value0: browser.label }
+                        )}
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuPortal>
+                        <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
+                          {browser.profiles.map((profile) => (
+                            <DropdownMenuItem
+                              key={profile.directory}
+                              onSelect={() =>
+                                onImportFromBrowser(browser.family, profile.directory)
+                              }
+                            >
+                              {profile.name}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuSubContent>
+                      </DropdownMenuPortal>
+                    </DropdownMenuSub>
+                  ) : (
+                    <DropdownMenuItem
+                      key={browser.family}
+                      onSelect={() => onImportFromBrowser(browser.family)}
+                    >
                       {translate(
                         'auto.components.browser.pane.BrowserToolbarMenu.eb280bfb11',
                         'From {{value0}}',
                         { value0: browser.label }
                       )}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuPortal>
-                      <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
-                        {browser.profiles.map((profile) => (
-                          <DropdownMenuItem
-                            key={profile.directory}
-                            onSelect={() => onImportFromBrowser(browser.family, profile.directory)}
-                          >
-                            {profile.name}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuSubContent>
-                    </DropdownMenuPortal>
-                  </DropdownMenuSub>
-                ) : (
-                  <DropdownMenuItem
-                    key={browser.family}
-                    onSelect={() => onImportFromBrowser(browser.family)}
-                  >
-                    {translate(
-                      'auto.components.browser.pane.BrowserToolbarMenu.eb280bfb11',
-                      'From {{value0}}',
-                      { value0: browser.label }
-                    )}
-                  </DropdownMenuItem>
-                )
-              )}
-              {detectedBrowsers.length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem onSelect={onImportFromFile}>
-                {translate(
-                  'auto.components.browser.pane.BrowserToolbarMenu.56f94f4ffa',
-                  'From File…'
+                    </DropdownMenuItem>
+                  )
                 )}
-              </DropdownMenuItem>
-              <BrowserCookieImportDisclosure />
-            </DropdownMenuSubContent>
-          </DropdownMenuPortal>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <UserRound className="mr-2 size-3.5" />
-            {translate('browser.toolbar.profile', 'Profile')}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuSubContent>
-              {allProfiles.map((profile) => {
-                const isSelectedProfile = profile.id === effectiveProfileId
-                return (
-                  <DropdownMenuItem
-                    key={profile.id}
-                    onSelect={() => onSwitchProfile(profile.id === 'default' ? null : profile.id)}
-                  >
-                    <Check
-                      className={`mr-2 size-3.5 shrink-0 ${isSelectedProfile ? 'opacity-100' : 'opacity-0'}`}
-                    />
-                    <span className="truncate">{profile.label}</span>
-                    {profile.source?.browserFamily && (
-                      <span className="ml-auto pl-2 text-[11px] text-muted-foreground">
-                        {BROWSER_FAMILY_LABELS[profile.source.browserFamily] ??
-                          profile.source.browserFamily}
-                      </span>
-                    )}
-                  </DropdownMenuItem>
-                )
-              })}
+                {detectedBrowsers.length > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuItem onSelect={onImportFromFile}>
+                  {translate(
+                    'auto.components.browser.pane.BrowserToolbarMenu.56f94f4ffa',
+                    'From File…'
+                  )}
+                </DropdownMenuItem>
+                <BrowserCookieImportDisclosure />
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+        ) : null}
+        {showProfileSubmenu ? (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger disabled={switchingProfile}>
+              <UserRound className="mr-2 size-3.5" />
+              {translate('browser.toolbar.profile', 'Profile')}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent>
+                {allProfiles.map((profile) => {
+                  const isSelectedProfile = profile.id === effectiveProfileId
+                  return (
+                    <DropdownMenuItem
+                      key={profile.id}
+                      onSelect={() => onSwitchProfile(profile.id === 'default' ? null : profile.id)}
+                    >
+                      <Check
+                        className={`mr-2 size-3.5 shrink-0 ${isSelectedProfile ? 'opacity-100' : 'opacity-0'}`}
+                      />
+                      <span className="truncate">{profile.label}</span>
+                      {profile.source?.browserFamily && (
+                        <span className="ml-auto pl-2 text-[11px] text-muted-foreground">
+                          {BROWSER_FAMILY_LABELS[profile.source.browserFamily] ??
+                            profile.source.browserFamily}
+                        </span>
+                      )}
+                    </DropdownMenuItem>
+                  )
+                })}
 
-              <DropdownMenuSeparator />
+                <DropdownMenuSeparator />
 
-              <DropdownMenuItem onSelect={onNewProfile}>
-                <Plus className="mr-2 size-3.5" />
-                {translate(
-                  'auto.components.browser.pane.BrowserToolbarMenu.cf7cdc67ef',
-                  'New Profile…'
-                )}
-              </DropdownMenuItem>
-            </DropdownMenuSubContent>
-          </DropdownMenuPortal>
-        </DropdownMenuSub>
+                <DropdownMenuItem onSelect={onNewProfile}>
+                  <Plus className="mr-2 size-3.5" />
+                  {translate(
+                    'auto.components.browser.pane.BrowserToolbarMenu.cf7cdc67ef',
+                    'New Profile…'
+                  )}
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+        ) : null}
 
-        <DropdownMenuSeparator />
+        {showImportCookies || showProfileSubmenu ? <DropdownMenuSeparator /> : null}
 
         <BrowserChromeFoldedMenuItems
           tools={overflow.tools}

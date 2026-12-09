@@ -26,7 +26,11 @@ import { useClientHostedBrowserMarkup } from './annotate/use-client-hosted-brows
 import BrowserFind from './assemble-chrome/BrowserFind'
 import { BrowserNavigationControlRow } from './assemble-chrome/browser-navigation-control-row'
 import BrowserAddressBar from './assemble-chrome/BrowserAddressBar'
+import { BrowserImportHintButton } from './assemble-chrome/BrowserImportHintButton'
+import { BrowserToolbarMenu } from './assemble-chrome/BrowserToolbarMenu'
+import type { BrowserChromeOverflowMenuProps } from './assemble-chrome/browser-chrome-folded-tools'
 import { BrowserPageContextMenu } from './assemble-chrome/browser-page-context-menu'
+import { useClientHostedBrowserProfileId } from './use-client-hosted-browser-profile-id'
 import { useBrowserPageChromeFocus } from './assemble-chrome/use-browser-page-chrome-focus'
 import { useBrowserAddressBarEditSession } from './assemble-chrome/use-browser-address-bar-edit-session'
 import { useBrowserPageFindShortcuts } from './assemble-chrome/use-browser-page-find-shortcuts'
@@ -77,6 +81,9 @@ export function ClientHostedBrowserPagePane({
   onSetUrl: BrowserPageUrlSetter
 }): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const deferredMenuActionRef = useRef<(() => void) | null>(null)
+  const browserProfileId = useClientHostedBrowserProfileId(browserTab.id)
   const devToolsPageFlex = useBrowserDevToolsDockPageFlex(browserTab.id)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
   const addressBarInputRef = useRef<HTMLInputElement | null>(null)
@@ -333,6 +340,21 @@ export function ClientHostedBrowserPagePane({
   // Why the unrecovered case reads not-loading: nothing is coming, and a loading cue nobody
   // will ever stop is the one state this pane must not sit in.
   const loading = !restoredPageUnrecovered && (placement === null || browserTab.loading)
+  const overflowMenu: BrowserChromeOverflowMenuProps = {
+    triggerRef: menuTriggerRef,
+    tools: [],
+    deferUntilClose: (action) => {
+      deferredMenuActionRef.current = action
+    },
+    onMenuCloseAutoFocus: (event) => {
+      const action = deferredMenuActionRef.current
+      deferredMenuActionRef.current = null
+      if (action) {
+        event.preventDefault()
+        action()
+      }
+    }
+  }
 
   return (
     <div
@@ -383,7 +405,23 @@ export function ClientHostedBrowserPagePane({
           reloadLabel={reload.reloadButtonLabel}
           reloadShowsStop={reload.reloadButtonLabelKind === 'stop'}
         >
+          <BrowserImportHintButton
+            profileId={browserProfileId}
+            worktreeId={worktreeId}
+            clientHostedPage={{ environmentId: runtimeEnvironmentId, browserPageId: browserTab.id }}
+          />
           {markup.drawButton}
+          <BrowserToolbarMenu
+            currentProfileId={browserProfileId}
+            workspaceId={workspaceId}
+            worktreeId={worktreeId}
+            browserPageId={browserTab.id}
+            viewportPresetId={browserTab.viewportPresetId ?? null}
+            onDestroyWebview={() => {}}
+            isActive={isActive}
+            clientHostEnvironmentId={runtimeEnvironmentId}
+            overflow={overflowMenu}
+          />
         </BrowserNavigationControlRow>
       </div>
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>

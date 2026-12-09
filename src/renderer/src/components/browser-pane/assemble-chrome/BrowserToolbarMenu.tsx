@@ -4,7 +4,10 @@ import { emitBrowserCookieImportToast } from '@/lib/browser-cookie-import-toast'
 import { useAppStore } from '@/store'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { shouldShowBrowserImportHint } from './browser-import-hint-visibility'
-import type { BrowserViewportPresetId } from '../../../../../shared/browser-workspace-types'
+import type {
+  BrowserSessionProfile,
+  BrowserViewportPresetId
+} from '../../../../../shared/browser-workspace-types'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
@@ -18,8 +21,17 @@ import {
 import { BrowserToolbarMenuDropdown } from './browser-toolbar-menu-dropdown'
 import { useBrowserPageCookieImport } from './use-browser-page-cookie-import'
 import { BrowserToolbarProfileDialogs } from './browser-toolbar-profile-dialogs'
+import { switchClientHostedBrowserPageProfile } from '../client-hosted-browser-profile-switch'
+import { errorMessage } from '../../../../../shared/error-message'
+import { BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY } from '../../../../../shared/browser-runtime-capabilities'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-folded-tools'
+
+const NO_PROFILES: BrowserSessionProfile[] = []
 
 type BrowserToolbarMenuProps = {
   currentProfileId: string | null
@@ -31,6 +43,10 @@ type BrowserToolbarMenuProps = {
   isActive: boolean
   /** Set only on a local HTML page whose file the editor can open. */
   onOpenSourceFile?: (() => void) | null
+  /** Set on a server's page this desktop hosts: its profiles are that server's and its jar is its own. */
+  clientHostEnvironmentId?: string | null
+  /** False where another machine's browser renders the page, so this desktop can't switch or import into its session. */
+  showProfiles?: boolean
   overflow: BrowserChromeOverflowMenuProps
 }
 
@@ -43,11 +59,29 @@ export function BrowserToolbarMenu({
   onDestroyWebview,
   isActive,
   onOpenSourceFile,
+  clientHostEnvironmentId = null,
+  showProfiles = true,
   overflow
 }: BrowserToolbarMenuProps): React.JSX.Element {
-  const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
-  const { sshRoute, detectedBrowsers, fetchDetectedBrowsers } =
-    useBrowserPageCookieImport(worktreeId)
+  const { pageRoute, detectedBrowsers, fetchDetectedBrowsers } = useBrowserPageCookieImport(
+    worktreeId,
+    clientHostEnvironmentId ? { environmentId: clientHostEnvironmentId, browserPageId } : null
+  )
+  // The page's own host, not the one Settings › Browser shows.
+  const profileHostId = clientHostEnvironmentId
+    ? toRuntimeExecutionHostId(clientHostEnvironmentId)
+    : LOCAL_EXECUTION_HOST_ID
+  const listedProfiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
+  const browserSessionProfiles = listedProfiles ?? NO_PROFILES
+  const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
+  const serverSwitchesProfiles = useAppStore((s) =>
+    clientHostEnvironmentId
+      ? s.runtimeStatusByEnvironmentId
+          .get(clientHostEnvironmentId)
+          ?.status?.capabilities?.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) ===
+        true
+      : false
+  )
   const switchBrowserTabProfile = useAppStore((s) => s.switchBrowserTabProfile)
   const createBrowserSessionProfile = useAppStore((s) => s.createBrowserSessionProfile)
   const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
@@ -77,6 +111,7 @@ export function BrowserToolbarMenu({
   const [newProfileDialogOpen, setNewProfileDialogOpen] = useState(false)
   const [newProfileName, setNewProfileName] = useState('')
   const [isCreatingProfile, setIsCreatingProfile] = useState(false)
+  const [switchingProfile, setSwitchingProfile] = useState(false)
   const [pendingSwitchProfileId, setPendingSwitchProfileId] = useState<string | null | undefined>(
     undefined
   )
@@ -84,17 +119,17 @@ export function BrowserToolbarMenu({
   const [siteDisplay, setSiteDisplay] = useState<BrowserPageSiteDisplay | null>(null)
   const mountedRef = useMountedRef()
 
-  const showSiteDisplay = (request: Promise<BrowserPageSiteDisplay | null>): void => {
-    void request.then((display) => {
+  const showSiteDisplay = (request: Promise<BrowserPageSiteDisplay | null> | undefined): void => {
+    void request?.then((display) => {
       if (mountedRef.current) {
         setSiteDisplay(display)
       }
     })
   }
   const zoomPage = (direction: BrowserPageZoomDirection): void =>
-    showSiteDisplay(window.api.browser.zoomPage({ browserPageId, direction }))
+    showSiteDisplay(window.api.browser.zoomPage?.({ browserPageId, direction }))
   const setSiteColorScheme = (colorScheme: BrowserSiteColorScheme | null): void =>
-    showSiteDisplay(window.api.browser.setPageSiteColorScheme({ browserPageId, colorScheme }))
+    showSiteDisplay(window.api.browser.setPageSiteColorScheme?.({ browserPageId, colorScheme }))
 
   useEffect(() => {
     if (!menuOpen) {
@@ -125,7 +160,11 @@ export function BrowserToolbarMenu({
     }
     if (open) {
       // Why on open: the site changes with every navigation and keyboard zoom, so a cached value goes stale.
-      showSiteDisplay(window.api.browser.getPageSiteDisplay({ browserPageId }))
+      showSiteDisplay(window.api.browser.getPageSiteDisplay?.({ browserPageId }))
+    }
+    // A failed listing lands as [], since a real one always has Default.
+    if (open && showProfiles && !listedProfiles?.length) {
+      void fetchBrowserSessionProfiles(profileHostId)
     }
     setMenuOpen(open)
   }
@@ -154,27 +193,55 @@ export function BrowserToolbarMenu({
     setPendingSwitchProfileId(profileId)
   }
 
-  const confirmSwitchProfile = (): void => {
+  // A server's page is switched by that server; a local page's tab switches here.
+  const switchPageProfile = async (
+    profileId: string | null,
+    partition: string | null
+  ): Promise<boolean> => {
+    if (!clientHostEnvironmentId) {
+      // Why: Must destroy before store update. The webviewRegistry is keyed by
+      // workspace ID (stable across switches). Without explicit destroy, the mount
+      // effect would reclaim the old webview with the stale partition.
+      onDestroyWebview()
+      // Why: persist the resolved partition alongside the profile so the tab stays
+      // isolated even if the renderer profile mirror is later stale (issue #6923).
+      switchBrowserTabProfile(workspaceId, profileId, partition)
+      return true
+    }
+    setSwitchingProfile(true)
+    const switched = await switchClientHostedBrowserPageProfile(
+      clientHostEnvironmentId,
+      browserPageId,
+      profileId ?? 'default'
+    ).then(
+      () => true,
+      (error: unknown) => {
+        toast.error(errorMessage(error))
+        return false
+      }
+    )
+    if (mountedRef.current) {
+      setSwitchingProfile(false)
+    }
+    return switched
+  }
+
+  const confirmSwitchProfile = async (): Promise<void> => {
     if (pendingSwitchProfileId === undefined) {
       return
     }
     const targetId = pendingSwitchProfileId ?? 'default'
     const profile = browserSessionProfiles.find((p) => p.id === targetId)
-    // Why: Must destroy before store update. The webviewRegistry is keyed by
-    // workspace ID (stable across switches). Without explicit destroy, the mount
-    // effect would reclaim the old webview with the stale partition.
-    onDestroyWebview()
-    // Why: persist the resolved partition alongside the profile so the tab stays
-    // isolated even if the renderer profile mirror is later stale (issue #6923).
-    switchBrowserTabProfile(workspaceId, pendingSwitchProfileId, profile?.partition ?? null)
-    toast.success(
-      translate(
-        'auto.components.browser.pane.BrowserToolbarMenu.3ccd29d771',
-        'Switched to {{value0}} profile',
-        { value0: profile?.label ?? 'Default' }
-      )
-    )
     setPendingSwitchProfileId(undefined)
+    if (await switchPageProfile(pendingSwitchProfileId, profile?.partition ?? null)) {
+      toast.success(
+        translate(
+          'auto.components.browser.pane.BrowserToolbarMenu.3ccd29d771',
+          'Switched to {{value0}} profile',
+          { value0: profile?.label ?? 'Default' }
+        )
+      )
+    }
   }
 
   const handleCreateProfile = async (): Promise<void> => {
@@ -185,7 +252,7 @@ export function BrowserToolbarMenu({
 
     setIsCreatingProfile(true)
     try {
-      const profile = await createBrowserSessionProfile('isolated', trimmed)
+      const profile = await createBrowserSessionProfile('isolated', trimmed, profileHostId)
       if (!profile) {
         if (mountedRef.current) {
           toast.error(
@@ -205,15 +272,15 @@ export function BrowserToolbarMenu({
       setNewProfileDialogOpen(false)
       setNewProfileName('')
 
-      onDestroyWebview()
-      switchBrowserTabProfile(workspaceId, profile.id, profile.partition)
-      toast.success(
-        translate(
-          'auto.components.browser.pane.BrowserToolbarMenu.a7a86702b3',
-          'Created and switched to {{value0}} profile',
-          { value0: profile.label }
+      if (await switchPageProfile(profile.id, profile.partition)) {
+        toast.success(
+          translate(
+            'auto.components.browser.pane.BrowserToolbarMenu.a7a86702b3',
+            'Created and switched to {{value0}} profile',
+            { value0: profile.label }
+          )
         )
-      )
+      }
     } finally {
       if (mountedRef.current) {
         setIsCreatingProfile(false)
@@ -229,7 +296,7 @@ export function BrowserToolbarMenu({
       effectiveProfileId,
       browserFamily,
       browserProfile,
-      sshRoute
+      pageRoute
     )
     if (result.ok) {
       const browser = detectedBrowsers.find((b) => b.family === browserFamily)
@@ -261,7 +328,7 @@ export function BrowserToolbarMenu({
   }
 
   const handleImportFromFile = async (): Promise<void> => {
-    const result = await importCookiesToProfile(effectiveProfileId, sshRoute)
+    const result = await importCookiesToProfile(effectiveProfileId, pageRoute)
     if (result.ok) {
       emitBrowserCookieImportToast(
         result.summary,
@@ -283,12 +350,15 @@ export function BrowserToolbarMenu({
         browserPageId={browserPageId}
         menuOpen={menuOpen}
         onMenuOpenChange={handleMenuOpenChange}
+        showProfileSubmenu={showProfiles && (!clientHostEnvironmentId || serverSwitchesProfiles)}
+        switchingProfile={switchingProfile}
         allProfiles={allProfiles}
         effectiveProfileId={effectiveProfileId}
         onSwitchProfile={handleSwitchProfile}
         onNewProfile={() => setNewProfileDialogOpen(true)}
+        showImportCookies={showProfiles}
         detectedBrowsers={detectedBrowsers}
-        sshRoute={sshRoute}
+        pageRoute={pageRoute}
         onFetchDetectedBrowsers={() => void fetchDetectedBrowsers()}
         browserSessionImportState={browserSessionImportState}
         onImportFromBrowser={(browserFamily, browserProfile) =>
@@ -307,7 +377,7 @@ export function BrowserToolbarMenu({
       <BrowserToolbarProfileDialogs
         pendingSwitchProfileId={pendingSwitchProfileId}
         onPendingSwitchChange={() => setPendingSwitchProfileId(undefined)}
-        onConfirmSwitch={confirmSwitchProfile}
+        onConfirmSwitch={() => void confirmSwitchProfile()}
         newProfileDialogOpen={newProfileDialogOpen}
         onNewProfileDialogOpenChange={handleNewProfileDialogOpenChange}
         newProfileName={newProfileName}

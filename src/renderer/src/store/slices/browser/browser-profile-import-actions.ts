@@ -11,6 +11,11 @@ import {
   retainCookieImportExecutionHost
 } from './browser-host-state'
 import { importSshPageCookies } from './browser-ssh-page-cookie-import'
+import {
+  clientHostCookieImportTarget,
+  pageCookieImportHostId
+} from './browser-page-cookie-import-route'
+import { parseExecutionHostId } from '../../../../../shared/execution-host'
 
 function remoteCookieImportUnavailable(): BrowserCookieImportResult {
   return {
@@ -30,16 +35,18 @@ export function createBrowserProfileImportActions(
   'importCookiesToProfile' | 'clearBrowserSessionImportState' | 'fetchDetectedBrowsers'
 > {
   return {
-    importCookiesToProfile: async (profileId, sshRoute?) => {
-      if (sshRoute) {
-        return importSshPageCookies(get, sshRoute, () =>
-          window.api.browser.sessionImportCookies({ profileId, sshTargetId: sshRoute.sshTargetId })
+    importCookiesToProfile: async (profileId, pageRoute?) => {
+      if (pageRoute?.kind === 'ssh') {
+        return importSshPageCookies(get, pageRoute, () =>
+          window.api.browser.sessionImportCookies({ profileId, sshTargetId: pageRoute.sshTargetId })
         )
       }
       const initialState = get()
-      const hostId = getBrowserSettingsHostId(initialState)
+      const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(initialState)
       const executionHostLabel = selectExecutionHostDisplayLabel(initialState, hostId)
-      const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(initialState)
+      const parsedHostId = parseExecutionHostId(hostId)
+      const runtimeEnvironmentId =
+        parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       set((state) =>
         browserImportStateForHostUpdate(state, hostId, {
           profileId,
@@ -51,10 +58,9 @@ export function createBrowserProfileImportActions(
       try {
         // Under a remote runtime, only pages this desktop hosts can take a local cookie file.
         const result: BrowserCookieImportResult = runtimeEnvironmentId
-          ? ((await window.api.browser.sessionImportCookiesForClientHost({
-              environmentId: runtimeEnvironmentId,
-              profileId
-            })) ?? remoteCookieImportUnavailable())
+          ? ((await window.api.browser.sessionImportCookiesForClientHost(
+              clientHostCookieImportTarget(initialState, runtimeEnvironmentId, profileId, pageRoute)
+            )) ?? remoteCookieImportUnavailable())
           : await window.api.browser.sessionImportCookies({ profileId })
         if (result.ok) {
           get().recordFeatureInteraction?.('cookie-import')
@@ -66,11 +72,9 @@ export function createBrowserProfileImportActions(
               error: null
             })
           )
-          if (getBrowserSettingsHostId(get()) === hostId) {
-            await get()
-              .fetchBrowserSessionProfiles()
-              .catch(() => {})
-          }
+          await get()
+            .fetchBrowserSessionProfiles(hostId)
+            .catch(() => {})
         } else {
           set((state) =>
             browserImportStateForHostUpdate(state, hostId, {

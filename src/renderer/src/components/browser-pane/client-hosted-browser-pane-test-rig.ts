@@ -51,6 +51,8 @@ export function installClientHostedPaneApi(overrides?: {
         onDevToolsDockChanged: inert,
         proceedCertificate: vi.fn(async () => ({ ok: true })),
         publishClientPageMetadata: vi.fn(async () => ({ status: 'published', accepted: true })),
+        getPageSiteDisplay: vi.fn(async () => null),
+        sessionDetectBrowsers: vi.fn(async () => []),
         ...overrides?.browser
       },
       ui: {

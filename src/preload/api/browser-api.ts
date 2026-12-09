@@ -55,6 +55,7 @@ import type {
 import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult,
+  BrowserClientHostCookieImportArgs,
   BrowserCookieImportResult,
   BrowserProfileCookieImportArgs,
   BrowserLoadError,
@@ -236,12 +237,9 @@ export type BrowserApi = {
     args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
   ) => Promise<BrowserCookieImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
-  sessionImportFromBrowserForClientHost: (args: {
-    environmentId: string
-    profileId: string
-    browserFamily: string
-    browserProfile?: string
-  }) => Promise<BrowserCookieImportResult | null>
+  sessionImportFromBrowserForClientHost: (
+    args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
+  ) => Promise<BrowserCookieImportResult | null>
   /** Import-source badges for one environment's client-hosted jars, keyed by profile id. */
   sessionClientRouteImportSources: (args: {
     environmentId: string

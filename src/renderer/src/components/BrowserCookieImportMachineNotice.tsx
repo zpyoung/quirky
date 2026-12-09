@@ -1,20 +1,20 @@
 import { DropdownMenuLabel } from './ui/dropdown-menu'
 import { useAppStore } from '../store'
 import { translate } from '@/i18n/i18n'
-import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
+import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 
 // Why: for a remote environment the same Import menu silently lists either this desktop's
 // browsers or the remote machine's, depending on where the environment's pages are hosted.
 // The menu must say which machine it is — a remote-side import even prompts on that machine's
 // screen. Renders nothing while browser settings target the local host.
 export function BrowserCookieImportMachineNotice({
-  sshRoute = null
+  pageRoute = null
 }: {
-  /** Set when the import comes from a page browsing through an SSH host. */
-  sshRoute?: BrowserSshPageCookieImportRoute | null
+  /** Set when a page imports into its own jar; Settings imports follow the Settings host. */
+  pageRoute?: BrowserPageCookieImportRoute | null
 }): React.JSX.Element | null {
-  const detectedBrowsersHost = useAppStore((s) => s.detectedBrowsersHost)
-  if (sshRoute) {
+  const settingsBrowsersHost = useAppStore((s) => s.detectedBrowsersHost)
+  if (pageRoute?.kind === 'ssh') {
     return (
       <>
         <DropdownMenuLabel>
@@ -24,12 +24,18 @@ export function BrowserCookieImportMachineNotice({
           {translate(
             'browser.cookieImport.sshPage.destination',
             'Imports into the browser for {{host}}.',
-            { host: sshRoute.hostLabel }
+            { host: pageRoute.hostLabel }
           )}
         </p>
       </>
     )
   }
+  // A page always imports this desktop's browsers; only a server's page needs saying so.
+  const detectedBrowsersHost = !pageRoute
+    ? settingsBrowsersHost
+    : pageRoute.kind === 'client-host'
+      ? { machine: 'client' as const, hostLabel: pageRoute.hostLabel }
+      : null
   if (!detectedBrowsersHost) {
     return null
   }

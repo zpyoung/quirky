@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { registerBrowserClientPageCookieJars } from './browser-client-page-cookie-jars'
 
 const {
   bindingStore,
@@ -209,6 +210,55 @@ describe('importCookiesIntoClientRoutePartition', () => {
       ok: false,
       reason: 'Session profile not found.'
     })
+  })
+
+  it('validates a server profile by its metadata when no local profile shares its id', async () => {
+    getProfileMock.mockReturnValue(null)
+    const result = await importCookiesIntoClientRoutePartition({
+      ...request,
+      browserProfileId: 'server-isolated-1',
+      profile: { id: 'server-isolated-1', label: 'Work', scope: 'isolated' }
+    })
+
+    expect(result).toMatchObject({ ok: true, profileId: 'server-isolated-1' })
+    expect(requireRouteBrowserProfileMock).not.toHaveBeenCalled()
+    expect(recordClientRouteImportSourceMock).toHaveBeenCalledWith(
+      expect.objectContaining({ profileId: 'server-isolated-1' })
+    )
+  })
+
+  it('imports into a This-device page’s own jar and refuses to fall back when disconnected', async () => {
+    const release = registerBrowserClientPageCookieJars('env-a', (pageId) =>
+      pageId === 'page-ssh'
+        ? { partition: 'persist:page-own-jar', browserProfileId: 'server-profile-1' }
+        : null
+    )
+    try {
+      const result = await importCookiesIntoClientRoutePartition({
+        ...request,
+        browserProfileId: 'server-profile-1',
+        browserPageId: 'page-ssh'
+      })
+
+      expect(result).toMatchObject({ ok: true, profileId: 'server-profile-1' })
+      expect(importCookiesFromBrowserMock.mock.calls[0]?.[1]).toBe('persist:page-own-jar')
+      // Page's jar differs from the profile's own server-route jar, so no profile badge is recorded.
+      expect(recordClientRouteImportSourceMock).not.toHaveBeenCalled()
+
+      getRouteIdentityMock.mockReturnValue(null)
+      expect(
+        await importCookiesIntoClientRoutePartition({
+          ...request,
+          browserProfileId: 'server-profile-1',
+          browserPageId: 'page-ssh'
+        })
+      ).toEqual({
+        ok: false,
+        reason: 'The connection to this server ended during the import. Reconnect and try again.'
+      })
+    } finally {
+      release()
+    }
   })
 })
 
