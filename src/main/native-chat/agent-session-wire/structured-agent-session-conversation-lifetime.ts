@@ -59,6 +59,8 @@ export function createStructuredAgentSessionConversationLifetime(host: {
   closeStatus: (sessionId: string, options: { listed: boolean }) => void
   /** Child work the provider reported running and not over, recorded or not. */
   childWorkOpen: (sessionId: string) => boolean
+  reconcileLeases: (sessionId: string) => Promise<void>
+  forgetSubscribers: (sessionId: string) => void
 }) {
   let disposed = false
   const { sessions, serialize } = host
@@ -350,11 +352,7 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         await holdStopClose(sessionId, () => stopAgent(sessionId, { cause }))
       })
     },
-    purgeConversation: (
-      sessionId: string,
-      clean: () => Promise<void>,
-      reconcile: () => Promise<void>
-    ): Promise<void> => {
+    purgeConversation: (sessionId: string, clean: () => Promise<void>): Promise<void> => {
       const { runtimeState } = host.context()
       runtimeState.acquireAborts.abort(sessionId, 'purged while starting')
       return serialize(sessionId, async () => {
@@ -363,7 +361,8 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         await holdQueuedOnClose(sessionId)
         await stopAgent(sessionId, { cause: 'evict' })
         await releaseLeaseOfEndedStructuredAgentSessionChild(host.context(), sessionId)
-        await reconcile()
+        await host.reconcileLeases(sessionId)
+        await runtimeState.resolveRecovery(sessionId)
         const { store, adapter } = deps()
         const record = store.getRecord(sessionId)
         if (
@@ -383,6 +382,7 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         await clean()
         await store.purgeConversation(sessionId)
         host.closeStatus(sessionId, { listed: false })
+        host.forgetSubscribers(sessionId)
       })
     }
   }

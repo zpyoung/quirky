@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import {
-  BotGmailBindingSchema,
   type BotGmailBinding,
   type BotGmailBindingInput,
   type BotGmailSettings
@@ -15,18 +14,18 @@ import {
   GmailClient,
   type GmailCredentials,
   type GmailCursor,
-  type GmailFetch,
-  type GmailMessage
+  type GmailFetch
 } from './gmail'
-import { bareMailbox, boundedInboundText } from './gmail-message'
+import { admitGmailMessage } from './gmail-admission'
+import { bareMailbox } from './gmail-message'
 import {
   gmailBindingsForAccount,
   gmailCredentialsSetting,
   gmailCursorSetting,
   gmailDraftSetting,
-  gmailRouteSetting,
   gmailSendingRules,
-  purgeGmailSettings
+  purgeGmailSettings,
+  readGmailBinding
 } from './gmail-settings'
 
 const POLL_INTERVAL = 60_000
@@ -390,7 +389,8 @@ export class BotGmailService {
             filter: binding.filter,
             allowedInboundSenders: binding.allowedSenders,
             signal: controller.signal,
-            onMessage: async (message) => this.admit(bot.id, binding, message, controller.signal)
+            onMessage: async (message) =>
+              admitGmailMessage(this.runtime, bot.id, binding, message, controller.signal)
           })
           if (!controller.signal.aborted && this.binding(bot.id)?.id === binding.id) {
             this.runtime.store.setSetting(key, { ...next, botId: bot.id })
@@ -407,73 +407,6 @@ export class BotGmailService {
       }
     } finally {
       this.polling = undefined
-    }
-  }
-
-  private admit(
-    botId: string,
-    binding: BotGmailBinding,
-    message: GmailMessage,
-    signal: AbortSignal
-  ): void {
-    signal.throwIfAborted()
-    if (
-      this.binding(botId)?.id !== binding.id ||
-      this.runtime.store.getBot(botId)?.deletedAt !== null ||
-      message.from === null ||
-      (!message.isOwner &&
-        (!message.senderVerified || !binding.allowedSenders.includes(message.from)))
-    ) {
-      return
-    }
-    const key = `gmail-route:${binding.accountEmail}:${message.threadId}`
-    const parsed = gmailRouteSetting.safeParse(this.runtime.store.getSetting(key))
-    const current =
-      parsed.success &&
-      this.binding(parsed.data.botId)?.id === parsed.data.bindingId &&
-      this.runtime.store.getBot(parsed.data.botId)?.deletedAt === null
-        ? parsed.data
-        : null
-    if (
-      current !== null &&
-      (current.botId !== botId ||
-        (!message.isOwner &&
-          current.replyTo !== null &&
-          current.replyTo.recipient !== message.from))
-    ) {
-      return
-    }
-    const recipient = message.isOwner
-      ? message.to.length === 1
-        ? message.to[0]
-        : null
-      : message.from
-    const replyTo =
-      current?.replyTo ?? (recipient == null ? null : { messageId: message.id, recipient })
-    const eventId =
-      message.signedMessageId === null
-        ? `mailbox:${message.id}`
-        : `signed:${message.from}:${message.signedMessageId}`
-    const result = this.runtime.enqueueChannel({
-      botId,
-      kind: 'gmail',
-      bindingId: binding.id,
-      threadId: message.threadId,
-      eventId,
-      title: message.subject || 'Gmail',
-      sender: message.from,
-      owner: message.isOwner,
-      text: boundedInboundText(message.text),
-      ...(replyTo === null ? {} : { gmailReplyTo: replyTo })
-    })
-    if (result === 'full') {
-      throw new Error('Gmail work is waiting for space in the bot queue.')
-    }
-    if (
-      (current === null || (current.replyTo === null && replyTo !== null)) &&
-      (result === 'queued' || result === 'duplicate')
-    ) {
-      this.runtime.store.setSetting(key, { botId, bindingId: binding.id, replyTo })
     }
   }
 
@@ -521,10 +454,7 @@ export class BotGmailService {
   }
 
   private binding(botId: string): BotGmailBinding | null {
-    const parsed = BotGmailBindingSchema.safeParse(
-      this.runtime.store.getSetting(`gmail-binding:${botId}`)
-    )
-    return parsed.success ? parsed.data : null
+    return readGmailBinding(this.runtime.store, botId)
   }
 
   private createClient(credentials: GmailCredentials): GmailClient {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BotGmailBindingSchema, type BotGmailBinding } from '../../../shared/bots/bot-gmail-config'
 import type { AvatarStores } from '../../avatar/avatar-stores'
 import type { BotStore } from '../bot-store'
 import { BotTriggerQueue } from '../bot-trigger-queue'
@@ -40,6 +41,11 @@ export const gmailDraftSetting = bindingOwner.extend({
     digest: z.string()
   })
 })
+
+export function readGmailBinding(store: BotStore, botId: string): BotGmailBinding | null {
+  const binding = BotGmailBindingSchema.safeParse(store.getSetting(`${BINDING_PREFIX}${botId}`))
+  return binding.success ? binding.data : null
+}
 
 export function gmailBindingsForAccount(store: BotStore, accountEmail: string) {
   return store.listSettings(BINDING_PREFIX).flatMap(({ key, value }) => {
