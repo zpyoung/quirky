@@ -1,4 +1,5 @@
 import { NotificationCardStack } from '../components/NotificationCardStack'
+import { WorkspaceCleanupRunCard } from '../components/workspace-cleanup/WorkspaceCleanupRunCard'
 import { GlobalAskPrompt } from '../components/fork-ask-question-tool/GlobalAskPrompt'
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
@@ -298,6 +299,9 @@ export function AppRootSurfaces(props: {
         </Suspense>
       ) : null}
       <NotificationCardStack>
+        <OverlayBoundary boundaryId="overlay.workspace-cleanup-run" resetKey={activeView}>
+          <WorkspaceCleanupRunCard />
+        </OverlayBoundary>
         <GlobalAskPrompt />
         {shouldMountUpdateCard ? (
           <Suspense fallback={null}>

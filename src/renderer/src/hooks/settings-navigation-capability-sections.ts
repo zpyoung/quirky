@@ -3,6 +3,7 @@ import { getAccountsPaneSearchEntries } from '@/components/settings/accounts-sea
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents-search'
 import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use-search'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general-search'
+import { getWorkspaceCleanupSettingsSearchEntries } from '@/components/settings/workspace-cleanup/workspace-cleanup-settings-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations-search'
 import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/linear-agent-skill-search'
 import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile-settings-search'
@@ -16,6 +17,7 @@ import type { SettingsNavSection } from '@/lib/settings-navigation-types'
 import {
   Blocks,
   Bot,
+  BrushCleaning,
   Mic,
   MousePointerClick,
   Network,
@@ -185,6 +187,21 @@ export function buildSetupSettingsSections({
       searchEntries: getGeneralPaneSearchEntries({ includeProjectRuntime: isLocalWindowsHost }),
       group: 'setup'
     },
+    ...(showDesktopOnlySettings
+      ? [
+          {
+            id: 'workspace-cleanup',
+            title: translate('components.settings.workspaceCleanup.title', 'Workspace Cleanup'),
+            description: translate(
+              'components.settings.workspaceCleanup.description',
+              "Remove workspaces you're done with. Before removing anything, Quirky checks again for unsaved work."
+            ),
+            icon: BrushCleaning,
+            searchEntries: getWorkspaceCleanupSettingsSearchEntries(),
+            group: 'setup'
+          }
+        ]
+      : []),
     {
       id: 'integrations',
       title: translate('auto.hooks.useSettingsNavigationMetadata.2b043783ef', 'Integrations'),

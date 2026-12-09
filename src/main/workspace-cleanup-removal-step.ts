@@ -3,7 +3,9 @@ import type { Store } from './persistence'
 import { getEffectiveHooks } from './hooks'
 import {
   evaluateWorkspaceCleanup,
-  type WorkspaceCleanupEvaluation
+  keepFolderWorkspaceSiblings,
+  type WorkspaceCleanupEvaluation,
+  type WorkspaceCleanupFolderVerdict
 } from '../shared/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRules } from '../shared/workspace-cleanup-policy'
 import type { WorkspaceCleanupRunRow } from '../shared/workspace-cleanup-run'
@@ -58,17 +60,21 @@ async function decideWorkspaceCleanup(
   return evaluation
 }
 
-/** Every workspace's verdict, in order. */
+/** Every workspace's verdict, in order; a folder workspace's worktrees go together or not at all. */
 export async function decideWorkspaceCleanups(
   runtime: QuirkyRuntimeService,
   workspaces: readonly WorkspaceCleanupWorkspace[],
   now: number
 ): Promise<WorkspaceCleanupEvaluation[]> {
-  const evaluations: WorkspaceCleanupEvaluation[] = []
+  const verdicts: WorkspaceCleanupFolderVerdict[] = []
   for (const workspace of workspaces) {
-    evaluations.push(await decideWorkspaceCleanup(runtime, workspace, now))
+    verdicts.push({
+      identity: workspace.identity,
+      folderSiblings: workspace.folderSiblings,
+      evaluation: await decideWorkspaceCleanup(runtime, workspace, now)
+    })
   }
-  return evaluations
+  return keepFolderWorkspaceSiblings(verdicts)
 }
 
 export type CleanupRemovalTarget<TRef> = {
@@ -100,12 +106,14 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     }
     let recheck: { workspace: WorkspaceCleanupWorkspace; evaluation: WorkspaceCleanupEvaluation }
     try {
-      const [fresh] = await collectWorkspaceCleanupWorkspaces({
+      // A folder member is re-read with its folder as listed now: a sibling added since holds it too.
+      const [fresh, ...siblings] = await collectWorkspaceCleanupWorkspaces({
         store,
         runtime,
         globalRules: args.globalRules(),
         now: args.now(),
         worktreeId: workspace.ref.worktreeId,
+        withFolderSiblings: workspace.folderSiblings.length > 0,
         signal
       })
       if (!fresh) {
@@ -116,7 +124,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         })
         continue
       }
-      const [evaluation] = await decideWorkspaceCleanups(runtime, [fresh], args.now())
+      const [evaluation] = await decideWorkspaceCleanups(runtime, [fresh, ...siblings], args.now())
       recheck = { workspace: fresh, evaluation }
     } catch (error) {
       results.push({

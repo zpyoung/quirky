@@ -372,6 +372,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
 
   /** The workspace cleanup runner finished a run; clients may toast the summary. */
   notifyWorkspaceCleanupRunFinished(run: Omit<WorkspaceCleanupRun, 'rows'>): void {
+    this.notifier?.workspaceCleanupRunFinished?.(run)
     this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
   }
 }

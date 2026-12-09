@@ -12,6 +12,7 @@ import {
   type DeleteWorktreeDirtyChangePreview
 } from './delete-worktree-dirty-change-counts'
 import type { GitStatusEntry } from '../../../../shared/git-status-types'
+import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree-at-risk-local-files'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 
 function buildHostLabels(
@@ -55,10 +56,12 @@ function renderPreview(args: {
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
   dirtyChangeCountsByWorktreeId?: ReadonlyMap<string, number>
   dirtyChangePreviewsByWorktreeId?: ReadonlyMap<string, DeleteWorktreeDirtyChangePreview>
+  atRiskLocalFilesByIdentity?: ReadonlyMap<string, WorktreeAtRiskLocalFiles>
 }): void {
   render(
     <DeleteWorktreeTargetPreview
       isBatchDelete={args.isBatchDelete ?? true}
+      atRiskLocalFilesByIdentity={args.atRiskLocalFilesByIdentity}
       worktree={args.worktree ?? null}
       worktrees={args.worktrees}
       collisionWorktrees={args.collisionWorktrees ?? args.worktrees}
@@ -69,6 +72,20 @@ function renderPreview(args: {
     />
   )
 }
+
+it('shows ignored file warnings on the matching host only', () => {
+  const local = makeWorktree('shared', 'local', 'local')
+  const remote = makeWorktree('shared', 'remote', 'ssh:qa-linux-42')
+  renderPreview({
+    worktrees: [local, remote],
+    atRiskLocalFilesByIdentity: new Map([
+      [getWorktreeHostIdentity(remote), { count: 1, complete: true, samplePaths: ['.env'] }]
+    ])
+  })
+  const [localRow, remoteRow] = screen.getAllByRole('listitem')
+  expect(localRow).not.toHaveTextContent('.env')
+  expect(remoteRow).toHaveTextContent('Ignored files: .env')
+})
 
 afterEach(cleanup)
 

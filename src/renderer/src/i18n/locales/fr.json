@@ -3055,6 +3055,8 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "mergedStatus": "Fusionné",
+            "unchangedStatus": "Aucun nouveau commit",
             "3828408538": "Supprimer {{value0}}",
             "352f15d6fc": "Dernière activité",
             "cbf2f664e2": "Supprimer",
@@ -6359,6 +6361,9 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview_one": "{{count}} branche à vérifier",
+                "branchesToReview_other": "{{count}} branches à vérifier",
+                "review": "Vérifier",
                 "a3cdd9d9e6": "Git a conservé {{count}} branches locales car elles peuvent contenir des commits non fusionnés. Les branches conservées ne gardent pas les dossiers des espaces de travail ; leurs commits restent dans le dépôt. Quirky peut continuer à libérer de l'espace disque en arrière-plan.",
                 "a3cdd9d9e6_one": "Git a conservé {{count}} branche locale car elle peut contenir des commits non fusionnés. Les branches conservées ne gardent pas les dossiers des espaces de travail ; leurs commits restent dans le dépôt. Quirky peut continuer à libérer de l'espace disque en arrière-plan.",
                 "a3cdd9d9e6_other": "Git a conservé {{count}} branches locales car elles peuvent contenir des commits non fusionnés. Les branches conservées ne gardent pas les dossiers des espaces de travail ; leurs commits restent dans le dépôt. Quirky peut continuer à libérer de l'espace disque en arrière-plan.",
@@ -6383,6 +6388,7 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
+          "keptReason": "Git a conservé ces branches, car elles peuvent contenir des commits non fusionnés.",
           "c4bf8e7eaf": "Examiner les branches conservées",
           "f21976c9a8": "Sélectionnez les branches locales à supprimer de force. Les branches non sélectionnées restent dans leurs dépôts.",
           "38c947f7c5": "Tout sélectionner",
@@ -18392,6 +18398,78 @@
     },
     "workspace": {
       "cleanup": {
+        "confirm": {
+          "back": "Retour",
+          "deletePermanently": "Supprimer définitivement",
+          "localFilesSection": "Les fichiers locaux seront perdus",
+          "retryDescription": "Cette action supprime définitivement {{name}} et ses fichiers locaux.",
+          "showMore": "Afficher {{count}} de plus",
+          "title_one": "Supprimer {{count}} espace de travail ?",
+          "title_other": "Supprimer {{count}} espaces de travail ?"
+        },
+        "deleting": {
+          "progress": "{{done}} sur {{total}} supprimé(s)",
+          "runInBackground": "Exécuter en arrière-plan",
+          "statusDeleted": "Supprimé",
+          "statusDeleting": "Suppression…",
+          "statusFailed": "Échec de la suppression",
+          "statusWaiting": "En attente",
+          "title_one": "Suppression de {{count}} espace de travail",
+          "title_other": "Suppression de {{count}} espaces de travail",
+          "unconfirmed": "Impossible de confirmer la suppression. Actualisez pour vérifier."
+        },
+        "done": {
+          "button": "Terminé",
+          "failedLine_one": "{{count}} n'a pas pu être supprimé.",
+          "failedLine_other": "{{count}} n'ont pas pu être supprimés.",
+          "singleTitle": "{{deleted}} espace de travail sur {{total}} supprimé",
+          "title": "{{deleted}} espace(s) de travail sur {{total}} supprimé(s)"
+        },
+        "footer": {
+          "delete_one": "Supprimer {{count}} espace de travail",
+          "delete_other": "Supprimer {{count}} espaces de travail",
+          "selected": "{{count}} sélectionné(s)",
+          "waitForDelete": "Attendez la fin de la suppression en cours."
+        },
+        "group": {
+          "cannotDelete": "Non supprimable",
+          "empty": "Aucun espace de travail ici.",
+          "label": "Groupes d'espaces de travail",
+          "localFiles": "Fichiers locaux",
+          "nothingLocal": "Rien en local",
+          "selected": "{{count}} sélectionné(s)"
+        },
+        "review": {
+          "checking": "Recherche de modifications",
+          "refresh": "Actualiser",
+          "title": "Examiner les espaces de travail",
+          "updatesAvailable": "Mises à jour disponibles. Actualiser"
+        },
+        "row": {
+          "avatarHeld": "Impossible de supprimer cet espace tant qu’il est réservé par l’avatar.",
+          "couldntCheck": "Impossible de vérifier les modifications",
+          "mainCheckout": "Impossible de supprimer le checkout principal du projet.",
+          "notGit": "Ce n'est pas un espace de travail Git. Retirez plutôt le projet d'Quirky.",
+          "projectOnHost": "{{project}} · {{host}}",
+          "reviewLabel": "Revue",
+          "signalsLabel": "Signaux",
+          "sizeLabel": "Taille",
+          "statusLabel": "Statut",
+          "uncommittedFiles_one": "{{count}} fichier non commité",
+          "uncommittedFiles_other": "{{count}} fichiers non commités",
+          "unreachable": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer, ou retirez-le d’Quirky.",
+          "workstreamMember": "Impossible de supprimer cet espace tant qu’il appartient à un flux de travail ouvert."
+        },
+        "runCard": {
+          "dismiss": "Ignorer",
+          "progress": "{{done}}/{{total}}",
+          "show": "Afficher",
+          "title": "Suppression des espaces de travail"
+        },
+        "selectAll": {
+          "all": "Tout sélectionner ({{count}})",
+          "partial": "{{selected}} sur {{total}} sélectionné(s)"
+        },
         "presentationFixtures": {
           "reviewAlphaCleanup": "Nettoyage alpha de la revue"
         },
@@ -18400,6 +18478,23 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "copyPath": "Copier le chemin",
+          "gitNotChecked": "Non vérifié",
+          "ignoreTooltip": "Ignorer : exclure de la suppression groupée",
+          "lastActive": "Dernière activité : {{value0}}",
+          "pathLabel": "Chemin",
+          "projectNamed": "Projet : {{value0}}",
+          "restoreFailed": "Impossible de ne plus ignorer {{value0}}",
+          "selectionVanishedCount_one": "{{count}} espace de travail sélectionné n’existe plus.",
+          "selectionVanishedCount_other": "{{count}} espaces de travail sélectionnés n’existent plus.",
+          "selectionWithheldCount_one": "{{count}} espace de travail sélectionné est masqué par les filtres actuels et a été désélectionné.",
+          "selectionWithheldCount_other": "{{count}} espaces de travail sélectionnés sont masqués par les filtres actuels et ont été désélectionnés.",
+          "sortAscending": "croissant",
+          "sortDescending": "décroissant",
+          "stopIgnoring": "Ne plus ignorer",
+          "stopIgnoringNamed": "Ne plus ignorer {{value0}}",
+          "workspaceCount_one": "{{count}} espace de travail",
+          "workspaceCount_other": "{{count}} espaces de travail",
           "noSizes": "Aucune taille d'espace de travail mesurée pour l'instant.",
           "noSizesDescription": "Les tailles apparaissent une fois l'utilisation disque mesurée.",
           "measureSizes": "Analyser",
@@ -18741,6 +18836,236 @@
       }
     },
     "settings": {
+      "repository": {
+        "workspaceCleanup": {
+          "custom": "Personnalisé",
+          "description": "Règles pour {{name}} uniquement. « Utiliser les règles globales » suit Paramètres / Nettoyage des espaces de travail.",
+          "globalDefault": "Valeur globale par défaut : {{rules}}",
+          "keywordCleanup": "nettoyage",
+          "keywordDelete": "supprimer",
+          "keywordMerged": "fusionné",
+          "off": "Désactivé",
+          "rules": "Règles de nettoyage",
+          "rulesDescription": "Règles de nettoyage des espaces de travail qui s'appliquent à ce projet.",
+          "title": "Nettoyage des espaces de travail",
+          "useGlobal": "Utiliser les règles globales",
+          "usingGlobal": "Règles globales utilisées : {{rules}}"
+        }
+      },
+      "workspaceCleanup": {
+        "activity": {
+          "archived": "Archivé",
+          "chatsDeletedCount_one": "{{count}} transcription mise à la corbeille",
+          "chatsDeletedCount_other": "{{count}} transcriptions mises à la corbeille",
+          "chatsDeleted_one": "{{count}} transcription d’un espace supprimé mise à la corbeille",
+          "chatsDeleted_other": "{{count}} transcriptions d’espaces supprimés mises à la corbeille",
+          "chatsFailed_one": "Impossible de mettre {{count}} transcription à la corbeille",
+          "chatsFailed_other": "Impossible de mettre {{count}} transcriptions à la corbeille",
+          "deleted": "Supprimé",
+          "empty": "Le nettoyage n'a pas encore été exécuté.",
+          "failed": "En échec · {{count}}",
+          "failedCount": "{{count}} en échec",
+          "kept": "Conservés · {{count}}",
+          "keptCount": "{{count}} conservés",
+          "loadFailed": "Impossible de charger l'activité : {{error}}",
+          "notListed_one": "{{count}} autre espace de travail conservé n'est pas listé.",
+          "notListed_other": "{{count}} autres espaces de travail conservés ne sont pas listés.",
+          "nothingRemoved": "Rien à nettoyer",
+          "removed": "Supprimés · {{count}}",
+          "removedCount": "{{count}} supprimés",
+          "showMore": "Afficher {{count}} de plus",
+          "title": "Activité",
+          "unfinished": "Inachevé",
+          "waiting": "Inactivité : {{elapsed}} / {{after}} j"
+        },
+        "automatic": {
+          "off": "Désactivé",
+          "offDetail": "Activez une règle pour supprimer des espaces de travail selon une planification.",
+          "on": "Activé",
+          "runNow": "Exécuter les règles maintenant",
+          "running": "Suppression de ce que vos règles ciblent…",
+          "runningButton": "Exécution…",
+          "title": "Nettoyage automatique"
+        },
+        "change": {
+          "apply": "Appliquer",
+          "description_one": "Ce changement fait correspondre {{count}} espace supplémentaire. Le nettoyage le vérifiera de nouveau avant de le supprimer.",
+          "description_other": "Ce changement fait correspondre {{count}} espaces supplémentaires. Le nettoyage les vérifiera de nouveau avant de les supprimer.",
+          "title": "Modifier « {{rule}} » ?"
+        },
+        "chatHistory": {
+          "confirmDescription": "Quirky placera dans la corbeille les transcriptions Claude Code des espaces de travail qui n’existent plus, même ceux supprimés avant aujourd’hui. Les transcriptions des espaces encore présents seront conservées.",
+          "confirmTitle": "Mettre à la corbeille les transcriptions Claude Code des espaces de travail supprimés ?",
+          "deleteWithWorkspace": "Mettre à la corbeille les transcriptions Claude Code des espaces supprimés",
+          "deleteWithWorkspaceDescription": "Les transcriptions Claude Code des espaces supprimés sont automatiquement mises à la corbeille pour libérer de l’espace disque.",
+          "title": "Historique des chats",
+          "unsupported": "Mettez Quirky à jour sur {{host}} pour utiliser ce réglage.",
+          "updateFailed": "Impossible de mettre à jour le réglage sur {{host}}."
+        },
+        "description": "Supprimez les espaces de travail dont vous n'avez plus besoin. Avant toute suppression, Quirky vérifie à nouveau qu'il n'y a pas de travail non enregistré.",
+        "disableIgnoredFiles": {
+          "description": "Pour les projets qui utilisent ces règles de nettoyage, les fichiers ignorés n'empêcheront plus le nettoyage automatique. Des fichiers comme .env et la configuration locale pourront être supprimés et ne pourront pas être récupérés.",
+          "matches_one": "Sans cette protection, {{count}} espace supplémentaire correspond aux règles de nettoyage, sauf si vous l’épinglez.",
+          "matches_other": "Sans cette protection, {{count}} espaces supplémentaires correspondent aux règles de nettoyage, sauf si vous les épinglez.",
+          "noMatches": "Aucun espace de travail supplémentaire ne correspond en ce moment. Ce paramètre affecte les nettoyages futurs dans les projets qui utilisent ces règles.",
+          "title": "Désactiver la protection des fichiers ignorés ?",
+          "turnOff": "Désactiver la protection"
+        },
+        "enable": {
+          "cancel": "Annuler",
+          "description_one": "{{count}} espace correspond à cette règle. Le nettoyage le vérifiera de nouveau avant de le supprimer.",
+          "description_other": "{{count}} espaces correspondent à cette règle. Le nettoyage les vérifiera de nouveau avant de les supprimer.",
+          "summary": "À supprimer : {{count}}",
+          "title": "Activer « {{rule}} » ?",
+          "turnOn": "Activer"
+        },
+        "keep": {
+          "activeWorkspace": "Ouvert en ce moment",
+          "agentRunning": "Agent en cours d'exécution",
+          "archiveScript": "Possède un script d'archivage",
+          "archiveUnavailable": "Archivage indisponible",
+          "avatarHeld": "Réservé par l’avatar",
+          "folderWorkspaceSibling": "Un autre dépôt de cet espace de travail est encore utilisé",
+          "gitUnknown": "Impossible de lire le statut Git",
+          "ignoredFiles": "Fichiers ignorés",
+          "noRuleMatched": "Aucune règle ne correspond",
+          "notRemovable": "Espace de travail principal ou projet de dossier",
+          "openPr": "Demande de fusion ouverte",
+          "pinned": "Épinglé",
+          "projectOff": "Nettoyage désactivé pour ce projet",
+          "recentlyActive": "Utilisé au cours de la dernière heure",
+          "removing": "Déjà en cours de suppression",
+          "rulesOff": "Aucune règle activée",
+          "terminalRunning": "Terminal exécutant un processus",
+          "terminalUnknown": "État du terminal inconnu",
+          "uncommittedChanges": "Modifications non validées",
+          "unpushedCommits": "Commits non poussés",
+          "unsavedEditorChanges": "Modifications non enregistrées dans l'éditeur",
+          "waiting": "En attente",
+          "withDetail": "{{cause}} · {{detail}}",
+          "workstreamMember": "Dans un flux de travail ouvert"
+        },
+        "manual": {
+          "description": "Voyez tous les espaces de travail et choisissez ceux à supprimer.",
+          "label": "Supprimer les espaces de travail de votre choix",
+          "review": "Passer en revue les espaces de travail",
+          "title": "Nettoyage manuel"
+        },
+        "pinAndKeep": {
+          "description": "Les espaces de travail sélectionnés seront épinglés lorsque vous confirmerez. Les espaces de travail épinglés sont exclus du nettoyage automatique jusqu'à ce que vous les désépingliez.",
+          "label": "Épingler et conserver",
+          "named": "Épingler et conserver {{name}}"
+        },
+        "pinFailed": "Impossible de conserver {{name}}.",
+        "previewFailed": "Impossible de vérifier à quels espaces de travail correspond ce changement.",
+        "protection": {
+          "alwaysKeptLabel": "Toujours conservés",
+          "alwaysKeptList": "Espaces de travail épinglés, agents ou terminaux en cours d'exécution, modifications non enregistrées dans l'éditeur, modifications non validées, commits non poussés.",
+          "keepIgnoredFiles": "Conserver les espaces de travail contenant des fichiers ignorés",
+          "keepIgnoredFilesDescription": "Les fichiers comme .env et la configuration locale ne peuvent pas être récupérés. node_modules et les sorties de build ne comptent pas.",
+          "title": "Protection"
+        },
+        "reason": {
+          "automationRun": "Exécution d'automatisation",
+          "inactive": "Inactif",
+          "merged": "Fusionné",
+          "mergedNumber": "{{label}} · #{{number}}",
+          "orchestrationWorker": "Worker d'orchestration",
+          "unchanged": "Inchangé"
+        },
+        "retry": "Réessayer",
+        "rules": {
+          "advancedDescription": "Espaces de travail des automatisations et des workers d'orchestration",
+          "archive": "Archiver",
+          "archiveDescription": "L'archivage libère de l'espace disque et garde l'espace de travail dans la barre latérale.",
+          "automationRuns": "Supprimer les espaces de travail d'automatisation terminés",
+          "automationRunsDescription": "Espaces de travail créés par une exécution d'automatisation, une fois l'exécution terminée.",
+          "branchNote": "Les branches fusionnées sont supprimées avec leur espace de travail. Les branches non fusionnées sont conservées.",
+          "checkFailed": "Impossible de vérifier quels espaces de travail correspondent.",
+          "checking": "Recherche des espaces de travail correspondants…",
+          "days": "jour(s)",
+          "delete": "Supprimer",
+          "deleteDescription": "La suppression retire l'espace de travail et son dossier.",
+          "hideMatches": "Masquer",
+          "inactive": "Supprimer les espaces de travail inactifs",
+          "inactiveCleanUp": "Nettoyer les espaces de travail inactifs",
+          "inactiveDescription": "Aucune activité depuis {{count}} jours.",
+          "inactiveDescription_one": "Aucune activité depuis {{count}} jour.",
+          "inactiveDescription_other": "Aucune activité depuis {{count}} jours.",
+          "inactiveFor": "Inactif depuis",
+          "matchesCount": "Correspond actuellement à {{count}} espaces de travail",
+          "matchesCount_one": "Correspond actuellement à {{count}} espace de travail",
+          "matchesCount_other": "Correspond actuellement à {{count}} espaces de travail",
+          "merged": "Supprimer les espaces de travail fusionnés",
+          "mergedDescription": "La pull request est fusionnée et tout le contenu de l'espace de travail y figure.",
+          "orchestrationWorkers": "Supprimer les espaces de travail des workers d'orchestration libérés",
+          "orchestrationWorkersDescription": "Espaces de travail utilisés par un worker d'orchestration, une fois que le coordinateur l'a libéré.",
+          "recommended": "Recommandé",
+          "showMatches": "Afficher",
+          "then": "Puis",
+          "unchanged": "Supprimer les espaces de travail inchangés",
+          "unchangedDescription": "Aucun commit au-delà de la branche par défaut et aucune modification."
+        },
+        "rulesLoadFailed": "Impossible de charger les règles de nettoyage de cet hôte : {{error}}",
+        "runFailed": "Impossible d'exécuter le nettoyage.",
+        "search": {
+          "activityDescription": "Ce que chaque exécution du nettoyage a supprimé et conservé.",
+          "automatic": "automatique",
+          "automaticDescription": "Si le nettoyage automatique est activé, quand il s'exécutera la prochaine fois, et exécution immédiate des règles.",
+          "automations": "automatisations",
+          "chat": "discussion",
+          "cleanUp": "nettoyer",
+          "cleanUpNow": "nettoyer maintenant",
+          "cleanup": "nettoyage",
+          "days": "jours",
+          "delete": "supprimer",
+          "diskSpace": "espace disque",
+          "envFile": ".env",
+          "history": "historique",
+          "inactiveDescription": "Aucune activité depuis un certain nombre de jours.",
+          "manual": "manuel",
+          "orchestration": "orchestration",
+          "protection": "protection",
+          "pullRequest": "PR",
+          "runRulesNow": "exécuter les règles maintenant",
+          "runs": "exécutions",
+          "schedule": "planification",
+          "stale": "obsolète",
+          "transcripts": "transcriptions"
+        },
+        "status": {
+          "inUnderAMinute": "dans moins d'une minute",
+          "justNow": "à l'instant",
+          "lastRunChats_one": "La dernière exécution ({{when}}) a mis à la corbeille {{count}} transcription d’un espace supprimé.",
+          "lastRunChats_other": "La dernière exécution ({{when}}) a mis à la corbeille {{count}} transcriptions d’espaces supprimés.",
+          "lastRunFailed": "La dernière exécution ({{when}}) n'a pas pu se terminer : {{error}}",
+          "lastRunFreed_one": "La dernière exécution ({{when}}) a supprimé {{count}} espace de travail et libéré {{size}}.",
+          "lastRunFreed_other": "La dernière exécution ({{when}}) a supprimé {{count}} espaces de travail et libéré {{size}}.",
+          "lastRunNothing": "La dernière exécution ({{when}}) n'a rien supprimé.",
+          "lastRunRemoved_one": "La dernière exécution ({{when}}) a supprimé {{count}} espace de travail.",
+          "lastRunRemoved_other": "La dernière exécution ({{when}}) a supprimé {{count}} espaces de travail.",
+          "nextRun": "Prochaine exécution {{when}}."
+        },
+        "summary": {
+          "automationRuns": "Espaces de travail d'automatisation",
+          "inactive": "Supprimer les inactifs",
+          "inactiveCleanUp": "Nettoyer les inactifs",
+          "merged": "Supprimer les fusionnés",
+          "off": "Désactivé",
+          "orchestrationWorkers": "Workers d'orchestration",
+          "unchanged": "Supprimer les inchangés"
+        },
+        "title": "Nettoyage des espaces de travail",
+        "trigger": {
+          "cli": "Depuis le CLI",
+          "hourly": "Toutes les heures",
+          "runNow": "Exécuter les règles maintenant",
+          "settings": "Après une modification de règle",
+          "startup": "Au démarrage"
+        },
+        "unsupportedHost": "Cet hôte exécute une version d'Quirky sans nettoyage automatique. Mettez-y Quirky à jour pour utiliser ces paramètres.",
+        "updateFailed": "Impossible d'enregistrer les règles de nettoyage."
+      },
       "TerminalInteraction": {
         "copyTrimsGutter": "Couper la gouttière lors de la copie",
         "copyTrimsGutterDescription": "Déposez la sortie de l'agent de gouttière gauche qui est peinte derrière, donc le texte copié n'est pas en retrait. Seul le retrait de chaque partage de ligne sélectionnée est supprimé.",
@@ -19713,6 +20038,11 @@
     "inspectionOnly": "Inspection uniquement · Ordre des lignes du fichier inchangé"
   },
   "worktree": {
+    "delete": {
+      "allVerb": "Tout supprimer",
+      "batchTitle": "Supprimer {{count}} espaces de travail ?",
+      "singleTitle": "Supprimer {{name}} ?"
+    },
     "nestedRemoval": {
       "refreshFailed": "Impossible d'actualiser la liste des espaces de travail",
       "review": "Supprimer avec les worktrees imbriqués…",
