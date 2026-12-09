@@ -9,6 +9,7 @@ import {
 import {
   encodeModifyOtherKeysEnter,
   encodeTerminalShiftEnter,
+  TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_CTRL_BACKSPACE_INPUT
 } from '../../../../shared/terminal-modified-enter-encoding'
 import type { WindowsShiftEnterEncoding } from './terminal-windows-shift-enter'
@@ -220,7 +221,7 @@ export function resolveTerminalShortcutAction(
       hasCtrlEnterCsiUAuthority?.() === true
     return {
       type: 'sendInput',
-      data: canSendCsiU ? '\x1b[13;5u' : '\r'
+      data: canSendCsiU ? TERMINAL_CSI_U_CTRL_ENTER_INPUT : '\r'
     }
   }
 

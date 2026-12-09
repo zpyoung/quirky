@@ -7,6 +7,7 @@ import { useMobileTerminalPaste } from './use-mobile-terminal-paste'
 // render to hold a value across.
 vi.mock('react', () => ({
   useCallback: (callback: unknown) => callback,
+  useRef: (current: unknown) => ({ current }),
   useMemo: (factory: () => unknown) => factory()
 }))
 // The clipboard seam's native half is what the hook calls, so the pasteboard is what a test stands
@@ -65,6 +66,6 @@ describe('mobile clipboard image followed by typing', () => {
       terminal: 'term-1',
       text: `\x1b[200~${agent === 'omp' ? '@' : ''}/tmp/shot.png\x1b[201~ `,
       enter: false
-    })
+    }, { failWhenDisconnected: true })
   })
 })

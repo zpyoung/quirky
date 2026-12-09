@@ -48,8 +48,10 @@ export function bindTerminalTextFieldSubmit(
     if (!(event instanceof KeyboardEvent)) {
       return
     }
+    const modifiedEnter =
+      event.key === 'Enter' && event.shiftKey !== event.ctrlKey && !event.altKey
     if (
-      !captureAndroidChords ||
+      (!captureAndroidChords && !modifiedEnter) ||
       !onKeyChord ||
       event.defaultPrevented ||
       composing ||
@@ -64,15 +66,15 @@ export function bindTerminalTextFieldSubmit(
     }
     const specialKey = getTerminalLiveSpecialKeyId(event.key)
     if (
-      event.key === 'Enter' ||
+      (event.key === 'Enter' && !modifiedEnter) ||
       event.key === 'Backspace' ||
       event.key === 'Delete' ||
-      (!specialKey && !(event.key.length === 1 && (event.ctrlKey || event.altKey)))
+      (!modifiedEnter && !specialKey && !(event.key.length === 1 && (event.ctrlKey || event.altKey)))
     ) {
       return
     }
     const input = createTerminalKeyChordInput({
-      key: specialKey ?? event.key,
+      key: modifiedEnter ? 'enter' : (specialKey ?? event.key),
       ctrl: event.ctrlKey,
       alt: event.altKey,
       shift: event.shiftKey
