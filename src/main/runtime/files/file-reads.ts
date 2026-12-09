@@ -1,4 +1,3 @@
-import { open, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { RuntimeStore } from '../runtime-store-contract'
 import type { RuntimeFileCommandHost } from './file-command-host'
@@ -24,6 +23,10 @@ import {
   previewableBinaryByteLimit
 } from './file-preview-budget'
 import { readLocalFileRange } from '../../ipc/filesystem/local-file-range-read'
+import {
+  openLocalRegularFile,
+  readLocalFilePrefix
+} from '../../ipc/filesystem/local-regular-file-read'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import {
   NodeFileReadTooLargeError,
@@ -86,7 +89,7 @@ export class RuntimeFileReads {
     const maxBytes = mimeType ? binaryMaxBytes : MOBILE_FILE_READ_MAX_BYTES
     let buffer: Buffer
     try {
-      buffer = (await readNodeFileWithinLimit(filePath, maxBytes)).buffer
+      buffer = (await readNodeFileWithinLimit(filePath, maxBytes, { regularFileOnly: true })).buffer
     } catch (error) {
       if (error instanceof NodeFileReadTooLargeError) {
         throw new Error('file_too_large')
@@ -188,14 +191,12 @@ export async function readLocalRuntimeFilePrefix(
   store: RuntimeStore,
   maxBytes: number
 ): Promise<{ bytes: Buffer; size: number }> {
-  const authorizedPath = await resolveRuntimeAuthorizedPath(filePath, store)
-  const fileStat = await stat(authorizedPath)
-  const readLimit = Math.min(fileStat.size, maxBytes)
-  const handle = await open(authorizedPath, 'r')
+  const { handle, stats } = await openLocalRegularFile(
+    await resolveRuntimeAuthorizedPath(filePath, store)
+  )
   try {
-    const buffer = Buffer.alloc(readLimit)
-    const { bytesRead } = await handle.read(buffer, 0, readLimit, 0)
-    return { bytes: buffer.subarray(0, bytesRead), size: fileStat.size }
+    const bytes = await readLocalFilePrefix(handle, Math.min(stats.size, maxBytes))
+    return { bytes, size: stats.size }
   } finally {
     await handle.close()
   }
